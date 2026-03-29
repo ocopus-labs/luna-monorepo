@@ -6,6 +6,7 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { AuditLogService } from 'src/lib/common';
 import { Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { CreatePlanDto } from './dto/create-plan.dto';
@@ -113,7 +114,10 @@ export interface WebhookEventFilters {
 export class AdminService {
   private readonly logger = new Logger(AdminService.name);
 
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private readonly auditLogService: AuditLogService,
+  ) {}
 
   async getPlatformStats(): Promise<PlatformStats> {
     const now = new Date();
@@ -700,6 +704,12 @@ export class AdminService {
       data: { role },
     });
 
+    await this.auditLogService.create(
+      null, context?.adminId, 'admin.update_user_role', 'user', userId,
+      { previousRole: previousUser?.role, newRole: role },
+      { ipAddress: context?.ipAddress, userAgent: context?.userAgent },
+    );
+
     this.logger.log(
       `Admin ${context?.adminId} updated user ${userId} role: ${previousUser?.role} → ${role} [ip=${context?.ipAddress}]`,
     );
@@ -1180,6 +1190,14 @@ export class AdminService {
               data: { banned: false, banReason: null },
             });
           }
+          await tx.auditLog.create({
+            data: {
+              restaurantId: null, userId: context?.adminId || null,
+              action: `admin.bulk_${dto.action}_user`, resource: 'user', resourceId: userId,
+              details: { reason: dto.reason } as object,
+              ipAddress: context?.ipAddress, userAgent: context?.userAgent,
+            },
+          });
           processed++;
         } catch (error) {
           failed++;
@@ -1214,6 +1232,14 @@ export class AdminService {
             where: { id: businessId },
             data: { status },
           });
+          await tx.auditLog.create({
+            data: {
+              restaurantId: businessId, userId: context?.adminId || null,
+              action: `admin.bulk_${dto.action}_business`, resource: 'business', resourceId: businessId,
+              details: { newStatus: status } as object,
+              ipAddress: context?.ipAddress, userAgent: context?.userAgent,
+            },
+          });
           processed++;
         } catch (error) {
           failed++;
@@ -1247,6 +1273,14 @@ export class AdminService {
               data: { status: 'canceled', cancelAtPeriodEnd: true },
             });
           }
+          await tx.auditLog.create({
+            data: {
+              restaurantId: null, userId: context?.adminId || null,
+              action: `admin.bulk_${dto.action}_subscription`, resource: 'subscription', resourceId: subscriptionId,
+              details: {} as object,
+              ipAddress: context?.ipAddress, userAgent: context?.userAgent,
+            },
+          });
           processed++;
         } catch (error) {
           failed++;
@@ -1596,5 +1630,166 @@ export class AdminService {
     );
 
     return { success: true };
+  }
+
+  async getSystemHealth(): Promise<{
+    status: string;
+    uptime: number;
+    memory: { used: number; total: number; percentage: number };
+    database: { connected: boolean; latencyMs: number };
+    pendingWebhooks: number;
+    failedWebhooks: number;
+  }> {
+    // Check database connectivity and latency
+    let dbConnected = true;
+    let dbLatency = 0;
+    try {
+      const start = Date.now();
+      await this.prisma.$queryRaw`SELECT 1`;
+      dbLatency = Date.now() - start;
+    } catch {
+      dbConnected = false;
+    }
+
+    // Webhook queue stats
+    const [pendingWebhooks, failedWebhooks] = await Promise.all([
+      this.prisma.webhookEvent.count({ where: { status: 'pending' } }),
+      this.prisma.webhookEvent.count({ where: { status: 'failed' } }),
+    ]);
+
+    const mem = process.memoryUsage();
+
+    return {
+      status: dbConnected ? 'healthy' : 'degraded',
+      uptime: process.uptime(),
+      memory: {
+        used: Math.round(mem.heapUsed / 1024 / 1024),
+        total: Math.round(mem.heapTotal / 1024 / 1024),
+        percentage: Math.round((mem.heapUsed / mem.heapTotal) * 100),
+      },
+      database: { connected: dbConnected, latencyMs: dbLatency },
+      pendingWebhooks,
+      failedWebhooks,
+    };
+  }
+
+  async getRevenueBreakdown(
+    startDate?: Date,
+    endDate?: Date,
+  ): Promise<{
+    byMethod: Record<string, { count: number; amount: number }>;
+    refundRate: { totalPayments: number; totalRefunds: number; rate: number };
+    byPlan: Array<{ planName: string; revenue: number; subscribers: number }>;
+  }> {
+    const dateFilter: any = {};
+    if (startDate) dateFilter.gte = startDate;
+    if (endDate) dateFilter.lte = endDate;
+    const createdAtFilter =
+      Object.keys(dateFilter).length > 0 ? { createdAt: dateFilter } : {};
+
+    // Revenue by payment method
+    const payments = await this.prisma.payment.findMany({
+      where: { status: 'completed', deletedAt: null, ...createdAtFilter },
+      select: { method: true, amount: true },
+    });
+
+    const byMethod: Record<string, { count: number; amount: number }> = {};
+    for (const p of payments) {
+      const method = p.method || 'unknown';
+      if (!byMethod[method]) byMethod[method] = { count: 0, amount: 0 };
+      byMethod[method].count++;
+      byMethod[method].amount += Number(p.amount);
+    }
+
+    // Refund rate
+    const totalPayments = await this.prisma.payment.count({
+      where: { status: 'completed', deletedAt: null, ...createdAtFilter },
+    });
+    const totalRefunds = await this.prisma.refund.count({
+      where: createdAtFilter,
+    });
+    const rate =
+      totalPayments > 0
+        ? Math.round((totalRefunds / totalPayments) * 10000) / 100
+        : 0;
+
+    // Revenue by subscription plan
+    const plans = await this.prisma.subscriptionPlan.findMany({
+      include: {
+        subscriptions: {
+          where: { status: { in: ['active', 'trialing'] } },
+          select: { id: true },
+        },
+      },
+    });
+
+    const byPlan = plans.map((plan) => ({
+      planName: plan.displayName || plan.name,
+      revenue: Number(plan.monthlyPrice) * plan.subscriptions.length,
+      subscribers: plan.subscriptions.length,
+    }));
+
+    return {
+      byMethod,
+      refundRate: { totalPayments, totalRefunds, rate },
+      byPlan,
+    };
+  }
+
+  // ==================== PLATFORM SETTINGS ====================
+
+  private readonly DEFAULT_SETTINGS: Record<string, string> = {
+    'platform.name': 'RestaurantPro',
+    'platform.support_email': '',
+    'platform.maintenance_mode': 'false',
+    'platform.registration_enabled': 'true',
+    'platform.default_plan_slug': 'free',
+    'platform.max_free_businesses': '1',
+    'platform.require_email_verification': 'true',
+  };
+
+  async getPlatformSettings(): Promise<Record<string, string>> {
+    const stored = await this.prisma.platformSetting.findMany();
+    const settings = { ...this.DEFAULT_SETTINGS };
+    for (const s of stored) {
+      settings[s.key] = s.value;
+    }
+    return settings;
+  }
+
+  async updatePlatformSettings(
+    updates: Record<string, string>,
+    adminId: string,
+  ): Promise<Record<string, string>> {
+    // Only allow known setting keys
+    const allowedKeys = Object.keys(this.DEFAULT_SETTINGS);
+    const validUpdates = Object.entries(updates).filter(([key]) =>
+      allowedKeys.includes(key),
+    );
+
+    if (validUpdates.length === 0) {
+      throw new BadRequestException('No valid settings to update');
+    }
+
+    await this.prisma.$transaction(
+      validUpdates.map(([key, value]) =>
+        this.prisma.platformSetting.upsert({
+          where: { key },
+          create: { key, value, updatedBy: adminId },
+          update: { value, updatedBy: adminId },
+        }),
+      ),
+    );
+
+    await this.auditLogService.create(
+      null,
+      adminId,
+      'admin.update_settings',
+      'platform_settings',
+      null,
+      { updatedKeys: validUpdates.map(([k]) => k) },
+    );
+
+    return this.getPlatformSettings();
   }
 }

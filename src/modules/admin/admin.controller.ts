@@ -708,4 +708,43 @@ export class AdminController {
 
     return { success: true };
   }
+
+  // ==================== SYSTEM HEALTH & REVENUE ====================
+
+  /**
+   * Get system health status
+   */
+  @Get('health')
+  async getSystemHealth() {
+    return this.adminService.getSystemHealth();
+  }
+
+  /**
+   * Get revenue breakdown by payment method, refund rate, and plan
+   */
+  @Get('revenue-breakdown')
+  async getRevenueBreakdown(
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+  ) {
+    return this.adminService.getRevenueBreakdown(
+      startDate ? new Date(startDate) : undefined,
+      endDate ? new Date(endDate) : undefined,
+    );
+  }
+
+  // ==================== PLATFORM SETTINGS ====================
+
+  @Get('settings')
+  async getPlatformSettings() {
+    return this.adminService.getPlatformSettings();
+  }
+
+  @Patch('settings')
+  async updatePlatformSettings(
+    @Body() body: Record<string, string>,
+    @Session() session: UserSession,
+  ) {
+    return this.adminService.updatePlatformSettings(body, session.user.id);
+  }
 }

@@ -596,6 +596,17 @@ model Verification {
   @@map("verification")
 }
 
+// ==================== PLATFORM SETTINGS MODEL ====================
+
+model PlatformSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+  updatedBy String?  @map("updated_by")
+
+  @@map("platform_settings")
+}
+
 // ==================== INVOICE COUNTER MODEL ====================
 
 model InvoiceCounter {
