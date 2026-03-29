@@ -74,6 +74,110 @@ export class OrderService {
     return total;
   }
 
+  /**
+   * Validate order item prices against the menu database.
+   * Prevents client-side price manipulation.
+   */
+  private async validateItemPrices(
+    businessId: string,
+    items: CreateOrderDto['items'],
+  ): Promise<void> {
+    const menu = await this.menuService.getMenu(businessId);
+    const menuItemMap = new Map(menu.items.map((mi) => [mi.id, mi]));
+    const modifierGroupMap = new Map(
+      menu.modifierGroups.map((mg) => [mg.id, mg]),
+    );
+
+    // Build a flat lookup of all modifier options by ID across all sources
+    const modifierOptionPrices = new Map<string, number>();
+    for (const mg of menu.modifierGroups) {
+      for (const opt of mg.options) {
+        modifierOptionPrices.set(opt.id, opt.price);
+      }
+    }
+    for (const mi of menu.items) {
+      if (mi.modifiers) {
+        for (const size of mi.modifiers.sizes || []) {
+          modifierOptionPrices.set(size.id, size.price);
+        }
+        for (const spice of mi.modifiers.spiceLevels || []) {
+          modifierOptionPrices.set(spice.id, spice.price);
+        }
+        for (const addOn of mi.modifiers.addOns || []) {
+          modifierOptionPrices.set(addOn.id, addOn.price);
+        }
+      }
+    }
+
+    for (const item of items) {
+      const menuItem = menuItemMap.get(item.menuItemId);
+      if (!menuItem) {
+        throw new BadRequestException(
+          `Menu item "${item.name}" (${item.menuItemId}) not found`,
+        );
+      }
+
+      if (!menuItem.isAvailable) {
+        throw new BadRequestException(
+          `Menu item "${menuItem.name}" is currently unavailable`,
+        );
+      }
+
+      if (item.basePrice !== menuItem.price) {
+        throw new BadRequestException(
+          `Price mismatch for "${menuItem.name}": submitted ${item.basePrice}, actual ${menuItem.price}`,
+        );
+      }
+
+      // Validate modifier prices
+      if (item.modifiers) {
+        if (item.modifiers.size) {
+          const expected = modifierOptionPrices.get(item.modifiers.size.id);
+          if (expected === undefined) {
+            throw new BadRequestException(
+              `Unknown size modifier "${item.modifiers.size.name}" for "${menuItem.name}"`,
+            );
+          }
+          if (item.modifiers.size.price !== expected) {
+            throw new BadRequestException(
+              `Price mismatch for size "${item.modifiers.size.name}": submitted ${item.modifiers.size.price}, actual ${expected}`,
+            );
+          }
+        }
+
+        if (item.modifiers.spiceLevel) {
+          const expected = modifierOptionPrices.get(item.modifiers.spiceLevel.id);
+          if (expected === undefined) {
+            throw new BadRequestException(
+              `Unknown spice modifier "${item.modifiers.spiceLevel.name}" for "${menuItem.name}"`,
+            );
+          }
+          if (item.modifiers.spiceLevel.price !== expected) {
+            throw new BadRequestException(
+              `Price mismatch for spice level "${item.modifiers.spiceLevel.name}": submitted ${item.modifiers.spiceLevel.price}, actual ${expected}`,
+            );
+          }
+        }
+
+        if (item.modifiers.addOns) {
+          for (const addOn of item.modifiers.addOns) {
+            const expected = modifierOptionPrices.get(addOn.id);
+            if (expected === undefined) {
+              throw new BadRequestException(
+                `Unknown add-on "${addOn.name}" for "${menuItem.name}"`,
+              );
+            }
+            if (addOn.price !== expected) {
+              throw new BadRequestException(
+                `Price mismatch for add-on "${addOn.name}": submitted ${addOn.price}, actual ${expected}`,
+              );
+            }
+          }
+        }
+      }
+    }
+  }
+
   private calculatePricing(
     items: OrderItem[],
     taxRate: number = 0,
@@ -131,6 +235,9 @@ export class OrderService {
           `Monthly order limit reached (${limitCheck.current}/${limitCheck.limit}). Please upgrade your subscription.`,
       );
     }
+
+    // Validate all item prices and availability against menu database
+    await this.validateItemPrices(businessId, dto.items);
 
     const orderNumber = this.generateOrderNumber();
     const now = new Date().toISOString();
@@ -450,73 +557,61 @@ export class OrderService {
       details: { reason: dto.reason, previousStatus: existing.status },
     });
 
-    const order = await this.prisma.order.update({
-      where: { id: orderId },
-      data: {
-        status: dto.status,
-        timestamps: timestamps as unknown as object,
-        auditTrail: auditTrail as unknown as object[],
-        actualCompletionTime:
-          dto.status === 'completed' ? new Date() : undefined,
-      },
-      include: {
-        table: true,
-      },
-    });
+    // Wrap order update, audit log, table session, and inventory deduction
+    // in a single transaction to ensure atomicity
+    const order = await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.order.update({
+        where: { id: orderId },
+        data: {
+          status: dto.status,
+          timestamps: timestamps as unknown as object,
+          auditTrail: auditTrail as unknown as object[],
+          actualCompletionTime:
+            dto.status === 'completed' ? new Date() : undefined,
+        },
+        include: {
+          table: true,
+        },
+      });
 
-    // Create audit log
-    await this.prisma.auditLog.create({
-      data: {
-        restaurantId: businessId,
-        userId: staffId,
-        action: `order.${dto.status}`,
-        resource: 'order',
-        resourceId: order.id,
-        details: {
-          orderNumber: order.orderNumber,
-          reason: dto.reason,
-        } as object,
-      },
-    });
+      // Create audit log
+      await tx.auditLog.create({
+        data: {
+          restaurantId: businessId,
+          userId: staffId,
+          action: `order.${dto.status}`,
+          resource: 'order',
+          resourceId: updated.id,
+          details: {
+            orderNumber: updated.orderNumber,
+            reason: dto.reason,
+          } as object,
+        },
+      });
 
-    // Auto-end table session when order is completed or cancelled
-    if (
-      (dto.status === 'completed' || dto.status === 'cancelled') &&
-      existing.tableId
-    ) {
-      try {
-        await this.tableService.endSession(
-          businessId,
-          existing.tableId,
-          staffId,
-        );
-        this.logger.log(
-          `Table session ended for table ${existing.tableId} (order ${dto.status})`,
-        );
-      } catch (err) {
-        // Don't fail the order update if table session end fails
-        this.logger.warn(
-          `Failed to end table session for table ${existing.tableId}: ${err}`,
-        );
+      // Auto-end table session when order is completed or cancelled
+      if (
+        (dto.status === 'completed' || dto.status === 'cancelled') &&
+        existing.tableId
+      ) {
+        try {
+          await this.tableService.endSession(
+            businessId,
+            existing.tableId,
+            staffId,
+          );
+          this.logger.log(
+            `Table session ended for table ${existing.tableId} (order ${dto.status})`,
+          );
+        } catch (err) {
+          this.logger.warn(
+            `Failed to end table session for table ${existing.tableId}: ${err}`,
+          );
+        }
       }
-    }
 
-    // Award loyalty points when order is completed
-    if (dto.status === 'completed' && existing.customerId) {
-      try {
-        await this.loyaltyService.awardPointsForOrder(
-          businessId,
-          existing.customerId,
-          orderId,
-        );
-      } catch (err) {
-        this.logger.warn(`Failed to award loyalty points: ${err}`);
-      }
-    }
-
-    // Deduct inventory when order is completed
-    if (dto.status === 'completed') {
-      try {
+      // Deduct inventory when order is completed (inside transaction for atomicity)
+      if (dto.status === 'completed') {
         const menu = await this.menuService.getMenu(businessId);
         const orderItems = existing.items as unknown as OrderItem[];
         const deductions: {
@@ -551,10 +646,21 @@ export class OrderService {
             'System',
           );
         }
-      } catch (err) {
-        this.logger.warn(
-          `Failed to deduct inventory for order ${existing.orderNumber}: ${err}`,
+      }
+
+      return updated;
+    });
+
+    // Award loyalty points when order is completed (non-critical, outside transaction)
+    if (dto.status === 'completed' && existing.customerId) {
+      try {
+        await this.loyaltyService.awardPointsForOrder(
+          businessId,
+          existing.customerId,
+          orderId,
         );
+      } catch (err) {
+        this.logger.warn(`Failed to award loyalty points: ${err}`);
       }
     }
 
@@ -585,6 +691,9 @@ export class OrderService {
     if (existing.status !== 'active') {
       throw new BadRequestException('Cannot modify a non-active order');
     }
+
+    // Validate prices and availability against menu database
+    await this.validateItemPrices(businessId, dto.items);
 
     const now = new Date().toISOString();
     const existingItems = existing.items as unknown as OrderItem[];

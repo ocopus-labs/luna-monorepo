@@ -38,6 +38,7 @@ export class SubscriptionService {
       where: {
         userId,
         status: { in: ['active', 'trialing', 'past_due'] },
+        currentPeriodEnd: { gt: new Date() },
       },
       include: { plan: true },
       orderBy: { createdAt: 'desc' },

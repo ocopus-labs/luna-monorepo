@@ -71,6 +71,7 @@ export class UsageTrackingService {
         where: {
           franchiseId: restaurant.franchiseId,
           status: { in: ['active', 'trialing'] },
+          currentPeriodEnd: { gt: new Date() },
         },
         include: { plan: true },
       });
@@ -171,6 +172,7 @@ export class UsageTrackingService {
         where: {
           franchiseId,
           status: { in: ['active', 'trialing'] },
+          currentPeriodEnd: { gt: new Date() },
         },
         include: { plan: true },
       });

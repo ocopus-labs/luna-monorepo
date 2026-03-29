@@ -51,18 +51,16 @@ export class PaymentService {
     context?: { ipAddress?: string; userAgent?: string },
   ) {
     // Idempotency check: prevent duplicate payments
-    if (dto.idempotencyKey) {
-      const existing = await this.prisma.payment.findFirst({
-        where: {
-          restaurantId: businessId,
-          receipt: { path: ['idempotencyKey'], equals: dto.idempotencyKey },
-        },
-      });
-      if (existing) {
-        throw new ConflictException(
-          'Duplicate payment: this request has already been processed',
-        );
-      }
+    const existingPayment = await this.prisma.payment.findFirst({
+      where: {
+        restaurantId: businessId,
+        receipt: { path: ['idempotencyKey'], equals: dto.idempotencyKey },
+      },
+    });
+    if (existingPayment) {
+      throw new ConflictException(
+        'Duplicate payment: this request has already been processed',
+      );
     }
 
     // Get the order
@@ -245,18 +243,16 @@ export class PaymentService {
     context?: { ipAddress?: string; userAgent?: string },
   ) {
     // Idempotency check: prevent duplicate split payments
-    if (dto.idempotencyKey) {
-      const existing = await this.prisma.payment.findFirst({
-        where: {
-          restaurantId: businessId,
-          receipt: { path: ['idempotencyKey'], equals: dto.idempotencyKey },
-        },
-      });
-      if (existing) {
-        throw new ConflictException(
-          'Duplicate payment: this request has already been processed',
-        );
-      }
+    const existingSplitPayment = await this.prisma.payment.findFirst({
+      where: {
+        restaurantId: businessId,
+        receipt: { path: ['idempotencyKey'], equals: dto.idempotencyKey },
+      },
+    });
+    if (existingSplitPayment) {
+      throw new ConflictException(
+        'Duplicate payment: this request has already been processed',
+      );
     }
 
     // Get the order
@@ -422,46 +418,62 @@ export class PaymentService {
     dto: ProcessRefundDto,
     context?: { ipAddress?: string; userAgent?: string },
   ) {
-    const payment = await this.prisma.payment.findFirst({
-      where: { id: paymentId, restaurantId: businessId, deletedAt: null },
-      include: { order: true },
-    });
-
-    if (!payment) {
-      throw new NotFoundException('Payment not found');
-    }
-
-    if (payment.status === 'refunded') {
-      throw new BadRequestException('Payment is already fully refunded');
-    }
-
-    const paymentAmount = Number(payment.amount);
-    const existingRefunds = (payment.refunds as unknown as RefundEntry[]) || [];
-    const totalRefunded = existingRefunds.reduce((sum, r) => sum + r.amount, 0);
-    const refundableAmount = paymentAmount - totalRefunded;
-
-    if (dto.amount > refundableAmount) {
-      throw new BadRequestException(
-        `Refund amount (${dto.amount}) exceeds refundable amount (${refundableAmount})`,
-      );
-    }
-
-    // Add refund entry
-    const refundEntry: RefundEntry = {
-      id: `ref-${Date.now().toString(36)}`,
-      amount: dto.amount,
-      reason: dto.reason,
-      refundedBy: staffId,
-      refundedAt: new Date().toISOString(),
-      method: dto.refundMethod,
-    };
-
-    const newTotalRefunded = totalRefunded + dto.amount;
-    const newStatus =
-      newTotalRefunded >= paymentAmount ? 'refunded' : 'partially_refunded';
-
-    // Update payment, order balance, create refund record, and audit log atomically
+    // All reads and writes inside a single transaction with row-level locking
+    // to prevent double-refund race conditions
     const updatedPayment = await this.prisma.$transaction(async (tx) => {
+      // Lock the payment row with SELECT ... FOR UPDATE to prevent concurrent refunds
+      const lockedRows = await tx.$queryRawUnsafe<any[]>(
+        `SELECT * FROM "payments" WHERE "id" = $1 AND "restaurant_id" = $2 AND "deleted_at" IS NULL FOR UPDATE`,
+        paymentId,
+        businessId,
+      );
+
+      if (!lockedRows || lockedRows.length === 0) {
+        throw new NotFoundException('Payment not found');
+      }
+
+      const payment = await tx.payment.findFirst({
+        where: { id: paymentId, restaurantId: businessId, deletedAt: null },
+        include: { order: true },
+      });
+
+      if (!payment) {
+        throw new NotFoundException('Payment not found');
+      }
+
+      if (payment.status === 'refunded') {
+        throw new BadRequestException('Payment is already fully refunded');
+      }
+
+      const paymentAmount = Number(payment.amount);
+      const existingRefunds =
+        (payment.refunds as unknown as RefundEntry[]) || [];
+      const totalRefunded = existingRefunds.reduce(
+        (sum, r) => sum + r.amount,
+        0,
+      );
+      const refundableAmount = paymentAmount - totalRefunded;
+
+      if (dto.amount > refundableAmount) {
+        throw new BadRequestException(
+          `Refund amount (${dto.amount}) exceeds refundable amount (${refundableAmount})`,
+        );
+      }
+
+      // Add refund entry
+      const refundEntry: RefundEntry = {
+        id: `ref-${Date.now().toString(36)}`,
+        amount: dto.amount,
+        reason: dto.reason,
+        refundedBy: staffId,
+        refundedAt: new Date().toISOString(),
+        method: dto.refundMethod,
+      };
+
+      const newTotalRefunded = totalRefunded + dto.amount;
+      const newStatus =
+        newTotalRefunded >= paymentAmount ? 'refunded' : 'partially_refunded';
+
       const updated = await tx.payment.update({
         where: { id: paymentId },
         data: {

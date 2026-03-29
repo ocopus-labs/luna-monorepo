@@ -187,8 +187,8 @@ export const createAuthConfig = (
       cookies: {
         session_token: {
           attributes: {
-            sameSite: 'none' as const,
-            secure: true,
+            sameSite: 'lax' as const,
+            secure: process.env.NODE_ENV === 'production',
           },
         },
       },

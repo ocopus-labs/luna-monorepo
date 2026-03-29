@@ -221,71 +221,88 @@ export class InventoryService {
     userName: string,
     context?: { ipAddress?: string; userAgent?: string },
   ): Promise<InventoryItem> {
-    const item = await this.findByIdOrFail(restaurantId, id);
-
-    const previousStock = Number(item.currentStock);
-    let newStock: number;
-
-    switch (dto.type) {
-      case TRANSACTION_TYPES.ADD:
-        newStock = previousStock + dto.quantity;
-        break;
-      case TRANSACTION_TYPES.REMOVE:
-      case TRANSACTION_TYPES.WASTE:
-        if (dto.quantity > previousStock) {
-          throw new BadRequestException(
-            `Insufficient stock. Available: ${previousStock}, Requested: ${dto.quantity}`,
-          );
-        }
-        newStock = previousStock - dto.quantity;
-        break;
-      case TRANSACTION_TYPES.ADJUST:
-        newStock = dto.quantity; // Absolute adjustment
-        break;
-      default:
-        throw new BadRequestException(`Invalid transaction type: ${dto.type}`);
-    }
-
-    const transaction: InventoryTransaction = {
-      id: uuidv4(),
-      type: dto.type,
-      quantity: dto.quantity,
-      previousStock,
-      newStock,
-      reason: dto.reason,
-      reference: dto.reference,
-      performedBy: userName,
-      performedAt: new Date().toISOString(),
-    };
-
-    const existingTransactions = (item.transactions || []) as object[];
-    const status = this.calculateStatus(newStock, Number(item.minimumStock));
-    const totalValue = newStock * Number(item.costPerUnit);
-
-    // Check for low stock alert
-    const alerts = (item.alerts || []) as object[];
-    if (
-      status === INVENTORY_STATUSES.LOW_STOCK &&
-      item.status !== INVENTORY_STATUSES.LOW_STOCK
-    ) {
-      const alert: InventoryAlert = {
-        type: 'low_stock',
-        message: `${item.name} is running low. Current stock: ${newStock} ${item.unit}`,
-        createdAt: new Date().toISOString(),
-        acknowledged: false,
-      };
-      alerts.push(alert);
-    } else if (status === INVENTORY_STATUSES.OUT_OF_STOCK) {
-      const alert: InventoryAlert = {
-        type: 'out_of_stock',
-        message: `${item.name} is out of stock`,
-        createdAt: new Date().toISOString(),
-        acknowledged: false,
-      };
-      alerts.push(alert);
-    }
-
+    // All reads and writes inside a single transaction with row-level locking
+    // to prevent concurrent stock updates from causing negative stock
     const updatedItem = await this.prisma.$transaction(async (tx) => {
+      // Lock the inventory row with SELECT ... FOR UPDATE
+      await tx.$queryRawUnsafe(
+        `SELECT "id" FROM "inventory_items" WHERE "id" = $1 AND "restaurant_id" = $2 FOR UPDATE`,
+        id,
+        restaurantId,
+      );
+
+      const item = await tx.inventoryItem.findFirst({
+        where: { id, restaurantId, deletedAt: null },
+      });
+
+      if (!item) {
+        throw new NotFoundException('Inventory item not found');
+      }
+
+      const previousStock = Number(item.currentStock);
+      let newStock: number;
+
+      switch (dto.type) {
+        case TRANSACTION_TYPES.ADD:
+          newStock = previousStock + dto.quantity;
+          break;
+        case TRANSACTION_TYPES.REMOVE:
+        case TRANSACTION_TYPES.WASTE:
+          if (dto.quantity > previousStock) {
+            throw new BadRequestException(
+              `Insufficient stock. Available: ${previousStock}, Requested: ${dto.quantity}`,
+            );
+          }
+          newStock = previousStock - dto.quantity;
+          break;
+        case TRANSACTION_TYPES.ADJUST:
+          newStock = dto.quantity; // Absolute adjustment
+          break;
+        default:
+          throw new BadRequestException(
+            `Invalid transaction type: ${dto.type}`,
+          );
+      }
+
+      const transaction: InventoryTransaction = {
+        id: uuidv4(),
+        type: dto.type,
+        quantity: dto.quantity,
+        previousStock,
+        newStock,
+        reason: dto.reason,
+        reference: dto.reference,
+        performedBy: userName,
+        performedAt: new Date().toISOString(),
+      };
+
+      const existingTransactions = (item.transactions || []) as object[];
+      const status = this.calculateStatus(newStock, Number(item.minimumStock));
+      const totalValue = newStock * Number(item.costPerUnit);
+
+      // Check for low stock alert
+      const alerts = (item.alerts || []) as object[];
+      if (
+        status === INVENTORY_STATUSES.LOW_STOCK &&
+        item.status !== INVENTORY_STATUSES.LOW_STOCK
+      ) {
+        const alert: InventoryAlert = {
+          type: 'low_stock',
+          message: `${item.name} is running low. Current stock: ${newStock} ${item.unit}`,
+          createdAt: new Date().toISOString(),
+          acknowledged: false,
+        };
+        alerts.push(alert);
+      } else if (status === INVENTORY_STATUSES.OUT_OF_STOCK) {
+        const alert: InventoryAlert = {
+          type: 'out_of_stock',
+          message: `${item.name} is out of stock`,
+          createdAt: new Date().toISOString(),
+          acknowledged: false,
+        };
+        alerts.push(alert);
+      }
+
       const updated = await tx.inventoryItem.update({
         where: { id },
         data: {

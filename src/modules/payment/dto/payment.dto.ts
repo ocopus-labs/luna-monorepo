@@ -68,9 +68,8 @@ export class CreatePaymentDto {
   @IsEnum(['cash', 'card', 'upi', 'net_banking', 'wallet', 'other'])
   method: PaymentMethod;
 
-  @IsOptional()
   @IsString()
-  idempotencyKey?: string;
+  idempotencyKey: string;
 
   @IsOptional()
   @ValidateNested()
@@ -125,9 +124,8 @@ export class CreateSplitPaymentDto {
   @IsString()
   orderId: string;
 
-  @IsOptional()
   @IsString()
-  idempotencyKey?: string;
+  idempotencyKey: string;
 
   @IsArray()
   @ValidateNested({ each: true })
