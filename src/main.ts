@@ -7,6 +7,7 @@ import cookieParser from 'cookie-parser';
 import compression from 'compression';
 import { toNodeHandler } from 'better-auth/node';
 import { AuthService as BetterAuthService } from '@thallesp/nestjs-better-auth';
+import { AllExceptionsFilter } from './lib/common';
 
 dotenv.config();
 
@@ -91,6 +92,9 @@ async function bootstrap() {
       threshold: 1024, // Only compress responses > 1KB
     }),
   );
+
+  // Global exception filter — sanitizes error responses and logs
+  app.useGlobalFilters(new AllExceptionsFilter());
 
   // Set global API prefix (exclude Better Auth routes and webhook routes)
   app.setGlobalPrefix('api', {

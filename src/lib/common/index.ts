@@ -2,6 +2,9 @@
 // Export decorators
 export * from './decorators';
 
+// Export filters
+export * from './filters';
+
 // Export guards
 export * from './guards';
 

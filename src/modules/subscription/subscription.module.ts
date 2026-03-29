@@ -7,6 +7,7 @@ import { PlanService } from './plan.service';
 import { UsageTrackingService } from './usage-tracking.service';
 import { DodoService } from './dodo/dodo.service';
 import { DodoWebhookController } from './dodo/dodo-webhook.controller';
+import { DodoWebhookRetryService } from './dodo/dodo-webhook-retry.service';
 import { SubscriptionGuard } from './guards/subscription.guard';
 
 @Module({
@@ -17,6 +18,7 @@ import { SubscriptionGuard } from './guards/subscription.guard';
     PlanService,
     UsageTrackingService,
     DodoService,
+    DodoWebhookRetryService,
     SubscriptionGuard,
   ],
   exports: [

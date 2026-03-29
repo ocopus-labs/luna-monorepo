@@ -96,30 +96,45 @@ export class ExpenseSchedulerService {
     );
   }
 
+  /**
+   * Compute the most recent past due date using UTC to avoid
+   * timezone drift when the server runs in a different timezone
+   * than the restaurant.
+   */
   private computeNextDueDate(createdAt: Date, frequency: string): Date | null {
     const now = new Date();
-    const date = new Date(createdAt);
+    // Work in UTC to avoid server-local timezone issues
+    const date = new Date(
+      Date.UTC(
+        createdAt.getUTCFullYear(),
+        createdAt.getUTCMonth(),
+        createdAt.getUTCDate(),
+      ),
+    );
+    const nowUtc = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
+    );
 
     switch (frequency) {
       case 'daily':
-        while (date <= now) date.setDate(date.getDate() + 1);
-        // Return the most recent past due date (within last day)
-        date.setDate(date.getDate() - 1);
+        while (date <= nowUtc) date.setUTCDate(date.getUTCDate() + 1);
+        date.setUTCDate(date.getUTCDate() - 1);
         return date;
 
       case 'weekly':
-        while (date <= now) date.setDate(date.getDate() + 7);
-        date.setDate(date.getDate() - 7);
+        while (date <= nowUtc) date.setUTCDate(date.getUTCDate() + 7);
+        date.setUTCDate(date.getUTCDate() - 7);
         return date;
 
       case 'monthly':
-        while (date <= now) date.setMonth(date.getMonth() + 1);
-        date.setMonth(date.getMonth() - 1);
+        while (date <= nowUtc) date.setUTCMonth(date.getUTCMonth() + 1);
+        date.setUTCMonth(date.getUTCMonth() - 1);
         return date;
 
       case 'yearly':
-        while (date <= now) date.setFullYear(date.getFullYear() + 1);
-        date.setFullYear(date.getFullYear() - 1);
+        while (date <= nowUtc)
+          date.setUTCFullYear(date.getUTCFullYear() + 1);
+        date.setUTCFullYear(date.getUTCFullYear() - 1);
         return date;
 
       default:

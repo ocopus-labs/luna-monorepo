@@ -743,14 +743,17 @@ export class OrderService {
       },
     });
 
+    // Calculate new balance: new total minus what's already been paid.
+    // amountPaid = old total - old balance (works correctly with partial payments and refunds)
+    const amountPaid = Number(existingPricing.total) - Number(existing.balanceDue);
+    const newBalanceDue = Math.max(0, pricing.total - amountPaid);
+
     const order = await this.prisma.order.update({
       where: { id: orderId },
       data: {
         items: allItems as unknown as object[],
         pricing: pricing as unknown as object,
-        balanceDue:
-          pricing.total -
-          (Number(existingPricing.total) - Number(existing.balanceDue)),
+        balanceDue: newBalanceDue,
         auditTrail: auditTrail as unknown as object[],
       },
       include: {
