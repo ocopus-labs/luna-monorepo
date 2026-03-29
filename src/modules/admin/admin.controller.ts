@@ -3,6 +3,7 @@ import {
   Get,
   Post,
   Patch,
+  Delete,
   Param,
   Query,
   Body,
@@ -746,5 +747,111 @@ export class AdminController {
     @Session() session: UserSession,
   ) {
     return this.adminService.updatePlatformSettings(body, session.user.id);
+  }
+
+  // ==================== DEEP USER MANAGEMENT ====================
+
+  @Post('users/:id/reset-password')
+  @HttpCode(HttpStatus.OK)
+  async resetUserPassword(
+    @Param('id') userId: string,
+    @Session() session: UserSession,
+  ) {
+    return this.adminService.adminResetPassword(userId, session.user.id);
+  }
+
+  @Post('users/:id/verify-email')
+  @HttpCode(HttpStatus.OK)
+  async forceVerifyEmail(
+    @Param('id') userId: string,
+    @Session() session: UserSession,
+  ) {
+    return this.adminService.adminForceVerifyEmail(userId, session.user.id);
+  }
+
+  @Post('users/:id/disable-2fa')
+  @HttpCode(HttpStatus.OK)
+  async disable2FA(
+    @Param('id') userId: string,
+    @Session() session: UserSession,
+  ) {
+    return this.adminService.adminDisable2FA(userId, session.user.id);
+  }
+
+  @Get('users/:id/sessions')
+  async getUserSessions(@Param('id') userId: string) {
+    return this.adminService.adminListUserSessions(userId);
+  }
+
+  @Delete('users/:id/sessions/:sessionId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async revokeUserSession(
+    @Param('id') userId: string,
+    @Param('sessionId') sessionId: string,
+    @Session() session: UserSession,
+  ) {
+    await this.adminService.adminRevokeSession(userId, sessionId, session.user.id);
+  }
+
+  @Delete('users/:id/sessions')
+  @HttpCode(HttpStatus.OK)
+  async revokeAllUserSessions(
+    @Param('id') userId: string,
+    @Session() session: UserSession,
+  ) {
+    return this.adminService.adminRevokeAllSessions(userId, session.user.id);
+  }
+
+  @Delete('users/:id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async deleteUser(
+    @Param('id') userId: string,
+    @Session() session: UserSession,
+  ) {
+    await this.adminService.adminDeleteUser(userId, session.user.id);
+  }
+
+  // ==================== DEEP BUSINESS MANAGEMENT ====================
+
+  @Post('businesses/:id/transfer-ownership')
+  @HttpCode(HttpStatus.OK)
+  async transferBusinessOwnership(
+    @Param('id') businessId: string,
+    @Body('newOwnerId') newOwnerId: string,
+    @Session() session: UserSession,
+  ) {
+    return this.adminService.adminTransferOwnership(
+      businessId,
+      newOwnerId,
+      session.user.id,
+    );
+  }
+
+  @Get('businesses/:id/orders')
+  async getBusinessOrders(
+    @Param('id') businessId: string,
+    @Query('page', new ParseIntPipe({ optional: true })) page: number = 1,
+    @Query('limit', new ParseIntPipe({ optional: true })) limit: number = 20,
+    @Query('status') status?: string,
+  ) {
+    return this.adminService.adminGetBusinessOrders(businessId, page, limit, status);
+  }
+
+  @Get('businesses/:id/payments')
+  async getBusinessPayments(
+    @Param('id') businessId: string,
+    @Query('page', new ParseIntPipe({ optional: true })) page: number = 1,
+    @Query('limit', new ParseIntPipe({ optional: true })) limit: number = 20,
+  ) {
+    return this.adminService.adminGetBusinessPayments(businessId, page, limit);
+  }
+
+  @Get('businesses/:id/audit-logs')
+  async getBusinessAuditLogs(
+    @Param('id') businessId: string,
+    @Query('page', new ParseIntPipe({ optional: true })) page: number = 1,
+    @Query('limit', new ParseIntPipe({ optional: true })) limit: number = 50,
+  ) {
+    return this.adminService.adminGetBusinessAuditLogs(businessId, page, limit);
   }
 }
