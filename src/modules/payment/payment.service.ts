@@ -7,7 +7,6 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { Decimal } from '@prisma/client/runtime/library';
-import { randomUUID } from 'crypto';
 import {
   CreatePaymentDto,
   CreateSplitPaymentDto,
@@ -22,6 +21,7 @@ import type {
   PaymentSummary,
 } from './interfaces';
 import { TaxService } from 'src/modules/tax';
+import { generatePaymentNumber, generateReceiptNumber } from 'src/lib/common';
 
 @Injectable()
 export class PaymentService {
@@ -31,18 +31,6 @@ export class PaymentService {
     private readonly prisma: PrismaService,
     private readonly taxService: TaxService,
   ) {}
-
-  private generatePaymentNumber(): string {
-    const timestamp = Date.now().toString(36).toUpperCase();
-    const random = randomUUID().replace(/-/g, '').substring(0, 8).toUpperCase();
-    return `PAY-${timestamp}-${random}`;
-  }
-
-  private generateReceiptNumber(): string {
-    const timestamp = Date.now().toString(36).toUpperCase();
-    const random = randomUUID().replace(/-/g, '').substring(0, 8).toUpperCase();
-    return `RCP-${timestamp}-${random}`;
-  }
 
   async createPayment(
     businessId: string,
@@ -87,7 +75,7 @@ export class PaymentService {
       );
     }
 
-    const paymentNumber = this.generatePaymentNumber();
+    const paymentNumber = generatePaymentNumber();
     const pricing = order.pricing as {
       subtotal: number;
       taxRate: number;
@@ -146,7 +134,7 @@ export class PaymentService {
           processedBy: staffId,
           processedAt: new Date(),
           receipt: {
-            receiptNumber: this.generateReceiptNumber(),
+            receiptNumber: generateReceiptNumber(),
             generatedAt: new Date().toISOString(),
             paymentMethod: dto.method,
             amountPaid: dto.amount,
@@ -172,20 +160,9 @@ export class PaymentService {
         }
       }
 
-      const updatedOrder = await tx.order.update({
-        where: { id: dto.orderId },
-        data: {
-          balanceDue: newBalance,
-          paymentStatus: newPaymentStatus,
-          ...(invoiceNumber && { invoiceNumber }),
-        },
-      });
-
-      // Add audit trail entry for payment status change on the order
+      // Build updated audit trail before the single order update
       const existingAuditTrail =
-        (updatedOrder.auditTrail as unknown as Array<
-          Record<string, unknown>
-        >) || [];
+        (order.auditTrail as unknown as Array<Record<string, unknown>>) || [];
       existingAuditTrail.push({
         action: 'order.payment_received',
         performedBy: staffId,
@@ -199,9 +176,16 @@ export class PaymentService {
           ...(invoiceNumber && { invoiceNumber }),
         },
       });
+
+      // Single atomic order update (balance + status + audit trail)
       await tx.order.update({
         where: { id: dto.orderId },
-        data: { auditTrail: existingAuditTrail as unknown as object[] },
+        data: {
+          balanceDue: newBalance,
+          paymentStatus: newPaymentStatus,
+          auditTrail: existingAuditTrail as unknown as object[],
+          ...(invoiceNumber && { invoiceNumber }),
+        },
       });
 
       await tx.auditLog.create({
@@ -317,7 +301,7 @@ export class PaymentService {
     const payments = await this.prisma.$transaction(async (tx) => {
       const createdPayments = [];
       for (const p of dto.payments) {
-        const paymentNumber = this.generatePaymentNumber();
+        const paymentNumber = generatePaymentNumber();
 
         let change = 0;
         if (p.method === 'cash' && p.cashReceived) {
@@ -338,7 +322,7 @@ export class PaymentService {
             processedBy: staffId,
             processedAt: new Date(),
             receipt: {
-              receiptNumber: this.generateReceiptNumber(),
+              receiptNumber: generateReceiptNumber(),
               generatedAt: new Date().toISOString(),
               paymentMethod: p.method,
               amountPaid: p.amount,
@@ -766,7 +750,7 @@ export class PaymentService {
     const receipt: Receipt = {
       receiptNumber:
         (payment.receipt as { receiptNumber?: string })?.receiptNumber ||
-        this.generateReceiptNumber(),
+        generateReceiptNumber(),
       generatedAt: new Date().toISOString(),
       items: orderItems.map((item) => ({
         name: item.name,

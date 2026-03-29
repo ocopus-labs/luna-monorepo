@@ -18,16 +18,7 @@ import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { AnnouncementService } from './announcement.service';
 import { CreateAnnouncementDto } from './dto/create-announcement.dto';
 import { UpdateAnnouncementDto } from './dto/update-announcement.dto';
-import { Sanitize } from 'src/lib/common';
-
-interface UserSession {
-  user: {
-    id: string;
-    email: string;
-    name?: string;
-    role?: string;
-  };
-}
+import { Sanitize, UserSession } from 'src/lib/common';
 
 // ==================== ADMIN ENDPOINTS ====================
 

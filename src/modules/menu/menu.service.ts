@@ -27,6 +27,7 @@ import {
 } from './interfaces';
 import { InventoryService } from '../inventory/inventory.service';
 import type { LinkedMenuItem } from '../inventory/interfaces';
+import { AuditLogService } from 'src/lib/common';
 
 @Injectable()
 export class MenuService {
@@ -36,6 +37,7 @@ export class MenuService {
     private prisma: PrismaService,
     private cloudinaryService: CloudinaryService,
     private inventoryService: InventoryService,
+    private readonly auditLogService: AuditLogService,
   ) {}
 
   /**
@@ -314,11 +316,12 @@ export class MenuService {
     categories.push(newCategory);
 
     await this.saveMenuData(menuRecord.id, { categories, items, modifierGroups });
-    await this.createAuditLog(
+    await this.auditLogService.create(
       businessId,
       userId,
       'CREATE',
       'menu_category',
+      null,
       { categoryId: newCategory.id, name: newCategory.name },
       context,
     );
@@ -366,11 +369,12 @@ export class MenuService {
     categories[categoryIndex] = updatedCategory;
 
     await this.saveMenuData(menuRecord.id, { categories, items, modifierGroups });
-    await this.createAuditLog(
+    await this.auditLogService.create(
       businessId,
       userId,
       'UPDATE',
       'menu_category',
+      null,
       { categoryId, updatedFields: Object.keys(dto) },
       context,
     );
@@ -409,11 +413,12 @@ export class MenuService {
     const filteredCategories = categories.filter((c) => c.id !== categoryId);
 
     await this.saveMenuData(menuRecord.id, { categories: filteredCategories, items, modifierGroups });
-    await this.createAuditLog(
+    await this.auditLogService.create(
       businessId,
       userId,
       'DELETE',
       'menu_category',
+      null,
       { categoryId },
       context,
     );
@@ -457,11 +462,12 @@ export class MenuService {
       items,
       modifierGroups,
     });
-    await this.createAuditLog(
+    await this.auditLogService.create(
       businessId,
       userId,
       'REORDER',
       'menu_categories',
+      null,
       {},
     );
 
@@ -585,11 +591,12 @@ export class MenuService {
       );
     }
 
-    await this.createAuditLog(
+    await this.auditLogService.create(
       businessId,
       userId,
       'CREATE',
       'menu_item',
+      null,
       { itemId: newItem.id, name: newItem.name },
       context,
     );
@@ -677,11 +684,12 @@ export class MenuService {
       );
     }
 
-    await this.createAuditLog(
+    await this.auditLogService.create(
       businessId,
       userId,
       'UPDATE',
       'menu_item',
+      null,
       { itemId, updatedFields: Object.keys(dto) },
       context,
     );
@@ -725,11 +733,12 @@ export class MenuService {
     items = items.filter((i) => i.id !== itemId);
 
     await this.saveMenuData(menuRecord.id, { categories, items, modifierGroups });
-    await this.createAuditLog(
+    await this.auditLogService.create(
       businessId,
       userId,
       'DELETE',
       'menu_item',
+      null,
       { itemId },
       context,
     );
@@ -781,7 +790,7 @@ export class MenuService {
     }
 
     await this.saveMenuData(menuRecord.id, { categories, items, modifierGroups });
-    await this.createAuditLog(businessId, userId, 'BULK_UPDATE', 'menu_items', {
+    await this.auditLogService.create(businessId, userId, 'BULK_UPDATE', 'menu_items', null, {
       itemIds,
       isAvailable,
     });
@@ -863,11 +872,12 @@ export class MenuService {
       items,
       modifierGroups,
     });
-    await this.createAuditLog(
+    await this.auditLogService.create(
       businessId,
       userId,
       'CREATE',
       'modifier_group',
+      null,
       { groupId: newGroup.id, name: newGroup.name },
       context,
     );
@@ -926,11 +936,12 @@ export class MenuService {
       items,
       modifierGroups,
     });
-    await this.createAuditLog(
+    await this.auditLogService.create(
       businessId,
       userId,
       'UPDATE',
       'modifier_group',
+      null,
       { groupId, updatedFields: Object.keys(dto) },
       context,
     );
@@ -967,11 +978,12 @@ export class MenuService {
       items,
       modifierGroups,
     });
-    await this.createAuditLog(
+    await this.auditLogService.create(
       businessId,
       userId,
       'DELETE',
       'modifier_group',
+      null,
       { groupId },
       context,
     );
@@ -998,7 +1010,7 @@ export class MenuService {
       },
     });
 
-    await this.createAuditLog(businessId, userId, 'PUBLISH', 'menu', {
+    await this.auditLogService.create(businessId, userId, 'PUBLISH', 'menu', null, {
       version: newVersion,
     });
 
@@ -1006,30 +1018,6 @@ export class MenuService {
       `Menu published: version ${newVersion} for business ${businessId}`,
     );
     return this.getMenu(businessId);
-  }
-
-  /**
-   * Create audit log entry
-   */
-  private async createAuditLog(
-    businessId: string,
-    userId: string,
-    action: string,
-    resource: string,
-    details: Record<string, unknown>,
-    context?: { ipAddress?: string; userAgent?: string },
-  ): Promise<void> {
-    await this.prisma.auditLog.create({
-      data: {
-        restaurantId: businessId,
-        userId,
-        action,
-        resource,
-        details: details as object,
-        ipAddress: context?.ipAddress,
-        userAgent: context?.userAgent,
-      },
-    });
   }
 
   /**

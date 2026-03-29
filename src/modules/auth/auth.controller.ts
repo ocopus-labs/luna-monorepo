@@ -22,11 +22,7 @@ import { PermissionDto } from './dto/grant-permission.dto';
 import { BanUserDto } from './dto/ban-user.dto';
 import { VerifyEmailDto } from './dto/verify-email.dto';
 import { UpdatePreferencesDto } from './dto/update-preferences.dto';
-
-interface UserSession {
-  user: UserWithRole;
-  token?: string;
-}
+import { UserSession } from 'src/lib/common';
 
 @Controller('users')
 @UsePipes(new ValidationPipe({ transform: true }))

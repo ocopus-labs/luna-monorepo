@@ -34,6 +34,41 @@ export class CloudinaryService {
     }
   }
 
+  private static readonly ALLOWED_MIME_TYPES = [
+    'image/jpeg',
+    'image/png',
+    'image/gif',
+    'image/webp',
+    'image/svg+xml',
+  ];
+
+  // 5MB max for base64-encoded images (~6.67MB base64 string)
+  private static readonly MAX_BASE64_LENGTH = 7 * 1024 * 1024;
+
+  private validateImageData(imageData: string): void {
+    if (!imageData.startsWith('data:')) {
+      return; // URL, will be validated by Cloudinary
+    }
+
+    // Validate MIME type
+    const mimeMatch = imageData.match(/^data:(image\/[a-z+]+);base64,/);
+    if (!mimeMatch) {
+      throw new Error('Invalid image data: must be a base64-encoded image');
+    }
+
+    const mimeType = mimeMatch[1];
+    if (!CloudinaryService.ALLOWED_MIME_TYPES.includes(mimeType)) {
+      throw new Error(
+        `Unsupported image type: ${mimeType}. Allowed: ${CloudinaryService.ALLOWED_MIME_TYPES.join(', ')}`,
+      );
+    }
+
+    // Validate size
+    if (imageData.length > CloudinaryService.MAX_BASE64_LENGTH) {
+      throw new Error('Image too large. Maximum size is 5MB.');
+    }
+  }
+
   async uploadImage(
     imageData: string,
     folder: string = 'business-logos',
@@ -41,6 +76,8 @@ export class CloudinaryService {
     if (!this.isConfigured) {
       throw new Error('Cloudinary is not configured');
     }
+
+    this.validateImageData(imageData);
 
     try {
       const result: UploadApiResponse = await cloudinary.uploader.upload(

@@ -21,12 +21,16 @@ import {
   TRANSACTION_TYPES,
 } from './interfaces';
 import { v4 as uuidv4 } from 'uuid';
+import { AuditLogService } from 'src/lib/common';
 
 @Injectable()
 export class InventoryService {
   private readonly logger = new Logger(InventoryService.name);
 
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private readonly auditLogService: AuditLogService,
+  ) {}
 
   async create(
     restaurantId: string,
@@ -69,7 +73,7 @@ export class InventoryService {
       },
     });
 
-    await this.createAuditLog(
+    await this.auditLogService.create(
       restaurantId,
       userId,
       'CREATE',
@@ -198,7 +202,7 @@ export class InventoryService {
       data: updateData,
     });
 
-    await this.createAuditLog(
+    await this.auditLogService.create(
       restaurantId,
       userId,
       'UPDATE',
@@ -332,7 +336,7 @@ export class InventoryService {
       return updated;
     });
 
-    await this.createAuditLog(
+    await this.auditLogService.create(
       restaurantId,
       userId,
       'STOCK_TRANSACTION',
@@ -437,7 +441,7 @@ export class InventoryService {
       data: { isActive: false, status: INVENTORY_STATUSES.DISCONTINUED },
     });
 
-    await this.createAuditLog(
+    await this.auditLogService.create(
       restaurantId,
       userId,
       'DELETE',
@@ -541,26 +545,4 @@ export class InventoryService {
     return INVENTORY_STATUSES.IN_STOCK;
   }
 
-  private async createAuditLog(
-    restaurantId: string,
-    userId: string,
-    action: string,
-    resource: string,
-    resourceId: string,
-    details: Record<string, unknown>,
-    context?: { ipAddress?: string; userAgent?: string },
-  ): Promise<void> {
-    await this.prisma.auditLog.create({
-      data: {
-        restaurantId,
-        userId,
-        action,
-        resource,
-        resourceId,
-        details: details as object,
-        ipAddress: context?.ipAddress,
-        userAgent: context?.userAgent,
-      },
-    });
-  }
 }

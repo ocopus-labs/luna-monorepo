@@ -23,6 +23,7 @@ import {
   TableMaintenanceLog,
 } from './interfaces';
 import { ReservationService } from 'src/modules/reservation/reservation.service';
+import { AuditLogService } from 'src/lib/common';
 
 @Injectable()
 export class TableService {
@@ -32,6 +33,7 @@ export class TableService {
     private prisma: PrismaService,
     @Inject(forwardRef(() => ReservationService))
     private reservationService: ReservationService,
+    private readonly auditLogService: AuditLogService,
   ) {}
 
   async create(
@@ -75,7 +77,7 @@ export class TableService {
       },
     });
 
-    await this.createAuditLog(
+    await this.auditLogService.create(
       restaurantId,
       userId,
       'CREATE',
@@ -184,7 +186,7 @@ export class TableService {
       data: updateData,
     });
 
-    await this.createAuditLog(restaurantId, userId, 'UPDATE', 'table', id, {
+    await this.auditLogService.create(restaurantId, userId, 'UPDATE', 'table', id, {
       updatedFields: Object.keys(dto),
     });
 
@@ -213,7 +215,7 @@ export class TableService {
         },
       });
 
-      await this.createAuditLog(
+      await this.auditLogService.create(
         restaurantId,
         userId,
         'UPDATE_STATUS',
@@ -230,7 +232,7 @@ export class TableService {
       data: { status: dto.status },
     });
 
-    await this.createAuditLog(
+    await this.auditLogService.create(
       restaurantId,
       userId,
       'UPDATE_STATUS',
@@ -291,7 +293,7 @@ export class TableService {
       },
     });
 
-    await this.createAuditLog(
+    await this.auditLogService.create(
       restaurantId,
       userId,
       'START_SESSION',
@@ -350,7 +352,7 @@ export class TableService {
       },
     });
 
-    await this.createAuditLog(
+    await this.auditLogService.create(
       restaurantId,
       userId,
       'END_SESSION',
@@ -392,7 +394,7 @@ export class TableService {
       },
     });
 
-    await this.createAuditLog(
+    await this.auditLogService.create(
       restaurantId,
       userId,
       'MAINTENANCE',
@@ -433,7 +435,7 @@ export class TableService {
       where: { id },
     });
 
-    await this.createAuditLog(restaurantId, userId, 'DELETE', 'table', id, {
+    await this.auditLogService.create(restaurantId, userId, 'DELETE', 'table', id, {
       tableNumber: table.tableNumber,
     });
 
@@ -491,28 +493,4 @@ export class TableService {
     return stats;
   }
 
-  private async createAuditLog(
-    restaurantId: string,
-    userId: string,
-    action: string,
-    resource: string,
-    resourceId: string,
-    details: Record<string, unknown>,
-    context?: { ipAddress?: string; userAgent?: string },
-  ): Promise<void> {
-    await this.prisma.auditLog.create({
-      data: {
-        restaurantId,
-        userId,
-        action,
-        resource,
-        resourceId,
-        details: {
-          ...details,
-          ipAddress: context?.ipAddress,
-          userAgent: context?.userAgent,
-        } as object,
-      },
-    });
-  }
 }

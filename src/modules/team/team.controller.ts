@@ -26,18 +26,9 @@ import {
   UpdateMemberPermissionsDto,
   SuspendMemberDto,
 } from './dto';
-import { BusinessRoles, generateCsv, HttpCacheTTL, Sanitize } from 'src/lib/common';
+import { BusinessRoles, generateCsv, HttpCacheTTL, Sanitize, clampPagination, UserSession } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { TeamMemberStatus } from './interfaces';
-
-interface UserSession {
-  user: {
-    id: string;
-    email: string;
-    name?: string;
-    role?: string;
-  };
-}
 
 @Controller('business/:businessId/team')
 @UsePipes(new ValidationPipe({ transform: true }))
@@ -56,23 +47,22 @@ export class TeamController {
     @Query('offset') offset?: string,
     @Session() session?: UserSession,
   ) {
-    const parsedLimit = limit ? parseInt(limit, 10) : undefined;
-    const parsedOffset = offset ? parseInt(offset, 10) : undefined;
+    const pagination = clampPagination(limit, offset);
 
     if (status) {
       const result = await this.teamService.findByStatus(
         businessId,
         status,
-        parsedLimit,
-        parsedOffset,
+        pagination.limit,
+        pagination.offset,
       );
       return result;
     }
 
     const result = await this.teamService.findAll(
       businessId,
-      parsedLimit,
-      parsedOffset,
+      pagination.limit,
+      pagination.offset,
     );
     return result;
   }

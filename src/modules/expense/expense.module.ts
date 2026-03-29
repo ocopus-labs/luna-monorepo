@@ -4,11 +4,12 @@ import { ExpenseService } from './expense.service';
 import { ExpenseSchedulerService } from './expense-scheduler.service';
 import { PrismaModule } from '../prisma/prisma.module';
 import { BusinessModule } from '../business/business.module';
+import { AuditLogService } from 'src/lib/common';
 
 @Module({
   imports: [PrismaModule, BusinessModule],
   controllers: [ExpenseController],
-  providers: [ExpenseService, ExpenseSchedulerService],
+  providers: [ExpenseService, ExpenseSchedulerService, AuditLogService],
   exports: [ExpenseService],
 })
 export class ExpenseModule {}

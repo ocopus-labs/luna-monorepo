@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { CreateReservationDto, UpdateReservationDto } from './dto';
+import { AuditLogService } from 'src/lib/common';
 
 const DEFAULT_DURATION = 90; // minutes
 
@@ -14,7 +15,10 @@ const DEFAULT_DURATION = 90; // minutes
 export class ReservationService {
   private readonly logger = new Logger(ReservationService.name);
 
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private readonly auditLogService: AuditLogService,
+  ) {}
 
   /**
    * Check if a table has a conflicting reservation at the given date/time.
@@ -104,7 +108,7 @@ export class ReservationService {
       include: { table: true },
     });
 
-    await this.createAuditLog(
+    await this.auditLogService.create(
       restaurantId,
       userId,
       'CREATE',
@@ -232,7 +236,7 @@ export class ReservationService {
       include: { table: true },
     });
 
-    await this.createAuditLog(
+    await this.auditLogService.create(
       restaurantId,
       userId,
       'UPDATE',
@@ -267,7 +271,7 @@ export class ReservationService {
       await this.syncTableStatus(reservation.tableId, restaurantId);
     }
 
-    await this.createAuditLog(
+    await this.auditLogService.create(
       restaurantId,
       userId,
       'CONFIRM',
@@ -311,7 +315,7 @@ export class ReservationService {
       await this.syncTableStatus(reservation.tableId, restaurantId);
     }
 
-    await this.createAuditLog(
+    await this.auditLogService.create(
       restaurantId,
       userId,
       'CANCEL',
@@ -372,7 +376,7 @@ export class ReservationService {
       include: { table: true },
     });
 
-    await this.createAuditLog(
+    await this.auditLogService.create(
       restaurantId,
       userId,
       'SEAT',
@@ -407,7 +411,7 @@ export class ReservationService {
       await this.syncTableStatus(reservation.tableId, restaurantId);
     }
 
-    await this.createAuditLog(
+    await this.auditLogService.create(
       restaurantId,
       userId,
       'COMPLETE',
@@ -426,7 +430,7 @@ export class ReservationService {
       where: { id },
     });
 
-    await this.createAuditLog(
+    await this.auditLogService.create(
       restaurantId,
       userId,
       'DELETE',
@@ -558,23 +562,4 @@ export class ReservationService {
     }
   }
 
-  private async createAuditLog(
-    restaurantId: string,
-    userId: string,
-    action: string,
-    resource: string,
-    resourceId: string,
-    details: Record<string, unknown>,
-  ): Promise<void> {
-    await this.prisma.auditLog.create({
-      data: {
-        restaurantId,
-        userId,
-        action,
-        resource,
-        resourceId,
-        details: details as object,
-      },
-    });
-  }
 }

@@ -16,17 +16,8 @@ import {
   RedeemPointsDto,
   AdjustPointsDto,
 } from './dto';
-import { BusinessRoles } from 'src/lib/common';
+import { BusinessRoles, clampPagination, UserSession } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
-
-interface UserSession {
-  user: {
-    id: string;
-    email: string;
-    name?: string;
-    role?: string;
-  };
-}
 
 @Controller('business/:businessId/loyalty')
 @UsePipes(new ValidationPipe({ transform: true }))
@@ -84,12 +75,13 @@ export class LoyaltyController {
     @Query('limit') limit?: string,
     @Query('offset') offset?: string,
   ) {
+    const pagination = clampPagination(limit, offset);
     const result = await this.loyaltyService.getAccountWithTransactions(
       businessId,
       customerId,
       {
-        limit: limit ? parseInt(limit, 10) : undefined,
-        offset: offset ? parseInt(offset, 10) : undefined,
+        limit: pagination.limit,
+        offset: pagination.offset,
       },
     );
     return {
@@ -149,9 +141,10 @@ export class LoyaltyController {
     @Param('businessId') businessId: string,
     @Query('limit') limit?: string,
   ) {
+    const pagination = clampPagination(limit);
     const leaderboard = await this.loyaltyService.getLeaderboard(
       businessId,
-      limit ? parseInt(limit, 10) : undefined,
+      pagination.limit,
     );
     return { leaderboard };
   }

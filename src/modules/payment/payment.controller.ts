@@ -22,17 +22,9 @@ import {
   CreateSplitPaymentDto,
   ProcessRefundDto,
 } from './dto';
-import { BusinessRoles, generateCsv } from 'src/lib/common';
+import { BusinessRoles, generateCsv, clampPagination, UserSession } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import type { PaymentMethod } from './interfaces';
-
-interface UserSession {
-  user: {
-    id: string;
-    email: string;
-    name?: string;
-  };
-}
 
 @Controller('business/:businessId/payments')
 @UsePipes(new ValidationPipe({ transform: true }))
@@ -103,13 +95,14 @@ export class PaymentController {
     @Query('limit') limit?: string,
     @Query('offset') offset?: string,
   ) {
+    const pagination = clampPagination(limit, offset);
     return this.paymentService.getPayments(businessId, {
       method,
       status,
       fromDate: fromDate ? new Date(fromDate) : undefined,
       toDate: toDate ? new Date(toDate) : undefined,
-      limit: limit ? parseInt(limit, 10) : undefined,
-      offset: offset ? parseInt(offset, 10) : undefined,
+      limit: pagination.limit,
+      offset: pagination.offset,
     });
   }
 
@@ -244,9 +237,10 @@ export class PaymentController {
     @Query('limit') limit?: string,
     @Query('offset') offset?: string,
   ) {
+    const pagination = clampPagination(limit, offset);
     return this.paymentService.getRefunds(businessId, paymentId, {
-      limit: limit ? parseInt(limit, 10) : undefined,
-      offset: offset ? parseInt(offset, 10) : undefined,
+      limit: pagination.limit,
+      offset: pagination.offset,
     });
   }
 

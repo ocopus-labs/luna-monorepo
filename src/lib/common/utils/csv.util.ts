@@ -1,9 +1,14 @@
 /**
  * Generates a CSV string from headers and rows, escaping values as needed.
+ * Prevents CSV formula injection by prefixing dangerous leading characters.
  */
 export function generateCsv(headers: string[], rows: any[][]): string {
   const escape = (val: any): string => {
-    const str = String(val ?? '');
+    let str = String(val ?? '');
+    // Prevent CSV formula injection: prefix dangerous leading characters with a single quote
+    if (/^[=+\-@\t\r]/.test(str)) {
+      str = `'${str}`;
+    }
     if (str.includes(',') || str.includes('"') || str.includes('\n')) {
       return `"${str.replace(/"/g, '""')}"`;
     }

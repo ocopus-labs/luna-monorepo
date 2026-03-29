@@ -4,11 +4,12 @@ import { MenuService } from './menu.service';
 import { PrismaModule } from '../prisma/prisma.module';
 import { BusinessModule } from '../business/business.module';
 import { InventoryModule } from '../inventory/inventory.module';
+import { AuditLogService } from 'src/lib/common';
 
 @Module({
   imports: [PrismaModule, BusinessModule, InventoryModule],
   controllers: [MenuController],
-  providers: [MenuService],
+  providers: [MenuService, AuditLogService],
   exports: [MenuService],
 })
 export class MenuModule {}

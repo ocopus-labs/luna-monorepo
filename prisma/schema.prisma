@@ -305,6 +305,7 @@ model Order {
   @@index([restaurantId, status, createdAt(sort: Desc)])
   @@index([restaurantId, paymentStatus, createdAt(sort: Desc)])
   @@index([restaurantId, status, paymentStatus])
+  @@index([restaurantId, deletedAt, createdAt(sort: Desc)])
   @@map("orders")
 }
 
@@ -544,6 +545,8 @@ model Session {
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  @@index([userId])
+  @@index([expiresAt])
   @@map("session")
 }
 
@@ -575,6 +578,8 @@ model Account {
   updatedAt             DateTime  @updatedAt
   user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  @@index([userId])
+  @@unique([userId, providerId])
   @@map("account")
 }
 
@@ -586,6 +591,8 @@ model Verification {
   createdAt  DateTime @default(now())
   updatedAt  DateTime @default(now()) @updatedAt
 
+  @@index([identifier])
+  @@index([expiresAt])
   @@map("verification")
 }
 

@@ -18,17 +18,8 @@ import { Response } from 'express';
 import { Session } from '@thallesp/nestjs-better-auth';
 import { CustomerService } from './customer.service';
 import { CreateCustomerDto, UpdateCustomerDto } from './dto';
-import { BusinessRoles, generateCsv, Sanitize } from 'src/lib/common';
+import { BusinessRoles, generateCsv, Sanitize, clampPagination, UserSession } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
-
-interface UserSession {
-  user: {
-    id: string;
-    email: string;
-    name?: string;
-    role?: string;
-  };
-}
 
 @Controller('business/:businessId/customers')
 @UsePipes(new ValidationPipe({ transform: true }))
@@ -65,16 +56,15 @@ export class CustomerController {
     @Query('limit') limit?: string,
     @Query('offset') offset?: string,
   ) {
-    const parsedLimit = limit ? parseInt(limit, 10) : undefined;
-    const parsedOffset = offset ? parseInt(offset, 10) : undefined;
+    const pagination = clampPagination(limit, offset);
     const parsedTags = tags ? tags.split(',').filter(Boolean) : undefined;
 
     return this.customerService.findAll(businessId, {
       search,
       status,
       tags: parsedTags,
-      limit: parsedLimit,
-      offset: parsedOffset,
+      limit: pagination.limit,
+      offset: pagination.offset,
     });
   }
 

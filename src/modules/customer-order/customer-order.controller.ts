@@ -9,7 +9,7 @@ import {
   ValidationPipe,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { AllowAnonymous, Session } from 'src/lib/common';
+import { AllowAnonymous, Session, UserSession } from 'src/lib/common';
 import { BusinessRoles } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { CustomerOrderService } from './customer-order.service';
@@ -20,15 +20,6 @@ import {
   GenerateCustomerPaymentQrDto,
   CreatePaymentCheckoutDto,
 } from './dto';
-
-interface UserSession {
-  user: {
-    id: string;
-    email: string;
-    name?: string;
-    role?: string;
-  };
-}
 
 @Controller()
 @UsePipes(new ValidationPipe({ transform: true }))

@@ -19,7 +19,7 @@ import {
 import { Roles, Session, AllowAnonymous } from '@thallesp/nestjs-better-auth';
 import { AdminService } from './admin.service';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
-import { generateCsv } from 'src/lib/common';
+import { generateCsv, UserSession } from 'src/lib/common';
 import { UpdateBusinessStatusDto } from './dto/update-business-status.dto';
 import { UpdateUserRoleDto } from './dto/update-user-role.dto';
 import { ExtendTrialDto } from './dto/extend-trial.dto';
@@ -29,19 +29,6 @@ import { BulkUserActionDto } from './dto/bulk-user-action.dto';
 import { BulkBusinessActionDto } from './dto/bulk-business-action.dto';
 import { BulkSubscriptionActionDto } from './dto/bulk-subscription-action.dto';
 import { Request, Response } from 'express';
-
-interface UserSession {
-  user: {
-    id: string;
-    email: string;
-    name?: string;
-    role?: string;
-  };
-  session?: {
-    id: string;
-    token: string;
-  };
-}
 
 @Controller('admin')
 @UsePipes(new ValidationPipe({ transform: true }))

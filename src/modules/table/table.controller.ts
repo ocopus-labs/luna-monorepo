@@ -25,18 +25,10 @@ import {
   EndTableSessionDto,
   AddMaintenanceLogDto,
 } from './dto';
-import { BusinessRoles, HttpCacheTTL } from 'src/lib/common';
+import { BusinessRoles, HttpCacheTTL, UserSession } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { TableStatus } from './interfaces';
 
-interface UserSession {
-  user: {
-    id: string;
-    email: string;
-    name?: string;
-    role?: string;
-  };
-}
 
 @Controller('business/:businessId/tables')
 @UsePipes(new ValidationPipe({ transform: true }))

@@ -35,6 +35,7 @@ import {
   getResourceLabel,
   type BusinessType,
 } from 'src/lib/auth/business-adapter';
+import { AuditLogService } from 'src/lib/common';
 
 @Injectable()
 export class TeamService {
@@ -44,6 +45,7 @@ export class TeamService {
     private prisma: PrismaService,
     private usageTrackingService: UsageTrackingService,
     private mailService: MailService,
+    private readonly auditLogService: AuditLogService,
   ) {}
 
   /**
@@ -275,7 +277,7 @@ export class TeamService {
       },
     });
 
-    await this.createAuditLog(
+    await this.auditLogService.create(
       restaurantId,
       inviterId,
       'ADD_MEMBER',
@@ -388,7 +390,7 @@ export class TeamService {
     }
 
     // For new users: send invitation email to sign up
-    await this.createAuditLog(
+    await this.auditLogService.create(
       restaurantId,
       inviterId,
       'INVITE_MEMBER',
@@ -477,7 +479,7 @@ export class TeamService {
       },
     });
 
-    await this.createAuditLog(
+    await this.auditLogService.create(
       restaurantId,
       updaterId,
       'UPDATE_MEMBER',
@@ -512,7 +514,18 @@ export class TeamService {
     const existing = await this.findByIdOrFail(restaurantId, id);
 
     if (existing.role === USER_ROLES.RESTAURANT_OWNER) {
-      throw new ForbiddenException('Cannot change the business owner role');
+      // Check if this is the last owner before allowing any role change
+      const ownerCount = await this.prisma.businessUser.count({
+        where: {
+          restaurantId,
+          role: USER_ROLES.RESTAURANT_OWNER,
+        },
+      });
+      if (ownerCount <= 1) {
+        throw new ForbiddenException(
+          'Cannot change the role of the only business owner. Transfer ownership first.',
+        );
+      }
     }
 
     if (!ASSIGNABLE_ROLES.includes(dto.role)) {
@@ -536,7 +549,7 @@ export class TeamService {
       },
     });
 
-    await this.createAuditLog(
+    await this.auditLogService.create(
       restaurantId,
       updaterId,
       'UPDATE_ROLE',
@@ -596,7 +609,7 @@ export class TeamService {
       },
     });
 
-    await this.createAuditLog(
+    await this.auditLogService.create(
       restaurantId,
       updaterId,
       'UPDATE_PERMISSIONS',
@@ -653,7 +666,7 @@ export class TeamService {
       },
     });
 
-    await this.createAuditLog(
+    await this.auditLogService.create(
       restaurantId,
       updaterId,
       'SUSPEND_MEMBER',
@@ -707,7 +720,7 @@ export class TeamService {
       },
     });
 
-    await this.createAuditLog(
+    await this.auditLogService.create(
       restaurantId,
       updaterId,
       'REACTIVATE_MEMBER',
@@ -741,14 +754,24 @@ export class TeamService {
     const existing = await this.findByIdOrFail(restaurantId, id);
 
     if (existing.role === USER_ROLES.RESTAURANT_OWNER) {
-      throw new ForbiddenException('Cannot remove the business owner');
+      const ownerCount = await this.prisma.businessUser.count({
+        where: {
+          restaurantId,
+          role: USER_ROLES.RESTAURANT_OWNER,
+        },
+      });
+      if (ownerCount <= 1) {
+        throw new ForbiddenException(
+          'Cannot remove the only business owner. Transfer ownership first.',
+        );
+      }
     }
 
     await this.prisma.businessUser.delete({
       where: { id },
     });
 
-    await this.createAuditLog(
+    await this.auditLogService.create(
       restaurantId,
       removerId,
       'REMOVE_MEMBER',
@@ -1018,26 +1041,4 @@ export class TeamService {
     return { categories, roleDefaults, roles };
   }
 
-  private async createAuditLog(
-    restaurantId: string,
-    userId: string,
-    action: string,
-    resource: string,
-    resourceId: string | null,
-    details: Record<string, unknown>,
-    context?: { ipAddress?: string; userAgent?: string },
-  ): Promise<void> {
-    await this.prisma.auditLog.create({
-      data: {
-        restaurantId,
-        userId,
-        action,
-        resource,
-        resourceId,
-        details: details as object,
-        ipAddress: context?.ipAddress,
-        userAgent: context?.userAgent,
-      },
-    });
-  }
 }

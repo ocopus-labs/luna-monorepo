@@ -25,16 +25,8 @@ import {
   CreateModifierGroupDto,
   UpdateModifierGroupDto,
 } from './dto';
-import { BusinessRoles, HttpCacheTTL, Sanitize } from 'src/lib/common';
+import { BusinessRoles, HttpCacheTTL, Sanitize, UserSession } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
-
-interface UserSession {
-  user: {
-    id: string;
-    email: string;
-    name?: string;
-  };
-}
 
 @Controller('business/:businessId/menu')
 @UsePipes(new ValidationPipe({ transform: true }))

@@ -24,18 +24,9 @@ import {
   UpdateInventoryItemDto,
   StockTransactionDto,
 } from './dto';
-import { BusinessRoles, generateCsv, HttpCacheTTL, Sanitize } from 'src/lib/common';
+import { BusinessRoles, generateCsv, HttpCacheTTL, Sanitize, clampPagination, UserSession } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { InventoryStatus } from './interfaces';
-
-interface UserSession {
-  user: {
-    id: string;
-    email: string;
-    name?: string;
-    role?: string;
-  };
-}
 
 @Controller('business/:businessId/inventory')
 @UsePipes(new ValidationPipe({ transform: true }))
@@ -85,13 +76,14 @@ export class InventoryController {
     @Query('offset') offset?: string,
     @Session() session?: UserSession,
   ) {
+    const pagination = clampPagination(limit, offset);
     const result = await this.inventoryService.findAll(businessId, {
       category,
       status,
       isActive: active !== undefined ? active === 'true' : undefined,
       lowStock: lowStock === 'true',
-      limit: limit ? parseInt(limit, 10) : undefined,
-      offset: offset ? parseInt(offset, 10) : undefined,
+      limit: pagination.limit,
+      offset: pagination.offset,
     });
 
     return result;
@@ -247,9 +239,10 @@ export class InventoryController {
     @Query('limit') limit?: string,
     @Query('offset') offset?: string,
   ) {
+    const pagination = clampPagination(limit, offset);
     return this.inventoryService.getTransactionHistory(businessId, id, {
-      limit: limit ? parseInt(limit, 10) : undefined,
-      offset: offset ? parseInt(offset, 10) : undefined,
+      limit: pagination.limit,
+      offset: pagination.offset,
     });
   }
 

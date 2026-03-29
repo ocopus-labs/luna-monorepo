@@ -14,15 +14,7 @@ import { Session, AllowAnonymous } from '@thallesp/nestjs-better-auth';
 import { SubscriptionService } from './subscription.service';
 import { PlanService } from './plan.service';
 import { CreateCheckoutDto, ChangePlanDto } from './dto';
-import { HttpCacheTTL } from 'src/lib/common';
-
-interface UserSession {
-  user: {
-    id: string;
-    email: string;
-    name?: string;
-  };
-}
+import { HttpCacheTTL, UserSession } from 'src/lib/common';
 
 @Controller('subscription')
 @UsePipes(new ValidationPipe({ transform: true }))

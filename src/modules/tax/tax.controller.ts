@@ -15,18 +15,9 @@ import { Session } from '@thallesp/nestjs-better-auth';
 import { TaxService } from './tax.service';
 import { TaxExportService } from './tax-export.service';
 import { UpdateTaxSettingsDto, ValidateRegistrationDto } from './dto';
-import { BusinessRoles } from 'src/lib/common';
+import { BusinessRoles, UserSession } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import type { TaxRegime } from './interfaces';
-
-interface UserSession {
-  user: {
-    id: string;
-    email: string;
-    name?: string;
-    role?: string;
-  };
-}
 
 @Controller('business/:businessId/tax')
 @UsePipes(new ValidationPipe({ transform: true }))

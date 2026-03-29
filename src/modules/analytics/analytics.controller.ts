@@ -12,18 +12,9 @@ import {
 import { Session } from '@thallesp/nestjs-better-auth';
 import { AnalyticsService } from './analytics.service';
 import { GenerateDailyReportDto } from './dto';
-import { BusinessRoles, HttpCacheTTL } from 'src/lib/common';
+import { BusinessRoles, HttpCacheTTL, UserSession } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { ReportPeriod } from './interfaces';
-
-interface UserSession {
-  user: {
-    id: string;
-    email: string;
-    name?: string;
-    role?: string;
-  };
-}
 
 @Controller('business/:businessId/analytics')
 @UsePipes(new ValidationPipe({ transform: true }))

@@ -31,6 +31,7 @@ import { calculateTaxForOrder } from 'src/modules/tax/utils/tax-calculator';
 import type { TaxBreakdown } from 'src/modules/tax/interfaces';
 import { InventoryService } from 'src/modules/inventory/inventory.service';
 import { MenuService } from 'src/modules/menu/menu.service';
+import { generateOrderNumber } from 'src/lib/common';
 import type { MenuItemIngredient } from 'src/modules/menu/interfaces';
 
 @Injectable()
@@ -47,12 +48,6 @@ export class OrderService {
     private readonly inventoryService: InventoryService,
     private readonly menuService: MenuService,
   ) {}
-
-  private generateOrderNumber(): string {
-    const timestamp = Date.now().toString(36).toUpperCase();
-    const random = Math.random().toString(36).substring(2, 6).toUpperCase();
-    return `ORD-${timestamp}-${random}`;
-  }
 
   private calculateItemTotal(item: CreateOrderDto['items'][0]): number {
     let total = item.basePrice * item.quantity;
@@ -239,7 +234,7 @@ export class OrderService {
     // Validate all item prices and availability against menu database
     await this.validateItemPrices(businessId, dto.items);
 
-    const orderNumber = this.generateOrderNumber();
+    const orderNumber = generateOrderNumber();
     const now = new Date().toISOString();
 
     // Transform items with calculated totals
@@ -524,11 +519,15 @@ export class OrderService {
       throw new BadRequestException(`Order is already ${dto.status}`);
     }
 
-    // Validate status transitions — completed and cancelled are terminal states
+    // Validate status transitions with full state machine
     const validTransitions: Record<string, string[]> = {
-      active: ['completed', 'cancelled'],
+      active: ['preparing', 'completed', 'cancelled'],
+      preparing: ['ready', 'cancelled'],
+      ready: ['serving', 'completed', 'cancelled'],
+      serving: ['completed', 'cancelled'],
       completed: [],
       cancelled: [],
+      refunded: [],
     };
 
     const allowed = validTransitions[existing.status];
@@ -543,7 +542,13 @@ export class OrderService {
     const auditTrail = existing.auditTrail as unknown as OrderAuditEntry[];
 
     // Update timestamps based on status
-    if (dto.status === 'completed') {
+    if (dto.status === 'preparing') {
+      timestamps.preparingAt = now;
+    } else if (dto.status === 'ready') {
+      timestamps.readyAt = now;
+    } else if (dto.status === 'serving') {
+      timestamps.servingAt = now;
+    } else if (dto.status === 'completed') {
       timestamps.completedAt = now;
     } else if (dto.status === 'cancelled') {
       timestamps.cancelledAt = now;

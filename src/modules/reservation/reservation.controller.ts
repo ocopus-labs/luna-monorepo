@@ -15,17 +15,8 @@ import {
 import { Session } from '@thallesp/nestjs-better-auth';
 import { ReservationService } from './reservation.service';
 import { CreateReservationDto, UpdateReservationDto } from './dto';
-import { BusinessRoles, HttpCacheTTL } from 'src/lib/common';
+import { BusinessRoles, HttpCacheTTL, clampPagination, UserSession } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
-
-interface UserSession {
-  user: {
-    id: string;
-    email: string;
-    name?: string;
-    role?: string;
-  };
-}
 
 @Controller('business/:businessId/reservations')
 @UsePipes(new ValidationPipe({ transform: true }))
@@ -67,13 +58,14 @@ export class ReservationController {
     @Query('limit') limit?: string,
     @Query('offset') offset?: string,
   ) {
+    const pagination = clampPagination(limit, offset);
     const result = await this.reservationService.findAll(businessId, {
       date,
       startDate,
       endDate,
       status,
-      limit: limit ? parseInt(limit, 10) : undefined,
-      offset: offset ? parseInt(offset, 10) : undefined,
+      limit: pagination.limit,
+      offset: pagination.offset,
     });
 
     return {

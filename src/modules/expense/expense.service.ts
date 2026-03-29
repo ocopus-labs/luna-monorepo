@@ -19,12 +19,16 @@ import {
   EXPENSE_STATUSES,
   ExpenseSummary,
 } from './interfaces';
+import { AuditLogService } from 'src/lib/common';
 
 @Injectable()
 export class ExpenseService {
   private readonly logger = new Logger(ExpenseService.name);
 
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private readonly auditLogService: AuditLogService,
+  ) {}
 
   // ============ CATEGORY METHODS ============
 
@@ -45,7 +49,7 @@ export class ExpenseService {
       },
     });
 
-    await this.createAuditLog(
+    await this.auditLogService.create(
       restaurantId,
       userId,
       'CREATE',
@@ -107,7 +111,7 @@ export class ExpenseService {
       data: dto,
     });
 
-    await this.createAuditLog(
+    await this.auditLogService.create(
       restaurantId,
       userId,
       'UPDATE',
@@ -148,7 +152,7 @@ export class ExpenseService {
       });
     }
 
-    await this.createAuditLog(
+    await this.auditLogService.create(
       restaurantId,
       userId,
       'DELETE',
@@ -196,7 +200,7 @@ export class ExpenseService {
       },
     });
 
-    await this.createAuditLog(
+    await this.auditLogService.create(
       restaurantId,
       userId,
       'CREATE',
@@ -304,7 +308,7 @@ export class ExpenseService {
       },
     });
 
-    await this.createAuditLog(
+    await this.auditLogService.create(
       restaurantId,
       userId,
       'UPDATE',
@@ -345,7 +349,7 @@ export class ExpenseService {
       },
     });
 
-    await this.createAuditLog(
+    await this.auditLogService.create(
       restaurantId,
       userId,
       'APPROVE',
@@ -386,7 +390,7 @@ export class ExpenseService {
       },
     });
 
-    await this.createAuditLog(
+    await this.auditLogService.create(
       restaurantId,
       userId,
       'REJECT',
@@ -428,7 +432,7 @@ export class ExpenseService {
       },
     });
 
-    await this.createAuditLog(
+    await this.auditLogService.create(
       restaurantId,
       userId,
       'MARK_PAID',
@@ -459,7 +463,7 @@ export class ExpenseService {
       where: { id },
     });
 
-    await this.createAuditLog(
+    await this.auditLogService.create(
       restaurantId,
       userId,
       'DELETE',
@@ -540,26 +544,4 @@ export class ExpenseService {
     return summary;
   }
 
-  private async createAuditLog(
-    restaurantId: string,
-    userId: string,
-    action: string,
-    resource: string,
-    resourceId: string,
-    details: Record<string, unknown>,
-    context?: { ipAddress?: string; userAgent?: string },
-  ): Promise<void> {
-    await this.prisma.auditLog.create({
-      data: {
-        restaurantId,
-        userId,
-        action,
-        resource,
-        resourceId,
-        details: details as object,
-        ipAddress: context?.ipAddress,
-        userAgent: context?.userAgent,
-      },
-    });
-  }
 }

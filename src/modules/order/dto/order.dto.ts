@@ -208,8 +208,8 @@ export class UpdateOrderItemStatusDto {
 }
 
 export class UpdateOrderStatusDto {
-  @IsEnum(['active', 'completed', 'cancelled', 'refunded'])
-  status: 'active' | 'completed' | 'cancelled' | 'refunded';
+  @IsEnum(['active', 'preparing', 'ready', 'serving', 'completed', 'cancelled', 'refunded'])
+  status: 'active' | 'preparing' | 'ready' | 'serving' | 'completed' | 'cancelled' | 'refunded';
 
   @IsOptional()
   @IsString()

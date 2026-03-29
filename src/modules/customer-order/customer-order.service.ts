@@ -22,6 +22,7 @@ import type {
   OrderAuditEntry,
 } from 'src/modules/order/interfaces';
 import type { TaxBreakdown } from 'src/modules/tax/interfaces';
+import { generateOrderNumber } from 'src/lib/common';
 
 @Injectable()
 export class CustomerOrderService {
@@ -35,12 +36,6 @@ export class CustomerOrderService {
     private readonly dodoService: DodoService,
     private readonly taxService: TaxService,
   ) {}
-
-  private generateOrderNumber(): string {
-    const timestamp = Date.now().toString(36).toUpperCase();
-    const random = Math.random().toString(36).substring(2, 6).toUpperCase();
-    return `ORD-${timestamp}-${random}`;
-  }
 
   private validateModifierPrices(
     submitted: any,
@@ -470,7 +465,7 @@ export class CustomerOrderService {
     }
 
     // Build order items using VERIFIED prices from menu
-    const orderNumber = this.generateOrderNumber();
+    const orderNumber = generateOrderNumber();
     const now = new Date().toISOString();
     const trackingToken = uuidv4();
 

@@ -24,16 +24,8 @@ import {
   UpdateItemQuantityDto,
   ApplyDiscountDto,
 } from './dto';
-import { BusinessRoles, generateCsv, HttpCacheTTL, Sanitize } from 'src/lib/common';
+import { BusinessRoles, generateCsv, HttpCacheTTL, Sanitize, clampPagination, UserSession } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
-
-interface UserSession {
-  user: {
-    id: string;
-    email: string;
-    name?: string;
-  };
-}
 
 @Controller('business/:businessId/orders')
 @UsePipes(new ValidationPipe({ transform: true }))
@@ -76,14 +68,15 @@ export class OrderController {
     @Query('limit') limit?: string,
     @Query('offset') offset?: string,
   ) {
+    const pagination = clampPagination(limit, offset);
     return this.orderService.getOrders(businessId, {
       status,
       paymentStatus,
       orderType,
       fromDate: fromDate ? new Date(fromDate) : undefined,
       toDate: toDate ? new Date(toDate) : undefined,
-      limit: limit ? parseInt(limit, 10) : undefined,
-      offset: offset ? parseInt(offset, 10) : undefined,
+      limit: pagination.limit,
+      offset: pagination.offset,
     });
   }
 

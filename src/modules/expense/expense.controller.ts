@@ -27,18 +27,9 @@ import {
   RejectExpenseDto,
   MarkAsPaidDto,
 } from './dto';
-import { BusinessRoles, generateCsv, Sanitize } from 'src/lib/common';
+import { BusinessRoles, generateCsv, Sanitize, clampPagination, UserSession } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { ExpenseStatus } from './interfaces';
-
-interface UserSession {
-  user: {
-    id: string;
-    email: string;
-    name?: string;
-    role?: string;
-  };
-}
 
 @Controller('business/:businessId/expenses')
 @UsePipes(new ValidationPipe({ transform: true }))
@@ -190,13 +181,14 @@ export class ExpenseController {
     @Query('offset') offset?: string,
     @Session() session?: UserSession,
   ) {
+    const pagination = clampPagination(limit, offset);
     const result = await this.expenseService.findAll(businessId, {
       categoryId,
       status,
       startDate: startDate ? new Date(startDate) : undefined,
       endDate: endDate ? new Date(endDate) : undefined,
-      limit: limit ? parseInt(limit, 10) : undefined,
-      offset: offset ? parseInt(offset, 10) : undefined,
+      limit: pagination.limit,
+      offset: pagination.offset,
     });
 
     return result;

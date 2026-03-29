@@ -10,6 +10,41 @@ import { AuthService as BetterAuthService } from '@thallesp/nestjs-better-auth';
 
 dotenv.config();
 
+// Validate required environment variables at startup
+const REQUIRED_ENV_VARS = [
+  'DATABASE_URL',
+  'BETTER_AUTH_SECRET',
+  'AUTH_BASE_URL',
+] as const;
+
+const RECOMMENDED_ENV_VARS = [
+  'FRONTEND_URL',
+  'RESEND_API_KEY',
+  'DODO_WEBHOOK_SECRET',
+] as const;
+
+function validateEnv() {
+  const logger = new Logger('EnvValidation');
+  const missing = REQUIRED_ENV_VARS.filter((key) => !process.env[key]);
+  if (missing.length > 0) {
+    throw new Error(
+      `Missing required environment variables: ${missing.join(', ')}. ` +
+        'Copy .env.example to .env and fill in the values.',
+    );
+  }
+
+  const missingRecommended = RECOMMENDED_ENV_VARS.filter(
+    (key) => !process.env[key],
+  );
+  if (missingRecommended.length > 0) {
+    logger.warn(
+      `Missing recommended environment variables: ${missingRecommended.join(', ')}`,
+    );
+  }
+}
+
+validateEnv();
+
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
   // Disable body parser for Better Auth

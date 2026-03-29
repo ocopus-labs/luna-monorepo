@@ -23,16 +23,7 @@ import {
   InviteFranchiseUserDto,
   UpdateFranchiseUserDto,
 } from './dto';
-import { Sanitize } from 'src/lib/common';
-
-interface UserSession {
-  user: {
-    id: string;
-    email: string;
-    name?: string;
-    role?: string;
-  };
-}
+import { Sanitize, UserSession } from 'src/lib/common';
 
 @Controller('franchise')
 @UsePipes(new ValidationPipe({ transform: true }))

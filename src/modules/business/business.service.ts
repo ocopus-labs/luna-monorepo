@@ -15,6 +15,7 @@ import {
 import { USER_ROLES, getRolePermissions } from 'src/lib/auth/roles.constants';
 import { Business, BusinessWithUsers } from './interfaces';
 import { UsageTrackingService } from 'src/modules/subscription/usage-tracking.service';
+import { AuditLogService } from 'src/lib/common';
 
 @Injectable()
 export class BusinessService {
@@ -24,6 +25,7 @@ export class BusinessService {
     private prisma: PrismaService,
     private cloudinaryService: CloudinaryService,
     private usageTrackingService: UsageTrackingService,
+    private readonly auditLogService: AuditLogService,
   ) {}
 
   async create(dto: CreateBusinessDto, ownerId: string): Promise<Business> {
@@ -280,7 +282,7 @@ export class BusinessService {
       data: updateData,
     });
 
-    await this.createAuditLog(id, userId, 'business.update', 'business', {
+    await this.auditLogService.create(id, userId, 'business.update', 'business', id, {
       updatedFields: Object.keys(dto),
     });
 
@@ -305,11 +307,12 @@ export class BusinessService {
       data: { settings: updatedSettings },
     });
 
-    await this.createAuditLog(
+    await this.auditLogService.create(
       id,
       userId,
       'business.update_settings',
       'business',
+      id,
       { updatedFields: Object.keys(dto) },
     );
 
@@ -346,11 +349,12 @@ export class BusinessService {
       data: { logo: logoUrl },
     });
 
-    await this.createAuditLog(
+    await this.auditLogService.create(
       id,
       userId,
       'business.update_logo',
       'business',
+      id,
       {},
     );
 
@@ -366,7 +370,7 @@ export class BusinessService {
       data: { status: 'deleted' },
     });
 
-    await this.createAuditLog(id, userId, 'business.delete', 'business', {});
+    await this.auditLogService.create(id, userId, 'business.delete', 'business', id, {});
 
     this.logger.log(`Business ${id} deleted by user ${userId}`);
   }
@@ -535,25 +539,4 @@ export class BusinessService {
     return slug;
   }
 
-  private async createAuditLog(
-    businessId: string,
-    userId: string,
-    action: string,
-    resource: string,
-    details: Record<string, unknown>,
-    context?: { ipAddress?: string; userAgent?: string },
-  ): Promise<void> {
-    await this.prisma.auditLog.create({
-      data: {
-        restaurantId: businessId,
-        userId,
-        action,
-        resource,
-        resourceId: businessId,
-        details: details as object,
-        ipAddress: context?.ipAddress,
-        userAgent: context?.userAgent,
-      },
-    });
-  }
 }

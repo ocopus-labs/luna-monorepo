@@ -23,20 +23,12 @@ import {
   UpdateBusinessLogoDto,
 } from './dto';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
-import { Sanitize } from 'src/lib/common';
+import { Sanitize, UserSession } from 'src/lib/common';
 import {
   BUSINESS_TYPES,
   BUSINESS_TYPE_CONFIG,
 } from './config/business-types.config';
 
-interface UserSession {
-  user: {
-    id: string;
-    email: string;
-    name?: string;
-    role?: string;
-  };
-}
 
 @Controller('business')
 @UsePipes(new ValidationPipe({ transform: true }))
