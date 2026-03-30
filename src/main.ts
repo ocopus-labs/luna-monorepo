@@ -76,6 +76,15 @@ async function bootstrap() {
     }),
   );
 
+  app.use(
+    '/webhook/razorpay',
+    bodyParser.json({
+      verify: (req: any, _res, buf) => {
+        req.rawBody = buf.toString('utf8');
+      },
+    }),
+  );
+
   // Apply JSON body parser for MCP endpoint
   app.use('/api/mcp', bodyParser.json());
 
@@ -98,7 +107,7 @@ async function bootstrap() {
 
   // Set global API prefix (exclude Better Auth routes and webhook routes)
   app.setGlobalPrefix('api', {
-    exclude: ['webhook/dodo'],
+    exclude: ['webhook/dodo', 'webhook/razorpay'],
   });
 
   const port = process.env.PORT ?? 3000;
