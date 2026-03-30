@@ -10,6 +10,7 @@ import { LoyaltyModule } from 'src/modules/loyalty/loyalty.module';
 import { TaxModule } from 'src/modules/tax/tax.module';
 import { InventoryModule } from 'src/modules/inventory/inventory.module';
 import { MenuModule } from 'src/modules/menu/menu.module';
+import { OrderEventListener } from 'src/lib/events/order.listener';
 
 @Module({
   imports: [
@@ -23,7 +24,7 @@ import { MenuModule } from 'src/modules/menu/menu.module';
     MenuModule,
   ],
   controllers: [OrderController],
-  providers: [OrderService, OrderGateway],
+  providers: [OrderService, OrderGateway, OrderEventListener],
   exports: [OrderService, OrderGateway],
 })
 export class OrderModule {}

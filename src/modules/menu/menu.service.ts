@@ -78,14 +78,28 @@ export class MenuService {
     businessId: string,
     ingredientDtos: MenuItemIngredientDto[],
   ): Promise<{ ingredients: MenuItemIngredient[]; foodCost: number }> {
+    if (ingredientDtos.length === 0) {
+      return { ingredients: [], foodCost: 0 };
+    }
+
+    // Batch fetch all inventory items at once (fixes N+1 query)
+    const inventoryIds = ingredientDtos.map((d) => d.inventoryItemId);
+    const inventoryItems = await this.prisma.inventoryItem.findMany({
+      where: { id: { in: inventoryIds }, restaurantId: businessId },
+    });
+    const inventoryMap = new Map(inventoryItems.map((i) => [i.id, i]));
+
     const ingredients: MenuItemIngredient[] = [];
     let foodCost = 0;
 
     for (const dto of ingredientDtos) {
-      const invItem = await this.inventoryService.findByIdOrFail(
-        businessId,
-        dto.inventoryItemId,
-      );
+      const invItem = inventoryMap.get(dto.inventoryItemId);
+
+      if (!invItem) {
+        throw new BadRequestException(
+          `Inventory item "${dto.inventoryItemId}" not found`,
+        );
+      }
 
       if (!invItem.isActive) {
         throw new BadRequestException(

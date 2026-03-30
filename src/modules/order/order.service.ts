@@ -33,6 +33,8 @@ import { InventoryService } from 'src/modules/inventory/inventory.service';
 import { MenuService } from 'src/modules/menu/menu.service';
 import { generateOrderNumber } from 'src/lib/common';
 import type { MenuItemIngredient } from 'src/modules/menu/interfaces';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { OrderCreatedEvent, OrderCompletedEvent, OrderStatusChangedEvent } from 'src/lib/events';
 
 @Injectable()
 export class OrderService {
@@ -47,6 +49,7 @@ export class OrderService {
     private readonly taxService: TaxService,
     private readonly inventoryService: InventoryService,
     private readonly menuService: MenuService,
+    private readonly eventEmitter: EventEmitter2,
   ) {}
 
   private calculateItemTotal(item: CreateOrderDto['items'][0]): number {
@@ -380,11 +383,14 @@ export class OrderService {
       return created;
     });
 
-    // Increment order usage for subscription tracking
-    await this.usageTrackingService.incrementOrderUsage(businessId);
-
-    // Emit WebSocket event for real-time updates
-    this.orderGateway.emitOrderCreated(businessId, order);
+    // Emit event — listeners handle WebSocket, usage tracking, notifications asynchronously
+    this.eventEmitter.emit(
+      'order.created',
+      new OrderCreatedEvent(
+        businessId, order.id, order.orderNumber, dto.orderType,
+        orderItems.length, pricing.total, staffId, order,
+      ),
+    );
 
     return { message: 'Order created successfully', order };
   }
@@ -656,24 +662,26 @@ export class OrderService {
       return updated;
     });
 
-    // Award loyalty points when order is completed (non-critical, outside transaction)
-    if (dto.status === 'completed' && existing.customerId) {
-      try {
-        await this.loyaltyService.awardPointsForOrder(
-          businessId,
-          existing.customerId,
-          orderId,
-        );
-      } catch (err) {
-        this.logger.warn(`Failed to award loyalty points: ${err}`);
-      }
-    }
+    // Emit events — listeners handle WebSocket, loyalty, notifications asynchronously
+    this.eventEmitter.emit(
+      'order.status_changed',
+      new OrderStatusChangedEvent(businessId, orderId, existing.status, dto.status, order),
+    );
 
-    // Emit WebSocket event for real-time updates
     if (dto.status === 'completed') {
-      this.orderGateway.emitOrderCompleted(businessId, orderId);
-    } else {
-      this.orderGateway.emitOrderUpdated(businessId, order);
+      this.eventEmitter.emit(
+        'order.completed',
+        new OrderCompletedEvent(
+          businessId, orderId, existing.orderNumber,
+          existing.customerId, Number((existing.pricing as any)?.total || 0),
+        ),
+      );
+
+      // Loyalty points — still try inline since it's quick, but don't block response
+      if (existing.customerId) {
+        this.loyaltyService.awardPointsForOrder(businessId, existing.customerId, orderId)
+          .catch((err) => this.logger.warn(`Failed to award loyalty points: ${err}`));
+      }
     }
 
     return { message: `Order ${dto.status}`, order };

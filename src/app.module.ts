@@ -1,9 +1,11 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
-import { ConfigModule } from '@nestjs/config';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 import { CacheModule } from '@nestjs/cache-manager';
 import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
 import { ScheduleModule } from '@nestjs/schedule';
+import { EventEmitterModule } from '@nestjs/event-emitter';
+import { BullModule } from '@nestjs/bullmq';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import {
@@ -35,6 +37,7 @@ import { QrModule } from './modules/qr';
 import { CustomerOrderModule } from './modules/customer-order';
 import { FranchiseModule } from './modules/franchise';
 import { ReservationModule } from './modules/reservation';
+import { QueuesModule } from './lib/queues';
 
 @Module({
   imports: [
@@ -60,10 +63,35 @@ import { ReservationModule } from './modules/reservation';
         limit: 100,
       },
     ]),
-    CacheModule.register({
+    CacheModule.registerAsync({
       isGlobal: true,
-      ttl: 60_000, // Default 60s TTL (in ms)
-      max: 500, // Max items in cache
+      inject: [ConfigService],
+      useFactory: async (config: ConfigService) => {
+        const redisUrl = config.get<string>('REDIS_URL');
+        if (redisUrl) {
+          const { redisStore } = await import('cache-manager-ioredis-yet');
+          return {
+            store: await redisStore({ host: new URL(redisUrl).hostname, port: parseInt(new URL(redisUrl).port || '6379'), password: new URL(redisUrl).password || undefined }),
+            ttl: 60_000,
+          };
+        }
+        // Fallback to in-memory if no Redis configured
+        return { ttl: 60_000, max: 5000 };
+      },
+    }),
+    EventEmitterModule.forRoot({ wildcard: true }),
+    BullModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => {
+        const redisUrl = config.get<string>('REDIS_URL');
+        if (redisUrl) {
+          const url = new URL(redisUrl);
+          return {
+            connection: { host: url.hostname, port: parseInt(url.port || '6379'), password: url.password || undefined },
+          };
+        }
+        return { connection: { host: 'localhost', port: 6379 } };
+      },
     }),
     ScheduleModule.forRoot(),
     PrismaModule,
@@ -90,6 +118,7 @@ import { ReservationModule } from './modules/reservation';
     CustomerOrderModule,
     FranchiseModule,
     ReservationModule,
+    QueuesModule,
   ],
   controllers: [AppController],
   providers: [
