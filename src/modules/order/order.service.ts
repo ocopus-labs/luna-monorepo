@@ -845,6 +845,8 @@ export class OrderService {
       },
     });
 
+    this.orderGateway.emitOrderUpdated(businessId, order);
+
     return { message: 'Items added to order', order };
   }
 
@@ -904,18 +906,24 @@ export class OrderService {
       details: { itemId: dto.itemId, oldQuantity, newQuantity: dto.quantity },
     });
 
+    const amountPaid =
+      Number(existingPricing.total) - Number(existing.balanceDue);
+    const newBalanceDue = Math.max(0, pricing.total - amountPaid);
+
     const order = await this.prisma.order.update({
       where: { id: orderId },
       data: {
         items: items as unknown as object[],
         pricing: pricing as unknown as object,
-        balanceDue: pricing.total,
+        balanceDue: newBalanceDue,
         auditTrail: auditTrail as unknown as object[],
       },
       include: {
         table: true,
       },
     });
+
+    this.orderGateway.emitOrderUpdated(businessId, order);
 
     return { message: 'Item quantity updated', order };
   }
@@ -1204,18 +1212,24 @@ export class OrderService {
       details: { itemId, itemName: itemToRemove.name },
     });
 
+    const amountPaid =
+      Number(existingPricing.total) - Number(existing.balanceDue);
+    const newBalanceDue = Math.max(0, pricing.total - amountPaid);
+
     const order = await this.prisma.order.update({
       where: { id: orderId },
       data: {
         items: filteredItems as unknown as object[],
         pricing: pricing as unknown as object,
-        balanceDue: pricing.total,
+        balanceDue: newBalanceDue,
         auditTrail: auditTrail as unknown as object[],
       },
       include: {
         table: true,
       },
     });
+
+    this.orderGateway.emitOrderUpdated(businessId, order);
 
     return { message: 'Item removed from order', order };
   }
@@ -1305,12 +1319,17 @@ export class OrderService {
       },
     });
 
+    const amountPaid =
+      Number(existingPricing.total) - Number(existing.balanceDue);
+    const newBalanceDue =
+      activeItems.length === 0 ? 0 : Math.max(0, newPricing.total - amountPaid);
+
     const order = await this.prisma.order.update({
       where: { id: orderId },
       data: {
         items: items as unknown as object[],
         pricing: newPricing as unknown as object,
-        balanceDue: newPricing.total,
+        balanceDue: newBalanceDue,
         auditTrail: auditTrail as unknown as object[],
       },
       include: { table: true },
@@ -1322,6 +1341,33 @@ export class OrderService {
       status: 'cancelled',
       order,
     });
+
+    // Auto-cancel order when all items are cancelled
+    if (activeItems.length === 0 && existing.status !== 'cancelled') {
+      const cancelTimestamps = existing.timestamps as unknown as OrderTimestamps;
+      cancelTimestamps.cancelledAt = new Date().toISOString();
+
+      await this.prisma.order.update({
+        where: { id: orderId },
+        data: {
+          status: 'cancelled',
+          balanceDue: 0,
+          timestamps: cancelTimestamps as unknown as object,
+        },
+      });
+
+      if (existing.tableId) {
+        try {
+          await this.tableService.endSession(businessId, existing.tableId, staffId);
+        } catch (err) {
+          this.logger.warn(`Failed to end table session: ${err}`);
+        }
+      }
+
+      this.orderGateway.emitOrderUpdated(businessId, { ...order, status: 'cancelled' });
+
+      return { message: 'Item cancelled', order: { ...order, status: 'cancelled' } };
+    }
 
     // Auto-advance order status after cancellation
     const derivedStatus = this.deriveOrderStatus(items, existing.status);
@@ -1507,13 +1553,23 @@ export class OrderService {
       },
     });
 
+    const sourcePricing = sourceOrder.pricing as unknown as OrderPricing;
+    const amountPaidTarget =
+      Number(existingPricing.total) - Number(targetOrder.balanceDue);
+    const amountPaidSource =
+      Number(sourcePricing.total) - Number(sourceOrder.balanceDue);
+    const mergedBalanceDue = Math.max(
+      0,
+      newPricing.total - amountPaidTarget - amountPaidSource,
+    );
+
     const result = await this.prisma.$transaction(async (tx) => {
       const updated = await tx.order.update({
         where: { id: targetOrderId },
         data: {
           items: mergedItems as unknown as object[],
           pricing: newPricing as unknown as object,
-          balanceDue: newPricing.total,
+          balanceDue: mergedBalanceDue,
           auditTrail: targetAudit as unknown as object[],
         },
         include: { table: true },
@@ -1792,18 +1848,24 @@ export class OrderService {
       },
     });
 
+    const amountPaid =
+      Number(existingPricing.total) - Number(existing.balanceDue);
+    const newBalanceDue = Math.max(0, pricing.total - amountPaid);
+
     const order = await this.prisma.order.update({
       where: { id: orderId },
       data: {
         pricing: pricing as unknown as object,
         discountsApplied: discountsApplied as unknown as object[],
-        balanceDue: pricing.total,
+        balanceDue: newBalanceDue,
         auditTrail: auditTrail as unknown as object[],
       },
       include: {
         table: true,
       },
     });
+
+    this.orderGateway.emitOrderUpdated(businessId, order);
 
     return { message: 'Discount applied', order };
   }
