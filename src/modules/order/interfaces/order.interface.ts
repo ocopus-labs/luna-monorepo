@@ -87,6 +87,6 @@ export interface OrderAuditEntry {
 }
 
 export type OrderType = 'dine_in' | 'takeaway' | 'delivery' | 'online';
-export type OrderStatus = 'active' | 'completed' | 'cancelled' | 'refunded';
+export type OrderStatus = 'active' | 'pending_approval' | 'preparing' | 'ready' | 'serving' | 'completed' | 'cancelled' | 'refunded';
 export type PaymentStatus = 'pending' | 'partial' | 'paid' | 'refunded';
 export type OrderPriority = 'low' | 'normal' | 'high' | 'urgent';

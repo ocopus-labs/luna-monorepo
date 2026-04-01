@@ -549,7 +549,7 @@ export class CustomerOrderService {
           discountsApplied: [],
           paymentStatus: 'pending',
           balanceDue: pricing.total,
-          status: 'active',
+          status: 'pending_approval',
           priority: 'normal',
           timestamps: timestamps as unknown as object,
           auditTrail: auditTrail as unknown as object[],

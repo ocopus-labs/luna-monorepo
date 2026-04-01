@@ -485,6 +485,37 @@ export class OrderController {
     return this.orderService.reprintKot(businessId, orderId, session.user.id);
   }
 
+  @Post(':orderId/accept')
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.MANAGER,
+  )
+  async acceptQrOrder(
+    @Param('businessId') businessId: string,
+    @Param('orderId') orderId: string,
+    @Session() session: UserSession,
+  ) {
+    return this.orderService.acceptQrOrder(businessId, orderId, session.user.id);
+  }
+
+  @Post(':orderId/reject')
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.MANAGER,
+  )
+  async rejectQrOrder(
+    @Param('businessId') businessId: string,
+    @Param('orderId') orderId: string,
+    @Body('reason') reason: string,
+    @Session() session: UserSession,
+  ) {
+    return this.orderService.rejectQrOrder(businessId, orderId, session.user.id, reason);
+  }
+
   @Post(':orderId/discount')
   @BusinessRoles(
     USER_ROLES.SUPER_ADMIN,

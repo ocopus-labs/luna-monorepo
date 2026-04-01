@@ -538,7 +538,7 @@ export class OrderService {
     const orders = await this.prisma.order.findMany({
       where: {
         restaurantId: businessId,
-        status: { in: ['active', 'preparing', 'ready', 'serving'] },
+        status: { in: ['active', 'preparing', 'ready', 'serving', 'pending_approval'] },
         deletedAt: null,
       },
       orderBy: { createdAt: 'desc' },
@@ -573,6 +573,7 @@ export class OrderService {
 
     // Validate status transitions with full state machine
     const validTransitions: Record<string, string[]> = {
+      pending_approval: ['active', 'cancelled'],
       active: ['preparing', 'completed', 'cancelled'],
       preparing: ['ready', 'cancelled'],
       ready: ['serving', 'completed', 'cancelled'],
@@ -594,7 +595,9 @@ export class OrderService {
     const auditTrail = existing.auditTrail as unknown as OrderAuditEntry[];
 
     // Update timestamps based on status
-    if (dto.status === 'preparing') {
+    if (dto.status === 'active' && existing.status === 'pending_approval') {
+      timestamps.confirmedAt = now;
+    } else if (dto.status === 'preparing') {
       timestamps.preparingAt = now;
     } else if (dto.status === 'ready') {
       timestamps.readyAt = now;
@@ -2179,5 +2182,28 @@ export class OrderService {
         isReprint: true,
       },
     };
+  }
+
+  async acceptQrOrder(
+    businessId: string,
+    orderId: string,
+    staffId: string,
+  ) {
+    return this.updateOrderStatus(businessId, orderId, staffId, {
+      status: 'active',
+      reason: 'QR order accepted',
+    });
+  }
+
+  async rejectQrOrder(
+    businessId: string,
+    orderId: string,
+    staffId: string,
+    reason?: string,
+  ) {
+    return this.updateOrderStatus(businessId, orderId, staffId, {
+      status: 'cancelled',
+      reason: reason || 'QR order rejected',
+    });
   }
 }
