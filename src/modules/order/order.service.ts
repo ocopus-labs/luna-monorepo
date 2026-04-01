@@ -492,7 +492,9 @@ export class OrderService {
         take: options?.limit || 50,
         skip: options?.offset || 0,
         include: {
-          table: true,
+          table: {
+            select: { id: true, tableNumber: true, displayName: true, capacity: true, status: true },
+          },
           staff: {
             select: { id: true, name: true, email: true },
           },

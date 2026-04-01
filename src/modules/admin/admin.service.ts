@@ -295,8 +295,7 @@ export class AdminService {
     };
 
     const [
-      ordersTodayCount,
-      ordersTodayRevenue,
+      ordersTodayStats,
       paymentsTodayCount,
       paymentsTodayAmount,
       activeBusinesses,
@@ -305,15 +304,16 @@ export class AdminService {
       recentFailedWebhooks,
       ordersPerHourRaw,
     ] = await Promise.all([
-      // Orders today count
-      this.prisma.order.count({
-        where: { createdAt: { gte: todayStart } },
-      }),
-      // Orders today revenue
-      this.prisma.order.findMany({
-        where: { createdAt: { gte: todayStart } },
-        select: { pricing: true },
-      }),
+      // Orders today count + revenue via raw SQL (avoids loading all order rows)
+      this.prisma.$queryRaw<
+        [{ order_count: bigint; total_revenue: Prisma.Decimal }]
+      >`
+        SELECT
+          COUNT(*) as order_count,
+          COALESCE(SUM((pricing->>'total')::numeric), 0) as total_revenue
+        FROM orders
+        WHERE created_at >= ${todayStart}
+      `,
       // Payments today count
       this.prisma.payment.count({
         where: { createdAt: { gte: todayStart } },
@@ -362,14 +362,9 @@ export class AdminService {
       `,
     ]);
 
-    // Calculate orders today revenue from pricing JSON
-    let todayRevenue = 0;
-    for (const order of ordersTodayRevenue) {
-      const pricing = order.pricing as Record<string, any> | null;
-      if (pricing?.total) {
-        todayRevenue += Number(pricing.total);
-      }
-    }
+    // Extract count and revenue from aggregated raw SQL result
+    const ordersTodayCount = Number(ordersTodayStats[0]?.order_count ?? 0);
+    const todayRevenue = Number(ordersTodayStats[0]?.total_revenue ?? 0);
 
     // Process webhook health
     const webhookHealth = { processed: 0, failed: 0, pending: 0 };
