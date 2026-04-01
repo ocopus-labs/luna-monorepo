@@ -16,6 +16,13 @@ export interface OrderItemModifier {
   price: number;
 }
 
+export type CancellationReason =
+  | 'customer_changed_mind'
+  | 'out_of_stock'
+  | 'wrong_item'
+  | 'kitchen_error'
+  | 'other';
+
 export interface OrderItem {
   id: string;
   menuItemId: string;
@@ -35,6 +42,10 @@ export interface OrderItem {
   taxCategory?: string;
   taxRate?: number;
   status: 'pending' | 'preparing' | 'ready' | 'served' | 'cancelled';
+  cancellationReason?: CancellationReason;
+  cancellationNote?: string;
+  cancelledBy?: string;
+  cancelledAt?: string;
 }
 
 export interface OrderPricing {

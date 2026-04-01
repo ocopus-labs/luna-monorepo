@@ -14,6 +14,7 @@ import {
   AddItemsToOrderDto,
   UpdateItemQuantityDto,
   ApplyDiscountDto,
+  CancelItemDto,
 } from './dto';
 import type {
   OrderItem,
@@ -1195,6 +1196,130 @@ export class OrderService {
     });
 
     return { message: 'Item removed from order', order };
+  }
+
+  async cancelItem(
+    businessId: string,
+    orderId: string,
+    staffId: string,
+    itemId: string,
+    dto: CancelItemDto,
+  ) {
+    const existing = await this.prisma.order.findFirst({
+      where: { id: orderId, restaurantId: businessId, deletedAt: null },
+    });
+
+    if (!existing) {
+      throw new NotFoundException('Order not found');
+    }
+
+    const modifiableStatuses = ['active', 'preparing', 'ready'];
+    if (!modifiableStatuses.includes(existing.status)) {
+      throw new BadRequestException(
+        `Cannot cancel items on an order with status '${existing.status}'`,
+      );
+    }
+
+    const items = existing.items as unknown as OrderItem[];
+    const itemIndex = items.findIndex((i) => i.id === itemId);
+
+    if (itemIndex === -1) {
+      throw new NotFoundException('Item not found in order');
+    }
+
+    if (items[itemIndex].status === 'cancelled') {
+      throw new BadRequestException('Item is already cancelled');
+    }
+
+    if (items[itemIndex].status === 'served') {
+      throw new BadRequestException('Cannot cancel a served item');
+    }
+
+    const now = new Date().toISOString();
+    const auditTrail = existing.auditTrail as unknown as OrderAuditEntry[];
+
+    // Mark item as cancelled with reason
+    items[itemIndex].status = 'cancelled';
+    items[itemIndex].cancellationReason = dto.reason;
+    items[itemIndex].cancellationNote = dto.note;
+    items[itemIndex].cancelledBy = staffId;
+    items[itemIndex].cancelledAt = now;
+
+    // Recalculate pricing excluding cancelled items
+    const activeItems = items.filter((i) => i.status !== 'cancelled');
+    const existingPricing = existing.pricing as unknown as OrderPricing;
+
+    let newPricing: OrderPricing;
+    if (activeItems.length === 0) {
+      newPricing = {
+        subtotal: 0,
+        taxRate: 0,
+        taxAmount: 0,
+        discountAmount: 0,
+        total: 0,
+      };
+    } else {
+      const discount =
+        existingPricing.discountType && existingPricing.discountValue
+          ? { type: existingPricing.discountType, value: existingPricing.discountValue }
+          : undefined;
+      newPricing = this.calculatePricing(
+        activeItems,
+        existingPricing.taxRate,
+        discount,
+        existingPricing.serviceCharge,
+      );
+    }
+
+    auditTrail.push({
+      action: 'order.item_cancelled',
+      performedBy: staffId,
+      performedAt: now,
+      details: {
+        itemId,
+        itemName: items[itemIndex].name,
+        reason: dto.reason,
+        note: dto.note,
+      },
+    });
+
+    const order = await this.prisma.order.update({
+      where: { id: orderId },
+      data: {
+        items: items as unknown as object[],
+        pricing: newPricing as unknown as object,
+        balanceDue: newPricing.total,
+        auditTrail: auditTrail as unknown as object[],
+      },
+      include: { table: true },
+    });
+
+    this.orderGateway.emitItemStatusChanged(businessId, {
+      orderId,
+      itemId,
+      status: 'cancelled',
+      order,
+    });
+
+    // Auto-advance order status after cancellation
+    const derivedStatus = this.deriveOrderStatus(items, existing.status);
+    if (derivedStatus) {
+      const timestamps = existing.timestamps as unknown as OrderTimestamps;
+      const statusNow = new Date().toISOString();
+      if (derivedStatus === 'preparing') timestamps.preparingAt = statusNow;
+      else if (derivedStatus === 'ready') timestamps.readyAt = statusNow;
+      else if (derivedStatus === 'serving') timestamps.servingAt = statusNow;
+
+      await this.prisma.order.update({
+        where: { id: orderId },
+        data: {
+          status: derivedStatus,
+          timestamps: timestamps as unknown as object,
+        },
+      });
+    }
+
+    return { message: 'Item cancelled', order };
   }
 
   async applyDiscount(

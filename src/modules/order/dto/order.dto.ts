@@ -271,3 +271,19 @@ export class UpdateItemQuantityDto {
   @Min(1)
   quantity: number;
 }
+
+export class CancelItemDto {
+  @IsEnum([
+    'customer_changed_mind',
+    'out_of_stock',
+    'wrong_item',
+    'kitchen_error',
+    'other',
+  ])
+  reason: 'customer_changed_mind' | 'out_of_stock' | 'wrong_item' | 'kitchen_error' | 'other';
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  note?: string;
+}

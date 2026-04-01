@@ -23,6 +23,7 @@ import {
   AddItemsToOrderDto,
   UpdateItemQuantityDto,
   ApplyDiscountDto,
+  CancelItemDto,
 } from './dto';
 import {
   BusinessRoles,
@@ -372,6 +373,30 @@ export class OrderController {
       orderId,
       session.user.id,
       itemId,
+    );
+  }
+
+  @Patch(':orderId/items/:itemId/cancel')
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.MANAGER,
+    USER_ROLES.STAFF,
+  )
+  async cancelItem(
+    @Param('businessId') businessId: string,
+    @Param('orderId') orderId: string,
+    @Param('itemId') itemId: string,
+    @Body() dto: CancelItemDto,
+    @Session() session: UserSession,
+  ) {
+    return this.orderService.cancelItem(
+      businessId,
+      orderId,
+      session.user.id,
+      itemId,
+      dto,
     );
   }
 
