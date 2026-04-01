@@ -469,6 +469,22 @@ export class OrderController {
     );
   }
 
+  @Post(':orderId/reprint-kot')
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.MANAGER,
+    USER_ROLES.STAFF,
+  )
+  async reprintKot(
+    @Param('businessId') businessId: string,
+    @Param('orderId') orderId: string,
+    @Session() session: UserSession,
+  ) {
+    return this.orderService.reprintKot(businessId, orderId, session.user.id);
+  }
+
   @Post(':orderId/discount')
   @BusinessRoles(
     USER_ROLES.SUPER_ADMIN,

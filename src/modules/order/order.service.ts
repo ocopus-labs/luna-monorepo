@@ -2131,4 +2131,53 @@ export class OrderService {
 
     return { message: 'Order deleted successfully', order };
   }
+
+  async reprintKot(
+    businessId: string,
+    orderId: string,
+    staffId: string,
+  ) {
+    const existing = await this.prisma.order.findFirst({
+      where: { id: orderId, restaurantId: businessId, deletedAt: null },
+      include: { table: true, staff: { select: { id: true, name: true, email: true } } },
+    });
+
+    if (!existing) {
+      throw new NotFoundException('Order not found');
+    }
+
+    const now = new Date().toISOString();
+    const auditTrail = existing.auditTrail as unknown as OrderAuditEntry[];
+
+    auditTrail.push({
+      action: 'order.kot_reprinted',
+      performedBy: staffId,
+      performedAt: now,
+      details: {},
+    });
+
+    await this.prisma.order.update({
+      where: { id: orderId },
+      data: {
+        auditTrail: auditTrail as unknown as object[],
+      },
+    });
+
+    // Return the order data formatted for KOT printing
+    return {
+      message: 'KOT reprint logged',
+      kot: {
+        orderNumber: existing.orderNumber,
+        tableNumber: existing.tableNumber,
+        staffName: existing.staffName,
+        orderType: existing.orderType,
+        items: (existing.items as unknown as any[]).filter(
+          (item: any) => item.status !== 'cancelled',
+        ),
+        createdAt: existing.createdAt,
+        reprintedAt: now,
+        isReprint: true,
+      },
+    };
+  }
 }
