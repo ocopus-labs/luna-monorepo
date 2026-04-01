@@ -1000,6 +1000,7 @@ export class OrderService {
           orderId,
           existing.status,
           derivedStatus,
+          order,
         ),
       );
 
@@ -1112,6 +1113,7 @@ export class OrderService {
           orderId,
           existing.status,
           derivedStatus,
+          order,
         ),
       );
 
