@@ -12,3 +12,4 @@ export {
   BulkSubscriptionActionDto,
   BulkSubscriptionAction,
 } from './bulk-subscription-action.dto';
+export { ChangePlanDto } from './change-plan.dto';

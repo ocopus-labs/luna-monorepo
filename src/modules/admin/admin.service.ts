@@ -9,6 +9,7 @@ import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { AuditLogService } from 'src/lib/common';
 import { Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { CreatePlanDto } from './dto/create-plan.dto';
 import { UpdatePlanDto } from './dto/update-plan.dto';
 import { BulkUserActionDto, BulkUserAction } from './dto/bulk-user-action.dto';
@@ -20,6 +21,9 @@ import {
   BulkSubscriptionActionDto,
   BulkSubscriptionAction,
 } from './dto/bulk-subscription-action.dto';
+import { ChangePlanDto } from './dto/change-plan.dto';
+import { MailService } from 'src/modules/mail/mail.service';
+import { SubscriptionPlanChangedEvent } from 'src/lib/events/subscription.events';
 
 const BUSINESS_SORT_ALLOWLIST = [
   'name',
@@ -117,6 +121,8 @@ export class AdminService {
   constructor(
     private prisma: PrismaService,
     private readonly auditLogService: AuditLogService,
+    private readonly mailService: MailService,
+    private readonly eventEmitter: EventEmitter2,
   ) {}
 
   async getPlatformStats(): Promise<PlatformStats> {
@@ -1096,6 +1102,172 @@ export class AdminService {
     );
 
     return updated;
+  }
+
+  async changeSubscriptionPlan(
+    id: string,
+    dto: ChangePlanDto,
+    context?: { adminId?: string; ipAddress?: string; userAgent?: string },
+  ): Promise<any> {
+    // Fetch subscription with plan and user
+    const subscription = await this.prisma.subscription.findUnique({
+      where: { id },
+      include: {
+        plan: true,
+        user: { select: { id: true, name: true, email: true } },
+      },
+    });
+
+    if (!subscription) {
+      throw new NotFoundException('Subscription not found');
+    }
+
+    // Fetch the new plan
+    const newPlan = await this.prisma.subscriptionPlan.findUnique({
+      where: { id: dto.planId },
+    });
+
+    if (!newPlan) {
+      throw new NotFoundException('Plan not found');
+    }
+
+    if (newPlan.id === subscription.planId) {
+      throw new BadRequestException(
+        'New plan is the same as the current plan',
+      );
+    }
+
+    const previousPlan = subscription.plan;
+    const isUpgrade =
+      Number(newPlan.priceMonthly) > Number(previousPlan.priceMonthly);
+
+    const now = new Date();
+    const oneYearFromNow = new Date(now);
+    oneYearFromNow.setFullYear(oneYearFromNow.getFullYear() + 1);
+
+    // Update the subscription
+    const updated = await this.prisma.subscription.update({
+      where: { id },
+      data: {
+        planId: newPlan.id,
+        status: 'active',
+        currentPeriodStart: now,
+        currentPeriodEnd: oneYearFromNow,
+        cancelAtPeriodEnd: false,
+        canceledAt: null,
+      },
+      include: {
+        plan: true,
+        user: { select: { id: true, name: true, email: true } },
+      },
+    });
+
+    // Audit trail
+    await this.auditLogService.create(
+      null,
+      context?.adminId,
+      'admin.change_subscription_plan',
+      'subscription',
+      id,
+      {
+        previousPlanId: previousPlan.id,
+        previousPlanName: previousPlan.displayName,
+        newPlanId: newPlan.id,
+        newPlanName: newPlan.displayName,
+        isUpgrade,
+        reason: dto.reason,
+      },
+      { ipAddress: context?.ipAddress, userAgent: context?.userAgent },
+    );
+
+    this.logger.log(
+      `Admin ${context?.adminId} changed subscription ${id} from plan "${previousPlan.name}" to "${newPlan.name}" [ip=${context?.ipAddress}]`,
+    );
+
+    // Find the business owned by this user (subscription.userId = restaurant.ownerId)
+    const business = await this.prisma.restaurant.findFirst({
+      where: { ownerId: subscription.userId },
+      select: { id: true, name: true, slug: true },
+    });
+
+    // Prepare notification content
+    const planDisplayName = newPlan.displayName || newPlan.name;
+    const title = isUpgrade ? 'Complimentary Plan Upgrade' : 'Plan Changed';
+    const message = isUpgrade
+      ? `Great news! Your plan has been upgraded to ${planDisplayName} as a complimentary gift. Enjoy the new features!`
+      : `Your plan has been changed to ${planDisplayName}. Please reach out if you have any questions.`;
+
+    const frontendUrl =
+      process.env.FRONTEND_URL || 'http://localhost:5173';
+    const actionUrl = business
+      ? `${frontendUrl}/dashboard/${business.slug}`
+      : frontendUrl;
+
+    // Email the subscription owner
+    const ownerName = subscription.user?.name || subscription.user?.email || 'there';
+    try {
+      await this.mailService.sendNotification(subscription.user.email, {
+        userName: ownerName,
+        title,
+        message,
+        actionUrl,
+        actionText: 'View Dashboard',
+        type: isUpgrade ? 'success' : 'info',
+      });
+    } catch (err) {
+      this.logger.warn(
+        `Failed to send plan change email to owner ${subscription.user.email}: ${err}`,
+      );
+    }
+
+    // Email all business members (if we found the business)
+    if (business) {
+      try {
+        const businessUsers = await this.prisma.businessUser.findMany({
+          where: {
+            restaurantId: business.id,
+            status: 'active',
+            userId: { not: subscription.userId }, // skip owner, already emailed
+          },
+          include: {
+            user: { select: { id: true, name: true, email: true } },
+          },
+        });
+
+        await Promise.allSettled(
+          businessUsers.map((bu) =>
+            this.mailService.sendNotification(bu.user.email, {
+              userName: bu.user.name || bu.user.email,
+              title,
+              message,
+              actionUrl,
+              actionText: 'View Dashboard',
+              type: isUpgrade ? 'success' : 'info',
+            }),
+          ),
+        );
+      } catch (err) {
+        this.logger.warn(
+          `Failed to send plan change emails to business members of ${business.id}: ${err}`,
+        );
+      }
+    }
+
+    // Emit WebSocket event via EventEmitter so the OrderEventListener handles it
+    if (business) {
+      this.eventEmitter.emit(
+        'subscription.plan_changed',
+        new SubscriptionPlanChangedEvent(
+          business.id,
+          subscription.userId,
+          previousPlan.name,
+          newPlan.name,
+          isUpgrade,
+        ),
+      );
+    }
+
+    return { subscription: updated, previousPlan, newPlan };
   }
 
   async getActivityFeed(limit: number = 20, since?: string): Promise<any[]> {

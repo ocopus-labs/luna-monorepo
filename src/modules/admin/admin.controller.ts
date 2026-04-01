@@ -29,6 +29,7 @@ import { UpdatePlanDto } from './dto/update-plan.dto';
 import { BulkUserActionDto } from './dto/bulk-user-action.dto';
 import { BulkBusinessActionDto } from './dto/bulk-business-action.dto';
 import { BulkSubscriptionActionDto } from './dto/bulk-subscription-action.dto';
+import { ChangePlanDto } from './dto/change-plan.dto';
 import { Request, Response } from 'express';
 
 @Controller('admin')
@@ -483,6 +484,25 @@ export class AdminController {
       userAgent: req.headers['user-agent'],
     });
     return { message: 'Trial extended successfully', subscription };
+  }
+
+  /**
+   * Change a business subscription plan (admin complimentary plan change)
+   */
+  @Patch('subscriptions/:id/change-plan')
+  @HttpCode(HttpStatus.OK)
+  async changeSubscriptionPlan(
+    @Param('id') id: string,
+    @Body() dto: ChangePlanDto,
+    @Session() session: UserSession,
+    @Req() req: Request,
+  ) {
+    const result = await this.adminService.changeSubscriptionPlan(id, dto, {
+      adminId: session.user.id,
+      ipAddress: (req as any).ip,
+      userAgent: req.headers['user-agent'],
+    });
+    return { message: 'Plan changed successfully', ...result };
   }
 
   /**

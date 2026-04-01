@@ -5,6 +5,7 @@ import {
   OrderCompletedEvent,
   OrderStatusChangedEvent,
 } from './order.events';
+import { SubscriptionPlanChangedEvent } from './subscription.events';
 import { OrderGateway } from 'src/modules/order/order.gateway';
 import { UsageTrackingService } from 'src/modules/subscription/usage-tracking.service';
 
@@ -53,6 +54,28 @@ export class OrderEventListener {
       }
     } catch (err) {
       this.logger.warn(`WebSocket emit failed for order status change: ${err}`);
+    }
+  }
+
+  @OnEvent('subscription.plan_changed')
+  async handleSubscriptionPlanChanged(event: SubscriptionPlanChangedEvent) {
+    try {
+      this.orderGateway.server
+        .to(`business:${event.businessId}`)
+        .emit('subscription:plan_changed', {
+          businessId: event.businessId,
+          userId: event.userId,
+          previousPlan: event.previousPlan,
+          newPlan: event.newPlan,
+          isUpgrade: event.isUpgrade,
+        });
+      this.logger.log(
+        `Emitted subscription:plan_changed for business ${event.businessId}`,
+      );
+    } catch (err) {
+      this.logger.warn(
+        `WebSocket emit failed for subscription.plan_changed: ${err}`,
+      );
     }
   }
 }
