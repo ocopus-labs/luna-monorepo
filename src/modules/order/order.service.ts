@@ -614,6 +614,22 @@ export class OrderService {
       details: { reason: dto.reason, previousStatus: existing.status },
     });
 
+    // Auto-advance item statuses when order is completed or cancelled
+    const items = existing.items as unknown as OrderItem[];
+    if (dto.status === 'completed') {
+      for (const item of items) {
+        if (item.status !== 'cancelled') {
+          item.status = 'served';
+        }
+      }
+    } else if (dto.status === 'cancelled') {
+      for (const item of items) {
+        if (item.status !== 'cancelled' && item.status !== 'served') {
+          item.status = 'cancelled';
+        }
+      }
+    }
+
     // Wrap order update, audit log, table session, and inventory deduction
     // in a single transaction to ensure atomicity
     const order = await this.prisma.$transaction(async (tx) => {
@@ -621,6 +637,7 @@ export class OrderService {
         where: { id: orderId },
         data: {
           status: dto.status,
+          items: items as unknown as object[],
           timestamps: timestamps as unknown as object,
           auditTrail: auditTrail as unknown as object[],
           actualCompletionTime:
