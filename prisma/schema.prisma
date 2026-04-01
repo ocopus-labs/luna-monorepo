@@ -46,10 +46,11 @@ model Restaurant {
   stockTransactions StockTransaction[]
   reservations      Reservation[]
   tables            Table[]
-  usageRecords      UsageRecord[]
-  apiKeys           ApiKey[]
-  loyaltyAccounts   LoyaltyAccount[]
-  invoiceCounters   InvoiceCounter[]
+  usageRecords       UsageRecord[]
+  apiKeys            ApiKey[]
+  loyaltyAccounts    LoyaltyAccount[]
+  invoiceCounters    InvoiceCounter[]
+  cashDrawerSessions CashDrawerSession[]
 
   @@index([ownerId])
   @@index([slug])
@@ -89,6 +90,8 @@ model User {
   apiKeys                ApiKey[]
   ownedFranchises        Franchise[]             @relation("FranchiseOwner")
   franchiseUsers         FranchiseUser[]
+  cashDrawersOpened      CashDrawerSession[]     @relation("DrawerOpenedBy")
+  cashDrawersClosed      CashDrawerSession[]     @relation("DrawerClosedBy")
 
   @@index([email])
   @@map("users")
@@ -393,6 +396,34 @@ model Table {
   @@index([restaurantId])
   @@index([status])
   @@map("tables")
+}
+
+model CashDrawerSession {
+  id             String     @id @default(uuid())
+  restaurantId   String     @map("restaurant_id")
+  openedById     String     @map("opened_by_id")
+  closedById     String?    @map("closed_by_id")
+  status         String     @default("open")
+  openingAmount  Decimal    @map("opening_amount") @db.Decimal(10, 2)
+  expectedAmount Decimal?   @map("expected_amount") @db.Decimal(10, 2)
+  actualAmount   Decimal?   @map("actual_amount") @db.Decimal(10, 2)
+  difference     Decimal?   @db.Decimal(10, 2)
+  denominations  Json?
+  cashIn         Json[]     @default([]) @map("cash_in")
+  cashOut        Json[]     @default([]) @map("cash_out")
+  notes          String?    @db.Text
+  openedAt       DateTime   @default(now()) @map("opened_at")
+  closedAt       DateTime?  @map("closed_at")
+  createdAt      DateTime   @default(now()) @map("created_at")
+  updatedAt      DateTime   @updatedAt @map("updated_at")
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  openedBy   User       @relation("DrawerOpenedBy", fields: [openedById], references: [id])
+  closedBy   User?      @relation("DrawerClosedBy", fields: [closedById], references: [id])
+
+  @@index([restaurantId, status])
+  @@index([restaurantId, openedAt(sort: Desc)])
+  @@map("cash_drawer_sessions")
 }
 
 model Reservation {

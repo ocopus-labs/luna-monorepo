@@ -41,6 +41,7 @@ Table restaurants {
   apiKeys api_keys [not null]
   loyaltyAccounts loyalty_accounts [not null]
   invoiceCounters invoice_counters [not null]
+  cashDrawerSessions cash_drawer_sessions [not null]
 }
 
 Table users {
@@ -72,6 +73,8 @@ Table users {
   apiKeys api_keys [not null]
   ownedFranchises franchises [not null]
   franchiseUsers franchise_users [not null]
+  cashDrawersOpened cash_drawer_sessions [not null]
+  cashDrawersClosed cash_drawer_sessions [not null]
 }
 
 Table business_users {
@@ -310,6 +313,29 @@ Table tables {
   indexes {
     (restaurantId, tableNumber) [unique]
   }
+}
+
+Table cash_drawer_sessions {
+  id String [pk]
+  restaurantId String [not null]
+  openedById String [not null]
+  closedById String
+  status String [not null, default: 'open']
+  openingAmount Decimal [not null]
+  expectedAmount Decimal
+  actualAmount Decimal
+  difference Decimal
+  denominations Json
+  cashIn Json[] [not null]
+  cashOut Json[] [not null]
+  notes String
+  openedAt DateTime [default: `now()`, not null]
+  closedAt DateTime
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  restaurant restaurants [not null]
+  openedBy users [not null]
+  closedBy users
 }
 
 Table reservations {
@@ -771,6 +797,12 @@ Ref: refunds.paymentId > payments.id [delete: Cascade]
 Ref: refunds.restaurantId > restaurants.id [delete: Cascade]
 
 Ref: tables.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: cash_drawer_sessions.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: cash_drawer_sessions.openedById > users.id
+
+Ref: cash_drawer_sessions.closedById > users.id
 
 Ref: reservations.restaurantId > restaurants.id [delete: Cascade]
 
