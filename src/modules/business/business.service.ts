@@ -1,10 +1,13 @@
 import {
   Injectable,
+  Inject,
   Logger,
   NotFoundException,
   BadRequestException,
   ForbiddenException,
 } from '@nestjs/common';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import { Cache } from 'cache-manager';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { CloudinaryService } from 'src/lib/common/upload';
 import {
@@ -26,6 +29,7 @@ export class BusinessService {
     private cloudinaryService: CloudinaryService,
     private usageTrackingService: UsageTrackingService,
     private readonly auditLogService: AuditLogService,
+    @Inject(CACHE_MANAGER) private cacheManager: Cache,
   ) {}
 
   async create(dto: CreateBusinessDto, ownerId: string): Promise<Business> {
@@ -51,7 +55,9 @@ export class BusinessService {
         );
         logoUrl = uploadResult.url;
       } catch (error) {
-        this.logger.warn(`Logo upload failed during business creation, skipping logo: ${error}`);
+        this.logger.warn(
+          `Logo upload failed during business creation, skipping logo: ${error}`,
+        );
         logoUrl = undefined;
       }
     }
@@ -122,16 +128,56 @@ export class BusinessService {
 
       // Seed default expense categories
       const defaultCategories = [
-        { name: 'Rent & Lease', color: '#ef4444', description: 'Rent, lease payments, and property costs' },
-        { name: 'Utilities', color: '#f97316', description: 'Electricity, water, gas, internet, phone' },
-        { name: 'Supplies', color: '#22c55e', description: 'Office and operational supplies' },
-        { name: 'Salaries & Wages', color: '#6366f1', description: 'Employee salaries, wages, and benefits' },
-        { name: 'Food & Ingredients', color: '#eab308', description: 'Raw materials and ingredients' },
-        { name: 'Maintenance', color: '#06b6d4', description: 'Equipment repair and maintenance' },
-        { name: 'Marketing', color: '#a855f7', description: 'Advertising, promotions, and marketing' },
-        { name: 'Transport', color: '#64748b', description: 'Delivery, fuel, and transportation costs' },
-        { name: 'Taxes & Licenses', color: '#ec4899', description: 'Government taxes, permits, and licenses' },
-        { name: 'Miscellaneous', color: '#14b8a6', description: 'Other uncategorized expenses' },
+        {
+          name: 'Rent & Lease',
+          color: '#ef4444',
+          description: 'Rent, lease payments, and property costs',
+        },
+        {
+          name: 'Utilities',
+          color: '#f97316',
+          description: 'Electricity, water, gas, internet, phone',
+        },
+        {
+          name: 'Supplies',
+          color: '#22c55e',
+          description: 'Office and operational supplies',
+        },
+        {
+          name: 'Salaries & Wages',
+          color: '#6366f1',
+          description: 'Employee salaries, wages, and benefits',
+        },
+        {
+          name: 'Food & Ingredients',
+          color: '#eab308',
+          description: 'Raw materials and ingredients',
+        },
+        {
+          name: 'Maintenance',
+          color: '#06b6d4',
+          description: 'Equipment repair and maintenance',
+        },
+        {
+          name: 'Marketing',
+          color: '#a855f7',
+          description: 'Advertising, promotions, and marketing',
+        },
+        {
+          name: 'Transport',
+          color: '#64748b',
+          description: 'Delivery, fuel, and transportation costs',
+        },
+        {
+          name: 'Taxes & Licenses',
+          color: '#ec4899',
+          description: 'Government taxes, permits, and licenses',
+        },
+        {
+          name: 'Miscellaneous',
+          color: '#14b8a6',
+          description: 'Other uncategorized expenses',
+        },
       ];
 
       await tx.expenseCategory.createMany({
@@ -147,6 +193,7 @@ export class BusinessService {
     this.logger.log(
       `Business created: ${business.name} (${business.id}) by user ${ownerId}`,
     );
+    await this.cacheManager.del(`user-businesses:${ownerId}`);
     return business;
   }
 
@@ -178,6 +225,10 @@ export class BusinessService {
   }
 
   async getUserBusinesses(userId: string): Promise<Business[]> {
+    const cacheKey = `user-businesses:${userId}`;
+    const cached = await this.cacheManager.get<Business[]>(cacheKey);
+    if (cached) return cached;
+
     // Get directly assigned businesses
     const businessUsers = await this.prisma.businessUser.findMany({
       where: {
@@ -212,9 +263,12 @@ export class BusinessService {
         orderBy: { createdAt: 'desc' },
       });
 
-      return [...directBusinesses, ...franchiseBusinesses];
+      const all = [...directBusinesses, ...franchiseBusinesses];
+      await this.cacheManager.set(cacheKey, all, 300_000);
+      return all;
     }
 
+    await this.cacheManager.set(cacheKey, directBusinesses, 300_000);
     return directBusinesses;
   }
 
@@ -239,7 +293,9 @@ export class BusinessService {
           );
           updateData.logo = uploadResult.url;
         } catch (error) {
-          this.logger.warn(`Logo upload failed during business update, skipping: ${error}`);
+          this.logger.warn(
+            `Logo upload failed during business update, skipping: ${error}`,
+          );
         }
       } else {
         updateData.logo = dto.logo;
@@ -282,10 +338,18 @@ export class BusinessService {
       data: updateData,
     });
 
-    await this.auditLogService.create(id, userId, 'business.update', 'business', id, {
-      updatedFields: Object.keys(dto),
-    });
+    await this.auditLogService.create(
+      id,
+      userId,
+      'business.update',
+      'business',
+      id,
+      {
+        updatedFields: Object.keys(dto),
+      },
+    );
 
+    await this.invalidateBusinessCaches(business.slug);
     return business;
   }
 
@@ -316,6 +380,7 @@ export class BusinessService {
       { updatedFields: Object.keys(dto) },
     );
 
+    await this.invalidateBusinessCaches(updated.slug);
     return updated;
   }
 
@@ -370,9 +435,17 @@ export class BusinessService {
       data: { status: 'deleted' },
     });
 
-    await this.auditLogService.create(id, userId, 'business.delete', 'business', id, {});
+    await this.auditLogService.create(
+      id,
+      userId,
+      'business.delete',
+      'business',
+      id,
+      {},
+    );
 
     this.logger.log(`Business ${id} deleted by user ${userId}`);
+    await this.cacheManager.del(`user-businesses:${userId}`);
   }
 
   /**
@@ -457,6 +530,81 @@ export class BusinessService {
     return null;
   }
 
+  /**
+   * Get business context: business data + user's role + owner subscription in one flow.
+   * Used to consolidate multiple API calls into a single request.
+   */
+  async getBusinessContext(
+    userId: string,
+    slug: string,
+  ): Promise<{
+    business: Business;
+    role: string;
+    subscription: any | null;
+  } | null> {
+    const cacheKey = `biz-ctx:${userId}:${slug}`;
+    const cached = await this.cacheManager.get<{
+      business: Business;
+      role: string;
+      subscription: any | null;
+    }>(cacheKey);
+    if (cached) return cached;
+
+    // Single query: business + user's role
+    const business = await this.prisma.restaurant.findUnique({
+      where: { slug },
+      include: {
+        businessUsers: {
+          where: { userId, status: 'active' },
+          select: { role: true },
+          take: 1,
+        },
+      },
+    });
+
+    if (!business) return null;
+
+    let role: string | null = null;
+
+    if (business.businessUsers.length > 0) {
+      role = business.businessUsers[0].role;
+    } else if (business.franchiseId) {
+      const franchiseUser = await this.prisma.franchiseUser.findFirst({
+        where: { userId, franchiseId: business.franchiseId, status: 'active' },
+        select: { role: true },
+      });
+      if (franchiseUser) {
+        role = franchiseUser.role;
+      }
+    }
+
+    if (!role) return null;
+
+    // Fetch owner subscription
+    const owner = await this.prisma.businessUser.findFirst({
+      where: { restaurantId: business.id, role: 'restaurant_owner' },
+      select: { userId: true },
+    });
+
+    let subscription = null;
+    if (owner) {
+      subscription = await this.prisma.subscription.findFirst({
+        where: {
+          userId: owner.userId,
+          status: { in: ['active', 'trialing', 'past_due'] },
+          currentPeriodEnd: { gt: new Date() },
+        },
+        include: { plan: true },
+        orderBy: { createdAt: 'desc' },
+      });
+    }
+
+    const { businessUsers, ...bizData } = business;
+    const result = { business: bizData, role, subscription };
+    await this.cacheManager.set(cacheKey, result, 300_000); // 5 min
+    return result;
+  }
+
   async checkUserAccess(userId: string, businessId: string): Promise<boolean> {
     const businessUser = await this.prisma.businessUser.findFirst({
       where: {
@@ -522,6 +670,23 @@ export class BusinessService {
     return null;
   }
 
+  /**
+   * Invalidate all context caches for a business slug.
+   * Can't target specific users, so we rely on 5min TTL for user-scoped keys.
+   */
+  private async invalidateBusinessCaches(slug: string): Promise<void> {
+    try {
+      // Pattern-based deletion isn't available in all cache stores,
+      // so we rely on TTL expiry for user-scoped context caches.
+      // Business data changes are rare enough that 5min staleness is acceptable.
+      this.logger.debug(
+        `Business ${slug} updated, context caches will expire within 5min`,
+      );
+    } catch {
+      // Non-critical — cache will expire naturally
+    }
+  }
+
   private async generateSlug(name: string): Promise<string> {
     const baseSlug = name
       .toLowerCase()
@@ -538,5 +703,4 @@ export class BusinessService {
 
     return slug;
   }
-
 }

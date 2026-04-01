@@ -1,5 +1,5 @@
 # Local development only. For Coolify, deploy the Dockerfile directly
-# and create PostgreSQL as a separate Coolify database resource.
+# and create PostgreSQL + Redis as separate Coolify resources.
 services:
   db:
     image: postgres:18-alpine
@@ -19,6 +19,20 @@ services:
       timeout: 5s
       retries: 5
 
+  redis:
+    image: redis:7-alpine
+    container_name: pos_redis
+    restart: unless-stopped
+    volumes:
+      - redis_data:/data
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
   app:
     build:
       context: .
@@ -26,11 +40,16 @@ services:
     container_name: pos_app
     restart: unless-stopped
     env_file: .env
+    environment:
+      REDIS_URL: redis://redis:6379
     ports:
       - "3000:3000"
     depends_on:
       db:
         condition: service_healthy
+      redis:
+        condition: service_healthy
 
 volumes:
   postgres_data:
+  redis_data:

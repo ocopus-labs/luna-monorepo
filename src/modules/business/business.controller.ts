@@ -29,7 +29,6 @@ import {
   BUSINESS_TYPE_CONFIG,
 } from './config/business-types.config';
 
-
 @Controller('business')
 @UsePipes(new ValidationPipe({ transform: true }))
 @Sanitize()
@@ -97,6 +96,31 @@ export class BusinessController {
   }
 
   /**
+   * Get business context: business + user role + owner subscription in one call
+   */
+  @Get('slug/:slug/context')
+  async getContext(
+    @Param('slug') slug: string,
+    @Session() session: UserSession,
+  ) {
+    const result = await this.businessService.getBusinessContext(
+      session.user.id,
+      slug,
+    );
+    if (!result) {
+      throw new ForbiddenException(
+        'Business not found or you do not have access',
+      );
+    }
+
+    return {
+      business: result.business,
+      userRole: result.role,
+      subscription: result.subscription,
+    };
+  }
+
+  /**
    * Get business by slug
    */
   @Get('slug/:slug')
@@ -109,7 +133,9 @@ export class BusinessController {
       slug,
     );
     if (!result) {
-      throw new ForbiddenException('Business not found or you do not have access');
+      throw new ForbiddenException(
+        'Business not found or you do not have access',
+      );
     }
 
     return {
