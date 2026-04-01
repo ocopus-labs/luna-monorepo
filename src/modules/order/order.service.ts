@@ -223,6 +223,36 @@ export class OrderService {
     };
   }
 
+  /**
+   * Derive the order-level status from item statuses.
+   * Returns null if no transition should happen.
+   */
+  private deriveOrderStatus(
+    items: OrderItem[],
+    currentOrderStatus: string,
+  ): string | null {
+    const nonCancelled = items.filter((i) => i.status !== 'cancelled');
+    if (nonCancelled.length === 0) return null;
+
+    const allServed = nonCancelled.every((i) => i.status === 'served');
+    const allReadyOrServed = nonCancelled.every(
+      (i) => i.status === 'ready' || i.status === 'served',
+    );
+    const anyPreparing = nonCancelled.some(
+      (i) =>
+        i.status === 'preparing' ||
+        i.status === 'ready' ||
+        i.status === 'served',
+    );
+
+    if (allServed && currentOrderStatus !== 'serving') return 'serving';
+    if (allReadyOrServed && !allServed && currentOrderStatus !== 'ready')
+      return 'ready';
+    if (anyPreparing && currentOrderStatus === 'active') return 'preparing';
+
+    return null;
+  }
+
   async createOrder(
     businessId: string,
     staffId: string | null,
@@ -504,7 +534,7 @@ export class OrderService {
     const orders = await this.prisma.order.findMany({
       where: {
         restaurantId: businessId,
-        status: 'active',
+        status: { in: ['active', 'preparing', 'ready', 'serving'] },
         deletedAt: null,
       },
       orderBy: { createdAt: 'desc' },
@@ -932,6 +962,49 @@ export class OrderService {
       order,
     });
 
+    // Auto-advance order status based on item statuses
+    const derivedStatus = this.deriveOrderStatus(items, existing.status);
+    if (derivedStatus) {
+      const timestamps = existing.timestamps as unknown as OrderTimestamps;
+      const statusNow = new Date().toISOString();
+
+      if (derivedStatus === 'preparing') timestamps.preparingAt = statusNow;
+      else if (derivedStatus === 'ready') timestamps.readyAt = statusNow;
+      else if (derivedStatus === 'serving') timestamps.servingAt = statusNow;
+
+      const orderAudit = (existing.auditTrail as unknown as OrderAuditEntry[]);
+      orderAudit.push({
+        action: `order.auto_status_${derivedStatus}`,
+        performedBy: 'system',
+        performedAt: statusNow,
+        details: { trigger: 'item_status_change', previousStatus: existing.status },
+      });
+
+      await this.prisma.order.update({
+        where: { id: orderId },
+        data: {
+          status: derivedStatus,
+          timestamps: timestamps as unknown as object,
+          auditTrail: orderAudit as unknown as object[],
+        },
+      });
+
+      this.eventEmitter.emit(
+        'order.status_changed',
+        new OrderStatusChangedEvent(
+          businessId,
+          orderId,
+          existing.status,
+          derivedStatus,
+        ),
+      );
+
+      this.orderGateway.emitOrderUpdated(businessId, {
+        ...order,
+        status: derivedStatus,
+      });
+    }
+
     return { message: 'Item status updated', order };
   }
 
@@ -1000,6 +1073,49 @@ export class OrderService {
       status,
       order,
     });
+
+    // Auto-advance order status based on item statuses
+    const derivedStatus = this.deriveOrderStatus(items, existing.status);
+    if (derivedStatus) {
+      const timestamps = existing.timestamps as unknown as OrderTimestamps;
+      const statusNow = new Date().toISOString();
+
+      if (derivedStatus === 'preparing') timestamps.preparingAt = statusNow;
+      else if (derivedStatus === 'ready') timestamps.readyAt = statusNow;
+      else if (derivedStatus === 'serving') timestamps.servingAt = statusNow;
+
+      const orderAudit = (existing.auditTrail as unknown as OrderAuditEntry[]);
+      orderAudit.push({
+        action: `order.auto_status_${derivedStatus}`,
+        performedBy: 'system',
+        performedAt: statusNow,
+        details: { trigger: 'item_status_change', previousStatus: existing.status },
+      });
+
+      await this.prisma.order.update({
+        where: { id: orderId },
+        data: {
+          status: derivedStatus,
+          timestamps: timestamps as unknown as object,
+          auditTrail: orderAudit as unknown as object[],
+        },
+      });
+
+      this.eventEmitter.emit(
+        'order.status_changed',
+        new OrderStatusChangedEvent(
+          businessId,
+          orderId,
+          existing.status,
+          derivedStatus,
+        ),
+      );
+
+      this.orderGateway.emitOrderUpdated(businessId, {
+        ...order,
+        status: derivedStatus,
+      });
+    }
 
     return {
       message: `${updatedItemIds.length} item(s) status updated`,
