@@ -31,6 +31,9 @@ export class MaintenanceGuard implements CanActivate {
     // Always allow webhook endpoints
     if (path.startsWith('/webhook')) return true;
 
+    // Always allow health check endpoint
+    if (path === '/health' || path.startsWith('/health?')) return true;
+
     // Always allow health check
     if (path === '/api' || path === '/api/') return true;
 
