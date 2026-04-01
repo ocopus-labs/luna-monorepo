@@ -136,6 +136,33 @@ export class AdminController {
   }
 
   /**
+   * Update business details (name, description, address, contact, settings)
+   */
+  @Patch('businesses/:id')
+  @HttpCode(HttpStatus.OK)
+  async updateBusinessDetails(
+    @Param('id') id: string,
+    @Body() dto: { name?: string; description?: string; address?: any; contact?: any; settings?: any },
+    @Session() session: UserSession,
+  ) {
+    const business = await this.adminService.adminUpdateBusiness(id, dto, session.user.id);
+    return { message: 'Business updated', business };
+  }
+
+  /**
+   * Delete business (soft delete)
+   */
+  @Delete('businesses/:id')
+  @HttpCode(HttpStatus.OK)
+  async deleteBusiness(
+    @Param('id') id: string,
+    @Session() session: UserSession,
+  ) {
+    await this.adminService.adminDeleteBusiness(id, session.user.id);
+    return { message: 'Business deleted' };
+  }
+
+  /**
    * Update business status (activate/suspend)
    */
   @Patch('businesses/:id/status')

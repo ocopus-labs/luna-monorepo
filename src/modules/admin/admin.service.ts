@@ -484,13 +484,23 @@ export class AdminService {
     const business = await this.prisma.restaurant.findUnique({
       where: { id },
       include: {
-        owner: {
-          select: { id: true, name: true, email: true, createdAt: true },
-        },
         businessUsers: {
           include: {
             user: {
               select: { id: true, name: true, email: true },
+            },
+          },
+        },
+        owner: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            createdAt: true,
+            subscriptions: {
+              include: { plan: true },
+              orderBy: { createdAt: 'desc' as const },
+              take: 1,
             },
           },
         },
@@ -502,6 +512,7 @@ export class AdminService {
             menuItems: true,
             inventoryItems: true,
             expenses: true,
+            businessUsers: true,
           },
         },
       },
@@ -534,6 +545,7 @@ export class AdminService {
 
     return {
       ...business,
+      subscriptions: business.owner?.subscriptions || [],
       recentOrders,
       totalRevenue: Number(totalRevenue._sum.amount || 0),
     };
@@ -571,6 +583,76 @@ export class AdminService {
 
       return business;
     });
+  }
+
+  async adminUpdateBusiness(
+    id: string,
+    dto: {
+      name?: string;
+      description?: string;
+      address?: any;
+      contact?: any;
+      settings?: any;
+    },
+    adminId: string,
+  ): Promise<any> {
+    const data: any = {};
+    if (dto.name !== undefined) data.name = dto.name;
+    if (dto.description !== undefined) data.description = dto.description;
+    if (dto.address !== undefined) data.address = dto.address;
+    if (dto.contact !== undefined) data.contact = dto.contact;
+    if (dto.settings !== undefined) data.settings = dto.settings;
+
+    if (Object.keys(data).length === 0) {
+      throw new BadRequestException('No fields to update');
+    }
+
+    const business = await this.prisma.restaurant.update({
+      where: { id },
+      data,
+    });
+
+    await this.auditLogService.create(
+      id,
+      adminId,
+      'admin.update_business',
+      'business',
+      id,
+      { updatedFields: Object.keys(data) },
+    );
+
+    this.logger.log(`Admin ${adminId} updated business ${id}: ${Object.keys(data).join(', ')}`);
+    return business;
+  }
+
+  async adminDeleteBusiness(
+    id: string,
+    adminId: string,
+  ): Promise<void> {
+    const business = await this.prisma.restaurant.findUnique({
+      where: { id },
+      select: { name: true, status: true },
+    });
+
+    if (!business) {
+      throw new NotFoundException('Business not found');
+    }
+
+    await this.prisma.restaurant.update({
+      where: { id },
+      data: { status: 'deleted' },
+    });
+
+    await this.auditLogService.create(
+      id,
+      adminId,
+      'admin.delete_business',
+      'business',
+      id,
+      { businessName: business.name },
+    );
+
+    this.logger.log(`Admin ${adminId} deleted business ${id} (${business.name})`);
   }
 
   async listAllUsers(
