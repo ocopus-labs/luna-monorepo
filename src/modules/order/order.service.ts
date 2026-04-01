@@ -694,7 +694,7 @@ export class OrderService {
           orderId,
           existing.orderNumber,
           existing.customerId,
-          Number(existing.pricing?.total || 0),
+          Number((existing.pricing as any)?.total || 0),
         ),
       );
 

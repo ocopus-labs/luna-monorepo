@@ -54,6 +54,7 @@ export interface OrderTimestamps {
   confirmedAt?: string;
   preparingAt?: string;
   readyAt?: string;
+  servingAt?: string;
   completedAt?: string;
   cancelledAt?: string;
 }

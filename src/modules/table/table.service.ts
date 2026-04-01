@@ -506,4 +506,67 @@ export class TableService {
 
     return stats;
   }
+
+  /**
+   * Bulk create tables for onboarding wizard.
+   * Creates tables T1 through TN with auto grid positions (4 columns).
+   */
+  async bulkCreate(
+    restaurantId: string,
+    userId: string,
+    count: number,
+    defaultCapacity: number = 4,
+  ): Promise<Table[]> {
+    if (count < 1 || count > 50) {
+      throw new BadRequestException('Table count must be between 1 and 50');
+    }
+
+    // Check for existing tables
+    const existing = await this.prisma.table.count({
+      where: { restaurantId },
+    });
+    const startNumber = existing + 1;
+
+    const tables: Table[] = [];
+    const columns = 4;
+
+    for (let i = 0; i < count; i++) {
+      const tableNumber = `T${startNumber + i}`;
+      const table = await this.prisma.table.create({
+        data: {
+          restaurantId,
+          tableNumber,
+          displayName: tableNumber,
+          capacity: defaultCapacity,
+          position: {
+            x: i % columns,
+            y: Math.floor(i / columns),
+          },
+          shape: 'square',
+          status: TABLE_STATUSES.AVAILABLE,
+          settings: {
+            isReservable: true,
+            defaultTurnoverTime: 60,
+          },
+          maintenanceLog: [],
+        },
+      });
+      tables.push(table);
+    }
+
+    await this.auditLogService.create(
+      restaurantId,
+      userId,
+      'BULK_CREATE',
+      'table',
+      restaurantId,
+      { count, startNumber },
+    );
+
+    this.logger.log(
+      `Bulk created ${count} tables (T${startNumber}-T${startNumber + count - 1}) for restaurant ${restaurantId}`,
+    );
+
+    return tables;
+  }
 }

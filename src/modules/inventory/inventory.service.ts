@@ -236,7 +236,7 @@ export class InventoryService {
       );
 
       const item = await tx.inventoryItem.findFirst({
-        where: { id, restaurantId, deletedAt: null },
+        where: { id, restaurantId, isActive: true },
       });
 
       if (!item) {
@@ -345,14 +345,12 @@ export class InventoryService {
       {
         type: dto.type,
         quantity: dto.quantity,
-        previousStock,
-        newStock,
       },
       context,
     );
 
     this.logger.log(
-      `Stock ${dto.type} for ${item.name}: ${previousStock} -> ${newStock}`,
+      `Stock ${dto.type} for item ${id}: quantity ${dto.quantity}`,
     );
 
     return updatedItem;

@@ -1741,7 +1741,7 @@ export class AdminService {
 
     const byPlan = plans.map((plan) => ({
       planName: plan.displayName || plan.name,
-      revenue: Number(plan.monthlyPrice) * plan.subscriptions.length,
+      revenue: Number(plan.priceMonthly) * plan.subscriptions.length,
       subscribers: plan.subscriptions.length,
     }));
 
@@ -2025,14 +2025,14 @@ export class AdminService {
       // Ensure new owner has a BusinessUser record with owner role
       await tx.businessUser.upsert({
         where: {
-          userId_restaurantId: { userId: newOwnerId, restaurantId: businessId },
+          restaurantId_userId: { userId: newOwnerId, restaurantId: businessId },
         },
         create: {
           userId: newOwnerId,
           restaurantId: businessId,
           role: 'restaurant_owner',
           status: 'active',
-          permissions: {},
+          permissions: [],
         },
         update: {
           role: 'restaurant_owner',

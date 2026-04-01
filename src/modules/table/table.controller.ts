@@ -60,6 +60,30 @@ export class TableController {
     };
   }
 
+  @Post('bulk')
+  @BusinessRoles(
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.MANAGER,
+  )
+  async bulkCreate(
+    @Param('businessId') businessId: string,
+    @Body() body: { count: number; defaultCapacity?: number },
+    @Session() session: UserSession,
+  ) {
+    const tables = await this.tableService.bulkCreate(
+      businessId,
+      session.user.id,
+      body.count,
+      body.defaultCapacity,
+    );
+
+    return {
+      message: `Created ${tables.length} tables successfully`,
+      tables,
+    };
+  }
+
   @Get()
   @HttpCacheTTL(10)
   async findAll(

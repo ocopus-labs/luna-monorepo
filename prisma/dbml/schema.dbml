@@ -13,6 +13,7 @@ Table restaurants {
   contact Json [not null]
   ownerId String [not null]
   businessInfo Json [not null]
+  subscription Json
   settings Json [not null]
   status String [not null, default: 'active']
   stats Json
@@ -34,6 +35,7 @@ Table restaurants {
   franchise franchises
   refunds refunds [not null]
   stockTransactions stock_transactions [not null]
+  reservations reservations [not null]
   tables tables [not null]
   usageRecords usage_records [not null]
   apiKeys api_keys [not null]
@@ -297,17 +299,44 @@ Table tables {
   status String [not null, default: 'available']
   qrCode Json
   currentSession Json
-  reservations Json[] [not null]
   settings Json [not null]
   maintenanceLog Json[] [not null]
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
   orders orders [not null]
+  reservations reservations [not null]
   restaurant restaurants [not null]
 
   indexes {
     (restaurantId, tableNumber) [unique]
   }
+}
+
+Table reservations {
+  id String [pk]
+  restaurantId String [not null]
+  tableId String
+  customerName String [not null]
+  customerPhone String
+  customerEmail String
+  partySize Int [not null]
+  reservationDate String [not null]
+  reservationTime String [not null]
+  duration Int
+  status String [not null, default: 'pending']
+  notes String
+  specialRequests String
+  source String [default: 'manual']
+  createdBy String
+  confirmedAt DateTime
+  seatedAt DateTime
+  completedAt DateTime
+  cancelledAt DateTime
+  cancellationReason String
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  restaurant restaurants [not null]
+  table tables
 }
 
 Table analytics_daily {
@@ -427,6 +456,10 @@ Table account {
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
   user users [not null]
+
+  indexes {
+    (userId, providerId) [unique]
+  }
 }
 
 Table verification {
@@ -436,6 +469,13 @@ Table verification {
   expiresAt DateTime [not null]
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [default: `now()`, not null]
+}
+
+Table platform_settings {
+  key String [pk]
+  value String [not null]
+  updatedAt DateTime [not null]
+  updatedBy String
 }
 
 Table invoice_counters {
@@ -731,6 +771,10 @@ Ref: refunds.paymentId > payments.id [delete: Cascade]
 Ref: refunds.restaurantId > restaurants.id [delete: Cascade]
 
 Ref: tables.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: reservations.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: reservations.tableId > tables.id [delete: Set Null]
 
 Ref: analytics_daily.restaurantId > restaurants.id [delete: Cascade]
 

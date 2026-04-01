@@ -28,6 +28,7 @@ import {
 import { InventoryService } from '../inventory/inventory.service';
 import type { LinkedMenuItem } from '../inventory/interfaces';
 import { AuditLogService } from 'src/lib/common';
+import { MENU_TEMPLATES } from './config/menu-templates';
 
 @Injectable()
 export class MenuService {
@@ -1086,6 +1087,120 @@ export class MenuService {
       `Menu published: version ${newVersion} for business ${businessId}`,
     );
     return this.getMenu(businessId);
+  }
+
+  /**
+   * Seed a full menu from a template (categories + items).
+   * Used by the onboarding wizard.
+   */
+  async seedTemplate(
+    businessId: string,
+    userId: string,
+    template: string,
+  ): Promise<{ categoriesCreated: number; itemsCreated: number }> {
+    const tmpl = MENU_TEMPLATES[template];
+    if (!tmpl) {
+      throw new BadRequestException(
+        `Unknown template "${template}". Available: ${Object.keys(MENU_TEMPLATES).join(', ')}`,
+      );
+    }
+
+    let categoriesCreated = 0;
+    let itemsCreated = 0;
+
+    for (const cat of tmpl.categories) {
+      const category = await this.createCategory(
+        businessId,
+        { name: cat.name, description: cat.description },
+        userId,
+      );
+      categoriesCreated++;
+
+      for (const [index, item] of cat.items.entries()) {
+        await this.createItem(
+          businessId,
+          {
+            name: item.name,
+            description: item.description,
+            price: item.price,
+            categoryId: category.id,
+            isAvailable: true,
+            sortOrder: index,
+          } as CreateMenuItemDto,
+          userId,
+        );
+        itemsCreated++;
+      }
+    }
+
+    this.logger.log(
+      `Seeded template "${template}" for business ${businessId}: ${categoriesCreated} categories, ${itemsCreated} items`,
+    );
+    return { categoriesCreated, itemsCreated };
+  }
+
+  /**
+   * Bulk import menu items from an array (CSV import from wizard).
+   * Groups items by category name, creates categories as needed.
+   */
+  async bulkImportItems(
+    businessId: string,
+    userId: string,
+    items: { name: string; price: number; category: string; description?: string }[],
+  ): Promise<{ categoriesCreated: number; itemsCreated: number }> {
+    if (!items.length) {
+      throw new BadRequestException('No items provided');
+    }
+
+    // Group items by category
+    const grouped = new Map<string, typeof items>();
+    for (const item of items) {
+      const cat = item.category?.trim() || 'Uncategorized';
+      if (!grouped.has(cat)) grouped.set(cat, []);
+      grouped.get(cat)!.push(item);
+    }
+
+    let categoriesCreated = 0;
+    let itemsCreated = 0;
+
+    // Get existing categories
+    const menu = await this.getMenu(businessId);
+    const existingCategories = new Map(
+      menu.categories.map((c) => [c.name.toLowerCase(), c]),
+    );
+
+    for (const [categoryName, categoryItems] of grouped) {
+      let category = existingCategories.get(categoryName.toLowerCase());
+      if (!category) {
+        category = await this.createCategory(
+          businessId,
+          { name: categoryName },
+          userId,
+        );
+        categoriesCreated++;
+      }
+
+      for (const [index, item] of categoryItems.entries()) {
+        await this.createItem(
+          businessId,
+          {
+            name: item.name,
+            description: item.description || '',
+            price: item.price,
+            categoryId: category.id,
+            isAvailable: true,
+            sortOrder: index,
+          } as CreateMenuItemDto,
+          userId,
+        );
+        itemsCreated++;
+      }
+    }
+
+    this.logger.log(
+      `Bulk imported for business ${businessId}: ${categoriesCreated} categories, ${itemsCreated} items`,
+    );
+    return { categoriesCreated, itemsCreated };
   }
 
   /**

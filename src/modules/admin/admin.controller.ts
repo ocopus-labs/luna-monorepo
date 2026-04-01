@@ -611,7 +611,7 @@ export class AdminController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const sessionId = session.session?.id || (req as any).session?.id;
+    const sessionId = (session as any).session?.id || (req as any).session?.id;
     if (!sessionId) {
       throw new NotFoundException('Could not determine current session ID');
     }

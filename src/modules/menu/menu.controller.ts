@@ -499,4 +499,52 @@ export class MenuController {
       categories,
     };
   }
+
+  @Post('seed-template')
+  @HttpCode(HttpStatus.OK)
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.MANAGER,
+  )
+  async seedTemplate(
+    @Param('businessId') businessId: string,
+    @Body() body: { template: string },
+    @Session() session: UserSession,
+  ) {
+    const result = await this.menuService.seedTemplate(
+      businessId,
+      session.user.id,
+      body.template,
+    );
+    return {
+      message: `Template "${body.template}" seeded successfully`,
+      ...result,
+    };
+  }
+
+  @Post('import')
+  @HttpCode(HttpStatus.OK)
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.MANAGER,
+  )
+  async bulkImport(
+    @Param('businessId') businessId: string,
+    @Body() body: { items: { name: string; price: number; category: string; description?: string }[] },
+    @Session() session: UserSession,
+  ) {
+    const result = await this.menuService.bulkImportItems(
+      businessId,
+      session.user.id,
+      body.items,
+    );
+    return {
+      message: `Imported ${result.itemsCreated} items successfully`,
+      ...result,
+    };
+  }
 }
