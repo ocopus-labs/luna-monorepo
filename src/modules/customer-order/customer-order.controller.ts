@@ -127,6 +127,19 @@ export class CustomerOrderController {
     };
   }
 
+  @Post('public/order/track/:trackingToken/feedback')
+  @AllowAnonymous()
+  @Throttle({
+    short: { ttl: 5000, limit: 1 },
+    medium: { ttl: 60000, limit: 3 },
+  })
+  async submitFeedback(
+    @Param('trackingToken') trackingToken: string,
+    @Body() body: { rating: number; comment?: string },
+  ) {
+    return this.customerOrderService.submitFeedback(trackingToken, body);
+  }
+
   // ==================== PROTECTED ENDPOINTS (business owner/manager) ====================
 
   @Get('business/:businessId/ordering/settings')

@@ -794,4 +794,56 @@ export class CustomerOrderService {
   isDodoPaymentAvailable(): boolean {
     return this.dodoService.isOrderPaymentConfigured();
   }
+
+  /**
+   * Submit customer feedback/rating for a completed order.
+   */
+  async submitFeedback(
+    trackingToken: string,
+    feedback: { rating: number; comment?: string },
+  ) {
+    if (feedback.rating < 1 || feedback.rating > 5) {
+      throw new BadRequestException('Rating must be between 1 and 5');
+    }
+
+    const orders = await this.prisma.order.findMany({
+      where: {
+        deletedAt: null,
+        customerInfo: {
+          path: ['trackingToken'],
+          equals: trackingToken,
+        },
+      },
+      take: 1,
+    });
+
+    if (orders.length === 0) {
+      throw new NotFoundException('Order not found');
+    }
+
+    const order = orders[0];
+
+    // Only allow feedback on completed/served orders
+    if (!['completed', 'serving', 'ready'].includes(order.status)) {
+      throw new BadRequestException('Feedback can only be submitted for completed orders');
+    }
+
+    // Don't allow duplicate feedback
+    if (order.feedback) {
+      throw new BadRequestException('Feedback already submitted for this order');
+    }
+
+    await this.prisma.order.update({
+      where: { id: order.id },
+      data: {
+        feedback: {
+          rating: feedback.rating,
+          comment: feedback.comment || null,
+          submittedAt: new Date().toISOString(),
+        },
+      },
+    });
+
+    return { message: 'Thank you for your feedback!' };
+  }
 }
