@@ -287,3 +287,8 @@ export class CancelItemDto {
   @MaxLength(200)
   note?: string;
 }
+
+export class TransferOrderDto {
+  @IsString()
+  targetTableId: string;
+}

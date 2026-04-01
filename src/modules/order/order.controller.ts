@@ -24,6 +24,7 @@ import {
   UpdateItemQuantityDto,
   ApplyDiscountDto,
   CancelItemDto,
+  TransferOrderDto,
 } from './dto';
 import {
   BusinessRoles,
@@ -396,6 +397,28 @@ export class OrderController {
       orderId,
       session.user.id,
       itemId,
+      dto,
+    );
+  }
+
+  @Post(':orderId/transfer')
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.MANAGER,
+    USER_ROLES.STAFF,
+  )
+  async transferOrder(
+    @Param('businessId') businessId: string,
+    @Param('orderId') orderId: string,
+    @Body() dto: TransferOrderDto,
+    @Session() session: UserSession,
+  ) {
+    return this.orderService.transferOrder(
+      businessId,
+      orderId,
+      session.user.id,
       dto,
     );
   }

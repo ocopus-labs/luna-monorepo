@@ -15,6 +15,7 @@ import {
   UpdateItemQuantityDto,
   ApplyDiscountDto,
   CancelItemDto,
+  TransferOrderDto,
 } from './dto';
 import type {
   OrderItem,
@@ -1320,6 +1321,89 @@ export class OrderService {
     }
 
     return { message: 'Item cancelled', order };
+  }
+
+  async transferOrder(
+    businessId: string,
+    orderId: string,
+    staffId: string,
+    dto: TransferOrderDto,
+  ) {
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, restaurantId: businessId, deletedAt: null },
+      include: { table: true },
+    });
+
+    if (!order) {
+      throw new NotFoundException('Order not found');
+    }
+
+    if (order.status === 'completed' || order.status === 'cancelled') {
+      throw new BadRequestException(`Cannot transfer a ${order.status} order`);
+    }
+
+    if (!order.tableId) {
+      throw new BadRequestException('Order is not assigned to a table');
+    }
+
+    if (order.tableId === dto.targetTableId) {
+      throw new BadRequestException('Order is already on this table');
+    }
+
+    const targetTable = await this.tableService.findByIdOrFail(
+      businessId,
+      dto.targetTableId,
+    );
+
+    if (targetTable.status !== 'available' && targetTable.status !== 'reserved') {
+      throw new BadRequestException(
+        `Target table is ${targetTable.status}, must be available or reserved`,
+      );
+    }
+
+    const sourceTableId = order.tableId;
+    const now = new Date().toISOString();
+    const auditTrail = order.auditTrail as unknown as OrderAuditEntry[];
+
+    auditTrail.push({
+      action: 'order.transferred',
+      performedBy: staffId,
+      performedAt: now,
+      details: {
+        fromTableId: sourceTableId,
+        fromTableNumber: order.tableNumber,
+        toTableId: dto.targetTableId,
+        toTableNumber: targetTable.tableNumber,
+      },
+    });
+
+    const updated = await this.prisma.order.update({
+      where: { id: orderId },
+      data: {
+        tableId: dto.targetTableId,
+        tableNumber: targetTable.tableNumber,
+        auditTrail: auditTrail as unknown as object[],
+      },
+      include: { table: true },
+    });
+
+    // End source table session, start target table session
+    await this.tableService.endSession(businessId, sourceTableId, staffId);
+    await this.tableService.startSession(
+      businessId,
+      dto.targetTableId,
+      {
+        orderId: order.id,
+        orderNumber: order.orderNumber,
+        customerCount: (order.customerInfo as any)?.guestCount || 1,
+      },
+      staffId,
+      order.staffName || 'Staff',
+    );
+
+    this.orderGateway.emitOrderUpdated(businessId, updated);
+
+    return { message: 'Order transferred', order: updated };
   }
 
   async applyDiscount(
