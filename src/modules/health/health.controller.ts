@@ -1,8 +1,10 @@
 import { Controller, Get } from '@nestjs/common';
 import { HealthCheck, HealthCheckService, HealthCheckResult } from '@nestjs/terminus';
+import { AllowAnonymous } from '@thallesp/nestjs-better-auth';
 import { PrismaHealthIndicator } from './prisma.health';
 
 @Controller('health')
+@AllowAnonymous()
 export class HealthController {
   constructor(
     private health: HealthCheckService,
