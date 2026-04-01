@@ -292,3 +292,8 @@ export class TransferOrderDto {
   @IsString()
   targetTableId: string;
 }
+
+export class MergeOrderDto {
+  @IsString()
+  sourceOrderId: string;
+}

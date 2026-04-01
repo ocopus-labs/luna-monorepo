@@ -16,6 +16,7 @@ import {
   ApplyDiscountDto,
   CancelItemDto,
   TransferOrderDto,
+  MergeOrderDto,
 } from './dto';
 import type {
   OrderItem,
@@ -1404,6 +1405,142 @@ export class OrderService {
     this.orderGateway.emitOrderUpdated(businessId, updated);
 
     return { message: 'Order transferred', order: updated };
+  }
+
+  async mergeOrders(
+    businessId: string,
+    targetOrderId: string,
+    staffId: string,
+    dto: MergeOrderDto,
+  ) {
+    const targetOrder = await this.prisma.order.findFirst({
+      where: { id: targetOrderId, restaurantId: businessId, deletedAt: null },
+      include: { table: true },
+    });
+
+    if (!targetOrder) {
+      throw new NotFoundException('Target order not found');
+    }
+
+    const sourceOrder = await this.prisma.order.findFirst({
+      where: { id: dto.sourceOrderId, restaurantId: businessId, deletedAt: null },
+      include: { table: true },
+    });
+
+    if (!sourceOrder) {
+      throw new NotFoundException('Source order not found');
+    }
+
+    if (targetOrderId === dto.sourceOrderId) {
+      throw new BadRequestException('Cannot merge an order with itself');
+    }
+
+    for (const o of [targetOrder, sourceOrder]) {
+      if (o.status === 'completed' || o.status === 'cancelled') {
+        throw new BadRequestException(
+          `Order ${o.orderNumber} is ${o.status} and cannot be merged`,
+        );
+      }
+    }
+
+    const now = new Date().toISOString();
+    const sourceItems = sourceOrder.items as unknown as OrderItem[];
+    const targetItems = targetOrder.items as unknown as OrderItem[];
+    const mergedItems = [...targetItems, ...sourceItems];
+
+    // Recalculate pricing for merged order
+    const activeItems = mergedItems.filter((i) => i.status !== 'cancelled');
+    const existingPricing = targetOrder.pricing as unknown as OrderPricing;
+    const discount =
+      existingPricing.discountType && existingPricing.discountValue
+        ? { type: existingPricing.discountType, value: existingPricing.discountValue }
+        : undefined;
+
+    const newPricing = this.calculatePricing(
+      activeItems,
+      existingPricing.taxRate,
+      discount,
+      existingPricing.serviceCharge,
+    );
+
+    const targetAudit = targetOrder.auditTrail as unknown as OrderAuditEntry[];
+    const sourceAudit = sourceOrder.auditTrail as unknown as OrderAuditEntry[];
+
+    targetAudit.push({
+      action: 'order.merged_in',
+      performedBy: staffId,
+      performedAt: now,
+      details: {
+        sourceOrderId: sourceOrder.id,
+        sourceOrderNumber: sourceOrder.orderNumber,
+        itemsMerged: sourceItems.length,
+      },
+    });
+
+    sourceAudit.push({
+      action: 'order.merged_out',
+      performedBy: staffId,
+      performedAt: now,
+      details: {
+        targetOrderId: targetOrder.id,
+        targetOrderNumber: targetOrder.orderNumber,
+      },
+    });
+
+    const result = await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.order.update({
+        where: { id: targetOrderId },
+        data: {
+          items: mergedItems as unknown as object[],
+          pricing: newPricing as unknown as object,
+          balanceDue: newPricing.total,
+          auditTrail: targetAudit as unknown as object[],
+        },
+        include: { table: true },
+      });
+
+      const sourceTimestamps = sourceOrder.timestamps as unknown as OrderTimestamps;
+      sourceTimestamps.cancelledAt = now;
+
+      await tx.order.update({
+        where: { id: dto.sourceOrderId },
+        data: {
+          status: 'cancelled',
+          timestamps: sourceTimestamps as unknown as object,
+          auditTrail: sourceAudit as unknown as object[],
+        },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          restaurantId: businessId,
+          userId: staffId,
+          action: 'order.merge',
+          resource: 'order',
+          resourceId: targetOrderId,
+          details: {
+            sourceOrderId: sourceOrder.id,
+            sourceOrderNumber: sourceOrder.orderNumber,
+            targetOrderNumber: targetOrder.orderNumber,
+          } as object,
+        },
+      });
+
+      return updated;
+    });
+
+    // End source table session
+    if (sourceOrder.tableId) {
+      try {
+        await this.tableService.endSession(businessId, sourceOrder.tableId, staffId);
+      } catch (err) {
+        this.logger.warn(`Failed to end source table session: ${err}`);
+      }
+    }
+
+    this.orderGateway.emitOrderUpdated(businessId, result);
+
+    return { message: 'Orders merged', order: result };
   }
 
   async applyDiscount(

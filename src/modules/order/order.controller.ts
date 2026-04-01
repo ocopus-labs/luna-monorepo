@@ -25,6 +25,7 @@ import {
   ApplyDiscountDto,
   CancelItemDto,
   TransferOrderDto,
+  MergeOrderDto,
 } from './dto';
 import {
   BusinessRoles,
@@ -416,6 +417,27 @@ export class OrderController {
     @Session() session: UserSession,
   ) {
     return this.orderService.transferOrder(
+      businessId,
+      orderId,
+      session.user.id,
+      dto,
+    );
+  }
+
+  @Post(':orderId/merge')
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.MANAGER,
+  )
+  async mergeOrders(
+    @Param('businessId') businessId: string,
+    @Param('orderId') orderId: string,
+    @Body() dto: MergeOrderDto,
+    @Session() session: UserSession,
+  ) {
+    return this.orderService.mergeOrders(
       businessId,
       orderId,
       session.user.id,
