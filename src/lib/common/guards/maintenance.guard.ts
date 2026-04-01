@@ -34,12 +34,11 @@ export class MaintenanceGuard implements CanActivate {
     // Always allow health check
     if (path === '/api' || path === '/api/') return true;
 
+    // Always allow admin endpoints (so super_admin can toggle maintenance off)
+    if (path.startsWith('/api/admin')) return true;
+
     const isMaintenanceMode = await this.checkMaintenanceMode();
     if (!isMaintenanceMode) return true;
-
-    // Allow super_admin users through
-    const user = request.user;
-    if (user?.role === 'super_admin') return true;
 
     throw new ServiceUnavailableException({
       statusCode: 503,
