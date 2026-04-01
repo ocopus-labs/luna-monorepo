@@ -11,7 +11,7 @@ export class AuditLogService {
   constructor(private readonly prisma: PrismaService) {}
 
   async create(
-    restaurantId: string,
+    restaurantId: string | null,
     userId: string | null,
     action: string,
     resource: string,
@@ -19,6 +19,9 @@ export class AuditLogService {
     details: Record<string, unknown>,
     context?: AuditContext,
   ): Promise<void> {
+    // Skip audit log for platform-level actions without a business
+    if (!restaurantId) return;
+
     await this.prisma.auditLog.create({
       data: {
         restaurantId,
