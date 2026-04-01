@@ -141,7 +141,7 @@ export const createAuthConfig = (
 
       // Two-Factor Authentication
       twoFactor({
-        issuer: 'POS Platform',
+        issuer: 'RestaurantPro',
         backupCodes: {
           length: 10,
           characterSet: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789',
