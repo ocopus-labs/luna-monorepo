@@ -40,6 +40,7 @@ import { FranchiseModule } from './modules/franchise';
 import { ReservationModule } from './modules/reservation';
 import { QueuesModule } from './lib/queues';
 import { CashDrawerModule } from './modules/cash-drawer';
+import { KitchenStationModule } from './modules/kitchen-station';
 import { HealthModule } from './modules/health';
 
 @Module({
@@ -131,6 +132,7 @@ import { HealthModule } from './modules/health';
     ReservationModule,
     QueuesModule,
     CashDrawerModule,
+    KitchenStationModule,
     HealthModule,
   ],
   controllers: [AppController],
