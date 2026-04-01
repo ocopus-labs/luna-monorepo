@@ -39,6 +39,7 @@ import { CustomerOrderModule } from './modules/customer-order';
 import { FranchiseModule } from './modules/franchise';
 import { ReservationModule } from './modules/reservation';
 import { QueuesModule } from './lib/queues';
+import { CashDrawerModule } from './modules/cash-drawer';
 
 @Module({
   imports: [
@@ -128,6 +129,7 @@ import { QueuesModule } from './lib/queues';
     FranchiseModule,
     ReservationModule,
     QueuesModule,
+    CashDrawerModule,
   ],
   controllers: [AppController],
   providers: [

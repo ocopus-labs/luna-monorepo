@@ -21,6 +21,7 @@ import type {
   PaymentSummary,
 } from './interfaces';
 import { TaxService } from 'src/modules/tax';
+import { CashDrawerService } from 'src/modules/cash-drawer';
 import { generatePaymentNumber, generateReceiptNumber } from 'src/lib/common';
 
 @Injectable()
@@ -30,6 +31,7 @@ export class PaymentService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly taxService: TaxService,
+    private readonly cashDrawerService: CashDrawerService,
   ) {}
 
   async createPayment(
@@ -210,6 +212,21 @@ export class PaymentService {
 
       return payment;
     });
+
+    // Record cash payment in active drawer session
+    if (dto.method === 'cash') {
+      await this.cashDrawerService.recordTransaction(businessId, {
+        id: result.id,
+        type: 'payment',
+        amount: dto.amount,
+        orderId: dto.orderId,
+        orderNumber: order.orderNumber,
+        paymentId: result.id,
+        description: `Cash payment for order ${order.orderNumber}`,
+        performedBy: staffId,
+        performedAt: new Date().toISOString(),
+      });
+    }
 
     return {
       message: 'Payment processed successfully',
@@ -404,6 +421,8 @@ export class PaymentService {
   ) {
     // All reads and writes inside a single transaction with row-level locking
     // to prevent double-refund race conditions
+    let capturedPayment: Awaited<ReturnType<typeof this.prisma.payment.findFirst>> | null = null;
+    let capturedRefundEntry: RefundEntry | null = null;
     const updatedPayment = await this.prisma.$transaction(async (tx) => {
       // Lock the payment row with SELECT ... FOR UPDATE to prevent concurrent refunds
       const lockedRows = await tx.$queryRawUnsafe<any[]>(
@@ -453,6 +472,9 @@ export class PaymentService {
         refundedAt: new Date().toISOString(),
         method: dto.refundMethod,
       };
+
+      capturedPayment = payment;
+      capturedRefundEntry = refundEntry;
 
       const newTotalRefunded = totalRefunded + dto.amount;
       const newStatus =
@@ -529,6 +551,20 @@ export class PaymentService {
 
       return updated;
     });
+
+    if (capturedPayment?.method === 'cash' && capturedRefundEntry) {
+      await this.cashDrawerService.recordTransaction(businessId, {
+        id: capturedRefundEntry.id,
+        type: 'refund',
+        amount: Number(dto.amount),
+        orderId: capturedPayment.orderId,
+        orderNumber: capturedPayment.orderNumber,
+        paymentId: capturedPayment.id,
+        description: `Cash refund for order ${capturedPayment.orderNumber}`,
+        performedBy: staffId,
+        performedAt: new Date().toISOString(),
+      });
+    }
 
     return {
       message: 'Refund processed successfully',

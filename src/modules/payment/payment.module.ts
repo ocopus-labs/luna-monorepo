@@ -4,6 +4,7 @@ import { PaymentService } from './payment.service';
 import { PrismaModule } from 'src/modules/prisma/prisma.module';
 import { BusinessModule } from 'src/modules/business/business.module';
 import { TaxModule } from 'src/modules/tax';
+import { CashDrawerModule } from 'src/modules/cash-drawer';
 import {
   RazorpayService,
   RazorpayController,
@@ -11,7 +12,7 @@ import {
 } from './razorpay';
 
 @Module({
-  imports: [PrismaModule, BusinessModule, TaxModule],
+  imports: [PrismaModule, BusinessModule, TaxModule, CashDrawerModule],
   controllers: [
     PaymentController,
     RazorpayController,
