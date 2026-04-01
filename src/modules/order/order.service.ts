@@ -277,6 +277,13 @@ export class OrderService {
     // Validate all item prices and availability against menu database
     await this.validateItemPrices(businessId, dto.items);
 
+    // Build category lookup for station routing (getMenu is cached, no extra DB hit)
+    const menuForCategories = await this.menuService.getMenu(businessId);
+    const itemCategoryMap = new Map<string, string>();
+    for (const mi of menuForCategories.items) {
+      itemCategoryMap.set(mi.id, mi.categoryId);
+    }
+
     const orderNumber = generateOrderNumber();
     const now = new Date().toISOString();
 
@@ -290,6 +297,7 @@ export class OrderService {
       totalPrice: this.calculateItemTotal(item),
       modifiers: item.modifiers,
       status: 'pending' as const,
+      categoryId: itemCategoryMap.get(item.menuItemId),
     }));
 
     // Calculate tax breakdown if tax regime is enabled
@@ -786,6 +794,13 @@ export class OrderService {
     // Validate prices and availability against menu database
     await this.validateItemPrices(businessId, dto.items);
 
+    // Build category lookup for station routing (getMenu is cached, no extra DB hit)
+    const menuForCategories = await this.menuService.getMenu(businessId);
+    const itemCategoryMap = new Map<string, string>();
+    for (const mi of menuForCategories.items) {
+      itemCategoryMap.set(mi.id, mi.categoryId);
+    }
+
     const now = new Date().toISOString();
     const existingItems = existing.items as unknown as OrderItem[];
     const auditTrail = existing.auditTrail as unknown as OrderAuditEntry[];
@@ -800,6 +815,7 @@ export class OrderService {
       totalPrice: this.calculateItemTotal(item),
       modifiers: item.modifiers,
       status: 'pending' as const,
+      categoryId: itemCategoryMap.get(item.menuItemId),
     }));
 
     const allItems = [...existingItems, ...newItems];

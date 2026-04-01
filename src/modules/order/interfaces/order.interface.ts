@@ -41,6 +41,7 @@ export interface OrderItem {
   taxCode?: string;
   taxCategory?: string;
   taxRate?: number;
+  categoryId?: string;
   status: 'pending' | 'preparing' | 'ready' | 'served' | 'cancelled';
   cancellationReason?: CancellationReason;
   cancellationNote?: string;

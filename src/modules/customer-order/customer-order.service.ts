@@ -484,6 +484,7 @@ export class CustomerOrderService {
         }),
         modifiers: item.modifiers,
         status: 'pending' as const,
+        categoryId: menuItem.categoryId as string | undefined,
       };
     });
 
