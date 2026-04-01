@@ -17,6 +17,7 @@ import {
   CancelItemDto,
   TransferOrderDto,
   MergeOrderDto,
+  SplitOrderDto,
 } from './dto';
 import type {
   OrderItem,
@@ -1541,6 +1542,180 @@ export class OrderService {
     this.orderGateway.emitOrderUpdated(businessId, result);
 
     return { message: 'Orders merged', order: result };
+  }
+
+  async splitOrder(
+    businessId: string,
+    orderId: string,
+    staffId: string,
+    staffName: string,
+    dto: SplitOrderDto,
+  ) {
+    const sourceOrder = await this.prisma.order.findFirst({
+      where: { id: orderId, restaurantId: businessId, deletedAt: null },
+      include: { table: true },
+    });
+
+    if (!sourceOrder) {
+      throw new NotFoundException('Order not found');
+    }
+
+    const modifiableStatuses = ['active', 'preparing', 'ready'];
+    if (!modifiableStatuses.includes(sourceOrder.status)) {
+      throw new BadRequestException(`Cannot split a ${sourceOrder.status} order`);
+    }
+
+    const targetTable = await this.tableService.findByIdOrFail(
+      businessId,
+      dto.targetTableId,
+    );
+
+    if (targetTable.status !== 'available' && targetTable.status !== 'reserved') {
+      throw new BadRequestException(
+        `Target table is ${targetTable.status}, must be available or reserved`,
+      );
+    }
+
+    const allItems = sourceOrder.items as unknown as OrderItem[];
+    const itemsToMove = allItems.filter((i) => dto.itemIds.includes(i.id));
+    const itemsToKeep = allItems.filter((i) => !dto.itemIds.includes(i.id));
+
+    if (itemsToMove.length === 0) {
+      throw new BadRequestException('No matching items found to split');
+    }
+
+    // If all items are being moved, treat as transfer instead
+    if (itemsToKeep.length === 0) {
+      return this.transferOrder(businessId, orderId, staffId, {
+        targetTableId: dto.targetTableId,
+      });
+    }
+
+    const now = new Date().toISOString();
+    const existingPricing = sourceOrder.pricing as unknown as OrderPricing;
+    const discountConfig =
+      existingPricing.discountType && existingPricing.discountValue
+        ? { type: existingPricing.discountType, value: existingPricing.discountValue }
+        : undefined;
+
+    // Recalculate pricing for both orders
+    const keepActive = itemsToKeep.filter((i) => i.status !== 'cancelled');
+    const moveActive = itemsToMove.filter((i) => i.status !== 'cancelled');
+
+    const sourcePricing = this.calculatePricing(
+      keepActive,
+      existingPricing.taxRate,
+      discountConfig,
+      existingPricing.serviceCharge,
+    );
+
+    const newPricing = this.calculatePricing(
+      moveActive,
+      existingPricing.taxRate,
+      undefined,
+      0,
+    );
+
+    const sourceAudit = sourceOrder.auditTrail as unknown as OrderAuditEntry[];
+
+    const result = await this.prisma.$transaction(async (tx) => {
+      sourceAudit.push({
+        action: 'order.split_out',
+        performedBy: staffId,
+        performedAt: now,
+        details: {
+          itemIds: dto.itemIds,
+          targetTableId: dto.targetTableId,
+          targetTableNumber: targetTable.tableNumber,
+        },
+      });
+
+      const updatedSource = await tx.order.update({
+        where: { id: orderId },
+        data: {
+          items: itemsToKeep as unknown as object[],
+          pricing: sourcePricing as unknown as object,
+          balanceDue: sourcePricing.total,
+          auditTrail: sourceAudit as unknown as object[],
+        },
+        include: { table: true },
+      });
+
+      const newOrderNumber = generateOrderNumber();
+      const newOrder = await tx.order.create({
+        data: {
+          orderNumber: newOrderNumber,
+          restaurantId: businessId,
+          customerId: sourceOrder.customerId,
+          tableId: dto.targetTableId,
+          tableNumber: targetTable.tableNumber,
+          staffId,
+          staffName,
+          orderType: sourceOrder.orderType,
+          customerInfo: sourceOrder.customerInfo as object,
+          items: itemsToMove as unknown as object[],
+          pricing: newPricing as unknown as object,
+          discountsApplied: [],
+          paymentStatus: 'pending',
+          balanceDue: newPricing.total,
+          status: sourceOrder.status,
+          priority: sourceOrder.priority,
+          timestamps: { placedAt: now } as object,
+          auditTrail: [
+            {
+              action: 'order.split_in',
+              performedBy: staffId,
+              performedAt: now,
+              details: {
+                sourceOrderId: sourceOrder.id,
+                sourceOrderNumber: sourceOrder.orderNumber,
+              },
+            },
+          ] as object[],
+        },
+        include: { table: true },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          restaurantId: businessId,
+          userId: staffId,
+          action: 'order.split',
+          resource: 'order',
+          resourceId: orderId,
+          details: {
+            sourceOrderNumber: sourceOrder.orderNumber,
+            newOrderNumber,
+            itemCount: itemsToMove.length,
+            targetTableNumber: targetTable.tableNumber,
+          } as object,
+        },
+      });
+
+      return { updatedSource, newOrder };
+    });
+
+    // Start session on target table
+    await this.tableService.startSession(
+      businessId,
+      dto.targetTableId,
+      {
+        orderId: result.newOrder.id,
+        orderNumber: result.newOrder.orderNumber,
+        customerCount: 1,
+      },
+      staffId,
+      staffName,
+    );
+
+    this.orderGateway.emitOrderUpdated(businessId, result.updatedSource);
+    this.orderGateway.emitOrderCreated(businessId, result.newOrder);
+
+    return {
+      message: 'Order split',
+      sourceOrder: result.updatedSource,
+      newOrder: result.newOrder,
+    };
   }
 
   async applyDiscount(

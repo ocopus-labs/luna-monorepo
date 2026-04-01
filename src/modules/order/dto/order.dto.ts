@@ -9,6 +9,7 @@ import {
   Min,
   IsObject,
   MaxLength,
+  ArrayMinSize,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import type { OrderType, OrderPriority } from '../interfaces';
@@ -296,4 +297,14 @@ export class TransferOrderDto {
 export class MergeOrderDto {
   @IsString()
   sourceOrderId: string;
+}
+
+export class SplitOrderDto {
+  @IsArray()
+  @IsString({ each: true })
+  @ArrayMinSize(1)
+  itemIds: string[];
+
+  @IsString()
+  targetTableId: string;
 }

@@ -26,6 +26,7 @@ import {
   CancelItemDto,
   TransferOrderDto,
   MergeOrderDto,
+  SplitOrderDto,
 } from './dto';
 import {
   BusinessRoles,
@@ -441,6 +442,29 @@ export class OrderController {
       businessId,
       orderId,
       session.user.id,
+      dto,
+    );
+  }
+
+  @Post(':orderId/split')
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.MANAGER,
+    USER_ROLES.STAFF,
+  )
+  async splitOrder(
+    @Param('businessId') businessId: string,
+    @Param('orderId') orderId: string,
+    @Body() dto: SplitOrderDto,
+    @Session() session: UserSession,
+  ) {
+    return this.orderService.splitOrder(
+      businessId,
+      orderId,
+      session.user.id,
+      session.user.name || 'Staff',
       dto,
     );
   }
