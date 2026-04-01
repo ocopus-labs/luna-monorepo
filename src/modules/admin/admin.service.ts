@@ -649,9 +649,12 @@ export class AdminService {
   }
 
   async getUserDetails(id: string): Promise<any> {
-    return this.prisma.user.findUnique({
+    const user = await this.prisma.user.findUnique({
       where: { id },
       include: {
+        accounts: {
+          select: { providerId: true, createdAt: true },
+        },
         businessUsers: {
           include: {
             restaurant: {
@@ -680,14 +683,57 @@ export class AdminService {
             plan: true,
           },
         },
+        sessions: {
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          select: { createdAt: true },
+        },
         _count: {
           select: {
             orders: true,
             sessions: true,
+            businessUsers: true,
+            ownedRestaurants: true,
           },
         },
       },
     });
+
+    if (!user) return null;
+
+    // Derive extra info
+    const authMethods = user.accounts.map((a) => a.providerId);
+    const lastLogin = user.sessions[0]?.createdAt || null;
+
+    return {
+      ...user,
+      accounts: undefined,
+      sessions: undefined,
+      authMethods,
+      lastLogin,
+    };
+  }
+
+  async updateUserProfile(
+    userId: string,
+    dto: { name?: string; email?: string },
+    adminId: string,
+  ): Promise<any> {
+    const data: Record<string, string> = {};
+    if (dto.name !== undefined) data.name = dto.name;
+    if (dto.email !== undefined) data.email = dto.email;
+
+    if (Object.keys(data).length === 0) {
+      throw new BadRequestException('No fields to update');
+    }
+
+    const user = await this.prisma.user.update({
+      where: { id: userId },
+      data,
+    });
+
+    this.logger.log(`Admin ${adminId} updated profile for user ${userId}: ${Object.keys(data).join(', ')}`);
+    return user;
   }
 
   async updateUserGlobalRole(

@@ -240,6 +240,20 @@ export class AdminController {
   }
 
   /**
+   * Update user profile (name, email)
+   */
+  @Patch('users/:id/profile')
+  @HttpCode(HttpStatus.OK)
+  async updateUserProfile(
+    @Param('id') id: string,
+    @Body() dto: { name?: string; email?: string },
+    @Session() session: UserSession,
+  ) {
+    const user = await this.adminService.updateUserProfile(id, dto, session.user.id);
+    return { message: 'User profile updated', user };
+  }
+
+  /**
    * Update user's global role
    */
   @Patch('users/:id/role')
