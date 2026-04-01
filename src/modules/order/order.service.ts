@@ -884,8 +884,11 @@ export class OrderService {
       throw new NotFoundException('Order not found');
     }
 
-    if (existing.status !== 'active') {
-      throw new BadRequestException('Cannot modify a non-active order');
+    const modifiableStatuses = ['active', 'preparing', 'ready'];
+    if (!modifiableStatuses.includes(existing.status)) {
+      throw new BadRequestException(
+        `Cannot modify items on an order with status '${existing.status}'`,
+      );
     }
 
     const items = existing.items as unknown as OrderItem[];
@@ -947,8 +950,11 @@ export class OrderService {
       throw new NotFoundException('Order not found');
     }
 
-    if (existing.status !== 'active') {
-      throw new BadRequestException('Cannot modify a non-active order');
+    const modifiableStatuses = ['active', 'preparing', 'ready'];
+    if (!modifiableStatuses.includes(existing.status)) {
+      throw new BadRequestException(
+        `Cannot modify items on an order with status '${existing.status}'`,
+      );
     }
 
     const items = existing.items as unknown as OrderItem[];
