@@ -790,7 +790,11 @@ export class AdminController {
     @Param('sessionId') sessionId: string,
     @Session() session: UserSession,
   ) {
-    await this.adminService.adminRevokeSession(userId, sessionId, session.user.id);
+    await this.adminService.adminRevokeSession(
+      userId,
+      sessionId,
+      session.user.id,
+    );
   }
 
   @Delete('users/:id/sessions')
@@ -834,7 +838,12 @@ export class AdminController {
     @Query('limit', new ParseIntPipe({ optional: true })) limit: number = 20,
     @Query('status') status?: string,
   ) {
-    return this.adminService.adminGetBusinessOrders(businessId, page, limit, status);
+    return this.adminService.adminGetBusinessOrders(
+      businessId,
+      page,
+      limit,
+      status,
+    );
   }
 
   @Get('businesses/:id/payments')

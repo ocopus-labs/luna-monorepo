@@ -133,8 +133,7 @@ export class RazorpayService {
       fixed_amount: true,
       payment_amount: Math.round(options.amount * 100),
       description: options.description || 'Order payment',
-      close_by:
-        options.closeBy || Math.floor(Date.now() / 1000) + 1800, // 30 min default
+      close_by: options.closeBy || Math.floor(Date.now() / 1000) + 1800, // 30 min default
     });
 
     this.logger.log(`Razorpay QR created: ${qr.id}`);

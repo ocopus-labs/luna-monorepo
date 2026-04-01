@@ -154,10 +154,7 @@ export class ReservationService {
       this.prisma.reservation.findMany({
         where,
         include: { table: true },
-        orderBy: [
-          { reservationDate: 'asc' },
-          { reservationTime: 'asc' },
-        ],
+        orderBy: [{ reservationDate: 'asc' }, { reservationTime: 'asc' }],
         take: params.limit || 50,
         skip: params.offset || 0,
       }),
@@ -198,10 +195,12 @@ export class ReservationService {
     }
 
     // Check table conflict if table, date, or time is changing
-    const effectiveTableId = dto.tableId !== undefined ? dto.tableId : existing.tableId;
+    const effectiveTableId =
+      dto.tableId !== undefined ? dto.tableId : existing.tableId;
     const effectiveDate = dto.reservationDate || existing.reservationDate;
     const effectiveTime = dto.reservationTime || existing.reservationTime;
-    const effectiveDuration = dto.duration !== undefined ? dto.duration : existing.duration;
+    const effectiveDuration =
+      dto.duration !== undefined ? dto.duration : existing.duration;
 
     if (effectiveTableId) {
       await this.checkTableConflict(
@@ -487,10 +486,7 @@ export class ReservationService {
    * - Otherwise, leave it alone (don't override 'occupied' or 'maintenance')
    * - If table was 'reserved' and no more active reservations, set back to 'available'
    */
-  async syncTableStatus(
-    tableId: string,
-    restaurantId: string,
-  ): Promise<void> {
+  async syncTableStatus(tableId: string, restaurantId: string): Promise<void> {
     const table = await this.prisma.table.findFirst({
       where: { id: tableId, restaurantId },
     });
@@ -561,5 +557,4 @@ export class ReservationService {
       );
     }
   }
-
 }

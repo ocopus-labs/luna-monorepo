@@ -377,7 +377,9 @@ export class TeamService {
           type: 'success',
         });
       } catch (emailError) {
-        this.logger.warn(`Failed to send team addition email to ${dto.email}: ${emailError}`);
+        this.logger.warn(
+          `Failed to send team addition email to ${dto.email}: ${emailError}`,
+        );
       }
 
       return {
@@ -413,7 +415,9 @@ export class TeamService {
         type: 'info',
       });
     } catch (emailError) {
-      this.logger.warn(`Failed to send invitation email to ${dto.email}: ${emailError}`);
+      this.logger.warn(
+        `Failed to send invitation email to ${dto.email}: ${emailError}`,
+      );
     }
 
     this.logger.log(`Invitation sent to ${dto.email} for role ${dto.role}`);
@@ -1040,5 +1044,4 @@ export class TeamService {
 
     return { categories, roleDefaults, roles };
   }
-
 }

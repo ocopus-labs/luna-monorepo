@@ -12,7 +12,11 @@ import {
 
 @Module({
   imports: [PrismaModule, BusinessModule, TaxModule],
-  controllers: [PaymentController, RazorpayController, RazorpayWebhookController],
+  controllers: [
+    PaymentController,
+    RazorpayController,
+    RazorpayWebhookController,
+  ],
   providers: [PaymentService, RazorpayService],
   exports: [PaymentService, RazorpayService],
 })

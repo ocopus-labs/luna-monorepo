@@ -544,5 +544,4 @@ export class InventoryService {
     }
     return INVENTORY_STATUSES.IN_STOCK;
   }
-
 }

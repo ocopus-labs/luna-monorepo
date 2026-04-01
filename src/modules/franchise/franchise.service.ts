@@ -111,8 +111,10 @@ export class FranchiseService {
     if (dto.description !== undefined) updateData.description = dto.description;
     if (dto.logo !== undefined) updateData.logo = dto.logo;
     if (dto.status !== undefined) updateData.status = dto.status;
-    if (dto.settings !== undefined) updateData.settings = dto.settings as Prisma.InputJsonValue;
-    if (dto.branding !== undefined) updateData.branding = dto.branding as Prisma.InputJsonValue;
+    if (dto.settings !== undefined)
+      updateData.settings = dto.settings as Prisma.InputJsonValue;
+    if (dto.branding !== undefined)
+      updateData.branding = dto.branding as Prisma.InputJsonValue;
 
     const franchise = await this.prisma.franchise.update({
       where: { id },

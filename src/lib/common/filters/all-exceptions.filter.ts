@@ -46,9 +46,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       statusCode: status,
       message: Array.isArray(message) ? message : [message],
       error:
-        status >= 500
-          ? 'Internal Server Error'
-          : HttpStatus[status] || 'Error',
+        status >= 500 ? 'Internal Server Error' : HttpStatus[status] || 'Error',
     });
   }
 }

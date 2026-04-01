@@ -71,7 +71,11 @@ import { QueuesModule } from './lib/queues';
         if (redisUrl) {
           const { redisStore } = await import('cache-manager-ioredis-yet');
           return {
-            store: await redisStore({ host: new URL(redisUrl).hostname, port: parseInt(new URL(redisUrl).port || '6379'), password: new URL(redisUrl).password || undefined }),
+            store: await redisStore({
+              host: new URL(redisUrl).hostname,
+              port: parseInt(new URL(redisUrl).port || '6379'),
+              password: new URL(redisUrl).password || undefined,
+            }),
             ttl: 60_000,
           };
         }
@@ -87,7 +91,11 @@ import { QueuesModule } from './lib/queues';
         if (redisUrl) {
           const url = new URL(redisUrl);
           return {
-            connection: { host: url.hostname, port: parseInt(url.port || '6379'), password: url.password || undefined },
+            connection: {
+              host: url.hostname,
+              port: parseInt(url.port || '6379'),
+              password: url.password || undefined,
+            },
           };
         }
         return { connection: { host: 'localhost', port: 6379 } };

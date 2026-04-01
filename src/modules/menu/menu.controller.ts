@@ -25,7 +25,12 @@ import {
   CreateModifierGroupDto,
   UpdateModifierGroupDto,
 } from './dto';
-import { BusinessRoles, HttpCacheTTL, Sanitize, UserSession } from 'src/lib/common';
+import {
+  BusinessRoles,
+  HttpCacheTTL,
+  Sanitize,
+  UserSession,
+} from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 
 @Controller('business/:businessId/menu')
@@ -213,8 +218,7 @@ export class MenuController {
     @Param('businessId') businessId: string,
     @Session() session: UserSession,
   ) {
-    const modifierGroups =
-      await this.menuService.getModifierGroups(businessId);
+    const modifierGroups = await this.menuService.getModifierGroups(businessId);
     return { modifierGroups };
   }
 

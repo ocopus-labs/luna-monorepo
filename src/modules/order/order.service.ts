@@ -34,7 +34,11 @@ import { MenuService } from 'src/modules/menu/menu.service';
 import { generateOrderNumber } from 'src/lib/common';
 import type { MenuItemIngredient } from 'src/modules/menu/interfaces';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { OrderCreatedEvent, OrderCompletedEvent, OrderStatusChangedEvent } from 'src/lib/events';
+import {
+  OrderCreatedEvent,
+  OrderCompletedEvent,
+  OrderStatusChangedEvent,
+} from 'src/lib/events';
 
 @Injectable()
 export class OrderService {
@@ -144,7 +148,9 @@ export class OrderService {
         }
 
         if (item.modifiers.spiceLevel) {
-          const expected = modifierOptionPrices.get(item.modifiers.spiceLevel.id);
+          const expected = modifierOptionPrices.get(
+            item.modifiers.spiceLevel.id,
+          );
           if (expected === undefined) {
             throw new BadRequestException(
               `Unknown spice modifier "${item.modifiers.spiceLevel.name}" for "${menuItem.name}"`,
@@ -387,8 +393,14 @@ export class OrderService {
     this.eventEmitter.emit(
       'order.created',
       new OrderCreatedEvent(
-        businessId, order.id, order.orderNumber, dto.orderType,
-        orderItems.length, pricing.total, staffId, order,
+        businessId,
+        order.id,
+        order.orderNumber,
+        dto.orderType,
+        orderItems.length,
+        pricing.total,
+        staffId,
+        order,
       ),
     );
 
@@ -638,7 +650,7 @@ export class OrderService {
           );
           if (!menuItem?.ingredients?.length) continue;
 
-          for (const ingredient of menuItem.ingredients as MenuItemIngredient[]) {
+          for (const ingredient of menuItem.ingredients) {
             deductions.push({
               inventoryItemId: ingredient.inventoryItemId,
               quantity: ingredient.quantityUsed * orderItem.quantity,
@@ -665,22 +677,34 @@ export class OrderService {
     // Emit events — listeners handle WebSocket, loyalty, notifications asynchronously
     this.eventEmitter.emit(
       'order.status_changed',
-      new OrderStatusChangedEvent(businessId, orderId, existing.status, dto.status, order),
+      new OrderStatusChangedEvent(
+        businessId,
+        orderId,
+        existing.status,
+        dto.status,
+        order,
+      ),
     );
 
     if (dto.status === 'completed') {
       this.eventEmitter.emit(
         'order.completed',
         new OrderCompletedEvent(
-          businessId, orderId, existing.orderNumber,
-          existing.customerId, Number((existing.pricing as any)?.total || 0),
+          businessId,
+          orderId,
+          existing.orderNumber,
+          existing.customerId,
+          Number(existing.pricing?.total || 0),
         ),
       );
 
       // Loyalty points — still try inline since it's quick, but don't block response
       if (existing.customerId) {
-        this.loyaltyService.awardPointsForOrder(businessId, existing.customerId, orderId)
-          .catch((err) => this.logger.warn(`Failed to award loyalty points: ${err}`));
+        this.loyaltyService
+          .awardPointsForOrder(businessId, existing.customerId, orderId)
+          .catch((err) =>
+            this.logger.warn(`Failed to award loyalty points: ${err}`),
+          );
       }
     }
 
@@ -753,7 +777,8 @@ export class OrderService {
 
     // Calculate new balance: new total minus what's already been paid.
     // amountPaid = old total - old balance (works correctly with partial payments and refunds)
-    const amountPaid = Number(existingPricing.total) - Number(existing.balanceDue);
+    const amountPaid =
+      Number(existingPricing.total) - Number(existing.balanceDue);
     const newBalanceDue = Math.max(0, pricing.total - amountPaid);
 
     const order = await this.prisma.order.update({
@@ -970,7 +995,10 @@ export class OrderService {
       order,
     });
 
-    return { message: `${updatedItemIds.length} item(s) status updated`, order };
+    return {
+      message: `${updatedItemIds.length} item(s) status updated`,
+      order,
+    };
   }
 
   async removeItemFromOrder(
@@ -1176,7 +1204,16 @@ export class OrderService {
     }
 
     const result = await this.prisma.$queryRaw<
-      [{ total: bigint; completed_paid: bigint; completed: bigint; cancelled: bigint; active: bigint; total_revenue: Prisma.Decimal }]
+      [
+        {
+          total: bigint;
+          completed_paid: bigint;
+          completed: bigint;
+          cancelled: bigint;
+          active: bigint;
+          total_revenue: Prisma.Decimal;
+        },
+      ]
     >`
       SELECT
         COUNT(*) as total,
@@ -1259,7 +1296,11 @@ export class OrderService {
     startDate.setHours(0, 0, 0, 0);
 
     const rows = await this.prisma.$queryRaw<
-      Array<{ hour_value: number; order_count: bigint; revenue: Prisma.Decimal }>
+      Array<{
+        hour_value: number;
+        order_count: bigint;
+        revenue: Prisma.Decimal;
+      }>
     >`
       SELECT
         EXTRACT(HOUR FROM created_at)::int as hour_value,

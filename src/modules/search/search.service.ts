@@ -90,7 +90,7 @@ export class SearchService {
       type: 'order' as const,
       id: o.id,
       title: o.orderNumber,
-      subtitle: (o.customerInfo as any)?.name || 'Guest',
+      subtitle: o.customerInfo?.name || 'Guest',
       status: o.status,
       url: `/orders/${o.id}`,
     }));

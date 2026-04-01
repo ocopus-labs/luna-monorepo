@@ -123,10 +123,19 @@ export function registerMenuTools(server: McpServer, ctx: McpContext) {
         price: z.number().min(0).optional().describe('New price'),
         description: z.string().optional().describe('New description'),
         image: z.string().url().optional().describe('New image URL'),
-        isAvailable: z.boolean().optional().describe('Whether the item is available'),
-        isVegetarian: z.boolean().optional().describe('Whether the item is vegetarian'),
+        isAvailable: z
+          .boolean()
+          .optional()
+          .describe('Whether the item is available'),
+        isVegetarian: z
+          .boolean()
+          .optional()
+          .describe('Whether the item is vegetarian'),
         isVegan: z.boolean().optional().describe('Whether the item is vegan'),
-        isGlutenFree: z.boolean().optional().describe('Whether the item is gluten-free'),
+        isGlutenFree: z
+          .boolean()
+          .optional()
+          .describe('Whether the item is gluten-free'),
         preparationTime: z
           .number()
           .optional()
@@ -157,10 +166,19 @@ export function registerMenuTools(server: McpServer, ctx: McpContext) {
         categoryId: z.string().describe('Category ID to add the item to'),
         description: z.string().optional().describe('Item description'),
         image: z.string().url().optional().describe('Image URL for the item'),
-        isAvailable: z.boolean().optional().describe('Whether the item is available'),
-        isVegetarian: z.boolean().optional().describe('Whether the item is vegetarian'),
+        isAvailable: z
+          .boolean()
+          .optional()
+          .describe('Whether the item is available'),
+        isVegetarian: z
+          .boolean()
+          .optional()
+          .describe('Whether the item is vegetarian'),
         isVegan: z.boolean().optional().describe('Whether the item is vegan'),
-        isGlutenFree: z.boolean().optional().describe('Whether the item is gluten-free'),
+        isGlutenFree: z
+          .boolean()
+          .optional()
+          .describe('Whether the item is gluten-free'),
         preparationTime: z
           .number()
           .optional()

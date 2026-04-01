@@ -526,7 +526,7 @@ export class ExpenseService {
       }
 
       // Category breakdown
-      const categoryName = (expense as any).category?.name || 'Unknown';
+      const categoryName = expense.category?.name || 'Unknown';
       if (!summary.categoryBreakdown[categoryName]) {
         summary.categoryBreakdown[categoryName] = 0;
       }
@@ -543,5 +543,4 @@ export class ExpenseService {
 
     return summary;
   }
-
 }

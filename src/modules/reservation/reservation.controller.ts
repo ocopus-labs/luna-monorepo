@@ -15,7 +15,12 @@ import {
 import { Session } from '@thallesp/nestjs-better-auth';
 import { ReservationService } from './reservation.service';
 import { CreateReservationDto, UpdateReservationDto } from './dto';
-import { BusinessRoles, HttpCacheTTL, clampPagination, UserSession } from 'src/lib/common';
+import {
+  BusinessRoles,
+  HttpCacheTTL,
+  clampPagination,
+  UserSession,
+} from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 
 @Controller('business/:businessId/reservations')
@@ -228,11 +233,7 @@ export class ReservationController {
     @Param('id') id: string,
     @Session() session: UserSession,
   ) {
-    await this.reservationService.delete(
-      businessId,
-      id,
-      session.user.id,
-    );
+    await this.reservationService.delete(businessId, id, session.user.id);
 
     return {
       message: 'Reservation deleted successfully',

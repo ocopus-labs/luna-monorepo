@@ -150,7 +150,7 @@ export class RazorpayWebhookController {
         provider: 'razorpay',
         eventType,
         eventId,
-        payload: payload as any,
+        payload: payload,
         status: 'processed',
         processedAt: new Date(),
       },

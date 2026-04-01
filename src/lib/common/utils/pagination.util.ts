@@ -10,7 +10,9 @@ export function clampPagination(
   offset?: string | number,
 ): { limit: number; offset: number } {
   const parsedLimit =
-    typeof limit === 'string' ? parseInt(limit, 10) : (limit ?? DEFAULT_PAGE_LIMIT);
+    typeof limit === 'string'
+      ? parseInt(limit, 10)
+      : (limit ?? DEFAULT_PAGE_LIMIT);
   const parsedOffset =
     typeof offset === 'string' ? parseInt(offset, 10) : (offset ?? 0);
 

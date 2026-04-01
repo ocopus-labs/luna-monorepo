@@ -29,7 +29,6 @@ import { BusinessRoles, HttpCacheTTL, UserSession } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { TableStatus } from './interfaces';
 
-
 @Controller('business/:businessId/tables')
 @UsePipes(new ValidationPipe({ transform: true }))
 export class TableController {

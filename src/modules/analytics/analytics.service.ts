@@ -148,7 +148,14 @@ export class AnalyticsService {
     endDate: Date,
   ): Promise<SalesSummary> {
     const result = await this.prisma.$queryRaw<
-      [{ total_orders: bigint; total_revenue: Prisma.Decimal; total_tax: Prisma.Decimal; total_discount: Prisma.Decimal }]
+      [
+        {
+          total_orders: bigint;
+          total_revenue: Prisma.Decimal;
+          total_tax: Prisma.Decimal;
+          total_discount: Prisma.Decimal;
+        },
+      ]
     >`
       SELECT
         COUNT(*) as total_orders,

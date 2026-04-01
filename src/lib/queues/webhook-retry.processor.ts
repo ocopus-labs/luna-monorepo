@@ -19,9 +19,7 @@ export class WebhookRetryProcessor extends WorkerHost {
 
   async process(job: Job<WebhookRetryJobData>): Promise<void> {
     const { webhookEventId, eventId, retryCount } = job.data;
-    this.logger.log(
-      `Retrying webhook ${eventId} (attempt ${retryCount + 1})`,
-    );
+    this.logger.log(`Retrying webhook ${eventId} (attempt ${retryCount + 1})`);
 
     // Mark as pending for reprocessing
     await this.prisma.webhookEvent.update({

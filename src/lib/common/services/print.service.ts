@@ -90,17 +90,10 @@ export class PrintService {
     result = result.line('─'.repeat(42));
 
     if (data.notes) {
-      result = result
-        .bold(true)
-        .line(`Note: ${data.notes}`)
-        .bold(false);
+      result = result.bold(true).line(`Note: ${data.notes}`).bold(false);
     }
 
-    result = result
-      .line('─'.repeat(42))
-      .newline()
-      .newline()
-      .cut();
+    result = result.line('─'.repeat(42)).newline().newline().cut();
 
     return result.encode();
   }

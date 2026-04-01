@@ -186,9 +186,16 @@ export class TableService {
       data: updateData,
     });
 
-    await this.auditLogService.create(restaurantId, userId, 'UPDATE', 'table', id, {
-      updatedFields: Object.keys(dto),
-    });
+    await this.auditLogService.create(
+      restaurantId,
+      userId,
+      'UPDATE',
+      'table',
+      id,
+      {
+        updatedFields: Object.keys(dto),
+      },
+    );
 
     return table;
   }
@@ -435,9 +442,16 @@ export class TableService {
       where: { id },
     });
 
-    await this.auditLogService.create(restaurantId, userId, 'DELETE', 'table', id, {
-      tableNumber: table.tableNumber,
-    });
+    await this.auditLogService.create(
+      restaurantId,
+      userId,
+      'DELETE',
+      'table',
+      id,
+      {
+        tableNumber: table.tableNumber,
+      },
+    );
 
     this.logger.log(
       `Table ${table.tableNumber} deleted from restaurant ${restaurantId}`,
@@ -492,5 +506,4 @@ export class TableService {
 
     return stats;
   }
-
 }

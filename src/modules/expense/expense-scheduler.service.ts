@@ -132,8 +132,7 @@ export class ExpenseSchedulerService {
         return date;
 
       case 'yearly':
-        while (date <= nowUtc)
-          date.setUTCFullYear(date.getUTCFullYear() + 1);
+        while (date <= nowUtc) date.setUTCFullYear(date.getUTCFullYear() + 1);
         date.setUTCFullYear(date.getUTCFullYear() - 1);
         return date;
 

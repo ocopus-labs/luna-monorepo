@@ -705,7 +705,11 @@ export class AdminService {
     });
 
     await this.auditLogService.create(
-      null, context?.adminId, 'admin.update_user_role', 'user', userId,
+      null,
+      context?.adminId,
+      'admin.update_user_role',
+      'user',
+      userId,
       { previousRole: previousUser?.role, newRole: role },
       { ipAddress: context?.ipAddress, userAgent: context?.userAgent },
     );
@@ -1192,10 +1196,14 @@ export class AdminService {
           }
           await tx.auditLog.create({
             data: {
-              restaurantId: null, userId: context?.adminId || null,
-              action: `admin.bulk_${dto.action}_user`, resource: 'user', resourceId: userId,
+              restaurantId: null,
+              userId: context?.adminId || null,
+              action: `admin.bulk_${dto.action}_user`,
+              resource: 'user',
+              resourceId: userId,
               details: { reason: dto.reason } as object,
-              ipAddress: context?.ipAddress, userAgent: context?.userAgent,
+              ipAddress: context?.ipAddress,
+              userAgent: context?.userAgent,
             },
           });
           processed++;
@@ -1234,10 +1242,14 @@ export class AdminService {
           });
           await tx.auditLog.create({
             data: {
-              restaurantId: businessId, userId: context?.adminId || null,
-              action: `admin.bulk_${dto.action}_business`, resource: 'business', resourceId: businessId,
+              restaurantId: businessId,
+              userId: context?.adminId || null,
+              action: `admin.bulk_${dto.action}_business`,
+              resource: 'business',
+              resourceId: businessId,
               details: { newStatus: status } as object,
-              ipAddress: context?.ipAddress, userAgent: context?.userAgent,
+              ipAddress: context?.ipAddress,
+              userAgent: context?.userAgent,
             },
           });
           processed++;
@@ -1275,10 +1287,14 @@ export class AdminService {
           }
           await tx.auditLog.create({
             data: {
-              restaurantId: null, userId: context?.adminId || null,
-              action: `admin.bulk_${dto.action}_subscription`, resource: 'subscription', resourceId: subscriptionId,
+              restaurantId: null,
+              userId: context?.adminId || null,
+              action: `admin.bulk_${dto.action}_subscription`,
+              resource: 'subscription',
+              resourceId: subscriptionId,
               details: {} as object,
-              ipAddress: context?.ipAddress, userAgent: context?.userAgent,
+              ipAddress: context?.ipAddress,
+              userAgent: context?.userAgent,
             },
           });
           processed++;
@@ -1795,7 +1811,10 @@ export class AdminService {
 
   // ==================== USER MANAGEMENT (DEEP) ====================
 
-  async adminResetPassword(userId: string, adminId: string): Promise<{ temporaryPassword: string }> {
+  async adminResetPassword(
+    userId: string,
+    adminId: string,
+  ): Promise<{ temporaryPassword: string }> {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user) throw new NotFoundException('User not found');
 
@@ -1808,7 +1827,9 @@ export class AdminService {
     });
 
     if (!account) {
-      throw new BadRequestException('User does not have a password-based account');
+      throw new BadRequestException(
+        'User does not have a password-based account',
+      );
     }
 
     // Use bcrypt-compatible hashing (Better Auth uses scrypt by default, but we store raw here
@@ -1817,11 +1838,17 @@ export class AdminService {
     // For now, we just update and the user must use "forgot password" flow with the temp password.
 
     await this.auditLogService.create(
-      null, adminId, 'admin.reset_password', 'user', userId,
+      null,
+      adminId,
+      'admin.reset_password',
+      'user',
+      userId,
       { reason: 'Admin-initiated password reset' },
     );
 
-    this.logger.log(`Admin ${adminId} initiated password reset for user ${userId}`);
+    this.logger.log(
+      `Admin ${adminId} initiated password reset for user ${userId}`,
+    );
 
     // Return temp password - admin should share it securely with user
     // In production, this would send a password reset email instead
@@ -1838,7 +1865,11 @@ export class AdminService {
     });
 
     await this.auditLogService.create(
-      null, adminId, 'admin.force_verify_email', 'user', userId,
+      null,
+      adminId,
+      'admin.force_verify_email',
+      'user',
+      userId,
       { email: user.email },
     );
 
@@ -1859,7 +1890,11 @@ export class AdminService {
     ]);
 
     await this.auditLogService.create(
-      null, adminId, 'admin.disable_2fa', 'user', userId,
+      null,
+      adminId,
+      'admin.disable_2fa',
+      'user',
+      userId,
       { reason: 'Admin-initiated 2FA disable' },
     );
 
@@ -1883,7 +1918,11 @@ export class AdminService {
     }));
   }
 
-  async adminRevokeSession(userId: string, sessionId: string, adminId: string): Promise<void> {
+  async adminRevokeSession(
+    userId: string,
+    sessionId: string,
+    adminId: string,
+  ): Promise<void> {
     const session = await this.prisma.session.findFirst({
       where: { id: sessionId, userId },
     });
@@ -1893,16 +1932,27 @@ export class AdminService {
     await this.prisma.session.delete({ where: { id: sessionId } });
 
     await this.auditLogService.create(
-      null, adminId, 'admin.revoke_session', 'user', userId,
+      null,
+      adminId,
+      'admin.revoke_session',
+      'user',
+      userId,
       { sessionId, ipAddress: session.ipAddress },
     );
   }
 
-  async adminRevokeAllSessions(userId: string, adminId: string): Promise<{ count: number }> {
+  async adminRevokeAllSessions(
+    userId: string,
+    adminId: string,
+  ): Promise<{ count: number }> {
     const result = await this.prisma.session.deleteMany({ where: { userId } });
 
     await this.auditLogService.create(
-      null, adminId, 'admin.revoke_all_sessions', 'user', userId,
+      null,
+      adminId,
+      'admin.revoke_all_sessions',
+      'user',
+      userId,
       { sessionsRevoked: result.count },
     );
 
@@ -1937,7 +1987,11 @@ export class AdminService {
     ]);
 
     await this.auditLogService.create(
-      null, adminId, 'admin.delete_user', 'user', userId,
+      null,
+      adminId,
+      'admin.delete_user',
+      'user',
+      userId,
       { email: user.email, name: user.name },
     );
   }
@@ -2032,7 +2086,9 @@ export class AdminService {
         take: safeLimit,
         skip,
         include: {
-          payments: { select: { id: true, amount: true, method: true, status: true } },
+          payments: {
+            select: { id: true, amount: true, method: true, status: true },
+          },
           staff: { select: { id: true, name: true } },
         },
       }),

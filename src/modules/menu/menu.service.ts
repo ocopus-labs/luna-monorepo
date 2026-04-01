@@ -153,10 +153,13 @@ export class MenuService {
       for (const invId of [...oldIds].filter((id) => !newIds.has(id))) {
         const invItem = itemMap.get(invId);
         if (!invItem) continue;
-        const linked = (invItem.linkedMenuItems || []) as unknown as LinkedMenuItem[];
+        const linked = (invItem.linkedMenuItems ||
+          []) as unknown as LinkedMenuItem[];
         updates.push({
           id: invId,
-          linkedMenuItems: linked.filter((l) => l.menuItemId !== menuItemId) as object[],
+          linkedMenuItems: linked.filter(
+            (l) => l.menuItemId !== menuItemId,
+          ) as object[],
         });
       }
 
@@ -164,7 +167,8 @@ export class MenuService {
       for (const ingredient of newIngredients) {
         const invItem = itemMap.get(ingredient.inventoryItemId);
         if (!invItem) continue;
-        const linked = (invItem.linkedMenuItems || []) as unknown as LinkedMenuItem[];
+        const linked = (invItem.linkedMenuItems ||
+          []) as unknown as LinkedMenuItem[];
         const filtered = linked.filter((l) => l.menuItemId !== menuItemId);
         filtered.push({
           menuItemId,
@@ -329,7 +333,11 @@ export class MenuService {
 
     categories.push(newCategory);
 
-    await this.saveMenuData(menuRecord.id, { categories, items, modifierGroups });
+    await this.saveMenuData(menuRecord.id, {
+      categories,
+      items,
+      modifierGroups,
+    });
     await this.auditLogService.create(
       businessId,
       userId,
@@ -382,7 +390,11 @@ export class MenuService {
 
     categories[categoryIndex] = updatedCategory;
 
-    await this.saveMenuData(menuRecord.id, { categories, items, modifierGroups });
+    await this.saveMenuData(menuRecord.id, {
+      categories,
+      items,
+      modifierGroups,
+    });
     await this.auditLogService.create(
       businessId,
       userId,
@@ -426,7 +438,11 @@ export class MenuService {
 
     const filteredCategories = categories.filter((c) => c.id !== categoryId);
 
-    await this.saveMenuData(menuRecord.id, { categories: filteredCategories, items, modifierGroups });
+    await this.saveMenuData(menuRecord.id, {
+      categories: filteredCategories,
+      items,
+      modifierGroups,
+    });
     await this.auditLogService.create(
       businessId,
       userId,
@@ -562,7 +578,10 @@ export class MenuService {
     let resolvedIngredients: MenuItemIngredient[] | undefined;
     let foodCost: number | undefined;
     if (dto.ingredients?.length) {
-      const resolved = await this.resolveIngredients(businessId, dto.ingredients);
+      const resolved = await this.resolveIngredients(
+        businessId,
+        dto.ingredients,
+      );
       resolvedIngredients = resolved.ingredients;
       foodCost = resolved.foodCost;
     }
@@ -592,7 +611,11 @@ export class MenuService {
 
     items.push(newItem);
 
-    await this.saveMenuData(menuRecord.id, { categories, items, modifierGroups });
+    await this.saveMenuData(menuRecord.id, {
+      categories,
+      items,
+      modifierGroups,
+    });
 
     // Sync reverse-index on inventory items
     if (resolvedIngredients?.length) {
@@ -664,7 +687,10 @@ export class MenuService {
     let foodCost: number | undefined;
     if (dto.ingredients !== undefined) {
       if (dto.ingredients.length > 0) {
-        const resolved = await this.resolveIngredients(businessId, dto.ingredients);
+        const resolved = await this.resolveIngredients(
+          businessId,
+          dto.ingredients,
+        );
         resolvedIngredients = resolved.ingredients;
         foodCost = resolved.foodCost;
       } else {
@@ -678,14 +704,20 @@ export class MenuService {
       ...items[itemIndex],
       ...dto,
       image: imageUrl,
-      ...(resolvedIngredients !== undefined && { ingredients: resolvedIngredients }),
+      ...(resolvedIngredients !== undefined && {
+        ingredients: resolvedIngredients,
+      }),
       ...(foodCost !== undefined && { foodCost }),
       updatedAt: new Date().toISOString(),
     };
 
     items[itemIndex] = updatedItem;
 
-    await this.saveMenuData(menuRecord.id, { categories, items, modifierGroups });
+    await this.saveMenuData(menuRecord.id, {
+      categories,
+      items,
+      modifierGroups,
+    });
 
     // Sync reverse-index on inventory items if ingredients changed
     if (resolvedIngredients !== undefined) {
@@ -746,7 +778,11 @@ export class MenuService {
 
     items = items.filter((i) => i.id !== itemId);
 
-    await this.saveMenuData(menuRecord.id, { categories, items, modifierGroups });
+    await this.saveMenuData(menuRecord.id, {
+      categories,
+      items,
+      modifierGroups,
+    });
     await this.auditLogService.create(
       businessId,
       userId,
@@ -803,11 +839,22 @@ export class MenuService {
       }
     }
 
-    await this.saveMenuData(menuRecord.id, { categories, items, modifierGroups });
-    await this.auditLogService.create(businessId, userId, 'BULK_UPDATE', 'menu_items', null, {
-      itemIds,
-      isAvailable,
+    await this.saveMenuData(menuRecord.id, {
+      categories,
+      items,
+      modifierGroups,
     });
+    await this.auditLogService.create(
+      businessId,
+      userId,
+      'BULK_UPDATE',
+      'menu_items',
+      null,
+      {
+        itemIds,
+        isAvailable,
+      },
+    );
 
     return updatedItems;
   }
@@ -1024,9 +1071,16 @@ export class MenuService {
       },
     });
 
-    await this.auditLogService.create(businessId, userId, 'PUBLISH', 'menu', null, {
-      version: newVersion,
-    });
+    await this.auditLogService.create(
+      businessId,
+      userId,
+      'PUBLISH',
+      'menu',
+      null,
+      {
+        version: newVersion,
+      },
+    );
 
     this.logger.log(
       `Menu published: version ${newVersion} for business ${businessId}`,
