@@ -1,4 +1,5 @@
 import { Module, forwardRef } from '@nestjs/common';
+import { BullModule } from '@nestjs/bullmq';
 import { OrderController } from './order.controller';
 import { OrderService } from './order.service';
 import { OrderGateway } from './order.gateway';
@@ -22,6 +23,7 @@ import { OrderEventListener } from 'src/lib/events/order.listener';
     TaxModule,
     InventoryModule,
     MenuModule,
+    BullModule.registerQueue({ name: 'order-events' }),
   ],
   controllers: [OrderController],
   providers: [OrderService, OrderGateway, OrderEventListener],

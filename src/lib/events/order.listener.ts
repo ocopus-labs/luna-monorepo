@@ -1,5 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
+import { InjectQueue } from '@nestjs/bullmq';
+import { Queue } from 'bullmq';
 import {
   OrderCreatedEvent,
   OrderCompletedEvent,
@@ -7,7 +9,6 @@ import {
 } from './order.events';
 import { SubscriptionPlanChangedEvent } from './subscription.events';
 import { OrderGateway } from 'src/modules/order/order.gateway';
-import { UsageTrackingService } from 'src/modules/subscription/usage-tracking.service';
 
 @Injectable()
 export class OrderEventListener {
@@ -15,24 +16,30 @@ export class OrderEventListener {
 
   constructor(
     private readonly orderGateway: OrderGateway,
-    private readonly usageTrackingService: UsageTrackingService,
+    @InjectQueue('order-events') private readonly orderEventsQueue: Queue,
   ) {}
 
   @OnEvent('order.created')
   async handleOrderCreated(event: OrderCreatedEvent) {
-    // Emit WebSocket notification (non-blocking)
+    // Emit WebSocket notification synchronously (real-time requirement)
     try {
       this.orderGateway.emitOrderCreated(event.businessId, event.order);
     } catch (err) {
       this.logger.warn(`WebSocket emit failed for order.created: ${err}`);
     }
 
-    // Increment usage tracking (non-blocking)
+    // Queue async work (usage tracking, analytics)
     try {
-      await this.usageTrackingService.incrementOrderUsage(event.businessId);
+      await this.orderEventsQueue.add('order.created', {
+        type: 'order.created',
+        businessId: event.businessId,
+        orderId: event.orderId,
+        orderNumber: event.orderNumber,
+        total: event.total,
+      });
     } catch (err) {
       this.logger.warn(
-        `Usage tracking failed for order ${event.orderId}: ${err}`,
+        `Failed to enqueue order-events job for order ${event.orderId}: ${err}`,
       );
     }
   }
@@ -42,10 +49,27 @@ export class OrderEventListener {
     this.logger.log(
       `Order completed: ${event.orderNumber} (${event.businessId})`,
     );
+
+    // Queue async analytics work
+    try {
+      await this.orderEventsQueue.add('order.completed', {
+        type: 'order.completed',
+        businessId: event.businessId,
+        orderId: event.orderId,
+        orderNumber: event.orderNumber,
+        total: event.total,
+        customerId: event.customerId,
+      });
+    } catch (err) {
+      this.logger.warn(
+        `Failed to enqueue order-events job for completed order ${event.orderId}: ${err}`,
+      );
+    }
   }
 
   @OnEvent('order.status_changed')
   async handleOrderStatusChanged(event: OrderStatusChangedEvent) {
+    // Emit WebSocket notification synchronously (real-time requirement)
     try {
       if (event.newStatus === 'completed') {
         this.orderGateway.emitOrderCompleted(event.businessId, event.orderId);
@@ -54,6 +78,21 @@ export class OrderEventListener {
       }
     } catch (err) {
       this.logger.warn(`WebSocket emit failed for order status change: ${err}`);
+    }
+
+    // Queue async analytics tracking
+    try {
+      await this.orderEventsQueue.add('order.status_changed', {
+        type: 'order.status_changed',
+        businessId: event.businessId,
+        orderId: event.orderId,
+        previousStatus: event.previousStatus,
+        newStatus: event.newStatus,
+      });
+    } catch (err) {
+      this.logger.warn(
+        `Failed to enqueue order-events job for status change on order ${event.orderId}: ${err}`,
+      );
     }
   }
 

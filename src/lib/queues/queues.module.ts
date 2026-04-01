@@ -2,8 +2,11 @@ import { Module } from '@nestjs/common';
 import { BullModule } from '@nestjs/bullmq';
 import { EmailProcessor } from './email.processor';
 import { WebhookRetryProcessor } from './webhook-retry.processor';
+import { OrderEventsProcessor } from './order-events.processor';
+import { NotificationsProcessor } from './notifications.processor';
 import { PrismaModule } from 'src/modules/prisma/prisma.module';
 import { MailModule } from 'src/modules/mail/mail.module';
+import { SubscriptionModule } from 'src/modules/subscription/subscription.module';
 
 @Module({
   imports: [
@@ -26,11 +29,35 @@ import { MailModule } from 'src/modules/mail/mail.module';
           removeOnFail: 200,
         },
       },
+      {
+        name: 'order-events',
+        defaultJobOptions: {
+          attempts: 3,
+          backoff: { type: 'exponential', delay: 3000 },
+          removeOnComplete: 200,
+          removeOnFail: 500,
+        },
+      },
+      {
+        name: 'notifications',
+        defaultJobOptions: {
+          attempts: 3,
+          backoff: { type: 'exponential', delay: 5000 },
+          removeOnComplete: 100,
+          removeOnFail: 500,
+        },
+      },
     ),
     PrismaModule,
     MailModule,
+    SubscriptionModule,
   ],
-  providers: [EmailProcessor, WebhookRetryProcessor],
+  providers: [
+    EmailProcessor,
+    WebhookRetryProcessor,
+    OrderEventsProcessor,
+    NotificationsProcessor,
+  ],
   exports: [BullModule],
 })
 export class QueuesModule {}
