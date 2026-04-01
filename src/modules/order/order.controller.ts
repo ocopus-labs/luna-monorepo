@@ -95,8 +95,9 @@ export class OrderController {
   async getActiveOrders(
     @Param('businessId') businessId: string,
     @Session() session: UserSession,
+    @Query('stationId') stationId?: string,
   ) {
-    return this.orderService.getActiveOrders(businessId);
+    return this.orderService.getActiveOrders(businessId, stationId);
   }
 
   @Get('stats')

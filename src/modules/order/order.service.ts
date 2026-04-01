@@ -542,7 +542,7 @@ export class OrderService {
     return { order };
   }
 
-  async getActiveOrders(businessId: string) {
+  async getActiveOrders(businessId: string, stationId?: string) {
     const orders = await this.prisma.order.findMany({
       where: {
         restaurantId: businessId,
@@ -557,6 +557,46 @@ export class OrderService {
         },
       },
     });
+
+    if (stationId) {
+      const station = await this.prisma.kitchenStation.findFirst({
+        where: { id: stationId, restaurantId: businessId, isActive: true },
+      });
+
+      if (!station) {
+        return { orders: [] };
+      }
+
+      const filteredOrders = orders
+        .map((order) => {
+          const items = order.items as unknown as OrderItem[];
+          const stationItems = items.filter(
+            (item) => item.categoryId && station.categoryIds.includes(item.categoryId),
+          );
+          if (stationItems.length === 0) return null;
+
+          const otherPendingItems = items.filter(
+            (item) =>
+              item.status !== 'cancelled' &&
+              item.status !== 'served' &&
+              (!item.categoryId || !station.categoryIds.includes(item.categoryId)),
+          ).length;
+
+          return {
+            ...order,
+            items: stationItems as unknown as typeof order.items,
+            _stationMeta: {
+              stationName: station.name,
+              stationColor: station.displayColor,
+              stationItemCount: stationItems.length,
+              otherPendingItems,
+            },
+          };
+        })
+        .filter(Boolean);
+
+      return { orders: filteredOrders };
+    }
 
     return { orders };
   }
