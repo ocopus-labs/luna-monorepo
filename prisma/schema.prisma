@@ -26,6 +26,7 @@ model Restaurant {
   settings          Json
   status            String             @default("active")
   stats             Json?
+  enabledFeatures   String[]           @default([]) @map("enabled_features")
   createdAt         DateTime           @default(now()) @map("created_at")
   updatedAt         DateTime           @updatedAt @map("updated_at")
   analyticsDailies  AnalyticsDaily[]

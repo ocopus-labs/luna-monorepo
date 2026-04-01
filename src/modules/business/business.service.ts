@@ -17,6 +17,7 @@ import {
 } from './dto';
 import { USER_ROLES, getRolePermissions } from 'src/lib/auth/roles.constants';
 import { Business, BusinessWithUsers } from './interfaces';
+import { getCoreFeatures } from './config/feature-registry';
 import { UsageTrackingService } from 'src/modules/subscription/usage-tracking.service';
 import { AuditLogService } from 'src/lib/common';
 
@@ -63,6 +64,7 @@ export class BusinessService {
     }
 
     const business = await this.prisma.$transaction(async (tx) => {
+      const coreFeatures = getCoreFeatures(dto.type || 'restaurant');
       const biz = await tx.restaurant.create({
         data: {
           name: dto.name,
@@ -71,6 +73,7 @@ export class BusinessService {
           logo: logoUrl,
           description: dto.description,
           ownerId,
+          enabledFeatures: coreFeatures,
           address: {
             street: dto.address.street,
             city: dto.address.city || '',

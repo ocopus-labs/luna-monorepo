@@ -4,3 +4,4 @@ export { BusinessController } from './business.controller';
 export * from './dto';
 export * from './interfaces';
 export * from './config/business-types.config';
+export * from './config/feature-registry';
