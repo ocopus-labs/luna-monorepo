@@ -860,6 +860,70 @@ export class MenuService {
     return updatedItems;
   }
 
+  /**
+   * Bulk update item prices
+   */
+  async bulkUpdatePrices(
+    businessId: string,
+    userId: string,
+    updates: { itemId: string; newPrice: number }[],
+  ): Promise<{ updatedCount: number }> {
+    const menuRecord = await this.getOrCreateMenuRecord(businessId);
+    const menuData = menuRecord.categories as unknown as MenuData;
+    const categories = menuData?.categories || [];
+    const items = menuData?.items || [];
+    const modifierGroups = menuData?.modifierGroups || [];
+
+    // Validate all itemIds exist
+    const updateMap = new Map(updates.map((u) => [u.itemId, u.newPrice]));
+    const missingIds = updates
+      .map((u) => u.itemId)
+      .filter((id) => !items.some((item) => item.id === id));
+
+    if (missingIds.length > 0) {
+      throw new NotFoundException(
+        `Menu items not found: ${missingIds.join(', ')}`,
+      );
+    }
+
+    // Apply price updates
+    const now = new Date().toISOString();
+    let updatedCount = 0;
+
+    for (const item of items) {
+      if (updateMap.has(item.id)) {
+        item.price = updateMap.get(item.id)!;
+        item.updatedAt = now;
+        updatedCount++;
+      }
+    }
+
+    await this.saveMenuData(menuRecord.id, {
+      categories,
+      items,
+      modifierGroups,
+    });
+
+    await this.auditLogService.create(
+      businessId,
+      userId,
+      'BULK_UPDATE',
+      'menu_items',
+      null,
+      {
+        action: 'bulk_price_update',
+        updatedCount,
+        updates: updates.map((u) => ({ itemId: u.itemId, newPrice: u.newPrice })),
+      },
+    );
+
+    this.logger.log(
+      `Bulk price update: ${updatedCount} items updated for business ${businessId}`,
+    );
+
+    return { updatedCount };
+  }
+
   // ==================== MODIFIER GROUP OPERATIONS ====================
 
   /**

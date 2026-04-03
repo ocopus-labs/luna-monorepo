@@ -154,6 +154,23 @@ export class CreateMenuItemDto {
   ingredients?: MenuItemIngredientDto[];
 }
 
+export class BulkPriceUpdateItemDto {
+  @IsString()
+  @IsNotEmpty()
+  itemId: string;
+
+  @IsNumber()
+  @Min(0)
+  newPrice: number;
+}
+
+export class BulkUpdatePricesDto {
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => BulkPriceUpdateItemDto)
+  updates: BulkPriceUpdateItemDto[];
+}
+
 export class UpdateMenuItemDto {
   @IsString()
   @IsOptional()

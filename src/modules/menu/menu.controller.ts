@@ -19,6 +19,7 @@ import { MenuService } from './menu.service';
 import {
   CreateMenuItemDto,
   UpdateMenuItemDto,
+  BulkUpdatePricesDto,
   CreateCategoryDto,
   UpdateCategoryDto,
   ReorderCategoriesDto,
@@ -475,6 +476,30 @@ export class MenuController {
     return {
       message: `${items.length} items updated`,
       items,
+    };
+  }
+
+  @Patch('items/bulk-price')
+  @HttpCode(HttpStatus.OK)
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.MANAGER,
+  )
+  async bulkUpdatePrices(
+    @Param('businessId') businessId: string,
+    @Body() dto: BulkUpdatePricesDto,
+    @Session() session: UserSession,
+  ) {
+    const result = await this.menuService.bulkUpdatePrices(
+      businessId,
+      session.user.id,
+      dto.updates,
+    );
+    return {
+      message: `${result.updatedCount} item${result.updatedCount !== 1 ? 's' : ''} price updated successfully`,
+      updatedCount: result.updatedCount,
     };
   }
 

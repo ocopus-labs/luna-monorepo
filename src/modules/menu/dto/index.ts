@@ -1,6 +1,8 @@
 export {
   CreateMenuItemDto,
   UpdateMenuItemDto,
+  BulkUpdatePricesDto,
+  BulkPriceUpdateItemDto,
   MenuItemModifierDto,
   MenuItemModifiersDto,
   MenuItemIngredientDto,
