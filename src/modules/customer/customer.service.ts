@@ -301,6 +301,99 @@ export class CustomerService {
     };
   }
 
+  async getCustomerInsights(businessId: string) {
+    // 1. Total customers
+    const totalCustomers = await this.prisma.customer.count({
+      where: { restaurantId: businessId },
+    });
+
+    // 2. New customers this month
+    const startOfMonth = new Date();
+    startOfMonth.setDate(1);
+    startOfMonth.setHours(0, 0, 0, 0);
+    const newThisMonth = await this.prisma.customer.count({
+      where: { restaurantId: businessId, createdAt: { gte: startOfMonth } },
+    });
+
+    // 3. Customer Lifetime Value (CLV) - average total spent per customer
+    // Use raw SQL to get avg order total per customer
+    const clvResult = await this.prisma.$queryRaw`
+      SELECT
+        AVG(customer_total) as avg_clv,
+        MAX(customer_total) as max_clv
+      FROM (
+        SELECT customer_id, SUM((pricing->>'total')::numeric) as customer_total
+        FROM orders
+        WHERE restaurant_id = ${businessId}
+          AND customer_id IS NOT NULL
+          AND status = 'completed'
+          AND deleted_at IS NULL
+        GROUP BY customer_id
+      ) sub
+    `;
+
+    // 4. Retention rate — customers who ordered more than once in last 90 days
+    const ninetyDaysAgo = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
+    const retentionResult = await this.prisma.$queryRaw`
+      SELECT
+        COUNT(DISTINCT customer_id) as total_with_orders,
+        COUNT(DISTINCT CASE WHEN order_count > 1 THEN customer_id END) as repeat_customers
+      FROM (
+        SELECT customer_id, COUNT(*) as order_count
+        FROM orders
+        WHERE restaurant_id = ${businessId}
+          AND customer_id IS NOT NULL
+          AND status = 'completed'
+          AND deleted_at IS NULL
+          AND created_at >= ${ninetyDaysAgo}
+        GROUP BY customer_id
+      ) sub
+    `;
+
+    // 5. Top customers by spending
+    const topCustomers = await this.prisma.$queryRaw`
+      SELECT
+        c.id, c.name, c.phone,
+        COUNT(o.id) as order_count,
+        SUM((o.pricing->>'total')::numeric) as total_spent,
+        MAX(o.created_at) as last_order_date
+      FROM customers c
+      JOIN orders o ON o.customer_id = c.id
+      WHERE c.restaurant_id = ${businessId}
+        AND o.status = 'completed'
+        AND o.deleted_at IS NULL
+      GROUP BY c.id, c.name, c.phone
+      ORDER BY total_spent DESC
+      LIMIT 10
+    `;
+
+    return {
+      totalCustomers,
+      newThisMonth,
+      avgClv: (clvResult as any[])[0]?.avg_clv || 0,
+      maxClv: (clvResult as any[])[0]?.max_clv || 0,
+      retentionRate:
+        (retentionResult as any[])[0]?.total_with_orders > 0
+          ? Math.round(
+              ((retentionResult as any[])[0].repeat_customers /
+                (retentionResult as any[])[0].total_with_orders) *
+                100,
+            )
+          : 0,
+      repeatCustomers: Number(
+        (retentionResult as any[])[0]?.repeat_customers || 0,
+      ),
+      topCustomers: (topCustomers as any[]).map((c) => ({
+        id: c.id,
+        name: c.name,
+        phone: c.phone,
+        orderCount: Number(c.order_count),
+        totalSpent: Number(c.total_spent),
+        lastOrderDate: c.last_order_date,
+      })),
+    };
+  }
+
   async exportCsv(
     businessId: string,
     options?: { status?: string; search?: string },
