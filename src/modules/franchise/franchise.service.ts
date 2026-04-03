@@ -4,6 +4,7 @@ import {
   NotFoundException,
   ForbiddenException,
   ConflictException,
+  BadRequestException,
 } from '@nestjs/common';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import type { Prisma } from '@prisma/client';
@@ -512,6 +513,73 @@ export class FranchiseService {
       where: { id: franchiseId },
       data: { menuTemplate: template as Prisma.InputJsonValue },
     });
+  }
+
+  // ==================== Audit Trail ====================
+
+  async getAuditTrail(
+    franchiseId: string,
+    options?: { limit?: number; offset?: number },
+  ) {
+    const businesses = await this.prisma.restaurant.findMany({
+      where: { franchiseId },
+      select: { id: true, name: true },
+    });
+
+    const businessIds = businesses.map((b) => b.id);
+    const businessNameMap = new Map(businesses.map((b) => [b.id, b.name]));
+
+    const [logs, total] = await Promise.all([
+      this.prisma.auditLog.findMany({
+        where: { restaurantId: { in: businessIds } },
+        orderBy: { createdAt: 'desc' },
+        take: options?.limit || 50,
+        skip: options?.offset || 0,
+        include: {
+          user: { select: { id: true, name: true, email: true } },
+        },
+      }),
+      this.prisma.auditLog.count({
+        where: { restaurantId: { in: businessIds } },
+      }),
+    ]);
+
+    return {
+      logs: logs.map((log) => ({
+        ...log,
+        businessName: businessNameMap.get(log.restaurantId) || 'Unknown',
+      })),
+      total,
+    };
+  }
+
+  // ==================== Menu Sync ====================
+
+  async pushMenuToLocations(franchiseId: string, locationIds?: string[]) {
+    const franchise = await this.findByIdOrFail(franchiseId);
+    if (!franchise.menuTemplate) {
+      throw new BadRequestException('No menu template configured');
+    }
+
+    const targets = locationIds
+      ? await this.prisma.restaurant.findMany({
+          where: { id: { in: locationIds }, franchiseId },
+        })
+      : await this.prisma.restaurant.findMany({ where: { franchiseId } });
+
+    let synced = 0;
+    for (const business of targets) {
+      await this.prisma.menuItem.updateMany({
+        where: { restaurantId: business.id },
+        data: { categories: franchise.menuTemplate },
+      });
+      synced++;
+    }
+
+    this.logger.log(
+      `Menu synced to ${synced} location(s) for franchise ${franchiseId}`,
+    );
+    return { message: `Menu synced to ${synced} location(s)`, synced };
   }
 
   async syncSettingsToLocations(franchiseId: string, userId: string) {
