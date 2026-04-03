@@ -86,6 +86,27 @@ export class TaxController {
     return { regimes };
   }
 
+  @Get('gst-summary')
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.MANAGER,
+    USER_ROLES.ACCOUNTANT,
+  )
+  async getGstSummary(
+    @Param('businessId') businessId: string,
+    @Query('startDate') startDate: string,
+    @Query('endDate') endDate: string,
+  ) {
+    const summary = await this.taxService.getGstSummary(
+      businessId,
+      startDate,
+      endDate,
+    );
+    return { summary };
+  }
+
   @Get('export')
   @BusinessRoles(
     USER_ROLES.SUPER_ADMIN,

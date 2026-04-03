@@ -5,10 +5,42 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
-import type { TaxSettings, TaxRegime } from './interfaces';
+import type { TaxSettings, TaxRegime, TaxBreakdown } from './interfaces';
 import { DEFAULT_TAX_SETTINGS } from './interfaces';
 import { REGIME_CONFIGS } from './utils/regime-config';
 import { validateRegistrationNumber } from './utils/tax-validators';
+
+export interface GstHsnSummaryEntry {
+  hsnCode: string;
+  description: string;
+  quantity: number;
+  taxableValue: number;
+  rate: number;
+  cgst: number;
+  sgst: number;
+  igst: number;
+  totalTax: number;
+}
+
+export interface GstSummary {
+  period: { startDate: string; endDate: string };
+  orderCount: number;
+  totalTaxableValue: number;
+  cgstCollected: number;
+  sgstCollected: number;
+  igstCollected: number;
+  totalTaxCollected: number;
+  rateSummary: Array<{
+    rate: number;
+    taxableValue: number;
+    cgst: number;
+    sgst: number;
+    igst: number;
+    totalTax: number;
+    orderCount: number;
+  }>;
+  hsnSummary: GstHsnSummaryEntry[];
+}
 
 @Injectable()
 export class TaxService {
@@ -175,5 +207,173 @@ export class TaxService {
   private formatInvoiceNumber(prefix: string, fy: string, seq: number): string {
     const paddedSeq = String(seq).padStart(4, '0');
     return `${prefix}/${fy}/${paddedSeq}`;
+  }
+
+  async getGstSummary(
+    businessId: string,
+    startDate: string,
+    endDate: string,
+  ): Promise<GstSummary> {
+    if (!startDate || !endDate) {
+      throw new BadRequestException('startDate and endDate are required');
+    }
+
+    const from = new Date(startDate);
+    const to = new Date(endDate);
+    to.setHours(23, 59, 59, 999);
+
+    if (isNaN(from.getTime()) || isNaN(to.getTime())) {
+      throw new BadRequestException('Invalid date range');
+    }
+
+    const restaurant = await this.prisma.restaurant.findUnique({
+      where: { id: businessId },
+      select: { id: true },
+    });
+    if (!restaurant) {
+      throw new NotFoundException('Business not found');
+    }
+
+    const orders = await this.prisma.order.findMany({
+      where: {
+        restaurantId: businessId,
+        paymentStatus: 'paid',
+        createdAt: { gte: from, lte: to },
+        deletedAt: null,
+      },
+      select: {
+        id: true,
+        pricing: true,
+      },
+    });
+
+    let totalTaxableValue = 0;
+    let cgstCollected = 0;
+    let sgstCollected = 0;
+    let igstCollected = 0;
+    let totalTaxCollected = 0;
+
+    const rateMap = new Map<
+      number,
+      {
+        taxableValue: number;
+        cgst: number;
+        sgst: number;
+        igst: number;
+        totalTax: number;
+        orderCount: number;
+      }
+    >();
+
+    const hsnMap = new Map<string, GstHsnSummaryEntry>();
+
+    for (const order of orders) {
+      const pricing = order.pricing as unknown as {
+        subtotal: number;
+        taxRate: number;
+        taxAmount: number;
+        total: number;
+        taxBreakdown?: TaxBreakdown;
+      };
+
+      if (!pricing) continue;
+
+      const subtotal = pricing.subtotal || 0;
+      const taxAmount = pricing.taxAmount || 0;
+      const breakdown = pricing.taxBreakdown;
+
+      totalTaxableValue += subtotal;
+      totalTaxCollected += taxAmount;
+
+      const componentTotals = breakdown?.componentTotals || {};
+      const cgst = componentTotals['CGST'] || 0;
+      const sgst = componentTotals['SGST'] || 0;
+      const igst = componentTotals['IGST'] || 0;
+
+      cgstCollected += cgst;
+      sgstCollected += sgst;
+      igstCollected += igst;
+
+      const rate = pricing.taxRate || 0;
+      const existing = rateMap.get(rate);
+      if (existing) {
+        existing.taxableValue += subtotal;
+        existing.cgst += cgst;
+        existing.sgst += sgst;
+        existing.igst += igst;
+        existing.totalTax += taxAmount;
+        existing.orderCount += 1;
+      } else {
+        rateMap.set(rate, {
+          taxableValue: subtotal,
+          cgst,
+          sgst,
+          igst,
+          totalTax: taxAmount,
+          orderCount: 1,
+        });
+      }
+
+      // HSN breakdown from tax breakdown items
+      if (breakdown?.items) {
+        for (const item of breakdown.items) {
+          const hsnCode = item.taxCode || 'NA';
+          let hsnEntry = hsnMap.get(hsnCode);
+          if (!hsnEntry) {
+            hsnEntry = {
+              hsnCode,
+              description: item.itemName,
+              quantity: 0,
+              taxableValue: 0,
+              rate: item.taxRate,
+              cgst: 0,
+              sgst: 0,
+              igst: 0,
+              totalTax: 0,
+            };
+            hsnMap.set(hsnCode, hsnEntry);
+          }
+          hsnEntry.quantity += 1;
+          hsnEntry.taxableValue += item.taxableValue;
+          for (const comp of item.components) {
+            if (comp.name === 'CGST') hsnEntry.cgst += comp.amount;
+            else if (comp.name === 'SGST') hsnEntry.sgst += comp.amount;
+            else if (comp.name === 'IGST') hsnEntry.igst += comp.amount;
+          }
+          hsnEntry.totalTax += item.totalTax;
+        }
+      }
+    }
+
+    const round = (v: number) => Math.round(v * 100) / 100;
+
+    return {
+      period: { startDate, endDate },
+      orderCount: orders.length,
+      totalTaxableValue: round(totalTaxableValue),
+      cgstCollected: round(cgstCollected),
+      sgstCollected: round(sgstCollected),
+      igstCollected: round(igstCollected),
+      totalTaxCollected: round(totalTaxCollected),
+      rateSummary: Array.from(rateMap.entries())
+        .map(([rate, data]) => ({
+          rate,
+          taxableValue: round(data.taxableValue),
+          cgst: round(data.cgst),
+          sgst: round(data.sgst),
+          igst: round(data.igst),
+          totalTax: round(data.totalTax),
+          orderCount: data.orderCount,
+        }))
+        .sort((a, b) => a.rate - b.rate),
+      hsnSummary: Array.from(hsnMap.values()).map((h) => ({
+        ...h,
+        taxableValue: round(h.taxableValue),
+        cgst: round(h.cgst),
+        sgst: round(h.sgst),
+        igst: round(h.igst),
+        totalTax: round(h.totalTax),
+      })),
+    };
   }
 }
