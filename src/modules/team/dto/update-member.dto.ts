@@ -37,3 +37,23 @@ export class SuspendMemberDto {
   @IsOptional()
   reason?: string;
 }
+
+export class ClockOutDto {
+  @IsString()
+  @IsOptional()
+  notes?: string;
+}
+
+export class GetShiftHistoryDto {
+  @IsString()
+  @IsOptional()
+  userId?: string;
+
+  @IsString()
+  @IsOptional()
+  limit?: string;
+
+  @IsString()
+  @IsOptional()
+  offset?: string;
+}
