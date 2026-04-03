@@ -539,8 +539,8 @@ export class TableService {
           displayName: tableNumber,
           capacity: defaultCapacity,
           position: {
-            x: i % columns,
-            y: Math.floor(i / columns),
+            x: (i % columns) * 140 + 80,
+            y: Math.floor(i / columns) * 140 + 80,
           },
           shape: 'square',
           status: TABLE_STATUSES.AVAILABLE,
