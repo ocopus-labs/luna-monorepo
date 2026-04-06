@@ -328,6 +328,7 @@ export class MenuService {
       image: imageUrl,
       sortOrder: dto.sortOrder ?? categories.length + 1,
       isActive: dto.isActive ?? true,
+      requiresKitchen: dto.requiresKitchen ?? true,
       createdAt: now,
       updatedAt: now,
     };
@@ -601,6 +602,7 @@ export class MenuService {
       isVegetarian: dto.isVegetarian,
       isVegan: dto.isVegan,
       isGlutenFree: dto.isGlutenFree,
+      requiresKitchen: dto.requiresKitchen,
       preparationTime: dto.preparationTime,
       sortOrder: dto.sortOrder ?? categoryItems.length + 1,
       modifiers: dto.modifiers,

@@ -118,6 +118,10 @@ export class CreateMenuItemDto {
   @IsOptional()
   isGlutenFree?: boolean;
 
+  @IsBoolean()
+  @IsOptional()
+  requiresKitchen?: boolean | null;
+
   @IsNumber()
   @IsOptional()
   @Min(0)
@@ -211,6 +215,10 @@ export class UpdateMenuItemDto {
   @IsBoolean()
   @IsOptional()
   isGlutenFree?: boolean;
+
+  @IsBoolean()
+  @IsOptional()
+  requiresKitchen?: boolean | null;
 
   @IsNumber()
   @IsOptional()
