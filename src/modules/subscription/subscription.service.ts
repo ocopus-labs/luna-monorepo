@@ -6,11 +6,13 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from '../prisma/prisma.service';
 import { DodoService } from './dodo';
 import { PlanService } from './plan.service';
 import { UsageTrackingService } from './usage-tracking.service';
 import { User, Subscription, SubscriptionPlan } from '@prisma/client';
+import { getCoreFeatures } from '../business/config/feature-registry';
 
 @Injectable()
 export class SubscriptionService {
@@ -252,6 +254,8 @@ export class SubscriptionService {
           planId: freePlan.id,
         },
       });
+      // Set grace period for feature extras
+      await this.setFeatureGracePeriod(userId);
     } else {
       // Cancel at period end
       await this.prisma.subscription.update({
@@ -293,6 +297,9 @@ export class SubscriptionService {
         dodoSubscriptionId: null,
       },
     });
+
+    // Set grace period for feature extras
+    await this.setFeatureGracePeriod(subscription.userId);
 
     this.logger.log(
       `Subscription ${subscription.id} cancelled and downgraded to free`,
@@ -446,7 +453,62 @@ export class SubscriptionService {
   /**
    * Increment order usage after creating an order
    */
+  /**
+   * Cron: auto-disable extras after grace period expires (runs daily at 4 AM).
+   * Trims features to core-only for businesses past their grace expiry.
+   */
+  @Cron(CronExpression.EVERY_DAY_AT_4AM)
+  async handleExpiredGracePeriods() {
+    const expired = await this.prisma.restaurant.findMany({
+      where: {
+        featureGraceExpiresAt: { lte: new Date() },
+      },
+      select: { id: true, type: true, enabledFeatures: true },
+    });
+
+    for (const biz of expired) {
+      const coreFeatures = getCoreFeatures(biz.type);
+      await this.prisma.restaurant.update({
+        where: { id: biz.id },
+        data: {
+          enabledFeatures: coreFeatures,
+          featureGraceExpiresAt: null,
+        },
+      });
+    }
+
+    if (expired.length > 0) {
+      this.logger.log(`Auto-disabled extras for ${expired.length} businesses with expired grace period`);
+    }
+  }
+
   async incrementOrderUsage(restaurantId: string) {
     return this.usageTracking.incrementOrderUsage(restaurantId);
+  }
+
+  /**
+   * Set feature grace period on all businesses owned by a user.
+   * Extras remain visible but read-only for 7 days after downgrade.
+   */
+  async setFeatureGracePeriod(userId: string) {
+    const graceExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+
+    const businesses = await this.prisma.restaurant.findMany({
+      where: { ownerId: userId },
+      select: { id: true, type: true, enabledFeatures: true },
+    });
+
+    for (const biz of businesses) {
+      const coreFeatures = getCoreFeatures(biz.type);
+      const hasExtras = biz.enabledFeatures.some(f => !coreFeatures.includes(f));
+      if (hasExtras) {
+        await this.prisma.restaurant.update({
+          where: { id: biz.id },
+          data: { featureGraceExpiresAt: graceExpiresAt },
+        });
+      }
+    }
+
+    this.logger.log(`Set 7-day feature grace period for user ${userId} (${businesses.length} businesses)`);
   }
 }
