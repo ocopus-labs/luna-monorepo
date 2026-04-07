@@ -482,6 +482,42 @@ export class SubscriptionService {
     }
   }
 
+  /**
+   * Cron: auto-downgrade subscriptions past their period end (runs daily at 5 AM).
+   */
+  @Cron('0 5 * * *')
+  async handleExpiredSubscriptions() {
+    const now = new Date();
+
+    const expired = await this.prisma.subscription.findMany({
+      where: {
+        cancelAtPeriodEnd: true,
+        currentPeriodEnd: { lte: now },
+        status: { in: ['active', 'trialing'] },
+      },
+      select: { id: true, userId: true },
+    });
+
+    if (expired.length === 0) return;
+
+    const freePlan = await this.planService.getFreePlan();
+
+    for (const sub of expired) {
+      await this.prisma.subscription.update({
+        where: { id: sub.id },
+        data: {
+          status: 'canceled',
+          canceledAt: now,
+          planId: freePlan.id,
+          cancelAtPeriodEnd: false,
+        },
+      });
+      await this.setFeatureGracePeriod(sub.userId);
+    }
+
+    this.logger.log(`Auto-downgraded ${expired.length} subscriptions past period end`);
+  }
+
   async incrementOrderUsage(restaurantId: string) {
     return this.usageTracking.incrementOrderUsage(restaurantId);
   }

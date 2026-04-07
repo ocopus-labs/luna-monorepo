@@ -744,17 +744,19 @@ export class OrderService {
         },
       });
 
-      // Auto-end table session when order is completed or cancelled
+      // Auto-end table session when order is completed or cancelled (inside transaction)
       if (
         (dto.status === 'completed' || dto.status === 'cancelled') &&
         existing.tableId
       ) {
         try {
-          await this.tableService.endSession(
-            businessId,
-            existing.tableId,
-            staffId,
-          );
+          await tx.table.update({
+            where: { id: existing.tableId },
+            data: {
+              status: 'available',
+              currentSession: null,
+            },
+          });
           this.logger.log(
             `Table session ended for table ${existing.tableId} (order ${dto.status})`,
           );
