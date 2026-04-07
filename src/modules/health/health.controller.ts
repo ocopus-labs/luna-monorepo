@@ -22,10 +22,11 @@ export class HealthController {
   @Get()
   @HealthCheck()
   check(): Promise<HealthCheckResult> {
+    const diskPath = process.platform === 'win32' ? 'C:\\' : '/';
     return this.health.check([
       () => this.prismaHealth.isHealthy('database'),
       () => this.memory.checkHeap('memory_heap', 300 * 1024 * 1024), // 300MB
-      () => this.disk.checkStorage('disk', { path: '/', thresholdPercent: 0.9 }),
+      () => this.disk.checkStorage('disk', { path: diskPath, thresholdPercent: 0.9 }),
     ]);
   }
 }
