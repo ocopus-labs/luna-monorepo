@@ -5,12 +5,17 @@ import { EmailQueueService } from './email-queue.service';
 import { WebhookRetryProcessor } from './webhook-retry.processor';
 import { OrderEventsProcessor } from './order-events.processor';
 import { NotificationsProcessor } from './notifications.processor';
+import { SmsProcessor } from './sms.processor';
+import { PushProcessor } from './push.processor';
 import { OutboxPollerService } from './outbox-poller.service';
 import { PrismaModule } from 'src/modules/prisma/prisma.module';
 import { MailModule } from 'src/modules/mail/mail.module';
 import { SubscriptionModule } from 'src/modules/subscription/subscription.module';
 import { LoyaltyModule } from 'src/modules/loyalty/loyalty.module';
 import { AnalyticsModule } from 'src/modules/analytics/analytics.module';
+import { TwilioSmsProvider } from 'src/modules/notification/providers/twilio-sms.provider';
+import { FirebasePushProvider } from 'src/modules/notification/providers/firebase-push.provider';
+import { NotificationConfigService } from 'src/modules/notification/config/notification.config';
 
 @Module({
   imports: [
@@ -51,6 +56,24 @@ import { AnalyticsModule } from 'src/modules/analytics/analytics.module';
           removeOnFail: 500,
         },
       },
+      {
+        name: 'sms',
+        defaultJobOptions: {
+          attempts: 3,
+          backoff: { type: 'exponential', delay: 5000 },
+          removeOnComplete: 100,
+          removeOnFail: 500,
+        },
+      },
+      {
+        name: 'push',
+        defaultJobOptions: {
+          attempts: 3,
+          backoff: { type: 'exponential', delay: 5000 },
+          removeOnComplete: 100,
+          removeOnFail: 500,
+        },
+      },
     ),
     PrismaModule,
     MailModule,
@@ -64,7 +87,12 @@ import { AnalyticsModule } from 'src/modules/analytics/analytics.module';
     WebhookRetryProcessor,
     OrderEventsProcessor,
     NotificationsProcessor,
+    SmsProcessor,
+    PushProcessor,
     OutboxPollerService,
+    NotificationConfigService,
+    TwilioSmsProvider,
+    FirebasePushProvider,
   ],
   exports: [BullModule, EmailQueueService],
 })
