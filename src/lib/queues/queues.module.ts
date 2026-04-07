@@ -5,6 +5,7 @@ import { EmailQueueService } from './email-queue.service';
 import { WebhookRetryProcessor } from './webhook-retry.processor';
 import { OrderEventsProcessor } from './order-events.processor';
 import { NotificationsProcessor } from './notifications.processor';
+import { OutboxPollerService } from './outbox-poller.service';
 import { PrismaModule } from 'src/modules/prisma/prisma.module';
 import { MailModule } from 'src/modules/mail/mail.module';
 import { SubscriptionModule } from 'src/modules/subscription/subscription.module';
@@ -63,6 +64,7 @@ import { AnalyticsModule } from 'src/modules/analytics/analytics.module';
     WebhookRetryProcessor,
     OrderEventsProcessor,
     NotificationsProcessor,
+    OutboxPollerService,
   ],
   exports: [BullModule, EmailQueueService],
 })

@@ -18,6 +18,7 @@ Table restaurants {
   status String [not null, default: 'active']
   stats Json
   enabledFeatures String[] [not null]
+  featureGraceExpiresAt DateTime
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
   analyticsDailies analytics_daily [not null]
@@ -44,6 +45,7 @@ Table restaurants {
   invoiceCounters invoice_counters [not null]
   cashDrawerSessions cash_drawer_sessions [not null]
   kitchenStations kitchen_stations [not null]
+  staffFavorites staff_favorites [not null]
   staffShifts staff_shifts [not null]
 }
 
@@ -79,6 +81,22 @@ Table users {
   cashDrawersOpened cash_drawer_sessions [not null]
   cashDrawersClosed cash_drawer_sessions [not null]
   staffShifts staff_shifts [not null]
+  deletionRequestedAt DateTime
+  consentRecords consent_records [not null]
+}
+
+Table consent_records {
+  id String [pk]
+  userId String
+  sessionId String
+  consentType String [not null]
+  granted Boolean [not null]
+  ipAddress String
+  userAgent String
+  version String [not null, default: '1.0']
+  createdAt DateTime [default: `now()`, not null]
+  revokedAt DateTime
+  user users
 }
 
 Table business_users {
@@ -200,6 +218,8 @@ Table customers {
   email String
   taxId String
   address Json
+  phoneIndex String
+  emailIndex String
   notes String
   tags String[] [not null]
   status String [not null, default: 'active']
@@ -248,6 +268,25 @@ Table orders {
   staff users
   table tables
   payments payments [not null]
+  orderItems order_items_rel [not null]
+}
+
+Table order_items_rel {
+  id String [pk]
+  orderId String [not null]
+  restaurantId String [not null]
+  menuItemId String
+  name String [not null]
+  quantity Int [not null, default: 1]
+  unitPrice Decimal [not null]
+  totalPrice Decimal [not null]
+  categoryId String
+  modifiers Json
+  notes String
+  status String [not null, default: 'pending']
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  order orders [not null]
 }
 
 Table payments {
@@ -371,6 +410,19 @@ Table kitchen_stations {
 
   indexes {
     (restaurantId, name) [unique]
+  }
+}
+
+Table staff_favorites {
+  id String [pk]
+  userId String [not null]
+  restaurantId String [not null]
+  menuItemId String [not null]
+  createdAt DateTime [default: `now()`, not null]
+  restaurant restaurants [not null]
+
+  indexes {
+    (userId, restaurantId, menuItemId) [unique]
   }
 }
 
@@ -656,6 +708,14 @@ Table webhook_events {
   updatedAt DateTime [not null]
 }
 
+Table outbox_events {
+  id String [pk]
+  type String [not null]
+  payload Json [not null]
+  processed Boolean [not null, default: false]
+  createdAt DateTime [default: `now()`, not null]
+}
+
 Table announcements {
   id String [pk]
   title String [not null]
@@ -794,6 +854,8 @@ Ref: restaurants.ownerId > users.id [delete: Cascade]
 
 Ref: restaurants.franchiseId > franchises.id
 
+Ref: consent_records.userId > users.id [delete: Cascade]
+
 Ref: business_users.restaurantId > restaurants.id [delete: Cascade]
 
 Ref: business_users.userId > users.id [delete: Cascade]
@@ -822,6 +884,8 @@ Ref: orders.staffId > users.id [delete: Restrict]
 
 Ref: orders.tableId > tables.id
 
+Ref: order_items_rel.orderId > orders.id [delete: Cascade]
+
 Ref: payments.orderId > orders.id [delete: Cascade]
 
 Ref: payments.processedBy > users.id
@@ -845,6 +909,8 @@ Ref: staff_shifts.restaurantId > restaurants.id [delete: Cascade]
 Ref: staff_shifts.userId > users.id
 
 Ref: kitchen_stations.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: staff_favorites.restaurantId > restaurants.id [delete: Cascade]
 
 Ref: reservations.restaurantId > restaurants.id [delete: Cascade]
 

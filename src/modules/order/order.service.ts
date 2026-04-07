@@ -434,6 +434,25 @@ export class OrderService {
         },
       });
 
+      // Dual-write: also create relational OrderItem rows
+      if (orderItems.length > 0) {
+        await tx.orderItem.createMany({
+          data: orderItems.map((item: any) => ({
+            orderId: created.id,
+            restaurantId: businessId,
+            menuItemId: item.menuItemId || null,
+            name: item.name,
+            quantity: item.quantity || 1,
+            unitPrice: item.basePrice || item.price || 0,
+            totalPrice: item.totalPrice || (item.basePrice || item.price || 0) * (item.quantity || 1),
+            categoryId: item.categoryId || null,
+            modifiers: item.modifiers || null,
+            notes: item.notes || null,
+            status: item.status || 'pending',
+          })),
+        });
+      }
+
       // Create audit log
       await tx.auditLog.create({
         data: {
@@ -450,6 +469,20 @@ export class OrderService {
           } as object,
           ipAddress: context?.ipAddress,
           userAgent: context?.userAgent,
+        },
+      });
+
+      // Write to outbox for guaranteed event delivery
+      await tx.outboxEvent.create({
+        data: {
+          type: 'order.created',
+          payload: {
+            businessId,
+            orderId: created.id,
+            orderNumber,
+            total: pricing.total,
+            customerId: dto.customerId || null,
+          },
         },
       });
 

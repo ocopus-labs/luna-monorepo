@@ -324,6 +324,7 @@ model Order {
   staff                   User?      @relation(fields: [staffId], references: [id], onDelete: Restrict)
   table                   Table?     @relation(fields: [tableId], references: [id])
   payments                Payment[]
+  orderItems              OrderItem[]
 
   @@index([restaurantId, createdAt(sort: Desc)])
   @@index([orderNumber])
@@ -339,6 +340,30 @@ model Order {
   @@index([restaurantId, status, paymentStatus])
   @@index([restaurantId, deletedAt, createdAt(sort: Desc)])
   @@map("orders")
+}
+
+model OrderItem {
+  id           String   @id @default(cuid())
+  orderId      String   @map("order_id")
+  restaurantId String   @map("restaurant_id")
+  menuItemId   String?  @map("menu_item_id")
+  name         String
+  quantity     Int      @default(1)
+  unitPrice    Decimal  @db.Decimal(10, 2)
+  totalPrice   Decimal  @db.Decimal(10, 2)
+  categoryId   String?  @map("category_id")
+  modifiers    Json?
+  notes        String?
+  status       String   @default("pending") // pending | preparing | ready | served | cancelled
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@index([restaurantId, menuItemId])
+  @@index([restaurantId, status])
+  @@map("order_items_rel")
 }
 
 model Payment {
@@ -976,6 +1001,17 @@ model WebhookEvent {
   @@index([status])
   @@index([createdAt])
   @@map("webhook_events")
+}
+
+model OutboxEvent {
+  id        String   @id @default(cuid())
+  type      String // "order.created", "order.completed", "payment.received"
+  payload   Json
+  processed Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([processed, createdAt])
+  @@map("outbox_events")
 }
 
 // ==================== ANNOUNCEMENT MODELS ====================

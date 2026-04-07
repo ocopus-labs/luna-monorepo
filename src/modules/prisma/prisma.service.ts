@@ -44,6 +44,29 @@ export class PrismaService
     }
   }
 
+  // Models that require restaurantId for tenant isolation
+  private static TENANT_MODELS = new Set([
+    'Order', 'Customer', 'Table', 'MenuItem', 'InventoryItem',
+    'Expense', 'ExpenseCategory', 'Payment', 'Refund', 'Reservation',
+    'KitchenStation', 'CashDrawerSession', 'AuditLog', 'StaffFavorite',
+    'LoyaltyAccount', 'LoyaltyTransaction', 'StockTransaction',
+  ]);
+
+  /**
+   * Check if a tenant-scoped query includes restaurantId.
+   * Called from services for defense-in-depth logging.
+   */
+  warnIfMissingTenant(model: string, action: string, where: Record<string, unknown> | undefined) {
+    if (
+      PrismaService.TENANT_MODELS.has(model) &&
+      where && !where.restaurantId && !where.id
+    ) {
+      this.logger.warn(
+        `TENANT ISOLATION: ${model}.${action}() called without restaurantId filter`,
+      );
+    }
+  }
+
   async onModuleInit() {
     await this.$connect();
     this.logger.log('Prisma connected (pool: connection_limit=20)');

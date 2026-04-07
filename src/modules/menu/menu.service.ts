@@ -33,6 +33,7 @@ import {
 import { InventoryService } from '../inventory/inventory.service';
 import type { LinkedMenuItem } from '../inventory/interfaces';
 import { AuditLogService } from 'src/lib/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { MENU_TEMPLATES } from './config/menu-templates';
 
 @Injectable()
@@ -44,6 +45,7 @@ export class MenuService {
     private cloudinaryService: CloudinaryService,
     private inventoryService: InventoryService,
     private readonly auditLogService: AuditLogService,
+    private readonly eventEmitter: EventEmitter2,
   ) {}
 
   /**
@@ -1161,6 +1163,9 @@ export class MenuService {
     this.logger.log(
       `Menu published: version ${newVersion} for business ${businessId}`,
     );
+
+    this.eventEmitter.emit('menu.published', { businessId });
+
     return this.getMenu(businessId);
   }
 

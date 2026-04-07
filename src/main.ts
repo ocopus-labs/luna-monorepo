@@ -106,8 +106,8 @@ async function bootstrap() {
   app.useGlobalFilters(new AllExceptionsFilter());
 
   // Set global API prefix (exclude Better Auth routes and webhook routes)
-  app.setGlobalPrefix('api', {
-    exclude: ['webhook/dodo', 'webhook/razorpay', 'health'],
+  app.setGlobalPrefix('api/v1', {
+    exclude: ['webhook/dodo', 'webhook/razorpay', 'health', 'api/auth/(.*)'],
   });
 
   const port = process.env.PORT ?? 3000;

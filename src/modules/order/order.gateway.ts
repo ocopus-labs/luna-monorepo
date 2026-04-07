@@ -9,6 +9,7 @@ import {
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
 import { Logger } from '@nestjs/common';
+import { OnEvent } from '@nestjs/event-emitter';
 
 @WebSocketGateway({
   cors: {
@@ -80,5 +81,17 @@ export class OrderGateway implements OnGatewayConnection, OnGatewayDisconnect {
       .to(`business:${businessId}`)
       .emit('order:completed', { orderId });
     this.logger.log(`Emitted order:completed for order ${orderId}`);
+  }
+
+  @OnEvent('menu.published')
+  handleMenuPublished(payload: { businessId: string }) {
+    this.emitMenuPublished(payload.businessId);
+  }
+
+  emitMenuPublished(businessId: string) {
+    this.server
+      .to(`business:${businessId}`)
+      .emit('menu:published', { businessId });
+    this.logger.log(`Emitted menu:published for business ${businessId}`);
   }
 }
