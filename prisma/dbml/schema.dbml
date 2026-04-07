@@ -47,6 +47,8 @@ Table restaurants {
   kitchenStations kitchen_stations [not null]
   staffFavorites staff_favorites [not null]
   staffShifts staff_shifts [not null]
+  deviceTokens device_tokens [not null]
+  notificationLogs notification_logs [not null]
 }
 
 Table users {
@@ -83,6 +85,7 @@ Table users {
   staffShifts staff_shifts [not null]
   deletionRequestedAt DateTime
   consentRecords consent_records [not null]
+  deviceTokens device_tokens [not null]
 }
 
 Table consent_records {
@@ -776,6 +779,40 @@ Table api_keys {
   restaurant restaurants [not null]
 }
 
+Table device_tokens {
+  id String [pk]
+  userId String [not null]
+  restaurantId String [not null]
+  token String [not null]
+  platform String [not null]
+  active Boolean [not null, default: true]
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  user users [not null]
+  restaurant restaurants [not null]
+
+  indexes {
+    (userId, token) [unique]
+  }
+}
+
+Table notification_logs {
+  id String [pk]
+  restaurantId String [not null]
+  recipientId String
+  type String [not null]
+  channel String [not null]
+  recipient String [not null]
+  subject String
+  body String [not null]
+  status String [not null, default: 'pending']
+  error String
+  metadata Json
+  sentAt DateTime
+  createdAt DateTime [default: `now()`, not null]
+  restaurant restaurants [not null]
+}
+
 Enum UserRole {
   OWNER
   MANAGER
@@ -965,3 +1002,9 @@ Ref: announcement_dismissals.userId > users.id [delete: Cascade]
 Ref: api_keys.userId > users.id [delete: Cascade]
 
 Ref: api_keys.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: device_tokens.userId > users.id [delete: Cascade]
+
+Ref: device_tokens.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: notification_logs.restaurantId > restaurants.id [delete: Cascade]

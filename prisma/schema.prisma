@@ -56,6 +56,8 @@ model Restaurant {
   kitchenStations    KitchenStation[]
   staffFavorites     StaffFavorite[]
   staffShifts        StaffShift[]
+  deviceTokens       DeviceToken[]
+  notificationLogs   NotificationLog[]
 
   @@index([ownerId])
   @@index([slug])
@@ -100,6 +102,7 @@ model User {
   staffShifts            StaffShift[]
   deletionRequestedAt    DateTime?               @map("deletion_requested_at")
   consentRecords         ConsentRecord[]
+  deviceTokens           DeviceToken[]
 
   @@index([email])
   @@map("users")
@@ -1094,4 +1097,47 @@ model ApiKey {
   @@index([userId])
   @@index([restaurantId])
   @@map("api_keys")
+}
+
+model DeviceToken {
+  id             String   @id @default(uuid())
+  userId         String   @map("user_id")
+  restaurantId   String   @map("restaurant_id")
+  token          String
+  platform       String   // web, android, ios
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, token])
+  @@index([restaurantId])
+  @@index([userId])
+  @@map("device_tokens")
+}
+
+model NotificationLog {
+  id             String    @id @default(uuid())
+  restaurantId   String    @map("restaurant_id")
+  recipientId    String?   @map("recipient_id")
+  type           String    // sms, push, email
+  channel        String    // twilio, firebase, resend
+  recipient      String    // phone number or email or device token
+  subject        String?
+  body           String
+  status         String    @default("pending") // pending, sent, delivered, failed
+  error          String?
+  metadata       Json?
+  sentAt         DateTime? @map("sent_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@index([restaurantId, type])
+  @@index([restaurantId, status])
+  @@index([recipientId])
+  @@index([createdAt(sort: Desc)])
+  @@map("notification_logs")
 }
