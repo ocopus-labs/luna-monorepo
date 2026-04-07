@@ -738,7 +738,7 @@ export class BusinessService {
   async getFeatures(businessId: string) {
     const business = await this.prisma.restaurant.findFirst({
       where: { id: businessId },
-      select: { enabledFeatures: true, type: true },
+      select: { enabledFeatures: true, type: true, featureGraceExpiresAt: true },
     });
 
     if (!business) throw new NotFoundException('Business not found');
@@ -750,9 +750,15 @@ export class BusinessService {
     const extraSlots = tier === 'FREE' ? typeConfig.freeExtraSlots : 999;
     const enabledExtras = business.enabledFeatures.filter(f => !coreFeatures.includes(f));
 
+    const graceActive = business.featureGraceExpiresAt
+      ? business.featureGraceExpiresAt > new Date()
+      : false;
+
     return {
       enabledFeatures: business.enabledFeatures,
       coreFeatures,
+      graceExpiresAt: business.featureGraceExpiresAt?.toISOString() || null,
+      graceActive,
       availableFeatures: availableFeatures.map(f => ({
         slug: f.slug,
         label: f.labels[business.type as keyof typeof f.labels] || f.labels.default,

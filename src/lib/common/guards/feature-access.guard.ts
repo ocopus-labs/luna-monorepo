@@ -29,8 +29,8 @@ export class FeatureAccessGuard implements CanActivate {
       return true;
     }
 
-    const enabledFeatures: string[] =
-      businessUser.restaurant.enabledFeatures || [];
+    const restaurant = businessUser.restaurant;
+    const enabledFeatures: string[] = restaurant.enabledFeatures || [];
 
     if (!enabledFeatures.includes(requiredFeature)) {
       throw new ForbiddenException({
@@ -38,6 +38,19 @@ export class FeatureAccessGuard implements CanActivate {
         feature: requiredFeature,
         message: `Feature "${requiredFeature}" is not enabled for this business. Enable it in Settings > Features.`,
       });
+    }
+
+    // Grace period: extras are read-only (GET allowed, writes blocked)
+    const graceExpiresAt = restaurant.featureGraceExpiresAt;
+    if (graceExpiresAt && new Date(graceExpiresAt) > new Date()) {
+      const method = request.method?.toUpperCase();
+      if (method && method !== 'GET') {
+        throw new ForbiddenException({
+          code: 'FEATURE_GRACE_READONLY',
+          feature: requiredFeature,
+          message: `Feature "${requiredFeature}" is in read-only mode during the grace period. Upgrade your plan to restore full access.`,
+        });
+      }
     }
 
     return true;

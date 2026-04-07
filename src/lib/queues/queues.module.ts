@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { BullModule } from '@nestjs/bullmq';
 import { EmailProcessor } from './email.processor';
+import { EmailQueueService } from './email-queue.service';
 import { WebhookRetryProcessor } from './webhook-retry.processor';
 import { OrderEventsProcessor } from './order-events.processor';
 import { NotificationsProcessor } from './notifications.processor';
@@ -58,10 +59,11 @@ import { AnalyticsModule } from 'src/modules/analytics/analytics.module';
   ],
   providers: [
     EmailProcessor,
+    EmailQueueService,
     WebhookRetryProcessor,
     OrderEventsProcessor,
     NotificationsProcessor,
   ],
-  exports: [BullModule],
+  exports: [BullModule, EmailQueueService],
 })
 export class QueuesModule {}

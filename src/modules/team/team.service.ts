@@ -8,7 +8,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { UsageTrackingService } from 'src/modules/subscription/usage-tracking.service';
-import { MailService } from 'src/modules/mail/mail.service';
+import { EmailQueueService } from 'src/lib/queues';
 import {
   InviteTeamMemberDto,
   AddExistingUserDto,
@@ -44,7 +44,7 @@ export class TeamService {
   constructor(
     private prisma: PrismaService,
     private usageTrackingService: UsageTrackingService,
-    private mailService: MailService,
+    private emailQueue: EmailQueueService,
     private readonly auditLogService: AuditLogService,
   ) {}
 
@@ -368,7 +368,7 @@ export class TeamService {
 
       // Send notification email to existing user
       try {
-        await this.mailService.sendNotification(dto.email, {
+        await this.emailQueue.sendNotification(dto.email, {
           userName: existingUser.name || dto.email,
           title: `You've been added to ${businessName}`,
           message: `${inviterName} has added you as a ${roleName} to ${businessName}. You can now access the business dashboard.${dto.message ? `\n\nMessage: "${dto.message}"` : ''}`,
@@ -406,7 +406,7 @@ export class TeamService {
     );
 
     try {
-      await this.mailService.sendNotification(dto.email, {
+      await this.emailQueue.sendNotification(dto.email, {
         userName: dto.email,
         title: `You're invited to join ${businessName}`,
         message: `${inviterName} has invited you to join ${businessName} as a ${roleName}. Create an account with this email address to get started.${dto.message ? `\n\nMessage: "${dto.message}"` : ''}`,

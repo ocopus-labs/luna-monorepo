@@ -1,5 +1,6 @@
 export { QueuesModule } from './queues.module';
 export { EmailProcessor, type EmailJobData } from './email.processor';
+export { EmailQueueService } from './email-queue.service';
 export {
   WebhookRetryProcessor,
   type WebhookRetryJobData,

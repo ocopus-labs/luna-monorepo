@@ -4,11 +4,11 @@ import { TeamService } from './team.service';
 import { PrismaModule } from '../prisma/prisma.module';
 import { BusinessModule } from '../business/business.module';
 import { SubscriptionModule } from '../subscription/subscription.module';
-import { MailModule } from '../mail/mail.module';
+import { QueuesModule } from 'src/lib/queues';
 import { AuditLogService } from 'src/lib/common';
 
 @Module({
-  imports: [PrismaModule, BusinessModule, SubscriptionModule, MailModule],
+  imports: [PrismaModule, BusinessModule, SubscriptionModule, QueuesModule],
   controllers: [TeamController],
   providers: [TeamService, AuditLogService],
   exports: [TeamService],
