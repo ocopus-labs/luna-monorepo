@@ -20,9 +20,5 @@ CREATE INDEX IF NOT EXISTS "orders_restaurant_id_deleted_at_created_at_idx"
 CREATE INDEX IF NOT EXISTS "orders_restaurant_id_status_idx"
   ON "orders" ("restaurant_id", "status");
 
--- Index on sessions for auth lookups
-CREATE INDEX IF NOT EXISTS "sessions_user_id_idx" ON "sessions" ("user_id");
-
--- Index on accounts for OAuth lookups
-CREATE UNIQUE INDEX IF NOT EXISTS "accounts_user_id_provider_id_key"
-  ON "accounts" ("user_id", "provider_id");
+-- Index on session for auth lookups
+CREATE INDEX IF NOT EXISTS "session_user_id_idx" ON "session" ("userId");
