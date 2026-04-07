@@ -8,6 +8,14 @@ import {
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { CreateCustomerDto, UpdateCustomerDto } from './dto';
 import type { CustomerStats } from './interfaces';
+import {
+  encryptField,
+  decryptField,
+  encryptJsonField,
+  decryptJsonField,
+  blindIndex,
+  isEncryptionEnabled,
+} from 'src/lib/crypto';
 
 @Injectable()
 export class CustomerService {
@@ -39,12 +47,13 @@ export class CustomerService {
         data: {
           restaurantId: businessId,
           name: dto.name,
-          phone: dto.phone,
-          email: dto.email,
-          address: dto.address ? (dto.address as object) : undefined,
+          phone: isEncryptionEnabled() ? encryptField(dto.phone) : dto.phone,
+          email: dto.email ? (isEncryptionEnabled() ? encryptField(dto.email) : dto.email) : undefined,
+          address: dto.address ? (isEncryptionEnabled() ? encryptJsonField(dto.address) : (dto.address as object)) : undefined,
           notes: dto.notes,
           tags: dto.tags || [],
-          taxId: dto.taxId,
+          taxId: dto.taxId ? (isEncryptionEnabled() ? encryptField(dto.taxId) : dto.taxId) : undefined,
+          phoneIndex: blindIndex(dto.phone) || undefined,
           createdBy: userId,
         },
       });
@@ -56,7 +65,7 @@ export class CustomerService {
           action: 'customer.create',
           resource: 'customer',
           resourceId: created.id,
-          details: { name: dto.name, phone: dto.phone } as object,
+          details: { fields: ['name', 'phone', 'email', 'address', 'taxId'].filter(f => (dto as any)[f]) } as object,
           ipAddress: context?.ipAddress,
           userAgent: context?.userAgent,
         },
@@ -123,9 +132,19 @@ export class CustomerService {
   }
 
   async findByPhone(businessId: string, phone: string) {
-    const customer = await this.prisma.customer.findUnique({
-      where: { restaurantId_phone: { restaurantId: businessId, phone } },
-    });
+    let customer;
+
+    // Use blind index search when encryption is enabled
+    const idx = blindIndex(phone);
+    if (idx) {
+      customer = await this.prisma.customer.findFirst({
+        where: { restaurantId: businessId, phoneIndex: idx },
+      });
+    } else {
+      customer = await this.prisma.customer.findUnique({
+        where: { restaurantId_phone: { restaurantId: businessId, phone } },
+      });
+    }
 
     if (!customer) {
       throw new NotFoundException('Customer not found');

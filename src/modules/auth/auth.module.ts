@@ -2,6 +2,9 @@ import { Module } from '@nestjs/common';
 import { AuthModule as NestJSBetterAuthModule } from '@thallesp/nestjs-better-auth';
 import { createAuthConfig } from '../../lib/auth/auth.config';
 import { AuthService } from './auth.service';
+import { AnonymizationService } from './anonymization.service';
+import { DataRetentionService } from './data-retention.service';
+import { DataExportService } from './data-export.service';
 import { AuthController } from './auth.controller';
 import { MailModule } from '../mail/mail.module';
 import { MailService } from '../mail/mail.service';
@@ -24,7 +27,7 @@ import { PrismaService } from '../prisma/prisma.service';
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService],
-  exports: [AuthService],
+  providers: [AuthService, AnonymizationService, DataRetentionService, DataExportService],
+  exports: [AuthService, AnonymizationService],
 })
 export class AuthModule {}

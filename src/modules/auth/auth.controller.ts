@@ -3,6 +3,7 @@ import {
   Post,
   Get,
   Patch,
+  Delete,
   Body,
   Param,
   Query,
@@ -16,6 +17,8 @@ import {
 } from '@nestjs/common';
 import { Session, Roles } from '@thallesp/nestjs-better-auth';
 import { AuthService, UserWithRole } from './auth.service';
+import { AnonymizationService } from './anonymization.service';
+import { DataExportService } from './data-export.service';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { UpdateRoleDto } from './dto/update-role.dto';
 import { PermissionDto } from './dto/grant-permission.dto';
@@ -29,7 +32,11 @@ import { UserSession } from 'src/lib/common';
 export class AuthController {
   private readonly logger = new Logger(AuthController.name);
 
-  constructor(private authService: AuthService) {}
+  constructor(
+    private authService: AuthService,
+    private anonymizationService: AnonymizationService,
+    private dataExportService: DataExportService,
+  ) {}
 
   /**
    * Get current user profile
@@ -43,6 +50,33 @@ export class AuthController {
       this.logger.error('Error getting profile:', error);
       throw new InternalServerErrorException('Failed to get profile');
     }
+  }
+
+  /**
+   * Request account deletion (30-day grace period)
+   */
+  @Delete('me')
+  @HttpCode(HttpStatus.ACCEPTED)
+  async requestDeletion(@Session() session: UserSession) {
+    return this.anonymizationService.requestDeletion(session.user.id);
+  }
+
+  /**
+   * Cancel a pending deletion request
+   */
+  @Post('me/cancel-deletion')
+  @HttpCode(HttpStatus.OK)
+  async cancelDeletion(@Session() session: UserSession) {
+    return this.anonymizationService.cancelDeletion(session.user.id);
+  }
+
+  /**
+   * Export all user data (GDPR Article 20 — Data Portability)
+   */
+  @Post('me/export')
+  async exportData(@Session() session: UserSession) {
+    const data = await this.dataExportService.generateExport(session.user.id);
+    return { message: 'Data export generated', data };
   }
 
   /**

@@ -98,6 +98,7 @@ model User {
   cashDrawersOpened      CashDrawerSession[]     @relation("DrawerOpenedBy")
   cashDrawersClosed      CashDrawerSession[]     @relation("DrawerClosedBy")
   staffShifts            StaffShift[]
+  deletionRequestedAt    DateTime?               @map("deletion_requested_at")
 
   @@index([email])
   @@map("users")
@@ -250,6 +251,8 @@ model Customer {
   email        String?
   taxId        String?  @map("tax_id")
   address      Json?
+  phoneIndex   String?  @map("phone_index")
+  emailIndex   String?  @map("email_index")
   notes        String?  @db.Text
   tags         String[] @default([])
   status       String   @default("active") // active | inactive
@@ -263,8 +266,8 @@ model Customer {
 
   @@unique([restaurantId, phone])
   @@index([restaurantId, createdAt(sort: Desc)])
-  @@index([restaurantId, phone])
-  @@index([restaurantId, email])
+  @@index([restaurantId, phoneIndex])
+  @@index([restaurantId, emailIndex])
   @@map("customers")
 }
 
