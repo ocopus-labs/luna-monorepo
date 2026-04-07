@@ -43,6 +43,7 @@ import { QueuesModule } from './lib/queues';
 import { CashDrawerModule } from './modules/cash-drawer';
 import { KitchenStationModule } from './modules/kitchen-station';
 import { HealthModule } from './modules/health';
+import { NotificationModule } from './modules/notification';
 
 @Module({
   imports: [
@@ -135,6 +136,7 @@ import { HealthModule } from './modules/health';
     CashDrawerModule,
     KitchenStationModule,
     HealthModule,
+    NotificationModule,
   ],
   controllers: [AppController],
   providers: [
