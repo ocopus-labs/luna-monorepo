@@ -96,21 +96,16 @@ export class LoyaltyService {
       throw new NotFoundException('Customer not found');
     }
 
-    // Get or auto-create loyalty account
-    let account = await this.prisma.loyaltyAccount.findUnique({
+    // Get or auto-create loyalty account (upsert avoids race condition
+    // when concurrent requests try to create for the same customer)
+    return this.prisma.loyaltyAccount.upsert({
       where: { customerId },
+      update: {},
+      create: {
+        customerId,
+        restaurantId: businessId,
+      },
     });
-
-    if (!account) {
-      account = await this.prisma.loyaltyAccount.create({
-        data: {
-          customerId,
-          restaurantId: businessId,
-        },
-      });
-    }
-
-    return account;
   }
 
   async getAccountWithTransactions(

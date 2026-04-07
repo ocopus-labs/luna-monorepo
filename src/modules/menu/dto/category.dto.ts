@@ -32,6 +32,10 @@ export class CreateCategoryDto {
   @IsBoolean()
   @IsOptional()
   isActive?: boolean;
+
+  @IsBoolean()
+  @IsOptional()
+  requiresKitchen?: boolean;
 }
 
 export class UpdateCategoryDto {
@@ -57,6 +61,10 @@ export class UpdateCategoryDto {
   @IsBoolean()
   @IsOptional()
   isActive?: boolean;
+
+  @IsBoolean()
+  @IsOptional()
+  requiresKitchen?: boolean;
 }
 
 export class ReorderCategoriesDto {

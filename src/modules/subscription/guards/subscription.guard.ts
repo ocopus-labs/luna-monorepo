@@ -8,6 +8,7 @@ import {
 import { Reflector } from '@nestjs/core';
 import { SubscriptionService } from '../subscription.service';
 import { FEATURE_KEY } from '../decorators/require-feature.decorator';
+import { PrismaService } from 'src/modules/prisma/prisma.service';
 
 @Injectable()
 export class SubscriptionGuard implements CanActivate {
@@ -16,6 +17,7 @@ export class SubscriptionGuard implements CanActivate {
   constructor(
     private subscriptionService: SubscriptionService,
     private reflector: Reflector,
+    private prisma: PrismaService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -50,6 +52,22 @@ export class SubscriptionGuard implements CanActivate {
       throw new ForbiddenException(
         `This feature requires a higher subscription plan. Please upgrade to access ${this.getFeatureDisplayName(requiredFeature)}.`,
       );
+    }
+
+    // Check business-level feature enablement
+    const businessId = request.params?.businessId;
+    if (businessId && requiredFeature) {
+      const business = await this.prisma.restaurant.findFirst({
+        where: { id: businessId },
+        select: { enabledFeatures: true },
+      });
+
+      if (business && !business.enabledFeatures.includes(requiredFeature)) {
+        const displayName = this.getFeatureDisplayName(requiredFeature);
+        throw new ForbiddenException(
+          `Feature "${displayName}" is not enabled for this business. Enable it in Settings > Features.`,
+        );
+      }
     }
 
     return true;

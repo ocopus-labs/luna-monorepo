@@ -23,7 +23,7 @@ import {
   UpdateBusinessLogoDto,
 } from './dto';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
-import { Sanitize, UserSession } from 'src/lib/common';
+import { BusinessRoles, Sanitize, UserSession } from 'src/lib/common';
 import {
   BUSINESS_TYPES,
   BUSINESS_TYPE_CONFIG,
@@ -237,6 +237,43 @@ export class BusinessController {
     return {
       message: 'Business deleted successfully',
     };
+  }
+
+  /**
+   * Get enabled features, available features, and slot info for a business
+   */
+  @Get(':businessId/features')
+  async getFeatures(
+    @Param('businessId') businessId: string,
+    @Session() session: UserSession,
+  ) {
+    return this.businessService.getFeatures(businessId);
+  }
+
+  /**
+   * Enable a feature for a business
+   */
+  @Post(':businessId/features/enable')
+  @BusinessRoles(USER_ROLES.RESTAURANT_OWNER, USER_ROLES.SUPER_ADMIN)
+  async enableFeature(
+    @Param('businessId') businessId: string,
+    @Body('featureKey') featureKey: string,
+    @Session() session: UserSession,
+  ) {
+    return this.businessService.enableFeature(businessId, session.user.id, featureKey);
+  }
+
+  /**
+   * Disable a feature for a business
+   */
+  @Post(':businessId/features/disable')
+  @BusinessRoles(USER_ROLES.RESTAURANT_OWNER, USER_ROLES.SUPER_ADMIN)
+  async disableFeature(
+    @Param('businessId') businessId: string,
+    @Body('featureKey') featureKey: string,
+    @Session() session: UserSession,
+  ) {
+    return this.businessService.disableFeature(businessId, session.user.id, featureKey);
   }
 
   /**

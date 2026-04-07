@@ -118,6 +118,10 @@ export class CreateMenuItemDto {
   @IsOptional()
   isGlutenFree?: boolean;
 
+  @IsBoolean()
+  @IsOptional()
+  requiresKitchen?: boolean | null;
+
   @IsNumber()
   @IsOptional()
   @Min(0)
@@ -152,6 +156,23 @@ export class CreateMenuItemDto {
   @Type(() => MenuItemIngredientDto)
   @IsOptional()
   ingredients?: MenuItemIngredientDto[];
+}
+
+export class BulkPriceUpdateItemDto {
+  @IsString()
+  @IsNotEmpty()
+  itemId: string;
+
+  @IsNumber()
+  @Min(0)
+  newPrice: number;
+}
+
+export class BulkUpdatePricesDto {
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => BulkPriceUpdateItemDto)
+  updates: BulkPriceUpdateItemDto[];
 }
 
 export class UpdateMenuItemDto {
@@ -194,6 +215,10 @@ export class UpdateMenuItemDto {
   @IsBoolean()
   @IsOptional()
   isGlutenFree?: boolean;
+
+  @IsBoolean()
+  @IsOptional()
+  requiresKitchen?: boolean | null;
 
   @IsNumber()
   @IsOptional()

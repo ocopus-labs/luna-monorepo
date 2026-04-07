@@ -849,6 +849,120 @@ export class TeamService {
     return stats;
   }
 
+  // ==================== SHIFT METHODS ====================
+
+  /**
+   * Clock in — create an active shift for the user.
+   * Throws if an active shift already exists.
+   */
+  async clockIn(
+    restaurantId: string,
+    userId: string,
+  ): Promise<object> {
+    const existing = await this.prisma.staffShift.findFirst({
+      where: { restaurantId, userId, status: 'active' },
+    });
+
+    if (existing) {
+      throw new BadRequestException(
+        'You already have an active shift. Clock out first.',
+      );
+    }
+
+    const shift = await this.prisma.staffShift.create({
+      data: { restaurantId, userId, status: 'active' },
+    });
+
+    this.logger.log(`User ${userId} clocked in for business ${restaurantId}`);
+    return shift;
+  }
+
+  /**
+   * Clock out — close the active shift and calculate duration.
+   */
+  async clockOut(
+    restaurantId: string,
+    userId: string,
+    notes?: string,
+  ): Promise<object> {
+    const shift = await this.prisma.staffShift.findFirst({
+      where: { restaurantId, userId, status: 'active' },
+    });
+
+    if (!shift) {
+      throw new NotFoundException('No active shift found. Clock in first.');
+    }
+
+    const clockOutAt = new Date();
+    const durationMins = Math.round(
+      (clockOutAt.getTime() - shift.clockInAt.getTime()) / 60000,
+    );
+
+    const updated = await this.prisma.staffShift.update({
+      where: { id: shift.id },
+      data: { status: 'completed', clockOutAt, durationMins, notes },
+    });
+
+    this.logger.log(
+      `User ${userId} clocked out after ${durationMins} mins`,
+    );
+    return updated;
+  }
+
+  /**
+   * Get the current active shift for the requesting user.
+   */
+  async getCurrentShift(
+    restaurantId: string,
+    userId: string,
+  ): Promise<object | null> {
+    const shift = await this.prisma.staffShift.findFirst({
+      where: { restaurantId, userId, status: 'active' },
+    });
+    return shift;
+  }
+
+  /**
+   * Get shift history for the business (optionally filtered by userId).
+   */
+  async getShiftHistory(
+    restaurantId: string,
+    userId?: string,
+    limit = 50,
+    offset = 0,
+  ): Promise<{ shifts: object[]; total: number }> {
+    const where = {
+      restaurantId,
+      ...(userId ? { userId } : {}),
+    };
+
+    const [shifts, total] = await this.prisma.$transaction([
+      this.prisma.staffShift.findMany({
+        where,
+        include: {
+          user: {
+            select: { id: true, name: true, email: true, image: true },
+          },
+        },
+        orderBy: { clockInAt: 'desc' },
+        take: limit,
+        skip: offset,
+      }),
+      this.prisma.staffShift.count({ where }),
+    ]);
+
+    return { shifts, total };
+  }
+
+  /**
+   * Count staff currently on duty (active shift) for a business.
+   */
+  async getOnDutyCount(restaurantId: string): Promise<number> {
+    return this.prisma.staffShift.count({
+      where: { restaurantId, status: 'active' },
+    });
+  }
+
   /**
    * Get permission tree for the business, organized by category
    */

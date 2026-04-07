@@ -4,4 +4,6 @@ export {
   UpdateMemberRoleDto,
   UpdateMemberPermissionsDto,
   SuspendMemberDto,
+  ClockOutDto,
+  GetShiftHistoryDto,
 } from './update-member.dto';

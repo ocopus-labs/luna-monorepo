@@ -17,6 +17,14 @@ import {
 } from './dto';
 import { USER_ROLES, getRolePermissions } from 'src/lib/auth/roles.constants';
 import { Business, BusinessWithUsers } from './interfaces';
+import {
+  getCoreFeatures,
+  getAvailableFeatures,
+  getFeatureByKey,
+  isValidFeature,
+  EXTRA_SLOTS_BY_TIER,
+  FEATURE_REGISTRY,
+} from './config/feature-registry';
 import { UsageTrackingService } from 'src/modules/subscription/usage-tracking.service';
 import { AuditLogService } from 'src/lib/common';
 
@@ -63,6 +71,7 @@ export class BusinessService {
     }
 
     const business = await this.prisma.$transaction(async (tx) => {
+      const coreFeatures = getCoreFeatures(dto.type || 'restaurant');
       const biz = await tx.restaurant.create({
         data: {
           name: dto.name,
@@ -71,6 +80,7 @@ export class BusinessService {
           logo: logoUrl,
           description: dto.description,
           ownerId,
+          enabledFeatures: coreFeatures,
           address: {
             street: dto.address.street,
             city: dto.address.city || '',
@@ -702,5 +712,139 @@ export class BusinessService {
     }
 
     return slug;
+  }
+
+  async getFeatures(businessId: string) {
+    const business = await this.prisma.restaurant.findFirst({
+      where: { id: businessId },
+      select: { enabledFeatures: true, type: true },
+    });
+
+    if (!business) throw new NotFoundException('Business not found');
+
+    // Get subscription tier
+    const subscription = await this.prisma.subscription.findFirst({
+      where: {
+        user: { ownedRestaurants: { some: { id: businessId } } },
+        status: { in: ['active', 'trialing'] },
+      },
+      include: { plan: true },
+    });
+
+    const planSlug = subscription?.plan?.slug || 'free';
+    const tierMap: Record<string, string> = { free: 'FREE', pro: 'PRO', enterprise: 'ENTERPRISE' };
+    const tier = tierMap[planSlug] || 'FREE';
+
+    const coreFeatures = getCoreFeatures(business.type);
+    const availableFeatures = getAvailableFeatures(tier);
+    const extraSlots = EXTRA_SLOTS_BY_TIER[planSlug] || 0;
+    const enabledExtras = business.enabledFeatures.filter(f => !coreFeatures.includes(f));
+
+    return {
+      enabledFeatures: business.enabledFeatures,
+      coreFeatures,
+      availableFeatures: availableFeatures.map(f => ({
+        ...f,
+        isCore: coreFeatures.includes(f.key),
+        isEnabled: business.enabledFeatures.includes(f.key),
+      })),
+      extraSlots,
+      extraSlotsUsed: enabledExtras.length,
+      extraSlotsRemaining: Math.max(0, extraSlots - enabledExtras.length),
+      tier,
+      businessType: business.type,
+    };
+  }
+
+  async enableFeature(businessId: string, userId: string, featureKey: string) {
+    if (!isValidFeature(featureKey)) {
+      throw new BadRequestException(`Unknown feature: ${featureKey}`);
+    }
+
+    const business = await this.prisma.restaurant.findFirst({
+      where: { id: businessId },
+      select: { enabledFeatures: true, type: true },
+    });
+
+    if (!business) throw new NotFoundException('Business not found');
+
+    if (business.enabledFeatures.includes(featureKey)) {
+      throw new BadRequestException(`Feature "${featureKey}" is already enabled`);
+    }
+
+    // Check tier access
+    const feature = getFeatureByKey(featureKey)!;
+    const subscription = await this.prisma.subscription.findFirst({
+      where: {
+        user: { ownedRestaurants: { some: { id: businessId } } },
+        status: { in: ['active', 'trialing'] },
+      },
+      include: { plan: true },
+    });
+
+    const planSlug = subscription?.plan?.slug || 'free';
+    const tierMap: Record<string, string> = { free: 'FREE', pro: 'PRO', enterprise: 'ENTERPRISE' };
+    const tier = tierMap[planSlug] || 'FREE';
+    const tierOrder: Record<string, number> = { FREE: 0, PRO: 1, ENTERPRISE: 2 };
+
+    if ((tierOrder[tier] || 0) < (tierOrder[feature.minimumTier] || 0)) {
+      throw new ForbiddenException(
+        `Feature "${feature.label}" requires ${feature.minimumTier} plan`,
+      );
+    }
+
+    // Check extra slots (core features don't consume slots)
+    const coreFeatures = getCoreFeatures(business.type);
+    if (!coreFeatures.includes(featureKey)) {
+      const enabledExtras = business.enabledFeatures.filter(f => !coreFeatures.includes(f));
+      const extraSlots = EXTRA_SLOTS_BY_TIER[planSlug] || 0;
+      if (enabledExtras.length >= extraSlots) {
+        throw new ForbiddenException(
+          `No extra feature slots remaining (${enabledExtras.length}/${extraSlots}). Upgrade your plan or disable another feature.`,
+        );
+      }
+    }
+
+    const updated = await this.prisma.restaurant.update({
+      where: { id: businessId },
+      data: { enabledFeatures: [...business.enabledFeatures, featureKey] },
+      select: { enabledFeatures: true },
+    });
+
+    return { message: `Feature "${feature.label}" enabled`, enabledFeatures: updated.enabledFeatures };
+  }
+
+  async disableFeature(businessId: string, userId: string, featureKey: string) {
+    if (!isValidFeature(featureKey)) {
+      throw new BadRequestException(`Unknown feature: ${featureKey}`);
+    }
+
+    const business = await this.prisma.restaurant.findFirst({
+      where: { id: businessId },
+      select: { enabledFeatures: true, type: true },
+    });
+
+    if (!business) throw new NotFoundException('Business not found');
+
+    // Don't allow disabling core features
+    const coreFeatures = getCoreFeatures(business.type);
+    if (coreFeatures.includes(featureKey)) {
+      throw new BadRequestException(`Cannot disable core feature "${featureKey}" for this business type`);
+    }
+
+    if (!business.enabledFeatures.includes(featureKey)) {
+      throw new BadRequestException(`Feature "${featureKey}" is not enabled`);
+    }
+
+    const updated = await this.prisma.restaurant.update({
+      where: { id: businessId },
+      data: {
+        enabledFeatures: business.enabledFeatures.filter(f => f !== featureKey),
+      },
+      select: { enabledFeatures: true },
+    });
+
+    const feature = getFeatureByKey(featureKey);
+    return { message: `Feature "${feature?.label || featureKey}" disabled`, enabledFeatures: updated.enabledFeatures };
   }
 }

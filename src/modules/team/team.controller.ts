@@ -25,6 +25,8 @@ import {
   UpdateMemberRoleDto,
   UpdateMemberPermissionsDto,
   SuspendMemberDto,
+  ClockOutDto,
+  GetShiftHistoryDto,
 } from './dto';
 import {
   BusinessRoles,
@@ -324,5 +326,65 @@ export class TeamController {
     return {
       message: 'Team member removed successfully',
     };
+  }
+
+  // ==================== SHIFT ENDPOINTS ====================
+
+  @Post('shifts/clock-in')
+  async clockIn(
+    @Param('businessId') businessId: string,
+    @Session() session: UserSession,
+  ) {
+    const shift = await this.teamService.clockIn(businessId, session.user.id);
+    return { message: 'Clocked in successfully', shift };
+  }
+
+  @Post('shifts/clock-out')
+  async clockOut(
+    @Param('businessId') businessId: string,
+    @Body() dto: ClockOutDto,
+    @Session() session: UserSession,
+  ) {
+    const shift = await this.teamService.clockOut(
+      businessId,
+      session.user.id,
+      dto.notes,
+    );
+    return { message: 'Clocked out successfully', shift };
+  }
+
+  @Get('shifts/current')
+  async getCurrentShift(
+    @Param('businessId') businessId: string,
+    @Session() session: UserSession,
+  ) {
+    const shift = await this.teamService.getCurrentShift(
+      businessId,
+      session.user.id,
+    );
+    return { shift };
+  }
+
+  @Get('shifts/history')
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.MANAGER,
+  )
+  async getShiftHistory(
+    @Param('businessId') businessId: string,
+    @Query() query: GetShiftHistoryDto,
+    @Session() session: UserSession,
+  ) {
+    const limit = Math.min(100, Math.max(1, Number(query.limit) || 50));
+    const offset = Math.max(0, Number(query.offset) || 0);
+    const result = await this.teamService.getShiftHistory(
+      businessId,
+      query.userId,
+      limit,
+      offset,
+    );
+    return result;
   }
 }

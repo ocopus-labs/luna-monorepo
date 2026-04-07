@@ -284,21 +284,46 @@ export class OrderService {
       itemCategoryMap.set(mi.id, mi.categoryId);
     }
 
+    // Build kitchen-requirement lookups for auto-ready logic
+    const categoryRequiresKitchenMap = new Map<string, boolean>();
+    for (const cat of menuForCategories.categories) {
+      categoryRequiresKitchenMap.set(cat.id, cat.requiresKitchen ?? true);
+    }
+    const menuItemRequiresKitchenMap = new Map<
+      string,
+      boolean | null | undefined
+    >();
+    for (const mi of menuForCategories.items) {
+      menuItemRequiresKitchenMap.set(mi.id, mi.requiresKitchen);
+    }
+
     const orderNumber = generateOrderNumber();
     const now = new Date().toISOString();
 
     // Transform items with calculated totals
-    const orderItems: OrderItem[] = dto.items.map((item) => ({
-      id: uuidv4(),
-      menuItemId: item.menuItemId,
-      name: item.name,
-      quantity: item.quantity,
-      basePrice: item.basePrice,
-      totalPrice: this.calculateItemTotal(item),
-      modifiers: item.modifiers,
-      status: 'pending' as const,
-      categoryId: itemCategoryMap.get(item.menuItemId),
-    }));
+    const orderItems: OrderItem[] = dto.items.map((item) => {
+      const categoryId = itemCategoryMap.get(item.menuItemId);
+      const itemRequiresKitchen = menuItemRequiresKitchenMap.get(
+        item.menuItemId,
+      );
+      const categoryRequiresKitchen = categoryId
+        ? categoryRequiresKitchenMap.get(categoryId)
+        : true;
+      const requiresKitchen =
+        itemRequiresKitchen ?? categoryRequiresKitchen ?? true;
+
+      return {
+        id: uuidv4(),
+        menuItemId: item.menuItemId,
+        name: item.name,
+        quantity: item.quantity,
+        basePrice: item.basePrice,
+        totalPrice: this.calculateItemTotal(item),
+        modifiers: item.modifiers,
+        status: (requiresKitchen ? 'pending' : 'ready') as OrderItem['status'],
+        categoryId,
+      };
+    });
 
     // Calculate tax breakdown if tax regime is enabled
     let taxBreakdown: TaxBreakdown | undefined;
@@ -573,7 +598,10 @@ export class OrderService {
         .map((order) => {
           const items = order.items as unknown as OrderItem[];
           const stationItems = items.filter(
-            (item) => item.categoryId && station.categoryIds.includes(item.categoryId),
+            (item) =>
+              item.categoryId &&
+              station.categoryIds.includes(item.categoryId) &&
+              item.status !== 'ready',
           );
           if (stationItems.length === 0) return null;
 

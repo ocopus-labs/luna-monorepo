@@ -21,6 +21,7 @@ import { CreateCustomerDto, UpdateCustomerDto } from './dto';
 import {
   BusinessRoles,
   generateCsv,
+  HttpCacheTTL,
   Sanitize,
   clampPagination,
   UserSession,
@@ -77,6 +78,12 @@ export class CustomerController {
   @Get('stats')
   async getStats(@Param('businessId') businessId: string) {
     return this.customerService.getStats(businessId);
+  }
+
+  @Get('insights')
+  @HttpCacheTTL(60)
+  async getInsights(@Param('businessId') businessId: string) {
+    return this.customerService.getCustomerInsights(businessId);
   }
 
   @Get('export')

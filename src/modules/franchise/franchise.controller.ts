@@ -275,4 +275,33 @@ export class FranchiseController {
       ...result,
     };
   }
+
+  // ==================== Audit Trail ====================
+
+  @Get(':id/audit-trail')
+  async getAuditTrail(
+    @Param('id') id: string,
+    @Query('limit') limit?: string,
+    @Query('offset') offset?: string,
+  ) {
+    const result = await this.franchiseService.getAuditTrail(id, {
+      limit: limit ? parseInt(limit, 10) : undefined,
+      offset: offset ? parseInt(offset, 10) : undefined,
+    });
+    return result;
+  }
+
+  // ==================== Menu Sync ====================
+
+  @Post(':id/sync-menu')
+  async syncMenu(
+    @Param('id') id: string,
+    @Body() body: { locationIds?: string[] },
+  ) {
+    const result = await this.franchiseService.pushMenuToLocations(
+      id,
+      body.locationIds,
+    );
+    return result;
+  }
 }

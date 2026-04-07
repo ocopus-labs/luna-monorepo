@@ -26,6 +26,7 @@ model Restaurant {
   settings          Json
   status            String             @default("active")
   stats             Json?
+  enabledFeatures   String[]           @default([]) @map("enabled_features")
   createdAt         DateTime           @default(now()) @map("created_at")
   updatedAt         DateTime           @updatedAt @map("updated_at")
   analyticsDailies  AnalyticsDaily[]
@@ -52,6 +53,7 @@ model Restaurant {
   invoiceCounters    InvoiceCounter[]
   cashDrawerSessions CashDrawerSession[]
   kitchenStations    KitchenStation[]
+  staffShifts        StaffShift[]
 
   @@index([ownerId])
   @@index([slug])
@@ -93,6 +95,7 @@ model User {
   franchiseUsers         FranchiseUser[]
   cashDrawersOpened      CashDrawerSession[]     @relation("DrawerOpenedBy")
   cashDrawersClosed      CashDrawerSession[]     @relation("DrawerClosedBy")
+  staffShifts            StaffShift[]
 
   @@index([email])
   @@map("users")
@@ -425,6 +428,28 @@ model CashDrawerSession {
   @@index([restaurantId, status])
   @@index([restaurantId, openedAt(sort: Desc)])
   @@map("cash_drawer_sessions")
+}
+
+// ==================== STAFF SHIFT MODELS ====================
+
+model StaffShift {
+  id           String    @id @default(uuid())
+  restaurantId String    @map("restaurant_id")
+  userId       String    @map("user_id")
+  status       String    @default("active") // active | completed
+  clockInAt    DateTime  @default(now()) @map("clock_in_at")
+  clockOutAt   DateTime? @map("clock_out_at")
+  durationMins Int?      @map("duration_mins")
+  notes        String?
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  user       User       @relation(fields: [userId], references: [id])
+
+  @@index([restaurantId, userId, status])
+  @@index([restaurantId, clockInAt(sort: Desc)])
+  @@map("staff_shifts")
 }
 
 model KitchenStation {
