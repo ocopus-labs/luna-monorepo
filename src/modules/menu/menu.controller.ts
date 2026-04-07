@@ -25,6 +25,9 @@ import {
   ReorderCategoriesDto,
   CreateModifierGroupDto,
   UpdateModifierGroupDto,
+  CreateGroupDto,
+  UpdateGroupDto,
+  SavePOSLayoutDto,
 } from './dto';
 import {
   BusinessRoles,
@@ -33,6 +36,7 @@ import {
   UserSession,
 } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
+import { Put } from '@nestjs/common';
 
 @Controller('business/:businessId/menu')
 @UsePipes(new ValidationPipe({ transform: true }))
@@ -320,6 +324,117 @@ export class MenuController {
     return {
       message: 'Modifier group deleted successfully',
     };
+  }
+
+  // ==================== GROUPS ====================
+
+  @Get('groups')
+  async getGroups(@Param('businessId') businessId: string) {
+    return this.menuService.getGroups(businessId);
+  }
+
+  @Post('groups')
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.MANAGER,
+  )
+  async createGroup(
+    @Param('businessId') businessId: string,
+    @Body() dto: CreateGroupDto,
+    @Session() session: UserSession,
+  ) {
+    const group = await this.menuService.createGroup(businessId, dto, session.user.id);
+    return { message: 'Group created successfully', group };
+  }
+
+  @Patch('groups/:groupId')
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.MANAGER,
+  )
+  async updateGroup(
+    @Param('businessId') businessId: string,
+    @Param('groupId') groupId: string,
+    @Body() dto: UpdateGroupDto,
+    @Session() session: UserSession,
+  ) {
+    const group = await this.menuService.updateGroup(businessId, groupId, dto, session.user.id);
+    return { message: 'Group updated successfully', group };
+  }
+
+  @Delete('groups/:groupId')
+  @HttpCode(HttpStatus.OK)
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.MANAGER,
+  )
+  async deleteGroup(
+    @Param('businessId') businessId: string,
+    @Param('groupId') groupId: string,
+    @Session() session: UserSession,
+  ) {
+    await this.menuService.deleteGroup(businessId, groupId, session.user.id);
+    return { message: 'Group deleted successfully' };
+  }
+
+  // ==================== POS LAYOUT ====================
+
+  @Get('pos-layout')
+  async getPOSLayout(@Param('businessId') businessId: string) {
+    return this.menuService.getPOSLayout(businessId);
+  }
+
+  @Put('pos-layout')
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.MANAGER,
+  )
+  async savePOSLayout(
+    @Param('businessId') businessId: string,
+    @Body() dto: SavePOSLayoutDto,
+    @Session() session: UserSession,
+  ) {
+    const layout = await this.menuService.savePOSLayout(businessId, dto, session.user.id);
+    return { message: 'POS layout saved successfully', layout };
+  }
+
+  // ==================== FAVORITES ====================
+
+  @Get('favorites')
+  async getFavorites(
+    @Param('businessId') businessId: string,
+    @Session() session: UserSession,
+  ) {
+    return this.menuService.getFavorites(businessId, session.user.id);
+  }
+
+  @Post('favorites')
+  async addFavorite(
+    @Param('businessId') businessId: string,
+    @Body('menuItemId') menuItemId: string,
+    @Session() session: UserSession,
+  ) {
+    const favorite = await this.menuService.addFavorite(businessId, session.user.id, menuItemId);
+    return { message: 'Added to favorites', favorite };
+  }
+
+  @Delete('favorites/:menuItemId')
+  @HttpCode(HttpStatus.OK)
+  async removeFavorite(
+    @Param('businessId') businessId: string,
+    @Param('menuItemId') menuItemId: string,
+    @Session() session: UserSession,
+  ) {
+    await this.menuService.removeFavorite(businessId, session.user.id, menuItemId);
+    return { message: 'Removed from favorites' };
   }
 
   // ==================== ITEMS ====================

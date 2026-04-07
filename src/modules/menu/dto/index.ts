@@ -17,3 +17,8 @@ export {
   CreateModifierGroupDto,
   UpdateModifierGroupDto,
 } from './modifier-group.dto';
+export {
+  CreateGroupDto,
+  UpdateGroupDto,
+  SavePOSLayoutDto,
+} from './group.dto';

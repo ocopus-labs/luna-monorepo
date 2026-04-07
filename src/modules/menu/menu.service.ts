@@ -15,15 +15,20 @@ import {
   CreateModifierGroupDto,
   UpdateModifierGroupDto,
   MenuItemIngredientDto,
+  CreateGroupDto,
+  UpdateGroupDto,
+  SavePOSLayoutDto,
 } from './dto';
 import {
   MenuItem,
   MenuCategory,
   MenuData,
+  MenuGroup,
   MenuResponse,
   ModifierGroup,
   ModifierGroupOption,
   MenuItemIngredient,
+  POSLayout,
 } from './interfaces';
 import { InventoryService } from '../inventory/inventory.service';
 import type { LinkedMenuItem } from '../inventory/interfaces';
@@ -226,11 +231,15 @@ export class MenuService {
     const categories = menuData?.categories || [];
     const items = menuData?.items || [];
     const modifierGroups = menuData?.modifierGroups || [];
+    const groups = menuData?.groups || [];
+    const posLayout = menuData?.posLayout || undefined;
 
     return {
       categories,
       items,
       modifierGroups,
+      groups,
+      posLayout,
       totalCategories: categories.length,
       totalItems: items.length,
       totalModifierGroups: modifierGroups.length,
@@ -251,7 +260,7 @@ export class MenuService {
       menuRecord = await this.prisma.menuItem.create({
         data: {
           restaurantId: businessId,
-          categories: { categories: [], items: [], modifierGroups: [] },
+          categories: { categories: [], items: [], modifierGroups: [], groups: [] },
           menuVersion: 1.0,
         },
       });
@@ -1419,5 +1428,133 @@ export class MenuService {
       `Seeded ${createdCategories.length} ${businessType} categories for business ${businessId}`,
     );
     return createdCategories;
+  }
+
+  // ==================== GROUPS ====================
+
+  async getGroups(businessId: string) {
+    const menu = await this.getMenu(businessId);
+    return { groups: menu.groups || [] };
+  }
+
+  async createGroup(businessId: string, dto: CreateGroupDto, userId: string) {
+    const menuRecord = await this.getOrCreateMenuRecord(businessId);
+    const menuData = menuRecord.categories as unknown as MenuData;
+    const groups: MenuGroup[] = menuData.groups || [];
+
+    const now = new Date().toISOString();
+    const group: MenuGroup = {
+      id: uuidv4(),
+      name: dto.name,
+      description: dto.description,
+      icon: dto.icon,
+      color: dto.color,
+      itemIds: dto.itemIds || [],
+      sortOrder: dto.sortOrder ?? groups.length,
+      isActive: dto.isActive ?? true,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    groups.push(group);
+
+    await this.prisma.menuItem.update({
+      where: { id: menuRecord.id },
+      data: { categories: { ...menuData, groups } as any },
+    });
+
+    return group;
+  }
+
+  async updateGroup(businessId: string, groupId: string, dto: UpdateGroupDto, userId: string) {
+    const menuRecord = await this.getOrCreateMenuRecord(businessId);
+    const menuData = menuRecord.categories as unknown as MenuData;
+    const groups: MenuGroup[] = menuData.groups || [];
+
+    const index = groups.findIndex(g => g.id === groupId);
+    if (index === -1) throw new NotFoundException('Group not found');
+
+    groups[index] = {
+      ...groups[index],
+      ...dto,
+      updatedAt: new Date().toISOString(),
+    };
+
+    await this.prisma.menuItem.update({
+      where: { id: menuRecord.id },
+      data: { categories: { ...menuData, groups } as any },
+    });
+
+    return groups[index];
+  }
+
+  async deleteGroup(businessId: string, groupId: string, userId: string) {
+    const menuRecord = await this.getOrCreateMenuRecord(businessId);
+    const menuData = menuRecord.categories as unknown as MenuData;
+    const groups: MenuGroup[] = menuData.groups || [];
+
+    const filtered = groups.filter(g => g.id !== groupId);
+    if (filtered.length === groups.length) throw new NotFoundException('Group not found');
+
+    // Also remove from POS layout if present
+    let posLayout = menuData.posLayout;
+    if (posLayout) {
+      posLayout = {
+        tabs: posLayout.tabs.filter(t => !(t.type === 'group' && t.referenceId === groupId)),
+      };
+    }
+
+    await this.prisma.menuItem.update({
+      where: { id: menuRecord.id },
+      data: { categories: { ...menuData, groups: filtered, posLayout } as any },
+    });
+  }
+
+  // ==================== POS LAYOUT ====================
+
+  async getPOSLayout(businessId: string) {
+    const menu = await this.getMenu(businessId);
+    return { posLayout: menu.posLayout || null };
+  }
+
+  async savePOSLayout(businessId: string, dto: SavePOSLayoutDto, userId: string) {
+    const menuRecord = await this.getOrCreateMenuRecord(businessId);
+    const menuData = menuRecord.categories as unknown as MenuData;
+
+    const posLayout: POSLayout = { tabs: dto.tabs };
+
+    await this.prisma.menuItem.update({
+      where: { id: menuRecord.id },
+      data: { categories: { ...menuData, posLayout } as any },
+    });
+
+    return posLayout;
+  }
+
+  // ==================== FAVORITES ====================
+
+  async getFavorites(businessId: string, userId: string) {
+    const favorites = await this.prisma.staffFavorite.findMany({
+      where: { restaurantId: businessId, userId },
+      orderBy: { createdAt: 'asc' },
+    });
+    return { favorites: favorites.map(f => f.menuItemId) };
+  }
+
+  async addFavorite(businessId: string, userId: string, menuItemId: string) {
+    const favorite = await this.prisma.staffFavorite.upsert({
+      where: {
+        userId_restaurantId_menuItemId: { userId, restaurantId: businessId, menuItemId },
+      },
+      create: { userId, restaurantId: businessId, menuItemId },
+      update: {},
+    });
+    return favorite;
+  }
+
+  async removeFavorite(businessId: string, userId: string, menuItemId: string) {
+    await this.prisma.staffFavorite.deleteMany({
+      where: { userId, restaurantId: businessId, menuItemId },
+    });
   }
 }

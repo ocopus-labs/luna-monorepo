@@ -122,6 +122,14 @@ export class CreateMenuItemDto {
   @IsOptional()
   requiresKitchen?: boolean | null;
 
+  @IsBoolean()
+  @IsOptional()
+  isCombo?: boolean;
+
+  @IsArray()
+  @IsOptional()
+  comboComponents?: { menuItemId: string; name: string; quantity: number }[];
+
   @IsNumber()
   @IsOptional()
   @Min(0)
@@ -219,6 +227,14 @@ export class UpdateMenuItemDto {
   @IsBoolean()
   @IsOptional()
   requiresKitchen?: boolean | null;
+
+  @IsBoolean()
+  @IsOptional()
+  isCombo?: boolean;
+
+  @IsArray()
+  @IsOptional()
+  comboComponents?: { menuItemId: string; name: string; quantity: number }[];
 
   @IsNumber()
   @IsOptional()

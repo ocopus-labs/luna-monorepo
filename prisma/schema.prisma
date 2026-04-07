@@ -53,6 +53,7 @@ model Restaurant {
   invoiceCounters    InvoiceCounter[]
   cashDrawerSessions CashDrawerSession[]
   kitchenStations    KitchenStation[]
+  staffFavorites     StaffFavorite[]
   staffShifts        StaffShift[]
 
   @@index([ownerId])
@@ -468,6 +469,20 @@ model KitchenStation {
   @@unique([restaurantId, name])
   @@index([restaurantId, isActive])
   @@map("kitchen_stations")
+}
+
+model StaffFavorite {
+  id           String   @id @default(uuid())
+  userId       String   @map("user_id")
+  restaurantId String   @map("restaurant_id")
+  menuItemId   String   @map("menu_item_id")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, restaurantId, menuItemId])
+  @@index([userId, restaurantId])
+  @@map("staff_favorites")
 }
 
 model Reservation {
