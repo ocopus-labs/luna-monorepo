@@ -12,6 +12,7 @@ import { AppService } from './app.service';
 import {
   RolesGuard,
   BusinessAccessGuard,
+  FeatureAccessGuard,
   HttpCacheInterceptor,
 } from './lib/common';
 import { PrismaModule } from './modules/prisma/prisma.module';
@@ -153,6 +154,10 @@ import { HealthModule } from './modules/health';
     {
       provide: APP_GUARD,
       useClass: BusinessAccessGuard,
+    },
+    {
+      provide: APP_GUARD,
+      useClass: FeatureAccessGuard,
     },
     {
       provide: APP_INTERCEPTOR,

@@ -13,13 +13,14 @@ import {
 import { Session } from '@thallesp/nestjs-better-auth';
 import { KitchenStationService } from './kitchen-station.service';
 import { CreateStationDto, UpdateStationDto } from './dto';
-import { BusinessRoles, Sanitize, UserSession } from 'src/lib/common';
+import { BusinessRoles, RequireBusinessFeature, Sanitize, UserSession } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { RequireFeature, SubscriptionGuard } from 'src/modules/subscription';
 
 @Controller('business/:businessId/kitchen-stations')
 @UsePipes(new ValidationPipe({ transform: true }))
 @Sanitize()
+@RequireBusinessFeature('kds')
 @RequireFeature('kitchenDisplay')
 @UseGuards(SubscriptionGuard)
 export class KitchenStationController {

@@ -32,6 +32,7 @@ import {
   BusinessRoles,
   generateCsv,
   HttpCacheTTL,
+  RequireBusinessFeature,
   Sanitize,
   clampPagination,
   UserSession,
@@ -42,6 +43,7 @@ import { TeamMemberStatus } from './interfaces';
 @Controller('business/:businessId/team')
 @UsePipes(new ValidationPipe({ transform: true }))
 @Sanitize()
+@RequireBusinessFeature('team')
 export class TeamController {
   private readonly logger = new Logger(TeamController.name);
 

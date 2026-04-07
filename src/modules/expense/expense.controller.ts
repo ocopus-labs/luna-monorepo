@@ -30,6 +30,7 @@ import {
 import {
   BusinessRoles,
   generateCsv,
+  RequireBusinessFeature,
   Sanitize,
   clampPagination,
   UserSession,
@@ -40,6 +41,7 @@ import { ExpenseStatus } from './interfaces';
 @Controller('business/:businessId/expenses')
 @UsePipes(new ValidationPipe({ transform: true }))
 @Sanitize()
+@RequireBusinessFeature('expenses')
 export class ExpenseController {
   private readonly logger = new Logger(ExpenseController.name);
 

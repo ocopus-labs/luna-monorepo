@@ -28,6 +28,7 @@ import {
   BusinessRoles,
   generateCsv,
   HttpCacheTTL,
+  RequireBusinessFeature,
   Sanitize,
   clampPagination,
   UserSession,
@@ -38,6 +39,7 @@ import { InventoryStatus } from './interfaces';
 @Controller('business/:businessId/inventory')
 @UsePipes(new ValidationPipe({ transform: true }))
 @Sanitize()
+@RequireBusinessFeature('inventory')
 export class InventoryController {
   private readonly logger = new Logger(InventoryController.name);
 

@@ -16,11 +16,12 @@ import {
   RedeemPointsDto,
   AdjustPointsDto,
 } from './dto';
-import { BusinessRoles, clampPagination, UserSession } from 'src/lib/common';
+import { BusinessRoles, clampPagination, RequireBusinessFeature, UserSession } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 
 @Controller('business/:businessId/loyalty')
 @UsePipes(new ValidationPipe({ transform: true }))
+@RequireBusinessFeature('loyalty')
 export class LoyaltyController {
   constructor(private readonly loyaltyService: LoyaltyService) {}
 

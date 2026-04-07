@@ -18,6 +18,7 @@ import { CreateReservationDto, UpdateReservationDto } from './dto';
 import {
   BusinessRoles,
   HttpCacheTTL,
+  RequireBusinessFeature,
   clampPagination,
   UserSession,
 } from 'src/lib/common';
@@ -25,6 +26,7 @@ import { USER_ROLES } from 'src/lib/auth/roles.constants';
 
 @Controller('business/:businessId/reservations')
 @UsePipes(new ValidationPipe({ transform: true }))
+@RequireBusinessFeature('reservations')
 export class ReservationController {
   constructor(private reservationService: ReservationService) {}
 

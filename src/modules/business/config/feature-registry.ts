@@ -1,69 +1,327 @@
 export type FeatureTier = 'FREE' | 'PRO' | 'ENTERPRISE';
 
 export interface FeatureDefinition {
-  key: string;
-  label: string;
+  slug: string;
+  labels: Partial<Record<string, string>> & { default: string };
   description: string;
+  icon: string;
+  routes: string[];
+  sidebarGroup: string;
   minimumTier: FeatureTier;
-  icon?: string;
-  coreFor: string[]; // business types where this is a core feature ('all' = every type)
+  dependsOn?: string[];
 }
 
 export const FEATURE_REGISTRY: FeatureDefinition[] = [
-  // FREE tier — core for most types
-  { key: 'pos', label: 'POS', description: 'Point of sale terminal', minimumTier: 'FREE', coreFor: ['all'] },
-  { key: 'orders', label: 'Orders', description: 'Order management', minimumTier: 'FREE', coreFor: ['all'] },
-  { key: 'customers', label: 'Customers', description: 'Customer database', minimumTier: 'FREE', coreFor: ['all'] },
-  { key: 'tables', label: 'Tables', description: 'Table and floor plan management', minimumTier: 'FREE', coreFor: ['restaurant', 'cafe', 'bar'] },
-  { key: 'menu', label: 'Menu', description: 'Menu and catalog management', minimumTier: 'FREE', coreFor: ['restaurant', 'cafe', 'bar', 'retail'] },
+  // Universal core (FREE)
+  {
+    slug: 'pos',
+    labels: { default: 'POS' },
+    description: 'Point of sale terminal',
+    icon: 'CreditCard',
+    routes: ['/pos', '/pos/new-order', '/pos/transactions'],
+    sidebarGroup: 'operations',
+    minimumTier: 'FREE',
+  },
+  {
+    slug: 'orders',
+    labels: {
+      default: 'Orders',
+      salon: 'Appointments',
+      spa: 'Appointments',
+      clinic: 'Appointments',
+      gym: 'Memberships',
+    },
+    description: 'Order management',
+    icon: 'ClipboardList',
+    routes: ['/orders', '/orders/pending', '/orders/completed', '/orders/history'],
+    sidebarGroup: 'operations',
+    minimumTier: 'FREE',
+  },
+  {
+    slug: 'customers',
+    labels: { default: 'Customers', gym: 'Members', clinic: 'Patients' },
+    description: 'Customer database',
+    icon: 'Contact',
+    routes: ['/customers'],
+    sidebarGroup: 'operations',
+    minimumTier: 'FREE',
+  },
+
+  // Type-specific core (FREE)
+  {
+    slug: 'tables',
+    labels: { default: 'Tables', cafe: 'Seating' },
+    description: 'Table and floor plan management',
+    icon: 'Table2',
+    routes: ['/tables', '/tables/layout', '/tables/reservations'],
+    sidebarGroup: 'operations',
+    minimumTier: 'FREE',
+  },
+  {
+    slug: 'menu',
+    labels: { default: 'Menu', retail: 'Catalog' },
+    description: 'Menu and catalog management',
+    icon: 'UtensilsCrossed',
+    routes: ['/menu', '/menu/items', '/menu/categories', '/menu/modifiers'],
+    sidebarGroup: 'operations',
+    minimumTier: 'FREE',
+  },
+  {
+    slug: 'appointments',
+    labels: { default: 'Appointments' },
+    description: 'Appointment scheduling and management',
+    icon: 'Calendar',
+    routes: ['/appointments'],
+    sidebarGroup: 'operations',
+    minimumTier: 'FREE',
+  },
+  {
+    slug: 'services',
+    labels: { default: 'Services' },
+    description: 'Service catalog and pricing',
+    icon: 'Scissors',
+    routes: ['/services'],
+    sidebarGroup: 'operations',
+    minimumTier: 'FREE',
+  },
+  {
+    slug: 'memberships',
+    labels: { default: 'Memberships' },
+    description: 'Membership plans and tracking',
+    icon: 'BadgeCheck',
+    routes: ['/memberships'],
+    sidebarGroup: 'operations',
+    minimumTier: 'FREE',
+  },
+  {
+    slug: 'classes',
+    labels: { default: 'Classes' },
+    description: 'Class scheduling and attendance',
+    icon: 'Dumbbell',
+    routes: ['/classes'],
+    sidebarGroup: 'operations',
+    minimumTier: 'FREE',
+  },
+
+  // Available extras (FREE tier, slot-limited)
+  {
+    slug: 'reservations',
+    labels: { default: 'Reservations', cafe: 'Bookings' },
+    description: 'Table reservation system',
+    icon: 'CalendarCheck',
+    routes: ['/tables/reservations'],
+    sidebarGroup: 'operations',
+    minimumTier: 'FREE',
+    dependsOn: ['tables'],
+  },
+  {
+    slug: 'qr-ordering',
+    labels: { default: 'QR Ordering' },
+    description: 'Scan-to-order for dine-in customers',
+    icon: 'QrCode',
+    routes: ['/qr-ordering'],
+    sidebarGroup: 'operations',
+    minimumTier: 'FREE',
+    dependsOn: ['tables'],
+  },
+  {
+    slug: 'inventory',
+    labels: { default: 'Inventory', retail: 'Stock' },
+    description: 'Stock tracking and management',
+    icon: 'Package',
+    routes: ['/inventory', '/inventory/stock', '/inventory/suppliers'],
+    sidebarGroup: 'management',
+    minimumTier: 'FREE',
+  },
+  {
+    slug: 'expenses',
+    labels: { default: 'Expenses' },
+    description: 'Expense tracking and reports',
+    icon: 'DollarSign',
+    routes: ['/expenses', '/expenses/daily', '/expenses/monthly', '/expenses/reports'],
+    sidebarGroup: 'management',
+    minimumTier: 'FREE',
+  },
+  {
+    slug: 'loyalty',
+    labels: { default: 'Loyalty' },
+    description: 'Customer loyalty program',
+    icon: 'Heart',
+    routes: ['/settings/loyalty'],
+    sidebarGroup: 'management',
+    minimumTier: 'FREE',
+  },
+  {
+    slug: 'team',
+    labels: { default: 'Team' },
+    description: 'Staff management and permissions',
+    icon: 'Users',
+    routes: ['/team'],
+    sidebarGroup: 'management',
+    minimumTier: 'FREE',
+  },
+  {
+    slug: 'analytics',
+    labels: { default: 'Analytics' },
+    description: 'Basic analytics and reports',
+    icon: 'BarChart3',
+    routes: ['/dashboard/analytics', '/dashboard/reports'],
+    sidebarGroup: 'management',
+    minimumTier: 'FREE',
+  },
 
   // PRO tier
-  { key: 'kitchenDisplay', label: 'Kitchen Display', description: 'Kitchen display system for order routing', minimumTier: 'PRO', coreFor: ['restaurant', 'cafe'] },
-  { key: 'inventory', label: 'Inventory', description: 'Stock tracking and management', minimumTier: 'PRO', coreFor: ['restaurant', 'retail'] },
-  { key: 'expenses', label: 'Expenses', description: 'Expense tracking and reports', minimumTier: 'PRO', coreFor: [] },
-  { key: 'reservations', label: 'Reservations', description: 'Table reservation system', minimumTier: 'PRO', coreFor: ['restaurant', 'cafe', 'bar'] },
-  { key: 'analytics', label: 'Analytics', description: 'Advanced analytics and reports', minimumTier: 'PRO', coreFor: [] },
-  { key: 'loyalty', label: 'Loyalty', description: 'Customer loyalty program', minimumTier: 'PRO', coreFor: [] },
+  {
+    slug: 'kds',
+    labels: { default: 'Kitchen Display' },
+    description: 'Kitchen display system for order routing',
+    icon: 'Monitor',
+    routes: ['/kitchen-display', '/kitchen-display/orders', '/kitchen-display/status'],
+    sidebarGroup: 'operations',
+    minimumTier: 'PRO',
+  },
 
   // ENTERPRISE tier
-  { key: 'api', label: 'API Access', description: 'External API access and integrations', minimumTier: 'ENTERPRISE', coreFor: [] },
-  { key: 'whiteLabel', label: 'White Label', description: 'Custom branding and white-label features', minimumTier: 'ENTERPRISE', coreFor: [] },
+  {
+    slug: 'api',
+    labels: { default: 'API Access' },
+    description: 'External API access and integrations',
+    icon: 'Code',
+    routes: ['/settings/api-keys'],
+    sidebarGroup: 'management',
+    minimumTier: 'ENTERPRISE',
+  },
+  {
+    slug: 'white-label',
+    labels: { default: 'White Label' },
+    description: 'Custom branding and white-label features',
+    icon: 'Palette',
+    routes: [],
+    sidebarGroup: 'management',
+    minimumTier: 'ENTERPRISE',
+  },
 ];
 
-export const EXTRA_SLOTS_BY_TIER: Record<string, number> = {
-  free: 0,
-  pro: 3,
-  enterprise: 999, // effectively unlimited
+// ── Business Type Configs ──────────────────────────────────────────────
+
+export interface BusinessTypeConfig {
+  coreFeatures: string[];
+  availableFeatures: string[];
+  defaultExtras: string[];
+  freeExtraSlots: number;
+}
+
+export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
+  restaurant: {
+    coreFeatures: ['pos', 'orders', 'customers'],
+    availableFeatures: ['tables', 'menu', 'kds', 'reservations', 'inventory', 'expenses', 'loyalty', 'qr-ordering', 'team', 'analytics'],
+    defaultExtras: ['tables', 'menu'],
+    freeExtraSlots: 3,
+  },
+  cafe: {
+    coreFeatures: ['pos', 'orders', 'customers'],
+    availableFeatures: ['tables', 'menu', 'inventory', 'expenses', 'loyalty', 'team', 'analytics'],
+    defaultExtras: ['menu'],
+    freeExtraSlots: 2,
+  },
+  bar: {
+    coreFeatures: ['pos', 'orders', 'customers'],
+    availableFeatures: ['tables', 'menu', 'inventory', 'expenses', 'loyalty', 'team', 'analytics'],
+    defaultExtras: ['tables', 'menu'],
+    freeExtraSlots: 3,
+  },
+  salon: {
+    coreFeatures: ['pos', 'orders', 'customers'],
+    availableFeatures: ['appointments', 'services', 'inventory', 'loyalty', 'expenses', 'team', 'analytics'],
+    defaultExtras: ['appointments', 'services'],
+    freeExtraSlots: 3,
+  },
+  spa: {
+    coreFeatures: ['pos', 'orders', 'customers'],
+    availableFeatures: ['appointments', 'services', 'inventory', 'loyalty', 'expenses', 'team', 'analytics'],
+    defaultExtras: ['appointments', 'services'],
+    freeExtraSlots: 3,
+  },
+  gym: {
+    coreFeatures: ['pos', 'orders', 'customers'],
+    availableFeatures: ['memberships', 'classes', 'inventory', 'loyalty', 'expenses', 'team', 'analytics'],
+    defaultExtras: ['memberships', 'classes'],
+    freeExtraSlots: 3,
+  },
+  clinic: {
+    coreFeatures: ['pos', 'orders', 'customers'],
+    availableFeatures: ['appointments', 'services', 'inventory', 'expenses', 'team', 'analytics'],
+    defaultExtras: ['appointments', 'services'],
+    freeExtraSlots: 3,
+  },
+  food_truck: {
+    coreFeatures: ['pos', 'orders', 'customers'],
+    availableFeatures: ['menu', 'inventory', 'expenses', 'analytics'],
+    defaultExtras: ['menu'],
+    freeExtraSlots: 2,
+  },
+  retail: {
+    coreFeatures: ['pos', 'orders', 'customers'],
+    availableFeatures: ['inventory', 'loyalty', 'expenses', 'team', 'analytics'],
+    defaultExtras: ['inventory'],
+    freeExtraSlots: 2,
+  },
 };
 
-/**
- * Get core features for a business type
- */
-export function getCoreFeatures(businessType: string): string[] {
-  return FEATURE_REGISTRY
-    .filter((f) => f.coreFor.includes('all') || f.coreFor.includes(businessType))
-    .map((f) => f.key);
+const DEFAULT_CONFIG: BusinessTypeConfig = {
+  coreFeatures: ['pos', 'orders', 'customers'],
+  availableFeatures: ['inventory', 'expenses', 'team', 'analytics'],
+  defaultExtras: [],
+  freeExtraSlots: 2,
+};
+
+// ── Helper Functions ───────────────────────────────────────────────────
+
+export function getFeatureTypeConfig(businessType: string): BusinessTypeConfig {
+  return BUSINESS_TYPE_CONFIGS[businessType] || DEFAULT_CONFIG;
 }
 
-/**
- * Get features available at a given tier (core + extras allowed)
- */
-export function getAvailableFeatures(tier: string): FeatureDefinition[] {
+export function getCoreFeatures(businessType: string): string[] {
+  return getFeatureTypeConfig(businessType).coreFeatures;
+}
+
+export function getDefaultFeatures(businessType: string): string[] {
+  const config = getFeatureTypeConfig(businessType);
+  return [...config.coreFeatures, ...config.defaultExtras];
+}
+
+export function getAvailableFeatures(tier: string, businessType: string): FeatureDefinition[] {
   const tierOrder: Record<string, number> = { FREE: 0, PRO: 1, ENTERPRISE: 2 };
   const tierLevel = tierOrder[tier.toUpperCase()] ?? 0;
-  return FEATURE_REGISTRY.filter((f) => tierLevel >= (tierOrder[f.minimumTier] ?? 0));
+  const config = getFeatureTypeConfig(businessType);
+  const allSlugs = new Set([...config.coreFeatures, ...config.availableFeatures]);
+
+  return FEATURE_REGISTRY.filter(
+    (f) => allSlugs.has(f.slug) && tierLevel >= (tierOrder[f.minimumTier] ?? 0),
+  );
 }
 
-/**
- * Check if a feature key is valid
- */
-export function isValidFeature(key: string): boolean {
-  return FEATURE_REGISTRY.some((f) => f.key === key);
+export function isValidFeature(slug: string): boolean {
+  return FEATURE_REGISTRY.some((f) => f.slug === slug);
 }
 
-/**
- * Get a feature definition by key
- */
-export function getFeatureByKey(key: string): FeatureDefinition | undefined {
-  return FEATURE_REGISTRY.find((f) => f.key === key);
+export function getFeatureBySlug(slug: string): FeatureDefinition | undefined {
+  return FEATURE_REGISTRY.find((f) => f.slug === slug);
 }
+
+export function getFeatureLabel(slug: string, businessType: string): string {
+  const feature = getFeatureBySlug(slug);
+  if (!feature) return slug;
+  return feature.labels[businessType] || feature.labels.default;
+}
+
+export function getDependents(slug: string): string[] {
+  return FEATURE_REGISTRY.filter((f) => f.dependsOn?.includes(slug)).map((f) => f.slug);
+}
+
+export function getDependencies(slug: string): string[] {
+  return getFeatureBySlug(slug)?.dependsOn ?? [];
+}
+
+// Backward compat — old code uses `key` and `getFeatureByKey`
+export const getFeatureByKey = getFeatureBySlug;
