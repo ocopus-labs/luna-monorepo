@@ -598,7 +598,10 @@ export class OrderService {
         .map((order) => {
           const items = order.items as unknown as OrderItem[];
           const stationItems = items.filter(
-            (item) => item.categoryId && station.categoryIds.includes(item.categoryId),
+            (item) =>
+              item.categoryId &&
+              station.categoryIds.includes(item.categoryId) &&
+              item.status !== 'ready',
           );
           if (stationItems.length === 0) return null;
 
