@@ -2,6 +2,8 @@ import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Logger } from '@nestjs/common';
 import { Job } from 'bullmq';
 import { UsageTrackingService } from 'src/modules/subscription/usage-tracking.service';
+import { LoyaltyService } from 'src/modules/loyalty/loyalty.service';
+import { AnalyticsService } from 'src/modules/analytics/analytics.service';
 
 export interface OrderEventJobData {
   type: 'order.created' | 'order.completed' | 'order.status_changed';
@@ -20,6 +22,8 @@ export class OrderEventsProcessor extends WorkerHost {
 
   constructor(
     private readonly usageTrackingService: UsageTrackingService,
+    private readonly loyaltyService: LoyaltyService,
+    private readonly analyticsService: AnalyticsService,
   ) {
     super();
   }
@@ -56,23 +60,44 @@ export class OrderEventsProcessor extends WorkerHost {
       this.logger.warn(
         `Usage tracking failed for order ${data.orderId}: ${err}`,
       );
-      // Do not rethrow — usage tracking failure should not fail the job
     }
   }
 
   private async handleOrderCompleted(data: OrderEventJobData): Promise<void> {
-    this.logger.log(
-      `Order completed analytics: ${data.orderNumber} total=${data.total} business=${data.businessId}`,
-    );
-    // Placeholder for daily analytics aggregation when implemented
+    // Award loyalty points if customer is linked
+    if (data.customerId) {
+      try {
+        await this.loyaltyService.awardPointsForOrder(
+          data.businessId,
+          data.customerId,
+          data.orderId,
+        );
+      } catch (err) {
+        this.logger.warn(
+          `Loyalty points failed for order ${data.orderId}: ${err}`,
+        );
+      }
+    }
+
+    // Trigger daily analytics regeneration for today
+    try {
+      await this.analyticsService.generateDailyAnalytics(
+        data.businessId,
+        new Date(),
+      );
+    } catch (err) {
+      this.logger.warn(
+        `Analytics update failed for order ${data.orderId}: ${err}`,
+      );
+    }
   }
 
   private async handleOrderStatusChanged(
     data: OrderEventJobData,
   ): Promise<void> {
-    this.logger.log(
-      `Order status changed analytics: ${data.orderId} ${data.previousStatus} → ${data.newStatus}`,
-    );
-    // Placeholder for analytics tracking on status transitions
+    // When an order transitions to completed, treat it like order.completed
+    if (data.newStatus === 'completed') {
+      await this.handleOrderCompleted(data);
+    }
   }
 }
