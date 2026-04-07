@@ -277,6 +277,18 @@ export class BusinessController {
   }
 
   /**
+   * Preview feature changes when switching business type
+   */
+  @Post(':businessId/features/preview-type-change')
+  @BusinessRoles(USER_ROLES.RESTAURANT_OWNER, USER_ROLES.SUPER_ADMIN)
+  async previewTypeChange(
+    @Param('businessId') businessId: string,
+    @Body('newType') newType: string,
+  ) {
+    return this.businessService.previewTypeChange(businessId, newType);
+  }
+
+  /**
    * Helper to validate business access with role check
    */
   private async validateBusinessAccess(

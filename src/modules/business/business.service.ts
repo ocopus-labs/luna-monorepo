@@ -289,7 +289,8 @@ export class BusinessService {
     dto: UpdateBusinessDto,
     userId: string,
   ): Promise<Business> {
-    await this.findByIdOrFail(id);
+    const existing = await this.findByIdOrFail(id);
+    const oldType = existing.type;
 
     const updateData: Record<string, unknown> = {};
 
@@ -349,6 +350,11 @@ export class BusinessService {
       where: { id },
       data: updateData,
     });
+
+    // Re-validate features when business type changes
+    if (dto.type && dto.type !== oldType) {
+      await this.revalidateFeaturesForType(id, dto.type);
+    }
 
     await this.auditLogService.create(
       id,
@@ -869,5 +875,77 @@ export class BusinessService {
     const feature = getFeatureBySlug(featureSlug);
     const label = feature?.labels.default || featureSlug;
     return { message: `Feature "${label}" disabled`, enabledFeatures: updated.enabledFeatures };
+  }
+
+  /**
+   * Preview what features would change if business type switches.
+   */
+  async previewTypeChange(businessId: string, newType: string) {
+    const business = await this.prisma.restaurant.findFirst({
+      where: { id: businessId },
+      select: { enabledFeatures: true, type: true },
+    });
+    if (!business) throw new NotFoundException('Business not found');
+
+    const newConfig = getFeatureTypeConfig(newType);
+    const allValidSlugs = new Set([...newConfig.coreFeatures, ...newConfig.availableFeatures]);
+
+    const willBeDisabled = business.enabledFeatures.filter(slug => !allValidSlugs.has(slug));
+    const willBeAdded = newConfig.coreFeatures.filter(slug => !business.enabledFeatures.includes(slug));
+
+    return {
+      currentType: business.type,
+      newType,
+      willBeDisabled: willBeDisabled.map(slug => ({
+        slug,
+        label: getFeatureBySlug(slug)?.labels.default || slug,
+      })),
+      willBeAdded: willBeAdded.map(slug => ({
+        slug,
+        label: getFeatureBySlug(slug)?.labels.default || slug,
+      })),
+      newSlotLimit: newConfig.freeExtraSlots,
+    };
+  }
+
+  /**
+   * Re-validate enabledFeatures when business type changes.
+   * - Force-enable new type's core features
+   * - Remove features not in new type's available set
+   * - Keep extras within new slot limit (oldest-enabled first)
+   */
+  private async revalidateFeaturesForType(businessId: string, newType: string) {
+    const business = await this.prisma.restaurant.findFirst({
+      where: { id: businessId },
+      select: { enabledFeatures: true },
+    });
+    if (!business) return;
+
+    const newConfig = getFeatureTypeConfig(newType);
+    const allValidSlugs = new Set([...newConfig.coreFeatures, ...newConfig.availableFeatures]);
+
+    // Start with core features for the new type
+    const newEnabled = new Set(newConfig.coreFeatures);
+
+    // Keep currently enabled features that are still valid for the new type
+    const keptExtras: string[] = [];
+    for (const slug of business.enabledFeatures) {
+      if (newConfig.coreFeatures.includes(slug)) continue; // already added
+      if (allValidSlugs.has(slug)) {
+        keptExtras.push(slug);
+      }
+    }
+
+    // Respect slot limit — keep as many extras as slots allow
+    const { tier } = await this.getBusinessTier(businessId);
+    const maxExtras = tier === 'FREE' ? newConfig.freeExtraSlots : 999;
+    for (const slug of keptExtras.slice(0, maxExtras)) {
+      newEnabled.add(slug);
+    }
+
+    await this.prisma.restaurant.update({
+      where: { id: businessId },
+      data: { enabledFeatures: Array.from(newEnabled) },
+    });
   }
 }
