@@ -278,6 +278,7 @@ model Customer {
   emailIndex   String?  @map("email_index")
   notes        String?  @db.Text
   tags         String[] @default([])
+  stripeCustomerId String?  @map("stripe_customer_id")
   status       String   @default("active") // active | inactive
   createdBy    String   @map("created_by")
   createdAt    DateTime @default(now()) @map("created_at")
@@ -382,6 +383,8 @@ model Payment {
   gatewayTransactionId String?    @map("gateway_transaction_id")
   gatewayOrderId       String?    @map("gateway_order_id")
   gatewayResponse      Json?      @map("gateway_response")
+  gatewayType          String?    @map("gateway_type")       // razorpay, stripe, dodo
+  gatewayPaymentId     String?    @map("gateway_payment_id") // external payment ID from gateway
   customerInfo         Json       @map("customer_info")
   billingAddress       Json?      @map("billing_address")
   taxDetails           Json       @map("tax_details")

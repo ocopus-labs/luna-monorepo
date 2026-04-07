@@ -225,6 +225,7 @@ Table customers {
   emailIndex String
   notes String
   tags String[] [not null]
+  stripeCustomerId String
   status String [not null, default: 'active']
   createdBy String [not null]
   createdAt DateTime [default: `now()`, not null]
@@ -305,6 +306,8 @@ Table payments {
   gatewayTransactionId String
   gatewayOrderId String
   gatewayResponse Json
+  gatewayType String
+  gatewayPaymentId String
   customerInfo Json [not null]
   billingAddress Json
   taxDetails Json [not null]
