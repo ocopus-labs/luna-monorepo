@@ -7,6 +7,7 @@ import {
   Body,
   Param,
   Query,
+  Req,
   HttpCode,
   HttpStatus,
   Logger,
@@ -19,6 +20,7 @@ import { Session, Roles } from '@thallesp/nestjs-better-auth';
 import { AuthService, UserWithRole } from './auth.service';
 import { AnonymizationService } from './anonymization.service';
 import { DataExportService } from './data-export.service';
+import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { UpdateRoleDto } from './dto/update-role.dto';
 import { PermissionDto } from './dto/grant-permission.dto';
@@ -36,6 +38,7 @@ export class AuthController {
     private authService: AuthService,
     private anonymizationService: AnonymizationService,
     private dataExportService: DataExportService,
+    private prisma: PrismaService,
   ) {}
 
   /**
@@ -77,6 +80,43 @@ export class AuthController {
   async exportData(@Session() session: UserSession) {
     const data = await this.dataExportService.generateExport(session.user.id);
     return { message: 'Data export generated', data };
+  }
+
+  /**
+   * Record consent choice
+   */
+  @Post('consent')
+  async recordConsent(
+    @Session() session: UserSession,
+    @Body() body: { consents: { type: string; granted: boolean }[] },
+    @Req() req: any,
+  ) {
+    const records = [];
+    for (const c of body.consents) {
+      const record = await this.prisma.consentRecord.create({
+        data: {
+          userId: session?.user?.id || null,
+          consentType: c.type,
+          granted: c.granted,
+          ipAddress: req.ip,
+          userAgent: req.headers?.['user-agent'],
+        },
+      });
+      records.push(record);
+    }
+    return { message: 'Consent recorded', records };
+  }
+
+  /**
+   * Get current user's consent records
+   */
+  @Get('me/consents')
+  async getConsents(@Session() session: UserSession) {
+    const records = await this.prisma.consentRecord.findMany({
+      where: { userId: session.user.id },
+      orderBy: { createdAt: 'desc' },
+    });
+    return { consents: records };
   }
 
   /**

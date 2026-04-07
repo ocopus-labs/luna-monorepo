@@ -99,9 +99,29 @@ model User {
   cashDrawersClosed      CashDrawerSession[]     @relation("DrawerClosedBy")
   staffShifts            StaffShift[]
   deletionRequestedAt    DateTime?               @map("deletion_requested_at")
+  consentRecords         ConsentRecord[]
 
   @@index([email])
   @@map("users")
+}
+
+model ConsentRecord {
+  id          String    @id @default(cuid())
+  userId      String?   @map("user_id")
+  sessionId   String?   @map("session_id")
+  consentType String    @map("consent_type") // essential | analytics | marketing | data_processing
+  granted     Boolean
+  ipAddress   String?   @map("ip_address")
+  userAgent   String?   @map("user_agent")
+  version     String    @default("1.0") // privacy policy version
+  createdAt   DateTime  @default(now()) @map("created_at")
+  revokedAt   DateTime? @map("revoked_at")
+
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([sessionId])
+  @@map("consent_records")
 }
 
 model BusinessUser {
