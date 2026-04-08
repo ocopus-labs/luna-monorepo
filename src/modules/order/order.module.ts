@@ -1,7 +1,9 @@
 import { Module, forwardRef } from '@nestjs/common';
 import { BullModule } from '@nestjs/bullmq';
 import { OrderController } from './order.controller';
+import { DisplayController } from './display.controller';
 import { OrderService } from './order.service';
+import { DisplayService } from './display.service';
 import { OrderGateway } from './order.gateway';
 import { PrismaModule } from 'src/modules/prisma/prisma.module';
 import { BusinessModule } from 'src/modules/business/business.module';
@@ -26,8 +28,8 @@ import { PrintService } from 'src/lib/common';
     MenuModule,
     BullModule.registerQueue({ name: 'order-events' }),
   ],
-  controllers: [OrderController],
-  providers: [OrderService, OrderGateway, OrderEventListener, PrintService],
-  exports: [OrderService, OrderGateway],
+  controllers: [OrderController, DisplayController],
+  providers: [OrderService, DisplayService, OrderGateway, OrderEventListener, PrintService],
+  exports: [OrderService, DisplayService, OrderGateway],
 })
 export class OrderModule {}
