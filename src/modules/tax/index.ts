@@ -5,3 +5,5 @@ export { TaxExportService } from './tax-export.service';
 export { TaxController } from './tax.controller';
 export * from './dto';
 export * from './interfaces';
+export { EinvoiceService, EinvoiceController, generateIrn } from './einvoice';
+export type { EinvoiceStatus, EinvoiceStatusResponse } from './einvoice';

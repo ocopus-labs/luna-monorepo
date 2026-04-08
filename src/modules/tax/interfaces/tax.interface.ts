@@ -9,6 +9,7 @@ export interface GstConfig {
   compositionScheme: boolean;
   placeOfSupply: string;
   eInvoiceEnabled: boolean;
+  autoGenerateEinvoice?: boolean;
 }
 
 export interface VatConfig {

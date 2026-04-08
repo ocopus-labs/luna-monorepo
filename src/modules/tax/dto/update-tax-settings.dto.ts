@@ -25,6 +25,10 @@ class GstConfigDto {
   @IsOptional()
   @IsBoolean()
   eInvoiceEnabled?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  autoGenerateEinvoice?: boolean;
 }
 
 class VatConfigDto {
