@@ -57,4 +57,14 @@ export class CreateInventoryItemDto {
   @IsOptional()
   @Type(() => Date)
   expiryDate?: Date;
+
+  @IsString()
+  @IsOptional()
+  @MaxLength(100)
+  barcode?: string;
+
+  @IsString()
+  @IsOptional()
+  @MaxLength(50)
+  barcodeFormat?: string;
 }

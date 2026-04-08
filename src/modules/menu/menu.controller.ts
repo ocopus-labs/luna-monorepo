@@ -13,6 +13,7 @@ import {
   Logger,
   UsePipes,
   ValidationPipe,
+  NotFoundException,
 } from '@nestjs/common';
 import { Session } from '@thallesp/nestjs-better-auth';
 import { MenuService } from './menu.service';
@@ -435,6 +436,22 @@ export class MenuController {
   ) {
     await this.menuService.removeFavorite(businessId, session.user.id, menuItemId);
     return { message: 'Removed from favorites' };
+  }
+
+  // ==================== BARCODE LOOKUP ====================
+
+  @Get('lookup')
+  async lookupByBarcode(
+    @Param('businessId') businessId: string,
+    @Query('barcode') barcode: string,
+    @Session() session: UserSession,
+  ) {
+    if (!barcode) {
+      throw new NotFoundException('Barcode query parameter is required');
+    }
+
+    const item = await this.menuService.getItemByBarcode(businessId, barcode);
+    return { item };
   }
 
   // ==================== ITEMS ====================

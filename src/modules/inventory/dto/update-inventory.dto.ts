@@ -65,4 +65,14 @@ export class UpdateInventoryItemDto {
   @IsBoolean()
   @IsOptional()
   isActive?: boolean;
+
+  @IsString()
+  @IsOptional()
+  @MaxLength(100)
+  barcode?: string;
+
+  @IsString()
+  @IsOptional()
+  @MaxLength(50)
+  barcodeFormat?: string;
 }

@@ -11,6 +11,7 @@ import {
   CreateInventoryItemDto,
   UpdateInventoryItemDto,
   StockTransactionDto,
+  ScanReceiveItemDto,
 } from './dto';
 import {
   InventoryItem,
@@ -57,6 +58,8 @@ export class InventoryService {
         restaurantId,
         name: dto.name,
         sku: dto.sku,
+        barcode: dto.barcode || null,
+        barcodeFormat: dto.barcodeFormat || null,
         category: dto.category,
         currentStock: dto.currentStock,
         minimumStock: dto.minimumStock,
@@ -196,6 +199,9 @@ export class InventoryService {
     if (dto.expiryDate !== undefined) updateData.expiryDate = dto.expiryDate;
     if (dto.status) updateData.status = dto.status;
     if (dto.isActive !== undefined) updateData.isActive = dto.isActive;
+    if (dto.barcode !== undefined) updateData.barcode = dto.barcode || null;
+    if (dto.barcodeFormat !== undefined)
+      updateData.barcodeFormat = dto.barcodeFormat || null;
 
     const item = await this.prisma.inventoryItem.update({
       where: { id },
@@ -528,6 +534,61 @@ export class InventoryService {
         );
       }
     }
+  }
+
+  async findByBarcode(
+    restaurantId: string,
+    barcode: string,
+  ): Promise<InventoryItem | null> {
+    return this.prisma.inventoryItem.findFirst({
+      where: { restaurantId, barcode, isActive: true },
+    });
+  }
+
+  async scanReceive(
+    restaurantId: string,
+    items: ScanReceiveItemDto[],
+    userId: string,
+    userName: string,
+    context?: { ipAddress?: string; userAgent?: string },
+  ): Promise<{ received: number; errors: string[] }> {
+    const errors: string[] = [];
+    let received = 0;
+
+    for (const scanItem of items) {
+      const inventoryItem = await this.findByBarcode(
+        restaurantId,
+        scanItem.barcode,
+      );
+
+      if (!inventoryItem) {
+        errors.push(`No item found for barcode: ${scanItem.barcode}`);
+        continue;
+      }
+
+      try {
+        await this.processStockTransaction(
+          restaurantId,
+          inventoryItem.id,
+          {
+            type: 'add',
+            quantity: scanItem.quantity,
+            reason: 'Barcode scan receive',
+            reference: `scan:${scanItem.barcode}`,
+          },
+          userId,
+          userName,
+          context,
+        );
+        received++;
+      } catch (err) {
+        errors.push(
+          `Failed to receive barcode ${scanItem.barcode}: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+    }
+
+    return { received, errors };
   }
 
   private calculateStatus(

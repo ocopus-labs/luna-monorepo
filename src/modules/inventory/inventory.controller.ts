@@ -15,6 +15,7 @@ import {
   UsePipes,
   ValidationPipe,
   ForbiddenException,
+  NotFoundException,
 } from '@nestjs/common';
 import { Response } from 'express';
 import { Session } from '@thallesp/nestjs-better-auth';
@@ -23,6 +24,7 @@ import {
   CreateInventoryItemDto,
   UpdateInventoryItemDto,
   StockTransactionDto,
+  ScanReceiveDto,
 } from './dto';
 import {
   BusinessRoles,
@@ -184,6 +186,58 @@ export class InventoryController {
       daysAhead,
     );
     return { items };
+  }
+
+  @Get('lookup')
+  async lookupByBarcode(
+    @Param('businessId') businessId: string,
+    @Query('barcode') barcode: string,
+    @Session() session: UserSession,
+  ) {
+    if (!barcode) {
+      throw new NotFoundException('Barcode query parameter is required');
+    }
+
+    const item = await this.inventoryService.findByBarcode(
+      businessId,
+      barcode,
+    );
+
+    if (!item) {
+      throw new NotFoundException(
+        `No inventory item found for barcode: ${barcode}`,
+      );
+    }
+
+    return { item };
+  }
+
+  @Post('scan-receive')
+  @BusinessRoles(
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.MANAGER,
+    USER_ROLES.STAFF,
+  )
+  async scanReceive(
+    @Param('businessId') businessId: string,
+    @Body() dto: ScanReceiveDto,
+    @Session() session: UserSession,
+    @Req() req: any,
+  ) {
+    const result = await this.inventoryService.scanReceive(
+      businessId,
+      dto.items,
+      session.user.id,
+      session.user.name || 'Unknown',
+      { ipAddress: req.ip, userAgent: req.headers['user-agent'] },
+    );
+
+    return {
+      message: `Received ${result.received} item(s)${result.errors.length > 0 ? ` with ${result.errors.length} error(s)` : ''}`,
+      received: result.received,
+      errors: result.errors,
+    };
   }
 
   @Get(':id')

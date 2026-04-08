@@ -562,6 +562,25 @@ export class MenuService {
   }
 
   /**
+   * Look up a menu item by barcode
+   */
+  async getItemByBarcode(
+    businessId: string,
+    barcode: string,
+  ): Promise<MenuItem> {
+    const menu = await this.getMenu(businessId);
+    const item = menu.items.find((i) => i.barcode === barcode);
+
+    if (!item) {
+      throw new NotFoundException(
+        `Menu item with barcode ${barcode} not found`,
+      );
+    }
+
+    return item;
+  }
+
+  /**
    * Create a new menu item
    */
   async createItem(

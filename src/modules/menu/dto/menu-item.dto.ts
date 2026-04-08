@@ -164,6 +164,16 @@ export class CreateMenuItemDto {
   @Type(() => MenuItemIngredientDto)
   @IsOptional()
   ingredients?: MenuItemIngredientDto[];
+
+  @IsString()
+  @IsOptional()
+  @MaxLength(100)
+  barcode?: string;
+
+  @IsString()
+  @IsOptional()
+  @MaxLength(50)
+  barcodeFormat?: string;
 }
 
 export class BulkPriceUpdateItemDto {
@@ -270,4 +280,14 @@ export class UpdateMenuItemDto {
   @Type(() => MenuItemIngredientDto)
   @IsOptional()
   ingredients?: MenuItemIngredientDto[];
+
+  @IsString()
+  @IsOptional()
+  @MaxLength(100)
+  barcode?: string;
+
+  @IsString()
+  @IsOptional()
+  @MaxLength(50)
+  barcodeFormat?: string;
 }

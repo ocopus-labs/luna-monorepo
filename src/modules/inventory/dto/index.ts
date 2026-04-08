@@ -5,3 +5,4 @@ export {
   BulkStockUpdateDto,
   AcknowledgeAlertDto,
 } from './stock-transaction.dto';
+export { ScanReceiveDto, ScanReceiveItemDto } from './scan-receive.dto';

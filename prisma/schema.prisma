@@ -75,6 +75,8 @@ model Restaurant {
   accountingExports  AccountingExport[]
   customerSegments   CustomerSegment[]
   campaigns          Campaign[]
+  savedReports       SavedReport[]
+  salesForecasts     SalesForecast[]
 
   @@index([ownerId])
   @@index([slug])
@@ -236,6 +238,8 @@ model InventoryItem {
   restaurantId    String     @map("restaurant_id")
   name            String
   sku             String
+  barcode         String?
+  barcodeFormat   String?    @map("barcode_format")
   category        String
   currentStock    Decimal    @map("current_stock") @db.Decimal(10, 3)
   minimumStock    Decimal    @map("minimum_stock") @db.Decimal(10, 3)
@@ -262,6 +266,7 @@ model InventoryItem {
   @@index([category])
   @@index([status])
   @@index([currentStock])
+  @@index([barcode])
   @@map("inventory_items")
 }
 
@@ -348,6 +353,10 @@ model Order {
   feedback                Json?
   timestamps              Json
   auditTrail              Json[]     @default([]) @map("audit_trail")
+  irn                     String?
+  irnGeneratedAt          DateTime?  @map("irn_generated_at")
+  ewayBillNumber          String?    @map("eway_bill_number")
+  einvoiceStatus          String?    @map("einvoice_status") // pending, generated, registered, failed
   deletedAt               DateTime?  @map("deleted_at")
   createdAt               DateTime   @default(now()) @map("created_at")
   updatedAt               DateTime   @updatedAt @map("updated_at")
@@ -1579,4 +1588,36 @@ model CampaignRecipient {
 
   @@index([campaignId, status])
   @@map("campaign_recipients")
+}
+
+model SavedReport {
+  id           String   @id @default(uuid())
+  restaurantId String   @map("restaurant_id")
+  name         String
+  config       Json     // {dimensions, metrics, filters, groupBy, sortBy}
+  isShared     Boolean  @default(false) @map("is_shared")
+  createdBy    String   @map("created_by")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@index([restaurantId])
+  @@map("saved_reports")
+}
+
+model SalesForecast {
+  id               String   @id @default(uuid())
+  restaurantId     String   @map("restaurant_id")
+  date             DateTime @db.Date
+  predictedRevenue Decimal  @map("predicted_revenue") @db.Decimal(12, 2)
+  predictedOrders  Int      @map("predicted_orders")
+  confidence       Decimal  @db.Decimal(3, 2) // 0.00 to 1.00
+  generatedAt      DateTime @default(now()) @map("generated_at")
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@unique([restaurantId, date])
+  @@index([restaurantId, date])
+  @@map("sales_forecasts")
 }
