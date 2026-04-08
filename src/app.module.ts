@@ -44,6 +44,7 @@ import { CashDrawerModule } from './modules/cash-drawer';
 import { KitchenStationModule } from './modules/kitchen-station';
 import { HealthModule } from './modules/health';
 import { NotificationModule } from './modules/notification';
+import { ReceiptDeliveryModule } from './modules/receipt';
 
 @Module({
   imports: [
@@ -137,6 +138,7 @@ import { NotificationModule } from './modules/notification';
     KitchenStationModule,
     HealthModule,
     NotificationModule,
+    ReceiptDeliveryModule,
   ],
   controllers: [AppController],
   providers: [

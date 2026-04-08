@@ -58,6 +58,7 @@ model Restaurant {
   staffShifts        StaffShift[]
   deviceTokens       DeviceToken[]
   notificationLogs   NotificationLog[]
+  receiptDeliveries  ReceiptDelivery[]
 
   @@index([ownerId])
   @@index([slug])
@@ -329,6 +330,7 @@ model Order {
   table                   Table?     @relation(fields: [tableId], references: [id])
   payments                Payment[]
   orderItems              OrderItem[]
+  receiptDeliveries       ReceiptDelivery[]
 
   @@index([restaurantId, createdAt(sort: Desc)])
   @@index([orderNumber])
@@ -1143,4 +1145,25 @@ model NotificationLog {
   @@index([recipientId])
   @@index([createdAt(sort: Desc)])
   @@map("notification_logs")
+}
+
+model ReceiptDelivery {
+  id             String    @id @default(uuid())
+  restaurantId   String    @map("restaurant_id")
+  orderId        String    @map("order_id")
+  paymentId      String?   @map("payment_id")
+  channel        String    // email, whatsapp
+  recipient      String    // email address or phone number
+  status         String    @default("pending") // pending, sent, delivered, failed
+  error          String?
+  sentAt         DateTime? @map("sent_at")
+  createdBy      String    @map("created_by")
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  order      Order      @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@index([restaurantId, orderId])
+  @@index([status])
+  @@map("receipt_deliveries")
 }

@@ -49,6 +49,7 @@ Table restaurants {
   staffShifts staff_shifts [not null]
   deviceTokens device_tokens [not null]
   notificationLogs notification_logs [not null]
+  receiptDeliveries receipt_deliveries [not null]
 }
 
 Table users {
@@ -273,6 +274,7 @@ Table orders {
   table tables
   payments payments [not null]
   orderItems order_items_rel [not null]
+  receiptDeliveries receipt_deliveries [not null]
 }
 
 Table order_items_rel {
@@ -816,6 +818,22 @@ Table notification_logs {
   restaurant restaurants [not null]
 }
 
+Table receipt_deliveries {
+  id String [pk]
+  restaurantId String [not null]
+  orderId String [not null]
+  paymentId String
+  channel String [not null]
+  recipient String [not null]
+  status String [not null, default: 'pending']
+  error String
+  sentAt DateTime
+  createdBy String [not null]
+  createdAt DateTime [default: `now()`, not null]
+  order orders [not null]
+  restaurant restaurants [not null]
+}
+
 Enum UserRole {
   OWNER
   MANAGER
@@ -1011,3 +1029,7 @@ Ref: device_tokens.userId > users.id [delete: Cascade]
 Ref: device_tokens.restaurantId > restaurants.id [delete: Cascade]
 
 Ref: notification_logs.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: receipt_deliveries.orderId > orders.id [delete: Cascade]
+
+Ref: receipt_deliveries.restaurantId > restaurants.id [delete: Cascade]
