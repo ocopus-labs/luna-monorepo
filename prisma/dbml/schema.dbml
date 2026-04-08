@@ -50,6 +50,16 @@ Table restaurants {
   deviceTokens device_tokens [not null]
   notificationLogs notification_logs [not null]
   receiptDeliveries receipt_deliveries [not null]
+  shiftTemplates shift_templates [not null]
+  shifts shifts [not null]
+  leaveRequests leave_requests [not null]
+  overtimeLogs overtime_logs [not null]
+  waitlistEntries waitlist_entries [not null]
+  deliveryDrivers delivery_drivers [not null]
+  deliveryZones delivery_zones [not null]
+  deliveries deliveries [not null]
+  purchaseOrders purchase_orders [not null]
+  autoReorderRules auto_reorder_rules [not null]
 }
 
 Table users {
@@ -115,6 +125,9 @@ Table business_users {
   updatedAt DateTime [not null]
   restaurant restaurants [not null]
   user users [not null]
+  shifts shifts [not null]
+  leaveRequests leave_requests [not null]
+  overtimeLogs overtime_logs [not null]
 
   indexes {
     (restaurantId, userId) [unique]
@@ -191,6 +204,8 @@ Table inventory_items {
   updatedAt DateTime [not null]
   restaurant restaurants [not null]
   stockTransactions stock_transactions [not null]
+  purchaseOrderItems purchase_order_items [not null]
+  autoReorderRules auto_reorder_rules [not null]
 
   indexes {
     (restaurantId, sku) [unique]
@@ -275,6 +290,7 @@ Table orders {
   payments payments [not null]
   orderItems order_items_rel [not null]
   receiptDeliveries receipt_deliveries [not null]
+  deliveries deliveries [not null]
 }
 
 Table order_items_rel {
@@ -834,6 +850,188 @@ Table receipt_deliveries {
   restaurant restaurants [not null]
 }
 
+Table shift_templates {
+  id String [pk]
+  restaurantId String [not null]
+  name String [not null]
+  startTime String [not null]
+  endTime String [not null]
+  breakMinutes Int [not null, default: 0]
+  color String
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  restaurant restaurants [not null]
+  shifts shifts [not null]
+}
+
+Table shifts {
+  id String [pk]
+  restaurantId String [not null]
+  businessUserId String [not null]
+  templateId String
+  date DateTime [not null]
+  startTime String [not null]
+  endTime String [not null]
+  breakMinutes Int [not null, default: 0]
+  status String [not null, default: 'scheduled']
+  notes String
+  createdBy String [not null]
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  restaurant restaurants [not null]
+  businessUser business_users [not null]
+  template shift_templates
+  overtimeLog overtime_logs
+}
+
+Table leave_requests {
+  id String [pk]
+  restaurantId String [not null]
+  businessUserId String [not null]
+  type String [not null]
+  startDate DateTime [not null]
+  endDate DateTime [not null]
+  reason String
+  status String [not null, default: 'pending']
+  approvedBy String
+  approvedAt DateTime
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  restaurant restaurants [not null]
+  businessUser business_users [not null]
+}
+
+Table overtime_logs {
+  id String [pk]
+  restaurantId String [not null]
+  businessUserId String [not null]
+  shiftId String [unique, not null]
+  extraMinutes Int [not null]
+  rate Decimal
+  approved Boolean [not null, default: false]
+  approvedBy String
+  createdAt DateTime [default: `now()`, not null]
+  restaurant restaurants [not null]
+  businessUser business_users [not null]
+  shift shifts [not null]
+}
+
+Table waitlist_entries {
+  id String [pk]
+  restaurantId String [not null]
+  customerName String [not null]
+  customerPhone String
+  partySize Int [not null]
+  status String [not null, default: 'waiting']
+  position Int [not null]
+  estimatedWaitMinutes Int
+  trackingToken String [unique, not null]
+  notes String
+  notifiedAt DateTime
+  seatedAt DateTime
+  joinedAt DateTime [default: `now()`, not null]
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  restaurant restaurants [not null]
+}
+
+Table delivery_drivers {
+  id String [pk]
+  restaurantId String [not null]
+  name String [not null]
+  phone String [not null]
+  vehicleType String
+  status String [not null, default: 'offline']
+  isActive Boolean [not null, default: true]
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  restaurant restaurants [not null]
+  deliveries deliveries [not null]
+}
+
+Table delivery_zones {
+  id String [pk]
+  restaurantId String [not null]
+  name String [not null]
+  polygon Json [not null]
+  deliveryFee Decimal [not null]
+  minOrderAmount Decimal [not null]
+  estimatedMinutes Int [not null]
+  isActive Boolean [not null, default: true]
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  restaurant restaurants [not null]
+  deliveries deliveries [not null]
+}
+
+Table deliveries {
+  id String [pk]
+  restaurantId String [not null]
+  orderId String [not null]
+  driverId String
+  zoneId String
+  status String [not null, default: 'pending']
+  customerAddress String [not null]
+  customerPhone String [not null]
+  customerName String
+  deliveryFee Decimal [not null]
+  estimatedMinutes Int
+  trackingToken String [unique, not null]
+  notes String
+  assignedAt DateTime
+  pickedUpAt DateTime
+  deliveredAt DateTime
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  restaurant restaurants [not null]
+  order orders [not null]
+  driver delivery_drivers
+  zone delivery_zones
+}
+
+Table purchase_orders {
+  id String [pk]
+  restaurantId String [not null]
+  supplierId String [not null]
+  orderNumber String [unique, not null]
+  status String [not null, default: 'draft']
+  orderDate DateTime [not null]
+  expectedDate DateTime
+  totalAmount Decimal [not null, default: 0]
+  notes String
+  createdBy String [not null]
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  restaurant restaurants [not null]
+  items purchase_order_items [not null]
+}
+
+Table purchase_order_items {
+  id String [pk]
+  purchaseOrderId String [not null]
+  inventoryItemId String [not null]
+  quantity Decimal [not null]
+  unitPrice Decimal [not null]
+  receivedQuantity Decimal [not null, default: 0]
+  purchaseOrder purchase_orders [not null]
+  inventoryItem inventory_items [not null]
+}
+
+Table auto_reorder_rules {
+  id String [pk]
+  restaurantId String [not null]
+  inventoryItemId String [not null]
+  reorderPoint Decimal [not null]
+  reorderQuantity Decimal [not null]
+  enabled Boolean [not null, default: true]
+  restaurant restaurants [not null]
+  inventoryItem inventory_items [not null]
+
+  indexes {
+    (restaurantId, inventoryItemId) [unique]
+  }
+}
+
 Enum UserRole {
   OWNER
   MANAGER
@@ -1033,3 +1231,45 @@ Ref: notification_logs.restaurantId > restaurants.id [delete: Cascade]
 Ref: receipt_deliveries.orderId > orders.id [delete: Cascade]
 
 Ref: receipt_deliveries.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: shift_templates.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: shifts.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: shifts.businessUserId > business_users.id [delete: Cascade]
+
+Ref: shifts.templateId > shift_templates.id
+
+Ref: leave_requests.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: leave_requests.businessUserId > business_users.id [delete: Cascade]
+
+Ref: overtime_logs.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: overtime_logs.businessUserId > business_users.id [delete: Cascade]
+
+Ref: overtime_logs.shiftId - shifts.id [delete: Cascade]
+
+Ref: waitlist_entries.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: delivery_drivers.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: delivery_zones.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: deliveries.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: deliveries.orderId > orders.id
+
+Ref: deliveries.driverId > delivery_drivers.id
+
+Ref: deliveries.zoneId > delivery_zones.id
+
+Ref: purchase_orders.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: purchase_order_items.purchaseOrderId > purchase_orders.id [delete: Cascade]
+
+Ref: purchase_order_items.inventoryItemId > inventory_items.id
+
+Ref: auto_reorder_rules.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: auto_reorder_rules.inventoryItemId > inventory_items.id

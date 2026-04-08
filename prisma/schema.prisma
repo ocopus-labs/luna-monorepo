@@ -59,6 +59,16 @@ model Restaurant {
   deviceTokens       DeviceToken[]
   notificationLogs   NotificationLog[]
   receiptDeliveries  ReceiptDelivery[]
+  shiftTemplates     ShiftTemplate[]
+  shifts             Shift[]
+  leaveRequests      LeaveRequest[]
+  overtimeLogs       OvertimeLog[]
+  waitlistEntries    WaitlistEntry[]
+  deliveryDrivers    DeliveryDriver[]
+  deliveryZones      DeliveryZone[]
+  deliveries         Delivery[]
+  purchaseOrders     PurchaseOrder[]
+  autoReorderRules   AutoReorderRule[]
 
   @@index([ownerId])
   @@index([slug])
@@ -138,8 +148,11 @@ model BusinessUser {
   joinedAt     DateTime   @default(now()) @map("joined_at")
   createdAt    DateTime   @default(now()) @map("created_at")
   updatedAt    DateTime   @updatedAt @map("updated_at")
-  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
-  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  restaurant    Restaurant    @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  shifts        Shift[]
+  leaveRequests LeaveRequest[]
+  overtimeLogs  OvertimeLog[]
 
   @@unique([restaurantId, userId])
   @@index([restaurantId])
@@ -234,7 +247,9 @@ model InventoryItem {
   updatedAt       DateTime   @updatedAt @map("updated_at")
   restaurant      Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
 
-  stockTransactions StockTransaction[]
+  stockTransactions  StockTransaction[]
+  purchaseOrderItems PurchaseOrderItem[]
+  autoReorderRules   AutoReorderRule[]
 
   @@unique([restaurantId, sku])
   @@index([restaurantId])
@@ -331,6 +346,7 @@ model Order {
   payments                Payment[]
   orderItems              OrderItem[]
   receiptDeliveries       ReceiptDelivery[]
+  deliveries              Delivery[]
 
   @@index([restaurantId, createdAt(sort: Desc)])
   @@index([orderNumber])
@@ -1166,4 +1182,244 @@ model ReceiptDelivery {
   @@index([restaurantId, orderId])
   @@index([status])
   @@map("receipt_deliveries")
+}
+
+// ==================== STAFF SCHEDULING MODELS ====================
+
+model ShiftTemplate {
+  id             String   @id @default(uuid())
+  restaurantId   String   @map("restaurant_id")
+  name           String
+  startTime      String   @map("start_time")
+  endTime        String   @map("end_time")
+  breakMinutes   Int      @default(0) @map("break_minutes")
+  color          String?
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  shifts     Shift[]
+
+  @@index([restaurantId])
+  @@map("shift_templates")
+}
+
+model Shift {
+  id               String    @id @default(uuid())
+  restaurantId     String    @map("restaurant_id")
+  businessUserId   String    @map("business_user_id")
+  templateId       String?   @map("template_id")
+  date             DateTime  @db.Date
+  startTime        String    @map("start_time")
+  endTime          String    @map("end_time")
+  breakMinutes     Int       @default(0) @map("break_minutes")
+  status           String    @default("scheduled")
+  notes            String?
+  createdBy        String    @map("created_by")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  restaurant   Restaurant     @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  businessUser BusinessUser   @relation(fields: [businessUserId], references: [id], onDelete: Cascade)
+  template     ShiftTemplate? @relation(fields: [templateId], references: [id])
+  overtimeLog  OvertimeLog?
+
+  @@index([restaurantId, date])
+  @@index([businessUserId, date])
+  @@index([restaurantId, businessUserId, date])
+  @@map("shifts")
+}
+
+model LeaveRequest {
+  id               String    @id @default(uuid())
+  restaurantId     String    @map("restaurant_id")
+  businessUserId   String    @map("business_user_id")
+  type             String
+  startDate        DateTime  @map("start_date") @db.Date
+  endDate          DateTime  @map("end_date") @db.Date
+  reason           String?
+  status           String    @default("pending")
+  approvedBy       String?   @map("approved_by")
+  approvedAt       DateTime? @map("approved_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  restaurant   Restaurant   @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  businessUser BusinessUser @relation(fields: [businessUserId], references: [id], onDelete: Cascade)
+
+  @@index([restaurantId, status])
+  @@index([businessUserId, startDate])
+  @@map("leave_requests")
+}
+
+model OvertimeLog {
+  id               String   @id @default(uuid())
+  restaurantId     String   @map("restaurant_id")
+  businessUserId   String   @map("business_user_id")
+  shiftId          String   @unique @map("shift_id")
+  extraMinutes     Int      @map("extra_minutes")
+  rate             Decimal? @db.Decimal(10, 2)
+  approved         Boolean  @default(false)
+  approvedBy       String?  @map("approved_by")
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  restaurant   Restaurant   @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  businessUser BusinessUser @relation(fields: [businessUserId], references: [id], onDelete: Cascade)
+  shift        Shift        @relation(fields: [shiftId], references: [id], onDelete: Cascade)
+
+  @@index([restaurantId])
+  @@index([businessUserId])
+  @@map("overtime_logs")
+}
+
+// ==================== WAITLIST MODELS ====================
+
+model WaitlistEntry {
+  id                   String    @id @default(uuid())
+  restaurantId         String    @map("restaurant_id")
+  customerName         String    @map("customer_name")
+  customerPhone        String?   @map("customer_phone")
+  partySize            Int       @map("party_size")
+  status               String    @default("waiting")
+  position             Int
+  estimatedWaitMinutes Int?      @map("estimated_wait_minutes")
+  trackingToken        String    @unique @map("tracking_token")
+  notes                String?
+  notifiedAt           DateTime? @map("notified_at")
+  seatedAt             DateTime? @map("seated_at")
+  joinedAt             DateTime  @default(now()) @map("joined_at")
+  createdAt            DateTime  @default(now()) @map("created_at")
+  updatedAt            DateTime  @updatedAt @map("updated_at")
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@index([restaurantId, status])
+  @@index([trackingToken])
+  @@index([restaurantId, position])
+  @@map("waitlist_entries")
+}
+
+// ==================== DELIVERY MODELS ====================
+
+model DeliveryDriver {
+  id             String   @id @default(uuid())
+  restaurantId   String   @map("restaurant_id")
+  name           String
+  phone          String
+  vehicleType    String?  @map("vehicle_type")
+  status         String   @default("offline")
+  isActive       Boolean  @default(true) @map("is_active")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  deliveries Delivery[]
+
+  @@index([restaurantId, status])
+  @@map("delivery_drivers")
+}
+
+model DeliveryZone {
+  id              String   @id @default(uuid())
+  restaurantId    String   @map("restaurant_id")
+  name            String
+  polygon         Json
+  deliveryFee     Decimal  @map("delivery_fee") @db.Decimal(10, 2)
+  minOrderAmount  Decimal  @map("min_order_amount") @db.Decimal(10, 2)
+  estimatedMinutes Int     @map("estimated_minutes")
+  isActive        Boolean  @default(true) @map("is_active")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  deliveries Delivery[]
+
+  @@index([restaurantId])
+  @@map("delivery_zones")
+}
+
+model Delivery {
+  id               String    @id @default(uuid())
+  restaurantId     String    @map("restaurant_id")
+  orderId          String    @map("order_id")
+  driverId         String?   @map("driver_id")
+  zoneId           String?   @map("zone_id")
+  status           String    @default("pending")
+  customerAddress  String    @map("customer_address")
+  customerPhone    String    @map("customer_phone")
+  customerName     String?   @map("customer_name")
+  deliveryFee      Decimal   @map("delivery_fee") @db.Decimal(10, 2)
+  estimatedMinutes Int?      @map("estimated_minutes")
+  trackingToken    String    @unique @map("tracking_token")
+  notes            String?
+  assignedAt       DateTime? @map("assigned_at")
+  pickedUpAt       DateTime? @map("picked_up_at")
+  deliveredAt      DateTime? @map("delivered_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  restaurant Restaurant     @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  order      Order           @relation(fields: [orderId], references: [id])
+  driver     DeliveryDriver? @relation(fields: [driverId], references: [id])
+  zone       DeliveryZone?   @relation(fields: [zoneId], references: [id])
+
+  @@index([restaurantId, status])
+  @@index([driverId, status])
+  @@index([trackingToken])
+  @@index([orderId])
+  @@map("deliveries")
+}
+
+// ==================== PURCHASE ORDER MODELS ====================
+
+model PurchaseOrder {
+  id             String    @id @default(uuid())
+  restaurantId   String    @map("restaurant_id")
+  supplierId     String    @map("supplier_id")
+  orderNumber    String    @unique @map("order_number")
+  status         String    @default("draft")
+  orderDate      DateTime  @map("order_date") @db.Date
+  expectedDate   DateTime? @map("expected_date") @db.Date
+  totalAmount    Decimal   @default(0) @map("total_amount") @db.Decimal(10, 2)
+  notes          String?
+  createdBy      String    @map("created_by")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  restaurant Restaurant          @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  items      PurchaseOrderItem[]
+
+  @@index([restaurantId, status])
+  @@index([orderDate(sort: Desc)])
+  @@map("purchase_orders")
+}
+
+model PurchaseOrderItem {
+  id               String  @id @default(uuid())
+  purchaseOrderId  String  @map("purchase_order_id")
+  inventoryItemId  String  @map("inventory_item_id")
+  quantity         Decimal @db.Decimal(10, 3)
+  unitPrice        Decimal @map("unit_price") @db.Decimal(10, 2)
+  receivedQuantity Decimal @default(0) @map("received_quantity") @db.Decimal(10, 3)
+
+  purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  inventoryItem InventoryItem @relation(fields: [inventoryItemId], references: [id])
+
+  @@index([purchaseOrderId])
+  @@map("purchase_order_items")
+}
+
+model AutoReorderRule {
+  id              String  @id @default(uuid())
+  restaurantId    String  @map("restaurant_id")
+  inventoryItemId String  @map("inventory_item_id")
+  reorderPoint    Decimal @map("reorder_point") @db.Decimal(10, 3)
+  reorderQuantity Decimal @map("reorder_quantity") @db.Decimal(10, 3)
+  enabled         Boolean @default(true)
+
+  restaurant    Restaurant    @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  inventoryItem InventoryItem @relation(fields: [inventoryItemId], references: [id])
+
+  @@unique([restaurantId, inventoryItemId])
+  @@map("auto_reorder_rules")
 }
