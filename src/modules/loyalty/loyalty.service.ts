@@ -4,9 +4,13 @@ import {
   NotFoundException,
   BadRequestException,
 } from '@nestjs/common';
+import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import type { LoyaltySettings } from './interfaces';
 import { DEFAULT_LOYALTY_SETTINGS } from './interfaces';
+import type { TierDto } from './dto';
+import type { CreatePromotionDto } from './dto';
+import { randomBytes } from 'crypto';
 
 @Injectable()
 export class LoyaltyService {
@@ -342,6 +346,428 @@ export class LoyaltyService {
       tier: a.tier,
     }));
   }
+
+  // ==================== TIER MANAGEMENT ====================
+
+  async configureTiers(businessId: string, tiers: TierDto[]) {
+    const existingTiers = await this.prisma.loyaltyTier.findMany({
+      where: { restaurantId: businessId },
+    });
+
+    const existingIds = new Set(existingTiers.map((t) => t.id));
+    const incomingIds = new Set(tiers.filter((t) => t.id).map((t) => t.id!));
+
+    // Delete tiers that are no longer in the list
+    const toDelete = [...existingIds].filter((id) => !incomingIds.has(id));
+
+    await this.prisma.$transaction(async (tx) => {
+      // Remove tier references from accounts before deleting tiers
+      if (toDelete.length > 0) {
+        await tx.loyaltyAccount.updateMany({
+          where: { tierId: { in: toDelete } },
+          data: { tierId: null },
+        });
+
+        await tx.loyaltyTier.deleteMany({
+          where: { id: { in: toDelete }, restaurantId: businessId },
+        });
+      }
+
+      for (let i = 0; i < tiers.length; i++) {
+        const tier = tiers[i];
+        const data = {
+          name: tier.name,
+          minPoints: tier.minPoints,
+          multiplier: tier.multiplier,
+          perks: tier.perks ?? null,
+          color: tier.color ?? null,
+          sortOrder: tier.sortOrder ?? i,
+        };
+
+        if (tier.id && existingIds.has(tier.id)) {
+          await tx.loyaltyTier.update({
+            where: { id: tier.id },
+            data,
+          });
+        } else {
+          await tx.loyaltyTier.create({
+            data: {
+              ...data,
+              restaurantId: businessId,
+            },
+          });
+        }
+      }
+    });
+
+    return this.prisma.loyaltyTier.findMany({
+      where: { restaurantId: businessId },
+      orderBy: { sortOrder: 'asc' },
+    });
+  }
+
+  async getTiers(businessId: string) {
+    return this.prisma.loyaltyTier.findMany({
+      where: { restaurantId: businessId },
+      orderBy: { sortOrder: 'asc' },
+    });
+  }
+
+  async evaluateTier(accountId: string) {
+    const account = await this.prisma.loyaltyAccount.findUnique({
+      where: { id: accountId },
+    });
+
+    if (!account) {
+      throw new NotFoundException('Loyalty account not found');
+    }
+
+    const tiers = await this.prisma.loyaltyTier.findMany({
+      where: { restaurantId: account.restaurantId },
+      orderBy: { minPoints: 'desc' },
+    });
+
+    if (tiers.length === 0) {
+      return account;
+    }
+
+    // Find the highest tier the customer qualifies for
+    const qualifiedTier = tiers.find(
+      (t) => account.lifetimePoints >= t.minPoints,
+    );
+
+    const newTierId = qualifiedTier?.id ?? null;
+    const newTierName = qualifiedTier?.name.toLowerCase() ?? 'bronze';
+
+    // Only upgrade, never downgrade — check sort order
+    if (account.tierId) {
+      const currentTier = tiers.find((t) => t.id === account.tierId);
+      if (
+        currentTier &&
+        qualifiedTier &&
+        currentTier.minPoints > qualifiedTier.minPoints
+      ) {
+        // Current tier is higher, keep it
+        return account;
+      }
+    }
+
+    if (newTierId !== account.tierId) {
+      return this.prisma.loyaltyAccount.update({
+        where: { id: accountId },
+        data: { tierId: newTierId, tier: newTierName },
+      });
+    }
+
+    return account;
+  }
+
+  async getAccountTierProgress(businessId: string, customerId: string) {
+    const account = await this.getAccount(businessId, customerId);
+
+    const tiers = await this.prisma.loyaltyTier.findMany({
+      where: { restaurantId: businessId },
+      orderBy: { sortOrder: 'asc' },
+    });
+
+    const currentTier = tiers.find((t) => t.id === account.tierId) ?? null;
+    const nextTier = tiers.find(
+      (t) => t.minPoints > account.lifetimePoints,
+    ) ?? null;
+
+    return {
+      account,
+      currentTier,
+      nextTier,
+      pointsToNextTier: nextTier
+        ? nextTier.minPoints - account.lifetimePoints
+        : 0,
+    };
+  }
+
+  // ==================== REFERRAL MANAGEMENT ====================
+
+  async generateReferralCode(businessId: string, customerId: string) {
+    // Verify customer belongs to this business
+    const customer = await this.prisma.customer.findFirst({
+      where: { id: customerId, restaurantId: businessId },
+    });
+
+    if (!customer) {
+      throw new NotFoundException('Customer not found');
+    }
+
+    // Check if customer already has a pending referral code
+    const existing = await this.prisma.loyaltyReferral.findFirst({
+      where: {
+        restaurantId: businessId,
+        referrerId: customerId,
+        status: 'pending',
+      },
+    });
+
+    if (existing) {
+      return existing;
+    }
+
+    const code = randomBytes(4).toString('hex').toUpperCase();
+
+    return this.prisma.loyaltyReferral.create({
+      data: {
+        restaurantId: businessId,
+        referrerId: customerId,
+        referralCode: code,
+      },
+    });
+  }
+
+  async processReferral(
+    businessId: string,
+    referralCode: string,
+    newCustomerId: string,
+  ) {
+    const referral = await this.prisma.loyaltyReferral.findFirst({
+      where: {
+        referralCode,
+        restaurantId: businessId,
+        status: 'pending',
+      },
+    });
+
+    if (!referral) {
+      throw new NotFoundException('Referral code not found or already used');
+    }
+
+    if (referral.referrerId === newCustomerId) {
+      throw new BadRequestException('Cannot refer yourself');
+    }
+
+    // Verify the new customer belongs to this business
+    const newCustomer = await this.prisma.customer.findFirst({
+      where: { id: newCustomerId, restaurantId: businessId },
+    });
+
+    if (!newCustomer) {
+      throw new NotFoundException('New customer not found');
+    }
+
+    const settings = await this.getSettings(businessId);
+    // Award referral bonus: default 100 points or based on settings
+    const referralBonus = Math.round(settings.pointsPerUnit * 100);
+
+    const result = await this.prisma.$transaction(async (tx) => {
+      // Complete the referral
+      const updatedReferral = await tx.loyaltyReferral.update({
+        where: { id: referral.id },
+        data: {
+          referredCustomerId: newCustomerId,
+          rewardPoints: referralBonus,
+          status: 'completed',
+          completedAt: new Date(),
+        },
+      });
+
+      // Award points to referrer
+      const referrerAccount = await tx.loyaltyAccount.upsert({
+        where: { customerId: referral.referrerId },
+        update: {
+          points: { increment: referralBonus },
+          lifetimePoints: { increment: referralBonus },
+        },
+        create: {
+          customerId: referral.referrerId,
+          restaurantId: businessId,
+          points: referralBonus,
+          lifetimePoints: referralBonus,
+        },
+      });
+
+      await tx.loyaltyTransaction.create({
+        data: {
+          loyaltyAccountId: referrerAccount.id,
+          type: 'earn',
+          points: referralBonus,
+          balance: referrerAccount.points,
+          description: `Referral bonus for inviting a new customer`,
+        },
+      });
+
+      // Award points to new customer too (half the bonus)
+      const newCustomerBonus = Math.round(referralBonus / 2);
+      const newCustomerAccount = await tx.loyaltyAccount.upsert({
+        where: { customerId: newCustomerId },
+        update: {
+          points: { increment: newCustomerBonus },
+          lifetimePoints: { increment: newCustomerBonus },
+        },
+        create: {
+          customerId: newCustomerId,
+          restaurantId: businessId,
+          points: newCustomerBonus,
+          lifetimePoints: newCustomerBonus,
+        },
+      });
+
+      await tx.loyaltyTransaction.create({
+        data: {
+          loyaltyAccountId: newCustomerAccount.id,
+          type: 'earn',
+          points: newCustomerBonus,
+          balance: newCustomerAccount.points,
+          description: `Welcome bonus from referral`,
+        },
+      });
+
+      return updatedReferral;
+    });
+
+    return result;
+  }
+
+  // ==================== PROMOTION MANAGEMENT ====================
+
+  async createPromotion(businessId: string, dto: CreatePromotionDto) {
+    if (new Date(dto.endDate) <= new Date(dto.startDate)) {
+      throw new BadRequestException('End date must be after start date');
+    }
+
+    return this.prisma.loyaltyPromotion.create({
+      data: {
+        restaurantId: businessId,
+        name: dto.name,
+        type: dto.type,
+        conditions: (dto.conditions as object) ?? null,
+        bonusPoints: dto.bonusPoints ?? null,
+        multiplier: dto.multiplier ?? null,
+        startDate: new Date(dto.startDate),
+        endDate: new Date(dto.endDate),
+        active: dto.active ?? true,
+      },
+    });
+  }
+
+  async getPromotions(businessId: string) {
+    const now = new Date();
+
+    return this.prisma.loyaltyPromotion.findMany({
+      where: {
+        restaurantId: businessId,
+        active: true,
+        startDate: { lte: now },
+        endDate: { gte: now },
+      },
+      orderBy: { startDate: 'desc' },
+    });
+  }
+
+  async getAllPromotions(businessId: string) {
+    return this.prisma.loyaltyPromotion.findMany({
+      where: { restaurantId: businessId },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  // ==================== CRON JOBS ====================
+
+  @Cron(CronExpression.EVERY_DAY_AT_2AM)
+  async expirePoints() {
+    this.logger.log('Running daily points expiration check...');
+
+    const now = new Date();
+
+    // Find all unexpired earn transactions that have passed their expiresAt
+    const expiredTransactions = await this.prisma.loyaltyTransaction.findMany({
+      where: {
+        expired: false,
+        expiresAt: { lte: now },
+        type: 'earn',
+        points: { gt: 0 },
+      },
+      include: { account: true },
+    });
+
+    if (expiredTransactions.length === 0) {
+      this.logger.log('No points to expire.');
+      return;
+    }
+
+    let expiredCount = 0;
+
+    for (const tx of expiredTransactions) {
+      try {
+        await this.prisma.$transaction(async (prisma) => {
+          // Mark the transaction as expired
+          await prisma.loyaltyTransaction.update({
+            where: { id: tx.id },
+            data: { expired: true },
+          });
+
+          // Deduct the points from the account (but don't go below 0)
+          const deduction = Math.min(tx.points, tx.account.points);
+
+          if (deduction > 0) {
+            const updatedAccount = await prisma.loyaltyAccount.update({
+              where: { id: tx.loyaltyAccountId },
+              data: { points: { decrement: deduction } },
+            });
+
+            // Record the expiration transaction
+            await prisma.loyaltyTransaction.create({
+              data: {
+                loyaltyAccountId: tx.loyaltyAccountId,
+                type: 'expire',
+                points: -deduction,
+                balance: updatedAccount.points,
+                description: `${deduction} points expired`,
+              },
+            });
+          }
+        });
+
+        expiredCount++;
+      } catch (err) {
+        this.logger.error(
+          `Failed to expire transaction ${tx.id}: ${err.message}`,
+        );
+      }
+    }
+
+    this.logger.log(`Expired ${expiredCount} point transactions.`);
+  }
+
+  @Cron('0 0 1 * *') // First day of every month at midnight
+  async evaluateAllTiers() {
+    this.logger.log('Running monthly tier evaluation...');
+
+    // Get all businesses that have tiers configured
+    const businesses = await this.prisma.loyaltyTier.findMany({
+      select: { restaurantId: true },
+      distinct: ['restaurantId'],
+    });
+
+    let evaluated = 0;
+
+    for (const { restaurantId } of businesses) {
+      const accounts = await this.prisma.loyaltyAccount.findMany({
+        where: { restaurantId },
+      });
+
+      for (const account of accounts) {
+        try {
+          await this.evaluateTier(account.id);
+          evaluated++;
+        } catch (err) {
+          this.logger.error(
+            `Failed to evaluate tier for account ${account.id}: ${err.message}`,
+          );
+        }
+      }
+    }
+
+    this.logger.log(`Evaluated tiers for ${evaluated} accounts.`);
+  }
+
+  // ==================== PRIVATE HELPERS ====================
 
   private calculateTier(
     lifetimePoints: number,

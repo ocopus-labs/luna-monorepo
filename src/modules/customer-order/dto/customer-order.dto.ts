@@ -158,3 +158,104 @@ export class CreatePaymentCheckoutDto {
   @MaxLength(2048)
   returnUrl: string;
 }
+
+// ==================== Online Ordering DTOs ====================
+
+class OnlineOrderItemDto {
+  @IsString()
+  menuItemId: string;
+
+  @IsString()
+  @MaxLength(255)
+  name: string;
+
+  @IsNumber()
+  @Min(1)
+  @Max(50)
+  quantity: number;
+
+  @IsNumber()
+  @Min(0)
+  @Max(100000)
+  basePrice: number;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => ItemModifiersDto)
+  modifiers?: ItemModifiersDto;
+}
+
+export class OnlineOrderCheckoutDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(50)
+  @ValidateNested({ each: true })
+  @Type(() => OnlineOrderItemDto)
+  items: OnlineOrderItemDto[];
+
+  @IsString()
+  @Matches(/^(takeaway|delivery)$/, {
+    message: 'orderType must be either takeaway or delivery',
+  })
+  orderType: 'takeaway' | 'delivery';
+
+  @IsString()
+  @MaxLength(255)
+  customerName: string;
+
+  @IsString()
+  @MaxLength(20)
+  @Matches(/^\+?[\d\s-]+$/, { message: 'Invalid phone number format' })
+  customerPhone: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  customerEmail?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  deliveryAddress?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  deliveryNotes?: string;
+
+  @IsString()
+  @MaxLength(50)
+  paymentMethod: string;
+}
+
+export class UpdateOnlineOrderingSettingsDto {
+  @IsOptional()
+  @IsBoolean()
+  enabled?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  acceptsDelivery?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  acceptsTakeaway?: boolean;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(100000)
+  minOrderAmount?: number;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  @ArrayMaxSize(10)
+  acceptedPaymentMethods?: string[];
+
+  @IsOptional()
+  @IsNumber()
+  @Min(1)
+  @Max(300)
+  estimatedPrepTime?: number;
+}

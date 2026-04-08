@@ -15,6 +15,8 @@ import {
   UpdateLoyaltySettingsDto,
   RedeemPointsDto,
   AdjustPointsDto,
+  ConfigureTiersDto,
+  CreatePromotionDto,
 } from './dto';
 import { BusinessRoles, clampPagination, RequireBusinessFeature, UserSession } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
@@ -148,5 +150,103 @@ export class LoyaltyController {
       pagination.limit,
     );
     return { leaderboard };
+  }
+
+  // ==================== TIER ENDPOINTS ====================
+
+  @Post('tiers')
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.MANAGER,
+  )
+  async configureTiers(
+    @Param('businessId') businessId: string,
+    @Body() dto: ConfigureTiersDto,
+  ) {
+    const tiers = await this.loyaltyService.configureTiers(
+      businessId,
+      dto.tiers,
+    );
+    return { tiers };
+  }
+
+  @Get('tiers')
+  async getTiers(@Param('businessId') businessId: string) {
+    const tiers = await this.loyaltyService.getTiers(businessId);
+    return { tiers };
+  }
+
+  @Get('accounts/:customerId/tier')
+  async getAccountTier(
+    @Param('businessId') businessId: string,
+    @Param('customerId') customerId: string,
+  ) {
+    const progress = await this.loyaltyService.getAccountTierProgress(
+      businessId,
+      customerId,
+    );
+    return progress;
+  }
+
+  // ==================== REFERRAL ENDPOINTS ====================
+
+  @Post('referrals')
+  async generateReferral(
+    @Param('businessId') businessId: string,
+    @Body('customerId') customerId: string,
+  ) {
+    const referral = await this.loyaltyService.generateReferralCode(
+      businessId,
+      customerId,
+    );
+    return { referral };
+  }
+
+  @Post('referrals/:code/complete')
+  async completeReferral(
+    @Param('businessId') businessId: string,
+    @Param('code') code: string,
+    @Body('customerId') customerId: string,
+  ) {
+    const referral = await this.loyaltyService.processReferral(
+      businessId,
+      code,
+      customerId,
+    );
+    return { referral };
+  }
+
+  // ==================== PROMOTION ENDPOINTS ====================
+
+  @Post('promotions')
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.MANAGER,
+  )
+  async createPromotion(
+    @Param('businessId') businessId: string,
+    @Body() dto: CreatePromotionDto,
+  ) {
+    const promotion = await this.loyaltyService.createPromotion(
+      businessId,
+      dto,
+    );
+    return { promotion };
+  }
+
+  @Get('promotions')
+  async getPromotions(
+    @Param('businessId') businessId: string,
+    @Query('all') all?: string,
+  ) {
+    const promotions =
+      all === 'true'
+        ? await this.loyaltyService.getAllPromotions(businessId)
+        : await this.loyaltyService.getPromotions(businessId);
+    return { promotions };
   }
 }

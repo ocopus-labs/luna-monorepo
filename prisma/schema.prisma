@@ -51,6 +51,9 @@ model Restaurant {
   usageRecords       UsageRecord[]
   apiKeys            ApiKey[]
   loyaltyAccounts    LoyaltyAccount[]
+  loyaltyTiers       LoyaltyTier[]
+  loyaltyReferrals   LoyaltyReferral[]
+  loyaltyPromotions  LoyaltyPromotion[]
   invoiceCounters    InvoiceCounter[]
   cashDrawerSessions CashDrawerSession[]
   kitchenStations    KitchenStation[]
@@ -69,6 +72,9 @@ model Restaurant {
   deliveries         Delivery[]
   purchaseOrders     PurchaseOrder[]
   autoReorderRules   AutoReorderRule[]
+  accountingExports  AccountingExport[]
+  customerSegments   CustomerSegment[]
+  campaigns          Campaign[]
 
   @@index([ownerId])
   @@index([slug])
@@ -300,9 +306,12 @@ model Customer {
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
 
-  restaurant     Restaurant      @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
-  orders         Order[]
-  loyaltyAccount LoyaltyAccount?
+  restaurant          Restaurant          @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  orders              Order[]
+  loyaltyAccount      LoyaltyAccount?
+  campaignRecipients  CampaignRecipient[]
+  referralsMade       LoyaltyReferral[]   @relation("Referrer")
+  referralsReceived   LoyaltyReferral[]   @relation("Referred")
 
   @@unique([restaurantId, phone])
   @@index([restaurantId, createdAt(sort: Desc)])
@@ -323,6 +332,9 @@ model Order {
   staffName               String?    @map("staff_name")
   orderSource             String     @default("pos") @map("order_source")
   orderType               String     @map("order_type")
+  orderChannel            String?    @map("order_channel")  // dine_in, takeaway, delivery, online
+  deliveryAddress         String?    @map("delivery_address")
+  deliveryNotes           String?    @map("delivery_notes")
   customerInfo            Json       @map("customer_info")
   items                   Json
   pricing                 Json
@@ -788,17 +800,20 @@ model InvoiceCounter {
 // ==================== LOYALTY MODELS ====================
 
 model LoyaltyAccount {
-  id             String   @id @default(uuid())
-  customerId     String   @unique @map("customer_id")
-  restaurantId   String   @map("restaurant_id")
-  points         Int      @default(0)
-  lifetimePoints Int      @default(0) @map("lifetime_points")
-  tier           String   @default("bronze") // bronze, silver, gold, platinum
-  createdAt      DateTime @default(now()) @map("created_at")
-  updatedAt      DateTime @updatedAt @map("updated_at")
+  id             String    @id @default(uuid())
+  customerId     String    @unique @map("customer_id")
+  restaurantId   String    @map("restaurant_id")
+  points         Int       @default(0)
+  lifetimePoints Int       @default(0) @map("lifetime_points")
+  tier           String    @default("bronze") // bronze, silver, gold, platinum
+  tierId         String?   @map("tier_id")
+  pointsExpireAt DateTime? @map("points_expire_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
 
   customer     Customer             @relation(fields: [customerId], references: [id], onDelete: Cascade)
   restaurant   Restaurant           @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  loyaltyTier  LoyaltyTier?         @relation(fields: [tierId], references: [id])
   transactions LoyaltyTransaction[]
 
   @@index([restaurantId])
@@ -806,21 +821,85 @@ model LoyaltyAccount {
 }
 
 model LoyaltyTransaction {
-  id               String   @id @default(uuid())
-  loyaltyAccountId String   @map("loyalty_account_id")
+  id               String    @id @default(uuid())
+  loyaltyAccountId String    @map("loyalty_account_id")
   type             String // earn | redeem | adjust | expire
   points           Int // positive for earn, negative for redeem
   balance          Int // balance after transaction
-  orderId          String?  @map("order_id")
+  orderId          String?   @map("order_id")
   description      String
-  createdBy        String?  @map("created_by")
-  createdAt        DateTime @default(now()) @map("created_at")
+  createdBy        String?   @map("created_by")
+  expiresAt        DateTime? @map("expires_at")
+  expired          Boolean   @default(false)
+  createdAt        DateTime  @default(now()) @map("created_at")
 
   account LoyaltyAccount @relation(fields: [loyaltyAccountId], references: [id], onDelete: Cascade)
 
   @@index([loyaltyAccountId, createdAt(sort: Desc)])
   @@index([orderId])
+  @@index([expired, expiresAt])
   @@map("loyalty_transactions")
+}
+
+// ==================== ADVANCED LOYALTY MODELS ====================
+
+model LoyaltyTier {
+  id             String   @id @default(uuid())
+  restaurantId   String   @map("restaurant_id")
+  name           String   // Bronze, Silver, Gold, Platinum
+  minPoints      Int      @map("min_points")
+  multiplier     Decimal  @default(1) @db.Decimal(3, 2) // points multiplier
+  perks          Json?    // ["free_delivery", "priority_seating"]
+  color          String?
+  sortOrder      Int      @default(0) @map("sort_order")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  restaurant      Restaurant       @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  loyaltyAccounts LoyaltyAccount[]
+
+  @@index([restaurantId, sortOrder])
+  @@map("loyalty_tiers")
+}
+
+model LoyaltyReferral {
+  id                 String    @id @default(uuid())
+  restaurantId       String    @map("restaurant_id")
+  referrerId         String    @map("referrer_id")
+  referredCustomerId String?   @map("referred_customer_id")
+  referralCode       String    @unique @map("referral_code")
+  rewardPoints       Int       @default(0) @map("reward_points")
+  status             String    @default("pending") // pending, completed
+  completedAt        DateTime? @map("completed_at")
+  createdAt          DateTime  @default(now()) @map("created_at")
+
+  restaurant       Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  referrer         Customer   @relation("Referrer", fields: [referrerId], references: [id])
+  referredCustomer Customer?  @relation("Referred", fields: [referredCustomerId], references: [id])
+
+  @@index([restaurantId])
+  @@index([referralCode])
+  @@map("loyalty_referrals")
+}
+
+model LoyaltyPromotion {
+  id             String    @id @default(uuid())
+  restaurantId   String    @map("restaurant_id")
+  name           String
+  type           String    // bonus_points, multiplier, free_item
+  conditions     Json?     // {"minOrderAmount": 500}
+  bonusPoints    Int?      @map("bonus_points")
+  multiplier     Decimal?  @db.Decimal(3, 2)
+  startDate      DateTime  @map("start_date")
+  endDate        DateTime  @map("end_date")
+  active         Boolean   @default(true)
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@index([restaurantId, active])
+  @@map("loyalty_promotions")
 }
 
 enum UserRole {
@@ -1422,4 +1501,82 @@ model AutoReorderRule {
 
   @@unique([restaurantId, inventoryItemId])
   @@map("auto_reorder_rules")
+}
+
+// ==================== ACCOUNTING MODELS ====================
+
+model AccountingExport {
+  id             String    @id @default(uuid())
+  restaurantId   String    @map("restaurant_id")
+  provider       String    // quickbooks, tally, xero, zoho, generic
+  format         String    // csv, iif, xml, json
+  startDate      DateTime  @map("start_date") @db.Date
+  endDate        DateTime  @map("end_date") @db.Date
+  status         String    @default("generating") // generating, ready, downloaded, failed
+  fileUrl        String?   @map("file_url")
+  recordCount    Int?      @map("record_count")
+  error          String?
+  createdBy      String    @map("created_by")
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  @@index([restaurantId, createdAt(sort: Desc)])
+  @@map("accounting_exports")
+}
+
+// ==================== CUSTOMER SEGMENTATION & CAMPAIGNS ====================
+
+model CustomerSegment {
+  id            String   @id @default(uuid())
+  restaurantId  String   @map("restaurant_id")
+  name          String
+  rules         Json     // {"minOrders": 5, "lastVisitDays": 30, "minSpend": 1000, "tags": ["vip"]}
+  autoRefresh   Boolean  @default(false) @map("auto_refresh")
+  customerCount Int      @default(0) @map("customer_count")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  campaigns  Campaign[]
+
+  @@index([restaurantId])
+  @@map("customer_segments")
+}
+
+model Campaign {
+  id          String    @id @default(uuid())
+  restaurantId String   @map("restaurant_id")
+  segmentId   String?   @map("segment_id")
+  name        String
+  channel     String    // email, sms, both
+  subject     String?
+  body        String
+  status      String    @default("draft") // draft, scheduled, sending, sent, failed
+  scheduledAt DateTime? @map("scheduled_at")
+  sentAt      DateTime? @map("sent_at")
+  stats       Json?     // {"sent": 0, "delivered": 0, "opened": 0, "failed": 0}
+  createdBy   String    @map("created_by")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  restaurant Restaurant        @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  segment    CustomerSegment?  @relation(fields: [segmentId], references: [id])
+  recipients CampaignRecipient[]
+
+  @@index([restaurantId, status])
+  @@map("campaigns")
+}
+
+model CampaignRecipient {
+  id         String    @id @default(uuid())
+  campaignId String    @map("campaign_id")
+  customerId String    @map("customer_id")
+  status     String    @default("pending") // pending, sent, delivered, failed, opened
+  sentAt     DateTime? @map("sent_at")
+
+  campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  customer Customer @relation(fields: [customerId], references: [id])
+
+  @@index([campaignId, status])
+  @@map("campaign_recipients")
 }
