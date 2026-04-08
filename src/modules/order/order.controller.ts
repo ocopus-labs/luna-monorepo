@@ -231,6 +231,31 @@ export class OrderController {
     return this.orderService.getOrdersByTable(businessId, tableId);
   }
 
+  @Get(':orderId/thermal-receipt')
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.MANAGER,
+    USER_ROLES.STAFF,
+  )
+  async getThermalReceipt(
+    @Param('businessId') businessId: string,
+    @Param('orderId') orderId: string,
+    @Res() res: Response,
+  ) {
+    const receiptData = await this.orderService.getThermalReceiptData(
+      businessId,
+      orderId,
+    );
+    res.setHeader('Content-Type', 'application/octet-stream');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="receipt-${orderId}.bin"`,
+    );
+    res.send(receiptData);
+  }
+
   @Get(':orderId')
   async getOrderById(
     @Param('businessId') businessId: string,

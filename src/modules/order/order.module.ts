@@ -12,6 +12,7 @@ import { TaxModule } from 'src/modules/tax/tax.module';
 import { InventoryModule } from 'src/modules/inventory/inventory.module';
 import { MenuModule } from 'src/modules/menu/menu.module';
 import { OrderEventListener } from 'src/lib/events/order.listener';
+import { PrintService } from 'src/lib/common';
 
 @Module({
   imports: [
@@ -26,7 +27,7 @@ import { OrderEventListener } from 'src/lib/events/order.listener';
     BullModule.registerQueue({ name: 'order-events' }),
   ],
   controllers: [OrderController],
-  providers: [OrderService, OrderGateway, OrderEventListener],
+  providers: [OrderService, OrderGateway, OrderEventListener, PrintService],
   exports: [OrderService, OrderGateway],
 })
 export class OrderModule {}

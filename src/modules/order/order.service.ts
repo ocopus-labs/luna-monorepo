@@ -35,7 +35,8 @@ import { calculateTaxForOrder } from 'src/modules/tax/utils/tax-calculator';
 import type { TaxBreakdown } from 'src/modules/tax/interfaces';
 import { InventoryService } from 'src/modules/inventory/inventory.service';
 import { MenuService } from 'src/modules/menu/menu.service';
-import { generateOrderNumber } from 'src/lib/common';
+import { generateOrderNumber, PrintService } from 'src/lib/common';
+import type { ReceiptData } from 'src/lib/common';
 import type { MenuItemIngredient } from 'src/modules/menu/interfaces';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
@@ -58,6 +59,7 @@ export class OrderService {
     private readonly inventoryService: InventoryService,
     private readonly menuService: MenuService,
     private readonly eventEmitter: EventEmitter2,
+    private readonly printService: PrintService,
   ) {}
 
   private calculateItemTotal(item: CreateOrderDto['items'][0]): number {
@@ -2326,5 +2328,83 @@ export class OrderService {
       status: 'cancelled',
       reason: reason || 'QR order rejected',
     });
+  }
+
+  async getThermalReceiptData(
+    businessId: string,
+    orderId: string,
+  ): Promise<Buffer> {
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, restaurantId: businessId, deletedAt: null },
+      include: {
+        table: true,
+        staff: { select: { id: true, name: true } },
+        payments: { where: { deletedAt: null }, orderBy: { createdAt: 'desc' }, take: 1 },
+        restaurant: {
+          select: { name: true, address: true, contact: true, businessInfo: true },
+        },
+      },
+    });
+
+    if (!order) {
+      throw new NotFoundException('Order not found');
+    }
+
+    const items = order.items as unknown as OrderItem[];
+    const pricing = order.pricing as unknown as OrderPricing;
+    const address = order.restaurant.address as { street?: string; city?: string; state?: string; zip?: string } | null;
+    const contact = order.restaurant.contact as { phone?: string } | null;
+    const businessInfo = order.restaurant.businessInfo as { gstin?: string; taxId?: string } | null;
+
+    const latestPayment = order.payments[0];
+    const paymentMethod = latestPayment?.method || 'cash';
+    const amountPaid = latestPayment ? Number(latestPayment.amount) : pricing.total;
+    const paymentReceipt = latestPayment?.receipt as { change?: number } | null;
+
+    const receiptData: ReceiptData = {
+      businessName: order.restaurant.name,
+      businessAddress: address
+        ? [address.street, address.city, address.state, address.zip].filter(Boolean).join(', ')
+        : undefined,
+      businessPhone: contact?.phone,
+      gstin: businessInfo?.gstin || businessInfo?.taxId,
+      receiptNumber: order.invoiceNumber || order.orderNumber,
+      tableName: order.tableNumber || order.table?.displayName,
+      captainName: order.staffName || order.staff?.name,
+      items: items
+        .filter((item) => item.status !== 'cancelled')
+        .map((item) => ({
+          name: item.name,
+          quantity: item.quantity,
+          price: item.basePrice,
+          modifiers: item.modifiers
+            ? [
+                item.modifiers.size?.name,
+                item.modifiers.spiceLevel?.name,
+                ...(item.modifiers.addOns?.map((a) => a.name) || []),
+              ]
+                .filter(Boolean)
+                .join(', ') || undefined
+            : undefined,
+        })),
+      subtotal: pricing.subtotal,
+      taxBreakdown: pricing.taxBreakdown?.componentTotals
+        ? Object.entries(pricing.taxBreakdown.componentTotals).map(
+            ([name, amount]: [string, number]) => ({ name, amount }),
+          )
+        : undefined,
+      discount:
+        pricing.discountAmount > 0
+          ? { label: 'Discount', amount: pricing.discountAmount }
+          : undefined,
+      total: pricing.total,
+      paymentMethod,
+      amountPaid,
+      change: paymentReceipt?.change,
+      timestamp: order.createdAt,
+    };
+
+    const encoded = this.printService.generateReceipt(receiptData);
+    return Buffer.from(encoded);
   }
 }
