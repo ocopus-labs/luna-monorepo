@@ -45,6 +45,10 @@ import { KitchenStationModule } from './modules/kitchen-station';
 import { HealthModule } from './modules/health';
 import { NotificationModule } from './modules/notification';
 import { ReceiptDeliveryModule } from './modules/receipt';
+import { StaffScheduleModule } from './modules/schedule';
+import { DeliveryModule } from './modules/delivery';
+import { WaitlistModule } from './modules/waitlist';
+import { PurchaseOrderModule } from './modules/purchase-order';
 
 @Module({
   imports: [
@@ -139,6 +143,10 @@ import { ReceiptDeliveryModule } from './modules/receipt';
     HealthModule,
     NotificationModule,
     ReceiptDeliveryModule,
+    StaffScheduleModule,
+    DeliveryModule,
+    WaitlistModule,
+    PurchaseOrderModule,
   ],
   controllers: [AppController],
   providers: [
