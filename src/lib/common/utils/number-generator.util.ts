@@ -19,3 +19,7 @@ export function generatePaymentNumber(): string {
 export function generateReceiptNumber(): string {
   return `RCP-${timestampBase36()}-${randomSuffix(8)}`;
 }
+
+export function generatePurchaseOrderNumber(): string {
+  return `PO-${timestampBase36()}-${randomSuffix(4)}`;
+}
