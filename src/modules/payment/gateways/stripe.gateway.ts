@@ -14,19 +14,28 @@ import {
 export class StripeGateway implements PaymentGateway {
   private readonly logger = new Logger(StripeGateway.name);
   readonly name = 'stripe';
-  private stripe: StripeConstructor.Stripe;
-  private webhookSecret: string;
+  private stripe: StripeConstructor.Stripe | null = null;
+  private webhookSecret: string = '';
 
   constructor(private config: ConfigService) {
-    this.stripe = StripeConstructor(
-      this.config.getOrThrow('STRIPE_SECRET_KEY'),
-    );
-    this.webhookSecret = this.config.getOrThrow('STRIPE_WEBHOOK_SECRET');
+    const secretKey = this.config.get<string>('STRIPE_SECRET_KEY');
+    if (secretKey) {
+      this.stripe = StripeConstructor(secretKey);
+      this.webhookSecret = this.config.get('STRIPE_WEBHOOK_SECRET', '');
+      this.logger.log('Stripe gateway initialized');
+    } else {
+      this.logger.warn('Stripe not configured — STRIPE_SECRET_KEY missing');
+    }
+  }
+
+  get enabled(): boolean {
+    return this.stripe !== null;
   }
 
   async createPaymentIntent(
     input: CreatePaymentIntentInput,
   ): Promise<PaymentIntentResult> {
+    if (!this.stripe) throw new Error('Stripe is not configured');
     const intent = await this.stripe.paymentIntents.create({
       amount: input.amount,
       currency: input.currency.toLowerCase(),
@@ -43,11 +52,13 @@ export class StripeGateway implements PaymentGateway {
   }
 
   async confirmPayment(intentId: string): Promise<{ status: string }> {
+    if (!this.stripe) throw new Error('Stripe is not configured');
     const intent = await this.stripe.paymentIntents.retrieve(intentId);
     return { status: intent.status };
   }
 
   async refund(input: RefundInput): Promise<RefundResult> {
+    if (!this.stripe) throw new Error('Stripe is not configured');
     const refund = await this.stripe.refunds.create({
       payment_intent: input.paymentIntentId,
       amount: input.amount,
@@ -62,6 +73,7 @@ export class StripeGateway implements PaymentGateway {
   }
 
   verifyWebhookSignature(payload: string | Buffer, signature: string): boolean {
+    if (!this.stripe) return false;
     try {
       this.stripe.webhooks.constructEvent(
         payload,

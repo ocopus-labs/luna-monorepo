@@ -6,15 +6,19 @@ export class NotificationConfigService {
   constructor(private readonly configService: ConfigService) {}
 
   get twilioAccountSid(): string {
-    return this.configService.getOrThrow('TWILIO_ACCOUNT_SID');
+    return this.configService.get('TWILIO_ACCOUNT_SID', '');
   }
 
   get twilioAuthToken(): string {
-    return this.configService.getOrThrow('TWILIO_AUTH_TOKEN');
+    return this.configService.get('TWILIO_AUTH_TOKEN', '');
   }
 
   get twilioFromNumber(): string {
-    return this.configService.getOrThrow('TWILIO_FROM_NUMBER');
+    return this.configService.get('TWILIO_FROM_NUMBER', '');
+  }
+
+  get twilioEnabled(): boolean {
+    return !!(this.twilioAccountSid && this.twilioAuthToken);
   }
 
   get twilioWhatsappNumber(): string {

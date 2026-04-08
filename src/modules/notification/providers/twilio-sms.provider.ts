@@ -11,16 +11,24 @@ import Twilio from 'twilio';
 export class TwilioSmsProvider implements NotificationProvider {
   private readonly logger = new Logger(TwilioSmsProvider.name);
   readonly type = 'sms' as const;
-  private client: ReturnType<typeof Twilio>;
+  private client: ReturnType<typeof Twilio> | null = null;
 
   constructor(private readonly notificationConfig: NotificationConfigService) {
-    this.client = Twilio(
-      notificationConfig.twilioAccountSid,
-      notificationConfig.twilioAuthToken,
-    );
+    if (notificationConfig.twilioEnabled) {
+      this.client = Twilio(
+        notificationConfig.twilioAccountSid,
+        notificationConfig.twilioAuthToken,
+      );
+      this.logger.log('Twilio SMS provider initialized');
+    } else {
+      this.logger.warn('Twilio not configured — SMS disabled');
+    }
   }
 
   async send(payload: SmsPayload): Promise<SendResult> {
+    if (!this.client) {
+      return { success: false, error: 'Twilio is not configured' };
+    }
     try {
       const message = await this.client.messages.create({
         to: payload.to,

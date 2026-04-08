@@ -22,8 +22,6 @@ const RECOMMENDED_ENV_VARS = [
   'FRONTEND_URL',
   'RESEND_API_KEY',
   'DODO_WEBHOOK_SECRET',
-  'STRIPE_SECRET_KEY',
-  'STRIPE_WEBHOOK_SECRET',
 ] as const;
 
 function validateEnv() {
