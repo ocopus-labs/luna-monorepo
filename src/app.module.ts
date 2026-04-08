@@ -49,6 +49,7 @@ import { StaffScheduleModule } from './modules/schedule';
 import { DeliveryModule } from './modules/delivery';
 import { WaitlistModule } from './modules/waitlist';
 import { PurchaseOrderModule } from './modules/purchase-order';
+import { AccountingModule } from './modules/accounting';
 
 @Module({
   imports: [
@@ -147,6 +148,7 @@ import { PurchaseOrderModule } from './modules/purchase-order';
     DeliveryModule,
     WaitlistModule,
     PurchaseOrderModule,
+    AccountingModule,
   ],
   controllers: [AppController],
   providers: [
