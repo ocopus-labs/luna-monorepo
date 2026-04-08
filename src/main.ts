@@ -22,6 +22,8 @@ const RECOMMENDED_ENV_VARS = [
   'FRONTEND_URL',
   'RESEND_API_KEY',
   'DODO_WEBHOOK_SECRET',
+  'STRIPE_SECRET_KEY',
+  'STRIPE_WEBHOOK_SECRET',
 ] as const;
 
 function validateEnv() {
@@ -85,6 +87,15 @@ async function bootstrap() {
     }),
   );
 
+  app.use(
+    '/webhook/stripe',
+    bodyParser.json({
+      verify: (req: any, _res, buf) => {
+        req.rawBody = buf.toString('utf8');
+      },
+    }),
+  );
+
   // Apply JSON body parser for MCP endpoint
   app.use('/api/mcp', bodyParser.json());
 
@@ -107,7 +118,13 @@ async function bootstrap() {
 
   // Set global API prefix (exclude Better Auth routes and webhook routes)
   app.setGlobalPrefix('api/v1', {
-    exclude: ['webhook/dodo', 'webhook/razorpay', 'health', 'api/auth/(.*)'],
+    exclude: [
+      'webhook/dodo',
+      'webhook/razorpay',
+      'webhook/stripe',
+      'health',
+      'api/auth/(.*)',
+    ],
   });
 
   const port = process.env.PORT ?? 3000;

@@ -10,6 +10,11 @@ import {
   RazorpayController,
   RazorpayWebhookController,
 } from './razorpay';
+import {
+  StripeController,
+  StripeWebhookController,
+} from './stripe';
+import { StripeGateway } from './gateways/stripe.gateway';
 
 @Module({
   imports: [PrismaModule, BusinessModule, TaxModule, CashDrawerModule],
@@ -17,8 +22,10 @@ import {
     PaymentController,
     RazorpayController,
     RazorpayWebhookController,
+    StripeController,
+    StripeWebhookController,
   ],
-  providers: [PaymentService, RazorpayService],
-  exports: [PaymentService, RazorpayService],
+  providers: [PaymentService, RazorpayService, StripeGateway],
+  exports: [PaymentService, RazorpayService, StripeGateway],
 })
 export class PaymentModule {}

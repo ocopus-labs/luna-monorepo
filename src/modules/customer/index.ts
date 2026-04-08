@@ -1,5 +1,10 @@
 export { CustomerModule } from './customer.module';
 export { CustomerService } from './customer.service';
 export { CustomerController } from './customer.controller';
+export { SegmentService } from './segmentation/segment.service';
+export { SegmentController } from './segmentation/segment.controller';
+export { CampaignService } from './campaigns/campaign.service';
+export { CampaignController } from './campaigns/campaign.controller';
+export { CampaignProcessor } from './campaigns/campaign.processor';
 export * from './dto';
 export * from './interfaces';
