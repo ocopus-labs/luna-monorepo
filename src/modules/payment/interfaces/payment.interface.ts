@@ -1,10 +1,15 @@
-export type PaymentMethod =
-  | 'cash'
-  | 'card'
-  | 'upi'
-  | 'net_banking'
-  | 'wallet'
-  | 'other';
+export const PAYMENT_METHODS = [
+  'cash',
+  'card',
+  'upi',
+  'net_banking',
+  'wallet',
+  'razorpay',
+  'stripe',
+  'other',
+] as const;
+
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 export type PaymentStatus =
   | 'pending'
   | 'completed'

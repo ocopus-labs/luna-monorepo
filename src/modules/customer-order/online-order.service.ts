@@ -12,6 +12,7 @@ import { TaxService } from 'src/modules/tax/tax.service';
 import { DeliveryZoneService } from 'src/modules/delivery/delivery-zone.service';
 import { PaymentCredentialsService } from 'src/modules/payment-credentials';
 import { StripeGateway } from 'src/modules/payment/gateways/stripe.gateway';
+import { RazorpayService } from 'src/modules/payment';
 import { calculateTaxForOrder } from 'src/modules/tax/utils/tax-calculator';
 import { v4 as uuidv4 } from 'uuid';
 import { generateOrderNumber } from 'src/lib/common';
@@ -45,6 +46,7 @@ export class OnlineOrderService {
     private readonly deliveryZoneService: DeliveryZoneService,
     private readonly paymentCredentialsService: PaymentCredentialsService,
     private readonly stripeGateway: StripeGateway,
+    private readonly razorpayService: RazorpayService,
   ) {}
 
   // ==================== Helpers ====================
@@ -360,6 +362,99 @@ export class OnlineOrderService {
       clientSecret: result.clientSecret,
       intentId: result.intentId,
     };
+  }
+
+  async createOnlineRazorpayOrder(
+    slug: string,
+    dto: { orderId: string; amount: number; currency: string },
+  ) {
+    const restaurant = await this.prisma.restaurant.findUnique({
+      where: { slug },
+      select: { id: true, settings: true },
+    });
+    if (!restaurant) throw new NotFoundException('Business not found');
+
+    // Verify the order belongs to this business and is still pending
+    const order = await this.prisma.order.findFirst({
+      where: {
+        id: dto.orderId,
+        restaurantId: restaurant.id,
+        paymentStatus: 'pending',
+      },
+    });
+    if (!order) throw new NotFoundException('Order not found or already paid');
+
+    // Verify amount matches order total (anti-tamper)
+    const pricing = order.pricing as { total?: number } | null;
+    if (Math.abs((pricing?.total || 0) - dto.amount) > 0.01) {
+      throw new BadRequestException('Amount mismatch');
+    }
+
+    // Create Razorpay order via per-business credentials.
+    // RazorpayService.createOrderForBusiness converts to paise internally
+    // (amount * 100), so pass the raw currency-unit amount here.
+    const rzpOrder = await this.razorpayService.createOrderForBusiness(
+      restaurant.id,
+      {
+        amount: dto.amount,
+        currency: dto.currency,
+        receipt: order.orderNumber,
+        notes: { source: 'online_order', slug, orderId: dto.orderId },
+      },
+    );
+
+    return {
+      orderId: rzpOrder.id,
+      amount: rzpOrder.amount,
+      currency: rzpOrder.currency,
+    };
+  }
+
+  async verifyOnlineRazorpayPayment(
+    slug: string,
+    dto: {
+      orderId: string;
+      razorpay_order_id: string;
+      razorpay_payment_id: string;
+      razorpay_signature: string;
+    },
+  ) {
+    const restaurant = await this.prisma.restaurant.findUnique({
+      where: { slug },
+      select: { id: true },
+    });
+    if (!restaurant) throw new NotFoundException('Business not found');
+
+    const order = await this.prisma.order.findFirst({
+      where: { id: dto.orderId, restaurantId: restaurant.id },
+    });
+    if (!order) throw new NotFoundException('Order not found');
+
+    // Verify signature with per-business credentials
+    const verified =
+      await this.razorpayService.verifyPaymentSignatureForBusiness(
+        restaurant.id,
+        {
+          razorpay_order_id: dto.razorpay_order_id,
+          razorpay_payment_id: dto.razorpay_payment_id,
+          razorpay_signature: dto.razorpay_signature,
+        },
+      );
+
+    if (!verified) {
+      throw new BadRequestException('Invalid payment signature');
+    }
+
+    // Mark order as paid
+    await this.prisma.order.update({
+      where: { id: order.id },
+      data: {
+        paymentStatus: 'paid',
+        balanceDue: 0,
+      },
+    });
+
+    return { verified: true, orderId: order.id };
   }
 
   // ==================== Checkout ====================

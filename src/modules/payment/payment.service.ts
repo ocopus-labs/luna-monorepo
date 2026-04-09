@@ -717,6 +717,8 @@ export class PaymentService {
       upi: { count: 0, amount: 0 },
       net_banking: { count: 0, amount: 0 },
       wallet: { count: 0, amount: 0 },
+      razorpay: { count: 0, amount: 0 },
+      stripe: { count: 0, amount: 0 },
       other: { count: 0, amount: 0 },
     };
 

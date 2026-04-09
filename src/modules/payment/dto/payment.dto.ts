@@ -10,7 +10,7 @@ import {
   MaxLength,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import type { PaymentMethod } from '../interfaces';
+import { PAYMENT_METHODS, type PaymentMethod } from '../interfaces';
 
 class CustomerInfoDto {
   @IsOptional()
@@ -65,7 +65,7 @@ export class CreatePaymentDto {
   @Max(999999.99)
   amount: number;
 
-  @IsEnum(['cash', 'card', 'upi', 'net_banking', 'wallet', 'other'])
+  @IsEnum(PAYMENT_METHODS)
   method: PaymentMethod;
 
   @IsString()
@@ -105,7 +105,7 @@ class SplitPaymentItemDto {
   @Max(999999.99)
   amount: number;
 
-  @IsEnum(['cash', 'card', 'upi', 'net_banking', 'wallet', 'other'])
+  @IsEnum(PAYMENT_METHODS)
   method: PaymentMethod;
 
   @IsOptional()
@@ -149,7 +149,7 @@ export class ProcessRefundDto {
   @MaxLength(1000)
   reason?: string;
 
-  @IsEnum(['cash', 'card', 'upi', 'net_banking', 'wallet', 'other'])
+  @IsEnum(PAYMENT_METHODS)
   refundMethod: PaymentMethod;
 }
 
