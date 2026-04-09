@@ -3,6 +3,7 @@ import {
   Post,
   Body,
   Headers,
+  Param,
   Req,
   Res,
   HttpCode,
@@ -129,11 +130,54 @@ export class RazorpayWebhookController {
     }
 
     const payload = JSON.parse(rawBody);
+    return this.processEvent(payload, res);
+  }
+
+  /**
+   * Per-business webhook endpoint — uses business-specific credentials.
+   * Each business configures their Razorpay webhook to point at this URL
+   * (e.g. https://api.example.com/webhook/razorpay/<businessId>) so the
+   * correct webhook secret is loaded for signature verification.
+   */
+  @Post('razorpay/:businessId')
+  @HttpCode(HttpStatus.OK)
+  async handleBusinessWebhook(
+    @Param('businessId') businessId: string,
+    @Headers('x-razorpay-signature') signature: string,
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    const rawBody = (req as any).rawBody as string;
+    if (!rawBody) {
+      throw new BadRequestException('Raw body not available');
+    }
+
+    const verified =
+      await this.razorpayService.verifyWebhookSignatureForBusiness(
+        businessId,
+        rawBody,
+        signature,
+      );
+    if (!verified) {
+      throw new BadRequestException('Invalid webhook signature');
+    }
+
+    const payload = JSON.parse(rawBody);
+    return this.processEvent(payload, res, businessId);
+  }
+
+  private async processEvent(
+    payload: any,
+    res: Response,
+    businessId?: string,
+  ) {
     const eventType = payload.event;
     const entity =
       payload.payload?.payment?.entity || payload.payload?.refund?.entity;
 
-    this.logger.log(`Razorpay webhook: ${eventType}`);
+    this.logger.log(
+      `Razorpay webhook: ${eventType}${businessId ? ` (business=${businessId})` : ''}`,
+    );
 
     // Idempotency check
     const eventId = `rzp_${payload.event}_${entity?.id || Date.now()}`;

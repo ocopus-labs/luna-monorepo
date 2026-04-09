@@ -65,34 +65,20 @@ async function bootstrap() {
   const authHandler = toNodeHandler(betterAuthService.instance as any);
   app.use('/api/auth', authHandler);
 
-  // Apply raw body capture for webhook routes BEFORE any other middleware
-  // This must be done first to capture the raw body for signature verification
-  app.use(
-    '/webhook/dodo',
-    bodyParser.json({
-      verify: (req: any, _res, buf) => {
-        req.rawBody = buf.toString('utf8');
-      },
-    }),
-  );
+  // Apply raw body capture for webhook routes BEFORE any other middleware.
+  // This must be done first to capture the raw body for signature verification.
+  // Express mounts middleware as a path prefix, so these entries cover both
+  // the platform-level routes (e.g. /webhook/stripe) and the per-business
+  // variants (e.g. /webhook/stripe/<businessId>).
+  const captureRawBody = bodyParser.json({
+    verify: (req: any, _res, buf) => {
+      req.rawBody = buf.toString('utf8');
+    },
+  });
 
-  app.use(
-    '/webhook/razorpay',
-    bodyParser.json({
-      verify: (req: any, _res, buf) => {
-        req.rawBody = buf.toString('utf8');
-      },
-    }),
-  );
-
-  app.use(
-    '/webhook/stripe',
-    bodyParser.json({
-      verify: (req: any, _res, buf) => {
-        req.rawBody = buf.toString('utf8');
-      },
-    }),
-  );
+  app.use('/webhook/dodo', captureRawBody);
+  app.use('/webhook/razorpay', captureRawBody);
+  app.use('/webhook/stripe', captureRawBody);
 
   // Apply JSON body parser for MCP endpoint
   app.use('/api/mcp', bodyParser.json());
@@ -114,12 +100,17 @@ async function bootstrap() {
   // Global exception filter — sanitizes error responses and logs
   app.useGlobalFilters(new AllExceptionsFilter());
 
-  // Set global API prefix (exclude Better Auth routes and webhook routes)
+  // Set global API prefix (exclude Better Auth routes and webhook routes).
+  // Both the platform-level routes and the per-business variants
+  // (/webhook/<provider>/:businessId) are excluded so they are not
+  // accidentally served under /api/v1.
   app.setGlobalPrefix('api/v1', {
     exclude: [
       'webhook/dodo',
       'webhook/razorpay',
+      'webhook/razorpay/(.*)',
       'webhook/stripe',
+      'webhook/stripe/(.*)',
       'health',
       'api/auth/(.*)',
     ],

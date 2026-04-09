@@ -5,6 +5,7 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { ModuleRef } from '@nestjs/core';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { AuditLogService } from 'src/lib/common';
 import {
@@ -36,6 +37,7 @@ export class PaymentCredentialsService {
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
     private readonly auditLog: AuditLogService,
+    private readonly moduleRef: ModuleRef,
   ) {}
 
   private readonly PROVIDERS: PaymentProvider[] = [
@@ -43,6 +45,38 @@ export class PaymentCredentialsService {
     'razorpay',
     'dodo',
   ];
+
+  /**
+   * Invalidate cached gateway clients for a business after credential writes.
+   * Uses ModuleRef + dynamic import to avoid the circular dependency that
+   * would arise if payment-credentials statically imported the payment module.
+   * Silently no-ops if the gateway isn't available (e.g. during early init).
+   */
+  private async invalidateGatewayCaches(businessId: string): Promise<void> {
+    try {
+      const { StripeGateway } = await import(
+        'src/modules/payment/gateways/stripe.gateway'
+      );
+      const stripeGateway = this.moduleRef.get(StripeGateway, {
+        strict: false,
+      });
+      stripeGateway?.invalidateBusinessCache(businessId);
+    } catch {
+      // Gateway not available — fine
+    }
+
+    try {
+      const { RazorpayService } = await import(
+        'src/modules/payment/razorpay/razorpay.service'
+      );
+      const razorpayService = this.moduleRef.get(RazorpayService, {
+        strict: false,
+      });
+      razorpayService?.invalidateBusinessCache(businessId);
+    } catch {
+      // Gateway not available — fine
+    }
+  }
 
   /**
    * Get the effective credentials for a business + provider.
@@ -297,6 +331,10 @@ export class PaymentCredentialsService {
       data: { settings: newSettings as object },
     });
 
+    // Invalidate any cached gateway clients so the new credentials take
+    // effect immediately rather than waiting for the 5-minute cache TTL.
+    await this.invalidateGatewayCaches(businessId);
+
     // Audit log (don't log the actual secret)
     await this.auditLog.create(
       businessId,
@@ -351,6 +389,10 @@ export class PaymentCredentialsService {
         } as object,
       },
     });
+
+    // Invalidate any cached gateway clients so the removal takes effect
+    // immediately rather than waiting for the 5-minute cache TTL.
+    await this.invalidateGatewayCaches(businessId);
 
     await this.auditLog.create(
       businessId,
