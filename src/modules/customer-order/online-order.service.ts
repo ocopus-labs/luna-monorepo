@@ -10,6 +10,8 @@ import { UsageTrackingService } from 'src/modules/subscription/usage-tracking.se
 import { DodoService } from 'src/modules/subscription/dodo/dodo.service';
 import { TaxService } from 'src/modules/tax/tax.service';
 import { DeliveryZoneService } from 'src/modules/delivery/delivery-zone.service';
+import { PaymentCredentialsService } from 'src/modules/payment-credentials';
+import { StripeGateway } from 'src/modules/payment/gateways/stripe.gateway';
 import { calculateTaxForOrder } from 'src/modules/tax/utils/tax-calculator';
 import { v4 as uuidv4 } from 'uuid';
 import { generateOrderNumber } from 'src/lib/common';
@@ -41,6 +43,8 @@ export class OnlineOrderService {
     private readonly dodoService: DodoService,
     private readonly taxService: TaxService,
     private readonly deliveryZoneService: DeliveryZoneService,
+    private readonly paymentCredentialsService: PaymentCredentialsService,
+    private readonly stripeGateway: StripeGateway,
   ) {}
 
   // ==================== Helpers ====================
@@ -256,6 +260,33 @@ export class OnlineOrderService {
     const currency = (settings?.currency as string) || 'INR';
     const businessHours = (settings?.businessHours as any) || null;
 
+    // Look up per-business payment gateway credentials. We only expose public
+    // (publishable) fields to the online ordering client — never secrets.
+    const [stripeCred, razorpayCred] = await Promise.all([
+      this.paymentCredentialsService
+        .getCredential(restaurant.id, 'stripe')
+        .catch(() => null),
+      this.paymentCredentialsService
+        .getCredential(restaurant.id, 'razorpay')
+        .catch(() => null),
+    ]);
+
+    const stripeGateway = stripeCred
+      ? {
+          enabled: stripeCred.enabled,
+          publishableKey: stripeCred.publishableKey ?? null,
+          mode: stripeCred.mode,
+        }
+      : { enabled: false, publishableKey: null, mode: 'test' as const };
+
+    const razorpayGateway = razorpayCred
+      ? {
+          enabled: razorpayCred.enabled,
+          keyId: razorpayCred.keyId ?? null,
+          mode: razorpayCred.mode,
+        }
+      : { enabled: false, keyId: null, mode: 'test' as const };
+
     return {
       business: {
         id: restaurant.id,
@@ -278,6 +309,56 @@ export class OnlineOrderService {
       paymentMethods: {
         dodo: this.dodoService.isOrderPaymentConfigured(),
       },
+      paymentGateways: {
+        stripe: stripeGateway,
+        razorpay: razorpayGateway,
+        dodo: { enabled: this.dodoService.isOrderPaymentConfigured() },
+      },
+    };
+  }
+
+  // ==================== Online Payment Intent ====================
+
+  async createOnlineStripeIntent(
+    slug: string,
+    dto: {
+      orderId: string;
+      amount: number;
+      currency: string;
+      customerEmail?: string;
+    },
+  ) {
+    const restaurant = await this.prisma.restaurant.findUnique({
+      where: { slug },
+      select: { id: true, settings: true },
+    });
+    if (!restaurant) throw new NotFoundException('Business not found');
+
+    // Verify the order belongs to this business and is still pending
+    const order = await this.prisma.order.findFirst({
+      where: {
+        id: dto.orderId,
+        restaurantId: restaurant.id,
+        paymentStatus: 'pending',
+      },
+    });
+    if (!order) throw new NotFoundException('Order not found or already paid');
+
+    // Create payment intent via per-business Stripe credentials
+    const result = await this.stripeGateway.createPaymentIntentForBusiness(
+      restaurant.id,
+      {
+        amount: Math.round(dto.amount * 100), // convert to cents/paise
+        currency: dto.currency,
+        orderId: dto.orderId,
+        customerEmail: dto.customerEmail,
+        metadata: { source: 'online_order', slug },
+      },
+    );
+
+    return {
+      clientSecret: result.clientSecret,
+      intentId: result.intentId,
     };
   }
 

@@ -56,6 +56,25 @@ export class OnlineOrderController {
     return this.onlineOrderService.checkout(slug, dto);
   }
 
+  @Post('order-online/:slug/create-payment-intent')
+  @AllowAnonymous()
+  @Throttle({
+    short: { ttl: 2000, limit: 3 },
+    medium: { ttl: 60000, limit: 10 },
+  })
+  async createPaymentIntent(
+    @Param('slug') slug: string,
+    @Body()
+    dto: {
+      orderId: string;
+      amount: number;
+      currency: string;
+      customerEmail?: string;
+    },
+  ) {
+    return this.onlineOrderService.createOnlineStripeIntent(slug, dto);
+  }
+
   // ==================== PROTECTED ENDPOINTS (business owner/manager) ====================
 
   @Get('business/:businessId/online-ordering/settings')

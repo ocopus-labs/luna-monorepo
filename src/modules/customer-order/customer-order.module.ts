@@ -9,6 +9,8 @@ import { QrModule } from 'src/modules/qr/qr.module';
 import { SubscriptionModule } from 'src/modules/subscription/subscription.module';
 import { TaxModule } from 'src/modules/tax/tax.module';
 import { DeliveryModule } from 'src/modules/delivery/delivery.module';
+import { PaymentCredentialsModule } from 'src/modules/payment-credentials';
+import { PaymentModule } from 'src/modules/payment/payment.module';
 
 @Module({
   imports: [
@@ -18,6 +20,8 @@ import { DeliveryModule } from 'src/modules/delivery/delivery.module';
     SubscriptionModule,
     TaxModule,
     DeliveryModule,
+    PaymentCredentialsModule,
+    PaymentModule,
   ],
   controllers: [CustomerOrderController, OnlineOrderController],
   providers: [CustomerOrderService, OnlineOrderService],
