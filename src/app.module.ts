@@ -50,6 +50,7 @@ import { DeliveryModule } from './modules/delivery';
 import { WaitlistModule } from './modules/waitlist';
 import { PurchaseOrderModule } from './modules/purchase-order';
 import { AccountingModule } from './modules/accounting';
+import { PaymentCredentialsModule } from './modules/payment-credentials';
 
 @Module({
   imports: [
@@ -149,6 +150,7 @@ import { AccountingModule } from './modules/accounting';
     WaitlistModule,
     PurchaseOrderModule,
     AccountingModule,
+    PaymentCredentialsModule,
   ],
   controllers: [AppController],
   providers: [
