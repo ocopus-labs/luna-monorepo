@@ -15,9 +15,16 @@ import {
   StripeWebhookController,
 } from './stripe';
 import { StripeGateway } from './gateways/stripe.gateway';
+import { PaymentCredentialsModule } from 'src/modules/payment-credentials';
 
 @Module({
-  imports: [PrismaModule, BusinessModule, TaxModule, CashDrawerModule],
+  imports: [
+    PrismaModule,
+    BusinessModule,
+    TaxModule,
+    CashDrawerModule,
+    PaymentCredentialsModule,
+  ],
   controllers: [
     PaymentController,
     RazorpayController,
