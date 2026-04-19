@@ -16,15 +16,15 @@ import { RazorpayService } from 'src/modules/payment';
 import { calculateTaxForOrder } from 'src/modules/tax/utils/tax-calculator';
 import { v4 as uuidv4 } from 'uuid';
 import { generateOrderNumber } from 'src/lib/common';
-import type {
-  OrderingSettings,
-  OnlineOrderingConfig,
-} from './interfaces';
+import type { OrderingSettings, OnlineOrderingConfig } from './interfaces';
 import {
   DEFAULT_ORDERING_SETTINGS,
   DEFAULT_ONLINE_ORDERING_CONFIG,
 } from './interfaces';
-import type { OnlineOrderCheckoutDto, UpdateOnlineOrderingSettingsDto } from './dto';
+import type {
+  OnlineOrderCheckoutDto,
+  UpdateOnlineOrderingSettingsDto,
+} from './dto';
 import type {
   OrderItem,
   OrderPricing,
@@ -51,7 +51,9 @@ export class OnlineOrderService {
 
   // ==================== Helpers ====================
 
-  private getOnlineOrderingConfig(settings: Record<string, unknown>): OnlineOrderingConfig {
+  private getOnlineOrderingConfig(
+    settings: Record<string, unknown>,
+  ): OnlineOrderingConfig {
     const ordering = {
       ...DEFAULT_ORDERING_SETTINGS,
       ...(settings?.ordering as Partial<OrderingSettings>),
@@ -69,9 +71,13 @@ export class OnlineOrderService {
   ): void {
     if (submitted.size && actual.sizes) {
       const actualSize = actual.sizes.find(
-        (s: any) => s.id === submitted.size.id || s.name === submitted.size.name,
+        (s: any) =>
+          s.id === submitted.size.id || s.name === submitted.size.name,
       );
-      if (actualSize && Math.abs(actualSize.price - submitted.size.price) > 0.01) {
+      if (
+        actualSize &&
+        Math.abs(actualSize.price - submitted.size.price) > 0.01
+      ) {
         throw new BadRequestException(
           `Size price for "${itemName}" has changed. Please refresh.`,
         );
@@ -79,9 +85,14 @@ export class OnlineOrderService {
     }
     if (submitted.spiceLevel && actual.spiceLevels) {
       const actualSpice = actual.spiceLevels.find(
-        (s: any) => s.id === submitted.spiceLevel.id || s.name === submitted.spiceLevel.name,
+        (s: any) =>
+          s.id === submitted.spiceLevel.id ||
+          s.name === submitted.spiceLevel.name,
       );
-      if (actualSpice && Math.abs(actualSpice.price - submitted.spiceLevel.price) > 0.01) {
+      if (
+        actualSpice &&
+        Math.abs(actualSpice.price - submitted.spiceLevel.price) > 0.01
+      ) {
         throw new BadRequestException(
           `Spice level price for "${itemName}" has changed. Please refresh.`,
         );
@@ -90,9 +101,13 @@ export class OnlineOrderService {
     if (submitted.addOns && actual.addOns) {
       for (const submittedAddOn of submitted.addOns) {
         const actualAddOn = actual.addOns.find(
-          (a: any) => a.id === submittedAddOn.id || a.name === submittedAddOn.name,
+          (a: any) =>
+            a.id === submittedAddOn.id || a.name === submittedAddOn.name,
         );
-        if (actualAddOn && Math.abs(actualAddOn.price - submittedAddOn.price) > 0.01) {
+        if (
+          actualAddOn &&
+          Math.abs(actualAddOn.price - submittedAddOn.price) > 0.01
+        ) {
           throw new BadRequestException(
             `Add-on "${submittedAddOn.name}" price for "${itemName}" has changed. Please refresh.`,
           );
@@ -581,7 +596,11 @@ export class OnlineOrderService {
         );
       }
       if (dtoItem.modifiers && menuItem.modifiers) {
-        this.validateModifierPrices(dtoItem.modifiers, menuItem.modifiers, menuItem.name);
+        this.validateModifierPrices(
+          dtoItem.modifiers,
+          menuItem.modifiers,
+          menuItem.name,
+        );
       }
     }
 
@@ -611,7 +630,10 @@ export class OnlineOrderService {
 
     // Validate minimum order amount
     const subtotal = orderItems.reduce((sum, item) => sum + item.totalPrice, 0);
-    if (onlineConfig.minOrderAmount > 0 && subtotal < onlineConfig.minOrderAmount) {
+    if (
+      onlineConfig.minOrderAmount > 0 &&
+      subtotal < onlineConfig.minOrderAmount
+    ) {
       throw new BadRequestException(
         `Minimum order amount is ${onlineConfig.minOrderAmount}. Your order total is ${subtotal}.`,
       );
@@ -763,7 +785,9 @@ export class OnlineOrderService {
 
   // ==================== Settings Management ====================
 
-  async getOnlineOrderingSettings(businessId: string): Promise<OnlineOrderingConfig> {
+  async getOnlineOrderingSettings(
+    businessId: string,
+  ): Promise<OnlineOrderingConfig> {
     const restaurant = await this.prisma.restaurant.findUnique({
       where: { id: businessId },
       select: { settings: true },

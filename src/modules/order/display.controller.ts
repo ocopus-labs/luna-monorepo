@@ -1,4 +1,10 @@
-import { Controller, Get, Param, UsePipes, ValidationPipe } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Param,
+  UsePipes,
+  ValidationPipe,
+} from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { AllowAnonymous } from 'src/lib/common';
 import { DisplayService } from './display.service';

@@ -48,11 +48,23 @@ export class CustomerService {
           restaurantId: businessId,
           name: dto.name,
           phone: isEncryptionEnabled() ? encryptField(dto.phone) : dto.phone,
-          email: dto.email ? (isEncryptionEnabled() ? encryptField(dto.email) : dto.email) : undefined,
-          address: dto.address ? (isEncryptionEnabled() ? encryptJsonField(dto.address) : (dto.address as object)) : undefined,
+          email: dto.email
+            ? isEncryptionEnabled()
+              ? encryptField(dto.email)
+              : dto.email
+            : undefined,
+          address: dto.address
+            ? isEncryptionEnabled()
+              ? encryptJsonField(dto.address)
+              : (dto.address as object)
+            : undefined,
           notes: dto.notes,
           tags: dto.tags || [],
-          taxId: dto.taxId ? (isEncryptionEnabled() ? encryptField(dto.taxId) : dto.taxId) : undefined,
+          taxId: dto.taxId
+            ? isEncryptionEnabled()
+              ? encryptField(dto.taxId)
+              : dto.taxId
+            : undefined,
           phoneIndex: blindIndex(dto.phone) || undefined,
           createdBy: userId,
         },
@@ -65,7 +77,11 @@ export class CustomerService {
           action: 'customer.create',
           resource: 'customer',
           resourceId: created.id,
-          details: { fields: ['name', 'phone', 'email', 'address', 'taxId'].filter(f => (dto as any)[f]) } as object,
+          details: {
+            fields: ['name', 'phone', 'email', 'address', 'taxId'].filter(
+              (f) => (dto as any)[f],
+            ),
+          } as object,
           ipAddress: context?.ipAddress,
           userAgent: context?.userAgent,
         },

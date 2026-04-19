@@ -25,7 +25,12 @@ import {
   EndTableSessionDto,
   AddMaintenanceLogDto,
 } from './dto';
-import { BusinessRoles, HttpCacheTTL, RequireBusinessFeature, UserSession } from 'src/lib/common';
+import {
+  BusinessRoles,
+  HttpCacheTTL,
+  RequireBusinessFeature,
+  UserSession,
+} from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { TableStatus } from './interfaces';
 

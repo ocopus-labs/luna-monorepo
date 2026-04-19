@@ -622,14 +622,13 @@ export class AdminService {
       { updatedFields: Object.keys(data) },
     );
 
-    this.logger.log(`Admin ${adminId} updated business ${id}: ${Object.keys(data).join(', ')}`);
+    this.logger.log(
+      `Admin ${adminId} updated business ${id}: ${Object.keys(data).join(', ')}`,
+    );
     return business;
   }
 
-  async adminDeleteBusiness(
-    id: string,
-    adminId: string,
-  ): Promise<void> {
+  async adminDeleteBusiness(id: string, adminId: string): Promise<void> {
     const business = await this.prisma.restaurant.findUnique({
       where: { id },
       select: { name: true, status: true },
@@ -653,7 +652,9 @@ export class AdminService {
       { businessName: business.name },
     );
 
-    this.logger.log(`Admin ${adminId} deleted business ${id} (${business.name})`);
+    this.logger.log(
+      `Admin ${adminId} deleted business ${id} (${business.name})`,
+    );
   }
 
   async listAllUsers(
@@ -815,7 +816,9 @@ export class AdminService {
       data,
     });
 
-    this.logger.log(`Admin ${adminId} updated profile for user ${userId}: ${Object.keys(data).join(', ')}`);
+    this.logger.log(
+      `Admin ${adminId} updated profile for user ${userId}: ${Object.keys(data).join(', ')}`,
+    );
     return user;
   }
 
@@ -1127,9 +1130,7 @@ export class AdminService {
     }
 
     if (newPlan.id === subscription.planId) {
-      throw new BadRequestException(
-        'New plan is the same as the current plan',
-      );
+      throw new BadRequestException('New plan is the same as the current plan');
     }
 
     const previousPlan = subscription.plan;
@@ -1192,14 +1193,14 @@ export class AdminService {
       ? `Great news! Your plan has been upgraded to ${planDisplayName} as a complimentary gift. Enjoy the new features!`
       : `Your plan has been changed to ${planDisplayName}. Please reach out if you have any questions.`;
 
-    const frontendUrl =
-      process.env.FRONTEND_URL || 'http://localhost:5173';
+    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
     const actionUrl = business
       ? `${frontendUrl}/dashboard/${business.slug}`
       : frontendUrl;
 
     // Email the subscription owner
-    const ownerName = subscription.user?.name || subscription.user?.email || 'there';
+    const ownerName =
+      subscription.user?.name || subscription.user?.email || 'there';
     try {
       await this.mailService.sendNotification(subscription.user.email, {
         userName: ownerName,

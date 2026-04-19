@@ -11,7 +11,12 @@ import {
 import { Session } from '@thallesp/nestjs-better-auth';
 import { CashDrawerService } from './cash-drawer.service';
 import { OpenDrawerDto, CloseDrawerDto } from './dto';
-import { BusinessRoles, Sanitize, clampPagination, UserSession } from 'src/lib/common';
+import {
+  BusinessRoles,
+  Sanitize,
+  clampPagination,
+  UserSession,
+} from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 
 @Controller('business/:businessId/cash-drawer')

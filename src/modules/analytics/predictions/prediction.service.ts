@@ -90,7 +90,7 @@ export class PredictionService {
         totalOrders?: number;
       };
 
-      dayOfWeekData.get(dow)!.push({
+      dayOfWeekData.get(dow).push({
         revenue: summary?.totalRevenue ?? 0,
         orders: summary?.totalOrders ?? 0,
         weeksAgo: Math.max(1, weeksAgo),
@@ -163,8 +163,9 @@ export class PredictionService {
       const dataConfidence = Math.min(1, historicalPoints.length / weeksBack);
       const stabilityConfidence = Math.max(0, 1 - cv);
       const confidence =
-        Math.round(dataConfidence * 0.4 * 100 + stabilityConfidence * 0.6 * 100) /
-        100;
+        Math.round(
+          dataConfidence * 0.4 * 100 + stabilityConfidence * 0.6 * 100,
+        ) / 100;
 
       forecasts.push({
         date: targetDate.toISOString().split('T')[0],
@@ -202,7 +203,8 @@ export class PredictionService {
 
     // Build OR conditions for each matching day
     const dateConditions = sameDayDates.map(
-      (range) => Prisma.sql`(created_at >= ${range.start} AND created_at <= ${range.end})`,
+      (range) =>
+        Prisma.sql`(created_at >= ${range.start} AND created_at <= ${range.end})`,
     );
 
     if (dateConditions.length === 0) {

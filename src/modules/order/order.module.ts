@@ -29,7 +29,13 @@ import { PrintService } from 'src/lib/common';
     BullModule.registerQueue({ name: 'order-events' }),
   ],
   controllers: [OrderController, DisplayController],
-  providers: [OrderService, DisplayService, OrderGateway, OrderEventListener, PrintService],
+  providers: [
+    OrderService,
+    DisplayService,
+    OrderGateway,
+    OrderEventListener,
+    PrintService,
+  ],
   exports: [OrderService, DisplayService, OrderGateway],
 })
 export class OrderModule {}

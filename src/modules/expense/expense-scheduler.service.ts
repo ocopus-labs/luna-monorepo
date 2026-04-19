@@ -33,7 +33,8 @@ export class ExpenseSchedulerService {
           continue;
         }
 
-        const bizTimezone = (expense.restaurant?.settings as any)?.timezone || 'UTC';
+        const bizTimezone =
+          (expense.restaurant?.settings as any)?.timezone || 'UTC';
         const nextDueDate = this.computeNextDueDate(
           expense.createdAt,
           expense.recurringFrequency,
@@ -106,9 +107,15 @@ export class ExpenseSchedulerService {
    * timezone drift when the server runs in a different timezone
    * than the restaurant.
    */
-  private computeNextDueDate(createdAt: Date, frequency: string, timezone = 'UTC'): Date | null {
+  private computeNextDueDate(
+    createdAt: Date,
+    frequency: string,
+    timezone = 'UTC',
+  ): Date | null {
     // Compute "now" in the business's timezone
-    const nowInTz = new Date(new Date().toLocaleString('en-US', { timeZone: timezone }));
+    const nowInTz = new Date(
+      new Date().toLocaleString('en-US', { timeZone: timezone }),
+    );
     const date = new Date(
       Date.UTC(
         createdAt.getUTCFullYear(),

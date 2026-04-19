@@ -143,10 +143,21 @@ export class AdminController {
   @HttpCode(HttpStatus.OK)
   async updateBusinessDetails(
     @Param('id') id: string,
-    @Body() dto: { name?: string; description?: string; address?: any; contact?: any; settings?: any },
+    @Body()
+    dto: {
+      name?: string;
+      description?: string;
+      address?: any;
+      contact?: any;
+      settings?: any;
+    },
     @Session() session: UserSession,
   ) {
-    const business = await this.adminService.adminUpdateBusiness(id, dto, session.user.id);
+    const business = await this.adminService.adminUpdateBusiness(
+      id,
+      dto,
+      session.user.id,
+    );
     return { message: 'Business updated', business };
   }
 
@@ -277,7 +288,11 @@ export class AdminController {
     @Body() dto: { name?: string; email?: string },
     @Session() session: UserSession,
   ) {
-    const user = await this.adminService.updateUserProfile(id, dto, session.user.id);
+    const user = await this.adminService.updateUserProfile(
+      id,
+      dto,
+      session.user.id,
+    );
     return { message: 'User profile updated', user };
   }
 

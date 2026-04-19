@@ -31,7 +31,9 @@ export class SendReceiptDto {
 export class ReceiptDeliveryController {
   private readonly logger = new Logger(ReceiptDeliveryController.name);
 
-  constructor(private readonly receiptDeliveryService: ReceiptDeliveryService) {}
+  constructor(
+    private readonly receiptDeliveryService: ReceiptDeliveryService,
+  ) {}
 
   @Post('send-receipt')
   @BusinessRoles(

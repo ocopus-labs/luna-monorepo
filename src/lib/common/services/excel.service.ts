@@ -2,7 +2,13 @@ import { Injectable, Logger } from '@nestjs/common';
 import ExcelJS from 'exceljs';
 import { tokens, BrandContext, platformBrand } from '../../branding/brand';
 
-export type ExcelColumnFormat = 'text' | 'number' | 'currency' | 'date' | 'datetime' | 'percent';
+export type ExcelColumnFormat =
+  | 'text'
+  | 'number'
+  | 'currency'
+  | 'date'
+  | 'datetime'
+  | 'percent';
 
 export interface ExcelColumn {
   key: string;
@@ -137,7 +143,9 @@ export class ExcelService {
         cell.alignment = {
           vertical: 'middle',
           horizontal:
-            h.format === 'currency' || h.format === 'number' || h.format === 'percent'
+            h.format === 'currency' ||
+            h.format === 'number' ||
+            h.format === 'percent'
               ? 'right'
               : 'left',
         };
@@ -148,9 +156,7 @@ export class ExcelService {
       headerRow.height = 22;
 
       // Freeze the title/subtitle/header so data scrolls underneath
-      sheet.views = [
-        { state: 'frozen', ySplit: headerRowIdx, xSplit: 0 },
-      ];
+      sheet.views = [{ state: 'frozen', ySplit: headerRowIdx, xSplit: 0 }];
 
       // Data rows
       const dataStart = headerRowIdx + 1;
@@ -161,11 +167,17 @@ export class ExcelService {
           cell.value = rowData[h.key] ?? '';
           const numFmt = this.buildNumberFormat(h.format, currency);
           if (numFmt) cell.numFmt = numFmt;
-          cell.font = { name: 'Calibri', size: 10, color: { argb: ARGB(tokens.ink[700]) } };
+          cell.font = {
+            name: 'Calibri',
+            size: 10,
+            color: { argb: ARGB(tokens.ink[700]) },
+          };
           cell.alignment = {
             vertical: 'middle',
             horizontal:
-              h.format === 'currency' || h.format === 'number' || h.format === 'percent'
+              h.format === 'currency' ||
+              h.format === 'number' ||
+              h.format === 'percent'
                 ? 'right'
                 : 'left',
           };
@@ -178,7 +190,10 @@ export class ExcelService {
             };
           }
           cell.border = {
-            bottom: { style: 'hair', color: { argb: ARGB(tokens.surface.line) } },
+            bottom: {
+              style: 'hair',
+              color: { argb: ARGB(tokens.surface.line) },
+            },
           };
         });
         row.height = 18;
@@ -223,8 +238,10 @@ export class ExcelService {
     brand?: BrandContext;
     currency?: string;
   }): Promise<Buffer> {
-    const brand =
-      data.brand || { ...platformBrand(), appName: data.businessName };
+    const brand = data.brand || {
+      ...platformBrand(),
+      appName: data.businessName,
+    };
 
     return this.generate(
       [
@@ -237,7 +254,12 @@ export class ExcelService {
             { key: 'time', header: 'Time', width: 10 },
             { key: 'type', header: 'Type', width: 12 },
             { key: 'items', header: 'Items', width: 8, format: 'number' },
-            { key: 'subtotal', header: 'Subtotal', width: 14, format: 'currency' },
+            {
+              key: 'subtotal',
+              header: 'Subtotal',
+              width: 14,
+              format: 'currency',
+            },
             { key: 'tax', header: 'Tax', width: 12, format: 'currency' },
             { key: 'total', header: 'Total', width: 14, format: 'currency' },
             { key: 'payment', header: 'Payment', width: 12 },
@@ -255,12 +277,36 @@ export class ExcelService {
             { key: 'amount', header: 'Amount', width: 18, format: 'currency' },
           ],
           rows: [
-            { metric: 'Revenue · Total Orders', count: data.summary.totalOrders, amount: '' },
-            { metric: 'Revenue · Total Revenue', count: '', amount: data.summary.totalRevenue },
-            { metric: 'Revenue · Tax Collected', count: '', amount: data.summary.totalTax },
-            { metric: 'Payments · Cash', count: '', amount: data.summary.cashTotal },
-            { metric: 'Payments · UPI', count: '', amount: data.summary.upiTotal },
-            { metric: 'Payments · Card', count: '', amount: data.summary.cardTotal },
+            {
+              metric: 'Revenue · Total Orders',
+              count: data.summary.totalOrders,
+              amount: '',
+            },
+            {
+              metric: 'Revenue · Total Revenue',
+              count: '',
+              amount: data.summary.totalRevenue,
+            },
+            {
+              metric: 'Revenue · Tax Collected',
+              count: '',
+              amount: data.summary.totalTax,
+            },
+            {
+              metric: 'Payments · Cash',
+              count: '',
+              amount: data.summary.cashTotal,
+            },
+            {
+              metric: 'Payments · UPI',
+              count: '',
+              amount: data.summary.upiTotal,
+            },
+            {
+              metric: 'Payments · Card',
+              count: '',
+              amount: data.summary.cardTotal,
+            },
           ],
         },
       ],

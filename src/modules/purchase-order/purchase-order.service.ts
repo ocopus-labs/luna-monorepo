@@ -413,10 +413,7 @@ export class PurchaseOrderService {
     let skipped = 0;
 
     // Group rules by restaurant for batch PO creation
-    const rulesByBusiness = new Map<
-      string,
-      (typeof rules)[number][]
-    >();
+    const rulesByBusiness = new Map<string, (typeof rules)[number][]>();
     for (const rule of rules) {
       const existing = rulesByBusiness.get(rule.restaurantId) || [];
       existing.push(rule);

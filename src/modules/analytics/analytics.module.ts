@@ -10,7 +10,11 @@ import { BusinessModule } from '../business/business.module';
 
 @Module({
   imports: [PrismaModule, BusinessModule],
-  controllers: [AnalyticsController, ReportBuilderController, PredictionController],
+  controllers: [
+    AnalyticsController,
+    ReportBuilderController,
+    PredictionController,
+  ],
   providers: [AnalyticsService, ReportBuilderService, PredictionService],
   exports: [AnalyticsService, ReportBuilderService, PredictionService],
 })

@@ -69,9 +69,7 @@ export class RazorpayService {
    * Uses per-business credentials first, falls back to platform env vars.
    * Caches the client briefly to avoid re-decrypting on every call.
    */
-  private async getClientForBusiness(
-    businessId: string,
-  ): Promise<{
+  private async getClientForBusiness(businessId: string): Promise<{
     instance: Razorpay;
     keySecret: string;
     webhookSecret: string | null;
@@ -226,9 +224,7 @@ export class RazorpayService {
       close_by: options.closeBy || Math.floor(Date.now() / 1000) + 1800, // 30 min default
     });
 
-    this.logger.log(
-      `Razorpay QR created for business ${businessId}: ${qr.id}`,
-    );
+    this.logger.log(`Razorpay QR created for business ${businessId}: ${qr.id}`);
     return qr;
   }
 

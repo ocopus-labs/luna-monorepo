@@ -93,22 +93,41 @@ export class PdfService {
     return {
       pageSize: 'A4' as const,
       pageMargins: [40, 60, 40, 50] as [number, number, number, number],
-      defaultStyle: { font: 'Helvetica', fontSize: 10, color: COLORS.ink700, lineHeight: 1.3 },
+      defaultStyle: {
+        font: 'Helvetica',
+        fontSize: 10,
+        color: COLORS.ink700,
+        lineHeight: 1.3,
+      },
       styles: {
-        h1: { fontSize: 22, bold: true, color: COLORS.ink900, characterSpacing: -0.3 },
+        h1: {
+          fontSize: 22,
+          bold: true,
+          color: COLORS.ink900,
+          characterSpacing: -0.3,
+        },
         h2: { fontSize: 14, bold: true, color: COLORS.ink900 },
         h3: { fontSize: 11, bold: true, color: COLORS.ink900 },
         label: { fontSize: 8, color: COLORS.ink500, characterSpacing: 0.6 },
         muted: { fontSize: 9, color: COLORS.ink500 },
         amount: { color: COLORS.ink900, bold: true },
-        tableHeader: { fontSize: 8, bold: true, color: COLORS.ink500, characterSpacing: 0.6 },
+        tableHeader: {
+          fontSize: 8,
+          bold: true,
+          color: COLORS.ink500,
+          characterSpacing: 0.6,
+        },
         accent: { color: accent, bold: true },
       },
       footer: (currentPage: number, pageCount: number) => ({
         margin: [40, 14, 40, 0],
         columns: [
           { text: footerLine || '', style: 'muted', alignment: 'left' },
-          { text: `Page ${currentPage} of ${pageCount}`, style: 'muted', alignment: 'right' },
+          {
+            text: `Page ${currentPage} of ${pageCount}`,
+            style: 'muted',
+            alignment: 'right',
+          },
         ],
       }),
     };
@@ -122,10 +141,13 @@ export class PdfService {
     accent: string;
   }) {
     const { brand, rightTitle, rightMeta, accent } = opts;
-    const leftStack: any[] = [
-      { text: brand.appName, style: 'h2' },
-    ];
-    if (brand.address) leftStack.push({ text: brand.address, style: 'muted', margin: [0, 2, 0, 0] });
+    const leftStack: any[] = [{ text: brand.appName, style: 'h2' }];
+    if (brand.address)
+      leftStack.push({
+        text: brand.address,
+        style: 'muted',
+        margin: [0, 2, 0, 0],
+      });
     if (brand.taxId) leftStack.push({ text: brand.taxId, style: 'muted' });
 
     const rightStack: any[] = [
@@ -158,7 +180,15 @@ export class PdfService {
       { columns: [leftStack, rightStack] },
       {
         canvas: [
-          { type: 'line', x1: 0, y1: 6, x2: 515, y2: 6, lineWidth: 1.2, lineColor: accent },
+          {
+            type: 'line',
+            x1: 0,
+            y1: 6,
+            x2: 515,
+            y2: 6,
+            lineWidth: 1.2,
+            lineColor: accent,
+          },
         ],
         margin: [0, 8, 0, 16],
       },
@@ -346,7 +376,10 @@ export class PdfService {
           margin: [0, 0, 0, 18],
         },
         {
-          columns: [{ width: '*', text: '' }, { width: 240, ...totalsTable }],
+          columns: [
+            { width: '*', text: '' },
+            { width: 240, ...totalsTable },
+          ],
         },
         {
           text: 'Thank you for your business.',
@@ -398,12 +431,24 @@ export class PdfService {
       if (idx > 0) {
         content.push({
           canvas: [
-            { type: 'line', x1: 0, y1: 0, x2: 515, y2: 0, lineWidth: 0.5, lineColor: COLORS.line },
+            {
+              type: 'line',
+              x1: 0,
+              y1: 0,
+              x2: 515,
+              y2: 0,
+              lineWidth: 0.5,
+              lineColor: COLORS.line,
+            },
           ],
           margin: [0, 12, 0, 12],
         });
       }
-      content.push({ text: section.heading, style: 'h3', margin: [0, 0, 0, 8] });
+      content.push({
+        text: section.heading,
+        style: 'h3',
+        margin: [0, 0, 0, 8],
+      });
       if (section.text) {
         content.push({ text: section.text, margin: [0, 0, 0, 8] });
       }

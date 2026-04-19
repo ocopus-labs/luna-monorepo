@@ -421,7 +421,9 @@ export class PaymentService {
   ) {
     // All reads and writes inside a single transaction with row-level locking
     // to prevent double-refund race conditions
-    let capturedPayment: Awaited<ReturnType<typeof this.prisma.payment.findFirst>> | null = null;
+    let capturedPayment: Awaited<
+      ReturnType<typeof this.prisma.payment.findFirst>
+    > | null = null;
     let capturedRefundEntry: RefundEntry | null = null;
     const updatedPayment = await this.prisma.$transaction(async (tx) => {
       // Lock the payment row with SELECT ... FOR UPDATE to prevent concurrent refunds

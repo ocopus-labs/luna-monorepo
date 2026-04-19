@@ -198,10 +198,7 @@ export class InventoryController {
       throw new NotFoundException('Barcode query parameter is required');
     }
 
-    const item = await this.inventoryService.findByBarcode(
-      businessId,
-      barcode,
-    );
+    const item = await this.inventoryService.findByBarcode(businessId, barcode);
 
     if (!item) {
       throw new NotFoundException(

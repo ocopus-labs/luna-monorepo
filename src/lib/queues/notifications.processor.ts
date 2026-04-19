@@ -38,10 +38,10 @@ export class NotificationsProcessor extends WorkerHost {
 
     switch (type) {
       case 'order.confirmation':
-        await this.handleOrderConfirmation(job.data as OrderConfirmationJobData);
+        await this.handleOrderConfirmation(job.data);
         break;
       case 'daily.summary':
-        await this.handleDailySummary(job.data as DailySummaryJobData);
+        await this.handleDailySummary(job.data);
         break;
       default:
         this.logger.warn(`Unknown notifications job type: ${type}`);

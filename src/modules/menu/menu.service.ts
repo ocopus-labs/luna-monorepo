@@ -262,7 +262,12 @@ export class MenuService {
       menuRecord = await this.prisma.menuItem.create({
         data: {
           restaurantId: businessId,
-          categories: { categories: [], items: [], modifierGroups: [], groups: [] },
+          categories: {
+            categories: [],
+            items: [],
+            modifierGroups: [],
+            groups: [],
+          },
           menuVersion: 1.0,
         },
       });
@@ -945,7 +950,10 @@ export class MenuService {
       {
         action: 'bulk_price_update',
         updatedCount,
-        updates: updates.map((u) => ({ itemId: u.itemId, newPrice: u.newPrice })),
+        updates: updates.map((u) => ({
+          itemId: u.itemId,
+          newPrice: u.newPrice,
+        })),
       },
     );
 
@@ -1250,7 +1258,12 @@ export class MenuService {
   async bulkImportItems(
     businessId: string,
     userId: string,
-    items: { name: string; price: number; category: string; description?: string }[],
+    items: {
+      name: string;
+      price: number;
+      category: string;
+      description?: string;
+    }[],
   ): Promise<{ categoriesCreated: number; itemsCreated: number }> {
     if (!items.length) {
       throw new BadRequestException('No items provided');
@@ -1261,7 +1274,7 @@ export class MenuService {
     for (const item of items) {
       const cat = item.category?.trim() || 'Uncategorized';
       if (!grouped.has(cat)) grouped.set(cat, []);
-      grouped.get(cat)!.push(item);
+      grouped.get(cat).push(item);
     }
 
     let categoriesCreated = 0;
@@ -1490,12 +1503,17 @@ export class MenuService {
     return group;
   }
 
-  async updateGroup(businessId: string, groupId: string, dto: UpdateGroupDto, userId: string) {
+  async updateGroup(
+    businessId: string,
+    groupId: string,
+    dto: UpdateGroupDto,
+    userId: string,
+  ) {
     const menuRecord = await this.getOrCreateMenuRecord(businessId);
     const menuData = menuRecord.categories as unknown as MenuData;
     const groups: MenuGroup[] = menuData.groups || [];
 
-    const index = groups.findIndex(g => g.id === groupId);
+    const index = groups.findIndex((g) => g.id === groupId);
     if (index === -1) throw new NotFoundException('Group not found');
 
     groups[index] = {
@@ -1517,14 +1535,17 @@ export class MenuService {
     const menuData = menuRecord.categories as unknown as MenuData;
     const groups: MenuGroup[] = menuData.groups || [];
 
-    const filtered = groups.filter(g => g.id !== groupId);
-    if (filtered.length === groups.length) throw new NotFoundException('Group not found');
+    const filtered = groups.filter((g) => g.id !== groupId);
+    if (filtered.length === groups.length)
+      throw new NotFoundException('Group not found');
 
     // Also remove from POS layout if present
     let posLayout = menuData.posLayout;
     if (posLayout) {
       posLayout = {
-        tabs: posLayout.tabs.filter(t => !(t.type === 'group' && t.referenceId === groupId)),
+        tabs: posLayout.tabs.filter(
+          (t) => !(t.type === 'group' && t.referenceId === groupId),
+        ),
       };
     }
 
@@ -1541,7 +1562,11 @@ export class MenuService {
     return { posLayout: menu.posLayout || null };
   }
 
-  async savePOSLayout(businessId: string, dto: SavePOSLayoutDto, userId: string) {
+  async savePOSLayout(
+    businessId: string,
+    dto: SavePOSLayoutDto,
+    userId: string,
+  ) {
     const menuRecord = await this.getOrCreateMenuRecord(businessId);
     const menuData = menuRecord.categories as unknown as MenuData;
 
@@ -1562,13 +1587,17 @@ export class MenuService {
       where: { restaurantId: businessId, userId },
       orderBy: { createdAt: 'asc' },
     });
-    return { favorites: favorites.map(f => f.menuItemId) };
+    return { favorites: favorites.map((f) => f.menuItemId) };
   }
 
   async addFavorite(businessId: string, userId: string, menuItemId: string) {
     const favorite = await this.prisma.staffFavorite.upsert({
       where: {
-        userId_restaurantId_menuItemId: { userId, restaurantId: businessId, menuItemId },
+        userId_restaurantId_menuItemId: {
+          userId,
+          restaurantId: businessId,
+          menuItemId,
+        },
       },
       create: { userId, restaurantId: businessId, menuItemId },
       update: {},

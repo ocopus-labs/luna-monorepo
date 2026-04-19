@@ -75,5 +75,10 @@ export class UpdateGroupDto {
 
 export class SavePOSLayoutDto {
   @IsArray()
-  tabs: { id: string; type: 'category' | 'group'; referenceId: string; sortOrder: number }[];
+  tabs: {
+    id: string;
+    type: 'category' | 'group';
+    referenceId: string;
+    sortOrder: number;
+  }[];
 }

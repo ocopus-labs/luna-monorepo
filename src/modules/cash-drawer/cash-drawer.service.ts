@@ -50,7 +50,9 @@ export class CashDrawerService {
       { openingAmount: dto.openingAmount },
     );
 
-    this.logger.log(`Cash drawer opened for restaurant ${restaurantId} by user ${userId}`);
+    this.logger.log(
+      `Cash drawer opened for restaurant ${restaurantId} by user ${userId}`,
+    );
 
     return { message: 'Cash drawer opened', session };
   }
@@ -91,7 +93,9 @@ export class CashDrawerService {
         expectedAmount,
         actualAmount: dto.actualAmount,
         difference,
-        denominations: dto.denominations ? (dto.denominations as object) : undefined,
+        denominations: dto.denominations
+          ? (dto.denominations as object)
+          : undefined,
         notes: dto.notes,
         closedAt: new Date(),
       },
@@ -110,12 +114,17 @@ export class CashDrawerService {
       { expectedAmount, actualAmount: dto.actualAmount, difference },
     );
 
-    this.logger.log(`Cash drawer closed for restaurant ${restaurantId}. Difference: ${difference}`);
+    this.logger.log(
+      `Cash drawer closed for restaurant ${restaurantId}. Difference: ${difference}`,
+    );
 
     return { message: 'Cash drawer closed', session: closed };
   }
 
-  async getHistory(restaurantId: string, options?: { limit?: number; offset?: number }) {
+  async getHistory(
+    restaurantId: string,
+    options?: { limit?: number; offset?: number },
+  ) {
     const limit = options?.limit || 20;
     const offset = options?.offset || 0;
 

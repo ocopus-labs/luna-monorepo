@@ -134,12 +134,11 @@ export class OnlineOrderController {
     @Body() dto: UpdateOnlineOrderingSettingsDto,
     @Session() session: UserSession,
   ) {
-    const settings =
-      await this.onlineOrderService.updateOnlineOrderingSettings(
-        businessId,
-        dto,
-        session.user.id,
-      );
+    const settings = await this.onlineOrderService.updateOnlineOrderingSettings(
+      businessId,
+      dto,
+      session.user.id,
+    );
     return { settings };
   }
 }

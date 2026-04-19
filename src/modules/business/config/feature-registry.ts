@@ -33,7 +33,12 @@ export const FEATURE_REGISTRY: FeatureDefinition[] = [
     },
     description: 'Order management',
     icon: 'ClipboardList',
-    routes: ['/orders', '/orders/pending', '/orders/completed', '/orders/history'],
+    routes: [
+      '/orders',
+      '/orders/pending',
+      '/orders/completed',
+      '/orders/history',
+    ],
     sidebarGroup: 'operations',
     minimumTier: 'FREE',
   },
@@ -138,7 +143,12 @@ export const FEATURE_REGISTRY: FeatureDefinition[] = [
     labels: { default: 'Expenses' },
     description: 'Expense tracking and reports',
     icon: 'DollarSign',
-    routes: ['/expenses', '/expenses/daily', '/expenses/monthly', '/expenses/reports'],
+    routes: [
+      '/expenses',
+      '/expenses/daily',
+      '/expenses/monthly',
+      '/expenses/reports',
+    ],
     sidebarGroup: 'management',
     minimumTier: 'FREE',
   },
@@ -176,7 +186,11 @@ export const FEATURE_REGISTRY: FeatureDefinition[] = [
     labels: { default: 'Kitchen Display' },
     description: 'Kitchen display system for order routing',
     icon: 'Monitor',
-    routes: ['/kitchen-display', '/kitchen-display/orders', '/kitchen-display/status'],
+    routes: [
+      '/kitchen-display',
+      '/kitchen-display/orders',
+      '/kitchen-display/status',
+    ],
     sidebarGroup: 'operations',
     minimumTier: 'PRO',
   },
@@ -214,43 +228,101 @@ export interface BusinessTypeConfig {
 export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
   restaurant: {
     coreFeatures: ['pos', 'orders', 'customers'],
-    availableFeatures: ['tables', 'menu', 'kds', 'reservations', 'inventory', 'expenses', 'loyalty', 'qr-ordering', 'team', 'analytics'],
+    availableFeatures: [
+      'tables',
+      'menu',
+      'kds',
+      'reservations',
+      'inventory',
+      'expenses',
+      'loyalty',
+      'qr-ordering',
+      'team',
+      'analytics',
+    ],
     defaultExtras: ['tables', 'menu'],
     freeExtraSlots: 3,
   },
   cafe: {
     coreFeatures: ['pos', 'orders', 'customers'],
-    availableFeatures: ['tables', 'menu', 'inventory', 'expenses', 'loyalty', 'team', 'analytics'],
+    availableFeatures: [
+      'tables',
+      'menu',
+      'inventory',
+      'expenses',
+      'loyalty',
+      'team',
+      'analytics',
+    ],
     defaultExtras: ['menu'],
     freeExtraSlots: 2,
   },
   bar: {
     coreFeatures: ['pos', 'orders', 'customers'],
-    availableFeatures: ['tables', 'menu', 'inventory', 'expenses', 'loyalty', 'team', 'analytics'],
+    availableFeatures: [
+      'tables',
+      'menu',
+      'inventory',
+      'expenses',
+      'loyalty',
+      'team',
+      'analytics',
+    ],
     defaultExtras: ['tables', 'menu'],
     freeExtraSlots: 3,
   },
   salon: {
     coreFeatures: ['pos', 'orders', 'customers'],
-    availableFeatures: ['appointments', 'services', 'inventory', 'loyalty', 'expenses', 'team', 'analytics'],
+    availableFeatures: [
+      'appointments',
+      'services',
+      'inventory',
+      'loyalty',
+      'expenses',
+      'team',
+      'analytics',
+    ],
     defaultExtras: ['appointments', 'services'],
     freeExtraSlots: 3,
   },
   spa: {
     coreFeatures: ['pos', 'orders', 'customers'],
-    availableFeatures: ['appointments', 'services', 'inventory', 'loyalty', 'expenses', 'team', 'analytics'],
+    availableFeatures: [
+      'appointments',
+      'services',
+      'inventory',
+      'loyalty',
+      'expenses',
+      'team',
+      'analytics',
+    ],
     defaultExtras: ['appointments', 'services'],
     freeExtraSlots: 3,
   },
   gym: {
     coreFeatures: ['pos', 'orders', 'customers'],
-    availableFeatures: ['memberships', 'classes', 'inventory', 'loyalty', 'expenses', 'team', 'analytics'],
+    availableFeatures: [
+      'memberships',
+      'classes',
+      'inventory',
+      'loyalty',
+      'expenses',
+      'team',
+      'analytics',
+    ],
     defaultExtras: ['memberships', 'classes'],
     freeExtraSlots: 3,
   },
   clinic: {
     coreFeatures: ['pos', 'orders', 'customers'],
-    availableFeatures: ['appointments', 'services', 'inventory', 'expenses', 'team', 'analytics'],
+    availableFeatures: [
+      'appointments',
+      'services',
+      'inventory',
+      'expenses',
+      'team',
+      'analytics',
+    ],
     defaultExtras: ['appointments', 'services'],
     freeExtraSlots: 3,
   },
@@ -262,7 +334,13 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
   },
   retail: {
     coreFeatures: ['pos', 'orders', 'customers'],
-    availableFeatures: ['inventory', 'loyalty', 'expenses', 'team', 'analytics'],
+    availableFeatures: [
+      'inventory',
+      'loyalty',
+      'expenses',
+      'team',
+      'analytics',
+    ],
     defaultExtras: ['inventory'],
     freeExtraSlots: 2,
   },
@@ -290,11 +368,17 @@ export function getDefaultFeatures(businessType: string): string[] {
   return [...config.coreFeatures, ...config.defaultExtras];
 }
 
-export function getAvailableFeatures(tier: string, businessType: string): FeatureDefinition[] {
+export function getAvailableFeatures(
+  tier: string,
+  businessType: string,
+): FeatureDefinition[] {
   const tierOrder: Record<string, number> = { FREE: 0, PRO: 1, ENTERPRISE: 2 };
   const tierLevel = tierOrder[tier.toUpperCase()] ?? 0;
   const config = getFeatureTypeConfig(businessType);
-  const allSlugs = new Set([...config.coreFeatures, ...config.availableFeatures]);
+  const allSlugs = new Set([
+    ...config.coreFeatures,
+    ...config.availableFeatures,
+  ]);
 
   return FEATURE_REGISTRY.filter(
     (f) => allSlugs.has(f.slug) && tierLevel >= (tierOrder[f.minimumTier] ?? 0),
@@ -316,7 +400,9 @@ export function getFeatureLabel(slug: string, businessType: string): string {
 }
 
 export function getDependents(slug: string): string[] {
-  return FEATURE_REGISTRY.filter((f) => f.dependsOn?.includes(slug)).map((f) => f.slug);
+  return FEATURE_REGISTRY.filter((f) => f.dependsOn?.includes(slug)).map(
+    (f) => f.slug,
+  );
 }
 
 export function getDependencies(slug: string): string[] {

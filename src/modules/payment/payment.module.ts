@@ -10,10 +10,7 @@ import {
   RazorpayController,
   RazorpayWebhookController,
 } from './razorpay';
-import {
-  StripeController,
-  StripeWebhookController,
-} from './stripe';
+import { StripeController, StripeWebhookController } from './stripe';
 import { StripeGateway } from './gateways/stripe.gateway';
 import { PaymentCredentialsModule } from 'src/modules/payment-credentials';
 
