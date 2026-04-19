@@ -320,11 +320,13 @@ export class OnlineOrderService {
         currency,
       },
       onlineOrdering: {
+        enabled: onlineConfig.enabled,
         acceptsDelivery: onlineConfig.acceptsDelivery,
         acceptsTakeaway: onlineConfig.acceptsTakeaway,
         minOrderAmount: onlineConfig.minOrderAmount,
         acceptedPaymentMethods: onlineConfig.acceptedPaymentMethods,
         estimatedPrepTime: onlineConfig.estimatedPrepTime,
+        authEnabled: onlineConfig.authEnabled === true,
       },
       deliveryZones,
       businessHours,

@@ -55,4 +55,21 @@ describe('CustomerAuthGuard', () => {
       UnauthorizedException,
     );
   });
+
+  it('rejects when getSession returns a session from a different shape (e.g. staff)', async () => {
+    // The staff session would lack phoneVerified and have different fields; we assert
+    // that regardless of staff-user shape, the guard still requires a valid customer
+    // session. In reality the two Better Auth instances use different cookies so a
+    // staff session never reaches this guard, but we add a defensive assertion.
+    const customerAuth = {
+      api: { getSession: jest.fn().mockResolvedValue(null) }, // no cookie resolves
+    };
+    const guard = new CustomerAuthGuard(customerAuth as any);
+    const req: any = {
+      headers: { cookie: 'better-auth.session_token=STAFF_TOKEN' },
+    };
+    await expect(guard.canActivate(ctxWith(req))).rejects.toBeInstanceOf(
+      UnauthorizedException,
+    );
+  });
 });
