@@ -7,6 +7,7 @@ import {
   createCustomerAuthConfig,
   CustomerOtpRateLimiter,
 } from '../../lib/auth';
+import { CustomerLinkerService } from './customer-linker.service';
 
 export const CUSTOMER_AUTH_INSTANCE = Symbol('CUSTOMER_AUTH_INSTANCE');
 
@@ -14,6 +15,7 @@ export const CUSTOMER_AUTH_INSTANCE = Symbol('CUSTOMER_AUTH_INSTANCE');
   imports: [PrismaModule, SmsModule],
   providers: [
     CustomerOtpRateLimiter,
+    CustomerLinkerService,
     {
       provide: CUSTOMER_AUTH_INSTANCE,
       useFactory: (
@@ -25,6 +27,10 @@ export const CUSTOMER_AUTH_INSTANCE = Symbol('CUSTOMER_AUTH_INSTANCE');
       inject: [PrismaService, SmsSender, CustomerOtpRateLimiter],
     },
   ],
-  exports: [CUSTOMER_AUTH_INSTANCE, CustomerOtpRateLimiter],
+  exports: [
+    CUSTOMER_AUTH_INSTANCE,
+    CustomerOtpRateLimiter,
+    CustomerLinkerService,
+  ],
 })
 export class CustomerAuthModule {}
