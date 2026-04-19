@@ -21,3 +21,4 @@ export {
   RequireBusinessFeature,
   BUSINESS_FEATURE_KEY,
 } from './require-business-feature.decorator';
+export * from './end-customer.decorator';
