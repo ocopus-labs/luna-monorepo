@@ -5,6 +5,8 @@ import {
   Put,
   Body,
   Param,
+  Req,
+  UseGuards,
   UsePipes,
   ValidationPipe,
 } from '@nestjs/common';
@@ -14,6 +16,7 @@ import { BusinessRoles } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { OnlineOrderService } from './online-order.service';
 import { OnlineOrderCheckoutDto, UpdateOnlineOrderingSettingsDto } from './dto';
+import { CheckoutAuthGuard } from '../customer-auth';
 
 @Controller()
 @UsePipes(new ValidationPipe({ transform: true }))
@@ -43,7 +46,7 @@ export class OnlineOrderController {
   }
 
   @Post('order-online/:slug/checkout')
-  @AllowAnonymous()
+  @UseGuards(CheckoutAuthGuard)
   @Throttle({
     short: { ttl: 5000, limit: 1 },
     medium: { ttl: 60000, limit: 5 },
@@ -52,12 +55,13 @@ export class OnlineOrderController {
   async checkout(
     @Param('slug') slug: string,
     @Body() dto: OnlineOrderCheckoutDto,
+    @Req() req: { endCustomer?: Record<string, unknown> },
   ) {
-    return this.onlineOrderService.checkout(slug, dto);
+    return this.onlineOrderService.checkout(slug, dto, req.endCustomer);
   }
 
   @Post('order-online/:slug/create-payment-intent')
-  @AllowAnonymous()
+  @UseGuards(CheckoutAuthGuard)
   @Throttle({
     short: { ttl: 2000, limit: 3 },
     medium: { ttl: 60000, limit: 10 },
@@ -76,7 +80,7 @@ export class OnlineOrderController {
   }
 
   @Post('order-online/:slug/create-razorpay-order')
-  @AllowAnonymous()
+  @UseGuards(CheckoutAuthGuard)
   @Throttle({
     short: { ttl: 2000, limit: 3 },
     medium: { ttl: 60000, limit: 10 },

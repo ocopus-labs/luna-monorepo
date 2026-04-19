@@ -8,6 +8,8 @@ import {
   CustomerOtpRateLimiter,
 } from '../../lib/auth';
 import { CustomerLinkerService } from './customer-linker.service';
+import { CustomerAuthGuard } from '../../lib/common/guards/customer-auth.guard';
+import { CheckoutAuthGuard } from './checkout-auth.guard';
 
 export const CUSTOMER_AUTH_INSTANCE = Symbol('CUSTOMER_AUTH_INSTANCE');
 
@@ -16,6 +18,8 @@ export const CUSTOMER_AUTH_INSTANCE = Symbol('CUSTOMER_AUTH_INSTANCE');
   providers: [
     CustomerOtpRateLimiter,
     CustomerLinkerService,
+    CustomerAuthGuard,
+    CheckoutAuthGuard,
     {
       provide: CUSTOMER_AUTH_INSTANCE,
       useFactory: (
@@ -31,6 +35,8 @@ export const CUSTOMER_AUTH_INSTANCE = Symbol('CUSTOMER_AUTH_INSTANCE');
     CUSTOMER_AUTH_INSTANCE,
     CustomerOtpRateLimiter,
     CustomerLinkerService,
+    CustomerAuthGuard,
+    CheckoutAuthGuard,
   ],
 })
 export class CustomerAuthModule {}

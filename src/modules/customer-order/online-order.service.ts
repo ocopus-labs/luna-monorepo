@@ -32,6 +32,10 @@ import type {
   OrderAuditEntry,
 } from 'src/modules/order/interfaces';
 import type { TaxBreakdown } from 'src/modules/tax/interfaces';
+import {
+  CustomerLinkerService,
+  type EndCustomerSummary,
+} from 'src/modules/customer-auth';
 
 @Injectable()
 export class OnlineOrderService {
@@ -47,6 +51,7 @@ export class OnlineOrderService {
     private readonly paymentCredentialsService: PaymentCredentialsService,
     private readonly stripeGateway: StripeGateway,
     private readonly razorpayService: RazorpayService,
+    private readonly customerLinker: CustomerLinkerService,
   ) {}
 
   // ==================== Helpers ====================
@@ -501,7 +506,11 @@ export class OnlineOrderService {
     this.phoneOrderTimestamps.set(key, timestamps);
   }
 
-  async checkout(slug: string, dto: OnlineOrderCheckoutDto) {
+  async checkout(
+    slug: string,
+    dto: OnlineOrderCheckoutDto,
+    endCustomer?: Record<string, unknown>,
+  ) {
     const restaurant = await this.prisma.restaurant.findUnique({
       where: { slug },
       select: { id: true, name: true, settings: true },
@@ -663,26 +672,37 @@ export class OnlineOrderService {
 
     const pricing = this.calculatePricing(orderItems, 0, taxBreakdown);
 
-    // Find or create customer by phone
-    let customer = await this.prisma.customer.findUnique({
-      where: {
-        restaurantId_phone: {
-          restaurantId: restaurant.id,
-          phone: dto.customerPhone,
-        },
-      },
-    });
-
-    if (!customer) {
-      customer = await this.prisma.customer.create({
-        data: {
-          restaurantId: restaurant.id,
-          name: dto.customerName,
-          phone: dto.customerPhone,
-          email: dto.customerEmail || null,
-          createdBy: 'online_order',
+    // Find or create customer by phone; if a verified end-customer session is
+    // present, use the linker so loyalty/order history stitches together.
+    let customer: { id: string };
+    if (endCustomer) {
+      customer = await this.customerLinker.findOrLinkCustomer({
+        restaurantId: restaurant.id,
+        endCustomer: endCustomer as unknown as EndCustomerSummary,
+      });
+    } else {
+      const found = await this.prisma.customer.findUnique({
+        where: {
+          restaurantId_phone: {
+            restaurantId: restaurant.id,
+            phone: dto.customerPhone,
+          },
         },
       });
+
+      if (found) {
+        customer = found;
+      } else {
+        customer = await this.prisma.customer.create({
+          data: {
+            restaurantId: restaurant.id,
+            name: dto.customerName,
+            phone: dto.customerPhone,
+            email: dto.customerEmail || null,
+            createdBy: 'online_order',
+          },
+        });
+      }
     }
 
     const timestamps: OrderTimestamps = { placedAt: now };
