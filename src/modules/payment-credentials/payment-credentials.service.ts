@@ -206,12 +206,39 @@ export class PaymentCredentialsService {
   ): Promise<MaskedPaymentCredential[]> {
     const restaurant = await this.prisma.restaurant.findUnique({
       where: { id: businessId },
-      select: { settings: true },
+      select: { settings: true, franchiseId: true, configSource: true },
     });
     if (!restaurant) throw new NotFoundException('Business not found');
 
-    const settings = (restaurant.settings || {}) as Record<string, any>;
-    const creds = (settings?.paymentCredentials || {}) as Record<
+    // Resolve effective settings with franchise inheritance, matching
+    // getCredential() so the POS sees the same creds online ordering uses.
+    let effectiveSettings = (restaurant.settings || {}) as Record<string, any>;
+    if (restaurant.franchiseId && restaurant.configSource !== 'local') {
+      const franchise = await this.prisma.franchise.findUnique({
+        where: { id: restaurant.franchiseId },
+        select: { settings: true },
+      });
+      if (franchise) {
+        const franchiseSettings = (franchise.settings || {}) as Record<
+          string,
+          any
+        >;
+        if (restaurant.configSource === 'franchise') {
+          effectiveSettings = franchiseSettings;
+        } else if (restaurant.configSource === 'hybrid') {
+          effectiveSettings = {
+            ...franchiseSettings,
+            ...effectiveSettings,
+            paymentCredentials: {
+              ...(franchiseSettings?.paymentCredentials || {}),
+              ...(effectiveSettings?.paymentCredentials || {}),
+            },
+          };
+        }
+      }
+    }
+
+    const creds = (effectiveSettings?.paymentCredentials || {}) as Record<
       string,
       StoredPaymentCredential | undefined
     >;
