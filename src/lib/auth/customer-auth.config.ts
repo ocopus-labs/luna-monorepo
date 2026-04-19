@@ -1,0 +1,73 @@
+import { betterAuth } from 'better-auth';
+import { prismaAdapter } from 'better-auth/adapters/prisma';
+import { phoneNumber } from 'better-auth/plugins';
+import { PrismaClient } from '@prisma/client';
+import { Logger } from '@nestjs/common';
+import type { SmsSender } from '../sms/sms-sender.interface';
+
+const logger = new Logger('CustomerAuthConfig');
+
+export const createCustomerAuthConfig = (
+  prisma: PrismaClient,
+  smsSender: SmsSender,
+) => {
+  if (!process.env.CUSTOMER_AUTH_SECRET) {
+    throw new Error('CUSTOMER_AUTH_SECRET environment variable is not set');
+  }
+
+  return betterAuth({
+    baseURL: process.env.CUSTOMER_AUTH_BASE_URL || 'http://localhost:3000',
+    basePath: '/api/customer-auth',
+    secret: process.env.CUSTOMER_AUTH_SECRET,
+    trustedOrigins: [
+      process.env.CUSTOMER_AUTH_BASE_URL || 'http://localhost:3000',
+      process.env.FRONTEND_URL || 'http://localhost:5173',
+    ],
+
+    database: prismaAdapter(prisma, { provider: 'postgresql' }),
+
+    user: { modelName: 'end_customers' },
+    session: {
+      modelName: 'end_customer_sessions',
+      expiresIn: 60 * 60 * 24 * 30, // 30 days
+      updateAge: 60 * 60 * 24, // refresh daily
+    },
+    account: { modelName: 'end_customer_accounts' },
+    verification: { modelName: 'end_customer_verifications' },
+
+    advanced: {
+      cookiePrefix: 'customer',
+    },
+
+    socialProviders: {
+      google: {
+        clientId: process.env.CUSTOMER_AUTH_GOOGLE_CLIENT_ID ?? '',
+        clientSecret: process.env.CUSTOMER_AUTH_GOOGLE_CLIENT_SECRET ?? '',
+      },
+    },
+
+    plugins: [
+      phoneNumber({
+        sendOTP: async ({
+          phoneNumber: to,
+          code,
+        }: {
+          phoneNumber: string;
+          code: string;
+        }) => {
+          logger.log(`Sending OTP to ${to}`);
+          await smsSender.send({
+            to,
+            body: `Your verification code is ${code}`,
+          });
+        },
+        otpLength: 6,
+        expiresIn: 300, // 5 min
+        allowedAttempts: 5,
+      }),
+    ],
+  });
+};
+
+// Export a type for the customer auth instance
+export type CustomerAuthConfig = ReturnType<typeof createCustomerAuthConfig>;
