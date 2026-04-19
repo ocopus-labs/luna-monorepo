@@ -8,6 +8,7 @@ import compression from 'compression';
 import { toNodeHandler } from 'better-auth/node';
 import { AuthService as BetterAuthService } from '@thallesp/nestjs-better-auth';
 import { AllExceptionsFilter } from './lib/common';
+import { CUSTOMER_AUTH_INSTANCE } from './modules/customer-auth';
 
 dotenv.config();
 
@@ -16,6 +17,8 @@ const REQUIRED_ENV_VARS = [
   'DATABASE_URL',
   'BETTER_AUTH_SECRET',
   'AUTH_BASE_URL',
+  'CUSTOMER_AUTH_SECRET',
+  'CUSTOMER_AUTH_BASE_URL',
 ] as const;
 
 const RECOMMENDED_ENV_VARS = [
@@ -65,6 +68,10 @@ async function bootstrap() {
   const authHandler = toNodeHandler(betterAuthService.instance as any);
   app.use('/api/auth', authHandler);
 
+  // Mount the customer Better Auth handler on Express at /api/customer-auth
+  const customerAuthHandler = toNodeHandler(app.get(CUSTOMER_AUTH_INSTANCE));
+  app.use('/api/customer-auth', customerAuthHandler);
+
   // Apply raw body capture for webhook routes BEFORE any other middleware.
   // This must be done first to capture the raw body for signature verification.
   // Express mounts middleware as a path prefix, so these entries cover both
@@ -113,6 +120,7 @@ async function bootstrap() {
       'webhook/stripe/(.*)',
       'health',
       'api/auth/(.*)',
+      'api/customer-auth/(.*)',
     ],
   });
 
