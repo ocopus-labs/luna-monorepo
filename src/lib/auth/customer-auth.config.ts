@@ -4,12 +4,14 @@ import { phoneNumber } from 'better-auth/plugins';
 import { PrismaClient } from '@prisma/client';
 import { Logger } from '@nestjs/common';
 import type { SmsSender } from '../sms/sms-sender.interface';
+import type { CustomerOtpRateLimiter } from './customer-otp-rate-limiter';
 
 const logger = new Logger('CustomerAuthConfig');
 
 export const createCustomerAuthConfig = (
   prisma: PrismaClient,
   smsSender: SmsSender,
+  rateLimiter: CustomerOtpRateLimiter,
 ) => {
   if (!process.env.CUSTOMER_AUTH_SECRET) {
     throw new Error('CUSTOMER_AUTH_SECRET environment variable is not set');
@@ -55,6 +57,11 @@ export const createCustomerAuthConfig = (
           phoneNumber: string;
           code: string;
         }) => {
+          // Phone-level rate limiting applied here.
+          // IP-level enforcement (5/hr per IP) will be added at the Nest controller
+          // layer in the mounting phase (Phase 4), since Better Auth's sendOTP
+          // callback does not expose the originating request or IP address.
+          rateLimiter.assertCanSend(to, null);
           logger.log(`Sending OTP to ${to}`);
           await smsSender.send({
             to,
