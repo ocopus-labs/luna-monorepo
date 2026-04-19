@@ -10,16 +10,20 @@ import {
 import { CustomerLinkerService } from './customer-linker.service';
 import { CustomerAuthGuard } from '../../lib/common/guards/customer-auth.guard';
 import { CheckoutAuthGuard } from './checkout-auth.guard';
+import { CustomerMeService } from './customer-me.service';
+import { CustomerMeController } from './customer-me.controller';
 
 export const CUSTOMER_AUTH_INSTANCE = Symbol('CUSTOMER_AUTH_INSTANCE');
 
 @Module({
   imports: [PrismaModule, SmsModule],
+  controllers: [CustomerMeController],
   providers: [
     CustomerOtpRateLimiter,
     CustomerLinkerService,
     CustomerAuthGuard,
     CheckoutAuthGuard,
+    CustomerMeService,
     {
       provide: CUSTOMER_AUTH_INSTANCE,
       useFactory: (
@@ -37,6 +41,7 @@ export const CUSTOMER_AUTH_INSTANCE = Symbol('CUSTOMER_AUTH_INSTANCE');
     CustomerLinkerService,
     CustomerAuthGuard,
     CheckoutAuthGuard,
+    CustomerMeService,
   ],
 })
 export class CustomerAuthModule {}
