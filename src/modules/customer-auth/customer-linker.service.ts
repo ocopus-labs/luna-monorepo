@@ -29,7 +29,13 @@ export class CustomerLinkerService {
 
     if (!existing) {
       this.logger.log(
-        `Creating Customer for restaurant=${restaurantId} endCustomer=${endCustomer.id}`,
+        {
+          event: 'customer.create',
+          restaurantId,
+          endCustomerId: endCustomer.id,
+          phoneSuffix: endCustomer.phone?.slice(-4),
+        },
+        'Customer created',
       );
       return this.prisma.customer.create({
         data: {
@@ -43,11 +49,27 @@ export class CustomerLinkerService {
       });
     }
 
-    if (existing.endCustomerId === endCustomer.id) return existing;
+    if (existing.endCustomerId === endCustomer.id) {
+      this.logger.debug(
+        {
+          event: 'customer.noop',
+          customerId: existing.id,
+          endCustomerId: endCustomer.id,
+        },
+        'Customer already linked (noop)',
+      );
+      return existing;
+    }
 
     if (existing.endCustomerId === null) {
       this.logger.log(
-        `Linking walk-in Customer ${existing.id} to endCustomer ${endCustomer.id}`,
+        {
+          event: 'customer.walkin_autolink',
+          customerId: existing.id,
+          endCustomerId: endCustomer.id,
+          restaurantId,
+        },
+        'Walk-in customer auto-linked to end-customer',
       );
       return this.prisma.customer.update({
         where: { id: existing.id },
@@ -55,6 +77,16 @@ export class CustomerLinkerService {
       });
     }
 
+    this.logger.warn(
+      {
+        event: 'customer.conflict',
+        customerId: existing.id,
+        existingEndCustomerId: existing.endCustomerId,
+        incomingEndCustomerId: endCustomer.id,
+        restaurantId,
+      },
+      'Customer already linked to different end-customer',
+    );
     throw new ConflictException(
       'Customer record already linked to another end-customer',
     );

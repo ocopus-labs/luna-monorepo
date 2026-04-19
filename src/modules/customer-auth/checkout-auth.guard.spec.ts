@@ -1,4 +1,9 @@
-import { ExecutionContext, ForbiddenException, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import {
+  ExecutionContext,
+  ForbiddenException,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
 
 // Mock the ESM-only better-auth dep before the guard is imported
 jest.mock('better-auth/node', () => ({ fromNodeHeaders: jest.fn((h) => h) }));
@@ -12,7 +17,10 @@ import { CheckoutAuthGuard } from './checkout-auth.guard';
 
 // ---- stub helpers ----
 
-function makeContext(params: Record<string, string>, reqExtra: Record<string, unknown> = {}): ExecutionContext {
+function makeContext(
+  params: Record<string, string>,
+  reqExtra: Record<string, unknown> = {},
+): ExecutionContext {
   const req = { params, ...reqExtra };
   return {
     switchToHttp: () => ({
@@ -101,7 +109,9 @@ describe('CheckoutAuthGuard', () => {
     await expect(guard.canActivate(ctx)).rejects.toMatchObject({
       response: { code: 'PHONE_VERIFICATION_REQUIRED' },
     });
-    await expect(guard.canActivate(ctx)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(guard.canActivate(ctx)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
   });
 
   it('returns true when authEnabled, session valid, and phoneVerified is true', async () => {
@@ -132,7 +142,9 @@ describe('CheckoutAuthGuard', () => {
     const guard = new CheckoutAuthGuard(prisma as any, customerAuth as any);
 
     const ctx = makeContext({});
-    await expect(guard.canActivate(ctx)).rejects.toBeInstanceOf(NotFoundException);
+    await expect(guard.canActivate(ctx)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
   });
 
   it('throws NotFoundException when restaurant is not found', async () => {
@@ -141,6 +153,8 @@ describe('CheckoutAuthGuard', () => {
     const guard = new CheckoutAuthGuard(prisma as any, customerAuth as any);
 
     const ctx = makeContext({ slug: 'nonexistent' });
-    await expect(guard.canActivate(ctx)).rejects.toBeInstanceOf(NotFoundException);
+    await expect(guard.canActivate(ctx)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
   });
 });

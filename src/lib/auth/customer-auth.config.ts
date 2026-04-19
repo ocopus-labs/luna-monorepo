@@ -62,7 +62,10 @@ export const createCustomerAuthConfig = (
           // layer in the mounting phase (Phase 4), since Better Auth's sendOTP
           // callback does not expose the originating request or IP address.
           rateLimiter.assertCanSend(to, null);
-          logger.log(`Sending OTP to ${to}`);
+          logger.log(
+            { event: 'customer.otp_sent', phoneSuffix: to.slice(-4) },
+            'Customer OTP sent',
+          );
           await smsSender.send({
             to,
             body: `Your verification code is ${code}`,

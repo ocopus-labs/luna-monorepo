@@ -66,6 +66,8 @@ describe('CustomerLinkerService', () => {
       // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
       const service = new CustomerLinkerService(prisma as any);
 
+      const logSpy = jest.spyOn(service['logger'], 'log');
+
       const walkIn = {
         id: 'c-2',
         restaurantId: 'r-1',
@@ -86,6 +88,15 @@ describe('CustomerLinkerService', () => {
         where: { id: 'c-2' },
         data: { endCustomerId: 'ec-1' },
       });
+      expect(logSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: 'customer.walkin_autolink',
+          customerId: 'c-2',
+          endCustomerId: 'ec-1',
+          restaurantId: 'r-1',
+        }),
+        expect.any(String),
+      );
       expect(result).toBe(updated);
     });
 

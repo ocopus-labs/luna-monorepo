@@ -3,6 +3,7 @@ import {
   ExecutionContext,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
@@ -10,6 +11,8 @@ import { CustomerAuthGuard } from '../../lib/common/guards/customer-auth.guard';
 
 @Injectable()
 export class CheckoutAuthGuard implements CanActivate {
+  private readonly logger = new Logger(CheckoutAuthGuard.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly customerAuth: CustomerAuthGuard,
@@ -18,7 +21,7 @@ export class CheckoutAuthGuard implements CanActivate {
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const req = context.switchToHttp().getRequest<{
       params?: Record<string, string>;
-      endCustomer?: { phoneVerified?: boolean };
+      endCustomer?: { id?: string; phoneVerified?: boolean };
     }>();
     const slug: string | undefined = req.params?.slug;
     if (!slug) throw new NotFoundException('Restaurant not found');
@@ -41,6 +44,13 @@ export class CheckoutAuthGuard implements CanActivate {
     await this.customerAuth.canActivate(context);
     const endCustomer = req.endCustomer;
     if (!endCustomer?.phoneVerified) {
+      this.logger.log(
+        {
+          event: 'customer.phone_verification_required',
+          endCustomerId: endCustomer?.id,
+        },
+        'Phone verification required for checkout',
+      );
       throw new ForbiddenException({
         code: 'PHONE_VERIFICATION_REQUIRED',
         message: 'Phone verification required before placing an order',

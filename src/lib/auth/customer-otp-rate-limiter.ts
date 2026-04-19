@@ -21,6 +21,7 @@ export class CustomerOtpRateLimiter {
     key: string,
     opts: LimiterOptions,
     now: number,
+    reason: 'phone_hour' | 'phone_day' | 'ip_hour',
   ): void {
     const bucket = store.get(key);
     if (!bucket || now - bucket.windowStart >= opts.windowMs) {
@@ -28,8 +29,16 @@ export class CustomerOtpRateLimiter {
       return;
     }
     if (bucket.count >= opts.max) {
+      const phoneSuffix = reason.startsWith('phone')
+        ? key.slice(-4)
+        : undefined;
       this.logger.warn(
-        `OTP rate limit breached for key="${key}" (max=${opts.max} per ${opts.windowMs}ms)`,
+        {
+          event: 'customer.otp_rate_limited',
+          reason,
+          ...(phoneSuffix && { phoneSuffix }),
+        },
+        `OTP rate limit breached (max=${opts.max} per ${opts.windowMs}ms)`,
       );
       throw new HttpException(
         'Too many OTP requests. Please try again later.',
@@ -49,15 +58,23 @@ export class CustomerOtpRateLimiter {
       phone,
       { max: 3, windowMs: 60 * 60 * 1_000 },
       now,
+      'phone_hour',
     );
     this.check(
       this.phoneDay,
       phone,
       { max: 10, windowMs: 24 * 60 * 60 * 1_000 },
       now,
+      'phone_day',
     );
     if (ip) {
-      this.check(this.ipHour, ip, { max: 5, windowMs: 60 * 60 * 1_000 }, now);
+      this.check(
+        this.ipHour,
+        ip,
+        { max: 5, windowMs: 60 * 60 * 1_000 },
+        now,
+        'ip_hour',
+      );
     }
   }
 }
