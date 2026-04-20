@@ -21,7 +21,7 @@ export class CheckoutAuthGuard implements CanActivate {
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const req = context.switchToHttp().getRequest<{
       params?: Record<string, string>;
-      endCustomer?: { id?: string; phoneVerified?: boolean };
+      endCustomer?: { id?: string; phoneNumberVerified?: boolean };
     }>();
     const slug: string | undefined = req.params?.slug;
     if (!slug) throw new NotFoundException('Restaurant not found');
@@ -43,7 +43,7 @@ export class CheckoutAuthGuard implements CanActivate {
 
     await this.customerAuth.canActivate(context);
     const endCustomer = req.endCustomer;
-    if (!endCustomer?.phoneVerified) {
+    if (!endCustomer?.phoneNumberVerified) {
       this.logger.log(
         {
           event: 'customer.phone_verification_required',

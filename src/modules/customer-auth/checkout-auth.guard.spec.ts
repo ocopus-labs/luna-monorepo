@@ -87,7 +87,7 @@ describe('CheckoutAuthGuard', () => {
     await expect(guard.canActivate(ctx)).rejects.toThrow(UnauthorizedException);
   });
 
-  it('throws ForbiddenException with PHONE_VERIFICATION_REQUIRED when phoneVerified is false', async () => {
+  it('throws ForbiddenException with PHONE_VERIFICATION_REQUIRED when phoneNumberVerified is false', async () => {
     const prisma = makePrisma({
       settings: { ordering: { onlineOrdering: { authEnabled: true } } },
     });
@@ -96,7 +96,7 @@ describe('CheckoutAuthGuard', () => {
     const customerAuth = {
       canActivate: jest.fn().mockImplementation((ctx: ExecutionContext) => {
         const r = ctx.switchToHttp().getRequest();
-        r.endCustomer = { id: 'ec-1', phoneVerified: false };
+        r.endCustomer = { id: 'ec-1', phoneNumberVerified: false };
         return Promise.resolve(true);
       }),
     };
@@ -114,7 +114,7 @@ describe('CheckoutAuthGuard', () => {
     );
   });
 
-  it('returns true when authEnabled, session valid, and phoneVerified is true', async () => {
+  it('returns true when authEnabled, session valid, and phoneNumberVerified is true', async () => {
     const prisma = makePrisma({
       settings: { ordering: { onlineOrdering: { authEnabled: true } } },
     });
@@ -122,7 +122,7 @@ describe('CheckoutAuthGuard', () => {
     const customerAuth = {
       canActivate: jest.fn().mockImplementation((ctx: ExecutionContext) => {
         const r = ctx.switchToHttp().getRequest();
-        r.endCustomer = { id: 'ec-1', phoneVerified: true };
+        r.endCustomer = { id: 'ec-1', phoneNumberVerified: true };
         return Promise.resolve(true);
       }),
     };

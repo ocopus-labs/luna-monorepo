@@ -31,7 +31,7 @@ describe('CustomerAuthGuard', () => {
   });
 
   it('attaches endCustomer to the request when session resolves', async () => {
-    const user = { id: 'ec-1', email: 'a@b.c', phoneVerified: true };
+    const user = { id: 'ec-1', email: 'a@b.c', phoneNumberVerified: true };
     const session = { id: 's-1', token: 't' };
     const customerAuth = {
       api: { getSession: jest.fn().mockResolvedValue({ user, session }) },
@@ -57,7 +57,7 @@ describe('CustomerAuthGuard', () => {
   });
 
   it('rejects when getSession returns a session from a different shape (e.g. staff)', async () => {
-    // The staff session would lack phoneVerified and have different fields; we assert
+    // The staff session would lack phoneNumberVerified and have different fields; we assert
     // that regardless of staff-user shape, the guard still requires a valid customer
     // session. In reality the two Better Auth instances use different cookies so a
     // staff session never reaches this guard, but we add a defensive assertion.

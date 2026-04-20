@@ -16,8 +16,8 @@ export class CustomerMeService {
         email: true,
         name: true,
         image: true,
-        phone: true,
-        phoneVerified: true,
+        phoneNumber: true,
+        phoneNumberVerified: true,
         createdAt: true,
       },
     });

@@ -3,7 +3,7 @@ import { PrismaService } from '../prisma/prisma.service';
 
 export interface EndCustomerSummary {
   id: string;
-  phone: string | null;
+  phoneNumber: string | null;
   email: string | null;
   name: string | null;
 }
@@ -19,12 +19,12 @@ export class CustomerLinkerService {
     endCustomer: EndCustomerSummary;
   }) {
     const { restaurantId, endCustomer } = args;
-    if (!endCustomer.phone) {
+    if (!endCustomer.phoneNumber) {
       throw new ConflictException('End-customer has no verified phone number');
     }
 
     const existing = await this.prisma.customer.findUnique({
-      where: { restaurantId_phone: { restaurantId, phone: endCustomer.phone } },
+      where: { restaurantId_phone: { restaurantId, phone: endCustomer.phoneNumber } },
     });
 
     if (!existing) {
@@ -33,14 +33,14 @@ export class CustomerLinkerService {
           event: 'customer.create',
           restaurantId,
           endCustomerId: endCustomer.id,
-          phoneSuffix: endCustomer.phone?.slice(-4),
+          phoneSuffix: endCustomer.phoneNumber?.slice(-4),
         },
         'Customer created',
       );
       return this.prisma.customer.create({
         data: {
           restaurantId,
-          phone: endCustomer.phone,
+          phone: endCustomer.phoneNumber,
           email: endCustomer.email,
           name: endCustomer.name ?? 'Customer',
           endCustomerId: endCustomer.id,
@@ -94,10 +94,10 @@ export class CustomerLinkerService {
 
   async assertPhoneAvailable(
     endCustomerId: string,
-    phone: string,
+    phoneNumber: string,
   ): Promise<void> {
     const holder = await this.prisma.endCustomer.findUnique({
-      where: { phone },
+      where: { phoneNumber },
     });
     if (!holder || holder.id === endCustomerId) return;
     throw new ConflictException(

@@ -43,7 +43,7 @@ describe('CustomerMeService', () => {
         name: 'Alice',
         image: null,
         phone: '+1234',
-        phoneVerified: false,
+        phoneNumberVerified: false,
         createdAt: new Date(),
       };
       prisma.endCustomer.findUnique.mockResolvedValue(profile);

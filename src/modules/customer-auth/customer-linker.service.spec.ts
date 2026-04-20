@@ -9,13 +9,13 @@ const makePrisma = () => ({
 const makeEndCustomer = (
   overrides: Partial<{
     id: string;
-    phone: string | null;
+    phoneNumber: string | null;
     email: string | null;
     name: string | null;
   }> = {},
 ) => ({
   id: 'ec-1',
-  phone: '+15550001111',
+  phoneNumber: '+15550001111',
   email: 'alice@example.com',
   name: 'Alice',
   ...overrides,
@@ -152,7 +152,7 @@ describe('CustomerLinkerService', () => {
       // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
       const service = new CustomerLinkerService(prisma as any);
 
-      const endCustomer = makeEndCustomer({ phone: null });
+      const endCustomer = makeEndCustomer({ phoneNumber: null });
       await expect(
         service.findOrLinkCustomer({ restaurantId: 'r-1', endCustomer }),
       ).rejects.toThrow(
@@ -183,7 +183,7 @@ describe('CustomerLinkerService', () => {
 
       prisma.endCustomer.findUnique.mockResolvedValue({
         id: 'ec-1',
-        phone: '+15550001111',
+        phoneNumber: '+15550001111',
       });
 
       await expect(
@@ -198,7 +198,7 @@ describe('CustomerLinkerService', () => {
 
       prisma.endCustomer.findUnique.mockResolvedValue({
         id: 'ec-OTHER',
-        phone: '+15550001111',
+        phoneNumber: '+15550001111',
       });
 
       await expect(
