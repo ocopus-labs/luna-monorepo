@@ -31,13 +31,22 @@ export const createCustomerAuthConfig = (
     // Better Auth's Prisma adapter looks up models via `prisma[modelName]`, so
     // modelName must be the Prisma model accessor (camelCase), NOT the DB table
     // name. The DB table names are set via @@map in schema.prisma.
+    //
+    // `fields` remaps Better Auth's default column names onto our schema's
+    // names. Better Auth writes `userId` on session/account rows; our schema's
+    // FK is `endCustomerId` (named so staff/customer models never share a
+    // column name and can't be accidentally joined).
     user: { modelName: 'endCustomer' },
     session: {
       modelName: 'endCustomerSession',
+      fields: { userId: 'endCustomerId' },
       expiresIn: 60 * 60 * 24 * 30, // 30 days
       updateAge: 60 * 60 * 24, // refresh daily
     },
-    account: { modelName: 'endCustomerAccount' },
+    account: {
+      modelName: 'endCustomerAccount',
+      fields: { userId: 'endCustomerId' },
+    },
     verification: { modelName: 'endCustomerVerification' },
 
     advanced: {
