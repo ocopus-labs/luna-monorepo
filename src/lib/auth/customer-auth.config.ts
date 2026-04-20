@@ -28,14 +28,17 @@ export const createCustomerAuthConfig = (
 
     database: prismaAdapter(prisma, { provider: 'postgresql' }),
 
-    user: { modelName: 'end_customers' },
+    // Better Auth's Prisma adapter looks up models via `prisma[modelName]`, so
+    // modelName must be the Prisma model accessor (camelCase), NOT the DB table
+    // name. The DB table names are set via @@map in schema.prisma.
+    user: { modelName: 'endCustomer' },
     session: {
-      modelName: 'end_customer_sessions',
+      modelName: 'endCustomerSession',
       expiresIn: 60 * 60 * 24 * 30, // 30 days
       updateAge: 60 * 60 * 24, // refresh daily
     },
-    account: { modelName: 'end_customer_accounts' },
-    verification: { modelName: 'end_customer_verifications' },
+    account: { modelName: 'endCustomerAccount' },
+    verification: { modelName: 'endCustomerVerification' },
 
     advanced: {
       cookiePrefix: 'customer',
