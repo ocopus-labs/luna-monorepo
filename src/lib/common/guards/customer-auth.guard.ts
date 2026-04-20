@@ -7,7 +7,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { fromNodeHeaders } from 'better-auth/node';
-import { CUSTOMER_AUTH_INSTANCE } from '../../../modules/customer-auth';
+import { CUSTOMER_AUTH_INSTANCE } from '../../../modules/customer-auth/customer-auth.tokens';
 
 @Injectable()
 export class CustomerAuthGuard implements CanActivate {

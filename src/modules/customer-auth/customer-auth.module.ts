@@ -12,8 +12,9 @@ import { CustomerAuthGuard } from '../../lib/common/guards/customer-auth.guard';
 import { CheckoutAuthGuard } from './checkout-auth.guard';
 import { CustomerMeService } from './customer-me.service';
 import { CustomerMeController } from './customer-me.controller';
+import { CUSTOMER_AUTH_INSTANCE } from './customer-auth.tokens';
 
-export const CUSTOMER_AUTH_INSTANCE = Symbol('CUSTOMER_AUTH_INSTANCE');
+export { CUSTOMER_AUTH_INSTANCE };
 
 // TODO(observability): add metric counters (customer_auth_otp_sent_total, signin_total, phone_collision_total, walkin_autolink_total) when a prom-client / OpenTelemetry registry is wired for the backend.
 
