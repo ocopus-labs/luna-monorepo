@@ -10,12 +10,13 @@ import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { CreateCustomerDto, UpdateCustomerDto } from './dto';
 import type { CustomerStats } from './interfaces';
 import {
-  encryptField,
   decryptField,
-  encryptJsonField,
-  decryptJsonField,
   blindIndex,
   isEncryptionEnabled,
+  buildEncryptedCustomerPii,
+  decryptCustomerPii,
+  customerPhoneIndex,
+  type CustomerPiiInput,
 } from 'src/lib/crypto';
 
 @Injectable()
@@ -30,50 +31,8 @@ export class CustomerService {
    * `fields` are written, so this works for both create and partial update.
    * With encryption disabled (dev, no key) values pass through as plaintext.
    */
-  private buildPiiWriteData(fields: {
-    phone?: string;
-    email?: string | null;
-    address?: unknown;
-    taxId?: string | null;
-  }): Record<string, unknown> {
-    const enc = isEncryptionEnabled();
-    const data: Record<string, unknown> = {};
-
-    if (fields.phone !== undefined) {
-      data.phone = enc ? encryptField(fields.phone) : fields.phone;
-      // Blind index is the ONLY reliable equality/dedup key once phone is
-      // encrypted with a random IV (same phone → different ciphertext).
-      data.phoneIndex = blindIndex(fields.phone) || null;
-    }
-
-    if (fields.email !== undefined) {
-      if (fields.email) {
-        data.email = enc ? encryptField(fields.email) : fields.email;
-        data.emailIndex = blindIndex(fields.email) || null;
-      } else {
-        data.email = null;
-        data.emailIndex = null;
-      }
-    }
-
-    if (fields.address !== undefined) {
-      data.address =
-        fields.address == null
-          ? null
-          : enc
-            ? encryptJsonField(fields.address)
-            : (fields.address as object);
-    }
-
-    if (fields.taxId !== undefined) {
-      data.taxId = fields.taxId
-        ? enc
-          ? encryptField(fields.taxId)
-          : fields.taxId
-        : null;
-    }
-
-    return data;
+  private buildPiiWriteData(fields: CustomerPiiInput): Record<string, unknown> {
+    return buildEncryptedCustomerPii(fields);
   }
 
   /**
@@ -81,16 +40,7 @@ export class CustomerService {
    * legacy plaintext rows and when encryption is disabled (values pass through).
    */
   private decryptCustomer<T extends Record<string, any>>(customer: T): T {
-    if (!customer) return customer;
-    return {
-      ...customer,
-      ...(customer.phone != null && { phone: decryptField(customer.phone) }),
-      ...(customer.email != null && { email: decryptField(customer.email) }),
-      ...(customer.taxId != null && { taxId: decryptField(customer.taxId) }),
-      ...(customer.address != null && {
-        address: decryptJsonField(customer.address),
-      }),
-    };
+    return decryptCustomerPii(customer);
   }
 
   /**
@@ -103,7 +53,7 @@ export class CustomerService {
     phone: string,
     excludeId?: string,
   ) {
-    const idx = isEncryptionEnabled() ? blindIndex(phone) : '';
+    const idx = customerPhoneIndex(phone);
     if (idx) {
       return this.prisma.customer.findFirst({
         where: {

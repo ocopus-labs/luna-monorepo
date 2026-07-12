@@ -1,5 +1,11 @@
 import { ConflictException, Injectable, Logger } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import {
+  buildEncryptedCustomerPii,
+  decryptCustomerPii,
+  customerPhoneIndex,
+} from '../../lib/crypto';
 
 export interface EndCustomerSummary {
   id: string;
@@ -23,9 +29,10 @@ export class CustomerLinkerService {
       throw new ConflictException('End-customer has no verified phone number');
     }
 
-    const existing = await this.prisma.customer.findUnique({
-      where: { restaurantId_phone: { restaurantId, phone: endCustomer.phoneNumber } },
-    });
+    const existing = await this.findExistingByPhone(
+      restaurantId,
+      endCustomer.phoneNumber,
+    );
 
     if (!existing) {
       this.logger.log(
@@ -37,16 +44,21 @@ export class CustomerLinkerService {
         },
         'Customer created',
       );
-      return this.prisma.customer.create({
+      // Encrypt + index PII exactly like CustomerService so this self-signup
+      // row is findable by (and dedups against) the POS-created customers.
+      const created = await this.prisma.customer.create({
         data: {
           restaurantId,
-          phone: endCustomer.phoneNumber,
-          email: endCustomer.email,
           name: endCustomer.name ?? 'Customer',
           endCustomerId: endCustomer.id,
           createdBy: 'self-signup',
-        },
+          ...buildEncryptedCustomerPii({
+            phone: endCustomer.phoneNumber,
+            email: endCustomer.email,
+          }),
+        } as Prisma.CustomerUncheckedCreateInput,
       });
+      return decryptCustomerPii(created);
     }
 
     if (existing.endCustomerId === endCustomer.id) {
@@ -58,7 +70,7 @@ export class CustomerLinkerService {
         },
         'Customer already linked (noop)',
       );
-      return existing;
+      return decryptCustomerPii(existing);
     }
 
     if (existing.endCustomerId === null) {
@@ -71,10 +83,11 @@ export class CustomerLinkerService {
         },
         'Walk-in customer auto-linked to end-customer',
       );
-      return this.prisma.customer.update({
+      const updated = await this.prisma.customer.update({
         where: { id: existing.id },
         data: { endCustomerId: endCustomer.id },
       });
+      return decryptCustomerPii(updated);
     }
 
     this.logger.warn(
@@ -90,6 +103,23 @@ export class CustomerLinkerService {
     throw new ConflictException(
       'Customer record already linked to another end-customer',
     );
+  }
+
+  /**
+   * Look up a business's customer by phone — via the blind index when encrypted
+   * (the encrypted `phone` column can't be matched by equality), else the unique
+   * plaintext constraint.
+   */
+  private async findExistingByPhone(restaurantId: string, phone: string) {
+    const idx = customerPhoneIndex(phone);
+    if (idx) {
+      return this.prisma.customer.findFirst({
+        where: { restaurantId, phoneIndex: idx },
+      });
+    }
+    return this.prisma.customer.findUnique({
+      where: { restaurantId_phone: { restaurantId, phone } },
+    });
   }
 
   async assertPhoneAvailable(

@@ -14,8 +14,10 @@ import { PaymentCredentialsService } from 'src/modules/payment-credentials';
 import { StripeGateway } from 'src/modules/payment/gateways/stripe.gateway';
 import { RazorpayService } from 'src/modules/payment';
 import { calculateTaxForOrder } from 'src/modules/tax/utils/tax-calculator';
+import { Prisma } from '@prisma/client';
 import { v4 as uuidv4 } from 'uuid';
 import { generateOrderNumber } from 'src/lib/common';
+import { buildEncryptedCustomerPii, customerPhoneIndex } from 'src/lib/crypto';
 import type { OrderingSettings, OnlineOrderingConfig } from './interfaces';
 import {
   DEFAULT_ORDERING_SETTINGS,
@@ -683,14 +685,21 @@ export class OnlineOrderService {
         endCustomer: endCustomer as unknown as EndCustomerSummary,
       });
     } else {
-      const found = await this.prisma.customer.findUnique({
-        where: {
-          restaurantId_phone: {
-            restaurantId: restaurant.id,
-            phone: dto.customerPhone,
-          },
-        },
-      });
+      // Match the encrypted-PII lookup/write contract used everywhere else, so
+      // anonymous online orders don't create plaintext, unindexed duplicates.
+      const idx = customerPhoneIndex(dto.customerPhone);
+      const found = idx
+        ? await this.prisma.customer.findFirst({
+            where: { restaurantId: restaurant.id, phoneIndex: idx },
+          })
+        : await this.prisma.customer.findUnique({
+            where: {
+              restaurantId_phone: {
+                restaurantId: restaurant.id,
+                phone: dto.customerPhone,
+              },
+            },
+          });
 
       if (found) {
         customer = found;
@@ -699,10 +708,12 @@ export class OnlineOrderService {
           data: {
             restaurantId: restaurant.id,
             name: dto.customerName,
-            phone: dto.customerPhone,
-            email: dto.customerEmail || null,
             createdBy: 'online_order',
-          },
+            ...buildEncryptedCustomerPii({
+              phone: dto.customerPhone,
+              email: dto.customerEmail || null,
+            }),
+          } as Prisma.CustomerUncheckedCreateInput,
         });
       }
     }
