@@ -5,6 +5,10 @@ import {
   Logger,
 } from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
+import {
+  createTenantExtension,
+  tenantEnforcementEnabled,
+} from 'src/lib/tenant';
 
 @Injectable()
 export class PrismaService
@@ -42,48 +46,19 @@ export class PrismaService
         );
       });
     }
-  }
 
-  // Models that require restaurantId for tenant isolation
-  private static TENANT_MODELS = new Set([
-    'Order',
-    'Customer',
-    'Table',
-    'MenuItem',
-    'InventoryItem',
-    'Expense',
-    'ExpenseCategory',
-    'Payment',
-    'Refund',
-    'Reservation',
-    'KitchenStation',
-    'CashDrawerSession',
-    'AuditLog',
-    'StaffFavorite',
-    'LoyaltyAccount',
-    'LoyaltyTransaction',
-    'StockTransaction',
-  ]);
-
-  /**
-   * Check if a tenant-scoped query includes restaurantId.
-   * Called from services for defense-in-depth logging.
-   */
-  warnIfMissingTenant(
-    model: string,
-    action: string,
-    where: Record<string, unknown> | undefined,
-  ) {
-    if (
-      PrismaService.TENANT_MODELS.has(model) &&
-      where &&
-      !where.restaurantId &&
-      !where.id
-    ) {
-      this.logger.warn(
-        `TENANT ISOLATION: ${model}.${action}() called without restaurantId filter`,
-      );
-    }
+    // Tenant-isolation guard rail. Every model operation is scoped/checked by
+    // the active TenantContext (see src/lib/tenant). Defaults to shadow mode —
+    // it only *logs* would-be cross-tenant access and never changes query args
+    // — until TENANT_ISOLATION_ENFORCE=true flips it to blocking. The extended
+    // client proxies all PrismaClient APIs (models, $transaction, $connect,
+    // lifecycle), so returning it from the constructor keeps DI + lifecycle
+    // hooks intact while routing every query through the guard.
+    const enforce = tenantEnforcementEnabled();
+    this.logger.log(
+      `Tenant isolation active (mode: ${enforce ? 'ENFORCE' : 'shadow'})`,
+    );
+    return this.$extends(createTenantExtension({ enforce })) as this;
   }
 
   async onModuleInit() {
