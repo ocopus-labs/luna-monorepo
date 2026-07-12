@@ -1,5 +1,6 @@
-import { Module } from '@nestjs/common';
+import { Module, NestModule, MiddlewareConsumer } from '@nestjs/common';
 import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
+import { TenantContextMiddleware } from 'src/lib/tenant';
 import { MaintenanceGuard } from 'src/lib/common/guards/maintenance.guard';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { CacheModule } from '@nestjs/cache-manager';
@@ -183,4 +184,12 @@ import { CustomerAuthModule } from './modules/customer-auth';
     },
   ],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer) {
+    // Opens the AsyncLocalStorage tenant scope at the very start of every
+    // request so it wraps guards, handlers, and all Prisma calls. It only
+    // seeds a restaurantId for `business/:businessId` routes; everything else
+    // runs unscoped (the tenant extension is a no-op without an active tenant).
+    consumer.apply(TenantContextMiddleware).forRoutes('*');
+  }
+}
