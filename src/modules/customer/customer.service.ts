@@ -5,6 +5,7 @@ import {
   BadRequestException,
   ConflictException,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { CreateCustomerDto, UpdateCustomerDto } from './dto';
 import type { CustomerStats } from './interfaces';
@@ -23,18 +24,126 @@ export class CustomerService {
 
   constructor(private readonly prisma: PrismaService) {}
 
+  /**
+   * Build the encrypted write payload for a customer's PII fields plus the
+   * deterministic blind indexes used for search/dedup. Only keys present in
+   * `fields` are written, so this works for both create and partial update.
+   * With encryption disabled (dev, no key) values pass through as plaintext.
+   */
+  private buildPiiWriteData(fields: {
+    phone?: string;
+    email?: string | null;
+    address?: unknown;
+    taxId?: string | null;
+  }): Record<string, unknown> {
+    const enc = isEncryptionEnabled();
+    const data: Record<string, unknown> = {};
+
+    if (fields.phone !== undefined) {
+      data.phone = enc ? encryptField(fields.phone) : fields.phone;
+      // Blind index is the ONLY reliable equality/dedup key once phone is
+      // encrypted with a random IV (same phone → different ciphertext).
+      data.phoneIndex = blindIndex(fields.phone) || null;
+    }
+
+    if (fields.email !== undefined) {
+      if (fields.email) {
+        data.email = enc ? encryptField(fields.email) : fields.email;
+        data.emailIndex = blindIndex(fields.email) || null;
+      } else {
+        data.email = null;
+        data.emailIndex = null;
+      }
+    }
+
+    if (fields.address !== undefined) {
+      data.address =
+        fields.address == null
+          ? null
+          : enc
+            ? encryptJsonField(fields.address)
+            : (fields.address as object);
+    }
+
+    if (fields.taxId !== undefined) {
+      data.taxId = fields.taxId
+        ? enc
+          ? encryptField(fields.taxId)
+          : fields.taxId
+        : null;
+    }
+
+    return data;
+  }
+
+  /**
+   * Decrypt a customer row's PII back to plaintext for API responses. Safe on
+   * legacy plaintext rows and when encryption is disabled (values pass through).
+   */
+  private decryptCustomer<T extends Record<string, any>>(customer: T): T {
+    if (!customer) return customer;
+    return {
+      ...customer,
+      ...(customer.phone != null && { phone: decryptField(customer.phone) }),
+      ...(customer.email != null && { email: decryptField(customer.email) }),
+      ...(customer.taxId != null && { taxId: decryptField(customer.taxId) }),
+      ...(customer.address != null && {
+        address: decryptJsonField(customer.address),
+      }),
+    };
+  }
+
+  /**
+   * Find an existing customer with the same phone in a business, keyed by the
+   * blind index when encrypted (the encrypted `phone` column is not usable for
+   * equality). Optionally excludes a row (for update self-checks).
+   */
+  private async findDuplicateByPhone(
+    businessId: string,
+    phone: string,
+    excludeId?: string,
+  ) {
+    const idx = isEncryptionEnabled() ? blindIndex(phone) : '';
+    if (idx) {
+      return this.prisma.customer.findFirst({
+        where: {
+          restaurantId: businessId,
+          phoneIndex: idx,
+          ...(excludeId ? { id: { not: excludeId } } : {}),
+        },
+      });
+    }
+    const found = await this.prisma.customer.findUnique({
+      where: { restaurantId_phone: { restaurantId: businessId, phone } },
+    });
+    return found && found.id !== excludeId ? found : null;
+  }
+
+  /** Build the search `OR` clause, using blind-index equality when encrypted. */
+  private buildSearchOr(search: string): Record<string, unknown>[] {
+    if (isEncryptionEnabled()) {
+      const idx = blindIndex(search);
+      // Encrypted phone/email only support exact match via their blind index.
+      return [
+        { name: { contains: search, mode: 'insensitive' } },
+        ...(idx ? [{ phoneIndex: idx }, { emailIndex: idx }] : []),
+      ];
+    }
+    return [
+      { name: { contains: search, mode: 'insensitive' } },
+      { phone: { contains: search } },
+      { email: { contains: search, mode: 'insensitive' } },
+    ];
+  }
+
   async create(
     businessId: string,
     dto: CreateCustomerDto,
     userId: string,
     context?: { ipAddress?: string; userAgent?: string },
   ) {
-    // Check phone uniqueness within this business
-    const existing = await this.prisma.customer.findUnique({
-      where: {
-        restaurantId_phone: { restaurantId: businessId, phone: dto.phone },
-      },
-    });
+    // Check phone uniqueness within this business (blind index when encrypted).
+    const existing = await this.findDuplicateByPhone(businessId, dto.phone);
 
     if (existing) {
       throw new ConflictException(
@@ -47,27 +156,16 @@ export class CustomerService {
         data: {
           restaurantId: businessId,
           name: dto.name,
-          phone: isEncryptionEnabled() ? encryptField(dto.phone) : dto.phone,
-          email: dto.email
-            ? isEncryptionEnabled()
-              ? encryptField(dto.email)
-              : dto.email
-            : undefined,
-          address: dto.address
-            ? isEncryptionEnabled()
-              ? encryptJsonField(dto.address)
-              : (dto.address as object)
-            : undefined,
           notes: dto.notes,
           tags: dto.tags || [],
-          taxId: dto.taxId
-            ? isEncryptionEnabled()
-              ? encryptField(dto.taxId)
-              : dto.taxId
-            : undefined,
-          phoneIndex: blindIndex(dto.phone) || undefined,
           createdBy: userId,
-        },
+          ...this.buildPiiWriteData({
+            phone: dto.phone,
+            email: dto.email,
+            address: dto.address,
+            taxId: dto.taxId,
+          }),
+        } as Prisma.CustomerUncheckedCreateInput,
       });
 
       await tx.auditLog.create({
@@ -90,7 +188,10 @@ export class CustomerService {
       return created;
     });
 
-    return { message: 'Customer created successfully', customer };
+    return {
+      message: 'Customer created successfully',
+      customer: this.decryptCustomer(customer),
+    };
   }
 
   async findAll(
@@ -110,12 +211,7 @@ export class CustomerService {
     }
 
     if (options?.search) {
-      const search = options.search;
-      where.OR = [
-        { name: { contains: search, mode: 'insensitive' } },
-        { phone: { contains: search } },
-        { email: { contains: search, mode: 'insensitive' } },
-      ];
+      where.OR = this.buildSearchOr(options.search);
     }
 
     if (options?.tags && options.tags.length > 0) {
@@ -132,7 +228,7 @@ export class CustomerService {
       this.prisma.customer.count({ where }),
     ]);
 
-    return { customers, total };
+    return { customers: customers.map((c) => this.decryptCustomer(c)), total };
   }
 
   async findById(businessId: string, customerId: string) {
@@ -144,14 +240,14 @@ export class CustomerService {
       throw new NotFoundException('Customer not found');
     }
 
-    return { customer };
+    return { customer: this.decryptCustomer(customer) };
   }
 
   async findByPhone(businessId: string, phone: string) {
     let customer;
 
     // Use blind index search when encryption is enabled
-    const idx = blindIndex(phone);
+    const idx = isEncryptionEnabled() ? blindIndex(phone) : '';
     if (idx) {
       customer = await this.prisma.customer.findFirst({
         where: { restaurantId: businessId, phoneIndex: idx },
@@ -166,7 +262,7 @@ export class CustomerService {
       throw new NotFoundException('Customer not found');
     }
 
-    return { customer };
+    return { customer: this.decryptCustomer(customer) };
   }
 
   async findWithOrders(businessId: string, customerId: string) {
@@ -196,7 +292,7 @@ export class CustomerService {
     const lastOrder = customer.orders[0] || null;
 
     return {
-      customer,
+      customer: this.decryptCustomer(customer),
       orderStats: {
         totalOrders,
         totalSpent,
@@ -220,13 +316,15 @@ export class CustomerService {
       throw new NotFoundException('Customer not found');
     }
 
-    // Check phone uniqueness if phone is being changed
-    if (dto.phone && dto.phone !== existing.phone) {
-      const duplicate = await this.prisma.customer.findUnique({
-        where: {
-          restaurantId_phone: { restaurantId: businessId, phone: dto.phone },
-        },
-      });
+    // Compare against the DECRYPTED stored phone — `existing.phone` is
+    // ciphertext when encryption is on, so a raw comparison always differs.
+    const existingPhone = this.decryptCustomer(existing).phone;
+    if (dto.phone && dto.phone !== existingPhone) {
+      const duplicate = await this.findDuplicateByPhone(
+        businessId,
+        dto.phone,
+        customerId,
+      );
       if (duplicate) {
         throw new ConflictException(
           'A customer with this phone number already exists',
@@ -239,14 +337,18 @@ export class CustomerService {
         where: { id: customerId },
         data: {
           ...(dto.name !== undefined && { name: dto.name }),
-          ...(dto.phone !== undefined && { phone: dto.phone }),
-          ...(dto.email !== undefined && { email: dto.email }),
-          ...(dto.address !== undefined && { address: dto.address as object }),
           ...(dto.notes !== undefined && { notes: dto.notes }),
           ...(dto.tags !== undefined && { tags: dto.tags }),
-          ...(dto.taxId !== undefined && { taxId: dto.taxId }),
           ...(dto.status !== undefined && { status: dto.status }),
-        },
+          // Re-encrypt changed PII and recompute blind indexes so an update
+          // never downgrades an encrypted row to plaintext or desyncs search.
+          ...this.buildPiiWriteData({
+            ...(dto.phone !== undefined && { phone: dto.phone }),
+            ...(dto.email !== undefined && { email: dto.email }),
+            ...(dto.address !== undefined && { address: dto.address }),
+            ...(dto.taxId !== undefined && { taxId: dto.taxId }),
+          }),
+        } as Prisma.CustomerUncheckedUpdateInput,
       });
 
       await tx.auditLog.create({
@@ -265,7 +367,10 @@ export class CustomerService {
       return updated;
     });
 
-    return { message: 'Customer updated successfully', customer };
+    return {
+      message: 'Customer updated successfully',
+      customer: this.decryptCustomer(customer),
+    };
   }
 
   async delete(
@@ -421,7 +526,8 @@ export class CustomerService {
       topCustomers: (topCustomers as any[]).map((c) => ({
         id: c.id,
         name: c.name,
-        phone: c.phone,
+        // Raw SQL returns the stored (encrypted) phone — decrypt for display.
+        phone: c.phone ? decryptField(c.phone) : c.phone,
         orderCount: Number(c.order_count),
         totalSpent: Number(c.total_spent),
         lastOrderDate: c.last_order_date,
@@ -440,12 +546,7 @@ export class CustomerService {
     }
 
     if (options?.search) {
-      const search = options.search;
-      where.OR = [
-        { name: { contains: search, mode: 'insensitive' } },
-        { phone: { contains: search } },
-        { email: { contains: search, mode: 'insensitive' } },
-      ];
+      where.OR = this.buildSearchOr(options.search);
     }
 
     const customers = await this.prisma.customer.findMany({
@@ -454,6 +555,6 @@ export class CustomerService {
       take: 10000,
     });
 
-    return customers;
+    return customers.map((c) => this.decryptCustomer(c));
   }
 }
