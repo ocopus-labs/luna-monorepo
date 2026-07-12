@@ -1,1 +1,5 @@
-export { CreateSegmentDto, PreviewSegmentDto, SegmentRulesDto } from './create-segment.dto';
+export {
+  CreateSegmentDto,
+  PreviewSegmentDto,
+  SegmentRulesDto,
+} from './create-segment.dto';

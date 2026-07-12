@@ -18,7 +18,12 @@ import {
   ConfigureTiersDto,
   CreatePromotionDto,
 } from './dto';
-import { BusinessRoles, clampPagination, RequireBusinessFeature, UserSession } from 'src/lib/common';
+import {
+  BusinessRoles,
+  clampPagination,
+  RequireBusinessFeature,
+  UserSession,
+} from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 
 @Controller('business/:businessId/loyalty')

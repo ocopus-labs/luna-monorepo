@@ -12,11 +12,7 @@ import type { TaxSettings } from '../interfaces';
 /** Threshold in INR above which an e-way bill is required for delivery orders. */
 const EWAY_BILL_THRESHOLD = 50_000;
 
-export type EinvoiceStatus =
-  | 'pending'
-  | 'generated'
-  | 'registered'
-  | 'failed';
+export type EinvoiceStatus = 'pending' | 'generated' | 'registered' | 'failed';
 
 export interface EinvoiceStatusResponse {
   id: string;

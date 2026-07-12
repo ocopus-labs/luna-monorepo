@@ -51,6 +51,7 @@ import { WaitlistModule } from './modules/waitlist';
 import { PurchaseOrderModule } from './modules/purchase-order';
 import { AccountingModule } from './modules/accounting';
 import { PaymentCredentialsModule } from './modules/payment-credentials';
+import { CustomerAuthModule } from './modules/customer-auth';
 
 @Module({
   imports: [
@@ -151,6 +152,7 @@ import { PaymentCredentialsModule } from './modules/payment-credentials';
     PurchaseOrderModule,
     AccountingModule,
     PaymentCredentialsModule,
+    CustomerAuthModule,
   ],
   controllers: [AppController],
   providers: [

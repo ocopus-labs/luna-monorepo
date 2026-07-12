@@ -6,6 +6,7 @@ import {
   ConflictException,
 } from '@nestjs/common';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { Prisma } from '@prisma/client';
 import { Decimal } from '@prisma/client/runtime/library';
 import {
   CreateInventoryItemDto,
@@ -230,18 +231,25 @@ export class InventoryService {
     userId: string,
     userName: string,
     context?: { ipAddress?: string; userAgent?: string },
+    tx?: Prisma.TransactionClient,
+    allowNegative = false,
   ): Promise<InventoryItem> {
     // All reads and writes inside a single transaction with row-level locking
-    // to prevent concurrent stock updates from causing negative stock
-    const updatedItem = await this.prisma.$transaction(async (tx) => {
+    // to prevent concurrent stock updates from causing negative stock. When a
+    // caller passes its own `tx` (e.g. order completion), we join that
+    // transaction so the stock change commits atomically with the caller's work
+    // instead of in a separate, independently-committing transaction.
+    const apply = async (
+      client: Prisma.TransactionClient,
+    ): Promise<InventoryItem> => {
       // Lock the inventory row with SELECT ... FOR UPDATE
-      await tx.$queryRawUnsafe(
+      await client.$queryRawUnsafe(
         `SELECT "id" FROM "inventory_items" WHERE "id" = $1 AND "restaurant_id" = $2 FOR UPDATE`,
         id,
         restaurantId,
       );
 
-      const item = await tx.inventoryItem.findFirst({
+      const item = await client.inventoryItem.findFirst({
         where: { id, restaurantId, isActive: true },
       });
 
@@ -258,7 +266,10 @@ export class InventoryService {
           break;
         case TRANSACTION_TYPES.REMOVE:
         case TRANSACTION_TYPES.WASTE:
-          if (dto.quantity > previousStock) {
+          // `allowNegative` is used for auto-deduction on order completion: the
+          // sale physically happened, so we record the consumption (stock may go
+          // negative, surfacing an oversell) rather than blocking the order.
+          if (!allowNegative && dto.quantity > previousStock) {
             throw new BadRequestException(
               `Insufficient stock. Available: ${previousStock}, Requested: ${dto.quantity}`,
             );
@@ -313,7 +324,7 @@ export class InventoryService {
         alerts.push(alert);
       }
 
-      const updated = await tx.inventoryItem.update({
+      const updated = await client.inventoryItem.update({
         where: { id },
         data: {
           currentStock: newStock,
@@ -325,7 +336,7 @@ export class InventoryService {
       });
 
       // Also write to the StockTransaction table
-      await tx.stockTransaction.create({
+      await client.stockTransaction.create({
         data: {
           inventoryItemId: id,
           restaurantId,
@@ -340,20 +351,30 @@ export class InventoryService {
       });
 
       return updated;
-    });
+    };
 
-    await this.auditLogService.create(
-      restaurantId,
-      userId,
-      'STOCK_TRANSACTION',
-      'inventory',
-      id,
-      {
-        type: dto.type,
-        quantity: dto.quantity,
-      },
-      context,
-    );
+    // Join the caller's transaction when given one, otherwise run standalone.
+    const updatedItem = tx
+      ? await apply(tx)
+      : await this.prisma.$transaction(apply);
+
+    // A standalone audit-log write would escape the caller's transaction, so
+    // only emit it for standalone calls; when joined, the caller owns the audit
+    // trail (and the StockTransaction row above is the durable in-tx record).
+    if (!tx) {
+      await this.auditLogService.create(
+        restaurantId,
+        userId,
+        'STOCK_TRANSACTION',
+        'inventory',
+        id,
+        {
+          type: dto.type,
+          quantity: dto.quantity,
+        },
+        context,
+      );
+    }
 
     this.logger.log(
       `Stock ${dto.type} for item ${id}: quantity ${dto.quantity}`,
@@ -496,6 +517,7 @@ export class InventoryService {
     }[],
     userId: string,
     userName: string,
+    tx?: Prisma.TransactionClient,
   ): Promise<void> {
     // Aggregate total deduction per inventory item
     const aggregated = new Map<
@@ -515,8 +537,8 @@ export class InventoryService {
     }
 
     for (const [inventoryItemId, { totalQuantity }] of aggregated) {
-      try {
-        await this.processStockTransaction(
+      const runDeduction = () =>
+        this.processStockTransaction(
           restaurantId,
           inventoryItemId,
           {
@@ -527,11 +549,26 @@ export class InventoryService {
           },
           userId,
           userName,
+          undefined,
+          tx,
+          // Auto-deduction never blocks order completion on low stock; it
+          // records the consumption and lets stock go negative (oversell).
+          true,
         );
-      } catch (err) {
-        this.logger.warn(
-          `Failed to deduct inventory ${inventoryItemId} for order ${orderNumber}: ${err}`,
-        );
+
+      if (tx) {
+        // Inside the caller's transaction: let errors propagate so a genuine
+        // failure (item not found, DB error) rolls back the whole order
+        // completion rather than silently leaving stock un-deducted.
+        await runDeduction();
+      } else {
+        try {
+          await runDeduction();
+        } catch (err) {
+          this.logger.warn(
+            `Failed to deduct inventory ${inventoryItemId} for order ${orderNumber}: ${err}`,
+          );
+        }
       }
     }
   }

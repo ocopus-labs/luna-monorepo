@@ -52,11 +52,7 @@ export class ScheduleService {
 
   // ============ SHIFT METHODS ============
 
-  async createShift(
-    restaurantId: string,
-    dto: CreateShiftDto,
-    userId: string,
-  ) {
+  async createShift(restaurantId: string, dto: CreateShiftDto, userId: string) {
     const shiftDate = new Date(dto.date);
 
     // Check for conflicts
@@ -143,11 +139,7 @@ export class ScheduleService {
     return { created: results, errors };
   }
 
-  async getRoster(
-    restaurantId: string,
-    startDate: Date,
-    endDate: Date,
-  ) {
+  async getRoster(restaurantId: string, startDate: Date, endDate: Date) {
     const shifts = await this.prisma.shift.findMany({
       where: {
         restaurantId,
@@ -188,11 +180,11 @@ export class ScheduleService {
       }
 
       const dateKey = shift.date.toISOString().split('T')[0];
-      const userEntry = rosterMap.get(userId)!;
+      const userEntry = rosterMap.get(userId);
       if (!userEntry.shifts.has(dateKey)) {
         userEntry.shifts.set(dateKey, []);
       }
-      userEntry.shifts.get(dateKey)!.push({
+      userEntry.shifts.get(dateKey).push({
         id: shift.id,
         startTime: shift.startTime,
         endTime: shift.endTime,
@@ -473,7 +465,7 @@ export class ScheduleService {
         });
       }
 
-      const entry = staffMap.get(userId)!;
+      const entry = staffMap.get(userId);
       entry.totalExtraMinutes += log.extraMinutes;
       entry.entries.push({
         id: log.id,

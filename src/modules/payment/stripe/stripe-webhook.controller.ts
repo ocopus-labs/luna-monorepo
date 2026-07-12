@@ -80,11 +80,7 @@ export class StripeWebhookController {
     return this.processEvent(payload, res, businessId);
   }
 
-  private async processEvent(
-    payload: any,
-    res: Response,
-    businessId?: string,
-  ) {
+  private async processEvent(payload: any, res: Response, businessId?: string) {
     const eventType: string = payload.type;
     const eventObject = payload.data?.object;
 

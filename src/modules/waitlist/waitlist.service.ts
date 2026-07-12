@@ -209,7 +209,7 @@ export class WaitlistService {
     }
 
     const totalServiceTimeMs = recentSeated.reduce((sum, entry) => {
-      const diff = entry.seatedAt!.getTime() - entry.joinedAt.getTime();
+      const diff = entry.seatedAt.getTime() - entry.joinedAt.getTime();
       return sum + diff;
     }, 0);
 

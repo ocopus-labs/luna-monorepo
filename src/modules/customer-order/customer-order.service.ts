@@ -826,12 +826,16 @@ export class CustomerOrderService {
 
     // Only allow feedback on completed/served orders
     if (!['completed', 'serving', 'ready'].includes(order.status)) {
-      throw new BadRequestException('Feedback can only be submitted for completed orders');
+      throw new BadRequestException(
+        'Feedback can only be submitted for completed orders',
+      );
     }
 
     // Don't allow duplicate feedback
     if (order.feedback) {
-      throw new BadRequestException('Feedback already submitted for this order');
+      throw new BadRequestException(
+        'Feedback already submitted for this order',
+      );
     }
 
     await this.prisma.order.update({

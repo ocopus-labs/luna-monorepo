@@ -54,9 +54,8 @@ export class PaymentCredentialsService {
    */
   private async invalidateGatewayCaches(businessId: string): Promise<void> {
     try {
-      const { StripeGateway } = await import(
-        'src/modules/payment/gateways/stripe.gateway'
-      );
+      const { StripeGateway } =
+        await import('src/modules/payment/gateways/stripe.gateway');
       const stripeGateway = this.moduleRef.get(StripeGateway, {
         strict: false,
       });
@@ -66,9 +65,8 @@ export class PaymentCredentialsService {
     }
 
     try {
-      const { RazorpayService } = await import(
-        'src/modules/payment/razorpay/razorpay.service'
-      );
+      const { RazorpayService } =
+        await import('src/modules/payment/razorpay/razorpay.service');
       const razorpayService = this.moduleRef.get(RazorpayService, {
         strict: false,
       });
@@ -206,12 +204,39 @@ export class PaymentCredentialsService {
   ): Promise<MaskedPaymentCredential[]> {
     const restaurant = await this.prisma.restaurant.findUnique({
       where: { id: businessId },
-      select: { settings: true },
+      select: { settings: true, franchiseId: true, configSource: true },
     });
     if (!restaurant) throw new NotFoundException('Business not found');
 
-    const settings = (restaurant.settings || {}) as Record<string, any>;
-    const creds = (settings?.paymentCredentials || {}) as Record<
+    // Resolve effective settings with franchise inheritance, matching
+    // getCredential() so the POS sees the same creds online ordering uses.
+    let effectiveSettings = (restaurant.settings || {}) as Record<string, any>;
+    if (restaurant.franchiseId && restaurant.configSource !== 'local') {
+      const franchise = await this.prisma.franchise.findUnique({
+        where: { id: restaurant.franchiseId },
+        select: { settings: true },
+      });
+      if (franchise) {
+        const franchiseSettings = (franchise.settings || {}) as Record<
+          string,
+          any
+        >;
+        if (restaurant.configSource === 'franchise') {
+          effectiveSettings = franchiseSettings;
+        } else if (restaurant.configSource === 'hybrid') {
+          effectiveSettings = {
+            ...franchiseSettings,
+            ...effectiveSettings,
+            paymentCredentials: {
+              ...(franchiseSettings?.paymentCredentials || {}),
+              ...(effectiveSettings?.paymentCredentials || {}),
+            },
+          };
+        }
+      }
+    }
+
+    const creds = (effectiveSettings?.paymentCredentials || {}) as Record<
       string,
       StoredPaymentCredential | undefined
     >;
@@ -277,10 +302,11 @@ export class PaymentCredentialsService {
     if (!restaurant) throw new NotFoundException('Business not found');
 
     const existingSettings = (restaurant.settings || {}) as Record<string, any>;
-    const existingCreds = (existingSettings.paymentCredentials ||
-      {}) as Record<string, StoredPaymentCredential>;
-    const existing =
-      existingCreds[provider] || ({} as StoredPaymentCredential);
+    const existingCreds = (existingSettings.paymentCredentials || {}) as Record<
+      string,
+      StoredPaymentCredential
+    >;
+    const existing = existingCreds[provider] || ({} as StoredPaymentCredential);
 
     const updated: StoredPaymentCredential = {
       enabled: input.enabled ?? existing.enabled ?? false,
@@ -357,7 +383,7 @@ export class PaymentCredentialsService {
     );
 
     const masked = await this.getMaskedCredentials(businessId);
-    return masked.find((m) => m.provider === provider)!;
+    return masked.find((m) => m.provider === provider);
   }
 
   /**
@@ -376,8 +402,10 @@ export class PaymentCredentialsService {
     if (!restaurant) throw new NotFoundException('Business not found');
 
     const existingSettings = (restaurant.settings || {}) as Record<string, any>;
-    const existingCreds = (existingSettings.paymentCredentials ||
-      {}) as Record<string, any>;
+    const existingCreds = (existingSettings.paymentCredentials || {}) as Record<
+      string,
+      any
+    >;
     delete existingCreds[provider];
 
     await this.prisma.restaurant.update({
@@ -428,7 +456,7 @@ export class PaymentCredentialsService {
           // Lightweight Stripe ping
           const StripeMod = await import('stripe');
           const Stripe = (StripeMod as any).default || StripeMod;
-          const stripe = new Stripe(cred.secretKey!);
+          const stripe = new Stripe(cred.secretKey);
           await stripe.balance.retrieve();
           break;
         }
@@ -437,8 +465,8 @@ export class PaymentCredentialsService {
           const RazorpayMod = await import('razorpay');
           const Razorpay = (RazorpayMod as any).default || RazorpayMod;
           const rzp = new Razorpay({
-            key_id: cred.keyId!,
-            key_secret: cred.secretKey!,
+            key_id: cred.keyId,
+            key_secret: cred.secretKey,
           });
           await rzp.orders.all({ count: 1 });
           break;
@@ -458,7 +486,7 @@ export class PaymentCredentialsService {
           where: { id: businessId },
           select: { settings: true },
         });
-        const settings = (restaurant!.settings || {}) as Record<string, any>;
+        const settings = (restaurant.settings || {}) as Record<string, any>;
         const creds = settings.paymentCredentials || {};
         if (creds[provider]) {
           creds[provider].lastVerifiedAt = new Date().toISOString();

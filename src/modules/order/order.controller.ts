@@ -523,7 +523,11 @@ export class OrderController {
     @Param('orderId') orderId: string,
     @Session() session: UserSession,
   ) {
-    return this.orderService.acceptQrOrder(businessId, orderId, session.user.id);
+    return this.orderService.acceptQrOrder(
+      businessId,
+      orderId,
+      session.user.id,
+    );
   }
 
   @Post(':orderId/reject')
@@ -539,7 +543,12 @@ export class OrderController {
     @Body('reason') reason: string,
     @Session() session: UserSession,
   ) {
-    return this.orderService.rejectQrOrder(businessId, orderId, session.user.id, reason);
+    return this.orderService.rejectQrOrder(
+      businessId,
+      orderId,
+      session.user.id,
+      reason,
+    );
   }
 
   @Post(':orderId/discount')

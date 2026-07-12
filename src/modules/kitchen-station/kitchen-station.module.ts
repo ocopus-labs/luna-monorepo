@@ -8,7 +8,12 @@ import { SubscriptionModule } from 'src/modules/subscription/subscription.module
 import { AuditLogService } from 'src/lib/common';
 
 @Module({
-  imports: [PrismaModule, BusinessModule, MenuModule, forwardRef(() => SubscriptionModule)],
+  imports: [
+    PrismaModule,
+    BusinessModule,
+    MenuModule,
+    forwardRef(() => SubscriptionModule),
+  ],
   controllers: [KitchenStationController],
   providers: [KitchenStationService, AuditLogService],
   exports: [KitchenStationService],

@@ -166,11 +166,7 @@ export class RazorpayWebhookController {
     return this.processEvent(payload, res, businessId);
   }
 
-  private async processEvent(
-    payload: any,
-    res: Response,
-    businessId?: string,
-  ) {
+  private async processEvent(payload: any, res: Response, businessId?: string) {
     const eventType = payload.event;
     const entity =
       payload.payload?.payment?.entity || payload.payload?.refund?.entity;

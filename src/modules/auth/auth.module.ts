@@ -27,7 +27,12 @@ import { PrismaService } from '../prisma/prisma.service';
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, AnonymizationService, DataRetentionService, DataExportService],
+  providers: [
+    AuthService,
+    AnonymizationService,
+    DataRetentionService,
+    DataExportService,
+  ],
   exports: [AuthService, AnonymizationService],
 })
 export class AuthModule {}

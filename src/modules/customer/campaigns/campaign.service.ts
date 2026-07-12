@@ -100,9 +100,7 @@ export class CampaignService {
     }
 
     if (campaign.status === 'sending' || campaign.status === 'sent') {
-      throw new BadRequestException(
-        `Campaign is already ${campaign.status}`,
-      );
+      throw new BadRequestException(`Campaign is already ${campaign.status}`);
     }
 
     // Determine recipients: from segment or all business customers
@@ -123,9 +121,7 @@ export class CampaignService {
     }
 
     if (customerIds.length === 0) {
-      throw new BadRequestException(
-        'No customers match the campaign criteria',
-      );
+      throw new BadRequestException('No customers match the campaign criteria');
     }
 
     // Update campaign status to sending

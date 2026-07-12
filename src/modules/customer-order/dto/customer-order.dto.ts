@@ -258,4 +258,8 @@ export class UpdateOnlineOrderingSettingsDto {
   @Min(1)
   @Max(300)
   estimatedPrepTime?: number;
+
+  @IsOptional()
+  @IsBoolean()
+  authEnabled?: boolean;
 }

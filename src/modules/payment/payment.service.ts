@@ -34,17 +34,34 @@ export class PaymentService {
     private readonly cashDrawerService: CashDrawerService,
   ) {}
 
+  /**
+   * True when a write failed because of the `(restaurantId, idempotencyKey)`
+   * unique constraint — i.e. a concurrent/retried request already inserted a
+   * payment with the same key. This is the authoritative duplicate guard; the
+   * pre-check `findFirst` above only catches the common serial-retry case.
+   */
+  private isIdempotencyConflict(error: unknown): boolean {
+    return (
+      typeof error === 'object' &&
+      error !== null &&
+      'code' in error &&
+      (error as { code?: string }).code === 'P2002'
+    );
+  }
+
   async createPayment(
     businessId: string,
     staffId: string,
     dto: CreatePaymentDto,
     context?: { ipAddress?: string; userAgent?: string },
   ) {
-    // Idempotency check: prevent duplicate payments
+    // Idempotency pre-check (fast path for serial retries; the DB unique
+    // constraint on (restaurantId, idempotencyKey) is the authoritative guard
+    // against concurrent duplicates — see the try/catch around the transaction).
     const existingPayment = await this.prisma.payment.findFirst({
       where: {
         restaurantId: businessId,
-        receipt: { path: ['idempotencyKey'], equals: dto.idempotencyKey },
+        idempotencyKey: dto.idempotencyKey,
       },
     });
     if (existingPayment) {
@@ -120,98 +137,109 @@ export class PaymentService {
     const newBalance = balanceDue - dto.amount;
     const newPaymentStatus = newBalance <= 0 ? 'paid' : 'partial';
 
-    const result = await this.prisma.$transaction(async (tx) => {
-      const payment = await tx.payment.create({
-        data: {
-          paymentNumber,
-          restaurantId: businessId,
-          orderId: dto.orderId,
-          orderNumber: order.orderNumber,
-          amount: dto.amount,
-          method: dto.method,
-          status: 'completed',
-          customerInfo: (dto.customerInfo || {}) as object,
-          billingAddress: (dto.billingAddress as object) || null,
-          taxDetails: taxDetails as object,
-          processedBy: staffId,
-          processedAt: new Date(),
-          receipt: {
-            receiptNumber: generateReceiptNumber(),
-            generatedAt: new Date().toISOString(),
-            paymentMethod: dto.method,
-            amountPaid: dto.amount,
-            change: change > 0 ? change : undefined,
-            tipAmount: dto.tipAmount,
-            transactionReference: dto.transactionReference,
-            ...(dto.idempotencyKey && { idempotencyKey: dto.idempotencyKey }),
-          } as object,
-        },
-      });
-
-      // Generate invoice number when order is fully paid (if tax is enabled)
-      let invoiceNumber: string | undefined;
-      if (newPaymentStatus === 'paid') {
-        try {
-          invoiceNumber =
-            await this.taxService.generateInvoiceNumber(businessId);
-        } catch (err) {
-          // Tax not enabled or invoice generation failed — skip silently
-          this.logger.debug(
-            `Invoice number generation skipped: ${(err as Error).message}`,
-          );
-        }
-      }
-
-      // Build updated audit trail before the single order update
-      const existingAuditTrail =
-        (order.auditTrail as unknown as Array<Record<string, unknown>>) || [];
-      existingAuditTrail.push({
-        action: 'order.payment_received',
-        performedBy: staffId,
-        performedAt: new Date().toISOString(),
-        details: {
-          paymentNumber,
-          amount: dto.amount,
-          method: dto.method,
-          newPaymentStatus,
-          remainingBalance: newBalance,
-          ...(invoiceNumber && { invoiceNumber }),
-        },
-      });
-
-      // Single atomic order update (balance + status + audit trail)
-      await tx.order.update({
-        where: { id: dto.orderId },
-        data: {
-          balanceDue: newBalance,
-          paymentStatus: newPaymentStatus,
-          auditTrail: existingAuditTrail as unknown as object[],
-          ...(invoiceNumber && { invoiceNumber }),
-        },
-      });
-
-      await tx.auditLog.create({
-        data: {
-          restaurantId: businessId,
-          userId: staffId,
-          action: 'payment.create',
-          resource: 'payment',
-          resourceId: payment.id,
-          details: {
+    let result: Awaited<ReturnType<typeof this.prisma.payment.create>>;
+    try {
+      result = await this.prisma.$transaction(async (tx) => {
+        const payment = await tx.payment.create({
+          data: {
             paymentNumber,
+            restaurantId: businessId,
+            orderId: dto.orderId,
             orderNumber: order.orderNumber,
             amount: dto.amount,
             method: dto.method,
-            change,
-            ...(invoiceNumber && { invoiceNumber }),
-          } as object,
-          ipAddress: context?.ipAddress,
-          userAgent: context?.userAgent,
-        },
-      });
+            status: 'completed',
+            customerInfo: (dto.customerInfo || {}) as object,
+            billingAddress: (dto.billingAddress as object) || null,
+            taxDetails: taxDetails as object,
+            idempotencyKey: dto.idempotencyKey,
+            processedBy: staffId,
+            processedAt: new Date(),
+            receipt: {
+              receiptNumber: generateReceiptNumber(),
+              generatedAt: new Date().toISOString(),
+              paymentMethod: dto.method,
+              amountPaid: dto.amount,
+              change: change > 0 ? change : undefined,
+              tipAmount: dto.tipAmount,
+              transactionReference: dto.transactionReference,
+              ...(dto.idempotencyKey && { idempotencyKey: dto.idempotencyKey }),
+            },
+          },
+        });
 
-      return payment;
-    });
+        // Generate invoice number when order is fully paid (if tax is enabled)
+        let invoiceNumber: string | undefined;
+        if (newPaymentStatus === 'paid') {
+          try {
+            invoiceNumber =
+              await this.taxService.generateInvoiceNumber(businessId);
+          } catch (err) {
+            // Tax not enabled or invoice generation failed — skip silently
+            this.logger.debug(
+              `Invoice number generation skipped: ${(err as Error).message}`,
+            );
+          }
+        }
+
+        // Build updated audit trail before the single order update
+        const existingAuditTrail =
+          (order.auditTrail as unknown as Array<Record<string, unknown>>) || [];
+        existingAuditTrail.push({
+          action: 'order.payment_received',
+          performedBy: staffId,
+          performedAt: new Date().toISOString(),
+          details: {
+            paymentNumber,
+            amount: dto.amount,
+            method: dto.method,
+            newPaymentStatus,
+            remainingBalance: newBalance,
+            ...(invoiceNumber && { invoiceNumber }),
+          },
+        });
+
+        // Single atomic order update (balance + status + audit trail)
+        await tx.order.update({
+          where: { id: dto.orderId },
+          data: {
+            balanceDue: newBalance,
+            paymentStatus: newPaymentStatus,
+            auditTrail: existingAuditTrail as unknown as object[],
+            ...(invoiceNumber && { invoiceNumber }),
+          },
+        });
+
+        await tx.auditLog.create({
+          data: {
+            restaurantId: businessId,
+            userId: staffId,
+            action: 'payment.create',
+            resource: 'payment',
+            resourceId: payment.id,
+            details: {
+              paymentNumber,
+              orderNumber: order.orderNumber,
+              amount: dto.amount,
+              method: dto.method,
+              change,
+              ...(invoiceNumber && { invoiceNumber }),
+            },
+            ipAddress: context?.ipAddress,
+            userAgent: context?.userAgent,
+          },
+        });
+
+        return payment;
+      });
+    } catch (error) {
+      if (this.isIdempotencyConflict(error)) {
+        throw new ConflictException(
+          'Duplicate payment: this request has already been processed',
+        );
+      }
+      throw error;
+    }
 
     // Record cash payment in active drawer session
     if (dto.method === 'cash') {
@@ -243,11 +271,13 @@ export class PaymentService {
     dto: CreateSplitPaymentDto,
     context?: { ipAddress?: string; userAgent?: string },
   ) {
-    // Idempotency check: prevent duplicate split payments
+    // Idempotency pre-check (see createPayment). The unique constraint is
+    // carried by the first row of the split; a retry collides there and the
+    // whole transaction rolls back, so no partial split is ever duplicated.
     const existingSplitPayment = await this.prisma.payment.findFirst({
       where: {
         restaurantId: businessId,
-        receipt: { path: ['idempotencyKey'], equals: dto.idempotencyKey },
+        idempotencyKey: dto.idempotencyKey,
       },
     });
     if (existingSplitPayment) {
@@ -315,94 +345,112 @@ export class PaymentService {
     const newBalance = balanceDue - totalPaymentAmount;
     const newPaymentStatus = newBalance <= 0 ? 'paid' : 'partial';
 
-    const payments = await this.prisma.$transaction(async (tx) => {
-      const createdPayments = [];
-      for (const p of dto.payments) {
-        const paymentNumber = generatePaymentNumber();
+    let payments: Awaited<ReturnType<typeof this.prisma.payment.create>>[];
+    try {
+      payments = await this.prisma.$transaction(async (tx) => {
+        const createdPayments: Awaited<
+          ReturnType<typeof this.prisma.payment.create>
+        >[] = [];
+        for (const p of dto.payments) {
+          const paymentNumber = generatePaymentNumber();
 
-        let change = 0;
-        if (p.method === 'cash' && p.cashReceived) {
-          change = p.cashReceived - p.amount;
+          let change = 0;
+          if (p.method === 'cash' && p.cashReceived) {
+            change = p.cashReceived - p.amount;
+          }
+
+          const payment = await tx.payment.create({
+            data: {
+              paymentNumber,
+              restaurantId: businessId,
+              orderId: dto.orderId,
+              orderNumber: order.orderNumber,
+              amount: p.amount,
+              method: p.method,
+              status: 'completed',
+              customerInfo: (dto.customerInfo || {}) as object,
+              taxDetails: taxDetails as object,
+              // Carry the idempotency key on the first row only; the unique
+              // constraint on that row guards the whole split (retries roll back).
+              idempotencyKey:
+                createdPayments.length === 0 ? dto.idempotencyKey : null,
+              processedBy: staffId,
+              processedAt: new Date(),
+              receipt: {
+                receiptNumber: generateReceiptNumber(),
+                generatedAt: new Date().toISOString(),
+                paymentMethod: p.method,
+                amountPaid: p.amount,
+                change: change > 0 ? change : undefined,
+                transactionReference: p.transactionReference,
+                ...(dto.idempotencyKey && {
+                  idempotencyKey: dto.idempotencyKey,
+                }),
+              },
+            },
+          });
+          createdPayments.push(payment);
         }
 
-        const payment = await tx.payment.create({
+        const updatedOrder = await tx.order.update({
+          where: { id: dto.orderId },
           data: {
-            paymentNumber,
-            restaurantId: businessId,
-            orderId: dto.orderId,
-            orderNumber: order.orderNumber,
-            amount: p.amount,
-            method: p.method,
-            status: 'completed',
-            customerInfo: (dto.customerInfo || {}) as object,
-            taxDetails: taxDetails as object,
-            processedBy: staffId,
-            processedAt: new Date(),
-            receipt: {
-              receiptNumber: generateReceiptNumber(),
-              generatedAt: new Date().toISOString(),
-              paymentMethod: p.method,
-              amountPaid: p.amount,
-              change: change > 0 ? change : undefined,
-              transactionReference: p.transactionReference,
-              ...(dto.idempotencyKey && { idempotencyKey: dto.idempotencyKey }),
-            } as object,
+            balanceDue: newBalance,
+            paymentStatus: newPaymentStatus,
           },
         });
-        createdPayments.push(payment);
-      }
 
-      const updatedOrder = await tx.order.update({
-        where: { id: dto.orderId },
-        data: {
-          balanceDue: newBalance,
-          paymentStatus: newPaymentStatus,
-        },
-      });
-
-      // Add audit trail entry for split payment status change on the order
-      const existingAuditTrail =
-        (updatedOrder.auditTrail as unknown as Array<
-          Record<string, unknown>
-        >) || [];
-      existingAuditTrail.push({
-        action: 'order.payment_received',
-        performedBy: staffId,
-        performedAt: new Date().toISOString(),
-        details: {
-          type: 'split',
-          paymentCount: createdPayments.length,
-          totalAmount: totalPaymentAmount,
-          methods: dto.payments.map((p) => p.method),
-          newPaymentStatus,
-          remainingBalance: newBalance,
-        },
-      });
-      await tx.order.update({
-        where: { id: dto.orderId },
-        data: { auditTrail: existingAuditTrail as unknown as object[] },
-      });
-
-      await tx.auditLog.create({
-        data: {
-          restaurantId: businessId,
-          userId: staffId,
-          action: 'payment.split',
-          resource: 'payment',
-          resourceId: dto.orderId,
+        // Add audit trail entry for split payment status change on the order
+        const existingAuditTrail =
+          (updatedOrder.auditTrail as unknown as Array<
+            Record<string, unknown>
+          >) || [];
+        existingAuditTrail.push({
+          action: 'order.payment_received',
+          performedBy: staffId,
+          performedAt: new Date().toISOString(),
           details: {
-            orderNumber: order.orderNumber,
+            type: 'split',
             paymentCount: createdPayments.length,
             totalAmount: totalPaymentAmount,
             methods: dto.payments.map((p) => p.method),
-          } as object,
-          ipAddress: context?.ipAddress,
-          userAgent: context?.userAgent,
-        },
-      });
+            newPaymentStatus,
+            remainingBalance: newBalance,
+          },
+        });
+        await tx.order.update({
+          where: { id: dto.orderId },
+          data: { auditTrail: existingAuditTrail as unknown as object[] },
+        });
 
-      return createdPayments;
-    });
+        await tx.auditLog.create({
+          data: {
+            restaurantId: businessId,
+            userId: staffId,
+            action: 'payment.split',
+            resource: 'payment',
+            resourceId: dto.orderId,
+            details: {
+              orderNumber: order.orderNumber,
+              paymentCount: createdPayments.length,
+              totalAmount: totalPaymentAmount,
+              methods: dto.payments.map((p) => p.method),
+            },
+            ipAddress: context?.ipAddress,
+            userAgent: context?.userAgent,
+          },
+        });
+
+        return createdPayments;
+      });
+    } catch (error) {
+      if (this.isIdempotencyConflict(error)) {
+        throw new ConflictException(
+          'Duplicate payment: this request has already been processed',
+        );
+      }
+      throw error;
+    }
 
     return {
       message: 'Split payment processed successfully',
@@ -421,7 +469,9 @@ export class PaymentService {
   ) {
     // All reads and writes inside a single transaction with row-level locking
     // to prevent double-refund race conditions
-    let capturedPayment: Awaited<ReturnType<typeof this.prisma.payment.findFirst>> | null = null;
+    let capturedPayment: Awaited<
+      ReturnType<typeof this.prisma.payment.findFirst>
+    > | null = null;
     let capturedRefundEntry: RefundEntry | null = null;
     const updatedPayment = await this.prisma.$transaction(async (tx) => {
       // Lock the payment row with SELECT ... FOR UPDATE to prevent concurrent refunds
@@ -543,7 +593,7 @@ export class PaymentService {
             refundAmount: dto.amount,
             reason: dto.reason,
             refundMethod: dto.refundMethod,
-          } as object,
+          },
           ipAddress: context?.ipAddress,
           userAgent: context?.userAgent,
         },
@@ -846,7 +896,7 @@ export class PaymentService {
           action: 'payment.delete',
           resource: 'payment',
           resourceId: paymentId,
-          details: { paymentNumber: payment.paymentNumber } as object,
+          details: { paymentNumber: payment.paymentNumber },
           ipAddress: context?.ipAddress,
           userAgent: context?.userAgent,
         },

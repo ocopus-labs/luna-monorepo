@@ -71,10 +71,7 @@ export class CampaignController {
     USER_ROLES.RESTAURANT_OWNER,
     USER_ROLES.MANAGER,
   )
-  async send(
-    @Param('businessId') businessId: string,
-    @Param('id') id: string,
-  ) {
+  async send(@Param('businessId') businessId: string, @Param('id') id: string) {
     return this.campaignService.sendCampaign(businessId, id);
   }
 

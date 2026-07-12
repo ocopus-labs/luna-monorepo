@@ -1,8 +1,4 @@
-import {
-  Injectable,
-  Logger,
-  NotFoundException,
-} from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { CreateSegmentDto } from './dto';
 
@@ -121,9 +117,7 @@ export class SegmentService {
     }
 
     const havingSql =
-      havingClauses.length > 0
-        ? `HAVING ${havingClauses.join(' AND ')}`
-        : '';
+      havingClauses.length > 0 ? `HAVING ${havingClauses.join(' AND ')}` : '';
 
     const query = `
       SELECT c.id
@@ -136,8 +130,10 @@ export class SegmentService {
       ${havingSql}
     `;
 
-    const results: Array<{ id: string }> =
-      await this.prisma.$queryRawUnsafe(query, ...params);
+    const results: Array<{ id: string }> = await this.prisma.$queryRawUnsafe(
+      query,
+      ...params,
+    );
 
     return {
       customerIds: results.map((r) => r.id),
@@ -198,14 +194,8 @@ export class SegmentService {
     return { segment };
   }
 
-  async previewSegment(
-    businessId: string,
-    rules: Record<string, any>,
-  ) {
-    const { customerIds, count } = await this.evaluateRules(
-      businessId,
-      rules,
-    );
+  async previewSegment(businessId: string, rules: Record<string, any>) {
+    const { customerIds, count } = await this.evaluateRules(businessId, rules);
 
     // Fetch a preview sample of matching customers (max 50)
     const customers = await this.prisma.customer.findMany({

@@ -478,7 +478,9 @@ export class SubscriptionService {
     }
 
     if (expired.length > 0) {
-      this.logger.log(`Auto-disabled extras for ${expired.length} businesses with expired grace period`);
+      this.logger.log(
+        `Auto-disabled extras for ${expired.length} businesses with expired grace period`,
+      );
     }
   }
 
@@ -515,7 +517,9 @@ export class SubscriptionService {
       await this.setFeatureGracePeriod(sub.userId);
     }
 
-    this.logger.log(`Auto-downgraded ${expired.length} subscriptions past period end`);
+    this.logger.log(
+      `Auto-downgraded ${expired.length} subscriptions past period end`,
+    );
   }
 
   async incrementOrderUsage(restaurantId: string) {
@@ -536,7 +540,9 @@ export class SubscriptionService {
 
     for (const biz of businesses) {
       const coreFeatures = getCoreFeatures(biz.type);
-      const hasExtras = biz.enabledFeatures.some(f => !coreFeatures.includes(f));
+      const hasExtras = biz.enabledFeatures.some(
+        (f) => !coreFeatures.includes(f),
+      );
       if (hasExtras) {
         await this.prisma.restaurant.update({
           where: { id: biz.id },
@@ -545,6 +551,8 @@ export class SubscriptionService {
       }
     }
 
-    this.logger.log(`Set 7-day feature grace period for user ${userId} (${businesses.length} businesses)`);
+    this.logger.log(
+      `Set 7-day feature grace period for user ${userId} (${businesses.length} businesses)`,
+    );
   }
 }

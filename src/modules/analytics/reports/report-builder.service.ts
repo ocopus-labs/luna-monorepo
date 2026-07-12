@@ -35,27 +35,85 @@ export interface ReportResult {
 
 const AVAILABLE_DIMENSIONS: ReportDimension[] = [
   { key: 'date', label: 'Date', description: 'Order date (day)' },
-  { key: 'menuItem', label: 'Menu Item', description: 'Individual menu items sold' },
+  {
+    key: 'menuItem',
+    label: 'Menu Item',
+    description: 'Individual menu items sold',
+  },
   { key: 'category', label: 'Category', description: 'Item category' },
-  { key: 'staff', label: 'Staff', description: 'Staff member who processed the order' },
-  { key: 'paymentMethod', label: 'Payment Method', description: 'Method of payment' },
-  { key: 'hour', label: 'Hour of Day', description: 'Hour when order was placed (0-23)' },
-  { key: 'dayOfWeek', label: 'Day of Week', description: 'Day of the week (Mon-Sun)' },
+  {
+    key: 'staff',
+    label: 'Staff',
+    description: 'Staff member who processed the order',
+  },
+  {
+    key: 'paymentMethod',
+    label: 'Payment Method',
+    description: 'Method of payment',
+  },
+  {
+    key: 'hour',
+    label: 'Hour of Day',
+    description: 'Hour when order was placed (0-23)',
+  },
+  {
+    key: 'dayOfWeek',
+    label: 'Day of Week',
+    description: 'Day of the week (Mon-Sun)',
+  },
 ];
 
 const AVAILABLE_METRICS: ReportMetric[] = [
-  { key: 'revenue', label: 'Revenue', description: 'Total revenue from orders', format: 'currency' },
-  { key: 'orderCount', label: 'Order Count', description: 'Number of orders', format: 'number' },
-  { key: 'avgOrderValue', label: 'Avg Order Value', description: 'Average value per order', format: 'currency' },
-  { key: 'itemQuantity', label: 'Item Quantity', description: 'Total items sold', format: 'number' },
-  { key: 'discountTotal', label: 'Discount Total', description: 'Total discounts applied', format: 'currency' },
-  { key: 'taxTotal', label: 'Tax Total', description: 'Total tax collected', format: 'currency' },
+  {
+    key: 'revenue',
+    label: 'Revenue',
+    description: 'Total revenue from orders',
+    format: 'currency',
+  },
+  {
+    key: 'orderCount',
+    label: 'Order Count',
+    description: 'Number of orders',
+    format: 'number',
+  },
+  {
+    key: 'avgOrderValue',
+    label: 'Avg Order Value',
+    description: 'Average value per order',
+    format: 'currency',
+  },
+  {
+    key: 'itemQuantity',
+    label: 'Item Quantity',
+    description: 'Total items sold',
+    format: 'number',
+  },
+  {
+    key: 'discountTotal',
+    label: 'Discount Total',
+    description: 'Total discounts applied',
+    format: 'currency',
+  },
+  {
+    key: 'taxTotal',
+    label: 'Tax Total',
+    description: 'Total tax collected',
+    format: 'currency',
+  },
 ];
 
 const VALID_DIMENSION_KEYS = new Set(AVAILABLE_DIMENSIONS.map((d) => d.key));
 const VALID_METRIC_KEYS = new Set(AVAILABLE_METRICS.map((m) => m.key));
 
-const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const DAY_NAMES = [
+  'Sunday',
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+];
 
 @Injectable()
 export class ReportBuilderService {
@@ -80,7 +138,10 @@ export class ReportBuilderService {
     const { metrics, dimensions, filters, sortBy } = config;
     const needsItemJoin = this.needsItemJoin(dimensions, metrics);
 
-    const { selectClauses, groupClauses } = this.buildDimensionClauses(dimensions, needsItemJoin);
+    const { selectClauses, groupClauses } = this.buildDimensionClauses(
+      dimensions,
+      needsItemJoin,
+    );
     const metricClauses = this.buildMetricClauses(metrics, needsItemJoin);
     const whereClauses = this.buildWhereClauses(restaurantId, filters);
     const orderClause = this.buildOrderClause(sortBy, dimensions, metrics);
@@ -102,7 +163,8 @@ export class ReportBuilderService {
     this.logger.debug(`Report query: ${sql}`);
 
     try {
-      const rows = await this.prisma.$queryRawUnsafe<Record<string, unknown>[]>(sql);
+      const rows =
+        await this.prisma.$queryRawUnsafe<Record<string, unknown>[]>(sql);
 
       const columns = [
         ...dimensions.map((d) => {
@@ -115,7 +177,9 @@ export class ReportBuilderService {
         }),
       ];
 
-      const processedRows = rows.map((row) => this.processRow(row, dimensions, metrics));
+      const processedRows = rows.map((row) =>
+        this.processRow(row, dimensions, metrics),
+      );
       const totals = this.computeTotals(processedRows, metrics);
 
       return {
@@ -135,11 +199,7 @@ export class ReportBuilderService {
     }
   }
 
-  async saveReport(
-    restaurantId: string,
-    dto: SaveReportDto,
-    userId: string,
-  ) {
+  async saveReport(restaurantId: string, dto: SaveReportDto, userId: string) {
     this.validateConfig(dto.config);
 
     return this.prisma.savedReport.create({
@@ -157,10 +217,7 @@ export class ReportBuilderService {
     return this.prisma.savedReport.findMany({
       where: {
         restaurantId,
-        OR: [
-          { createdBy: userId },
-          { isShared: true },
-        ],
+        OR: [{ createdBy: userId }, { isShared: true }],
       },
       orderBy: { updatedAt: 'desc' },
     });
@@ -238,15 +295,19 @@ export class ReportBuilderService {
     for (const dim of dimensions) {
       switch (dim) {
         case 'date':
-          selectClauses.push("DATE(orders.created_at)::text as date");
+          selectClauses.push('DATE(orders.created_at)::text as date');
           groupClauses.push('DATE(orders.created_at)');
           break;
         case 'menuItem':
-          selectClauses.push("COALESCE(item->>'name', 'Unknown') as \"menuItem\"");
+          selectClauses.push(
+            "COALESCE(item->>'name', 'Unknown') as \"menuItem\"",
+          );
           groupClauses.push("item->>'name'");
           break;
         case 'category':
-          selectClauses.push("COALESCE(item->>'category', 'Uncategorized') as category");
+          selectClauses.push(
+            "COALESCE(item->>'category', 'Uncategorized') as category",
+          );
           groupClauses.push("item->>'category'");
           break;
         case 'staff':
@@ -255,15 +316,23 @@ export class ReportBuilderService {
           break;
         case 'paymentMethod':
           // Use a subquery-based approach via lateral join for payment method
-          selectClauses.push("COALESCE((SELECT p.method FROM payments p WHERE p.order_id = orders.id AND p.status = 'completed' LIMIT 1), 'unknown') as \"paymentMethod\"");
-          groupClauses.push("COALESCE((SELECT p.method FROM payments p WHERE p.order_id = orders.id AND p.status = 'completed' LIMIT 1), 'unknown')");
+          selectClauses.push(
+            "COALESCE((SELECT p.method FROM payments p WHERE p.order_id = orders.id AND p.status = 'completed' LIMIT 1), 'unknown') as \"paymentMethod\"",
+          );
+          groupClauses.push(
+            "COALESCE((SELECT p.method FROM payments p WHERE p.order_id = orders.id AND p.status = 'completed' LIMIT 1), 'unknown')",
+          );
           break;
         case 'hour':
-          selectClauses.push('EXTRACT(HOUR FROM orders.created_at)::int as hour');
+          selectClauses.push(
+            'EXTRACT(HOUR FROM orders.created_at)::int as hour',
+          );
           groupClauses.push('EXTRACT(HOUR FROM orders.created_at)');
           break;
         case 'dayOfWeek':
-          selectClauses.push('EXTRACT(DOW FROM orders.created_at)::int as "dayOfWeek"');
+          selectClauses.push(
+            'EXTRACT(DOW FROM orders.created_at)::int as "dayOfWeek"',
+          );
           groupClauses.push('EXTRACT(DOW FROM orders.created_at)');
           break;
       }
@@ -272,7 +341,10 @@ export class ReportBuilderService {
     return { selectClauses, groupClauses };
   }
 
-  private buildMetricClauses(metrics: string[], needsItemJoin: boolean): string[] {
+  private buildMetricClauses(
+    metrics: string[],
+    needsItemJoin: boolean,
+  ): string[] {
     const clauses: string[] = [];
 
     for (const metric of metrics) {
@@ -298,38 +370,38 @@ export class ReportBuilderService {
         case 'avgOrderValue':
           if (needsItemJoin) {
             clauses.push(
-              "CASE WHEN COUNT(DISTINCT orders.id) > 0 THEN COALESCE(SUM(DISTINCT (orders.pricing->>'total')::numeric), 0) / COUNT(DISTINCT orders.id) ELSE 0 END as \"avgOrderValue\"",
+              'CASE WHEN COUNT(DISTINCT orders.id) > 0 THEN COALESCE(SUM(DISTINCT (orders.pricing->>\'total\')::numeric), 0) / COUNT(DISTINCT orders.id) ELSE 0 END as "avgOrderValue"',
             );
           } else {
             clauses.push(
-              "CASE WHEN COUNT(*) > 0 THEN COALESCE(SUM((orders.pricing->>'total')::numeric), 0) / COUNT(*) ELSE 0 END as \"avgOrderValue\"",
+              'CASE WHEN COUNT(*) > 0 THEN COALESCE(SUM((orders.pricing->>\'total\')::numeric), 0) / COUNT(*) ELSE 0 END as "avgOrderValue"',
             );
           }
           break;
         case 'itemQuantity':
           clauses.push(
-            "SUM(COALESCE((item->>'quantity')::int, 1)) as \"itemQuantity\"",
+            'SUM(COALESCE((item->>\'quantity\')::int, 1)) as "itemQuantity"',
           );
           break;
         case 'discountTotal':
           if (needsItemJoin) {
             clauses.push(
-              "COALESCE(SUM(DISTINCT (orders.pricing->>'discountAmount')::numeric), 0) as \"discountTotal\"",
+              'COALESCE(SUM(DISTINCT (orders.pricing->>\'discountAmount\')::numeric), 0) as "discountTotal"',
             );
           } else {
             clauses.push(
-              "COALESCE(SUM((orders.pricing->>'discountAmount')::numeric), 0) as \"discountTotal\"",
+              'COALESCE(SUM((orders.pricing->>\'discountAmount\')::numeric), 0) as "discountTotal"',
             );
           }
           break;
         case 'taxTotal':
           if (needsItemJoin) {
             clauses.push(
-              "COALESCE(SUM(DISTINCT (orders.pricing->>'taxAmount')::numeric), 0) as \"taxTotal\"",
+              'COALESCE(SUM(DISTINCT (orders.pricing->>\'taxAmount\')::numeric), 0) as "taxTotal"',
             );
           } else {
             clauses.push(
-              "COALESCE(SUM((orders.pricing->>'taxAmount')::numeric), 0) as \"taxTotal\"",
+              'COALESCE(SUM((orders.pricing->>\'taxAmount\')::numeric), 0) as "taxTotal"',
             );
           }
           break;
@@ -350,19 +422,29 @@ export class ReportBuilderService {
 
     if (filters) {
       if (filters.startDate) {
-        clauses.push(`orders.created_at >= '${this.escapeString(filters.startDate)}'::timestamptz`);
+        clauses.push(
+          `orders.created_at >= '${this.escapeString(filters.startDate)}'::timestamptz`,
+        );
       }
       if (filters.endDate) {
-        clauses.push(`orders.created_at <= '${this.escapeString(filters.endDate)}'::timestamptz`);
+        clauses.push(
+          `orders.created_at <= '${this.escapeString(filters.endDate)}'::timestamptz`,
+        );
       }
       if (filters.staffId) {
-        clauses.push(`orders.staff_id = '${this.escapeString(filters.staffId)}'`);
+        clauses.push(
+          `orders.staff_id = '${this.escapeString(filters.staffId)}'`,
+        );
       }
       if (filters.category) {
-        clauses.push(`EXISTS (SELECT 1 FROM jsonb_array_elements(orders.items) i WHERE i->>'category' = '${this.escapeString(filters.category)}')`);
+        clauses.push(
+          `EXISTS (SELECT 1 FROM jsonb_array_elements(orders.items) i WHERE i->>'category' = '${this.escapeString(filters.category)}')`,
+        );
       }
       if (filters.orderStatus) {
-        clauses.push(`orders.status = '${this.escapeString(filters.orderStatus)}'`);
+        clauses.push(
+          `orders.status = '${this.escapeString(filters.orderStatus)}'`,
+        );
       }
     }
 
@@ -420,9 +502,10 @@ export class ReportBuilderService {
 
     for (const metric of metrics) {
       const value = row[metric];
-      result[metric] = value !== null && value !== undefined
-        ? Math.round(Number(value) * 100) / 100
-        : 0;
+      result[metric] =
+        value !== null && value !== undefined
+          ? Math.round(Number(value) * 100) / 100
+          : 0;
     }
 
     return result;
@@ -436,13 +519,20 @@ export class ReportBuilderService {
 
     for (const metric of metrics) {
       if (metric === 'avgOrderValue') {
-        const sum = rows.reduce((acc, r) => acc + Number(r.revenue ?? r.avgOrderValue ?? 0), 0);
-        const count = rows.reduce((acc, r) => acc + Number(r.orderCount ?? 1), 0);
+        const sum = rows.reduce(
+          (acc, r) => acc + Number(r.revenue ?? r.avgOrderValue ?? 0),
+          0,
+        );
+        const count = rows.reduce(
+          (acc, r) => acc + Number(r.orderCount ?? 1),
+          0,
+        );
         totals[metric] = count > 0 ? Math.round((sum / count) * 100) / 100 : 0;
       } else {
-        totals[metric] = Math.round(
-          rows.reduce((acc, r) => acc + Number(r[metric] ?? 0), 0) * 100,
-        ) / 100;
+        totals[metric] =
+          Math.round(
+            rows.reduce((acc, r) => acc + Number(r[metric] ?? 0), 0) * 100,
+          ) / 100;
       }
     }
 

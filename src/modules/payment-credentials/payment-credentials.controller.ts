@@ -33,9 +33,7 @@ function validateProvider(provider: string): PaymentProvider {
 @UsePipes(new ValidationPipe({ transform: true }))
 @Sanitize()
 export class PaymentCredentialsController {
-  constructor(
-    private readonly credentialsService: PaymentCredentialsService,
-  ) {}
+  constructor(private readonly credentialsService: PaymentCredentialsService) {}
 
   @Get()
   @BusinessRoles(

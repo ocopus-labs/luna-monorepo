@@ -1,4 +1,11 @@
-import { IsNumber, IsOptional, IsObject, IsString, Min, MaxLength } from 'class-validator';
+import {
+  IsNumber,
+  IsOptional,
+  IsObject,
+  IsString,
+  Min,
+  MaxLength,
+} from 'class-validator';
 
 export class CloseDrawerDto {
   @IsNumber()

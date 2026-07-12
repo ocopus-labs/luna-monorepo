@@ -46,7 +46,10 @@ export class ReportBuilderController {
     this.logger.log(
       `User ${session.user.id} executing custom report for business ${businessId}`,
     );
-    const result = await this.reportBuilderService.executeQuery(businessId, dto);
+    const result = await this.reportBuilderService.executeQuery(
+      businessId,
+      dto,
+    );
     return { result };
   }
 

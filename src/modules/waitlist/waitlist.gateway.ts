@@ -57,9 +57,7 @@ export class WaitlistGateway
   }
 
   emitQueueUpdate(businessId: string, queue: any[]) {
-    this.server
-      .to(`business:${businessId}`)
-      .emit('waitlist:updated', queue);
+    this.server.to(`business:${businessId}`).emit('waitlist:updated', queue);
     this.logger.log(
       `Emitted waitlist:updated for business ${businessId} (${queue.length} entries)`,
     );

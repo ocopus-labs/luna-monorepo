@@ -1,5 +1,7 @@
 // Auth helpers and utilities
 export { createAuthConfig } from './auth.config';
+export * from './customer-auth.config';
+export { CustomerOtpRateLimiter } from './customer-otp-rate-limiter';
 export {
   USER_ROLES,
   PERMISSIONS,

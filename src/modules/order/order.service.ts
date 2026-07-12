@@ -446,7 +446,9 @@ export class OrderService {
             name: item.name,
             quantity: item.quantity || 1,
             unitPrice: item.basePrice || item.price || 0,
-            totalPrice: item.totalPrice || (item.basePrice || item.price || 0) * (item.quantity || 1),
+            totalPrice:
+              item.totalPrice ||
+              (item.basePrice || item.price || 0) * (item.quantity || 1),
             categoryId: item.categoryId || null,
             modifiers: item.modifiers || null,
             notes: item.notes || null,
@@ -553,7 +555,13 @@ export class OrderService {
         skip: options?.offset || 0,
         include: {
           table: {
-            select: { id: true, tableNumber: true, displayName: true, capacity: true, status: true },
+            select: {
+              id: true,
+              tableNumber: true,
+              displayName: true,
+              capacity: true,
+              status: true,
+            },
           },
           staff: {
             select: { id: true, name: true, email: true },
@@ -608,7 +616,9 @@ export class OrderService {
     const orders = await this.prisma.order.findMany({
       where: {
         restaurantId: businessId,
-        status: { in: ['active', 'preparing', 'ready', 'serving', 'pending_approval'] },
+        status: {
+          in: ['active', 'preparing', 'ready', 'serving', 'pending_approval'],
+        },
         deletedAt: null,
       },
       orderBy: { createdAt: 'desc' },
@@ -644,7 +654,8 @@ export class OrderService {
             (item) =>
               item.status !== 'cancelled' &&
               item.status !== 'served' &&
-              (!item.categoryId || !station.categoryIds.includes(item.categoryId)),
+              (!item.categoryId ||
+                !station.categoryIds.includes(item.categoryId)),
           ).length;
 
           return {
@@ -836,6 +847,7 @@ export class OrderService {
             deductions,
             staffId,
             'System',
+            tx,
           );
         }
       }
@@ -1127,12 +1139,15 @@ export class OrderService {
       else if (derivedStatus === 'ready') timestamps.readyAt = statusNow;
       else if (derivedStatus === 'serving') timestamps.servingAt = statusNow;
 
-      const orderAudit = (existing.auditTrail as unknown as OrderAuditEntry[]);
+      const orderAudit = existing.auditTrail as unknown as OrderAuditEntry[];
       orderAudit.push({
         action: `order.auto_status_${derivedStatus}`,
         performedBy: 'system',
         performedAt: statusNow,
-        details: { trigger: 'item_status_change', previousStatus: existing.status },
+        details: {
+          trigger: 'item_status_change',
+          previousStatus: existing.status,
+        },
       });
 
       await this.prisma.order.update({
@@ -1240,12 +1255,15 @@ export class OrderService {
       else if (derivedStatus === 'ready') timestamps.readyAt = statusNow;
       else if (derivedStatus === 'serving') timestamps.servingAt = statusNow;
 
-      const orderAudit = (existing.auditTrail as unknown as OrderAuditEntry[]);
+      const orderAudit = existing.auditTrail as unknown as OrderAuditEntry[];
       orderAudit.push({
         action: `order.auto_status_${derivedStatus}`,
         performedBy: 'system',
         performedAt: statusNow,
-        details: { trigger: 'item_status_change', previousStatus: existing.status },
+        details: {
+          trigger: 'item_status_change',
+          previousStatus: existing.status,
+        },
       });
 
       await this.prisma.order.update({
@@ -1423,7 +1441,10 @@ export class OrderService {
     } else {
       const discount =
         existingPricing.discountType && existingPricing.discountValue
-          ? { type: existingPricing.discountType, value: existingPricing.discountValue }
+          ? {
+              type: existingPricing.discountType,
+              value: existingPricing.discountValue,
+            }
           : undefined;
       newPricing = this.calculatePricing(
         activeItems,
@@ -1470,7 +1491,8 @@ export class OrderService {
 
     // Auto-cancel order when all items are cancelled
     if (activeItems.length === 0 && existing.status !== 'cancelled') {
-      const cancelTimestamps = existing.timestamps as unknown as OrderTimestamps;
+      const cancelTimestamps =
+        existing.timestamps as unknown as OrderTimestamps;
       cancelTimestamps.cancelledAt = new Date().toISOString();
 
       await this.prisma.order.update({
@@ -1484,15 +1506,25 @@ export class OrderService {
 
       if (existing.tableId) {
         try {
-          await this.tableService.endSession(businessId, existing.tableId, staffId);
+          await this.tableService.endSession(
+            businessId,
+            existing.tableId,
+            staffId,
+          );
         } catch (err) {
           this.logger.warn(`Failed to end table session: ${err}`);
         }
       }
 
-      this.orderGateway.emitOrderUpdated(businessId, { ...order, status: 'cancelled' });
+      this.orderGateway.emitOrderUpdated(businessId, {
+        ...order,
+        status: 'cancelled',
+      });
 
-      return { message: 'Item cancelled', order: { ...order, status: 'cancelled' } };
+      return {
+        message: 'Item cancelled',
+        order: { ...order, status: 'cancelled' },
+      };
     }
 
     // Auto-advance order status after cancellation
@@ -1548,7 +1580,10 @@ export class OrderService {
       dto.targetTableId,
     );
 
-    if (targetTable.status !== 'available' && targetTable.status !== 'reserved') {
+    if (
+      targetTable.status !== 'available' &&
+      targetTable.status !== 'reserved'
+    ) {
       throw new BadRequestException(
         `Target table is ${targetTable.status}, must be available or reserved`,
       );
@@ -1615,7 +1650,11 @@ export class OrderService {
     }
 
     const sourceOrder = await this.prisma.order.findFirst({
-      where: { id: dto.sourceOrderId, restaurantId: businessId, deletedAt: null },
+      where: {
+        id: dto.sourceOrderId,
+        restaurantId: businessId,
+        deletedAt: null,
+      },
       include: { table: true },
     });
 
@@ -1645,7 +1684,10 @@ export class OrderService {
     const existingPricing = targetOrder.pricing as unknown as OrderPricing;
     const discount =
       existingPricing.discountType && existingPricing.discountValue
-        ? { type: existingPricing.discountType, value: existingPricing.discountValue }
+        ? {
+            type: existingPricing.discountType,
+            value: existingPricing.discountValue,
+          }
         : undefined;
 
     const newPricing = this.calculatePricing(
@@ -1701,7 +1743,8 @@ export class OrderService {
         include: { table: true },
       });
 
-      const sourceTimestamps = sourceOrder.timestamps as unknown as OrderTimestamps;
+      const sourceTimestamps =
+        sourceOrder.timestamps as unknown as OrderTimestamps;
       sourceTimestamps.cancelledAt = now;
 
       await tx.order.update({
@@ -1734,7 +1777,11 @@ export class OrderService {
     // End source table session
     if (sourceOrder.tableId) {
       try {
-        await this.tableService.endSession(businessId, sourceOrder.tableId, staffId);
+        await this.tableService.endSession(
+          businessId,
+          sourceOrder.tableId,
+          staffId,
+        );
       } catch (err) {
         this.logger.warn(`Failed to end source table session: ${err}`);
       }
@@ -1763,7 +1810,9 @@ export class OrderService {
 
     const modifiableStatuses = ['active', 'preparing', 'ready'];
     if (!modifiableStatuses.includes(sourceOrder.status)) {
-      throw new BadRequestException(`Cannot split a ${sourceOrder.status} order`);
+      throw new BadRequestException(
+        `Cannot split a ${sourceOrder.status} order`,
+      );
     }
 
     const targetTable = await this.tableService.findByIdOrFail(
@@ -1771,7 +1820,10 @@ export class OrderService {
       dto.targetTableId,
     );
 
-    if (targetTable.status !== 'available' && targetTable.status !== 'reserved') {
+    if (
+      targetTable.status !== 'available' &&
+      targetTable.status !== 'reserved'
+    ) {
       throw new BadRequestException(
         `Target table is ${targetTable.status}, must be available or reserved`,
       );
@@ -1796,7 +1848,10 @@ export class OrderService {
     const existingPricing = sourceOrder.pricing as unknown as OrderPricing;
     const discountConfig =
       existingPricing.discountType && existingPricing.discountValue
-        ? { type: existingPricing.discountType, value: existingPricing.discountValue }
+        ? {
+            type: existingPricing.discountType,
+            value: existingPricing.discountValue,
+          }
         : undefined;
 
     // Recalculate pricing for both orders
@@ -2258,14 +2313,13 @@ export class OrderService {
     return { message: 'Order deleted successfully', order };
   }
 
-  async reprintKot(
-    businessId: string,
-    orderId: string,
-    staffId: string,
-  ) {
+  async reprintKot(businessId: string, orderId: string, staffId: string) {
     const existing = await this.prisma.order.findFirst({
       where: { id: orderId, restaurantId: businessId, deletedAt: null },
-      include: { table: true, staff: { select: { id: true, name: true, email: true } } },
+      include: {
+        table: true,
+        staff: { select: { id: true, name: true, email: true } },
+      },
     });
 
     if (!existing) {
@@ -2307,11 +2361,7 @@ export class OrderService {
     };
   }
 
-  async acceptQrOrder(
-    businessId: string,
-    orderId: string,
-    staffId: string,
-  ) {
+  async acceptQrOrder(businessId: string, orderId: string, staffId: string) {
     return this.updateOrderStatus(businessId, orderId, staffId, {
       status: 'active',
       reason: 'QR order accepted',
@@ -2339,9 +2389,18 @@ export class OrderService {
       include: {
         table: true,
         staff: { select: { id: true, name: true } },
-        payments: { where: { deletedAt: null }, orderBy: { createdAt: 'desc' }, take: 1 },
+        payments: {
+          where: { deletedAt: null },
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+        },
         restaurant: {
-          select: { name: true, address: true, contact: true, businessInfo: true },
+          select: {
+            name: true,
+            address: true,
+            contact: true,
+            businessInfo: true,
+          },
         },
       },
     });
@@ -2352,19 +2411,31 @@ export class OrderService {
 
     const items = order.items as unknown as OrderItem[];
     const pricing = order.pricing as unknown as OrderPricing;
-    const address = order.restaurant.address as { street?: string; city?: string; state?: string; zip?: string } | null;
+    const address = order.restaurant.address as {
+      street?: string;
+      city?: string;
+      state?: string;
+      zip?: string;
+    } | null;
     const contact = order.restaurant.contact as { phone?: string } | null;
-    const businessInfo = order.restaurant.businessInfo as { gstin?: string; taxId?: string } | null;
+    const businessInfo = order.restaurant.businessInfo as {
+      gstin?: string;
+      taxId?: string;
+    } | null;
 
     const latestPayment = order.payments[0];
     const paymentMethod = latestPayment?.method || 'cash';
-    const amountPaid = latestPayment ? Number(latestPayment.amount) : pricing.total;
+    const amountPaid = latestPayment
+      ? Number(latestPayment.amount)
+      : pricing.total;
     const paymentReceipt = latestPayment?.receipt as { change?: number } | null;
 
     const receiptData: ReceiptData = {
       businessName: order.restaurant.name,
       businessAddress: address
-        ? [address.street, address.city, address.state, address.zip].filter(Boolean).join(', ')
+        ? [address.street, address.city, address.state, address.zip]
+            .filter(Boolean)
+            .join(', ')
         : undefined,
       businessPhone: contact?.phone,
       gstin: businessInfo?.gstin || businessInfo?.taxId,

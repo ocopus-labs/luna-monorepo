@@ -31,7 +31,7 @@ export class CampaignProcessor extends WorkerHost {
 
     // Process recipients in batches
     const batchSize = 100;
-    let skip = 0;
+    const skip = 0;
     let hasMore = true;
 
     while (hasMore) {
@@ -55,10 +55,7 @@ export class CampaignProcessor extends WorkerHost {
         try {
           // In production, this would dispatch to the appropriate notification
           // channel (email queue, SMS provider, etc.). For now we mark as sent.
-          const canSend = this.validateRecipient(
-            recipient.customer,
-            channel,
-          );
+          const canSend = this.validateRecipient(recipient.customer, channel);
 
           if (canSend) {
             await this.prisma.campaignRecipient.update({

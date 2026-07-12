@@ -5,6 +5,7 @@ export interface OnlineOrderingConfig {
   minOrderAmount: number;
   acceptedPaymentMethods: string[];
   estimatedPrepTime: number; // minutes
+  authEnabled: boolean;
 }
 
 export interface OrderingSettings {
@@ -20,6 +21,7 @@ export const DEFAULT_ONLINE_ORDERING_CONFIG: OnlineOrderingConfig = {
   minOrderAmount: 0,
   acceptedPaymentMethods: ['cash', 'online'],
   estimatedPrepTime: 30,
+  authEnabled: false,
 };
 
 export const DEFAULT_ORDERING_SETTINGS: OrderingSettings = {

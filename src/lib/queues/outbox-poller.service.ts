@@ -34,7 +34,13 @@ export class OutboxPollerService {
     for (const event of events) {
       try {
         if (event.type.startsWith('order.')) {
-          await this.orderEventsQueue.add(event.type, event.payload);
+          const payload = event.payload as Record<string, unknown>;
+          const orderId = payload.orderId as string | undefined;
+          await this.orderEventsQueue.add(
+            event.type,
+            { ...payload, type: event.type },
+            orderId ? { jobId: `${event.type}:${orderId}` } : undefined,
+          );
         }
         // Mark as processed
         await this.prisma.outboxEvent.update({

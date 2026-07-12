@@ -30,13 +30,17 @@ export class OrderEventListener {
 
     // Queue async work (usage tracking, analytics)
     try {
-      await this.orderEventsQueue.add('order.created', {
-        type: 'order.created',
-        businessId: event.businessId,
-        orderId: event.orderId,
-        orderNumber: event.orderNumber,
-        total: event.total,
-      });
+      await this.orderEventsQueue.add(
+        'order.created',
+        {
+          type: 'order.created',
+          businessId: event.businessId,
+          orderId: event.orderId,
+          orderNumber: event.orderNumber,
+          total: event.total,
+        },
+        { jobId: `order.created:${event.orderId}` },
+      );
     } catch (err) {
       this.logger.warn(
         `Failed to enqueue order-events job for order ${event.orderId}: ${err}`,

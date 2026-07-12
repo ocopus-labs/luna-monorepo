@@ -45,7 +45,8 @@ export class MaintenanceGuard implements CanActivate {
 
     throw new ServiceUnavailableException({
       statusCode: 503,
-      message: 'The platform is currently under maintenance. Please try again later.',
+      message:
+        'The platform is currently under maintenance. Please try again later.',
       maintenance: true,
     });
   }

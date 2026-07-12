@@ -11,6 +11,7 @@ import { TaxModule } from 'src/modules/tax/tax.module';
 import { DeliveryModule } from 'src/modules/delivery/delivery.module';
 import { PaymentCredentialsModule } from 'src/modules/payment-credentials';
 import { PaymentModule } from 'src/modules/payment/payment.module';
+import { CustomerAuthModule } from 'src/modules/customer-auth';
 
 @Module({
   imports: [
@@ -22,6 +23,7 @@ import { PaymentModule } from 'src/modules/payment/payment.module';
     DeliveryModule,
     PaymentCredentialsModule,
     PaymentModule,
+    CustomerAuthModule,
   ],
   controllers: [CustomerOrderController, OnlineOrderController],
   providers: [CustomerOrderService, OnlineOrderService],

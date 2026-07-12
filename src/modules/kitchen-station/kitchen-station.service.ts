@@ -95,7 +95,9 @@ export class KitchenStationService {
       where: { id: stationId },
       data: {
         ...(dto.name !== undefined && { name: dto.name }),
-        ...(dto.displayColor !== undefined && { displayColor: dto.displayColor }),
+        ...(dto.displayColor !== undefined && {
+          displayColor: dto.displayColor,
+        }),
         ...(dto.categoryIds !== undefined && { categoryIds: dto.categoryIds }),
         ...(dto.sortOrder !== undefined && { sortOrder: dto.sortOrder }),
         ...(dto.isActive !== undefined && { isActive: dto.isActive }),
@@ -141,7 +143,8 @@ export class KitchenStationService {
       const hasMatchingItems = activeOrders.some((order) => {
         const items = order.items as Array<{ categoryId?: string }>;
         return items.some(
-          (item) => item.categoryId && station.categoryIds.includes(item.categoryId),
+          (item) =>
+            item.categoryId && station.categoryIds.includes(item.categoryId),
         );
       });
 
@@ -206,7 +209,9 @@ export class KitchenStationService {
     });
 
     for (const station of existingStations) {
-      const overlap = categoryIds.filter((id) => station.categoryIds.includes(id));
+      const overlap = categoryIds.filter((id) =>
+        station.categoryIds.includes(id),
+      );
       if (overlap.length > 0) {
         throw new ConflictException(
           `Some categories are already assigned to station "${station.name}"`,

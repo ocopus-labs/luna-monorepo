@@ -6,7 +6,10 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { MailService } from 'src/modules/mail/mail.service';
-import { PdfService, InvoicePdfData } from 'src/lib/common/services/pdf.service';
+import {
+  PdfService,
+  InvoicePdfData,
+} from 'src/lib/common/services/pdf.service';
 import { WhatsappProvider } from './whatsapp/whatsapp.provider';
 
 @Injectable()
@@ -41,7 +44,10 @@ export class ReceiptDeliveryService {
       where: { id: orderId, restaurantId: businessId, deletedAt: null },
       include: {
         orderItems: true,
-        payments: { where: { deletedAt: null }, orderBy: { createdAt: 'desc' } },
+        payments: {
+          where: { deletedAt: null },
+          orderBy: { createdAt: 'desc' },
+        },
         restaurant: true,
       },
     });
@@ -75,7 +81,8 @@ export class ReceiptDeliveryService {
       businessName: restaurant.name,
       businessAddress: address.full || address.street || undefined,
       businessPhone: contact.phone || undefined,
-      gstin: (restaurant.businessInfo as Record<string, any>)?.gstin || undefined,
+      gstin:
+        (restaurant.businessInfo as Record<string, any>)?.gstin || undefined,
       invoiceNumber: order.invoiceNumber || order.orderNumber,
       date: order.createdAt,
       customerName: customerInfo.name || undefined,
@@ -101,7 +108,9 @@ export class ReceiptDeliveryService {
     } catch (error) {
       const errorMsg =
         error instanceof Error ? error.message : 'PDF generation failed';
-      this.logger.error(`PDF generation failed for order ${orderId}: ${errorMsg}`);
+      this.logger.error(
+        `PDF generation failed for order ${orderId}: ${errorMsg}`,
+      );
 
       // Record failure
       return this.prisma.receiptDelivery.create({
@@ -195,7 +204,9 @@ export class ReceiptDeliveryService {
       text,
     });
 
-    this.logger.log(`Receipt email sent to ${to} for invoice ${data.invoiceNumber}`);
+    this.logger.log(
+      `Receipt email sent to ${to} for invoice ${data.invoiceNumber}`,
+    );
   }
 
   /**
@@ -217,7 +228,9 @@ export class ReceiptDeliveryService {
       throw new Error(result.error || 'WhatsApp delivery failed');
     }
 
-    this.logger.log(`Receipt WhatsApp sent to ${to} for invoice ${data.invoiceNumber}`);
+    this.logger.log(
+      `Receipt WhatsApp sent to ${to} for invoice ${data.invoiceNumber}`,
+    );
   }
 
   /**

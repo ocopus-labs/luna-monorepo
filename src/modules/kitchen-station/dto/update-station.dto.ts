@@ -1,4 +1,12 @@
-import { IsString, IsOptional, IsArray, IsNumber, IsBoolean, MaxLength, Min } from 'class-validator';
+import {
+  IsString,
+  IsOptional,
+  IsArray,
+  IsNumber,
+  IsBoolean,
+  MaxLength,
+  Min,
+} from 'class-validator';
 
 export class UpdateStationDto {
   @IsOptional()

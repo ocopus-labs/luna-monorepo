@@ -346,7 +346,11 @@ export class MenuController {
     @Body() dto: CreateGroupDto,
     @Session() session: UserSession,
   ) {
-    const group = await this.menuService.createGroup(businessId, dto, session.user.id);
+    const group = await this.menuService.createGroup(
+      businessId,
+      dto,
+      session.user.id,
+    );
     return { message: 'Group created successfully', group };
   }
 
@@ -363,7 +367,12 @@ export class MenuController {
     @Body() dto: UpdateGroupDto,
     @Session() session: UserSession,
   ) {
-    const group = await this.menuService.updateGroup(businessId, groupId, dto, session.user.id);
+    const group = await this.menuService.updateGroup(
+      businessId,
+      groupId,
+      dto,
+      session.user.id,
+    );
     return { message: 'Group updated successfully', group };
   }
 
@@ -403,7 +412,11 @@ export class MenuController {
     @Body() dto: SavePOSLayoutDto,
     @Session() session: UserSession,
   ) {
-    const layout = await this.menuService.savePOSLayout(businessId, dto, session.user.id);
+    const layout = await this.menuService.savePOSLayout(
+      businessId,
+      dto,
+      session.user.id,
+    );
     return { message: 'POS layout saved successfully', layout };
   }
 
@@ -423,7 +436,11 @@ export class MenuController {
     @Body('menuItemId') menuItemId: string,
     @Session() session: UserSession,
   ) {
-    const favorite = await this.menuService.addFavorite(businessId, session.user.id, menuItemId);
+    const favorite = await this.menuService.addFavorite(
+      businessId,
+      session.user.id,
+      menuItemId,
+    );
     return { message: 'Added to favorites', favorite };
   }
 
@@ -434,7 +451,11 @@ export class MenuController {
     @Param('menuItemId') menuItemId: string,
     @Session() session: UserSession,
   ) {
-    await this.menuService.removeFavorite(businessId, session.user.id, menuItemId);
+    await this.menuService.removeFavorite(
+      businessId,
+      session.user.id,
+      menuItemId,
+    );
     return { message: 'Removed from favorites' };
   }
 
@@ -691,7 +712,15 @@ export class MenuController {
   )
   async bulkImport(
     @Param('businessId') businessId: string,
-    @Body() body: { items: { name: string; price: number; category: string; description?: string }[] },
+    @Body()
+    body: {
+      items: {
+        name: string;
+        price: number;
+        category: string;
+        description?: string;
+      }[];
+    },
     @Session() session: UserSession,
   ) {
     const result = await this.menuService.bulkImportItems(

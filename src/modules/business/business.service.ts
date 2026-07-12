@@ -731,14 +731,22 @@ export class BusinessService {
       include: { plan: true },
     });
     const planSlug = subscription?.plan?.slug || 'free';
-    const tierMap: Record<string, string> = { free: 'FREE', pro: 'PRO', enterprise: 'ENTERPRISE' };
+    const tierMap: Record<string, string> = {
+      free: 'FREE',
+      pro: 'PRO',
+      enterprise: 'ENTERPRISE',
+    };
     return { planSlug, tier: tierMap[planSlug] || 'FREE' };
   }
 
   async getFeatures(businessId: string) {
     const business = await this.prisma.restaurant.findFirst({
       where: { id: businessId },
-      select: { enabledFeatures: true, type: true, featureGraceExpiresAt: true },
+      select: {
+        enabledFeatures: true,
+        type: true,
+        featureGraceExpiresAt: true,
+      },
     });
 
     if (!business) throw new NotFoundException('Business not found');
@@ -748,7 +756,9 @@ export class BusinessService {
     const coreFeatures = typeConfig.coreFeatures;
     const availableFeatures = getAvailableFeatures(tier, business.type);
     const extraSlots = tier === 'FREE' ? typeConfig.freeExtraSlots : 999;
-    const enabledExtras = business.enabledFeatures.filter(f => !coreFeatures.includes(f));
+    const enabledExtras = business.enabledFeatures.filter(
+      (f) => !coreFeatures.includes(f),
+    );
 
     const graceActive = business.featureGraceExpiresAt
       ? business.featureGraceExpiresAt > new Date()
@@ -759,9 +769,9 @@ export class BusinessService {
       coreFeatures,
       graceExpiresAt: business.featureGraceExpiresAt?.toISOString() || null,
       graceActive,
-      availableFeatures: availableFeatures.map(f => ({
+      availableFeatures: availableFeatures.map((f) => ({
         slug: f.slug,
-        label: f.labels[business.type as keyof typeof f.labels] || f.labels.default,
+        label: f.labels[business.type] || f.labels.default,
         description: f.description,
         icon: f.icon,
         minimumTier: f.minimumTier,
@@ -791,19 +801,30 @@ export class BusinessService {
 
     // Check the feature is available for this business type
     const typeConfig = getFeatureTypeConfig(business.type);
-    const allTypeFeatures = [...typeConfig.coreFeatures, ...typeConfig.availableFeatures];
+    const allTypeFeatures = [
+      ...typeConfig.coreFeatures,
+      ...typeConfig.availableFeatures,
+    ];
     if (!allTypeFeatures.includes(featureSlug)) {
-      throw new BadRequestException(`Feature "${featureSlug}" is not available for ${business.type} businesses`);
+      throw new BadRequestException(
+        `Feature "${featureSlug}" is not available for ${business.type} businesses`,
+      );
     }
 
     if (business.enabledFeatures.includes(featureSlug)) {
-      throw new BadRequestException(`Feature "${featureSlug}" is already enabled`);
+      throw new BadRequestException(
+        `Feature "${featureSlug}" is already enabled`,
+      );
     }
 
     // Check tier access
-    const feature = getFeatureBySlug(featureSlug)!;
+    const feature = getFeatureBySlug(featureSlug);
     const { tier } = await this.getBusinessTier(businessId);
-    const tierOrder: Record<string, number> = { FREE: 0, PRO: 1, ENTERPRISE: 2 };
+    const tierOrder: Record<string, number> = {
+      FREE: 0,
+      PRO: 1,
+      ENTERPRISE: 2,
+    };
 
     if ((tierOrder[tier] || 0) < (tierOrder[feature.minimumTier] || 0)) {
       throw new ForbiddenException(
@@ -821,8 +842,10 @@ export class BusinessService {
 
     // Check extra slots (core features don't consume slots)
     const coreFeatures = typeConfig.coreFeatures;
-    const enabledExtras = business.enabledFeatures.filter(f => !coreFeatures.includes(f));
-    const newExtras = toEnable.filter(f => !coreFeatures.includes(f));
+    const enabledExtras = business.enabledFeatures.filter(
+      (f) => !coreFeatures.includes(f),
+    );
+    const newExtras = toEnable.filter((f) => !coreFeatures.includes(f));
     const extraSlots = tier === 'FREE' ? typeConfig.freeExtraSlots : 999;
 
     if (enabledExtras.length + newExtras.length > extraSlots) {
@@ -837,11 +860,18 @@ export class BusinessService {
       select: { enabledFeatures: true },
     });
 
-    const label = feature.labels[business.type as keyof typeof feature.labels] || feature.labels.default;
-    return { message: `Feature "${label}" enabled`, enabledFeatures: updated.enabledFeatures };
+    const label = feature.labels[business.type] || feature.labels.default;
+    return {
+      message: `Feature "${label}" enabled`,
+      enabledFeatures: updated.enabledFeatures,
+    };
   }
 
-  async disableFeature(businessId: string, userId: string, featureSlug: string) {
+  async disableFeature(
+    businessId: string,
+    userId: string,
+    featureSlug: string,
+  ) {
     if (!isValidFeature(featureSlug)) {
       throw new BadRequestException(`Unknown feature: ${featureSlug}`);
     }
@@ -855,7 +885,9 @@ export class BusinessService {
 
     const coreFeatures = getCoreFeatures(business.type);
     if (coreFeatures.includes(featureSlug)) {
-      throw new BadRequestException(`Cannot disable core feature "${featureSlug}" for this business type`);
+      throw new BadRequestException(
+        `Cannot disable core feature "${featureSlug}" for this business type`,
+      );
     }
 
     if (!business.enabledFeatures.includes(featureSlug)) {
@@ -873,14 +905,19 @@ export class BusinessService {
     const updated = await this.prisma.restaurant.update({
       where: { id: businessId },
       data: {
-        enabledFeatures: business.enabledFeatures.filter(f => !toDisable.includes(f)),
+        enabledFeatures: business.enabledFeatures.filter(
+          (f) => !toDisable.includes(f),
+        ),
       },
       select: { enabledFeatures: true },
     });
 
     const feature = getFeatureBySlug(featureSlug);
     const label = feature?.labels.default || featureSlug;
-    return { message: `Feature "${label}" disabled`, enabledFeatures: updated.enabledFeatures };
+    return {
+      message: `Feature "${label}" disabled`,
+      enabledFeatures: updated.enabledFeatures,
+    };
   }
 
   /**
@@ -894,19 +931,26 @@ export class BusinessService {
     if (!business) throw new NotFoundException('Business not found');
 
     const newConfig = getFeatureTypeConfig(newType);
-    const allValidSlugs = new Set([...newConfig.coreFeatures, ...newConfig.availableFeatures]);
+    const allValidSlugs = new Set([
+      ...newConfig.coreFeatures,
+      ...newConfig.availableFeatures,
+    ]);
 
-    const willBeDisabled = business.enabledFeatures.filter(slug => !allValidSlugs.has(slug));
-    const willBeAdded = newConfig.coreFeatures.filter(slug => !business.enabledFeatures.includes(slug));
+    const willBeDisabled = business.enabledFeatures.filter(
+      (slug) => !allValidSlugs.has(slug),
+    );
+    const willBeAdded = newConfig.coreFeatures.filter(
+      (slug) => !business.enabledFeatures.includes(slug),
+    );
 
     return {
       currentType: business.type,
       newType,
-      willBeDisabled: willBeDisabled.map(slug => ({
+      willBeDisabled: willBeDisabled.map((slug) => ({
         slug,
         label: getFeatureBySlug(slug)?.labels.default || slug,
       })),
-      willBeAdded: willBeAdded.map(slug => ({
+      willBeAdded: willBeAdded.map((slug) => ({
         slug,
         label: getFeatureBySlug(slug)?.labels.default || slug,
       })),
@@ -928,7 +972,10 @@ export class BusinessService {
     if (!business) return;
 
     const newConfig = getFeatureTypeConfig(newType);
-    const allValidSlugs = new Set([...newConfig.coreFeatures, ...newConfig.availableFeatures]);
+    const allValidSlugs = new Set([
+      ...newConfig.coreFeatures,
+      ...newConfig.availableFeatures,
+    ]);
 
     // Start with core features for the new type
     const newEnabled = new Set(newConfig.coreFeatures);

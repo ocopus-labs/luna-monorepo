@@ -25,7 +25,9 @@ export class DataRetentionService {
       where: { expiresAt: { lt: now } },
     });
     if (tokenResult.count > 0) {
-      this.logger.log(`Purged ${tokenResult.count} expired verification tokens`);
+      this.logger.log(
+        `Purged ${tokenResult.count} expired verification tokens`,
+      );
     }
 
     // 2. Purge webhook events older than 90 days
@@ -34,7 +36,9 @@ export class DataRetentionService {
       where: { createdAt: { lt: webhookCutoff } },
     });
     if (webhookResult.count > 0) {
-      this.logger.log(`Purged ${webhookResult.count} webhook events (>90 days)`);
+      this.logger.log(
+        `Purged ${webhookResult.count} webhook events (>90 days)`,
+      );
     }
 
     // 3. Process account deletion requests past 30-day grace period
@@ -49,7 +53,9 @@ export class DataRetentionService {
     for (const user of pendingDeletions) {
       try {
         await this.anonymizationService.anonymizeUser(user.id);
-        this.logger.log(`Anonymized user ${user.id} (deletion grace period expired)`);
+        this.logger.log(
+          `Anonymized user ${user.id} (deletion grace period expired)`,
+        );
       } catch (err) {
         this.logger.error(`Failed to anonymize user ${user.id}: ${err}`);
       }

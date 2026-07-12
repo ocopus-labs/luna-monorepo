@@ -855,10 +855,7 @@ export class TeamService {
    * Clock in — create an active shift for the user.
    * Throws if an active shift already exists.
    */
-  async clockIn(
-    restaurantId: string,
-    userId: string,
-  ): Promise<object> {
+  async clockIn(restaurantId: string, userId: string): Promise<object> {
     const existing = await this.prisma.staffShift.findFirst({
       where: { restaurantId, userId, status: 'active' },
     });
@@ -903,9 +900,7 @@ export class TeamService {
       data: { status: 'completed', clockOutAt, durationMins, notes },
     });
 
-    this.logger.log(
-      `User ${userId} clocked out after ${durationMins} mins`,
-    );
+    this.logger.log(`User ${userId} clocked out after ${durationMins} mins`);
     return updated;
   }
 

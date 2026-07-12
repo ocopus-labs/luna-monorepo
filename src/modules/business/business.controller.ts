@@ -260,7 +260,11 @@ export class BusinessController {
     @Body('featureKey') featureKey: string,
     @Session() session: UserSession,
   ) {
-    return this.businessService.enableFeature(businessId, session.user.id, featureKey);
+    return this.businessService.enableFeature(
+      businessId,
+      session.user.id,
+      featureKey,
+    );
   }
 
   /**
@@ -273,7 +277,11 @@ export class BusinessController {
     @Body('featureKey') featureKey: string,
     @Session() session: UserSession,
   ) {
-    return this.businessService.disableFeature(businessId, session.user.id, featureKey);
+    return this.businessService.disableFeature(
+      businessId,
+      session.user.id,
+      featureKey,
+    );
   }
 
   /**

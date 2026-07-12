@@ -1,11 +1,17 @@
 // backend/src/modules/notification/providers/firebase-push.provider.ts
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
-import { NotificationProvider, PushPayload, SendResult } from './notification-provider.interface';
+import {
+  NotificationProvider,
+  PushPayload,
+  SendResult,
+} from './notification-provider.interface';
 import { NotificationConfigService } from '../config/notification.config';
 import * as admin from 'firebase-admin';
 
 @Injectable()
-export class FirebasePushProvider implements NotificationProvider, OnModuleInit {
+export class FirebasePushProvider
+  implements NotificationProvider, OnModuleInit
+{
   private readonly logger = new Logger(FirebasePushProvider.name);
   readonly type = 'push' as const;
   private app: admin.app.App | null = null;
@@ -34,7 +40,11 @@ export class FirebasePushProvider implements NotificationProvider, OnModuleInit 
     try {
       const messageId = await admin.messaging(this.app).send({
         token: payload.token,
-        notification: { title: payload.title, body: payload.body, imageUrl: payload.imageUrl },
+        notification: {
+          title: payload.title,
+          body: payload.body,
+          imageUrl: payload.imageUrl,
+        },
         data: payload.data,
       });
       this.logger.log(`Push sent: ${messageId}`);

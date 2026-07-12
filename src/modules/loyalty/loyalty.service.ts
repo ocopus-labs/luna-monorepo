@@ -355,7 +355,7 @@ export class LoyaltyService {
     });
 
     const existingIds = new Set(existingTiers.map((t) => t.id));
-    const incomingIds = new Set(tiers.filter((t) => t.id).map((t) => t.id!));
+    const incomingIds = new Set(tiers.filter((t) => t.id).map((t) => t.id));
 
     // Delete tiers that are no longer in the list
     const toDelete = [...existingIds].filter((id) => !incomingIds.has(id));
@@ -471,9 +471,8 @@ export class LoyaltyService {
     });
 
     const currentTier = tiers.find((t) => t.id === account.tierId) ?? null;
-    const nextTier = tiers.find(
-      (t) => t.minPoints > account.lifetimePoints,
-    ) ?? null;
+    const nextTier =
+      tiers.find((t) => t.minPoints > account.lifetimePoints) ?? null;
 
     return {
       account,
