@@ -308,7 +308,8 @@ export class CustomerService {
           action: 'customer.update',
           resource: 'customer',
           resourceId: customerId,
-          details: { changes: dto } as object,
+          // Log which fields changed, never the PII values themselves.
+          details: { fieldsChanged: Object.keys(dto) } as object,
           ipAddress: context?.ipAddress,
           userAgent: context?.userAgent,
         },
@@ -358,7 +359,8 @@ export class CustomerService {
           action: 'customer.delete',
           resource: 'customer',
           resourceId: customerId,
-          details: { name: existing.name, phone: existing.phone } as object,
+          // Don't copy PII into the audit log (resourceId identifies the row).
+          details: { deletedCustomer: true } as object,
           ipAddress: context?.ipAddress,
           userAgent: context?.userAgent,
         },
