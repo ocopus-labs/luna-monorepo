@@ -141,6 +141,18 @@ export class RazorpayService {
   }
 
   /**
+   * Constant-time comparison of two hex signature strings. Guards against
+   * timing side-channels in signature verification. Returns false on a length
+   * mismatch instead of throwing (crypto.timingSafeEqual requires equal-length
+   * buffers), so a malformed/short signature can't crash verification.
+   */
+  private timingSafeEqualHex(a: string, b: string): boolean {
+    const bufA = Buffer.from(a, 'hex');
+    const bufB = Buffer.from(b, 'hex');
+    return bufA.length === bufB.length && crypto.timingSafeEqual(bufA, bufB);
+  }
+
+  /**
    * Verify payment signature for a specific business
    */
   async verifyPaymentSignatureForBusiness(
@@ -163,7 +175,10 @@ export class RazorpayService {
       .update(body)
       .digest('hex');
 
-    return expectedSignature === verification.razorpay_signature;
+    return this.timingSafeEqualHex(
+      expectedSignature,
+      verification.razorpay_signature,
+    );
   }
 
   /**
@@ -250,7 +265,7 @@ export class RazorpayService {
       .update(body)
       .digest('hex');
 
-    return expectedSignature === signature;
+    return this.timingSafeEqualHex(expectedSignature, signature);
   }
 
   // ===== Platform-level methods (kept for backward compat) =====
@@ -291,7 +306,10 @@ export class RazorpayService {
       .update(body)
       .digest('hex');
 
-    return expectedSignature === verification.razorpay_signature;
+    return this.timingSafeEqualHex(
+      expectedSignature,
+      verification.razorpay_signature,
+    );
   }
 
   /**
@@ -366,6 +384,6 @@ export class RazorpayService {
       .update(body)
       .digest('hex');
 
-    return expectedSignature === signature;
+    return this.timingSafeEqualHex(expectedSignature, signature);
   }
 }

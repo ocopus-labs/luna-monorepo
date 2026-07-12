@@ -1,5 +1,5 @@
 import { NestFactory } from '@nestjs/core';
-import { Logger } from '@nestjs/common';
+import { Logger, ValidationPipe } from '@nestjs/common';
 import { AppModule } from './app.module';
 import dotenv from 'dotenv';
 import * as bodyParser from 'body-parser';
@@ -27,9 +27,22 @@ const RECOMMENDED_ENV_VARS = [
   'DODO_WEBHOOK_SECRET',
 ] as const;
 
+// Hard-required in production only: without FIELD_ENCRYPTION_KEY, field
+// encryption silently falls back to storing PII as plaintext — unacceptable in
+// prod, tolerated in dev for convenience. (BLIND_INDEX_KEY is only a
+// search-degradation risk, not a confidentiality one, so it warns rather than
+// blocks — see below.)
+const PRODUCTION_REQUIRED_ENV_VARS = ['FIELD_ENCRYPTION_KEY'] as const;
+
 function validateEnv() {
   const logger = new Logger('EnvValidation');
-  const missing = REQUIRED_ENV_VARS.filter((key) => !process.env[key]);
+  const isProd = process.env.NODE_ENV === 'production';
+
+  const required = [
+    ...REQUIRED_ENV_VARS,
+    ...(isProd ? PRODUCTION_REQUIRED_ENV_VARS : []),
+  ];
+  const missing = required.filter((key) => !process.env[key]);
   if (missing.length > 0) {
     throw new Error(
       `Missing required environment variables: ${missing.join(', ')}. ` +
@@ -43,6 +56,27 @@ function validateEnv() {
   if (missingRecommended.length > 0) {
     logger.warn(
       `Missing recommended environment variables: ${missingRecommended.join(', ')}`,
+    );
+  }
+
+  // These degrade functionality in production but aren't confidentiality holes,
+  // so warn loudly rather than block boot:
+  // - REDIS_URL: without it the throttler and cache are per-instance (rate
+  //   limits bypassable across instances, cache incoherent) and BullMQ falls
+  //   back to localhost:6379.
+  // - BLIND_INDEX_KEY: without it blind indexes are empty, so search over
+  //   encrypted fields (email/phone) silently returns nothing.
+  if (isProd && !process.env.REDIS_URL) {
+    logger.warn(
+      'REDIS_URL is not set in production: the throttler and cache will be ' +
+        'per-instance (rate limits bypassable across instances, cache ' +
+        'incoherent) and BullMQ will default to localhost:6379.',
+    );
+  }
+  if (isProd && !process.env.BLIND_INDEX_KEY) {
+    logger.warn(
+      'BLIND_INDEX_KEY is not set in production: blind indexes will be empty, ' +
+        'so search over encrypted fields (email/phone) will not match.',
     );
   }
 }
@@ -106,6 +140,18 @@ async function bootstrap() {
 
   // Global exception filter — sanitizes error responses and logs
   app.useGlobalFilters(new AllExceptionsFilter());
+
+  // Global validation: strip properties not declared on the DTO (prevents
+  // mass-assignment / over-posting across the API) and transform payloads to
+  // their DTO types. All DTOs are class-validator decorated (PartialType DTOs
+  // inherit their parent's decorators); webhook controllers read the raw body
+  // via @Req(), not a typed @Body(), so they are unaffected.
+  app.useGlobalPipes(
+    new ValidationPipe({
+      whitelist: true,
+      transform: true,
+    }),
+  );
 
   // Set global API prefix (exclude Better Auth routes and webhook routes).
   // Both the platform-level routes and the per-business variants

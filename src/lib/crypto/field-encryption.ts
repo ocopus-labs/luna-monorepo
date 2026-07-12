@@ -51,7 +51,16 @@ export function isEncryptionEnabled(): boolean {
  * Encrypt a plaintext string. Returns iv:tag:ciphertext in base64.
  */
 export function encryptField(plaintext: string): string {
-  if (!isEncryptionEnabled()) return plaintext;
+  if (!isEncryptionEnabled()) {
+    // In production, never silently persist PII as plaintext — fail loudly.
+    // Dev keeps the plaintext convenience when no key is configured.
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error(
+        'FIELD_ENCRYPTION_KEY is not configured — refusing to store PII as plaintext in production',
+      );
+    }
+    return plaintext;
+  }
 
   const key = getEncryptionKey();
   const iv = randomBytes(16);
