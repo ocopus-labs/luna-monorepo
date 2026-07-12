@@ -506,6 +506,7 @@ model Payment {
   taxDetails           Json       @map("tax_details")
   refunds              Json[]     @default([])
   receipt              Json?
+  idempotencyKey       String?    @map("idempotency_key")
   processedBy          String?    @map("processed_by")
   processedAt          DateTime?  @map("processed_at")
   settlementInfo       Json?      @map("settlement_info")
@@ -526,6 +527,11 @@ model Payment {
   @@index([method])
   @@index([deletedAt])
   @@index([restaurantId, status])
+  // Enforces payment idempotency at the DB level: a retried request with the
+  // same key cannot create a second payment. NULLs are allowed (Postgres treats
+  // them as distinct), so gateway/webhook-created payments without a key and the
+  // non-first rows of a split payment are unaffected.
+  @@unique([restaurantId, idempotencyKey])
   @@map("payments")
 }
 

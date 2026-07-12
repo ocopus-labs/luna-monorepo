@@ -847,6 +847,7 @@ export class OrderService {
             deductions,
             staffId,
             'System',
+            tx,
           );
         }
       }

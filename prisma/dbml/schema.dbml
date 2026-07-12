@@ -413,6 +413,7 @@ Table payments {
   taxDetails Json [not null]
   refunds Json[] [not null]
   receipt Json
+  idempotencyKey String
   processedBy String
   processedAt DateTime
   settlementInfo Json
@@ -423,6 +424,10 @@ Table payments {
   processor users
   restaurant restaurants [not null]
   refundRecords refunds [not null]
+
+  indexes {
+    (restaurantId, idempotencyKey) [unique]
+  }
 }
 
 Table refunds {
