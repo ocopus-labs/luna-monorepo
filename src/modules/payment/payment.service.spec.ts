@@ -10,7 +10,11 @@ jest.mock('src/lib/common', () => ({
   generateReceiptNumber: () => 'RCPT-TEST',
 }));
 
-import { ConflictException } from '@nestjs/common';
+import {
+  ConflictException,
+  BadRequestException,
+  NotFoundException,
+} from '@nestjs/common';
 import { PaymentService } from './payment.service';
 
 /**
@@ -114,6 +118,115 @@ describe('PaymentService.createPayment — idempotency (Bug 2)', () => {
 
     await expect(service.createPayment('r-1', 'staff-1', dto)).rejects.toThrow(
       'db exploded',
+    );
+  });
+});
+
+const aPayment = (overrides: Record<string, unknown> = {}) => ({
+  id: 'p-1',
+  restaurantId: 'r-1',
+  deletedAt: null,
+  status: 'completed',
+  amount: 100,
+  refunds: [] as Array<{ amount: number }>,
+  orderId: 'o-1',
+  orderNumber: 'ORD-1',
+  method: 'card',
+  paymentNumber: 'PAY-1',
+  order: { pricing: { total: 100 } },
+  ...overrides,
+});
+
+const makeRefundMocks = (
+  payment: ReturnType<typeof aPayment> | null,
+  lockedRows: unknown[] = [{ id: 'p-1' }],
+) => {
+  const tx = {
+    $queryRawUnsafe: jest.fn().mockResolvedValue(lockedRows),
+    payment: {
+      findFirst: jest.fn().mockResolvedValue(payment),
+      update: jest.fn().mockResolvedValue({ ...payment }),
+      findMany: jest.fn().mockResolvedValue(payment ? [payment] : []),
+    },
+    refund: { create: jest.fn().mockResolvedValue({}) },
+    order: { update: jest.fn().mockResolvedValue({}) },
+    auditLog: { create: jest.fn().mockResolvedValue({}) },
+  };
+  const prisma = {
+    $transaction: jest.fn(async (cb: (t: typeof tx) => unknown) => cb(tx)),
+  };
+  const cashDrawerService = { recordTransaction: jest.fn() };
+  const service = new PaymentService(
+    prisma as any,
+    { generateInvoiceNumber: jest.fn() } as any,
+    cashDrawerService as any,
+  );
+  return { service, tx, cashDrawerService };
+};
+
+const refundDto = {
+  amount: 40,
+  reason: 'customer request',
+  refundMethod: 'card' as const,
+};
+
+describe('PaymentService.processRefund — refund race / over-refund (Bug 3)', () => {
+  it('locks the payment row FOR UPDATE before reading the refundable amount', async () => {
+    const { service, tx } = makeRefundMocks(aPayment());
+
+    await service.processRefund('r-1', 'p-1', 'staff-1', refundDto);
+
+    expect(tx.$queryRawUnsafe).toHaveBeenCalledWith(
+      expect.stringContaining('FOR UPDATE'),
+      'p-1',
+      'r-1',
+    );
+    // The refundable amount is computed and the row updated inside the same
+    // locked transaction — never a read-then-write across connections.
+    expect(tx.payment.update).toHaveBeenCalled();
+    expect(tx.refund.create).toHaveBeenCalled();
+  });
+
+  it('rejects a refund that exceeds the remaining refundable amount', async () => {
+    // 100 paid, 80 already refunded → only 20 refundable; asking for 50 must fail.
+    const { service, tx } = makeRefundMocks(
+      aPayment({ refunds: [{ amount: 80 }] }),
+    );
+
+    await expect(
+      service.processRefund('r-1', 'p-1', 'staff-1', { ...refundDto, amount: 50 }),
+    ).rejects.toThrow(BadRequestException);
+    expect(tx.payment.update).not.toHaveBeenCalled();
+    expect(tx.refund.create).not.toHaveBeenCalled();
+  });
+
+  it('rejects refunding an already fully-refunded payment', async () => {
+    const { service } = makeRefundMocks(aPayment({ status: 'refunded' }));
+
+    await expect(
+      service.processRefund('r-1', 'p-1', 'staff-1', refundDto),
+    ).rejects.toThrow(BadRequestException);
+  });
+
+  it('throws NotFound when the locked row does not exist', async () => {
+    const { service, tx } = makeRefundMocks(null, []); // FOR UPDATE returns no rows
+
+    await expect(
+      service.processRefund('r-1', 'p-1', 'staff-1', refundDto),
+    ).rejects.toThrow(NotFoundException);
+    expect(tx.payment.findFirst).not.toHaveBeenCalled();
+  });
+
+  it('records a cash refund against the drawer but not a card refund', async () => {
+    const cardRun = makeRefundMocks(aPayment({ method: 'card' }));
+    await cardRun.service.processRefund('r-1', 'p-1', 'staff-1', refundDto);
+    expect(cardRun.cashDrawerService.recordTransaction).not.toHaveBeenCalled();
+
+    const cashRun = makeRefundMocks(aPayment({ method: 'cash' }));
+    await cashRun.service.processRefund('r-1', 'p-1', 'staff-1', refundDto);
+    expect(cashRun.cashDrawerService.recordTransaction).toHaveBeenCalledWith(
+      'r-1',
+      expect.objectContaining({ type: 'refund', amount: 40 }),
     );
   });
 });
