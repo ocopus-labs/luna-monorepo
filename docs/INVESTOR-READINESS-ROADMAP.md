@@ -1,0 +1,108 @@
+# Investor-Readiness Roadmap — RestaurantPro / ocopus
+
+*Compiled 2026-07-12 from a fresh code-level analysis (backend maturity, mobile UX, and reconciliation of the 2026-03/04 audit docs against current `feat/customer-auth`).*
+
+## How to read this
+
+Investment risk lives in two places, and they need different fixes:
+
+- **What investors SEE** — the live demo, the mobile experience, the pitch surfaces. Cheap, visible, high-signal.
+- **What their engineer/lawyer FINDS** — code quality, correctness of money paths, tenant isolation, compliance posture. Deeper, invisible until diligence, but deal-killing.
+
+The phases below are ordered to buy down risk in the right sequence: **first know your true state, then make the demo shine, then close the diligence gaps.** Do not skip Phase 0 — several "known critical bugs" from the old audit have an **unknown** current status because the money paths have zero tests, and the docs contradict the README on encryption and GDPR.
+
+Effort is in **dev-days** for one experienced full-stack engineer. Tags: 🟢 demo-visible · 🔴 diligence-blocker · ⚖️ legal/compliance.
+
+---
+
+## Phase 0 — Ground truth (2–3 days) — DO THIS FIRST
+
+You cannot plan honestly until the stale-doc contradictions are resolved in code. Output of this phase is a one-page "true status" that replaces the conflicting claims across `MVP_AUDIT_REPORT.md`, `README.md`, and `DATA-COMPLIANCE-AUDIT.md`.
+
+| # | Task | Effort | Why |
+|---|---|---|---|
+| 0.1 🔴 | ~~**Re-verify the 8 MVP "CRITICAL" bugs**~~ **DONE 2026-07-12.** Result: **6 FIXED, 2 PARTIAL, 0 OPEN.** Fixed: price manipulation (`order.service.ts:89-189`), refund race (`payment.service.ts:428` FOR UPDATE), inventory negative (`inventory.service.ts:236` FOR UPDATE), trial expiry (`subscription.service.ts:39`), session sameSite='lax' (`auth.config.ts:190`), frontend owner-fallback removed (`+layout.server.ts:60`). **PARTIAL → see Phase 2.1:** Bug 2 payment double-charge (no DB unique constraint, TOCTOU race), Bug 5 inventory deduction (nested independent tx + swallowed errors). | ✅ done | The two PARTIALs are the only surviving money-path correctness risks; everything else the old audit called CRITICAL is genuinely fixed. |
+| 0.2 ⚖️ | **Confirm actual PII field-encryption coverage.** Audit says plaintext; README claims AES-256-GCM everywhere. Grep the schema + services: which of `taxId, address, phone, email, customerInfo, billingAddress` are actually encrypted at rest vs plaintext. | 0.5d | Determines whether compliance is a Phase-3 build or already partly done. |
+| 0.3 | **Reconcile IMPLEMENTATION-STATUS** against the post-audit feature commits (`dd602dd`, `ac81d7c`, `82c03e2`, `6a6fc91`). Produce a current % table. | 0.5d | Stops you re-building things that already shipped. |
+
+---
+
+## Phase 1 — Demo blockers (4–6 days) — make it shine on a phone
+
+All cheap, all things an investor will literally touch. The customer ordering flows are already mobile-first and strong; the gaps are safe-area clipping and the back-office.
+
+| # | Task | Effort | Why |
+|---|---|---|---|
+| 1.1 🟢 | **Add `viewport-fit=cover`** to `app.html` viewport meta. | 5 min | One line. Without it, every `env(safe-area-inset-*)` in the codebase resolves to 0 on notched iPhones — bottom nav and cart bar clip under the home indicator. Single highest ROI fix. |
+| — | **Phase 1 mobile shipped in frontend PR #6** (`feat/mobile-polish` → main), build-verified: 1.1 viewport-fit, 1.3 touch targets, 1.4 single SW, 1.2 responsive tables (11 pages), 1.6 back button, 1.5 branding. Skeletons skipped (SSR load = data present on first paint). Deferred: admin/report tables. | ✅ | — |
+| 1.2 🟢 | **Mobile-friendly tables (DONE 2026-07-12, PR #6).** Decision: instead of a heavy `ResponsiveTable` component (Svelte 5 snippets make a generic column-config awkward, and it'd diverge from the 8 pages already using hand-written card fallback), apply **progressive column hiding** — the pattern already used by `customers`/`campaigns`/`segments`. Rule: identifier + primary amount + status + actions always visible; secondary cols hidden at `sm`/`md`/`lg`. Done: `orders/history`. In flight: `orders/completed`, `pos/transactions`, `menu/items`, `expenses/{daily,monthly,reports}`, `tables/reservations`, `settings/{api-keys,accounting}`, `customers/[customerId]`. **Deferred** (lower demo priority / complex report tables): all `admin/*`, `dashboard/reports`, `reports/gst`, `orders/[orderId]`, `dashboard/businesses`. | ~1d | The customer/restaurant-facing operational pages are the demo surface; admin/report tables are internal and can follow. |
+| 1.3 🟢 | **Bump touch targets to ≥44px** on mobile: button `sm`/`icon` variants, bottom-nav tabs, customer ADD/stepper controls (currently 28–36px). | 0.5d | Fails Apple 44px / Android 48px guidance; feels cramped in a hands-on demo. |
+| 1.4 🟢 | **Fix PWA `start_url`** (`/dashboard` is auth-gated) to a clean logged-out entry, and verify the double SW registration (vite-pwa auto-register vs manual `register('/sw.js')` in `pwa-update-prompt.svelte`). | 0.5d | First impression when an investor installs the PWA. |
+| 1.5 🟢 | **Polish pass**: replace placeholder "Acme Inc." branding in `(auth)/+layout.svelte`; add loading skeletons to customer item lists; make category pills independently sticky. | 0.5–1d | Small tells of unfinished-ness that erode a premium impression. |
+| 1.6 🟢 | **`MobilePageHeader.svelte` with back button** for deep nested routes (settings sub-pages currently rely on browser back). | 0.5d | Navigation dead-ends on mobile look broken in a demo. |
+
+---
+
+## Phase 2 — Financial correctness + tenant isolation (5–10 days) — the diligence core
+
+Depends on Phase 0 findings. If 0.1 shows the criticals are fixed, this phase shrinks to hardening + tests. If any are OPEN, they lead this phase.
+
+| # | Task | Effort | Why |
+|---|---|---|---|
+| 2.1a 🔴 | ~~**Bug 2 — payment double-charge (PARTIAL).**~~ **DONE 2026-07-12.** Added `idempotencyKey` column + `@@unique([restaurantId, idempotencyKey])` (migration `20260712000000_add_payment_idempotency_key`). Both POS payment paths (`payment.service.ts`: single + split) now set the key and catch the DB unique violation (P2002 → `ConflictException`); pre-check uses the indexed column; split carries the key on its first row only. Typecheck clean. **Migration not yet applied to any DB** — run `npx prisma migrate deploy`. | ✅ done | Direct cash-loss race closed at the DB layer. |
+| 2.1b 🔴 | ~~**Bug 5 — inventory deduction atomicity (PARTIAL).**~~ **DONE 2026-07-12.** `processStockTransaction`/`deductForOrder` now accept the caller's `tx` and join it (deduction commits atomically with order completion in `order.service.ts`); errors propagate in the tx path instead of being swallowed. **Product decision baked in:** auto-deduction uses `allowNegative=true` so insufficient stock records an oversell (stock goes negative + alert) rather than *blocking* order completion — standalone stock ops keep the negative guard. Typecheck clean. | ✅ done | Order + stock deduction are now one atomic commit; no silent drift. Revisit the oversell-vs-block choice if you'd rather hard-block. |
+| 2.2 🔴 | **Prisma tenant-isolation middleware (`$extends`)** auto-injecting `restaurantId` on tenant-scoped models. **NOT STARTED — deliberately deferred (2026-07-12):** needs `AsyncLocalStorage` + a `$extends` query hook with opt-outs for legitimate cross-tenant paths (super-admin, franchise, health), touches the core data layer of a money-handling app, and has **no test coverage** to catch regressions. Do this as a dedicated, test-backed change **after Phase 4.2 isolation tests exist**. | 2–3d | Currently one forgotten `where` clause = cross-tenant data leak. Scariest architectural risk — but a botched middleware is worse than the current convention, so it must be test-backed. |
+| 2.3 🔴 | ~~**Global `ValidationPipe` with whitelist**~~ **DONE 2026-07-12, backend PR #10.** Added global `ValidationPipe({ whitelist: true, transform: true })` in `main.ts`. Used `whitelist` (strip) not `forbidNonWhitelisted` (reject) to avoid breaking clients that send extra fields. All 76 DTOs verified decorated; webhooks use raw `@Req()` body so unaffected. App boot-verified. | ✅ done | Closes mass-assignment / over-posting across the entire API. |
+| 2.4 🔴 | ~~**Remove silent security fallbacks**~~ **DONE 2026-07-12, backend PR #10.** `encryptField` throws in prod without `FIELD_ENCRYPTION_KEY` (+ startup hard-require); Razorpay sigs use `crypto.timingSafeEqual` (4 sites); loud prod warnings for missing `REDIS_URL`/`BLIND_INDEX_KEY`. | ✅ done | Each was a latent prod incident waiting for a config slip. |
+
+---
+
+## Phase 3 — Compliance essentials (8–12 days) ⚖️ — the legal diligence gate
+
+Self-rated 4.5/10. EU (GDPR) + India (DPDPA, ₹250cr fines) + clinic vertical (HIPAA-adjacent). Counsel *will* find these. Scope depends on 0.2.
+
+| # | Task | Effort | Why |
+|---|---|---|---|
+| 3.1 ⚖️ | **GDPR Right to Erasure** — real deletion/anonymization endpoint (customer + account), handling the "can't delete if orders exist" block via anonymization. | 2–3d | Privacy policy already *promises* deletion "at any time" — currently no endpoint. Promise-vs-reality gap is itself a liability. |
+| 3.2 ⚖️ | **Data portability self-export** (user-triggered, machine-readable) — Terms promise 30-day portable export; only admin CSV exists today. | 1–2d | Art. 20 requirement, already promised in Terms. |
+| 3.3 ⚖️ | **Complete PII field encryption** for any fields 0.2 finds plaintext (`taxId`, `address`, `phone`, `email`, `billingAddress`). | 1–3d | Breach-liability + regulatory. May be partly done — sized by Phase 0. |
+| 3.4 ⚖️ | **Consent management** — cookie/consent banner + consent records; stop PII leaking into audit-log `details`. | 2d | GDPR/DPDPA consent basis; medium severity but standard checkbox for diligence. |
+| 3.5 ⚖️ | **Data retention / TTL jobs** — purge/anonymize expired verification tokens, old webhook events, aged orders/audit logs per policy. | 1–2d | Art. 5(1)(e) — data currently accumulates forever. |
+| 3.6 ⚖️ | **Sign DPAs** with all subprocessors (Razorpay, Dodo, Resend, Cloudinary, Google, DB/Redis hosts); publish Cookie Policy + DPA pages. | 0.5d eng + legal | All currently unsigned; flagged as required before production. Mostly a paperwork/legal task, not engineering. |
+
+---
+
+## Phase 4 — Test coverage + quality hardening (ongoing, ~8–10 days to a credible baseline) 🔴
+
+The #1 engineering red flag: ~11 specs for 65 services; `order.service.ts` (2,480 lines) and `payment.service.ts` (890) have none.
+
+| # | Task | Effort | Why |
+|---|---|---|---|
+| 4.1 🔴 | **Money-path test suites — STARTED 2026-07-12, backend PR #11.** First unit coverage for payment (idempotency Bug 2: pre-check + P2002 race → Conflict, key persisted) and inventory (Bug 5: tx-join, error propagation vs swallow, allowNegative oversell). Refund-race (Bug 3, PR #12) + order price-validation (Bug 1, PR #13) added. **All four revenue-critical bugs (1, 2, 3, 5) now both FIXED and TESTED.** Webhook idempotency (Dodo/Razorpay/Stripe, PR #14) added — signature gate + already-processed skip + retry-status handling across all three providers. **39 money-path/webhook tests, 99 passing suite-wide, 0 regressions.** Phase 4.1 complete for the money path. | ✅ **done (money path)** | Locks in the money-path fixes AND the webhook dedup that protects against double-charging on provider redelivery. Prerequisite for safely doing 2.2 tenant isolation is now in place (a working test harness exists). |
+| 4.2 🔴 | **Tenant-isolation tests** — prove cross-tenant reads are blocked after 2.2. | 1d | Demonstrates the isolation model works, not just exists. |
+| 4.3 | **Break up god-objects** opportunistically (`order.service.ts`, `admin.service.ts`) and burn down the 304 `any` in the money/customer modules as you add tests. | ongoing | Maintainability; makes 4.1 tractable. Don't block the raise on this. |
+| 4.4 | **Structured logging + request/correlation IDs.** | 1–2d | Production observability; nice-to-have for diligence, not a blocker. |
+
+---
+
+## Suggested sequencing (the "before-investment" sprint plan)
+
+Assuming one engineer, ~6 weeks to a strong position:
+
+1. **Week 1** — Phase 0 (ground truth) + Phase 1.1–1.4 (mobile P0). *You now know your real state and the demo shines.*
+2. **Week 2** — Finish Phase 1 polish + Phase 2.2/2.3/2.4 (isolation + validation + fallbacks). *Cheap-but-critical hardening.*
+3. **Weeks 3–4** — Phase 2.1 (any open financial bugs) + Phase 4.1 (money-path tests). *The correctness story.*
+4. **Weeks 4–6** — Phase 3 (compliance) in parallel with legal on DPAs. *The legal gate.*
+
+**Minimum viable "safe to demo + start conversations":** Phase 0 + Phase 1 (~1.5 weeks).
+**Minimum viable "survive technical + legal diligence":** add Phase 2, 3, and 4.1 (~5–6 weeks total).
+
+## What's already strong (lead with these in the pitch)
+
+- Clean modular NestJS architecture (37 domains), self-rated 8.2/10.
+- Mature auth: Better Auth with 2FA, email verification, OTP, secure cookies.
+- Proper webhook signature verification + idempotency across three payment providers.
+- AES-256-GCM PII/credential encryption primitives + HMAC blind index (coverage TBD in 0.2).
+- Genuinely mobile-first customer ordering flows (dine-in QR + online takeaway/delivery) — investor-ready today.
+- Real multi-vertical differentiation via the business-adapter (restaurant → salon/gym/clinic) from one codebase.
+- Production plumbing: 37 migrations, Terminus health checks, sanitizing global exception filter, env-var startup validation.
