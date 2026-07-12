@@ -27,9 +27,23 @@ const RECOMMENDED_ENV_VARS = [
   'DODO_WEBHOOK_SECRET',
 ] as const;
 
+// Hard-required in production only: without these, field encryption silently
+// falls back to storing PII as plaintext — unacceptable in prod, tolerated in
+// dev for convenience.
+const PRODUCTION_REQUIRED_ENV_VARS = [
+  'FIELD_ENCRYPTION_KEY',
+  'BLIND_INDEX_KEY',
+] as const;
+
 function validateEnv() {
   const logger = new Logger('EnvValidation');
-  const missing = REQUIRED_ENV_VARS.filter((key) => !process.env[key]);
+  const isProd = process.env.NODE_ENV === 'production';
+
+  const required = [
+    ...REQUIRED_ENV_VARS,
+    ...(isProd ? PRODUCTION_REQUIRED_ENV_VARS : []),
+  ];
+  const missing = required.filter((key) => !process.env[key]);
   if (missing.length > 0) {
     throw new Error(
       `Missing required environment variables: ${missing.join(', ')}. ` +
@@ -43,6 +57,17 @@ function validateEnv() {
   if (missingRecommended.length > 0) {
     logger.warn(
       `Missing recommended environment variables: ${missingRecommended.join(', ')}`,
+    );
+  }
+
+  // REDIS_URL is not hard-required (single-instance deploys are valid), but its
+  // absence in production silently makes the rate-limiter and cache per-instance
+  // and points BullMQ at localhost — warn loudly so it's a deliberate choice.
+  if (isProd && !process.env.REDIS_URL) {
+    logger.warn(
+      'REDIS_URL is not set in production: the throttler and cache will be ' +
+        'per-instance (rate limits bypassable across instances, cache ' +
+        'incoherent) and BullMQ will default to localhost:6379.',
     );
   }
 }
