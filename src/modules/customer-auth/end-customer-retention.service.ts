@@ -1,0 +1,68 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { Cron, CronExpression } from '@nestjs/schedule';
+import { PrismaService } from '../prisma/prisma.service';
+import { EndCustomerAnonymizationService } from './end-customer-anonymization.service';
+
+const GRACE_PERIOD_MS = 30 * 24 * 60 * 60 * 1000;
+
+/**
+ * Retention sweep for the end-customer identity system (GDPR Article 5(1)(e),
+ * storage limitation). Complements the staff-side DataRetentionService, which
+ * does not touch end-customer tables:
+ *  - purges expired end-customer sessions and verification tokens
+ *  - enforces the 30-day erasure grace period by anonymizing accounts whose
+ *    deletionRequestedAt has lapsed
+ */
+@Injectable()
+export class EndCustomerRetentionService {
+  private readonly logger = new Logger(EndCustomerRetentionService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly anonymization: EndCustomerAnonymizationService,
+  ) {}
+
+  @Cron(CronExpression.EVERY_DAY_AT_3AM)
+  async executeRetentionPolicies() {
+    const now = new Date();
+    this.logger.log('Starting end-customer retention sweep...');
+
+    // 1. Purge expired sessions.
+    const sessions = await this.prisma.endCustomerSession.deleteMany({
+      where: { expiresAt: { lt: now } },
+    });
+    if (sessions.count > 0) {
+      this.logger.log(`Purged ${sessions.count} expired end-customer sessions`);
+    }
+
+    // 2. Purge expired verification tokens.
+    const tokens = await this.prisma.endCustomerVerification.deleteMany({
+      where: { expiresAt: { lt: now } },
+    });
+    if (tokens.count > 0) {
+      this.logger.log(
+        `Purged ${tokens.count} expired end-customer verification tokens`,
+      );
+    }
+
+    // 3. Anonymize accounts past the 30-day erasure grace period.
+    const cutoff = new Date(now.getTime() - GRACE_PERIOD_MS);
+    const pending = await this.prisma.endCustomer.findMany({
+      where: { deletionRequestedAt: { lt: cutoff } },
+      select: { id: true },
+    });
+
+    for (const ec of pending) {
+      try {
+        await this.anonymization.anonymizeEndCustomer(ec.id);
+        this.logger.log(
+          `Anonymized end-customer ${ec.id} (deletion grace period expired)`,
+        );
+      } catch (err) {
+        this.logger.error(`Failed to anonymize end-customer ${ec.id}: ${err}`);
+      }
+    }
+
+    this.logger.log('End-customer retention sweep complete');
+  }
+}
