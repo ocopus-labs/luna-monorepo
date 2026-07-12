@@ -10,6 +10,8 @@ jest.mock('./customer-auth.module', () => ({
 import { Test } from '@nestjs/testing';
 import { CustomerMeController } from './customer-me.controller';
 import { CustomerMeService } from './customer-me.service';
+import { EndCustomerDataExportService } from './end-customer-data-export.service';
+import { EndCustomerAnonymizationService } from './end-customer-anonymization.service';
 import { CustomerAuthGuard } from '../../lib/common/guards/customer-auth.guard';
 
 const makeServiceMock = () => ({
@@ -26,12 +28,29 @@ const guardStub = { canActivate: jest.fn().mockReturnValue(true) };
 describe('CustomerMeController', () => {
   let controller: CustomerMeController;
   let service: ReturnType<typeof makeServiceMock>;
+  let exportService: { generateExport: jest.Mock };
+  let anonymization: {
+    requestDeletion: jest.Mock;
+    cancelDeletion: jest.Mock;
+  };
 
   beforeEach(async () => {
     service = makeServiceMock();
+    exportService = { generateExport: jest.fn() };
+    anonymization = {
+      requestDeletion: jest.fn(),
+      cancelDeletion: jest.fn(),
+    };
     const module = await Test.createTestingModule({
       controllers: [CustomerMeController],
-      providers: [{ provide: CustomerMeService, useValue: service }],
+      providers: [
+        { provide: CustomerMeService, useValue: service },
+        { provide: EndCustomerDataExportService, useValue: exportService },
+        {
+          provide: EndCustomerAnonymizationService,
+          useValue: anonymization,
+        },
+      ],
     })
       .overrideGuard(CustomerAuthGuard)
       .useValue(guardStub)
@@ -121,6 +140,32 @@ describe('CustomerMeController', () => {
       const result = await controller.revokeSession({ id: 'ec-1' }, 's-1');
       expect(service.revokeSession).toHaveBeenCalledWith('ec-1', 's-1');
       expect(result).toEqual({ revoked: true });
+    });
+  });
+
+  describe('exportData() — GDPR Article 20', () => {
+    it('delegates to the export service with the end-customer id', async () => {
+      const pkg = { exportedAt: 'now', profile: { id: 'ec-1' } };
+      exportService.generateExport.mockResolvedValue(pkg);
+      const result = await controller.exportData({ id: 'ec-1' });
+      expect(exportService.generateExport).toHaveBeenCalledWith('ec-1');
+      expect(result).toBe(pkg);
+    });
+  });
+
+  describe('requestDeletion() / cancelDeletion() — GDPR Article 17', () => {
+    it('requestDeletion delegates to the anonymization service', async () => {
+      anonymization.requestDeletion.mockResolvedValue({ message: 'ok' });
+      const result = await controller.requestDeletion({ id: 'ec-1' });
+      expect(anonymization.requestDeletion).toHaveBeenCalledWith('ec-1');
+      expect(result).toEqual({ message: 'ok' });
+    });
+
+    it('cancelDeletion delegates to the anonymization service', async () => {
+      anonymization.cancelDeletion.mockResolvedValue({ message: 'cancelled' });
+      const result = await controller.cancelDeletion({ id: 'ec-1' });
+      expect(anonymization.cancelDeletion).toHaveBeenCalledWith('ec-1');
+      expect(result).toEqual({ message: 'cancelled' });
     });
   });
 });

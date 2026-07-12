@@ -12,6 +12,9 @@ import { CustomerAuthGuard } from '../../lib/common/guards/customer-auth.guard';
 import { CheckoutAuthGuard } from './checkout-auth.guard';
 import { CustomerMeService } from './customer-me.service';
 import { CustomerMeController } from './customer-me.controller';
+import { EndCustomerDataExportService } from './end-customer-data-export.service';
+import { EndCustomerAnonymizationService } from './end-customer-anonymization.service';
+import { EndCustomerRetentionService } from './end-customer-retention.service';
 import { CUSTOMER_AUTH_INSTANCE } from './customer-auth.tokens';
 
 export { CUSTOMER_AUTH_INSTANCE };
@@ -27,6 +30,9 @@ export { CUSTOMER_AUTH_INSTANCE };
     CustomerAuthGuard,
     CheckoutAuthGuard,
     CustomerMeService,
+    EndCustomerDataExportService,
+    EndCustomerAnonymizationService,
+    EndCustomerRetentionService,
     {
       provide: CUSTOMER_AUTH_INSTANCE,
       useFactory: (
