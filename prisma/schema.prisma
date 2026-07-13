@@ -322,8 +322,8 @@ model Customer {
   referralsReceived  LoyaltyReferral[]   @relation("Referred")
 
   @@unique([restaurantId, phone])
+  @@unique([restaurantId, phoneIndex])
   @@index([restaurantId, createdAt(sort: Desc)])
-  @@index([restaurantId, phoneIndex])
   @@index([restaurantId, emailIndex])
   @@index([endCustomerId])
   @@map("customers")
