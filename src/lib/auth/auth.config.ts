@@ -1,4 +1,5 @@
 import { betterAuth } from 'better-auth';
+import type { BetterAuthOptions } from 'better-auth';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
 import { emailOTP, admin, openAPI, twoFactor } from 'better-auth/plugins';
 import { PrismaClient } from '@prisma/client';
@@ -41,9 +42,14 @@ export const createAuthConfig = (
       process.env.FRONTEND_URL || 'http://localhost:5173',
     ],
 
+    // Cast to better-auth's own `database` option type. `prismaAdapter` is
+    // typed via `@better-auth/prisma-adapter`'s *nested* copy of
+    // `@better-auth/core`; without this cast that nested, non-portable import
+    // path leaks into the inferred return type and trips TS2742 on the emitted
+    // .d.ts. Casting normalizes it to the top-level core type.
     database: prismaAdapter(prisma, {
       provider: 'postgresql',
-    }),
+    }) as BetterAuthOptions['database'],
 
     emailAndPassword: {
       enabled: true,
