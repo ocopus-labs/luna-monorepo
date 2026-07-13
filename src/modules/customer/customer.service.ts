@@ -101,42 +101,57 @@ export class CustomerService {
       );
     }
 
-    const customer = await this.prisma.$transaction(async (tx) => {
-      const created = await tx.customer.create({
-        data: {
-          restaurantId: businessId,
-          name: dto.name,
-          notes: dto.notes,
-          tags: dto.tags || [],
-          createdBy: userId,
-          ...this.buildPiiWriteData({
-            phone: dto.phone,
-            email: dto.email,
-            address: dto.address,
-            taxId: dto.taxId,
-          }),
-        } as Prisma.CustomerUncheckedCreateInput,
-      });
+    let customer;
+    try {
+      customer = await this.prisma.$transaction(async (tx) => {
+        const created = await tx.customer.create({
+          data: {
+            restaurantId: businessId,
+            name: dto.name,
+            notes: dto.notes,
+            tags: dto.tags || [],
+            createdBy: userId,
+            ...this.buildPiiWriteData({
+              phone: dto.phone,
+              email: dto.email,
+              address: dto.address,
+              taxId: dto.taxId,
+            }),
+          } as Prisma.CustomerUncheckedCreateInput,
+        });
 
-      await tx.auditLog.create({
-        data: {
-          restaurantId: businessId,
-          userId,
-          action: 'customer.create',
-          resource: 'customer',
-          resourceId: created.id,
-          details: {
-            fields: ['name', 'phone', 'email', 'address', 'taxId'].filter(
-              (f) => (dto as any)[f],
-            ),
-          } as object,
-          ipAddress: context?.ipAddress,
-          userAgent: context?.userAgent,
-        },
-      });
+        await tx.auditLog.create({
+          data: {
+            restaurantId: businessId,
+            userId,
+            action: 'customer.create',
+            resource: 'customer',
+            resourceId: created.id,
+            details: {
+              fields: ['name', 'phone', 'email', 'address', 'taxId'].filter(
+                (f) => (dto as any)[f],
+              ),
+            } as object,
+            ipAddress: context?.ipAddress,
+            userAgent: context?.userAgent,
+          },
+        });
 
-      return created;
-    });
+        return created;
+      });
+    } catch (err) {
+      // Race: a concurrent create slipped past the pre-check and hit the
+      // unique (restaurantId, phone / phoneIndex) constraint at the DB layer.
+      if (
+        err instanceof Prisma.PrismaClientKnownRequestError &&
+        err.code === 'P2002'
+      ) {
+        throw new ConflictException(
+          'A customer with this phone number already exists',
+        );
+      }
+      throw err;
+    }
 
     return {
       message: 'Customer created successfully',

@@ -1,4 +1,5 @@
 import { ConflictException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { CustomerService } from './customer.service';
 import { encryptField, decryptField, blindIndex } from 'src/lib/crypto';
 
@@ -85,6 +86,19 @@ describe('CustomerService — field encryption enabled', () => {
     it('rejects a duplicate found via the blind index', async () => {
       const { service, prisma } = makeMocks();
       prisma.customer.findFirst.mockResolvedValue({ id: 'dupe' });
+      await expect(
+        service.create('r-1', { name: 'J', phone: '+1555' } as any, 'u-1'),
+      ).rejects.toThrow(ConflictException);
+    });
+
+    it('maps a concurrent DB unique violation (P2002) to a Conflict', async () => {
+      const { service, prisma } = makeMocks();
+      // Pre-check passes, but the row loses the race at the unique constraint.
+      const p2002 = new Prisma.PrismaClientKnownRequestError('unique', {
+        code: 'P2002',
+        clientVersion: 'test',
+      });
+      prisma.$transaction.mockRejectedValue(p2002);
       await expect(
         service.create('r-1', { name: 'J', phone: '+1555' } as any, 'u-1'),
       ).rejects.toThrow(ConflictException);

@@ -267,6 +267,7 @@ Table customers {
 
   indexes {
     (restaurantId, phone) [unique]
+    (restaurantId, phoneIndex) [unique]
   }
 }
 
