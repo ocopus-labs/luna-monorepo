@@ -1,4 +1,5 @@
 import { betterAuth } from 'better-auth';
+import type { BetterAuthOptions } from 'better-auth';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
 import { phoneNumber } from 'better-auth/plugins';
 import { PrismaClient } from '@prisma/client';
@@ -26,7 +27,12 @@ export const createCustomerAuthConfig = (
       process.env.FRONTEND_URL || 'http://localhost:5173',
     ],
 
-    database: prismaAdapter(prisma, { provider: 'postgresql' }),
+    // See auth.config.ts: cast normalizes the Prisma adapter's nested
+    // `@better-auth/core` type to the top-level one, avoiding a non-portable
+    // .d.ts import path (TS2742).
+    database: prismaAdapter(prisma, {
+      provider: 'postgresql',
+    }) as BetterAuthOptions['database'],
 
     // Better Auth's Prisma adapter looks up models via `prisma[modelName]`, so
     // modelName must be the Prisma model accessor (camelCase), NOT the DB table
