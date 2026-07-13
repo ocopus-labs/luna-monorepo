@@ -8,6 +8,11 @@ import {
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { CreateReservationDto, UpdateReservationDto } from './dto';
 import { AuditLogService } from 'src/lib/common';
+import {
+  encryptField,
+  decryptField,
+  isEncryptionEnabled,
+} from 'src/lib/crypto';
 
 const DEFAULT_DURATION = 90; // minutes
 
@@ -19,6 +24,30 @@ export class ReservationService {
     private prisma: PrismaService,
     private readonly auditLogService: AuditLogService,
   ) {}
+
+  /** Encrypt a contact PII field for storage (null/empty → null). */
+  private encContact(value: string | null | undefined): string | null {
+    if (value == null || value === '') return null;
+    return isEncryptionEnabled() ? encryptField(value) : value;
+  }
+
+  /**
+   * Decrypt a reservation's contact PII for API responses. `customerName` is
+   * left plaintext (it's shown in conflict messages / used for search, matching
+   * the Customer model). Safe on legacy plaintext rows and when disabled.
+   */
+  private decrypt<T extends Record<string, any> | null>(reservation: T): T {
+    if (!reservation) return reservation;
+    return {
+      ...reservation,
+      ...(reservation.customerPhone != null && {
+        customerPhone: decryptField(reservation.customerPhone),
+      }),
+      ...(reservation.customerEmail != null && {
+        customerEmail: decryptField(reservation.customerEmail),
+      }),
+    };
+  }
 
   /**
    * Check if a table has a conflicting reservation at the given date/time.
@@ -93,8 +122,8 @@ export class ReservationService {
         restaurantId,
         tableId: dto.tableId || null,
         customerName: dto.customerName,
-        customerPhone: dto.customerPhone || null,
-        customerEmail: dto.customerEmail || null,
+        customerPhone: this.encContact(dto.customerPhone),
+        customerEmail: this.encContact(dto.customerEmail),
         partySize: dto.partySize,
         reservationDate: dto.reservationDate,
         reservationTime: dto.reservationTime,
@@ -114,14 +143,15 @@ export class ReservationService {
       'CREATE',
       'reservation',
       reservation.id,
-      { customerName: dto.customerName, reservationDate: dto.reservationDate },
+      // No raw PII in the audit log (resourceId identifies the row).
+      { reservationDate: dto.reservationDate },
     );
 
     this.logger.log(
       `Reservation created for ${dto.customerName} on ${dto.reservationDate} at restaurant ${restaurantId}`,
     );
 
-    return reservation;
+    return this.decrypt(reservation);
   }
 
   async findAll(
@@ -161,7 +191,7 @@ export class ReservationService {
       this.prisma.reservation.count({ where }),
     ]);
 
-    return { reservations, total };
+    return { reservations: reservations.map((r) => this.decrypt(r)), total };
   }
 
   async findById(restaurantId: string, id: string) {
@@ -174,7 +204,7 @@ export class ReservationService {
       throw new NotFoundException(`Reservation with ID ${id} not found`);
     }
 
-    return reservation;
+    return this.decrypt(reservation);
   }
 
   async update(
@@ -217,9 +247,9 @@ export class ReservationService {
     if (dto.tableId !== undefined) updateData.tableId = dto.tableId || null;
     if (dto.customerName) updateData.customerName = dto.customerName;
     if (dto.customerPhone !== undefined)
-      updateData.customerPhone = dto.customerPhone || null;
+      updateData.customerPhone = this.encContact(dto.customerPhone);
     if (dto.customerEmail !== undefined)
-      updateData.customerEmail = dto.customerEmail || null;
+      updateData.customerEmail = this.encContact(dto.customerEmail);
     if (dto.partySize !== undefined) updateData.partySize = dto.partySize;
     if (dto.reservationDate) updateData.reservationDate = dto.reservationDate;
     if (dto.reservationTime) updateData.reservationTime = dto.reservationTime;
@@ -244,7 +274,7 @@ export class ReservationService {
       { updatedFields: Object.keys(dto) },
     );
 
-    return reservation;
+    return this.decrypt(reservation);
   }
 
   async confirm(restaurantId: string, id: string, userId: string) {
@@ -279,7 +309,7 @@ export class ReservationService {
       {},
     );
 
-    return updated;
+    return this.decrypt(updated);
   }
 
   async cancel(
@@ -323,7 +353,7 @@ export class ReservationService {
       { reason },
     );
 
-    return updated;
+    return this.decrypt(updated);
   }
 
   async seat(
@@ -384,7 +414,7 @@ export class ReservationService {
       { tableId: tableId || reservation.tableId },
     );
 
-    return updated;
+    return this.decrypt(updated);
   }
 
   async complete(restaurantId: string, id: string, userId: string) {
@@ -419,7 +449,7 @@ export class ReservationService {
       {},
     );
 
-    return updated;
+    return this.decrypt(updated);
   }
 
   async delete(restaurantId: string, id: string, userId: string) {
