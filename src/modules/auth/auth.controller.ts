@@ -20,7 +20,8 @@ import { Session, Roles } from '@thallesp/nestjs-better-auth';
 import { AuthService, UserWithRole } from './auth.service';
 import { AnonymizationService } from './anonymization.service';
 import { DataExportService } from './data-export.service';
-import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { ConsentService } from './consent.service';
+import { RecordConsentDto } from './dto/consent.dto';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { UpdateRoleDto } from './dto/update-role.dto';
 import { PermissionDto } from './dto/grant-permission.dto';
@@ -38,7 +39,7 @@ export class AuthController {
     private authService: AuthService,
     private anonymizationService: AnonymizationService,
     private dataExportService: DataExportService,
-    private prisma: PrismaService,
+    private consentService: ConsentService,
   ) {}
 
   /**
@@ -83,40 +84,57 @@ export class AuthController {
   }
 
   /**
-   * Record consent choice
+   * Record consent choices (GDPR Art. 7 / ePrivacy). Captures the policy
+   * version and request context; validated against the known consent types.
    */
   @Post('consent')
   async recordConsent(
     @Session() session: UserSession,
-    @Body() body: { consents: { type: string; granted: boolean }[] },
+    @Body() body: RecordConsentDto,
     @Req() req: any,
   ) {
-    const records = [];
-    for (const c of body.consents) {
-      const record = await this.prisma.consentRecord.create({
-        data: {
-          userId: session?.user?.id || null,
-          consentType: c.type,
-          granted: c.granted,
-          ipAddress: req.ip,
-          userAgent: req.headers?.['user-agent'],
-        },
-      });
-      records.push(record);
-    }
+    const records = await this.consentService.record({
+      userId: session?.user?.id || null,
+      consents: body.consents,
+      version: body.version,
+      context: { ipAddress: req.ip, userAgent: req.headers?.['user-agent'] },
+    });
     return { message: 'Consent recorded', records };
   }
 
   /**
-   * Get current user's consent records
+   * Withdraw consent for a type (GDPR Art. 7(3) — as easy to withdraw as give).
+   */
+  @Post('consent/:type/revoke')
+  @HttpCode(HttpStatus.OK)
+  async revokeConsent(
+    @Session() session: UserSession,
+    @Param('type') type: string,
+    @Req() req: any,
+  ) {
+    const record = await this.consentService.revoke(session.user.id, type, {
+      ipAddress: req.ip,
+      userAgent: req.headers?.['user-agent'],
+    });
+    return { message: 'Consent withdrawn', record };
+  }
+
+  /**
+   * Get current user's full consent history
    */
   @Get('me/consents')
   async getConsents(@Session() session: UserSession) {
-    const records = await this.prisma.consentRecord.findMany({
-      where: { userId: session.user.id },
-      orderBy: { createdAt: 'desc' },
-    });
-    return { consents: records };
+    const consents = await this.consentService.getHistory(session.user.id);
+    return { consents };
+  }
+
+  /**
+   * Get the current effective consent state per type (latest, non-revoked).
+   */
+  @Get('me/consents/effective')
+  async getEffectiveConsents(@Session() session: UserSession) {
+    const effective = await this.consentService.getEffective(session.user.id);
+    return { effective };
   }
 
   /**

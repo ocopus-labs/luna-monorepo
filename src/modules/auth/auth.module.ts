@@ -5,6 +5,7 @@ import { AuthService } from './auth.service';
 import { AnonymizationService } from './anonymization.service';
 import { DataRetentionService } from './data-retention.service';
 import { DataExportService } from './data-export.service';
+import { ConsentService } from './consent.service';
 import { AuthController } from './auth.controller';
 import { MailModule } from '../mail/mail.module';
 import { MailService } from '../mail/mail.service';
@@ -32,6 +33,7 @@ import { PrismaService } from '../prisma/prisma.service';
     AnonymizationService,
     DataRetentionService,
     DataExportService,
+    ConsentService,
   ],
   exports: [AuthService, AnonymizationService],
 })
