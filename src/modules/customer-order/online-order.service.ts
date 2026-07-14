@@ -38,6 +38,7 @@ import {
   CustomerLinkerService,
   type EndCustomerSummary,
 } from 'src/modules/customer-auth';
+import { CouponService, type CouponResult } from 'src/modules/coupon';
 
 @Injectable()
 export class OnlineOrderService {
@@ -54,6 +55,7 @@ export class OnlineOrderService {
     private readonly stripeGateway: StripeGateway,
     private readonly razorpayService: RazorpayService,
     private readonly customerLinker: CustomerLinkerService,
+    private readonly couponService: CouponService,
   ) {}
 
   // ==================== Helpers ====================
@@ -151,6 +153,7 @@ export class OnlineOrderService {
     items: OrderItem[],
     taxRate: number = 0,
     taxBreakdown?: TaxBreakdown,
+    discountAmount: number = 0,
   ): OrderPricing {
     const subtotal = items.reduce((sum, item) => sum + item.totalPrice, 0);
     const taxAmount = taxBreakdown
@@ -161,13 +164,20 @@ export class OnlineOrderService {
         ? Math.round((taxAmount / subtotal) * 10000) / 100
         : taxRate;
 
-    const total = subtotal + taxAmount;
+    // Coupon discount applies to the subtotal (post-tax total is reduced by the
+    // same amount). Clamp so the total never goes negative.
+    const discount = Math.min(
+      Math.max(discountAmount, 0),
+      subtotal + taxAmount,
+    );
+    const total = subtotal + taxAmount - discount;
 
     return {
       subtotal,
       taxRate: effectiveRate,
       taxAmount,
-      discountAmount: 0,
+      ...(discount > 0 && { discountType: 'fixed' as const }),
+      discountAmount: discount,
       total,
       ...(taxBreakdown && { taxBreakdown }),
     };
@@ -652,32 +662,10 @@ export class OnlineOrderService {
       );
     }
 
-    // Calculate tax
-    let taxBreakdown: TaxBreakdown | undefined;
-    try {
-      const taxSettings = await this.taxService.getSettings(restaurant.id);
-      if (taxSettings.enabled) {
-        const taxableItems = orderItems.map((item) => {
-          const menuItem = menuItemMap.get(item.menuItemId);
-          return {
-            id: item.id,
-            name: item.name,
-            taxCode: menuItem?.taxCode,
-            taxCategory: menuItem?.taxCategory,
-            customTaxRate: menuItem?.customTaxRate,
-            taxableValue: item.totalPrice,
-          };
-        });
-        taxBreakdown = calculateTaxForOrder(taxableItems, taxSettings);
-      }
-    } catch (err) {
-      this.logger.warn(`Tax calculation skipped: ${err}`);
-    }
-
-    const pricing = this.calculatePricing(orderItems, 0, taxBreakdown);
-
     // Find or create customer by phone; if a verified end-customer session is
     // present, use the linker so loyalty/order history stitches together.
+    // Resolved before pricing so coupon eligibility (first-order, per-customer
+    // limit) can be evaluated against the persisted customer identity.
     let customer: { id: string };
     if (endCustomer) {
       customer = await this.customerLinker.findOrLinkCustomer({
@@ -718,6 +706,75 @@ export class OnlineOrderService {
       }
     }
 
+    // Validate + apply a coupon (server-authoritative). Discount is computed
+    // from the server-side subtotal — never a client-supplied amount — so it
+    // survives the anti-tamper check against the payment amount.
+    let couponResult: CouponResult | null = null;
+    if (dto.couponCode?.trim()) {
+      const priorOrders = await this.prisma.order.count({
+        where: { restaurantId: restaurant.id, customerId: customer.id },
+      });
+      couponResult = await this.couponService.validateAndCompute(
+        restaurant.id,
+        dto.couponCode,
+        {
+          subtotal,
+          orderType: dto.orderType,
+          endCustomerId: endCustomer?.id as string | undefined,
+          isFirstOrder: priorOrders === 0,
+        },
+      );
+    }
+
+    // Calculate tax
+    let taxBreakdown: TaxBreakdown | undefined;
+    try {
+      const taxSettings = await this.taxService.getSettings(restaurant.id);
+      if (taxSettings.enabled) {
+        const taxableItems = orderItems.map((item) => {
+          const menuItem = menuItemMap.get(item.menuItemId);
+          return {
+            id: item.id,
+            name: item.name,
+            taxCode: menuItem?.taxCode,
+            taxCategory: menuItem?.taxCategory,
+            customTaxRate: menuItem?.customTaxRate,
+            taxableValue: item.totalPrice,
+          };
+        });
+        taxBreakdown = calculateTaxForOrder(taxableItems, taxSettings);
+      }
+    } catch (err) {
+      this.logger.warn(`Tax calculation skipped: ${err}`);
+    }
+
+    const pricing = this.calculatePricing(
+      orderItems,
+      0,
+      taxBreakdown,
+      couponResult?.discountAmount ?? 0,
+    );
+
+    // Delivery-fee coupons don't touch the subtotal — the online order settles
+    // the delivery fee out of band after placement, so we carry a flag the
+    // operator honours when confirming the fee.
+    const deliveryFeeWaived = couponResult?.freeDelivery === true;
+
+    const discountsApplied = couponResult
+      ? [
+          {
+            id: uuidv4(),
+            code: couponResult.coupon.code,
+            couponId: couponResult.coupon.id,
+            type: couponResult.freeDelivery
+              ? 'free_delivery'
+              : couponResult.coupon.discountType,
+            amount: couponResult.discountAmount,
+            freeDelivery: couponResult.freeDelivery,
+          },
+        ]
+      : [];
+
     const timestamps: OrderTimestamps = { placedAt: now };
     const auditTrail: OrderAuditEntry[] = [
       {
@@ -732,6 +789,11 @@ export class OnlineOrderService {
           customerName: dto.customerName,
           paymentMethod: dto.paymentMethod,
           ...(dto.deliveryAddress && { deliveryAddress: dto.deliveryAddress }),
+          ...(couponResult && {
+            couponCode: couponResult.coupon.code,
+            discountAmount: couponResult.discountAmount,
+            deliveryFeeWaived,
+          }),
         },
       },
     ];
@@ -760,7 +822,7 @@ export class OnlineOrderService {
           } as object,
           items: orderItems as unknown as object[],
           pricing: pricing as unknown as object,
-          discountsApplied: [],
+          discountsApplied,
           paymentStatus: 'pending',
           balanceDue: pricing.total,
           status: 'pending_approval',
@@ -769,6 +831,18 @@ export class OnlineOrderService {
           auditTrail: auditTrail as unknown as object[],
         },
       });
+
+      // Record the redemption inside the same transaction so the usage counter
+      // and the order commit atomically (money-path invariant).
+      if (couponResult) {
+        await this.couponService.recordRedemption(tx, {
+          couponId: couponResult.coupon.id,
+          restaurantId: restaurant.id,
+          endCustomerId: (endCustomer?.id as string | undefined) ?? null,
+          orderId: created.id,
+          discountAmount: couponResult.discountAmount,
+        });
+      }
 
       await tx.auditLog.create({
         data: {
@@ -805,6 +879,7 @@ export class OnlineOrderService {
         paymentStatus: order.paymentStatus,
         items: order.items,
         pricing: order.pricing,
+        discountsApplied: order.discountsApplied,
         orderType: order.orderType,
         orderChannel: order.orderChannel,
         deliveryAddress: order.deliveryAddress,
@@ -813,6 +888,72 @@ export class OnlineOrderService {
       },
       trackingToken,
       estimatedPrepTime: onlineConfig.estimatedPrepTime,
+      ...(couponResult && {
+        coupon: {
+          code: couponResult.coupon.code,
+          discountAmount: couponResult.discountAmount,
+          freeDelivery: couponResult.freeDelivery,
+        },
+      }),
+    };
+  }
+
+  // ==================== Coupon Preview ====================
+
+  /**
+   * Validates a coupon against a client-supplied subtotal/orderType so the
+   * checkout can show the discount before the order is placed. This is a
+   * preview only — the authoritative discount is recomputed server-side from
+   * verified prices at checkout(). `isFirstOrder` is evaluated from the
+   * verified end-customer session when present.
+   */
+  async previewCoupon(
+    slug: string,
+    input: { code: string; subtotal: number; orderType: string },
+    endCustomer?: Record<string, unknown>,
+  ) {
+    const restaurant = await this.prisma.restaurant.findUnique({
+      where: { slug },
+      select: { id: true },
+    });
+    if (!restaurant) throw new NotFoundException('Business not found');
+
+    let isFirstOrder: boolean | undefined;
+    const endCustomerId = endCustomer?.id as string | undefined;
+    if (endCustomerId) {
+      // Prior orders are keyed on the per-restaurant Customer, linked from the
+      // end-customer's verified phone. Fall back to "unknown" if unlinked.
+      const linked = await this.prisma.customer.findFirst({
+        where: { restaurantId: restaurant.id, endCustomerId },
+        select: { id: true },
+      });
+      if (linked) {
+        const priorOrders = await this.prisma.order.count({
+          where: { restaurantId: restaurant.id, customerId: linked.id },
+        });
+        isFirstOrder = priorOrders === 0;
+      } else {
+        isFirstOrder = true;
+      }
+    }
+
+    const result = await this.couponService.validateAndCompute(
+      restaurant.id,
+      input.code,
+      {
+        subtotal: input.subtotal,
+        orderType: input.orderType,
+        endCustomerId,
+        isFirstOrder,
+      },
+    );
+
+    return {
+      code: result.coupon.code,
+      description: result.coupon.description,
+      discountType: result.coupon.discountType,
+      discountAmount: result.discountAmount,
+      freeDelivery: result.freeDelivery,
     };
   }
 

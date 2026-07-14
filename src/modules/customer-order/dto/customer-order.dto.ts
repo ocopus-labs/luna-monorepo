@@ -226,6 +226,28 @@ export class OnlineOrderCheckoutDto {
   @IsString()
   @MaxLength(50)
   paymentMethod: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  couponCode?: string;
+}
+
+export class PreviewCouponDto {
+  @IsString()
+  @MaxLength(40)
+  code: string;
+
+  @IsNumber()
+  @Min(0)
+  @Max(1000000)
+  subtotal: number;
+
+  @IsString()
+  @Matches(/^(takeaway|delivery)$/, {
+    message: 'orderType must be either takeaway or delivery',
+  })
+  orderType: 'takeaway' | 'delivery';
 }
 
 export class UpdateOnlineOrderingSettingsDto {

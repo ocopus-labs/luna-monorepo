@@ -12,6 +12,7 @@ import { DeliveryModule } from 'src/modules/delivery/delivery.module';
 import { PaymentCredentialsModule } from 'src/modules/payment-credentials';
 import { PaymentModule } from 'src/modules/payment/payment.module';
 import { CustomerAuthModule } from 'src/modules/customer-auth';
+import { CouponModule } from 'src/modules/coupon';
 
 @Module({
   imports: [
@@ -24,6 +25,7 @@ import { CustomerAuthModule } from 'src/modules/customer-auth';
     PaymentCredentialsModule,
     PaymentModule,
     CustomerAuthModule,
+    CouponModule,
   ],
   controllers: [CustomerOrderController, OnlineOrderController],
   providers: [CustomerOrderService, OnlineOrderService],
