@@ -79,6 +79,19 @@ Key architectural decisions:
 - **Preprocessors**: vitePreprocess + mdsvex (supports `.svx` files)
 - **Check `@ieedan/shadcn-svelte-extras`** before creating new UI components (per Cursor rules)
 
+### Frontend UI conventions (MUST follow)
+
+These are enforced in review; new UI that violates them will be sent back.
+
+- **Use shadcn components, never raw HTML controls.** Interactive/form elements must use the shared `src/lib/components/ui/` primitives:
+  - `Button` (`$lib/components/ui/button`) instead of `<button>` — use `variant` (`default`/`outline`/`secondary`/`ghost`/`destructive`) and `size` (`default`/`sm`/`lg`/`icon`/`icon-sm`/…) rather than hand-rolled classes.
+  - `Input` / `Textarea` instead of `<input>` / `<textarea>`; `Checkbox` instead of `<input type="checkbox">`; `Select`/`NativeSelect` instead of `<select>`.
+  - Labelled fields use `Field.Field` + `Field.Label` (+ `Field.Description`/`Field.Error`) from `$lib/components/ui/field` — never a raw `<label>` + input. See `src/lib/components/business-setup/business-essentials-step.svelte` for the canonical pattern.
+  - Before building a new component, check `src/lib/components/ui/` and `@ieedan/shadcn-svelte-extras`.
+- **Design tokens only — no hardcoded colours.** Use semantic tokens: `background`/`card`/`muted`/`border`/`foreground` (greys), `primary` (brand), `destructive`/`success`/`warning` (status). Never use `bg-gray-*`/`text-gray-*` or raw-hex utilities (`bg-[#…]`). Categorical accents (blue = delivery/info, amber = loyalty/COD) are allowed **only** with full `dark:` pairs. The `frontend/scripts/check-design-tokens.mjs` guardrail (wired into `npm run lint`) fails the build on grey/hex utilities.
+- **Loading states** use the structure-aware `<Shimmer>` (`@shimmer-from-structure/svelte`) or `Skeleton` — render `placeholder*` data while loading so the skeleton mirrors the real layout. Don't hand-roll `animate-pulse` bars.
+- **Navigation**: prefer `goto()` from `$app/navigation`; the ordering surface's raw `goto(\`/…\`)` idiom is fine (the `no-navigation-without-resolve` lint rule is pre-existing debt, not enforced).
+
 Environment variables:
 - **`PUBLIC_API_BASE`** — Backend API base URL for API client calls
 - **`PUBLIC_SUPPORT_EMAIL`** — Support contact address shown in UI
@@ -93,3 +106,11 @@ Environment variables:
 - **Permissions**: Check against generic resource names via business-adapter, not hardcoded business-specific terms
 - **Error handling**: Use NestJS built-in exceptions (`BadRequestException`, `ForbiddenException`, etc.) — let exception filters handle HTTP responses
 - **Webhook idempotency**: Dodo webhooks are deduplicated via `WebhookEvent` table
+- **Feature gating**: To gate a business-scoped endpoint behind a toggleable feature, use `@RequireBusinessFeature('<slug>')` (from `src/lib/common`) with a slug that exists in `src/modules/business/config/feature-registry.ts`. Enforcement is **live** — the global `FeatureAccessGuard` 403s (`FEATURE_DISABLED`) when the business hasn't enabled it. A slug not in the registry is a permanent 403. Plan-tier gating (`@RequireFeature` + `SubscriptionGuard`) is a separate, older path.
+- **Money-path changes** (order/payment/pricing/inventory): must ship with unit tests; re-validate prices server-side (never trust client amounts); record side-effects inside the order-creation transaction.
+- **End-customer PII**: the `EndCustomer` identity domain stores PII (phone, addresses) in plaintext today; the per-restaurant `Customer` model uses field-level AES-256-GCM + a blind index. Match the domain you're in; don't introduce plaintext PII into the encrypted `Customer` path.
+- **Migrations under dev-DB drift**: `prisma migrate dev` wants to **reset** the local DB (drift). Do NOT reset. Hand-author `prisma/migrations/<ts>_<name>/migration.sql`, then `prisma generate` (types), `prisma db execute --file …` (apply), and `prisma migrate resolve --applied <name>` (record). Migrations are authored but **not** applied to staging/prod here — call that out in the PR.
+
+## How to contribute
+
+See **`docs/CODEBASE-GUIDE.md`** for the full end-to-end guide: repo layout, the feature→`dev`→`main` branch flow, how to add a backend module and a frontend feature the right way, and the verification checklist (tsc/tests/lint/tokens) each PR must pass.
