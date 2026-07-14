@@ -45,6 +45,7 @@ import { CashDrawerModule } from './modules/cash-drawer';
 import { KitchenStationModule } from './modules/kitchen-station';
 import { HealthModule } from './modules/health';
 import { NotificationModule } from './modules/notification';
+import { CouponModule } from './modules/coupon';
 import { ReceiptDeliveryModule } from './modules/receipt';
 import { StaffScheduleModule } from './modules/schedule';
 import { DeliveryModule } from './modules/delivery';
@@ -146,6 +147,7 @@ import { CustomerAuthModule } from './modules/customer-auth';
     KitchenStationModule,
     HealthModule,
     NotificationModule,
+    CouponModule,
     ReceiptDeliveryModule,
     StaffScheduleModule,
     DeliveryModule,
