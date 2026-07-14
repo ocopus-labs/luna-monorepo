@@ -2,9 +2,11 @@ import {
   Controller,
   Get,
   Post,
+  Patch,
   Delete,
   Param,
   Query,
+  Body,
   Req,
   UseGuards,
   HttpCode,
@@ -16,6 +18,7 @@ import { EndCustomer } from '../../lib/common/decorators/end-customer.decorator'
 import { CustomerMeService } from './customer-me.service';
 import { EndCustomerDataExportService } from './end-customer-data-export.service';
 import { EndCustomerAnonymizationService } from './end-customer-anonymization.service';
+import { CreateAddressDto, UpdateAddressDto } from './dto/address.dto';
 
 @Controller('customer-auth/me')
 @UseGuards(CustomerAuthGuard)
@@ -90,5 +93,65 @@ export class CustomerMeController {
   @HttpCode(HttpStatus.OK)
   async cancelDeletion(@EndCustomer() ec: { id: string }) {
     return this.anonymization.cancelDeletion(ec.id);
+  }
+
+  // ==================== Saved addresses ====================
+
+  @Get('addresses')
+  async listAddresses(@EndCustomer() ec: { id: string }) {
+    return this.service.listAddresses(ec.id);
+  }
+
+  @Post('addresses')
+  @Throttle({ medium: { ttl: 60000, limit: 20 } })
+  async createAddress(
+    @EndCustomer() ec: { id: string },
+    @Body() dto: CreateAddressDto,
+  ) {
+    return this.service.createAddress(ec.id, dto);
+  }
+
+  @Patch('addresses/:id')
+  @Throttle({ medium: { ttl: 60000, limit: 30 } })
+  async updateAddress(
+    @EndCustomer() ec: { id: string },
+    @Param('id') id: string,
+    @Body() dto: UpdateAddressDto,
+  ) {
+    return this.service.updateAddress(ec.id, id, dto);
+  }
+
+  @Post('addresses/:id/default')
+  @HttpCode(HttpStatus.OK)
+  async setDefaultAddress(
+    @EndCustomer() ec: { id: string },
+    @Param('id') id: string,
+  ) {
+    return this.service.setDefaultAddress(ec.id, id);
+  }
+
+  @Delete('addresses/:id')
+  @HttpCode(HttpStatus.OK)
+  async deleteAddress(
+    @EndCustomer() ec: { id: string },
+    @Param('id') id: string,
+  ) {
+    return this.service.deleteAddress(ec.id, id);
+  }
+
+  // ==================== Reorder ====================
+
+  /** Rehydrate a cart from a past order, reconciled against the current menu. */
+  @Post('orders/:orderId/reorder')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({
+    short: { ttl: 2000, limit: 3 },
+    medium: { ttl: 60000, limit: 20 },
+  })
+  async reorder(
+    @EndCustomer() ec: { id: string },
+    @Param('orderId') orderId: string,
+  ) {
+    return this.service.reorder(ec.id, orderId);
   }
 }

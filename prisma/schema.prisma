@@ -346,10 +346,40 @@ model EndCustomer {
   sessions         EndCustomerSession[]
   accounts         EndCustomerAccount[]
   customerProfiles Customer[]
+  addresses        EndCustomerAddress[]
 
   @@index([phoneNumber])
   @@index([email])
   @@map("end_customers")
+}
+
+/// Saved delivery addresses for an end customer (Home / Work / Other).
+/// NOTE: line1/line2/landmark/contactName/contactPhone are PII stored in
+/// plaintext, consistent with the EndCustomer identity domain (phoneNumber is
+/// also plaintext here). Field-level encryption is a documented follow-up,
+/// matching the Customer-model encryption work.
+model EndCustomerAddress {
+  id            String   @id @default(uuid())
+  endCustomerId String   @map("end_customer_id")
+  label         String   @default("Home") // Home, Work, Other, or a custom label
+  contactName   String?  @map("contact_name")
+  contactPhone  String?  @map("contact_phone")
+  line1         String
+  line2         String?
+  landmark      String?
+  city          String
+  state         String?
+  pincode       String
+  latitude      Float?
+  longitude     Float?
+  isDefault     Boolean  @default(false) @map("is_default")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  endCustomer EndCustomer @relation(fields: [endCustomerId], references: [id], onDelete: Cascade)
+
+  @@index([endCustomerId])
+  @@map("end_customer_addresses")
 }
 
 model EndCustomerSession {
