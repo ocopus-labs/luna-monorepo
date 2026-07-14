@@ -6,10 +6,10 @@ Saved 2026-04-19, after shipping customer auth. Backlog of UX features that clos
 
 1. **Live order tracking** — status stages ("Received → Preparing → Out for delivery → ETA 8 min") with a map when delivery is active. Customers currently have no visibility after placing an order.
 2. **Real SMS + push notifications** — status updates, ready pickup, offers. Needs MSG91/Twilio for SMS (plug into existing `SmsSender` port) and Firebase Cloud Messaging for web push.
-3. **Saved addresses with labels** — Home / Work / Other, pin-on-map picker. One-tap selection at checkout. Schema: new `EndCustomerAddress` table.
+3. ~~**Saved addresses with labels**~~ — ✅ **Shipped 2026-07-14** (backend PR #24 / frontend PR #10). Home/Work/Other, CRUD + set-default in the account page, selector at checkout that prefills the default. `EndCustomerAddress` table added. Not yet done: pin-on-map picker (lat/lng columns exist, UI is text-only for now).
 4. **Mobile app** — currently web PWA. Native iOS/Android (Capacitor / React Native wrapper, or rebuild) for install-ability, push reliability, app-store presence.
 5. **Reviews + ratings + food photos** — per menu item. Big conversion lift. Schema: new `MenuItemReview` table scoped by restaurant + customer.
-6. **Reorder button** — "Order again" on every past order row in the account page. Cheap to build — clones items into the cart.
+6. ~~**Reorder button**~~ — ✅ **Shipped 2026-07-14** (backend PR #24 / frontend PR #10). "Order again" on every past-order row; backend reconciles items against the current menu (live price/availability), hydrates the cart, warns about unavailable items.
 7. **Coupons / promo codes** — flat discounts, first-order freebies, percent-off codes. Schema: new `Coupon` + `CouponRedemption` tables.
 
 ## 🎯 Medium-impact
@@ -43,8 +43,8 @@ Picking 3–4 that move the needle most for a single-restaurant site:
 
 - **Live order tracking** (high perceived value, moderate effort)
 - **Push/SMS notifications** (reuses `SmsSender` port + adds FCM)
-- **Saved addresses** (new table + small UI)
-- **Reorder button** (~1 day of work)
+- ~~**Saved addresses**~~ ✅ shipped 2026-07-14
+- ~~**Reorder button**~~ ✅ shipped 2026-07-14
 
 Those four alone close ~60% of the perceived gap with Swiggy for a single-restaurant ordering site. The rest (discovery feed, platform-wide loyalty, delivery partner ops) only matter if you go multi-restaurant marketplace.
 
