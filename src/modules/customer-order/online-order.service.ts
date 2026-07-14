@@ -222,6 +222,24 @@ export class OnlineOrderService {
       (item: any) => item.isAvailable !== false,
     );
 
+    // Per-item rating aggregates (avg + count), keyed by menu-item id.
+    const ratingRows = await this.prisma.menuItemReview.groupBy({
+      by: ['menuItemId'],
+      where: { restaurantId: restaurant.id },
+      _avg: { rating: true },
+      _count: { rating: true },
+    });
+    const ratingMap = new Map(
+      ratingRows.map((r) => [
+        r.menuItemId,
+        {
+          avgRating:
+            r._avg.rating != null ? Math.round(r._avg.rating * 10) / 10 : null,
+          reviewCount: r._count.rating,
+        },
+      ]),
+    );
+
     const categories = cats
       .filter((cat: any) => cat.isActive !== false)
       .map((cat: any) => ({
@@ -240,6 +258,7 @@ export class OnlineOrderService {
             isVeg: item.isVeg,
             modifiers: item.modifiers || null,
             tags: item.tags || [],
+            ...(ratingMap.get(item.id) ?? { avgRating: null, reviewCount: 0 }),
           })),
       }))
       .filter((cat: any) => cat.items.length > 0);

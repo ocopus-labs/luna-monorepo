@@ -44,6 +44,7 @@ Table restaurants {
   loyaltyAccounts loyalty_accounts [not null]
   loyaltyTiers loyalty_tiers [not null]
   coupons coupons [not null]
+  menuItemReviews menu_item_reviews [not null]
   loyaltyReferrals loyalty_referrals [not null]
   loyaltyPromotions loyalty_promotions [not null]
   invoiceCounters invoice_counters [not null]
@@ -289,6 +290,7 @@ Table end_customers {
   accounts end_customer_accounts [not null]
   customerProfiles customers [not null]
   addresses end_customer_addresses [not null]
+  menuItemReviews menu_item_reviews [not null]
 }
 
 Table end_customer_addresses {
@@ -357,6 +359,30 @@ Table coupon_redemptions {
   discountAmount Float [not null]
   createdAt DateTime [default: `now()`, not null]
   coupon coupons [not null]
+}
+
+Table menu_item_reviews {
+  id String [pk]
+  restaurantId String [not null]
+  menuItemId String [not null]
+  endCustomerId String [not null]
+  orderId String [not null]
+  rating Int [not null]
+  comment String
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  restaurant restaurants [not null]
+  endCustomer end_customers [not null]
+
+  indexes {
+    (restaurantId, menuItemId, endCustomerId) [unique]
+  }
+
+  Note: 'A verified-purchase review for a menu item. menuItemId references the item\'s
+id inside the restaurant\'s menu JSON (menu items are not their own table),
+so there is no FK to a MenuItem row. orderId is the completed order that
+proves the purchase. One review per (restaurant, item, end-customer) — the
+customer edits their existing review via upsert.'
 }
 
 Table end_customer_sessions {
@@ -1434,6 +1460,10 @@ Ref: end_customer_addresses.endCustomerId > end_customers.id [delete: Cascade]
 Ref: coupons.restaurantId > restaurants.id [delete: Cascade]
 
 Ref: coupon_redemptions.couponId > coupons.id [delete: Cascade]
+
+Ref: menu_item_reviews.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: menu_item_reviews.endCustomerId > end_customers.id [delete: Cascade]
 
 Ref: end_customer_sessions.endCustomerId > end_customers.id [delete: Cascade]
 
