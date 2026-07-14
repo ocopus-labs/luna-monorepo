@@ -133,4 +133,223 @@ export class CustomerMeService {
     if (result.count === 0) throw new NotFoundException('Session not found');
     return { revoked: true };
   }
+
+  // ==================== Saved addresses ====================
+
+  async listAddresses(endCustomerId: string) {
+    const addresses = await this.prisma.endCustomerAddress.findMany({
+      where: { endCustomerId },
+      orderBy: [{ isDefault: 'desc' }, { updatedAt: 'desc' }],
+      select: ADDRESS_SELECT,
+    });
+    return { addresses };
+  }
+
+  async createAddress(endCustomerId: string, dto: AddressInput) {
+    // First address is default automatically; explicit isDefault clears others.
+    const count = await this.prisma.endCustomerAddress.count({
+      where: { endCustomerId },
+    });
+    const makeDefault = dto.isDefault === true || count === 0;
+
+    const address = await this.prisma.$transaction(async (tx) => {
+      if (makeDefault) {
+        await tx.endCustomerAddress.updateMany({
+          where: { endCustomerId, isDefault: true },
+          data: { isDefault: false },
+        });
+      }
+      return tx.endCustomerAddress.create({
+        data: { ...dto, isDefault: makeDefault, endCustomerId },
+        select: ADDRESS_SELECT,
+      });
+    });
+    return { address };
+  }
+
+  async updateAddress(
+    endCustomerId: string,
+    addressId: string,
+    dto: Partial<AddressInput>,
+  ) {
+    await this.assertOwnedAddress(endCustomerId, addressId);
+
+    const address = await this.prisma.$transaction(async (tx) => {
+      if (dto.isDefault === true) {
+        await tx.endCustomerAddress.updateMany({
+          where: { endCustomerId, isDefault: true, id: { not: addressId } },
+          data: { isDefault: false },
+        });
+      }
+      return tx.endCustomerAddress.update({
+        where: { id: addressId },
+        data: dto,
+        select: ADDRESS_SELECT,
+      });
+    });
+    return { address };
+  }
+
+  async setDefaultAddress(endCustomerId: string, addressId: string) {
+    await this.assertOwnedAddress(endCustomerId, addressId);
+    await this.prisma.$transaction([
+      this.prisma.endCustomerAddress.updateMany({
+        where: { endCustomerId, isDefault: true, id: { not: addressId } },
+        data: { isDefault: false },
+      }),
+      this.prisma.endCustomerAddress.update({
+        where: { id: addressId },
+        data: { isDefault: true },
+      }),
+    ]);
+    return { updated: true };
+  }
+
+  async deleteAddress(endCustomerId: string, addressId: string) {
+    const existing = await this.assertOwnedAddress(endCustomerId, addressId);
+    await this.prisma.endCustomerAddress.delete({ where: { id: addressId } });
+
+    // If the removed address was the default, promote the newest remaining one.
+    if (existing.isDefault) {
+      const next = await this.prisma.endCustomerAddress.findFirst({
+        where: { endCustomerId },
+        orderBy: { updatedAt: 'desc' },
+        select: { id: true },
+      });
+      if (next) {
+        await this.prisma.endCustomerAddress.update({
+          where: { id: next.id },
+          data: { isDefault: true },
+        });
+      }
+    }
+    return { deleted: true };
+  }
+
+  private async assertOwnedAddress(endCustomerId: string, addressId: string) {
+    const address = await this.prisma.endCustomerAddress.findFirst({
+      where: { id: addressId, endCustomerId },
+      select: { id: true, isDefault: true },
+    });
+    if (!address) throw new NotFoundException('Address not found');
+    return address;
+  }
+
+  // ==================== Reorder ====================
+
+  /**
+   * Reconcile a past order's items against the restaurant's current menu so the
+   * client can rehydrate its cart. Uses live prices/availability; items that no
+   * longer exist or are unavailable are returned separately as `unavailable`.
+   * Modifiers are intentionally dropped — their prices/availability may have
+   * drifted, so the customer re-customizes in the cart.
+   */
+  async reorder(endCustomerId: string, orderId: string) {
+    const order = await this.prisma.order.findUnique({
+      where: { id: orderId },
+      select: { id: true, items: true, customerId: true, restaurantId: true },
+    });
+    if (!order?.customerId) throw new NotFoundException('Order not found');
+
+    // Authz: the order's customer profile must belong to this end customer.
+    const customer = await this.prisma.customer.findFirst({
+      where: { id: order.customerId, endCustomerId },
+      select: { restaurant: { select: { slug: true, name: true } } },
+    });
+    if (!customer) throw new NotFoundException('Order not found');
+
+    const menuData = await this.prisma.menuItem.findFirst({
+      where: { restaurantId: order.restaurantId },
+      select: { categories: true },
+    });
+    const menuJson = menuData?.categories as { items?: MenuJsonItem[] } | null;
+    const menuMap = new Map<string, MenuJsonItem>();
+    for (const mi of menuJson?.items ?? []) menuMap.set(mi.id, mi);
+
+    const orderItems = (
+      Array.isArray(order.items) ? order.items : []
+    ) as OrderItemJson[];
+
+    const items: ReorderCartItem[] = [];
+    const unavailable: { name: string }[] = [];
+
+    for (const it of orderItems) {
+      const mi = it.menuItemId ? menuMap.get(it.menuItemId) : undefined;
+      if (!mi || mi.isAvailable === false) {
+        unavailable.push({ name: it.name || mi?.name || 'Item' });
+        continue;
+      }
+      items.push({
+        menuItemId: mi.id,
+        name: mi.name,
+        image: mi.image ?? undefined,
+        quantity: Math.max(1, Math.min(50, Math.floor(it.quantity || 1))),
+        basePrice: mi.price,
+        unitPrice: mi.price,
+      });
+    }
+
+    return {
+      slug: customer.restaurant.slug,
+      restaurantName: customer.restaurant.name,
+      items,
+      unavailable,
+    };
+  }
 }
+
+const ADDRESS_SELECT = {
+  id: true,
+  label: true,
+  contactName: true,
+  contactPhone: true,
+  line1: true,
+  line2: true,
+  landmark: true,
+  city: true,
+  state: true,
+  pincode: true,
+  latitude: true,
+  longitude: true,
+  isDefault: true,
+  createdAt: true,
+  updatedAt: true,
+} as const;
+
+type AddressInput = {
+  label?: string;
+  contactName?: string;
+  contactPhone?: string;
+  line1: string;
+  line2?: string;
+  landmark?: string;
+  city: string;
+  state?: string;
+  pincode: string;
+  latitude?: number;
+  longitude?: number;
+  isDefault?: boolean;
+};
+
+type MenuJsonItem = {
+  id: string;
+  name: string;
+  price: number;
+  image?: string | null;
+  isAvailable?: boolean;
+};
+
+type OrderItemJson = {
+  menuItemId?: string;
+  name?: string;
+  quantity?: number;
+};
+
+type ReorderCartItem = {
+  menuItemId: string;
+  name: string;
+  image?: string;
+  quantity: number;
+  basePrice: number;
+  unitPrice: number;
+};

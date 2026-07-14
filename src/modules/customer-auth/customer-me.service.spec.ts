@@ -3,21 +3,42 @@ import { NotFoundException } from '@nestjs/common';
 import { CustomerMeService } from './customer-me.service';
 import { PrismaService } from '../prisma/prisma.service';
 
-const makePrismaMock = () => ({
-  endCustomer: {
-    findUnique: jest.fn(),
-  },
-  customer: {
-    findMany: jest.fn(),
-  },
-  order: {
-    findMany: jest.fn(),
-  },
-  endCustomerSession: {
-    findMany: jest.fn(),
-    deleteMany: jest.fn(),
-  },
-});
+const makePrismaMock = () => {
+  const prisma: any = {
+    endCustomer: {
+      findUnique: jest.fn(),
+    },
+    customer: {
+      findMany: jest.fn(),
+      findFirst: jest.fn(),
+    },
+    order: {
+      findMany: jest.fn(),
+      findUnique: jest.fn(),
+    },
+    menuItem: {
+      findFirst: jest.fn(),
+    },
+    endCustomerSession: {
+      findMany: jest.fn(),
+      deleteMany: jest.fn(),
+    },
+    endCustomerAddress: {
+      findMany: jest.fn(),
+      findFirst: jest.fn(),
+      count: jest.fn(),
+      create: jest.fn(),
+      update: jest.fn(),
+      updateMany: jest.fn(),
+      delete: jest.fn(),
+    },
+    // Handles both callback form ($transaction(cb)) and array form.
+    $transaction: jest.fn((arg: any) =>
+      typeof arg === 'function' ? arg(prisma) : Promise.all(arg),
+    ),
+  };
+  return prisma;
+};
 
 describe('CustomerMeService', () => {
   let service: CustomerMeService;
@@ -311,6 +332,131 @@ describe('CustomerMeService', () => {
       await expect(
         service.revokeSession('ec-1', 'no-such'),
       ).rejects.toBeInstanceOf(NotFoundException);
+    });
+  });
+
+  // --------------- addresses ---------------
+  describe('createAddress', () => {
+    const input = { line1: '12 Main St', city: 'Pune', pincode: '411001' };
+
+    it('makes the first address default automatically', async () => {
+      prisma.endCustomerAddress.count.mockResolvedValue(0);
+      prisma.endCustomerAddress.create.mockResolvedValue({ id: 'a-1' });
+      await service.createAddress('ec-1', input);
+      expect(prisma.endCustomerAddress.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            isDefault: true,
+            endCustomerId: 'ec-1',
+          }),
+        }),
+      );
+    });
+
+    it('clears other defaults when isDefault is set', async () => {
+      prisma.endCustomerAddress.count.mockResolvedValue(3);
+      prisma.endCustomerAddress.create.mockResolvedValue({ id: 'a-2' });
+      await service.createAddress('ec-1', { ...input, isDefault: true });
+      expect(prisma.endCustomerAddress.updateMany).toHaveBeenCalledWith({
+        where: { endCustomerId: 'ec-1', isDefault: true },
+        data: { isDefault: false },
+      });
+    });
+
+    it('is not default when others exist and isDefault omitted', async () => {
+      prisma.endCustomerAddress.count.mockResolvedValue(2);
+      prisma.endCustomerAddress.create.mockResolvedValue({ id: 'a-3' });
+      await service.createAddress('ec-1', input);
+      expect(prisma.endCustomerAddress.updateMany).not.toHaveBeenCalled();
+      expect(prisma.endCustomerAddress.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ isDefault: false }),
+        }),
+      );
+    });
+  });
+
+  describe('updateAddress / deleteAddress ownership', () => {
+    it('updateAddress throws NotFound when address not owned', async () => {
+      prisma.endCustomerAddress.findFirst.mockResolvedValue(null);
+      await expect(
+        service.updateAddress('ec-1', 'a-x', { city: 'X' }),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(prisma.endCustomerAddress.update).not.toHaveBeenCalled();
+    });
+
+    it('deleteAddress promotes newest remaining when a default is removed', async () => {
+      prisma.endCustomerAddress.findFirst
+        .mockResolvedValueOnce({ id: 'a-1', isDefault: true }) // ownership check
+        .mockResolvedValueOnce({ id: 'a-2' }); // newest remaining
+      prisma.endCustomerAddress.delete.mockResolvedValue({});
+      await service.deleteAddress('ec-1', 'a-1');
+      expect(prisma.endCustomerAddress.update).toHaveBeenCalledWith({
+        where: { id: 'a-2' },
+        data: { isDefault: true },
+      });
+    });
+  });
+
+  // --------------- reorder ---------------
+  describe('reorder', () => {
+    it('throws NotFound when the order is not linked to this end customer', async () => {
+      prisma.order.findUnique.mockResolvedValue({
+        id: 'o-1',
+        items: [],
+        customerId: 'c-1',
+        restaurantId: 'r-1',
+      });
+      prisma.customer.findFirst.mockResolvedValue(null); // not owned
+      await expect(service.reorder('ec-1', 'o-1')).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+    });
+
+    it('reconciles items against the current menu with live prices', async () => {
+      prisma.order.findUnique.mockResolvedValue({
+        id: 'o-1',
+        items: [
+          { menuItemId: 'm-1', name: 'Old Name', quantity: 2 },
+          { menuItemId: 'm-gone', name: 'Removed Item', quantity: 1 },
+          { menuItemId: 'm-off', name: 'Paused Item', quantity: 1 },
+        ],
+        customerId: 'c-1',
+        restaurantId: 'r-1',
+      });
+      prisma.customer.findFirst.mockResolvedValue({
+        restaurant: { slug: 'res-a', name: 'Res A' },
+      });
+      prisma.menuItem.findFirst.mockResolvedValue({
+        categories: {
+          items: [
+            { id: 'm-1', name: 'New Name', price: 250, isAvailable: true },
+            {
+              id: 'm-off',
+              name: 'Paused Item',
+              price: 100,
+              isAvailable: false,
+            },
+          ],
+        },
+      });
+
+      const result = await service.reorder('ec-1', 'o-1');
+      expect(result.slug).toBe('res-a');
+      expect(result.items).toEqual([
+        {
+          menuItemId: 'm-1',
+          name: 'New Name', // current name
+          image: undefined,
+          quantity: 2,
+          basePrice: 250, // current price, not the historical one
+          unitPrice: 250,
+        },
+      ]);
+      expect(result.unavailable).toEqual([
+        { name: 'Removed Item' },
+        { name: 'Paused Item' },
+      ]);
     });
   });
 });
