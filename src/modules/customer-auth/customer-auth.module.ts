@@ -10,6 +10,7 @@ import {
 import { CustomerLinkerService } from './customer-linker.service';
 import { CustomerAuthGuard } from '../../lib/common/guards/customer-auth.guard';
 import { CheckoutAuthGuard } from './checkout-auth.guard';
+import { OptionalCustomerAuthGuard } from './optional-customer-auth.guard';
 import { CustomerMeService } from './customer-me.service';
 import { CustomerMeController } from './customer-me.controller';
 import { EndCustomerDataExportService } from './end-customer-data-export.service';
@@ -29,6 +30,7 @@ export { CUSTOMER_AUTH_INSTANCE };
     CustomerLinkerService,
     CustomerAuthGuard,
     CheckoutAuthGuard,
+    OptionalCustomerAuthGuard,
     CustomerMeService,
     EndCustomerDataExportService,
     EndCustomerAnonymizationService,
@@ -50,6 +52,7 @@ export { CUSTOMER_AUTH_INSTANCE };
     CustomerLinkerService,
     CustomerAuthGuard,
     CheckoutAuthGuard,
+    OptionalCustomerAuthGuard,
     CustomerMeService,
   ],
 })

@@ -15,8 +15,12 @@ import { AllowAnonymous, Session, UserSession } from 'src/lib/common';
 import { BusinessRoles } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { OnlineOrderService } from './online-order.service';
-import { OnlineOrderCheckoutDto, UpdateOnlineOrderingSettingsDto } from './dto';
-import { CheckoutAuthGuard } from '../customer-auth';
+import {
+  OnlineOrderCheckoutDto,
+  PreviewCouponDto,
+  UpdateOnlineOrderingSettingsDto,
+} from './dto';
+import { CheckoutAuthGuard, OptionalCustomerAuthGuard } from '../customer-auth';
 
 @Controller()
 @UsePipes(new ValidationPipe({ transform: true }))
@@ -58,6 +62,21 @@ export class OnlineOrderController {
     @Req() req: { endCustomer?: Record<string, unknown> },
   ) {
     return this.onlineOrderService.checkout(slug, dto, req.endCustomer);
+  }
+
+  @Post('order-online/:slug/coupon/preview')
+  @UseGuards(OptionalCustomerAuthGuard)
+  @AllowAnonymous()
+  @Throttle({
+    short: { ttl: 2000, limit: 5 },
+    medium: { ttl: 60000, limit: 20 },
+  })
+  async previewCoupon(
+    @Param('slug') slug: string,
+    @Body() dto: PreviewCouponDto,
+    @Req() req: { endCustomer?: Record<string, unknown> },
+  ) {
+    return this.onlineOrderService.previewCoupon(slug, dto, req.endCustomer);
   }
 
   @Post('order-online/:slug/create-payment-intent')
