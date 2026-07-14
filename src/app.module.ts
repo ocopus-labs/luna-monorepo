@@ -46,6 +46,7 @@ import { KitchenStationModule } from './modules/kitchen-station';
 import { HealthModule } from './modules/health';
 import { NotificationModule } from './modules/notification';
 import { CouponModule } from './modules/coupon';
+import { ReviewModule } from './modules/review';
 import { ReceiptDeliveryModule } from './modules/receipt';
 import { StaffScheduleModule } from './modules/schedule';
 import { DeliveryModule } from './modules/delivery';
@@ -148,6 +149,7 @@ import { CustomerAuthModule } from './modules/customer-auth';
     HealthModule,
     NotificationModule,
     CouponModule,
+    ReviewModule,
     ReceiptDeliveryModule,
     StaffScheduleModule,
     DeliveryModule,

@@ -53,6 +53,7 @@ model Restaurant {
   loyaltyAccounts       LoyaltyAccount[]
   loyaltyTiers          LoyaltyTier[]
   coupons               Coupon[]
+  menuItemReviews       MenuItemReview[]
   loyaltyReferrals      LoyaltyReferral[]
   loyaltyPromotions     LoyaltyPromotion[]
   invoiceCounters       InvoiceCounter[]
@@ -348,6 +349,7 @@ model EndCustomer {
   accounts         EndCustomerAccount[]
   customerProfiles Customer[]
   addresses        EndCustomerAddress[]
+  menuItemReviews  MenuItemReview[]
 
   @@index([phoneNumber])
   @@index([email])
@@ -428,6 +430,31 @@ model CouponRedemption {
   @@index([couponId])
   @@index([restaurantId, endCustomerId])
   @@map("coupon_redemptions")
+}
+
+/// A verified-purchase review for a menu item. menuItemId references the item's
+/// id inside the restaurant's menu JSON (menu items are not their own table),
+/// so there is no FK to a MenuItem row. orderId is the completed order that
+/// proves the purchase. One review per (restaurant, item, end-customer) — the
+/// customer edits their existing review via upsert.
+model MenuItemReview {
+  id            String   @id @default(uuid())
+  restaurantId  String   @map("restaurant_id")
+  menuItemId    String   @map("menu_item_id")
+  endCustomerId String   @map("end_customer_id")
+  orderId       String   @map("order_id")
+  rating        Int
+  comment       String?
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  restaurant  Restaurant  @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  endCustomer EndCustomer @relation(fields: [endCustomerId], references: [id], onDelete: Cascade)
+
+  @@unique([restaurantId, menuItemId, endCustomerId])
+  @@index([restaurantId, menuItemId])
+  @@index([endCustomerId])
+  @@map("menu_item_reviews")
 }
 
 model EndCustomerSession {
