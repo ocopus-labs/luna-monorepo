@@ -705,6 +705,19 @@ export class BusinessService {
     }
   }
 
+  /**
+   * Bust the per-business feature cache (`biz-features:<id>`) read by
+   * BusinessAccessGuard, so a feature toggle is enforced on the very next
+   * request instead of waiting for the 5-min TTL.
+   */
+  private async invalidateFeatureCache(businessId: string): Promise<void> {
+    try {
+      await this.cacheManager.del(`biz-features:${businessId}`);
+    } catch {
+      // Non-critical — cache will expire within its TTL
+    }
+  }
+
   private async generateSlug(name: string): Promise<string> {
     const baseSlug = name
       .toLowerCase()
@@ -860,6 +873,8 @@ export class BusinessService {
       select: { enabledFeatures: true },
     });
 
+    await this.invalidateFeatureCache(businessId);
+
     const label = feature.labels[business.type] || feature.labels.default;
     return {
       message: `Feature "${label}" enabled`,
@@ -911,6 +926,8 @@ export class BusinessService {
       },
       select: { enabledFeatures: true },
     });
+
+    await this.invalidateFeatureCache(businessId);
 
     const feature = getFeatureBySlug(featureSlug);
     const label = feature?.labels.default || featureSlug;

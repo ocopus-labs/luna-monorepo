@@ -37,6 +37,7 @@ export class BusinessAccessGuard implements CanActivate {
 
     // 1. Check if already resolved on this request (per-request cache)
     if (request.businessUser) {
+      await this.attachRestaurantFeatures(request, businessId);
       return this.checkRolesAndPermissions(context, request);
     }
 
@@ -50,6 +51,7 @@ export class BusinessAccessGuard implements CanActivate {
 
     if (cached) {
       request.businessUser = cached;
+      await this.attachRestaurantFeatures(request, businessId);
       return this.checkRolesAndPermissions(context, request);
     }
 
@@ -108,7 +110,47 @@ export class BusinessAccessGuard implements CanActivate {
     // 4. Cache result for 5 minutes
     await this.cacheManager.set(cacheKey, request.businessUser, 300_000);
 
+    await this.attachRestaurantFeatures(request, businessId);
     return this.checkRolesAndPermissions(context, request);
+  }
+
+  /**
+   * Attach the business's dynamic-feature state to request.businessUser so the
+   * global FeatureAccessGuard (which runs after this guard) can enforce
+   * @RequireBusinessFeature. Without this, that guard short-circuits to "allow"
+   * because businessUser.restaurant is undefined.
+   *
+   * Feature state is cached under its own per-business key (not the per-user
+   * role cache) so toggling a feature invalidates only this and propagates
+   * within one request — see BusinessService.invalidateFeatureCache.
+   */
+  private async attachRestaurantFeatures(
+    request: any,
+    businessId: string,
+  ): Promise<void> {
+    if (!request.businessUser) return;
+
+    const cacheKey = `biz-features:${businessId}`;
+    let features = await this.cacheManager.get<{
+      enabledFeatures: string[];
+      featureGraceExpiresAt: Date | string | null;
+    }>(cacheKey);
+
+    if (!features) {
+      const restaurant = await this.prisma.restaurant.findUnique({
+        where: { id: businessId },
+        select: { enabledFeatures: true, featureGraceExpiresAt: true },
+      });
+      features = {
+        enabledFeatures: restaurant?.enabledFeatures ?? [],
+        featureGraceExpiresAt: restaurant?.featureGraceExpiresAt ?? null,
+      };
+      await this.cacheManager.set(cacheKey, features, 300_000);
+    }
+
+    // Always overwrite so a feature toggle (which busts biz-features) is
+    // reflected even when the per-user role object came from the 5-min cache.
+    request.businessUser.restaurant = features;
   }
 
   private checkRolesAndPermissions(
