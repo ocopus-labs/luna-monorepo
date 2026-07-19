@@ -21,8 +21,7 @@ export interface DailySummaryJobData {
 }
 
 export type NotificationJobData =
-  | OrderConfirmationJobData
-  | DailySummaryJobData;
+  OrderConfirmationJobData | DailySummaryJobData;
 
 @Processor('notifications')
 export class NotificationsProcessor extends WorkerHost {

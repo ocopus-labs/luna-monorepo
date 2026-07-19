@@ -44,7 +44,7 @@ export class ReviewController {
     @Req() req: { endCustomer?: { id?: string } },
   ) {
     const restaurantId = await this.reviews.getRestaurantIdBySlug(slug);
-    return this.reviews.submitReview(restaurantId, req.endCustomer!.id!, dto);
+    return this.reviews.submitReview(restaurantId, req.endCustomer.id, dto);
   }
 
   @Get('order-online/:slug/me/reviews')
@@ -56,7 +56,7 @@ export class ReviewController {
     const restaurantId = await this.reviews.getRestaurantIdBySlug(slug);
     const reviews = await this.reviews.myReviews(
       restaurantId,
-      req.endCustomer!.id!,
+      req.endCustomer.id,
     );
     return { reviews };
   }

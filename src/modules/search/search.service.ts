@@ -3,12 +3,7 @@ import { PrismaService } from 'src/modules/prisma/prisma.service';
 
 export interface SearchResult {
   type:
-    | 'order'
-    | 'menu_item'
-    | 'team_member'
-    | 'table'
-    | 'expense'
-    | 'inventory';
+    'order' | 'menu_item' | 'team_member' | 'table' | 'expense' | 'inventory';
   id: string;
   title: string;
   subtitle?: string;

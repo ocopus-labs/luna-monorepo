@@ -32,6 +32,7 @@ import { TableService } from 'src/modules/table/table.service';
 import { LoyaltyService } from 'src/modules/loyalty/loyalty.service';
 import { TaxService } from 'src/modules/tax/tax.service';
 import { calculateTaxForOrder } from 'src/modules/tax/utils/tax-calculator';
+import { resolvePlaceOfSupply } from 'src/modules/tax/utils/place-of-supply';
 import type { TaxBreakdown } from 'src/modules/tax/interfaces';
 import { InventoryService } from 'src/modules/inventory/inventory.service';
 import { MenuService } from 'src/modules/menu/menu.service';
@@ -322,7 +323,7 @@ export class OrderService {
         basePrice: item.basePrice,
         totalPrice: this.calculateItemTotal(item),
         modifiers: item.modifiers,
-        status: (requiresKitchen ? 'pending' : 'ready') as OrderItem['status'],
+        status: requiresKitchen ? 'pending' : 'ready',
         categoryId,
       };
     });
@@ -357,7 +358,33 @@ export class OrderService {
           };
         });
 
-        taxBreakdown = calculateTaxForOrder(taxableItems, taxSettings);
+        // Resolve place of supply. For service businesses this is always the
+        // business's own state; for goods businesses (retail/wholesale) an
+        // out-of-state registered buyer makes the supply inter-state (IGST).
+        const [restaurant, customer] = await Promise.all([
+          this.prisma.restaurant.findUnique({
+            where: { id: businessId },
+            select: { type: true },
+          }),
+          dto.customerId
+            ? this.prisma.customer.findFirst({
+                where: { id: dto.customerId, restaurantId: businessId },
+                select: { taxId: true },
+              })
+            : null,
+        ]);
+
+        const placeOfSupply = resolvePlaceOfSupply({
+          businessRegionCode: taxSettings.regionCode,
+          businessType: restaurant?.type,
+          customerGstin: customer?.taxId,
+        });
+
+        taxBreakdown = calculateTaxForOrder(
+          taxableItems,
+          taxSettings,
+          placeOfSupply,
+        );
       }
     } catch (err) {
       this.logger.warn(`Tax calculation skipped: ${err}`);
@@ -408,11 +435,20 @@ export class OrderService {
       );
     }
 
+    // The outlet's currency, stamped onto the order below. Fetched separately
+    // rather than reusing the restaurant lookup in the tax block above -- that
+    // one only runs when tax is enabled, and selects `type` only.
+    const outlet = await this.prisma.restaurant.findUnique({
+      where: { id: businessId },
+      select: { currency: true },
+    });
+
     const order = await this.prisma.$transaction(async (tx) => {
       const created = await tx.order.create({
         data: {
           orderNumber,
           restaurantId: businessId,
+          currency: outlet?.currency ?? 'INR',
           customerId: dto.customerId || null,
           tableId: dto.tableId || null,
           tableNumber: dto.tableNumber || null,
@@ -1902,6 +1938,9 @@ export class OrderService {
         data: {
           orderNumber: newOrderNumber,
           restaurantId: businessId,
+          // Inherit from the order being split, not the outlet's current
+          // setting -- a split must never reinterpret the money it carries.
+          currency: sourceOrder.currency,
           customerId: sourceOrder.customerId,
           tableId: dto.targetTableId,
           tableNumber: targetTable.tableNumber,

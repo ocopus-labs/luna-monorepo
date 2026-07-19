@@ -3,6 +3,7 @@ import {
   Logger,
   NotFoundException,
   BadRequestException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { TaxService } from '../tax.service';
@@ -12,7 +13,13 @@ import type { TaxSettings } from '../interfaces';
 /** Threshold in INR above which an e-way bill is required for delivery orders. */
 const EWAY_BILL_THRESHOLD = 50_000;
 
-export type EinvoiceStatus = 'pending' | 'generated' | 'registered' | 'failed';
+/**
+ * `simulated` marks values produced locally WITHOUT government IRP registration.
+ * They carry no legal validity and must never be presented to a customer or a
+ * tax authority as a real e-invoice. Only `registered` means the IRP accepted it.
+ */
+export type EinvoiceStatus =
+  'pending' | 'simulated' | 'generated' | 'registered' | 'failed';
 
 export interface EinvoiceStatusResponse {
   id: string;
@@ -34,14 +41,21 @@ export class EinvoiceService {
   /**
    * Generate an IRN for a given order.
    *
-   * NOTE: NIC API integration is stubbed. The IRN is computed locally using
-   * SHA-256 and stored with status 'generated'. Actual NIC registration
-   * (status 'registered') would require government API credentials.
+   * NOT PRODUCTION E-INVOICING. No IRP/GSP integration exists. The hash below
+   * is the correct IRN *derivation* per the e-invoice spec, but an IRN only
+   * becomes valid once the government IRP registers it and returns an
+   * acknowledgement number + signed invoice + signed QR. None of that happens
+   * here, so the result is stored as `simulated` and is legally meaningless.
+   *
+   * Disabled outside non-production environments with an explicit opt-in —
+   * see {@link assertSimulationAllowed}.
    */
   async generateIrn(
     businessId: string,
     orderId: string,
   ): Promise<EinvoiceStatusResponse> {
+    this.assertSimulationAllowed();
+
     const taxSettings = await this.taxService.getSettings(businessId);
 
     this.validateEinvoicePrerequisites(taxSettings);
@@ -89,7 +103,7 @@ export class EinvoiceService {
       data: {
         irn,
         irnGeneratedAt: new Date(),
-        einvoiceStatus: 'generated' as EinvoiceStatus,
+        einvoiceStatus: 'simulated',
       },
       select: {
         id: true,
@@ -101,7 +115,7 @@ export class EinvoiceService {
     });
 
     this.logger.log(
-      `IRN generated for order ${orderId}: ${irn.substring(0, 16)}...`,
+      `SIMULATED IRN generated for order ${orderId}: ${irn.substring(0, 16)}...`,
     );
 
     return updated;
@@ -110,13 +124,20 @@ export class EinvoiceService {
   /**
    * Generate an e-way bill number for delivery orders above the threshold.
    *
-   * NOTE: In production, this would call the NIC e-way bill API. Here we
-   * generate a deterministic stub number for development/testing.
+   * NOT A REAL E-WAY BILL. Unlike the IRN, an e-way bill number has no local
+   * derivation at all — it is issued solely by the NIC e-way bill portal. The
+   * value produced here is invented, so it is prefixed `SIMULATED-` to make it
+   * impossible to mistake for a genuine one.
+   *
+   * Disabled outside non-production environments with an explicit opt-in —
+   * see {@link assertSimulationAllowed}.
    */
   async generateEwayBill(
     businessId: string,
     orderId: string,
   ): Promise<EinvoiceStatusResponse> {
+    this.assertSimulationAllowed();
+
     const taxSettings = await this.taxService.getSettings(businessId);
 
     this.validateEinvoicePrerequisites(taxSettings);
@@ -159,9 +180,9 @@ export class EinvoiceService {
       );
     }
 
-    // Stub: generate a deterministic e-way bill number
+    // Invented value — prefixed so it can never read as a genuine NIC number.
     const timestamp = Date.now().toString(36).toUpperCase();
-    const ewayBillNumber = `EWB${timestamp}${orderId.substring(0, 6).toUpperCase()}`;
+    const ewayBillNumber = `SIMULATED-EWB${timestamp}${orderId.substring(0, 6).toUpperCase()}`;
 
     const updated = await this.prisma.order.update({
       where: { id: orderId },
@@ -207,6 +228,40 @@ export class EinvoiceService {
     }
 
     return order;
+  }
+
+  /**
+   * Fail closed unless this deployment has explicitly opted into simulated
+   * e-invoicing. No IRP/GSP provider is integrated, so the only values this
+   * module can produce are legally invalid. Emitting them silently — where an
+   * operator could hand one to a customer or file against it — is worse than
+   * the feature being unavailable.
+   *
+   * Mirrors the fail-closed convention in `lib/crypto/field-encryption.ts`.
+   * When a real GSP integration lands, this gate is replaced by a provider
+   * check rather than removed.
+   */
+  private assertSimulationAllowed(): void {
+    if (process.env.NODE_ENV === 'production') {
+      throw new ServiceUnavailableException(
+        'E-invoicing is not available: no government IRP/GSP provider is ' +
+          'integrated in this deployment. IRNs and e-way bills are only valid ' +
+          'once registered with the government portal.',
+      );
+    }
+
+    if (process.env.EINVOICE_ALLOW_SIMULATION !== 'true') {
+      throw new ServiceUnavailableException(
+        'E-invoicing is not available: no government IRP/GSP provider is ' +
+          'integrated. Set EINVOICE_ALLOW_SIMULATION=true to generate ' +
+          'clearly-marked simulated values for local testing only.',
+      );
+    }
+
+    this.logger.warn(
+      'Generating a SIMULATED e-invoice value — not registered with the ' +
+        'government IRP and legally invalid. Testing use only.',
+    );
   }
 
   private validateEinvoicePrerequisites(taxSettings: TaxSettings): void {

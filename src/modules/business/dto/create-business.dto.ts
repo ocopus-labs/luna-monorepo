@@ -11,6 +11,7 @@ import {
   MaxLength,
   IsUrl,
   IsNumber,
+  IsArray,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { BUSINESS_TYPES, BusinessType } from '../config/business-types.config';
@@ -82,6 +83,20 @@ class SettingsDto {
   @IsOptional()
   @MaxLength(10)
   taxRate?: string;
+
+  // `whitelist: true` strips anything not declared here. These two were sent by
+  // the settings form for a long time and silently dropped at this boundary.
+  @IsObject()
+  @IsOptional()
+  businessHours?: Record<
+    string,
+    { open: string; close: string; isClosed?: boolean }
+  >;
+
+  @IsArray()
+  @IsString({ each: true })
+  @IsOptional()
+  paymentMethods?: string[];
 }
 
 export class CreateBusinessDto {

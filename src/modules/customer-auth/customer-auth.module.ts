@@ -41,8 +41,7 @@ export { CUSTOMER_AUTH_INSTANCE };
         prisma: PrismaService,
         sms: SmsSender,
         limiter: CustomerOtpRateLimiter,
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
-      ) => createCustomerAuthConfig(prisma as any, sms, limiter),
+      ) => createCustomerAuthConfig(prisma, sms, limiter),
       inject: [PrismaService, SmsSender, CustomerOtpRateLimiter],
     },
   ],

@@ -213,7 +213,6 @@ export function createTenantExtension(options: { enforce: boolean }) {
     name: 'tenant-isolation',
     query: {
       $allModels: {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         async $allOperations(params: any) {
           return handle(params);
         },

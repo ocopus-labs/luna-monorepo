@@ -546,7 +546,7 @@ export class OnlineOrderService {
   ) {
     const restaurant = await this.prisma.restaurant.findUnique({
       where: { slug },
-      select: { id: true, name: true, settings: true },
+      select: { id: true, name: true, settings: true, currency: true },
     });
 
     if (!restaurant) {
@@ -761,6 +761,11 @@ export class OnlineOrderService {
             taxableValue: item.totalPrice,
           };
         });
+        // Takeaway/delivery of prepared food is still restaurant *service*, so
+        // GST place of supply remains the restaurant's own location — always
+        // intra-state (CGST+SGST), even for an out-of-state delivery address.
+        // Deliberately does not pass a customer region code.
+        // See `tax/utils/place-of-supply.ts`.
         taxBreakdown = calculateTaxForOrder(taxableItems, taxSettings);
       }
     } catch (err) {
@@ -822,6 +827,7 @@ export class OnlineOrderService {
         data: {
           orderNumber,
           restaurantId: restaurant.id,
+          currency: restaurant.currency,
           customerId: customer.id,
           tableId: null,
           tableNumber: null,

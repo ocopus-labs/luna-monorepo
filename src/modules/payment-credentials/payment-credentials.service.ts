@@ -121,8 +121,7 @@ export class PaymentCredentialsService {
     }
 
     const stored = effectiveSettings?.paymentCredentials?.[provider] as
-      | StoredPaymentCredential
-      | undefined;
+      StoredPaymentCredential | undefined;
 
     if (stored && stored.enabled && stored.encryptedSecretKey) {
       return {

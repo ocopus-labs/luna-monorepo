@@ -146,6 +146,10 @@ export class PaymentService {
             restaurantId: businessId,
             orderId: dto.orderId,
             orderNumber: order.orderNumber,
+            // Always inherit the order's currency. Re-reading the outlet here
+            // would mislabel payments against orders placed before a currency
+            // change.
+            currency: order.currency,
             amount: dto.amount,
             method: dto.method,
             status: 'completed',
@@ -365,6 +369,7 @@ export class PaymentService {
               restaurantId: businessId,
               orderId: dto.orderId,
               orderNumber: order.orderNumber,
+              currency: order.currency,
               amount: p.amount,
               method: p.method,
               status: 'completed',

@@ -12,14 +12,18 @@ describe('SmsModule', () => {
 
   it('provides ConsoleSmsSender when SMS_SENDER=console', async () => {
     process.env.SMS_SENDER = 'console';
-    const moduleRef = await Test.createTestingModule({ imports: [SmsModule] }).compile();
+    const moduleRef = await Test.createTestingModule({
+      imports: [SmsModule],
+    }).compile();
     const sender = moduleRef.get(SmsSender);
     expect(sender).toBeInstanceOf(ConsoleSmsSender);
   });
 
   it('defaults to ConsoleSmsSender when SMS_SENDER is unset', async () => {
     delete process.env.SMS_SENDER;
-    const moduleRef = await Test.createTestingModule({ imports: [SmsModule] }).compile();
+    const moduleRef = await Test.createTestingModule({
+      imports: [SmsModule],
+    }).compile();
     const sender = moduleRef.get(SmsSender);
     expect(sender).toBeInstanceOf(ConsoleSmsSender);
   });

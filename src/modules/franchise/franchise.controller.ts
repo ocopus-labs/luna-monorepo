@@ -10,6 +10,7 @@ import {
   HttpCode,
   HttpStatus,
   NotFoundException,
+  ForbiddenException,
   UsePipes,
   ValidationPipe,
 } from '@nestjs/common';
@@ -22,6 +23,7 @@ import {
   AddBusinessToFranchiseDto,
   InviteFranchiseUserDto,
   UpdateFranchiseUserDto,
+  SyncMenuDto,
 } from './dto';
 import { Sanitize, UserSession } from 'src/lib/common';
 
@@ -52,6 +54,9 @@ export class FranchiseController {
   async getById(@Param('id') id: string, @Session() session: UserSession) {
     const franchise = await this.franchiseService.findByIdOrFail(id);
     const role = await this.franchiseService.getUserRole(session.user.id, id);
+    if (!role) {
+      throw new ForbiddenException('You do not have access to this franchise');
+    }
     return { franchise, userRole: role };
   }
 
@@ -68,6 +73,9 @@ export class FranchiseController {
       session.user.id,
       franchise.id,
     );
+    if (!role) {
+      throw new ForbiddenException('You do not have access to this franchise');
+    }
     return { franchise, userRole: role };
   }
 
@@ -95,8 +103,14 @@ export class FranchiseController {
   // ==================== Business Management ====================
 
   @Get(':id/businesses')
-  async getBusinesses(@Param('id') id: string) {
-    const businesses = await this.franchiseService.getBusinesses(id);
+  async getBusinesses(
+    @Param('id') id: string,
+    @Session() session: UserSession,
+  ) {
+    const businesses = await this.franchiseService.getBusinesses(
+      id,
+      session.user.id,
+    );
     return { businesses };
   }
 
@@ -150,8 +164,8 @@ export class FranchiseController {
   // ==================== Staff Management ====================
 
   @Get(':id/staff')
-  async getStaff(@Param('id') id: string) {
-    const staff = await this.franchiseService.getStaff(id);
+  async getStaff(@Param('id') id: string, @Session() session: UserSession) {
+    const staff = await this.franchiseService.getStaff(id, session.user.id);
     return { staff };
   }
 
@@ -201,6 +215,7 @@ export class FranchiseController {
   @Get(':id/analytics')
   async getAnalytics(
     @Param('id') id: string,
+    @Session() session: UserSession,
     @Query('startDate') startDate?: string,
     @Query('endDate') endDate?: string,
   ) {
@@ -211,6 +226,7 @@ export class FranchiseController {
 
     const analytics = await this.franchiseService.getAggregatedAnalytics(
       id,
+      session.user.id,
       dateRange,
     );
     return { analytics };
@@ -219,6 +235,7 @@ export class FranchiseController {
   @Get(':id/analytics/compare')
   async getLocationComparison(
     @Param('id') id: string,
+    @Session() session: UserSession,
     @Query('startDate') startDate?: string,
     @Query('endDate') endDate?: string,
   ) {
@@ -229,6 +246,7 @@ export class FranchiseController {
 
     const comparison = await this.franchiseService.getLocationComparison(
       id,
+      session.user.id,
       dateRange,
     );
     return { comparison };
@@ -281,13 +299,18 @@ export class FranchiseController {
   @Get(':id/audit-trail')
   async getAuditTrail(
     @Param('id') id: string,
+    @Session() session: UserSession,
     @Query('limit') limit?: string,
     @Query('offset') offset?: string,
   ) {
-    const result = await this.franchiseService.getAuditTrail(id, {
-      limit: limit ? parseInt(limit, 10) : undefined,
-      offset: offset ? parseInt(offset, 10) : undefined,
-    });
+    const result = await this.franchiseService.getAuditTrail(
+      id,
+      session.user.id,
+      {
+        limit: limit ? parseInt(limit, 10) : undefined,
+        offset: offset ? parseInt(offset, 10) : undefined,
+      },
+    );
     return result;
   }
 
@@ -296,11 +319,13 @@ export class FranchiseController {
   @Post(':id/sync-menu')
   async syncMenu(
     @Param('id') id: string,
-    @Body() body: { locationIds?: string[] },
+    @Body() dto: SyncMenuDto,
+    @Session() session: UserSession,
   ) {
     const result = await this.franchiseService.pushMenuToLocations(
       id,
-      body.locationIds,
+      session.user.id,
+      dto.locationIds,
     );
     return result;
   }
