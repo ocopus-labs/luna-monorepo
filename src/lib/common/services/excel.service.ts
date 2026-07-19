@@ -3,12 +3,7 @@ import ExcelJS from 'exceljs';
 import { tokens, BrandContext, platformBrand } from '../../branding/brand';
 
 export type ExcelColumnFormat =
-  | 'text'
-  | 'number'
-  | 'currency'
-  | 'date'
-  | 'datetime'
-  | 'percent';
+  'text' | 'number' | 'currency' | 'date' | 'datetime' | 'percent';
 
 export interface ExcelColumn {
   key: string;

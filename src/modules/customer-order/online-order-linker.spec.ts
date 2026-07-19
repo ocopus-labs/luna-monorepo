@@ -25,7 +25,11 @@ async function resolveCustomer(
     findOrLinkCustomer: (args: unknown) => Promise<unknown>;
   },
   restaurantId: string,
-  dto: { customerPhone: string; customerName: string; customerEmail?: string | null },
+  dto: {
+    customerPhone: string;
+    customerName: string;
+    customerEmail?: string | null;
+  },
   endCustomer?: Record<string, unknown>,
 ) {
   if (endCustomer) {
@@ -51,17 +55,34 @@ async function resolveCustomer(
 // ---- tests ----
 
 const RESTAURANT_ID = 'rest-1';
-const DTO = { customerPhone: '+919999999999', customerName: 'Alice', customerEmail: null };
+const DTO = {
+  customerPhone: '+919999999999',
+  customerName: 'Alice',
+  customerEmail: null,
+};
 
 describe('checkout() — CustomerLinkerService integration (behavioral)', () => {
   it('calls findOrLinkCustomer when endCustomer is provided', async () => {
-    const linker = { findOrLinkCustomer: jest.fn().mockResolvedValue({ id: 'cust-linked' }) };
+    const linker = {
+      findOrLinkCustomer: jest.fn().mockResolvedValue({ id: 'cust-linked' }),
+    };
     const prisma = {
       customer: { findUnique: jest.fn(), create: jest.fn() },
     };
-    const endCustomer = { id: 'ec-1', phone: '+919999999999', email: null, name: 'Alice' };
+    const endCustomer = {
+      id: 'ec-1',
+      phone: '+919999999999',
+      email: null,
+      name: 'Alice',
+    };
 
-    const result = await resolveCustomer(prisma, linker, RESTAURANT_ID, DTO, endCustomer);
+    const result = await resolveCustomer(
+      prisma,
+      linker,
+      RESTAURANT_ID,
+      DTO,
+      endCustomer,
+    );
 
     expect(linker.findOrLinkCustomer).toHaveBeenCalledWith({
       restaurantId: RESTAURANT_ID,

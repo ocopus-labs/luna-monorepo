@@ -7,6 +7,11 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { AuditLogService } from 'src/lib/common';
+import {
+  MoneyByCurrency,
+  mergeMoney,
+  moneyByCurrency,
+} from 'src/lib/common/utils';
 import { Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -37,14 +42,17 @@ const WEBHOOK_SORT_ALLOWLIST = ['createdAt', 'provider', 'eventType', 'status'];
 const MAX_PAGE_LIMIT = 100;
 
 export interface LiveStats {
-  ordersToday: { count: number; revenue: number };
-  paymentsToday: { count: number; amount: number };
+  // Money spanning tenants is per-currency. See `MoneyByCurrency` -- these
+  // figures aggregate every outlet on the platform, and outlets bill in
+  // different currencies, so a scalar here is not a meaningful amount.
+  ordersToday: { count: number; revenue: MoneyByCurrency };
+  paymentsToday: { count: number; amount: MoneyByCurrency };
   activeBusinesses: number;
   newUsersToday: number;
   webhookHealth: { processed: number; failed: number; pending: number };
   recentErrors: { message: string; timestamp: string; source: string }[];
   ordersPerHour: { hour: string; count: number }[];
-  revenuePerHour: { hour: string; amount: number }[];
+  revenuePerHour: { hour: string; amount: MoneyByCurrency }[];
 }
 
 export interface PlatformStats {
@@ -52,7 +60,7 @@ export interface PlatformStats {
   activeBusinesses: number;
   totalUsers: number;
   totalOrders: number;
-  totalRevenue: number;
+  totalRevenue: MoneyByCurrency;
   businessesByType: Record<string, number>;
   businessesByStatus: Record<string, number>;
   recentBusinesses: Array<{
@@ -78,7 +86,7 @@ export interface PlatformStats {
     businessesThisMonth: number;
     usersThisMonth: number;
     ordersThisMonth: number;
-    revenueThisMonth: number;
+    revenueThisMonth: MoneyByCurrency;
   };
 }
 
@@ -208,13 +216,17 @@ export class AdminService {
       this.prisma.order.count({
         where: { createdAt: { gte: startOfMonth } },
       }),
-      // Total revenue from completed payments
-      this.prisma.payment.aggregate({
+      // Total revenue from completed payments, split by currency. A plain
+      // `aggregate` here summed every tenant's payments regardless of currency
+      // and the dashboard rendered the result as USD.
+      this.prisma.payment.groupBy({
+        by: ['currency'],
         where: { status: 'completed' },
         _sum: { amount: true },
       }),
-      // Revenue this month
-      this.prisma.payment.aggregate({
+      // Revenue this month, likewise per currency
+      this.prisma.payment.groupBy({
+        by: ['currency'],
         where: {
           status: 'completed',
           createdAt: { gte: startOfMonth },
@@ -261,7 +273,12 @@ export class AdminService {
       activeBusinesses,
       totalUsers,
       totalOrders,
-      totalRevenue: Number(paymentsAggregate._sum.amount || 0),
+      totalRevenue: moneyByCurrency(
+        paymentsAggregate.map((r) => ({
+          currency: r.currency,
+          amount: r._sum.amount,
+        })),
+      ),
       businessesByType: typeStats,
       businessesByStatus: statusStats,
       recentBusinesses,
@@ -271,7 +288,12 @@ export class AdminService {
         businessesThisMonth,
         usersThisMonth,
         ordersThisMonth,
-        revenueThisMonth: Number(paymentsThisMonth._sum.amount || 0),
+        revenueThisMonth: moneyByCurrency(
+          paymentsThisMonth.map((r) => ({
+            currency: r.currency,
+            amount: r._sum.amount,
+          })),
+        ),
       },
     };
   }
@@ -306,20 +328,27 @@ export class AdminService {
     ] = await Promise.all([
       // Orders today count + revenue via raw SQL (avoids loading all order rows)
       this.prisma.$queryRaw<
-        [{ order_count: bigint; total_revenue: Prisma.Decimal }]
+        Array<{
+          currency: string;
+          order_count: bigint;
+          total_revenue: Prisma.Decimal;
+        }>
       >`
         SELECT
+          currency,
           COUNT(*) as order_count,
           COALESCE(SUM((pricing->>'total')::numeric), 0) as total_revenue
         FROM orders
         WHERE created_at >= ${todayStart}
+        GROUP BY currency
       `,
       // Payments today count
       this.prisma.payment.count({
         where: { createdAt: { gte: todayStart } },
       }),
-      // Payments today amount
-      this.prisma.payment.aggregate({
+      // Payments today amount, per currency
+      this.prisma.payment.groupBy({
+        by: ['currency'],
         where: { createdAt: { gte: todayStart }, status: 'completed' },
         _sum: { amount: true },
       }),
@@ -353,18 +382,29 @@ export class AdminService {
       this.prisma.$queryRaw`
         SELECT
           to_char(created_at, 'HH24:00') as hour,
+          currency,
           COUNT(*) as count,
           COALESCE(SUM(CAST((pricing->>'total') AS DECIMAL)), 0) as revenue
         FROM orders
         WHERE created_at >= ${last24h}
-        GROUP BY to_char(created_at, 'HH24:00')
+        GROUP BY to_char(created_at, 'HH24:00'), currency
         ORDER BY hour ASC
       `,
     ]);
 
     // Extract count and revenue from aggregated raw SQL result
-    const ordersTodayCount = Number(ordersTodayStats[0]?.order_count ?? 0);
-    const todayRevenue = Number(ordersTodayStats[0]?.total_revenue ?? 0);
+    // One row per currency now; the count folds across them, the revenue does
+    // not.
+    const ordersTodayCount = ordersTodayStats.reduce(
+      (sum, row) => sum + Number(row.order_count ?? 0),
+      0,
+    );
+    const todayRevenue = moneyByCurrency(
+      ordersTodayStats.map((row) => ({
+        currency: row.currency,
+        amount: row.total_revenue,
+      })),
+    );
 
     // Process webhook health
     const webhookHealth = { processed: 0, failed: 0, pending: 0 };
@@ -386,21 +426,44 @@ export class AdminService {
     }));
 
     // Process orders per hour data
+    // Rows are now (hour x currency), so an hour can appear several times.
+    // Order counts fold across currencies; revenue stays split.
     const ordersPerHourData = convertBigIntToNumber(ordersPerHourRaw as any[]);
-    const ordersPerHour = ordersPerHourData.map((row) => ({
-      hour: String(row.hour),
-      count: Number(row.count),
+    const perHour = new Map<
+      string,
+      { count: number; revenue: Array<{ currency: string; amount: unknown }> }
+    >();
+    for (const row of ordersPerHourData) {
+      const hour = String(row.hour);
+      const entry = perHour.get(hour) ?? { count: 0, revenue: [] };
+      entry.count += Number(row.count ?? 0);
+      entry.revenue.push({
+        currency: String(row.currency),
+        amount: row.revenue,
+      });
+      perHour.set(hour, entry);
+    }
+
+    const hours = [...perHour.keys()].sort();
+    const ordersPerHour = hours.map((hour) => ({
+      hour,
+      count: perHour.get(hour)!.count,
     }));
-    const revenuePerHour = ordersPerHourData.map((row) => ({
-      hour: String(row.hour),
-      amount: Number(row.revenue),
+    const revenuePerHour = hours.map((hour) => ({
+      hour,
+      amount: moneyByCurrency(perHour.get(hour)!.revenue),
     }));
 
     return {
       ordersToday: { count: ordersTodayCount, revenue: todayRevenue },
       paymentsToday: {
         count: paymentsTodayCount,
-        amount: Number(paymentsTodayAmount._sum.amount || 0),
+        amount: moneyByCurrency(
+          paymentsTodayAmount.map((r) => ({
+            currency: r.currency,
+            amount: r._sum.amount,
+          })),
+        ),
       },
       activeBusinesses: activeBusinesses.length,
       newUsersToday,
@@ -946,15 +1009,18 @@ export class AdminService {
       });
     };
 
-    // Get daily stats
+    // Daily stats are grouped by (date, currency): one row per day per
+    // currency. A single revenue column here summed every tenant's orders
+    // regardless of what they bill in.
     const dailyStatsRaw = await this.prisma.$queryRaw`
       SELECT
         DATE(created_at) as date,
+        currency,
         COUNT(*) as orders_count,
         COALESCE(SUM(CAST((pricing->>'total') AS DECIMAL)), 0) as revenue
       FROM orders
       WHERE created_at >= ${start} AND created_at <= ${end}
-      GROUP BY DATE(created_at)
+      GROUP BY DATE(created_at), currency
       ORDER BY date ASC
     `;
 
@@ -986,12 +1052,13 @@ export class AdminService {
         r.id,
         r.name,
         r.type,
+        r.currency,
         COUNT(o.id) as order_count,
         COALESCE(SUM(CAST((o.pricing->>'total') AS DECIMAL)), 0) as total_revenue
       FROM restaurants r
       LEFT JOIN orders o ON r.id = o.restaurant_id
       WHERE o.created_at >= ${start} AND o.created_at <= ${end}
-      GROUP BY r.id, r.name, r.type
+      GROUP BY r.id, r.name, r.type, r.currency
       ORDER BY total_revenue DESC
       LIMIT 10
     `;
@@ -1989,9 +2056,13 @@ export class AdminService {
     startDate?: Date,
     endDate?: Date,
   ): Promise<{
-    byMethod: Record<string, { count: number; amount: number }>;
+    byMethod: Record<string, { count: number; amount: MoneyByCurrency }>;
     refundRate: { totalPayments: number; totalRefunds: number; rate: number };
-    byPlan: Array<{ planName: string; revenue: number; subscribers: number }>;
+    byPlan: Array<{
+      planName: string;
+      revenue: MoneyByCurrency;
+      subscribers: number;
+    }>;
   }> {
     const dateFilter: any = {};
     if (startDate) dateFilter.gte = startDate;
@@ -1999,18 +2070,24 @@ export class AdminService {
     const createdAtFilter =
       Object.keys(dateFilter).length > 0 ? { createdAt: dateFilter } : {};
 
-    // Revenue by payment method
-    const payments = await this.prisma.payment.findMany({
+    // Revenue by payment method, split by currency. Aggregated in the database
+    // rather than by loading every completed payment row into memory.
+    const paymentGroups = await this.prisma.payment.groupBy({
+      by: ['method', 'currency'],
       where: { status: 'completed', deletedAt: null, ...createdAtFilter },
-      select: { method: true, amount: true },
+      _count: { _all: true },
+      _sum: { amount: true },
     });
 
-    const byMethod: Record<string, { count: number; amount: number }> = {};
-    for (const p of payments) {
-      const method = p.method || 'unknown';
-      if (!byMethod[method]) byMethod[method] = { count: 0, amount: 0 };
-      byMethod[method].count++;
-      byMethod[method].amount += Number(p.amount);
+    const byMethod: Record<string, { count: number; amount: MoneyByCurrency }> =
+      {};
+    for (const group of paymentGroups) {
+      const method = group.method || 'unknown';
+      const entry = (byMethod[method] ??= { count: 0, amount: {} });
+      entry.count += group._count._all;
+      entry.amount = mergeMoney(entry.amount, {
+        [group.currency]: Number(group._sum.amount ?? 0),
+      });
     }
 
     // Refund rate
@@ -2035,9 +2112,13 @@ export class AdminService {
       },
     });
 
+    // `SubscriptionPlan.currency` already exists and was being ignored here,
+    // so INR and USD plan revenue landed in the same chart series.
     const byPlan = plans.map((plan) => ({
       planName: plan.displayName || plan.name,
-      revenue: Number(plan.priceMonthly) * plan.subscriptions.length,
+      revenue: {
+        [plan.currency]: Number(plan.priceMonthly) * plan.subscriptions.length,
+      },
       subscribers: plan.subscriptions.length,
     }));
 

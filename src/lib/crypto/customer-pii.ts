@@ -56,7 +56,7 @@ export function buildEncryptedCustomerPii(
         ? null
         : enc
           ? encryptJsonField(fields.address)
-          : (fields.address as object);
+          : fields.address;
   }
 
   if (fields.taxId !== undefined) {

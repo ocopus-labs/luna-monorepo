@@ -141,10 +141,7 @@ export interface SalesTaxReport extends TaxReportSummary {
 }
 
 type TaxExportResult =
-  | GstReport
-  | VatReport
-  | SalesTaxReport
-  | TaxReportSummary;
+  GstReport | VatReport | SalesTaxReport | TaxReportSummary;
 
 @Injectable()
 export class TaxExportService {

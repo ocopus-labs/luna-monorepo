@@ -347,7 +347,7 @@ export class CustomerOrderService {
   async placeCustomerOrder(slug: string, dto: CustomerPlaceOrderDto) {
     const restaurant = await this.prisma.restaurant.findUnique({
       where: { slug },
-      select: { id: true, name: true, settings: true },
+      select: { id: true, name: true, settings: true, currency: true },
     });
 
     if (!restaurant) {
@@ -505,6 +505,11 @@ export class CustomerOrderService {
           };
         });
 
+        // Dine-in is restaurant *service*: GST place of supply is where the
+        // service is performed (the restaurant), so this is always intra-state
+        // — CGST+SGST — regardless of where the customer is registered.
+        // Deliberately does not pass a customer region code.
+        // See `tax/utils/place-of-supply.ts`.
         taxBreakdown = calculateTaxForOrder(taxableItems, taxSettings);
       }
     } catch (err) {
@@ -533,6 +538,7 @@ export class CustomerOrderService {
         data: {
           orderNumber,
           restaurantId: restaurant.id,
+          currency: restaurant.currency,
           customerId: customer.id,
           tableId: table.id,
           tableNumber: dto.tableNumber,
@@ -682,6 +688,7 @@ export class CustomerOrderService {
           orderId: order.id,
           orderNumber: order.orderNumber,
           paymentNumber,
+          currency: order.currency,
           amount: orderTotal, // Use server-side total, not client amount
           method: dto.method,
           status: dto.transactionReference ? 'completed' : 'pending',

@@ -11,11 +11,7 @@ export const PAYMENT_METHODS = [
 
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 export type PaymentStatus =
-  | 'pending'
-  | 'completed'
-  | 'failed'
-  | 'refunded'
-  | 'partially_refunded';
+  'pending' | 'completed' | 'failed' | 'refunded' | 'partially_refunded';
 
 export interface CustomerInfo {
   name?: string;

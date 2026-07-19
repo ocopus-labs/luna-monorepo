@@ -353,6 +353,7 @@ export class DodoWebhookController {
           orderId: order.id,
           orderNumber: order.orderNumber,
           paymentNumber,
+          currency: order.currency,
           amount: orderTotal,
           method: 'dodo',
           status: 'completed',

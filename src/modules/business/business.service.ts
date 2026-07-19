@@ -108,6 +108,12 @@ export class BusinessService {
             currency: dto.settings.currency,
             taxRate: dto.settings.taxRate || '0',
           },
+          // Mirrored into real columns: analytics and cross-tenant aggregation
+          // need to read these in a query, which a JSON blob can't support.
+          // The blob above stays for backward compat -- the columns are the
+          // source of truth. Keep the two in sync on every write path.
+          currency: dto.settings.currency,
+          timezone: dto.settings.timezone,
           status: 'active',
         },
       });
@@ -339,11 +345,31 @@ export class BusinessService {
     }
 
     if (dto.settings) {
-      updateData.settings = {
-        timezone: dto.settings.timezone,
-        currency: dto.settings.currency,
-        taxRate: dto.settings.taxRate || '0',
+      // MERGE, never replace. `settings` is a shared JSON blob: payment
+      // credentials, loyalty config, GST/VAT config and legal identifiers all
+      // live alongside these three fields. Assigning a fresh object here
+      // silently erased every key this DTO doesn't name.
+      const currentSettings = (existing.settings ?? {}) as Record<
+        string,
+        unknown
+      >;
+
+      const mergedSettings = {
+        ...currentSettings,
+        ...dto.settings,
+        taxRate: dto.settings.taxRate || currentSettings.taxRate || '0',
       };
+      updateData.settings = mergedSettings;
+
+      // Mirror onto the real columns. Read from the MERGED result, not
+      // `dto.settings` -- a partial update that omits currency must leave the
+      // column alone rather than overwrite it with undefined.
+      if (typeof mergedSettings.currency === 'string') {
+        updateData.currency = mergedSettings.currency;
+      }
+      if (typeof mergedSettings.timezone === 'string') {
+        updateData.timezone = mergedSettings.timezone;
+      }
     }
 
     const business = await this.prisma.restaurant.update({
@@ -384,9 +410,20 @@ export class BusinessService {
       ...dto,
     };
 
+    // This endpoint can change currency/timezone without going through
+    // `update()`, so it needs the same column mirroring or the columns drift
+    // silently away from the blob.
     const updated = await this.prisma.restaurant.update({
       where: { id },
-      data: { settings: updatedSettings },
+      data: {
+        settings: updatedSettings,
+        ...(typeof updatedSettings.currency === 'string'
+          ? { currency: updatedSettings.currency }
+          : {}),
+        ...(typeof updatedSettings.timezone === 'string'
+          ? { timezone: updatedSettings.timezone }
+          : {}),
+      },
     });
 
     await this.auditLogService.create(

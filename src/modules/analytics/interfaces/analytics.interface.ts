@@ -84,13 +84,7 @@ export interface DateRangeReport {
 }
 
 export type ReportPeriod =
-  | 'today'
-  | 'yesterday'
-  | 'week'
-  | 'month'
-  | 'quarter'
-  | 'year'
-  | 'custom';
+  'today' | 'yesterday' | 'week' | 'month' | 'quarter' | 'year' | 'custom';
 
 export const REPORT_PERIODS: Record<string, ReportPeriod> = {
   TODAY: 'today',

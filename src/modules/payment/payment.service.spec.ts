@@ -194,7 +194,10 @@ describe('PaymentService.processRefund — refund race / over-refund (Bug 3)', (
     );
 
     await expect(
-      service.processRefund('r-1', 'p-1', 'staff-1', { ...refundDto, amount: 50 }),
+      service.processRefund('r-1', 'p-1', 'staff-1', {
+        ...refundDto,
+        amount: 50,
+      }),
     ).rejects.toThrow(BadRequestException);
     expect(tx.payment.update).not.toHaveBeenCalled();
     expect(tx.refund.create).not.toHaveBeenCalled();

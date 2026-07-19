@@ -15,7 +15,13 @@ export class UsageTrackingService {
   constructor(private prisma: PrismaService) {}
 
   /**
-   * Get the current billing period start and end dates
+   * Current usage-counting window: the CALENDAR month.
+   *
+   * NOTE: this is deliberately *not* the billing period. `Subscription.
+   * currentPeriodStart/End` follow the payment provider's anniversary date, so
+   * a customer who subscribes on the 15th has usage that resets on the 1st
+   * while their invoice runs 15th-to-15th. Anything user-facing must label
+   * these two windows separately rather than conflating them.
    */
   private getCurrentPeriod(): { start: Date; end: Date } {
     const now = new Date();

@@ -24,6 +24,14 @@ model Restaurant {
   businessInfo          Json                @map("business_info")
   subscription          Json?
   settings              Json
+  // Promoted out of `settings` JSON so analytics/aggregation can read them in a
+  // query. `settings.currency`/`settings.timezone` are still written by the
+  // business module for backward compat, but these columns are the source of
+  // truth. One outlet = one currency + one business day, which is what makes
+  // international franchises work: each Restaurant under a Franchise carries
+  // its own.
+  currency              String              @default("INR")
+  timezone              String              @default("UTC")
   status                String              @default("active")
   stats                 Json?
   enabledFeatures       String[]            @default([]) @map("enabled_features")
@@ -332,18 +340,18 @@ model Customer {
 }
 
 model EndCustomer {
-  id                  String    @id @default(uuid())
-  email               String?   @unique
-  emailVerified       Boolean   @default(false) @map("email_verified")
-  name                String?
-  image               String?
-  phoneNumber         String?   @unique @map("phone_number")
-  phoneNumberVerified Boolean   @default(false) @map("phone_number_verified")
+  id                    String    @id @default(uuid())
+  email                 String?   @unique
+  emailVerified         Boolean   @default(false) @map("email_verified")
+  name                  String?
+  image                 String?
+  phoneNumber           String?   @unique @map("phone_number")
+  phoneNumberVerified   Boolean   @default(false) @map("phone_number_verified")
   phoneNumberVerifiedAt DateTime? @map("phone_number_verified_at")
-  marketingOptIn      Boolean   @default(false) @map("marketing_opt_in")
-  createdAt           DateTime  @default(now()) @map("created_at")
-  updatedAt           DateTime  @updatedAt @map("updated_at")
-  deletionRequestedAt DateTime? @map("deletion_requested_at")
+  marketingOptIn        Boolean   @default(false) @map("marketing_opt_in")
+  createdAt             DateTime  @default(now()) @map("created_at")
+  updatedAt             DateTime  @updatedAt @map("updated_at")
+  deletionRequestedAt   DateTime? @map("deletion_requested_at")
 
   sessions         EndCustomerSession[]
   accounts         EndCustomerAccount[]
@@ -528,6 +536,16 @@ model Order {
   discountsApplied        Json[]            @default([]) @map("discounts_applied")
   paymentStatus           String            @default("pending") @map("payment_status")
   balanceDue              Decimal           @default(0) @map("balance_due") @db.Decimal(10, 2)
+  // Denormalized from Restaurant at write time. Must be stamped on create --
+  // an order's currency cannot be recovered later if the outlet ever changes it.
+  currency                String            @default("INR")
+  // FX is not wired up yet: no rate provider exists, so these stay NULL and
+  // every rollup is per-currency. They are here so that when a provider lands,
+  // stamping begins immediately and blended history is stable from that day
+  // forward -- converting old rows at today's rate would make last quarter's
+  // revenue move on every page load. NULL means "never converted", not "1.0".
+  fxRate                  Decimal?          @map("fx_rate") @db.Decimal(18, 8)
+  baseAmount              Decimal?          @map("base_amount") @db.Decimal(10, 2)
   status                  String            @default("active")
   priority                String            @default("normal")
   estimatedCompletionTime DateTime?         @map("estimated_completion_time")
@@ -538,7 +556,7 @@ model Order {
   irn                     String?
   irnGeneratedAt          DateTime?         @map("irn_generated_at")
   ewayBillNumber          String?           @map("eway_bill_number")
-  einvoiceStatus          String?           @map("einvoice_status") // pending, generated, registered, failed
+  einvoiceStatus          String?           @map("einvoice_status") // pending, simulated (local, legally invalid), generated, registered, failed
   deletedAt               DateTime?         @map("deleted_at")
   createdAt               DateTime          @default(now()) @map("created_at")
   updatedAt               DateTime          @updatedAt @map("updated_at")
@@ -598,6 +616,12 @@ model Payment {
   orderNumber          String     @map("order_number")
   paymentNumber        String     @unique @map("payment_number")
   amount               Decimal    @db.Decimal(10, 2)
+  // See Order.currency/fxRate/baseAmount -- same contract. Gateways already
+  // pass a currency (razorpay.service.ts, stripe.gateway.ts); it was being
+  // discarded before it reached this row.
+  currency             String     @default("INR")
+  fxRate               Decimal?   @map("fx_rate") @db.Decimal(18, 8)
+  baseAmount           Decimal?   @map("base_amount") @db.Decimal(10, 2)
   method               String
   status               String     @default("pending")
   gateway              String?
@@ -624,6 +648,11 @@ model Payment {
 
   refundRecords Refund[]
 
+  // Enforces payment idempotency at the DB level: a retried request with the
+  // same key cannot create a second payment. NULLs are allowed (Postgres treats
+  // them as distinct), so gateway/webhook-created payments without a key and the
+  // non-first rows of a split payment are unaffected.
+  @@unique([restaurantId, idempotencyKey])
   @@index([restaurantId, createdAt(sort: Desc)])
   @@index([orderId])
   @@index([gatewayTransactionId])
@@ -632,11 +661,6 @@ model Payment {
   @@index([method])
   @@index([deletedAt])
   @@index([restaurantId, status])
-  // Enforces payment idempotency at the DB level: a retried request with the
-  // same key cannot create a second payment. NULLs are allowed (Postgres treats
-  // them as distinct), so gateway/webhook-created payments without a key and the
-  // non-first rows of a split payment are unaffected.
-  @@unique([restaurantId, idempotencyKey])
   @@map("payments")
 }
 

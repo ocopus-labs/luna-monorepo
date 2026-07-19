@@ -165,9 +165,7 @@ export class MenuService {
           []) as unknown as LinkedMenuItem[];
         updates.push({
           id: invId,
-          linkedMenuItems: linked.filter(
-            (l) => l.menuItemId !== menuItemId,
-          ) as object[],
+          linkedMenuItems: linked.filter((l) => l.menuItemId !== menuItemId),
         });
       }
 

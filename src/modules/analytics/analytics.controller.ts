@@ -42,7 +42,8 @@ export class AnalyticsController {
     @Query('endDate') endDateStr: string | undefined,
     @Session() session: UserSession,
   ) {
-    const { startDate, endDate } = this.getDateRange(
+    const { startDate, endDate } = await this.getDateRange(
+      businessId,
       period,
       startDateStr,
       endDateStr,
@@ -65,7 +66,8 @@ export class AnalyticsController {
     @Query('endDate') endDateStr: string | undefined,
     @Session() session: UserSession,
   ) {
-    const { startDate, endDate } = this.getDateRange(
+    const { startDate, endDate } = await this.getDateRange(
+      businessId,
       period,
       startDateStr,
       endDateStr,
@@ -89,7 +91,8 @@ export class AnalyticsController {
     @Query('limit') limit: string | undefined,
     @Session() session: UserSession,
   ) {
-    const { startDate, endDate } = this.getDateRange(
+    const { startDate, endDate } = await this.getDateRange(
+      businessId,
       period,
       startDateStr,
       endDateStr,
@@ -134,7 +137,8 @@ export class AnalyticsController {
     @Query('endDate') endDateStr: string | undefined,
     @Session() session: UserSession,
   ) {
-    const { startDate, endDate } = this.getDateRange(
+    const { startDate, endDate } = await this.getDateRange(
+      businessId,
       period,
       startDateStr,
       endDateStr,
@@ -162,7 +166,8 @@ export class AnalyticsController {
     @Query('endDate') endDateStr: string | undefined,
     @Session() session: UserSession,
   ) {
-    const { startDate, endDate } = this.getDateRange(
+    const { startDate, endDate } = await this.getDateRange(
+      businessId,
       period,
       startDateStr,
       endDateStr,
@@ -222,18 +227,21 @@ export class AnalyticsController {
     };
   }
 
+  /**
+   * Range resolution lives in the service because it needs the outlet's
+   * timezone. `endDate` comes back **exclusive** -- see `resolveDateRange`.
+   */
   private getDateRange(
+    businessId: string,
     period?: ReportPeriod,
     startDateStr?: string,
     endDateStr?: string,
-  ): { startDate: Date; endDate: Date } {
-    if (startDateStr && endDateStr) {
-      return {
-        startDate: new Date(startDateStr),
-        endDate: new Date(endDateStr),
-      };
-    }
-
-    return this.analyticsService.getDateRangeFromPeriod(period || 'today');
+  ): Promise<{ startDate: Date; endDate: Date }> {
+    return this.analyticsService.resolveDateRange(
+      businessId,
+      period,
+      startDateStr,
+      endDateStr,
+    );
   }
 }

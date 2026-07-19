@@ -13,10 +13,34 @@ import {
   ReportPeriod,
   CustomerInsights,
 } from './interfaces';
+import {
+  DayPeriod,
+  dateOnlyKeyInTz,
+  dayRangeInTz,
+  rangeForDateStrings,
+  rangeForPeriod,
+  startOfDayOffsetInTz,
+} from 'src/lib/common/utils';
 
 @Injectable()
 export class AnalyticsService {
   private readonly logger = new Logger(AnalyticsService.name);
+
+  /**
+   * The outlet's IANA zone, which defines its business day.
+   *
+   * Every date boundary in this service must be derived from this rather than
+   * from the server's clock -- a UTC host computing `setHours(0,0,0,0)` gives
+   * an IST outlet a midnight of 05:30 local, so its first five and a half
+   * hours of trade are reported as yesterday's.
+   */
+  private async getOutletTimeZone(restaurantId: string): Promise<string> {
+    const outlet = await this.prisma.restaurant.findUnique({
+      where: { id: restaurantId },
+      select: { timezone: true },
+    });
+    return outlet?.timezone || 'UTC';
+  }
 
   constructor(private prisma: PrismaService) {}
 
@@ -25,14 +49,14 @@ export class AnalyticsService {
    * Uses raw SQL aggregation instead of loading full order rows
    */
   async getDashboardStats(restaurantId: string): Promise<DashboardStats> {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    const timeZone = await this.getOutletTimeZone(restaurantId);
+    const now = new Date();
 
-    const yesterday = new Date(today);
-    yesterday.setDate(yesterday.getDate() - 1);
-
-    const tomorrow = new Date(today);
-    tomorrow.setDate(tomorrow.getDate() + 1);
+    // Day boundaries as UTC instants, derived from the outlet's zone. These
+    // compare directly against `created_at`, which is stored as UTC.
+    const today = startOfDayOffsetInTz(now, 0, timeZone);
+    const yesterday = startOfDayOffsetInTz(now, -1, timeZone);
+    const tomorrow = startOfDayOffsetInTz(now, 1, timeZone);
 
     const [
       todayStats,
@@ -164,7 +188,7 @@ export class AnalyticsService {
         COALESCE(SUM((pricing->>'discountAmount')::numeric), 0) as total_discount
       FROM orders
       WHERE restaurant_id = ${restaurantId}
-        AND created_at >= ${startDate} AND created_at <= ${endDate}
+        AND created_at >= ${startDate} AND created_at < ${endDate}
         AND status != 'cancelled'
     `;
 
@@ -198,7 +222,7 @@ export class AnalyticsService {
       by: ['method'],
       where: {
         restaurantId,
-        createdAt: { gte: startDate, lte: endDate },
+        createdAt: { gte: startDate, lt: endDate },
         status: 'completed',
       },
       _count: { method: true },
@@ -253,7 +277,7 @@ export class AnalyticsService {
         SUM(COALESCE((item->>'totalPrice')::numeric, COALESCE((item->>'price')::numeric, 0) * COALESCE((item->>'quantity')::int, 1))) as revenue
       FROM orders, jsonb_array_elements(items) as item
       WHERE restaurant_id = ${restaurantId}
-        AND created_at >= ${startDate} AND created_at <= ${endDate}
+        AND created_at >= ${startDate} AND created_at < ${endDate}
         AND status != 'cancelled'
       GROUP BY item->>'menuItemId', item->>'id', item->>'name', item->>'category'
       ORDER BY quantity_sold DESC
@@ -277,25 +301,27 @@ export class AnalyticsService {
     restaurantId: string,
     date: Date,
   ): Promise<HourlyBreakdown[]> {
-    const startOfDay = new Date(date);
-    startOfDay.setHours(0, 0, 0, 0);
+    const timeZone = await this.getOutletTimeZone(restaurantId);
+    const { start, end } = dayRangeInTz(date, timeZone);
 
-    const endOfDay = new Date(date);
-    endOfDay.setHours(23, 59, 59, 999);
-
+    // `created_at` is `timestamp without time zone` holding a UTC instant, so
+    // a bare EXTRACT(HOUR ...) buckets in the *database session's* zone and
+    // shifts every peak-hours chart. Reinterpret as UTC, then convert into the
+    // outlet's zone before extracting. The range is half-open -- the old
+    // `<= 23:59:59.999` dropped anything in the final millisecond of the day.
     const rows = await this.prisma.$queryRaw<
       Array<{ hour: number; orders: bigint; revenue: Prisma.Decimal }>
     >`
       SELECT
-        EXTRACT(HOUR FROM created_at)::int as hour,
+        EXTRACT(HOUR FROM (created_at AT TIME ZONE 'UTC' AT TIME ZONE ${timeZone}))::int as hour,
         COUNT(*) as orders,
         COALESCE(SUM((pricing->>'total')::numeric), 0) as revenue
       FROM orders
       WHERE restaurant_id = ${restaurantId}
-        AND created_at >= ${startOfDay} AND created_at <= ${endOfDay}
+        AND created_at >= ${start} AND created_at < ${end}
         AND status != 'cancelled'
-      GROUP BY EXTRACT(HOUR FROM created_at)
-      ORDER BY hour
+      GROUP BY 1
+      ORDER BY 1
     `;
 
     // Fill all 24 hours, merging SQL results
@@ -334,7 +360,7 @@ export class AnalyticsService {
         COALESCE(SUM((pricing->>'total')::numeric), 0) as revenue
       FROM orders
       WHERE restaurant_id = ${restaurantId}
-        AND created_at >= ${startDate} AND created_at <= ${endDate}
+        AND created_at >= ${startDate} AND created_at < ${endDate}
         AND status != 'cancelled'
         AND staff_id IS NOT NULL
       GROUP BY staff_id, staff_name
@@ -384,7 +410,7 @@ export class AnalyticsService {
         COUNT(*) as orders
       FROM orders
       WHERE restaurant_id = ${restaurantId}
-        AND created_at >= ${startDate} AND created_at <= ${endDate}
+        AND created_at >= ${startDate} AND created_at < ${endDate}
         AND status != 'cancelled'
       GROUP BY DATE(created_at)
       ORDER BY date
@@ -414,16 +440,18 @@ export class AnalyticsService {
     restaurantId: string,
     date: Date,
   ): Promise<AnalyticsDaily> {
-    const startOfDay = new Date(date);
-    startOfDay.setHours(0, 0, 0, 0);
+    const timeZone = await this.getOutletTimeZone(restaurantId);
 
-    const endOfDay = new Date(date);
-    endOfDay.setHours(23, 59, 59, 999);
+    // The aggregation window, and separately the `@db.Date` key it is filed
+    // under. These are different things: the window is a pair of UTC instants,
+    // the key is a bare calendar date.
+    const { start: startOfDay, end: endOfDay } = dayRangeInTz(date, timeZone);
+    const dateKey = dateOnlyKeyInTz(date, timeZone);
 
     // Check if already exists
     const existing = await this.prisma.analyticsDaily.findUnique({
       where: {
-        restaurantId_date: { restaurantId, date: startOfDay },
+        restaurantId_date: { restaurantId, date: dateKey },
       },
     });
 
@@ -499,7 +527,7 @@ export class AnalyticsService {
     };
 
     const analyticsData = {
-      date: startOfDay,
+      date: dateKey,
       salesSummary: { ...salesSummary },
       paymentMethods: paymentMethods.map((p) => ({ ...p })),
       topItems: topItems.map((t) => ({ ...t })),
@@ -532,12 +560,14 @@ export class AnalyticsService {
     restaurantId: string,
     date: Date,
   ): Promise<AnalyticsDaily | null> {
-    const startOfDay = new Date(date);
-    startOfDay.setHours(0, 0, 0, 0);
+    const timeZone = await this.getOutletTimeZone(restaurantId);
 
     return this.prisma.analyticsDaily.findUnique({
       where: {
-        restaurantId_date: { restaurantId, date: startOfDay },
+        restaurantId_date: {
+          restaurantId,
+          date: dateOnlyKeyInTz(date, timeZone),
+        },
       },
     });
   }
@@ -545,38 +575,41 @@ export class AnalyticsService {
   /**
    * Helper to get date range from period
    */
-  getDateRangeFromPeriod(period: ReportPeriod): {
-    startDate: Date;
-    endDate: Date;
-  } {
-    const now = new Date();
-    const endDate = new Date(now);
-    endDate.setHours(23, 59, 59, 999);
+  /**
+   * Resolve a reporting window to UTC instants, in the outlet's timezone.
+   *
+   * `endDate` is **exclusive**. The previous version returned an inclusive
+   * `23:59:59.999`, which silently dropped anything landing in a day's final
+   * millisecond; callers must compare with `<` / `lt`, never `<=` / `lte`.
+   *
+   * Explicit `startDateStr`/`endDateStr` are bare `YYYY-MM-DD` from the client
+   * and are interpreted as outlet-local calendar days. Passing them to
+   * `new Date(...)` -- as this previously did -- parses them as UTC midnight,
+   * so a client-supplied range meant a different window than a server-computed
+   * one for the same nominal dates.
+   */
+  async resolveDateRange(
+    restaurantId: string,
+    period?: ReportPeriod,
+    startDateStr?: string,
+    endDateStr?: string,
+  ): Promise<{ startDate: Date; endDate: Date }> {
+    const timeZone = await this.getOutletTimeZone(restaurantId);
 
-    const startDate = new Date(now);
-    startDate.setHours(0, 0, 0, 0);
-
-    switch (period) {
-      case 'today':
-        break;
-      case 'yesterday':
-        startDate.setDate(startDate.getDate() - 1);
-        endDate.setDate(endDate.getDate() - 1);
-        break;
-      case 'week':
-        startDate.setDate(startDate.getDate() - 7);
-        break;
-      case 'month':
-        startDate.setMonth(startDate.getMonth() - 1);
-        break;
-      case 'quarter':
-        startDate.setMonth(startDate.getMonth() - 3);
-        break;
-      case 'year':
-        startDate.setFullYear(startDate.getFullYear() - 1);
-        break;
+    if (startDateStr && endDateStr) {
+      const { start, end } = rangeForDateStrings(
+        startDateStr,
+        endDateStr,
+        timeZone,
+      );
+      return { startDate: start, endDate: end };
     }
 
-    return { startDate, endDate };
+    // 'custom' without both bounds has no window of its own; it fell through to
+    // today's range before and still does.
+    const effective: DayPeriod =
+      period && period !== 'custom' ? period : 'today';
+    const { start, end } = rangeForPeriod(effective, timeZone);
+    return { startDate: start, endDate: end };
   }
 }

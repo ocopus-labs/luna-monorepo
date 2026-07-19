@@ -16,6 +16,19 @@ import {
   UpdateFranchiseUserDto,
 } from './dto';
 import { USER_ROLES, getRolePermissions } from 'src/lib/auth/roles.constants';
+import { mergeMoney } from 'src/lib/common/utils';
+
+/**
+ * Franchise-level roles, as stored on `FranchiseUser.role`.
+ *
+ * `MEMBER` = anyone with an active membership; used to gate *reads*.
+ * `OWNER`  = mutating operations. Franchise `manager`/`viewer` are accepted at
+ * the invite boundary but currently grant read access only.
+ */
+const FRANCHISE_ROLES = {
+  OWNER: ['franchise_owner'],
+  MEMBER: ['franchise_owner', 'manager', 'viewer'],
+} as const;
 
 @Injectable()
 export class FranchiseService {
@@ -268,7 +281,13 @@ export class FranchiseService {
     );
   }
 
-  async getBusinesses(franchiseId: string) {
+  async getBusinesses(franchiseId: string, userId: string) {
+    await this.validateFranchiseAccess(
+      userId,
+      franchiseId,
+      FRANCHISE_ROLES.MEMBER,
+    );
+
     return this.prisma.restaurant.findMany({
       where: { franchiseId, status: { not: 'deleted' } },
       orderBy: { createdAt: 'desc' },
@@ -277,7 +296,13 @@ export class FranchiseService {
 
   // ==================== Staff Management ====================
 
-  async getStaff(franchiseId: string) {
+  async getStaff(franchiseId: string, userId: string) {
+    await this.validateFranchiseAccess(
+      userId,
+      franchiseId,
+      FRANCHISE_ROLES.MEMBER,
+    );
+
     return this.prisma.franchiseUser.findMany({
       where: { franchiseId },
       include: {
@@ -407,11 +432,18 @@ export class FranchiseService {
 
   async getAggregatedAnalytics(
     franchiseId: string,
+    userId: string,
     dateRange?: { start: Date; end: Date },
   ) {
+    await this.validateFranchiseAccess(
+      userId,
+      franchiseId,
+      FRANCHISE_ROLES.MEMBER,
+    );
+
     const businesses = await this.prisma.restaurant.findMany({
       where: { franchiseId, status: 'active' },
-      select: { id: true, name: true },
+      select: { id: true, name: true, currency: true },
     });
 
     const businessIds = businesses.map((b) => b.id);
@@ -433,7 +465,6 @@ export class FranchiseService {
       }),
     ]);
 
-    let totalRevenue = 0;
     const locationMap = new Map<string, { revenue: number; orders: number }>();
 
     for (const biz of businesses) {
@@ -443,7 +474,6 @@ export class FranchiseService {
     for (const order of orders) {
       const pricing = order.pricing as { total?: number } | null;
       const amount = pricing?.total || 0;
-      totalRevenue += amount;
 
       const loc = locationMap.get(order.restaurantId);
       if (loc) {
@@ -451,6 +481,16 @@ export class FranchiseService {
         loc.orders += 1;
       }
     }
+
+    // A franchise can span countries -- Mumbai bills INR, Dubai bills AED --
+    // so the rollup total is per-currency. Each *location* is single-currency,
+    // so its own revenue stays a scalar and carries its code alongside.
+    // Accumulating a single `totalRevenue` here added dirhams to rupees.
+    const totalRevenue = mergeMoney(
+      ...businesses.map((b) => ({
+        [b.currency]: locationMap.get(b.id)?.revenue ?? 0,
+      })),
+    );
 
     const staffCount = await this.prisma.franchiseUser.count({
       where: { franchiseId, status: 'active' },
@@ -464,17 +504,25 @@ export class FranchiseService {
       locationBreakdown: businesses.map((b) => ({
         businessId: b.id,
         businessName: b.name,
+        currency: b.currency,
         revenue: locationMap.get(b.id)?.revenue || 0,
         orders: locationMap.get(b.id)?.orders || 0,
       })),
     };
   }
 
+  /**
+   * NOTE: currently an alias of `getAggregatedAnalytics` — the endpoint
+   * `/analytics/compare` returns identical data to `/analytics`. Real
+   * comparison (ranking, period-over-period, benchmarking) is not implemented.
+   * See docs/FRANCHISE-STATUS.md.
+   */
   async getLocationComparison(
     franchiseId: string,
+    userId: string,
     dateRange?: { start: Date; end: Date },
   ) {
-    return this.getAggregatedAnalytics(franchiseId, dateRange);
+    return this.getAggregatedAnalytics(franchiseId, userId, dateRange);
   }
 
   // ==================== Settings & Config ====================
@@ -519,8 +567,15 @@ export class FranchiseService {
 
   async getAuditTrail(
     franchiseId: string,
+    userId: string,
     options?: { limit?: number; offset?: number },
   ) {
+    await this.validateFranchiseAccess(
+      userId,
+      franchiseId,
+      FRANCHISE_ROLES.MEMBER,
+    );
+
     const businesses = await this.prisma.restaurant.findMany({
       where: { franchiseId },
       select: { id: true, name: true },
@@ -555,26 +610,55 @@ export class FranchiseService {
 
   // ==================== Menu Sync ====================
 
-  async pushMenuToLocations(franchiseId: string, locationIds?: string[]) {
+  /**
+   * Push the franchise menu template down to its locations.
+   *
+   * KNOWN LIMITATION: this overwrites `MenuItem.categories` on every existing
+   * row at each location. It creates nothing, so a location with no MenuItem
+   * rows receives nothing, and a location with N rows gets the template
+   * written N times. The `menuTemplate` JSON blob has no defined relation to
+   * `MenuItem`, so a correct sync needs the template schema pinned down first.
+   * See docs/FRANCHISE-STATUS.md.
+   */
+  async pushMenuToLocations(
+    franchiseId: string,
+    userId: string,
+    locationIds?: string[],
+  ) {
+    await this.validateFranchiseAccess(
+      userId,
+      franchiseId,
+      FRANCHISE_ROLES.OWNER,
+    );
+
     const franchise = await this.findByIdOrFail(franchiseId);
     if (!franchise.menuTemplate) {
       throw new BadRequestException('No menu template configured');
     }
 
-    const targets = locationIds
-      ? await this.prisma.restaurant.findMany({
-          where: { id: { in: locationIds }, franchiseId },
-        })
-      : await this.prisma.restaurant.findMany({ where: { franchiseId } });
+    // Always constrain by franchiseId so a caller-supplied locationIds list
+    // can't reach businesses outside this franchise.
+    const targets = await this.prisma.restaurant.findMany({
+      where: {
+        franchiseId,
+        status: { not: 'deleted' },
+        ...(locationIds ? { id: { in: locationIds } } : {}),
+      },
+      select: { id: true },
+    });
 
-    let synced = 0;
-    for (const business of targets) {
-      await this.prisma.menuItem.updateMany({
-        where: { restaurantId: business.id },
-        data: { categories: franchise.menuTemplate },
-      });
-      synced++;
-    }
+    // One transaction: a mid-sync failure must not leave the franchise
+    // half-updated across locations.
+    const menuTemplate = franchise.menuTemplate;
+    await this.prisma.$transaction(
+      targets.map((business) =>
+        this.prisma.menuItem.updateMany({
+          where: { restaurantId: business.id },
+          data: { categories: menuTemplate },
+        }),
+      ),
+    );
+    const synced = targets.length;
 
     this.logger.log(
       `Menu synced to ${synced} location(s) for franchise ${franchiseId}`,
@@ -646,10 +730,15 @@ export class FranchiseService {
 
   // ==================== Private Helpers ====================
 
-  private async validateFranchiseAccess(
+  /**
+   * Throws unless `userId` holds an active franchise membership in one of
+   * `allowedRoles`. Public so read paths can gate on `FRANCHISE_ROLES.MEMBER` —
+   * every endpoint that takes a franchise id must call this or an equivalent.
+   */
+  async validateFranchiseAccess(
     userId: string,
     franchiseId: string,
-    allowedRoles: string[],
+    allowedRoles: readonly string[],
   ) {
     const fu = await this.prisma.franchiseUser.findFirst({
       where: { userId, franchiseId, status: 'active' },

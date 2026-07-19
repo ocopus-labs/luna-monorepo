@@ -5,13 +5,7 @@
  */
 
 export type BusinessType =
-  | 'restaurant'
-  | 'salon'
-  | 'gym'
-  | 'cafe'
-  | 'hotel'
-  | 'clinic'
-  | 'spa';
+  'restaurant' | 'salon' | 'gym' | 'cafe' | 'hotel' | 'clinic' | 'spa';
 
 /**
  * Maps business-type-specific resources to generic permission names

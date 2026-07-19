@@ -114,12 +114,7 @@ describe('ReservationService — contact PII encryption', () => {
       duration: null,
     });
 
-    await service.update(
-      'r-1',
-      'res-1',
-      { customerPhone: '+1444' } as any,
-      'u-1',
-    );
+    await service.update('r-1', 'res-1', { customerPhone: '+1444' }, 'u-1');
 
     const written = prisma.reservation.update.mock.calls[0][0].data;
     expect(written.customerPhone).not.toBe('+1444');

@@ -1,14 +1,15 @@
 import { createHash } from 'crypto';
 
 /**
- * Generate an Invoice Reference Number (IRN) as per Indian e-invoicing standards.
+ * Compute the IRN hash for an invoice, per the Indian e-invoicing derivation:
+ *   SHA-256( supplierGSTIN | financialYear | docType | invoiceNumber )
  *
- * The IRN is a SHA-256 hash of a pipe-delimited string:
- *   supplierGSTIN | financialYear | docType | invoiceNumber
- *
- * In production, the NIC (National Informatics Centre) portal generates and
- * registers the IRN. This implementation generates the hash locally for
- * offline / pre-registration use.
+ * IMPORTANT: computing this hash does NOT produce a valid e-invoice. An IRN is
+ * only legally meaningful once the government IRP registers it and returns an
+ * acknowledgement number, signed invoice JSON, and signed QR code. This
+ * function performs the derivation only — there is no IRP/GSP integration in
+ * this codebase. Callers must treat the result as `simulated`, never as
+ * `registered`. See `einvoice.service.ts#assertSimulationAllowed`.
  */
 export function generateIrn(
   supplierGstin: string,

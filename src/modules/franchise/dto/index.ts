@@ -5,3 +5,4 @@ export {
   InviteFranchiseUserDto,
   UpdateFranchiseUserDto,
 } from './invite-franchise-user.dto';
+export { SyncMenuDto } from './sync-menu.dto';
