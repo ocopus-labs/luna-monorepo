@@ -5,3 +5,5 @@ export * from './pagination.util';
 export * from './number-generator.util';
 export * from './frontend-url.util';
 export * from './client-ip.util';
+export * from './cookie-security.util';
+export * from './phone.util';

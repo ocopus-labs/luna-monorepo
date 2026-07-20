@@ -16,7 +16,7 @@ import { RazorpayService } from 'src/modules/payment';
 import { calculateTaxForOrder } from 'src/modules/tax/utils/tax-calculator';
 import { Prisma } from '@prisma/client';
 import { v4 as uuidv4 } from 'uuid';
-import { generateOrderNumber } from 'src/lib/common';
+import { generateOrderNumber, normalizePhone, phoneKey } from 'src/lib/common';
 import { buildEncryptedCustomerPii, customerPhoneIndex } from 'src/lib/crypto';
 import type { OrderingSettings, OnlineOrderingConfig } from './interfaces';
 import {
@@ -523,7 +523,9 @@ export class OnlineOrderService {
   private static readonly PHONE_COOLDOWN_MAX_ORDERS = 3;
 
   private checkPhoneCooldown(phone: string, businessId: string): void {
-    const key = `${businessId}:${phone}`;
+    // Bucket on the canonical number: keyed on the raw string, "3 orders per 10
+    // minutes" resets by adding a space or dropping the country code.
+    const key = `${businessId}:${phoneKey(phone)}`;
     const now = Date.now();
     const cutoff = now - OnlineOrderService.PHONE_COOLDOWN_WINDOW_MS;
 
@@ -692,11 +694,17 @@ export class OnlineOrderService {
       customer = await this.customerLinker.findOrLinkCustomer({
         restaurantId: restaurant.id,
         endCustomer: endCustomer as unknown as EndCustomerSummary,
+        // Google sign-in carries no phone number, so the one typed at checkout
+        // is the only identifier available unless OTP verification is on.
+        contactPhone: dto.customerPhone,
       });
     } else {
       // Match the encrypted-PII lookup/write contract used everywhere else, so
       // anonymous online orders don't create plaintext, unindexed duplicates.
-      const idx = customerPhoneIndex(dto.customerPhone);
+      // Both branches key off the canonical form, which is what gets written.
+      const canonicalPhone =
+        normalizePhone(dto.customerPhone) ?? dto.customerPhone;
+      const idx = customerPhoneIndex(canonicalPhone);
       const found = idx
         ? await this.prisma.customer.findFirst({
             where: { restaurantId: restaurant.id, phoneIndex: idx },
@@ -705,7 +713,7 @@ export class OnlineOrderService {
             where: {
               restaurantId_phone: {
                 restaurantId: restaurant.id,
-                phone: dto.customerPhone,
+                phone: canonicalPhone,
               },
             },
           });

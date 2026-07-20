@@ -5,7 +5,12 @@ import { emailOTP, admin, openAPI, twoFactor } from 'better-auth/plugins';
 import { PrismaClient } from '@prisma/client';
 import { Logger } from '@nestjs/common';
 import type { MailService } from '../../modules/mail/mail.service';
-import { frontendOrigins, primaryFrontendUrl } from '../common/utils';
+import {
+  frontendOrigins,
+  primaryFrontendUrl,
+  useSecureCookies,
+  cookieDomain,
+} from '../common/utils';
 
 const logger = new Logger('AuthConfig');
 import {
@@ -34,14 +39,13 @@ export const createAuthConfig = (
     throw new Error('BETTER_AUTH_SECRET environment variable is not set');
   }
 
+  const baseURL = process.env.AUTH_BASE_URL || 'http://localhost:3000';
+
   return betterAuth({
-    baseURL: process.env.AUTH_BASE_URL || 'http://localhost:3000',
+    baseURL,
     basePath: '/api/auth',
     secret: process.env.BETTER_AUTH_SECRET,
-    trustedOrigins: [
-      process.env.AUTH_BASE_URL || 'http://localhost:3000',
-      ...frontendOrigins(),
-    ],
+    trustedOrigins: [baseURL, ...frontendOrigins()],
 
     // Cast to better-auth's own `database` option type. `prismaAdapter` is
     // typed via `@better-auth/prisma-adapter`'s *nested* copy of
@@ -184,17 +188,21 @@ export const createAuthConfig = (
     ],
 
     // Advanced features
+    //
+    // Cookie security derives from baseURL rather than NODE_ENV — see
+    // cookie-security.util.ts. A staging-shaped .env used locally would
+    // otherwise emit Secure cookies over http, which the browser drops.
     advanced: {
-      useSecureCookies: process.env.NODE_ENV === 'production',
+      useSecureCookies: useSecureCookies(baseURL),
       crossSubDomainCookies: {
-        enabled: !!process.env.COOKIE_DOMAIN,
-        domain: process.env.COOKIE_DOMAIN,
+        enabled: !!cookieDomain(baseURL),
+        domain: cookieDomain(baseURL),
       },
       cookies: {
         session_token: {
           attributes: {
             sameSite: 'lax' as const,
-            secure: process.env.NODE_ENV === 'production',
+            secure: useSecureCookies(baseURL),
           },
         },
       },

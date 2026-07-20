@@ -16,7 +16,7 @@ const makeEndCustomer = (
   }> = {},
 ) => ({
   id: 'ec-1',
-  phoneNumber: '+15550001111',
+  phoneNumber: '+14155550132',
   email: 'alice@example.com',
   name: 'Alice',
   ...overrides,
@@ -52,7 +52,7 @@ describe('CustomerLinkerService', () => {
       const created = {
         id: 'c-1',
         restaurantId: 'r-1',
-        phone: '+15550001111',
+        phone: '+14155550132',
         endCustomerId: 'ec-1',
       };
       prisma.customer.create.mockResolvedValue(created);
@@ -65,7 +65,7 @@ describe('CustomerLinkerService', () => {
 
       expect(prisma.customer.findUnique).toHaveBeenCalledWith({
         where: {
-          restaurantId_phone: { restaurantId: 'r-1', phone: '+15550001111' },
+          restaurantId_phone: { restaurantId: 'r-1', phone: '+14155550132' },
         },
       });
       expect(prisma.customer.create).toHaveBeenCalledWith({
@@ -76,7 +76,7 @@ describe('CustomerLinkerService', () => {
           createdBy: 'self-signup',
           // Encryption disabled in this suite → plaintext + null blind indexes,
           // but written through the shared encrypted-PII builder.
-          phone: '+15550001111',
+          phone: '+14155550132',
           phoneIndex: null,
           email: 'alice@example.com',
           emailIndex: null,
@@ -95,7 +95,7 @@ describe('CustomerLinkerService', () => {
       const walkIn = {
         id: 'c-2',
         restaurantId: 'r-1',
-        phone: '+15550001111',
+        phone: '+14155550132',
         endCustomerId: null,
       };
       prisma.customer.findUnique.mockResolvedValue(walkIn);
@@ -132,7 +132,7 @@ describe('CustomerLinkerService', () => {
       const existing = {
         id: 'c-3',
         restaurantId: 'r-1',
-        phone: '+15550001111',
+        phone: '+14155550132',
         endCustomerId: 'ec-1',
       };
       prisma.customer.findUnique.mockResolvedValue(existing);
@@ -156,7 +156,7 @@ describe('CustomerLinkerService', () => {
       const existing = {
         id: 'c-4',
         restaurantId: 'r-1',
-        phone: '+15550001111',
+        phone: '+14155550132',
         endCustomerId: 'ec-OTHER',
       };
       prisma.customer.findUnique.mockResolvedValue(existing);
@@ -171,7 +171,7 @@ describe('CustomerLinkerService', () => {
       );
     });
 
-    it('throws ConflictException when endCustomer has no phone', async () => {
+    it('throws ConflictException when there is no phone at all', async () => {
       const prisma = makePrisma();
       // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
       const service = new CustomerLinkerService(prisma as any);
@@ -180,10 +180,129 @@ describe('CustomerLinkerService', () => {
       await expect(
         service.findOrLinkCustomer({ restaurantId: 'r-1', endCustomer }),
       ).rejects.toThrow(
-        new ConflictException('End-customer has no verified phone number'),
+        new ConflictException(
+          'No phone number available to identify this customer',
+        ),
       );
 
       expect(prisma.customer.findUnique).not.toHaveBeenCalled();
+    });
+
+    // Google sign-in yields no phone number, so without the checkout fallback
+    // every Google-only customer is blocked from ordering.
+    it('falls back to the phone typed at checkout when the account has none', async () => {
+      const prisma = makePrisma();
+      prisma.customer.findUnique.mockResolvedValue(null);
+      prisma.customer.create.mockImplementation(
+        ({ data }: { data: Record<string, unknown> }) => ({
+          id: 'c-new',
+          ...data,
+        }),
+      );
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+      const service = new CustomerLinkerService(prisma as any);
+
+      const endCustomer = makeEndCustomer({ phoneNumber: null });
+      const result = await service.findOrLinkCustomer({
+        restaurantId: 'r-1',
+        endCustomer,
+        contactPhone: '  +14155550199  ',
+      });
+
+      expect(prisma.customer.findUnique).toHaveBeenCalledWith({
+        where: {
+          restaurantId_phone: {
+            restaurantId: 'r-1',
+            phone: '+14155550199',
+          },
+        },
+      });
+      expect(prisma.customer.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            phone: '+14155550199',
+            endCustomerId: 'ec-1',
+          }),
+        }),
+      );
+      expect(result).toEqual(expect.objectContaining({ id: 'c-new' }));
+    });
+
+    it('prefers the verified account phone over the typed one', async () => {
+      const prisma = makePrisma();
+      prisma.customer.findUnique.mockResolvedValue(null);
+      prisma.customer.create.mockImplementation(
+        ({ data }: { data: Record<string, unknown> }) => ({
+          id: 'c-new',
+          ...data,
+        }),
+      );
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+      const service = new CustomerLinkerService(prisma as any);
+
+      await service.findOrLinkCustomer({
+        restaurantId: 'r-1',
+        endCustomer: makeEndCustomer({ phoneNumber: '+14155550132' }),
+        contactPhone: '+14155550188',
+      });
+
+      expect(prisma.customer.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ phone: '+14155550132' }),
+        }),
+      );
+    });
+
+    // The takeover guard: a typed number is an unverified claim, so it must not
+    // absorb a walk-in row and its loyalty balance.
+    it('does NOT auto-link a walk-in customer when the phone is unverified', async () => {
+      const prisma = makePrisma();
+      prisma.customer.findUnique.mockResolvedValue({
+        id: 'c-walkin',
+        endCustomerId: null,
+        phone: '+14155550199',
+      });
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+      const service = new CustomerLinkerService(prisma as any);
+
+      const result = await service.findOrLinkCustomer({
+        restaurantId: 'r-1',
+        endCustomer: makeEndCustomer({ phoneNumber: null }),
+        contactPhone: '+14155550199',
+      });
+
+      expect(prisma.customer.update).not.toHaveBeenCalled();
+      // Still usable for the order itself — only the identity merge is withheld.
+      expect(result).toEqual(expect.objectContaining({ id: 'c-walkin' }));
+    });
+
+    it('still auto-links a walk-in customer when the phone is verified', async () => {
+      const prisma = makePrisma();
+      prisma.customer.findUnique.mockResolvedValue({
+        id: 'c-walkin',
+        endCustomerId: null,
+        phone: '+14155550132',
+      });
+      prisma.customer.update.mockResolvedValue({
+        id: 'c-walkin',
+        endCustomerId: 'ec-1',
+        phone: '+14155550132',
+      });
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+      const service = new CustomerLinkerService(prisma as any);
+
+      const result = await service.findOrLinkCustomer({
+        restaurantId: 'r-1',
+        endCustomer: makeEndCustomer({ phoneNumber: '+14155550132' }),
+      });
+
+      expect(prisma.customer.update).toHaveBeenCalledWith({
+        where: { id: 'c-walkin' },
+        data: { endCustomerId: 'ec-1' },
+      });
+      expect(result).toEqual(
+        expect.objectContaining({ endCustomerId: 'ec-1' }),
+      );
     });
   });
 
@@ -225,17 +344,17 @@ describe('CustomerLinkerService', () => {
 
       // Dedup keyed on the blind index, never the encrypted phone column.
       expect(prisma.customer.findFirst).toHaveBeenCalledWith({
-        where: { restaurantId: 'r-1', phoneIndex: blindIndex('+15550001111') },
+        where: { restaurantId: 'r-1', phoneIndex: blindIndex('+14155550132') },
       });
       expect(prisma.customer.findUnique).not.toHaveBeenCalled();
 
       const written = prisma.customer.create.mock.calls[0][0].data;
-      expect(written.phone).not.toBe('+15550001111'); // ciphertext
-      expect(decryptField(written.phone)).toBe('+15550001111');
-      expect(written.phoneIndex).toBe(blindIndex('+15550001111'));
+      expect(written.phone).not.toBe('+14155550132'); // ciphertext
+      expect(decryptField(written.phone)).toBe('+14155550132');
+      expect(written.phoneIndex).toBe(blindIndex('+14155550132'));
 
       // Caller receives decrypted PII (matches pre-encryption behaviour).
-      expect(result.phone).toBe('+15550001111');
+      expect(result.phone).toBe('+14155550132');
     });
   });
 
@@ -248,7 +367,7 @@ describe('CustomerLinkerService', () => {
       prisma.endCustomer.findUnique.mockResolvedValue(null);
 
       await expect(
-        service.assertPhoneAvailable('ec-1', '+15550001111'),
+        service.assertPhoneAvailable('ec-1', '+14155550132'),
       ).resolves.toBeUndefined();
     });
 
@@ -259,11 +378,11 @@ describe('CustomerLinkerService', () => {
 
       prisma.endCustomer.findUnique.mockResolvedValue({
         id: 'ec-1',
-        phoneNumber: '+15550001111',
+        phoneNumber: '+14155550132',
       });
 
       await expect(
-        service.assertPhoneAvailable('ec-1', '+15550001111'),
+        service.assertPhoneAvailable('ec-1', '+14155550132'),
       ).resolves.toBeUndefined();
     });
 
@@ -274,11 +393,11 @@ describe('CustomerLinkerService', () => {
 
       prisma.endCustomer.findUnique.mockResolvedValue({
         id: 'ec-OTHER',
-        phoneNumber: '+15550001111',
+        phoneNumber: '+14155550132',
       });
 
       await expect(
-        service.assertPhoneAvailable('ec-1', '+15550001111'),
+        service.assertPhoneAvailable('ec-1', '+14155550132'),
       ).rejects.toThrow(
         new ConflictException(
           'This phone is already linked to another account. Please sign in with it instead.',

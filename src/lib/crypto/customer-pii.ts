@@ -13,6 +13,20 @@ import {
   blindIndex,
   isEncryptionEnabled,
 } from './field-encryption';
+import { normalizePhone } from '../common/utils/phone.util';
+
+/**
+ * The value a phone blind index is computed from.
+ *
+ * `blindIndex` only lowercases and trims — an email normalizer, which leaves
+ * `"+91 98765 43210"` and `"9876543210"` hashing differently even though they
+ * are one handset. Folding to E.164 first is what makes the index a real dedup
+ * key. Unparseable input falls back to the raw string so it still hashes to
+ * something stable rather than throwing.
+ */
+function phoneIndexInput(phone: string): string {
+  return normalizePhone(phone) ?? phone;
+}
 
 export interface CustomerPiiInput {
   phone?: string;
@@ -34,10 +48,14 @@ export function buildEncryptedCustomerPii(
   const data: Record<string, unknown> = {};
 
   if (fields.phone !== undefined) {
-    data.phone = enc ? encryptField(fields.phone) : fields.phone;
+    // Store the canonical form too, not just the index: a plaintext-mode
+    // deployment dedups on the `phone` column via @@unique([restaurantId,
+    // phone]), which only works if what lands there is canonical as well.
+    const phone = normalizePhone(fields.phone) ?? fields.phone;
+    data.phone = enc ? encryptField(phone) : phone;
     // The blind index is the only reliable equality/dedup key once phone is
     // encrypted with a random IV (same phone → different ciphertext).
-    data.phoneIndex = blindIndex(fields.phone) || null;
+    data.phoneIndex = blindIndex(phoneIndexInput(phone)) || null;
   }
 
   if (fields.email !== undefined) {
@@ -95,5 +113,5 @@ export function decryptCustomerPii<T extends Record<string, any>>(
  * unique plaintext-phone constraint.
  */
 export function customerPhoneIndex(phone: string): string {
-  return isEncryptionEnabled() ? blindIndex(phone) : '';
+  return isEncryptionEnabled() ? blindIndex(phoneIndexInput(phone)) : '';
 }

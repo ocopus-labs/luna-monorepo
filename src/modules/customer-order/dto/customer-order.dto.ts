@@ -13,6 +13,9 @@ import {
   ArrayMaxSize,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+// See address.dto.ts: imported from the file rather than the `src/lib/common`
+// barrel, which pulls in an ESM-only package that Jest cannot parse.
+import { IsPhoneNumber } from 'src/lib/common/decorators/is-phone-number.decorator';
 
 class OrderItemModifierDto {
   @IsString()
@@ -99,7 +102,7 @@ export class CustomerPlaceOrderDto {
 
   @IsString()
   @MaxLength(20)
-  @Matches(/^\+?[\d\s-]+$/, { message: 'Invalid phone number format' })
+  @IsPhoneNumber()
   customerPhone: string;
 
   @IsArray()
@@ -205,7 +208,7 @@ export class OnlineOrderCheckoutDto {
 
   @IsString()
   @MaxLength(20)
-  @Matches(/^\+?[\d\s-]+$/, { message: 'Invalid phone number format' })
+  @IsPhoneNumber()
   customerPhone: string;
 
   @IsOptional()
