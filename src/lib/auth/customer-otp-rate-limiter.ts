@@ -1,4 +1,5 @@
 import { Injectable, Logger, HttpException, HttpStatus } from '@nestjs/common';
+import { phoneKey } from '../common/utils';
 
 // TODO: swap in-memory Maps for Redis when we scale to multi-instance.
 
@@ -53,16 +54,21 @@ export class CustomerOtpRateLimiter {
     ip: string | null | undefined,
     now: number = Date.now(),
   ): void {
+    // Bucket on the canonical number. Keyed on the raw string these caps are
+    // bypassed by reformatting — `+91 98765 43210`, `+91-9876543210` and
+    // `9876543210` are one handset but three buckets, which turns the OTP
+    // endpoint into an SMS-pumping vector against any number an attacker picks.
+    const key = phoneKey(phone);
     this.check(
       this.phoneHour,
-      phone,
+      key,
       { max: 3, windowMs: 60 * 60 * 1_000 },
       now,
       'phone_hour',
     );
     this.check(
       this.phoneDay,
-      phone,
+      key,
       { max: 10, windowMs: 24 * 60 * 60 * 1_000 },
       now,
       'phone_day',

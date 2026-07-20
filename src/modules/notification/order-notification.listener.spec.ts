@@ -25,7 +25,8 @@ describe('OrderNotificationListener', () => {
     expect(sendSms).toHaveBeenCalledTimes(1);
     const [biz, to, body] = sendSms.mock.calls[0];
     expect(biz).toBe('biz-1');
-    expect(to).toBe('+91 98765 43210');
+    // Normalized to E.164 before dispatch — gateways reject the spaced form.
+    expect(to).toBe('+919876543210');
     expect(body).toContain('#A123');
     expect(body).toMatch(/ready for pickup/i);
   });

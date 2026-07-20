@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { OrderStatusChangedEvent } from 'src/lib/events/order.events';
 import { NotificationService } from './notification.service';
-import { primaryFrontendUrl } from 'src/lib/common/utils';
+import { primaryFrontendUrl, normalizePhone } from 'src/lib/common/utils';
 
 /**
  * Sends transactional SMS to online-ordering customers as their order moves
@@ -27,7 +27,7 @@ export class OrderNotificationListener {
       if (!order || order.orderChannel !== 'online') return;
 
       const info = (order.customerInfo ?? {}) as CustomerInfo;
-      const phone = normalizePhone(info.phone);
+      const phone = toSendablePhone(info.phone);
       if (!phone) return;
 
       const message = buildMessage(event.newStatus, {
@@ -62,11 +62,17 @@ interface CustomerInfo {
   trackingToken?: string | null;
 }
 
-function normalizePhone(phone?: string | null): string | null {
-  if (!phone) return null;
-  const trimmed = phone.trim();
-  // Require at least a plausible number of digits before spending on an SMS.
-  return trimmed.replace(/\D/g, '').length >= 8 ? trimmed : null;
+/**
+ * Resolve the number to send to, in E.164.
+ *
+ * The previous digit-count check returned the *original* string, so a customer
+ * who typed `9876543210` had it dispatched with no country code, and
+ * `09876543210` went out with a leading zero — both rejected or misrouted by
+ * any real gateway. Gateways require E.164, so anything that can't be expressed
+ * that way is not sendable and is dropped here rather than paid for.
+ */
+function toSendablePhone(phone?: string | null): string | null {
+  return normalizePhone(phone);
 }
 
 function trackUrl(trackingToken?: string | null): string {

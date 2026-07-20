@@ -9,6 +9,12 @@ import {
   Min,
   Max,
 } from 'class-validator';
+// Imported from the file, not the `src/lib/common` barrel: that barrel
+// re-exports @thallesp/nestjs-better-auth, which is ESM-only and fails to parse
+// under Jest's CJS runtime (same constraint as the APIError import in
+// customer-auth.config.ts). A DTO is loaded by controller specs, so pulling the
+// barrel in here breaks suites that never touch Better Auth.
+import { IsPhoneNumber } from 'src/lib/common/decorators/is-phone-number.decorator';
 
 export class CreateAddressDto {
   @IsOptional()
@@ -24,7 +30,7 @@ export class CreateAddressDto {
   @IsOptional()
   @IsString()
   @MaxLength(20)
-  @Matches(/^\+?[\d\s-]+$/, { message: 'Invalid phone number format' })
+  @IsPhoneNumber()
   contactPhone?: string;
 
   @IsString()

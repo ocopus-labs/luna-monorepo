@@ -8,7 +8,12 @@ import { PrismaClient } from '@prisma/client';
 import { Logger, HttpException, HttpStatus } from '@nestjs/common';
 import type { SmsSender } from '../sms/sms-sender.interface';
 import type { CustomerOtpRateLimiter } from './customer-otp-rate-limiter';
-import { frontendOrigins } from '../common/utils';
+import {
+  frontendOrigins,
+  useSecureCookies,
+  cookieDomain,
+  isValidPhone,
+} from '../common/utils';
 import { getCustomerOtpContext } from './customer-otp-context';
 
 const logger = new Logger('CustomerAuthConfig');
@@ -22,14 +27,14 @@ export const createCustomerAuthConfig = (
     throw new Error('CUSTOMER_AUTH_SECRET environment variable is not set');
   }
 
+  const baseURL =
+    process.env.CUSTOMER_AUTH_BASE_URL || 'http://localhost:3000';
+
   return betterAuth({
-    baseURL: process.env.CUSTOMER_AUTH_BASE_URL || 'http://localhost:3000',
+    baseURL,
     basePath: '/api/customer-auth',
     secret: process.env.CUSTOMER_AUTH_SECRET,
-    trustedOrigins: [
-      process.env.CUSTOMER_AUTH_BASE_URL || 'http://localhost:3000',
-      ...frontendOrigins(),
-    ],
+    trustedOrigins: [baseURL, ...frontendOrigins()],
 
     // See auth.config.ts: cast normalizes the Prisma adapter's nested
     // `@better-auth/core` type to the top-level one, avoiding a non-portable
@@ -67,18 +72,23 @@ export const createCustomerAuthConfig = (
     // (customer.session_token vs session_token) — required because
     // COOKIE_DOMAIN scopes both to the parent domain, so they now travel to
     // the same hosts and would otherwise collide.
+    //
+    // Both security attributes derive from baseURL rather than NODE_ENV — see
+    // cookie-security.util.ts for why. cookieDomain() returns undefined when
+    // COOKIE_DOMAIN doesn't cover the host we're serving from, which leaves the
+    // cookie host-only instead of unusable.
     advanced: {
       cookiePrefix: 'customer',
-      useSecureCookies: process.env.NODE_ENV === 'production',
+      useSecureCookies: useSecureCookies(baseURL),
       crossSubDomainCookies: {
-        enabled: !!process.env.COOKIE_DOMAIN,
-        domain: process.env.COOKIE_DOMAIN,
+        enabled: !!cookieDomain(baseURL),
+        domain: cookieDomain(baseURL),
       },
       cookies: {
         session_token: {
           attributes: {
             sameSite: 'lax' as const,
-            secure: process.env.NODE_ENV === 'production',
+            secure: useSecureCookies(baseURL),
           },
         },
       },
@@ -133,6 +143,10 @@ export const createCustomerAuthConfig = (
             body: `Your verification code is ${code}`,
           });
         },
+        // Without this Better Auth skips validation entirely (see
+        // plugins/phone-number/routes.mjs:53) and any string — "abc", "123" —
+        // is dispatched to the SMS sender as a real, billable send.
+        phoneNumberValidator: (phone: string) => isValidPhone(phone),
         otpLength: 6,
         expiresIn: 300, // 5 min
         allowedAttempts: 5,
