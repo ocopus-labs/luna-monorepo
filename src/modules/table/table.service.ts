@@ -95,8 +95,61 @@ export class TableService {
     return table;
   }
 
+  /**
+   * Attach the live order total to every occupied table's session.
+   *
+   * Resolved on read rather than denormalised onto `currentSession`: that column
+   * is a snapshot written once when the table is seated, so a stored total would
+   * be wrong as soon as anything is added to the order.
+   *
+   * One batched query for the whole floor, then a Map-based merge — O(n + m)
+   * rather than a query per table. A Set collects the ids first because two
+   * tables can be merged onto a single bill, and that must not be fetched twice.
+   */
+  private async attachLiveSessionTotals<T extends { currentSession: unknown }>(
+    restaurantId: string,
+    tables: T[],
+  ): Promise<T[]> {
+    const orderIds = new Set<string>();
+    for (const table of tables) {
+      const session = table.currentSession as TableSession | null;
+      if (session?.orderId) orderIds.add(session.orderId);
+    }
+
+    if (orderIds.size === 0) return tables;
+
+    const orders = await this.prisma.order.findMany({
+      // restaurantId is required here, not just implied by the table scope —
+      // an orderId lifted out of a JSON column is untrusted input.
+      where: { id: { in: [...orderIds] }, restaurantId },
+      select: { id: true, pricing: true, items: true },
+    });
+
+    const orderById = new Map(orders.map((order) => [order.id, order]));
+
+    return tables.map((table) => {
+      const session = table.currentSession as TableSession | null;
+      if (!session?.orderId) return table;
+
+      const order = orderById.get(session.orderId);
+      const pricing = order?.pricing as { total?: unknown } | null | undefined;
+      const total = pricing?.total;
+
+      return {
+        ...table,
+        currentSession: {
+          ...session,
+          // Explicit null (not 0) when unresolvable — 0 reads as "nothing owed",
+          // which is a materially different claim from "we don't know".
+          currentTotal: typeof total === 'number' ? total : null,
+          itemCount: Array.isArray(order?.items) ? order.items.length : 0,
+        },
+      };
+    });
+  }
+
   async findAll(restaurantId: string) {
-    return this.prisma.table.findMany({
+    const tables = await this.prisma.table.findMany({
       where: { restaurantId },
       orderBy: { tableNumber: 'asc' },
       include: {
@@ -109,6 +162,8 @@ export class TableService {
         },
       },
     });
+
+    return this.attachLiveSessionTotals(restaurantId, tables);
   }
 
   async findById(restaurantId: string, id: string): Promise<Table | null> {
@@ -140,10 +195,14 @@ export class TableService {
     restaurantId: string,
     status: TableStatus,
   ): Promise<Table[]> {
-    return this.prisma.table.findMany({
+    const tables = await this.prisma.table.findMany({
       where: { restaurantId, status },
       orderBy: { tableNumber: 'asc' },
     });
+
+    // Filtering to `occupied` is exactly the billing sweep, so this path needs
+    // totals at least as much as the unfiltered one.
+    return this.attachLiveSessionTotals(restaurantId, tables);
   }
 
   async update(

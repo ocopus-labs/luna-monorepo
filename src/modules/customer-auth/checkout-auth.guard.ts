@@ -33,17 +33,21 @@ export class CheckoutAuthGuard implements CanActivate {
     if (!restaurant) throw new NotFoundException('Restaurant not found');
 
     const settings = (restaurant.settings ?? {}) as Record<string, unknown>;
-    const authEnabled =
-      (
-        (settings?.ordering as Record<string, unknown> | undefined)
-          ?.onlineOrdering as Record<string, unknown> | undefined
-      )?.authEnabled === true;
+    const onlineOrdering = (settings?.ordering as
+      | Record<string, unknown>
+      | undefined)?.onlineOrdering as Record<string, unknown> | undefined;
+    const authEnabled = onlineOrdering?.authEnabled === true;
+    // Opt-in, not opt-out: phone verification is off unless a business turns it
+    // on. A Google sign-in already establishes identity, and forcing an OTP on
+    // top of it was costing conversions at checkout.
+    const requirePhoneVerification =
+      onlineOrdering?.requirePhoneVerification === true;
 
     if (!authEnabled) return true;
 
     await this.customerAuth.canActivate(context);
     const endCustomer = req.endCustomer;
-    if (!endCustomer?.phoneNumberVerified) {
+    if (requirePhoneVerification && !endCustomer?.phoneNumberVerified) {
       this.logger.log(
         {
           event: 'customer.phone_verification_required',

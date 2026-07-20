@@ -14,6 +14,7 @@ import { QrService } from './qr.service';
 import { UpdateUpiSettingsDto, GeneratePaymentQrDto } from './dto';
 import { BusinessRoles, UserSession } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
+import { primaryFrontendUrl } from 'src/lib/common/utils';
 
 @Controller('business/:businessId/qr')
 @UsePipes(new ValidationPipe({ transform: true }))
@@ -86,8 +87,7 @@ export class QrController {
     @Param('businessId') businessId: string,
     @Param('tableId') tableId: string,
   ) {
-    const baseUrl =
-      this.configService.get<string>('FRONTEND_URL') || 'http://localhost:5173';
+    const baseUrl = primaryFrontendUrl();
     const result = await this.qrService.generateTableQr(
       businessId,
       tableId,
@@ -104,8 +104,7 @@ export class QrController {
     USER_ROLES.MANAGER,
   )
   async generateAllTableQrs(@Param('businessId') businessId: string) {
-    const baseUrl =
-      this.configService.get<string>('FRONTEND_URL') || 'http://localhost:5173';
+    const baseUrl = primaryFrontendUrl();
     const result = await this.qrService.generateAllTableQrs(
       businessId,
       baseUrl,

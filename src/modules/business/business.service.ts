@@ -42,10 +42,28 @@ export class BusinessService {
     @Inject(CACHE_MANAGER) private cacheManager: Cache,
   ) {}
 
-  async create(dto: CreateBusinessDto, ownerId: string): Promise<Business> {
-    // Check subscription location limit
-    const limitCheck =
-      await this.usageTrackingService.checkLocationLimit(ownerId);
+  /**
+   * Creates a business, optionally as a location under a franchise.
+   *
+   * The franchise link is applied *inside* the same transaction rather than by
+   * a follow-up update. The frontend previously created the business and then
+   * called `addBusinessToFranchise`, which meant a failed attach left an
+   * orphaned standalone business that only a toast told anyone about. Passing
+   * the context here makes it atomic: either the location exists under the
+   * franchise or it doesn't exist at all.
+   */
+  async create(
+    dto: CreateBusinessDto,
+    ownerId: string,
+    franchiseContext?: { franchiseId: string; configSource?: string },
+  ): Promise<Business> {
+    // Check subscription location limit. When creating under a franchise the
+    // franchise's own plan governs the limit -- this is the check the franchise
+    // create path skipped entirely, letting a franchise exceed its plan.
+    const limitCheck = await this.usageTrackingService.checkLocationLimit(
+      ownerId,
+      franchiseContext?.franchiseId,
+    );
     if (!limitCheck.allowed) {
       throw new ForbiddenException(
         limitCheck.message ||
@@ -55,21 +73,16 @@ export class BusinessService {
 
     const slug = await this.generateSlug(dto.name);
 
-    // Upload logo to Cloudinary if it's base64 data
+    // Upload logo to Cloudinary if it's base64 data. Upload failures propagate:
+    // silently dropping the logo returned 200 while the image vanished, which
+    // is indistinguishable from a rendering bug on the client.
     let logoUrl = dto.logo;
     if (logoUrl?.startsWith('data:')) {
-      try {
-        const uploadResult = await this.cloudinaryService.uploadImage(
-          logoUrl,
-          'business-logos',
-        );
-        logoUrl = uploadResult.url;
-      } catch (error) {
-        this.logger.warn(
-          `Logo upload failed during business creation, skipping logo: ${error}`,
-        );
-        logoUrl = undefined;
-      }
+      const uploadResult = await this.cloudinaryService.uploadImage(
+        logoUrl,
+        'business-logos',
+      );
+      logoUrl = uploadResult.url;
     }
 
     const business = await this.prisma.$transaction(async (tx) => {
@@ -107,6 +120,15 @@ export class BusinessService {
             timezone: dto.settings.timezone,
             currency: dto.settings.currency,
             taxRate: dto.settings.taxRate || '0',
+            // The DTO accepts these; before this they passed validation and were
+            // then dropped here, so onboarding collected hours/payment methods
+            // that never reached the row.
+            ...(dto.settings.businessHours
+              ? { businessHours: dto.settings.businessHours }
+              : {}),
+            ...(dto.settings.paymentMethods
+              ? { paymentMethods: dto.settings.paymentMethods }
+              : {}),
           },
           // Mirrored into real columns: analytics and cross-tenant aggregation
           // need to read these in a query, which a JSON blob can't support.
@@ -115,6 +137,13 @@ export class BusinessService {
           currency: dto.settings.currency,
           timezone: dto.settings.timezone,
           status: 'active',
+          // Atomic franchise link -- see the note on this method.
+          ...(franchiseContext
+            ? {
+                franchiseId: franchiseContext.franchiseId,
+                configSource: franchiseContext.configSource ?? 'hybrid',
+              }
+            : {}),
         },
       });
 
@@ -140,6 +169,9 @@ export class BusinessService {
           details: {
             businessName: biz.name,
             businessType: biz.type,
+            ...(franchiseContext
+              ? { franchiseId: franchiseContext.franchiseId }
+              : {}),
           },
         },
       });
@@ -305,17 +337,11 @@ export class BusinessService {
     if (dto.description !== undefined) updateData.description = dto.description;
     if (dto.logo) {
       if (dto.logo.startsWith('data:')) {
-        try {
-          const uploadResult = await this.cloudinaryService.uploadImage(
-            dto.logo,
-            'business-logos',
-          );
-          updateData.logo = uploadResult.url;
-        } catch (error) {
-          this.logger.warn(
-            `Logo upload failed during business update, skipping: ${error}`,
-          );
-        }
+        const uploadResult = await this.cloudinaryService.uploadImage(
+          dto.logo,
+          'business-logos',
+        );
+        updateData.logo = uploadResult.url;
       } else {
         updateData.logo = dto.logo;
       }
@@ -446,14 +472,15 @@ export class BusinessService {
   ): Promise<Business> {
     await this.findByIdOrFail(id);
 
-    let logoUrl = imageData;
-
     // Reject blob URLs - they are browser-only and cannot be processed server-side
     if (imageData.startsWith('blob:')) {
       throw new BadRequestException(
         'Blob URLs are not supported. Please upload the image as base64 data.',
       );
     }
+
+    // An empty string is an explicit "remove the logo".
+    let logoUrl: string | null = imageData === '' ? null : imageData;
 
     // If it's base64 data, upload to Cloudinary
     if (imageData.startsWith('data:')) {
@@ -475,8 +502,12 @@ export class BusinessService {
       'business.update_logo',
       'business',
       id,
-      {},
+      { removed: logoUrl === null },
     );
+
+    // Same invalidation the generic update path does -- without it the storefront
+    // and switcher keep serving the previous logo from cache.
+    await this.invalidateBusinessCaches(business.slug);
 
     return business;
   }

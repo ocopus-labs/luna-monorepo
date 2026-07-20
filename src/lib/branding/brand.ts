@@ -10,6 +10,8 @@
  * Falls back to platform defaults when absent.
  */
 
+import { primaryFrontendUrl } from '../common/utils';
+
 export const tokens = {
   ink: {
     900: '#0B0B0F',
@@ -60,7 +62,11 @@ const PLATFORM_DEFAULTS: BrandContext = {
   appName: 'RestaurantPro',
   accent: tokens.accent.default,
   supportEmail: process.env.SUPPORT_EMAIL || 'support@restaurantpro.app',
-  appUrl: process.env.FRONTEND_URL || 'https://app.restaurantpro.io',
+  // Keeps this file's own production fallback rather than the localhost one
+  // primaryFrontendUrl() applies when FRONTEND_URL is unset.
+  appUrl: process.env.FRONTEND_URL
+    ? primaryFrontendUrl()
+    : 'https://app.restaurantpro.io',
 };
 
 export function platformBrand(): BrandContext {

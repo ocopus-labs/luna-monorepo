@@ -21,6 +21,8 @@ Table restaurants {
   stats Json
   enabledFeatures String[] [not null]
   featureGraceExpiresAt DateTime
+  onboardingState Json
+  onboardingCompletedAt DateTime
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
   analyticsDailies analytics_daily [not null]

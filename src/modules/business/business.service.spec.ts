@@ -23,6 +23,7 @@ jest.mock('better-auth/node', () => ({
   toNodeHandler: () => () => undefined,
 }));
 
+import { ServiceUnavailableException } from '@nestjs/common';
 import { BusinessService } from './business.service';
 
 /**
@@ -160,5 +161,200 @@ describe('BusinessService — settings merge', () => {
     expect(
       prisma.restaurant.update.mock.calls[0][0].data.settings,
     ).toBeUndefined();
+  });
+});
+
+/**
+ * Regression tests for the onboarding create path.
+ *
+ * `CreateBusinessDto.settings` accepts `businessHours` and `paymentMethods`
+ * (they were added to the DTO precisely because `whitelist: true` had been
+ * dropping them), but `create()` wrote only timezone/currency/taxRate. So the
+ * fields passed validation and were then discarded one layer later, and the
+ * onboarding wizard reported success either way.
+ */
+describe('BusinessService — create persists onboarding settings', () => {
+  let service: BusinessService;
+  let restaurantCreate: jest.Mock;
+
+  const BASE_DTO = {
+    name: 'Acme Foods',
+    type: 'restaurant',
+    address: { street: '1 Main St', city: 'Pune', country: 'IN' },
+    contact: { email: 'owner@acme.test', phone: '9999999999' },
+    settings: { timezone: 'Asia/Kolkata', currency: 'INR', taxRate: '5' },
+  };
+
+  beforeEach(() => {
+    restaurantCreate = jest
+      .fn()
+      .mockImplementation(({ data }) =>
+        Promise.resolve({ id: 'biz-1', slug: 'acme-foods', ...data }),
+      );
+
+    const prisma = {
+      // generateSlug() probes for collisions
+      restaurant: { findUnique: jest.fn().mockResolvedValue(null) },
+      $transaction: jest.fn().mockImplementation((cb: (tx: unknown) => unknown) =>
+        cb({
+          restaurant: { create: restaurantCreate },
+          businessUser: { create: jest.fn().mockResolvedValue({}) },
+          auditLog: { create: jest.fn().mockResolvedValue({}) },
+          expenseCategory: { createMany: jest.fn().mockResolvedValue({}) },
+        }),
+      ),
+    };
+
+    service = new BusinessService(
+      prisma as never,
+      {} as never, // cloudinaryService — only reached for base64 logos
+      {
+        checkLocationLimit: jest.fn().mockResolvedValue({ allowed: true }),
+      } as never,
+      { create: jest.fn().mockResolvedValue(undefined) } as never,
+      { get: jest.fn(), set: jest.fn(), del: jest.fn() } as never,
+    );
+  });
+
+  function settingsWritten(): Record<string, unknown> {
+    expect(restaurantCreate).toHaveBeenCalledTimes(1);
+    return restaurantCreate.mock.calls[0][0].data.settings as Record<
+      string,
+      unknown
+    >;
+  }
+
+  it('persists businessHours and paymentMethods supplied at creation', async () => {
+    const businessHours = {
+      monday: { open: '09:00', close: '22:00' },
+      sunday: { open: '00:00', close: '00:00', isClosed: true },
+    };
+
+    await service.create(
+      {
+        ...BASE_DTO,
+        settings: {
+          ...BASE_DTO.settings,
+          businessHours,
+          paymentMethods: ['cash', 'upi'],
+        },
+      } as never,
+      'user-1',
+    );
+
+    const written = settingsWritten();
+    expect(written.businessHours).toEqual(businessHours);
+    expect(written.paymentMethods).toEqual(['cash', 'upi']);
+  });
+
+  it('still writes the core three fields', async () => {
+    await service.create(BASE_DTO as never, 'user-1');
+
+    expect(settingsWritten()).toMatchObject({
+      timezone: 'Asia/Kolkata',
+      currency: 'INR',
+      taxRate: '5',
+    });
+  });
+
+  it('omits the optional keys entirely when not supplied', async () => {
+    await service.create(BASE_DTO as never, 'user-1');
+
+    const written = settingsWritten();
+    expect(written).not.toHaveProperty('businessHours');
+    expect(written).not.toHaveProperty('paymentMethods');
+  });
+});
+
+describe('BusinessService — logo upload failures surface', () => {
+  const PNG = 'data:image/png;base64,iVBORw0KGgo=';
+
+  function makeService(cloudinary: { uploadImage: jest.Mock }) {
+    const prisma = {
+      restaurant: {
+        // findById() looks up by `id`; generateSlug() probes by `slug` and must
+        // see null or it loops forever appending a counter.
+        findUnique: jest
+          .fn()
+          .mockImplementation(({ where }: { where: { id?: string } }) =>
+            Promise.resolve(
+              where.id ? { id: 'biz-1', slug: 'acme', type: 'restaurant' } : null,
+            ),
+          ),
+        findFirst: jest.fn().mockResolvedValue({ id: 'biz-1', slug: 'acme' }),
+        update: jest
+          .fn()
+          .mockImplementation(({ data }) =>
+            Promise.resolve({ id: 'biz-1', slug: 'acme', ...data }),
+          ),
+      },
+      $transaction: jest.fn().mockImplementation((cb: (tx: unknown) => unknown) =>
+        cb({
+          restaurant: {
+            create: jest
+              .fn()
+              .mockImplementation(({ data }) =>
+                Promise.resolve({ id: 'biz-1', slug: 'acme', ...data }),
+              ),
+          },
+          businessUser: { create: jest.fn().mockResolvedValue({}) },
+          auditLog: { create: jest.fn().mockResolvedValue({}) },
+          expenseCategory: { createMany: jest.fn().mockResolvedValue({}) },
+        }),
+      ),
+    };
+
+    return new BusinessService(
+      prisma as never,
+      cloudinary as never,
+      { checkLocationLimit: jest.fn().mockResolvedValue({ allowed: true }) } as never,
+      { create: jest.fn().mockResolvedValue(undefined) } as never,
+      { get: jest.fn(), set: jest.fn(), del: jest.fn() } as never,
+    );
+  }
+
+  const failing = () => ({
+    uploadImage: jest
+      .fn()
+      .mockRejectedValue(new ServiceUnavailableException('upload down')),
+  });
+
+  // The regression this guards: both paths used to swallow the error and return
+  // 200, so the logo silently vanished and looked like a rendering bug.
+  it('propagates the failure on create instead of dropping the logo', async () => {
+    const cloudinary = failing();
+    const service = makeService(cloudinary);
+
+    await expect(
+      service.create(
+        {
+          name: 'Acme Foods',
+          type: 'restaurant',
+          logo: PNG,
+          address: { street: '1 Main St', city: 'Pune', country: 'IN' },
+        } as never,
+        'user-1',
+      ),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
+
+    expect(cloudinary.uploadImage).toHaveBeenCalled();
+  });
+
+  it('propagates the failure on update instead of keeping the stale logo', async () => {
+    const service = makeService(failing());
+
+    await expect(
+      service.update('biz-1', { logo: PNG } as never, 'user-1'),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
+  });
+
+  it('clears the logo when updateLogo is given an empty string', async () => {
+    const cloudinary = { uploadImage: jest.fn() };
+    const service = makeService(cloudinary);
+
+    const result = await service.updateLogo('biz-1', '', 'user-1');
+
+    expect(cloudinary.uploadImage).not.toHaveBeenCalled();
+    expect(result.logo).toBeNull();
   });
 });

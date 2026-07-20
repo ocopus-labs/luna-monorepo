@@ -5,6 +5,7 @@ import { emailOTP, admin, openAPI, twoFactor } from 'better-auth/plugins';
 import { PrismaClient } from '@prisma/client';
 import { Logger } from '@nestjs/common';
 import type { MailService } from '../../modules/mail/mail.service';
+import { frontendOrigins, primaryFrontendUrl } from '../common/utils';
 
 const logger = new Logger('AuthConfig');
 import {
@@ -39,7 +40,7 @@ export const createAuthConfig = (
     secret: process.env.BETTER_AUTH_SECRET,
     trustedOrigins: [
       process.env.AUTH_BASE_URL || 'http://localhost:3000',
-      process.env.FRONTEND_URL || 'http://localhost:5173',
+      ...frontendOrigins(),
     ],
 
     // Cast to better-auth's own `database` option type. `prismaAdapter` is
@@ -81,8 +82,7 @@ export const createAuthConfig = (
         create: {
           after: async (user) => {
             try {
-              const frontendUrl =
-                process.env.FRONTEND_URL || 'http://localhost:5173';
+              const frontendUrl = primaryFrontendUrl();
               await mailService.sendWelcomeEmail(user.email, {
                 userName: user.name || user.email.split('@')[0],
                 dashboardUrl: `${frontendUrl}/dashboard`,

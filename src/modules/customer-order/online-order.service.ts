@@ -358,6 +358,8 @@ export class OnlineOrderService {
         acceptedPaymentMethods: onlineConfig.acceptedPaymentMethods,
         estimatedPrepTime: onlineConfig.estimatedPrepTime,
         authEnabled: onlineConfig.authEnabled === true,
+        requirePhoneVerification:
+          onlineConfig.requirePhoneVerification === true,
       },
       deliveryZones,
       businessHours,

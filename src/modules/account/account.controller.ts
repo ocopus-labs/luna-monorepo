@@ -1,0 +1,57 @@
+import {
+  Controller,
+  Get,
+  Query,
+  UsePipes,
+  ValidationPipe,
+} from '@nestjs/common';
+import { Session } from '@thallesp/nestjs-better-auth';
+import { AccountService } from './account.service';
+import { GetAccountDashboardDto } from './dto';
+import { Sanitize, UserSession } from 'src/lib/common';
+
+/**
+ * Account-level (cross-business) reporting.
+ *
+ * Deliberately **not** business-scoped: these endpoints roll up every outlet
+ * the caller belongs to, so there is no `:businessId` param.
+ *
+ * Two consequences worth stating, because both are easy to get wrong here:
+ *
+ * 1. `BusinessAccessGuard` short-circuits on routes with no `:businessId`, and
+ *    so do `RolesGuard` and `FeatureAccessGuard`. `@BusinessRoles()` /
+ *    `@RequirePermission()` would be **silently ignored** on this controller --
+ *    they would read like access control while enforcing nothing. Authorisation
+ *    is instead done in the service, which resolves the outlet set from
+ *    `BusinessUser` and scopes every query to it.
+ * 2. There is no `@HttpCacheTTL` here. That interceptor keys purely on the
+ *    request URL, so on a path with no tenant discriminator it would serve the
+ *    first caller's portfolio to every subsequent caller. The summary endpoint
+ *    caches inside the service under the user id instead.
+ */
+@Controller('account')
+@UsePipes(new ValidationPipe({ transform: true }))
+@Sanitize()
+export class AccountController {
+  constructor(private readonly accountService: AccountService) {}
+
+  @Get('dashboard')
+  async getDashboard(
+    @Query() query: GetAccountDashboardDto,
+    @Session() session: UserSession,
+  ) {
+    const dashboard = await this.accountService.getAccountDashboard(
+      session.user.id,
+      query.period ?? '7d',
+    );
+    return { dashboard };
+  }
+
+  @Get('businesses/summary')
+  async getBusinessesSummary(@Session() session: UserSession) {
+    const summaries = await this.accountService.getBusinessSummaries(
+      session.user.id,
+    );
+    return { summaries };
+  }
+}

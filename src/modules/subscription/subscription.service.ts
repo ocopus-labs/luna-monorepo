@@ -13,6 +13,7 @@ import { PlanService } from './plan.service';
 import { UsageTrackingService } from './usage-tracking.service';
 import { User, Subscription, SubscriptionPlan } from '@prisma/client';
 import { getCoreFeatures } from '../business/config/feature-registry';
+import { primaryFrontendUrl } from 'src/lib/common/utils';
 
 @Injectable()
 export class SubscriptionService {
@@ -26,8 +27,7 @@ export class SubscriptionService {
     private usageTracking: UsageTrackingService,
     private configService: ConfigService,
   ) {
-    this.appUrl =
-      this.configService.get<string>('FRONTEND_URL') || 'http://localhost:5173';
+    this.appUrl = primaryFrontendUrl();
   }
 
   /**
@@ -365,6 +365,43 @@ export class SubscriptionService {
     }
 
     return this.planService.checkFeatureEnabled(subscription.plan, feature);
+  }
+
+  /**
+   * Whether the user's plan permits running more than one location, which is
+   * the prerequisite for owning a franchise.
+   *
+   * Gated on `maxLocations` rather than a new `features.franchise` flag on
+   * purpose: a new key would be absent from every SubscriptionPlan row already
+   * in the database and would therefore read as false, silently blocking
+   * existing paying customers until the seed was re-run. `maxLocations` is
+   * already populated on every plan (free = 1, pro = 5, enterprise = -1).
+   */
+  async checkMultiLocationAccess(userId: string): Promise<{
+    allowed: boolean;
+    limit?: number;
+    message?: string;
+  }> {
+    const subscription = await this.getActiveSubscription(userId);
+    if (!subscription) {
+      return {
+        allowed: false,
+        message:
+          'An active subscription is required to create a franchise. Please choose a plan.',
+      };
+    }
+
+    const limit = subscription.plan.maxLocations;
+    // -1 is the unlimited sentinel used throughout the plan config.
+    const allowed = limit === -1 || limit > 1;
+
+    return {
+      allowed,
+      limit,
+      message: allowed
+        ? undefined
+        : `Your ${subscription.plan.displayName} plan covers a single location. Upgrade to run a franchise with multiple locations.`,
+    };
   }
 
   /**
