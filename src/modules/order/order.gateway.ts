@@ -10,11 +10,12 @@ import {
 import { Server, Socket } from 'socket.io';
 import { Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
+import { frontendOrigins } from 'src/lib/common/utils';
 
 @WebSocketGateway({
   cors: {
     origin: [
-      ...(process.env.FRONTEND_URL || 'http://localhost:5173').split(','),
+      ...frontendOrigins(),
       'http://localhost:4173',
     ],
     credentials: true,

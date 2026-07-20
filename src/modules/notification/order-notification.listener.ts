@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { OrderStatusChangedEvent } from 'src/lib/events/order.events';
 import { NotificationService } from './notification.service';
+import { primaryFrontendUrl } from 'src/lib/common/utils';
 
 /**
  * Sends transactional SMS to online-ordering customers as their order moves
@@ -69,7 +70,10 @@ function normalizePhone(phone?: string | null): string | null {
 }
 
 function trackUrl(trackingToken?: string | null): string {
-  const base = process.env.FRONTEND_URL?.replace(/\/$/, '') ?? '';
+  // Deliberately no localhost fallback: this URL goes out over SMS, and an
+  // unreachable localhost link is worse for the customer than no link at all.
+  if (!process.env.FRONTEND_URL) return '';
+  const base = primaryFrontendUrl();
   return trackingToken && base ? `${base}/order/track/${trackingToken}` : '';
 }
 

@@ -1,0 +1,35 @@
+/**
+ * Setup-wizard progress, persisted on `Restaurant.onboardingState`.
+ *
+ * This is UI state, not domain state. It records where the user got to and
+ * what they chose to skip -- the actual configuration those steps produce
+ * (menu items, tables, tax settings) lives in its own tables and is the real
+ * source of truth. Nothing here is aggregated over, which is why it is a JSON
+ * blob rather than columns.
+ *
+ * Every field is optional: the wizard's shape changes over time, and a state
+ * blob written by an older client must stay readable by a newer one.
+ */
+export interface OnboardingState {
+  /** Step id the user was last on, e.g. 'menu'. Ids, not indices -- indices
+   *  shift when a conditional step (tables) is hidden for a business type. */
+  currentStepId?: string;
+  /** Furthest step reached, so back-navigation doesn't lock later steps. */
+  furthestStepId?: string;
+  /** Step ids the user explicitly skipped, so the resume banner can name them. */
+  skippedStepIds?: string[];
+  /** Per-step completion flags, keyed by step id. */
+  completed?: Record<string, boolean>;
+  /** Human-readable per-step summaries shown on the review screen. */
+  summaries?: Record<string, string>;
+  /** Feature slugs picked on the features step. */
+  selectedFeatures?: string[];
+}
+
+export interface OnboardingStatus {
+  state: OnboardingState;
+  completedAt: Date | null;
+  isComplete: boolean;
+}
+
+export const EMPTY_ONBOARDING_STATE: OnboardingState = {};

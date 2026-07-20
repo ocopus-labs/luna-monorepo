@@ -15,8 +15,8 @@ import {
   ValidationPipe,
 } from '@nestjs/common';
 import { Session } from '@thallesp/nestjs-better-auth';
-import type { Prisma } from '@prisma/client';
 import { FranchiseService } from './franchise.service';
+import { CreateBusinessDto } from 'src/modules/business';
 import {
   CreateFranchiseDto,
   UpdateFranchiseDto,
@@ -128,18 +128,18 @@ export class FranchiseController {
     return { message: 'Business added to franchise', business };
   }
 
+  /**
+   * Create a new location under this franchise.
+   *
+   * Takes the same validated `CreateBusinessDto` as `POST /business`. It was
+   * previously typed as an inline object literal, which meant class-validator
+   * had no metadata to work with and `address`/`contact`/`settings` reached
+   * Prisma as entirely unvalidated JSON.
+   */
   @Post(':id/businesses/create')
   async createBusiness(
     @Param('id') id: string,
-    @Body()
-    dto: {
-      name: string;
-      type: string;
-      description?: string;
-      address: Prisma.InputJsonValue;
-      contact: Prisma.InputJsonValue;
-      settings: Prisma.InputJsonValue;
-    },
+    @Body() dto: CreateBusinessDto,
     @Session() session: UserSession,
   ) {
     const business = await this.franchiseService.createBusiness(

@@ -1,6 +1,5 @@
 import {
   IsString,
-  IsNotEmpty,
   IsOptional,
   IsObject,
   IsUrl,
@@ -33,14 +32,21 @@ export class UpdateBusinessSettingsDto {
   @IsOptional()
   paymentMethods?: string[];
 
-  @IsObject()
-  @IsOptional()
-  features?: string[];
+  // NOTE: no `features` here on purpose. It used to be declared as
+  // `@IsObject() features?: string[]` -- a decorator/type mismatch that
+  // rejected the array it claimed to accept, and `updateSettings()` spreads
+  // the DTO into the settings JSON, so it would have landed in
+  // `settings.features` rather than the `enabledFeatures` column. Feature
+  // toggles have dedicated endpoints: POST /business/:id/features/enable|disable.
 }
 
 export class UpdateBusinessLogoDto {
-  @IsNotEmpty()
-  @ValidateIf((o) => o.logo && !o.logo.startsWith('data:'))
+  // An empty string is an explicit "remove the logo" -- the only way to clear
+  // one. Anything non-empty must be either a `data:` upload or a real URL.
+  @IsString()
+  @ValidateIf(
+    (o: UpdateBusinessLogoDto) => !!o.logo && !o.logo.startsWith('data:'),
+  )
   @IsUrl({}, { message: 'logo must be a valid URL' })
   logo: string;
 }

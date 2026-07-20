@@ -17,6 +17,10 @@ import {
 } from './dto';
 import { USER_ROLES, getRolePermissions } from 'src/lib/auth/roles.constants';
 import { mergeMoney } from 'src/lib/common/utils';
+import { BusinessService } from 'src/modules/business';
+import type { CreateBusinessDto } from 'src/modules/business';
+import { SubscriptionService } from 'src/modules/subscription';
+import { CloudinaryService } from 'src/lib/common/upload';
 
 /**
  * Franchise-level roles, as stored on `FranchiseUser.role`.
@@ -34,10 +38,61 @@ const FRANCHISE_ROLES = {
 export class FranchiseService {
   private readonly logger = new Logger(FranchiseService.name);
 
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private businessService: BusinessService,
+    private subscriptionService: SubscriptionService,
+    private cloudinaryService: CloudinaryService,
+  ) {}
+
+  /**
+   * Resolve an incoming franchise logo to a storable value.
+   *
+   * A `data:` URI is uploaded to Cloudinary and replaced by its URL -- writing
+   * the raw base64 straight to the `Franchise.logo` column (as this path used
+   * to) inlines a multi-hundred-KB blob into every row and every franchise
+   * list response. `blob:` URLs are browser-only and cannot be fetched here.
+   * An empty string clears the logo; anything else is already a URL.
+   */
+  private async processLogo(logo?: string): Promise<string | undefined> {
+    if (logo === undefined) return undefined;
+
+    if (logo.startsWith('blob:')) {
+      throw new BadRequestException(
+        'Blob URLs are not supported. Please upload the image as base64 data.',
+      );
+    }
+
+    if (logo.startsWith('data:')) {
+      const uploadResult = await this.cloudinaryService.uploadImage(
+        logo,
+        'franchise-logos',
+      );
+      return uploadResult.url;
+    }
+
+    return logo;
+  }
 
   async create(dto: CreateFranchiseDto, ownerId: string) {
+    // Plan gate. This endpoint previously had no authorization of any kind --
+    // any authenticated session could create unlimited franchises, on any plan
+    // including free. A franchise is inherently multi-location, so eligibility
+    // is the plan's own multi-location allowance rather than a separate flag.
+    const access =
+      await this.subscriptionService.checkMultiLocationAccess(ownerId);
+    if (!access.allowed) {
+      throw new ForbiddenException(
+        access.message ||
+          'Your current plan does not support franchises. Please upgrade.',
+      );
+    }
+
     const slug = await this.generateSlug(dto.name);
+
+    // Upload before opening the transaction -- a Cloudinary round trip inside
+    // one would hold the connection open for the length of a network call.
+    const logo = await this.processLogo(dto.logo);
 
     const franchise = await this.prisma.$transaction(async (tx) => {
       const f = await tx.franchise.create({
@@ -46,7 +101,7 @@ export class FranchiseService {
           slug,
           ownerId,
           description: dto.description,
-          logo: dto.logo,
+          logo,
           settings: (dto.settings || {}) as Prisma.InputJsonValue,
           branding: dto.branding as Prisma.InputJsonValue | undefined,
         },
@@ -123,7 +178,11 @@ export class FranchiseService {
     const updateData: Prisma.FranchiseUpdateInput = {};
     if (dto.name !== undefined) updateData.name = dto.name;
     if (dto.description !== undefined) updateData.description = dto.description;
-    if (dto.logo !== undefined) updateData.logo = dto.logo;
+    if (dto.logo !== undefined) {
+      // Empty string is an explicit "remove the logo".
+      const logo = await this.processLogo(dto.logo);
+      updateData.logo = logo === '' ? null : logo;
+    }
     if (dto.status !== undefined) updateData.status = dto.status;
     if (dto.settings !== undefined)
       updateData.settings = dto.settings as Prisma.InputJsonValue;
@@ -199,53 +258,35 @@ export class FranchiseService {
     return updated;
   }
 
+  /**
+   * Creates a new location under this franchise.
+   *
+   * Delegates to `BusinessService.create` rather than writing the row here.
+   * The hand-rolled version this replaces silently skipped everything the
+   * normal create path does: the location-limit check, the Cloudinary logo
+   * upload, `logo`/`subType` support, default `enabledFeatures` (children were
+   * created with `[]`), the audit log, expense-category seeding, and the
+   * currency/timezone column mirroring -- so an international franchise's
+   * locations all landed on the INR/UTC schema defaults regardless of what
+   * was in `settings`.
+   *
+   * The frontend had already routed around this by calling `POST /business`
+   * then attaching, which is what made a failed attach able to orphan a
+   * business. With the franchise context threaded through, that whole
+   * two-step dance goes away.
+   */
   async createBusiness(
     franchiseId: string,
-    businessData: {
-      name: string;
-      type: string;
-      description?: string;
-      address: Prisma.InputJsonValue;
-      contact: Prisma.InputJsonValue;
-      settings: Prisma.InputJsonValue;
-    },
+    dto: CreateBusinessDto,
     userId: string,
   ) {
     await this.validateFranchiseAccess(userId, franchiseId, [
-      'franchise_owner',
+      USER_ROLES.FRANCHISE_OWNER,
     ]);
 
-    const slug = await this.generateBusinessSlug(businessData.name);
-
-    const business = await this.prisma.$transaction(async (tx) => {
-      const biz = await tx.restaurant.create({
-        data: {
-          name: businessData.name,
-          slug,
-          type: businessData.type,
-          description: businessData.description,
-          ownerId: userId,
-          franchiseId,
-          configSource: 'hybrid',
-          address: businessData.address,
-          contact: businessData.contact,
-          businessInfo: { type: businessData.type },
-          settings: businessData.settings,
-          status: 'active',
-        },
-      });
-
-      await tx.businessUser.create({
-        data: {
-          restaurantId: biz.id,
-          userId,
-          role: USER_ROLES.RESTAURANT_OWNER,
-          status: 'active',
-          permissions: getRolePermissions(USER_ROLES.RESTAURANT_OWNER),
-        },
-      });
-
-      return biz;
+    const business = await this.businessService.create(dto, userId, {
+      franchiseId,
+      configSource: 'hybrid',
     });
 
     this.logger.log(

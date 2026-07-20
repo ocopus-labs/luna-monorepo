@@ -1,4 +1,9 @@
-import { Injectable, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { v2 as cloudinary, UploadApiResponse } from 'cloudinary';
 
@@ -53,19 +58,21 @@ export class CloudinaryService {
     // Validate MIME type
     const mimeMatch = imageData.match(/^data:(image\/[a-z+]+);base64,/);
     if (!mimeMatch) {
-      throw new Error('Invalid image data: must be a base64-encoded image');
+      throw new BadRequestException(
+        'Invalid image data: must be a base64-encoded image',
+      );
     }
 
     const mimeType = mimeMatch[1];
     if (!CloudinaryService.ALLOWED_MIME_TYPES.includes(mimeType)) {
-      throw new Error(
+      throw new BadRequestException(
         `Unsupported image type: ${mimeType}. Allowed: ${CloudinaryService.ALLOWED_MIME_TYPES.join(', ')}`,
       );
     }
 
     // Validate size
     if (imageData.length > CloudinaryService.MAX_BASE64_LENGTH) {
-      throw new Error('Image too large. Maximum size is 5MB.');
+      throw new BadRequestException('Image too large. Maximum size is 5MB.');
     }
   }
 
@@ -74,7 +81,9 @@ export class CloudinaryService {
     folder: string = 'business-logos',
   ): Promise<UploadResult> {
     if (!this.isConfigured) {
-      throw new Error('Cloudinary is not configured');
+      throw new ServiceUnavailableException(
+        'Image uploads are unavailable: the image service is not configured. Set CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET.',
+      );
     }
 
     this.validateImageData(imageData);
@@ -101,7 +110,21 @@ export class CloudinaryService {
       };
     } catch (error) {
       this.logger.error('Error uploading to Cloudinary:', error);
-      throw new Error('Failed to upload image');
+
+      // 401/403 mean the credentials are wrong or the account's plan does not
+      // include the Upload API (e.g. a Media Optimization-only account). That
+      // is an operator problem, not a caller problem -- say so explicitly
+      // rather than reporting a generic failure.
+      const httpCode = (error as { http_code?: number })?.http_code;
+      if (httpCode === 401 || httpCode === 403) {
+        throw new ServiceUnavailableException(
+          'Image upload rejected by the image service (authentication failed). Check the CLOUDINARY_* credentials and that the account has Upload API access.',
+        );
+      }
+
+      throw new ServiceUnavailableException(
+        'Failed to upload image. Please try again.',
+      );
     }
   }
 

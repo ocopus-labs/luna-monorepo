@@ -9,6 +9,8 @@ import { toNodeHandler } from 'better-auth/node';
 import { AuthService as BetterAuthService } from '@thallesp/nestjs-better-auth';
 import { AllExceptionsFilter } from './lib/common';
 import { CUSTOMER_AUTH_INSTANCE } from './modules/customer-auth';
+import { frontendOrigins } from './lib/common/utils';
+import { createCustomerAuthRequestMiddleware } from './lib/auth';
 
 dotenv.config();
 
@@ -90,9 +92,27 @@ async function bootstrap() {
     bodyParser: false,
   });
 
+  // Trust the reverse proxy so req.ip is the real client rather than the
+  // proxy's own address. This app runs behind a Cloudflare tunnel, whose
+  // cloudflared process connects over loopback — without this every external
+  // request looks like 127.0.0.1 and anything keyed on req.ip (the throttler,
+  // audit logs, the customer OTP IP limit) collapses into one shared bucket.
+  //
+  // 'loopback' means only a proxy on the local machine may set X-Forwarded-For,
+  // so an external client cannot spoof its address. Override with TRUST_PROXY
+  // for other topologies (e.g. a hop count for chained proxies).
+  const trustProxy = process.env.TRUST_PROXY || 'loopback';
+  app
+    .getHttpAdapter()
+    .getInstance()
+    .set(
+      'trust proxy',
+      /^\d+$/.test(trustProxy) ? Number(trustProxy) : trustProxy,
+    );
+
   // Enable CORS BEFORE any route handlers so all responses get CORS headers
   app.enableCors({
-    origin: (process.env.FRONTEND_URL || 'http://localhost:5173').split(','),
+    origin: frontendOrigins(),
     credentials: true,
   });
 
@@ -102,8 +122,12 @@ async function bootstrap() {
   const authHandler = toNodeHandler(betterAuthService.instance as any);
   app.use('/api/auth', authHandler);
 
-  // Mount the customer Better Auth handler on Express at /api/customer-auth
+  // Mount the customer Better Auth handler on Express at /api/customer-auth.
+  // The middleware must run first: it rejects untrusted origins (Better Auth's
+  // own check does not cover the OTP send route) and establishes the async
+  // context carrying the client IP into the sendOTP callback.
   const customerAuthHandler = toNodeHandler(app.get(CUSTOMER_AUTH_INSTANCE));
+  app.use('/api/customer-auth', createCustomerAuthRequestMiddleware());
   app.use('/api/customer-auth', customerAuthHandler);
 
   // Apply raw body capture for webhook routes BEFORE any other middleware.

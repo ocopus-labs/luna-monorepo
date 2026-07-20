@@ -1,4 +1,30 @@
-import { ForbiddenException } from '@nestjs/common';
+/**
+ * `franchise.service.ts` now imports the `src/modules/business` barrel (to
+ * delegate location creation to BusinessService), which reaches
+ * `business.controller` -> `src/lib/common` -> `@thallesp/nestjs-better-auth`,
+ * an ESM-only package using `import.meta` that ts-jest cannot downlevel to
+ * CJS. Same stub as `business.service.spec.ts`; the decorators are
+ * metadata-only and unreachable from the paths under test.
+ */
+jest.mock('@thallesp/nestjs-better-auth', () => {
+  const noopDecorator = () => () => undefined;
+  return {
+    AllowAnonymous: noopDecorator,
+    OptionalAuth: noopDecorator,
+    Session: noopDecorator,
+    Roles: noopDecorator,
+    AuthGuard: class {},
+    AuthService: class {},
+    AuthModule: class {},
+  };
+});
+
+jest.mock('better-auth/node', () => ({
+  fromNodeHeaders: () => new Headers(),
+  toNodeHandler: () => () => undefined,
+}));
+
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { FranchiseService } from './franchise.service';
 
 /**
@@ -33,6 +59,9 @@ const makeService = (membership: { role: Role } | null) => {
       findMany: jest
         .fn()
         .mockResolvedValue([{ id: 'b-1', name: 'Location 1' }]),
+      // Present so the delegation tests can assert it is never called --
+      // location rows must be written by BusinessService, not here.
+      create: jest.fn(),
     },
     order: {
       count: jest.fn().mockResolvedValue(0),
@@ -47,8 +76,34 @@ const makeService = (membership: { role: Role } | null) => {
     },
     $transaction: jest.fn().mockResolvedValue([]),
   };
-  const service = new FranchiseService(prisma as any);
-  return { service, prisma };
+  // Location creation delegates to BusinessService; these tests exercise
+  // franchise authz, not business creation, so a stub is enough.
+  const businessService = { create: jest.fn() };
+  // Plan gate on franchise creation. Defaults to an eligible plan so the
+  // membership tests below aren't all short-circuited by billing.
+  const subscriptionService = {
+    checkMultiLocationAccess: jest.fn().mockResolvedValue({ allowed: true }),
+  };
+  // Franchise logos go through Cloudinary; these tests pass URLs (not `data:`
+  // URIs), so the upload is never reached -- the stub just satisfies the ctor.
+  const cloudinaryService = {
+    uploadImage: jest
+      .fn()
+      .mockResolvedValue({ url: 'https://cdn.test/logo.png', publicId: 'p-1' }),
+  };
+  const service = new FranchiseService(
+    prisma as any,
+    businessService as any,
+    subscriptionService as any,
+    cloudinaryService as any,
+  );
+  return {
+    service,
+    prisma,
+    businessService,
+    subscriptionService,
+    cloudinaryService,
+  };
 };
 
 /** Every method that takes a franchise id and previously had no authz. */
@@ -170,5 +225,200 @@ describe('FranchiseService.validateFranchiseAccess', () => {
     expect(prisma.franchiseUser.findFirst).toHaveBeenCalledWith({
       where: { userId: 'u-1', franchiseId: 'f-1', status: 'active' },
     });
+  });
+});
+
+/**
+ * Location creation under a franchise.
+ *
+ * This path used to write the Restaurant row itself, skipping the
+ * location-limit check, feature defaults, audit log, expense seeding and
+ * currency/timezone mirroring that `BusinessService.create` performs. It now
+ * delegates, and passes the franchise context so the link happens inside that
+ * service's transaction rather than as a follow-up update that could fail and
+ * orphan the business.
+ */
+describe('FranchiseService.createBusiness', () => {
+  const DTO = {
+    name: 'Acme Pune',
+    type: 'restaurant',
+    address: { street: '1 Main St', city: 'Pune', country: 'IN' },
+    contact: { email: 'pune@acme.test', phone: '9999999999' },
+    settings: { timezone: 'Asia/Kolkata', currency: 'INR', taxRate: '5' },
+  } as never;
+
+  it('rejects a non-member', async () => {
+    const { service, businessService } = makeService(null);
+
+    await expect(
+      service.createBusiness('f-1', DTO, 'u-outsider'),
+    ).rejects.toThrow(ForbiddenException);
+    expect(businessService.create).not.toHaveBeenCalled();
+  });
+
+  it.each(['manager', 'viewer'] as const)(
+    'rejects a franchise %s — adding locations is owner-only',
+    async (role) => {
+      const { service, businessService } = makeService({ role });
+
+      await expect(
+        service.createBusiness('f-1', DTO, 'u-staff'),
+      ).rejects.toThrow(ForbiddenException);
+      expect(businessService.create).not.toHaveBeenCalled();
+    },
+  );
+
+  it('delegates to BusinessService with the franchise context attached', async () => {
+    const { service, businessService } = makeService({
+      role: 'franchise_owner',
+    });
+    businessService.create.mockResolvedValue({ id: 'biz-9' });
+
+    await service.createBusiness('f-1', DTO, 'u-owner');
+
+    expect(businessService.create).toHaveBeenCalledWith(DTO, 'u-owner', {
+      franchiseId: 'f-1',
+      configSource: 'hybrid',
+    });
+  });
+
+  it('does not write the restaurant row itself', async () => {
+    const { service, prisma, businessService } = makeService({
+      role: 'franchise_owner',
+    });
+    businessService.create.mockResolvedValue({ id: 'biz-9' });
+
+    await service.createBusiness('f-1', DTO, 'u-owner');
+
+    // The single create path is BusinessService's -- a second one here is how
+    // the two diverged in the first place.
+    expect(prisma.restaurant.create).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * Franchise creation was completely unguarded -- no role check, no plan check.
+ * Any authenticated session could create unlimited franchises on a free plan.
+ * Eligibility is the plan's multi-location allowance, since a franchise is
+ * inherently multi-location.
+ */
+describe('FranchiseService.create — plan gate', () => {
+  const DTO = { name: 'Acme Group' } as never;
+
+  it('rejects a single-location plan', async () => {
+    const { service, prisma, subscriptionService } = makeService(null);
+    subscriptionService.checkMultiLocationAccess.mockResolvedValue({
+      allowed: false,
+      limit: 1,
+      message: 'Your Free plan covers a single location.',
+    });
+
+    await expect(service.create(DTO, 'u-free')).rejects.toThrow(
+      ForbiddenException,
+    );
+    // Nothing may be written before the gate passes.
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('surfaces the upgrade message from the subscription check', async () => {
+    const { service, subscriptionService } = makeService(null);
+    subscriptionService.checkMultiLocationAccess.mockResolvedValue({
+      allowed: false,
+      message: 'Your Free plan covers a single location.',
+    });
+
+    await expect(service.create(DTO, 'u-free')).rejects.toThrow(
+      'Your Free plan covers a single location.',
+    );
+  });
+
+  it('allows a multi-location plan', async () => {
+    const { service, prisma, subscriptionService } = makeService(null);
+    subscriptionService.checkMultiLocationAccess.mockResolvedValue({
+      allowed: true,
+      limit: 5,
+    });
+    // generateSlug() probes this until it finds a free slug. The shared mock
+    // always resolves an existing franchise, which would spin forever.
+    prisma.franchise.findUnique.mockResolvedValue(null);
+    prisma.$transaction.mockImplementation(
+      async (cb: (tx: unknown) => unknown) =>
+        cb({
+          franchise: {
+            create: jest
+              .fn()
+              .mockResolvedValue({ id: 'f-9', name: 'Acme Group' }),
+          },
+          franchiseUser: { create: jest.fn().mockResolvedValue({}) },
+        }),
+    );
+
+    await expect(service.create(DTO, 'u-pro')).resolves.toEqual(
+      expect.objectContaining({ id: 'f-9' }),
+    );
+  });
+});
+
+describe('FranchiseService.create — logo handling', () => {
+  const PNG = 'data:image/png;base64,iVBORw0KGgo=';
+
+  function arrangeCreate() {
+    const ctx = makeService(null);
+    const franchiseCreate = jest
+      .fn()
+      .mockResolvedValue({ id: 'f-9', name: 'Acme Group' });
+
+    ctx.prisma.franchise.findUnique.mockResolvedValue(null);
+    ctx.prisma.$transaction.mockImplementation(
+      async (cb: (tx: unknown) => unknown) =>
+        cb({
+          franchise: { create: franchiseCreate },
+          franchiseUser: { create: jest.fn().mockResolvedValue({}) },
+        }),
+    );
+
+    return { ...ctx, franchiseCreate };
+  }
+
+  // The regression this guards: `logo: dto.logo` wrote the raw base64 straight
+  // into the column, inlining a multi-hundred-KB blob into every franchise row
+  // and every list response.
+  it('uploads a base64 logo and stores the returned URL, not the blob', async () => {
+    const { service, cloudinaryService, franchiseCreate } = arrangeCreate();
+
+    await service.create({ name: 'Acme Group', logo: PNG } as never, 'u-pro');
+
+    expect(cloudinaryService.uploadImage).toHaveBeenCalledWith(
+      PNG,
+      'franchise-logos',
+    );
+    expect(franchiseCreate.mock.calls[0][0].data.logo).toBe(
+      'https://cdn.test/logo.png',
+    );
+  });
+
+  it('passes an existing URL through without re-uploading', async () => {
+    const { service, cloudinaryService, franchiseCreate } = arrangeCreate();
+
+    await service.create(
+      { name: 'Acme Group', logo: 'https://cdn.test/existing.png' } as never,
+      'u-pro',
+    );
+
+    expect(cloudinaryService.uploadImage).not.toHaveBeenCalled();
+    expect(franchiseCreate.mock.calls[0][0].data.logo).toBe(
+      'https://cdn.test/existing.png',
+    );
+  });
+
+  it('rejects a blob: URL, which cannot be fetched server-side', async () => {
+    const { service } = arrangeCreate();
+
+    await expect(
+      service.create(
+        { name: 'Acme Group', logo: 'blob:http://localhost/abc' } as never,
+        'u-pro',
+      ),
+    ).rejects.toThrow(BadRequestException);
   });
 });

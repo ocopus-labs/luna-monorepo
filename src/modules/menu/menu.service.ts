@@ -61,18 +61,16 @@ export class MenuService {
       );
     }
 
-    // If it's a base64 data URL, upload to Cloudinary
+    // If it's a base64 data URL, upload to Cloudinary. The upload service already
+    // reports the actionable reason (bad image -> 400, service/credentials
+    // problem -> 503), so pass it through instead of flattening every cause to
+    // "Failed to upload image".
     if (imageData.startsWith('data:')) {
-      try {
-        const uploadResult = await this.cloudinaryService.uploadImage(
-          imageData,
-          'menu-items',
-        );
-        return uploadResult.url;
-      } catch (error) {
-        this.logger.error('Failed to upload menu item image:', error);
-        throw new BadRequestException('Failed to upload image');
-      }
+      const uploadResult = await this.cloudinaryService.uploadImage(
+        imageData,
+        'menu-items',
+      );
+      return uploadResult.url;
     }
 
     // If it's already a URL, return as-is

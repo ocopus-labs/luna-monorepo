@@ -87,9 +87,37 @@ describe('CheckoutAuthGuard', () => {
     await expect(guard.canActivate(ctx)).rejects.toThrow(UnauthorizedException);
   });
 
-  it('throws ForbiddenException with PHONE_VERIFICATION_REQUIRED when phoneNumberVerified is false', async () => {
+  it('allows checkout with an unverified phone when requirePhoneVerification is not set', async () => {
     const prisma = makePrisma({
       settings: { ordering: { onlineOrdering: { authEnabled: true } } },
+    });
+    const req: Record<string, unknown> = { params: { slug: 'my-restaurant' } };
+    const customerAuth = {
+      canActivate: jest.fn().mockImplementation((ctx: ExecutionContext) => {
+        const r = ctx.switchToHttp().getRequest();
+        r.endCustomer = { id: 'ec-1', phoneNumberVerified: false };
+        return Promise.resolve(true);
+      }),
+    };
+    const guard = new CheckoutAuthGuard(prisma as any, customerAuth as any);
+
+    const ctx = {
+      switchToHttp: () => ({ getRequest: () => req }),
+    } as unknown as ExecutionContext;
+
+    await expect(guard.canActivate(ctx)).resolves.toBe(true);
+  });
+
+  it('throws ForbiddenException with PHONE_VERIFICATION_REQUIRED when requirePhoneVerification is on and phoneNumberVerified is false', async () => {
+    const prisma = makePrisma({
+      settings: {
+        ordering: {
+          onlineOrdering: {
+            authEnabled: true,
+            requirePhoneVerification: true,
+          },
+        },
+      },
     });
     // CustomerAuthGuard resolves (auth passes) but sets endCustomer on request
     const req: Record<string, unknown> = { params: { slug: 'my-restaurant' } };

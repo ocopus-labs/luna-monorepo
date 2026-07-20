@@ -37,6 +37,7 @@ import { SearchModule } from './modules/search';
 import { McpModule } from './modules/mcp';
 import { TaxModule } from './modules/tax';
 import { QrModule } from './modules/qr';
+import { OnboardingModule } from './modules/onboarding';
 import { CustomerOrderModule } from './modules/customer-order';
 import { FranchiseModule } from './modules/franchise';
 import { ReservationModule } from './modules/reservation';
@@ -55,6 +56,7 @@ import { PurchaseOrderModule } from './modules/purchase-order';
 import { AccountingModule } from './modules/accounting';
 import { PaymentCredentialsModule } from './modules/payment-credentials';
 import { CustomerAuthModule } from './modules/customer-auth';
+import { AccountModule } from './modules/account';
 
 @Module({
   imports: [
@@ -140,6 +142,7 @@ import { CustomerAuthModule } from './modules/customer-auth';
     McpModule,
     TaxModule,
     QrModule,
+    OnboardingModule,
     CustomerOrderModule,
     FranchiseModule,
     ReservationModule,
@@ -158,6 +161,7 @@ import { CustomerAuthModule } from './modules/customer-auth';
     AccountingModule,
     PaymentCredentialsModule,
     CustomerAuthModule,
+    AccountModule,
   ],
   controllers: [AppController],
   providers: [

@@ -1,11 +1,15 @@
-import { betterAuth } from 'better-auth';
+// APIError comes from the package root, not 'better-auth/api': the subpath
+// resolves to ESM-only under Jest's CJS runtime and fails to parse.
+import { betterAuth, APIError } from 'better-auth';
 import type { BetterAuthOptions } from 'better-auth';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
 import { phoneNumber } from 'better-auth/plugins';
 import { PrismaClient } from '@prisma/client';
-import { Logger } from '@nestjs/common';
+import { Logger, HttpException, HttpStatus } from '@nestjs/common';
 import type { SmsSender } from '../sms/sms-sender.interface';
 import type { CustomerOtpRateLimiter } from './customer-otp-rate-limiter';
+import { frontendOrigins } from '../common/utils';
+import { getCustomerOtpContext } from './customer-otp-context';
 
 const logger = new Logger('CustomerAuthConfig');
 
@@ -24,7 +28,7 @@ export const createCustomerAuthConfig = (
     secret: process.env.CUSTOMER_AUTH_SECRET,
     trustedOrigins: [
       process.env.CUSTOMER_AUTH_BASE_URL || 'http://localhost:3000',
-      process.env.FRONTEND_URL || 'http://localhost:5173',
+      ...frontendOrigins(),
     ],
 
     // See auth.config.ts: cast normalizes the Prisma adapter's nested
@@ -55,8 +59,29 @@ export const createCustomerAuthConfig = (
     },
     verification: { modelName: 'endCustomerVerification' },
 
+    // Mirrors the staff instance's cookie handling (see auth.config.ts). The
+    // two run as separate Better Auth instances, so nothing is shared between
+    // them by default and every attribute has to be restated here.
+    //
+    // cookiePrefix keeps customer cookies namespaced away from staff ones
+    // (customer.session_token vs session_token) — required because
+    // COOKIE_DOMAIN scopes both to the parent domain, so they now travel to
+    // the same hosts and would otherwise collide.
     advanced: {
       cookiePrefix: 'customer',
+      useSecureCookies: process.env.NODE_ENV === 'production',
+      crossSubDomainCookies: {
+        enabled: !!process.env.COOKIE_DOMAIN,
+        domain: process.env.COOKIE_DOMAIN,
+      },
+      cookies: {
+        session_token: {
+          attributes: {
+            sameSite: 'lax' as const,
+            secure: process.env.NODE_ENV === 'production',
+          },
+        },
+      },
     },
 
     socialProviders: {
@@ -75,11 +100,30 @@ export const createCustomerAuthConfig = (
           phoneNumber: string;
           code: string;
         }) => {
-          // Phone-level rate limiting applied here.
-          // IP-level enforcement (5/hr per IP) will be added at the Nest controller
-          // layer in the mounting phase (Phase 4), since Better Auth's sendOTP
-          // callback does not expose the originating request or IP address.
-          rateLimiter.assertCanSend(to, null);
+          // Better Auth does not pass the request into this callback, so the
+          // IP arrives via async context established by
+          // createCustomerAuthRequestMiddleware. It is null when the request
+          // came over loopback with no CF-Connecting-IP, in which case the
+          // limiter applies its phone-scoped limits only.
+          //
+          // The limiter throws a Nest HttpException, but this handler is
+          // mounted straight onto Express and never reaches Nest's exception
+          // filter — an uncaught one surfaces as a blank 500. Translating it
+          // to Better Auth's APIError is what makes the client see a real 429.
+          try {
+            rateLimiter.assertCanSend(to, getCustomerOtpContext()?.ip ?? null);
+          } catch (err) {
+            if (
+              err instanceof HttpException &&
+              err.getStatus() === HttpStatus.TOO_MANY_REQUESTS
+            ) {
+              throw new APIError('TOO_MANY_REQUESTS', {
+                message: err.message,
+                code: 'OTP_RATE_LIMITED',
+              });
+            }
+            throw err;
+          }
           logger.log(
             { event: 'customer.otp_sent', phoneSuffix: to.slice(-4) },
             'Customer OTP sent',

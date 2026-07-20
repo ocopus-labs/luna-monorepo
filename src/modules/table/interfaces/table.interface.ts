@@ -26,6 +26,19 @@ export interface TableSession {
   customerCount?: number;
   staffId?: string;
   staffName?: string;
+
+  /**
+   * Live running total for the session's order, resolved on read — NOT stored.
+   * The persisted `currentSession` is a snapshot taken at seat time, so anything
+   * denormalised here would go stale the moment an item is added, and a stale
+   * number is a wrong bill in front of a customer.
+   *
+   * `null` means the order could not be resolved (deleted, or moved to another
+   * restaurant); absent means totals were not requested on this code path.
+   */
+  currentTotal?: number | null;
+  /** Line-item count on the live order. Same read-time resolution as above. */
+  itemCount?: number;
 }
 
 export interface TableReservation {

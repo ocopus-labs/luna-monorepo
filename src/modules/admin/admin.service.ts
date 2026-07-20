@@ -11,6 +11,7 @@ import {
   MoneyByCurrency,
   mergeMoney,
   moneyByCurrency,
+  primaryFrontendUrl,
 } from 'src/lib/common/utils';
 import { Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
@@ -1260,7 +1261,7 @@ export class AdminService {
       ? `Great news! Your plan has been upgraded to ${planDisplayName} as a complimentary gift. Enjoy the new features!`
       : `Your plan has been changed to ${planDisplayName}. Please reach out if you have any questions.`;
 
-    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
+    const frontendUrl = primaryFrontendUrl();
     const actionUrl = business
       ? `${frontendUrl}/dashboard/${business.slug}`
       : frontendUrl;

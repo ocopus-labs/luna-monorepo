@@ -284,4 +284,8 @@ export class UpdateOnlineOrderingSettingsDto {
   @IsOptional()
   @IsBoolean()
   authEnabled?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  requirePhoneVerification?: boolean;
 }

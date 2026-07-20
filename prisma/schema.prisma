@@ -36,6 +36,13 @@ model Restaurant {
   stats                 Json?
   enabledFeatures       String[]            @default([]) @map("enabled_features")
   featureGraceExpiresAt DateTime?           @map("feature_grace_expires_at")
+  // Setup-wizard progress. `onboardingState` is untyped on purpose -- it is
+  // wizard-shaped UI state (current step, skipped sections, summary strings)
+  // that changes whenever the wizard does, and nothing aggregates over it.
+  // `onboardingCompletedAt` is the one queryable fact: NULL means the user
+  // never finished setup, which is what drives the resume banner.
+  onboardingState       Json?               @map("onboarding_state")
+  onboardingCompletedAt DateTime?           @map("onboarding_completed_at")
   createdAt             DateTime            @default(now()) @map("created_at")
   updatedAt             DateTime            @updatedAt @map("updated_at")
   analyticsDailies      AnalyticsDaily[]

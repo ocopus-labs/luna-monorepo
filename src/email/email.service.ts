@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import * as nodemailer from 'nodemailer';
 import { Transporter } from 'nodemailer';
+import { primaryFrontendUrl } from 'src/lib/common/utils';
 
 export interface EmailOptions {
   to: string | string[];
@@ -90,7 +91,7 @@ export class EmailService {
     resetToken: string,
     name: string,
   ): Promise<boolean> {
-    const resetUrl = `${process.env.FRONTEND_URL || 'http://localhost:5173'}/reset-password?token=${resetToken}`;
+    const resetUrl = `${primaryFrontendUrl()}/reset-password?token=${resetToken}`;
 
     const html = `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">

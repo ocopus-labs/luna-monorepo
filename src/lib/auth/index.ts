@@ -2,6 +2,12 @@
 export { createAuthConfig } from './auth.config';
 export * from './customer-auth.config';
 export { CustomerOtpRateLimiter } from './customer-otp-rate-limiter';
+export { createCustomerAuthRequestMiddleware } from './customer-auth-request.middleware';
+export {
+  runWithCustomerOtpContext,
+  getCustomerOtpContext,
+  type CustomerOtpContext,
+} from './customer-otp-context';
 export {
   USER_ROLES,
   PERMISSIONS,
