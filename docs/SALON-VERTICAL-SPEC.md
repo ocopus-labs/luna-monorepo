@@ -224,7 +224,126 @@ Reuse the menu module rather than building a second catalog.
 and inventory linkage, and it would need its own path through order creation. The cost of the
 extra fields on `MenuItem` is far lower than a second catalog the money path has to learn.
 
-### Phase 2 — Appointments core *(~2–2.5 weeks)*
+### Phase 2 — Appointments core *(~2–2.5 weeks)* — **DESIGN RESOLVED (2026-07-29)**
+
+Seven read-only surveys of the surrounding subsystems settled the open questions below.
+Where this section and the original plan (kept after it) disagree, this section wins.
+
+**What already exists and must be used, not rebuilt:**
+
+- `zonedWallClockToUtc(y, m, d, tz, h, min, s)` — `src/lib/common/utils/date.util.ts:140`.
+  Zero-dependency, Intl-based, and already correct across both DST failure modes (it
+  resolves twice and verifies by reading back, taking the earlier instant on an ambiguous
+  fall-back hour and snapping forward through a spring-forward gap). 23 tests, including
+  `America/Santiago` and `America/Havana`, which transition *at midnight*.
+  **Do not add date-fns / luxon / dayjs.** The backend has no date library at all, by
+  choice; a second one would fork the definition of a business day.
+- Half-open ranges `[start, end)` everywhere, per `InstantRange` (`date.util.ts:31`). Range
+  queries use `lt` on the end bound. `lte` double-counts an appointment starting exactly on
+  a day boundary.
+- `parseDateOnlyInTz(dateStr, tz)` (`date.util.ts:347`) is how a `?date=YYYY-MM-DD` param
+  becomes a day window. Never `new Date(str)` — the frontend sends browser-local date
+  strings in 43 places and will keep doing so.
+
+**Resolved decisions:**
+
+1. **`start_at` / `end_at` are `TIMESTAMPTZ`**, mapped `@db.Timestamptz(3)`, diverging
+   deliberately from every other `DateTime` in the schema (Prisma emits `TIMESTAMP(3)`,
+   i.e. *without* time zone). The spec's original `tstzrange(...)` does not compile against
+   a plain Prisma column — that mismatch is why. The alternative, `tsrange` over
+   UTC-by-convention columns, is correct only while every session's `TimeZone` setting
+   agrees; the exclusion constraint is evaluated *by the database*, so the database must
+   know what the values mean. Two columns, confined, documented.
+2. **A booking may not cross outlet-local midnight** in this phase. `durationMinutes` (≤1440)
+   plus two buffers (≤480 each) admits a 32-hour appointment, which every downstream
+   assumption — business hours, shifts, the day calendar — would have to handle. Reject at
+   the DTO with a clear message; revisit if a spa asks.
+3. **Slots step in wall-clock minutes, re-resolved through `zonedWallClockToUtc` each step**,
+   not by adding milliseconds. A booking grid is a local-time artefact: the salon means
+   10:00, 10:15, 10:30 as *they* experience them. The consequence is that a spring-forward
+   day genuinely has one hour less capacity, which is true, and the tests assert the count.
+4. **Slot granularity is a request parameter** (default 15, restricted to 5/10/15/20/30/60),
+   not a constant. Salons differ and it costs nothing to accept.
+5. **Two migrations, not one.** `…_add_appointments` (extension + table + indexes + FKs) and
+   `…_add_appointment_overlap_constraint` (the `EXCLUDE`). This repo has no
+   down-migrations — corrections ship as new forward migrations — so the constraint most
+   likely to need revising is isolated where it can be dropped and re-added alone.
+6. **`completed` still blocks the slot.** The constraint exempts only `cancelled` and
+   `no_show`. A finished appointment still consumed that chair; an overlap with one is a
+   data error, not history.
+
+**New shared helpers (both belong in `src/lib/common/utils/`, not in the module):**
+
+- `wallClockStringToUtc(day, 'HH:mm', tz)` — validates against the same regex the shift DTOs
+  use (`/^([01]\d|2[0-3]):[0-5]\d$/`) and delegates to `zonedWallClockToUtc`. There are
+  currently **three** hand-rolled `HH:mm` parsers in the repo (`account.util.ts:228`,
+  `schedule.service.ts:508`, inline at `reservation.service.ts:73`), one of which returns
+  `NaN` silently. This is the "one helper, not each call site" mitigation the risk register
+  asks for, and it did not exist.
+- `businessHoursWindowsFor(hours, tz, date)` — returns explicit `[startUtc, endUtc)` windows,
+  empty when unconfigured. Extracted from `isOpenNow` (`modules/account/account.util.ts:289`),
+  whose **fail-open default is right for a dashboard badge and dangerous for bookings**.
+  Keep its crossing-midnight handling and its defensive parsing; drop the default-to-open.
+  Day keys are capitalised English weekday names and must be compared case-insensitively —
+  the repo already contains both `Monday` and `monday` fixtures.
+
+**Gotchas the surveys found, each of which is a silent wrong answer:**
+
+- `Shift.date` is `@db.Date`, which Prisma returns as **UTC midnight**. Feed
+  `getUTCFullYear/Month/Date` into the composer. Passing it through `formatDateOnlyInTz`
+  shifts it a day west for any negative-offset outlet.
+- `ScheduleService.timesOverlap` (`schedule.service.ts:502`) compares naked minutes-of-day
+  and returns *no conflict* for any window crossing midnight, so a 22:00–02:00 shift
+  contains nothing and conflicts with nothing. **Do not reuse `detectConflicts`.** Write
+  appointment-native overlap on real instants.
+- `isValidTimeZone` (`date.util.ts:74`) exists and is never called. `Restaurant.timezone`
+  accepts any 50-character string and fails at *read* time inside `Intl` — which, once
+  bookings depend on it, is a 500 in the booking flow rather than a wrong dashboard number.
+  Wire it into the business DTOs as part of this phase.
+- The slot maths goes in a **pure, Prisma-free `availability.ts`** that imports `date.util`
+  *directly*, not through the `src/lib/common` barrel — the barrel re-exports ESM-only
+  Better Auth decorators that ts-jest cannot load (`account.util.ts:6-9` documents this).
+  This is what makes the mandatory DST tests cheap enough to actually write.
+- `durationMinutes` is optional and lives in the `menu_items` JSON blob, so it cannot be
+  joined on and a service without one is representable. Reject that at booking time with a
+  clear error rather than defaulting to zero and generating infinite empty slots.
+
+**Customer linkage:** `Appointment.customerId` → `Customer` (the encrypted path), mirroring
+`Order`. **No FK to `EndCustomer`** — reach the global identity via `Customer.endCustomerId`.
+No customer name, phone or email anywhere on the appointment row, `notes` included; the
+`Order.customerInfo` / `Reservation.customerName` plaintext snapshots are the P0 precedent
+being avoided, not copied. A spec asserts the persisted `services` JSON contains no customer
+keys, so "just add the phone for the reminder SMS" fails a test rather than a review.
+
+**Conflict handling:** the application pre-checks to return a friendly message; the
+constraint is what makes it correct under concurrency. The violation is **SQLSTATE 23P01**,
+*not* Prisma's `P2002` — the `e.code === 'P2002'` idiom used elsewhere will not catch it, and
+there is no existing exclusion constraint in the repo to copy from. `isOverlapConflict()`
+needs its own unit test.
+
+**Cross-tenant writes:** `staffId` and `customerId` arrive in the request body and must be
+verified against `restaurantId` before use. The schedule module validates `templateId` and
+not `businessUserId`, which is a live cross-tenant write path — do not inherit it.
+
+**Commit plan** (each independently reviewable and green):
+
+1. `wallClockStringToUtc` + `businessHoursWindowsFor` + `isValidTimeZone` wired into the
+   business DTOs. Pure utilities, full DST tests. No appointments yet.
+2. Schema + both migrations + generated types. No endpoints.
+3. `availability.ts` (pure) + its DST / non-IST / midnight-transition tests.
+4. Service + controller + DTOs + tenant-scoping and conflict-mapping tests.
+5. Frontend: route, day calendar, booking dialog, nav entry.
+
+**Known blockers found outside this phase' scope,** listed because Phase 2 sits next to them:
+the schedule module is broken end to end (`req.businessUser` carries no `id`, so
+`POST leave-requests` always 400s; the frontend client sends `userId` where the DTO requires
+`businessUserId`, so no shift can be created from the UI at all), and there is no calendar or
+timeline component anywhere in the frontend to reuse — the staff roster is an inline
+`<table>` whitelisted out of the design-token guardrail.
+
+Original plan follows, for the record.
+
+---
 
 The one genuinely new module. `backend/src/modules/appointment/` per the standard layout.
 
