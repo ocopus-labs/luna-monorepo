@@ -35,6 +35,7 @@ import type { LinkedMenuItem } from '../inventory/interfaces';
 import { AuditLogService } from 'src/lib/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { MENU_TEMPLATES } from './config/menu-templates';
+import { getDefaultCategories } from './config/default-categories';
 
 @Injectable()
 export class MenuService {
@@ -1233,6 +1234,7 @@ export class MenuService {
             isVegan: item.isVegan,
             isGlutenFree: item.isGlutenFree,
             preparationTime: item.preparationTime,
+            durationMinutes: item.durationMinutes,
             sortOrder: index,
           } as CreateMenuItemDto,
           userId,
@@ -1340,111 +1342,7 @@ export class MenuService {
     });
     const businessType = (business?.type || 'restaurant').toLowerCase();
 
-    const categoryMap: Record<string, { name: string; description: string }[]> =
-      {
-        restaurant: [
-          {
-            name: 'Appetizers',
-            description: 'Start your meal with these delicious appetizers',
-          },
-          { name: 'Main Course', description: 'Hearty main dishes' },
-          { name: 'Beverages', description: 'Refreshing drinks' },
-          { name: 'Desserts', description: 'Sweet treats to end your meal' },
-          { name: 'Sides', description: 'Perfect accompaniments' },
-        ],
-        cafe: [
-          {
-            name: 'Hot Drinks',
-            description: 'Coffee, tea, and other hot beverages',
-          },
-          {
-            name: 'Cold Drinks',
-            description: 'Iced coffees, smoothies, and cold beverages',
-          },
-          { name: 'Pastries', description: 'Fresh baked goods and pastries' },
-          { name: 'Sandwiches', description: 'Light meals and sandwiches' },
-          { name: 'Snacks', description: 'Quick bites and light snacks' },
-        ],
-        bar: [
-          { name: 'Cocktails', description: 'Signature and classic cocktails' },
-          { name: 'Beer', description: 'Draft and bottled beers' },
-          { name: 'Wine', description: 'Red, white, and sparkling wines' },
-          { name: 'Spirits', description: 'Premium spirits and liquors' },
-          { name: 'Bar Snacks', description: 'Appetizers and bar bites' },
-        ],
-        salon: [
-          {
-            name: 'Haircuts',
-            description: 'Hair cutting and styling services',
-          },
-          { name: 'Coloring', description: 'Hair coloring and highlights' },
-          { name: 'Treatments', description: 'Hair and scalp treatments' },
-          {
-            name: 'Styling',
-            description: 'Blowouts and special occasion styling',
-          },
-          { name: 'Products', description: 'Retail hair care products' },
-        ],
-        gym: [
-          { name: 'Memberships', description: 'Gym membership plans' },
-          {
-            name: 'Personal Training',
-            description: 'One-on-one training sessions',
-          },
-          { name: 'Group Classes', description: 'Fitness group classes' },
-          {
-            name: 'Supplements',
-            description: 'Nutrition and supplement products',
-          },
-          { name: 'Merchandise', description: 'Gym apparel and accessories' },
-        ],
-        retail: [
-          {
-            name: 'New Arrivals',
-            description: 'Latest products and new stock',
-          },
-          { name: 'Best Sellers', description: 'Top-selling products' },
-          { name: 'Sale', description: 'Discounted items on sale' },
-          { name: 'Accessories', description: 'Add-on accessories and extras' },
-          { name: 'Gift Cards', description: 'Gift cards and vouchers' },
-        ],
-        clinic: [
-          {
-            name: 'Consultations',
-            description: 'Medical consultations and check-ups',
-          },
-          {
-            name: 'Treatments',
-            description: 'Medical treatments and procedures',
-          },
-          { name: 'Lab Tests', description: 'Diagnostic and laboratory tests' },
-          { name: 'Medications', description: 'Prescribed medications' },
-          {
-            name: 'Wellness',
-            description: 'Preventive care and wellness packages',
-          },
-        ],
-        hotel: [
-          { name: 'Room Service', description: 'In-room dining menu' },
-          { name: 'Breakfast', description: 'Morning breakfast options' },
-          { name: 'Lunch & Dinner', description: 'Main dining courses' },
-          { name: 'Beverages', description: 'Drinks and refreshments' },
-          { name: 'Mini Bar', description: 'In-room mini bar selections' },
-        ],
-        spa: [
-          { name: 'Massages', description: 'Massage therapy services' },
-          { name: 'Facials', description: 'Facial treatments and skincare' },
-          {
-            name: 'Body Treatments',
-            description: 'Body wraps, scrubs, and treatments',
-          },
-          { name: 'Packages', description: 'Spa day packages and combos' },
-          { name: 'Products', description: 'Skincare and wellness products' },
-        ],
-      };
-
-    const defaultCategories =
-      categoryMap[businessType] || categoryMap['restaurant'];
+    const defaultCategories = getDefaultCategories(businessType);
 
     const createdCategories: MenuCategory[] = [];
 

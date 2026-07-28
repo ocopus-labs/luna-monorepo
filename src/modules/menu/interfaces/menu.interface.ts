@@ -52,6 +52,29 @@ export interface MenuItem {
   customTaxRate?: number;
   barcode?: string;
   barcodeFormat?: string;
+
+  // ── Service fields (salon, spa, clinic) ──────────────────────────────
+  //
+  // A "service" is a catalog row like any other — same pricing, tax, modifiers
+  // and inventory linkage — so it lives on MenuItem rather than in a second
+  // catalog the money path would have to learn separately.
+  //
+  // `durationMinutes` is deliberately NOT `preparationTime`. Prep time is how
+  // long the kitchen needs before an order is ready; duration is how much of a
+  // staff member's day the booking consumes. They answer different questions
+  // and a business can legitimately need both.
+  /** Booked chair/room time in minutes. Drives appointment slot length. */
+  durationMinutes?: number;
+  /** Setup time before the service. Occupies the slot but is not billed. */
+  bufferBeforeMinutes?: number;
+  /** Cleanup/turnaround after the service. Occupies the slot, not billed. */
+  bufferAfterMinutes?: number;
+  /**
+   * BusinessUser ids permitted to perform this service. Empty or absent means
+   * anyone — that is the common case, so it must not require configuration.
+   */
+  eligibleStaffIds?: string[];
+
   createdAt: string;
   updatedAt: string;
 }
