@@ -64,7 +64,7 @@ export const FEATURE_REGISTRY: FeatureDefinition[] = [
   },
   {
     slug: 'menu',
-    labels: { default: 'Menu', retail: 'Catalog' },
+    labels: { default: 'Menu', retail: 'Catalog', gym: 'Products' },
     description: 'Menu and catalog management',
     icon: 'UtensilsCrossed',
     routes: ['/menu', '/menu/items', '/menu/categories', '/menu/modifiers'],
@@ -299,6 +299,11 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
     coreFeatures: ['pos', 'orders', 'customers'],
     availableFeatures: [
       'tables',
+      // The registry labels this 'Bookings' for cafes (see the `reservations`
+      // entry) but the slug was never offered here, so the override described a
+      // screen no cafe could open. Cafes already get `tables`, which is the
+      // dependency reservations declares.
+      'reservations',
       'menu',
       'inventory',
       'expenses',
@@ -365,6 +370,12 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
     availableFeatures: [
       'memberships',
       'classes',
+      // Labelled 'Products' for this vertical. Memberships and classes are what
+      // a gym sells by subscription; the counter still rings up drinks, supple-
+      // ments and merch, and `pos`/`orders` are core here with nothing behind
+      // them otherwise. Offered, not default — the recurring side is the
+      // primary sale, so it keeps the default slots.
+      'menu',
       'inventory',
       'loyalty',
       'expenses',
@@ -404,9 +415,17 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
     defaultExtras: ['menu'],
     freeExtraSlots: 2,
   },
+  // `menu` is this vertical's product catalog — the registry already carries a
+  // `retail: 'Catalog'` label override for it (see the `menu` entry above), but
+  // the slug was in neither list here, so the override was dead config and a
+  // retail store could not reach a catalog at all: Settings -> Features never
+  // offered it, and `/menu` 403'd on a slug the vertical could not enable.
+  // It is a default extra because a POS with no catalog has nothing to sell;
+  // the two free slots fit `inventory` + `menu` exactly.
   retail: {
     coreFeatures: ['pos', 'orders', 'customers'],
     availableFeatures: [
+      'menu',
       'inventory',
       'loyalty',
       'expenses',
@@ -415,7 +434,7 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
       'scheduling',
       'ai-assistant',
     ],
-    defaultExtras: ['inventory'],
+    defaultExtras: ['inventory', 'menu'],
     freeExtraSlots: 2,
   },
   // `other` is a type onboarding actually offers, so it needs a real entry.
@@ -425,6 +444,10 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
   other: {
     coreFeatures: ['pos', 'orders', 'customers'],
     availableFeatures: [
+      // Offered, not default: `other` is the catch-all, so what it sells is
+      // unknown — but every vertical must be *able* to reach a catalog, or its
+      // POS has nothing to ring up. Defaults stay empty on purpose.
+      'menu',
       'inventory',
       'expenses',
       'loyalty',
