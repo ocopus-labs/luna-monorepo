@@ -52,7 +52,7 @@ Multi-tenant SaaS POS & billing platform ("RestaurantPro") with separate backend
 
 Key architectural decisions:
 - **Body parser disabled globally** in `main.ts` — Better Auth needs raw request access. Raw body capture is set up separately for `/webhook/dodo` (signature verification). JSON/URL-encoded parsing is applied to `/api/**` with 5MB limit.
-- **Global API prefix**: `api` (excludes `webhook/dodo`)
+- **Global API prefix**: `api/v1` (excludes the `webhook/*` routes) — so a `@Controller('account')` serves `/api/v1/account/…`
 - **CORS**: Dynamic origin from `FRONTEND_URL` env var (defaults to `http://localhost:5173`)
 - **Auth handler**: Better Auth mounted directly on Express at `/api/auth`, outside NestJS pipeline
 - **Multi-tenancy**: All business data scoped by `restaurantId`. Three global guards enforce isolation:
@@ -61,7 +61,8 @@ Key architectural decisions:
   3. `BusinessAccessGuard` — verifies membership via `BusinessUser` table, sets `req.businessUser`
 - **Role hierarchy**: `SUPER_ADMIN > FRANCHISE_OWNER > BUSINESS_OWNER > MANAGER > STAFF > VIEWER`
 - **Rate limiting**: 3-tier throttling (3/1s, 20/10s, 100/60s)
-- **Multi-business generalization**: Uses `business-adapter.ts` to map business-specific terms (e.g., "order" for restaurants, "appointment" for salons) to generic permission resources (`operations`, `catalog`, `scheduling`, etc.)
+- **Multi-business generalization**: Permissions in `roles.constants.ts` are already vertical-neutral (`operations:*`, `catalog:*`, `scheduling:*`, `staff:*`, `billing:*`), so nothing needs translating at the permission layer — a salon and a restaurant both check `operations:create`. `business-adapter.ts` only supplies the *display labels* for those generic resources ("operations" → Orders for a restaurant, Appointments for a salon), used on the team permissions screen.
+- **Business types**: the canonical list is `BUSINESS_TYPES` in `modules/business/config/business-types.config.ts`. Three places must agree with it: `feature-registry.ts` (`BUSINESS_TYPE_CONFIGS`), `business-adapter.ts` (`RESOURCE_LABELS`), and — in the separate frontend repo — `src/lib/types/business.ts` (`VALID_BUSINESS_TYPES`). `business-types.spec.ts` asserts the first three; `frontend/scripts/check-business-types.mjs` (wired into frontend `npm run lint`) diffs the fourth. Adding a type means touching all four.
 
 ### Frontend — SvelteKit 2 + Svelte 5 (runes) + Tailwind CSS v4
 
@@ -96,6 +97,7 @@ Environment variables:
 - **`PUBLIC_API_BASE`** — Backend API base URL for API client calls
 - **`PUBLIC_SUPPORT_EMAIL`** — Support contact address shown in UI
 - **`PUBLIC_BACKEND_URL`** — Optional. Public backend origin used to display webhook URLs in payment credentials settings. Leave empty in dev (auto-detects from `window.location`); set to e.g. `https://api.yourdomain.com` in production.
+- **`PUBLIC_MAP_TILE_URL`** / **`PUBLIC_MAP_TILE_ATTRIBUTION`** — Optional. Tile source for `LocationMap` (`$lib/components/global/location-map.svelte`). Defaults to OpenStreetMap's public tiles, which are fine for dev but not intended for heavy commercial traffic — point these at a paid host (MapTiler/Stadia/Protomaps) before scaling. Provider changes are config-only.
 
 ## Critical Patterns
 
@@ -103,14 +105,24 @@ Environment variables:
 - **New modules**: Create in `src/modules/{feature}/` with `module.ts`, `service.ts`, `controller.ts`, `index.ts`, and optional `config/`, `interfaces/` subdirectories
 - **Shared utilities**: Go in `src/lib/`, never in `src/modules/` or `src/` root
 - **Prisma queries**: Must always include `restaurantId` filter for tenant isolation (security requirement)
-- **Permissions**: Check against generic resource names via business-adapter, not hardcoded business-specific terms
+- **Permissions**: Check against the generic resource names in `roles.constants.ts` (`operations:*`, `catalog:*`, …), never hardcoded business-specific terms. Use `getResourceLabel()` only when rendering those resources to a user
 - **Error handling**: Use NestJS built-in exceptions (`BadRequestException`, `ForbiddenException`, etc.) — let exception filters handle HTTP responses
 - **Webhook idempotency**: Dodo webhooks are deduplicated via `WebhookEvent` table
 - **Feature gating**: To gate a business-scoped endpoint behind a toggleable feature, use `@RequireBusinessFeature('<slug>')` (from `src/lib/common`) with a slug that exists in `src/modules/business/config/feature-registry.ts`. Enforcement is **live** — the global `FeatureAccessGuard` 403s (`FEATURE_DISABLED`) when the business hasn't enabled it. A slug not in the registry is a permanent 403. Plan-tier gating (`@RequireFeature` + `SubscriptionGuard`) is a separate, older path.
 - **Money-path changes** (order/payment/pricing/inventory): must ship with unit tests; re-validate prices server-side (never trust client amounts); record side-effects inside the order-creation transaction.
-- **End-customer PII**: the `EndCustomer` identity domain stores PII (phone, addresses) in plaintext today; the per-restaurant `Customer` model uses field-level AES-256-GCM + a blind index. Match the domain you're in; don't introduce plaintext PII into the encrypted `Customer` path.
+- **End-customer PII**: the `EndCustomer` identity domain stores PII (phone, addresses) in plaintext today; the per-restaurant `Customer` model uses field-level AES-256-GCM + a blind index. Match the domain you're in; don't introduce plaintext PII into the encrypted `Customer` path. **Anything that copies `Customer` data elsewhere must encrypt it too** — the assistant transcript does this in `agent/agent-message-parts.ts`, which encrypts tool `input`/`output` in `agent_messages.parts` while leaving text parts readable because message search matches on them.
 - **Migrations under dev-DB drift**: `prisma migrate dev` wants to **reset** the local DB (drift). Do NOT reset. Hand-author `prisma/migrations/<ts>_<name>/migration.sql`, then `prisma generate` (types), `prisma db execute --file …` (apply), and `prisma migrate resolve --applied <name>` (record). Migrations are authored but **not** applied to staging/prod here — call that out in the PR.
 
 ## How to contribute
 
 See **`docs/CODEBASE-GUIDE.md`** for the full end-to-end guide: repo layout, the feature→`dev`→`main` branch flow, how to add a backend module and a frontend feature the right way, and the verification checklist (tsc/tests/lint/tokens) each PR must pass.
+
+## Claude Code tooling
+
+**`.claude/README.md`** documents the project-scoped agents, skills, and hooks. Highlights:
+
+- **Blocking hooks** deny three known footguns with an explanation: `prisma migrate dev/reset` (would reset the drifted dev DB), killing dev servers, and repo-wide `npm run lint` in `backend/` (its `--fix` strips Prisma-required `as object` assertions and breaks `tsc`). Lint per file instead; frontend `npm run lint` is safe.
+- **Advisory hooks** flag UI-convention violations, tenant-scoping gaps, and Customer-PII mistakes as you edit. They never block.
+- **CRLF→LF** is normalized automatically on every edit.
+- **Specialist agents** — `tenant-isolation-auditor`, `money-path-reviewer`, `pii-boundary-auditor`, `ui-convention-enforcer`, `api-contract-checker`, `backend-module-scaffolder`, `prisma-migration-author`, `test-author`.
+- **Skills** — `verify-changes`, `add-backend-module`, `add-frontend-feature`, `prisma-migration`, `feature-gating`, `ship-pr`, `pii-and-compliance`, `currency-and-time`.

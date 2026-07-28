@@ -1,0 +1,356 @@
+# Salon / Spa Vertical — Design Spec
+
+**Date:** 2026-07-28
+**Branch:** feat/customer-auth
+**Status:** proposed — no code written yet
+**Scope:** make salon/spa the first genuinely non-restaurant vertical, and in doing so
+force the multi-business abstractions to actually carry weight.
+
+---
+
+## 1. Where we actually are
+
+The repo presents itself as multi-business. Measured against the code, the generalization
+is roughly three layers deep and then stops.
+
+### Genuinely generic — reuse as-is
+
+| Layer | Evidence |
+|---|---|
+| **RBAC resource names** | `roles.constants.ts:98-125` uses `operations:*`, `catalog:*`, `scheduling:*`, `staff:*`, `billing:*`. Not restaurant nouns. This is real and it works for any vertical. |
+| **Feature gating** | `feature-registry.ts` + `FeatureAccessGuard` are live. Per-type `coreFeatures`/`availableFeatures`/`defaultExtras`/`freeExtraSlots` already enumerate salon, spa, gym, clinic. |
+| **Staff rota** | `schedule.service.ts` is much more than clock-in: `ShiftTemplate`, `Shift` (date + start/end), `LeaveRequest` with approval, `getRoster`, `detectConflicts`, overtime. This is the availability substrate a booking system needs. |
+| **Money path** | order → pricing → payment → invoice/tax is business-type-neutral. Nothing in it says "food". |
+| **Tenant isolation** | `restaurantId` scoping + three global guards. Vertical-independent. |
+| **Type column** | `Restaurant.type String @default("restaurant")` (`schema.prisma:18`). |
+
+### Vapor — registry rows with nothing behind them
+
+`appointments`, `services`, `memberships`, `classes` exist **only** as entries in
+`FEATURE_REGISTRY`. There is:
+
+- no backend module (`backend/src/modules/` has no `appointment/`, `service/`, `membership/`, `class/`)
+- no Prisma model (`grep -E "^model (Appointment|Service|Membership|Class)"` → empty)
+- no frontend route (`(protected)/[business]/[slug]/` has no `appointments/`, `services/`)
+
+`grep -ril appointment backend/src` returns four files, all of them config or label tables.
+
+And those four slugs are the **`defaultExtras`** for exactly the verticals that need them —
+`feature-registry.ts:344` (salon), `:360` (spa), `:376` (gym), `:391` (clinic). So the
+system auto-enables them on signup.
+
+### P0 — salon/gym/clinic/spa businesses are unreachable today
+
+This is a live bug, not a roadmap gap.
+
+1. Onboarding offers Salon/Spa, Gym/Fitness, Retail, Clinic
+   (`business-essentials-step.svelte:52-59`).
+2. The business is created with `type: 'salon'`.
+3. Every link to it is built as `/${business.type}/${business.slug}/dashboard`
+   (`dashboard/+page.svelte:95`, `dashboard/businesses/+page.svelte:183,323`).
+4. `[business]/[slug]/+layout.server.ts:41-43` does
+   `if (!VALID_BUSINESS_TYPES.includes(business)) redirect(307, '/')`.
+5. `VALID_BUSINESS_TYPES` is `['restaurant', 'cafe', 'bar', 'retail']`
+   (`frontend/src/lib/types/business.ts:10`). **`salon`, `spa`, `gym`, `clinic` are absent.**
+
+A salon owner completes signup and then gets bounced to `/` from every page of their own
+business. Not a broken sidebar link — the whole tenant is inaccessible.
+
+### Four divergent business-type enumerations
+
+| Source | Contents |
+|---|---|
+| `business-types.config.ts:1-11` | restaurant, cafe, bar, salon, spa, gym, retail, clinic, **other** |
+| `feature-registry.ts:277-421` | restaurant, cafe, bar, salon, spa, gym, clinic, **food_truck**, retail |
+| `business-adapter.ts:7-8` | restaurant, salon, gym, cafe, **hotel**, clinic, spa |
+| `frontend/lib/types/business.ts:10` | restaurant, cafe, bar, retail |
+
+`food_truck` is registry-only (and `business-types.config.ts` spells the same idea
+`food-truck` as a *restaurant subtype*). `hotel` is adapter-only. `other` is config-only.
+`Restaurant.type` is an unvalidated free-text `String`, so nothing at the DB or API layer
+stops a fifth spelling.
+
+### `business-adapter.ts` is mostly dead code
+
+CLAUDE.md describes it as the multi-business generalization mechanism. In practice
+`mapBusinessResource`, `canPerformBusinessOperation`, and `getBusinessOperations` are
+exported from `lib/auth/index.ts` and **never called**. The only live consumer is
+`getResourceLabel` at `team.service.ts:1117`, for permission labels on the team screen.
+The real generalization is the generic permission names in `roles.constants.ts`; the
+adapter is a label lookup wearing an architecture's clothes.
+
+---
+
+## 2. Why salon/spa first
+
+- **Cheapest real vertical.** Services are ~20–80 rows, so the `menu_items.categories Json`
+  blob is *not* a blocker — unlike retail, which `POS-VERTICAL-GAP-AUDIT.md` shows is gated
+  on breaking that blob into a relational catalog.
+- **Highest reuse.** Appointments reuse the order lifecycle and the whole money path;
+  services reuse the menu shape (`MenuItem.preparationTime` is already service duration,
+  `modifiers.sizes` is already short-hair/long-hair pricing); staff availability reuses
+  `Shift` + `LeaveRequest` + `detectConflicts`.
+- **Unblocks clinic for free.** Clinic's `defaultExtras` are the same two slugs. Once
+  appointments+services are real, clinic is a labels-and-compliance delta, not a build.
+- **It's the honest test.** A second real vertical is what proves the abstractions. Today
+  nothing has ever forced them.
+
+Deliberately **not** first: retail (needs the catalog migration), gym (needs recurring
+member billing, distinct from the SaaS `subscription` module), clinic (medical-PII
+regulatory weight).
+
+---
+
+## 3. Design principles
+
+1. **Appointments are a scheduling layer over `Order`, not a parallel money path.**
+   An appointment is how a sale is *booked*; the sale itself stays `Order` → `Payment` →
+   invoice. This is non-negotiable — forking the money path would double the surface that
+   tax, loyalty, refunds, analytics, and GST reporting have to cover.
+2. **Services are catalog rows, reusing the menu module.** Do not build a second catalog.
+   Extend `MenuItem` with service fields and relabel; `feature-registry.ts:67` already
+   proves relabeling is the pattern.
+3. **Real timestamps, not the `Reservation` precedent.** `Reservation.reservationDate` and
+   `.reservationTime` are `String` (`schema.prisma:814-815`). That cannot answer "does this
+   overlap an existing booking?" in SQL. Appointments use `startAt`/`endAt DateTime` with a
+   range index.
+4. **Double-booking is prevented in the database, not in application code.** A read-then-write
+   overlap check races under concurrent booking (POS + customer-facing widget + staff app).
+5. **Customer PII stays on the encrypted path.** Appointments link to `Customer`
+   (per-restaurant, AES-256-GCM + blind index), never to a new plaintext table.
+6. **Every phase ships behind the existing feature flags.** `appointments` and `services`
+   are already registered, already FREE-tier, already in salon/spa/clinic
+   `availableFeatures`. No registry changes needed — just implementations behind them.
+
+---
+
+## 4. Phased plan
+
+### Phase 0 — Unblock and unify — **DONE (2026-07-28)**
+
+Shipped. Canonical list is now the ten types in `business-types.config.ts`:
+restaurant, cafe, bar, food_truck, salon, spa, gym, retail, clinic, other.
+
+- `food_truck` promoted from dead registry config to a real type; the duplicate
+  `food-truck` restaurant subtype removed from both repos.
+- `spa` split out in the signup picker (it was a valid backend type nobody could create).
+- Added the missing `spa` entry to `BUSINESS_TYPE_CONFIG` and the missing `other` entry to
+  `BUSINESS_TYPE_CONFIGS`; removed the unreachable `hotel` from the adapter.
+- Deleted `mapBusinessResource`, `canPerformBusinessOperation`, `getBusinessOperations` —
+  never called. `business-adapter.ts` is now just `RESOURCE_LABELS` + `getResourceLabel`,
+  covering all ten types (`bar` and `retail` had been falling back to raw resource names).
+- Dropped the second `BusinessType` union in `lib/auth`; the frontend's two unions collapsed
+  into one derived from `VALID_BUSINESS_TYPES`.
+- Guards: `backend/.../business-types.spec.ts` asserts the three backend lists agree;
+  `frontend/scripts/check-business-types.mjs` (wired into `npm run lint`) diffs the frontend
+  copy against the backend across the repo boundary.
+
+Original plan follows, for the record.
+
+---
+
+The P0 fix plus the enum cleanup. Ships independently and is worth shipping on its own.
+
+- Make `VALID_BUSINESS_TYPES` derive from one source instead of a hand-typed array, and
+  include every type onboarding can produce. Frontend `lib/types/business.ts` and backend
+  `business-types.config.ts` must not be able to drift.
+- Decide the canonical set. Proposal: **restaurant, cafe, bar, food_truck, salon, spa, gym,
+  retail, clinic, other**. Resolve the spelling collisions:
+  - `food_truck` vs `food-truck` — pick one (recommend `food_truck`, matching the registry
+    key that already has a config) and drop the duplicate restaurant subtype.
+  - `hotel` — adapter-only, zero implementation. Remove it, or add it everywhere. Recommend
+    remove; add back when someone asks.
+  - `other` — must exist in `BUSINESS_TYPE_CONFIGS` too, or it silently falls to
+    `DEFAULT_CONFIG` (`feature-registry.ts:439`), which is fine but should be explicit.
+- Validate `Restaurant.type` on write against the canonical list.
+- Add `BUSINESS_TYPE_CONFIG` entries in the frontend for every canonical type — the
+  layout reads `config` and passes it down.
+- Delete `mapBusinessResource`, `canPerformBusinessOperation`, `getBusinessOperations` and
+  their `lib/auth/index.ts` exports. Keep `getResourceLabel`, extend it to cover `bar`,
+  `retail`, `food_truck`, `other`. Correct the CLAUDE.md paragraph that overstates it.
+- **Guard against regression:** a spec that asserts every type in the canonical list appears
+  in all four places, mirroring `feature-registry.spec.ts` — which exists precisely because
+  `ai-assistant` once shipped unreachable the same way.
+
+**Verification:** create a salon via onboarding, land on its dashboard. That is the whole
+acceptance test and it fails today.
+
+### Phase 1 — Services catalog *(~1 week)*
+
+Reuse the menu module rather than building a second catalog.
+
+- Extend the `MenuItem` interface (`menu/interfaces/menu.interface.ts`) with service fields:
+  - `durationMinutes` — booking length. Distinct from `preparationTime`; keep both, since
+    a service can have buffer/turnaround separate from chair time.
+  - `bufferBeforeMinutes` / `bufferAfterMinutes` — cleanup/setup, excluded from the price
+    but included in the occupied slot.
+  - `eligibleStaffIds: string[]` — which staff can perform it. Empty = anyone.
+  - `requiresResource?: string` — chair/room/equipment, for Phase 4.
+- Seed data: add a `salon` and `spa` branch to `getTemplatesForBusinessType`
+  (`menu-templates.ts:1519`) and to the `categoryMap` in `menu.service.ts:1341` — spa already
+  has categories there, salon does not. Salon: Hair, Colour, Nails, Skin, Packages, Products.
+- Frontend route `(protected)/[business]/[slug]/services/` — a thin relabeled view over the
+  menu API, not a fork of it. Add `'/services': 'services'` to `ROUTE_FEATURE_MAP`.
+- Kitchen-shaped fields (`isVegetarian`, `spiceLevels`, `requiresKitchen`, `foodCost`) are
+  hidden by business type in the UI. They stay in the model — this phase does not touch the
+  JSON blob's shape.
+
+**Why not a `Service` model:** it would duplicate pricing, tax codes, modifiers, availability,
+and inventory linkage, and it would need its own path through order creation. The cost of the
+extra fields on `MenuItem` is far lower than a second catalog the money path has to learn.
+
+### Phase 2 — Appointments core *(~2–2.5 weeks)*
+
+The one genuinely new module. `backend/src/modules/appointment/` per the standard layout.
+
+**New model:**
+
+```
+model Appointment {
+  id              String    @id @default(uuid())
+  restaurantId    String    @map("restaurant_id")
+  appointmentNumber String  @unique @map("appointment_number")
+  customerId      String?   @map("customer_id")      // → Customer (encrypted path)
+  staffId         String?   @map("staff_id")         // → BusinessUser
+  orderId         String?   @unique @map("order_id") // set at checkout, Phase 3
+  startAt         DateTime  @map("start_at")
+  endAt           DateTime  @map("end_at")
+  status          String    @default("scheduled")
+  // scheduled | confirmed | checked_in | in_progress | completed | cancelled | no_show
+  services        Json      // [{ menuItemId, name, price, durationMinutes, staffId? }]
+  notes           String?   @db.Text
+  source          String    @default("pos")  // pos | online | phone | walk_in
+  ...cancellation/confirmation timestamps, audit trail
+}
+```
+
+Indexes: `[restaurantId, startAt]`, `[restaurantId, status]`, `[restaurantId, staffId, startAt]`,
+`[customerId]`.
+
+**Double-booking prevention — in the DB.** Since migrations here are hand-authored SQL
+anyway (dev-DB drift protocol), add a real exclusion constraint:
+
+```sql
+CREATE EXTENSION IF NOT EXISTS btree_gist;
+ALTER TABLE appointments ADD CONSTRAINT appointments_no_staff_overlap
+  EXCLUDE USING gist (
+    restaurant_id WITH =,
+    staff_id WITH =,
+    tstzrange(start_at, end_at) WITH &&
+  ) WHERE (status NOT IN ('cancelled', 'no_show') AND staff_id IS NOT NULL);
+```
+
+Application code still checks first to return a friendly conflict, but the constraint is what
+makes it correct under concurrency. Catch the Postgres exclusion violation and surface it as a
+`ConflictException`.
+
+**Availability engine** — the piece with real logic. Given a date, a service (hence duration
++ buffers), and optionally a staff member, return bookable slots by intersecting:
+
+1. business opening hours (`Restaurant.settings`)
+2. staff `Shift` rows for that date (`Shift.date` + `startTime`/`endTime` strings — note
+   these are strings and must be composed against the outlet timezone, not the server's)
+3. approved `LeaveRequest` rows overlapping the date
+4. existing non-cancelled `Appointment` rows for that staff member
+5. the service's `eligibleStaffIds`
+
+`schedule.service.ts:210 detectConflicts` already exists for shift-vs-shift; check whether it
+generalizes before writing a second conflict checker.
+
+**Timezone is a live hazard.** `Restaurant.timezone` exists and is authoritative
+(`schema.prisma:34`), and `docs/` records that dashboards still get this wrong. Slot
+generation is exactly where a UTC/local mix-up produces bookings an hour off. Store
+`startAt`/`endAt` as UTC `DateTime`, compute slots in the outlet timezone, and unit-test
+across a DST boundary and a non-IST outlet.
+
+**Endpoints** (`@RequireBusinessFeature('appointments')`, `operations:*` permissions):
+list/calendar by date range, availability query, create, reschedule, cancel, status
+transitions, per-staff day view.
+
+**Frontend:** `(protected)/[business]/[slug]/appointments/` — day/week calendar, booking
+dialog (customer → service → staff → slot), status actions. Add
+`'/appointments': 'appointments'` to `ROUTE_FEATURE_MAP`. shadcn primitives and semantic
+tokens only; `Shimmer` for the calendar's loading state.
+
+### Phase 3 — Appointment → checkout *(~1 week)*
+
+Where the vertical becomes a business rather than a calendar. **This is money-path work:
+mandatory unit tests, server-side reprice, side-effects inside the order transaction.**
+
+- "Check out" on a completed appointment creates an `Order` from its services and links it
+  back via `Appointment.orderId`.
+- Prices are re-read from the catalog server-side at checkout. Never trust the price snapshot
+  stored in `Appointment.services` — that snapshot is for display and dispute history only.
+- Then the existing flow carries it: payment, split payment, tax, invoice numbering, loyalty
+  accrual, analytics. Nothing new.
+- `orderChannel`/`orderSource` gain an appointment value so analytics can separate booked
+  revenue from walk-in.
+- Deposits / prepaid bookings: **defer.** It's a partial-payment-before-fulfilment flow with
+  its own refund semantics. Note it, don't build it.
+
+### Phase 4 — Salon operational depth *(~2 weeks)*
+
+Only after 0–3 are shipped and a real salon is using them.
+
+- **Staff commission** — the single most-requested salon feature and the most common reason
+  a salon rejects a generic POS. Percentage or flat, per service or per staff member,
+  computed at checkout, reported per pay period. Money path: tests mandatory.
+- **Resources** — chairs, rooms, equipment. A second exclusion constraint on `resourceId`,
+  same shape as the staff one.
+- **Customer service history** on the customer record — past appointments, formulas
+  (colour mixes), preferences, allergies. Reads from the encrypted `Customer` path.
+- **Recurring appointments** — "every 4 weeks".
+- **Reminders** — SMS/email before the appointment. The `notification` and `mail` modules
+  already exist; this is wiring, not building.
+
+### Deferred beyond this spec
+
+Customer-facing self-service booking (the `customer-auth` work on this branch is the
+foundation for it), package/course sales with visit decrementing, waitlist for cancelled
+slots, no-show fees.
+
+---
+
+## 5. Sizing
+
+| Phase | Estimate | Ships value alone? |
+|---|---|---|
+| 0 — unblock + unify enums | 1–2 days | Yes — fixes a P0 |
+| 1 — services catalog | ~1 wk | Partially |
+| 2 — appointments core | 2–2.5 wks | Yes — a bookable salon |
+| 3 — checkout integration | ~1 wk | Yes — a sellable salon |
+| 4 — commission, resources, history | ~2 wks | Yes — a competitive salon |
+| **Total** | **~6–7 weeks solo** | |
+
+Phase 0 is worth doing this week regardless of whether the rest proceeds — the product
+currently sells four business types it cannot open.
+
+---
+
+## 6. Risks
+
+| Risk | Mitigation |
+|---|---|
+| Timezone errors in slot generation | Compute in `Restaurant.timezone`; store UTC; DST + non-IST unit tests |
+| `Shift.startTime`/`endTime` are strings | Parse against the outlet timezone in one helper, not at each call site |
+| Concurrent double-booking | Postgres exclusion constraint, not an application read-then-write |
+| Appointment checkout forks the money path | Hard rule: appointments never compute final prices; `Order` does |
+| Extending `MenuItem` bloats a JSON blob already flagged in the retail audit | Services are 20–80 rows; revisit only if the retail catalog migration happens |
+| Migrations under dev-DB drift | Hand-author SQL, `db execute`, `migrate resolve --applied` — never `migrate dev` |
+| Scope creep into gym/clinic mid-build | Clinic is nearly free *after* Phase 3. Do not start it during. |
+
+---
+
+## 7. Open questions
+
+1. **Canonical business-type list** — confirm the ten proposed, and the `food_truck` /
+   `hotel` / `other` resolutions in Phase 0.
+2. **Existing salon/gym/clinic tenants** — does production have any businesses with those
+   `type` values, currently locked out? Phase 0 should check before it changes routing.
+3. **`Reservation` vs `Appointment`** — keep separate (recommended: reservations are
+   party-size table holds, appointments are staff-time bookings; merging them would make both
+   worse), or unify later?
+4. **Commission in Phase 4 or Phase 3?** It's the salon-defining feature. If salons are the
+   sales target *now*, it may belong in the sellable slice.
+5. **Pricing** — do `appointments`/`services` stay FREE-tier as registered, or become the
+   paid "Salon module" of the à-la-carte wedge?

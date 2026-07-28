@@ -1,0 +1,25 @@
+# Added by code-review-graph
+.code-review-graph/
+
+# Dependencies — the root package.json exists only for tooling; backend/ and
+# frontend/ are separate repos with their own installs.
+node_modules/
+package-lock.json
+
+# Build output / tool caches
+.astro/
+dist/
+build/
+.svelte-kit/
+.turbo/
+*.tsbuildinfo
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Editor / OS
+.DS_Store
+Thumbs.db
+*.swp
