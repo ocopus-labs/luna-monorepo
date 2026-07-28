@@ -1,4 +1,9 @@
-import { ForbiddenException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  UnauthorizedException,
+  type ExecutionContext,
+} from '@nestjs/common';
 import { BusinessAccessGuard } from './business-access.guard';
 
 /**
@@ -13,12 +18,32 @@ import { BusinessAccessGuard } from './business-access.guard';
 
 type Membership = { role: string; permissions: string[] } | null;
 
+/**
+ * The shape the guard actually reads off a request, and writes back to.
+ *
+ * Typed rather than `any` so the assertions below are checked: with `any` every
+ * `request.businessUser` read was both unverified by the compiler and a lint
+ * error, and a typo in a property name would have passed silently.
+ */
+interface GuardRequest {
+  params: Record<string, unknown>;
+  user?: { id: string };
+  businessUser?: {
+    role: string;
+    permissions: string[];
+    franchiseAccess?: boolean;
+    restaurant?: unknown;
+  };
+}
+
 const makeGuard = (opts: {
   businessUser?: Membership;
   franchiseIdOfBusiness?: string | null;
   franchiseUser?: { role: string; permissions: string[] } | null;
   requiredRoles?: string[];
   cached?: unknown;
+  /** `@AllowAnonymous` / `@OptionalAuth` on the route. */
+  isPublic?: boolean;
 }) => {
   const prisma = {
     businessUser: {
@@ -39,8 +64,12 @@ const makeGuard = (opts: {
     get: jest.fn().mockResolvedValue(opts.cached ?? undefined),
     set: jest.fn().mockResolvedValue(undefined),
   };
+  // Key-aware: the guard asks this for four different things, and the
+  // public-route check must not be answered with the role list.
   const reflector = {
-    getAllAndOverride: jest.fn().mockReturnValue(opts.requiredRoles),
+    getAllAndOverride: jest.fn((key: string) =>
+      key === 'PUBLIC' || key === 'OPTIONAL' ? opts.isPublic : opts.requiredRoles,
+    ),
   };
 
   const guard = new BusinessAccessGuard(
@@ -49,15 +78,17 @@ const makeGuard = (opts: {
     cacheManager as any,
   );
 
-  const request: any = {
+  const request: GuardRequest = {
     params: { businessId: 'b-1' },
     user: { id: 'u-1' },
   };
-  const context: any = {
+  // One cast, here, instead of `any` leaking into every call site: the guard
+  // only ever touches `switchToHttp`, `getHandler` and `getClass`.
+  const context = {
     switchToHttp: () => ({ getRequest: () => request }),
     getHandler: () => ({}),
     getClass: () => ({}),
-  };
+  } as unknown as ExecutionContext;
 
   return { guard, context, request, prisma, cacheManager };
 };
@@ -70,11 +101,138 @@ describe('BusinessAccessGuard — non-business-scoped requests', () => {
     await expect(guard.canActivate(context)).resolves.toBe(true);
   });
 
-  it('defers to the auth guard when unauthenticated', async () => {
+});
+
+/**
+ * No user on a business-scoped route.
+ *
+ * This used to `return true` unconditionally, on the theory that the auth guard
+ * would deal with it. It does — but only if it has already run, and it had not:
+ * Nest registers a module's own `APP_GUARD`s before those of the modules it
+ * imports, so Better Auth's guard (contributed by the imported `AuthModule`)
+ * ran *after* this one. Every request therefore looked anonymous here, took the
+ * early return, and skipped the membership lookup, the role check and the
+ * feature check — failing open on the tenant boundary. `AppModule` now
+ * registers the auth guard itself so the order is explicit; these tests make
+ * the guard fail closed regardless, so a future reordering is a 401 rather than
+ * a silent bypass.
+ */
+describe('BusinessAccessGuard — unauthenticated', () => {
+  it('refuses when the route is not public', async () => {
     const { guard, context, request } = makeGuard({});
     request.user = undefined;
 
+    await expect(guard.canActivate(context)).rejects.toThrow(
+      UnauthorizedException,
+    );
+  });
+
+  it('does not resolve or attach a membership when it refuses', async () => {
+    const { guard, context, request, prisma } = makeGuard({
+      businessUser: { role: 'manager', permissions: [] },
+    });
+    request.user = undefined;
+
+    await expect(guard.canActivate(context)).rejects.toThrow();
+    expect(prisma.businessUser.findFirst).not.toHaveBeenCalled();
+    expect(request.businessUser).toBeUndefined();
+  });
+
+  it('carries a machine-readable code', async () => {
+    const { guard, context, request } = makeGuard({});
+    request.user = undefined;
+
+    await expect(guard.canActivate(context)).rejects.toMatchObject({
+      response: { code: 'UNAUTHENTICATED' },
+    });
+  });
+
+  it('still passes through on a genuinely public route', async () => {
+    // Storefront menus and order-tracking pages are reached with no session at
+    // all; there is no membership to resolve and nothing to check.
+    const { guard, context, request } = makeGuard({ isPublic: true });
+    request.user = undefined;
+
     await expect(guard.canActivate(context)).resolves.toBe(true);
+    expect(request.businessUser).toBeUndefined();
+  });
+});
+
+/**
+ * A blank `businessId` is a business-scoped route with no business named — not
+ * an unscoped route.
+ *
+ * The pass-through above used to be `if (!businessId)`, which an empty string
+ * satisfies. So a request to `/business//agent/...` skipped the membership
+ * lookup entirely and ran the handler with `request.businessUser` unset,
+ * breaking the contract `@CurrentBusinessUser` documents and surfacing as
+ * `TypeError: Cannot read properties of undefined (reading 'role')`.
+ *
+ * The 500 was the symptom worth noticing; the defect worth fixing is that the
+ * tenant check was *skipped* rather than failed.
+ */
+describe('BusinessAccessGuard — blank businessId', () => {
+  const blanks: [string, unknown][] = [
+    ['an empty string', ''],
+    ['whitespace only', '   '],
+    ['a non-string', 42],
+  ];
+
+  it.each(blanks)('refuses %s', async (_label, value) => {
+    const { guard, context, request } = makeGuard({});
+    request.params = { businessId: value };
+
+    await expect(guard.canActivate(context)).rejects.toThrow(
+      BadRequestException,
+    );
+  });
+
+  it.each(blanks)(
+    'never lets %s reach the handler unscoped',
+    async (_label, value) => {
+      const { guard, context, request, prisma } = makeGuard({
+        businessUser: { role: 'manager', permissions: [] },
+      });
+      request.params = { businessId: value };
+
+      await expect(guard.canActivate(context)).rejects.toThrow();
+
+      // The two things that made the old behaviour dangerous rather than merely
+      // noisy: no membership was resolved, and nothing was attached for the
+      // handler to read.
+      expect(prisma.businessUser.findFirst).not.toHaveBeenCalled();
+      expect(request.businessUser).toBeUndefined();
+    },
+  );
+
+  it('carries a machine-readable code', async () => {
+    const { guard, context, request } = makeGuard({});
+    request.params = { businessId: '' };
+
+    await expect(guard.canActivate(context)).rejects.toMatchObject({
+      response: { code: 'INVALID_BUSINESS_ID' },
+    });
+  });
+
+  it('still passes through when the param is genuinely absent', async () => {
+    // The distinction the fix turns on: absent means "not a business-scoped
+    // route", and those must keep working.
+    const { guard, context, request } = makeGuard({});
+    request.params = {};
+
+    await expect(guard.canActivate(context)).resolves.toBe(true);
+    expect(request.businessUser).toBeUndefined();
+  });
+
+  it('still resolves a normal businessId', async () => {
+    const { guard, context, request } = makeGuard({
+      businessUser: { role: 'manager', permissions: ['orders.read'] },
+    });
+
+    await expect(guard.canActivate(context)).resolves.toBe(true);
+    expect(request.businessUser).toEqual(
+      expect.objectContaining({ role: 'manager' }),
+    );
   });
 });
 

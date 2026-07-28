@@ -1,0 +1,26 @@
+{
+  // Jest-only compiler settings.
+  //
+  // Several runtime dependencies ship ESM-only builds — `@thallesp/nestjs-better-auth`
+  // is `"type": "module"` with a single `dist/index.mjs`, and the AI SDK is the
+  // same shape. The CommonJS Jest transform could not parse them, so any file
+  // that imported one (directly or through a Nest module) failed to load at all.
+  // That is the root of backend audit §4.4: it is why `mcp.service.ts` and
+  // friends had their logic extracted into import-free `*.core.ts` modules
+  // before they could be tested, and why `app.controller.spec.ts` was red.
+  //
+  // `allowJs` lets ts-jest down-level those `.mjs` files to CommonJS on the way
+  // in. Nothing here affects the production build, which still uses
+  // `tsconfig.json` and ships ESM-aware Node.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "allowJs": true,
+    "module": "commonjs",
+    "esModuleInterop": true,
+    "allowSyntheticDefaultImports": true,
+    // Third-party `.mjs` is not ours to type-check, and some of it does not
+    // pass under our settings.
+    "checkJs": false,
+    "noEmitOnError": false
+  }
+}

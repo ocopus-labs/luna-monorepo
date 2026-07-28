@@ -29,7 +29,7 @@ import { CloudinaryService } from 'src/lib/common/upload';
  * `OWNER`  = mutating operations. Franchise `manager`/`viewer` are accepted at
  * the invite boundary but currently grant read access only.
  */
-const FRANCHISE_ROLES = {
+export const FRANCHISE_ROLES = {
   OWNER: ['franchise_owner'],
   MEMBER: ['franchise_owner', 'manager', 'viewer'],
 } as const;

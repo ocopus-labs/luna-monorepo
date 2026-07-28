@@ -1,6 +1,18 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { McpContext } from '../interfaces';
+import {
+  paginatedTableResult,
+  recordResult,
+  tableResult,
+  type ColumnOptions,
+} from './envelope';
+
+const MENU_ITEM_COLUMNS: ColumnOptions = {
+  prefer: ['name', 'category', 'price', 'isAvailable', 'preparationTime'],
+  labels: { isAvailable: 'Available', preparationTime: 'Prep (min)' },
+  formats: { preparationTime: 'number' },
+};
 
 export function registerMenuTools(server: McpServer, ctx: McpContext) {
   if (!ctx.hasScope('menu')) return;
@@ -13,9 +25,12 @@ export function registerMenuTools(server: McpServer, ctx: McpContext) {
       async () => {
         const result = await ctx.menuService.getMenu(ctx.businessId);
         await ctx.audit('menu.read', 'menu', null);
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
+        // Rendered as the item list; categories, modifier groups and the
+        // version counters ride along as meta rather than being dropped.
+        return paginatedTableResult(result, 'items', {
+          ...MENU_ITEM_COLUMNS,
+          title: 'Menu',
+        });
       },
     );
 
@@ -44,9 +59,10 @@ export function registerMenuTools(server: McpServer, ctx: McpContext) {
         await ctx.audit('menu.list_items', 'menu', null, {
           categoryId: params.categoryId,
         });
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
+        return paginatedTableResult(result, 'items', {
+          ...MENU_ITEM_COLUMNS,
+          title: 'Menu items',
+        });
       },
     );
 
@@ -60,18 +76,21 @@ export function registerMenuTools(server: McpServer, ctx: McpContext) {
           itemId,
         );
         await ctx.audit('menu.read_item', 'menu', itemId);
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
+        return recordResult(result, {
+          ...MENU_ITEM_COLUMNS,
+          title: 'Menu item',
+          max: 10,
+        });
       },
     );
 
     server.tool('list-categories', 'List all menu categories', {}, async () => {
       const result = await ctx.menuService.getCategories(ctx.businessId);
       await ctx.audit('menu.list_categories', 'menu', null);
-      return {
-        content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-      };
+      return tableResult(result, {
+        prefer: ['name', 'description', 'displayOrder', 'isActive'],
+        title: 'Menu categories',
+      });
     });
   }
 
@@ -87,9 +106,11 @@ export function registerMenuTools(server: McpServer, ctx: McpContext) {
           ctx.userId,
         );
         await ctx.audit('menu.toggle_availability', 'menu', itemId);
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
+        return recordResult(result, {
+          ...MENU_ITEM_COLUMNS,
+          title: 'Availability updated',
+          max: 10,
+        });
       },
     );
 
@@ -108,9 +129,11 @@ export function registerMenuTools(server: McpServer, ctx: McpContext) {
           ctx.userId,
         );
         await ctx.audit('menu.update_price', 'menu', itemId, { price });
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
+        return recordResult(result, {
+          ...MENU_ITEM_COLUMNS,
+          title: 'Price updated',
+          max: 10,
+        });
       },
     );
 
@@ -149,9 +172,11 @@ export function registerMenuTools(server: McpServer, ctx: McpContext) {
           ctx.userId,
         );
         await ctx.audit('menu.update_item', 'menu', itemId, updates);
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
+        return recordResult(result, {
+          ...MENU_ITEM_COLUMNS,
+          title: 'Menu item updated',
+          max: 10,
+        });
       },
     );
   }
@@ -191,9 +216,11 @@ export function registerMenuTools(server: McpServer, ctx: McpContext) {
           ctx.userId,
         );
         await ctx.audit('menu.create_item', 'menu', result.id);
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
+        return recordResult(result, {
+          ...MENU_ITEM_COLUMNS,
+          title: 'Menu item created',
+          max: 10,
+        });
       },
     );
   }

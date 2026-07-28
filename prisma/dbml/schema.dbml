@@ -74,6 +74,8 @@ Table restaurants {
   campaigns campaigns [not null]
   savedReports saved_reports [not null]
   salesForecasts sales_forecasts [not null]
+  agentSessions agent_sessions [not null]
+  agentUsageDaily agent_usage_daily [not null]
 }
 
 Table users {
@@ -111,6 +113,9 @@ Table users {
   deletionRequestedAt DateTime
   consentRecords consent_records [not null]
   deviceTokens device_tokens [not null]
+  agentSessions agent_sessions [not null]
+  agentFeedback agent_feedback [not null]
+  agentUsageDaily agent_usage_daily [not null]
 }
 
 Table consent_records {
@@ -1045,6 +1050,185 @@ Table api_keys {
   restaurant restaurants [not null]
 }
 
+Table ai_providers {
+  slug String [pk]
+  label String [not null]
+  modalities String[] [not null]
+  enabled Boolean [not null, default: false]
+  baseUrl String
+  status String [not null, default: 'NO_KEY']
+  lastError String
+  lastCheckAt DateTime
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  models ai_models [not null]
+
+  Note: 'Platform-level AI provider config. SUPER_ADMIN-managed, not tenant-scoped.
+Credentials live in env vars (see provider-registry.ts `envVar`), never in
+this table — the row only carries operator intent (enabled) and health.'
+}
+
+Table ai_models {
+  id String [pk]
+  providerSlug String [not null]
+  modelId String [not null]
+  label String [not null]
+  modality String [not null]
+  isFree Boolean [not null, default: false]
+  contextWindow Int
+  supportsTools Boolean [not null, default: false]
+  enabled Boolean [not null, default: true]
+  isDefault Boolean [not null, default: false]
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  provider ai_providers [not null]
+
+  indexes {
+    (providerSlug, modelId) [unique]
+  }
+
+  Note: 'Model catalog per provider. Synced from provider APIs where available
+(OpenRouter), otherwise seeded from a static list.'
+}
+
+Table agent_sessions {
+  id String [pk]
+  restaurantId String [not null]
+  userId String [not null]
+  title String [note: 'Null until auto-titled from the first exchange.']
+  pinned Boolean [not null, default: false]
+  archived Boolean [not null, default: false]
+  deletedAt DateTime [note: 'Soft delete. Set instead of removing the row so the tool-call audit trail
+in AgentToolCall survives an operator tidying up their sidebar.']
+  messageCount Int [not null, default: 0, note: 'Denormalised counters, maintained in the same transaction as the write.
+The list view sorts by lastMessageAt across every session; deriving it
+with a correlated subquery would cost a scan of agent_messages per row.']
+  lastMessageAt DateTime [default: `now()`, not null]
+  providerSlug String [note: 'Last provider/model used, so reopening a thread keeps its model.']
+  modelId String
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  restaurant restaurants [not null]
+  user users [not null]
+  messages agent_messages [not null]
+  toolCalls agent_tool_calls [not null]
+
+  Note: 'One conversation thread. Scoped to a business *and* a user: an operator\'s
+chat history is personal, and a manager must not read the owner\'s threads
+just because they share a tenant. Every query in AgentSessionService filters
+on both.'
+}
+
+Table agent_messages {
+  id String [pk]
+  sessionId String [not null]
+  role String [not null, note: '\'user\' | \'assistant\'']
+  parts Json [not null]
+  seq Int [not null, note: 'Monotonic within a session. Ordering by createdAt alone is ambiguous when
+a user turn and its assistant reply land in the same millisecond, which is
+exactly what happens on a fast tool-free answer.']
+  promptTokens Int [note: 'Usage, captured per message from B1 even though the UI surfaces it in B4 —
+it cannot be backfilled after the fact.']
+  completionTokens Int
+  latencyMs Int
+  modelId String
+  supersededAt DateTime [note: 'Set when a regeneration replaced this turn (B4). Superseded messages drop
+out of the transcript, the model\'s context and search, but the row stays —
+the AgentToolCall audit trail hangs off it, and an operator retrying an
+answer must not be able to erase the record of what the assistant already
+did to the business. Same reasoning as AgentSession.deletedAt.']
+  createdAt DateTime [default: `now()`, not null]
+  session agent_sessions [not null]
+  toolCalls agent_tool_calls [not null]
+  feedback agent_feedback [not null]
+
+  indexes {
+    (sessionId, seq) [unique]
+  }
+
+  Note: 'One turn in a thread. `parts` holds the AI SDK UIMessage part array verbatim
+so the persisted history and the live stream deserialise identically — the
+alternative, flattening to text, loses tool calls and makes a reloaded
+thread render differently from the one you just watched stream.'
+}
+
+Table agent_tool_calls {
+  id String [pk]
+  messageId String [not null]
+  sessionId String [not null]
+  restaurantId String [not null]
+  toolCallId String [not null, note: 'The AI SDK\'s call id, unique within a session\'s run.']
+  toolName String [not null]
+  state String [not null, note: 'AI SDK part state: input-streaming | input-available | approval-requested
+| approval-responded | output-available | output-denied | output-error']
+  input Json
+  output Json
+  errorText String
+  requiredApproval Boolean [not null, default: false, note: 'Whether the default-deny gate paused this call (see
+mcp/destructive-tools.ts `requiresApproval`), and who answered.']
+  approved Boolean
+  approvedBy String
+  approvedAt DateTime
+  durationMs Int
+  createdAt DateTime [default: `now()`, not null]
+  message agent_messages [not null]
+  session agent_sessions [not null]
+
+  indexes {
+    (messageId, toolCallId) [unique]
+  }
+
+  Note: 'Audit trail for every tool the assistant invoked. `restaurantId` is
+denormalised so a tenant-scoped compliance query does not have to join
+through two tables to find out what the assistant did to a business.'
+}
+
+Table agent_feedback {
+  id String [pk]
+  messageId String [not null]
+  userId String [not null]
+  rating String [not null, note: '\'up\' | \'down\'']
+  note String
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  message agent_messages [not null]
+  user users [not null]
+
+  indexes {
+    (messageId, userId) [unique]
+  }
+
+  Note: 'Thumbs up/down on an assistant message. Unique per (message, user) so
+re-rating replaces rather than accumulates — the contract calls the endpoint
+idempotent.'
+}
+
+Table agent_usage_daily {
+  id String [pk]
+  restaurantId String [not null]
+  userId String [not null]
+  date DateTime [not null, note: 'Business-local calendar day, not UTC — quotas reset on the operator\'s
+midnight, and the business timezone is on Restaurant.']
+  messages Int [not null, default: 0]
+  promptTokens Int [not null, default: 0]
+  completionTokens Int [not null, default: 0]
+  costMinor Int [not null, default: 0, note: 'Integer minor units (paise for INR). Never a float — see the contract.']
+  currency String [not null, default: 'INR']
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  restaurant restaurants [not null]
+  user users [not null]
+
+  indexes {
+    (restaurantId, userId, date) [unique]
+  }
+
+  Note: 'Per-user, per-day rollup driving the quota check (B2) and the usage panel
+(B4). Rolled up rather than aggregated on read because the quota check runs
+before every single message — scanning agent_messages for it would put a
+growing table on the hot path of every send.'
+}
+
 Table device_tokens {
   id String [pk]
   userId String [not null]
@@ -1580,6 +1764,26 @@ Ref: announcement_dismissals.userId > users.id [delete: Cascade]
 Ref: api_keys.userId > users.id [delete: Cascade]
 
 Ref: api_keys.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: ai_models.providerSlug > ai_providers.slug [delete: Cascade]
+
+Ref: agent_sessions.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: agent_sessions.userId > users.id [delete: Cascade]
+
+Ref: agent_messages.sessionId > agent_sessions.id [delete: Cascade]
+
+Ref: agent_tool_calls.messageId > agent_messages.id [delete: Cascade]
+
+Ref: agent_tool_calls.sessionId > agent_sessions.id [delete: Cascade]
+
+Ref: agent_feedback.messageId > agent_messages.id [delete: Cascade]
+
+Ref: agent_feedback.userId > users.id [delete: Cascade]
+
+Ref: agent_usage_daily.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: agent_usage_daily.userId > users.id [delete: Cascade]
 
 Ref: device_tokens.userId > users.id [delete: Cascade]
 

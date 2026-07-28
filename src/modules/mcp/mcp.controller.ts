@@ -10,6 +10,7 @@ import {
 import { SkipThrottle } from '@nestjs/throttler';
 import { AllowAnonymous } from 'src/lib/common';
 import { McpService } from './mcp.service';
+import { RateLimitedException } from './rate-limiter';
 import { ApiKeyService } from './api-key.service';
 
 @Controller('mcp')
@@ -31,6 +32,21 @@ export class McpController {
     try {
       await this.mcpService.handleRequest(req, res, req.body, apiKeyContext);
     } catch (err) {
+      // Rate limiting is an expected outcome, not a fault: it is answered with
+      // a 429 and the wait, and is not worth an error-level log line per hit.
+      if (err instanceof RateLimitedException) {
+        if (!res.headersSent) {
+          res
+            .status(429)
+            .set('Retry-After', String(err.retryAfterSeconds))
+            .json({
+              jsonrpc: '2.0',
+              error: { code: -32029, message: 'Rate limit exceeded' },
+              id: null,
+            });
+        }
+        return;
+      }
       this.logger.error(`MCP request error: ${(err as Error).message}`);
       if (!res.headersSent) {
         res.status(500).json({
@@ -48,7 +64,7 @@ export class McpController {
     if (!apiKeyContext) return;
 
     try {
-      await this.mcpService.handleGetRequest(req, res);
+      await this.mcpService.handleGetRequest(req, res, apiKeyContext.id);
     } catch (err) {
       this.logger.error(`MCP GET error: ${(err as Error).message}`);
       if (!res.headersSent) {
@@ -63,7 +79,7 @@ export class McpController {
     if (!apiKeyContext) return;
 
     try {
-      await this.mcpService.handleDeleteRequest(req, res);
+      await this.mcpService.handleDeleteRequest(req, res, apiKeyContext.id);
     } catch (err) {
       this.logger.error(`MCP DELETE error: ${(err as Error).message}`);
       if (!res.headersSent) {

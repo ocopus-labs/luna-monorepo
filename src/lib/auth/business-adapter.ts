@@ -1,190 +1,143 @@
 /**
- * Business Adapter Service
- * Maps business-type-specific resources to generic permissions
- * Enables RBAC to work across different business types
+ * Business-type display labels for generic permission resources.
+ *
+ * The actual multi-business generalization lives in `roles.constants.ts`, whose
+ * permissions are already vertical-neutral (`operations:*`, `catalog:*`,
+ * `scheduling:*`, `staff:*`, `billing:*`). Nothing needs translating at the
+ * permission layer — a salon and a restaurant both check `operations:create`.
+ *
+ * What *does* need translating is what the operator reads. "operations" means
+ * Orders to a restaurant and Appointments to a salon, so the team permissions
+ * screen renders these labels instead of the raw resource names.
+ *
+ * This file used to also export `mapBusinessResource`,
+ * `canPerformBusinessOperation` and `getBusinessOperations`, which described a
+ * resource-translation layer that no caller ever used — the permission names
+ * were already generic, so there was nothing for them to do. They are removed;
+ * `getResourceLabel` is the whole surface.
+ *
+ * Keys must cover every type in `BUSINESS_TYPES` (`business-types.config.ts`) —
+ * `business-types.spec.ts` asserts it. A missing type is not a crash, it just
+ * shows "operations" and "catalog" to that vertical's owner, which is why the
+ * gap for `bar` and `retail` went unnoticed.
  */
 
-export type BusinessType =
-  'restaurant' | 'salon' | 'gym' | 'cafe' | 'hotel' | 'clinic' | 'spa';
+/** The generic resource names that carry a per-vertical label. */
+export type GenericResource =
+  | 'operations'
+  | 'catalog'
+  | 'scheduling'
+  | 'inventory'
+  | 'billing'
+  | 'staff'
+  | 'analytics';
 
-/**
- * Maps business-type-specific resources to generic permission names
- * Example: restaurant "table" → generic "scheduling" resource
- */
-export const BUSINESS_RESOURCE_MAP: Record<
-  BusinessType,
-  Record<string, string>
-> = {
+type ResourceLabels = Record<GenericResource, string>;
+
+export const RESOURCE_LABELS: Record<string, ResourceLabels> = {
   restaurant: {
-    order: 'operations',
-    menu: 'catalog',
-    table: 'scheduling',
-    recipe: 'catalog',
-    ingredient: 'inventory',
-  },
-  salon: {
-    appointment: 'operations',
-    service: 'catalog',
-    stylist: 'staff',
-    product: 'inventory',
-    slot: 'scheduling',
-  },
-  gym: {
-    membership: 'billing',
-    class: 'catalog',
-    attendance: 'operations',
-    equipment: 'inventory',
-    schedule: 'scheduling',
+    operations: 'Orders',
+    catalog: 'Menu',
+    scheduling: 'Tables',
+    inventory: 'Ingredients',
+    billing: 'Payments',
+    staff: 'Staff',
+    analytics: 'Analytics',
   },
   cafe: {
-    order: 'operations',
-    menu: 'catalog',
-    table: 'scheduling',
-    ingredient: 'inventory',
-    recipe: 'catalog',
+    operations: 'Orders',
+    catalog: 'Menu',
+    scheduling: 'Tables',
+    inventory: 'Ingredients',
+    billing: 'Payments',
+    staff: 'Staff',
+    analytics: 'Analytics',
   },
-  hotel: {
-    reservation: 'operations',
-    room: 'scheduling',
-    service: 'catalog',
-    staff: 'staff',
-    inventory: 'inventory',
+  bar: {
+    operations: 'Orders',
+    catalog: 'Menu',
+    scheduling: 'Tables',
+    inventory: 'Stock',
+    billing: 'Payments',
+    staff: 'Staff',
+    analytics: 'Analytics',
   },
-  clinic: {
-    appointment: 'operations',
-    service: 'catalog',
-    doctor: 'staff',
-    patient: 'billing',
-    record: 'inventory',
+  food_truck: {
+    operations: 'Orders',
+    catalog: 'Menu',
+    scheduling: 'Service Times',
+    inventory: 'Ingredients',
+    billing: 'Payments',
+    staff: 'Crew',
+    analytics: 'Analytics',
+  },
+  salon: {
+    operations: 'Appointments',
+    catalog: 'Services',
+    scheduling: 'Slots',
+    inventory: 'Products',
+    billing: 'Payments',
+    staff: 'Stylists',
+    analytics: 'Analytics',
   },
   spa: {
-    appointment: 'operations',
-    service: 'catalog',
-    therapist: 'staff',
-    product: 'inventory',
-    slot: 'scheduling',
+    operations: 'Appointments',
+    catalog: 'Services',
+    scheduling: 'Slots',
+    inventory: 'Products',
+    billing: 'Payments',
+    staff: 'Therapists',
+    analytics: 'Analytics',
+  },
+  gym: {
+    operations: 'Classes/Attendance',
+    catalog: 'Classes',
+    scheduling: 'Class Schedule',
+    inventory: 'Equipment',
+    billing: 'Memberships',
+    staff: 'Trainers',
+    analytics: 'Analytics',
+  },
+  retail: {
+    operations: 'Sales',
+    catalog: 'Products',
+    scheduling: 'Shifts',
+    inventory: 'Stock',
+    billing: 'Payments',
+    staff: 'Staff',
+    analytics: 'Analytics',
+  },
+  clinic: {
+    operations: 'Appointments',
+    catalog: 'Services',
+    scheduling: 'Doctor Schedule',
+    inventory: 'Supplies',
+    billing: 'Patient Billing',
+    staff: 'Practitioners',
+    analytics: 'Analytics',
+  },
+  other: {
+    operations: 'Operations',
+    catalog: 'Catalog',
+    scheduling: 'Scheduling',
+    inventory: 'Inventory',
+    billing: 'Billing',
+    staff: 'Staff',
+    analytics: 'Analytics',
   },
 };
 
 /**
- * Get generic permission resource name for business type
- */
-export function mapBusinessResource(
-  businessType: BusinessType,
-  resource: string,
-  action: string,
-): string {
-  const genericResource = BUSINESS_RESOURCE_MAP[businessType]?.[resource];
-  if (!genericResource) {
-    return `${resource}:${action}`;
-  }
-  return `${genericResource}:${action}`;
-}
-
-/**
- * Get business-specific label for generic resource
+ * Business-specific label for a generic resource. Falls back to the raw
+ * resource name for an unrecognised type, which only happens for legacy rows —
+ * the create DTO rejects types outside `BUSINESS_TYPES`.
  */
 export function getResourceLabel(
-  businessType: BusinessType,
+  businessType: string,
   genericResource: string,
 ): string {
-  const labels: Record<BusinessType, Record<string, string>> = {
-    restaurant: {
-      operations: 'Orders',
-      catalog: 'Menu',
-      scheduling: 'Tables',
-      inventory: 'Ingredients',
-      billing: 'Payments',
-      staff: 'Staff',
-      analytics: 'Analytics',
-    },
-    salon: {
-      operations: 'Appointments',
-      catalog: 'Services',
-      scheduling: 'Slots',
-      inventory: 'Products',
-      billing: 'Payments',
-      staff: 'Stylists',
-      analytics: 'Analytics',
-    },
-    gym: {
-      operations: 'Classes/Attendance',
-      catalog: 'Classes',
-      scheduling: 'Class Schedule',
-      inventory: 'Equipment',
-      billing: 'Memberships',
-      staff: 'Trainers',
-      analytics: 'Analytics',
-    },
-    cafe: {
-      operations: 'Orders',
-      catalog: 'Menu',
-      scheduling: 'Tables',
-      inventory: 'Ingredients',
-      billing: 'Payments',
-      staff: 'Staff',
-      analytics: 'Analytics',
-    },
-    hotel: {
-      operations: 'Reservations',
-      catalog: 'Services',
-      scheduling: 'Rooms',
-      inventory: 'Supplies',
-      billing: 'Payments',
-      staff: 'Staff',
-      analytics: 'Analytics',
-    },
-    clinic: {
-      operations: 'Appointments',
-      catalog: 'Services',
-      scheduling: 'Doctor Schedule',
-      inventory: 'Medical Records',
-      billing: 'Patient Billing',
-      staff: 'Doctors',
-      analytics: 'Analytics',
-    },
-    spa: {
-      operations: 'Appointments',
-      catalog: 'Services',
-      scheduling: 'Slots',
-      inventory: 'Products',
-      billing: 'Payments',
-      staff: 'Therapists',
-      analytics: 'Analytics',
-    },
-  };
-  return labels[businessType]?.[genericResource] || genericResource;
-}
-
-/**
- * Check if user has permission for business operation
- */
-export function canPerformBusinessOperation(
-  userPermissions: string[],
-  businessType: BusinessType,
-  resource: string,
-  action: string,
-): boolean {
-  const genericPermission = mapBusinessResource(businessType, resource, action);
-  return userPermissions.includes(genericPermission);
-}
-
-/**
- * Get all business-specific operations for a generic action
- */
-export function getBusinessOperations(
-  businessType: BusinessType,
-  genericPermission: string,
-): string[] {
-  const [genericResource, action] = genericPermission.split(':');
-  const operations: string[] = [];
-  const resourceMap = BUSINESS_RESOURCE_MAP[businessType];
-  for (const [businessResource, mappedResource] of Object.entries(
-    resourceMap,
-  )) {
-    if (mappedResource === genericResource) {
-      operations.push(`${businessResource}:${action}`);
-    }
-  }
-  return operations;
+  return (
+    RESOURCE_LABELS[businessType]?.[genericResource as GenericResource] ||
+    genericResource
+  );
 }

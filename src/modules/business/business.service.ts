@@ -628,7 +628,12 @@ export class BusinessService {
     role: string;
     subscription: any | null;
   } | null> {
-    const cacheKey = `biz-ctx:${userId}:${slug}`;
+    // The generation is part of the key, so bumping it strands every user's
+    // entry at once — see `invalidateBusinessCaches`. Without it a feature
+    // toggle stayed invisible to this cache for its whole 5-minute TTL, and
+    // `enabledFeatures` rides along in this payload.
+    const version = await this.contextCacheVersion(slug);
+    const cacheKey = `biz-ctx:${userId}:${slug}:v${version}`;
     const cached = await this.cacheManager.get<{
       business: Business;
       role: string;
@@ -687,7 +692,11 @@ export class BusinessService {
 
     const { businessUsers, ...bizData } = business;
     const result = { business: bizData, role, subscription };
-    await this.cacheManager.set(cacheKey, result, 300_000); // 5 min
+    await this.cacheManager.set(
+      cacheKey,
+      result,
+      BusinessService.CONTEXT_CACHE_TTL_MS,
+    );
     return result;
   }
 
@@ -757,19 +766,61 @@ export class BusinessService {
   }
 
   /**
-   * Invalidate all context caches for a business slug.
-   * Can't target specific users, so we rely on 5min TTL for user-scoped keys.
+   * How long a context-cache generation marker outlives the entries it stamps.
+   *
+   * Must comfortably exceed `CONTEXT_CACHE_TTL_MS`. If the marker expired first
+   * the counter would restart at 0 and re-mint a key some still-live entry
+   * already holds, resurrecting exactly the stale data this exists to retire.
+   */
+  private static readonly CONTEXT_VERSION_TTL_MS = 86_400_000; // 24h
+  private static readonly CONTEXT_CACHE_TTL_MS = 300_000; // 5m
+
+  /** Generation marker for one business's user-scoped context caches. */
+  private contextVersionKey(slug: string): string {
+    return `biz-ctx-ver:${slug}`;
+  }
+
+  private async contextCacheVersion(slug: string): Promise<number> {
+    try {
+      return (
+        (await this.cacheManager.get<number>(this.contextVersionKey(slug))) ?? 0
+      );
+    } catch {
+      // A cache read failure must not take the request down; version 0 just
+      // means the key is unversioned, which is correct on a cold store.
+      return 0;
+    }
+  }
+
+  /**
+   * Retire every user's cached context for a business.
+   *
+   * `getBusinessContext` caches under `biz-ctx:<userId>:<slug>`, one entry per
+   * user, and most cache stores offer no pattern deletion — so this bumps a
+   * generation counter that the cache key embeds instead. Every existing entry
+   * is instantly unreachable and expires on its own TTL. O(1), store-agnostic,
+   * and it needs no register of which users were cached.
+   *
+   * **This used to do nothing but log**, on the reasoning that "business data
+   * changes are rare enough that 5min staleness is acceptable". Feature toggles
+   * are the case that breaks: `enabledFeatures` reaches the frontend through
+   * this cache, and the `[slug]` layout redirects away from any route whose
+   * feature is missing from it. So enabling a feature and navigating to it
+   * bounced back to the dashboard with `?feature_disabled=…` for up to five
+   * minutes — and a hard reload did not help, because the staleness was here
+   * and not in the browser.
    */
   private async invalidateBusinessCaches(slug: string): Promise<void> {
     try {
-      // Pattern-based deletion isn't available in all cache stores,
-      // so we rely on TTL expiry for user-scoped context caches.
-      // Business data changes are rare enough that 5min staleness is acceptable.
-      this.logger.debug(
-        `Business ${slug} updated, context caches will expire within 5min`,
+      const next = (await this.contextCacheVersion(slug)) + 1;
+      await this.cacheManager.set(
+        this.contextVersionKey(slug),
+        next,
+        BusinessService.CONTEXT_VERSION_TTL_MS,
       );
+      this.logger.debug(`Business ${slug} context cache bumped to v${next}`);
     } catch {
-      // Non-critical — cache will expire naturally
+      // Non-critical — entries still expire on their own TTL.
     }
   }
 
@@ -875,7 +926,9 @@ export class BusinessService {
 
     const business = await this.prisma.restaurant.findFirst({
       where: { id: businessId },
-      select: { enabledFeatures: true, type: true },
+      // `slug` is selected for the context-cache bust below: that cache is
+      // keyed by slug, and it is what the frontend's route guard reads.
+      select: { enabledFeatures: true, type: true, slug: true },
     });
 
     if (!business) throw new NotFoundException('Business not found');
@@ -941,7 +994,12 @@ export class BusinessService {
       select: { enabledFeatures: true },
     });
 
+    // Both caches, not just one. `biz-features` is what the backend guard
+    // reads; `biz-ctx` is what the frontend route guard reads. Busting only the
+    // first left the API accepting the feature while the page still redirected
+    // away from it with `?feature_disabled=…`.
     await this.invalidateFeatureCache(businessId);
+    await this.invalidateBusinessCaches(business.slug);
 
     const label = feature.labels[business.type] || feature.labels.default;
     return {
@@ -961,7 +1019,10 @@ export class BusinessService {
 
     const business = await this.prisma.restaurant.findFirst({
       where: { id: businessId },
-      select: { enabledFeatures: true, type: true },
+      // `slug` is selected for the context-cache bust below. Disabling matters
+      // as much as enabling: a stale cache would keep the route reachable after
+      // the backend had already started refusing its endpoints.
+      select: { enabledFeatures: true, type: true, slug: true },
     });
 
     if (!business) throw new NotFoundException('Business not found');
@@ -996,6 +1057,7 @@ export class BusinessService {
     });
 
     await this.invalidateFeatureCache(businessId);
+    await this.invalidateBusinessCaches(business.slug);
 
     const feature = getFeatureBySlug(featureSlug);
     const label = feature?.labels.default || featureSlug;

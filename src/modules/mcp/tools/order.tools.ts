@@ -1,6 +1,45 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { McpContext } from '../interfaces';
+import {
+  paginatedTableResult,
+  recordResult,
+  type ColumnOptions,
+} from './envelope';
+
+/**
+ * How an order reads in a list.
+ *
+ * `pricing.total` is a dotted path because the money lives in a JSON column;
+ * without it the most important number on the row would not be displayable at
+ * all, only present in the payload.
+ */
+const ORDER_COLUMNS: ColumnOptions = {
+  prefer: [
+    'orderNumber',
+    'status',
+    'paymentStatus',
+    'orderType',
+    'pricing.total',
+    'createdAt',
+  ],
+};
+
+/** The single-order view has room for the fields a list has to leave out. */
+const ORDER_FIELDS: ColumnOptions = {
+  prefer: [
+    'orderNumber',
+    'status',
+    'paymentStatus',
+    'orderType',
+    'tableNumber',
+    'staffName',
+    'pricing.total',
+    'balanceDue',
+    'currency',
+    'createdAt',
+  ],
+};
 
 export function registerOrderTools(server: McpServer, ctx: McpContext) {
   if (!ctx.hasScope('orders')) return;
@@ -43,9 +82,10 @@ export function registerOrderTools(server: McpServer, ctx: McpContext) {
           offset: params.offset,
         });
         await ctx.audit('order.list', 'order', null, { filters: params });
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
+        return paginatedTableResult(result, 'orders', {
+          ...ORDER_COLUMNS,
+          title: 'Orders',
+        });
       },
     );
 
@@ -59,9 +99,7 @@ export function registerOrderTools(server: McpServer, ctx: McpContext) {
           orderId,
         );
         await ctx.audit('order.read', 'order', orderId);
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
+        return recordResult(result, { ...ORDER_FIELDS, title: 'Order' });
       },
     );
 
@@ -75,9 +113,7 @@ export function registerOrderTools(server: McpServer, ctx: McpContext) {
           orderNumber,
         );
         await ctx.audit('order.read', 'order', null, { orderNumber });
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
+        return recordResult(result, { ...ORDER_FIELDS, title: 'Order' });
       },
     );
 
@@ -88,9 +124,10 @@ export function registerOrderTools(server: McpServer, ctx: McpContext) {
       async () => {
         const result = await ctx.orderService.getActiveOrders(ctx.businessId);
         await ctx.audit('order.list_active', 'order', null);
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
+        return paginatedTableResult(result, 'orders', {
+          ...ORDER_COLUMNS,
+          title: 'Active orders',
+        });
       },
     );
 
@@ -109,9 +146,10 @@ export function registerOrderTools(server: McpServer, ctx: McpContext) {
           date ? new Date(date) : undefined,
         );
         await ctx.audit('order.stats', 'order', null, { date });
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
+        return recordResult(result.stats, {
+          title: 'Order statistics',
+          max: 10,
+        });
       },
     );
   }
@@ -169,9 +207,10 @@ export function registerOrderTools(server: McpServer, ctx: McpContext) {
           orderNumber: result.order.orderNumber,
           itemCount: params.items.length,
         });
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
+        return recordResult(result.order, {
+          ...ORDER_FIELDS,
+          title: 'Order created',
+        });
       },
     );
   }
@@ -194,9 +233,10 @@ export function registerOrderTools(server: McpServer, ctx: McpContext) {
           { status } as any,
         );
         await ctx.audit('order.update_status', 'order', orderId, { status });
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
+        return recordResult(result.order, {
+          ...ORDER_FIELDS,
+          title: `Order ${status}`,
+        });
       },
     );
 
@@ -237,9 +277,10 @@ export function registerOrderTools(server: McpServer, ctx: McpContext) {
         await ctx.audit('order.add_items', 'order', orderId, {
           itemCount: items.length,
         });
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
+        return recordResult(result.order, {
+          ...ORDER_FIELDS,
+          title: 'Items added',
+        });
       },
     );
   }

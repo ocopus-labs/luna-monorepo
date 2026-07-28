@@ -18,6 +18,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
     let status = HttpStatus.INTERNAL_SERVER_ERROR;
     let message = 'Internal server error';
+    let code: string | undefined;
 
     if (exception instanceof HttpException) {
       status = exception.getStatus();
@@ -26,6 +27,18 @@ export class AllExceptionsFilter implements ExceptionFilter {
         typeof exceptionResponse === 'string'
           ? exceptionResponse
           : (exceptionResponse as any).message || exception.message;
+      // A stable, machine-readable discriminator, carried through when the
+      // thrower supplies one: `throw new NotFoundException({ code: 'X', ... })`.
+      // Clients switch on this instead of matching `message` text, which is
+      // operator-facing copy and changes freely. Additive — responses that
+      // don't set it are byte-identical to before.
+      if (
+        typeof exceptionResponse === 'object' &&
+        exceptionResponse !== null &&
+        typeof (exceptionResponse as { code?: unknown }).code === 'string'
+      ) {
+        code = (exceptionResponse as { code: string }).code;
+      }
     }
 
     // Log full error details server-side (safe — not exposed to client)
@@ -47,6 +60,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       message: Array.isArray(message) ? message : [message],
       error:
         status >= 500 ? 'Internal Server Error' : HttpStatus[status] || 'Error',
+      ...(code ? { code } : {}),
     });
   }
 }

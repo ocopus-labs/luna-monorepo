@@ -1,6 +1,36 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { McpContext } from '../interfaces';
+import {
+  paginatedTableResult,
+  recordResult,
+  type ColumnOptions,
+} from './envelope';
+
+const PAYMENT_COLUMNS: ColumnOptions = {
+  prefer: [
+    'paymentNumber',
+    'orderNumber',
+    'amount',
+    'method',
+    'status',
+    'processedAt',
+  ],
+};
+
+const PAYMENT_FIELDS: ColumnOptions = {
+  prefer: [
+    'paymentNumber',
+    'orderNumber',
+    'amount',
+    'currency',
+    'method',
+    'status',
+    'gateway',
+    'processedAt',
+    'createdAt',
+  ],
+};
 
 export function registerPaymentTools(server: McpServer, ctx: McpContext) {
   if (!ctx.hasScope('payments')) return;
@@ -38,9 +68,10 @@ export function registerPaymentTools(server: McpServer, ctx: McpContext) {
           offset: params.offset,
         });
         await ctx.audit('payment.list', 'payment', null, { filters: params });
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
+        return paginatedTableResult(result, 'payments', {
+          ...PAYMENT_COLUMNS,
+          title: 'Payments',
+        });
       },
     );
 
@@ -54,9 +85,10 @@ export function registerPaymentTools(server: McpServer, ctx: McpContext) {
           paymentId,
         );
         await ctx.audit('payment.read', 'payment', paymentId);
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
+        return recordResult(result.payment, {
+          ...PAYMENT_FIELDS,
+          title: 'Payment',
+        });
       },
     );
 
@@ -75,9 +107,10 @@ export function registerPaymentTools(server: McpServer, ctx: McpContext) {
           date ? new Date(date) : undefined,
         );
         await ctx.audit('payment.summary', 'payment', null, { date });
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
+        return recordResult(result.summary, {
+          title: 'Payment summary',
+          max: 10,
+        });
       },
     );
 
@@ -91,9 +124,10 @@ export function registerPaymentTools(server: McpServer, ctx: McpContext) {
           orderId,
         );
         await ctx.audit('payment.read_by_order', 'payment', null, { orderId });
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
+        return paginatedTableResult(result, 'payments', {
+          ...PAYMENT_COLUMNS,
+          title: 'Payments on this order',
+        });
       },
     );
   }
@@ -132,9 +166,10 @@ export function registerPaymentTools(server: McpServer, ctx: McpContext) {
           amount,
           method,
         });
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
+        return recordResult(result.payment, {
+          ...PAYMENT_FIELDS,
+          title: 'Payment recorded',
+        });
       },
     );
   }

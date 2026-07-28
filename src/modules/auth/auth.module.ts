@@ -23,6 +23,11 @@ import { PrismaService } from '../prisma/prisma.service';
         auth: createAuthConfig(prisma, mailService),
         disableBodyParser: true,
         disableTrustedOriginsCors: true,
+        // AppModule registers `AuthGuard` itself. Registered from here it lands
+        // after AppModule's own APP_GUARDs — including BusinessAccessGuard,
+        // which needs the `request.user` this guard sets. See the comment on
+        // that registration.
+        disableGlobalAuthGuard: true,
       }),
       inject: [PrismaService, MailService],
     }),

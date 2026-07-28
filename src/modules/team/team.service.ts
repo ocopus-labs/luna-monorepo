@@ -31,10 +31,7 @@ import {
   getRoleDisplayName,
   UserRole,
 } from 'src/lib/auth/roles.constants';
-import {
-  getResourceLabel,
-  type BusinessType,
-} from 'src/lib/auth/business-adapter';
+import { getResourceLabel } from 'src/lib/auth/business-adapter';
 import { AuditLogService } from 'src/lib/common';
 
 @Injectable()
@@ -977,7 +974,10 @@ export class TeamService {
       select: { type: true },
     });
 
-    const businessType = (business?.type || 'restaurant') as BusinessType;
+    // Plain string on purpose: this used to be cast to a `BusinessType` union
+    // that was missing bar/retail/other, so the cast asserted something untrue
+    // and those verticals silently fell through to raw resource names.
+    const businessType = business?.type || 'restaurant';
 
     // Category metadata for human-readable labels and descriptions
     const categoryMeta: Record<

@@ -195,14 +195,16 @@ describe('BusinessService — create persists onboarding settings', () => {
     const prisma = {
       // generateSlug() probes for collisions
       restaurant: { findUnique: jest.fn().mockResolvedValue(null) },
-      $transaction: jest.fn().mockImplementation((cb: (tx: unknown) => unknown) =>
-        cb({
-          restaurant: { create: restaurantCreate },
-          businessUser: { create: jest.fn().mockResolvedValue({}) },
-          auditLog: { create: jest.fn().mockResolvedValue({}) },
-          expenseCategory: { createMany: jest.fn().mockResolvedValue({}) },
-        }),
-      ),
+      $transaction: jest
+        .fn()
+        .mockImplementation((cb: (tx: unknown) => unknown) =>
+          cb({
+            restaurant: { create: restaurantCreate },
+            businessUser: { create: jest.fn().mockResolvedValue({}) },
+            auditLog: { create: jest.fn().mockResolvedValue({}) },
+            expenseCategory: { createMany: jest.fn().mockResolvedValue({}) },
+          }),
+        ),
     };
 
     service = new BusinessService(
@@ -278,7 +280,9 @@ describe('BusinessService — logo upload failures surface', () => {
           .fn()
           .mockImplementation(({ where }: { where: { id?: string } }) =>
             Promise.resolve(
-              where.id ? { id: 'biz-1', slug: 'acme', type: 'restaurant' } : null,
+              where.id
+                ? { id: 'biz-1', slug: 'acme', type: 'restaurant' }
+                : null,
             ),
           ),
         findFirst: jest.fn().mockResolvedValue({ id: 'biz-1', slug: 'acme' }),
@@ -288,26 +292,30 @@ describe('BusinessService — logo upload failures surface', () => {
             Promise.resolve({ id: 'biz-1', slug: 'acme', ...data }),
           ),
       },
-      $transaction: jest.fn().mockImplementation((cb: (tx: unknown) => unknown) =>
-        cb({
-          restaurant: {
-            create: jest
-              .fn()
-              .mockImplementation(({ data }) =>
-                Promise.resolve({ id: 'biz-1', slug: 'acme', ...data }),
-              ),
-          },
-          businessUser: { create: jest.fn().mockResolvedValue({}) },
-          auditLog: { create: jest.fn().mockResolvedValue({}) },
-          expenseCategory: { createMany: jest.fn().mockResolvedValue({}) },
-        }),
-      ),
+      $transaction: jest
+        .fn()
+        .mockImplementation((cb: (tx: unknown) => unknown) =>
+          cb({
+            restaurant: {
+              create: jest
+                .fn()
+                .mockImplementation(({ data }) =>
+                  Promise.resolve({ id: 'biz-1', slug: 'acme', ...data }),
+                ),
+            },
+            businessUser: { create: jest.fn().mockResolvedValue({}) },
+            auditLog: { create: jest.fn().mockResolvedValue({}) },
+            expenseCategory: { createMany: jest.fn().mockResolvedValue({}) },
+          }),
+        ),
     };
 
     return new BusinessService(
       prisma as never,
       cloudinary as never,
-      { checkLocationLimit: jest.fn().mockResolvedValue({ allowed: true }) } as never,
+      {
+        checkLocationLimit: jest.fn().mockResolvedValue({ allowed: true }),
+      } as never,
       { create: jest.fn().mockResolvedValue(undefined) } as never,
       { get: jest.fn(), set: jest.fn(), del: jest.fn() } as never,
     );
@@ -356,5 +364,158 @@ describe('BusinessService — logo upload failures surface', () => {
 
     expect(cloudinary.uploadImage).not.toHaveBeenCalled();
     expect(result.logo).toBeNull();
+  });
+});
+
+/**
+ * Regression tests for the business-context cache.
+ *
+ * `getBusinessContext` caches per user for five minutes, and its payload
+ * carries `enabledFeatures` — which the frontend `[slug]` layout uses to decide
+ * whether a route is reachable. Nothing invalidated that cache on a feature
+ * toggle: `invalidateBusinessCaches` was a no-op that only logged, and neither
+ * `enableFeature` nor `disableFeature` called it. So enabling a feature and
+ * navigating to it bounced back to the dashboard with `?feature_disabled=...`
+ * for up to five minutes, and a hard reload did not help because the staleness
+ * was server-side.
+ *
+ * The cache key is per-user and most stores cannot pattern-delete, so the fix
+ * is a generation counter embedded in the key. These tests pin that behaviour.
+ */
+describe('BusinessService — business-context cache invalidation', () => {
+  let service: BusinessService;
+  let cache: Map<string, unknown>;
+  let cacheManager: { get: jest.Mock; set: jest.Mock; del: jest.Mock };
+  let prisma: {
+    restaurant: {
+      findFirst: jest.Mock;
+      findUnique: jest.Mock;
+      update: jest.Mock;
+    };
+    businessUser: { findFirst: jest.Mock };
+    subscription: { findFirst: jest.Mock };
+  };
+
+  const BUSINESS = {
+    id: 'biz-1',
+    slug: 'acme',
+    type: 'restaurant',
+    enabledFeatures: ['pos', 'orders', 'customers'],
+  };
+
+  beforeEach(() => {
+    // A real store, so a key change is observable rather than asserted on a
+    // spy's arguments — the whole point is that the old key stops being read.
+    cache = new Map();
+    cacheManager = {
+      get: jest.fn((k: string) => Promise.resolve(cache.get(k))),
+      set: jest.fn((k: string, v: unknown) => {
+        cache.set(k, v);
+        return Promise.resolve();
+      }),
+      del: jest.fn((k: string) => {
+        cache.delete(k);
+        return Promise.resolve();
+      }),
+    };
+
+    prisma = {
+      restaurant: {
+        findFirst: jest.fn().mockResolvedValue({ ...BUSINESS }),
+        findUnique: jest.fn().mockResolvedValue({
+          ...BUSINESS,
+          businessUsers: [{ role: 'restaurant_owner' }],
+        }),
+        update: jest
+          .fn()
+          .mockImplementation((args: { data: { enabledFeatures: string[] } }) =>
+            Promise.resolve({ enabledFeatures: args.data.enabledFeatures }),
+          ),
+      },
+      businessUser: { findFirst: jest.fn().mockResolvedValue(null) },
+      subscription: {
+        findFirst: jest.fn().mockResolvedValue({
+          plan: { slug: 'enterprise', tier: 'ENTERPRISE' },
+        }),
+      },
+    };
+
+    service = new BusinessService(
+      prisma as never,
+      {} as never,
+      {} as never,
+      { create: jest.fn().mockResolvedValue(undefined) } as never,
+      cacheManager as never,
+    );
+  });
+
+  /** Context cache keys currently held, ignoring the generation marker. */
+  function contextKeys(): string[] {
+    return [...cache.keys()].filter((k) => k.startsWith('biz-ctx:'));
+  }
+
+  it('caches a context under a versioned key', async () => {
+    await service.getBusinessContext('user-1', 'acme');
+
+    // v0 is the cold-store generation; the suffix is what makes the whole set
+    // strandable in one write later.
+    expect(contextKeys()).toEqual(['biz-ctx:user-1:acme:v0']);
+  });
+
+  it('serves the second call from cache without re-querying', async () => {
+    await service.getBusinessContext('user-1', 'acme');
+    await service.getBusinessContext('user-1', 'acme');
+
+    expect(prisma.restaurant.findUnique).toHaveBeenCalledTimes(1);
+  });
+
+  it('strands every cached context when a feature is enabled', async () => {
+    await service.getBusinessContext('user-1', 'acme');
+    await service.getBusinessContext('user-2', 'acme');
+    expect(contextKeys()).toHaveLength(2);
+
+    await service.enableFeature('biz-1', 'user-1', 'inventory');
+
+    // The old entries are still in the store — they expire on their own TTL —
+    // but nothing can reach them any more, which is the guarantee that matters
+    // when the store cannot pattern-delete a per-user key.
+    await service.getBusinessContext('user-1', 'acme');
+    expect(contextKeys()).toContain('biz-ctx:user-1:acme:v1');
+    expect(prisma.restaurant.findUnique).toHaveBeenCalledTimes(3);
+  });
+
+  it('strands them on disable too', async () => {
+    prisma.restaurant.findFirst.mockResolvedValue({
+      ...BUSINESS,
+      enabledFeatures: [...BUSINESS.enabledFeatures, 'inventory'],
+    });
+
+    await service.getBusinessContext('user-1', 'acme');
+    await service.disableFeature('biz-1', 'user-1', 'inventory');
+    await service.getBusinessContext('user-1', 'acme');
+
+    // A stale cache here would keep the route reachable after the backend had
+    // already started refusing its endpoints.
+    expect(contextKeys()).toContain('biz-ctx:user-1:acme:v1');
+  });
+
+  it('busts the guard cache as well as the context cache', async () => {
+    await service.enableFeature('biz-1', 'user-1', 'inventory');
+
+    // `biz-features` is read by BusinessAccessGuard, `biz-ctx` by the frontend
+    // route guard. Fixing only one is what produced the original split, where
+    // the API accepted the feature and the page still redirected away from it.
+    expect(cacheManager.del).toHaveBeenCalledWith('biz-features:biz-1');
+    expect(cache.get('biz-ctx-ver:acme')).toBe(1);
+  });
+
+  it('leaves other businesses alone', async () => {
+    await service.getBusinessContext('user-1', 'other-shop');
+    await service.enableFeature('biz-1', 'user-1', 'inventory');
+
+    // The generation is per slug, so one business's toggle must not force every
+    // other tenant to re-query.
+    expect(cache.get('biz-ctx-ver:other-shop')).toBeUndefined();
+    expect(contextKeys()).toContain('biz-ctx:user-1:other-shop:v0');
   });
 });

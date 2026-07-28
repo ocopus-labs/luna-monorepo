@@ -1,6 +1,8 @@
+export { McpContext } from './mcp-context.interface';
 export {
-  McpContext,
   McpScope,
   VALID_SCOPES,
   VALID_PERMISSIONS,
-} from './mcp-context.interface';
+  FEATURE_SCOPES,
+  DESTRUCTIVE_SCOPE,
+} from '../scopes';

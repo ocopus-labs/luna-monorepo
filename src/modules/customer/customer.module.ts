@@ -29,6 +29,7 @@ import { PrismaModule } from '../prisma/prisma.module';
     CampaignService,
     CampaignProcessor,
   ],
-  exports: [CustomerService, SegmentService],
+  // CampaignService is exported so the MCP module can expose campaign tools.
+  exports: [CustomerService, SegmentService, CampaignService],
 })
 export class CustomerModule {}

@@ -1,0 +1,233 @@
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { z } from 'zod';
+import { McpContext } from '../interfaces';
+
+export function registerPurchaseOrderTools(server: McpServer, ctx: McpContext) {
+  if (!ctx.hasScope('purchase-orders')) return;
+
+  if (ctx.hasPermission('inventory:read')) {
+    server.tool(
+      'list-purchase-orders',
+      'List purchase orders with optional status filter and pagination',
+      {
+        status: z
+          .string()
+          .optional()
+          .describe(
+            'Filter by status: draft, sent, partially_received, received, cancelled',
+          ),
+        limit: z
+          .number()
+          .min(1)
+          .max(100)
+          .default(50)
+          .describe('Number of results'),
+        offset: z.number().min(0).default(0).describe('Pagination offset'),
+      },
+      async ({ status, limit, offset }) => {
+        const result = await ctx.purchaseOrderService.findAll(ctx.businessId, {
+          status,
+          limit,
+          offset,
+        });
+        await ctx.audit('purchase_order.list', 'purchase_order', null, {
+          status,
+          limit,
+          offset,
+        });
+        return {
+          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+        };
+      },
+    );
+
+    server.tool(
+      'get-purchase-order',
+      'Get a single purchase order including its line items and supplier',
+      { poId: z.string().describe('The purchase order UUID') },
+      async ({ poId }) => {
+        const result = await ctx.purchaseOrderService.findById(
+          ctx.businessId,
+          poId,
+        );
+        await ctx.audit('purchase_order.read', 'purchase_order', poId);
+        return {
+          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+        };
+      },
+    );
+
+    server.tool(
+      'list-auto-reorder-rules',
+      'List the automatic reorder rules configured for inventory items',
+      {},
+      async () => {
+        const result = await ctx.purchaseOrderService.findAutoReorderRules(
+          ctx.businessId,
+        );
+        await ctx.audit(
+          'purchase_order.list_auto_reorder_rules',
+          'purchase_order',
+          null,
+        );
+        return {
+          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+        };
+      },
+    );
+  }
+
+  if (ctx.hasPermission('inventory:create')) {
+    server.tool(
+      'create-purchase-order',
+      'Create a draft purchase order for a supplier with one or more inventory line items',
+      {
+        supplierId: z.string().describe('The supplier UUID'),
+        orderDate: z.string().describe('Order date as an ISO date string'),
+        expectedDate: z
+          .string()
+          .optional()
+          .describe('Expected delivery date as an ISO date string'),
+        notes: z.string().max(500).optional().describe('Free-text notes'),
+        items: z
+          .array(
+            z.object({
+              inventoryItemId: z.string().describe('The inventory item UUID'),
+              quantity: z.number().min(0.001).describe('Quantity ordered'),
+              unitPrice: z.number().min(0).describe('Price per unit'),
+            }),
+          )
+          .min(1)
+          .describe('Line items on the purchase order'),
+      },
+      async ({ supplierId, orderDate, expectedDate, notes, items }) => {
+        const result = await ctx.purchaseOrderService.create(
+          ctx.businessId,
+          { supplierId, orderDate, expectedDate, notes, items },
+          ctx.userId,
+        );
+        await ctx.audit('purchase_order.create', 'purchase_order', null, {
+          supplierId,
+          itemCount: items.length,
+        });
+        return {
+          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+        };
+      },
+    );
+  }
+
+  if (ctx.hasPermission('inventory:update')) {
+    server.tool(
+      'mark-purchase-order-sent',
+      'Transition a draft purchase order to sent (issued to the supplier)',
+      { poId: z.string().describe('The purchase order UUID') },
+      async ({ poId }) => {
+        const result = await ctx.purchaseOrderService.markSent(
+          ctx.businessId,
+          poId,
+          ctx.userId,
+        );
+        await ctx.audit('purchase_order.mark_sent', 'purchase_order', poId);
+        return {
+          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+        };
+      },
+    );
+
+    server.tool(
+      'upsert-auto-reorder-rule',
+      'Create or update the automatic reorder rule for an inventory item',
+      {
+        inventoryItemId: z.string().describe('The inventory item UUID'),
+        reorderPoint: z
+          .number()
+          .min(0)
+          .describe('Stock level at or below which a reorder is triggered'),
+        reorderQuantity: z
+          .number()
+          .min(0.001)
+          .describe('Quantity to reorder when triggered'),
+      },
+      async ({ inventoryItemId, reorderPoint, reorderQuantity }) => {
+        const result = await ctx.purchaseOrderService.upsertAutoReorderRule(
+          ctx.businessId,
+          { inventoryItemId, reorderPoint, reorderQuantity },
+          ctx.userId,
+        );
+        await ctx.audit(
+          'purchase_order.upsert_auto_reorder_rule',
+          'purchase_order',
+          inventoryItemId,
+          { reorderPoint, reorderQuantity },
+        );
+        return {
+          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+        };
+      },
+    );
+  }
+
+  if (ctx.canDestruct() && ctx.hasPermission('inventory:manage_stock')) {
+    server.tool(
+      'receive-purchase-order-items',
+      'Record received quantities against a sent purchase order. IRREVERSIBLE: raises inventory stock levels and writes stock transactions that cannot be undone through this API.',
+      {
+        poId: z.string().describe('The purchase order UUID'),
+        items: z
+          .array(
+            z.object({
+              purchaseOrderItemId: z
+                .string()
+                .describe('The purchase order line item UUID'),
+              receivedQuantity: z
+                .number()
+                .min(0.001)
+                .describe('Quantity actually received'),
+            }),
+          )
+          .min(1)
+          .describe('Line items being received'),
+      },
+      async ({ poId, items }) => {
+        const result = await ctx.purchaseOrderService.receiveItems(
+          ctx.businessId,
+          poId,
+          { items },
+          ctx.userId,
+          ctx.userName,
+        );
+        await ctx.audit(
+          'purchase_order.receive_items',
+          'purchase_order',
+          poId,
+          {
+            itemCount: items.length,
+          },
+        );
+        return {
+          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+        };
+      },
+    );
+  }
+
+  if (ctx.canDestruct() && ctx.hasPermission('inventory:update')) {
+    server.tool(
+      'cancel-purchase-order',
+      'Cancel a purchase order. DESTRUCTIVE: the order cannot be reopened once cancelled.',
+      { poId: z.string().describe('The purchase order UUID') },
+      async ({ poId }) => {
+        const result = await ctx.purchaseOrderService.cancel(
+          ctx.businessId,
+          poId,
+          ctx.userId,
+        );
+        await ctx.audit('purchase_order.cancel', 'purchase_order', poId);
+        return {
+          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+        };
+      },
+    );
+  }
+}
