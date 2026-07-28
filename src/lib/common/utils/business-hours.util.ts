@@ -27,11 +27,27 @@ import {
   calendarDayOf,
   minutesOfDay,
   shiftCalendarDay,
+  wallClockMinutesToUtc,
   weekdayIndexOf,
-  zonedWallClockToUtc,
   type CalendarDay,
   type InstantRange,
 } from './date.util';
+
+/**
+ * A wall-clock window on a nominated day, in minutes from that day's midnight.
+ *
+ * `start` may be negative and `end` may exceed 1440: a bar open `22:00`-`02:00`
+ * is `[1320, 1560)` on its own day and `[-120, 120)` seen from the next. Keeping
+ * the boundary in the numbers, rather than splitting windows at midnight, is
+ * what lets slot arithmetic add a duration without a special case.
+ *
+ * Zone-free on purpose. `settings.businessHours` is wall-clock data; the outlet
+ * timezone is needed only to turn these into instants.
+ */
+export interface MinuteWindow {
+  start: number;
+  end: number;
+}
 
 /** 0 = Sunday, matching `weekdayIndexOf`. */
 const DAY_NAMES = [
@@ -76,12 +92,14 @@ function entryFor(
   return undefined;
 }
 
-/** The window a single day's entry opens, or `null` if it opens none. */
+/**
+ * The window a single day's entry opens, expressed in minutes from that day's
+ * own midnight, or `null` if it opens none.
+ */
 function windowFor(
   hours: BusinessHours,
   day: CalendarDay,
-  timeZone: string,
-): { range: InstantRange; crossesMidnight: boolean } | null {
+): MinuteWindow | null {
   const entry = entryFor(hours, day);
   if (!entry || entry.isClosed) return null;
 
@@ -94,30 +112,42 @@ function windowFor(
   // almost certainly a data-entry mistake.
   if (open === close) return null;
 
-  const crossesMidnight = close < open;
-  const endDay = crossesMidnight ? shiftCalendarDay(day, 1) : day;
+  // A close at or before the open crosses midnight, so it lands on the
+  // following day: 22:00-02:00 becomes [1320, 1560).
+  return { start: open, end: close < open ? close + 1440 : close };
+}
 
-  return {
-    crossesMidnight,
-    range: {
-      start: zonedWallClockToUtc(
-        day.year,
-        day.month,
-        day.day,
-        timeZone,
-        Math.floor(open / 60),
-        open % 60,
-      ),
-      end: zonedWallClockToUtc(
-        endDay.year,
-        endDay.month,
-        endDay.day,
-        timeZone,
-        Math.floor(close / 60),
-        close % 60,
-      ),
-    },
-  };
+/**
+ * Opening windows for a calendar date as wall-clock minute offsets from that
+ * date's midnight, including any spillover from the previous day.
+ *
+ * This is the form the availability engine works in. Slot stepping is
+ * wall-clock arithmetic, and doing it in minutes keeps DST out of the loop
+ * entirely -- the offsets are the same on a 23-hour day as on any other, and
+ * the single conversion to instants at the end is where the transition gets
+ * accounted for exactly once.
+ */
+export function businessHoursMinuteWindowsFor(
+  hours: BusinessHours | null | undefined,
+  day: Date | string,
+): MinuteWindow[] {
+  if (!hours || typeof hours !== 'object') return [];
+
+  const today = calendarDayOf(day);
+  const windows: MinuteWindow[] = [];
+
+  // Yesterday matters only where it runs past its own midnight into today,
+  // which shows up here as an end beyond 1440. Rebased onto today, that is a
+  // negative start.
+  const spilled = windowFor(hours, shiftCalendarDay(today, -1));
+  if (spilled && spilled.end > 1440) {
+    windows.push({ start: spilled.start - 1440, end: spilled.end - 1440 });
+  }
+
+  const own = windowFor(hours, today);
+  if (own) windows.push(own);
+
+  return windows.sort((a, b) => a.start - b.start);
 }
 
 /**
@@ -143,20 +173,10 @@ export function businessHoursWindowsFor(
   timeZone: string,
   day: Date | string,
 ): InstantRange[] {
-  if (!hours || typeof hours !== 'object') return [];
-
-  const today = calendarDayOf(day);
-  const yesterday = shiftCalendarDay(today, -1);
-  const windows: InstantRange[] = [];
-
-  // Yesterday only matters if it runs past its own midnight into today.
-  const spilled = windowFor(hours, yesterday, timeZone);
-  if (spilled?.crossesMidnight) windows.push(spilled.range);
-
-  const own = windowFor(hours, today, timeZone);
-  if (own) windows.push(own.range);
-
-  return windows.sort((a, b) => a.start.getTime() - b.start.getTime());
+  return businessHoursMinuteWindowsFor(hours, day).map((w) => ({
+    start: wallClockMinutesToUtc(day, w.start, timeZone),
+    end: wallClockMinutesToUtc(day, w.end, timeZone),
+  }));
 }
 
 /**

@@ -460,8 +460,60 @@ export function wallClockStringToUtc(
     );
   }
   const [hour, minute] = trimmed.split(':').map(Number);
-  const { year, month, day: date } = calendarDayOf(day);
-  return zonedWallClockToUtc(year, month, date, timeZone, hour, minute);
+  return wallClockMinutesToUtc(day, hour * 60 + minute, timeZone);
+}
+
+/**
+ * Minutes past midnight that `instant` reads as on the outlet's wall clock.
+ *
+ * The inverse of `wallClockMinutesToUtc`, and the way to find out whether a
+ * wall-clock time actually happened: a DST gap has no instant, so composing
+ * 02:30 on a spring-forward day and reading it back returns 03:30. Round-trip
+ * inequality is the only reliable signal that a requested local time does not
+ * exist -- without it a slot grid emits the missing hour anyway, as a duplicate
+ * of the hour after it and, once a duration is added, as a zero-length booking.
+ */
+export function wallClockMinutesOf(instant: Date, timeZone: string): number {
+  const p = zonedPartsOf(instant, timeZone);
+  return p.hour * 60 + p.minute;
+}
+
+/**
+ * The UTC instant `minutes` after midnight of `day`, in the outlet's zone.
+ *
+ * `minutes` may sit outside `[0, 1440)` and is normalised onto the neighbouring
+ * calendar date. That is what makes a window expressed relative to one day
+ * usable: a bar open until `02:00` is `[1320, 1560)` on its own day and
+ * `[-120, 120)` seen from the next, and slot arithmetic wants to add durations
+ * without special-casing the boundary.
+ *
+ * Each result is resolved independently through `zonedWallClockToUtc` rather
+ * than by adding milliseconds to a previous instant. That is the deliberate
+ * choice: a booking grid is a local-time artefact -- the salon means 10:00,
+ * 10:15, 10:30 as *they* experience them -- so on a DST day the grid stays
+ * aligned to the wall clock and the day honestly holds an hour more or less
+ * capacity than usual.
+ */
+export function wallClockMinutesToUtc(
+  day: Date | string,
+  minutes: number,
+  timeZone: string,
+): Date {
+  if (!Number.isFinite(minutes)) {
+    throw new Error(`Expected a finite minute offset, received ${minutes}.`);
+  }
+  const base = calendarDayOf(day);
+  const dayDelta = Math.floor(minutes / 1440);
+  const within = minutes - dayDelta * 1440;
+  const target = dayDelta === 0 ? base : shiftCalendarDay(base, dayDelta);
+  return zonedWallClockToUtc(
+    target.year,
+    target.month,
+    target.day,
+    timeZone,
+    Math.floor(within / 60),
+    within % 60,
+  );
 }
 
 /**
