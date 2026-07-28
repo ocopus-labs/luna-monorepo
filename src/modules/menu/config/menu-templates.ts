@@ -12,6 +12,12 @@ export interface TemplateItem {
   isVegan?: boolean;
   isGlutenFree?: boolean;
   preparationTime?: number; // minutes
+  /**
+   * Booked staff time, for service verticals (salon/spa). Seeded so a new
+   * salon has bookable services immediately rather than a catalog someone has
+   * to go and put durations on before anything can be scheduled.
+   */
+  durationMinutes?: number;
 }
 
 export interface TemplateCategory {
@@ -1256,6 +1262,7 @@ export const MENU_TEMPLATES: Record<string, MenuTemplate> = {
             name: "Men's Haircut",
             description: 'Cut, wash and style',
             price: 400,
+            durationMinutes: 30,
             image:
               'https://images.unsplash.com/photo-1560066984-138dadb4c035?w=400&h=300&fit=crop',
           },
@@ -1263,6 +1270,7 @@ export const MENU_TEMPLATES: Record<string, MenuTemplate> = {
             name: "Women's Haircut",
             description: 'Cut, wash and blowdry',
             price: 800,
+            durationMinutes: 60,
             image:
               'https://images.unsplash.com/photo-1560066984-138dadb4c035?w=400&h=300&fit=crop',
           },
@@ -1270,6 +1278,7 @@ export const MENU_TEMPLATES: Record<string, MenuTemplate> = {
             name: "Kids' Haircut",
             description: 'For children under 12',
             price: 250,
+            durationMinutes: 30,
             image:
               'https://images.unsplash.com/photo-1560066984-138dadb4c035?w=400&h=300&fit=crop',
           },
@@ -1277,6 +1286,7 @@ export const MENU_TEMPLATES: Record<string, MenuTemplate> = {
             name: 'Beard Trim',
             description: 'Shape and trim',
             price: 200,
+            durationMinutes: 15,
             image:
               'https://images.unsplash.com/photo-1560066984-138dadb4c035?w=400&h=300&fit=crop',
           },
@@ -1290,6 +1300,7 @@ export const MENU_TEMPLATES: Record<string, MenuTemplate> = {
             name: 'Global Color',
             description: 'Full head single color',
             price: 2000,
+            durationMinutes: 120,
             image:
               'https://images.unsplash.com/photo-1712213396688-c6f2d536671f?w=400&h=300&fit=crop',
           },
@@ -1297,6 +1308,7 @@ export const MENU_TEMPLATES: Record<string, MenuTemplate> = {
             name: 'Highlights',
             description: 'Partial or full highlights',
             price: 3000,
+            durationMinutes: 150,
             image:
               'https://images.unsplash.com/photo-1712213396688-c6f2d536671f?w=400&h=300&fit=crop',
           },
@@ -1304,6 +1316,7 @@ export const MENU_TEMPLATES: Record<string, MenuTemplate> = {
             name: 'Root Touch-up',
             description: 'Regrowth color correction',
             price: 1000,
+            durationMinutes: 60,
             image:
               'https://images.unsplash.com/photo-1712213396688-c6f2d536671f?w=400&h=300&fit=crop',
           },
@@ -1317,6 +1330,7 @@ export const MENU_TEMPLATES: Record<string, MenuTemplate> = {
             name: 'Keratin Treatment',
             description: 'Smoothing and frizz control',
             price: 4000,
+            durationMinutes: 180,
             image:
               'https://images.unsplash.com/photo-1712213396688-c6f2d536671f?w=400&h=300&fit=crop',
           },
@@ -1324,6 +1338,7 @@ export const MENU_TEMPLATES: Record<string, MenuTemplate> = {
             name: 'Hair Spa',
             description: 'Deep conditioning treatment',
             price: 1200,
+            durationMinutes: 60,
             image:
               'https://images.unsplash.com/photo-1712213396688-c6f2d536671f?w=400&h=300&fit=crop',
           },
@@ -1331,6 +1346,7 @@ export const MENU_TEMPLATES: Record<string, MenuTemplate> = {
             name: 'Scalp Treatment',
             description: 'Anti-dandruff or nourishing',
             price: 800,
+            durationMinutes: 45,
             image:
               'https://images.unsplash.com/photo-1712213396688-c6f2d536671f?w=400&h=300&fit=crop',
           },
@@ -1344,6 +1360,7 @@ export const MENU_TEMPLATES: Record<string, MenuTemplate> = {
             name: 'Blowdry and Style',
             description: 'Wash, blowdry and style',
             price: 600,
+            durationMinutes: 45,
             image:
               'https://images.unsplash.com/photo-1560066984-138dadb4c035?w=400&h=300&fit=crop',
           },
@@ -1351,6 +1368,7 @@ export const MENU_TEMPLATES: Record<string, MenuTemplate> = {
             name: 'Bridal Styling',
             description: 'Complete bridal hair package',
             price: 5000,
+            durationMinutes: 180,
             image:
               'https://images.unsplash.com/photo-1560066984-138dadb4c035?w=400&h=300&fit=crop',
           },
@@ -1358,6 +1376,7 @@ export const MENU_TEMPLATES: Record<string, MenuTemplate> = {
             name: 'Updo',
             description: 'Formal updo for events',
             price: 1500,
+            durationMinutes: 60,
             image:
               'https://images.unsplash.com/photo-1560066984-138dadb4c035?w=400&h=300&fit=crop',
           },
@@ -1371,6 +1390,7 @@ export const MENU_TEMPLATES: Record<string, MenuTemplate> = {
             name: 'Facial',
             description: 'Deep cleansing facial',
             price: 1000,
+            durationMinutes: 60,
             image:
               'https://images.unsplash.com/photo-1643684391140-c5056cfd3436?w=400&h=300&fit=crop',
           },
@@ -1378,6 +1398,7 @@ export const MENU_TEMPLATES: Record<string, MenuTemplate> = {
             name: 'Manicure',
             description: 'Nail shaping, cuticle care and polish',
             price: 500,
+            durationMinutes: 45,
             image:
               'https://images.unsplash.com/photo-1632345031435-8727f6897d53?w=400&h=300&fit=crop',
           },
@@ -1385,6 +1406,7 @@ export const MENU_TEMPLATES: Record<string, MenuTemplate> = {
             name: 'Pedicure',
             description: 'Foot care and nail polish',
             price: 700,
+            durationMinutes: 60,
             image:
               'https://images.unsplash.com/photo-1632345031435-8727f6897d53?w=400&h=300&fit=crop',
           },

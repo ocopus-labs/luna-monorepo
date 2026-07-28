@@ -9,6 +9,7 @@ import {
   ValidateNested,
   ValidateIf,
   Min,
+  Max,
   MaxLength,
 } from 'class-validator';
 import { Type } from 'class-transformer';
@@ -174,6 +175,33 @@ export class CreateMenuItemDto {
   @IsOptional()
   @MaxLength(50)
   barcodeFormat?: string;
+
+  // ── Service fields (salon, spa, clinic) ──────────────────────────────
+  // Upper bounds are sanity limits, not policy: a single booking longer than a
+  // 24h day, or an 8h changeover, is a typo rather than a business rule.
+
+  @IsNumber()
+  @IsOptional()
+  @Min(0)
+  @Max(1440)
+  durationMinutes?: number;
+
+  @IsNumber()
+  @IsOptional()
+  @Min(0)
+  @Max(480)
+  bufferBeforeMinutes?: number;
+
+  @IsNumber()
+  @IsOptional()
+  @Min(0)
+  @Max(480)
+  bufferAfterMinutes?: number;
+
+  @IsArray()
+  @IsString({ each: true })
+  @IsOptional()
+  eligibleStaffIds?: string[];
 }
 
 export class BulkPriceUpdateItemDto {
@@ -290,4 +318,29 @@ export class UpdateMenuItemDto {
   @IsOptional()
   @MaxLength(50)
   barcodeFormat?: string;
+
+  // ── Service fields (salon, spa, clinic) — see CreateMenuItemDto ──────
+
+  @IsNumber()
+  @IsOptional()
+  @Min(0)
+  @Max(1440)
+  durationMinutes?: number;
+
+  @IsNumber()
+  @IsOptional()
+  @Min(0)
+  @Max(480)
+  bufferBeforeMinutes?: number;
+
+  @IsNumber()
+  @IsOptional()
+  @Min(0)
+  @Max(480)
+  bufferAfterMinutes?: number;
+
+  @IsArray()
+  @IsString({ each: true })
+  @IsOptional()
+  eligibleStaffIds?: string[];
 }
