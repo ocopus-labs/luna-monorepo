@@ -3,6 +3,7 @@ import {
   ForbiddenException,
   Injectable,
   Logger,
+  NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import type { ServerResponse } from 'http';
@@ -13,6 +14,8 @@ import {
   convertToModelMessages,
   createUIMessageStream,
   pipeUIMessageStreamToResponse,
+  wrapLanguageModel,
+  type LanguageModelMiddleware,
   type ToolSet,
   type UIMessage,
   type UIMessageStreamWriter,
@@ -20,6 +23,7 @@ import {
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { AiProviderService } from 'src/modules/ai/ai-provider.service';
 import { ModelCatalogService } from 'src/modules/ai/model-catalog.service';
+import { stripAssistantReasoning } from 'src/modules/ai/prompt-compat';
 import { AgentToolsService } from './agent-tools.service';
 import { AgentUsageService } from './agent-usage.service';
 import { buildSystemPrompt, isDestructiveTool } from './system-prompt';
@@ -33,11 +37,13 @@ import {
 } from './tool-router';
 import {
   AgentSessionService,
+  type AgentMessageDto,
   type ToolCallInput,
 } from './agent-session.service';
 import { mergeApprovalResponses, type HistoryMessage } from './agent-history';
 import { describeConsequence, type ToolConsequence } from './consequence';
 import { extractToolCalls } from './agent-tool-call';
+import { planRegeneration } from './regeneration';
 
 /** Cap on tool-call round trips per message, so a confused model can't loop. */
 const MAX_STEPS = 12;
@@ -53,6 +59,20 @@ const DIRECT_TOOL_LIMIT = 48;
 /** Ceiling on the auto-generated title, in tokens. Titles are one short line. */
 const TITLE_MAX_TOKENS = 24;
 
+/**
+ * Applied to every model this service runs. See `stripAssistantReasoning` for
+ * why the model's own reasoning must not travel back to the provider; the
+ * middleware is what catches it in *both* places it appears — the transcript we
+ * replay, and the step-1 response the SDK re-sends as step 2's prompt.
+ */
+const PROMPT_COMPAT_MIDDLEWARE: LanguageModelMiddleware = {
+  transformParams: ({ params }) =>
+    Promise.resolve({
+      ...params,
+      prompt: stripAssistantReasoning(params.prompt),
+    }),
+};
+
 export interface AgentChatRequest {
   userId: string;
   restaurantId: string;
@@ -61,8 +81,17 @@ export interface AgentChatRequest {
    * The single turn the client contributes. A `user` message is appended to
    * history; an `assistant` message is treated as an approval continuation and
    * everything in it except the approval answers is discarded.
+   *
+   * Absent on a plain regeneration, where the question being re-asked is
+   * already in the transcript.
    */
-  message: { role: 'user' | 'assistant'; parts: unknown[] };
+  message?: { role: 'user' | 'assistant'; parts: unknown[] };
+  /**
+   * Re-run the thread from this message (B4). The named turn and everything
+   * after it is superseded; what happens to the named turn itself depends on
+   * its role and on whether `message` came with it — see `applyRegeneration`.
+   */
+  regenerateFromMessageId?: string;
   /** Optional explicit provider override from the UI's model picker. */
   providerSlug?: string;
   /**
@@ -341,12 +370,19 @@ export class AgentChatService {
    * loses the answer but never the question.
    */
   private async buildConversation(req: AgentChatRequest): Promise<UIMessage[]> {
-    const history = await this.sessions.loadHistory(req.sessionId);
+    const history = req.regenerateFromMessageId
+      ? await this.applyRegeneration(req, req.regenerateFromMessageId)
+      : await this.sessions.loadHistory(req.sessionId);
+
     const messages: HistoryMessage[] = history.map((m) => ({
       id: m.id,
       role: m.role,
       parts: m.parts,
     }));
+
+    // A plain regeneration contributes no new turn: the question is already the
+    // last thing in the truncated transcript, validated by `applyRegeneration`.
+    if (!req.message) return messages as unknown as UIMessage[];
 
     if (req.message.role === 'user') {
       const stored = await this.sessions.appendMessage(req.sessionId, {
@@ -383,6 +419,70 @@ export class AgentChatService {
     trailing.parts = merged.parts;
 
     return messages as unknown as UIMessage[];
+  }
+
+  /**
+   * Retire the turns a regeneration replaces, and return what is left.
+   *
+   * Everything is validated *before* anything is superseded. Retiring first and
+   * discovering afterwards that there is no question left to ask would leave the
+   * operator with a thread shorter than the one they had and no answer to show
+   * for it — and superseding is not something a failed request should do half of.
+   *
+   * What the named turn itself means depends on why it was named:
+   *
+   *  - **assistant, alone** — "answer that again". The turn goes, and the run
+   *    restarts from the question before it.
+   *  - **user, alone** — "ask that again". The turn stays; only what followed it
+   *    goes, because it *is* the question.
+   *  - **anything, with a `message`** — edit-and-resend. The turn goes and the
+   *    replacement takes its place.
+   */
+  private async applyRegeneration(
+    req: AgentChatRequest,
+    messageId: string,
+  ): Promise<AgentMessageDto[]> {
+    const ctx = { restaurantId: req.restaurantId, userId: req.userId };
+    const target = await this.sessions.requireMessage(ctx, messageId);
+    if (target.sessionId !== req.sessionId) {
+      // The message exists and this operator owns it, but it belongs to another
+      // one of their threads. Reported as missing *from this conversation*,
+      // which is what the client asked about.
+      throw new NotFoundException({
+        code: 'MESSAGE_NOT_FOUND',
+        message: 'That message is not part of this conversation.',
+      });
+    }
+
+    const history = await this.sessions.loadHistory(req.sessionId);
+    const plan = planRegeneration(history, messageId, Boolean(req.message));
+
+    if (plan.outcome === 'refused') {
+      if (plan.code === 'MESSAGE_NOT_FOUND') {
+        throw new NotFoundException({
+          code: 'MESSAGE_NOT_FOUND',
+          message: 'That message is no longer part of this conversation.',
+        });
+      }
+      // 409, not 400. The request is well-formed; the thread just has nothing
+      // before that answer to ask again.
+      throw new ConflictException({
+        code: 'NOTHING_TO_REGENERATE',
+        message: 'There is no question before that answer to ask again.',
+      });
+    }
+
+    const kept = history.slice(0, plan.kept);
+    const superseded = await this.sessions.supersedeFrom(
+      req.sessionId,
+      plan.inclusive ? target.seq : target.seq + 1,
+    );
+    this.logger.log(
+      `Regenerating session ${req.sessionId} from message ${messageId}: ` +
+        `${superseded} turn(s) superseded, ${kept.length} kept.`,
+    );
+
+    return kept;
   }
 
   /**
@@ -551,7 +651,10 @@ export class AgentChatService {
       const client = this.providers.getClient(def.slug);
       if (!client) continue;
       return {
-        model: client(modelId),
+        model: wrapLanguageModel({
+          model: client(modelId),
+          middleware: PROMPT_COMPAT_MIDDLEWARE,
+        }),
         providerSlug: def.slug,
         modelId,
         maxTools: def.maxTools,

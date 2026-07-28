@@ -258,6 +258,22 @@ export interface BusinessTypeConfig {
   freeExtraSlots: number;
 }
 
+/**
+ * Which features each vertical may turn on.
+ *
+ * A slug in `FEATURE_REGISTRY` is **not** enough on its own: `getAvailableFeatures`
+ * intersects the registry with the entry here, so a feature missing from this map
+ * can never be listed in Settings → Features and `enableFeature` rejects it with
+ * "not available for <type> businesses". That is how `ai-assistant` shipped in B2
+ * unreachable — registered, tier-gated, and absent from every vertical, which made
+ * `@RequireBusinessFeature('ai-assistant')` a permanent 403 for every business.
+ *
+ * `ai-assistant` is listed for every type on purpose. It is not a vertical feature:
+ * it reaches whatever modules the operator's role already grants, through the
+ * generic resource names in `business-adapter.ts`, so there is no business type it
+ * does not apply to. It stays out of `defaultExtras` because it is PRO-tier and
+ * every message costs provider tokens — opt-in, not on by default.
+ */
 export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
   restaurant: {
     coreFeatures: ['pos', 'orders', 'customers'],
@@ -274,6 +290,7 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
       'analytics',
       'delivery',
       'scheduling',
+      'ai-assistant',
     ],
     defaultExtras: ['tables', 'menu'],
     freeExtraSlots: 3,
@@ -290,6 +307,7 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
       'analytics',
       'delivery',
       'scheduling',
+      'ai-assistant',
     ],
     defaultExtras: ['menu'],
     freeExtraSlots: 2,
@@ -305,6 +323,7 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
       'team',
       'analytics',
       'scheduling',
+      'ai-assistant',
     ],
     defaultExtras: ['tables', 'menu'],
     freeExtraSlots: 3,
@@ -320,6 +339,7 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
       'team',
       'analytics',
       'scheduling',
+      'ai-assistant',
     ],
     defaultExtras: ['appointments', 'services'],
     freeExtraSlots: 3,
@@ -335,6 +355,7 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
       'team',
       'analytics',
       'scheduling',
+      'ai-assistant',
     ],
     defaultExtras: ['appointments', 'services'],
     freeExtraSlots: 3,
@@ -350,6 +371,7 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
       'team',
       'analytics',
       'scheduling',
+      'ai-assistant',
     ],
     defaultExtras: ['memberships', 'classes'],
     freeExtraSlots: 3,
@@ -364,6 +386,7 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
       'team',
       'analytics',
       'scheduling',
+      'ai-assistant',
     ],
     defaultExtras: ['appointments', 'services'],
     freeExtraSlots: 3,
@@ -376,6 +399,7 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
       'expenses',
       'analytics',
       'delivery',
+      'ai-assistant',
     ],
     defaultExtras: ['menu'],
     freeExtraSlots: 2,
@@ -389,15 +413,47 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
       'team',
       'analytics',
       'scheduling',
+      'ai-assistant',
     ],
     defaultExtras: ['inventory'],
     freeExtraSlots: 2,
   },
+  // `other` is a type onboarding actually offers, so it needs a real entry.
+  // Without one it fell through to `DEFAULT_CONFIG` below and worked by
+  // accident — which meant the feature set for a type users can pick was
+  // defined by a fallback nobody would think to look at.
+  other: {
+    coreFeatures: ['pos', 'orders', 'customers'],
+    availableFeatures: [
+      'inventory',
+      'expenses',
+      'loyalty',
+      'team',
+      'analytics',
+      'scheduling',
+      'ai-assistant',
+    ],
+    defaultExtras: [],
+    freeExtraSlots: 2,
+  },
 };
 
+/**
+ * Fallback for a `Restaurant.type` that is not in `BUSINESS_TYPES` — only
+ * reachable for rows written before a type was renamed or retired, since the
+ * create DTO rejects unknown types. Every *current* type has its own entry
+ * above, and `business-types.spec.ts` fails if one goes missing, so nothing
+ * live should ever land here.
+ */
 const DEFAULT_CONFIG: BusinessTypeConfig = {
   coreFeatures: ['pos', 'orders', 'customers'],
-  availableFeatures: ['inventory', 'expenses', 'team', 'analytics'],
+  availableFeatures: [
+    'inventory',
+    'expenses',
+    'team',
+    'analytics',
+    'ai-assistant',
+  ],
   defaultExtras: [],
   freeExtraSlots: 2,
 };

@@ -1547,6 +1547,13 @@ model AgentMessage {
   latencyMs        Int?    @map("latency_ms")
   modelId          String? @map("model_id")
 
+  /// Set when a regeneration replaced this turn (B4). Superseded messages drop
+  /// out of the transcript, the model's context and search, but the row stays —
+  /// the AgentToolCall audit trail hangs off it, and an operator retrying an
+  /// answer must not be able to erase the record of what the assistant already
+  /// did to the business. Same reasoning as AgentSession.deletedAt.
+  supersededAt DateTime? @map("superseded_at")
+
   createdAt DateTime @default(now()) @map("created_at")
 
   session   AgentSession    @relation(fields: [sessionId], references: [id], onDelete: Cascade)
@@ -1555,6 +1562,10 @@ model AgentMessage {
 
   @@unique([sessionId, seq])
   @@index([sessionId, createdAt])
+  /// Covers the transcript read exactly: one session's live turns in order.
+  /// Without `supersededAt` in the index, every history load filters a
+  /// regenerated thread's dead rows out in memory.
+  @@index([sessionId, supersededAt, seq])
   @@map("agent_messages")
 }
 

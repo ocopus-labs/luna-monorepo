@@ -5,6 +5,8 @@ export * from './agent-chat.service';
 export * from './agent-tools.service';
 export * from './agent-tools.core';
 export * from './agent-usage.service';
+export * from './agent-feedback.service';
+export * from './regeneration';
 export * from './agent-history';
 export * from './system-prompt';
 export * from './tool-selection';

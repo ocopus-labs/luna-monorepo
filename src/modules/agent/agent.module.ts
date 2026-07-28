@@ -7,6 +7,7 @@ import { AgentSessionService } from './agent-session.service';
 import { AgentChatService } from './agent-chat.service';
 import { AgentToolsService } from './agent-tools.service';
 import { AgentUsageService } from './agent-usage.service';
+import { AgentFeedbackService } from './agent-feedback.service';
 
 /**
  * The assistant surface: sessions, transcripts, tools and the streaming chat
@@ -27,6 +28,7 @@ import { AgentUsageService } from './agent-usage.service';
     AgentChatService,
     AgentToolsService,
     AgentUsageService,
+    AgentFeedbackService,
   ],
   exports: [AgentSessionService, AgentToolsService, AgentUsageService],
 })

@@ -1,5 +1,6 @@
 import { Module, NestModule, MiddlewareConsumer } from '@nestjs/common';
 import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
+import { AuthGuard } from '@thallesp/nestjs-better-auth';
 import { TenantContextMiddleware } from 'src/lib/tenant';
 import { MaintenanceGuard } from 'src/lib/common/guards/maintenance.guard';
 import { ConfigModule, ConfigService } from '@nestjs/config';
@@ -182,6 +183,34 @@ import { AccountModule } from './modules/account';
       // client saw a generic failure telling it to retry immediately.
       provide: APP_GUARD,
       useClass: CodedThrottlerGuard,
+    },
+    {
+      /**
+       * Better Auth's guard, registered here rather than left to
+       * `AuthModule.forRootAsync` (which is why that call passes
+       * `disableGlobalAuthGuard`).
+       *
+       * Global guards run in the order Nest registers them, and Nest registers
+       * a module's *own* providers before those of the modules it imports. So
+       * an `APP_GUARD` contributed by the imported `AuthModule` ran **after**
+       * every guard listed here — including `BusinessAccessGuard`, which reads
+       * the `request.user` that this guard is what sets.
+       *
+       * The effect was silent and total: `BusinessAccessGuard` saw no user on
+       * every request, took its "let the auth guard handle it" early return,
+       * and so never resolved a membership, never attached
+       * `request.businessUser`, and never ran the `@BusinessRoles` /
+       * `@RequirePermission` / `@RequireBusinessFeature` checks that hang off
+       * it. The only visible symptom was a 500 from the one place that reads
+       * the membership back (`@CurrentBusinessUser` on the agent controller);
+       * the tenant check itself failed open.
+       *
+       * Order is load-bearing, so keep this above the three guards below.
+       * Maintenance and throttling stay ahead of it on purpose: a request that
+       * is refused for being over quota should not first cost a session lookup.
+       */
+      provide: APP_GUARD,
+      useClass: AuthGuard,
     },
     {
       provide: APP_GUARD,

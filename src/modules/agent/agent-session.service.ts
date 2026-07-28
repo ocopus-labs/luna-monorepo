@@ -234,6 +234,7 @@ export class AgentSessionService {
             FROM agent_messages m,
                  LATERAL jsonb_array_elements(m.parts) AS p
             WHERE m.session_id = s.id
+              AND m.superseded_at IS NULL
               AND p->>'type' = 'text'
               AND p->>'text' ILIKE ${pattern}
           )
@@ -275,6 +276,9 @@ export class AgentSessionService {
     const rows = await this.prisma.agentMessage.findMany({
       where: {
         sessionId: session.id,
+        // A regenerated turn is kept for the audit trail hanging off it, not
+        // for the operator to read. Showing both would render the thread twice.
+        supersededAt: null,
         ...(before !== undefined ? { seq: { lt: before } } : {}),
       },
       orderBy: { seq: 'desc' },
@@ -370,7 +374,10 @@ export class AgentSessionService {
    */
   async loadHistory(sessionId: string): Promise<AgentMessageDto[]> {
     const rows = await this.prisma.agentMessage.findMany({
-      where: { sessionId },
+      // Superseded turns are excluded, which is the whole point of regeneration:
+      // replaying the answer the operator rejected would put it straight back
+      // into the model's context and invite the same reply again.
+      where: { sessionId, supersededAt: null },
       orderBy: { seq: 'asc' },
     });
     return rows.map((m) => toMessageDto(m));
@@ -552,10 +559,136 @@ export class AgentSessionService {
     sessionId: string,
   ): Promise<AgentMessage | null> {
     const last = await this.prisma.agentMessage.findFirst({
-      where: { sessionId },
+      where: { sessionId, supersededAt: null },
       orderBy: { seq: 'desc' },
     });
     return last?.role === 'assistant' ? last : null;
+  }
+
+  // ==================== regeneration ====================
+
+  /**
+   * Load a message or refuse, proving the caller owns the thread it is in.
+   *
+   * The join through `session` is what makes this safe: a message id is
+   * guessable in the sense that any id is, and without the tenant *and* owner
+   * predicate on the session, rating or forking someone else's message would
+   * only need its id. Missing rather than forbidden, for the same reason as
+   * `requireSession`.
+   */
+  async requireMessage(
+    ctx: AgentSessionContext,
+    messageId: string,
+  ): Promise<AgentMessage> {
+    const message = await this.prisma.agentMessage.findFirst({
+      where: {
+        id: messageId,
+        supersededAt: null,
+        session: {
+          restaurantId: ctx.restaurantId,
+          userId: ctx.userId,
+          deletedAt: null,
+        },
+      },
+    });
+    if (!message) {
+      throw new NotFoundException({
+        code: 'MESSAGE_NOT_FOUND',
+        message: 'That message is no longer part of this conversation.',
+      });
+    }
+    return message;
+  }
+
+  /**
+   * Retire a turn and everything after it.
+   *
+   * Flagged, not deleted: `AgentToolCall` cascades from `AgentMessage`, so a
+   * hard delete would take the record of what the assistant actually changed in
+   * the business along with the answer the operator disliked. Retrying an answer
+   * is not authority to erase an audit trail.
+   *
+   * `messageCount` is deliberately left alone. It doubles as the `seq`
+   * allocator, and decrementing it would hand the next turn a `seq` a superseded
+   * row already holds — `@@unique([sessionId, seq])` would then reject the write
+   * that regeneration exists to make.
+   */
+  async supersedeFrom(sessionId: string, fromSeq: number): Promise<number> {
+    const { count } = await this.prisma.agentMessage.updateMany({
+      where: { sessionId, seq: { gte: fromSeq }, supersededAt: null },
+      data: { supersededAt: new Date() },
+    });
+    return count;
+  }
+
+  // ==================== branching ====================
+
+  /**
+   * Fork a thread at a message into a new one.
+   *
+   * Copies the transcript up to and including `messageId`, and nothing else.
+   * `AgentToolCall` rows stay with the original: they record writes that
+   * actually happened, and a fork has not done anything yet — copying them would
+   * double-count every one of those writes in a tenant's audit query.
+   *
+   * `parts` is copied as stored, still encoded. Round-tripping it through
+   * `decodeParts`/`encodeParts` would decrypt every tool payload into process
+   * memory and re-encrypt it under a fresh IV to arrive at the same plaintext.
+   */
+  async fork(
+    ctx: AgentSessionContext,
+    sessionId: string,
+    messageId: string,
+    title?: string,
+  ): Promise<AgentSessionDto> {
+    const source = await this.requireSession(ctx, sessionId);
+    const at = await this.requireMessage(ctx, messageId);
+    if (at.sessionId !== source.id) {
+      throw new NotFoundException({
+        code: 'MESSAGE_NOT_FOUND',
+        message: 'That message is not part of this conversation.',
+      });
+    }
+
+    const messages = await this.prisma.agentMessage.findMany({
+      where: { sessionId: source.id, supersededAt: null, seq: { lte: at.seq } },
+      orderBy: { seq: 'asc' },
+    });
+
+    return this.prisma.$transaction(async (tx) => {
+      const created = await tx.agentSession.create({
+        data: {
+          restaurantId: ctx.restaurantId,
+          userId: ctx.userId,
+          title: title ?? source.title,
+          providerSlug: source.providerSlug,
+          modelId: source.modelId,
+          messageCount: messages.length,
+          lastMessageAt: new Date(),
+        },
+      });
+
+      if (messages.length) {
+        await tx.agentMessage.createMany({
+          data: messages.map((m, index) => ({
+            sessionId: created.id,
+            role: m.role,
+            parts: m.parts,
+            // Renumbered from 1 rather than carried over. The source `seq`
+            // values have gaps wherever a turn was superseded, and `seq` is also
+            // what the message cursor pages on — a gap would page correctly but
+            // put the fork's counter out of step with its own message count.
+            seq: index + 1,
+            promptTokens: m.promptTokens,
+            completionTokens: m.completionTokens,
+            latencyMs: m.latencyMs,
+            modelId: m.modelId,
+          })),
+        });
+      }
+
+      return toSessionDto(created);
+    });
   }
 
   // ==================== titling ====================

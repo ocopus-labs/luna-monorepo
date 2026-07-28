@@ -1,7 +1,9 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
   HttpCode,
   HttpStatus,
@@ -33,12 +35,16 @@ import {
   type AgentSessionContext,
 } from './agent-session.service';
 import { resolveToolApprovalSecret } from './tool-approval-secret';
+import { AgentFeedbackService } from './agent-feedback.service';
 import {
   AgentChatDto,
+  BranchSessionDto,
   CreateSessionDto,
   GetSessionDto,
   ListSessionsDto,
+  MessageFeedbackDto,
   UpdateSessionDto,
+  UsageQueryDto,
 } from './dto';
 
 /**
@@ -57,6 +63,19 @@ const AGENT_ROLES = [
   USER_ROLES.STAFF,
 ] as const;
 
+/**
+ * Roles that may read the whole business's assistant usage.
+ *
+ * The bill-payers. A manager can see what they themselves spent — that is the
+ * default scope — but the business-wide figure is a commercial number, and the
+ * panel it feeds sits next to the subscription.
+ */
+const USAGE_BUSINESS_SCOPE_ROLES: readonly string[] = [
+  USER_ROLES.SUPER_ADMIN,
+  USER_ROLES.FRANCHISE_OWNER,
+  USER_ROLES.RESTAURANT_OWNER,
+];
+
 @Controller('business/:businessId/agent')
 @RequireBusinessFeature('ai-assistant')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
@@ -68,6 +87,7 @@ export class AgentController {
     private readonly chat: AgentChatService,
     private readonly tools: AgentToolsService,
     private readonly usage: AgentUsageService,
+    private readonly feedback: AgentFeedbackService,
     private readonly providers: AiProviderService,
   ) {}
 
@@ -199,6 +219,77 @@ export class AgentController {
     await this.sessions.remove(ctx(businessId, session), sessionId);
   }
 
+  /**
+   * Fork a thread at a message.
+   *
+   * The alternative to regenerating: rather than replacing the answer in front
+   * of you, keep it and take the conversation somewhere else from that point.
+   */
+  @Post('sessions/:sessionId/branch')
+  @BusinessRoles(...AGENT_ROLES)
+  async branchSession(
+    @Param('businessId') businessId: string,
+    @Param('sessionId') sessionId: string,
+    @Body() dto: BranchSessionDto,
+    @Session() session: UserSession,
+  ) {
+    return this.sessions.fork(
+      ctx(businessId, session),
+      sessionId,
+      dto.messageId,
+      dto.title,
+    );
+  }
+
+  // ==================== feedback & usage ====================
+
+  /**
+   * Rate an answer. Idempotent per operator — the thumb is a toggle, and a
+   * double-click must not leave two rows behind.
+   */
+  @Post('messages/:messageId/feedback')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @BusinessRoles(...AGENT_ROLES)
+  async rateMessage(
+    @Param('businessId') businessId: string,
+    @Param('messageId') messageId: string,
+    @Body() dto: MessageFeedbackDto,
+    @Session() session: UserSession,
+  ) {
+    await this.feedback.rate(ctx(businessId, session), messageId, dto);
+  }
+
+  /**
+   * What the assistant has consumed, by business-local day.
+   *
+   * Defaults to the caller's own usage. `scope=business` is the commercial
+   * number and is refused to the roles that do not carry the bill — checked
+   * here rather than in the service so the authorisation decision sits next to
+   * the `@BusinessRoles` guard that frames it.
+   */
+  @Get('usage')
+  @BusinessRoles(...AGENT_ROLES)
+  async getUsage(
+    @Param('businessId') businessId: string,
+    @Query() dto: UsageQueryDto,
+    @Session() session: UserSession,
+    @CurrentBusinessUser() membership: RequestBusinessUser,
+  ) {
+    if (
+      dto.scope === 'business' &&
+      !USAGE_BUSINESS_SCOPE_ROLES.includes(membership.role)
+    ) {
+      throw new ForbiddenException({
+        code: 'FORBIDDEN',
+        message:
+          'Only an owner can see the whole business usage. Your own is available without the scope.',
+      });
+    }
+
+    const { timezone } = await this.sessions.businessLocale(businessId);
+    return this.usage.range(businessId, session.user.id, dto, timezone);
+  }
+
   // ==================== chat ====================
 
   /**
@@ -225,13 +316,33 @@ export class AgentController {
     // would confirm the id exists.
     await this.sessions.requireSession(context, sessionId);
 
+    // Neither field is required on its own, so the combination is checked here
+    // rather than by a decorator. Both together is the edit-and-resend case and
+    // is legitimate; neither is a client that sent an empty body, which would
+    // otherwise re-run the last turn — a surprising thing to do by accident.
+    if (!dto.message && !dto.regenerateFromMessageId) {
+      throw new BadRequestException({
+        code: 'BAD_REQUEST',
+        message:
+          'Send a message, a regenerateFromMessageId, or both to edit and resend.',
+      });
+    }
+
     try {
       await this.chat.stream(
         {
           userId: context.userId,
           restaurantId: context.restaurantId,
           sessionId,
-          message: { role: dto.message.role, parts: dto.message.parts },
+          ...(dto.message
+            ? {
+                message: {
+                  role: dto.message.role,
+                  parts: dto.message.parts,
+                },
+              }
+            : {}),
+          regenerateFromMessageId: dto.regenerateFromMessageId,
           providerSlug: dto.providerSlug,
           membership: {
             role: membership.role,

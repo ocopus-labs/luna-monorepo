@@ -1132,6 +1132,11 @@ it cannot be backfilled after the fact.']
   completionTokens Int
   latencyMs Int
   modelId String
+  supersededAt DateTime [note: 'Set when a regeneration replaced this turn (B4). Superseded messages drop
+out of the transcript, the model\'s context and search, but the row stays —
+the AgentToolCall audit trail hangs off it, and an operator retrying an
+answer must not be able to erase the record of what the assistant already
+did to the business. Same reasoning as AgentSession.deletedAt.']
   createdAt DateTime [default: `now()`, not null]
   session agent_sessions [not null]
   toolCalls agent_tool_calls [not null]

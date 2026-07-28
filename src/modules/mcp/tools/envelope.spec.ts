@@ -208,6 +208,34 @@ describe('recordResult', () => {
     expect(unwrap(recordResult('hello')).kind).toBe('raw');
     expect(unwrap(recordResult(null)).kind).toBe('raw');
   });
+
+  // `get-customer-stats` rendered as an empty card reading "Nothing to show."
+  // while the answer beside it quoted the numbers: `getStats` returns
+  // `{ stats: {...} }`, and a lone object-valued key yields no columns.
+  it('looks through a single-key wrapper', () => {
+    const envelope = unwrap(
+      recordResult({ stats: { total: 5, active: 5, newThisMonth: 2 } }),
+    );
+    if (envelope.kind !== 'record') throw new Error('wrong kind');
+    expect(envelope.fields.map((f) => f.label)).toEqual([
+      'Total',
+      'Active',
+      'New this month',
+    ]);
+    expect(envelope.fields[0].value).toBe(5);
+    // The original shape survives for the model's next question.
+    expect(envelope.data).toEqual({
+      stats: { total: 5, active: 5, newThisMonth: 2 },
+    });
+  });
+
+  it('leaves a two-key record alone — a wrapper cannot be told from a record', () => {
+    const envelope = unwrap(
+      recordResult({ customer: { name: 'A' }, orders: { count: 2 } }),
+    );
+    if (envelope.kind !== 'record') throw new Error('wrong kind');
+    expect(envelope.fields).toEqual([]);
+  });
 });
 
 describe('toPoints', () => {

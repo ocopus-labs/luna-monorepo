@@ -187,4 +187,22 @@ describe('buildSystemPrompt', () => {
     expect(prompt).toContain('Rohit');
     expect(prompt).toContain('business_owner');
   });
+
+  // The register is a product surface, not a nicety: operators were getting
+  // answers written for a developer — code fences, raw tool output, "I called
+  // the X tool with…". These pin the instructions that hold that back.
+  it('rules out developer-shaped output', () => {
+    const prompt = buildSystemPrompt(ctx);
+    expect(prompt).toContain('not a coding assistant');
+    expect(prompt).toContain('Never show code or raw data');
+    expect(prompt).toContain('Never narrate the machinery');
+  });
+
+  it('does not name a restaurant-only product to a non-restaurant business', () => {
+    // The platform is being generalised past restaurants; a salon's assistant
+    // introducing itself as part of "RestaurantPro" reads as the wrong product.
+    expect(buildSystemPrompt({ ...ctx, businessType: 'salon' })).not.toContain(
+      'RestaurantPro',
+    );
+  });
 });

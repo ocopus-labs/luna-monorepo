@@ -340,6 +340,32 @@ export interface RecordOptions {
 }
 
 /**
+ * Look through a single-key wrapper object.
+ *
+ * Services return their payload wrapped far more often than not —
+ * `getStats` answers `{ stats: {...} }`, others `{ customer }`, `{ summary }`.
+ * `deriveColumns` only takes scalar-valued keys, so a wrapper's one object key
+ * is skipped and every field is lost: `get-customer-stats` rendered as
+ * "Nothing to show." on a card whose own answer, in the same turn, quoted the
+ * five numbers inside it. The model reads `data` and never noticed; the
+ * operator saw an empty card and had no reason to trust the sentence above it.
+ *
+ * Only the unambiguous case — exactly one own key, holding a plain object.
+ * With two keys there is no way to tell a wrapper from a small record.
+ */
+function unwrapSingleKey(
+  data: Record<string, unknown>,
+): Record<string, unknown> {
+  const keys = Object.keys(data);
+  if (keys.length !== 1) return data;
+  const inner = data[keys[0]];
+  if (typeof inner !== 'object' || inner === null || Array.isArray(inner)) {
+    return data;
+  }
+  return inner as Record<string, unknown>;
+}
+
+/**
  * A single entity.
  *
  * Keeps the whole record in `data` — the summary fields are for the operator,
@@ -353,7 +379,12 @@ export function recordResult(
     return rawResult(data, options.title);
   }
 
-  const columns = deriveColumns([data as Record<string, unknown>], {
+  // Fields are derived from the unwrapped payload; `data` keeps the original
+  // shape, so a follow-up question the model answers from it still lines up
+  // with what the tool actually returned.
+  const source = unwrapSingleKey(data as Record<string, unknown>);
+
+  const columns = deriveColumns([source], {
     prefer: options.prefer,
     formats: options.formats,
     labels: options.labels,
@@ -366,7 +397,7 @@ export function recordResult(
     ...(options.title ? { title: options.title } : {}),
     fields: columns.map((column) => ({
       label: column.label,
-      value: readPath(data, column.key),
+      value: readPath(source, column.key),
       ...(column.format ? { format: column.format } : {}),
     })),
     data,

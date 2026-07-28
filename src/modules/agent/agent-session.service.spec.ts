@@ -27,7 +27,9 @@ const makePrismaMock = () => ({
     findMany: jest.fn(),
     findFirst: jest.fn(),
     create: jest.fn(),
+    createMany: jest.fn(),
     update: jest.fn(),
+    updateMany: jest.fn(),
   },
   $queryRaw: jest.fn(),
   $transaction: jest.fn(),
@@ -407,7 +409,11 @@ describe('AgentSessionService', () => {
       const args = callArg<FindManyArgs>(prisma.agentMessage.findMany);
       expect(args.cursor).toBeUndefined();
       expect(args.skip).toBeUndefined();
-      expect(args.where).toEqual({ sessionId: 's-1', seq: { lt: 7 } });
+      expect(args.where).toEqual({
+        sessionId: 's-1',
+        supersededAt: null,
+        seq: { lt: 7 },
+      });
     });
 
     it('rejects a malformed message cursor', async () => {
@@ -568,6 +574,268 @@ describe('normalizeTitle', () => {
     const result = normalizeTitle('x'.repeat(200));
     expect(result).toHaveLength(120);
     expect(result?.endsWith('…')).toBe(true);
+  });
+});
+
+describe('AgentSessionService — regeneration and branching', () => {
+  let service: AgentSessionService;
+  let prisma: ReturnType<typeof makePrismaMock>;
+  const ctx = { restaurantId: 'r-1', userId: 'u-1' };
+
+  beforeEach(async () => {
+    prisma = makePrismaMock();
+    const module = await Test.createTestingModule({
+      providers: [
+        AgentSessionService,
+        { provide: PrismaService, useValue: prisma },
+      ],
+    }).compile();
+    service = module.get(AgentSessionService);
+  });
+
+  describe('requireMessage', () => {
+    it('proves ownership through the session, not the message id alone', async () => {
+      prisma.agentMessage.findFirst.mockResolvedValue(message());
+
+      await service.requireMessage(ctx, 'm-1');
+
+      // Without the nested session predicate, a message id would be the only
+      // thing standing between an operator and someone else's transcript.
+      expect(
+        callArg<FindManyArgs>(prisma.agentMessage.findFirst).where,
+      ).toEqual({
+        id: 'm-1',
+        supersededAt: null,
+        session: {
+          restaurantId: 'r-1',
+          userId: 'u-1',
+          deletedAt: null,
+        },
+      });
+    });
+
+    it('reports a message in another operator’s thread as missing', async () => {
+      prisma.agentMessage.findFirst.mockResolvedValue(null);
+
+      await expect(service.requireMessage(ctx, 'm-x')).rejects.toMatchObject({
+        response: { code: 'MESSAGE_NOT_FOUND' },
+      });
+    });
+
+    it('will not resolve an already-superseded message', async () => {
+      // Regenerating from a turn that a previous regeneration retired would
+      // resurrect a branch of the conversation the operator already discarded.
+      prisma.agentMessage.findFirst.mockResolvedValue(null);
+
+      await expect(service.requireMessage(ctx, 'm-1')).rejects.toThrow(
+        NotFoundException,
+      );
+      expect(
+        callArg<FindManyArgs>(prisma.agentMessage.findFirst).where,
+      ).toMatchObject({ supersededAt: null });
+    });
+  });
+
+  describe('supersedeFrom', () => {
+    it('flags the turn and everything after it rather than deleting', async () => {
+      prisma.agentMessage.updateMany.mockResolvedValue({ count: 3 });
+
+      const count = await service.supersedeFrom('s-1', 4);
+
+      expect(count).toBe(3);
+      const args = callArg<WriteArgs>(prisma.agentMessage.updateMany);
+      expect(args.where).toEqual({
+        sessionId: 's-1',
+        seq: { gte: 4 },
+        supersededAt: null,
+      });
+      // A delete would cascade to agent_tool_calls and take the record of what
+      // the assistant actually changed in the business with it.
+      expect(args.data.supersededAt).toBeInstanceOf(Date);
+    });
+
+    it('leaves messageCount alone so seq stays collision-free', async () => {
+      prisma.agentMessage.updateMany.mockResolvedValue({ count: 2 });
+
+      await service.supersedeFrom('s-1', 2);
+
+      // Decrementing the counter would hand the next turn a seq a superseded
+      // row still holds, and @@unique([sessionId, seq]) would reject the very
+      // write regeneration exists to make.
+      expect(prisma.agentSession.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('fork', () => {
+    const tx = () => ({
+      agentSession: {
+        create: jest.fn().mockResolvedValue(session({ id: 's-2' })),
+      },
+      agentMessage: { createMany: jest.fn() },
+    });
+
+    function runTransaction(handle: ReturnType<typeof tx>) {
+      prisma.$transaction.mockImplementation((fn: (t: unknown) => unknown) =>
+        fn(handle),
+      );
+    }
+
+    it('copies the transcript up to and including the named message', async () => {
+      prisma.agentSession.findFirst.mockResolvedValue(session());
+      prisma.agentMessage.findFirst.mockResolvedValue(message({ seq: 3 }));
+      prisma.agentMessage.findMany.mockResolvedValue([
+        message({ id: 'm-1', seq: 1, role: 'user' }),
+        message({ id: 'm-2', seq: 2 }),
+        message({ id: 'm-3', seq: 3, role: 'user' }),
+      ]);
+      const handle = tx();
+      runTransaction(handle);
+
+      await service.fork(ctx, 's-1', 'm-3');
+
+      expect(callArg<FindManyArgs>(prisma.agentMessage.findMany).where).toEqual(
+        {
+          sessionId: 's-1',
+          supersededAt: null,
+          seq: { lte: 3 },
+        },
+      );
+      const rows = callArg<{ data: { seq: number }[] }>(
+        handle.agentMessage.createMany as jest.Mock,
+      ).data;
+      // Renumbered from 1: the source seq values have gaps wherever a turn was
+      // superseded, and seq is what the message cursor pages on.
+      expect(rows.map((r) => r.seq)).toEqual([1, 2, 3]);
+    });
+
+    it('does not copy the tool-call audit trail', async () => {
+      prisma.agentSession.findFirst.mockResolvedValue(session());
+      prisma.agentMessage.findFirst.mockResolvedValue(message({ seq: 1 }));
+      prisma.agentMessage.findMany.mockResolvedValue([message({ seq: 1 })]);
+      const handle = tx();
+      runTransaction(handle);
+
+      await service.fork(ctx, 's-1', 'm-1');
+
+      // Those rows record writes that actually happened. A fork has not done
+      // anything yet, so copying them would double-count every one of them in
+      // a tenant's audit query.
+      expect(
+        (handle as unknown as { agentToolCall?: unknown }).agentToolCall,
+      ).toBeUndefined();
+    });
+
+    it('copies parts as stored rather than re-encrypting them', async () => {
+      const stored = [{ type: 'tool-x', input: { __enc: 'ciphertext' } }];
+      prisma.agentSession.findFirst.mockResolvedValue(session());
+      prisma.agentMessage.findFirst.mockResolvedValue(message({ seq: 1 }));
+      prisma.agentMessage.findMany.mockResolvedValue([
+        message({ seq: 1, parts: stored }),
+      ]);
+      const handle = tx();
+      runTransaction(handle);
+
+      await service.fork(ctx, 's-1', 'm-1');
+
+      // Round-tripping through decode/encode would decrypt every tool payload
+      // into process memory and re-encrypt it under a fresh IV to arrive at
+      // exactly the same plaintext.
+      const rows = callArg<{ data: { parts: unknown }[] }>(
+        handle.agentMessage.createMany as jest.Mock,
+      ).data;
+      expect(rows[0].parts).toBe(stored);
+    });
+
+    it('seeds messageCount so the next turn gets a free seq', async () => {
+      prisma.agentSession.findFirst.mockResolvedValue(session());
+      prisma.agentMessage.findFirst.mockResolvedValue(message({ seq: 2 }));
+      prisma.agentMessage.findMany.mockResolvedValue([
+        message({ id: 'm-1', seq: 1 }),
+        message({ id: 'm-2', seq: 2 }),
+      ]);
+      const handle = tx();
+      runTransaction(handle);
+
+      await service.fork(ctx, 's-1', 'm-2');
+
+      const created = callArg<WriteArgs>(
+        handle.agentSession.create as jest.Mock,
+      ).data;
+      expect(created.messageCount).toBe(2);
+      expect(created.restaurantId).toBe('r-1');
+      expect(created.userId).toBe('u-1');
+    });
+
+    it('inherits the source title unless one is given', async () => {
+      prisma.agentSession.findFirst.mockResolvedValue(
+        session({ title: 'Stock levels' }),
+      );
+      prisma.agentMessage.findFirst.mockResolvedValue(message({ seq: 1 }));
+      prisma.agentMessage.findMany.mockResolvedValue([]);
+      const handle = tx();
+      runTransaction(handle);
+
+      await service.fork(ctx, 's-1', 'm-1');
+      expect(
+        callArg<WriteArgs>(handle.agentSession.create as jest.Mock).data.title,
+      ).toBe('Stock levels');
+
+      const handle2 = tx();
+      runTransaction(handle2);
+      await service.fork(ctx, 's-1', 'm-1', 'Different angle');
+      expect(
+        callArg<WriteArgs>(handle2.agentSession.create as jest.Mock).data.title,
+      ).toBe('Different angle');
+    });
+
+    it('refuses a message that belongs to a different thread', async () => {
+      prisma.agentSession.findFirst.mockResolvedValue(session());
+      prisma.agentMessage.findFirst.mockResolvedValue(
+        message({ sessionId: 's-other' }),
+      );
+
+      await expect(service.fork(ctx, 's-1', 'm-1')).rejects.toMatchObject({
+        response: { code: 'MESSAGE_NOT_FOUND' },
+      });
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('superseded turns stay out of every read', () => {
+    it('excludes them from the model’s context', async () => {
+      prisma.agentMessage.findMany.mockResolvedValue([]);
+
+      await service.loadHistory('s-1');
+
+      // Replaying the answer the operator rejected would put it straight back
+      // into context and invite the same reply again.
+      expect(callArg<FindManyArgs>(prisma.agentMessage.findMany).where).toEqual(
+        {
+          sessionId: 's-1',
+          supersededAt: null,
+        },
+      );
+    });
+
+    it('excludes them from search', async () => {
+      prisma.$queryRaw.mockResolvedValue([]);
+      prisma.agentSession.findMany.mockResolvedValue([]);
+
+      await service.list(ctx, { q: 'refund' });
+
+      const sql = (callArgs(prisma.$queryRaw)[0] as string[]).join('?');
+      expect(sql).toContain('m.superseded_at IS NULL');
+    });
+
+    it('excludes them when looking for a turn to resume', async () => {
+      prisma.agentMessage.findFirst.mockResolvedValue(null);
+
+      await service.findTrailingAssistantMessage('s-1');
+
+      expect(
+        callArg<FindManyArgs>(prisma.agentMessage.findFirst).where,
+      ).toEqual({ sessionId: 's-1', supersededAt: null });
+    });
   });
 });
 

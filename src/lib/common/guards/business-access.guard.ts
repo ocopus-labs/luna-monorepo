@@ -1,9 +1,11 @@
 import {
+  BadRequestException,
   Injectable,
   CanActivate,
   ExecutionContext,
   ForbiddenException,
   Inject,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
@@ -23,16 +25,74 @@ export class BusinessAccessGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest();
-    const businessId = request.params?.businessId;
+    const params = request.params as Record<string, unknown> | undefined;
+    const businessId = params?.businessId;
 
-    // If no businessId param, this isn't a business-scoped endpoint — pass through
-    if (!businessId) {
+    // Absent means this simply is not a business-scoped endpoint — pass through.
+    if (businessId === undefined || businessId === null) {
       return true;
+    }
+
+    /**
+     * Present but blank is a different thing entirely, and it used to take the
+     * same exit.
+     *
+     * The old test was `if (!businessId)`, which an empty string satisfies. So a
+     * business-scoped route reached with an empty id was treated as unscoped:
+     * the membership lookup was skipped, `request.businessUser` was never set,
+     * and the handler ran anyway — breaking the contract `@CurrentBusinessUser`
+     * documents ("always populated; the guard throws before the handler runs")
+     * and 500ing on the first read of `membership.role`.
+     *
+     * A 500 was the visible symptom; the real problem is that the tenant check
+     * was skipped rather than failed. Anything that leaks past here has no
+     * membership behind it, so this refuses instead of passing through.
+     */
+    if (typeof businessId !== 'string' || businessId.trim() === '') {
+      throw new BadRequestException({
+        code: 'INVALID_BUSINESS_ID',
+        message: 'This endpoint requires a business id.',
+      });
     }
 
     const user = request.user;
     if (!user) {
-      return true; // Let the auth guard handle unauthenticated users
+      /**
+       * No user on a business-scoped route means one of two things, and they
+       * must not share an exit.
+       *
+       * The benign one: the route is deliberately public — a storefront menu,
+       * an order-tracking page — reached by someone with no session. There is
+       * no membership to resolve and nothing to check, so it passes.
+       *
+       * The other one is a bug in guard ordering. This guard needs the
+       * `request.user` that Better Auth's `AuthGuard` attaches; if that guard
+       * has not run yet, every request looks anonymous and the old blanket
+       * `return true` skipped the membership lookup, the role check and the
+       * feature check on all of them — failing open on the tenant boundary
+       * while looking perfectly healthy. That is what this branch used to do.
+       *
+       * So the pass-through is now conditional on the route actually saying it
+       * is public. Anything else 401s, which is both the correct answer for a
+       * genuinely unauthenticated caller and a loud failure if the ordering
+       * ever regresses again.
+       */
+      const isPublic =
+        this.reflector.getAllAndOverride<boolean>('PUBLIC', [
+          context.getHandler(),
+          context.getClass(),
+        ]) ??
+        this.reflector.getAllAndOverride<boolean>('OPTIONAL', [
+          context.getHandler(),
+          context.getClass(),
+        ]);
+
+      if (isPublic) return true;
+
+      throw new UnauthorizedException({
+        code: 'UNAUTHENTICATED',
+        message: 'This endpoint requires a signed-in user.',
+      });
     }
 
     // 1. Check if already resolved on this request (per-request cache)
