@@ -119,6 +119,22 @@ export class ApiKeyService {
       throw new BadRequestException('Invalid API key');
     }
 
+    return this.finalizeValidation(apiKey);
+  }
+
+  /** Liveness checks + usage stamp. */
+  private finalizeValidation(apiKey: {
+    id: string;
+    name: string;
+    userId: string;
+    restaurantId: string;
+    scopes: string[];
+    permissions: string[];
+    rateLimit: number;
+    isActive: boolean;
+    expiresAt: Date | null;
+    user: { name: string | null; email: string };
+  }): ValidatedApiKey {
     if (!apiKey.isActive) {
       throw new ForbiddenException('API key has been revoked');
     }
@@ -133,8 +149,10 @@ export class ApiKeyService {
         where: { id: apiKey.id },
         data: { lastUsedAt: new Date() },
       })
-      .catch((err) =>
-        this.logger.warn(`Failed to update lastUsedAt: ${err.message}`),
+      .catch((err: unknown) =>
+        this.logger.warn(
+          `Failed to update lastUsedAt: ${err instanceof Error ? err.message : 'unknown error'}`,
+        ),
       );
 
     return {
@@ -146,6 +164,29 @@ export class ApiKeyService {
       permissions: apiKey.permissions,
       rateLimit: apiKey.rateLimit,
       userName: apiKey.user.name || apiKey.user.email,
+    };
+  }
+
+  /**
+   * The permissions this user's role can grant on a key, so the UI can offer
+   * exactly those. Mirrors the ceiling enforced in `generate` — if these two
+   * ever disagree, `generate` wins and the user sees a 400.
+   */
+  async getGrantablePermissions(
+    userId: string,
+    restaurantId: string,
+  ): Promise<{ role: string; permissions: string[] }> {
+    const businessUser = await this.prisma.businessUser.findFirst({
+      where: { userId, restaurantId, status: 'active' },
+    });
+
+    if (!businessUser) {
+      throw new ForbiddenException('You do not have access to this business');
+    }
+
+    return {
+      role: businessUser.role,
+      permissions: getRolePermissions(businessUser.role as UserRole),
     };
   }
 

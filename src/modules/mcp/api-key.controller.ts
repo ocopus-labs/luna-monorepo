@@ -35,6 +35,25 @@ export class ApiKeyController {
     return this.apiKeyService.list(session.user.id, businessId);
   }
 
+  /**
+   * Permissions this caller's role is allowed to put on a key.
+   *
+   * The key-creation UI used a hardcoded catalogue, so it offered permissions
+   * (franchise:*, platform:*) that most roles cannot grant — `generate` then
+   * rejected the whole request. Sourcing the list from here keeps the picker
+   * and the ceiling check in agreement.
+   */
+  @Get('grantable')
+  async grantable(
+    @Param('businessId') businessId: string,
+    @Session() session: { user: { id: string } },
+  ) {
+    return this.apiKeyService.getGrantablePermissions(
+      session.user.id,
+      businessId,
+    );
+  }
+
   @Delete(':keyId')
   async revoke(
     @Param('keyId') keyId: string,

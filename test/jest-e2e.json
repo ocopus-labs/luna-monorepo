@@ -1,13 +1,19 @@
 {
-  "moduleFileExtensions": ["js", "json", "ts"],
+  "moduleFileExtensions": [
+    "js",
+    "json",
+    "ts"
+  ],
   "rootDir": ".",
   "testEnvironment": "node",
   "testRegex": ".e2e-spec.ts$",
   "transform": {
     "^.+\\.(t|j)s$": "ts-jest"
   },
-  "modulePaths": ["<rootDir>/.."],
+  "modulePaths": [
+    "<rootDir>/.."
+  ],
   "transformIgnorePatterns": [
-    "node_modules/(?!(better-auth|better-call|@better-auth|@dodopayments/better-auth|@thallesp/nestjs-better-auth)/)"
+    "node_modules/(?!(@workflow/[^/]+|ai|@ai-sdk/[^/]+|better-auth|better-call|@better-auth|@dodopayments/better-auth|@thallesp/nestjs-better-auth)/)"
   ]
 }

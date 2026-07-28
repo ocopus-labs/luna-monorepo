@@ -1,6 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { McpContext } from '../interfaces';
+import { recordResult, seriesResult, tableResult, toPoints } from './envelope';
 
 export function registerAnalyticsTools(server: McpServer, ctx: McpContext) {
   if (!ctx.hasScope('analytics')) return;
@@ -15,9 +16,7 @@ export function registerAnalyticsTools(server: McpServer, ctx: McpContext) {
           ctx.businessId,
         );
         await ctx.audit('analytics.dashboard', 'analytics', null);
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
+        return recordResult(result, { title: "Today's dashboard", max: 12 });
       },
     );
 
@@ -38,9 +37,18 @@ export function registerAnalyticsTools(server: McpServer, ctx: McpContext) {
           startDate,
           endDate,
         });
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
+        return recordResult(result, {
+          prefer: [
+            'totalRevenue',
+            'netRevenue',
+            'totalOrders',
+            'averageOrderValue',
+            'totalTax',
+            'totalDiscount',
+          ],
+          title: 'Sales summary',
+          max: 8,
+        });
       },
     );
 
@@ -71,9 +79,12 @@ export function registerAnalyticsTools(server: McpServer, ctx: McpContext) {
           limit,
           days,
         });
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
+        return tableResult(result.items, {
+          prefer: ['name', 'category', 'quantitySold', 'revenue'],
+          formats: { quantitySold: 'number', revenue: 'money' },
+          labels: { quantitySold: 'Sold' },
+          title: `Top selling items — last ${days} days`,
+        });
       },
     );
 
@@ -94,9 +105,16 @@ export function registerAnalyticsTools(server: McpServer, ctx: McpContext) {
           days,
         );
         await ctx.audit('analytics.peak_hours', 'analytics', null, { days });
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
+        // A table, not a series, even though the x axis is hours: the service
+        // returns the *top six* hours by volume, so the points are neither
+        // contiguous nor in time order. Drawing that as a line would assert a
+        // trend across hours that were never measured next to each other.
+        return tableResult(result.hours, {
+          prefer: ['hour', 'orderCount', 'revenue'],
+          formats: { orderCount: 'number', revenue: 'money' },
+          labels: { hour: 'Hour', orderCount: 'Orders' },
+          title: `Peak hours — last ${days} days`,
+        });
       },
     );
 
@@ -114,9 +132,19 @@ export function registerAnalyticsTools(server: McpServer, ctx: McpContext) {
         await ctx.audit('analytics.revenue_trends', 'analytics', null, {
           days,
         });
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
+        // A genuine time series: one contiguous point per day, in date order.
+        const points = toPoints(result.trends, 'date', 'revenue');
+        return points
+          ? seriesResult(points, 'money', {
+              title: `Revenue — last ${days} days`,
+              // The daily order count rides along so a follow-up question
+              // about volume doesn't cost a second tool call.
+              meta: { trends: result.trends },
+            })
+          : tableResult(result.trends, {
+              prefer: ['date', 'revenue', 'orders'],
+              title: `Revenue — last ${days} days`,
+            });
       },
     );
 
@@ -137,9 +165,12 @@ export function registerAnalyticsTools(server: McpServer, ctx: McpContext) {
           startDate,
           endDate,
         });
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
+        return tableResult(result, {
+          prefer: ['method', 'count', 'amount', 'percentage'],
+          formats: { percentage: 'percent', amount: 'money', count: 'number' },
+          labels: { count: 'Payments', percentage: 'Share' },
+          title: 'Payment methods',
+        });
       },
     );
   }

@@ -214,6 +214,20 @@ export const FEATURE_REGISTRY: FeatureDefinition[] = [
     minimumTier: 'PRO',
   },
 
+  {
+    // The conversational assistant. PRO rather than FREE because every message
+    // costs the platform provider tokens, and it reaches across every module
+    // the operator's role can touch — this is the surface a business upgrades
+    // *for*, not one it gets by default.
+    slug: 'ai-assistant',
+    labels: { default: 'Assistant' },
+    description: 'AI assistant for orders, inventory, staff and reporting',
+    icon: 'Sparkles',
+    routes: ['/assistant'],
+    sidebarGroup: 'operations',
+    minimumTier: 'PRO',
+  },
+
   // ENTERPRISE tier
   {
     slug: 'api',

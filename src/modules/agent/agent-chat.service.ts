@@ -1,0 +1,610 @@
+import {
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import type { ServerResponse } from 'http';
+import {
+  streamText,
+  generateText,
+  stepCountIs,
+  convertToModelMessages,
+  createUIMessageStream,
+  pipeUIMessageStreamToResponse,
+  type ToolSet,
+  type UIMessage,
+  type UIMessageStreamWriter,
+} from 'ai';
+import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { AiProviderService } from 'src/modules/ai/ai-provider.service';
+import { ModelCatalogService } from 'src/modules/ai/model-catalog.service';
+import { AgentToolsService } from './agent-tools.service';
+import { AgentUsageService } from './agent-usage.service';
+import { buildSystemPrompt, isDestructiveTool } from './system-prompt';
+import { resolveToolApprovalSecret } from './tool-approval-secret';
+import { selectTools } from './tool-selection';
+import {
+  buildRouterTools,
+  resolveEffectiveToolName,
+  resolveEffectiveToolInput,
+  ROUTER_SEARCH_TOOL,
+} from './tool-router';
+import {
+  AgentSessionService,
+  type ToolCallInput,
+} from './agent-session.service';
+import { mergeApprovalResponses, type HistoryMessage } from './agent-history';
+import { describeConsequence, type ToolConsequence } from './consequence';
+import { extractToolCalls } from './agent-tool-call';
+
+/** Cap on tool-call round trips per message, so a confused model can't loop. */
+const MAX_STEPS = 12;
+
+/**
+ * How many tools to pass directly, before the router covers the rest.
+ *
+ * Deliberately well under provider caps: tool-choice accuracy falls off as the
+ * list grows, so a focused core set plus search beats a maximal list.
+ */
+const DIRECT_TOOL_LIMIT = 48;
+
+/** Ceiling on the auto-generated title, in tokens. Titles are one short line. */
+const TITLE_MAX_TOKENS = 24;
+
+export interface AgentChatRequest {
+  userId: string;
+  restaurantId: string;
+  sessionId: string;
+  /**
+   * The single turn the client contributes. A `user` message is appended to
+   * history; an `assistant` message is treated as an approval continuation and
+   * everything in it except the approval answers is discarded.
+   */
+  message: { role: 'user' | 'assistant'; parts: unknown[] };
+  /** Optional explicit provider override from the UI's model picker. */
+  providerSlug?: string;
+  /**
+   * The membership `BusinessAccessGuard` resolved for this request.
+   *
+   * Passed in rather than looked up: the guard's answer is the authoritative
+   * one, it already accounts for per-member permission grants and revocations,
+   * and it resolves franchise owners who have no `BusinessUser` row at all.
+   */
+  membership: { role: string; permissions: string[] };
+}
+
+@Injectable()
+export class AgentChatService {
+  private readonly logger = new Logger(AgentChatService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly providers: AiProviderService,
+    private readonly catalog: ModelCatalogService,
+    private readonly tools: AgentToolsService,
+    private readonly usage: AgentUsageService,
+    private readonly sessions: AgentSessionService,
+  ) {}
+
+  /**
+   * Stream a chat response to a Node ServerResponse.
+   *
+   * Streams rather than returns because tool-calling turns can take many
+   * seconds across several steps, and an operator watching a spinner with no
+   * output assumes the thing is broken.
+   *
+   * History comes from the database, never from the request. The client used to
+   * send the whole transcript, which let it forge prior assistant turns and
+   * fabricate tool results — steering the model toward a call it had never
+   * legitimately reached.
+   */
+  async stream(req: AgentChatRequest, res: ServerResponse): Promise<void> {
+    // Resolved before any work: a missing secret is a deployment fault, and
+    // every tool that changes data depends on it, so there is no partial mode
+    // worth entering.
+    const approvalSecret = resolveToolApprovalSecret();
+
+    // Before anything is persisted: a turn refused for quota should not leave
+    // the operator's question in a transcript that never got an answer.
+    await this.usage.assertWithinQuota(req.restaurantId, req.userId);
+
+    const context = await this.loadContext(
+      req.userId,
+      req.restaurantId,
+      req.membership,
+    );
+
+    // Built from the operator's role, in-process. No API key, no HTTP hop, and
+    // nothing to close afterwards.
+    const surface = this.tools.build({
+      restaurantId: req.restaurantId,
+      userId: req.userId,
+      userName: context.userName,
+      role: req.membership.role,
+      permissions: req.membership.permissions,
+      sessionId: req.sessionId,
+    });
+
+    if (surface.toolCount === 0) {
+      throw new ForbiddenException({
+        code: 'NO_TOOLS',
+        message:
+          'Your role does not grant access to any assistant tools. Ask an owner or manager to change your role.',
+      });
+    }
+
+    // Resolved before `buildConversation`, which persists the user's turn.
+    // Every remaining pre-stream failure — no provider, no tool-capable model —
+    // now happens while the request is still side-effect free, so retrying is
+    // safe. In the other order a failed turn left the question sitting in the
+    // transcript unanswered, and any retry filed it a second time.
+    const { model, providerSlug, modelId, maxTools } = await this.resolveModel(
+      req.providerSlug,
+    );
+
+    const uiMessages = await this.buildConversation(req);
+    const last = uiMessages[uiMessages.length - 1];
+    const continuedMessageId = last?.role === 'assistant' ? last.id : undefined;
+
+    // Two-tier tool exposure. The highest-value tools go directly (models
+    // pick those more reliably and it costs no extra round trip); everything
+    // else stays reachable through the router. Two slots are reserved for
+    // the router tools themselves.
+    const directLimit = Math.min(maxTools - 2, DIRECT_TOOL_LIMIT);
+    const selection = selectTools(surface.tools, directLimit);
+    const directNames = new Set(Object.keys(selection.tools));
+
+    const tools: ToolSet = {
+      ...selection.tools,
+      ...buildRouterTools({ allTools: surface.tools, directNames }),
+    };
+
+    if (selection.dropped.length) {
+      this.logger.log(
+        `Tool routing for ${providerSlug}: ${selection.total} available, ` +
+          `${directNames.size} passed directly, ${selection.dropped.length} reachable via ${ROUTER_SEARCH_TOOL}.`,
+      );
+    }
+
+    const startedAt = Date.now();
+    let usage: { promptTokens: number; completionTokens: number } | undefined;
+
+    // Per-call bookkeeping the message parts do not carry.
+    //
+    // `durations` is filled from the SDK's own measurement around each tool's
+    // execute, which is the number worth reporting — the wall time of a step
+    // also includes the model's thinking and would make every tool look slow.
+    const durations = new Map<string, number>();
+    const consequences = new Map<string, ToolConsequence>();
+
+    // Cancels the run when the operator hits stop or leaves the page.
+    //
+    // This reverses part of B1, which drained a tee'd copy of the stream
+    // specifically so a client that navigated away did not cost the operator
+    // the reply. That was the wrong trade once tool calls entered the picture:
+    // an abandoned run keeps up to MAX_STEPS of tool calls going, so it can
+    // still *change the business's data* minutes after the operator walked
+    // away, and it bills them for tokens nobody will read. Draining stays —
+    // it is what guarantees `onFinish` fires, so the partial answer is
+    // persisted rather than lost.
+    const abort = new AbortController();
+    const abortOnDisconnect = () => {
+      // `close` also fires on a clean finish; only an early one is a cancel.
+      if (!res.writableEnded) abort.abort();
+    };
+    res.on('close', abortOnDisconnect);
+
+    const modelMessages = await convertToModelMessages(uiMessages);
+
+    // The generation is created *inside* `execute` so the writer is already in
+    // scope when `toolApproval` fires. Building the stream around `streamText`
+    // rather than piping it directly is what makes room for the consequence
+    // line: the approval-request chunk the SDK emits has no free-text field
+    // (`reason?: never`), so a plain-language description of a pending refund
+    // has nowhere to travel except a data part written alongside it.
+    const stream = createUIMessageStream({
+      originalMessages: uiMessages,
+      execute: ({ writer }) => {
+        const result = streamText({
+          model,
+          instructions: buildSystemPrompt(context),
+          messages: modelMessages,
+          tools,
+          abortSignal: abort.signal,
+          stopWhen: stepCountIs(MAX_STEPS),
+          // Destructive tools pause for explicit user approval. The secret
+          // HMAC-signs each approval request so a client cannot forge one for
+          // a tool the model never actually asked to run.
+          toolApproval: ({ toolCall }) =>
+            this.approvalFor(toolCall, {
+              writer,
+              consequences,
+              currency: context.currency,
+            }),
+          experimental_toolApprovalSecret: approvalSecret,
+          onToolExecutionEnd: ({ toolCall, toolExecutionMs }) => {
+            durations.set(toolCall.toolCallId, toolExecutionMs);
+          },
+          onFinish: ({ totalUsage }) => {
+            usage = {
+              promptTokens: totalUsage?.inputTokens ?? 0,
+              completionTokens: totalUsage?.outputTokens ?? 0,
+            };
+          },
+          onEnd: () => {
+            res.off('close', abortOnDisconnect);
+          },
+        });
+
+        writer.merge(result.toUIMessageStream());
+      },
+      onEnd: ({ responseMessage, isAborted }) => {
+        void this.persistAssistantTurn({
+          sessionId: req.sessionId,
+          restaurantId: req.restaurantId,
+          userId: req.userId,
+          continuedMessageId,
+          parts: responseMessage.parts,
+          usage,
+          latencyMs: Date.now() - startedAt,
+          modelId,
+          providerSlug,
+          isAborted,
+          durations,
+        });
+      },
+    });
+
+    this.logger.log(
+      `Chat stream started: business=${req.restaurantId} session=${req.sessionId} provider=${providerSlug} tools=${surface.toolCount}`,
+    );
+
+    pipeUIMessageStreamToResponse({
+      response: res,
+      stream,
+      // Draining a tee'd copy keeps the generation being pulled even when
+      // the socket has gone, which is what guarantees `onEnd` runs and the
+      // partial turn is persisted. On a disconnect the abort signal has
+      // already stopped generation, so this drains a short tail rather than
+      // a whole answer nobody asked for.
+      consumeSseStream: ({ stream: sse }) => {
+        void sse.pipeTo(new WritableStream()).catch(() => {
+          // The response side owns error reporting; a failure here would
+          // otherwise surface as an unhandled rejection and take the process
+          // down with it.
+        });
+      },
+    });
+  }
+
+  /**
+   * Decide whether a call pauses, and say what it will do if it runs.
+   *
+   * Resolves through the router first: a routed call arrives as `invoke_tool`
+   * with the real target in its input, so reading the outer name alone would
+   * let a refund through unapproved *and* would describe the router rather
+   * than the refund on the card.
+   */
+  private approvalFor(
+    toolCall: { toolName: string; toolCallId: string; input: unknown },
+    ctx: {
+      writer: UIMessageStreamWriter;
+      consequences: Map<string, ToolConsequence>;
+      currency: string;
+    },
+  ): 'user-approval' | 'not-applicable' {
+    const effectiveName = resolveEffectiveToolName(
+      toolCall.toolName,
+      toolCall.input,
+    );
+    if (!isDestructiveTool(effectiveName)) return 'not-applicable';
+
+    const consequence = describeConsequence(
+      effectiveName,
+      resolveEffectiveToolInput(toolCall.toolName, toolCall.input),
+      { currency: ctx.currency },
+    );
+    ctx.consequences.set(toolCall.toolCallId, consequence);
+
+    try {
+      // Keyed by tool-call id so a turn with two pending approvals shows the
+      // right sentence on each card. Persisted with the message, so reopening
+      // the thread still explains what was approved.
+      ctx.writer.write({
+        type: 'data-consequence',
+        id: toolCall.toolCallId,
+        data: {
+          toolCallId: toolCall.toolCallId,
+          toolName: effectiveName,
+          text: consequence.text,
+          severity: consequence.severity,
+        },
+      });
+    } catch (err) {
+      // A card without a consequence line still works — it falls back to the
+      // tool name. Failing the approval outright would be a far worse trade.
+      this.logger.warn(
+        `Could not write consequence for ${effectiveName}: ` +
+          (err instanceof Error ? err.message : String(err)),
+      );
+    }
+
+    return 'user-approval';
+  }
+
+  /**
+   * Server-owned history plus whatever the client is allowed to add.
+   *
+   * A user turn is persisted before the model runs, so a crash mid-stream
+   * loses the answer but never the question.
+   */
+  private async buildConversation(req: AgentChatRequest): Promise<UIMessage[]> {
+    const history = await this.sessions.loadHistory(req.sessionId);
+    const messages: HistoryMessage[] = history.map((m) => ({
+      id: m.id,
+      role: m.role,
+      parts: m.parts,
+    }));
+
+    if (req.message.role === 'user') {
+      const stored = await this.sessions.appendMessage(req.sessionId, {
+        role: 'user',
+        parts: req.message.parts,
+      });
+      messages.push({ id: stored.id, role: 'user', parts: req.message.parts });
+      return messages as unknown as UIMessage[];
+    }
+
+    // Approval continuation. The last stored turn must be the paused assistant
+    // message; if it isn't, the client is replaying something stale and there
+    // is nothing to resume.
+    const trailing = messages[messages.length - 1];
+    if (!trailing || trailing.role !== 'assistant') {
+      // 409, not 503. The server is fine; the client is replaying a turn that
+      // no longer has anything pending — usually a stale tab. A 503 invites a
+      // retry, which cannot possibly succeed.
+      throw new ConflictException({
+        code: 'NOTHING_TO_RESUME',
+        message: 'There is no pending action to approve in this conversation.',
+      });
+    }
+
+    const merged = mergeApprovalResponses(trailing, req.message.parts);
+    if (merged.rejected > 0) {
+      // A warning rather than a rejection: a stale tab replaying an old turn
+      // produces this too, and the parts were discarded either way.
+      this.logger.warn(
+        `Discarded ${merged.rejected} client part(s) on session ${req.sessionId}: ` +
+          'not an answer to a pending approval, or the tool input did not match.',
+      );
+    }
+    trailing.parts = merged.parts;
+
+    return messages as unknown as UIMessage[];
+  }
+
+  /**
+   * Write the assistant's turn.
+   *
+   * An approval continuation supersedes the paused message it resumes rather
+   * than following it — the resumed run re-emits the whole turn, so appending
+   * would leave a truncated duplicate in the transcript.
+   */
+  private async persistAssistantTurn(args: {
+    sessionId: string;
+    restaurantId: string;
+    userId: string;
+    continuedMessageId?: string;
+    parts: unknown[];
+    usage?: { promptTokens: number; completionTokens: number };
+    latencyMs: number;
+    modelId: string;
+    providerSlug: string;
+    isAborted: boolean;
+    durations: Map<string, number>;
+  }): Promise<void> {
+    // Recorded even for an aborted turn: the tokens were spent whether or not
+    // anyone read the answer, and a quota that only counted completed turns
+    // would be trivial to sidestep by cancelling every one.
+    await this.usage.record({
+      restaurantId: args.restaurantId,
+      userId: args.userId,
+      promptTokens: args.usage?.promptTokens ?? 0,
+      completionTokens: args.usage?.completionTokens ?? 0,
+    });
+
+    try {
+      const usage = {
+        promptTokens: args.usage?.promptTokens,
+        completionTokens: args.usage?.completionTokens,
+        latencyMs: args.latencyMs,
+        modelId: args.modelId,
+      };
+
+      const stored = args.continuedMessageId
+        ? await this.sessions.replaceMessage(args.continuedMessageId, {
+            parts: args.parts,
+            ...usage,
+          })
+        : await this.sessions.appendMessage(args.sessionId, {
+            role: 'assistant',
+            parts: args.parts,
+            providerSlug: args.providerSlug,
+            ...usage,
+          });
+
+      // The tool-call audit trail. Written after the message because the rows
+      // hang off it; a failure here is logged and swallowed inside the service,
+      // since the operator has already read the answer and the destructive
+      // calls are separately guaranteed by `AuditLog`.
+      const calls: ToolCallInput[] = extractToolCalls(args.parts).map(
+        (call) => {
+          const durationMs = args.durations.get(call.toolCallId);
+          return {
+            ...call,
+            ...(durationMs === undefined
+              ? {}
+              : { durationMs: Math.round(durationMs) }),
+            // Whoever sent the turn that carried the answer is the approver —
+            // an approval is only ever answered by the operator resuming their
+            // own paused conversation.
+            ...(call.approved !== undefined ? { approvedBy: args.userId } : {}),
+          };
+        },
+      );
+      await this.sessions.recordToolCalls(
+        {
+          messageId: stored.id,
+          sessionId: args.sessionId,
+          restaurantId: args.restaurantId,
+        },
+        calls,
+      );
+
+      // An aborted turn is still worth keeping — a half-written answer is
+      // useful context — but it is a poor thing to name the thread after.
+      if (!args.isAborted) await this.maybeAutoTitle(args.sessionId);
+    } catch (err) {
+      // The response has already been streamed to the operator; throwing here
+      // would only produce an unhandled rejection.
+      this.logger.error(
+        `Failed to persist assistant turn for session ${args.sessionId}: ` +
+          (err instanceof Error ? err.message : String(err)),
+      );
+    }
+  }
+
+  /**
+   * Name the thread from its first exchange.
+   *
+   * Runs after the response has been streamed, so its latency is invisible, and
+   * it never throws — an untitled session renders as "New conversation", which
+   * is a far smaller problem than a failed request.
+   */
+  private async maybeAutoTitle(sessionId: string): Promise<void> {
+    const session = await this.prisma.agentSession.findUnique({
+      where: { id: sessionId },
+      select: { title: true, messageCount: true },
+    });
+    // Only the first exchange. Later turns wander off-topic, and re-titling a
+    // thread the operator has learned to recognise is worse than a stale title.
+    if (!session || session.title || session.messageCount > 2) return;
+
+    const history = await this.sessions.loadHistory(sessionId);
+    const firstUserText = history
+      .find((m) => m.role === 'user')
+      ?.parts.filter(isTextPart)
+      .map((p) => p.text)
+      .join(' ')
+      .trim();
+
+    if (!firstUserText) return;
+
+    try {
+      const { model } = await this.resolveModel();
+      const { text } = await generateText({
+        model,
+        instructions:
+          'You write short titles for saved conversations. Reply with the title only: ' +
+          'at most six words, no quotes, no trailing punctuation, no preamble. ' +
+          'Write it in the language the message is written in.',
+        prompt: `Title this conversation, which begins:\n\n${firstUserText.slice(0, 500)}`,
+        maxOutputTokens: TITLE_MAX_TOKENS,
+      });
+      await this.sessions.applyAutoTitle(sessionId, text);
+    } catch (err) {
+      this.logger.warn(
+        `Auto-title skipped for session ${sessionId}: ` +
+          (err instanceof Error ? err.message : String(err)),
+      );
+    }
+  }
+
+  /**
+   * Pick the first usable provider in fallback order and its best enabled
+   * model. Providers with no enabled tool-capable model are skipped rather
+   * than failing the request — a provider can be enabled before its catalog
+   * has been curated.
+   */
+  private async resolveModel(preferred?: string) {
+    const usable = await this.providers.getUsableProviders();
+    if (!usable.length) {
+      throw new ServiceUnavailableException({
+        code: 'NO_PROVIDER',
+        message:
+          'No AI provider is enabled and configured. A platform administrator must enable one in Admin → AI Providers.',
+      });
+    }
+
+    const ordered = preferred
+      ? [
+          ...usable.filter((p) => p.slug === preferred),
+          ...usable.filter((p) => p.slug !== preferred),
+        ]
+      : usable;
+
+    for (const def of ordered) {
+      const modelId = await this.catalog.resolveModel(def.slug);
+      if (!modelId) continue;
+      const client = this.providers.getClient(def.slug);
+      if (!client) continue;
+      return {
+        model: client(modelId),
+        providerSlug: def.slug,
+        modelId,
+        maxTools: def.maxTools,
+      };
+    }
+
+    throw new ServiceUnavailableException({
+      code: 'NO_PROVIDER',
+      message:
+        'No enabled AI model supports tool calling. Enable a tool-capable model in Admin → AI Providers.',
+    });
+  }
+
+  /**
+   * Facts for the system prompt.
+   *
+   * The role is **not** looked up here. It comes from the membership the guard
+   * resolved, because a franchise owner reaching one of their own locations has
+   * no `BusinessUser` row and the old query fell back to `'staff'` — telling
+   * the model, in the prompt, that an owner was a staff member.
+   */
+  private async loadContext(
+    userId: string,
+    restaurantId: string,
+    membership: { role: string },
+  ) {
+    const [restaurant, user] = await Promise.all([
+      this.prisma.restaurant.findUnique({
+        where: { id: restaurantId },
+        select: { name: true, type: true, currency: true, timezone: true },
+      }),
+      this.prisma.user.findUnique({
+        where: { id: userId },
+        select: { name: true, email: true },
+      }),
+    ]);
+
+    return {
+      businessName: restaurant?.name ?? 'this business',
+      businessType: restaurant?.type ?? 'business',
+      currency: restaurant?.currency ?? 'INR',
+      timezone: restaurant?.timezone ?? 'UTC',
+      userName: user?.name || user?.email || 'the operator',
+      userRole: membership.role,
+    };
+  }
+}
+
+function isTextPart(part: unknown): part is { type: 'text'; text: string } {
+  return (
+    typeof part === 'object' &&
+    part !== null &&
+    (part as { type?: unknown }).type === 'text' &&
+    typeof (part as { text?: unknown }).text === 'string'
+  );
+}

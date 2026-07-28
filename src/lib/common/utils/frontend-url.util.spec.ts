@@ -53,7 +53,8 @@ describe('frontend-url.util', () => {
     });
 
     it('produces a usable link base', () => {
-      process.env.FRONTEND_URL = 'https://app.example.com/,http://localhost:5173';
+      process.env.FRONTEND_URL =
+        'https://app.example.com/,http://localhost:5173';
       expect(`${primaryFrontendUrl()}/reset-password?token=abc`).toBe(
         'https://app.example.com/reset-password?token=abc',
       );

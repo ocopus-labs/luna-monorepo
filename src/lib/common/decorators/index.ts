@@ -17,6 +17,7 @@ export {
   PERMISSION_KEY,
 } from './require-permission.decorator';
 export { Sanitize } from './sanitize.decorator';
+export { CurrentBusinessUser } from './business-user.decorator';
 export {
   RequireBusinessFeature,
   BUSINESS_FEATURE_KEY,

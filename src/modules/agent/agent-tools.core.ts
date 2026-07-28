@@ -1,0 +1,247 @@
+/**
+ * Role-derived tool access, plus the plumbing that turns the MCP tool
+ * registrations into something the AI SDK can call directly.
+ *
+ * Deliberately free of any `ai` or `@modelcontextprotocol/sdk` import. Both are
+ * ESM-only and cannot be loaded by the CommonJS Jest transform, and
+ * `mcp/interfaces` drags in all 37 feature services. Keeping the decisions here
+ * — who may use which tools, and how a tool result is shaped — lets them be
+ * unit-tested directly, while `agent-tools.service.ts` does the SDK wiring.
+ */
+
+import {
+  USER_ROLES,
+  getRolePermissions,
+  type UserRole,
+} from 'src/lib/auth/roles.constants';
+import {
+  DESTRUCTIVE_SCOPE,
+  FEATURE_SCOPES,
+  type McpScope,
+} from 'src/modules/mcp/scopes';
+
+/* -------------------------------------------------------------------------- *
+ * Access derivation
+ * -------------------------------------------------------------------------- */
+
+/**
+ * Roles that may reach the tools hidden behind the `destructive` meta-scope.
+ *
+ * The meta-scope exists to protect *unattended* automation: an external MCP key
+ * runs with nobody watching, so deletes and refunds are hidden from it unless
+ * someone deliberately minted the key with them. The assistant is the opposite
+ * case — a signed-in operator is present, and every one of those tools is in
+ * `DESTRUCTIVE_TOOL_NAMES`, which means `requiresApproval` pauses it for their
+ * explicit confirmation before it runs.
+ *
+ * So the meta-scope is not the assistant's real ceiling; the role's permission
+ * list is, and it is checked per tool regardless. What this list buys is a
+ * second barrier for the roles most likely to be shared or left signed in on a
+ * counter terminal. STAFF is excluded for that reason, not because the
+ * permission model would otherwise let them through.
+ *
+ * Reversible: adding STAFF here changes which tools the model can see, not what
+ * it can do without approval.
+ */
+const DESTRUCTIVE_ROLES: ReadonlySet<string> = new Set([
+  USER_ROLES.SUPER_ADMIN,
+  USER_ROLES.FRANCHISE_OWNER,
+  USER_ROLES.RESTAURANT_OWNER,
+  USER_ROLES.MANAGER,
+]);
+
+/**
+ * Roles the assistant refuses outright.
+ *
+ * VIEWER mirrors the controller's `AGENT_ROLES`; it is repeated here so a
+ * future caller that skips the guard still gets an empty tool set rather than a
+ * read-only user driving live tools.
+ */
+const EXCLUDED_ROLES: ReadonlySet<string> = new Set([USER_ROLES.VIEWER]);
+
+export interface AgentAccess {
+  scopes: string[];
+  permissions: string[];
+}
+
+/**
+ * What the assistant may do on this operator's behalf.
+ *
+ * Every feature scope is granted — the assistant is a window onto the whole
+ * product, and hiding a domain wholesale would make it claim a capability
+ * doesn't exist when the operator can see the page for it in the sidebar. The
+ * actual narrowing happens through `permissions`, which each tool checks with
+ * its own `hasPermission` gate.
+ *
+ * `memberPermissions` is the per-member list from the membership the guard
+ * resolved, and it wins when present. That column is not an "extras" list: it
+ * is seeded from `getRolePermissions(role)` when the membership is created and
+ * then edited by `AuthService.grantPermission` / `revokePermission`, so
+ * deriving from the role instead would hand back a permission an owner had
+ * explicitly revoked — inside the widest write surface in the product. Empty
+ * falls back to the role, for rows created outside those paths (the schema
+ * default is `[]`).
+ *
+ * An unknown role gets nothing. Roles arrive from a plain string column, so a
+ * typo, or a role added to the database ahead of the code, must fail closed
+ * rather than inherit somebody else's access.
+ */
+export function deriveAgentAccess(
+  role: string,
+  memberPermissions?: readonly string[],
+): AgentAccess {
+  if (EXCLUDED_ROLES.has(role) || !isKnownRole(role)) {
+    return { scopes: [], permissions: [] };
+  }
+
+  const scopes: McpScope[] = [...FEATURE_SCOPES];
+  if (DESTRUCTIVE_ROLES.has(role)) scopes.push(DESTRUCTIVE_SCOPE);
+
+  const permissions = memberPermissions?.length
+    ? [...memberPermissions]
+    : getRolePermissions(role);
+
+  return { scopes, permissions };
+}
+
+function isKnownRole(role: string): role is UserRole {
+  return (Object.values(USER_ROLES) as string[]).includes(role);
+}
+
+/* -------------------------------------------------------------------------- *
+ * Tool collection
+ * -------------------------------------------------------------------------- */
+
+/** What one `server.tool(...)` call registers. */
+export interface CollectedTool {
+  name: string;
+  description: string;
+  /** A Zod raw shape — an object of Zod types, `{}` for a no-argument tool. */
+  shape: Record<string, unknown>;
+  handler: (args: Record<string, unknown>) => Promise<unknown>;
+}
+
+/**
+ * Stands in for an `McpServer` while the tool modules register themselves.
+ *
+ * `registerAllTools` is written against the MCP server API, and it is the only
+ * place the 204 tool definitions exist. Re-declaring them for the assistant
+ * would guarantee the two drift, so the assistant borrows the registration pass
+ * instead and keeps whatever the modules hand over.
+ *
+ * Only `tool()` is implemented, because that is the only method the tool
+ * modules call today. `guard()` wraps the collector in a Proxy that throws on
+ * anything else, so a future `server.registerTool(...)` or `server.prompt(...)`
+ * fails loudly at startup rather than silently registering nothing.
+ */
+export class ToolCollector {
+  private readonly tools = new Map<string, CollectedTool>();
+
+  tool(
+    name: string,
+    description: string,
+    shape: Record<string, unknown>,
+    handler: (args: Record<string, unknown>) => Promise<unknown>,
+  ): void {
+    this.tools.set(name, { name, description, shape, handler });
+  }
+
+  get size(): number {
+    return this.tools.size;
+  }
+
+  names(): string[] {
+    return [...this.tools.keys()];
+  }
+
+  entries(): CollectedTool[] {
+    return [...this.tools.values()];
+  }
+
+  /**
+   * A view of this collector that rejects any method the tool modules were not
+   * written against.
+   */
+  guard(): ToolCollector {
+    return new Proxy(this, {
+      get(target, prop, receiver) {
+        if (prop in target) return Reflect.get(target, prop, receiver);
+        if (typeof prop === 'symbol') return undefined;
+        throw new Error(
+          `MCP tool modules called server.${prop}(), which the agent's tool ` +
+            `collector does not implement. Add it to ToolCollector, or those ` +
+            `tools will be missing from the assistant.`,
+        );
+      },
+    });
+  }
+}
+
+/* -------------------------------------------------------------------------- *
+ * Result shaping
+ * -------------------------------------------------------------------------- */
+
+/**
+ * Turn an MCP `CallToolResult` into the value the model and the UI should see.
+ *
+ * Every tool in this repo returns `{ content: [{ type: 'text', text: JSON }] }`.
+ * Through the old MCP client that envelope reached the model verbatim, so the
+ * model read a JSON string nested inside a JSON object and the UI rendered an
+ * escaped blob. Unwrapping to the underlying value costs nothing here and is
+ * what B3's result envelope will replace, one layer up.
+ *
+ * Anything that isn't that shape is returned untouched — a tool returning an
+ * image or several parts is unusual but not wrong, and mangling it would be.
+ */
+export function unwrapToolResult(result: unknown): unknown {
+  if (!isRecord(result)) return result;
+
+  const content: unknown[] = Array.isArray(result.content)
+    ? (result.content as unknown[])
+    : [];
+  if (content.length !== 1) return result;
+
+  const part = content[0];
+  if (
+    !isRecord(part) ||
+    part.type !== 'text' ||
+    typeof part.text !== 'string'
+  ) {
+    return result;
+  }
+
+  try {
+    return JSON.parse(part.text) as unknown;
+  } catch {
+    // Plain prose, not JSON. Returning the string bare rather than the envelope
+    // keeps short confirmations ("Order cancelled") readable in the transcript.
+    return part.text;
+  }
+}
+
+/**
+ * A message worth showing an operator when a tool throws.
+ *
+ * Nest exceptions carry their operator-facing text either on `message` or, for
+ * the object form, on `response.message`. Falling back to the class name rather
+ * than stringifying the error avoids leaking a stack or a Prisma query into the
+ * transcript, where it would be persisted and rendered.
+ */
+export function toolErrorMessage(err: unknown): string {
+  if (isRecord(err)) {
+    const response = err.response;
+    if (isRecord(response) && typeof response.message === 'string') {
+      return response.message;
+    }
+    if (isRecord(response) && Array.isArray(response.message)) {
+      const joined = response.message.filter((m) => typeof m === 'string');
+      if (joined.length) return joined.join('; ');
+    }
+    if (typeof err.message === 'string' && err.message) return err.message;
+  }
+  return err instanceof Error ? err.name : 'The tool failed.';
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}

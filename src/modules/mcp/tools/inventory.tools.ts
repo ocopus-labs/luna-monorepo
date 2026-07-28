@@ -1,6 +1,30 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { McpContext } from '../interfaces';
+import {
+  paginatedTableResult,
+  recordResult,
+  tableResult,
+  type ColumnOptions,
+} from './envelope';
+
+/**
+ * `currentStock` and `minimumStock` sit next to each other deliberately: the
+ * only question anyone asks of a stock list is which of the two is bigger.
+ */
+const STOCK_COLUMNS: ColumnOptions = {
+  prefer: [
+    'name',
+    'sku',
+    'category',
+    'currentStock',
+    'minimumStock',
+    'unit',
+    'status',
+  ],
+  formats: { currentStock: 'number', minimumStock: 'number', unit: 'text' },
+  max: 7,
+};
 
 export function registerInventoryTools(server: McpServer, ctx: McpContext) {
   if (!ctx.hasScope('inventory')) return;
@@ -35,9 +59,10 @@ export function registerInventoryTools(server: McpServer, ctx: McpContext) {
         await ctx.audit('inventory.list', 'inventory', null, {
           filters: params,
         });
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
+        return paginatedTableResult(result, 'items', {
+          ...STOCK_COLUMNS,
+          title: 'Inventory',
+        });
       },
     );
 
@@ -51,9 +76,22 @@ export function registerInventoryTools(server: McpServer, ctx: McpContext) {
           itemId,
         );
         await ctx.audit('inventory.read', 'inventory', itemId);
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
+        return recordResult(result, {
+          prefer: [
+            'name',
+            'sku',
+            'category',
+            'currentStock',
+            'minimumStock',
+            'unit',
+            'costPerUnit',
+            'totalValue',
+            'status',
+            'expiryDate',
+          ],
+          title: 'Inventory item',
+          max: 10,
+        });
       },
     );
 
@@ -66,9 +104,10 @@ export function registerInventoryTools(server: McpServer, ctx: McpContext) {
           ctx.businessId,
         );
         await ctx.audit('inventory.low_stock', 'inventory', null);
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
+        return tableResult(result, {
+          ...STOCK_COLUMNS,
+          title: 'Low stock',
+        });
       },
     );
 
@@ -81,9 +120,10 @@ export function registerInventoryTools(server: McpServer, ctx: McpContext) {
           ctx.businessId,
         );
         await ctx.audit('inventory.stats', 'inventory', null);
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
+        return recordResult(result, {
+          title: 'Inventory statistics',
+          max: 10,
+        });
       },
     );
   }
@@ -114,9 +154,19 @@ export function registerInventoryTools(server: McpServer, ctx: McpContext) {
           quantity,
           reason,
         });
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
+        return recordResult(result, {
+          prefer: [
+            'name',
+            'sku',
+            'currentStock',
+            'minimumStock',
+            'unit',
+            'totalValue',
+            'status',
+          ],
+          title: 'Stock adjusted',
+          max: 8,
+        });
       },
     );
   }

@@ -39,7 +39,10 @@ describe('resolveClientIp', () => {
     expect(resolveClientIp({ ip: '127.0.0.1', headers: {} })).toBeNull();
     expect(resolveClientIp({ ip: '::1', headers: {} })).toBeNull();
     expect(
-      resolveClientIp({ headers: {}, socket: { remoteAddress: '::ffff:127.0.0.1' } }),
+      resolveClientIp({
+        headers: {},
+        socket: { remoteAddress: '::ffff:127.0.0.1' },
+      }),
     ).toBeNull();
   });
 

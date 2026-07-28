@@ -8,19 +8,56 @@ import { TeamService } from 'src/modules/team';
 import { ExpenseService } from 'src/modules/expense';
 import { SearchService } from 'src/modules/search';
 import { BusinessService } from 'src/modules/business';
+import {
+  CustomerService,
+  SegmentService,
+  CampaignService,
+} from 'src/modules/customer';
+import { ReservationService } from 'src/modules/reservation';
+import { WaitlistService } from 'src/modules/waitlist';
+import { DeliveryService, DeliveryZoneService } from 'src/modules/delivery';
+import { KitchenStationService } from 'src/modules/kitchen-station';
+import { LoyaltyService } from 'src/modules/loyalty';
+import { CouponService } from 'src/modules/coupon';
+import { CashDrawerService } from 'src/modules/cash-drawer';
+import { ReceiptDeliveryService } from 'src/modules/receipt';
+import { TaxService, TaxExportService, EinvoiceService } from 'src/modules/tax';
+import { AccountingService } from 'src/modules/accounting';
+import { PurchaseOrderService } from 'src/modules/purchase-order';
+import { SubscriptionService } from 'src/modules/subscription';
+import { FranchiseService } from 'src/modules/franchise';
+import { ScheduleService } from 'src/modules/schedule';
+import { NotificationService } from 'src/modules/notification';
+import { AnnouncementService } from 'src/modules/announcement';
+import { ReviewService } from 'src/modules/review';
+import { QrService } from 'src/modules/qr';
+import { OnboardingService } from 'src/modules/onboarding';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 
 export interface McpContext {
   businessId: string;
   userId: string;
   userName: string;
-  apiKeyId: string;
-  apiKeyName: string;
+  /**
+   * Absent when the caller is the in-process assistant rather than an external
+   * MCP client — it authenticates as the operator's session, so there is no key
+   * to name. Only `audit()` implementations read these.
+   */
+  apiKeyId?: string;
+  apiKeyName?: string;
   scopes: string[];
   permissions: string[];
 
   hasScope(scope: string): boolean;
   hasPermission(perm: string): boolean;
+  /**
+   * True only when the key was minted with the explicit `destructive` scope.
+   * Tools that delete data, move money, close a financial period, or fire an
+   * irreversible outbound message must be registered behind this. Tools gated
+   * this way are not registered at all for keys without the scope — the model
+   * never sees them, so it cannot attempt them.
+   */
+  canDestruct(): boolean;
   audit(
     action: string,
     resource: string,
@@ -39,61 +76,30 @@ export interface McpContext {
   expenseService: ExpenseService;
   searchService: SearchService;
   businessService: BusinessService;
+  customerService: CustomerService;
+  segmentService: SegmentService;
+  campaignService: CampaignService;
+  reservationService: ReservationService;
+  waitlistService: WaitlistService;
+  deliveryService: DeliveryService;
+  deliveryZoneService: DeliveryZoneService;
+  kitchenStationService: KitchenStationService;
+  loyaltyService: LoyaltyService;
+  couponService: CouponService;
+  cashDrawerService: CashDrawerService;
+  receiptDeliveryService: ReceiptDeliveryService;
+  taxService: TaxService;
+  taxExportService: TaxExportService;
+  einvoiceService: EinvoiceService;
+  accountingService: AccountingService;
+  purchaseOrderService: PurchaseOrderService;
+  subscriptionService: SubscriptionService;
+  franchiseService: FranchiseService;
+  scheduleService: ScheduleService;
+  notificationService: NotificationService;
+  announcementService: AnnouncementService;
+  reviewService: ReviewService;
+  qrService: QrService;
+  onboardingService: OnboardingService;
   prisma: PrismaService;
 }
-
-export const VALID_SCOPES = [
-  'orders',
-  'menu',
-  'tables',
-  'inventory',
-  'payments',
-  'analytics',
-  'team',
-  'expenses',
-  'search',
-] as const;
-
-export type McpScope = (typeof VALID_SCOPES)[number];
-
-export const VALID_PERMISSIONS = [
-  'operations:create',
-  'operations:read',
-  'operations:update',
-  'operations:cancel',
-  'operations:complete',
-  'operations:view_all',
-  'catalog:create',
-  'catalog:read',
-  'catalog:update',
-  'catalog:delete',
-  'catalog:publish',
-  'scheduling:create',
-  'scheduling:read',
-  'scheduling:update',
-  'scheduling:delete',
-  'scheduling:reserve',
-  'scheduling:manage',
-  'inventory:create',
-  'inventory:read',
-  'inventory:update',
-  'inventory:delete',
-  'inventory:manage_stock',
-  'billing:create_invoice',
-  'billing:read_invoice',
-  'billing:process_payment',
-  'billing:refund',
-  'billing:view_reports',
-  'analytics:view',
-  'analytics:export',
-  'analytics:advanced_reporting',
-  'business:read',
-  'business:update',
-  'business:manage_settings',
-  'expense:create',
-  'expense:read',
-  'expense:update',
-  'expense:delete',
-  'expense:approve',
-  'expense:reject',
-] as const;
