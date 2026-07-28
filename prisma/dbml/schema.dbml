@@ -76,6 +76,7 @@ Table restaurants {
   salesForecasts sales_forecasts [not null]
   agentSessions agent_sessions [not null]
   agentUsageDaily agent_usage_daily [not null]
+  appointments appointments [not null]
 }
 
 Table users {
@@ -147,6 +148,7 @@ Table business_users {
   shifts shifts [not null]
   leaveRequests leave_requests [not null]
   overtimeLogs overtime_logs [not null]
+  appointments appointments [not null]
 
   indexes {
     (restaurantId, userId) [unique]
@@ -275,6 +277,7 @@ Table customers {
   campaignRecipients campaign_recipients [not null]
   referralsMade loyalty_referrals [not null]
   referralsReceived loyalty_referrals [not null]
+  appointments appointments [not null]
 
   indexes {
     (restaurantId, phone) [unique]
@@ -482,6 +485,7 @@ Table orders {
   orderItems order_items_rel [not null]
   receiptDeliveries receipt_deliveries [not null]
   deliveries deliveries [not null]
+  appointment appointments
 }
 
 Table order_items_rel {
@@ -674,6 +678,61 @@ Table reservations {
   updatedAt DateTime [not null]
   restaurant restaurants [not null]
   table tables
+}
+
+Table appointments {
+  id String [pk]
+  restaurantId String [not null]
+  appointmentNumber String [unique, not null]
+  customerId String
+  staffId String [note: 'BusinessUser performing the service. Nullable so an unassigned booking can
+be taken and staffed later; the overlap constraint ignores those rows.']
+  orderId String [unique, note: 'Set at checkout in Phase 3. One order per appointment.']
+  startAt DateTime [not null, note: 'The service window -- what the customer is told and what the calendar
+renders.']
+  endAt DateTime [not null]
+  blockStartAt DateTime [not null, note: 'The occupied window: the service plus the catalog\'s setup and changeover
+buffers. This is what the chair is unavailable for and what the overlap
+constraint protects, so it is stored rather than derived -- an EXCLUDE
+constraint may only reference immutable expressions, and timestamptz
+interval arithmetic is merely stable. A CHECK constraint (see the
+migration) enforces that the block contains the service window, so the
+two cannot drift.']
+  blockEndAt DateTime [not null]
+  status String [not null, default: 'scheduled', note: 'scheduled | confirmed | checked_in | in_progress | completed | cancelled | no_show
+Only `cancelled` and `no_show` free the slot -- a completed appointment
+still consumed that time, so an overlap with one is a data error.']
+  source String [not null, default: 'pos', note: 'pos | online | phone | walk_in']
+  services Json [not null, note: 'Snapshot of the booked services: `[{ menuItemId, name, price,
+durationMinutes, staffId? }]`. For display and dispute history only --
+Phase 3 re-reads prices from the catalog at checkout and never trusts
+this. Contains no customer PII; a spec asserts it.']
+  notes String
+  createdBy String [not null]
+  confirmedAt DateTime
+  checkedInAt DateTime
+  startedAt DateTime
+  completedAt DateTime
+  cancelledAt DateTime
+  cancellationReason String
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  restaurant restaurants [not null]
+  customer customers
+  staff business_users
+  order orders
+
+  Note: 'A booked slot of a staff member\'s time. The salon/spa/clinic counterpart to
+Reservation, but deliberately not modelled on it: Reservation stores its
+date and time as *strings*, which cannot be compared, ranged over, or
+protected by a database constraint. An appointment is a real interval.
+
+TIMESTAMPTZ, not the TIMESTAMP(3) every other DateTime in this schema maps
+to. The overlap constraint is evaluated by Postgres, not by application
+code, so Postgres has to know what the values mean -- `tstzrange` requires
+it. Storing UTC by convention in a zone-less column works only while every
+session\'s TimeZone setting agrees, which is not a property worth betting
+double-bookings on.'
 }
 
 Table analytics_daily {
@@ -1702,6 +1761,14 @@ Ref: staff_favorites.restaurantId > restaurants.id [delete: Cascade]
 Ref: reservations.restaurantId > restaurants.id [delete: Cascade]
 
 Ref: reservations.tableId > tables.id [delete: Set Null]
+
+Ref: appointments.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: appointments.customerId > customers.id [delete: Set Null]
+
+Ref: appointments.staffId > business_users.id [delete: Set Null]
+
+Ref: appointments.orderId - orders.id [delete: Set Null]
 
 Ref: analytics_daily.restaurantId > restaurants.id [delete: Cascade]
 
