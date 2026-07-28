@@ -18,12 +18,13 @@ export {
   isAdminRole,
   type UserRole,
 } from './roles.constants';
+// `BusinessType` is not re-exported here — the canonical one lives in
+// `src/modules/business/config/business-types.config.ts`. A second union in
+// `lib/auth` was how bar/retail/other went missing without anything failing.
 export {
-  mapBusinessResource,
   getResourceLabel,
-  canPerformBusinessOperation,
-  getBusinessOperations,
-  type BusinessType,
+  RESOURCE_LABELS,
+  type GenericResource,
 } from './business-adapter';
 
 // Re-export auth decorators and guards from common
