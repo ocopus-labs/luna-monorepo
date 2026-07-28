@@ -24,3 +24,4 @@ export {
 } from './require-business-feature.decorator';
 export * from './end-customer.decorator';
 export { IsPhoneNumber } from './is-phone-number.decorator';
+export { IsTimeZone } from './is-time-zone.decorator';

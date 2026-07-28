@@ -14,6 +14,7 @@ import {
   IsArray,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+import { IsTimeZone } from 'src/lib/common/decorators/is-time-zone.decorator';
 import { BUSINESS_TYPES, BusinessType } from '../config/business-types.config';
 
 class AddressDto {
@@ -72,6 +73,7 @@ class SettingsDto {
   @IsString()
   @IsNotEmpty()
   @MaxLength(50)
+  @IsTimeZone()
   timezone: string;
 
   @IsString()

@@ -6,10 +6,12 @@ import {
   IsArray,
   ValidateIf,
 } from 'class-validator';
+import { IsTimeZone } from 'src/lib/common/decorators/is-time-zone.decorator';
 
 export class UpdateBusinessSettingsDto {
   @IsString()
   @IsOptional()
+  @IsTimeZone()
   timezone?: string;
 
   @IsString()
