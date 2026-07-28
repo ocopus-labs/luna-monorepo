@@ -142,3 +142,75 @@ describe('ai-assistant reachability', () => {
     }
   });
 });
+
+/**
+ * A label override for a vertical that cannot enable the feature is dead config.
+ *
+ * `menu` carried `labels: { retail: 'Catalog' }` while `retail` listed the slug
+ * in neither `coreFeatures` nor `availableFeatures` — so the override described
+ * a screen no retail operator could reach, and the vertical had no catalog at
+ * all. It read as deliberate support for retail and was the opposite.
+ *
+ * This is the same shape as the `ai-assistant` regression above and the
+ * business-type drift in `business-types.spec.ts`: a second list that agrees
+ * with nothing, staying green because nothing compared them.
+ */
+describe('per-vertical label overrides are reachable', () => {
+  it.each(FEATURE_REGISTRY.filter((f) => Object.keys(f.labels).length > 1))(
+    'only overrides $slug for verticals that can enable it',
+    (feature) => {
+      const overriddenTypes = Object.keys(feature.labels).filter(
+        (k) => k !== 'default',
+      );
+
+      const unreachable = overriddenTypes.filter((type) => {
+        const config = BUSINESS_TYPE_CONFIGS[type];
+        // An override naming a type with no config at all is its own bug —
+        // `business-types.spec.ts` owns that direction; here it just cannot
+        // be reachable.
+        if (!config) return true;
+        return ![...config.coreFeatures, ...config.availableFeatures].includes(
+          feature.slug,
+        );
+      });
+
+      expect(unreachable).toEqual([]);
+    },
+  );
+});
+
+/**
+ * Every vertical must be able to reach a catalog.
+ *
+ * `pos` and `orders` are core for all ten types, and neither can ring up
+ * anything without a catalog behind it. `retail` and `other` shipped with
+ * neither `menu` nor `services` offered, which made their core POS unusable
+ * rather than merely limited — and, because the failure is a 403 on a slug the
+ * operator cannot enable, unfixable from the UI.
+ */
+describe('catalog reachability', () => {
+  const CATALOG_SLUGS = ['menu', 'services'];
+  const types = Object.keys(BUSINESS_TYPE_CONFIGS);
+
+  it.each(types)('offers %s a catalog it can enable', (type) => {
+    const config = BUSINESS_TYPE_CONFIGS[type];
+    const offered = [...config.coreFeatures, ...config.availableFeatures];
+
+    expect(CATALOG_SLUGS.filter((slug) => offered.includes(slug))).not.toEqual(
+      [],
+    );
+  });
+
+  it.each(types)('gates %s on exactly one catalog slug', (type) => {
+    // Both would be ambiguous: the frontend resolves ONE slug per vertical
+    // (`catalogFeatureSlug` in frontend/src/lib/utils/catalog.ts) and routes
+    // `/menu` and `/services` at the same pages. A vertical offering both would
+    // have a reachable catalog and an unreachable duplicate in the nav.
+    const config = BUSINESS_TYPE_CONFIGS[type];
+    const offered = [...config.coreFeatures, ...config.availableFeatures];
+
+    expect(CATALOG_SLUGS.filter((slug) => offered.includes(slug))).toHaveLength(
+      1,
+    );
+  });
+});
