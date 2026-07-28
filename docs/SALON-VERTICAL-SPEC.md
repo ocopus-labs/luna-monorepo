@@ -175,7 +175,32 @@ The P0 fix plus the enum cleanup. Ships independently and is worth shipping on i
 **Verification:** create a salon via onboarding, land on its dashboard. That is the whole
 acceptance test and it fails today.
 
-### Phase 1 — Services catalog *(~1 week)*
+### Phase 1 — Services catalog — **DONE (2026-07-28)**
+
+Shipped as `ocopus-labs/backend#33` and `ocopus-labs/frontend#18`, both merged to `dev`.
+
+- `MenuItem` and both create/update DTOs carry `durationMinutes`, `bufferBeforeMinutes`,
+  `bufferAfterMinutes`, `eligibleStaffIds`. `requiresResource` was **not** added — it has no
+  consumer until Phase 4 builds resources, and an unread field invites drift.
+- The salon template's 16 services got real durations, so a seeded salon has a schedulable
+  catalog on day one rather than one needing a duration typed into every row before Phase 2
+  can offer a slot.
+- `/services` 307s into the shared `/menu` implementation; `$lib/utils/catalog.ts` supplies
+  the per-vertical vocabulary (Menu / Services / Catalog). One implementation, three names.
+- The catalog's feature gate became business-type-aware. A flat prefix→slug map cannot say
+  "gated on `menu` here, `services` there", and gating a salon's catalog on `menu` would have
+  307'd the owner to `?feature_disabled=menu` — a feature their vertical cannot enable, so
+  the banner offered no way out.
+- Found and fixed the same drift class one layer down: the per-type starter categories were
+  inline in `menu.service.ts` with a `hotel` key for an uncreatable type and no `food_truck`
+  or `other`. Missing was silent — the fallback seeded those verticals with Appetizers and
+  Main Course. Now `config/default-categories.ts` + a 15-test spec.
+- Verified: backend `tsc` clean, **999 tests / 72 suites** (up from 984); frontend `check` at
+  21 errors, identical to baseline.
+
+Original plan follows, for the record.
+
+---
 
 Reuse the menu module rather than building a second catalog.
 
