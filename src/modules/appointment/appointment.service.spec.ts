@@ -127,6 +127,7 @@ describe('AppointmentService', () => {
       );
       expect(prisma.appointment.findFirst).toHaveBeenCalledWith({
         where: { id: 'apt-9', restaurantId: REST },
+        include: { customer: { select: { id: true, name: true } } },
       });
     });
 
@@ -164,6 +165,38 @@ describe('AppointmentService', () => {
         svc.create(REST, ACTOR, createDto({ customerId: 'cust-9' })),
       ).rejects.toThrow(/Customer not found in this business/);
       expect(prisma.tx.appointment.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('the customer on a read', () => {
+    // A calendar showing "A-4821" instead of a name is not a calendar, so both
+    // read paths join the customer. The selection is deliberately two columns.
+    it('joins the customer on the calendar query', async () => {
+      prisma.appointment.findMany.mockResolvedValue([]);
+      await svc.list(REST, { from: '2026-07-19', to: '2026-07-19' });
+      const [{ include }] = firstCall<[{ include: unknown }]>(
+        prisma.appointment.findMany,
+      );
+      expect(include).toEqual({
+        customer: { select: { id: true, name: true } },
+      });
+    });
+
+    it('selects only the plaintext name, never the encrypted columns', async () => {
+      prisma.appointment.findMany.mockResolvedValue([]);
+      await svc.list(REST, { from: '2026-07-19', to: '2026-07-19' });
+      const [{ include }] = firstCall<
+        [{ include: { customer: { select: Record<string, boolean> } } }]
+      >(prisma.appointment.findMany);
+
+      // `phone`, `email`, `taxId` and `address` are AES-256-GCM ciphertext with
+      // a blind index. Selecting one here would hand the calendar an unreadable
+      // blob and, worse, invite someone to "fix" it by wiring a decrypt into a
+      // list endpoint. `name` is the only plaintext column on Customer.
+      expect(Object.keys(include.customer.select).sort()).toEqual([
+        'id',
+        'name',
+      ]);
     });
   });
 

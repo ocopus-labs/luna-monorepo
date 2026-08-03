@@ -75,6 +75,20 @@ interface ResolvedService {
   staffId?: string;
 }
 
+/**
+ * Who the booking is for, on every read.
+ *
+ * A diary that says "A-4821" instead of a name is not a diary. `name` is the
+ * one `Customer` column held in plaintext -- `phone`, `email`, `taxId` and
+ * `address` are AES-256-GCM ciphertext with a blind index -- so selecting it
+ * needs no decryption and, just as importantly, opens no new PII surface. The
+ * front desk that needs a phone number opens the customer record, where the
+ * decrypt path and its audit trail already live.
+ */
+const APPOINTMENT_CUSTOMER = {
+  customer: { select: { id: true, name: true } },
+} satisfies Prisma.AppointmentInclude;
+
 export const OVERLAP_CONSTRAINT = 'appointments_staff_overlap_excl';
 
 /**
@@ -132,6 +146,7 @@ export class AppointmentService {
         ...(query.staffId ? { staffId: query.staffId } : {}),
         ...(query.status ? { status: query.status } : {}),
       },
+      include: APPOINTMENT_CUSTOMER,
       orderBy: [{ startAt: 'asc' }, { id: 'asc' }],
     });
   }
@@ -409,6 +424,7 @@ export class AppointmentService {
   private async getOwned(restaurantId: string, id: string) {
     const appointment = await this.prisma.appointment.findFirst({
       where: { id, restaurantId },
+      include: APPOINTMENT_CUSTOMER,
     });
     if (!appointment) throw new NotFoundException('Appointment not found');
     return appointment;
