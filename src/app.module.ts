@@ -54,6 +54,7 @@ import { CouponModule } from './modules/coupon';
 import { ReviewModule } from './modules/review';
 import { ReceiptDeliveryModule } from './modules/receipt';
 import { StaffScheduleModule } from './modules/schedule';
+import { AppointmentModule } from './modules/appointment';
 import { DeliveryModule } from './modules/delivery';
 import { WaitlistModule } from './modules/waitlist';
 import { PurchaseOrderModule } from './modules/purchase-order';
@@ -161,6 +162,7 @@ import { AccountModule } from './modules/account';
     ReviewModule,
     ReceiptDeliveryModule,
     StaffScheduleModule,
+    AppointmentModule,
     DeliveryModule,
     WaitlistModule,
     PurchaseOrderModule,
