@@ -587,6 +587,31 @@ Only after 0–3 are shipped and a real salon is using them.
   the team-member response, which every role including STAFF can read.
 - **Resources** — chairs, rooms, equipment. A second exclusion constraint on `resourceId`,
   same shape as the staff one.
+
+  **Shipped (2026-08-04).** One `Resource` table for all three kinds — the constraint is
+  "this thing can only be in one place at a time", which is the same sentence for a chair,
+  a room and a laser. Deliberately a *second* EXCLUDE rather than a wider one: a booking may
+  have a stylist and no room, or a room and no stylist, and folding both columns into one
+  would make each exempt the other's NULL and protect neither. Verified against the live
+  database, including that the two fire independently.
+
+  *`requiresResource` is explicit, not inferred.* `eligibleStaffIds` uses empty-means-any,
+  which is right there because somebody always performs the service. A consultation may need
+  no room, so the same convention here would mean the day a salon adds its first treatment
+  room, every service in the catalog silently starts consuming it.
+
+  *A filter that had to go.* `busyBlocks` carried `staffId: { not: null }`. An unstaffed
+  booking still holds its room, and keeping it would have offered that room to somebody
+  else.
+
+  *Third instance of the same tenant hole.* `appointments.resource_id` references
+  `resources(id)` with no tenant component — like `staff_id` and
+  `staff_commissions.business_user_id`. Unchecked, one salon's booking would hold another
+  salon's room against its real owner's diary, because the constraint keys on
+  `(restaurant_id, resource_id, …)`.
+
+  *Still to do:* per-resource columns in the day view. `list` accepts a `resourceId` filter,
+  which is the seam.
 - **Customer service history** on the customer record — past appointments, formulas
   (colour mixes), preferences, allergies. Reads from the encrypted `Customer` path.
 - **Recurring appointments** — "every 4 weeks".
