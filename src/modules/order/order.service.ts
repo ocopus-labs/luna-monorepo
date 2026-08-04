@@ -3,6 +3,7 @@ import {
   Logger,
   NotFoundException,
   BadRequestException,
+  ConflictException,
   ForbiddenException,
 } from '@nestjs/common';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
@@ -45,6 +46,46 @@ import {
   OrderCompletedEvent,
   OrderStatusChangedEvent,
 } from 'src/lib/events';
+
+/**
+ * Provenance and links another *service* stamps on an order it is creating.
+ *
+ * Deliberately not part of `CreateOrderDto`: nothing here is validated by the
+ * request pipe, because nothing here may ever come from a request body. A
+ * client that could set `appointmentId` could attach its order to someone
+ * else's booking; a client that could set `orderSource` could launder a
+ * walk-in into booked revenue. `OrderController` does not pass this argument
+ * at all.
+ */
+export interface CreateOrderOptions {
+  /** Overrides the `pos` column default. `appointment` is the first non-POS caller inside the till. */
+  orderSource?: string;
+  /** Free-text analytics dimension alongside `orderType`. */
+  orderChannel?: string;
+  /**
+   * Claim this appointment for the order being created, in the same
+   * transaction that creates it.
+   *
+   * Doing it here rather than in a follow-up write is the whole point:
+   * `Appointment.orderId` is unique, so two tills checking the same
+   * appointment out at once must produce one order, not two. The claim is a
+   * conditional `updateMany` on `orderId: null`; the loser matches no rows,
+   * throws, and takes its own half-written order down with it. A post-commit
+   * link would instead leave an orphan order with real money attached to it.
+   */
+  appointmentId?: string;
+  /**
+   * Bill for work already performed, even if the catalog has since marked the
+   * service unavailable.
+   *
+   * The availability flag means "do not let anyone order this now" — a
+   * treatment withdrawn because the stylist who performed it has left. It
+   * cannot mean "never invoice the appointment where it was performed
+   * yesterday", which is what refusing here would amount to. Prices are still
+   * validated; only the availability gate is lifted.
+   */
+  allowUnavailableItems?: boolean;
+}
 
 @Injectable()
 export class OrderService {
@@ -90,6 +131,7 @@ export class OrderService {
   private async validateItemPrices(
     businessId: string,
     items: CreateOrderDto['items'],
+    allowUnavailable = false,
   ): Promise<void> {
     const menu = await this.menuService.getMenu(businessId);
     const menuItemMap = new Map(menu.items.map((mi) => [mi.id, mi]));
@@ -126,7 +168,10 @@ export class OrderService {
         );
       }
 
-      if (!menuItem.isAvailable) {
+      // See `CreateOrderOptions.allowUnavailableItems`: an appointment
+      // checkout invoices work already performed, so availability — which
+      // governs whether something may be *ordered* — does not apply to it.
+      if (!menuItem.isAvailable && !allowUnavailable) {
         throw new BadRequestException(
           `Menu item "${menuItem.name}" is currently unavailable`,
         );
@@ -266,6 +311,7 @@ export class OrderService {
     staffName: string | null,
     dto: CreateOrderDto,
     context?: { ipAddress?: string; userAgent?: string },
+    options?: CreateOrderOptions,
   ) {
     // Check subscription order limit
     const limitCheck =
@@ -278,7 +324,11 @@ export class OrderService {
     }
 
     // Validate all item prices and availability against menu database
-    await this.validateItemPrices(businessId, dto.items);
+    await this.validateItemPrices(
+      businessId,
+      dto.items,
+      options?.allowUnavailableItems,
+    );
 
     // Build category lookup for station routing (getMenu is cached, no extra DB hit)
     const menuForCategories = await this.menuService.getMenu(businessId);
@@ -455,6 +505,10 @@ export class OrderService {
           staffId,
           staffName,
           orderType: dto.orderType,
+          // Column defaults are `pos` / NULL, which is what every till order
+          // keeps. Only a service-to-service caller sets these.
+          ...(options?.orderSource && { orderSource: options.orderSource }),
+          ...(options?.orderChannel && { orderChannel: options.orderChannel }),
           customerInfo: (dto.customerInfo || {}) as object,
           items: orderItems as unknown as object[],
           pricing: pricing as unknown as object,
@@ -525,6 +579,28 @@ export class OrderService {
           },
         },
       });
+
+      // Claim the appointment, last, inside the same transaction. `orderId:
+      // null` in the WHERE is the lock: a second checkout of the same
+      // appointment blocks on this row until the first commits, then matches
+      // nothing and unwinds everything above it. `restaurantId` is in there
+      // too because an id from another service is still an id from outside
+      // this tenant until a query says otherwise.
+      if (options?.appointmentId) {
+        const claimed = await tx.appointment.updateMany({
+          where: {
+            id: options.appointmentId,
+            restaurantId: businessId,
+            orderId: null,
+          },
+          data: { orderId: created.id },
+        });
+        if (claimed.count !== 1) {
+          throw new ConflictException(
+            'This appointment has already been checked out.',
+          );
+        }
+      }
 
       return created;
     });

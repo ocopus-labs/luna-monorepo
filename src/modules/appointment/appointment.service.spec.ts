@@ -41,7 +41,8 @@ function firstCall<T extends unknown[]>(fn: jest.Mock): T {
   return (fn.mock.calls as unknown[][])[0] as T;
 }
 
-const makeMenuMock = () => ({ getItemById: jest.fn() });
+const makeMenuMock = () => ({ getItemById: jest.fn(), getMenu: jest.fn() });
+const makeOrderMock = () => ({ createOrder: jest.fn() });
 const makeAuditMock = () => ({ create: jest.fn() });
 
 function service(overrides: Record<string, unknown> = {}) {
@@ -80,11 +81,13 @@ describe('AppointmentService', () => {
   let svc: AppointmentService;
   let prisma: ReturnType<typeof makePrismaMock>;
   let menu: ReturnType<typeof makeMenuMock>;
+  let orders: ReturnType<typeof makeOrderMock>;
   let audit: ReturnType<typeof makeAuditMock>;
 
   beforeEach(() => {
     prisma = makePrismaMock();
     menu = makeMenuMock();
+    orders = makeOrderMock();
     audit = makeAuditMock();
 
     prisma.restaurant.findUnique.mockResolvedValue({
@@ -104,9 +107,15 @@ describe('AppointmentService', () => {
       }),
     );
 
+    menu.getMenu.mockResolvedValue({ items: [service()] });
+    orders.createOrder.mockResolvedValue({
+      order: { id: 'ord-1', orderNumber: 'ORD-1' },
+    });
+
     svc = new AppointmentService(
       prisma as never,
       menu as never,
+      orders as never,
       audit as never,
     );
   });
@@ -665,6 +674,295 @@ describe('AppointmentService', () => {
         'in_progress',
         'completed',
       ]);
+    });
+  });
+
+  /**
+   * Money path. The rule these assert is a single sentence — an appointment
+   * never computes a price — and most of them exist to keep the snapshot in
+   * `appointment.services` from becoming an input to the bill.
+   */
+  describe('checkout', () => {
+    interface CheckoutLine {
+      menuItemId: string;
+      name: string;
+      quantity: number;
+      basePrice: number;
+    }
+
+    /** The argument tuple `createOrder` is called with. */
+    type OrderCall = [
+      string,
+      string,
+      string,
+      { orderType: string; customerId?: string; items: CheckoutLine[] },
+      unknown,
+      {
+        orderSource?: string;
+        orderChannel?: string;
+        appointmentId?: string;
+        allowUnavailableItems?: boolean;
+      },
+    ];
+
+    const booked = (over: Record<string, unknown> = {}) => ({
+      id: 'apt-1',
+      restaurantId: REST,
+      customerId: 'cust-1',
+      staffId: 'bu-1',
+      status: 'completed',
+      orderId: null,
+      // What the customer was quoted when the booking was taken.
+      services: [
+        {
+          menuItemId: 'svc-1',
+          name: "Women's Haircut",
+          price: 800,
+          durationMinutes: 60,
+        },
+      ],
+      ...over,
+    });
+
+    const run = () => svc.checkout(REST, ACTOR, 'Priya', 'apt-1');
+    const orderCall = () => firstCall<OrderCall>(orders.createOrder);
+
+    describe('what may be checked out', () => {
+      it.each([
+        'scheduled',
+        'confirmed',
+        'checked_in',
+        'in_progress',
+        'cancelled',
+        'no_show',
+      ])('refuses a %s appointment', async (status) => {
+        prisma.appointment.findFirst.mockResolvedValue(booked({ status }));
+        await expect(run()).rejects.toBeInstanceOf(BadRequestException);
+        expect(orders.createOrder).not.toHaveBeenCalled();
+      });
+
+      it('refuses one that already has an order', async () => {
+        prisma.appointment.findFirst.mockResolvedValue(
+          booked({ orderId: 'ord-existing' }),
+        );
+        await expect(run()).rejects.toBeInstanceOf(ConflictException);
+        expect(orders.createOrder).not.toHaveBeenCalled();
+      });
+
+      it('scopes the lookup by restaurant', async () => {
+        prisma.appointment.findFirst.mockResolvedValue(null);
+        await expect(run()).rejects.toBeInstanceOf(NotFoundException);
+        const [{ where }] = firstCall<[{ where: Record<string, string> }]>(
+          prisma.appointment.findFirst,
+        );
+        expect(where).toEqual({ id: 'apt-1', restaurantId: REST });
+      });
+    });
+
+    describe('pricing', () => {
+      beforeEach(() => {
+        prisma.appointment.findFirst.mockResolvedValue(booked());
+      });
+
+      it('charges the catalog price, not the one quoted at booking', async () => {
+        // The salon put its haircut up by 150 while this booking sat in the
+        // diary. The snapshot still says 800; the till must say 950.
+        menu.getMenu.mockResolvedValue({ items: [service({ price: 950 })] });
+
+        await run();
+
+        const [, , , dto] = orderCall();
+        expect(dto.items).toEqual([
+          {
+            menuItemId: 'svc-1',
+            name: "Women's Haircut",
+            quantity: 1,
+            basePrice: 950,
+          },
+        ]);
+      });
+
+      it('reports the difference rather than swallowing it', async () => {
+        menu.getMenu.mockResolvedValue({ items: [service({ price: 950 })] });
+
+        const result = await run();
+
+        expect(result.priceChanges).toEqual([
+          {
+            menuItemId: 'svc-1',
+            name: "Women's Haircut",
+            bookedPrice: 800,
+            chargedPrice: 950,
+          },
+        ]);
+      });
+
+      it('reports nothing when the price has not moved', async () => {
+        const result = await run();
+        expect(result.priceChanges).toEqual([]);
+      });
+
+      it('takes the name from the catalog too', async () => {
+        menu.getMenu.mockResolvedValue({
+          items: [service({ name: 'Ladies Cut & Finish' })],
+        });
+
+        await run();
+
+        const [, , , dto] = orderCall();
+        expect(dto.items[0].name).toBe('Ladies Cut & Finish');
+      });
+
+      it('bills one line per booked block', async () => {
+        // Two of the same service is two blocks of time, so two lines — never
+        // one line of quantity two.
+        prisma.appointment.findFirst.mockResolvedValue(
+          booked({
+            services: [
+              { menuItemId: 'svc-1', name: 'Cut', price: 800 },
+              { menuItemId: 'svc-1', name: 'Cut', price: 800 },
+            ],
+          }),
+        );
+
+        await run();
+
+        const [, , , dto] = orderCall();
+        expect(dto.items).toHaveLength(2);
+        expect(dto.items.every((i) => i.quantity === 1)).toBe(true);
+      });
+
+      it('reads the catalog for this tenant only', async () => {
+        await run();
+        expect(menu.getMenu).toHaveBeenCalledWith(REST);
+      });
+
+      it('refuses when a booked service has left the catalog', async () => {
+        // There is no price to re-read, and falling back to the snapshot is
+        // the exact thing this method exists to prevent.
+        menu.getMenu.mockResolvedValue({ items: [] });
+
+        await expect(run()).rejects.toBeInstanceOf(BadRequestException);
+        expect(orders.createOrder).not.toHaveBeenCalled();
+      });
+
+      it('names the missing service so the operator can act', async () => {
+        menu.getMenu.mockResolvedValue({ items: [] });
+        await expect(run()).rejects.toThrow(/Women's Haircut/);
+      });
+
+      it('refuses an appointment with no services recorded', async () => {
+        prisma.appointment.findFirst.mockResolvedValue(booked({ services: [] }));
+        await expect(run()).rejects.toBeInstanceOf(BadRequestException);
+      });
+    });
+
+    describe('what it hands the order', () => {
+      beforeEach(() => {
+        prisma.appointment.findFirst.mockResolvedValue(booked());
+      });
+
+      it('claims the appointment inside the order transaction', async () => {
+        await run();
+        const [, , , , , options] = orderCall();
+        expect(options.appointmentId).toBe('apt-1');
+      });
+
+      it('marks the revenue as booked, not walk-in', async () => {
+        await run();
+        const [, , , , , options] = orderCall();
+        expect(options.orderSource).toBe('appointment');
+        expect(options.orderChannel).toBe('appointment');
+      });
+
+      it('bills work performed even if the service is now unavailable', async () => {
+        await run();
+        const [, , , , , options] = orderCall();
+        expect(options.allowUnavailableItems).toBe(true);
+      });
+
+      it('carries the customer through, so loyalty and history attach', async () => {
+        await run();
+        const [restaurantId, actorId, actorName, dto] = orderCall();
+        expect(restaurantId).toBe(REST);
+        expect(actorId).toBe(ACTOR);
+        expect(actorName).toBe('Priya');
+        expect(dto.customerId).toBe('cust-1');
+      });
+
+      it('leaves customerId unset for a walk-in booking', async () => {
+        prisma.appointment.findFirst.mockResolvedValue(
+          booked({ customerId: null }),
+        );
+        await run();
+        const [, , , dto] = orderCall();
+        expect(dto.customerId).toBeUndefined();
+      });
+
+      it('computes no prices of its own', async () => {
+        // No tax, no discount, no service charge, no total. The appointment
+        // contributes which services and for whom; the order does the money.
+        await run();
+        const [, , , dto] = orderCall();
+        expect(Object.keys(dto).sort()).toEqual([
+          'customerId',
+          'items',
+          'orderType',
+        ]);
+      });
+    });
+
+    describe('after the order exists', () => {
+      beforeEach(() => {
+        prisma.appointment.findFirst.mockResolvedValue(booked());
+      });
+
+      it('returns the order and the now-linked appointment', async () => {
+        const result = await run();
+        expect(result.order).toEqual({ id: 'ord-1', orderNumber: 'ORD-1' });
+        expect(result.appointment.orderId).toBe('ord-1');
+      });
+
+      it('audits the checkout against the appointment', async () => {
+        await run();
+        const [restaurantId, actorId, action, resource, resourceId, details] =
+          firstCall<
+            [string, string, string, string, string, { orderId?: string }]
+          >(audit.create);
+        expect([restaurantId, actorId, action, resource, resourceId]).toEqual([
+          REST,
+          ACTOR,
+          'appointment.checkout',
+          'appointment',
+          'apt-1',
+        ]);
+        expect(details.orderId).toBe('ord-1');
+      });
+
+      it('records a price change in the audit trail', async () => {
+        menu.getMenu.mockResolvedValue({ items: [service({ price: 950 })] });
+        await run();
+        const [, , , , , details] = firstCall<
+          [string, string, string, string, string, { priceChanges?: unknown[] }]
+        >(audit.create);
+        expect(details.priceChanges).toHaveLength(1);
+      });
+
+      it('does not audit a price change that did not happen', async () => {
+        await run();
+        const [, , , , , details] = firstCall<
+          [string, string, string, string, string, { priceChanges?: unknown[] }]
+        >(audit.create);
+        expect(details.priceChanges).toBeUndefined();
+      });
+
+      it('does not audit an order that failed to create', async () => {
+        orders.createOrder.mockRejectedValue(
+          new ConflictException('already checked out'),
+        );
+        await expect(run()).rejects.toBeInstanceOf(ConflictException);
+        expect(audit.create).not.toHaveBeenCalled();
+      });
     });
   });
 });

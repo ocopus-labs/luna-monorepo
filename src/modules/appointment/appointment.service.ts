@@ -7,6 +7,8 @@ import {
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { MenuService } from '../menu/menu.service';
+import { OrderService } from '../order/order.service';
+import type { CreateOrderDto } from '../order/dto';
 import { AuditLogService } from 'src/lib/common/services/audit-log.service';
 import { generateAppointmentNumber } from 'src/lib/common/utils/number-generator.util';
 import {
@@ -62,6 +64,23 @@ const ALLOWED_TRANSITIONS: Record<string, string[]> = {
 interface OutletContext {
   timeZone: string;
   businessHours: BusinessHours | null;
+}
+
+/** One order line, in the shape `OrderService.createOrder` validates. */
+type CheckoutItem = CreateOrderDto['items'][number];
+
+/**
+ * A service whose catalog price moved between booking and checkout.
+ *
+ * Returned to the caller and written to the audit trail, because the customer
+ * was quoted `bookedPrice` and is being asked for `chargedPrice`, and somebody
+ * at the front desk has to have that conversation.
+ */
+export interface PriceChange {
+  menuItemId: string;
+  name: string;
+  bookedPrice: number;
+  chargedPrice: number;
 }
 
 interface ResolvedService {
@@ -121,6 +140,7 @@ export class AppointmentService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly menu: MenuService,
+    private readonly orders: OrderService,
     private readonly audit: AuditLogService,
   ) {}
 
@@ -401,6 +421,97 @@ export class AppointmentService {
       });
   }
 
+  /**
+   * Turn a completed appointment into an order.
+   *
+   * The hard rule from the spec, and the reason this method is short: an
+   * appointment never computes a price. It contributes *which* services were
+   * performed and *for whom*; `OrderService` does the rest — tax, discounts,
+   * currency, invoice numbering, loyalty, analytics, the order-limit check.
+   * Everything after this call is the flow a walk-in already takes.
+   *
+   * Prices come from the catalog as it stands right now, never from
+   * `appointment.services`. That snapshot is a record of what the customer was
+   * quoted, which is exactly why it must not be what they are charged: it is
+   * written at booking time from client-supplied service ids, and a booking may
+   * sit in the diary for weeks. Where the two differ, the difference is
+   * returned rather than swallowed — a front desk that discovers a price change
+   * from the customer's reaction has been let down by the software.
+   */
+  async checkout(
+    restaurantId: string,
+    actorUserId: string,
+    actorName: string,
+    id: string,
+    context?: { ipAddress?: string; userAgent?: string },
+  ) {
+    const appointment = await this.getOwned(restaurantId, id);
+
+    if (appointment.status !== 'completed') {
+      throw new BadRequestException(
+        `Only a completed appointment can be checked out — this one is ${appointment.status}.`,
+      );
+    }
+    // Advisory. The claim inside the order transaction is what actually
+    // decides it; this exists so the ordinary second click gets a sentence
+    // instead of a rolled-back order.
+    if (appointment.orderId) {
+      throw new ConflictException(
+        'This appointment has already been checked out.',
+      );
+    }
+
+    const { items, priceChanges } = await this.repriceForCheckout(
+      restaurantId,
+      this.snapshotServices(appointment.services),
+    );
+
+    const { order } = await this.orders.createOrder(
+      restaurantId,
+      actorUserId,
+      actorName,
+      {
+        // Salon work is consumed on the premises, and `dine_in` is the
+        // on-premises bucket this schema has. Widening `OrderType` for a
+        // vertical is a display problem wearing a data problem's clothes —
+        // `orderSource` below is what analytics splits booked from walk-in on,
+        // and the label belongs in the frontend's catalog vocabulary.
+        orderType: 'dine_in',
+        customerId: appointment.customerId ?? undefined,
+        items,
+      },
+      context,
+      {
+        orderSource: 'appointment',
+        orderChannel: 'appointment',
+        appointmentId: appointment.id,
+        // The work is done; whether the catalog would still take a booking for
+        // it is no longer the question.
+        allowUnavailableItems: true,
+      },
+    );
+
+    await this.audit.create(
+      restaurantId,
+      actorUserId,
+      'appointment.checkout',
+      'appointment',
+      appointment.id,
+      {
+        orderId: order.id,
+        orderNumber: order.orderNumber,
+        ...(priceChanges.length > 0 && { priceChanges }),
+      },
+    );
+
+    return {
+      message: 'Appointment checked out',
+      order,
+      appointment: { ...appointment, orderId: order.id },
+      priceChanges,
+    };
+  }
+
   // ==================== internals ====================
 
   private async outlet(restaurantId: string): Promise<OutletContext> {
@@ -485,6 +596,67 @@ export class AppointmentService {
       eligibleStaffIds: item.eligibleStaffIds ?? [],
       staffId: line.staffId,
     };
+  }
+
+  /**
+   * Price the booked services from the catalog, now.
+   *
+   * Only `menuItemId` survives from the snapshot — the name and price are both
+   * re-read, so an order line says what the catalog says today. Quantity is
+   * always 1: a booking is a block of time, and two haircuts are two lines
+   * because they are two blocks.
+   */
+  private async repriceForCheckout(
+    restaurantId: string,
+    lines: ResolvedService[],
+  ): Promise<{ items: CheckoutItem[]; priceChanges: PriceChange[] }> {
+    const menu = await this.menu.getMenu(restaurantId);
+    const byId = new Map(menu.items.map((item) => [item.id, item]));
+
+    const items: CheckoutItem[] = [];
+    const priceChanges: PriceChange[] = [];
+    const missing: string[] = [];
+
+    for (const line of lines) {
+      const current = byId.get(line.menuItemId);
+      if (!current) {
+        // Deleted from the catalog. There is no price to re-read and inventing
+        // one from the snapshot is precisely what this method exists to avoid,
+        // so say which service and stop. The operator can restore it or ring
+        // the sale up as an ordinary order.
+        missing.push(line.name || line.menuItemId);
+        continue;
+      }
+
+      if (current.price !== line.price) {
+        priceChanges.push({
+          menuItemId: current.id,
+          name: current.name,
+          bookedPrice: line.price,
+          chargedPrice: current.price,
+        });
+      }
+
+      items.push({
+        menuItemId: current.id,
+        name: current.name,
+        quantity: 1,
+        basePrice: current.price,
+      });
+    }
+
+    if (missing.length > 0) {
+      throw new BadRequestException(
+        `No longer in the catalog, so there is no price to charge: ${missing.join(', ')}. Restore the service or ring this sale up manually.`,
+      );
+    }
+    if (items.length === 0) {
+      throw new BadRequestException(
+        'This appointment has no services recorded and cannot be checked out',
+      );
+    }
+
+    return { items, priceChanges };
   }
 
   /** Re-read durations from a stored snapshot for reschedule. */

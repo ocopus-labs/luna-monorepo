@@ -34,7 +34,7 @@ jest.mock('src/lib/events', () => ({
 }));
 jest.mock('uuid', () => ({ v4: () => 'test-uuid' }));
 
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { OrderService } from './order.service';
 
 /**
@@ -58,6 +58,7 @@ const aMenu = () => ({
     },
     { id: 'm-2', name: 'Fries', price: 40, isAvailable: false },
   ],
+  categories: [],
   modifierGroups: [],
 });
 
@@ -76,8 +77,12 @@ const makeService = (menu: ReturnType<typeof aMenu>) => {
     {} as any, // printService
   );
   // validateItemPrices is private; exercise it directly.
-  const validate = (items: unknown) =>
-    (service as any).validateItemPrices('r-1', items) as Promise<void>;
+  const validate = (items: unknown, allowUnavailable?: boolean) =>
+    (service as any).validateItemPrices(
+      'r-1',
+      items,
+      allowUnavailable,
+    ) as Promise<void>;
   return { validate, menuService };
 };
 
@@ -151,5 +156,175 @@ describe('OrderService.validateItemPrices — server-side price validation (Bug 
         },
       ]),
     ).rejects.toThrow(BadRequestException);
+  });
+
+  /**
+   * The one exemption, for appointment checkout. An unavailable service means
+   * "do not let anyone book this now" — it cannot also mean "never invoice the
+   * appointment where it was performed yesterday".
+   */
+  describe('allowUnavailableItems', () => {
+    it('bills an unavailable item when the caller opts in', async () => {
+      const { validate } = makeService(aMenu());
+      await expect(
+        validate([{ menuItemId: 'm-2', name: 'Fries', basePrice: 40 }], true),
+      ).resolves.toBeUndefined();
+    });
+
+    it('still rejects a tampered price on that item', async () => {
+      // Availability is lifted; the price check is not. Nothing about work
+      // already performed makes a wrong price right.
+      const { validate } = makeService(aMenu());
+      await expect(
+        validate([{ menuItemId: 'm-2', name: 'Fries', basePrice: 1 }], true),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('still rejects an item that is not in the catalog', async () => {
+      const { validate } = makeService(aMenu());
+      await expect(
+        validate([{ menuItemId: 'gone', name: 'Ghost', basePrice: 0 }], true),
+      ).rejects.toThrow(BadRequestException);
+    });
+  });
+});
+
+/**
+ * The appointment link, and why it lives inside the order transaction.
+ *
+ * `Appointment.orderId` is unique, so two tills checking the same appointment
+ * out at once must end with one order. Writing the link after the commit would
+ * leave the loser holding a real order — with real money on it — attached to
+ * nothing.
+ */
+describe('OrderService.createOrder — appointment checkout', () => {
+  const makeCreator = () => {
+    const tx = {
+      order: {
+        create: jest
+          .fn()
+          .mockResolvedValue({ id: 'ord-1', orderNumber: 'ORD-TEST' }),
+      },
+      orderItem: { createMany: jest.fn() },
+      auditLog: { create: jest.fn() },
+      outboxEvent: { create: jest.fn() },
+      appointment: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+    };
+    const prisma = {
+      restaurant: {
+        findUnique: jest.fn().mockResolvedValue({ currency: 'INR' }),
+      },
+      menuItem: { findFirst: jest.fn().mockResolvedValue(null) },
+      customer: { findFirst: jest.fn().mockResolvedValue(null) },
+      $transaction: jest.fn((cb: (t: typeof tx) => unknown) =>
+        Promise.resolve(cb(tx)),
+      ),
+    };
+    const service = new OrderService(
+      prisma as any,
+      {} as any, // orderGateway
+      {
+        checkOrderLimit: jest.fn().mockResolvedValue({ allowed: true }),
+      } as any,
+      {} as any, // tableService
+      {} as any, // loyaltyService
+      { getSettings: jest.fn().mockResolvedValue({ enabled: false }) } as any,
+      {} as any, // inventoryService
+      { getMenu: jest.fn().mockResolvedValue(aMenu()) } as any,
+      { emit: jest.fn() } as any,
+      {} as any, // printService
+    );
+    const dto = {
+      orderType: 'dine_in' as const,
+      items: [
+        { menuItemId: 'm-1', name: 'Burger', quantity: 1, basePrice: 100 },
+      ],
+    };
+    const create = (options?: Record<string, unknown>) =>
+      service.createOrder('r-1', 'u-1', 'Priya', dto as any, undefined, options);
+    return { create, tx, prisma };
+  };
+
+  it('claims the appointment in the same transaction as the order', async () => {
+    const { create, tx } = makeCreator();
+
+    await create({ appointmentId: 'apt-1' });
+
+    expect(tx.appointment.updateMany).toHaveBeenCalledWith({
+      where: { id: 'apt-1', restaurantId: 'r-1', orderId: null },
+      data: { orderId: 'ord-1' },
+    });
+  });
+
+  it('scopes the claim by tenant, not by appointment id alone', async () => {
+    // The id arrives from another service. That does not make it this
+    // business's id until a query says so.
+    const { create, tx } = makeCreator();
+    await create({ appointmentId: 'apt-1' });
+    const [{ where }] = tx.appointment.updateMany.mock.calls[0] as [
+      { where: Record<string, unknown> },
+    ];
+    expect(where.restaurantId).toBe('r-1');
+  });
+
+  it('takes the whole order down when the claim matches no rows', async () => {
+    // A second checkout of the same appointment: `orderId` is no longer null,
+    // so nothing matches. Throwing rolls the order back with it.
+    const { create, tx } = makeCreator();
+    tx.appointment.updateMany.mockResolvedValue({ count: 0 });
+
+    await expect(create({ appointmentId: 'apt-1' })).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+  });
+
+  it('claims last, so nothing is written after it fails', async () => {
+    const { create, tx } = makeCreator();
+    tx.appointment.updateMany.mockResolvedValue({ count: 0 });
+
+    await create({ appointmentId: 'apt-1' }).catch(() => undefined);
+
+    const claimOrder = tx.appointment.updateMany.mock.invocationCallOrder[0];
+    for (const writer of [
+      tx.order.create,
+      tx.orderItem.createMany,
+      tx.auditLog.create,
+      tx.outboxEvent.create,
+    ]) {
+      expect(writer.mock.invocationCallOrder[0]).toBeLessThan(claimOrder);
+    }
+  });
+
+  it('touches no appointment when the caller did not name one', async () => {
+    const { create, tx } = makeCreator();
+    await create();
+    expect(tx.appointment.updateMany).not.toHaveBeenCalled();
+  });
+
+  describe('provenance', () => {
+    const dataOf = (tx: { order: { create: jest.Mock } }) =>
+      (tx.order.create.mock.calls[0] as [{ data: Record<string, unknown> }])[0]
+        .data;
+
+    it('stamps the source and channel a service caller supplies', async () => {
+      const { create, tx } = makeCreator();
+      await create({
+        orderSource: 'appointment',
+        orderChannel: 'appointment',
+      });
+      const data = dataOf(tx);
+      expect(data.orderSource).toBe('appointment');
+      expect(data.orderChannel).toBe('appointment');
+    });
+
+    it('leaves the column defaults alone for an ordinary till order', async () => {
+      // `orderSource` defaults to `pos` in the schema. Writing `undefined`
+      // explicitly would be a different thing from not writing it at all.
+      const { create, tx } = makeCreator();
+      await create();
+      const data = dataOf(tx);
+      expect('orderSource' in data).toBe(false);
+      expect('orderChannel' in data).toBe(false);
+    });
   });
 });
