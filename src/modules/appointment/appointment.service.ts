@@ -461,9 +461,10 @@ export class AppointmentService {
       );
     }
 
-    const { items, priceChanges } = await this.repriceForCheckout(
+    const { items, performedBy, priceChanges } = await this.repriceForCheckout(
       restaurantId,
       this.snapshotServices(appointment.services),
+      appointment.staffId,
     );
 
     const { order } = await this.orders.createOrder(
@@ -485,6 +486,9 @@ export class AppointmentService {
         orderSource: 'appointment',
         orderChannel: 'appointment',
         appointmentId: appointment.id,
+        // Commission follows the line. This is the one place in the product
+        // that knows who actually did the work.
+        performedBy,
         // The work is done; whether the catalog would still take a booking for
         // it is no longer the question.
         allowUnavailableItems: true,
@@ -609,11 +613,19 @@ export class AppointmentService {
   private async repriceForCheckout(
     restaurantId: string,
     lines: ResolvedService[],
-  ): Promise<{ items: CheckoutItem[]; priceChanges: PriceChange[] }> {
+    bookedStaffId: string | null,
+  ): Promise<{
+    items: CheckoutItem[];
+    performedBy: (string | null)[];
+    priceChanges: PriceChange[];
+  }> {
     const menu = await this.menu.getMenu(restaurantId);
     const byId = new Map(menu.items.map((item) => [item.id, item]));
 
     const items: CheckoutItem[] = [];
+    // Built in the same loop as `items` so the index alignment `createOrder`
+    // relies on cannot drift — a line that is skipped is skipped from both.
+    const performedBy: (string | null)[] = [];
     const priceChanges: PriceChange[] = [];
     const missing: string[] = [];
 
@@ -643,6 +655,9 @@ export class AppointmentService {
         quantity: 1,
         basePrice: current.price,
       });
+      // The line's own staff member when the booking named one, otherwise
+      // whoever the booking is against.
+      performedBy.push(line.staffId ?? bookedStaffId);
     }
 
     if (missing.length > 0) {
@@ -656,7 +671,7 @@ export class AppointmentService {
       );
     }
 
-    return { items, priceChanges };
+    return { items, performedBy, priceChanges };
   }
 
   /** Re-read durations from a stored snapshot for reschedule. */
@@ -677,6 +692,10 @@ export class AppointmentService {
       bufferBeforeMinutes: l.bufferBeforeMinutes ?? 0,
       bufferAfterMinutes: l.bufferAfterMinutes ?? 0,
       eligibleStaffIds: [],
+      // Carried through for commission. A booking may name a different member
+      // per service -- a colour by one stylist, the cut by another -- and the
+      // payout has to follow the line, not the booking.
+      ...(l.staffId ? { staffId: l.staffId } : {}),
     }));
   }
 

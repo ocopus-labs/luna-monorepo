@@ -701,6 +701,7 @@ describe('AppointmentService', () => {
         orderSource?: string;
         orderChannel?: string;
         appointmentId?: string;
+        performedBy?: (string | null)[];
         allowUnavailableItems?: boolean;
       },
     ];
@@ -852,7 +853,9 @@ describe('AppointmentService', () => {
       });
 
       it('refuses an appointment with no services recorded', async () => {
-        prisma.appointment.findFirst.mockResolvedValue(booked({ services: [] }));
+        prisma.appointment.findFirst.mockResolvedValue(
+          booked({ services: [] }),
+        );
         await expect(run()).rejects.toBeInstanceOf(BadRequestException);
       });
     });
@@ -879,6 +882,70 @@ describe('AppointmentService', () => {
         await run();
         const [, , , , , options] = orderCall();
         expect(options.allowUnavailableItems).toBe(true);
+      });
+
+      describe('who performed each line, for commission', () => {
+        it('attributes to the booking staff by default', async () => {
+          await run();
+          const [, , , , , options] = orderCall();
+          expect(options.performedBy).toEqual(['bu-1']);
+        });
+
+        it("prefers a line's own staff member over the booking's", async () => {
+          // A colour by one stylist and the cut by another is one booking with
+          // two payouts. The commission has to follow the line.
+          prisma.appointment.findFirst.mockResolvedValue(
+            booked({
+              staffId: 'bu-1',
+              services: [
+                {
+                  menuItemId: 'svc-1',
+                  name: 'Colour',
+                  price: 800,
+                  staffId: 'bu-2',
+                },
+                { menuItemId: 'svc-1', name: 'Cut', price: 800 },
+              ],
+            }),
+          );
+
+          await run();
+
+          const [, , , , , options] = orderCall();
+          expect(options.performedBy).toEqual(['bu-2', 'bu-1']);
+        });
+
+        it('stays aligned with items when a line is skipped', async () => {
+          // `createOrder` reads `performedBy` by index. The two arrays are
+          // built in one loop precisely so this cannot drift — assert it, since
+          // a mismatch would pay the wrong person rather than fail loudly.
+          prisma.appointment.findFirst.mockResolvedValue(
+            booked({
+              services: [
+                {
+                  menuItemId: 'svc-1',
+                  name: 'Cut',
+                  price: 800,
+                  staffId: 'bu-2',
+                },
+              ],
+            }),
+          );
+
+          await run();
+
+          const [, , , dto, , options] = orderCall();
+          expect(options.performedBy).toHaveLength(dto.items.length);
+        });
+
+        it('attributes nothing for an unassigned booking', async () => {
+          prisma.appointment.findFirst.mockResolvedValue(
+            booked({ staffId: null }),
+          );
+          await run();
+          const [, , , , , options] = orderCall();
+          expect(options.performedBy).toEqual([null]);
+        });
       });
 
       it('carries the customer through, so loyalty and history attach', async () => {

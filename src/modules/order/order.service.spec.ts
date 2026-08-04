@@ -201,14 +201,18 @@ describe('OrderService.createOrder — appointment checkout', () => {
   const makeCreator = () => {
     const tx = {
       order: {
-        create: jest
-          .fn()
-          .mockResolvedValue({ id: 'ord-1', orderNumber: 'ORD-TEST' }),
+        create: jest.fn().mockResolvedValue({
+          id: 'ord-1',
+          orderNumber: 'ORD-TEST',
+          // Commission stamps `earnedAt` from this, not from the clock.
+          createdAt: new Date('2026-08-04T09:30:00.000Z'),
+        }),
       },
       orderItem: { createMany: jest.fn() },
       auditLog: { create: jest.fn() },
       outboxEvent: { create: jest.fn() },
       appointment: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      staffCommission: { createMany: jest.fn() },
     };
     const prisma = {
       restaurant: {
@@ -216,6 +220,7 @@ describe('OrderService.createOrder — appointment checkout', () => {
       },
       menuItem: { findFirst: jest.fn().mockResolvedValue(null) },
       customer: { findFirst: jest.fn().mockResolvedValue(null) },
+      businessUser: { findMany: jest.fn().mockResolvedValue([]) },
       $transaction: jest.fn((cb: (t: typeof tx) => unknown) =>
         Promise.resolve(cb(tx)),
       ),
@@ -241,8 +246,15 @@ describe('OrderService.createOrder — appointment checkout', () => {
       ],
     };
     const create = (options?: Record<string, unknown>) =>
-      service.createOrder('r-1', 'u-1', 'Priya', dto as any, undefined, options);
-    return { create, tx, prisma };
+      service.createOrder(
+        'r-1',
+        'u-1',
+        'Priya',
+        dto as any,
+        undefined,
+        options,
+      );
+    return { create, tx, prisma, service };
   };
 
   it('claims the appointment in the same transaction as the order', async () => {
@@ -325,6 +337,186 @@ describe('OrderService.createOrder — appointment checkout', () => {
       const data = dataOf(tx);
       expect('orderSource' in data).toBe(false);
       expect('orderChannel' in data).toBe(false);
+    });
+  });
+
+  /**
+   * Commission is written here, not by `CommissionModule`, so that a payout
+   * line cannot exist without the order that produced it. The arithmetic lives
+   * in `commission.calculator` and is tested there; these cover the wiring —
+   * which rates get loaded, whose ids are trusted, and what lands in the row.
+   */
+  describe('commission', () => {
+    const onCommission = (value = 40) => [
+      { id: 'bu-1', commissionType: 'percentage', commissionValue: value },
+    ];
+    const rowsOf = (tx: { staffCommission: { createMany: jest.Mock } }) =>
+      (
+        tx.staffCommission.createMany.mock.calls[0] as [
+          { data: Record<string, unknown>[] },
+        ]
+      )[0].data;
+
+    it('writes nothing when no line names a staff member', async () => {
+      // Every order a restaurant will ever place. It must not cost a query.
+      const { create, tx, prisma } = makeCreator();
+      await create();
+      expect(prisma.businessUser.findMany).not.toHaveBeenCalled();
+      expect(tx.staffCommission.createMany).not.toHaveBeenCalled();
+    });
+
+    it('writes nothing when every entry is null', async () => {
+      const { create, tx, prisma } = makeCreator();
+      await create({ performedBy: [null] });
+      expect(prisma.businessUser.findMany).not.toHaveBeenCalled();
+      expect(tx.staffCommission.createMany).not.toHaveBeenCalled();
+    });
+
+    it('looks the rates up inside the tenant', async () => {
+      const { create, prisma } = makeCreator();
+      prisma.businessUser.findMany.mockResolvedValue(onCommission());
+
+      await create({ performedBy: ['bu-1'] });
+
+      const [{ where }] = prisma.businessUser.findMany.mock.calls[0] as [
+        { where: Record<string, unknown> },
+      ];
+      expect(where.restaurantId).toBe('r-1');
+      expect(where.id).toEqual({ in: ['bu-1'] });
+    });
+
+    it('pays nothing to a staff id from another business', async () => {
+      // The tenant-scoped query returns nothing for a foreign id. Dropping the
+      // id — rather than merely leaving it rateless — is what stops a
+      // per-service rate from still firing and attributing the earning to it;
+      // `staff_commissions.business_user_id` has no tenant component, so
+      // Postgres would take the row.
+      const { create, tx, prisma } = makeCreator();
+      prisma.businessUser.findMany.mockResolvedValue([]);
+
+      await create({ performedBy: ['bu-from-another-salon'] });
+
+      expect(tx.staffCommission.createMany).not.toHaveBeenCalled();
+    });
+
+    it('writes the earning inside the order transaction', async () => {
+      const { create, tx, prisma } = makeCreator();
+      prisma.businessUser.findMany.mockResolvedValue(onCommission());
+
+      await create({ performedBy: ['bu-1'] });
+
+      const [row] = rowsOf(tx);
+      expect(row).toMatchObject({
+        restaurantId: 'r-1',
+        businessUserId: 'bu-1',
+        orderId: 'ord-1',
+        itemName: 'Burger',
+        basisAmount: 100,
+        rateType: 'percentage',
+        rateValue: 40,
+        amount: 40,
+        currency: 'INR',
+        source: 'staff',
+      });
+    });
+
+    it('stamps the order it belongs to, not the wall clock', async () => {
+      // A backfill must land in the pay period the work happened in.
+      const { create, tx, prisma } = makeCreator();
+      prisma.businessUser.findMany.mockResolvedValue(onCommission());
+
+      await create({ performedBy: ['bu-1'] });
+
+      expect(rowsOf(tx)[0].earnedAt).toEqual(
+        new Date('2026-08-04T09:30:00.000Z'),
+      );
+    });
+
+    it('links the appointment when the order came from one', async () => {
+      const { create, tx, prisma } = makeCreator();
+      prisma.businessUser.findMany.mockResolvedValue(onCommission());
+
+      await create({ performedBy: ['bu-1'], appointmentId: 'apt-1' });
+
+      expect(rowsOf(tx)[0].appointmentId).toBe('apt-1');
+    });
+
+    it('leaves the appointment null for a till order', async () => {
+      const { create, tx, prisma } = makeCreator();
+      prisma.businessUser.findMany.mockResolvedValue(onCommission());
+
+      await create({ performedBy: ['bu-1'] });
+
+      expect(rowsOf(tx)[0].appointmentId).toBeNull();
+    });
+
+    it('takes the currency from the outlet, alongside the order', async () => {
+      const { create, tx, prisma } = makeCreator();
+      prisma.restaurant.findUnique.mockResolvedValue({ currency: 'AED' });
+      prisma.businessUser.findMany.mockResolvedValue(onCommission());
+
+      await create({ performedBy: ['bu-1'] });
+
+      expect(rowsOf(tx)[0].currency).toBe('AED');
+    });
+
+    it('writes nothing for a member who is not on commission', async () => {
+      const { create, tx, prisma } = makeCreator();
+      prisma.businessUser.findMany.mockResolvedValue([
+        { id: 'bu-1', commissionType: null, commissionValue: null },
+      ]);
+
+      await create({ performedBy: ['bu-1'] });
+
+      expect(tx.staffCommission.createMany).not.toHaveBeenCalled();
+    });
+
+    it('lets a catalog rate override the member rate', async () => {
+      const { create, tx, prisma } = makeCreator();
+      const base = aMenu();
+      // Spread into a fresh object rather than casting one back into the
+      // narrower literal type `aMenu()` infers — the catalog carries these
+      // fields, the fixture just does not declare them.
+      const menu = {
+        ...base,
+        items: [
+          { ...base.items[0], commissionType: 'flat', commissionValue: 25 },
+          ...base.items.slice(1),
+        ],
+      };
+      const service = new OrderService(
+        prisma as any,
+        {} as any,
+        {
+          checkOrderLimit: jest.fn().mockResolvedValue({ allowed: true }),
+        } as any,
+        {} as any,
+        {} as any,
+        { getSettings: jest.fn().mockResolvedValue({ enabled: false }) } as any,
+        {} as any,
+        { getMenu: jest.fn().mockResolvedValue(menu) } as any,
+        { emit: jest.fn() } as any,
+        {} as any,
+      );
+      prisma.businessUser.findMany.mockResolvedValue(onCommission());
+
+      await service.createOrder(
+        'r-1',
+        'u-1',
+        'Priya',
+        {
+          orderType: 'dine_in',
+          items: [
+            { menuItemId: 'm-1', name: 'Burger', quantity: 1, basePrice: 100 },
+          ],
+        } as any,
+        undefined,
+        { performedBy: ['bu-1'] },
+      );
+
+      const [row] = rowsOf(tx);
+      expect(row.source).toBe('service');
+      expect(row.amount).toBe(25);
     });
   });
 });

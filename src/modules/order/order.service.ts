@@ -40,6 +40,11 @@ import { MenuService } from 'src/modules/menu/menu.service';
 import { generateOrderNumber, PrintService } from 'src/lib/common';
 import type { ReceiptData } from 'src/lib/common';
 import type { MenuItemIngredient } from 'src/modules/menu/interfaces';
+import {
+  calculateCommissions,
+  type CommissionEarning,
+  type CommissionRate,
+} from 'src/modules/commission/commission.calculator';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   OrderCreatedEvent,
@@ -74,6 +79,18 @@ export interface CreateOrderOptions {
    * link would instead leave an orphan order with real money attached to it.
    */
   appointmentId?: string;
+  /**
+   * Who performed each line, as `BusinessUser` ids aligned to `dto.items` by
+   * index. Drives commission; a `null` entry earns nothing.
+   *
+   * Index alignment rather than a field on `OrderItemDto` is on purpose.
+   * `items` is the validated request body, and a client that could name the
+   * performing staff could route another member's commission to itself. This
+   * sits in the options argument, which no controller passes and no request can
+   * reach — and the one caller that does pass it builds both arrays in the same
+   * loop, so the alignment is local rather than a contract across a boundary.
+   */
+  performedBy?: (string | null)[];
   /**
    * Bill for work already performed, even if the catalog has since marked the
    * service unavailable.
@@ -232,6 +249,79 @@ export class OrderService {
         }
       }
     }
+  }
+
+  /**
+   * Load the rates each line's commission depends on, and hand them to the
+   * pure calculator.
+   *
+   * Returns nothing at all when no line names a staff member, which is every
+   * order a restaurant will ever place — so the extra query is paid for only by
+   * the businesses that use the feature.
+   */
+  private async resolveCommissions(
+    businessId: string,
+    orderItems: OrderItem[],
+    catalogItems: {
+      id: string;
+      commissionType?: string;
+      commissionValue?: number;
+    }[],
+    performedBy: (string | null)[] | undefined,
+  ): Promise<CommissionEarning[]> {
+    if (!performedBy?.some(Boolean)) return [];
+
+    // Tenant-scoped, and it doubles as the check that these ids belong here:
+    // an id from outside the business simply has no rate and earns nothing.
+    const members = await this.prisma.businessUser.findMany({
+      where: {
+        restaurantId: businessId,
+        id: { in: performedBy.filter((id): id is string => Boolean(id)) },
+      },
+      select: { id: true, commissionType: true, commissionValue: true },
+    });
+
+    const staffRates: Record<string, CommissionRate | null> = {};
+    for (const member of members) {
+      staffRates[member.id] =
+        member.commissionType && member.commissionValue != null
+          ? {
+              type: member.commissionType as CommissionRate['type'],
+              value: Number(member.commissionValue),
+            }
+          : null;
+    }
+
+    // The query above is the tenant check, and this is where it bites. An id
+    // from another business must be dropped rather than merely left rateless:
+    // a per-service rate would otherwise still fire and attribute the earning
+    // to it, and `staff_commissions.business_user_id` references
+    // `business_users(id)` with no tenant component -- so Postgres would take
+    // the row. Same hole `appointments.staff_id` has, closed the same way.
+    const inTenant = new Set(members.map((member) => member.id));
+    const catalogById = new Map(catalogItems.map((item) => [item.id, item]));
+
+    return calculateCommissions({
+      staffRates,
+      lines: orderItems.map((item, index) => {
+        const catalog = catalogById.get(item.menuItemId);
+        const staffId = performedBy[index] ?? null;
+        return {
+          menuItemId: item.menuItemId ?? null,
+          name: item.name,
+          amount: item.totalPrice,
+          quantity: item.quantity,
+          staffId: staffId && inTenant.has(staffId) ? staffId : null,
+          serviceRate:
+            catalog?.commissionType && catalog.commissionValue != null
+              ? {
+                  type: catalog.commissionType as CommissionRate['type'],
+                  value: catalog.commissionValue,
+                }
+              : null,
+        };
+      }),
+    });
   }
 
   private calculatePricing(
@@ -492,13 +582,23 @@ export class OrderService {
       where: { id: businessId },
       select: { currency: true },
     });
+    const currency = outlet?.currency ?? 'INR';
+
+    // Rates are resolved before the transaction opens. The arithmetic is pure
+    // and lives in `commission.calculator`; all this does is feed it.
+    const earnings = await this.resolveCommissions(
+      businessId,
+      orderItems,
+      menuForCategories.items,
+      options?.performedBy,
+    );
 
     const order = await this.prisma.$transaction(async (tx) => {
       const created = await tx.order.create({
         data: {
           orderNumber,
           restaurantId: businessId,
-          currency: outlet?.currency ?? 'INR',
+          currency,
           customerId: dto.customerId || null,
           tableId: dto.tableId || null,
           tableNumber: dto.tableNumber || null,
@@ -579,6 +679,32 @@ export class OrderService {
           },
         },
       });
+
+      // Commission, inside the transaction with the order it was earned on.
+      // A rolled-back order must not leave a payout line behind, and the
+      // reverse — an order that commits without its commission — would be
+      // discovered on payday rather than here.
+      if (earnings.length > 0) {
+        await tx.staffCommission.createMany({
+          data: earnings.map((earning) => ({
+            restaurantId: businessId,
+            businessUserId: earning.businessUserId,
+            orderId: created.id,
+            appointmentId: options?.appointmentId ?? null,
+            menuItemId: earning.menuItemId,
+            itemName: earning.itemName,
+            basisAmount: earning.basisAmount,
+            rateType: earning.rateType,
+            rateValue: earning.rateValue,
+            amount: earning.amount,
+            currency,
+            source: earning.source,
+            // The order's own placed time, so a pay period buckets on when the
+            // work happened rather than on when a row got written.
+            earnedAt: created.createdAt,
+          })),
+        });
+      }
 
       // Claim the appointment, last, inside the same transaction. `orderId:
       // null` in the WHERE is the lock: a second checkout of the same
