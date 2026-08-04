@@ -356,6 +356,167 @@ export function parseDateOnlyInTz(dateStr: string, timeZone: string): Date {
 }
 
 /**
+ * `HH:mm`, 24-hour, zero-padded. The wire format for every wall-clock field in
+ * the system -- `Shift.startTime`/`endTime`, `ShiftTemplate`, and the
+ * `settings.businessHours` blob. Shared so a fourth spelling cannot appear.
+ *
+ * Note it forbids `24:00`: an end-of-day boundary is `23:59`, or the window is
+ * expressed as crossing midnight.
+ */
+export const WALL_CLOCK_TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/** A calendar date with no time and no offset. */
+export interface CalendarDay {
+  year: number;
+  month: number; // 1-12
+  day: number;
+}
+
+/**
+ * Read a calendar date out of either a `YYYY-MM-DD` string or a `@db.Date`
+ * value.
+ *
+ * The `Date` branch reads **UTC** components deliberately. Prisma hands back a
+ * `@db.Date` column as UTC midnight, so `getFullYear()` on a negative-offset
+ * host returns the *previous* day -- the same class of bug `dateOnlyKeyInTz`
+ * exists to prevent on the way in. Do not "fix" this by routing it through
+ * `formatDateOnlyInTz`: a bare calendar date has no zone to be converted from.
+ */
+export function calendarDayOf(day: Date | string): CalendarDay {
+  if (typeof day === 'string') {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day.trim());
+    if (!match) {
+      throw new Error(
+        `Expected a YYYY-MM-DD date, received "${day}". Timestamps must be resolved against an outlet timezone, not parsed as UTC.`,
+      );
+    }
+    return {
+      year: Number(match[1]),
+      month: Number(match[2]),
+      day: Number(match[3]),
+    };
+  }
+  if (Number.isNaN(day.getTime())) {
+    throw new Error('Expected a valid Date, received an Invalid Date.');
+  }
+  return {
+    year: day.getUTCFullYear(),
+    month: day.getUTCMonth() + 1,
+    day: day.getUTCDate(),
+  };
+}
+
+/** The calendar date `delta` days from `day`. Pure arithmetic -- no zone, so no DST. */
+export function shiftCalendarDay(day: CalendarDay, delta: number): CalendarDay {
+  const shifted = new Date(Date.UTC(day.year, day.month - 1, day.day + delta));
+  return {
+    year: shifted.getUTCFullYear(),
+    month: shifted.getUTCMonth() + 1,
+    day: shifted.getUTCDate(),
+  };
+}
+
+/** 0 = Sunday. A calendar date has one weekday regardless of timezone. */
+export function weekdayIndexOf(day: CalendarDay): number {
+  return new Date(Date.UTC(day.year, day.month - 1, day.day)).getUTCDay();
+}
+
+/** Minutes past midnight for an `HH:mm` string, or `null` if unparseable. */
+export function minutesOfDay(value: unknown): number | null {
+  if (typeof value !== 'string') return null;
+  const match = /^(\d{1,2}):(\d{2})$/.exec(value.trim());
+  if (!match) return null;
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  if (hours > 23 || minutes > 59) return null;
+  return hours * 60 + minutes;
+}
+
+/**
+ * The UTC instant at which `HH:mm` on a given calendar date occurs in an
+ * outlet's zone.
+ *
+ * This is the composition the whole scheduling surface needs and did not have.
+ * `Shift.date` is a bare `@db.Date` and `Shift.startTime` is a bare string;
+ * neither carries a zone, so a shift row is meaningless without
+ * `Restaurant.timezone` and the two must be combined in exactly one place.
+ * Before this there were three separate `HH:mm` parsers --
+ * `account.util.ts`, `schedule.service.ts` (which returns `NaN` on bad input
+ * and reports no conflict as a result), and one inlined in
+ * `reservation.service.ts`.
+ *
+ * Throws on a malformed time rather than yielding an Invalid Date, because the
+ * caller is about to write it to a booking.
+ */
+export function wallClockStringToUtc(
+  day: Date | string,
+  time: string,
+  timeZone: string,
+): Date {
+  const trimmed = typeof time === 'string' ? time.trim() : '';
+  if (!WALL_CLOCK_TIME_PATTERN.test(trimmed)) {
+    throw new Error(
+      `Expected a 24-hour HH:mm time, received "${String(time)}".`,
+    );
+  }
+  const [hour, minute] = trimmed.split(':').map(Number);
+  return wallClockMinutesToUtc(day, hour * 60 + minute, timeZone);
+}
+
+/**
+ * Minutes past midnight that `instant` reads as on the outlet's wall clock.
+ *
+ * The inverse of `wallClockMinutesToUtc`, and the way to find out whether a
+ * wall-clock time actually happened: a DST gap has no instant, so composing
+ * 02:30 on a spring-forward day and reading it back returns 03:30. Round-trip
+ * inequality is the only reliable signal that a requested local time does not
+ * exist -- without it a slot grid emits the missing hour anyway, as a duplicate
+ * of the hour after it and, once a duration is added, as a zero-length booking.
+ */
+export function wallClockMinutesOf(instant: Date, timeZone: string): number {
+  const p = zonedPartsOf(instant, timeZone);
+  return p.hour * 60 + p.minute;
+}
+
+/**
+ * The UTC instant `minutes` after midnight of `day`, in the outlet's zone.
+ *
+ * `minutes` may sit outside `[0, 1440)` and is normalised onto the neighbouring
+ * calendar date. That is what makes a window expressed relative to one day
+ * usable: a bar open until `02:00` is `[1320, 1560)` on its own day and
+ * `[-120, 120)` seen from the next, and slot arithmetic wants to add durations
+ * without special-casing the boundary.
+ *
+ * Each result is resolved independently through `zonedWallClockToUtc` rather
+ * than by adding milliseconds to a previous instant. That is the deliberate
+ * choice: a booking grid is a local-time artefact -- the salon means 10:00,
+ * 10:15, 10:30 as *they* experience them -- so on a DST day the grid stays
+ * aligned to the wall clock and the day honestly holds an hour more or less
+ * capacity than usual.
+ */
+export function wallClockMinutesToUtc(
+  day: Date | string,
+  minutes: number,
+  timeZone: string,
+): Date {
+  if (!Number.isFinite(minutes)) {
+    throw new Error(`Expected a finite minute offset, received ${minutes}.`);
+  }
+  const base = calendarDayOf(day);
+  const dayDelta = Math.floor(minutes / 1440);
+  const within = minutes - dayDelta * 1440;
+  const target = dayDelta === 0 ? base : shiftCalendarDay(base, dayDelta);
+  return zonedWallClockToUtc(
+    target.year,
+    target.month,
+    target.day,
+    timeZone,
+    Math.floor(within / 60),
+    within % 60,
+  );
+}
+
+/**
  * Half-open range spanning two inclusive calendar dates in `timeZone`.
  * `end` lands on midnight *following* `endDateStr`, so the last day is whole.
  */

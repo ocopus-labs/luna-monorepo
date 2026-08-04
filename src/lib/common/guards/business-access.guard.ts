@@ -14,6 +14,7 @@ import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { BUSINESS_ROLES_KEY } from '../decorators/business-roles.decorator';
 import { PERMISSION_KEY } from '../decorators/require-permission.decorator';
 import { hasPermission, type UserRole } from 'src/lib/auth/roles.constants';
+import type { RequestBusinessUser } from '../types/business-user.type';
 
 @Injectable()
 export class BusinessAccessGuard implements CanActivate {
@@ -102,12 +103,13 @@ export class BusinessAccessGuard implements CanActivate {
     }
 
     // 2. Check cross-request cache (5 min TTL)
-    const cacheKey = `biz-access:${user.id}:${businessId}`;
-    const cached = await this.cacheManager.get<{
-      role: string;
-      permissions: string[];
-      franchiseAccess?: boolean;
-    }>(cacheKey);
+    //
+    // `v2` because the cached object gained `id`. Without the bump, entries
+    // written before this change would keep being served for up to five minutes
+    // after a deploy — with `id` undefined, which is exactly the state the
+    // handlers below are being fixed not to see.
+    const cacheKey = `biz-access:v2:${user.id}:${businessId}`;
+    const cached = await this.cacheManager.get<RequestBusinessUser>(cacheKey);
 
     if (cached) {
       request.businessUser = cached;
@@ -122,7 +124,12 @@ export class BusinessAccessGuard implements CanActivate {
         restaurantId: businessId,
         status: 'active',
       },
-      select: { role: true, permissions: true },
+      // `id` is the membership's own id -- the value `Shift.businessUserId`,
+      // `LeaveRequest.businessUserId` and `Appointment.staffId` all reference.
+      // Leaving it out meant every handler reading `req.businessUser.id` got
+      // `undefined`: filing a leave request always 400'd, and the STAFF branch
+      // of the leave-request list silently dropped its own-rows-only filter.
+      select: { id: true, role: true, permissions: true },
     });
 
     if (!businessUser) {
@@ -162,6 +169,7 @@ export class BusinessAccessGuard implements CanActivate {
       }
     } else {
       request.businessUser = {
+        id: businessUser.id,
         role: businessUser.role,
         permissions: businessUser.permissions,
       };

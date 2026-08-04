@@ -23,3 +23,7 @@ export function generateReceiptNumber(): string {
 export function generatePurchaseOrderNumber(): string {
   return `PO-${timestampBase36()}-${randomSuffix(4)}`;
 }
+
+export function generateAppointmentNumber(): string {
+  return `APT-${timestampBase36()}-${randomSuffix(4)}`;
+}

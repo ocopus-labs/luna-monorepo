@@ -6,7 +6,6 @@ import {
   Body,
   Param,
   Query,
-  Req,
   Logger,
   UsePipes,
   ValidationPipe,
@@ -22,10 +21,12 @@ import {
 } from './dto';
 import {
   BusinessRoles,
+  CurrentBusinessUser,
   RequireBusinessFeature,
   Sanitize,
   UserSession,
 } from 'src/lib/common';
+import type { RequestBusinessUser } from 'src/lib/common/types/business-user.type';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 
 @Controller('business/:businessId/schedule')
@@ -196,17 +197,20 @@ export class ScheduleController {
   async createLeaveRequest(
     @Param('businessId') businessId: string,
     @Body() dto: CreateLeaveRequestDto,
-    @Session() session: UserSession,
-    @Req() req: any,
+    @CurrentBusinessUser() member: RequestBusinessUser,
   ) {
-    const businessUserId = req.businessUser?.id;
-    if (!businessUserId) {
-      throw new BadRequestException('Business user context not found');
+    // Reachable only via the franchise fallback, which resolves access through
+    // `FranchiseUser` and so has no membership row here. Leave is filed against
+    // a specific location's roster, so there is nothing to attach it to.
+    if (!member.id) {
+      throw new BadRequestException(
+        'Leave is recorded against a membership of this location. A franchise owner has none here — file it from the location the person works at.',
+      );
     }
 
     const leaveRequest = await this.scheduleService.createLeaveRequest(
       businessId,
-      businessUserId,
+      member.id,
       dto,
     );
 
@@ -228,18 +232,33 @@ export class ScheduleController {
     @Query('status') status: string | undefined,
     @Query('startDate') startDate: string | undefined,
     @Query('endDate') endDate: string | undefined,
-    @Req() req: any,
+    @CurrentBusinessUser() member: RequestBusinessUser,
   ) {
-    const isManager = [
-      USER_ROLES.RESTAURANT_OWNER,
-      USER_ROLES.FRANCHISE_OWNER,
-      USER_ROLES.MANAGER,
-    ].includes(req.businessUser?.role);
+    const isManager = (
+      [
+        USER_ROLES.RESTAURANT_OWNER,
+        USER_ROLES.FRANCHISE_OWNER,
+        USER_ROLES.MANAGER,
+      ] as string[]
+    ).includes(member.role);
 
-    // STAFF sees only their own, MANAGER+ sees all
-    const options: any = {};
+    // STAFF sees only their own, MANAGER+ sees all.
+    const options: {
+      businessUserId?: string;
+      status?: string;
+      startDate?: Date;
+      endDate?: Date;
+    } = {};
     if (!isManager) {
-      options.businessUserId = req.businessUser?.id;
+      // Fail closed. `getLeaveRequests` drops the filter on a falsy value, so
+      // an unresolved id here handed every staff member the whole business's
+      // leave history — including the reasons people gave for taking it.
+      if (!member.id) {
+        throw new BadRequestException(
+          'Could not resolve your membership of this business.',
+        );
+      }
+      options.businessUserId = member.id;
     }
     if (status) options.status = status;
     if (startDate) options.startDate = new Date(startDate);

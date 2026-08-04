@@ -10,10 +10,17 @@
 import {
   InstantRange,
   formatDateOnlyInTz,
+  minutesOfDay,
   startOfDayOffsetInTz,
   startOfMonthOffsetInTz,
 } from 'src/lib/common/utils/date.util';
+import type { BusinessHours } from 'src/lib/common/utils/business-hours.util';
 import { DashboardPeriod } from './interfaces';
+
+// Re-exported because this module owned the type first and `account.service.ts`
+// imports it from here. The shape now lives beside the window resolver the
+// appointments engine uses, so both read the same blob the same way.
+export type { BusinessHours };
 
 /** A chart bucket: the day keys it covers and the label the axis renders. */
 export interface DayBucket {
@@ -223,21 +230,6 @@ const DAY_NAMES = [
   'Friday',
   'Saturday',
 ];
-
-/** Minutes past midnight for an `HH:MM` string, or `null` if unparseable. */
-function minutesOfDay(value: unknown): number | null {
-  if (typeof value !== 'string') return null;
-  const match = /^(\d{1,2}):(\d{2})$/.exec(value.trim());
-  if (!match) return null;
-  const hours = Number(match[1]);
-  const minutes = Number(match[2]);
-  if (hours > 23 || minutes > 59) return null;
-  return hours * 60 + minutes;
-}
-
-export interface BusinessHours {
-  [day: string]: { open?: string; close?: string; isClosed?: boolean };
-}
 
 /**
  * Whether an outlet is open right now, per its own `settings.businessHours`

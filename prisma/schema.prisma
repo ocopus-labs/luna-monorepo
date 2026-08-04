@@ -96,6 +96,7 @@ model Restaurant {
   salesForecasts        SalesForecast[]
   agentSessions         AgentSession[]
   agentUsageDaily       AgentUsageDaily[]
+  appointments          Appointment[]
 
   @@index([ownerId])
   @@index([slug])
@@ -183,6 +184,7 @@ model BusinessUser {
   shifts        Shift[]
   leaveRequests LeaveRequest[]
   overtimeLogs  OvertimeLog[]
+  appointments  Appointment[]
 
   @@unique([restaurantId, userId])
   @@index([restaurantId])
@@ -342,6 +344,7 @@ model Customer {
   campaignRecipients CampaignRecipient[]
   referralsMade      LoyaltyReferral[]   @relation("Referrer")
   referralsReceived  LoyaltyReferral[]   @relation("Referred")
+  appointments       Appointment[]
 
   @@unique([restaurantId, phone])
   @@unique([restaurantId, phoneIndex])
@@ -580,6 +583,7 @@ model Order {
   orderItems              OrderItem[]
   receiptDeliveries       ReceiptDelivery[]
   deliveries              Delivery[]
+  appointment             Appointment?
 
   @@index([restaurantId, createdAt(sort: Desc)])
   @@index([orderNumber])
@@ -837,6 +841,92 @@ model Reservation {
   @@index([status])
   @@index([createdAt(sort: Desc)])
   @@map("reservations")
+}
+
+/// A booked slot of a staff member's time. The salon/spa/clinic counterpart to
+/// Reservation, but deliberately not modelled on it: Reservation stores its
+/// date and time as *strings*, which cannot be compared, ranged over, or
+/// protected by a database constraint. An appointment is a real interval.
+///
+/// TIMESTAMPTZ, not the TIMESTAMP(3) every other DateTime in this schema maps
+/// to. The overlap constraint is evaluated by Postgres, not by application
+/// code, so Postgres has to know what the values mean -- `tstzrange` requires
+/// it. Storing UTC by convention in a zone-less column works only while every
+/// session's TimeZone setting agrees, which is not a property worth betting
+/// double-bookings on.
+model Appointment {
+  id                String  @id @default(uuid())
+  restaurantId      String  @map("restaurant_id")
+  appointmentNumber String  @unique @map("appointment_number")
+  customerId        String? @map("customer_id")
+  /// BusinessUser performing the service. Nullable so an unassigned booking can
+  /// be taken and staffed later; the overlap constraint ignores those rows.
+  ///
+  /// The FK points at `business_users(id)` and therefore does NOT constrain the
+  /// staff member to this appointment's restaurant -- verified against the live
+  /// database, which accepts tenant A's appointment assigned to tenant B's
+  /// staff. Enforcing it here would mean a composite FK onto
+  /// `(id, restaurant_id)`, which makes `restaurantId` part of two relations
+  /// and costs real Prisma ergonomics on every write. **The service must
+  /// validate that staffId belongs to restaurantId**, with a test -- the
+  /// schedule module omits exactly this check on `businessUserId` and is a live
+  /// cross-tenant write path as a result.
+  staffId           String? @map("staff_id")
+  /// Set at checkout in Phase 3. One order per appointment.
+  orderId           String? @unique @map("order_id")
+
+  /// The service window -- what the customer is told and what the calendar
+  /// renders.
+  startAt DateTime @map("start_at") @db.Timestamptz(3)
+  endAt   DateTime @map("end_at") @db.Timestamptz(3)
+
+  /// The occupied window: the service plus the catalog's setup and changeover
+  /// buffers. This is what the chair is unavailable for and what the overlap
+  /// constraint protects, so it is stored rather than derived -- an EXCLUDE
+  /// constraint may only reference immutable expressions, and timestamptz
+  /// interval arithmetic is merely stable. A CHECK constraint (see the
+  /// migration) enforces that the block contains the service window, so the
+  /// two cannot drift.
+  blockStartAt DateTime @map("block_start_at") @db.Timestamptz(3)
+  blockEndAt   DateTime @map("block_end_at") @db.Timestamptz(3)
+
+  /// scheduled | confirmed | checked_in | in_progress | completed | cancelled | no_show
+  /// Only `cancelled` and `no_show` free the slot -- a completed appointment
+  /// still consumed that time, so an overlap with one is a data error.
+  status String @default("scheduled")
+  /// pos | online | phone | walk_in
+  source String @default("pos")
+
+  /// Snapshot of the booked services: `[{ menuItemId, name, price,
+  /// durationMinutes, staffId? }]`. For display and dispute history only --
+  /// Phase 3 re-reads prices from the catalog at checkout and never trusts
+  /// this. Contains no customer PII; a spec asserts it.
+  services Json
+
+  notes String? @db.Text
+
+  createdBy          String    @map("created_by")
+  confirmedAt        DateTime? @map("confirmed_at")
+  checkedInAt        DateTime? @map("checked_in_at")
+  startedAt          DateTime? @map("started_at")
+  completedAt        DateTime? @map("completed_at")
+  cancelledAt        DateTime? @map("cancelled_at")
+  cancellationReason String?   @map("cancellation_reason") @db.Text
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+
+  restaurant Restaurant    @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  customer   Customer?     @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  staff      BusinessUser? @relation(fields: [staffId], references: [id], onDelete: SetNull)
+  order      Order?        @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  // Availability and calendar queries both range over the *occupied* window --
+  // a booking whose buffer has already started is not free.
+  @@index([restaurantId, blockStartAt])
+  @@index([restaurantId, staffId, blockStartAt])
+  @@index([restaurantId, status])
+  @@index([customerId])
+  @@map("appointments")
 }
 
 model AnalyticsDaily {
