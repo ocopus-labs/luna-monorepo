@@ -77,6 +77,7 @@ Table restaurants {
   agentSessions agent_sessions [not null]
   agentUsageDaily agent_usage_daily [not null]
   appointments appointments [not null]
+  staffCommissions staff_commissions [not null]
 }
 
 Table users {
@@ -141,6 +142,15 @@ Table business_users {
   status String [not null, default: 'active']
   permissions String[] [not null]
   joinedAt DateTime [default: `now()`, not null]
+  commissionType String [note: 'This member\'s default commission: `percentage` or `flat`, or NULL for
+none. A per-service rate on the catalog row overrides it -- the usual
+salon arrangement is one rate per stylist with exceptions for particular
+treatments, not a rate per treatment.
+
+Changing these does NOT move commission already earned. Every
+`StaffCommission` row stores the rate that was applied to it, so last
+month\'s payout stays what it was when a stylist\'s split is renegotiated.']
+  commissionValue Decimal
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
   restaurant restaurants [not null]
@@ -149,6 +159,7 @@ Table business_users {
   leaveRequests leave_requests [not null]
   overtimeLogs overtime_logs [not null]
   appointments appointments [not null]
+  commissions staff_commissions [not null]
 
   indexes {
     (restaurantId, userId) [unique]
@@ -486,6 +497,7 @@ Table orders {
   receiptDeliveries receipt_deliveries [not null]
   deliveries deliveries [not null]
   appointment appointments
+  staffCommissions staff_commissions [not null]
 }
 
 Table order_items_rel {
@@ -686,7 +698,17 @@ Table appointments {
   appointmentNumber String [unique, not null]
   customerId String
   staffId String [note: 'BusinessUser performing the service. Nullable so an unassigned booking can
-be taken and staffed later; the overlap constraint ignores those rows.']
+be taken and staffed later; the overlap constraint ignores those rows.
+
+The FK points at `business_users(id)` and therefore does NOT constrain the
+staff member to this appointment\'s restaurant -- verified against the live
+database, which accepts tenant A\'s appointment assigned to tenant B\'s
+staff. Enforcing it here would mean a composite FK onto
+`(id, restaurant_id)`, which makes `restaurantId` part of two relations
+and costs real Prisma ergonomics on every write. **The service must
+validate that staffId belongs to restaurantId**, with a test -- the
+schedule module omits exactly this check on `businessUserId` and is a live
+cross-tenant write path as a result.']
   orderId String [unique, note: 'Set at checkout in Phase 3. One order per appointment.']
   startAt DateTime [not null, note: 'The service window -- what the customer is told and what the calendar
 renders.']
@@ -733,6 +755,47 @@ code, so Postgres has to know what the values mean -- `tstzrange` requires
 it. Storing UTC by convention in a zone-less column works only while every
 session\'s TimeZone setting agrees, which is not a property worth betting
 double-bookings on.'
+}
+
+Table staff_commissions {
+  id String [pk]
+  restaurantId String [not null]
+  businessUserId String [not null]
+  orderId String [not null]
+  appointmentId String [note: 'Present when the order came from the diary. Null for anything rung up at
+the till, where nothing says who performed the work.']
+  menuItemId String [note: 'The catalog row earned on. Nullable because a catalog row can be deleted
+and this must survive it -- `item_name` is the snapshot that keeps the
+payslip readable afterwards.']
+  itemName String [not null]
+  basisAmount Decimal [not null, note: 'What the rate was applied to: the line total, before any order-level
+discount and before tax. Stored because "15% of what?" is the first
+question anyone asks about a payout line.']
+  rateType String [not null, note: 'percentage | flat']
+  rateValue Decimal [not null]
+  amount Decimal [not null]
+  currency String [not null, note: 'Denormalized from the order, which denormalizes it from the outlet. A
+payout total that spans currencies is a set of totals, never a sum.']
+  source String [not null, note: 'service | staff -- which rule won. Answers "why is this one different?"
+without re-deriving the precedence from two tables that have since moved.']
+  earnedAt DateTime [not null, note: 'The order\'s placed time, copied so pay periods bucket on one column
+without joining. Not `created_at`: a backfill must land in the period the
+work happened, not the period it was computed.']
+  createdAt DateTime [default: `now()`, not null]
+  restaurant restaurants [not null]
+  businessUser business_users [not null]
+  order orders [not null]
+
+  Note: 'What one staff member earned on one order line.
+
+Phase 4 of docs/SALON-VERTICAL-SPEC.md. Written inside the order-creation
+transaction, so a rolled-back order leaves no commission behind.
+
+Every input to the figure is stored rather than joined: `basis_amount`, the
+rate that applied, and which rule supplied it. A payout run must be able to
+reproduce last month exactly, and it cannot if the rate is read live from
+`business_users` -- renegotiating a stylist\'s split would silently restate
+every period they have ever worked.'
 }
 
 Table analytics_daily {
@@ -1769,6 +1832,12 @@ Ref: appointments.customerId > customers.id [delete: Set Null]
 Ref: appointments.staffId > business_users.id [delete: Set Null]
 
 Ref: appointments.orderId - orders.id [delete: Set Null]
+
+Ref: staff_commissions.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: staff_commissions.businessUserId > business_users.id [delete: Cascade]
+
+Ref: staff_commissions.orderId > orders.id [delete: Cascade]
 
 Ref: analytics_daily.restaurantId > restaurants.id [delete: Cascade]
 

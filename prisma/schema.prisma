@@ -97,6 +97,7 @@ model Restaurant {
   agentSessions         AgentSession[]
   agentUsageDaily       AgentUsageDaily[]
   appointments          Appointment[]
+  staffCommissions      StaffCommission[]
 
   @@index([ownerId])
   @@index([slug])
@@ -170,21 +171,34 @@ model ConsentRecord {
 }
 
 model BusinessUser {
-  id            String         @id @default(uuid())
-  restaurantId  String         @map("restaurant_id")
-  userId        String         @map("user_id")
-  role          String
-  status        String         @default("active")
-  permissions   String[]       @default([])
-  joinedAt      DateTime       @default(now()) @map("joined_at")
-  createdAt     DateTime       @default(now()) @map("created_at")
-  updatedAt     DateTime       @updatedAt @map("updated_at")
-  restaurant    Restaurant     @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
-  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id           String   @id @default(uuid())
+  restaurantId String   @map("restaurant_id")
+  userId       String   @map("user_id")
+  role         String
+  status       String   @default("active")
+  permissions  String[] @default([])
+  joinedAt     DateTime @default(now()) @map("joined_at")
+
+  /// This member's default commission: `percentage` or `flat`, or NULL for
+  /// none. A per-service rate on the catalog row overrides it -- the usual
+  /// salon arrangement is one rate per stylist with exceptions for particular
+  /// treatments, not a rate per treatment.
+  ///
+  /// Changing these does NOT move commission already earned. Every
+  /// `StaffCommission` row stores the rate that was applied to it, so last
+  /// month's payout stays what it was when a stylist's split is renegotiated.
+  commissionType  String?  @map("commission_type")
+  commissionValue Decimal? @map("commission_value") @db.Decimal(10, 2)
+
+  createdAt     DateTime          @default(now()) @map("created_at")
+  updatedAt     DateTime          @updatedAt @map("updated_at")
+  restaurant    Restaurant        @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  user          User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   shifts        Shift[]
   leaveRequests LeaveRequest[]
   overtimeLogs  OvertimeLog[]
   appointments  Appointment[]
+  commissions   StaffCommission[]
 
   @@unique([restaurantId, userId])
   @@index([restaurantId])
@@ -584,6 +598,7 @@ model Order {
   receiptDeliveries       ReceiptDelivery[]
   deliveries              Delivery[]
   appointment             Appointment?
+  staffCommissions        StaffCommission[]
 
   @@index([restaurantId, createdAt(sort: Desc)])
   @@index([orderNumber])
@@ -927,6 +942,65 @@ model Appointment {
   @@index([restaurantId, status])
   @@index([customerId])
   @@map("appointments")
+}
+
+/// What one staff member earned on one order line.
+///
+/// Phase 4 of docs/SALON-VERTICAL-SPEC.md. Written inside the order-creation
+/// transaction, so a rolled-back order leaves no commission behind.
+///
+/// Every input to the figure is stored rather than joined: `basis_amount`, the
+/// rate that applied, and which rule supplied it. A payout run must be able to
+/// reproduce last month exactly, and it cannot if the rate is read live from
+/// `business_users` -- renegotiating a stylist's split would silently restate
+/// every period they have ever worked.
+model StaffCommission {
+  id             String @id @default(uuid())
+  restaurantId   String @map("restaurant_id")
+  businessUserId String @map("business_user_id")
+  orderId        String @map("order_id")
+  /// Present when the order came from the diary. Null for anything rung up at
+  /// the till, where nothing says who performed the work.
+  appointmentId  String? @map("appointment_id")
+
+  /// The catalog row earned on. Nullable because a catalog row can be deleted
+  /// and this must survive it -- `item_name` is the snapshot that keeps the
+  /// payslip readable afterwards.
+  menuItemId String? @map("menu_item_id")
+  itemName   String  @map("item_name")
+
+  /// What the rate was applied to: the line total, before any order-level
+  /// discount and before tax. Stored because "15% of what?" is the first
+  /// question anyone asks about a payout line.
+  basisAmount Decimal @map("basis_amount") @db.Decimal(10, 2)
+  /// percentage | flat
+  rateType    String  @map("rate_type")
+  rateValue   Decimal @map("rate_value") @db.Decimal(10, 2)
+  amount      Decimal @db.Decimal(10, 2)
+  /// Denormalized from the order, which denormalizes it from the outlet. A
+  /// payout total that spans currencies is a set of totals, never a sum.
+  currency    String
+
+  /// service | staff -- which rule won. Answers "why is this one different?"
+  /// without re-deriving the precedence from two tables that have since moved.
+  source String
+
+  /// The order's placed time, copied so pay periods bucket on one column
+  /// without joining. Not `created_at`: a backfill must land in the period the
+  /// work happened, not the period it was computed.
+  earnedAt  DateTime @map("earned_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  restaurant   Restaurant   @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  businessUser BusinessUser @relation(fields: [businessUserId], references: [id], onDelete: Cascade)
+  order        Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  // The payout query: one member, one pay period.
+  @@index([restaurantId, businessUserId, earnedAt])
+  // The report query: everyone, one pay period.
+  @@index([restaurantId, earnedAt])
+  @@index([orderId])
+  @@map("staff_commissions")
 }
 
 model AnalyticsDaily {

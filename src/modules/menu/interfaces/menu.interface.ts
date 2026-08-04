@@ -74,6 +74,19 @@ export interface MenuItem {
    * anyone — that is the common case, so it must not require configuration.
    */
   eligibleStaffIds?: string[];
+  /**
+   * Commission override for this row: `percentage` or `flat`.
+   *
+   * Absent is the common case and means "use the staff member's rate", which
+   * is how salons usually work — one split per stylist, with exceptions for
+   * particular treatments. Present, it wins: an explicit rule on a service is
+   * a deliberate statement about that service.
+   *
+   * A value of 0 is meaningful and different from absent: it means this row
+   * earns nothing, even for a stylist who is otherwise on commission.
+   */
+  commissionType?: 'percentage' | 'flat';
+  commissionValue?: number;
 
   createdAt: string;
   updatedAt: string;
