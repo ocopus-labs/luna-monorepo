@@ -6,6 +6,7 @@ import {
   Patch,
   Post,
   Query,
+  Req,
   UsePipes,
   ValidationPipe,
 } from '@nestjs/common';
@@ -31,6 +32,15 @@ import {
  * FeatureAccessGuard, and `businessId` is safe to take from the path because
  * BusinessAccessGuard has already proven membership against that exact param.
  */
+/**
+ * Just the two fields the audit trail wants off the request. Narrower than
+ * `Request` so nothing else on it can quietly become an input.
+ */
+interface RequestContext {
+  ip?: string;
+  headers: Record<string, string | undefined>;
+}
+
 const BOOKING_ROLES = [
   USER_ROLES.SUPER_ADMIN,
   USER_ROLES.FRANCHISE_OWNER,
@@ -108,6 +118,28 @@ export class AppointmentController {
       id,
       dto.status,
       dto.reason,
+    );
+  }
+
+  /**
+   * Money path. Takes no body on purpose — every input is either the
+   * appointment or the catalog, both read server-side. There is nothing a
+   * client could send here that would not be a price it had chosen for itself.
+   */
+  @Post(':id/checkout')
+  @BusinessRoles(...BOOKING_ROLES)
+  checkout(
+    @Param('businessId') businessId: string,
+    @Param('id') id: string,
+    @Session() session: UserSession,
+    @Req() req: RequestContext,
+  ) {
+    return this.service.checkout(
+      businessId,
+      session.user.id,
+      session.user.name || 'Staff',
+      id,
+      { ipAddress: req.ip, userAgent: req.headers['user-agent'] },
     );
   }
 }
