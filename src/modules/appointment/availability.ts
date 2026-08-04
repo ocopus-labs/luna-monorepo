@@ -20,6 +20,7 @@
 
 import {
   businessHoursMinuteWindowsFor,
+  hasBusinessHours,
   type BusinessHours,
   type MinuteWindow,
 } from 'src/lib/common/utils/business-hours.util';
@@ -192,7 +193,15 @@ export function generateSlots(query: SlotQuery): Slot[] {
   const { duration, before, after, granularity } = assertQuery(query);
   const { day, timeZone } = query;
 
-  const open = businessHoursMinuteWindowsFor(query.businessHours, day);
+  // An outlet that has never configured opening hours has not said it is shut;
+  // it has said nothing. Intersecting shifts with silence returned no slots on
+  // every date forever -- and `businessHours` is optional on the settings blob,
+  // so that is the state every business is in the day it signs up. Where there
+  // is no configuration, the roster is the only constraint. Where there *is*
+  // one and this day is closed, zero slots remains exactly right.
+  const open = hasBusinessHours(query.businessHours)
+    ? businessHoursMinuteWindowsFor(query.businessHours, day)
+    : [{ start: 0, end: MINUTES_PER_DAY }];
   if (open.length === 0) return [];
 
   // No booking may cross the outlet's own midnight, so nothing outside the day

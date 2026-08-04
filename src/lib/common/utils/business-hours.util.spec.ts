@@ -1,6 +1,7 @@
 import { isOpenNow } from 'src/modules/account/account.util';
 import {
   businessHoursWindowsFor,
+  hasBusinessHours,
   isWithinBusinessHours,
   type BusinessHours,
 } from './business-hours.util';
@@ -70,6 +71,43 @@ describe('businessHoursWindowsFor', () => {
       // other. Both behaviours are correct for their own question.
       expect(businessHoursWindowsFor(null, IST, SUNDAY)).toEqual([]);
       expect(isOpenNow(null, IST, new Date('2026-07-19T06:00:00Z'))).toBe(true);
+    });
+  });
+
+  describe('hasBusinessHours', () => {
+    /**
+     * `businessHoursWindowsFor` answers "when is it open", and returns nothing
+     * for both an unconfigured outlet and a closed day. Those are different
+     * facts, and the caller needs to tell them apart: silence is not a
+     * declaration that the business never opens.
+     *
+     * `businessHours` is optional on the settings blob and the onboarding
+     * wizard does not require it, so "unconfigured" is the state every tenant
+     * starts in — including the dev database, where this was found.
+     */
+    const unconfigured: [string, BusinessHours | null | undefined][] = [
+      ['null', null],
+      ['undefined', undefined],
+      ['an empty object', {}],
+      ['a map of undefined entries', { Monday: undefined }],
+    ];
+
+    it.each(unconfigured)('treats %s as unconfigured', (_label, hours) => {
+      expect(hasBusinessHours(hours)).toBe(false);
+    });
+
+    it('treats a closed day as configured', () => {
+      // The case that must not be swept into the fallback: this outlet has
+      // said it is shut on Sunday, and that answer is to be respected.
+      expect(hasBusinessHours({ Sunday: { isClosed: true } })).toBe(true);
+    });
+
+    it('treats an unparseable entry as configured', () => {
+      // Present but malformed is still an opinion. Falling back to "open all
+      // day" on bad data would book against a shop that may well be shut.
+      expect(hasBusinessHours({ Sunday: { open: '9am', close: '9pm' } })).toBe(
+        true,
+      );
     });
   });
 

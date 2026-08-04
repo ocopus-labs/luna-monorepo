@@ -118,6 +118,33 @@ function windowFor(
 }
 
 /**
+ * Whether the outlet has said anything at all about when it is open.
+ *
+ * This is the distinction that decides what an empty window list *means*, and
+ * they are not the same fact:
+ *
+ *  - configured, and shut on this day -> genuinely closed, offer nothing;
+ *  - never configured -> the outlet has expressed no opinion, and treating
+ *    silence as "shut" makes it permanently unbookable with no explanation.
+ *
+ * The second case is the normal state of a business that has just signed up:
+ * `businessHours` is optional on the settings blob and the onboarding wizard
+ * does not require it. Availability was intersecting staff shifts with an empty
+ * set and returning nothing on every date, forever, for every such tenant.
+ *
+ * An object with no usable entries counts as unconfigured -- a `{}` written by
+ * a settings save is silence, not a declaration that the business never opens.
+ */
+export function hasBusinessHours(
+  hours: BusinessHours | null | undefined,
+): boolean {
+  if (!hours || typeof hours !== 'object') return false;
+  return Object.values(hours).some(
+    (entry) => entry != null && typeof entry === 'object',
+  );
+}
+
+/**
  * Opening windows for a calendar date as wall-clock minute offsets from that
  * date's midnight, including any spillover from the previous day.
  *

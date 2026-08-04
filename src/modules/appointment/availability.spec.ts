@@ -103,12 +103,6 @@ describe('generateSlots', () => {
       ).toEqual([]);
     });
 
-    it('returns nothing when hours are unconfigured', () => {
-      // Fail closed. `isOpenNow` would say "open"; taking bookings on that
-      // basis books a shut shop.
-      expect(generateSlots(query({ businessHours: null }))).toEqual([]);
-    });
-
     it('returns nothing when no staff are supplied', () => {
       // The caller filters by the service's eligibleStaffIds, so "nobody is
       // qualified" arrives here as an empty list.
@@ -172,6 +166,61 @@ describe('generateSlots', () => {
         '10:00 stylist-a',
         '10:00 stylist-b',
       ]);
+    });
+  });
+
+  describe('an outlet that has never set opening hours', () => {
+    /**
+     * Found by running this engine against the dev database rather than a
+     * fixture: `settings.businessHours` was `undefined` there, and every date
+     * came back with zero slots. `businessHours` is optional on the settings
+     * blob and onboarding does not require it, so that is the state a business
+     * is in the day it signs up — the diary would have been permanently empty
+     * with nothing to explain why.
+     *
+     * Silence is not a declaration of being shut. Where there is no
+     * configuration the roster is the only constraint; where there *is* one
+     * and the day is closed, nothing is still the right answer.
+     */
+    const unconfigured: [string, undefined | null | Record<string, never>][] = [
+      ['undefined', undefined],
+      ['null', null],
+      ['an empty object', {}],
+    ];
+
+    it.each(unconfigured)('falls back to the roster with %s', (_l, hours) => {
+      const slots = generateSlots(
+        query({
+          businessHours: hours,
+          granularityMinutes: 60,
+          staff: [{ staffId: 'a', shifts: [{ start: 600, end: 780 }] }], // 10:00-13:00
+        }),
+      );
+      expect(startsOf(slots)).toEqual(['10:00', '11:00', '12:00']);
+    });
+
+    it('still offers nothing when nobody is rostered', () => {
+      // The fallback widens the day; it does not invent staff. A business with
+      // no hours *and* no roster is still unbookable, which is correct.
+      expect(generateSlots(query({ businessHours: null, staff: [] }))).toEqual(
+        [],
+      );
+    });
+
+    it('does not override a configured closed day', () => {
+      const slots = generateSlots(
+        query({ businessHours: { Sunday: { isClosed: true } } }),
+      );
+      expect(slots).toEqual([]);
+    });
+
+    it('does not override configured but unparseable hours', () => {
+      // Present-but-broken is an opinion, not silence. Treating it as "open all
+      // day" would take bookings against a shop that may be shut.
+      const slots = generateSlots(
+        query({ businessHours: { Sunday: { open: '9am', close: '5pm' } } }),
+      );
+      expect(slots).toEqual([]);
     });
   });
 
