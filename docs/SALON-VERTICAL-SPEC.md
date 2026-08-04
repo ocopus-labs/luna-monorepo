@@ -552,13 +552,39 @@ belongs in the frontend's `catalogVocabulary` alongside Menu→Services, not in 
 attribution on the order. It is not needed — Phase 4 commission joins order → appointment →
 `staffId`, which the `orderId` link already makes possible.
 
-### Phase 4 — Salon operational depth *(~2 weeks)*
+### Phase 4 — Salon operational depth *(~2 weeks)* — **commission DONE (2026-08-04)**
 
 Only after 0–3 are shipped and a real salon is using them.
 
 - **Staff commission** — the single most-requested salon feature and the most common reason
   a salon rejects a generic POS. Percentage or flat, per service or per staff member,
   computed at checkout, reported per pay period. Money path: tests mandatory.
+
+  **Shipped.** Rates default per member with a per-service override; precedence runs
+  service > staff, and a service rate of **0** is a real override (`!= null`, not
+  truthiness) meaning "this row earns nothing". The arithmetic is a pure function
+  (`commission.calculator.ts`) called from inside the order transaction, so a rolled-back
+  order leaves no payout behind.
+
+  *History is frozen deliberately.* Every input — basis, rate type, rate value, which rule
+  won — is a column rather than a join. Reading the rate live from `business_users` would
+  mean renegotiating a stylist's split silently restates every period they have ever
+  worked, which is the payout equivalent of converting last quarter's revenue at today's
+  FX rate.
+
+  *Two things to know.* Commission is computed on the **line total, before any order-level
+  discount** — apportioning a whole-bill discount is a policy question (stylist's
+  commission or salon's margin?) that salons disagree on, so no guess is made and
+  `basis_amount` is stored on every row. A salon that discounts heavily is therefore
+  over-paying against net revenue until that is settled. And it attaches to **appointment
+  checkout only**, where the performer is unambiguous; a walk-in POS order names nobody, so
+  `CreateOrderOptions.performedBy` is the seam a per-line staff picker would use.
+
+  *Same tenant hole as the diary.* `staff_commissions.business_user_id` references
+  `business_users(id)` with no tenant component, so a foreign staff id is **dropped**, not
+  merely left rateless — otherwise a per-service rate would still fire and attribute the
+  earning to it. Rates are served from the payroll-gated report and deliberately not from
+  the team-member response, which every role including STAFF can read.
 - **Resources** — chairs, rooms, equipment. A second exclusion constraint on `resourceId`,
   same shape as the staff one.
 - **Customer service history** on the customer record — past appointments, formulas
