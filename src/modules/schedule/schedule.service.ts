@@ -6,11 +6,19 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
+// Imported directly rather than through the `src/lib/common` barrel: that
+// barrel re-exports the ESM-only Better Auth decorators, which the Jest
+// transform cannot load.
+import { minutesOfDay } from 'src/lib/common/utils/date.util';
+import type { MinuteWindow } from 'src/lib/common/utils/business-hours.util';
 import {
   CreateShiftTemplateDto,
   CreateShiftDto,
   CreateLeaveRequestDto,
 } from './dto';
+
+const MINUTES_PER_DAY = 1440;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 @Injectable()
 export class ScheduleService {
@@ -215,30 +223,44 @@ export class ScheduleService {
     endTime: string,
     excludeShiftId?: string,
   ) {
-    const dateStart = new Date(date);
-    dateStart.setUTCHours(0, 0, 0, 0);
-    const dateEnd = new Date(date);
-    dateEnd.setUTCHours(23, 59, 59, 999);
+    // `Shift.date` is a DATE column, so Prisma hands it back at UTC midnight
+    // and the day arithmetic below is exact.
+    const anchor = new Date(date);
+    anchor.setUTCHours(0, 0, 0, 0);
+
+    // A shift that crosses midnight belongs to two calendar days while being
+    // stored under one, so the neighbouring dates have to be considered too.
+    // Querying only `anchor` meant a 22:00-02:00 Monday shift was never even
+    // compared against a 00:00-06:00 Tuesday one — the pair that overlaps most
+    // obviously was the pair the query could not see.
+    const from = new Date(anchor.getTime() - DAY_MS);
+    const to = new Date(anchor.getTime() + DAY_MS);
 
     const existingShifts = await this.prisma.shift.findMany({
       where: {
         restaurantId,
         businessUserId,
-        date: {
-          gte: dateStart,
-          lte: dateEnd,
-        },
+        date: { gte: from, lte: to },
         ...(excludeShiftId ? { NOT: { id: excludeShiftId } } : {}),
       },
     });
 
-    // Check for time overlaps
     return existingShifts.filter((shift) => {
+      const offsetDays = Math.round(
+        (shift.date.getTime() - anchor.getTime()) / DAY_MS,
+      );
+      if (this.shiftWindow(shift.startTime, shift.endTime) === null) {
+        this.logger.warn(
+          `Shift ${shift.id} has no usable window ("${shift.startTime}"-"${shift.endTime}" is unreadable or zero-length) and was skipped by conflict detection`,
+        );
+        return false;
+      }
       return this.timesOverlap(
         startTime,
         endTime,
         shift.startTime,
         shift.endTime,
+        offsetDays,
       );
     });
   }
@@ -499,23 +521,71 @@ export class ScheduleService {
 
   // ============ PRIVATE HELPERS ============
 
+  /**
+   * A shift as a half-open `[start, end)` window in minutes, measured from the
+   * midnight of whichever day the caller is anchoring on.
+   *
+   * `offsetDays` places a shift belonging to a neighbouring date onto that same
+   * timeline, which is what makes an overnight shift comparable to the one that
+   * follows it the next morning.
+   *
+   * Returns `null` rather than a window for input it cannot read. `startTime`
+   * and `endTime` are `@Matches(/^([01]\d|2[0-3]):[0-5]\d$/)` on the DTO, so a
+   * row that fails here was not written through the API — a seed, a migration,
+   * or direct SQL. Skipping it is the lesser evil (treating it as a conflict
+   * would permanently block every future shift for that person), but the caller
+   * logs it, because the previous behaviour was to produce `NaN`, compare it,
+   * and silently report no conflict at all.
+   */
+  private shiftWindow(
+    startTime: string,
+    endTime: string,
+    offsetDays = 0,
+  ): MinuteWindow | null {
+    const start = minutesOfDay(startTime);
+    const end = minutesOfDay(endTime);
+    if (start === null || end === null) return null;
+
+    // Equal endpoints are a zero-length shift, not a 24-hour one. Reading
+    // `09:00`-`09:00` as a full day would make it collide with everything on
+    // the roster on the strength of what is almost certainly a typo.
+    if (start === end) return null;
+
+    const base = offsetDays * MINUTES_PER_DAY;
+    // An end at or before the start means the shift runs past its own midnight:
+    // 22:00-02:00 is [1320, 1560), not the empty backwards interval that the
+    // raw numbers describe.
+    return {
+      start: base + start,
+      end: base + (end < start ? end + MINUTES_PER_DAY : end),
+    };
+  }
+
+  /**
+   * Whether two shifts occupy any of the same time.
+   *
+   * This used to compare raw `h * 60 + m` values, which broke on exactly the
+   * shifts a roster most needs to catch. For an overnight shift the end lands
+   * numerically *before* the start (22:00 = 1320, 02:00 = 120), so
+   * `startA < endB && startB < endA` was false against nearly everything and
+   * the answer was "no conflict" — including against an identical copy of
+   * itself. A closing shift could be double-booked without a word.
+   *
+   * `offsetDaysB` is how many whole days B's own date sits after A's.
+   */
   private timesOverlap(
     startA: string,
     endA: string,
     startB: string,
     endB: string,
+    offsetDaysB = 0,
   ): boolean {
-    const toMinutes = (time: string): number => {
-      const [h, m] = time.split(':').map(Number);
-      return h * 60 + m;
-    };
+    const a = this.shiftWindow(startA, endA);
+    const b = this.shiftWindow(startB, endB, offsetDaysB);
+    if (!a || !b) return false;
 
-    const startAMin = toMinutes(startA);
-    const endAMin = toMinutes(endA);
-    const startBMin = toMinutes(startB);
-    const endBMin = toMinutes(endB);
-
-    // Two intervals overlap if one starts before the other ends
-    return startAMin < endBMin && startBMin < endAMin;
+    // Half-open, so touching endpoints do not overlap: a shift ending at 17:00
+    // and one starting at 17:00 are a handover, not a clash.
+    return a.start < b.end && b.start < a.end;
   }
 }
