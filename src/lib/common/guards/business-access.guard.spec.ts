@@ -16,7 +16,7 @@ import { BusinessAccessGuard } from './business-access.guard';
  * membership grants access *only* to businesses inside that same franchise.
  */
 
-type Membership = { role: string; permissions: string[] } | null;
+type Membership = { id: string; role: string; permissions: string[] } | null;
 
 /**
  * The shape the guard actually reads off a request, and writes back to.
@@ -29,6 +29,7 @@ interface GuardRequest {
   params: Record<string, unknown>;
   user?: { id: string };
   businessUser?: {
+    id?: string;
     role: string;
     permissions: string[];
     franchiseAccess?: boolean;
@@ -68,7 +69,9 @@ const makeGuard = (opts: {
   // public-route check must not be answered with the role list.
   const reflector = {
     getAllAndOverride: jest.fn((key: string) =>
-      key === 'PUBLIC' || key === 'OPTIONAL' ? opts.isPublic : opts.requiredRoles,
+      key === 'PUBLIC' || key === 'OPTIONAL'
+        ? opts.isPublic
+        : opts.requiredRoles,
     ),
   };
 
@@ -100,7 +103,6 @@ describe('BusinessAccessGuard — non-business-scoped requests', () => {
 
     await expect(guard.canActivate(context)).resolves.toBe(true);
   });
-
 });
 
 /**
@@ -129,7 +131,7 @@ describe('BusinessAccessGuard — unauthenticated', () => {
 
   it('does not resolve or attach a membership when it refuses', async () => {
     const { guard, context, request, prisma } = makeGuard({
-      businessUser: { role: 'manager', permissions: [] },
+      businessUser: { id: 'bu-1', role: 'manager', permissions: [] },
     });
     request.user = undefined;
 
@@ -191,7 +193,7 @@ describe('BusinessAccessGuard — blank businessId', () => {
     'never lets %s reach the handler unscoped',
     async (_label, value) => {
       const { guard, context, request, prisma } = makeGuard({
-        businessUser: { role: 'manager', permissions: [] },
+        businessUser: { id: 'bu-1', role: 'manager', permissions: [] },
       });
       request.params = { businessId: value };
 
@@ -226,7 +228,11 @@ describe('BusinessAccessGuard — blank businessId', () => {
 
   it('still resolves a normal businessId', async () => {
     const { guard, context, request } = makeGuard({
-      businessUser: { role: 'manager', permissions: ['orders.read'] },
+      businessUser: {
+        id: 'bu-1',
+        role: 'manager',
+        permissions: ['orders.read'],
+      },
     });
 
     await expect(guard.canActivate(context)).resolves.toBe(true);
@@ -239,7 +245,11 @@ describe('BusinessAccessGuard — blank businessId', () => {
 describe('BusinessAccessGuard — direct business membership', () => {
   it('grants access and attaches the role', async () => {
     const { guard, context, request } = makeGuard({
-      businessUser: { role: 'manager', permissions: ['orders.read'] },
+      businessUser: {
+        id: 'bu-1',
+        role: 'manager',
+        permissions: ['orders.read'],
+      },
     });
 
     await expect(guard.canActivate(context)).resolves.toBe(true);
@@ -248,6 +258,44 @@ describe('BusinessAccessGuard — direct business membership', () => {
     );
     // No franchise fallback should be consulted when a direct row exists.
     expect(request.businessUser.franchiseAccess).toBeUndefined();
+  });
+
+  it('attaches the membership id', async () => {
+    // `Shift.businessUserId`, `LeaveRequest.businessUserId` and
+    // `Appointment.staffId` all reference this row. Omitting it from the select
+    // is what made every `req.businessUser.id` read `undefined` — a permanent
+    // 400 on filing leave, and a dropped filter on reading it.
+    const { guard, context, request } = makeGuard({
+      businessUser: { id: 'bu-1', role: 'staff', permissions: [] },
+    });
+
+    await expect(guard.canActivate(context)).resolves.toBe(true);
+    expect(request.businessUser?.id).toBe('bu-1');
+  });
+
+  it('asks the database for the membership id', async () => {
+    const { guard, context, prisma } = makeGuard({
+      businessUser: { id: 'bu-1', role: 'staff', permissions: [] },
+    });
+
+    await guard.canActivate(context);
+    const [{ select }] = (
+      prisma.businessUser.findFirst.mock.calls as unknown[][]
+    )[0] as [{ select: Record<string, boolean> }];
+    expect(select.id).toBe(true);
+  });
+
+  it('caches under a key that a pre-id entry cannot answer', async () => {
+    // The cached object gained a field. Without a new key, entries written
+    // before the change keep being served for the whole 5-minute TTL — with
+    // `id` undefined, which is the exact state being fixed.
+    const { guard, context, cacheManager } = makeGuard({
+      businessUser: { id: 'bu-1', role: 'staff', permissions: [] },
+    });
+
+    await guard.canActivate(context);
+    const [key] = (cacheManager.get.mock.calls as unknown[][])[0] as [string];
+    expect(key).toContain('v2');
   });
 });
 
@@ -312,7 +360,7 @@ describe('BusinessAccessGuard — franchise fallback', () => {
 describe('BusinessAccessGuard — @BusinessRoles enforcement', () => {
   it('rejects a role outside the required set', async () => {
     const { guard, context } = makeGuard({
-      businessUser: { role: 'viewer', permissions: [] },
+      businessUser: { id: 'bu-1', role: 'viewer', permissions: [] },
       requiredRoles: ['business_owner', 'manager'],
     });
 

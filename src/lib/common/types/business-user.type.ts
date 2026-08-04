@@ -16,6 +16,16 @@
  *    have no access.
  */
 export interface RequestBusinessUser {
+  /**
+   * The `BusinessUser` row's own id — what `Shift.businessUserId`,
+   * `LeaveRequest.businessUserId` and `Appointment.staffId` reference.
+   *
+   * Optional, and the reason is the second case above: a franchise owner
+   * reaching one of their locations has no membership row, so there is no id to
+   * give them. A handler that needs one must say so rather than treating
+   * `undefined` as "no filter" — that turns a personal list into everyone's.
+   */
+  id?: string;
   role: string;
   permissions: string[];
   /** True when membership came from the franchise fallback, not a direct row. */
