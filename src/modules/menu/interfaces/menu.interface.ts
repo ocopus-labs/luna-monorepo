@@ -87,6 +87,23 @@ export interface MenuItem {
    */
   commissionType?: 'percentage' | 'flat';
   commissionValue?: number;
+  /**
+   * Whether this service occupies a chair, room or machine.
+   *
+   * Explicit rather than inferred, and deliberately *not* modelled the way
+   * `eligibleStaffIds` is. There, empty means "anyone" — the right default,
+   * because someone always performs the service. A resource is different: a
+   * consultation or a fringe trim may need none, so an empty-means-any rule
+   * would mean the day a salon adds one treatment room, every service in the
+   * catalog silently starts consuming it.
+   */
+  requiresResource?: boolean;
+  /**
+   * Which resources may be used, when one is required. Empty or absent means
+   * any active resource — the common case ("any chair"), which must not need
+   * configuring.
+   */
+  eligibleResourceIds?: string[];
 
   createdAt: string;
   updatedAt: string;

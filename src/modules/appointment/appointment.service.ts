@@ -26,6 +26,8 @@ import {
   InvalidSlotQueryError,
   generateSlots,
   type BusyBlock,
+  type ResourceAvailability,
+  type ResourceBusyBlock,
   type Slot,
   type StaffAvailability,
 } from './availability';
@@ -92,6 +94,8 @@ interface ResolvedService {
   bufferAfterMinutes: number;
   eligibleStaffIds: string[];
   staffId?: string;
+  requiresResource: boolean;
+  eligibleResourceIds: string[];
 }
 
 /**
@@ -109,6 +113,7 @@ const APPOINTMENT_CUSTOMER = {
 } satisfies Prisma.AppointmentInclude;
 
 export const OVERLAP_CONSTRAINT = 'appointments_staff_overlap_excl';
+export const RESOURCE_OVERLAP_CONSTRAINT = 'appointments_resource_overlap_excl';
 
 /**
  * The Postgres exclusion violation.
@@ -121,18 +126,38 @@ export const OVERLAP_CONSTRAINT = 'appointments_staff_overlap_excl';
  * text, wrapped in a `ConnectorError(...)` string.
  *
  * So string matching is not laziness here, it is the only signal available.
- * Both markers are checked: the constraint name alone would miss a future
- * exclusion constraint on resources (Phase 4), and `23P01` alone would catch
- * one that a caller may want to handle differently.
+ * Both markers are checked: `23P01` alone would catch a future exclusion
+ * constraint a caller may want to handle differently, and the constraint names
+ * alone would miss one that Postgres reports without naming.
  */
 function isOverlapConflict(error: unknown): boolean {
-  const message =
-    error instanceof Prisma.PrismaClientKnownRequestError
-      ? `${error.message} ${JSON.stringify(error.meta ?? {})}`
-      : error instanceof Error
-        ? error.message
-        : '';
-  return message.includes(OVERLAP_CONSTRAINT) || message.includes('23P01');
+  const message = errorText(error);
+  return (
+    message.includes(OVERLAP_CONSTRAINT) ||
+    message.includes(RESOURCE_OVERLAP_CONSTRAINT) ||
+    message.includes('23P01')
+  );
+}
+
+function errorText(error: unknown): string {
+  return error instanceof Prisma.PrismaClientKnownRequestError
+    ? `${error.message} ${JSON.stringify(error.meta ?? {})}`
+    : error instanceof Error
+      ? error.message
+      : '';
+}
+
+/**
+ * Which of the two collided, so the front desk is told something true.
+ *
+ * "That slot has since been booked for this staff member" is actively
+ * misleading when the stylist is free and Room 2 is not -- the receptionist
+ * would go looking for a diary clash that does not exist.
+ */
+function overlapMessage(error: unknown): string {
+  return errorText(error).includes(RESOURCE_OVERLAP_CONSTRAINT)
+    ? 'That resource is already booked for this time.'
+    : 'That slot has since been booked for this staff member.';
 }
 
 @Injectable()
@@ -164,6 +189,7 @@ export class AppointmentService {
         restaurantId,
         blockStartAt: { gte: from, lt: to },
         ...(query.staffId ? { staffId: query.staffId } : {}),
+        ...(query.resourceId ? { resourceId: query.resourceId } : {}),
         ...(query.status ? { status: query.status } : {}),
       },
       include: APPOINTMENT_CUSTOMER,
@@ -200,7 +226,10 @@ export class AppointmentService {
 
     const dayStart = parseDateOnlyInTz(query.date, timeZone);
     const dayEnd = startOfDayOffsetInTz(dayStart, 1, timeZone);
-    const busy = await this.busyBlocks(restaurantId, dayStart, dayEnd);
+    const [busy, resources] = await Promise.all([
+      this.busyBlocks(restaurantId, dayStart, dayEnd),
+      this.resourcesFor(restaurantId, service),
+    ]);
 
     try {
       const slots = generateSlots({
@@ -211,7 +240,9 @@ export class AppointmentService {
         bufferBeforeMinutes: service.bufferBeforeMinutes,
         bufferAfterMinutes: service.bufferAfterMinutes,
         staff,
-        busy,
+        busy: busy.staff,
+        resources,
+        resourceBusy: busy.resources,
         granularityMinutes:
           query.granularityMinutes ?? DEFAULT_SLOT_GRANULARITY_MINUTES,
         now: new Date(),
@@ -244,6 +275,16 @@ export class AppointmentService {
 
     const window = this.windowFor(dto.date, dto.startTime, timeZone, services);
 
+    // A client-supplied resource is validated; an absent one is chosen here.
+    // Either way the exclusion constraint has the final say.
+    let resourceId: string | null = null;
+    if (dto.resourceId) {
+      await this.assertResourceInTenant(restaurantId, dto.resourceId);
+      resourceId = dto.resourceId;
+    } else {
+      resourceId = await this.pickResource(restaurantId, services, window);
+    }
+
     const created = await this.prisma
       .$transaction(async (tx) => {
         const appointment = await tx.appointment.create({
@@ -252,6 +293,7 @@ export class AppointmentService {
             appointmentNumber: generateAppointmentNumber(),
             customerId: dto.customerId ?? null,
             staffId: dto.staffId ?? null,
+            resourceId,
             startAt: window.startAt,
             endAt: window.endAt,
             blockStartAt: window.blockStartAt,
@@ -291,7 +333,7 @@ export class AppointmentService {
       .catch((e: unknown) => {
         if (isOverlapConflict(e)) {
           throw new ConflictException(
-            'That time was just booked for this staff member. Pick another slot.',
+            `${overlapMessage(e)} Pick another slot.`,
           );
         }
         throw e;
@@ -319,6 +361,13 @@ export class AppointmentService {
     const { timeZone } = await this.outlet(restaurantId);
     const staffId = dto.staffId ?? existing.staffId;
     if (dto.staffId) await this.assertStaffInTenant(restaurantId, dto.staffId);
+    if (dto.resourceId) {
+      await this.assertResourceInTenant(restaurantId, dto.resourceId);
+    }
+    // The room it is already in, unless the caller moves it. Deliberately not
+    // re-picked: a booking that has been deliberately placed in Room 2 should
+    // not hop to Room 1 because someone moved it by ten minutes.
+    const resourceId = dto.resourceId ?? existing.resourceId;
 
     // Re-derive the window from the snapshot rather than trusting the client's
     // arithmetic: the durations that produced this booking are what it is.
@@ -331,6 +380,7 @@ export class AppointmentService {
           where: { id },
           data: {
             staffId,
+            resourceId,
             startAt: window.startAt,
             endAt: window.endAt,
             blockStartAt: window.blockStartAt,
@@ -348,6 +398,7 @@ export class AppointmentService {
             from: existing.startAt.toISOString(),
             to: updated.startAt.toISOString(),
             staffId,
+            resourceId,
           },
         );
 
@@ -355,9 +406,7 @@ export class AppointmentService {
       })
       .catch((e: unknown) => {
         if (isOverlapConflict(e)) {
-          throw new ConflictException(
-            'That time is already booked for this staff member.',
-          );
+          throw new ConflictException(overlapMessage(e));
         }
         throw e;
       });
@@ -413,9 +462,7 @@ export class AppointmentService {
         // Re-entering a blocking status (checked_in -> in_progress) re-arms the
         // constraint against rows booked while this one was free.
         if (isOverlapConflict(e)) {
-          throw new ConflictException(
-            'That slot has since been booked for this staff member.',
-          );
+          throw new ConflictException(overlapMessage(e));
         }
         throw e;
       });
@@ -563,6 +610,97 @@ export class AppointmentService {
     }
   }
 
+  /**
+   * Same hole as `assertStaffInTenant`, same fix. `appointments.resource_id`
+   * references `resources(id)` with no tenant component, so nothing in the
+   * database stops one salon's booking from claiming another salon's room —
+   * which would then hold that room against its real owner's diary, because
+   * the exclusion constraint keys on `(restaurant_id, resource_id, …)`.
+   */
+  private async assertResourceInTenant(
+    restaurantId: string,
+    resourceId: string,
+  ) {
+    const resource = await this.prisma.resource.findFirst({
+      where: { id: resourceId, restaurantId },
+      select: { id: true, status: true },
+    });
+    if (!resource) {
+      throw new BadRequestException('Resource not found in this business');
+    }
+    if (resource.status !== 'active') {
+      throw new BadRequestException('That resource is no longer in use');
+    }
+  }
+
+  /**
+   * The resource a booking should occupy, chosen server-side when the client
+   * did not name one.
+   *
+   * Returns `null` when no service in the booking needs one — the state every
+   * business is in before it configures any rooms, and the reason this is not
+   * simply "pick the first active resource".
+   *
+   * The choice is only a *preference*: the exclusion constraint is what decides
+   * whether it sticks. Two receptionists picking the same free room a moment
+   * apart both pass this and one gets a 409, which is the same bargain the
+   * staff constraint makes.
+   */
+  private async pickResource(
+    restaurantId: string,
+    services: ResolvedService[],
+    at: { blockStartAt: Date; blockEndAt: Date },
+  ): Promise<string | null> {
+    const needing = services.filter((service) => service.requiresResource);
+    if (needing.length === 0) return null;
+
+    // Every service in the booking must be able to use it — a colour and a cut
+    // taken as one block occupy one chair for the whole time. An empty list
+    // means "any", so it constrains nothing.
+    const eligible = needing
+      .map((service) => service.eligibleResourceIds)
+      .filter((ids) => ids.length > 0);
+
+    const candidates = await this.prisma.resource.findMany({
+      where: {
+        restaurantId,
+        status: 'active',
+        ...(eligible.length > 0
+          ? { AND: eligible.map((ids) => ({ id: { in: ids } })) }
+          : {}),
+      },
+      select: { id: true },
+      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+    });
+    if (candidates.length === 0) {
+      throw new BadRequestException(
+        'This service needs a room or chair, and none is set up. Add one under Appointments settings.',
+      );
+    }
+
+    const taken = await this.prisma.appointment.findMany({
+      where: {
+        restaurantId,
+        resourceId: { in: candidates.map((c) => c.id) },
+        status: { in: BLOCKING_STATUSES },
+        // Half-open overlap, matching the constraint: a booking that ends
+        // exactly when this one starts does not collide.
+        blockStartAt: { lt: at.blockEndAt },
+        blockEndAt: { gt: at.blockStartAt },
+      },
+      select: { resourceId: true },
+    });
+    const busy = new Set(taken.map((row) => row.resourceId));
+
+    const free = candidates.find((candidate) => !busy.has(candidate.id));
+    if (!free) {
+      throw new ConflictException(
+        'Every room that can take this service is booked at that time.',
+      );
+    }
+    return free.id;
+  }
+
   private async assertCustomerInTenant(
     restaurantId: string,
     customerId: string,
@@ -599,6 +737,8 @@ export class AppointmentService {
       bufferAfterMinutes: item.bufferAfterMinutes ?? 0,
       eligibleStaffIds: item.eligibleStaffIds ?? [],
       staffId: line.staffId,
+      requiresResource: item.requiresResource === true,
+      eligibleResourceIds: item.eligibleResourceIds ?? [],
     };
   }
 
@@ -692,6 +832,11 @@ export class AppointmentService {
       bufferBeforeMinutes: l.bufferBeforeMinutes ?? 0,
       bufferAfterMinutes: l.bufferAfterMinutes ?? 0,
       eligibleStaffIds: [],
+      // Reschedule re-reads the requirement from the catalog rather than the
+      // snapshot: whether a service needs a room is a current fact about the
+      // salon, not a record of what the customer was quoted.
+      requiresResource: false,
+      eligibleResourceIds: [],
       // Carried through for commission. A booking may name a different member
       // per service -- a colour by one stylist, the cut by another -- and the
       // payout has to follow the line, not the booking.
@@ -814,30 +959,80 @@ export class AppointmentService {
     }));
   }
 
+  /**
+   * Everything already committed in the window, split by what it occupies.
+   *
+   * One booking can produce two blocks -- the stylist's and the room's -- and
+   * either can be absent. The `staffId: { not: null }` filter this used to
+   * carry has to go: a booking with no assigned stylist still holds its room,
+   * and dropping it would offer that room to somebody else.
+   */
   private async busyBlocks(
     restaurantId: string,
     from: Date,
     to: Date,
-  ): Promise<BusyBlock[]> {
+  ): Promise<{ staff: BusyBlock[]; resources: ResourceBusyBlock[] }> {
     const rows = await this.prisma.appointment.findMany({
       where: {
         restaurantId,
         status: { in: BLOCKING_STATUSES },
-        staffId: { not: null },
+        OR: [{ staffId: { not: null } }, { resourceId: { not: null } }],
         // Overlap, not containment: a booking that began before the window is
         // still occupying part of it.
         blockStartAt: { lt: to },
         blockEndAt: { gt: from },
       },
-      select: { staffId: true, blockStartAt: true, blockEndAt: true },
+      select: {
+        staffId: true,
+        resourceId: true,
+        blockStartAt: true,
+        blockEndAt: true,
+      },
     });
 
-    return rows
-      .filter((r): r is typeof r & { staffId: string } => r.staffId !== null)
-      .map((r) => ({
-        staffId: r.staffId,
-        start: r.blockStartAt,
-        end: r.blockEndAt,
-      }));
+    const staff: BusyBlock[] = [];
+    const resources: ResourceBusyBlock[] = [];
+    for (const row of rows) {
+      if (row.staffId) {
+        staff.push({
+          staffId: row.staffId,
+          start: row.blockStartAt,
+          end: row.blockEndAt,
+        });
+      }
+      if (row.resourceId) {
+        resources.push({
+          resourceId: row.resourceId,
+          start: row.blockStartAt,
+          end: row.blockEndAt,
+        });
+      }
+    }
+    return { staff, resources };
+  }
+
+  /**
+   * Resources this service may use, in the salon's own order.
+   *
+   * Empty when the service needs none, which is what tells the engine to
+   * return `resourceId: null` rather than to find nothing free.
+   */
+  private async resourcesFor(
+    restaurantId: string,
+    service: ResolvedService,
+  ): Promise<ResourceAvailability[]> {
+    if (!service.requiresResource) return [];
+    const rows = await this.prisma.resource.findMany({
+      where: {
+        restaurantId,
+        status: 'active',
+        ...(service.eligibleResourceIds.length > 0
+          ? { id: { in: service.eligibleResourceIds } }
+          : {}),
+      },
+      select: { id: true },
+      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+    });
+    return rows.map((row) => ({ resourceId: row.id }));
   }
 }

@@ -78,6 +78,7 @@ Table restaurants {
   agentUsageDaily agent_usage_daily [not null]
   appointments appointments [not null]
   staffCommissions staff_commissions [not null]
+  resources resources [not null]
 }
 
 Table users {
@@ -709,6 +710,16 @@ and costs real Prisma ergonomics on every write. **The service must
 validate that staffId belongs to restaurantId**, with a test -- the
 schedule module omits exactly this check on `businessUserId` and is a live
 cross-tenant write path as a result.']
+  resourceId String [note: 'The chair, room or piece of equipment this booking occupies.
+
+Nullable, and null for every booking a salon takes before it has told the
+system what its rooms are -- which is the state every business starts in.
+A second exclusion constraint protects it, exempting NULL exactly as the
+staff one does: a booking with no resource collides with nothing.
+
+Carries the same tenant hole as `staffId`: the FK points at
+`resources(id)` with no tenant component, so **the service must validate
+that resourceId belongs to restaurantId**.']
   orderId String [unique, note: 'Set at checkout in Phase 3. One order per appointment.']
   startAt DateTime [not null, note: 'The service window -- what the customer is told and what the calendar
 renders.']
@@ -742,6 +753,7 @@ this. Contains no customer PII; a spec asserts it.']
   restaurant restaurants [not null]
   customer customers
   staff business_users
+  resource resources
   order orders
 
   Note: 'A booked slot of a staff member\'s time. The salon/spa/clinic counterpart to
@@ -755,6 +767,36 @@ code, so Postgres has to know what the values mean -- `tstzrange` requires
 it. Storing UTC by convention in a zone-less column works only while every
 session\'s TimeZone setting agrees, which is not a property worth betting
 double-bookings on.'
+}
+
+Table resources {
+  id String [pk]
+  restaurantId String [not null]
+  name String [not null]
+  type String [not null, default: 'chair', note: 'chair | room | equipment | other -- for grouping in the UI.']
+  status String [not null, default: 'active', note: 'active | inactive. Inactive keeps history readable without offering the
+resource for new bookings; deleting would orphan every past appointment.']
+  sortOrder Int [not null, default: 0]
+  notes String
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  restaurant restaurants [not null]
+  appointments appointments [not null]
+
+  indexes {
+    (restaurantId, name) [unique]
+  }
+
+  Note: 'A chair, room or piece of equipment a booking occupies.
+
+Phase 4 of docs/SALON-VERTICAL-SPEC.md. Deliberately one table rather than
+one per kind: a salon\'s constraint is "this thing can only be in one place
+at a time", and that is identical for a styling chair, a treatment room and
+a laser. `type` is a label for grouping, not a behaviour switch.
+
+Resources are not staff. A stylist has shifts, leave and a commission rate;
+a chair has none of those and never will, which is why this is not a role on
+`BusinessUser`.'
 }
 
 Table staff_commissions {
@@ -1831,7 +1873,11 @@ Ref: appointments.customerId > customers.id [delete: Set Null]
 
 Ref: appointments.staffId > business_users.id [delete: Set Null]
 
+Ref: appointments.resourceId > resources.id [delete: Set Null]
+
 Ref: appointments.orderId - orders.id [delete: Set Null]
+
+Ref: resources.restaurantId > restaurants.id [delete: Cascade]
 
 Ref: staff_commissions.restaurantId > restaurants.id [delete: Cascade]
 

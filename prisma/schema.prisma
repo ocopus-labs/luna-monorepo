@@ -98,6 +98,7 @@ model Restaurant {
   agentUsageDaily       AgentUsageDaily[]
   appointments          Appointment[]
   staffCommissions      StaffCommission[]
+  resources             Resource[]
 
   @@index([ownerId])
   @@index([slug])
@@ -887,6 +888,17 @@ model Appointment {
   /// schedule module omits exactly this check on `businessUserId` and is a live
   /// cross-tenant write path as a result.
   staffId           String? @map("staff_id")
+  /// The chair, room or piece of equipment this booking occupies.
+  ///
+  /// Nullable, and null for every booking a salon takes before it has told the
+  /// system what its rooms are -- which is the state every business starts in.
+  /// A second exclusion constraint protects it, exempting NULL exactly as the
+  /// staff one does: a booking with no resource collides with nothing.
+  ///
+  /// Carries the same tenant hole as `staffId`: the FK points at
+  /// `resources(id)` with no tenant component, so **the service must validate
+  /// that resourceId belongs to restaurantId**.
+  resourceId        String? @map("resource_id")
   /// Set at checkout in Phase 3. One order per appointment.
   orderId           String? @unique @map("order_id")
 
@@ -933,15 +945,51 @@ model Appointment {
   restaurant Restaurant    @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
   customer   Customer?     @relation(fields: [customerId], references: [id], onDelete: SetNull)
   staff      BusinessUser? @relation(fields: [staffId], references: [id], onDelete: SetNull)
+  resource   Resource?     @relation(fields: [resourceId], references: [id], onDelete: SetNull)
   order      Order?        @relation(fields: [orderId], references: [id], onDelete: SetNull)
 
   // Availability and calendar queries both range over the *occupied* window --
   // a booking whose buffer has already started is not free.
   @@index([restaurantId, blockStartAt])
   @@index([restaurantId, staffId, blockStartAt])
+  @@index([restaurantId, resourceId, blockStartAt])
   @@index([restaurantId, status])
   @@index([customerId])
   @@map("appointments")
+}
+
+/// A chair, room or piece of equipment a booking occupies.
+///
+/// Phase 4 of docs/SALON-VERTICAL-SPEC.md. Deliberately one table rather than
+/// one per kind: a salon's constraint is "this thing can only be in one place
+/// at a time", and that is identical for a styling chair, a treatment room and
+/// a laser. `type` is a label for grouping, not a behaviour switch.
+///
+/// Resources are not staff. A stylist has shifts, leave and a commission rate;
+/// a chair has none of those and never will, which is why this is not a role on
+/// `BusinessUser`.
+model Resource {
+  id           String @id @default(uuid())
+  restaurantId String @map("restaurant_id")
+  name         String
+  /// chair | room | equipment | other -- for grouping in the UI.
+  type         String @default("chair")
+  /// active | inactive. Inactive keeps history readable without offering the
+  /// resource for new bookings; deleting would orphan every past appointment.
+  status       String @default("active")
+  sortOrder    Int    @default(0) @map("sort_order")
+  notes        String? @db.Text
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  restaurant   Restaurant    @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  appointments Appointment[]
+
+  /// Two chairs called "Chair 1" is a data-entry slip, not a configuration.
+  @@unique([restaurantId, name])
+  @@index([restaurantId, status])
+  @@map("resources")
 }
 
 /// What one staff member earned on one order line.
