@@ -28,20 +28,49 @@ import {
 } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 
+/**
+ * Roles that may see a customer's personal data.
+ *
+ * STAFF is included deliberately and is not an oversight: the POS customer
+ * picker looks a customer up by phone at the till, and STAFF can already create
+ * and update them. A till that cannot find a regular is a till nobody uses.
+ *
+ * VIEWER and ACCOUNTANT are excluded just as deliberately. Neither holds any
+ * customer permission in `roles.constants.ts` — VIEWER's list is
+ * business/operations/catalog/inventory/scheduling reads plus `analytics:view`,
+ * and ACCOUNTANT's is billing and expenses. Their read-only remit is the shape
+ * of the business, not the names and phone numbers of the people in it.
+ */
+const CUSTOMER_PII_ROLES = [
+  USER_ROLES.SUPER_ADMIN,
+  USER_ROLES.FRANCHISE_OWNER,
+  USER_ROLES.RESTAURANT_OWNER,
+  USER_ROLES.MANAGER,
+  USER_ROLES.STAFF,
+] as const;
+
+/**
+ * Every endpoint on this controller requires a role, because the guard treats
+ * an absent `@BusinessRoles` as "no restriction" and six reads here had none.
+ *
+ * That is what let a VIEWER — the role that exists to be harmless — list every
+ * customer, look one up by phone, and read the insights panel, each of which
+ * returns PII decrypted from AES-256-GCM on the way out. Any member of the
+ * business could pull the whole customer book.
+ *
+ * The class-level decorator is the fix for the failure mode, not just for the
+ * six endpoints: `getAllAndOverride([handler, class])` means a handler added
+ * tomorrow inherits this floor and has to opt *out* deliberately. Forgetting
+ * now denies rather than exposes.
+ */
 @Controller('business/:businessId/customers')
 @UsePipes(new ValidationPipe({ transform: true }))
 @Sanitize()
+@BusinessRoles(...CUSTOMER_PII_ROLES)
 export class CustomerController {
   constructor(private readonly customerService: CustomerService) {}
 
   @Post()
-  @BusinessRoles(
-    USER_ROLES.SUPER_ADMIN,
-    USER_ROLES.FRANCHISE_OWNER,
-    USER_ROLES.RESTAURANT_OWNER,
-    USER_ROLES.MANAGER,
-    USER_ROLES.STAFF,
-  )
   async create(
     @Param('businessId') businessId: string,
     @Body() dto: CreateCustomerDto,
@@ -75,17 +104,40 @@ export class CustomerController {
     });
   }
 
+  /**
+   * Four counts and nothing else — total, active, inactive, new this month.
+   * The only endpoint here with no personal data in its response, so it keeps
+   * the analytics roles that could already reach it. Both hold
+   * `analytics:view`, and a dashboard tile showing a customer count should not
+   * need permission to read the customers.
+   */
   @Get('stats')
+  @BusinessRoles(
+    ...CUSTOMER_PII_ROLES,
+    USER_ROLES.VIEWER,
+    USER_ROLES.ACCOUNTANT,
+  )
   async getStats(@Param('businessId') businessId: string) {
     return this.customerService.getStats(businessId);
   }
 
+  /**
+   * Not grouped with `stats` despite reading like a sibling: the "top customers
+   * by spending" section selects `c.name, c.phone` and decrypts the phone
+   * before returning it. Aggregate framing, PII payload — so it inherits the
+   * class default.
+   */
   @Get('insights')
   @HttpCacheTTL(60)
   async getInsights(@Param('businessId') businessId: string) {
     return this.customerService.getCustomerInsights(businessId);
   }
 
+  /**
+   * Narrower than the class default on purpose: bulk extraction of the whole
+   * customer book to a file is a different risk from looking one person up at
+   * the till, so STAFF is left out.
+   */
   @Get('export')
   @BusinessRoles(
     USER_ROLES.SUPER_ADMIN,
@@ -156,13 +208,6 @@ export class CustomerController {
   }
 
   @Patch(':customerId')
-  @BusinessRoles(
-    USER_ROLES.SUPER_ADMIN,
-    USER_ROLES.FRANCHISE_OWNER,
-    USER_ROLES.RESTAURANT_OWNER,
-    USER_ROLES.MANAGER,
-    USER_ROLES.STAFF,
-  )
   async update(
     @Param('businessId') businessId: string,
     @Param('customerId') customerId: string,
@@ -182,6 +227,7 @@ export class CustomerController {
     );
   }
 
+  /** Same reasoning as `export`: destroying a record is not till work. */
   @Delete(':customerId')
   @HttpCode(HttpStatus.OK)
   @BusinessRoles(
