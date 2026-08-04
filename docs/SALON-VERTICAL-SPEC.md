@@ -497,7 +497,7 @@ dialog (customer → service → staff → slot), status actions. Add
 `'/appointments': 'appointments'` to `ROUTE_FEATURE_MAP`. shadcn primitives and semantic
 tokens only; `Shimmer` for the calendar's loading state.
 
-### Phase 3 — Appointment → checkout *(~1 week)*
+### Phase 3 — Appointment → checkout *(~1 week)* — **DONE (2026-08-04)**
 
 Where the vertical becomes a business rather than a calendar. **This is money-path work:
 mandatory unit tests, server-side reprice, side-effects inside the order transaction.**
@@ -512,6 +512,45 @@ mandatory unit tests, server-side reprice, side-effects inside the order transac
   revenue from walk-in.
 - Deposits / prepaid bookings: **defer.** It's a partial-payment-before-fulfilment flow with
   its own refund semantics. Note it, don't build it.
+
+**What shipped.** `POST /appointments/:id/checkout`, taking no body — every input is either
+the appointment or the catalog, both read server-side. `AppointmentService.checkout` is
+deliberately short: it contributes *which* services and *for whom*, and `OrderService` does
+the money. It reuses `createOrder` rather than assembling an order itself, which is what
+keeps tax, currency stamping, the order-limit check, the `OrderItem` dual-write, the audit
+row and the outbox event from forking a third time — `customer-order` and `online-order`
+already build orders inline, and that is the shape this was not going to add to.
+
+**The concurrency answer, verified against the live database rather than assumed.**
+`CreateOrderOptions.appointmentId` claims the appointment *inside the order transaction*,
+as a conditional `updateMany` on `orderId: null`, written last. Two tills checking the same
+appointment out at once: the second blocks on the row lock, then matches no rows, throws,
+and takes its own half-written order down with it. A post-commit link would instead leave an
+orphan order with real money on it. Seven probes against the dev DB confirm each step,
+including that the second transaction genuinely blocks and that the losing order never
+exists.
+
+**Two decisions worth writing down:**
+
+- **Availability is lifted at checkout, prices are not** (`allowUnavailableItems`). An
+  unavailable service means "nobody may book this now" — a treatment withdrawn because the
+  stylist who performed it has left. It cannot also mean "never invoice the appointment
+  where it was performed yesterday". A tampered price is still refused, and a service
+  *deleted* from the catalog still blocks: there is no price to re-read, and falling back to
+  the snapshot is the exact thing this path exists to prevent.
+- **Price drift is surfaced, not swallowed.** Where the catalog has moved since booking, the
+  response carries `priceChanges` and the dialog holds open showing quoted → charged. The
+  front desk should not learn about it from the customer's reaction.
+
+**Known wart, deliberately left:** the order is written with `orderType: 'dine_in'`, the
+only on-premises bucket the schema has, so a salon's order list and receipt read "Dine In".
+`orderSource`/`orderChannel` are what analytics splits on, per the bullet above; the label
+belongs in the frontend's `catalogVocabulary` alongside Menu→Services, not in a fifth
+`OrderType` value rippling through fifteen display sites.
+
+**Not built, as planned:** deposits and prepaid bookings. Also not built: per-line staff
+attribution on the order. It is not needed — Phase 4 commission joins order → appointment →
+`staffId`, which the `orderId` link already makes possible.
 
 ### Phase 4 — Salon operational depth *(~2 weeks)*
 
