@@ -224,7 +224,74 @@ Reuse the menu module rather than building a second catalog.
 and inventory linkage, and it would need its own path through order creation. The cost of the
 extra fields on `MenuItem` is far lower than a second catalog the money path has to learn.
 
-### Phase 2 — Appointments core *(~2–2.5 weeks)* — **DESIGN RESOLVED (2026-07-29)**
+### Phase 2 — Appointments core *(~2–2.5 weeks)* — **DONE (2026-08-03)**
+
+All five commits shipped, plus a sixth on the backend. What landed:
+
+1. `wallClockStringToUtc` / `wallClockMinutesToUtc` / `businessHoursWindowsFor` /
+   `@IsTimeZone()` wired into the business DTOs.
+2. `Appointment` model, `btree_gist`, and the `EXCLUDE USING gist` overlap constraint —
+   verified against the live database across 14 cases (back-to-back allowed, buffer-only
+   overlap rejected, `cancelled`/`no_show` free the slot, zero-length and reversed windows
+   rejected by CHECK).
+3. Pure `availability.ts` with the DST tests, which found a real bug: on a spring-forward
+   day the non-existent 02:00 wall clock composes to the 03:00 instant, yielding a
+   duplicate slot and a zero-length booking that violates the CHECK constraint — a 500 at
+   booking time. Fixed with a round-trip guard on the start side only.
+4. Service, controller and DTOs. `staffId`/`customerId` are checked against the tenant
+   because the FK cannot: `appointments.staff_id` references `business_users(id)` with no
+   tenant component, and the live database accepts a cross-tenant assignment.
+5. Backend: `list`/`get` join the customer, name only.
+6. Frontend: the day diary, booking dialog, status actions, reschedule, nav entries.
+
+**Two corrections to what this section said before it was built:**
+
+- The exclusion violation surfaces as a **`PrismaClientUnknownRequestError`** with `code`
+  and `meta` both `undefined` — not a `PrismaClientKnownRequestError`. There is no code to
+  match on at all; SQLSTATE `23P01` and the constraint name exist only inside the message
+  text, wrapped in a `ConnectorError(...)` string. String matching is the only signal
+  available. Probed against the live database after a test passed against a shape that
+  never occurs.
+- `tstzrange(start_at, end_at)` does not compile against Prisma's default `TIMESTAMP(3)`;
+  the columns must be `@db.Timestamptz(3)`, which is what shipped.
+
+**Not yet done:** both migrations are authored and applied locally only. The overlap
+migration is the first in this repo's history to need `CREATE EXTENSION` privilege on the
+deploy role — `entrypoint.sh` retries 30× and then exits 1, so a role without it fails the
+deploy loudly rather than silently skipping the constraint.
+
+**Unblocked (2026-08-04).** Three further commits made the diary actually bookable, and two
+of the three were found by running the chain against the dev database rather than against
+fixtures:
+
+7. `BusinessAccessGuard` selected only `role` and `permissions`, so `req.businessUser.id`
+   was `undefined` everywhere. Filing leave always 400'd, and the STAFF branch of the
+   leave-request list silently dropped its own-rows-only filter — every staff member could
+   read the whole business's leave history, reasons included. Both handlers now fail closed
+   when there is genuinely no membership row (the franchise-owner case).
+8. The frontend schedule client was rewritten against the real contract. `userId` →
+   `businessUserId` was the blocking part; retyping also surfaced that `ShiftTemplate` has
+   no `isActive` column (the template list filtered on it, hiding every template),
+   `LeaveRequest` has `approvedBy`/`approvedAt` rather than a `reviewer` relation that does
+   not exist, and `getOvertimeReport` is wrapped in `{ report }`. Roster rows now come from
+   the active team, so a week nobody has been rostered for is still clickable.
+9. **`generateSlots` returned nothing for an outlet with no configured opening hours.**
+   `settings.businessHours` is optional and onboarding never asks for it, so that is the
+   state every business is in on day one — the intersection with an empty window list was
+   empty on every date, forever. Fail-closed was right for "configured and shut on this
+   day" and wrong for "said nothing at all"; `hasBusinessHours()` now separates the two.
+   Malformed-but-present still counts as configured.
+
+Verified end to end against the live dev database inside a rolled-back transaction: a shift
+written with a `BusinessUser.id` is accepted, the same row written with a user-account id is
+refused by the FK (so the old payload could never have worked), `staffFor`'s query finds it,
+and the engine produces 15 bookable slots.
+
+Original design notes follow.
+
+---
+
+**DESIGN RESOLVED (2026-07-29)**
 
 Seven read-only surveys of the surrounding subsystems settled the open questions below.
 Where this section and the original plan (kept after it) disagree, this section wins.
@@ -340,6 +407,20 @@ the schedule module is broken end to end (`req.businessUser` carries no `id`, so
 `businessUserId`, so no shift can be created from the UI at all), and there is no calendar or
 timeline component anywhere in the frontend to reuse — the staff roster is an inline
 `<table>` whitelisted out of the design-token guardrail.
+
+*Confirmed while building commit 5, and worse than first described.* The schedule drift is
+not one field name: `getRoster` returns a bare array of
+`{ businessUserId, businessUser, days }`, while the frontend client declares
+`{ roster: [{ userId, user, shifts }], startDate, endDate }` — a different envelope, a
+different key and a different nesting. The id is the substantive part: `Shift.businessUserId`
+and `Appointment.staffId` are both `BusinessUser.id`, and the schedule page carries
+`user.id` throughout (`teamMembers.find((m) => m.userId === shiftUserId)`), so renaming the
+field alone would write the wrong id and availability would still never match. The day view
+built here already keys its columns on `BusinessUser.id`, which is the correct side.
+
+**Fixed 2026-08-04** in commits 7–9 above, along with a third blocker neither survey caught:
+availability returned nothing for any outlet that had never configured opening hours, which
+is every outlet on day one.
 
 Original plan follows, for the record.
 
