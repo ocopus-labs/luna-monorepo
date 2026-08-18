@@ -202,6 +202,22 @@ export class CreateMenuItemDto {
   @IsString({ each: true })
   @IsOptional()
   eligibleStaffIds?: string[];
+
+  /**
+   * Whether this service occupies a chair, room or machine. Explicit, because
+   * "empty means any" -- the convention `eligibleStaffIds` uses -- would make
+   * every service in the catalog start consuming a room the day a salon adds
+   * its first one.
+   */
+  @IsBoolean()
+  @IsOptional()
+  requiresResource?: boolean;
+
+  /** Empty or absent means any active resource: the "any chair" case. */
+  @IsArray()
+  @IsString({ each: true })
+  @IsOptional()
+  eligibleResourceIds?: string[];
 }
 
 export class BulkPriceUpdateItemDto {
@@ -343,4 +359,20 @@ export class UpdateMenuItemDto {
   @IsString({ each: true })
   @IsOptional()
   eligibleStaffIds?: string[];
+
+  /**
+   * Whether this service occupies a chair, room or machine. Explicit, because
+   * "empty means any" -- the convention `eligibleStaffIds` uses -- would make
+   * every service in the catalog start consuming a room the day a salon adds
+   * its first one.
+   */
+  @IsBoolean()
+  @IsOptional()
+  requiresResource?: boolean;
+
+  /** Empty or absent means any active resource: the "any chair" case. */
+  @IsArray()
+  @IsString({ each: true })
+  @IsOptional()
+  eligibleResourceIds?: string[];
 }

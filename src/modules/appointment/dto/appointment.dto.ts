@@ -96,6 +96,15 @@ export class CreateAppointmentDto {
   @IsString()
   staffId?: string;
 
+  /**
+   * The chair or room to occupy. Omit and the server picks the first eligible
+   * one that is free -- which is what the booking screen does, because a
+   * receptionist should not have to solve the packing problem by hand.
+   */
+  @IsOptional()
+  @IsString()
+  resourceId?: string;
+
   @IsOptional()
   @IsString()
   customerId?: string;
@@ -128,6 +137,11 @@ export class RescheduleAppointmentDto {
   @IsOptional()
   @IsString()
   staffId?: string;
+
+  /** Move it to a different chair or room. */
+  @IsOptional()
+  @IsString()
+  resourceId?: string;
 }
 
 export class UpdateAppointmentStatusDto {
@@ -151,6 +165,10 @@ export class ListAppointmentsQueryDto {
   @IsOptional()
   @IsString()
   staffId?: string;
+
+  @IsOptional()
+  @IsString()
+  resourceId?: string;
 
   @IsOptional()
   @IsIn([...APPOINTMENT_STATUSES])

@@ -56,6 +56,23 @@ export interface BusyBlock {
   end: Date;
 }
 
+/**
+ * A chair, room or machine the service may occupy.
+ *
+ * No shifts: a room does not clock on. Its only constraint is what is already
+ * booked into it, which is why this carries busy blocks and nothing else.
+ */
+export interface ResourceAvailability {
+  resourceId: string;
+}
+
+/** An interval a resource is already committed to. Half-open. */
+export interface ResourceBusyBlock {
+  resourceId: string;
+  start: Date;
+  end: Date;
+}
+
 export interface SlotQuery {
   /** Target calendar date: `YYYY-MM-DD`, or a `@db.Date` value. */
   day: Date | string;
@@ -79,6 +96,22 @@ export interface SlotQuery {
   staff: StaffAvailability[];
   /** Existing commitments to route around. */
   busy?: BusyBlock[];
+  /**
+   * Resources this service may use, already filtered by the caller to the
+   * catalog's `eligibleResourceIds` and to active rows.
+   *
+   * **Absent or empty means the service needs no resource**, and slots come
+   * back with `resourceId: null` — which is every service in every business
+   * that has not configured any rooms. It deliberately does *not* mean "any
+   * resource": `eligibleStaffIds` uses that convention, but adopting it here
+   * would mean the day a salon adds one treatment room, every consultation and
+   * every fringe trim silently starts consuming it.
+   *
+   * When the service does require one and none is free, no slot is offered —
+   * the staff member being available is not enough.
+   */
+  resources?: ResourceAvailability[];
+  resourceBusy?: ResourceBusyBlock[];
   granularityMinutes?: number;
   /** When supplied, slots whose occupied block has already begun are dropped. */
   now?: Date;
@@ -86,6 +119,16 @@ export interface SlotQuery {
 
 export interface Slot {
   staffId: string;
+  /**
+   * The resource this slot would occupy, chosen here rather than at booking
+   * time. Null when the service needs none.
+   *
+   * Picked deterministically — the first eligible resource that is free for the
+   * whole block, in the order the caller supplied. That gives a stable grid
+   * across repeated queries, and it fills the salon's own preferred order
+   * (`sortOrder`) rather than scattering bookings across every room.
+   */
+  resourceId: string | null;
   /** The service window: what the customer is told. */
   startAt: Date;
   endAt: Date;
@@ -218,6 +261,35 @@ export function generateSlots(query: SlotQuery): Slot[] {
     else busyByStaff.set(block.staffId, [block]);
   }
 
+  const candidateResources = query.resources ?? [];
+  const busyByResource = new Map<string, ResourceBusyBlock[]>();
+  for (const block of query.resourceBusy ?? []) {
+    const list = busyByResource.get(block.resourceId);
+    if (list) list.push(block);
+    else busyByResource.set(block.resourceId, [block]);
+  }
+
+  /**
+   * The first eligible resource free for this whole block, or `undefined` when
+   * the service needs one and none is.
+   *
+   * Returns `null` — a real answer, not a failure — when the service needs no
+   * resource at all, so the caller can tell "not required" from "none free".
+   */
+  const resourceFor = (
+    blockStartMs: number,
+    blockEndMs: number,
+  ): string | null | undefined => {
+    if (candidateResources.length === 0) return null;
+    const free = candidateResources.find((resource) =>
+      (busyByResource.get(resource.resourceId) ?? []).every(
+        (b) =>
+          b.end.getTime() <= blockStartMs || blockEndMs <= b.start.getTime(),
+      ),
+    );
+    return free?.resourceId;
+  };
+
   const slots: Slot[] = [];
 
   for (const staff of query.staff) {
@@ -282,8 +354,18 @@ export function generateSlots(query: SlotQuery): Slot[] {
         );
         if (overlapsBusy) continue;
 
+        // A free stylist is not enough when the service needs a room. `undefined`
+        // means every eligible one is taken for this block, so there is no slot
+        // here even though the person is idle.
+        const resourceId = resourceFor(
+          blockStartAt.getTime(),
+          blockEndAt.getTime(),
+        );
+        if (resourceId === undefined) continue;
+
         slots.push({
           staffId: staff.staffId,
+          resourceId,
           startAt,
           endAt,
           blockStartAt,

@@ -509,4 +509,156 @@ describe('generateSlots', () => {
       ).not.toThrow();
     });
   });
+
+  /**
+   * A free stylist is not a bookable slot when the service needs a room and
+   * every room is taken. This is the half of double-booking that the staff
+   * constraint alone never saw.
+   */
+  describe('resources', () => {
+    const withRooms = (over: Partial<SlotQuery> = {}) =>
+      query({
+        granularityMinutes: 60,
+        resources: [{ resourceId: 'room-1' }, { resourceId: 'room-2' }],
+        ...over,
+      });
+
+    /** The instant of `HH:mm` IST on the test Sunday. */
+    const ist = (hhmm: string) => new Date(`${SUNDAY}T${hhmm}:00.000+05:30`);
+
+    it('needs no resource when the caller offers none', () => {
+      // Every service in every business that has not configured any rooms.
+      const slots = generateSlots(query({ granularityMinutes: 60 }));
+      expect(slots.every((slot) => slot.resourceId === null)).toBe(true);
+    });
+
+    it('treats an empty list as "needs none", not "any"', () => {
+      // The convention `eligibleStaffIds` uses would silently make every
+      // service start consuming a room the day a salon adds its first one.
+      const slots = generateSlots(
+        query({ granularityMinutes: 60, resources: [] }),
+      );
+      expect(slots).not.toHaveLength(0);
+      expect(slots[0].resourceId).toBeNull();
+    });
+
+    it('assigns a room when the service needs one', () => {
+      const slots = generateSlots(withRooms());
+      expect(slots[0].resourceId).toBe('room-1');
+    });
+
+    it('fills in the order the caller supplied', () => {
+      // The salon's own `sortOrder`, so bookings pack into the rooms it
+      // prefers rather than scattering across the floor.
+      const slots = generateSlots(withRooms());
+      expect(new Set(slots.map((s) => s.resourceId))).toEqual(
+        new Set(['room-1']),
+      );
+    });
+
+    it('falls through to the next room when the first is taken', () => {
+      const slots = generateSlots(
+        withRooms({
+          resourceBusy: [
+            { resourceId: 'room-1', start: ist('09:00'), end: ist('10:00') },
+          ],
+        }),
+      );
+      expect(slots[0].resourceId).toBe('room-2');
+      // 10:00 onwards, room-1 is free again and preferred.
+      expect(slots[1].resourceId).toBe('room-1');
+    });
+
+    it('offers no slot when every eligible room is busy', () => {
+      // The stylist is free all day. That is not enough.
+      const slots = generateSlots(
+        withRooms({
+          resourceBusy: [
+            { resourceId: 'room-1', start: ist('09:00'), end: ist('10:00') },
+            { resourceId: 'room-2', start: ist('09:00'), end: ist('10:00') },
+          ],
+        }),
+      );
+      expect(startsOf(slots)).not.toContain('09:00');
+      expect(startsOf(slots)).toContain('10:00');
+    });
+
+    it('lets a booking start exactly when a room frees up', () => {
+      // Half-open, like every other range here: 09:00-10:00 and 10:00-11:00
+      // share only the instant 10:00, which neither contains.
+      const slots = generateSlots(
+        withRooms({
+          resources: [{ resourceId: 'room-1' }],
+          resourceBusy: [
+            { resourceId: 'room-1', start: ist('09:00'), end: ist('10:00') },
+          ],
+        }),
+      );
+      expect(startsOf(slots)).toContain('10:00');
+      expect(startsOf(slots)).not.toContain('09:00');
+    });
+
+    it('measures room occupancy against the block, not the service', () => {
+      // Buffers are what the room actually loses. A 15-minute changeover after
+      // a 09:00-10:00 booking keeps the room until 10:15, so the 10:00 slot --
+      // whose own setup starts at 09:45 -- cannot use it.
+      const slots = generateSlots(
+        withRooms({
+          resources: [{ resourceId: 'room-1' }],
+          bufferBeforeMinutes: 15,
+          resourceBusy: [
+            { resourceId: 'room-1', start: ist('09:00'), end: ist('10:15') },
+          ],
+        }),
+      );
+      expect(startsOf(slots)).not.toContain('10:00');
+      expect(startsOf(slots)).toContain('11:00');
+    });
+
+    it('keeps the staff constraint independent of the resource one', () => {
+      // Room free, stylist busy: still no slot. Neither constraint substitutes
+      // for the other.
+      const slots = generateSlots(
+        withRooms({
+          busy: [
+            { staffId: 'stylist-a', start: ist('09:00'), end: ist('10:00') },
+          ],
+        }),
+      );
+      expect(startsOf(slots)).not.toContain('09:00');
+      expect(startsOf(slots)).toContain('10:00');
+    });
+
+    it('ignores a busy block for a room this service cannot use', () => {
+      const slots = generateSlots(
+        withRooms({
+          resources: [{ resourceId: 'room-1' }],
+          resourceBusy: [
+            { resourceId: 'room-9', start: ist('09:00'), end: ist('17:00') },
+          ],
+        }),
+      );
+      expect(startsOf(slots)).toContain('09:00');
+    });
+
+    it('gives two stylists the same room only if it is free for each', () => {
+      // Two people can be free at 09:00 and share one room between them —
+      // whichever is offered first takes it, and the other has no slot.
+      const slots = generateSlots(
+        withRooms({
+          resources: [{ resourceId: 'room-1' }],
+          staff: [
+            { staffId: 'stylist-a', shifts: allDay },
+            { staffId: 'stylist-b', shifts: allDay },
+          ],
+        }),
+      );
+      const nine = slots.filter((slot) => at(slot.startAt) === '09:00');
+      // Both are offered: nothing is booked yet, so the room is free for
+      // either. The exclusion constraint is what resolves the race when one of
+      // them is actually taken.
+      expect(nine).toHaveLength(2);
+      expect(nine.every((slot) => slot.resourceId === 'room-1')).toBe(true);
+    });
+  });
 });

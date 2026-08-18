@@ -25,6 +25,7 @@ const makePrismaMock = () => {
     },
     businessUser: { findFirst: jest.fn() },
     customer: { findFirst: jest.fn() },
+    resource: { findFirst: jest.fn(), findMany: jest.fn() },
     shift: { findMany: jest.fn() },
     leaveRequest: { findMany: jest.fn() },
     $transaction: jest.fn((cb: (t: typeof tx) => unknown) =>
@@ -99,6 +100,11 @@ describe('AppointmentService', () => {
     menu.getItemById.mockResolvedValue(service());
     prisma.businessUser.findFirst.mockResolvedValue({ id: 'bu-1' });
     prisma.customer.findFirst.mockResolvedValue({ id: 'cust-1' });
+    prisma.resource.findFirst.mockResolvedValue({
+      id: 'res-1',
+      status: 'active',
+    });
+    prisma.resource.findMany.mockResolvedValue([{ id: 'res-1' }]);
     prisma.tx.appointment.create.mockImplementation(
       ({ data }: { data: Record<string, unknown> }) => ({
         id: 'apt-1',
@@ -1029,6 +1035,287 @@ describe('AppointmentService', () => {
         );
         await expect(run()).rejects.toBeInstanceOf(ConflictException);
         expect(audit.create).not.toHaveBeenCalled();
+      });
+    });
+  });
+
+  /**
+   * The second exclusion constraint, and the half of double-booking the staff
+   * one never saw: a stylist free at 10:00 in a salon whose only treatment room
+   * is already occupied.
+   */
+  describe('resources', () => {
+    const REQUIRES = () => service({ requiresResource: true });
+
+    describe('tenant isolation', () => {
+      it('rejects a resource belonging to another business', async () => {
+        // `appointments.resource_id` references `resources(id)` with no tenant
+        // component -- the same hole `staff_id` has. Without this check, one
+        // salon's booking could hold another salon's room against its own
+        // diary, because the constraint keys on (restaurant_id, resource_id).
+        prisma.resource.findFirst.mockResolvedValue(null);
+        await expect(
+          svc.create(REST, ACTOR, createDto({ resourceId: 'res-elsewhere' })),
+        ).rejects.toThrow(/Resource not found in this business/);
+        expect(prisma.tx.appointment.create).not.toHaveBeenCalled();
+      });
+
+      it('checks the resource against this restaurant specifically', async () => {
+        await svc.create(REST, ACTOR, createDto({ resourceId: 'res-1' }));
+        expect(prisma.resource.findFirst).toHaveBeenCalledWith({
+          where: { id: 'res-1', restaurantId: REST },
+          select: { id: true, status: true },
+        });
+      });
+
+      it('refuses a retired resource', async () => {
+        prisma.resource.findFirst.mockResolvedValue({
+          id: 'res-1',
+          status: 'inactive',
+        });
+        await expect(
+          svc.create(REST, ACTOR, createDto({ resourceId: 'res-1' })),
+        ).rejects.toThrow(/no longer in use/);
+      });
+    });
+
+    describe('choosing one', () => {
+      it('leaves it null when no service needs one', async () => {
+        // Every booking in every business that has not configured any rooms.
+        await svc.create(REST, ACTOR, createDto());
+        const [{ data }] = firstCall<[{ data: Record<string, unknown> }]>(
+          prisma.tx.appointment.create,
+        );
+        expect(data.resourceId).toBeNull();
+        expect(prisma.resource.findMany).not.toHaveBeenCalled();
+      });
+
+      it('picks the first free one when the service needs one', async () => {
+        menu.getItemById.mockResolvedValue(REQUIRES());
+        prisma.resource.findMany.mockResolvedValue([
+          { id: 'res-1' },
+          { id: 'res-2' },
+        ]);
+        prisma.appointment.findMany.mockResolvedValue([]);
+
+        await svc.create(REST, ACTOR, createDto());
+
+        const [{ data }] = firstCall<[{ data: Record<string, unknown> }]>(
+          prisma.tx.appointment.create,
+        );
+        expect(data.resourceId).toBe('res-1');
+      });
+
+      it('skips one that is already booked for that block', async () => {
+        menu.getItemById.mockResolvedValue(REQUIRES());
+        prisma.resource.findMany.mockResolvedValue([
+          { id: 'res-1' },
+          { id: 'res-2' },
+        ]);
+        prisma.appointment.findMany.mockResolvedValue([
+          { resourceId: 'res-1' },
+        ]);
+
+        await svc.create(REST, ACTOR, createDto());
+
+        const [{ data }] = firstCall<[{ data: Record<string, unknown> }]>(
+          prisma.tx.appointment.create,
+        );
+        expect(data.resourceId).toBe('res-2');
+      });
+
+      it('refuses when every eligible room is taken', async () => {
+        menu.getItemById.mockResolvedValue(REQUIRES());
+        prisma.resource.findMany.mockResolvedValue([{ id: 'res-1' }]);
+        prisma.appointment.findMany.mockResolvedValue([
+          { resourceId: 'res-1' },
+        ]);
+
+        await expect(
+          svc.create(REST, ACTOR, createDto()),
+        ).rejects.toBeInstanceOf(ConflictException);
+        expect(prisma.tx.appointment.create).not.toHaveBeenCalled();
+      });
+
+      it('says so when the salon has configured no rooms at all', async () => {
+        // A different failure from "all busy", with a different fix -- so it
+        // gets its own sentence rather than a confusing 409.
+        menu.getItemById.mockResolvedValue(REQUIRES());
+        prisma.resource.findMany.mockResolvedValue([]);
+
+        await expect(svc.create(REST, ACTOR, createDto())).rejects.toThrow(
+          /none is set up/,
+        );
+      });
+
+      it('only considers active resources in this tenant', async () => {
+        menu.getItemById.mockResolvedValue(REQUIRES());
+        prisma.appointment.findMany.mockResolvedValue([]);
+
+        await svc.create(REST, ACTOR, createDto());
+
+        const [{ where }] = firstCall<[{ where: Record<string, unknown> }]>(
+          prisma.resource.findMany,
+        );
+        expect(where.restaurantId).toBe(REST);
+        expect(where.status).toBe('active');
+      });
+
+      it('narrows to the eligible list when the catalog sets one', async () => {
+        menu.getItemById.mockResolvedValue(
+          service({ requiresResource: true, eligibleResourceIds: ['res-2'] }),
+        );
+        prisma.appointment.findMany.mockResolvedValue([]);
+
+        await svc.create(REST, ACTOR, createDto());
+
+        const [{ where }] = firstCall<
+          [{ where: { AND?: { id: { in: string[] } }[] } }]
+        >(prisma.resource.findMany);
+        expect(where.AND).toEqual([{ id: { in: ['res-2'] } }]);
+      });
+
+      it('checks occupancy half-open, like the constraint', async () => {
+        // A booking that ends exactly when this one starts does not collide.
+        menu.getItemById.mockResolvedValue(REQUIRES());
+        prisma.appointment.findMany.mockResolvedValue([]);
+
+        await svc.create(REST, ACTOR, createDto());
+
+        const [{ where }] = firstCall<
+          [{ where: { blockStartAt: object; blockEndAt: object } }]
+        >(prisma.appointment.findMany);
+        expect(Object.keys(where.blockStartAt)).toEqual(['lt']);
+        expect(Object.keys(where.blockEndAt)).toEqual(['gt']);
+      });
+
+      it('honours a resource the client named instead of picking one', async () => {
+        menu.getItemById.mockResolvedValue(REQUIRES());
+
+        await svc.create(REST, ACTOR, createDto({ resourceId: 'res-7' }));
+
+        const [{ data }] = firstCall<[{ data: Record<string, unknown> }]>(
+          prisma.tx.appointment.create,
+        );
+        expect(data.resourceId).toBe('res-7');
+        expect(prisma.resource.findMany).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('the conflict message', () => {
+      const resourceViolation = () =>
+        new Prisma.PrismaClientUnknownRequestError(
+          `ConnectorError(PostgresError { code: "23P01", message: "conflicting key value violates exclusion constraint \\"appointments_resource_overlap_excl\\"" })`,
+          { clientVersion: 'test' },
+        );
+
+      it('names the room, not the stylist, when the room collided', async () => {
+        // "That slot has since been booked for this staff member" would send a
+        // receptionist looking for a diary clash that does not exist.
+        prisma.$transaction.mockRejectedValue(resourceViolation());
+        await expect(svc.create(REST, ACTOR, createDto())).rejects.toThrow(
+          /resource is already booked/,
+        );
+      });
+
+      it('still names the stylist when the staff constraint collided', async () => {
+        prisma.$transaction.mockRejectedValue(overlapError());
+        await expect(svc.create(REST, ACTOR, createDto())).rejects.toThrow(
+          /this staff member/,
+        );
+      });
+
+      it('recognises the resource constraint as an overlap at all', async () => {
+        prisma.$transaction.mockRejectedValue(resourceViolation());
+        await expect(
+          svc.create(REST, ACTOR, createDto()),
+        ).rejects.toBeInstanceOf(ConflictException);
+      });
+    });
+
+    describe('reschedule', () => {
+      const inRoom = (over: Record<string, unknown> = {}) => ({
+        id: 'apt-1',
+        restaurantId: REST,
+        status: 'scheduled',
+        staffId: 'bu-1',
+        resourceId: 'res-1',
+        services: [
+          { menuItemId: 'svc-1', name: 'Cut', price: 800, durationMinutes: 60 },
+        ],
+        startAt: new Date('2026-07-19T04:30:00.000Z'),
+        ...over,
+      });
+
+      beforeEach(() => {
+        prisma.appointment.findFirst.mockResolvedValue(inRoom());
+        prisma.tx.appointment.update.mockImplementation(
+          ({ data }: { data: Record<string, unknown> }) => ({
+            id: 'apt-1',
+            startAt: new Date('2026-07-19T05:30:00.000Z'),
+            ...data,
+          }),
+        );
+      });
+
+      it('keeps the booking in the room it is already in', async () => {
+        // One deliberately placed in Room 2 must not hop to Room 1 because
+        // somebody moved it by ten minutes.
+        await svc.reschedule(REST, ACTOR, 'apt-1', {
+          date: '2026-07-19',
+          startTime: '11:00',
+        });
+        const [{ data }] = firstCall<[{ data: Record<string, unknown> }]>(
+          prisma.tx.appointment.update,
+        );
+        expect(data.resourceId).toBe('res-1');
+      });
+
+      it('moves it when the caller names a different room', async () => {
+        await svc.reschedule(REST, ACTOR, 'apt-1', {
+          date: '2026-07-19',
+          startTime: '11:00',
+          resourceId: 'res-2',
+        });
+        const [{ data }] = firstCall<[{ data: Record<string, unknown> }]>(
+          prisma.tx.appointment.update,
+        );
+        expect(data.resourceId).toBe('res-2');
+      });
+
+      it('checks the new room belongs to this business', async () => {
+        prisma.resource.findFirst.mockResolvedValue(null);
+        await expect(
+          svc.reschedule(REST, ACTOR, 'apt-1', {
+            date: '2026-07-19',
+            startTime: '11:00',
+            resourceId: 'res-elsewhere',
+          }),
+        ).rejects.toThrow(/Resource not found in this business/);
+        expect(prisma.tx.appointment.update).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('what counts as busy', () => {
+      it('counts a booking with a room but no assigned stylist', async () => {
+        // The old query filtered on `staffId: { not: null }`. An unstaffed
+        // booking still holds its room, and dropping it would offer that room
+        // to somebody else.
+        prisma.appointment.findMany.mockResolvedValue([]);
+        prisma.shift.findMany.mockResolvedValue([]);
+        prisma.leaveRequest.findMany.mockResolvedValue([]);
+        await svc.availability(REST, {
+          date: '2026-07-19',
+          serviceId: 'svc-1',
+        });
+        const [{ where }] = firstCall<
+          [{ where: { OR?: unknown[]; staffId?: unknown } }]
+        >(prisma.appointment.findMany);
+        expect(where.OR).toEqual([
+          { staffId: { not: null } },
+          { resourceId: { not: null } },
+        ]);
+        expect(where.staffId).toBeUndefined();
       });
     });
   });
