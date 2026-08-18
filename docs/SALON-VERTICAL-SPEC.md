@@ -287,6 +287,40 @@ written with a `BusinessUser.id` is accepted, the same row written with a user-a
 refused by the FK (so the old payload could never have worked), `staffFor`'s query finds it,
 and the engine produces 15 bookable slots.
 
+**Week view and drag-to-move (2026-08-04).** The other half of item 6's "day/week calendar",
+built on `DevRohit06/big-calendar-svelte` (MIT) — its drag geometry and Pragmatic
+drag-and-drop layer, not the calendar itself.
+
+*Why not vendor it.* Its helpers compose times with `startOfDay` and `set(day, { hours })`
+from date-fns, which read the **browser's** zone. This diary is built the other way round —
+every time is the outlet's, so a manager in Dubai sees a Kolkata salon's own clock — and
+reusing them would have reintroduced exactly the bug class the DST tests above exist to
+catch. It turns out not to be needed: a drag yields a date key and a wall-clock minute,
+which is precisely what `PATCH /appointments/:id/reschedule` already takes, because the
+server composes the instant. No instant is ever built on the client, so there is nothing
+for a timezone to be wrong about. What was taken is the part that never had a date in it —
+`minutesFromOffset`, slot snapping, and the draggable/drop-target attachments.
+
+*One grid, two meanings.* A column carries a date and a staff id, and that is the only
+difference between the views: in the day view a column is a stylist and dragging across
+reassigns the work; in the week view a column is a date and the same drag moves the booking
+to another day. One drop handler, no branch. The Unassigned column is deliberately not a
+drop target — `reschedule` reads an omitted `staffId` as "keep" and the API has no way to
+express clearing one, so a drop there would silently do nothing.
+
+*The drop target is the column, not the slot.* The original registers every quarter-hour
+separately — 40 targets a column, 280 across a week. Here the minute comes from the pointer
+offset, which the original already needed for its create-drag. Same snapping, and the
+indicator still lands on the exact minute.
+
+*No optimistic move.* Two exclusion constraints can 409 a drop, so the block dims where it
+is and the reload afterwards is what moves it. That reload runs on failure too, which is
+what puts a refused booking back.
+
+*Not built: resize.* Dragging an edge means "this took 90 minutes, not 60", and duration
+here comes from the services booked rather than from the block — so it needs a backend
+field, not a handle.
+
 Original design notes follow.
 
 ---
@@ -610,8 +644,11 @@ Only after 0–3 are shipped and a real salon is using them.
   salon's room against its real owner's diary, because the constraint keys on
   `(restaurant_id, resource_id, …)`.
 
-  *Still to do:* per-resource columns in the day view. `list` accepts a `resourceId` filter,
-  which is the seam.
+  *Still to do:* per-resource columns in the diary — a room-by-room day, the view a salon
+  with three treatment rooms actually wants. Both halves of the seam now exist: `list`
+  accepts a `resourceId` filter, `reschedule` already takes a `resourceId`, and since the
+  week view the grid column carries its own meaning rather than assuming a stylist. It is a
+  third column kind, not a third grid.
 - **Customer service history** on the customer record — past appointments, formulas
   (colour mixes), preferences, allergies. Reads from the encrypted `Customer` path.
 - **Recurring appointments** — "every 4 weeks".
