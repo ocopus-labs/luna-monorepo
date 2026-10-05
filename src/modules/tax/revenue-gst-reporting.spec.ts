@@ -237,6 +237,8 @@ describe('revenue (order stats, trend, customer LTV)', () => {
     const sql = String(q.sql).replace(/\s+/g, ' ');
     expect(sql).toContain('o.restaurant_id = ?');
     expect(sql).toContain('rf.restaurant_id = o.restaurant_id');
+    expect(sql).toContain('p.restaurant_id = o.restaurant_id');
+    expect(sql).toContain('p.deleted_at IS NULL');
     expect(sql).toContain("rf.status = 'completed'");
     expect(sql).toContain('COALESCE(rf.credit_note_amount, rf.amount)');
     expect(sql).toContain('o.payment_status IN (?,?)');

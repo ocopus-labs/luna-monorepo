@@ -73,7 +73,9 @@ type RawPrisma = {
  * One order's net revenue, in SQL: the invoice total minus the credit-note
  * value of its COMPLETED refunds (`coalesce(credit_note_amount, amount)`),
  * aggregated per order through its payments in a LATERAL join, floored at 0.
- * Tenant-scoped on both the order and the refund rows.
+ * Tenant-scoped on the order, payment and refund rows. Soft-deleted payments
+ * are skipped, as they are when the order's balance is derived: only a
+ * payment holding no money (e.g. fully refunded) can be deleted at all.
  */
 function netRevenueOrdersSql(
   restaurantId: string,
@@ -89,6 +91,8 @@ function netRevenueOrdersSql(
       FROM refunds rf
       JOIN payments p ON p.id = rf.payment_id
       WHERE p.order_id = o.id
+        AND p.restaurant_id = o.restaurant_id
+        AND p.deleted_at IS NULL
         AND rf.restaurant_id = o.restaurant_id
         AND rf.status = 'completed'
     ) r ON TRUE

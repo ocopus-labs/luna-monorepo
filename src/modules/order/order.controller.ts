@@ -17,6 +17,7 @@ import {
 } from '@nestjs/common';
 import { Response } from 'express';
 import { Session } from '@thallesp/nestjs-better-auth';
+import { Throttle } from '@nestjs/throttler';
 import { OrderService } from './order.service';
 import {
   CreateOrderDto,
@@ -90,9 +91,16 @@ export class OrderController {
     );
   }
 
-  /** Price a cart for the POS preview. No writes. */
+  /**
+   * Price a cart for the POS preview. No writes. Called (debounced) on every
+   * cart edit, so it gets a looser limit than the global 15/1s, 100/10s.
+   */
   @Post('quote')
   @HttpCode(HttpStatus.OK)
+  @Throttle({
+    short: { ttl: 1000, limit: 20 },
+    medium: { ttl: 10000, limit: 150 },
+  })
   @BusinessRoles(
     USER_ROLES.SUPER_ADMIN,
     USER_ROLES.FRANCHISE_OWNER,

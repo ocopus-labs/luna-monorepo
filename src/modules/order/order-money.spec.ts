@@ -1077,3 +1077,109 @@ describe('POS quote (round 2, item 7)', () => {
     expect(ok.pricing).toMatchObject({ discountAmount: 10, total: 103.95 });
   });
 });
+
+describe('orders with modifiers priced by real option ids (launch blocker)', () => {
+  const menuWithModifiers = {
+    items: [
+      {
+        id: 'm-1',
+        name: 'Burger',
+        price: 100,
+        isAvailable: true,
+        categoryId: 'c-1',
+        modifiers: {
+          sizes: [{ id: 'sz-lg', name: 'Large', price: 20 }],
+          spiceLevels: [{ id: 'sp-hot', name: 'Hot', price: 5 }],
+          addOns: [{ id: 'ao-cheese', name: 'Cheese', price: 10 }],
+        },
+      },
+    ],
+    categories: [],
+    modifierGroups: [
+      {
+        id: 'g-1',
+        options: [{ id: 'grp-extra-sauce', name: 'Extra sauce', price: 3 }],
+      },
+    ],
+  };
+  const cart = (modifiers: Record<string, unknown>) =>
+    ({
+      orderType: 'takeaway',
+      items: [
+        {
+          menuItemId: 'm-1',
+          name: 'Burger',
+          quantity: 2,
+          basePrice: 100,
+          modifiers,
+        },
+      ],
+    }) as never;
+  const realModifiers = {
+    size: { id: 'sz-lg', name: 'Large', price: 20 },
+    spiceLevel: { id: 'sp-hot', name: 'Hot', price: 5 },
+    addOns: [
+      { id: 'ao-cheese', name: 'Cheese', price: 10 },
+      { id: 'grp-extra-sauce', name: 'Extra sauce', price: 3 },
+    ],
+  };
+  const withModifierMenu = () => {
+    const ctx = setup({ orders: [] });
+    (ctx.service as any).menuService.getMenu.mockResolvedValue(
+      menuWithModifiers,
+    );
+    return ctx;
+  };
+
+  it('creates and quotes an order with size, spice and add-on modifiers (item + group options)', async () => {
+    const { service, db } = withModifierMenu();
+
+    const quote = await service.quoteOrder('r-1', cart(realModifiers), STAFF);
+    await service.createOrder('r-1', 'u-1', 'Staff', cart(realModifiers), {
+      actorRole: 'staff',
+    });
+
+    // (100 + 20 + 5 + 10 + 3) × 2 = 276; service 10% = 27.60; tax 5% of
+    // 303.60 = 15.18 → 318.78
+    expect(quote.pricing).toMatchObject({
+      subtotal: 276,
+      serviceCharge: 27.6,
+      taxAmount: 15.18,
+      total: 318.78,
+    });
+    expect(db.orders).toHaveLength(1);
+    expect(db.orders[0].pricing.total).toBe(quote.pricing.total);
+    expect(db.orders[0].items[0]).toMatchObject({
+      totalPrice: 276,
+      modifiers: { size: { id: 'sz-lg' } },
+    });
+  });
+
+  it('rejects modifier ids that are not on this menu (e.g. a generated UUID)', async () => {
+    const { service, db } = withModifierMenu();
+    for (const bad of [
+      { size: { id: 'a1b2c3d4-random', name: 'Large', price: 20 } },
+      { spiceLevel: { id: 'nope', name: 'Hot', price: 5 } },
+      { addOns: [{ id: 'other-tenant-addon', name: 'Cheese', price: 10 }] },
+    ]) {
+      await expect(
+        service.quoteOrder('r-1', cart(bad), STAFF),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      await expect(
+        service.createOrder('r-1', 'u-1', 'Staff', cart(bad), {}),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    }
+    expect(db.orders).toHaveLength(0);
+  });
+
+  it('rejects a real option id with a tampered price', async () => {
+    const { service } = withModifierMenu();
+    await expect(
+      service.quoteOrder(
+        'r-1',
+        cart({ size: { id: 'sz-lg', name: 'Large', price: 0 } }),
+        STAFF,
+      ),
+    ).rejects.toThrow('Price mismatch');
+  });
+});
