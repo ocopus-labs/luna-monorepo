@@ -3,6 +3,11 @@ export interface LoyaltySettings {
   pointsPerUnit: number; // points per currency unit spent (e.g., 1 point per $1)
   redemptionRate: number; // currency value per point (e.g., 0.10 = 10 points = $1)
   minimumRedemption: number; // min points to redeem (e.g., 100)
+  /**
+   * Days after which earned points expire. `null`/0 disables expiry: earn rows
+   * then carry no `expiresAt` and the nightly expiry cron is a no-op for them.
+   */
+  pointsExpiryDays?: number | null;
   tiers: {
     silver: number; // lifetime points threshold
     gold: number;
@@ -21,6 +26,7 @@ export const DEFAULT_LOYALTY_SETTINGS: LoyaltySettings = {
   pointsPerUnit: 1,
   redemptionRate: 0.1,
   minimumRedemption: 100,
+  pointsExpiryDays: null,
   tiers: {
     silver: 500,
     gold: 2000,

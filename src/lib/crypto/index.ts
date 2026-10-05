@@ -5,6 +5,7 @@ export {
   encryptJsonField,
   decryptJsonField,
   isEncryptionEnabled,
+  deriveSubkey,
 } from './field-encryption';
 export {
   buildEncryptedCustomerPii,

@@ -1,7 +1,9 @@
 import {
   IsBoolean,
+  IsInt,
   IsNumber,
   IsOptional,
+  Max,
   Min,
   ValidateNested,
 } from 'class-validator';
@@ -21,21 +23,32 @@ class TierThresholdsDto {
   platinum: number;
 }
 
+/**
+ * Multipliers and the earn rate feed `computeEarnPoints`, which is exact only
+ * for values with a few decimal places; cap the precision (and the range) so
+ * a stray float like 1.2500000001 can't reach the money path.
+ */
+const RATE_PRECISION = { maxDecimalPlaces: 4 } as const;
+
 class TierMultipliersDto {
-  @IsNumber()
+  @IsNumber(RATE_PRECISION)
   @Min(1)
+  @Max(10)
   bronze: number;
 
-  @IsNumber()
+  @IsNumber(RATE_PRECISION)
   @Min(1)
+  @Max(10)
   silver: number;
 
-  @IsNumber()
+  @IsNumber(RATE_PRECISION)
   @Min(1)
+  @Max(10)
   gold: number;
 
-  @IsNumber()
+  @IsNumber(RATE_PRECISION)
   @Min(1)
+  @Max(10)
   platinum: number;
 }
 
@@ -45,8 +58,9 @@ export class UpdateLoyaltySettingsDto {
   enabled?: boolean;
 
   @IsOptional()
-  @IsNumber()
+  @IsNumber(RATE_PRECISION)
   @Min(0)
+  @Max(10000)
   pointsPerUnit?: number;
 
   @IsOptional()
@@ -58,6 +72,13 @@ export class UpdateLoyaltySettingsDto {
   @IsNumber()
   @Min(1)
   minimumRedemption?: number;
+
+  /** Days until earned points expire; null disables expiry. */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(3650)
+  pointsExpiryDays?: number | null;
 
   @IsOptional()
   @ValidateNested()

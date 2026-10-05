@@ -198,6 +198,12 @@ export class LoyaltyController {
   // ==================== REFERRAL ENDPOINTS ====================
 
   @Post('referrals')
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.MANAGER,
+  )
   async generateReferral(
     @Param('businessId') businessId: string,
     @Body('customerId') customerId: string,
@@ -210,6 +216,12 @@ export class LoyaltyController {
   }
 
   @Post('referrals/:code/complete')
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.MANAGER,
+  )
   async completeReferral(
     @Param('businessId') businessId: string,
     @Param('code') code: string,
