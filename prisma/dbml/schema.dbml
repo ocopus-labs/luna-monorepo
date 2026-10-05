@@ -90,6 +90,7 @@ Table users {
   role String
   banned Boolean
   banReason String
+  banExpires DateTime
   twoFactorEnabled Boolean [default: false]
   preferences Json
   createdAt DateTime [default: `now()`, not null]
@@ -379,7 +380,9 @@ Table coupon_redemptions {
   couponId String [not null]
   restaurantId String [not null]
   endCustomerId String
-  orderId String
+  orderId String [unique, note: 'One coupon per order: the unique key is the anti-stacking/reuse guard.']
+  customerKey String [note: 'Keyed hash of the normalized phone (`phoneKey`) of whoever redeemed, so a
+guest\'s per-customer limit is enforced without storing a plaintext phone.']
   discountAmount Float [not null]
   createdAt DateTime [default: `now()`, not null]
   coupon coupons [not null]
@@ -569,8 +572,28 @@ Table refunds {
   refundedBy String [not null]
   refundedAt DateTime [default: `now()`, not null]
   createdAt DateTime [default: `now()`, not null]
+  status String [not null, default: 'completed', note: 'pending | completed | failed. A gateway refund (Razorpay / Stripe) is
+written `pending` BEFORE the gateway call and finalised after it, so a
+crash in between leaves a row to resume instead of an unrecorded refund.']
+  gateway String [note: 'razorpay | stripe for refunds sent back through the gateway; null = local.']
+  gatewayRefundId String
+  idempotencyKey String [note: 'Deterministic per attempt (`refund:<paymentId>:<n>`); sent to the gateway
+(Stripe Idempotency-Key, Razorpay notes.refund_key) so a retry or resume
+never refunds twice.']
+  failureReason String
+  resumeLeaseUntil DateTime [note: 'Lease on a pending gateway refund: only the request (or reconciler run)
+that set it past now() may call the gateway for this row.']
+  creditNoteAmount Decimal [note: 'The part of this refund that is a credit note against the invoice (GST):
+excludes surplus/over-payment returned to the customer. Null on rows
+written before this column = the full amount.']
+  updatedAt DateTime [default: `now()`, not null, note: 'Bumped on every write (e.g. pending -> completed). Cursor for the loyalty
+refund-reversal reconciler.']
   payment payments [not null]
   restaurant restaurants [not null]
+
+  indexes {
+    (restaurantId, idempotencyKey) [unique]
+  }
 }
 
 Table tables {
@@ -1016,6 +1039,10 @@ Table loyalty_transactions {
   points Int [not null]
   balance Int [not null]
   orderId String
+  idempotencyKey String [unique, note: 'Dedup key for side-effects that must happen once: `earn:<orderId>`,
+`reverse:<orderId>:…`, `expire:<txId>`. A second writer hits P2002.']
+  claimedPoints Int [note: 'For `reverse` rows: points of the earn this reversal claimed back. Can
+exceed `-points` when the customer had already spent them (shortfall).']
   description String [not null]
   createdBy String
   expiresAt DateTime
@@ -1052,6 +1079,10 @@ Table loyalty_referrals {
   restaurant restaurants [not null]
   referrer customers [not null]
   referredCustomer customers
+
+  indexes {
+    (restaurantId, referredCustomerId) [unique]
+  }
 }
 
 Table loyalty_promotions {

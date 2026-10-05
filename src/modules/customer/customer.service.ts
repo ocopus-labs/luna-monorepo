@@ -6,6 +6,7 @@ import {
   ConflictException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { REVENUE_PAYMENT_STATUSES, netRevenueByOrder } from 'src/lib/payments';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { CreateCustomerDto, UpdateCustomerDto } from './dto';
 import type { CustomerStats } from './interfaces';
@@ -246,14 +247,36 @@ export class CustomerService {
       throw new NotFoundException('Customer not found');
     }
 
-    // Calculate order stats
+    // Calculate order stats. Lifetime value uses the shared revenue rule:
+    // completed orders that are paid or partially refunded, net of completed
+    // refunds' credit-note value (fully refunded orders count 0).
     const totalOrders = customer.orders.length;
-    const totalSpent = customer.orders
-      .filter((o) => o.status === 'completed' && o.paymentStatus === 'paid')
-      .reduce((sum, o) => {
-        const pricing = o.pricing as Record<string, number>;
-        return sum + (pricing.total || 0);
-      }, 0);
+    const revenueOrders = customer.orders.filter(
+      (o) =>
+        o.status === 'completed' &&
+        (REVENUE_PAYMENT_STATUSES as readonly string[]).includes(
+          o.paymentStatus,
+        ),
+    );
+    const refunds = revenueOrders.length
+      ? await this.prisma.refund.findMany({
+          where: {
+            restaurantId: businessId,
+            status: 'completed',
+            payment: { orderId: { in: revenueOrders.map((o) => o.id) } },
+          },
+          select: {
+            amount: true,
+            creditNoteAmount: true,
+            payment: { select: { orderId: true } },
+          },
+        })
+      : [];
+    const net = netRevenueByOrder(revenueOrders, refunds);
+    const totalSpent =
+      Math.round(
+        revenueOrders.reduce((sum, o) => sum + (net.get(o.id) ?? 0), 0) * 100,
+      ) / 100;
     const lastOrder = customer.orders[0] || null;
 
     return {

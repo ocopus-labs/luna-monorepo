@@ -1,3 +1,8 @@
 export { StripeController } from './stripe.controller';
 export { StripeWebhookController } from './stripe-webhook.controller';
-export { CreateStripeIntentDto, ConfirmStripePaymentDto } from './dto';
+export { StripeSettlementService } from './stripe-settlement.service';
+export {
+  CreateStripeIntentDto,
+  ConfirmStripePaymentDto,
+  OnlineStripeIntentDto,
+} from './dto';

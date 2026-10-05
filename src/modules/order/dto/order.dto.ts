@@ -10,6 +10,7 @@ import {
   IsObject,
   MaxLength,
   ArrayMinSize,
+  ArrayMaxSize,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import type { OrderType, OrderPriority } from '../interfaces';
@@ -143,6 +144,33 @@ class DiscountDto {
   reason?: string;
 }
 
+/**
+ * POST /orders/quote — price a cart without creating anything. Same item and
+ * discount shapes as CreateOrderDto; tax and service charge come from the
+ * business, exactly as on create.
+ */
+export class QuoteOrderDto {
+  @IsOptional()
+  @IsEnum(['dine_in', 'takeaway', 'delivery', 'online'])
+  orderType?: OrderType;
+
+  @IsOptional()
+  @IsString()
+  customerId?: string;
+
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(200)
+  @ValidateNested({ each: true })
+  @Type(() => OrderItemDto)
+  items: OrderItemDto[];
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => DiscountDto)
+  discount?: DiscountDto;
+}
+
 export class CreateOrderDto {
   @IsEnum(['dine_in', 'takeaway', 'delivery', 'online'])
   orderType: OrderType;
@@ -169,6 +197,10 @@ export class CreateOrderDto {
   @Type(() => OrderItemDto)
   items: OrderItemDto[];
 
+  /**
+   * IGNORED. Kept so existing clients still validate: the tax rate comes from
+   * the business's settings (or its tax regime), never from the request.
+   */
   @IsOptional()
   @IsNumber()
   @Min(0)
@@ -179,6 +211,7 @@ export class CreateOrderDto {
   @Type(() => DiscountDto)
   discount?: DiscountDto;
 
+  /** IGNORED. Service charge comes from business settings (`serviceCharge`). */
   @IsOptional()
   @IsNumber()
   @Min(0)
@@ -206,6 +239,24 @@ export class UpdateOrderItemStatusDto {
 
   @IsEnum(['pending', 'preparing', 'ready', 'served', 'cancelled'])
   status: 'pending' | 'preparing' | 'ready' | 'served' | 'cancelled';
+}
+
+/** PATCH …/items/:itemId/status. Cancelling goes through …/cancel. */
+export class SetItemStatusDto {
+  @IsEnum(['pending', 'preparing', 'ready', 'served'])
+  status: 'pending' | 'preparing' | 'ready' | 'served';
+}
+
+/** PATCH …/items/bulk-status */
+export class BulkSetItemStatusDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(200)
+  @IsString({ each: true })
+  itemIds: string[];
+
+  @IsEnum(['pending', 'preparing', 'ready', 'served'])
+  status: 'pending' | 'preparing' | 'ready' | 'served';
 }
 
 export class UpdateOrderStatusDto {

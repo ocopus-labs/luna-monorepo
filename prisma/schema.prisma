@@ -118,6 +118,7 @@ model User {
   role                   String? // For Better Auth admin plugin
   banned                 Boolean? // For Better Auth admin plugin
   banReason              String?                 @map("ban_reason")
+  banExpires             DateTime?               @map("ban_expires")
   twoFactorEnabled       Boolean?                @default(false) @map("two_factor_enabled")
   preferences            Json?
   createdAt              DateTime                @default(now()) @map("created_at")
@@ -459,13 +460,18 @@ model CouponRedemption {
   couponId       String   @map("coupon_id")
   restaurantId   String   @map("restaurant_id")
   endCustomerId  String?  @map("end_customer_id")
-  orderId        String?  @map("order_id")
+  /// One coupon per order: the unique key is the anti-stacking/reuse guard.
+  orderId        String?  @unique @map("order_id")
+  /// Keyed hash of the normalized phone (`phoneKey`) of whoever redeemed, so a
+  /// guest's per-customer limit is enforced without storing a plaintext phone.
+  customerKey    String?  @map("customer_key")
   discountAmount Float    @map("discount_amount")
   createdAt      DateTime @default(now()) @map("created_at")
 
   coupon Coupon @relation(fields: [couponId], references: [id], onDelete: Cascade)
 
   @@index([couponId])
+  @@index([couponId, customerKey])
   @@index([restaurantId, endCustomerId])
   @@map("coupon_redemptions")
 }
@@ -697,18 +703,43 @@ model Payment {
 }
 
 model Refund {
-  id           String     @id @default(uuid())
-  paymentId    String     @map("payment_id")
-  restaurantId String     @map("restaurant_id")
-  amount       Decimal    @db.Decimal(10, 2)
-  reason       String
-  method       String // original, cash, store_credit, etc.
-  refundedBy   String     @map("refunded_by")
-  refundedAt   DateTime   @default(now()) @map("refunded_at")
-  createdAt    DateTime   @default(now()) @map("created_at")
-  payment      Payment    @relation(fields: [paymentId], references: [id], onDelete: Cascade)
-  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  id              String     @id @default(uuid())
+  paymentId       String     @map("payment_id")
+  restaurantId    String     @map("restaurant_id")
+  amount          Decimal    @db.Decimal(10, 2)
+  reason          String
+  method          String // original, cash, store_credit, etc.
+  refundedBy      String     @map("refunded_by")
+  refundedAt      DateTime   @default(now()) @map("refunded_at")
+  createdAt       DateTime   @default(now()) @map("created_at")
+  /// pending | completed | failed. A gateway refund (Razorpay / Stripe) is
+  /// written `pending` BEFORE the gateway call and finalised after it, so a
+  /// crash in between leaves a row to resume instead of an unrecorded refund.
+  status          String     @default("completed")
+  /// razorpay | stripe for refunds sent back through the gateway; null = local.
+  gateway         String?
+  gatewayRefundId String?    @map("gateway_refund_id")
+  /// Deterministic per attempt (`refund:<paymentId>:<n>`); sent to the gateway
+  /// (Stripe Idempotency-Key, Razorpay notes.refund_key) so a retry or resume
+  /// never refunds twice.
+  idempotencyKey  String?    @map("idempotency_key")
+  failureReason   String?    @map("failure_reason")
+  /// Lease on a pending gateway refund: only the request (or reconciler run)
+  /// that set it past now() may call the gateway for this row.
+  resumeLeaseUntil DateTime? @map("resume_lease_until")
+  /// The part of this refund that is a credit note against the invoice (GST):
+  /// excludes surplus/over-payment returned to the customer. Null on rows
+  /// written before this column = the full amount.
+  creditNoteAmount Decimal?  @map("credit_note_amount") @db.Decimal(10, 2)
+  /// Bumped on every write (e.g. pending -> completed). Cursor for the loyalty
+  /// refund-reversal reconciler.
+  updatedAt       DateTime   @default(now()) @updatedAt @map("updated_at")
+  payment         Payment    @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  restaurant      Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
 
+  @@unique([restaurantId, idempotencyKey])
+  @@index([paymentId, status])
+  @@index([status, updatedAt])
   @@index([paymentId, refundedAt(sort: Desc)])
   @@index([restaurantId])
   @@index([refundedAt(sort: Desc)])
@@ -969,15 +1000,15 @@ model Appointment {
 /// a chair has none of those and never will, which is why this is not a role on
 /// `BusinessUser`.
 model Resource {
-  id           String @id @default(uuid())
-  restaurantId String @map("restaurant_id")
+  id           String  @id @default(uuid())
+  restaurantId String  @map("restaurant_id")
   name         String
   /// chair | room | equipment | other -- for grouping in the UI.
-  type         String @default("chair")
+  type         String  @default("chair")
   /// active | inactive. Inactive keeps history readable without offering the
   /// resource for new bookings; deleting would orphan every past appointment.
-  status       String @default("active")
-  sortOrder    Int    @default(0) @map("sort_order")
+  status       String  @default("active")
+  sortOrder    Int     @default(0) @map("sort_order")
   notes        String? @db.Text
 
   createdAt DateTime @default(now()) @map("created_at")
@@ -1003,10 +1034,10 @@ model Resource {
 /// `business_users` -- renegotiating a stylist's split would silently restate
 /// every period they have ever worked.
 model StaffCommission {
-  id             String @id @default(uuid())
-  restaurantId   String @map("restaurant_id")
-  businessUserId String @map("business_user_id")
-  orderId        String @map("order_id")
+  id             String  @id @default(uuid())
+  restaurantId   String  @map("restaurant_id")
+  businessUserId String  @map("business_user_id")
+  orderId        String  @map("order_id")
   /// Present when the order came from the diary. Null for anything rung up at
   /// the till, where nothing says who performed the work.
   appointmentId  String? @map("appointment_id")
@@ -1268,10 +1299,16 @@ model LoyaltyAccount {
 model LoyaltyTransaction {
   id               String    @id @default(uuid())
   loyaltyAccountId String    @map("loyalty_account_id")
-  type             String // earn | redeem | adjust | expire
+  type             String // earn | redeem | adjust | expire | reverse
   points           Int // positive for earn, negative for redeem
   balance          Int // balance after transaction
   orderId          String?   @map("order_id")
+  /// Dedup key for side-effects that must happen once: `earn:<orderId>`,
+  /// `reverse:<orderId>:…`, `expire:<txId>`. A second writer hits P2002.
+  idempotencyKey   String?   @unique @map("idempotency_key")
+  /// For `reverse` rows: points of the earn this reversal claimed back. Can
+  /// exceed `-points` when the customer had already spent them (shortfall).
+  claimedPoints    Int?      @map("claimed_points")
   description      String
   createdBy        String?   @map("created_by")
   expiresAt        DateTime? @map("expires_at")
@@ -1322,6 +1359,7 @@ model LoyaltyReferral {
   referrer         Customer   @relation("Referrer", fields: [referrerId], references: [id])
   referredCustomer Customer?  @relation("Referred", fields: [referredCustomerId], references: [id])
 
+  @@unique([restaurantId, referredCustomerId])
   @@index([restaurantId])
   @@index([referralCode])
   @@map("loyalty_referrals")

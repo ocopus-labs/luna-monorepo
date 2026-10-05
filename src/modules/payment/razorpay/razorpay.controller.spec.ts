@@ -10,7 +10,12 @@ jest.mock('./razorpay.service', () => ({
 jest.mock('src/modules/prisma/prisma.service', () => ({
   PrismaService: class PrismaService {},
 }));
-jest.mock('src/lib/common', () => ({}));
+jest.mock('src/lib/common', () => ({
+  BusinessRoles: () => () => undefined,
+}));
+jest.mock('src/modules/tax/tax.service', () => ({
+  TaxService: class TaxService {},
+}));
 
 import { BadRequestException, UnauthorizedException } from '@nestjs/common';
 import { RazorpayWebhookController } from './razorpay.controller';
@@ -42,6 +47,7 @@ const makeCtl = () => {
   const controller = new RazorpayWebhookController(
     razorpayService as any,
     prisma as any,
+    { settle: jest.fn() } as any,
   );
   return { controller, prisma, razorpayService };
 };

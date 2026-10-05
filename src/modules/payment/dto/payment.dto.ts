@@ -8,6 +8,7 @@ import {
   Min,
   Max,
   MaxLength,
+  IsISO8601,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { PAYMENT_METHODS, type PaymentMethod } from '../interfaces';
@@ -167,4 +168,21 @@ export class UpdatePaymentStatusDto {
   @IsString()
   @MaxLength(1000)
   failureReason?: string;
+}
+
+/**
+ * Staff action on a customer's self-reported payment. `expectedUpdatedAt` is
+ * the payment's `updatedAt` as staff saw it — if the customer edited the
+ * report since, the action is refused with 409 instead of applying blind.
+ */
+export class ConfirmSelfReportDto {
+  @IsISO8601()
+  expectedUpdatedAt: string;
+}
+
+export class RejectSelfReportDto extends ConfirmSelfReportDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  reason?: string;
 }

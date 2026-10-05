@@ -3,6 +3,8 @@ import {
   Logger,
   NotFoundException,
   BadRequestException,
+  ConflictException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { OrderGateway } from 'src/modules/order/order.gateway';
@@ -12,11 +14,29 @@ import { TaxService } from 'src/modules/tax/tax.service';
 import { DeliveryZoneService } from 'src/modules/delivery/delivery-zone.service';
 import { PaymentCredentialsService } from 'src/modules/payment-credentials';
 import { StripeGateway } from 'src/modules/payment/gateways/stripe.gateway';
-import { RazorpayService } from 'src/modules/payment';
-import { calculateTaxForOrder } from 'src/modules/tax/utils/tax-calculator';
+import {
+  RazorpayService,
+  RazorpaySettlementService,
+} from 'src/modules/payment';
+import {
+  businessPricingSettings,
+  lineTaxInfo,
+  priceOrder,
+  toPricingLines,
+  type TaxContext,
+} from 'src/modules/tax/utils/order-pricing';
+import {
+  CONTACT_RESTAURANT_MESSAGE,
+  recordUnappliedCaptureAlert,
+} from 'src/lib/payments';
 import { Prisma } from '@prisma/client';
 import { v4 as uuidv4 } from 'uuid';
-import { generateOrderNumber, normalizePhone, phoneKey } from 'src/lib/common';
+import {
+  assertBusinessPubliclyUsable,
+  generateOrderNumber,
+  normalizePhone,
+  phoneKey,
+} from 'src/lib/common';
 import { buildEncryptedCustomerPii, customerPhoneIndex } from 'src/lib/crypto';
 import type { OrderingSettings, OnlineOrderingConfig } from './interfaces';
 import {
@@ -33,7 +53,6 @@ import type {
   OrderTimestamps,
   OrderAuditEntry,
 } from 'src/modules/order/interfaces';
-import type { TaxBreakdown } from 'src/modules/tax/interfaces';
 import {
   CustomerLinkerService,
   type EndCustomerSummary,
@@ -56,6 +75,7 @@ export class OnlineOrderService {
     private readonly razorpayService: RazorpayService,
     private readonly customerLinker: CustomerLinkerService,
     private readonly couponService: CouponService,
+    private readonly razorpaySettlement: RazorpaySettlementService,
   ) {}
 
   // ==================== Helpers ====================
@@ -149,51 +169,16 @@ export class OnlineOrderService {
     return total;
   }
 
-  private calculatePricing(
-    items: OrderItem[],
-    taxRate: number = 0,
-    taxBreakdown?: TaxBreakdown,
-    discountAmount: number = 0,
-  ): OrderPricing {
-    const subtotal = items.reduce((sum, item) => sum + item.totalPrice, 0);
-    const taxAmount = taxBreakdown
-      ? taxBreakdown.totalTax
-      : (subtotal * taxRate) / 100;
-    const effectiveRate =
-      taxBreakdown && subtotal > 0
-        ? Math.round((taxAmount / subtotal) * 10000) / 100
-        : taxRate;
-
-    // Coupon discount applies to the subtotal (post-tax total is reduced by the
-    // same amount). Clamp so the total never goes negative.
-    const discount = Math.min(
-      Math.max(discountAmount, 0),
-      subtotal + taxAmount,
-    );
-    const total = subtotal + taxAmount - discount;
-
-    return {
-      subtotal,
-      taxRate: effectiveRate,
-      taxAmount,
-      ...(discount > 0 && { discountType: 'fixed' as const }),
-      discountAmount: discount,
-      total,
-      ...(taxBreakdown && { taxBreakdown }),
-    };
-  }
-
   // ==================== Public Endpoints ====================
 
   async getOnlineMenu(slug: string) {
     const restaurant = await this.prisma.restaurant.findUnique({
       where: { slug },
-      select: { id: true, settings: true },
+      select: { status: true, id: true, settings: true },
     });
 
-    if (!restaurant) {
-      throw new NotFoundException('Business not found');
-    }
+    // Suspended / deleted businesses are closed to the public (M4).
+    assertBusinessPubliclyUsable(restaurant?.status);
 
     const settings = restaurant.settings as Record<string, unknown>;
     const onlineConfig = this.getOnlineOrderingConfig(settings);
@@ -270,6 +255,7 @@ export class OnlineOrderService {
     const restaurant = await this.prisma.restaurant.findUnique({
       where: { slug },
       select: {
+        status: true,
         id: true,
         name: true,
         slug: true,
@@ -280,9 +266,8 @@ export class OnlineOrderService {
       },
     });
 
-    if (!restaurant) {
-      throw new NotFoundException('Business not found');
-    }
+    // Suspended / deleted businesses are closed to the public (M4).
+    assertBusinessPubliclyUsable(restaurant?.status);
 
     const settings = restaurant.settings as Record<string, unknown>;
     const onlineConfig = this.getOnlineOrderingConfig(settings);
@@ -374,40 +359,96 @@ export class OnlineOrderService {
     };
   }
 
+  /**
+   * "Has this customer ordered before?" for firstOrderOnly coupons. Must match
+   * CouponService.recordRedemption, which counts non-cancelled, non-deleted
+   * orders — otherwise a preview could accept what checkout then refuses.
+   */
+  static priorOrdersWhere(
+    restaurantId: string,
+    customerId: string,
+  ): Prisma.OrderWhereInput {
+    return {
+      restaurantId,
+      customerId,
+      deletedAt: null,
+      status: { notIn: ['cancelled'] },
+    };
+  }
+
   // ==================== Online Payment Intent ====================
 
+  /**
+   * The business must have its own keys for the gateway (no platform
+   * fallback, ORD-15). Removed mid-checkout → a clear code the checkout turns
+   * into "contact the restaurant" instead of a Pay button.
+   */
+  private async assertGatewayAvailable(
+    restaurantId: string,
+    provider: 'stripe' | 'razorpay',
+  ): Promise<void> {
+    const cred = await this.paymentCredentialsService
+      .getCredential(restaurantId, provider)
+      .catch(() => null);
+    if (!cred?.enabled || !cred.secretKey) {
+      throw new ServiceUnavailableException({
+        code: 'PAYMENTS_UNAVAILABLE',
+        message:
+          "Online payment isn't available for this restaurant right now. Please contact the restaurant.",
+      });
+    }
+  }
+
+  /**
+   * Create a Stripe PaymentIntent for an online order on the business's own
+   * Stripe account. The amount and currency are the SERVER's — the order's
+   * balance due and currency — never the client's (CUS-04). The intent's
+   * metadata (orderId, businessId, source) is what the Stripe webhook binds
+   * the payment back to (CUS-05).
+   */
   async createOnlineStripeIntent(
     slug: string,
     dto: {
       orderId: string;
-      amount: number;
-      currency: string;
+      amount?: number;
+      currency?: string;
       customerEmail?: string;
     },
   ) {
     const restaurant = await this.prisma.restaurant.findUnique({
       where: { slug },
-      select: { id: true, settings: true },
+      select: { status: true, id: true, settings: true },
     });
-    if (!restaurant) throw new NotFoundException('Business not found');
+    assertBusinessPubliclyUsable(restaurant?.status);
 
-    // Verify the order belongs to this business and is still pending
+    // Verify the order belongs to this business and still has money due
     const order = await this.prisma.order.findFirst({
       where: {
         id: dto.orderId,
         restaurantId: restaurant.id,
-        paymentStatus: 'pending',
+        deletedAt: null,
+        paymentStatus: { in: ['pending', 'partial'] },
       },
     });
     if (!order) throw new NotFoundException('Order not found or already paid');
+
+    if (order.status === 'cancelled') {
+      throw new BadRequestException('This order was cancelled');
+    }
+    const amount = Math.round(Number(order.balanceDue) * 100) / 100;
+    if (!(amount > 0)) {
+      throw new BadRequestException('Order has no payable amount');
+    }
+    const currency = order.currency || 'INR';
+    await this.assertGatewayAvailable(restaurant.id, 'stripe');
 
     // Create payment intent via per-business Stripe credentials
     const result = await this.stripeGateway.createPaymentIntentForBusiness(
       restaurant.id,
       {
-        amount: Math.round(dto.amount * 100), // convert to cents/paise
-        currency: dto.currency,
-        orderId: dto.orderId,
+        amount: Math.round(amount * 100), // minor units
+        currency,
+        orderId: order.id,
         customerEmail: dto.customerEmail,
         metadata: { source: 'online_order', slug },
       },
@@ -416,6 +457,8 @@ export class OnlineOrderService {
     return {
       clientSecret: result.clientSecret,
       intentId: result.intentId,
+      amount,
+      currency,
     };
   }
 
@@ -425,9 +468,9 @@ export class OnlineOrderService {
   ) {
     const restaurant = await this.prisma.restaurant.findUnique({
       where: { slug },
-      select: { id: true, settings: true },
+      select: { status: true, id: true, settings: true },
     });
-    if (!restaurant) throw new NotFoundException('Business not found');
+    assertBusinessPubliclyUsable(restaurant?.status);
 
     // Verify the order belongs to this business and is still pending
     const order = await this.prisma.order.findFirst({
@@ -439,11 +482,18 @@ export class OnlineOrderService {
     });
     if (!order) throw new NotFoundException('Order not found or already paid');
 
-    // Verify amount matches order total (anti-tamper)
+    // The server total is what gets charged. dto.amount is only checked so a
+    // client showing a stale price gets an error instead of a surprise.
     const pricing = order.pricing as { total?: number } | null;
-    if (Math.abs((pricing?.total || 0) - dto.amount) > 0.01) {
+    const serverTotal = Number(pricing?.total || 0);
+    if (!(serverTotal > 0)) {
+      throw new BadRequestException('Order has no payable amount');
+    }
+    if (Math.abs(serverTotal - dto.amount) > 0.01) {
       throw new BadRequestException('Amount mismatch');
     }
+
+    await this.assertGatewayAvailable(restaurant.id, 'razorpay');
 
     // Create Razorpay order via per-business credentials.
     // RazorpayService.createOrderForBusiness converts to paise internally
@@ -451,8 +501,9 @@ export class OnlineOrderService {
     const rzpOrder = await this.razorpayService.createOrderForBusiness(
       restaurant.id,
       {
-        amount: dto.amount,
-        currency: dto.currency,
+        amount: serverTotal,
+        // Server-side currency: verify compares against order.currency.
+        currency: order.currency || dto.currency,
         receipt: order.orderNumber,
         notes: { source: 'online_order', slug, orderId: dto.orderId },
       },
@@ -465,6 +516,17 @@ export class OnlineOrderService {
     };
   }
 
+  /**
+   * Verify a Razorpay checkout and settle the order.
+   *
+   * The checkout signature proves (razorpay_order_id, razorpay_payment_id)
+   * came from this business's Razorpay account. Everything after that —
+   * binding the payment to dto.orderId via the Razorpay order's notes,
+   * capture, idempotency on razorpay_payment_id, recording captured money
+   * under the order lock and flagging any excess for refund — is the shared
+   * RazorpaySettlementService, which the Razorpay webhook also uses so a
+   * charged customer is settled even if this call never lands.
+   */
   async verifyOnlineRazorpayPayment(
     slug: string,
     dto: {
@@ -476,12 +538,13 @@ export class OnlineOrderService {
   ) {
     const restaurant = await this.prisma.restaurant.findUnique({
       where: { slug },
-      select: { id: true },
+      select: { status: true, id: true },
     });
-    if (!restaurant) throw new NotFoundException('Business not found');
+    assertBusinessPubliclyUsable(restaurant?.status);
 
     const order = await this.prisma.order.findFirst({
-      where: { id: dto.orderId, restaurantId: restaurant.id },
+      where: { id: dto.orderId, restaurantId: restaurant.id, deletedAt: null },
+      select: { id: true },
     });
     if (!order) throw new NotFoundException('Order not found');
 
@@ -497,19 +560,37 @@ export class OnlineOrderService {
       );
 
     if (!verified) {
+      // A failed check because the business's Razorpay keys were removed
+      // mid-checkout is not a bad signature: the customer may have been
+      // charged on an account we can no longer read. Say so and raise it.
+      const cred = await this.paymentCredentialsService
+        .getCredential(restaurant.id, 'razorpay')
+        .catch(() => null);
+      if (!cred?.secretKey) {
+        this.logger.error(
+          `UNAPPLIED CAPTURE?: Razorpay payment ${dto.razorpay_payment_id} for order ${order.id} could not be verified because the business has no Razorpay credentials any more.`,
+        );
+        await recordUnappliedCaptureAlert(this.prisma, {
+          restaurantId: restaurant.id,
+          gateway: 'razorpay',
+          gatewayPaymentId: dto.razorpay_payment_id,
+          orderId: order.id,
+          reason: 'credentials_missing',
+        });
+        throw new ConflictException({
+          code: 'PAYMENT_NOT_APPLIED',
+          message: CONTACT_RESTAURANT_MESSAGE,
+        });
+      }
       throw new BadRequestException('Invalid payment signature');
     }
 
-    // Mark order as paid
-    await this.prisma.order.update({
-      where: { id: order.id },
-      data: {
-        paymentStatus: 'paid',
-        balanceDue: 0,
-      },
+    return this.razorpaySettlement.settle(restaurant.id, {
+      razorpayOrderId: dto.razorpay_order_id,
+      razorpayPaymentId: dto.razorpay_payment_id,
+      expectedOrderId: order.id,
+      source: 'verify',
     });
-
-    return { verified: true, orderId: order.id };
   }
 
   // ==================== Checkout ====================
@@ -550,12 +631,17 @@ export class OnlineOrderService {
   ) {
     const restaurant = await this.prisma.restaurant.findUnique({
       where: { slug },
-      select: { id: true, name: true, settings: true, currency: true },
+      select: {
+        status: true,
+        id: true,
+        name: true,
+        settings: true,
+        currency: true,
+      },
     });
 
-    if (!restaurant) {
-      throw new NotFoundException('Business not found');
-    }
+    // Suspended / deleted businesses are closed to the public (M4).
+    assertBusinessPubliclyUsable(restaurant?.status);
 
     const settings = restaurant.settings as Record<string, unknown>;
     const onlineConfig = this.getOnlineOrderingConfig(settings);
@@ -740,8 +826,10 @@ export class OnlineOrderService {
     // survives the anti-tamper check against the payment amount.
     let couponResult: CouponResult | null = null;
     if (dto.couponCode?.trim()) {
+      // Same rule as CouponService.recordRedemption (under its lock): only the
+      // customer's other live orders count — cancelled or deleted ones don't.
       const priorOrders = await this.prisma.order.count({
-        where: { restaurantId: restaurant.id, customerId: customer.id },
+        where: OnlineOrderService.priorOrdersWhere(restaurant.id, customer.id),
       });
       couponResult = await this.couponService.validateAndCompute(
         restaurant.id,
@@ -755,39 +843,49 @@ export class OnlineOrderService {
       );
     }
 
-    // Calculate tax
-    let taxBreakdown: TaxBreakdown | undefined;
+    // Per-line tax rate (the item's own rate under a tax regime), then one
+    // pricing pass: discount → service charge → tax on the discounted value,
+    // shared with POS (tax/utils/order-pricing.ts). Prepared food is restaurant
+    // *service*, so the place of supply is the restaurant's own location
+    // (intra-state CGST+SGST) — no customer region is passed.
+    let taxContext: TaxContext = { mode: 'flat' };
+    let regimeDefaultRate = 0;
+    const flatRate = businessPricingSettings(restaurant.settings).taxRate;
     try {
       const taxSettings = await this.taxService.getSettings(restaurant.id);
       if (taxSettings.enabled) {
-        const taxableItems = orderItems.map((item) => {
-          const menuItem = menuItemMap.get(item.menuItemId);
-          return {
-            id: item.id,
-            name: item.name,
-            taxCode: menuItem?.taxCode,
-            taxCategory: menuItem?.taxCategory,
-            customTaxRate: menuItem?.customTaxRate,
-            taxableValue: item.totalPrice,
-          };
-        });
-        // Takeaway/delivery of prepared food is still restaurant *service*, so
-        // GST place of supply remains the restaurant's own location — always
-        // intra-state (CGST+SGST), even for an out-of-state delivery address.
-        // Deliberately does not pass a customer region code.
-        // See `tax/utils/place-of-supply.ts`.
-        taxBreakdown = calculateTaxForOrder(taxableItems, taxSettings);
+        taxContext = {
+          mode: 'regime',
+          regime: taxSettings.regime,
+          regionCode: taxSettings.regionCode,
+        };
+        regimeDefaultRate = taxSettings.defaultTaxRate;
       }
     } catch (err) {
       this.logger.warn(`Tax calculation skipped: ${err}`);
     }
+    for (const item of orderItems) {
+      // Same rate source as POS: the regime when set, else settings.taxRate.
+      const info = lineTaxInfo(taxContext, menuItemMap.get(item.menuItemId), {
+        regimeDefaultRate,
+        flatRate,
+      });
+      item.taxRate = info.taxRate;
+      if (info.taxCode) item.taxCode = info.taxCode;
+    }
 
-    const pricing = this.calculatePricing(
-      orderItems,
-      0,
-      taxBreakdown,
-      couponResult?.discountAmount ?? 0,
-    );
+    const pricing: OrderPricing = priceOrder({
+      lines: toPricingLines(orderItems),
+      ...(couponResult?.discountAmount
+        ? {
+            discount: {
+              type: 'fixed' as const,
+              value: couponResult.discountAmount,
+            },
+          }
+        : {}),
+      tax: taxContext,
+    });
 
     // Delivery-fee coupons don't touch the subtotal — the online order settles
     // the delivery fee out of band after placement, so we carry a flag the
@@ -949,9 +1047,9 @@ export class OnlineOrderService {
   ) {
     const restaurant = await this.prisma.restaurant.findUnique({
       where: { slug },
-      select: { id: true },
+      select: { status: true, id: true },
     });
-    if (!restaurant) throw new NotFoundException('Business not found');
+    assertBusinessPubliclyUsable(restaurant?.status);
 
     let isFirstOrder: boolean | undefined;
     const endCustomerId = endCustomer?.id as string | undefined;
@@ -964,7 +1062,7 @@ export class OnlineOrderService {
       });
       if (linked) {
         const priorOrders = await this.prisma.order.count({
-          where: { restaurantId: restaurant.id, customerId: linked.id },
+          where: OnlineOrderService.priorOrdersWhere(restaurant.id, linked.id),
         });
         isFirstOrder = priorOrders === 0;
       } else {

@@ -1,0 +1,513 @@
+/**
+ * A tiny in-memory stand-in for the slice of Prisma the money path uses
+ * (orders, payments, audit logs, refunds), for unit specs that need to assert
+ * on resulting STATE rather than on which mock was called.
+ *
+ * Semantics that matter for the money-path tests:
+ *  - `$transaction(cb)` runs `cb` against this same db and rolls every table
+ *    back if `cb` throws (snapshot/restore), like a real transaction.
+ *  - The `(restaurantId, idempotencyKey)` unique constraint on payments is
+ *    enforced on create/update/updateMany (throws `{ code: 'P2002' }`).
+ *  - `updatedAt` is bumped on every payment write, so pinned-version writes
+ *    (`where: { updatedAt }`) behave like the real thing.
+ *  - `$queryRawUnsafe` is the `SELECT … FOR UPDATE` row lock (it asserts the
+ *    SQL really says FOR UPDATE). `db.onLock('orders' | 'payments', hook)`
+ *    registers a one-shot hook fired when THAT table's lock is requested —
+ *    tests use it to model "another transaction committed while we waited
+ *    for this lock". `db.lockLog` records the lock order.
+ *  - Also modelled: refunds (with the pending/completed/failed status the
+ *    gateway-refund flow uses), the cash drawer (`push` appends), restaurants
+ *    + invoice counters (invoice numbering inside the tx), tables and audit
+ *    logs — all rolled back with the transaction.
+ */
+
+import { Prisma } from '@prisma/client';
+
+type Row = Record<string, any>;
+type Where = Record<string, any>;
+export type LockTable = 'orders' | 'payments';
+
+let clock = Date.parse('2026-10-01T00:00:00.000Z');
+const tick = () => new Date((clock += 1000));
+
+const toCmp = (v: unknown): number | string =>
+  v instanceof Date ? v.getTime() : (v as number | string);
+
+function matchesValue(actual: unknown, expected: any): boolean {
+  if (expected instanceof Date) {
+    return actual instanceof Date && actual.getTime() === expected.getTime();
+  }
+  if (expected === null) return actual === null || actual === undefined;
+  if (expected && typeof expected === 'object') {
+    // Prisma filter operators used by the money path.
+    return Object.entries(expected as Record<string, unknown>).every(
+      ([op, v]) => {
+        if (actual === null || actual === undefined) {
+          if (op === 'not') return v !== null;
+          if (op === 'notIn') return true;
+          return false;
+        }
+        switch (op) {
+          case 'in':
+            return (v as unknown[]).includes(actual);
+          case 'notIn':
+            return !(v as unknown[]).includes(actual);
+          case 'not':
+            return !matchesValue(actual, v);
+          case 'lt':
+            return toCmp(actual) < toCmp(v);
+          case 'lte':
+            return toCmp(actual) <= toCmp(v);
+          case 'gt':
+            return toCmp(actual) > toCmp(v);
+          case 'gte':
+            return toCmp(actual) >= toCmp(v);
+          default:
+            return false;
+        }
+      },
+    );
+  }
+  return actual === expected;
+}
+
+function matches(row: Row, where: Where = {}): boolean {
+  return Object.entries(where).every(([key, expected]) => {
+    if (key === 'OR') {
+      return (expected as Where[]).some((w) => matches(row, w));
+    }
+    if (key === 'AND') {
+      return (expected as Where[]).every((w) => matches(row, w));
+    }
+    return matchesValue(row[key], expected);
+  });
+}
+
+const clone = <T>(v: T): T => structuredClone(v);
+
+export interface FakeMoneyDb {
+  orders: Row[];
+  payments: Row[];
+  auditLogs: Row[];
+  refunds: Row[];
+  webhookEvents: Row[];
+  cashDrawerSessions: Row[];
+  restaurants: Row[];
+  invoiceCounters: Row[];
+  tables: Row[];
+  /**
+   * Register a one-shot hook fired when a lock on `table` is requested. It
+   * models a concurrent transaction that commits before we get the lock, so
+   * it is applied to the committed state as well (survives our rollback).
+   */
+  onLock: (table: LockTable, hook: (id: string) => void) => void;
+  /** Number of row locks taken. */
+  locks: number;
+  /** Tables locked, in order, e.g. ['orders', 'payments']. */
+  lockLog: LockTable[];
+  client: any;
+}
+
+export function createFakeMoneyDb(seed: {
+  orders?: Row[];
+  payments?: Row[];
+  refunds?: Row[];
+  cashDrawerSessions?: Row[];
+  restaurants?: Row[];
+  tables?: Row[];
+}): FakeMoneyDb {
+  const lockHooks: Record<LockTable, Array<(id: string) => void>> = {
+    orders: [],
+    payments: [],
+  };
+  const db: FakeMoneyDb = {
+    orders: (seed.orders ?? []).map((o) => ({
+      deletedAt: null,
+      status: 'active',
+      auditTrail: [],
+      currency: 'INR',
+      ...o,
+    })),
+    payments: (seed.payments ?? []).map((p) => ({
+      deletedAt: null,
+      refunds: [],
+      idempotencyKey: null,
+      updatedAt: tick(),
+      ...p,
+    })),
+    auditLogs: [],
+    refunds: (seed.refunds ?? []).map((r) => ({
+      status: 'completed',
+      createdAt: tick(),
+      ...r,
+    })),
+    webhookEvents: [],
+    cashDrawerSessions: (seed.cashDrawerSessions ?? []).map((c) => ({
+      cashIn: [],
+      cashOut: [],
+      ...c,
+    })),
+    restaurants: seed.restaurants ?? [],
+    invoiceCounters: [],
+    tables: seed.tables ?? [],
+    onLock: (table, hook) => {
+      lockHooks[table].push(hook);
+    },
+    locks: 0,
+    lockLog: [],
+    client: null,
+  };
+
+  const assertUnique = (candidate: Row, selfId?: string) => {
+    if (!candidate.idempotencyKey) return;
+    const clash = db.payments.find(
+      (p) =>
+        p.id !== selfId &&
+        p.restaurantId === candidate.restaurantId &&
+        p.idempotencyKey === candidate.idempotencyKey,
+    );
+    if (clash) {
+      throw new Prisma.PrismaClientKnownRequestError(
+        'Unique constraint failed on (restaurant_id, idempotency_key)',
+        { code: 'P2002', clientVersion: 'fake' },
+      );
+    }
+  };
+
+  const applyPaymentWrite = (row: Row, data: Row) => {
+    const next = { ...row, ...data, updatedAt: tick() };
+    assertUnique(next, row.id);
+    Object.assign(row, next);
+  };
+
+  const TXN_TABLES = [
+    'orders',
+    'payments',
+    'auditLogs',
+    'refunds',
+    'cashDrawerSessions',
+    'invoiceCounters',
+    'tables',
+  ] as const;
+  const liveTables = () =>
+    Object.fromEntries(TXN_TABLES.map((t) => [t, db[t]])) as Record<
+      (typeof TXN_TABLES)[number],
+      Row[]
+    >;
+  const takeSnapshot = () => clone(liveTables());
+  let activeSnapshot: ReturnType<typeof takeSnapshot> | null = null;
+
+  let paymentSeq = 0;
+  let refundSeq = 0;
+  const pick = (row: Row | null, select?: Record<string, boolean>) => {
+    if (!row || !select) return row;
+    return Object.fromEntries(
+      Object.keys(select).map((k) => [k, (row as Row)[k]]),
+    );
+  };
+  const client = {
+    $queryRawUnsafe: (sql: string, id: string, restaurantId: string) => {
+      if (!/FOR UPDATE/i.test(sql)) {
+        throw new Error(`fake-money-db: lock query is not FOR UPDATE: ${sql}`);
+      }
+      const lockTable: LockTable = sql.includes('"orders"')
+        ? 'orders'
+        : 'payments';
+      db.locks += 1;
+      db.lockLog.push(lockTable);
+      const hook = lockHooks[lockTable].shift();
+      if (hook) {
+        // ANOTHER transaction committed while we waited: apply it to the
+        // committed snapshot too, so our own rollback can't undo it.
+        if (activeSnapshot) {
+          const live = liveTables();
+          Object.assign(db, activeSnapshot);
+          hook(id);
+          Object.assign(db, live);
+        }
+        hook(id);
+      }
+      const table = lockTable === 'orders' ? db.orders : db.payments;
+      const row = table.find(
+        (r) =>
+          r.id === id && r.restaurantId === restaurantId && r.deletedAt == null,
+      );
+      return Promise.resolve(row ? [{ id: row.id }] : []);
+    },
+    $transaction: async (cb: (tx: any) => Promise<unknown>) => {
+      activeSnapshot = takeSnapshot();
+      try {
+        return await cb(client);
+      } catch (error) {
+        Object.assign(db, activeSnapshot);
+        throw error;
+      } finally {
+        activeSnapshot = null;
+      }
+    },
+    order: {
+      findFirst: ({ where }: { where: Where }) =>
+        Promise.resolve(
+          clone(db.orders.find((o) => matches(o, where)) ?? null),
+        ),
+      findMany: ({ where }: { where: Where }) =>
+        Promise.resolve(clone(db.orders.filter((o) => matches(o, where)))),
+      update: ({ where, data }: { where: Where; data: Row }) => {
+        const row = db.orders.find((o) => matches(o, where));
+        if (!row) throw new Error('order not found');
+        Object.assign(row, data);
+        return Promise.resolve(clone(row));
+      },
+      updateMany: ({ where, data }: { where: Where; data: Row }) => {
+        const rows = db.orders.filter((o) => matches(o, where));
+        rows.forEach((r) => Object.assign(r, data));
+        return Promise.resolve({ count: rows.length });
+      },
+    },
+    payment: {
+      findFirst: ({
+        where,
+        include,
+      }: {
+        where: Where;
+        include?: { order?: boolean };
+      }) => {
+        const row = db.payments.find((p) => matches(p, where));
+        if (!row) return Promise.resolve(null);
+        const out = clone(row);
+        if (include?.order) {
+          out.order = clone(db.orders.find((o) => o.id === row.orderId));
+        }
+        return Promise.resolve(out);
+      },
+      findMany: ({ where }: { where: Where }) =>
+        Promise.resolve(clone(db.payments.filter((p) => matches(p, where)))),
+      create: ({ data }: { data: Row }) => {
+        const row = {
+          id: `p-new-${++paymentSeq}`,
+          deletedAt: null,
+          refunds: [],
+          idempotencyKey: null,
+          ...data,
+          createdAt: tick(),
+          updatedAt: tick(),
+        };
+        assertUnique(row);
+        db.payments.push(row);
+        return Promise.resolve(clone(row));
+      },
+      update: ({ where, data }: { where: Where; data: Row }) => {
+        const row = db.payments.find((p) => matches(p, where));
+        if (!row) throw new Error('payment not found');
+        applyPaymentWrite(row, data);
+        return Promise.resolve(clone(row));
+      },
+      updateMany: ({ where, data }: { where: Where; data: Row }) => {
+        const rows = db.payments.filter((p) => matches(p, where));
+        rows.forEach((r) => applyPaymentWrite(r, data));
+        return Promise.resolve({ count: rows.length });
+      },
+    },
+    webhookEvent: {
+      update: ({ where, data }: { where: { eventId: string }; data: Row }) => {
+        const row = db.webhookEvents.find((e) => e.eventId === where.eventId);
+        if (!row) throw new Error('webhook event not found');
+        const { retryCount, ...rest } = data;
+        Object.assign(row, rest);
+        if (retryCount?.increment) {
+          row.retryCount = (row.retryCount ?? 0) + retryCount.increment;
+        }
+        return Promise.resolve(clone(row));
+      },
+      findUnique: ({ where }: { where: { eventId: string } }) =>
+        Promise.resolve(
+          clone(
+            db.webhookEvents.find((e) => e.eventId === where.eventId) ?? null,
+          ),
+        ),
+      upsert: ({
+        where,
+        create,
+        update,
+      }: {
+        where: { eventId: string };
+        create: Row;
+        update: Row;
+      }) => {
+        const row = db.webhookEvents.find((e) => e.eventId === where.eventId);
+        if (row) {
+          const { retryCount, ...rest } = update;
+          Object.assign(row, rest);
+          if (retryCount?.increment) {
+            row.retryCount = (row.retryCount ?? 0) + retryCount.increment;
+          }
+          return Promise.resolve(clone(row));
+        }
+        const created = { retryCount: 0, ...create };
+        db.webhookEvents.push(created);
+        return Promise.resolve(clone(created));
+      },
+    },
+    auditLog: {
+      create: ({ data }: { data: Row }) => {
+        db.auditLogs.push(data);
+        return Promise.resolve(data);
+      },
+      findFirst: ({ where }: { where: Where }) =>
+        Promise.resolve(
+          clone(db.auditLogs.find((a) => matches(a, where)) ?? null),
+        ),
+    },
+    refund: {
+      create: ({ data }: { data: Row }) => {
+        const row: Row = {
+          id: `ref-new-${++refundSeq}`,
+          status: 'completed',
+          createdAt: tick(),
+          refundedAt: tick(),
+          updatedAt: tick(),
+          ...data,
+        };
+        if (
+          row.idempotencyKey &&
+          db.refunds.some(
+            (r) =>
+              r.restaurantId === row.restaurantId &&
+              r.idempotencyKey === row.idempotencyKey,
+          )
+        ) {
+          throw new Prisma.PrismaClientKnownRequestError(
+            'Unique constraint failed on (restaurant_id, idempotency_key)',
+            { code: 'P2002', clientVersion: 'fake' },
+          );
+        }
+        db.refunds.push(row);
+        return Promise.resolve(clone(row));
+      },
+      findFirst: ({ where }: { where: Where }) =>
+        Promise.resolve(
+          clone(db.refunds.find((r) => matches(r, where)) ?? null),
+        ),
+      findMany: ({
+        where,
+        select,
+      }: {
+        where: Where;
+        select?: Record<string, boolean>;
+      }) =>
+        Promise.resolve(
+          clone(
+            db.refunds
+              .filter((r) => matches(r, where))
+              .map((r) => pick(r, select)),
+          ),
+        ),
+      count: ({ where }: { where: Where }) =>
+        Promise.resolve(db.refunds.filter((r) => matches(r, where)).length),
+      updateMany: ({ where, data }: { where: Where; data: Row }) => {
+        const rows = db.refunds.filter((r) => matches(r, where));
+        // @updatedAt: the loyalty refund-reversal cron pages on it.
+        rows.forEach((r) => Object.assign(r, data, { updatedAt: tick() }));
+        return Promise.resolve({ count: rows.length });
+      },
+    },
+    cashDrawerSession: {
+      findFirst: ({
+        where,
+        select,
+      }: {
+        where: Where;
+        select?: Record<string, boolean>;
+      }) =>
+        Promise.resolve(
+          clone(
+            pick(
+              db.cashDrawerSessions.find((c) => matches(c, where)) ?? null,
+              select,
+            ),
+          ),
+        ),
+      update: ({ where, data }: { where: Where; data: Row }) => {
+        const row = db.cashDrawerSessions.find((c) => matches(c, where));
+        if (!row) throw new Error('cash drawer session not found');
+        for (const [key, value] of Object.entries(data)) {
+          if (value && typeof value === 'object' && 'push' in value) {
+            row[key] = [...(row[key] ?? []), clone(value.push)];
+          } else {
+            row[key] = value;
+          }
+        }
+        return Promise.resolve(clone(row));
+      },
+    },
+    restaurant: {
+      findUnique: ({
+        where,
+        select,
+      }: {
+        where: Where;
+        select?: Record<string, boolean>;
+      }) =>
+        Promise.resolve(
+          clone(
+            pick(db.restaurants.find((r) => matches(r, where)) ?? null, select),
+          ),
+        ),
+    },
+    invoiceCounter: {
+      upsert: ({
+        where,
+      }: {
+        where: {
+          restaurantId_financialYear: {
+            restaurantId: string;
+            financialYear: string;
+          };
+        };
+      }) => {
+        const key = where.restaurantId_financialYear;
+        let row = db.invoiceCounters.find(
+          (c) =>
+            c.restaurantId === key.restaurantId &&
+            c.financialYear === key.financialYear,
+        );
+        if (row) row.lastNumber += 1;
+        else {
+          row = { ...key, lastNumber: 1 };
+          db.invoiceCounters.push(row);
+        }
+        return Promise.resolve(clone(row));
+      },
+    },
+    table: {
+      updateMany: ({ where, data }: { where: Where; data: Row }) => {
+        const rows = db.tables.filter((t) => matches(t, where));
+        rows.forEach((t) => Object.assign(t, data));
+        return Promise.resolve({ count: rows.length });
+      },
+    },
+  };
+  db.client = client;
+  return db;
+}
+
+/** Net money held on an order: settled rows only, minus refunds. */
+export function netHeld(db: FakeMoneyDb, orderId: string): number {
+  return db.payments
+    .filter(
+      (p) =>
+        p.orderId === orderId &&
+        p.deletedAt == null &&
+        ['completed', 'partially_refunded'].includes(p.status),
+    )
+    .reduce(
+      (sum, p) =>
+        sum +
+        Number(p.amount) -
+        (p.refunds as Array<{ amount: number }>).reduce(
+          (s, r) => s + r.amount,
+          0,
+        ),
+      0,
+    );
+}

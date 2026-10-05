@@ -1,0 +1,187 @@
+import {
+  deriveOrderPaymentState,
+  grossSettled,
+  netSettled,
+  overpaymentPortionOfRefund,
+  recomputeOrderPaymentState,
+} from './order-payment-state.util';
+import { createFakeMoneyDb } from '../../../test/helpers/fake-money-db';
+
+/**
+ * The shared derivation behind every order balance writer (item #5) and the
+ * product rule "a refund never re-opens a balance".
+ */
+
+const pay = (amount: number, extra: Record<string, unknown> = {}) => ({
+  status: 'completed',
+  amount,
+  refunds: [] as Array<Record<string, unknown>>,
+  ...extra,
+});
+
+describe('deriveOrderPaymentState', () => {
+  it('nothing paid → pending with the full balance', () => {
+    expect(deriveOrderPaymentState(100, [])).toMatchObject({
+      paymentStatus: 'pending',
+      balanceDue: 100,
+      excess: 0,
+    });
+  });
+
+  it('a zero-total order with nothing paid is paid (nothing to collect)', () => {
+    expect(deriveOrderPaymentState(0, [])).toMatchObject({
+      paymentStatus: 'paid',
+      balanceDue: 0,
+    });
+  });
+
+  it('a partial refund on a paid order keeps the balance at 0 → partially_refunded', () => {
+    const state = deriveOrderPaymentState(100, [
+      pay(100, { status: 'partially_refunded', refunds: [{ amount: 30 }] }),
+    ]);
+    expect(state).toMatchObject({
+      paymentStatus: 'partially_refunded',
+      balanceDue: 0,
+      grossPaid: 100,
+      netPaid: 70,
+      refunded: 30,
+    });
+  });
+
+  it('a full refund → refunded, balance still 0', () => {
+    const state = deriveOrderPaymentState(100, [
+      pay(100, { status: 'refunded', refunds: [{ amount: 100 }] }),
+    ]);
+    expect(state).toMatchObject({
+      paymentStatus: 'refunded',
+      balanceDue: 0,
+      netPaid: 0,
+    });
+  });
+
+  it('refunding a flagged gateway surplus keeps the order paid', () => {
+    const state = deriveOrderPaymentState(100, [
+      pay(130, {
+        status: 'partially_refunded',
+        refunds: [{ amount: 30 }],
+        settlementInfo: { excessAmount: 30, refundRequired: false },
+      }),
+    ]);
+    expect(state).toMatchObject({
+      paymentStatus: 'paid',
+      balanceDue: 0,
+      netPaid: 100,
+      excess: 0,
+    });
+  });
+
+  it('a not-fully-paid order plus a refund keeps its balance from gross', () => {
+    // 60 of 100 paid, 20 refunded: still 40 due (not 60), status partial.
+    const state = deriveOrderPaymentState(100, [
+      pay(60, { status: 'partially_refunded', refunds: [{ amount: 20 }] }),
+    ]);
+    expect(state).toMatchObject({
+      paymentStatus: 'partial',
+      balanceDue: 40,
+      netPaid: 40,
+    });
+  });
+
+  it('a total that dropped below what is held reports the excess owed', () => {
+    const state = deriveOrderPaymentState(80, [pay(100)]);
+    expect(state).toMatchObject({
+      paymentStatus: 'paid',
+      balanceDue: 0,
+      excess: 20,
+    });
+  });
+
+  it('refunding that order-level overpayment leaves the order exactly paid, and re-bills items added later', () => {
+    const refunded = pay(100, {
+      status: 'partially_refunded',
+      refunds: [{ amount: 20, overpaymentAmount: 20 }],
+    });
+    expect(deriveOrderPaymentState(80, [refunded])).toMatchObject({
+      paymentStatus: 'paid',
+      balanceDue: 0,
+      excess: 0,
+    });
+    // Items worth 50 added back: 80 net held of 130 → 50 due.
+    expect(deriveOrderPaymentState(130, [refunded])).toMatchObject({
+      paymentStatus: 'partial',
+      balanceDue: 50,
+    });
+  });
+
+  it('ignores pending, cancelled and deleted rows', () => {
+    const state = deriveOrderPaymentState(100, [
+      pay(100, { status: 'pending' }),
+      pay(100, { status: 'cancelled' }),
+      pay(100, { deletedAt: new Date() }),
+    ]);
+    expect(state).toMatchObject({ paymentStatus: 'pending', balanceDue: 100 });
+  });
+
+  it('gross and net', () => {
+    const payments = [
+      pay(100, { status: 'partially_refunded', refunds: [{ amount: 10 }] }),
+      pay(50),
+    ];
+    expect(grossSettled(payments)).toBe(150);
+    expect(netSettled(payments)).toBe(140);
+  });
+});
+
+describe('overpaymentPortionOfRefund', () => {
+  it('consumes a flagged surplus first, then the order excess, then nothing', () => {
+    const p = pay(130, { settlementInfo: { excessAmount: 30 } });
+    expect(overpaymentPortionOfRefund(p, 30, 50)).toBe(0); // all surplus
+    expect(overpaymentPortionOfRefund(p, 50, 10)).toBe(10); // 30 surplus + 10 order + 10 goodwill
+    expect(overpaymentPortionOfRefund(pay(100), 40, 0)).toBe(0); // goodwill
+  });
+});
+
+describe('recomputeOrderPaymentState (writer)', () => {
+  it('writes balance + status from payments and the given pricing, tenant-scoped', async () => {
+    const db = createFakeMoneyDb({
+      orders: [
+        {
+          id: 'o-1',
+          restaurantId: 'r-1',
+          paymentStatus: 'paid',
+          balanceDue: 0,
+          pricing: { total: 100 },
+        },
+      ],
+      payments: [
+        {
+          id: 'p-1',
+          restaurantId: 'r-1',
+          orderId: 'o-1',
+          amount: 100,
+          status: 'completed',
+        },
+        // Another tenant's row on the same order id must not count.
+        {
+          id: 'p-x',
+          restaurantId: 'r-2',
+          orderId: 'o-1',
+          amount: 500,
+          status: 'completed',
+        },
+      ],
+    });
+
+    const state = await recomputeOrderPaymentState(db.client, {
+      id: 'o-1',
+      restaurantId: 'r-1',
+      pricing: { total: 160 },
+    });
+
+    expect(state).toMatchObject({ paymentStatus: 'partial', balanceDue: 60 });
+    expect(db.orders[0]).toMatchObject({
+      paymentStatus: 'partial',
+      balanceDue: 60,
+    });
+  });
+});

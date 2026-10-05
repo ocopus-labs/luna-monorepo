@@ -4,11 +4,19 @@ import {
   NotFoundException,
   BadRequestException,
 } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import type { TaxSettings, TaxRegime, TaxBreakdown } from './interfaces';
 import { DEFAULT_TAX_SETTINGS } from './interfaces';
 import { REGIME_CONFIGS } from './utils/regime-config';
 import { validateRegistrationNumber } from './utils/tax-validators';
+import { assignInvoiceNumberInTx } from './utils/invoice-number';
+import {
+  loadCreditNotes,
+  netTaxLiabilityLabel,
+  type CreditNoteSummary,
+} from './utils/credit-notes';
+import { INVOICED_PAYMENT_STATUSES } from 'src/lib/payments';
 
 export interface GstHsnSummaryEntry {
   hsnCode: string;
@@ -40,6 +48,12 @@ export interface GstSummary {
     orderCount: number;
   }>;
   hsnSummary: GstHsnSummaryEntry[];
+  /** Completed refunds in the period, reported as credit notes. */
+  creditNotes: CreditNoteSummary;
+  /** Tax on invoices minus tax on credit notes (may be negative). */
+  netTaxLiability: number;
+  /** 'adjustment carried forward' when netTaxLiability is negative. */
+  netTaxLiabilityLabel: 'payable' | 'adjustment carried forward';
 }
 
 @Injectable()
@@ -188,6 +202,19 @@ export class TaxService {
     return result;
   }
 
+  /**
+   * Assign the next invoice number using the caller's transaction, so the
+   * counter increment commits or rolls back with the payment that made the
+   * order fully paid (no burnt numbers when that payment fails). Returns null
+   * when tax/invoicing is not enabled for the business.
+   */
+  generateInvoiceNumberInTx(
+    tx: Pick<Prisma.TransactionClient, 'invoiceCounter' | 'restaurant'>,
+    businessId: string,
+  ): Promise<string | null> {
+    return assignInvoiceNumberInTx(tx, businessId);
+  }
+
   getCurrentFinancialYear(startMonth: number): string {
     const now = new Date();
     const currentMonth = now.getMonth() + 1; // 1-based
@@ -234,10 +261,12 @@ export class TaxService {
       throw new NotFoundException('Business not found');
     }
 
+    // Invoices: every settled order, refunded or not, at invoice value.
+    // Refunds are reported separately as credit notes (below).
     const orders = await this.prisma.order.findMany({
       where: {
         restaurantId: businessId,
-        paymentStatus: 'paid',
+        paymentStatus: { in: [...INVOICED_PAYMENT_STATUSES] },
         createdAt: { gte: from, lte: to },
         deletedAt: null,
       },
@@ -346,9 +375,20 @@ export class TaxService {
     }
 
     const round = (v: number) => Math.round(v * 100) / 100;
+    const creditNotes = await loadCreditNotes(
+      this.prisma,
+      businessId,
+      from,
+      to,
+    );
 
     return {
       period: { startDate, endDate },
+      creditNotes,
+      netTaxLiability: round(totalTaxCollected - creditNotes.totalTax),
+      netTaxLiabilityLabel: netTaxLiabilityLabel(
+        round(totalTaxCollected - creditNotes.totalTax),
+      ),
       orderCount: orders.length,
       totalTaxableValue: round(totalTaxableValue),
       cgstCollected: round(cgstCollected),

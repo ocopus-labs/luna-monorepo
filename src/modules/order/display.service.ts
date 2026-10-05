@@ -1,5 +1,6 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { assertBusinessPubliclyUsable } from 'src/lib/common';
 
 @Injectable()
 export class DisplayService {
@@ -12,12 +13,12 @@ export class DisplayService {
         id: true,
         name: true,
         logo: true,
+        status: true,
       },
     });
 
-    if (!restaurant) {
-      throw new NotFoundException('Business not found');
-    }
+    // Suspended / deleted businesses are closed to the public (M4).
+    assertBusinessPubliclyUsable(restaurant?.status);
 
     const orders = await this.prisma.order.findMany({
       where: {

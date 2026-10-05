@@ -241,6 +241,9 @@ export class AccountingService {
     const refunds = await this.prisma.refund.findMany({
       where: {
         restaurantId: businessId,
+        // Only money actually returned: a gateway refund is `pending` until
+        // the gateway confirms it, and may end `failed`.
+        status: 'completed',
         refundedAt: { gte: startDate, lte: endDate },
       },
       include: {

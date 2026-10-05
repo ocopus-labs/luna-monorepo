@@ -1,0 +1,585 @@
+// Real OnlineOrderService / CustomerOrderService with plain mocks: M4 public
+// status checks, CUS-04 server-side Stripe amount, 7c credentials removed
+// mid-checkout, CUS-09 encrypted Customer PII on the QR self-order path.
+jest.mock('src/modules/prisma/prisma.service', () => ({
+  PrismaService: class PrismaService {},
+}));
+jest.mock('src/modules/order/order.gateway', () => ({
+  OrderGateway: class OrderGateway {},
+}));
+jest.mock('src/modules/qr/qr.service', () => ({
+  QrService: class QrService {},
+}));
+jest.mock('src/modules/subscription/usage-tracking.service', () => ({
+  UsageTrackingService: class UsageTrackingService {},
+}));
+jest.mock('src/modules/subscription/dodo/dodo.service', () => ({
+  DodoService: class DodoService {},
+}));
+jest.mock('src/modules/tax/tax.service', () => ({
+  TaxService: class TaxService {},
+}));
+jest.mock('src/modules/tax/utils/tax-calculator', () => ({
+  calculateTaxForOrder: jest.fn(),
+}));
+jest.mock('src/modules/delivery/delivery-zone.service', () => ({
+  DeliveryZoneService: class DeliveryZoneService {},
+}));
+jest.mock('src/modules/payment-credentials', () => ({
+  PaymentCredentialsService: class PaymentCredentialsService {},
+}));
+jest.mock('src/modules/payment/gateways/stripe.gateway', () => ({
+  StripeGateway: class StripeGateway {},
+}));
+jest.mock('src/modules/payment', () => ({
+  RazorpayService: class RazorpayService {},
+  RazorpaySettlementService: class RazorpaySettlementService {},
+}));
+jest.mock('src/modules/customer-auth', () => ({
+  CustomerLinkerService: class CustomerLinkerService {},
+}));
+jest.mock('src/modules/coupon', () => ({
+  CouponService: class CouponService {},
+}));
+jest.mock('src/lib/common', () => ({
+  assertBusinessPubliclyUsable: jest.requireActual(
+    'src/lib/common/utils/access-cache.util',
+  ).assertBusinessPubliclyUsable,
+  generateOrderNumber: () => 'ORD-TEST',
+  generatePaymentNumber: () => 'PAY-TEST',
+  normalizePhone: jest.requireActual('src/lib/common/utils/phone.util')
+    .normalizePhone,
+  phoneKey: (p: string) => p,
+}));
+
+import {
+  ConflictException,
+  ForbiddenException,
+  Logger,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import { OnlineOrderService } from './online-order.service';
+import { CustomerOrderService } from './customer-order.service';
+
+const none = {} as never;
+
+const restaurantWith = (
+  status: string,
+  extra: Record<string, unknown> = {},
+) => ({
+  id: 'r-1',
+  status,
+  name: 'Cafe',
+  currency: 'INR',
+  settings: {
+    ordering: { selfOrderEnabled: true, onlineOrdering: { enabled: true } },
+  },
+  ...extra,
+});
+
+function onlineService(
+  prisma: Record<string, any>,
+  extra: { stripe?: any; credentials?: any; razorpay?: any } = {},
+) {
+  return new OnlineOrderService(
+    prisma as never,
+    none,
+    none,
+    { isOrderPaymentConfigured: () => false } as never,
+    none,
+    none,
+    (extra.credentials ?? {
+      getCredential: jest
+        .fn()
+        .mockResolvedValue({ enabled: true, secretKey: 'sk' }),
+    }) as never,
+    (extra.stripe ?? {}) as never,
+    (extra.razorpay ?? {}) as never,
+    none,
+    none,
+    none,
+  );
+}
+
+beforeEach(() => {
+  jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+  jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+});
+afterEach(() => jest.restoreAllMocks());
+
+describe('M4: public storefront refuses suspended / deleted businesses', () => {
+  it('online menu: suspended → 403 BUSINESS_SUSPENDED, deleted → 404, missing → 404', async () => {
+    const findUnique = jest.fn();
+    const service = onlineService({ restaurant: { findUnique } });
+
+    findUnique.mockResolvedValueOnce(restaurantWith('suspended'));
+    const suspended = await service.getOnlineMenu('cafe').catch((e) => e);
+    expect(suspended).toBeInstanceOf(ForbiddenException);
+    expect(suspended.getResponse()).toMatchObject({
+      code: 'BUSINESS_SUSPENDED',
+    });
+
+    findUnique.mockResolvedValueOnce(restaurantWith('deleted'));
+    await expect(service.getOnlineMenu('cafe')).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    findUnique.mockResolvedValueOnce(null);
+    await expect(service.getOnlineMenu('cafe')).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    // The status is selected so the check can't pass by omission.
+    expect(findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({
+        select: expect.objectContaining({ status: true }),
+      }),
+    );
+  });
+
+  it('online checkout payment endpoints refuse a suspended business before touching the order', async () => {
+    const order = { findFirst: jest.fn() };
+    const service = onlineService({
+      restaurant: {
+        findUnique: jest.fn().mockResolvedValue(restaurantWith('suspended')),
+      },
+      order,
+    });
+    await expect(
+      service.createOnlineStripeIntent('cafe', { orderId: 'o-1' }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(
+      service.createOnlineRazorpayOrder('cafe', {
+        orderId: 'o-1',
+        amount: 10,
+        currency: 'INR',
+      }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(order.findFirst).not.toHaveBeenCalled();
+  });
+
+  it('QR self-order menu refuses a suspended business', async () => {
+    const service = new CustomerOrderService(
+      {
+        restaurant: {
+          findUnique: jest.fn().mockResolvedValue(restaurantWith('suspended')),
+        },
+      } as never,
+      none,
+      none,
+      none,
+      none,
+      none,
+    );
+    await expect(service.getPublicMenu('cafe')).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+    await expect(service.getPublicBusinessInfo('cafe')).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+  });
+
+  it('an active business is served', async () => {
+    const service = onlineService({
+      restaurant: {
+        findUnique: jest.fn().mockResolvedValue(restaurantWith('active')),
+      },
+      menuItem: { findFirst: jest.fn().mockResolvedValue(null) },
+    });
+    await expect(service.getOnlineMenu('cafe')).resolves.toEqual({
+      categories: [],
+    });
+  });
+});
+
+describe('CUS-04: online Stripe intent is created for the server amount', () => {
+  it('ignores the client amount/currency and charges the order balance in the order currency', async () => {
+    const stripe = {
+      createPaymentIntentForBusiness: jest
+        .fn()
+        .mockResolvedValue({ intentId: 'pi_1', clientSecret: 'cs_1' }),
+    };
+    const service = onlineService(
+      {
+        restaurant: {
+          findUnique: jest.fn().mockResolvedValue(restaurantWith('active')),
+        },
+        order: {
+          findFirst: jest.fn().mockResolvedValue({
+            id: 'o-1',
+            status: 'pending_approval',
+            paymentStatus: 'pending',
+            balanceDue: 2000,
+            currency: 'INR',
+            pricing: { total: 2000 },
+          }),
+        },
+      },
+      { stripe },
+    );
+
+    const result = await service.createOnlineStripeIntent('cafe', {
+      orderId: 'o-1',
+      amount: 1,
+      currency: 'USD',
+    });
+
+    expect(stripe.createPaymentIntentForBusiness).toHaveBeenCalledWith('r-1', {
+      amount: 200000,
+      currency: 'INR',
+      orderId: 'o-1',
+      customerEmail: undefined,
+      metadata: { source: 'online_order', slug: 'cafe' },
+    });
+    expect(result).toMatchObject({ amount: 2000, currency: 'INR' });
+  });
+
+  it('7c: a business without its own Stripe keys gets PAYMENTS_UNAVAILABLE ("contact the restaurant")', async () => {
+    const stripe = { createPaymentIntentForBusiness: jest.fn() };
+    const service = onlineService(
+      {
+        restaurant: {
+          findUnique: jest.fn().mockResolvedValue(restaurantWith('active')),
+        },
+        order: {
+          findFirst: jest.fn().mockResolvedValue({
+            id: 'o-1',
+            status: 'pending_approval',
+            balanceDue: 100,
+            currency: 'INR',
+          }),
+        },
+      },
+      {
+        stripe,
+        credentials: { getCredential: jest.fn().mockResolvedValue(null) },
+      },
+    );
+    const err = await service
+      .createOnlineStripeIntent('cafe', { orderId: 'o-1' })
+      .catch((e) => e);
+    expect(err).toBeInstanceOf(ServiceUnavailableException);
+    expect(err.getResponse()).toMatchObject({ code: 'PAYMENTS_UNAVAILABLE' });
+    expect(stripe.createPaymentIntentForBusiness).not.toHaveBeenCalled();
+  });
+});
+
+describe('7c: Razorpay keys removed mid-checkout', () => {
+  it('a verify that fails because the keys are gone raises a persisted alert and PAYMENT_NOT_APPLIED', async () => {
+    const auditLog = {
+      findFirst: jest.fn().mockResolvedValue(null),
+      create: jest.fn().mockResolvedValue({}),
+    };
+    const service = onlineService(
+      {
+        restaurant: {
+          findUnique: jest.fn().mockResolvedValue(restaurantWith('active')),
+        },
+        order: { findFirst: jest.fn().mockResolvedValue({ id: 'o-1' }) },
+        auditLog,
+      },
+      {
+        razorpay: {
+          verifyPaymentSignatureForBusiness: jest.fn().mockResolvedValue(false),
+        },
+        credentials: { getCredential: jest.fn().mockResolvedValue(null) },
+      },
+    );
+
+    const err = await service
+      .verifyOnlineRazorpayPayment('cafe', {
+        orderId: 'o-1',
+        razorpay_order_id: 'order_1',
+        razorpay_payment_id: 'pay_1',
+        razorpay_signature: 'sig',
+      })
+      .catch((e) => e);
+
+    expect(err).toBeInstanceOf(ConflictException);
+    expect(err.getResponse()).toMatchObject({ code: 'PAYMENT_NOT_APPLIED' });
+    expect(auditLog.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        restaurantId: 'r-1',
+        action: 'payment.capture_unapplied',
+        resourceId: 'pay_1',
+        details: expect.objectContaining({ reason: 'credentials_missing' }),
+      }),
+    });
+  });
+});
+
+describe('CUS-09: QR self-order writes encrypted Customer PII', () => {
+  const ENV = { ...process.env };
+  beforeAll(() => {
+    process.env.FIELD_ENCRYPTION_KEY = 'a'.repeat(64);
+    process.env.BLIND_INDEX_KEY = 'b'.repeat(64);
+  });
+  afterAll(() => {
+    process.env = ENV;
+  });
+
+  it('stores the phone as ciphertext with a blind index, and finds the customer by that index', async () => {
+    const customer = {
+      findFirst: jest.fn().mockResolvedValue(null),
+      findUnique: jest.fn(),
+      create: jest.fn(async ({ data }) => ({ id: 'c-1', ...data })),
+    };
+    const tx = {
+      order: {
+        create: jest.fn(async ({ data }) => ({ id: 'o-1', ...data })),
+      },
+      auditLog: { create: jest.fn() },
+    };
+    const prisma = {
+      restaurant: {
+        findUnique: jest.fn().mockResolvedValue(restaurantWith('active')),
+      },
+      table: { findUnique: jest.fn().mockResolvedValue({ id: 't-1' }) },
+      menuItem: {
+        findFirst: jest.fn().mockResolvedValue({
+          categories: { items: [{ id: 'm-1', name: 'Tea', price: 20 }] },
+        }),
+      },
+      customer,
+      $transaction: (cb: (t: typeof tx) => unknown) => cb(tx),
+    };
+    const service = new CustomerOrderService(
+      prisma as never,
+      { emitOrderCreated: jest.fn() } as never,
+      none,
+      {
+        checkOrderLimit: jest.fn().mockResolvedValue({ allowed: true }),
+        incrementOrderUsage: jest.fn(),
+      } as never,
+      none,
+      { getSettings: jest.fn().mockResolvedValue({ enabled: false }) } as never,
+    );
+
+    await service.placeCustomerOrder('cafe', {
+      tableNumber: '1',
+      customerName: 'Asha',
+      customerPhone: '+91 98765 43210',
+      items: [{ menuItemId: 'm-1', name: 'Tea', quantity: 1, basePrice: 20 }],
+    } as never);
+
+    // Lookup by blind index, never by plaintext equality on `phone`.
+    expect(customer.findFirst).toHaveBeenCalledWith({
+      where: { restaurantId: 'r-1', phoneIndex: expect.any(String) },
+    });
+    expect(customer.findUnique).not.toHaveBeenCalled();
+    const written = customer.create.mock.calls[0][0].data;
+    expect(written.phoneIndex).toEqual(expect.any(String));
+    expect(written.phoneIndex).not.toHaveLength(0);
+    expect(String(written.phone)).not.toContain('98765');
+    expect(written.phone).not.toBe('+91 98765 43210');
+  });
+});
+
+describe('firstOrderOnly coupon preview matches recordRedemption', () => {
+  it('only counts the customer’s other non-cancelled, non-deleted orders', async () => {
+    // A customer whose only previous order was cancelled is still "first".
+    const count = jest.fn().mockResolvedValue(0);
+    const validateAndCompute = jest.fn().mockResolvedValue({
+      coupon: { code: 'FIRST', description: '', discountType: 'percentage' },
+      discountAmount: 10,
+      freeDelivery: false,
+    });
+    const service = new OnlineOrderService(
+      {
+        restaurant: {
+          findUnique: jest.fn().mockResolvedValue(restaurantWith('active')),
+        },
+        customer: { findFirst: jest.fn().mockResolvedValue({ id: 'c-1' }) },
+        order: { count },
+      } as never,
+      none,
+      none,
+      none,
+      none,
+      none,
+      none,
+      none,
+      none,
+      none,
+      { validateAndCompute } as never,
+      none,
+    );
+
+    await service.previewCoupon(
+      'cafe',
+      { code: 'FIRST', subtotal: 100, orderType: 'takeaway' },
+      { id: 'end-1' },
+    );
+
+    expect(count).toHaveBeenCalledWith({
+      where: {
+        restaurantId: 'r-1',
+        customerId: 'c-1',
+        deletedAt: null,
+        status: { notIn: ['cancelled'] },
+      },
+    });
+    expect(validateAndCompute).toHaveBeenCalledWith(
+      'r-1',
+      'FIRST',
+      expect.objectContaining({ isFirstOrder: true }),
+    );
+  });
+});
+
+describe('Dodo checkout charges the balance due (review 3)', () => {
+  it('a partly paid order is charged its balance, with currency for settlement', async () => {
+    const createOrderPaymentCheckout = jest
+      .fn()
+      .mockResolvedValue({ checkoutUrl: 'https://dodo', sessionId: 's-1' });
+    const service = new CustomerOrderService(
+      {
+        order: {
+          findMany: jest.fn().mockResolvedValue([
+            {
+              id: 'o-1',
+              orderNumber: 'ORD-1',
+              restaurantId: 'r-1',
+              status: 'active',
+              paymentStatus: 'partial',
+              balanceDue: 120.5,
+              currency: 'INR',
+              pricing: { total: 300 },
+              customerInfo: { name: 'Asha', phone: '+919876543210' },
+            },
+          ]),
+        },
+      } as never,
+      none,
+      none,
+      none,
+      {
+        isOrderPaymentConfigured: () => true,
+        createOrderPaymentCheckout,
+      } as never,
+      none,
+    );
+
+    await service.createDodoPaymentSession('tok', 'https://return');
+
+    expect(createOrderPaymentCheckout).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orderId: 'o-1',
+        businessId: 'r-1',
+        amountInSmallestUnit: 12050,
+        currency: 'INR',
+      }),
+    );
+  });
+});
+
+describe('online and QR use the POS tax rate source (round 2, item 6)', () => {
+  const flatRateBusiness = {
+    ...restaurantWith('active'),
+    settings: {
+      taxRate: '5',
+      ordering: { selfOrderEnabled: true, onlineOrdering: { enabled: true } },
+    },
+  };
+  const menu = {
+    categories: { items: [{ id: 'm-1', name: 'Tea', price: 100 }] },
+  };
+
+  it('online checkout with a flat 5% business (no regime) charges 5%, not 0%', async () => {
+    const created: any[] = [];
+    const tx = {
+      order: {
+        create: jest.fn(async ({ data }) => {
+          created.push(data);
+          return { id: 'o-1', ...data };
+        }),
+      },
+      auditLog: { create: jest.fn() },
+    };
+    const service = new OnlineOrderService(
+      {
+        restaurant: {
+          findUnique: jest.fn().mockResolvedValue(flatRateBusiness),
+        },
+        menuItem: { findFirst: jest.fn().mockResolvedValue(menu) },
+        customer: {
+          findFirst: jest.fn().mockResolvedValue({ id: 'c-1' }),
+          findUnique: jest.fn().mockResolvedValue({ id: 'c-1' }),
+        },
+        $transaction: (cb: (t: typeof tx) => unknown) => cb(tx),
+      } as never,
+      { emitOrderCreated: jest.fn() } as never,
+      {
+        checkOrderLimit: jest.fn().mockResolvedValue({ allowed: true }),
+        incrementOrderUsage: jest.fn(),
+      } as never,
+      none,
+      { getSettings: jest.fn().mockResolvedValue({ enabled: false }) } as never,
+      none,
+      none,
+      none,
+      none,
+      none,
+      none,
+      none,
+    );
+
+    await service.checkout('cafe', {
+      orderType: 'takeaway',
+      paymentMethod: 'cash',
+      customerName: 'Asha',
+      customerPhone: '+919876543210',
+      items: [{ menuItemId: 'm-1', name: 'Tea', quantity: 2, basePrice: 100 }],
+    } as never);
+
+    expect(created[0].pricing).toMatchObject({
+      subtotal: 200,
+      taxAmount: 10,
+      total: 210,
+    });
+    expect(created[0].items[0]).toMatchObject({ taxRate: 5 });
+  });
+
+  it('QR self-order with a flat 5% business charges 5%', async () => {
+    const created: any[] = [];
+    const tx = {
+      order: {
+        create: jest.fn(async ({ data }) => {
+          created.push(data);
+          return { id: 'o-1', ...data };
+        }),
+      },
+      auditLog: { create: jest.fn() },
+    };
+    const service = new CustomerOrderService(
+      {
+        restaurant: {
+          findUnique: jest.fn().mockResolvedValue(flatRateBusiness),
+        },
+        table: { findUnique: jest.fn().mockResolvedValue({ id: 't-1' }) },
+        menuItem: { findFirst: jest.fn().mockResolvedValue(menu) },
+        customer: {
+          findFirst: jest.fn().mockResolvedValue({ id: 'c-1' }),
+          findUnique: jest.fn().mockResolvedValue({ id: 'c-1' }),
+        },
+        $transaction: (cb: (t: typeof tx) => unknown) => cb(tx),
+      } as never,
+      { emitOrderCreated: jest.fn() } as never,
+      none,
+      {
+        checkOrderLimit: jest.fn().mockResolvedValue({ allowed: true }),
+        incrementOrderUsage: jest.fn(),
+      } as never,
+      none,
+      { getSettings: jest.fn().mockResolvedValue({ enabled: false }) } as never,
+    );
+
+    await service.placeCustomerOrder('cafe', {
+      tableNumber: '1',
+      customerName: 'Asha',
+      customerPhone: '+919876543211',
+      items: [{ menuItemId: 'm-1', name: 'Tea', quantity: 1, basePrice: 100 }],
+    } as never);
+
+    expect(created[0].pricing).toMatchObject({ taxAmount: 5, total: 105 });
+  });
+});

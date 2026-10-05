@@ -462,6 +462,7 @@ export class AccountService {
     return this.prisma.refund.count({
       where: {
         restaurantId: { in: ids },
+        status: 'completed',
         refundedAt: { gte: range.start, lt: range.end },
       },
     });

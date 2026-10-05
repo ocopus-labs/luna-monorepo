@@ -5,6 +5,7 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
+import { CronLock } from 'src/lib/locks';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { generatePurchaseOrderNumber } from 'src/lib/common/utils/number-generator.util';
 import { AuditLogService } from 'src/lib/common';
@@ -177,9 +178,22 @@ export class PurchaseOrderService {
       );
     }
 
+    // Process items in inventory-id order so the row locks below are always
+    // taken in the same order (no deadlock with a concurrent receive or
+    // order completion touching the same items). Unknown lines sort first
+    // and are refused before any lock is taken.
+    const inventoryIdOf = (r: { purchaseOrderItemId: string }) =>
+      po.items.find((i) => i.id === r.purchaseOrderItemId)?.inventoryItemId ??
+      '';
+    const orderedItems = [...dto.items].sort((a, b) => {
+      const x = inventoryIdOf(a);
+      const y = inventoryIdOf(b);
+      return x < y ? -1 : x > y ? 1 : 0;
+    });
+
     const updatedPo = await this.prisma.$transaction(async (tx) => {
       // Process each received item
-      for (const receivedItem of dto.items) {
+      for (const receivedItem of orderedItems) {
         const poItem = po.items.find(
           (i) => i.id === receivedItem.purchaseOrderItemId,
         );
@@ -401,6 +415,7 @@ export class PurchaseOrderService {
   // ─── Scheduled Auto-Reorder Check ─────────────────────────────
 
   @Cron('0 */6 * * *')
+  @CronLock('purchase-order:auto-reorder')
   async checkAutoReorder() {
     this.logger.log('Running auto-reorder check across all businesses...');
 

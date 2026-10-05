@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { GatewayCredentialsMissingException } from 'src/lib/payments';
 import { ConfigService } from '@nestjs/config';
 import StripeConstructor from 'stripe';
 import type { RefundCreateParams } from 'stripe/cjs/resources/Refunds.js';
@@ -7,6 +8,7 @@ import {
   PaymentGateway,
   CreatePaymentIntentInput,
   PaymentIntentResult,
+  PaymentIntentSnapshot,
   RefundInput,
   RefundResult,
 } from './payment-gateway.interface';
@@ -72,7 +74,9 @@ export class StripeGateway implements PaymentGateway {
       'stripe',
     );
     if (!cred || !cred.secretKey) {
-      throw new Error(`Stripe is not configured for business ${businessId}`);
+      // A clear 400 rather than a 500: the business has no Stripe keys of its
+      // own (there is no platform fallback for customer payments, ORD-15).
+      throw new GatewayCredentialsMissingException('stripe');
     }
 
     const client = StripeConstructor(cred.secretKey);
@@ -105,7 +109,8 @@ export class StripeGateway implements PaymentGateway {
     const intent = await client.paymentIntents.create({
       amount: input.amount,
       currency: input.currency.toLowerCase(),
-      metadata: { orderId: input.orderId, businessId, ...input.metadata },
+      // Server-set binding last, so caller metadata can never override it.
+      metadata: { ...input.metadata, orderId: input.orderId, businessId },
       customer: input.customerId || undefined,
       receipt_email: input.customerEmail || undefined,
     });
@@ -126,16 +131,77 @@ export class StripeGateway implements PaymentGateway {
     return { status: intent.status };
   }
 
+  /**
+   * Retrieve a PaymentIntent on the business's own Stripe account. Used to
+   * bind a confirmed/webhooked intent to our order and read what was actually
+   * received — never trust the client's or the event's copy alone.
+   */
+  async retrievePaymentIntentForBusiness(
+    businessId: string,
+    intentId: string,
+  ): Promise<PaymentIntentSnapshot> {
+    const { client } = await this.getClientForBusiness(businessId);
+    const intent = await client.paymentIntents.retrieve(intentId);
+    const latestCharge = intent.latest_charge;
+    return {
+      id: intent.id,
+      status: intent.status,
+      amount: intent.amount,
+      amountReceived: intent.amount_received ?? 0,
+      currency: String(intent.currency || '').toUpperCase(),
+      metadata: (intent.metadata ?? {}) as Record<string, string>,
+      paymentMethodType: intent.payment_method_types?.[0] ?? null,
+      latestChargeId:
+        typeof latestCharge === 'string'
+          ? latestCharge
+          : (latestCharge?.id ?? null),
+    };
+  }
+
+  /**
+   * Find a refund we already created for this PaymentIntent, by the
+   * `metadata.refund_key` we set on create. Stripe's Idempotency-Key only
+   * lives for 24h, so a resume after that must look the refund up instead of
+   * relying on the key. Returns null when there is none.
+   */
+  async findRefundByKeyForBusiness(
+    businessId: string,
+    paymentIntentId: string,
+    refundKey: string,
+  ): Promise<RefundResult | null> {
+    const { client } = await this.getClientForBusiness(businessId);
+    const list = await client.refunds.list({
+      payment_intent: paymentIntentId,
+      limit: 100,
+    });
+    const match = (list.data ?? []).find(
+      (r) => r.metadata?.refund_key === refundKey,
+    );
+    return match
+      ? {
+          refundId: match.id,
+          status: match.status || 'unknown',
+          amount: match.amount,
+        }
+      : null;
+  }
+
   async refundForBusiness(
     businessId: string,
     input: RefundInput,
   ): Promise<RefundResult> {
     const { client } = await this.getClientForBusiness(businessId);
-    const refund = await client.refunds.create({
-      payment_intent: input.paymentIntentId,
-      amount: input.amount,
-      reason: (input.reason as RefundCreateParams.Reason) || undefined,
-    });
+    const refund = await client.refunds.create(
+      {
+        payment_intent: input.paymentIntentId,
+        amount: input.amount,
+        reason: (input.reason as RefundCreateParams.Reason) || undefined,
+        ...(input.metadata && { metadata: input.metadata }),
+      },
+      input.idempotencyKey
+        ? { idempotencyKey: input.idempotencyKey }
+        : undefined,
+    );
 
     return {
       refundId: refund.id,

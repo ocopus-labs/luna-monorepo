@@ -460,10 +460,20 @@ export class InventoryService {
   ): Promise<void> {
     const item = await this.findByIdOrFail(restaurantId, id);
 
-    // Soft delete - just mark as inactive
-    await this.prisma.inventoryItem.update({
-      where: { id },
-      data: { isActive: false, status: INVENTORY_STATUSES.DISCONTINUED },
+    // Soft delete, and in the same transaction remove this item from every
+    // recipe that uses it (CAT-02). A recipe pointing at a deleted ingredient
+    // is dead weight: the item can no longer be stocked, and leaving it linked
+    // means the menu keeps showing an ingredient that no longer exists.
+    const unlinkedMenuItems = await this.prisma.$transaction(async (tx) => {
+      await tx.inventoryItem.update({
+        where: { id },
+        data: {
+          isActive: false,
+          status: INVENTORY_STATUSES.DISCONTINUED,
+          linkedMenuItems: [],
+        },
+      });
+      return this.unlinkFromRecipes(tx, restaurantId, id);
     });
 
     await this.auditLogService.create(
@@ -475,13 +485,105 @@ export class InventoryService {
       {
         name: item.name,
         sku: item.sku,
+        unlinkedMenuItemIds: unlinkedMenuItems.map((m) => m.id),
       },
       context,
     );
 
+    if (unlinkedMenuItems.length > 0) {
+      this.logger.log(
+        `Inventory item ${id} removed from ${unlinkedMenuItems.length} recipe(s): ${unlinkedMenuItems.map((m) => m.id).join(', ')}`,
+      );
+    }
+
     this.logger.log(
       `Inventory item ${item.name} deleted from restaurant ${restaurantId}`,
     );
+  }
+
+  /**
+   * Remove an inventory item from every menu-item recipe of a business.
+   *
+   * Recipes live inside the menu JSON blob (`menu_items.categories.items[].
+   * ingredients[]`), so this rewrites only the `items` section of each blob,
+   * spreading the rest so `groups` / `posLayout` etc. are preserved. The menu
+   * rows are locked first so a concurrent menu edit can't interleave.
+   * Returns the menu items whose recipes were changed.
+   */
+  private async unlinkFromRecipes(
+    tx: Prisma.TransactionClient,
+    restaurantId: string,
+    inventoryItemId: string,
+  ): Promise<{ id: string; name: string }[]> {
+    await tx.$queryRawUnsafe(
+      `SELECT "id" FROM "menu_items" WHERE "restaurant_id" = $1 FOR UPDATE`,
+      restaurantId,
+    );
+    const menuRecords = await tx.menuItem.findMany({
+      where: { restaurantId },
+      select: { id: true, categories: true },
+    });
+
+    type RecipeItem = {
+      id: string;
+      name: string;
+      foodCost?: number;
+      ingredients?: {
+        inventoryItemId: string;
+        quantityUsed?: number;
+        costPerUnit?: number;
+      }[];
+    };
+    const unlinked: { id: string; name: string }[] = [];
+
+    for (const record of menuRecords) {
+      const blob = (record.categories ?? {}) as {
+        items?: RecipeItem[];
+        [key: string]: unknown;
+      };
+      if (!Array.isArray(blob.items)) continue;
+
+      let changed = false;
+      const items = blob.items.map((menuItem) => {
+        const ingredients = menuItem.ingredients;
+        if (
+          !Array.isArray(ingredients) ||
+          !ingredients.some((ing) => ing.inventoryItemId === inventoryItemId)
+        ) {
+          return menuItem;
+        }
+        changed = true;
+        unlinked.push({ id: menuItem.id, name: menuItem.name });
+        const remaining = ingredients.filter(
+          (ing) => ing.inventoryItemId !== inventoryItemId,
+        );
+        // Keep the stored food cost in step with the recipe (same formula as
+        // MenuService.resolveIngredients).
+        const foodCost =
+          Math.round(
+            remaining.reduce(
+              (sum, ing) =>
+                sum +
+                Number(ing.quantityUsed ?? 0) * Number(ing.costPerUnit ?? 0),
+              0,
+            ) * 100,
+          ) / 100;
+        return {
+          ...menuItem,
+          ingredients: remaining,
+          ...(menuItem.foodCost !== undefined ? { foodCost } : {}),
+        };
+      });
+
+      if (changed) {
+        await tx.menuItem.update({
+          where: { id: record.id },
+          data: { categories: { ...blob, items } as object },
+        });
+      }
+    }
+
+    return unlinked;
   }
 
   async getTransactionHistory(
@@ -536,7 +638,12 @@ export class InventoryService {
       }
     }
 
-    for (const [inventoryItemId, { totalQuantity }] of aggregated) {
+    // Lock rows in a stable (id) order: two completions touching the same
+    // ingredients in a different order would otherwise deadlock.
+    const ordered = [...aggregated].sort(([a], [b]) =>
+      a < b ? -1 : a > b ? 1 : 0,
+    );
+    for (const [inventoryItemId, { totalQuantity }] of ordered) {
       const runDeduction = () =>
         this.processStockTransaction(
           restaurantId,
@@ -557,10 +664,23 @@ export class InventoryService {
         );
 
       if (tx) {
-        // Inside the caller's transaction: let errors propagate so a genuine
-        // failure (item not found, DB error) rolls back the whole order
-        // completion rather than silently leaving stock un-deducted.
-        await runDeduction();
+        // Inside the caller's transaction: let genuine failures (DB errors)
+        // propagate so they roll back the whole order completion rather than
+        // silently leaving stock un-deducted.
+        //
+        // The one exception is an ingredient that is deleted / inactive
+        // (CAT-02): catalog state must never make a sale uncompletable, so we
+        // skip it. processStockTransaction throws NotFoundException only after
+        // two successful statements (row lock + lookup returning no row), so
+        // the Postgres transaction is still healthy and can continue.
+        try {
+          await runDeduction();
+        } catch (err) {
+          if (!(err instanceof NotFoundException)) throw err;
+          this.logger.warn(
+            `Skipping auto-deduct of inactive/deleted inventory item ${inventoryItemId} (restaurant ${restaurantId}, order ${orderId})`,
+          );
+        }
       } else {
         try {
           await runDeduction();

@@ -1,6 +1,12 @@
 // Importing PaymentService pulls in heavy module barrels (tax, cash-drawer,
 // lib/common) that transitively load controllers and the ESM-only better-auth
 // dep. Stub those barrels so the unit under test loads in isolation.
+jest.mock('./razorpay/razorpay.service', () => ({
+  RazorpayService: class RazorpayService {},
+}));
+jest.mock('./gateways/stripe.gateway', () => ({
+  StripeGateway: class StripeGateway {},
+}));
 jest.mock('src/modules/tax', () => ({ TaxService: class TaxService {} }));
 jest.mock('src/modules/cash-drawer', () => ({
   CashDrawerService: class CashDrawerService {},
@@ -38,8 +44,17 @@ const anOrder = (overrides: Record<string, unknown> = {}) => ({
 
 const makeMocks = () => {
   const tx = {
-    payment: { create: jest.fn().mockResolvedValue({ id: 'p-1' }) },
-    order: { update: jest.fn().mockResolvedValue({}) },
+    // Order row lock + fresh re-read inside the transaction.
+    $queryRawUnsafe: jest.fn().mockResolvedValue([{ id: 'o-1' }]),
+    payment: {
+      create: jest.fn().mockResolvedValue({ id: 'p-1' }),
+      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
+    order: {
+      findFirst: jest.fn().mockResolvedValue(anOrder()),
+      update: jest.fn().mockResolvedValue({}),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+    },
     auditLog: { create: jest.fn().mockResolvedValue({}) },
   };
   const prisma = {
@@ -148,11 +163,20 @@ const makeRefundMocks = (
       update: jest.fn().mockResolvedValue({ ...payment }),
       findMany: jest.fn().mockResolvedValue(payment ? [payment] : []),
     },
-    refund: { create: jest.fn().mockResolvedValue({}) },
-    order: { update: jest.fn().mockResolvedValue({}) },
+    refund: {
+      create: jest.fn().mockResolvedValue({ id: 'ref-1' }),
+      findMany: jest.fn().mockResolvedValue([]),
+      count: jest.fn().mockResolvedValue(0),
+    },
+    order: {
+      update: jest.fn().mockResolvedValue({}),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+    },
     auditLog: { create: jest.fn().mockResolvedValue({}) },
   };
   const prisma = {
+    // orderId lookup that precedes the order lock
+    payment: { findFirst: jest.fn().mockResolvedValue(payment) },
     $transaction: jest.fn(async (cb: (t: typeof tx) => unknown) => cb(tx)),
   };
   const cashDrawerService = { recordTransaction: jest.fn() };
@@ -220,16 +244,22 @@ describe('PaymentService.processRefund — refund race / over-refund (Bug 3)', (
     expect(tx.payment.findFirst).not.toHaveBeenCalled();
   });
 
-  it('records a cash refund against the drawer but not a card refund', async () => {
-    const cardRun = makeRefundMocks(aPayment({ method: 'card' }));
+  it('records a refund handed back in cash against the drawer (keyed on refundMethod, inside the tx)', async () => {
+    // A cash payment refunded to card: no money leaves the drawer.
+    const cardRun = makeRefundMocks(aPayment({ method: 'cash' }));
     await cardRun.service.processRefund('r-1', 'p-1', 'staff-1', refundDto);
     expect(cardRun.cashDrawerService.recordTransaction).not.toHaveBeenCalled();
 
-    const cashRun = makeRefundMocks(aPayment({ method: 'cash' }));
-    await cashRun.service.processRefund('r-1', 'p-1', 'staff-1', refundDto);
+    // A card payment refunded in cash: the drawer pays it out (ORD-21).
+    const cashRun = makeRefundMocks(aPayment({ method: 'card' }));
+    await cashRun.service.processRefund('r-1', 'p-1', 'staff-1', {
+      ...refundDto,
+      refundMethod: 'cash',
+    });
     expect(cashRun.cashDrawerService.recordTransaction).toHaveBeenCalledWith(
       'r-1',
       expect.objectContaining({ type: 'refund', amount: 40 }),
+      cashRun.tx,
     );
   });
 });
