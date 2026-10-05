@@ -1,0 +1,95 @@
+# Pre-deploy checks for the audit fixes
+
+Run through this before the first deploy that includes the `docs/api-audit/FIX-LOG.md` changes. Items are added as each batch lands.
+
+## 1. Migrations (authored and applied to the local dev DB only)
+
+Apply them to staging first, then prod, with `npx prisma migrate deploy`. **The loyalty and payments batches must ship together**: `20261005300000` indexes `refunds.status`, which `20261005200000_gateway_refunds` creates. They are hand-authored (see CLAUDE.md, "Migrations under dev-DB drift").
+
+| Migration | Batch | Notes |
+|---|---|---|
+| `20261005000000_add_user_ban_expires` | Access | Adds a nullable `users.ban_expires` column. Cheap. |
+| `20261005100000_loyalty_coupon_idempotency` | Loyalty / coupons | Adds `loyalty_transactions.idempotency_key` (unique, backfilled `earn:<orderId>` on the oldest earn row per order), `coupon_redemptions.customer_key` plus an index, unique `coupon_redemptions.order_id`, and unique `loyalty_referrals (restaurant_id, referred_customer_id)`. **Run §3b first**: the unique indexes fail if duplicates exist. Plain (non-concurrent) index builds take a SHARE lock; fine at pre-launch volumes. |
+| `20261005200000_gateway_refunds` | Payments | Adds `refunds.status` (pending/completed/failed), `gateway`, `gateway_refund_id`, `idempotency_key` and `failure_reason`, plus a unique key on `(restaurant_id, idempotency_key)`. Required by the gateway-refund code. |
+| `20261005300000_loyalty_reversal_claimed_and_refund_cursor` | Loyalty / coupons | Adds `loyalty_transactions.claimed_points` (backfilled on reversal rows), and `refunds.updated_at` (backfilled from `refunded_at`, then NOT NULL) plus an index on `(status, updated_at)`. Must run after `gateway_refunds`. |
+
+## 2. Environment
+
+| Variable | Action |
+|---|---|
+| `REDIS_URL` | **Required for more than one instance.** Without it, cache, rate limits, cron locks, socket fan-out and access-cache invalidation are all per-instance. |
+| `TRUST_PROXY` | The default is now `1` in production (a single reverse proxy such as Traefik/Coolify). Raise it only if every extra hop appends to `X-Forwarded-For`. Never expose the app port directly. |
+| `TRUST_CF_CONNECTING_IP` | Leave unset (false) unless the origin only accepts traffic from Cloudflare (Tunnel or IP allow-list). |
+| `BLIND_INDEX_KEY` | **Now required at boot in production** (loyalty batch). Without it, encrypted phone lookups never match, so returning guests look new and first-order-only coupons always pass. |
+| `FIELD_ENCRYPTION_KEY` / `BLIND_INDEX_KEY` shape | Boot now rejects a malformed key: `FIELD_ENCRYPTION_KEY` must be 64 hex chars, `BLIND_INDEX_KEY` at least 32 chars. Before, a bad key only failed mid-checkout. |
+| `FIELD_ENCRYPTION_KEY` | Already required. **Rotating it resets guest coupon per-customer limits**, because the guest key is an HMAC under a subkey derived from it. Plan rotations accordingly. |
+| `NODE_ENV` | Staging must run with `production` or with real keys set: any value other than development/test without `FIELD_ENCRYPTION_KEY` now refuses to compute guest coupon keys. |
+
+## 3. Data checks
+
+### 3a. Users banned through the old route (access review R2-L1)
+
+The removed legacy ban never set `users.banned`; it only suspended every membership. The new resolver lets an active franchise owner through a suspended direct row, so anyone banned the old way who is also a franchise owner regains access after this deploy. Find them before deploying:
+
+```sql
+-- Users whose every business membership is suspended, who are not flagged
+-- banned, and who hold an active franchise_owner role somewhere.
+SELECT u.id, u.email, count(bu.*) AS suspended_memberships
+FROM users u
+JOIN business_users bu ON bu.user_id = u.id
+WHERE coalesce(u.banned, false) = false
+GROUP BY u.id, u.email
+HAVING bool_and(bu.status = 'suspended')
+   AND EXISTS (
+     SELECT 1 FROM franchise_users fu
+     WHERE fu.user_id = u.id AND fu.role = 'franchise_owner' AND fu.status = 'active'
+   );
+```
+
+For each row, confirm in `audit_logs` whether they were banned. If so, set `users.banned = true` (and `ban_reason`), or ban them through `POST /api/v1/admin/users/:id/ban` after deploy.
+
+### 3a-bis. Environments that ran without `BLIND_INDEX_KEY`
+
+If any environment holding real data ever ran with encryption on but no `BLIND_INDEX_KEY`, its `customers.phone_index` values are empty, so guest dedup and phone lookup keep missing those customers. Check, and backfill (decrypt the phone, compute the blind index) before relying on guest coupon and loyalty matching:
+
+```sql
+SELECT count(*) FILTER (WHERE phone IS NOT NULL AND (phone_index IS NULL OR phone_index = '')) AS missing_index
+FROM customers;
+```
+
+### 3b. Duplicates that would block the loyalty/coupon unique indexes
+
+```sql
+-- More than one coupon redemption per order
+SELECT order_id, count(*) FROM coupon_redemptions
+WHERE order_id IS NOT NULL GROUP BY order_id HAVING count(*) > 1;
+
+-- The same customer referred twice in one business
+SELECT restaurant_id, referred_customer_id, count(*) FROM loyalty_referrals
+GROUP BY restaurant_id, referred_customer_id HAVING count(*) > 1;
+```
+
+Resolve any rows before running the migration. Duplicate *earn* rows don't block it. For the full per-account report use `backend/prisma/scripts/loyalty-duplicate-earns.sql` in psql (read-only); correct balances through the audited loyalty adjust endpoint. (the backfill keys only the oldest per order), but they are past double-awards still sitting in customer balances. Review them, and adjust balances where appropriate:
+
+```sql
+SELECT order_id, count(*) FROM loyalty_transactions
+WHERE type = 'earn' AND order_id IS NOT NULL
+GROUP BY order_id HAVING count(*) > 1;
+```
+
+## 4. Platform / ops
+
+- **Health:** point the proxy and monitoring at `/health/ready`. The Docker HEALTHCHECK uses `/health/live`. Add alerts for memory, disk, and `redis.degraded: true`.
+- **Shutdown:** give the container a stop grace period of at least 30 s so BullMQ finishes active jobs.
+- **Sticky sessions** at the proxy if you run more than one instance (Socket.IO polling transport).
+- **Stripe webhooks:** each business's Stripe account must send `payment_intent.succeeded` to `POST /webhook/stripe/:businessId`. Online Stripe orders are now settled **only** by this webhook, and the platform endpoint only records events.
+- **`PAYMENTS_ALLOW_PLATFORM_COLLECT`**: leave unset. Customer-facing charges then require the business's own gateway keys; set it to `true` only if the platform deliberately collects on behalf of businesses.
+- **Razorpay webhooks:** each business's Razorpay dashboard must send `payment.captured` (and `order.paid`) to `POST /webhook/razorpay/:businessId` with its webhook secret saved in payment credentials. Without this, a verify that fails after capture is only recovered when the customer's browser retries.
+- **Refunds:** Razorpay and Stripe refunds now go through the gateway. A refund stuck `pending` (gateway outcome unknown) is resumed on the next refund request for that payment; there is no automatic reconciler yet.
+
+## 5. Frontend follow-ups that must ship with the backend
+
+Tracked in the FIX-LOG "Frontend contract" batch:
+- Handle the new 403 codes: `BUSINESS_SUSPENDED`, `BUSINESS_DELETED`, the `TEAM_*` codes, `LAST_OWNER`, `LAST_FRANCHISE_OWNER`, `FRANCHISE_INACTIVE`, `FOUNDING_OWNER_*`, `API_KEY_ROLE_REQUIRED`, `PLAN_FEATURE_REQUIRED`.
+- Hide the API-keys page for STAFF/VIEWER/ACCOUNTANT and non-Enterprise plans.
+- Managers' invite role picker: staff and viewer only.
