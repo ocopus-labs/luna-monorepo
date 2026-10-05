@@ -8,11 +8,15 @@ import { Logger } from '@nestjs/common';
  * rate limiters, audit logs — collapses into a single shared bucket.
  *
  * Order of preference:
- *  1. `CF-Connecting-IP` — set by Cloudflare on every proxied request and
- *     overwritten at the edge, so a client cannot forge it.
+ *  1. `CF-Connecting-IP`, only when `TRUST_CF_CONNECTING_IP=true`. Cloudflare
+ *     overwrites it at the edge, but that only makes it trustworthy if the
+ *     origin refuses non-Cloudflare traffic; otherwise any client can send it.
  *  2. `req.ip` — correct only when Express `trust proxy` is configured, which
  *     makes it the left-most untrusted entry of `X-Forwarded-For`.
  *  3. The raw socket address.
+ *
+ * Opt-in rather than opt-out: a wrong "true" lets clients pick their own
+ * rate-limit identity, while a wrong "false" just falls back to `req.ip`.
  *
  * `X-Forwarded-For` is never read directly: without a trust-proxy boundary it
  * is attacker-controlled, and spoofing it would defeat any IP-scoped limit.
@@ -54,7 +58,10 @@ function isLoopback(ip: string): boolean {
  * dimensions (e.g. per-phone limits), trading a weaker limit for staying up.
  */
 export function resolveClientIp(req: IpBearingRequest): string | null {
-  const cfIp = firstHeader(req.headers?.['cf-connecting-ip']);
+  const cfIp =
+    process.env.TRUST_CF_CONNECTING_IP !== 'true'
+      ? undefined
+      : firstHeader(req.headers?.['cf-connecting-ip']);
   if (cfIp) return normalize(cfIp);
 
   const candidate = req.ip || req.socket?.remoteAddress;
@@ -79,4 +86,34 @@ export function resolveClientIp(req: IpBearingRequest): string | null {
 /** Test seam — the loopback warning is emitted once per process. */
 export function resetLoopbackWarningForTests(): void {
   loopbackWarningIssued = false;
+}
+
+/**
+ * Header carrying the server-resolved client IP to Better Auth, whose rate
+ * limiter only reads request headers (it never sees Express's `req.ip`).
+ */
+export const CLIENT_IP_HEADER = 'x-resolved-client-ip';
+
+/**
+ * Express middleware: overwrite {@link CLIENT_IP_HEADER} with
+ * `resolveClientIp(req)` (or remove it when unresolvable), so a client can
+ * never supply its own value. Both Better Auth configs read only this header
+ * (`advanced.ipAddress.ipAddressHeaders`), which aligns their rate limiter and
+ * session IPs with the trust-proxy boundary instead of trusting a raw,
+ * spoofable `X-Forwarded-For`.
+ */
+export function clientIpHeaderMiddleware(
+  req: IpBearingRequest & {
+    headers: Record<string, string | string[] | undefined>;
+  },
+  _res: unknown,
+  next: () => void,
+): void {
+  const ip = resolveClientIp(req);
+  if (ip) {
+    req.headers[CLIENT_IP_HEADER] = ip;
+  } else {
+    delete req.headers[CLIENT_IP_HEADER];
+  }
+  next();
 }

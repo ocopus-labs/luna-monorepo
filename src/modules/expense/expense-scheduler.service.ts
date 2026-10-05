@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
+import { CronLock } from 'src/lib/locks';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 
 @Injectable()
@@ -9,6 +10,7 @@ export class ExpenseSchedulerService {
   constructor(private prisma: PrismaService) {}
 
   @Cron(CronExpression.EVERY_DAY_AT_1AM)
+  @CronLock('expense:recurring')
   async processRecurringExpenses(): Promise<void> {
     this.logger.log('Processing recurring expenses...');
 
@@ -35,25 +37,31 @@ export class ExpenseSchedulerService {
 
         const bizTimezone =
           (expense.restaurant?.settings as any)?.timezone || 'UTC';
-        const nextDueDate = this.computeNextDueDate(
-          expense.createdAt,
+        // Anchor on the template's own expenseDate: the template *is* the
+        // first occurrence, so generation starts one period after it.
+        const period = this.computeCurrentPeriod(
+          expense.expenseDate ?? expense.createdAt,
           expense.recurringFrequency,
           bizTimezone,
         );
 
-        if (!nextDueDate || nextDueDate > new Date()) {
+        if (!period) {
           skipped++;
           continue;
         }
+        const nextDueDate = period.due;
 
-        // Check if an expense was already created for this period
+        // Check if an expense was already created for this period. The window
+        // is half-open, (previous occurrence, due]: the previous period's
+        // clone sits exactly on `previous` and must not count, or every other
+        // period would be skipped (CAT-06).
         const existingForPeriod = await this.prisma.expense.findFirst({
           where: {
             restaurantId: expense.restaurantId,
             title: expense.title,
             categoryId: expense.categoryId,
             expenseDate: {
-              gte: this.getPeriodStart(nextDueDate, expense.recurringFrequency),
+              gt: period.previous,
               lte: nextDueDate,
             },
             id: { not: expense.id },
@@ -103,74 +111,92 @@ export class ExpenseSchedulerService {
   }
 
   /**
-   * Compute the most recent past due date using UTC to avoid
-   * timezone drift when the server runs in a different timezone
-   * than the restaurant.
+   * The most recent occurrence of a recurring expense that is due (on or
+   * before today in the business's timezone), and the occurrence before it.
+   *
+   * Occurrence 0 is the anchor (the template itself), so this returns `null`
+   * until at least one full period has passed — the template's own period is
+   * never cloned. Occurrences are computed from the anchor each time rather
+   * than by repeated stepping, and month/year steps clamp to the last day of
+   * the target month, so a template on the 31st recurs on Feb 28/29, Apr 30…
+   * instead of drifting into the following month.
+   *
+   * All arithmetic is on UTC calendar dates to avoid drift when the server's
+   * timezone differs from the restaurant's.
    */
-  private computeNextDueDate(
-    createdAt: Date,
-    frequency: string,
+  computeCurrentPeriod(
+    anchor: Date,
+    frequency: string | null,
     timezone = 'UTC',
-  ): Date | null {
-    // Compute "now" in the business's timezone
+  ): { due: Date; previous: Date } | null {
     const nowInTz = new Date(
       new Date().toLocaleString('en-US', { timeZone: timezone }),
     );
-    const date = new Date(
+    const today = Date.UTC(
+      nowInTz.getFullYear(),
+      nowInTz.getMonth(),
+      nowInTz.getDate(),
+    );
+    const base = new Date(
       Date.UTC(
-        createdAt.getUTCFullYear(),
-        createdAt.getUTCMonth(),
-        createdAt.getUTCDate(),
+        anchor.getUTCFullYear(),
+        anchor.getUTCMonth(),
+        anchor.getUTCDate(),
       ),
     );
-    const nowUtc = new Date(
-      Date.UTC(nowInTz.getFullYear(), nowInTz.getMonth(), nowInTz.getDate()),
-    );
 
+    const occurrence = (k: number): Date | null => {
+      switch (frequency) {
+        case 'daily':
+          return new Date(base.getTime() + k * DAY_MS);
+        case 'weekly':
+          return new Date(base.getTime() + k * 7 * DAY_MS);
+        case 'monthly':
+          return addMonthsClamped(base, k);
+        case 'yearly':
+          return addMonthsClamped(base, k * 12);
+        default:
+          return null;
+      }
+    };
+
+    let k: number;
     switch (frequency) {
       case 'daily':
-        while (date <= nowUtc) date.setUTCDate(date.getUTCDate() + 1);
-        date.setUTCDate(date.getUTCDate() - 1);
-        return date;
-
+        k = Math.floor((today - base.getTime()) / DAY_MS);
+        break;
       case 'weekly':
-        while (date <= nowUtc) date.setUTCDate(date.getUTCDate() + 7);
-        date.setUTCDate(date.getUTCDate() - 7);
-        return date;
-
-      case 'monthly':
-        while (date <= nowUtc) date.setUTCMonth(date.getUTCMonth() + 1);
-        date.setUTCMonth(date.getUTCMonth() - 1);
-        return date;
-
+        k = Math.floor((today - base.getTime()) / (7 * DAY_MS));
+        break;
+      case 'monthly': {
+        const t = new Date(today);
+        k =
+          (t.getUTCFullYear() - base.getUTCFullYear()) * 12 +
+          (t.getUTCMonth() - base.getUTCMonth());
+        break;
+      }
       case 'yearly':
-        while (date <= nowUtc) date.setUTCFullYear(date.getUTCFullYear() + 1);
-        date.setUTCFullYear(date.getUTCFullYear() - 1);
-        return date;
-
+        k = new Date(today).getUTCFullYear() - base.getUTCFullYear();
+        break;
       default:
         return null;
     }
+
+    // The month/year estimate can overshoot by one when today's day-of-month
+    // is before the anchor's.
+    while (k > 0 && occurrence(k).getTime() > today) k--;
+    if (k < 1) return null;
+
+    return { due: occurrence(k), previous: occurrence(k - 1) };
   }
+}
 
-  private getPeriodStart(dueDate: Date, frequency: string): Date {
-    const start = new Date(dueDate);
+const DAY_MS = 24 * 60 * 60 * 1000;
 
-    switch (frequency) {
-      case 'daily':
-        start.setDate(start.getDate() - 1);
-        break;
-      case 'weekly':
-        start.setDate(start.getDate() - 7);
-        break;
-      case 'monthly':
-        start.setMonth(start.getMonth() - 1);
-        break;
-      case 'yearly':
-        start.setFullYear(start.getFullYear() - 1);
-        break;
-    }
-
-    return start;
-  }
+/** `date` plus `months` calendar months, clamped to the target month's end. */
+function addMonthsClamped(date: Date, months: number): Date {
+  const y = date.getUTCFullYear();
+  const m = date.getUTCMonth() + months;
+  const lastDay = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m, Math.min(date.getUTCDate(), lastDay)));
 }

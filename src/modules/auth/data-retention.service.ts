@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { Cron, CronExpression } from '@nestjs/schedule';
+import { Cron } from '@nestjs/schedule';
+import { CronLock } from 'src/lib/locks';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { AnonymizationService } from './anonymization.service';
 
@@ -15,7 +16,9 @@ export class DataRetentionService {
   /**
    * Daily retention sweep at 3 AM UTC.
    */
-  @Cron(CronExpression.EVERY_DAY_AT_3AM)
+  // 03:30, staggered from the other 3 AM jobs so they don't contend for the DB.
+  @Cron('30 3 * * *')
+  @CronLock('auth:data-retention', { ttlMs: 15 * 60 * 1000 })
   async executeRetentionPolicies() {
     const now = new Date();
     this.logger.log('Starting data retention sweep...');

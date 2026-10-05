@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { Cron, CronExpression } from '@nestjs/schedule';
+import { Cron } from '@nestjs/schedule';
+import { CronLock } from 'src/lib/locks';
 import { PrismaService } from '../prisma/prisma.service';
 import { EndCustomerAnonymizationService } from './end-customer-anonymization.service';
 
@@ -22,7 +23,9 @@ export class EndCustomerRetentionService {
     private readonly anonymization: EndCustomerAnonymizationService,
   ) {}
 
-  @Cron(CronExpression.EVERY_DAY_AT_3AM)
+  // 03:45, staggered from the other 3 AM jobs so they don't contend for the DB.
+  @Cron('45 3 * * *')
+  @CronLock('end-customer:retention', { ttlMs: 15 * 60 * 1000 })
   async executeRetentionPolicies() {
     const now = new Date();
     this.logger.log('Starting end-customer retention sweep...');
