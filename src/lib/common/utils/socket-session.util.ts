@@ -1,0 +1,78 @@
+import type { IncomingHttpHeaders } from 'http';
+import { fromNodeHeaders } from 'better-auth/node';
+
+/** The staff user a socket authenticated as, stored on `client.data.user`. */
+export interface SocketUser {
+  id: string;
+  email?: string;
+  name?: string;
+  role?: string | null;
+}
+
+/** Minimal surface of a Better Auth instance's `api` this helper needs. */
+export interface SessionResolver {
+  getSession(opts: {
+    headers: Headers;
+  }): Promise<{ user?: SocketUser | null } | null>;
+}
+
+/**
+ * Resolve the staff Better Auth session from a socket.io handshake, the same
+ * way the HTTP `AuthGuard` does (`auth.api.getSession` over the request's
+ * cookies / authorization header).
+ *
+ * Global HTTP guards never see socket connections, so gateways must call this
+ * themselves. Any failure resolves to `null` (treated as anonymous) rather than
+ * throwing out of `handleConnection`.
+ */
+export async function resolveSocketUser(
+  api: SessionResolver,
+  headers: IncomingHttpHeaders | undefined,
+): Promise<SocketUser | null> {
+  try {
+    const session = await api.getSession({
+      headers: fromNodeHeaders(headers ?? {}),
+    });
+    const user = session?.user;
+    return user?.id ? user : null;
+  } catch {
+    return null;
+  }
+}
+
+/** What the gateways keep on `socket.data`. */
+export interface SocketAuthData {
+  user?: SocketUser | null;
+  userPromise?: Promise<SocketUser | null>;
+}
+
+/**
+ * Memoised per-socket session lookup.
+ *
+ * Nest binds message handlers on the same tick it calls `handleConnection`, so
+ * a client that emits `join:business` straight from its `connect` callback can
+ * reach the handler before an async `handleConnection` has finished resolving
+ * the session. Both paths await this one promise, so the join sees the real
+ * answer instead of a spurious "unauthenticated".
+ */
+export function getSocketUser(
+  client: {
+    data: unknown;
+    handshake?: { headers?: IncomingHttpHeaders };
+  },
+  api: SessionResolver,
+): Promise<SocketUser | null> {
+  if (!client.data || typeof client.data !== 'object') {
+    (client as { data: SocketAuthData }).data = {};
+  }
+  const data = client.data as SocketAuthData;
+  if (data.userPromise === undefined) {
+    data.userPromise = resolveSocketUser(api, client.handshake?.headers).then(
+      (user) => {
+        data.user = user;
+        return user;
+      },
+    );
+  }
+  return data.userPromise;
+}

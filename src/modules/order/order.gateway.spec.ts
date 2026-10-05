@@ -1,0 +1,277 @@
+jest.mock('better-auth/node', () => ({
+  fromNodeHeaders: (h: unknown) => h,
+}));
+jest.mock('@thallesp/nestjs-better-auth', () => ({
+  AuthService: class AuthService {},
+}));
+
+import type { Server, Socket } from 'socket.io';
+import { OrderGateway } from './order.gateway';
+
+type GatewayArgs = ConstructorParameters<typeof OrderGateway>;
+const asSocket = (c: unknown) => c as Socket;
+
+/**
+ * The /orders socket namespace streams full order objects (customer phone,
+ * address, tracking token). Global HTTP guards never run for sockets, so these
+ * tests pin the gateway's own checks: no session -> no business room, no
+ * membership -> no business room, and anonymous display rooms only ever get a
+ * PII-free ping.
+ */
+
+type Opts = {
+  user?: { id: string } | null;
+  businessUser?: { id: string; role: string; permissions: string[] } | null;
+  franchiseIdOfBusiness?: string | null;
+  franchiseUser?: { role: string; permissions: string[] } | null;
+  restaurantBySlug?: { id: string } | null;
+  status?: string;
+};
+
+const makeGateway = (opts: Opts = {}) => {
+  const getSession = jest
+    .fn()
+    .mockResolvedValue(opts.user ? { user: opts.user } : null);
+  const prisma = {
+    user: {
+      findUnique: jest.fn().mockResolvedValue({ banned: false }),
+    },
+    franchise: {
+      findUnique: jest.fn().mockResolvedValue({ status: 'active' }),
+    },
+    businessUser: {
+      findFirst: jest.fn().mockResolvedValue(opts.businessUser ?? null),
+    },
+    restaurant: {
+      findUnique: jest.fn(
+        ({ where }: { where: { id?: string; slug?: string } }) =>
+          Promise.resolve(
+            where.slug !== undefined
+              ? (opts.restaurantBySlug ?? null)
+              : {
+                  franchiseId: opts.franchiseIdOfBusiness ?? null,
+                  status: opts.status ?? 'active',
+                },
+          ),
+      ),
+    },
+    franchiseUser: {
+      findFirst: jest.fn().mockResolvedValue(opts.franchiseUser ?? null),
+    },
+  };
+  const gateway = new OrderGateway(
+    { api: { getSession } } as unknown as GatewayArgs[0],
+    prisma as unknown as GatewayArgs[1],
+  );
+  const roomEmit = jest.fn();
+  const to = jest.fn(() => ({ emit: roomEmit }));
+  gateway.server = { to } as unknown as Server;
+  return { gateway, prisma, getSession, to, roomEmit };
+};
+
+const makeClient = () => ({
+  id: 'sock-1',
+  data: {} as Record<string, unknown>,
+  handshake: { headers: { cookie: 'better-auth.session_token=abc' } },
+  join: jest.fn(),
+  leave: jest.fn(),
+  emit: jest.fn(),
+  disconnect: jest.fn(),
+});
+
+describe('OrderGateway', () => {
+  describe('handleConnection', () => {
+    it('resolves the staff session from the handshake headers', async () => {
+      const { gateway, getSession } = makeGateway({ user: { id: 'u1' } });
+      const client = makeClient();
+      await gateway.handleConnection(asSocket(client));
+      expect(getSession).toHaveBeenCalledWith({
+        headers: client.handshake.headers,
+      });
+      expect(client.data.user).toEqual({ id: 'u1' });
+      expect(client.disconnect).not.toHaveBeenCalled();
+    });
+
+    it('keeps anonymous sockets connected (display board) but marks them anonymous', async () => {
+      const { gateway } = makeGateway({ user: null });
+      const client = makeClient();
+      await gateway.handleConnection(asSocket(client));
+      expect(client.data.user).toBeNull();
+      expect(client.disconnect).not.toHaveBeenCalled();
+    });
+
+    it('treats a session lookup failure as anonymous', async () => {
+      const { gateway, getSession } = makeGateway();
+      getSession.mockRejectedValueOnce(new Error('db down'));
+      const client = makeClient();
+      await gateway.handleConnection(asSocket(client));
+      expect(client.data.user).toBeNull();
+    });
+  });
+
+  describe('join:business', () => {
+    it('refuses an anonymous socket', async () => {
+      const { gateway, prisma } = makeGateway({ user: null });
+      const client = makeClient();
+      await gateway.handleConnection(asSocket(client));
+      const res = await gateway.handleJoinBusiness(asSocket(client), 'biz-1');
+      expect(res).toMatchObject({
+        event: 'error',
+        data: { code: 'UNAUTHENTICATED' },
+      });
+      expect(client.join).not.toHaveBeenCalled();
+      expect(prisma.businessUser.findFirst).not.toHaveBeenCalled();
+    });
+
+    it.each([[''], ['   '], [undefined], [null], [42], [{ id: 'biz-1' }]])(
+      'refuses a missing/blank/non-string businessId (%p)',
+      async (businessId) => {
+        const { gateway } = makeGateway({ user: { id: 'u1' } });
+        const client = makeClient();
+        const res = await gateway.handleJoinBusiness(
+          asSocket(client),
+          businessId,
+        );
+        expect(res).toMatchObject({
+          event: 'error',
+          data: { code: 'INVALID_BUSINESS_ID' },
+        });
+        expect(client.join).not.toHaveBeenCalled();
+      },
+    );
+
+    it('refuses a signed-in user with no membership', async () => {
+      const { gateway, prisma } = makeGateway({ user: { id: 'u1' } });
+      const client = makeClient();
+      await gateway.handleConnection(asSocket(client));
+      const res = await gateway.handleJoinBusiness(
+        asSocket(client),
+        'biz-other',
+      );
+      expect(res).toMatchObject({
+        event: 'error',
+        data: { code: 'FORBIDDEN' },
+      });
+      expect(client.join).not.toHaveBeenCalled();
+      expect(prisma.businessUser.findFirst).toHaveBeenCalledWith({
+        where: { userId: 'u1', restaurantId: 'biz-other', status: 'active' },
+        select: { id: true, role: true, permissions: true },
+      });
+    });
+
+    it('joins the room for an active member', async () => {
+      const { gateway } = makeGateway({
+        user: { id: 'u1' },
+        businessUser: { id: 'bu1', role: 'staff', permissions: [] },
+      });
+      const client = makeClient();
+      await gateway.handleConnection(asSocket(client));
+      const res = await gateway.handleJoinBusiness(asSocket(client), 'biz-1');
+      expect(client.join).toHaveBeenCalledWith('business:biz-1');
+      expect(res).toEqual({ event: 'joined', data: { businessId: 'biz-1' } });
+    });
+
+    it.each([
+      ['suspended', 'BUSINESS_SUSPENDED'],
+      ['deleted', 'BUSINESS_DELETED'],
+    ])('refuses to join a %s business (L5)', async (status, code) => {
+      const { gateway } = makeGateway({
+        user: { id: 'u1' },
+        businessUser: { id: 'bu1', role: 'manager', permissions: [] },
+        status,
+      });
+      const client = makeClient();
+      await gateway.handleConnection(asSocket(client));
+      const res = await gateway.handleJoinBusiness(asSocket(client), 'biz-1');
+      expect(client.join).not.toHaveBeenCalled();
+      expect(res).toMatchObject({ data: { code } });
+    });
+
+    it('waits for the session when join arrives before handleConnection resolves', async () => {
+      const { gateway, getSession } = makeGateway({
+        user: { id: 'u1' },
+        businessUser: { id: 'bu1', role: 'staff', permissions: [] },
+      });
+      const client = makeClient();
+      const conn = gateway.handleConnection(asSocket(client));
+      const res = await gateway.handleJoinBusiness(asSocket(client), 'biz-1');
+      await conn;
+      expect(res).toEqual({ event: 'joined', data: { businessId: 'biz-1' } });
+      expect(getSession).toHaveBeenCalledTimes(1);
+    });
+
+    it('allows the franchise fallback for a business in the same franchise', async () => {
+      const { gateway, prisma } = makeGateway({
+        user: { id: 'u1' },
+        businessUser: null,
+        franchiseIdOfBusiness: 'fr-1',
+        franchiseUser: { role: 'franchise_owner', permissions: [] },
+      });
+      const client = makeClient();
+      const res = await gateway.handleJoinBusiness(asSocket(client), 'biz-1');
+      expect(prisma.franchiseUser.findFirst).toHaveBeenCalledWith({
+        where: { userId: 'u1', franchiseId: 'fr-1', status: 'active' },
+      });
+      expect(client.join).toHaveBeenCalledWith('business:biz-1');
+      expect(res).toEqual({ event: 'joined', data: { businessId: 'biz-1' } });
+    });
+
+    it('refuses when the business has a franchise but the user is not in it', async () => {
+      const { gateway } = makeGateway({
+        user: { id: 'u1' },
+        businessUser: null,
+        franchiseIdOfBusiness: 'fr-1',
+        franchiseUser: null,
+      });
+      const client = makeClient();
+      const res = await gateway.handleJoinBusiness(asSocket(client), 'biz-1');
+      expect(res).toMatchObject({ event: 'error' });
+      expect(client.join).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('display rooms (anonymous order board)', () => {
+    it('lets an anonymous socket join the display room by slug', async () => {
+      const { gateway } = makeGateway({
+        user: null,
+        restaurantBySlug: { id: 'biz-1' },
+      });
+      const client = makeClient();
+      await gateway.handleConnection(asSocket(client));
+      const res = await gateway.handleJoinDisplay(asSocket(client), 'cafe');
+      expect(client.join).toHaveBeenCalledWith('display:biz-1');
+      expect(res).toEqual({ event: 'joined:display', data: { slug: 'cafe' } });
+    });
+
+    it('refuses an unknown or blank slug', async () => {
+      const { gateway } = makeGateway({ restaurantBySlug: null });
+      const client = makeClient();
+      expect(
+        await gateway.handleJoinDisplay(asSocket(client), 'nope'),
+      ).toMatchObject({ event: 'error' });
+      expect(
+        await gateway.handleJoinDisplay(asSocket(client), ''),
+      ).toMatchObject({ event: 'error' });
+      expect(client.join).not.toHaveBeenCalled();
+    });
+
+    it('sends the display room only orderId + status, never the order object', () => {
+      const { gateway, to, roomEmit } = makeGateway();
+      const order = {
+        id: 'o1',
+        status: 'ready',
+        customerPhone: '+15550001',
+        deliveryAddress: '1 Main St',
+        trackingToken: 'secret',
+      };
+      gateway.emitOrderUpdated('biz-1', order);
+      expect(to).toHaveBeenCalledWith('business:biz-1');
+      expect(to).toHaveBeenCalledWith('display:biz-1');
+      expect(roomEmit).toHaveBeenCalledWith('order:updated', order);
+      expect(roomEmit).toHaveBeenCalledWith('display:changed', {
+        orderId: 'o1',
+        status: 'ready',
+      });
+    });
+  });
+});

@@ -9,14 +9,32 @@ import {
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
 import { Logger } from '@nestjs/common';
-import { frontendOrigins } from 'src/lib/common/utils';
+import { AuthService as BetterAuthService } from '@thallesp/nestjs-better-auth';
+import {
+  frontendOrigins,
+  getSocketUser,
+  isBusinessBlocked,
+  loadBusinessStatus,
+  resolveBusinessMembership,
+  type SocketUser,
+} from 'src/lib/common/utils';
+import { PrismaService } from 'src/modules/prisma/prisma.service';
 
+const wsError = (code: string, message: string) => ({
+  event: 'error' as const,
+  data: { code, message },
+});
+
+/**
+ * Staff-only waitlist stream: `waitlist:updated` carries guest names and
+ * phone numbers, so there is no anonymous use. Connections without a staff
+ * session are disconnected, and `join:business` requires active membership of
+ * that business (BusinessUser, or the franchise fallback). The public
+ * `/waitlist/track/<token>` page polls HTTP and never connects here.
+ */
 @WebSocketGateway({
   cors: {
-    origin: [
-      ...frontendOrigins(),
-      'http://localhost:4173',
-    ],
+    origin: [...frontendOrigins(), 'http://localhost:4173'],
     credentials: true,
   },
   namespace: '/waitlist',
@@ -29,8 +47,29 @@ export class WaitlistGateway
 
   private readonly logger = new Logger(WaitlistGateway.name);
 
-  handleConnection(client: Socket) {
-    this.logger.log(`Client connected: ${client.id}`);
+  constructor(
+    private readonly betterAuth: BetterAuthService,
+    private readonly prisma: PrismaService,
+  ) {}
+
+  async handleConnection(client: Socket) {
+    const user = await this.userOf(client);
+    if (!user) {
+      this.logger.warn(`Rejected unauthenticated client: ${client.id}`);
+      client.emit(
+        'error',
+        wsError('UNAUTHENTICATED', 'Sign in to subscribe to the waitlist.')
+          .data,
+      );
+      client.disconnect(true);
+      return;
+    }
+    this.logger.log(`Client connected: ${client.id} (user ${user.id})`);
+  }
+
+  /** Staff session for this socket — resolved once, awaited by every handler. */
+  private userOf(client: Socket): Promise<SocketUser | null> {
+    return getSocketUser(client, this.betterAuth.api);
   }
 
   handleDisconnect(client: Socket) {
@@ -38,21 +77,60 @@ export class WaitlistGateway
   }
 
   @SubscribeMessage('join:business')
-  handleJoinBusiness(
+  async handleJoinBusiness(
     @ConnectedSocket() client: Socket,
-    @MessageBody() businessId: string,
+    @MessageBody() businessId: unknown,
   ) {
-    client.join(`business:${businessId}`);
+    if (typeof businessId !== 'string' || businessId.trim() === '') {
+      return wsError('INVALID_BUSINESS_ID', 'A business id is required.');
+    }
+
+    const user = await this.userOf(client);
+    if (!user) {
+      return wsError(
+        'UNAUTHENTICATED',
+        'Sign in to subscribe to the waitlist.',
+      );
+    }
+
+    const membership = await resolveBusinessMembership(
+      this.prisma,
+      user.id,
+      businessId,
+    );
+    if (!membership) {
+      this.logger.warn(
+        `Refused join:business ${businessId} for user ${user.id} (no membership)`,
+      );
+      return wsError('FORBIDDEN', 'You do not have access to this business');
+    }
+
+    // Same rule as BusinessAccessGuard (IDT-03): a suspended or deleted
+    // business gets no live feed.
+    const status = await loadBusinessStatus(this.prisma, businessId);
+    if (isBusinessBlocked(status)) {
+      return wsError(
+        status === 'suspended' ? 'BUSINESS_SUSPENDED' : 'BUSINESS_DELETED',
+        status === 'suspended'
+          ? 'This business has been suspended.'
+          : 'This business has been deleted.',
+      );
+    }
+
+    await client.join(`business:${businessId}`);
     this.logger.log(`Client ${client.id} joined business room: ${businessId}`);
     return { event: 'joined', data: { businessId } };
   }
 
   @SubscribeMessage('leave:business')
-  handleLeaveBusiness(
+  async handleLeaveBusiness(
     @ConnectedSocket() client: Socket,
-    @MessageBody() businessId: string,
+    @MessageBody() businessId: unknown,
   ) {
-    client.leave(`business:${businessId}`);
+    if (typeof businessId !== 'string' || businessId.trim() === '') {
+      return wsError('INVALID_BUSINESS_ID', 'A business id is required.');
+    }
+    await client.leave(`business:${businessId}`);
     this.logger.log(`Client ${client.id} left business room: ${businessId}`);
     return { event: 'left', data: { businessId } };
   }

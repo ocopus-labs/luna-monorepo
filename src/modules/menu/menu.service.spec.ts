@@ -1,0 +1,205 @@
+// The lib/common barrel transitively loads guards and the ESM-only better-auth
+// dep; stub the pieces MenuService imports so the unit loads in isolation.
+jest.mock('src/lib/common', () => ({
+  AuditLogService: class AuditLogService {},
+}));
+jest.mock('src/lib/common/upload/cloudinary.service', () => ({
+  CloudinaryService: class CloudinaryService {},
+}));
+jest.mock('../inventory/inventory.service', () => ({
+  InventoryService: class InventoryService {},
+}));
+// uuid ships as ESM; stub it so ts-jest doesn't choke on the import.
+let uuidCounter = 0;
+jest.mock('uuid', () => ({ v4: () => `uuid-${++uuidCounter}` }));
+
+import { MenuService } from './menu.service';
+import type { MenuData } from './interfaces';
+import type { SavePOSLayoutDto } from './dto';
+
+/**
+ * CAT-01 regression: every category / item / modifier write used to overwrite
+ * the menu JSON blob with only { categories, items, modifierGroups }, wiping
+ * the menu `groups` and the POS layout. saveMenuData now merges the partial
+ * update over the freshly-read stored blob inside one transaction.
+ */
+
+const GROUPS = [
+  {
+    id: 'grp-1',
+    name: 'Lunch specials',
+    itemIds: ['item-1'],
+    sortOrder: 0,
+    isActive: true,
+  },
+];
+const POS_LAYOUT = {
+  tabs: [{ id: 'tab-1', type: 'group', referenceId: 'grp-1', label: 'Lunch' }],
+};
+
+const baseBlob = (): MenuData =>
+  ({
+    categories: [
+      {
+        id: 'cat-1',
+        name: 'Mains',
+        sortOrder: 1,
+        isActive: true,
+        requiresKitchen: true,
+      },
+    ],
+    items: [
+      {
+        id: 'item-1',
+        categoryId: 'cat-1',
+        name: 'Burger',
+        price: 10,
+        isAvailable: true,
+      },
+    ],
+    modifierGroups: [],
+    groups: GROUPS,
+    posLayout: POS_LAYOUT,
+  }) as unknown as MenuData;
+
+/**
+ * Hand-built prisma mock with a single stored menu row. `findFirst` (the
+ * caller's pre-read) can be made to return a stale snapshot, while the
+ * transaction client always reads the "committed" row — mirroring the real
+ * read-inside-transaction behaviour.
+ */
+const makeService = (opts: { staleSnapshot?: MenuData } = {}) => {
+  const db: {
+    row: { id: string; restaurantId: string; categories: MenuData };
+  } = {
+    row: {
+      id: 'menu-1',
+      restaurantId: 'r-1',
+      categories: baseBlob(),
+    },
+  };
+
+  const tx = {
+    $queryRawUnsafe: jest.fn().mockResolvedValue([]),
+    menuItem: {
+      findUnique: jest.fn().mockImplementation(() => ({
+        categories: structuredClone(db.row.categories),
+      })),
+      update: jest
+        .fn()
+        .mockImplementation(({ data }: { data: { categories: MenuData } }) => {
+          db.row = { ...db.row, categories: structuredClone(data.categories) };
+          return db.row;
+        }),
+    },
+  };
+
+  const prisma = {
+    menuItem: {
+      findFirst: jest.fn().mockImplementation(() => ({
+        ...db.row,
+        menuVersion: 1,
+        lastPublished: null,
+        categories: structuredClone(opts.staleSnapshot ?? db.row.categories),
+      })),
+      update: jest.fn(),
+    },
+    inventoryItem: { findMany: jest.fn().mockResolvedValue([]) },
+    $transaction: jest
+      .fn()
+      .mockImplementation((cb: (client: typeof tx) => unknown) => cb(tx)),
+  };
+  const auditLogService = { create: jest.fn().mockResolvedValue(undefined) };
+  const eventEmitter = { emit: jest.fn() };
+
+  const service = new MenuService(
+    prisma as any,
+    {} as any,
+    {} as any,
+    auditLogService as any,
+    eventEmitter as any,
+  );
+  return { service, prisma, tx, db };
+};
+
+describe('MenuService.saveMenuData merge (CAT-01)', () => {
+  it('toggling item availability preserves groups and posLayout', async () => {
+    const { service, db, tx, prisma } = makeService();
+
+    const item = await service.toggleItemAvailability('r-1', 'item-1', 'u-1');
+
+    expect(item.isAvailable).toBe(false);
+    expect(db.row.categories.items[0].isAvailable).toBe(false);
+    expect(db.row.categories.groups).toEqual(GROUPS);
+    expect(db.row.categories.posLayout).toEqual(POS_LAYOUT);
+    // The merge reads under a row lock inside the transaction.
+    expect(tx.$queryRawUnsafe).toHaveBeenCalledWith(
+      expect.stringContaining('FOR UPDATE'),
+      'menu-1',
+    );
+    // The blob is never written outside the transaction.
+    expect(prisma.menuItem.update).not.toHaveBeenCalled();
+  });
+
+  it('creating a category preserves groups and posLayout', async () => {
+    const { service, db } = makeService();
+
+    await service.createCategory('r-1', { name: 'Drinks' }, 'u-1');
+
+    expect(db.row.categories.categories).toHaveLength(2);
+    expect(db.row.categories.groups).toEqual(GROUPS);
+    expect(db.row.categories.posLayout).toEqual(POS_LAYOUT);
+  });
+
+  it('creating a modifier group preserves groups and posLayout', async () => {
+    const { service, db } = makeService();
+
+    await service.createModifierGroup(
+      'r-1',
+      {
+        name: 'Size',
+        options: [{ name: 'Large', price: 2 }],
+      },
+      'u-1',
+    );
+
+    expect(db.row.categories.modifierGroups).toHaveLength(1);
+    expect(db.row.categories.groups).toEqual(GROUPS);
+    expect(db.row.categories.posLayout).toEqual(POS_LAYOUT);
+  });
+
+  it('merges over the fresh stored blob, not the caller snapshot', async () => {
+    // The caller's pre-read predates a concurrent createGroup / layout save:
+    // it has no groups or posLayout. Those must survive the item write.
+    const stale = { ...baseBlob(), groups: undefined, posLayout: undefined };
+    const { service, db } = makeService({ staleSnapshot: stale });
+
+    await service.toggleItemAvailability('r-1', 'item-1', 'u-1');
+
+    expect(db.row.categories.items[0].isAvailable).toBe(false);
+    expect(db.row.categories.groups).toEqual(GROUPS);
+    expect(db.row.categories.posLayout).toEqual(POS_LAYOUT);
+  });
+
+  it('saving the POS layout only writes posLayout and keeps every other section', async () => {
+    const { service, db } = makeService();
+    const tabs = [{ id: 'tab-2', type: 'category', referenceId: 'cat-1' }];
+
+    await service.savePOSLayout('r-1', { tabs } as SavePOSLayoutDto, 'u-1');
+
+    expect(db.row.categories.posLayout).toEqual({ tabs });
+    expect(db.row.categories.groups).toEqual(GROUPS);
+    expect(db.row.categories.items).toEqual(baseBlob().items);
+    expect(db.row.categories.categories).toEqual(baseBlob().categories);
+  });
+
+  it('deleting a group removes it from groups and the POS layout, keeping items', async () => {
+    const { service, db } = makeService();
+
+    await service.deleteGroup('r-1', 'grp-1', 'u-1');
+
+    expect(db.row.categories.groups).toEqual([]);
+    expect(db.row.categories.posLayout).toEqual({ tabs: [] });
+    expect(db.row.categories.items).toEqual(baseBlob().items);
+  });
+});

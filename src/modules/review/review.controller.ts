@@ -31,9 +31,14 @@ export class ReviewController {
   constructor(private readonly reviews: ReviewService) {}
 
   // ==================== Customer (signed in) ====================
+  //
+  // @AllowAnonymous only bypasses the global *staff* AuthGuard, which would
+  // otherwise 401 every shopper. CustomerAuthGuard still requires a customer
+  // session.
 
   @Post('order-online/:slug/reviews')
   @UseGuards(CustomerAuthGuard)
+  @AllowAnonymous()
   @Throttle({
     short: { ttl: 2000, limit: 3 },
     medium: { ttl: 60000, limit: 15 },
@@ -49,6 +54,7 @@ export class ReviewController {
 
   @Get('order-online/:slug/me/reviews')
   @UseGuards(CustomerAuthGuard)
+  @AllowAnonymous()
   async mine(
     @Param('slug') slug: string,
     @Req() req: { endCustomer?: { id?: string } },
