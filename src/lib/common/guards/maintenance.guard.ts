@@ -8,8 +8,40 @@ import {
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 
 /**
- * Global guard that blocks all requests when maintenance mode is enabled.
- * Exceptions: super_admin users and auth endpoints.
+ * Paths that keep working during maintenance. Matched on the URL path only
+ * (query string stripped), as an exact path or a `prefix/` subtree, so
+ * `/healthy` or `/api/v1/administrator` can't slip through.
+ *
+ * - auth: so a super admin can still sign in
+ * - admin API: so a super admin can turn maintenance off. This used to read
+ *   `/api/admin`, but the global prefix is `/api/v1`, so the toggle itself was
+ *   blocked and maintenance could only be lifted in SQL (IDT-29). Every
+ *   route below it still requires SUPER_ADMIN via @Roles.
+ * - webhooks: payment providers must not see 503s and stop redelivering
+ * - health: liveness/readiness probes must not fail during maintenance, or
+ *   the orchestrator restarts healthy containers
+ *
+ * `/ping` is deliberately NOT exempt: the maintenance page polls it and treats
+ * a 503 as "still in maintenance".
+ */
+const MAINTENANCE_EXEMPT_PREFIXES = [
+  '/api/auth',
+  '/api/v1/admin',
+  '/webhook',
+  '/health',
+];
+
+export function isMaintenanceExempt(url: string): boolean {
+  const path = url.split('?')[0];
+  return MAINTENANCE_EXEMPT_PREFIXES.some(
+    (prefix) => path === prefix || path.startsWith(prefix + '/'),
+  );
+}
+
+/**
+ * Global guard that blocks all requests when maintenance mode is enabled,
+ * except for the paths above. Runs before AuthGuard, so it cannot see the
+ * user; super admins get through via the admin-API exemption.
  * Caches the setting for 30s to avoid hitting DB on every request.
  */
 @Injectable()
@@ -25,20 +57,7 @@ export class MaintenanceGuard implements CanActivate {
     const request = context.switchToHttp().getRequest();
     const path: string = request.url || request.path || '';
 
-    // Always allow auth endpoints (login, session, etc.)
-    if (path.startsWith('/api/auth')) return true;
-
-    // Always allow webhook endpoints
-    if (path.startsWith('/webhook')) return true;
-
-    // Always allow health check endpoint
-    if (path === '/health' || path.startsWith('/health?')) return true;
-
-    // Always allow health check
-    if (path === '/api' || path === '/api/') return true;
-
-    // Always allow admin endpoints (so super_admin can toggle maintenance off)
-    if (path.startsWith('/api/admin')) return true;
+    if (isMaintenanceExempt(path)) return true;
 
     const isMaintenanceMode = await this.checkMaintenanceMode();
     if (!isMaintenanceMode) return true;
