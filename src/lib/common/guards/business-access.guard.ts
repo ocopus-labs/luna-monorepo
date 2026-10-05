@@ -13,8 +13,17 @@ import { Cache } from 'cache-manager';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { BUSINESS_ROLES_KEY } from '../decorators/business-roles.decorator';
 import { PERMISSION_KEY } from '../decorators/require-permission.decorator';
-import { hasPermission, type UserRole } from 'src/lib/auth/roles.constants';
+import { ALLOW_INACTIVE_BUSINESS_KEY } from '../decorators/allow-inactive-business.decorator';
+import { getEffectivePermissions } from 'src/lib/auth/roles.constants';
 import type { RequestBusinessUser } from '../types/business-user.type';
+import {
+  isBusinessBlocked,
+  loadBusinessAccessState,
+  loadCachedMembership,
+  type BusinessAccessState,
+} from '../utils/access-cache.util';
+
+export type { BusinessAccessState };
 
 @Injectable()
 export class BusinessAccessGuard implements CanActivate {
@@ -99,86 +108,32 @@ export class BusinessAccessGuard implements CanActivate {
     // 1. Check if already resolved on this request (per-request cache)
     if (request.businessUser) {
       await this.attachRestaurantFeatures(request, businessId);
+      this.assertBusinessUsable(context, request);
       return this.checkRolesAndPermissions(context, request);
     }
 
-    // 2. Check cross-request cache (5 min TTL)
+    // 2. Cross-request cache (5 min TTL), else the DB: direct membership, else
+    // franchise fallback. `loadCachedMembership` is shared with the socket
+    // gateways' resolver and API-key validation so all three agree.
     //
-    // `v2` because the cached object gained `id`. Without the bump, entries
-    // written before this change would keep being served for up to five minutes
-    // after a deploy — with `id` undefined, which is exactly the state the
-    // handlers below are being fixed not to see.
-    const cacheKey = `biz-access:v2:${user.id}:${businessId}`;
-    const cached = await this.cacheManager.get<RequestBusinessUser>(cacheKey);
-
-    if (cached) {
-      request.businessUser = cached;
-      await this.attachRestaurantFeatures(request, businessId);
-      return this.checkRolesAndPermissions(context, request);
+    // The key is `biz-access:v3:{userId}:{businessId}`. It is versioned so that
+    // a release which changes what a cached entry means never serves the old
+    // meaning: `v2` added `id`, `v3` the franchise mapping and banned-user
+    // rules. Every membership change invalidates it through
+    // `utils/access-cache.util.ts` (IDT-10).
+    const membership = await loadCachedMembership(
+      this.cacheManager,
+      this.prisma,
+      user.id,
+      businessId,
+    );
+    if (!membership) {
+      throw new ForbiddenException('You do not have access to this business');
     }
-
-    // 3. DB lookup
-    const businessUser = await this.prisma.businessUser.findFirst({
-      where: {
-        userId: user.id,
-        restaurantId: businessId,
-        status: 'active',
-      },
-      // `id` is the membership's own id -- the value `Shift.businessUserId`,
-      // `LeaveRequest.businessUserId` and `Appointment.staffId` all reference.
-      // Leaving it out meant every handler reading `req.businessUser.id` got
-      // `undefined`: filing a leave request always 400'd, and the STAFF branch
-      // of the leave-request list silently dropped its own-rows-only filter.
-      select: { id: true, role: true, permissions: true },
-    });
-
-    if (!businessUser) {
-      // Fallback: check franchise membership
-      const business = await this.prisma.restaurant.findUnique({
-        where: { id: businessId },
-        select: { franchiseId: true },
-      });
-
-      if (business?.franchiseId) {
-        const franchiseUser = await this.prisma.franchiseUser.findFirst({
-          where: {
-            userId: user.id,
-            franchiseId: business.franchiseId,
-            status: 'active',
-          },
-        });
-
-        if (franchiseUser) {
-          const mappedRole =
-            franchiseUser.role === 'franchise_owner'
-              ? 'franchise_owner'
-              : franchiseUser.role;
-
-          request.businessUser = {
-            role: mappedRole,
-            permissions: franchiseUser.permissions,
-            franchiseAccess: true,
-          };
-        } else {
-          throw new ForbiddenException(
-            'You do not have access to this business',
-          );
-        }
-      } else {
-        throw new ForbiddenException('You do not have access to this business');
-      }
-    } else {
-      request.businessUser = {
-        id: businessUser.id,
-        role: businessUser.role,
-        permissions: businessUser.permissions,
-      };
-    }
-
-    // 4. Cache result for 5 minutes
-    await this.cacheManager.set(cacheKey, request.businessUser, 300_000);
+    request.businessUser = membership as RequestBusinessUser;
 
     await this.attachRestaurantFeatures(request, businessId);
+    this.assertBusinessUsable(context, request);
     return this.checkRolesAndPermissions(context, request);
   }
 
@@ -198,27 +153,55 @@ export class BusinessAccessGuard implements CanActivate {
   ): Promise<void> {
     if (!request.businessUser) return;
 
-    const cacheKey = `biz-features:${businessId}`;
-    let features = await this.cacheManager.get<{
-      enabledFeatures: string[];
-      featureGraceExpiresAt: Date | string | null;
-    }>(cacheKey);
-
-    if (!features) {
-      const restaurant = await this.prisma.restaurant.findUnique({
-        where: { id: businessId },
-        select: { enabledFeatures: true, featureGraceExpiresAt: true },
-      });
-      features = {
-        enabledFeatures: restaurant?.enabledFeatures ?? [],
-        featureGraceExpiresAt: restaurant?.featureGraceExpiresAt ?? null,
-      };
-      await this.cacheManager.set(cacheKey, features, 300_000);
-    }
+    // Feature set + status, from `biz-features` or the DB (one query either
+    // way — status costs nothing extra).
+    const features = await loadBusinessAccessState(
+      this.cacheManager,
+      this.prisma,
+      businessId,
+    );
 
     // Always overwrite so a feature toggle (which busts biz-features) is
     // reflected even when the per-user role object came from the 5-min cache.
     request.businessUser.restaurant = features;
+  }
+
+  /**
+   * Refuse a suspended or deleted business (IDT-03).
+   *
+   * `Restaurant.status` was written by admin suspension and by soft delete but
+   * read by nothing except list filters, so both left the business fully
+   * operational. The status rides in the cached features object, so this costs
+   * no extra query. Routes marked `@AllowInactiveBusiness()` (viewing billing,
+   * features, the team; revoking keys) stay reachable so the state can be seen
+   * and resolved.
+   */
+  private assertBusinessUsable(
+    context: ExecutionContext,
+    request: { businessUser?: RequestBusinessUser },
+  ): void {
+    const status = (
+      request.businessUser?.restaurant as BusinessAccessState | undefined
+    )?.status;
+    if (!isBusinessBlocked(status)) return;
+
+    const allowed = this.reflector.getAllAndOverride<boolean>(
+      ALLOW_INACTIVE_BUSINESS_KEY,
+      [context.getHandler(), context.getClass()],
+    );
+    if (allowed === true) return;
+
+    if (status === 'suspended') {
+      throw new ForbiddenException({
+        code: 'BUSINESS_SUSPENDED',
+        message:
+          'This business has been suspended. Contact support to restore access.',
+      });
+    }
+    throw new ForbiddenException({
+      code: 'BUSINESS_DELETED',
+      message: 'This business has been deleted.',
+    });
   }
 
   private checkRolesAndPermissions(
@@ -248,10 +231,14 @@ export class BusinessAccessGuard implements CanActivate {
     );
 
     if (requiredPermissions && requiredPermissions.length > 0) {
-      const role = effectiveRole as UserRole;
-      const hasAll = requiredPermissions.every((perm) =>
-        hasPermission(role, perm),
+      // The member's *effective* permissions — role defaults minus anything
+      // revoked from them (M3). Checking the role alone ignored revocations.
+      const member = (request as { businessUser: RequestBusinessUser })
+        .businessUser;
+      const held = new Set(
+        getEffectivePermissions(member.role, member.permissions),
       );
+      const hasAll = requiredPermissions.every((perm) => held.has(perm));
       if (!hasAll) {
         throw new ForbiddenException(
           'You do not have the required permissions for this action',

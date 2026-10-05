@@ -1,10 +1,22 @@
-import { IsString, IsEnum, IsArray, IsOptional } from 'class-validator';
+import {
+  ArrayNotEmpty,
+  Equals,
+  IsArray,
+  IsBoolean,
+  IsEnum,
+  IsOptional,
+  IsString,
+  ValidateIf,
+} from 'class-validator';
 import {
   ASSIGNABLE_ROLES,
   TEAM_MEMBER_STATUSES,
   AssignableRole,
   TeamMemberStatus,
 } from '../interfaces';
+
+export const EMPTY_PERMISSIONS_MESSAGE =
+  'To remove all access, suspend the member instead.';
 
 export class UpdateTeamMemberDto {
   @IsEnum(ASSIGNABLE_ROLES)
@@ -15,7 +27,13 @@ export class UpdateTeamMemberDto {
   @IsOptional()
   status?: TeamMemberStatus;
 
+  /**
+   * Never `[]`: an empty list means "role defaults" (see
+   * getEffectivePermissions), so sending it re-granted every role permission
+   * instead of removing access (R2-M1).
+   */
   @IsArray()
+  @ArrayNotEmpty({ message: EMPTY_PERMISSIONS_MESSAGE })
   @IsString({ each: true })
   @IsOptional()
   permissions?: string[];
@@ -26,10 +44,24 @@ export class UpdateMemberRoleDto {
   role: AssignableRole;
 }
 
+/**
+ * Either a non-empty permission list, or `resetToRoleDefaults: true`.
+ *
+ * `[]` is refused: the stored empty list means "role defaults", so accepting it
+ * silently re-granted every role permission to a member an owner was trying
+ * to restrict (R2-M1). Going back to the defaults is an explicit request.
+ */
 export class UpdateMemberPermissionsDto {
+  @ValidateIf((o: UpdateMemberPermissionsDto) => o.resetToRoleDefaults !== true)
   @IsArray()
+  @ArrayNotEmpty({ message: EMPTY_PERMISSIONS_MESSAGE })
   @IsString({ each: true })
-  permissions: string[];
+  permissions?: string[];
+
+  @IsOptional()
+  @IsBoolean()
+  @Equals(true, { message: 'resetToRoleDefaults can only be true' })
+  resetToRoleDefaults?: boolean;
 }
 
 export class SuspendMemberDto {

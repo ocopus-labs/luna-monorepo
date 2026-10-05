@@ -14,7 +14,11 @@ import { Session, AllowAnonymous } from '@thallesp/nestjs-better-auth';
 import { SubscriptionService } from './subscription.service';
 import { PlanService } from './plan.service';
 import { CreateCheckoutDto, ChangePlanDto } from './dto';
-import { HttpCacheTTL, UserSession } from 'src/lib/common';
+import {
+  AllowInactiveBusiness,
+  HttpCacheTTL,
+  UserSession,
+} from 'src/lib/common';
 
 @Controller('subscription')
 @UsePipes(new ValidationPipe({ transform: true }))
@@ -79,6 +83,7 @@ export class SubscriptionController {
    * Any team member can check what features the business has access to
    */
   @Get('business/:businessId')
+  @AllowInactiveBusiness()
   @HttpCacheTTL(60)
   async getBusinessSubscription(@Param('businessId') businessId: string) {
     const subscription =

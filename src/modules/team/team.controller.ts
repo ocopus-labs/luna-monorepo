@@ -29,16 +29,32 @@ import {
   GetShiftHistoryDto,
 } from './dto';
 import {
+  AllowInactiveBusiness,
   BusinessRoles,
+  CurrentBusinessUser,
   generateCsv,
   HttpCacheTTL,
   RequireBusinessFeature,
   Sanitize,
   clampPagination,
   UserSession,
+  type RequestBusinessUser,
 } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { TeamMemberStatus } from './interfaces';
+import type { TeamActor } from './team.service';
+
+/** The caller, as the team rules see them: who they are and what they hold. */
+function actorOf(
+  session: UserSession,
+  membership: RequestBusinessUser,
+): TeamActor {
+  return {
+    userId: session.user.id,
+    role: membership.role,
+    permissions: membership.permissions,
+  };
+}
 
 @Controller('business/:businessId/team')
 @UsePipes(new ValidationPipe({ transform: true }))
@@ -50,6 +66,7 @@ export class TeamController {
   constructor(private teamService: TeamService) {}
 
   @Get()
+  @AllowInactiveBusiness()
   @HttpCacheTTL(60)
   async findAll(
     @Param('businessId') businessId: string,
@@ -164,12 +181,13 @@ export class TeamController {
     @Param('businessId') businessId: string,
     @Body() dto: InviteTeamMemberDto,
     @Session() session: UserSession,
+    @CurrentBusinessUser() membership: RequestBusinessUser,
     @Req() req: any,
   ) {
     const result = await this.teamService.inviteByEmail(
       businessId,
       dto,
-      session.user.id,
+      actorOf(session, membership),
       { ipAddress: req.ip, userAgent: req.headers['user-agent'] },
     );
 
@@ -192,12 +210,13 @@ export class TeamController {
     @Param('businessId') businessId: string,
     @Body() dto: AddExistingUserDto,
     @Session() session: UserSession,
+    @CurrentBusinessUser() membership: RequestBusinessUser,
     @Req() req: any,
   ) {
     const member = await this.teamService.addExistingUser(
       businessId,
       dto,
-      session.user.id,
+      actorOf(session, membership),
       { ipAddress: req.ip, userAgent: req.headers['user-agent'] },
     );
 
@@ -218,13 +237,13 @@ export class TeamController {
     @Param('id') id: string,
     @Body() dto: UpdateTeamMemberDto,
     @Session() session: UserSession,
-    @Req() req: any,
+    @CurrentBusinessUser() membership: RequestBusinessUser,
   ) {
     const member = await this.teamService.update(
       businessId,
       id,
       dto,
-      session.user.id,
+      actorOf(session, membership),
     );
 
     return {
@@ -240,12 +259,13 @@ export class TeamController {
     @Param('id') id: string,
     @Body() dto: UpdateMemberRoleDto,
     @Session() session: UserSession,
+    @CurrentBusinessUser() membership: RequestBusinessUser,
   ) {
     const member = await this.teamService.updateRole(
       businessId,
       id,
       dto,
-      session.user.id,
+      actorOf(session, membership),
     );
 
     return {
@@ -261,12 +281,13 @@ export class TeamController {
     @Param('id') id: string,
     @Body() dto: UpdateMemberPermissionsDto,
     @Session() session: UserSession,
+    @CurrentBusinessUser() membership: RequestBusinessUser,
   ) {
     const member = await this.teamService.updatePermissions(
       businessId,
       id,
       dto,
-      session.user.id,
+      actorOf(session, membership),
     );
 
     return {
@@ -276,17 +297,19 @@ export class TeamController {
   }
 
   @Post(':id/suspend')
+  @AllowInactiveBusiness()
   @BusinessRoles(USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER)
   async suspend(
     @Param('businessId') businessId: string,
     @Param('id') id: string,
     @Body() dto: SuspendMemberDto,
     @Session() session: UserSession,
+    @CurrentBusinessUser() membership: RequestBusinessUser,
   ) {
     const member = await this.teamService.suspend(
       businessId,
       id,
-      session.user.id,
+      actorOf(session, membership),
       dto.reason,
     );
 
@@ -302,11 +325,12 @@ export class TeamController {
     @Param('businessId') businessId: string,
     @Param('id') id: string,
     @Session() session: UserSession,
+    @CurrentBusinessUser() membership: RequestBusinessUser,
   ) {
     const member = await this.teamService.reactivate(
       businessId,
       id,
-      session.user.id,
+      actorOf(session, membership),
     );
 
     return {
@@ -316,14 +340,16 @@ export class TeamController {
   }
 
   @Delete(':id')
+  @AllowInactiveBusiness()
   @HttpCode(HttpStatus.OK)
   @BusinessRoles(USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER)
   async remove(
     @Param('businessId') businessId: string,
     @Param('id') id: string,
     @Session() session: UserSession,
+    @CurrentBusinessUser() membership: RequestBusinessUser,
   ) {
-    await this.teamService.remove(businessId, id, session.user.id);
+    await this.teamService.remove(businessId, id, actorOf(session, membership));
 
     return {
       message: 'Team member removed successfully',

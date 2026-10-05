@@ -28,7 +28,14 @@ import {
   getDependencies,
 } from './config/feature-registry';
 import { UsageTrackingService } from 'src/modules/subscription/usage-tracking.service';
-import { AuditLogService } from 'src/lib/common';
+import {
+  AuditLogService,
+  accessCacheKeys,
+  bumpBusinessContextVersion,
+  invalidateBusinessAccess,
+  invalidateBusinessFeatureCache,
+  resolveBusinessMembership,
+} from 'src/lib/common';
 
 @Injectable()
 export class BusinessService {
@@ -346,7 +353,8 @@ export class BusinessService {
         updateData.logo = dto.logo;
       }
     }
-    if (dto.status) updateData.status = dto.status;
+    // `status` is deliberately absent: it is platform-admin state (suspension,
+    // deletion) and is rejected by UpdateBusinessDto (IDT-03).
 
     if (dto.address) {
       updateData.address = {
@@ -406,6 +414,9 @@ export class BusinessService {
     // Re-validate features when business type changes
     if (dto.type && dto.type !== oldType) {
       await this.revalidateFeaturesForType(id, dto.type);
+      // The guard enforces `biz-features`; without this the old type's
+      // feature set stayed enforced for up to five minutes (IDT-28).
+      await this.invalidateFeatureCache(id);
     }
 
     await this.auditLogService.create(
@@ -420,6 +431,8 @@ export class BusinessService {
     );
 
     await this.invalidateBusinessCaches(business.slug);
+    // Name/type/logo appear in every member's switcher list.
+    await invalidateBusinessAccess(this.cacheManager, this.prisma, id);
     return business;
   }
 
@@ -508,6 +521,7 @@ export class BusinessService {
     // Same invalidation the generic update path does -- without it the storefront
     // and switcher keep serving the previous logo from cache.
     await this.invalidateBusinessCaches(business.slug);
+    await invalidateBusinessAccess(this.cacheManager, this.prisma, id);
 
     return business;
   }
@@ -531,6 +545,10 @@ export class BusinessService {
     );
 
     this.logger.log(`Business ${id} deleted by user ${userId}`);
+    // Every member's access entry, switcher list and context — not only the
+    // caller's — plus the guard's status entry, so the next request from any
+    // member is refused with BUSINESS_DELETED rather than served from cache.
+    await invalidateBusinessAccess(this.cacheManager, this.prisma, id);
     await this.cacheManager.del(`user-businesses:${userId}`);
   }
 
@@ -544,35 +562,11 @@ export class BusinessService {
   ): Promise<{ business: Business; role: string } | null> {
     const business = await this.prisma.restaurant.findUnique({
       where: { id: businessId },
-      include: {
-        businessUsers: {
-          where: { userId, status: 'active' },
-          select: { role: true },
-          take: 1,
-        },
-      },
     });
-
     if (!business) return null;
 
-    if (business.businessUsers.length > 0) {
-      const { businessUsers, ...bizData } = business;
-      return { business: bizData, role: businessUsers[0].role };
-    }
-
-    // Franchise fallback
-    if (business.franchiseId) {
-      const franchiseUser = await this.prisma.franchiseUser.findFirst({
-        where: { userId, franchiseId: business.franchiseId, status: 'active' },
-        select: { role: true },
-      });
-      if (franchiseUser) {
-        const { businessUsers, ...bizData } = business;
-        return { business: bizData, role: franchiseUser.role };
-      }
-    }
-
-    return null;
+    const role = await this.roleIn(userId, business.id);
+    return role ? { business, role } : null;
   }
 
   /**
@@ -585,35 +579,11 @@ export class BusinessService {
   ): Promise<{ business: Business; role: string } | null> {
     const business = await this.prisma.restaurant.findUnique({
       where: { slug },
-      include: {
-        businessUsers: {
-          where: { userId, status: 'active' },
-          select: { role: true },
-          take: 1,
-        },
-      },
     });
-
     if (!business) return null;
 
-    if (business.businessUsers.length > 0) {
-      const { businessUsers, ...bizData } = business;
-      return { business: bizData, role: businessUsers[0].role };
-    }
-
-    // Franchise fallback
-    if (business.franchiseId) {
-      const franchiseUser = await this.prisma.franchiseUser.findFirst({
-        where: { userId, franchiseId: business.franchiseId, status: 'active' },
-        select: { role: true },
-      });
-      if (franchiseUser) {
-        const { businessUsers, ...bizData } = business;
-        return { business: bizData, role: franchiseUser.role };
-      }
-    }
-
-    return null;
+    const role = await this.roleIn(userId, business.id);
+    return role ? { business, role } : null;
   }
 
   /**
@@ -641,34 +611,13 @@ export class BusinessService {
     }>(cacheKey);
     if (cached) return cached;
 
-    // Single query: business + user's role
     const business = await this.prisma.restaurant.findUnique({
       where: { slug },
-      include: {
-        businessUsers: {
-          where: { userId, status: 'active' },
-          select: { role: true },
-          take: 1,
-        },
-      },
     });
 
     if (!business) return null;
 
-    let role: string | null = null;
-
-    if (business.businessUsers.length > 0) {
-      role = business.businessUsers[0].role;
-    } else if (business.franchiseId) {
-      const franchiseUser = await this.prisma.franchiseUser.findFirst({
-        where: { userId, franchiseId: business.franchiseId, status: 'active' },
-        select: { role: true },
-      });
-      if (franchiseUser) {
-        role = franchiseUser.role;
-      }
-    }
-
+    const role = await this.roleIn(userId, business.id);
     if (!role) return null;
 
     // Fetch owner subscription
@@ -690,8 +639,7 @@ export class BusinessService {
       });
     }
 
-    const { businessUsers, ...bizData } = business;
-    const result = { business: bizData, role, subscription };
+    const result = { business, role, subscription };
     await this.cacheManager.set(
       cacheKey,
       result,
@@ -701,83 +649,50 @@ export class BusinessService {
   }
 
   async checkUserAccess(userId: string, businessId: string): Promise<boolean> {
-    const businessUser = await this.prisma.businessUser.findFirst({
-      where: {
-        userId,
-        restaurantId: businessId,
-        status: 'active',
-      },
-    });
-
-    if (businessUser) return true;
-
-    // Franchise fallback
-    const business = await this.prisma.restaurant.findUnique({
-      where: { id: businessId },
-      select: { franchiseId: true },
-    });
-
-    if (business?.franchiseId) {
-      const franchiseUser = await this.prisma.franchiseUser.findFirst({
-        where: {
-          userId,
-          franchiseId: business.franchiseId,
-          status: 'active',
-        },
-      });
-      return !!franchiseUser;
-    }
-
-    return false;
+    return !!(await resolveBusinessMembership(this.prisma, userId, businessId));
   }
 
   async getUserRole(
     userId: string,
     businessId: string,
   ): Promise<string | null> {
-    const businessUser = await this.prisma.businessUser.findFirst({
-      where: {
-        userId,
-        restaurantId: businessId,
-        status: 'active',
-      },
-    });
-
-    if (businessUser) return businessUser.role;
-
-    // Franchise fallback
-    const business = await this.prisma.restaurant.findUnique({
-      where: { id: businessId },
-      select: { franchiseId: true },
-    });
-
-    if (business?.franchiseId) {
-      const franchiseUser = await this.prisma.franchiseUser.findFirst({
-        where: {
-          userId,
-          franchiseId: business.franchiseId,
-          status: 'active',
-        },
-      });
-      return franchiseUser?.role || null;
-    }
-
-    return null;
+    const membership = await resolveBusinessMembership(
+      this.prisma,
+      userId,
+      businessId,
+    );
+    return membership?.role ?? null;
   }
 
   /**
-   * How long a context-cache generation marker outlives the entries it stamps.
-   *
-   * Must comfortably exceed `CONTEXT_CACHE_TTL_MS`. If the marker expired first
-   * the counter would restart at 0 and re-mint a key some still-live entry
-   * already holds, resurrecting exactly the stale data this exists to retire.
+   * The caller's role in a business, by the same resolver the guard uses —
+   * so `/business/:id`, slug and context routes agree with every
+   * `business/:businessId/*` route on banned users, franchise mapping and
+   * status, and direct-vs-franchise ranking (IDT-13, H2, M1, L6).
    */
-  private static readonly CONTEXT_VERSION_TTL_MS = 86_400_000; // 24h
+  private async roleIn(
+    userId: string,
+    businessId: string,
+  ): Promise<string | null> {
+    const membership = await resolveBusinessMembership(
+      this.prisma,
+      userId,
+      businessId,
+    );
+    return membership?.role ?? null;
+  }
+
+  /**
+   * Context entries live 5 minutes. Their generation marker lives 24 h
+   * (`CONTEXT_VERSION_TTL_MS` in access-cache.util): if the marker expired
+   * first the counter would restart at 0 and re-mint a key some still-live
+   * entry already holds, resurrecting exactly the stale data it retires.
+   */
   private static readonly CONTEXT_CACHE_TTL_MS = 300_000; // 5m
 
   /** Generation marker for one business's user-scoped context caches. */
   private contextVersionKey(slug: string): string {
-    return `biz-ctx-ver:${slug}`;
+    return accessCacheKeys.contextVersion(slug);
   }
 
   private async contextCacheVersion(slug: string): Promise<number> {
@@ -811,17 +726,7 @@ export class BusinessService {
    * and not in the browser.
    */
   private async invalidateBusinessCaches(slug: string): Promise<void> {
-    try {
-      const next = (await this.contextCacheVersion(slug)) + 1;
-      await this.cacheManager.set(
-        this.contextVersionKey(slug),
-        next,
-        BusinessService.CONTEXT_VERSION_TTL_MS,
-      );
-      this.logger.debug(`Business ${slug} context cache bumped to v${next}`);
-    } catch {
-      // Non-critical — entries still expire on their own TTL.
-    }
+    await bumpBusinessContextVersion(this.cacheManager, slug);
   }
 
   /**
@@ -830,11 +735,7 @@ export class BusinessService {
    * request instead of waiting for the 5-min TTL.
    */
   private async invalidateFeatureCache(businessId: string): Promise<void> {
-    try {
-      await this.cacheManager.del(`biz-features:${businessId}`);
-    } catch {
-      // Non-critical — cache will expire within its TTL
-    }
+    await invalidateBusinessFeatureCache(this.cacheManager, businessId);
   }
 
   private async generateSlug(name: string): Promise<string> {

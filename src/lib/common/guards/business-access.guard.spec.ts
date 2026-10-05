@@ -5,6 +5,14 @@ import {
   type ExecutionContext,
 } from '@nestjs/common';
 import { BusinessAccessGuard } from './business-access.guard';
+import {
+  accessCacheKeys,
+  invalidateBusinessAccess,
+  invalidateMemberAccess,
+} from '../utils/access-cache.util';
+import { ALLOW_INACTIVE_BUSINESS_KEY } from '../decorators/allow-inactive-business.decorator';
+import { BUSINESS_ROLES_KEY } from '../decorators/business-roles.decorator';
+import { PERMISSION_KEY } from '../decorators/require-permission.decorator';
 
 /**
  * Tenant-isolation guard — the load-bearing authorization path for every
@@ -42,11 +50,18 @@ const makeGuard = (opts: {
   franchiseIdOfBusiness?: string | null;
   franchiseUser?: { role: string; permissions: string[] } | null;
   requiredRoles?: string[];
+  requiredPermissions?: string[];
   cached?: unknown;
   /** `@AllowAnonymous` / `@OptionalAuth` on the route. */
   isPublic?: boolean;
 }) => {
   const prisma = {
+    user: {
+      findUnique: jest.fn().mockResolvedValue({ banned: false }),
+    },
+    franchise: {
+      findUnique: jest.fn().mockResolvedValue({ status: 'active' }),
+    },
     businessUser: {
       findFirst: jest.fn().mockResolvedValue(opts.businessUser ?? null),
     },
@@ -71,7 +86,11 @@ const makeGuard = (opts: {
     getAllAndOverride: jest.fn((key: string) =>
       key === 'PUBLIC' || key === 'OPTIONAL'
         ? opts.isPublic
-        : opts.requiredRoles,
+        : key === PERMISSION_KEY
+          ? opts.requiredPermissions
+          : key === BUSINESS_ROLES_KEY
+            ? opts.requiredRoles
+            : undefined,
     ),
   };
 
@@ -295,7 +314,8 @@ describe('BusinessAccessGuard — direct business membership', () => {
 
     await guard.canActivate(context);
     const [key] = (cacheManager.get.mock.calls as unknown[][])[0] as [string];
-    expect(key).toContain('v2');
+    // v3 since the franchise-mapping / banned-user semantics changed (L1).
+    expect(key).toContain('v3');
   });
 });
 
@@ -382,5 +402,397 @@ describe('BusinessAccessGuard — @BusinessRoles enforcement', () => {
     await expect(guard.canActivate(context)).rejects.toThrow(
       ForbiddenException,
     );
+  });
+});
+
+/* -------------------------------------------------------------------------- *
+ * IDT-10 / IDT-03 / IDT-13 — invalidation, status, franchise mapping
+ * -------------------------------------------------------------------------- */
+
+/**
+ * A guard over a real Map-backed cache and a mutable "database", so a
+ * membership change followed by the shared invalidation helper can be observed
+ * end to end: request (fills cache) -> change -> request.
+ */
+const makeLiveGuard = (opts: {
+  membership: Membership;
+  status?: string;
+  allowInactive?: boolean;
+  franchiseIdOfBusiness?: string | null;
+  franchiseUser?: { role: string; permissions: string[] } | null;
+  inactiveDirectRow?: boolean;
+  banned?: boolean;
+  franchiseStatus?: string;
+}) => {
+  const db = {
+    membership: opts.membership,
+    status: opts.status ?? 'active',
+    inactiveDirectRow: opts.inactiveDirectRow ?? false,
+    banned: opts.banned ?? false,
+    franchiseStatus: opts.franchiseStatus ?? 'active',
+  };
+  const store = new Map<string, unknown>();
+  const cacheManager = {
+    get: jest.fn((k: string) => Promise.resolve(store.get(k))),
+    set: jest.fn((k: string, v: unknown) => {
+      store.set(k, v);
+      return Promise.resolve();
+    }),
+    del: jest.fn((k: string) => {
+      store.delete(k);
+      return Promise.resolve();
+    }),
+  };
+  const prisma = {
+    user: {
+      findUnique: jest.fn(() => Promise.resolve({ banned: db.banned })),
+    },
+    franchise: {
+      findUnique: jest.fn(() =>
+        Promise.resolve({ status: db.franchiseStatus }),
+      ),
+    },
+    businessUser: {
+      findFirst: jest.fn(({ where }: { where: { status: unknown } }) =>
+        Promise.resolve(
+          where.status === 'active'
+            ? db.membership
+            : db.inactiveDirectRow
+              ? { id: 'bu-suspended' }
+              : null,
+        ),
+      ),
+      findMany: jest.fn(() =>
+        Promise.resolve(db.membership ? [{ userId: 'u-1' }] : []),
+      ),
+    },
+    restaurant: {
+      findUnique: jest.fn(() =>
+        Promise.resolve({
+          slug: 'acme',
+          franchiseId: opts.franchiseIdOfBusiness ?? null,
+          enabledFeatures: ['pos'],
+          featureGraceExpiresAt: null,
+          status: db.status,
+        }),
+      ),
+      findMany: jest.fn().mockResolvedValue([]),
+    },
+    franchiseUser: {
+      findFirst: jest.fn().mockResolvedValue(opts.franchiseUser ?? null),
+      findMany: jest.fn().mockResolvedValue([]),
+    },
+  };
+  const reflector = {
+    getAllAndOverride: jest.fn((key: string) =>
+      key === ALLOW_INACTIVE_BUSINESS_KEY ? opts.allowInactive : undefined,
+    ),
+  };
+  const guard = new BusinessAccessGuard(
+    reflector as any,
+    prisma as any,
+    cacheManager as any,
+  );
+  const run = async (): Promise<GuardRequest> => {
+    const request: GuardRequest = {
+      params: { businessId: 'b-1' },
+      user: { id: 'u-1' },
+    };
+    const context = {
+      switchToHttp: () => ({ getRequest: () => request }),
+      getHandler: () => ({}),
+      getClass: () => ({}),
+    } as unknown as ExecutionContext;
+    await guard.canActivate(context);
+    return request;
+  };
+  return { db, store, cacheManager, prisma, run };
+};
+
+describe('BusinessAccessGuard — membership cache invalidation (IDT-10)', () => {
+  it('without invalidation a removed member is still served from cache', async () => {
+    // Documents why the helper exists: the cache alone keeps answering.
+    const live = makeLiveGuard({
+      membership: { id: 'bu-1', role: 'manager', permissions: [] },
+    });
+    await live.run();
+    live.db.membership = null;
+
+    await expect(live.run()).resolves.toBeDefined();
+  });
+
+  it('refuses a removed member on the very next request once invalidated', async () => {
+    const live = makeLiveGuard({
+      membership: { id: 'bu-1', role: 'manager', permissions: [] },
+    });
+    await live.run();
+    expect(live.store.has(accessCacheKeys.membership('u-1', 'b-1'))).toBe(true);
+
+    live.db.membership = null;
+    await invalidateMemberAccess(
+      live.cacheManager as never,
+      live.prisma as never,
+      'u-1',
+      'b-1',
+    );
+
+    await expect(live.run()).rejects.toThrow(ForbiddenException);
+  });
+
+  it('applies a demotion on the next request once invalidated', async () => {
+    const live = makeLiveGuard({
+      membership: { id: 'bu-1', role: 'manager', permissions: [] },
+    });
+    await live.run();
+
+    live.db.membership = { id: 'bu-1', role: 'staff', permissions: [] };
+    await invalidateMemberAccess(
+      live.cacheManager as never,
+      live.prisma as never,
+      'u-1',
+      'b-1',
+    );
+
+    const request = await live.run();
+    expect(request.businessUser?.role).toBe('staff');
+  });
+});
+
+describe('BusinessAccessGuard — business status (IDT-03)', () => {
+  it.each([
+    ['suspended', 'BUSINESS_SUSPENDED'],
+    ['deleted', 'BUSINESS_DELETED'],
+  ])('refuses a %s business with %s', async (status, code) => {
+    const live = makeLiveGuard({
+      membership: { id: 'bu-1', role: 'restaurant_owner', permissions: [] },
+      status,
+    });
+
+    await expect(live.run()).rejects.toMatchObject({ response: { code } });
+  });
+
+  it('lets an @AllowInactiveBusiness route through', async () => {
+    const live = makeLiveGuard({
+      membership: { id: 'bu-1', role: 'restaurant_owner', permissions: [] },
+      status: 'suspended',
+      allowInactive: true,
+    });
+
+    await expect(live.run()).resolves.toBeDefined();
+  });
+
+  it.each(['active', 'inactive'])('allows an %s business', async (status) => {
+    const live = makeLiveGuard({
+      membership: { id: 'bu-1', role: 'manager', permissions: [] },
+      status,
+    });
+    await expect(live.run()).resolves.toBeDefined();
+  });
+
+  it('reads status from the cached features entry, with no extra query', async () => {
+    const live = makeLiveGuard({
+      membership: { id: 'bu-1', role: 'manager', permissions: [] },
+    });
+    await live.run();
+    const afterFirst = live.prisma.restaurant.findUnique.mock.calls.length;
+    await live.run();
+
+    // The second request is answered entirely from cache.
+    expect(live.prisma.restaurant.findUnique).toHaveBeenCalledTimes(afterFirst);
+    expect(
+      live.store.get(accessCacheKeys.businessFeatures('b-1')),
+    ).toMatchObject({ status: 'active' });
+  });
+
+  it('enforces a suspension on the next request once invalidated', async () => {
+    const live = makeLiveGuard({
+      membership: { id: 'bu-1', role: 'manager', permissions: [] },
+    });
+    await live.run();
+
+    live.db.status = 'suspended';
+    await invalidateBusinessAccess(
+      live.cacheManager as never,
+      live.prisma as never,
+      'b-1',
+    );
+
+    await expect(live.run()).rejects.toMatchObject({
+      response: { code: 'BUSINESS_SUSPENDED' },
+    });
+  });
+
+  it('re-reads a cached features entry written before status existed', async () => {
+    const live = makeLiveGuard({
+      membership: { id: 'bu-1', role: 'manager', permissions: [] },
+      status: 'suspended',
+    });
+    live.store.set(accessCacheKeys.businessFeatures('b-1'), {
+      enabledFeatures: ['pos'],
+      featureGraceExpiresAt: null,
+    });
+
+    await expect(live.run()).rejects.toMatchObject({
+      response: { code: 'BUSINESS_SUSPENDED' },
+    });
+  });
+});
+
+describe('BusinessAccessGuard — franchise role mapping (IDT-13)', () => {
+  it.each(['manager', 'viewer', 'something_new'])(
+    'maps franchise %s to a read-only viewer',
+    async (franchiseRole) => {
+      const live = makeLiveGuard({
+        membership: null,
+        franchiseIdOfBusiness: 'f-1',
+        franchiseUser: { role: franchiseRole, permissions: ['billing:refund'] },
+      });
+
+      const request = await live.run();
+      expect(request.businessUser).toMatchObject({
+        role: 'viewer',
+        franchiseAccess: true,
+      });
+      expect(request.businessUser?.permissions).not.toContain('billing:refund');
+    },
+  );
+
+  it('keeps a franchise owner a franchise owner', async () => {
+    const live = makeLiveGuard({
+      membership: null,
+      franchiseIdOfBusiness: 'f-1',
+      franchiseUser: { role: 'franchise_owner', permissions: [] },
+    });
+
+    const request = await live.run();
+    expect(request.businessUser?.role).toBe('franchise_owner');
+  });
+
+  it('a franchise manager fails a manager-only route', async () => {
+    const { guard, context } = makeGuard({
+      businessUser: null,
+      franchiseIdOfBusiness: 'f-1',
+      franchiseUser: { role: 'manager', permissions: [] },
+      requiredRoles: ['restaurant_owner', 'franchise_owner', 'manager'],
+    });
+
+    await expect(guard.canActivate(context)).rejects.toThrow(
+      ForbiddenException,
+    );
+  });
+
+  it('a suspended direct row blocks franchise viewer access', async () => {
+    const live = makeLiveGuard({
+      membership: null,
+      inactiveDirectRow: true,
+      franchiseIdOfBusiness: 'f-1',
+      franchiseUser: { role: 'manager', permissions: [] },
+    });
+
+    await expect(live.run()).rejects.toThrow(ForbiddenException);
+  });
+
+  it('a suspended direct row does not lock out the franchise owner (H2)', async () => {
+    const live = makeLiveGuard({
+      membership: null,
+      inactiveDirectRow: true,
+      franchiseIdOfBusiness: 'f-1',
+      franchiseUser: { role: 'franchise_owner', permissions: [] },
+    });
+
+    const request = await live.run();
+    expect(request.businessUser?.role).toBe('franchise_owner');
+  });
+
+  it('a franchise owner added as staff keeps owner rights (H2)', async () => {
+    const live = makeLiveGuard({
+      membership: { id: 'bu-1', role: 'staff', permissions: [] },
+      franchiseIdOfBusiness: 'f-1',
+      franchiseUser: { role: 'franchise_owner', permissions: [] },
+    });
+
+    const request = await live.run();
+    expect(request.businessUser).toMatchObject({
+      id: 'bu-1',
+      role: 'franchise_owner',
+      franchiseAccess: true,
+    });
+  });
+
+  it('a direct manager is not lowered by franchise viewer access', async () => {
+    const live = makeLiveGuard({
+      membership: { id: 'bu-1', role: 'manager', permissions: [] },
+      franchiseIdOfBusiness: 'f-1',
+      franchiseUser: { role: 'viewer', permissions: [] },
+    });
+
+    const request = await live.run();
+    expect(request.businessUser?.role).toBe('manager');
+  });
+
+  it.each(['suspended', 'deleted'])(
+    'a %s franchise grants nothing (M1)',
+    async (franchiseStatus) => {
+      const live = makeLiveGuard({
+        membership: null,
+        franchiseIdOfBusiness: 'f-1',
+        franchiseUser: { role: 'franchise_owner', permissions: [] },
+        franchiseStatus,
+      });
+
+      await expect(live.run()).rejects.toThrow(ForbiddenException);
+    },
+  );
+});
+
+describe('BusinessAccessGuard — banned users (L6)', () => {
+  it('refuses a banned user even with an active membership', async () => {
+    const live = makeLiveGuard({
+      membership: { id: 'bu-1', role: 'restaurant_owner', permissions: [] },
+      banned: true,
+    });
+
+    await expect(live.run()).rejects.toThrow(ForbiddenException);
+    expect(live.store.size).toBe(0);
+  });
+});
+
+describe('BusinessAccessGuard — @RequirePermission uses effective permissions (M3)', () => {
+  it('refuses a permission the member had revoked', async () => {
+    const { guard, context } = makeGuard({
+      businessUser: {
+        id: 'bu-1',
+        role: 'manager',
+        permissions: ['operations:read'],
+      },
+      requiredPermissions: ['operations:update'],
+    });
+
+    await expect(guard.canActivate(context)).rejects.toThrow(
+      'You do not have the required permissions for this action',
+    );
+  });
+
+  it('allows a permission the member still holds', async () => {
+    const { guard, context } = makeGuard({
+      businessUser: {
+        id: 'bu-1',
+        role: 'manager',
+        permissions: ['operations:read', 'operations:update'],
+      },
+      requiredPermissions: ['operations:update'],
+    });
+
+    await expect(guard.canActivate(context)).resolves.toBe(true);
+  });
+
+  it('caches under the v3 key', async () => {
+    const { guard, context, cacheManager } = makeGuard({
+      businessUser: { id: 'bu-1', role: 'staff', permissions: [] },
+    });
+
+    await guard.canActivate(context);
+    const [key] = (cacheManager.get.mock.calls as unknown[][])[0] as [string];
+    expect(key).toBe('biz-access:v3:u-1:b-1');
   });
 });

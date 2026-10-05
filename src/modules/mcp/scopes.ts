@@ -131,3 +131,62 @@ export const VALID_PERMISSIONS = [
   'restaurant:manage_tables',
   'restaurant:manage_menu',
 ] as const;
+
+/**
+ * The business feature (feature-registry slug) each tool scope depends on.
+ *
+ * Mirrors the HTTP side exactly: a scope is listed here only when the
+ * controller behind it carries `@RequireBusinessFeature(<slug>)`, so turning a
+ * feature off removes the same capability from the assistant and from MCP keys
+ * that it removes from the app (AI-04). Scopes absent from this map sit on core
+ * or ungated surfaces and are never filtered.
+ */
+export const SCOPE_FEATURES: Readonly<Partial<Record<McpScope, string>>> = {
+  tables: 'tables',
+  inventory: 'inventory',
+  'purchase-orders': 'inventory',
+  expenses: 'expenses',
+  team: 'team',
+  reservations: 'reservations',
+  waitlist: 'reservations',
+  delivery: 'delivery',
+  kitchen: 'kds',
+  loyalty: 'loyalty',
+  'staff-schedule': 'scheduling',
+};
+
+/**
+ * Drop every scope whose feature is disabled for the business. The
+ * `destructive` meta-scope and ungated scopes pass through untouched.
+ */
+export function filterScopesByFeatures<T extends string>(
+  scopes: readonly T[],
+  enabledFeatures: readonly string[],
+): T[] {
+  const enabled = new Set(enabledFeatures);
+  return scopes.filter((scope) => {
+    const feature = SCOPE_FEATURES[scope as McpScope];
+    return feature === undefined || enabled.has(feature);
+  });
+}
+
+/**
+ * The scopes that are read-only right now because the business is in its
+ * feature grace period (`featureGraceExpiresAt` in the future). Mirrors
+ * `FeatureAccessGuard`, which during grace lets GETs through on every
+ * feature-gated route and 403s writes with `FEATURE_GRACE_READONLY` — so here
+ * every feature-gated scope (the keys of `SCOPE_FEATURES`) keeps its read
+ * tools only (L3).
+ */
+export function graceReadOnlyScopes<T extends string>(
+  scopes: readonly T[],
+  featureGraceExpiresAt: Date | string | null | undefined,
+  now = new Date(),
+): T[] {
+  if (!featureGraceExpiresAt || new Date(featureGraceExpiresAt) <= now) {
+    return [];
+  }
+  return scopes.filter(
+    (scope) => SCOPE_FEATURES[scope as McpScope] !== undefined,
+  );
+}

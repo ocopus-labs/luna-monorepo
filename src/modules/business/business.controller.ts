@@ -23,7 +23,12 @@ import {
   UpdateBusinessLogoDto,
 } from './dto';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
-import { BusinessRoles, Sanitize, UserSession } from 'src/lib/common';
+import {
+  AllowInactiveBusiness,
+  BusinessRoles,
+  Sanitize,
+  UserSession,
+} from 'src/lib/common';
 import {
   BUSINESS_TYPES,
   BUSINESS_TYPE_CONFIG,
@@ -243,6 +248,7 @@ export class BusinessController {
    * Get enabled features, available features, and slot info for a business
    */
   @Get(':businessId/features')
+  @AllowInactiveBusiness()
   async getFeatures(
     @Param('businessId') businessId: string,
     @Session() session: UserSession,
@@ -310,6 +316,23 @@ export class BusinessController {
     );
     if (!result) {
       throw new ForbiddenException('You do not have access to this business');
+    }
+
+    // These `/business/:id` mutations sit outside BusinessAccessGuard (the
+    // param is `id`, not `businessId`), so they repeat its status check. Reads
+    // (`GET /business/:id`, slug, context) stay open so the UI can show why.
+    if (result.business.status === 'suspended') {
+      throw new ForbiddenException({
+        code: 'BUSINESS_SUSPENDED',
+        message:
+          'This business has been suspended. Contact support to restore access.',
+      });
+    }
+    if (result.business.status === 'deleted') {
+      throw new ForbiddenException({
+        code: 'BUSINESS_DELETED',
+        message: 'This business has been deleted.',
+      });
     }
 
     if (!allowedRoles.includes(result.role)) {

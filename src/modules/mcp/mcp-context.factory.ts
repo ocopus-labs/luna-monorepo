@@ -45,6 +45,8 @@ export interface McpContextInput {
   userName: string;
   scopes: string[];
   permissions: string[];
+  /** Scopes limited to read tools (feature grace period); see McpContext. */
+  readOnlyScopes?: readonly string[];
   /**
    * Where the call came from, recorded on every audit row. `mcp` is an external
    * client holding an API key; `agent` is the in-process assistant, driven by a
@@ -224,6 +226,7 @@ export class McpContextFactory {
       apiKeyName: input.apiKeyName,
       scopes,
       permissions,
+      readOnlyScopes: input.readOnlyScopes ?? [],
 
       hasScope: (scope: string): boolean => scopes.includes(scope),
       hasPermission: (perm: string): boolean => permissions.includes(perm),

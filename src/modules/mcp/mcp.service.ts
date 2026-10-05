@@ -5,7 +5,8 @@ import { isInitializeRequest } from '@modelcontextprotocol/sdk/types.js';
 import { randomUUID } from 'crypto';
 
 import { McpContextFactory } from './mcp-context.factory';
-import { McpSessionRegistry } from './session-registry';
+import { McpSessionRegistry, accessFingerprint } from './session-registry';
+import { McpSessionStore } from './mcp-session-store';
 import { FixedWindowRateLimiter } from './rate-limiter';
 import { registerAllTools } from './tools';
 import { registerAllResources } from './resources';
@@ -16,17 +17,25 @@ interface SessionEntry {
   server: McpServer;
   lastActivity: number;
   apiKeyId: string;
+  /** `accessFingerprint` of the grants the server's tools were registered with. */
+  access: string;
 }
 
 @Injectable()
 export class McpService implements OnModuleDestroy {
   private readonly logger = new Logger(McpService.name);
-  private readonly sessions = new McpSessionRegistry<SessionEntry>();
+  /** Shared with ApiKeyService so revoking a key closes its sessions (L4). */
+  private readonly sessions: McpSessionRegistry<SessionEntry>;
   private cleanupInterval: ReturnType<typeof setInterval>;
 
   private readonly rateLimits = new FixedWindowRateLimiter();
 
-  constructor(private readonly contextFactory: McpContextFactory) {
+  constructor(
+    private readonly contextFactory: McpContextFactory,
+    sessionStore: McpSessionStore,
+  ) {
+    this.sessions =
+      sessionStore.registry as unknown as McpSessionRegistry<SessionEntry>;
     this.cleanupInterval = setInterval(
       () => this.cleanupSessions(),
       5 * 60 * 1000,
@@ -58,6 +67,7 @@ export class McpService implements OnModuleDestroy {
       restaurantId: string;
       scopes: string[];
       permissions: string[];
+      readOnlyScopes?: string[];
       rateLimit: number;
       userName: string;
     },
@@ -75,6 +85,22 @@ export class McpService implements OnModuleDestroy {
           .json({ error: 'Session does not belong to this API key' });
         return;
       }
+      if (entry.access !== accessFingerprint(apiKeyContext)) {
+        // 404 is the transport's "session gone, re-initialize" signal; the new
+        // session registers tools against the key's current grants.
+        await entry.server.close().catch(() => {});
+        this.sessions.delete(sessionId);
+        res.status(404).json({
+          jsonrpc: '2.0',
+          error: {
+            code: -32001,
+            message:
+              'Session expired because this API key’s access changed. Re-initialize.',
+          },
+          id: null,
+        });
+        return;
+      }
       this.sessions.touch(entry);
       await entry.transport.handleRequest(req, res, body);
       return;
@@ -90,6 +116,7 @@ export class McpService implements OnModuleDestroy {
             server,
             lastActivity: Date.now(),
             apiKeyId: apiKeyContext.id,
+            access: accessFingerprint(apiKeyContext),
           });
           // The session id is deliberately not logged. It authorises access to
           // this session, so anything that can read the logs could otherwise
@@ -153,6 +180,7 @@ export class McpService implements OnModuleDestroy {
     restaurantId: string;
     scopes: string[];
     permissions: string[];
+    readOnlyScopes?: string[];
     userName: string;
   }): McpServer {
     const server = new McpServer(
@@ -174,6 +202,7 @@ export class McpService implements OnModuleDestroy {
       userName: apiKeyContext.userName,
       scopes: apiKeyContext.scopes,
       permissions: apiKeyContext.permissions,
+      readOnlyScopes: apiKeyContext.readOnlyScopes,
       source: 'mcp',
       apiKeyId: apiKeyContext.id,
       apiKeyName: apiKeyContext.name,

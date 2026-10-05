@@ -4,7 +4,8 @@ import {
   NotFoundException,
   InternalServerErrorException,
 } from '@nestjs/common';
-import { Cron, CronExpression } from '@nestjs/schedule';
+import { Cron } from '@nestjs/schedule';
+import { CronLock } from 'src/lib/locks';
 import { AuthService as BetterAuthService } from '@thallesp/nestjs-better-auth';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthConfig } from 'src/lib/auth/auth.config';
@@ -137,230 +138,11 @@ export class AuthService {
     }
   }
 
-  /**
-   * Get all users with their roles (admin only)
-   */
-  async listUsers(
-    limit: number = 50,
-    offset: number = 0,
-  ): Promise<{ users: UserWithRole[]; total: number }> {
-    try {
-      const [users, total] = await Promise.all([
-        this.prisma.user.findMany({
-          take: limit,
-          skip: offset,
-          select: {
-            id: true,
-            email: true,
-            name: true,
-            image: true,
-            emailVerified: true,
-          },
-          orderBy: { createdAt: 'desc' },
-        }),
-        this.prisma.user.count(),
-      ]);
-
-      // Fetch roles for all users in a single query
-      const userIds = users.map((u) => u.id);
-      const businessUsers = await this.prisma.businessUser.findMany({
-        where: { userId: { in: userIds } },
-        select: { userId: true, role: true },
-        orderBy: { createdAt: 'desc' },
-        distinct: ['userId'], // Get the latest role for each user if multiple exist
-      });
-
-      // Create a map for faster lookup
-      const roleMap = new Map(businessUsers.map((bu) => [bu.userId, bu.role]));
-
-      const usersWithRoles = users.map((user) => ({
-        id: user.id,
-        email: user.email,
-        emailVerified: user.emailVerified,
-        name: user.name ?? undefined,
-        image: user.image ?? undefined,
-        role: roleMap.get(user.id) || 'staff',
-      }));
-
-      return { users: usersWithRoles, total };
-    } catch (error) {
-      this.logger.error(`Error listing users: ${error}`);
-      throw new InternalServerErrorException('Failed to list users');
-    }
-  }
-
-  /**
-   * Update user role in a restaurant
-   */
-  async updateUserRole(
-    userId: string,
-    restaurantId: string,
-    newRole: string,
-  ): Promise<void> {
-    try {
-      const result = await this.prisma.businessUser.updateMany({
-        where: { userId, restaurantId },
-        data: { role: newRole },
-      });
-
-      if (result.count === 0) {
-        throw new NotFoundException(
-          `User ${userId} not found in restaurant ${restaurantId}`,
-        );
-      }
-
-      this.logger.log(
-        `Updated role for user ${userId} in restaurant ${restaurantId} to ${newRole}`,
-      );
-    } catch (error) {
-      if (error instanceof NotFoundException) throw error;
-      this.logger.error(`Error updating user role: ${error}`);
-      throw new InternalServerErrorException('Failed to update user role');
-    }
-  }
-
-  /**
-   * Grant permission to user
-   */
-  async grantPermission(
-    userId: string,
-    restaurantId: string,
-    permission: string,
-  ): Promise<void> {
-    try {
-      const businessUser = await this.prisma.businessUser.findFirst({
-        where: { userId, restaurantId },
-      });
-
-      if (!businessUser) {
-        throw new NotFoundException('Business user not found');
-      }
-
-      const permissions = new Set(businessUser.permissions);
-      permissions.add(permission);
-
-      await this.prisma.businessUser.update({
-        where: { id: businessUser.id },
-        data: { permissions: Array.from(permissions) },
-      });
-
-      this.logger.log(
-        `Granted permission ${permission} to user ${userId} in restaurant ${restaurantId}`,
-      );
-    } catch (error) {
-      if (error instanceof NotFoundException) throw error;
-      this.logger.error(`Error granting permission: ${error}`);
-      throw new InternalServerErrorException('Failed to grant permission');
-    }
-  }
-
-  /**
-   * Revoke permission from user
-   */
-  async revokePermission(
-    userId: string,
-    restaurantId: string,
-    permission: string,
-  ): Promise<void> {
-    try {
-      const businessUser = await this.prisma.businessUser.findFirst({
-        where: { userId, restaurantId },
-      });
-
-      if (!businessUser) {
-        throw new NotFoundException('Business user not found');
-      }
-
-      const permissions = new Set(businessUser.permissions);
-      permissions.delete(permission);
-
-      await this.prisma.businessUser.update({
-        where: { id: businessUser.id },
-        data: { permissions: Array.from(permissions) },
-      });
-
-      this.logger.log(
-        `Revoked permission ${permission} from user ${userId} in restaurant ${restaurantId}`,
-      );
-    } catch (error) {
-      if (error instanceof NotFoundException) throw error;
-      this.logger.error(`Error revoking permission: ${error}`);
-      throw new InternalServerErrorException('Failed to revoke permission');
-    }
-  }
-
-  /**
-   * Ban user from system
-   */
-  async banUser(
-    userId: string,
-    reason?: string,
-    expiresIn?: number,
-  ): Promise<void> {
-    try {
-      const banExpires = expiresIn
-        ? new Date(Date.now() + expiresIn * 1000)
-        : null;
-
-      const result = await this.prisma.businessUser.updateMany({
-        where: { userId },
-        data: {
-          status: 'suspended',
-        },
-      });
-
-      if (result.count === 0) {
-        this.logger.warn(
-          `Attempted to ban user ${userId} but no business user record found`,
-        );
-        // We might want to ban the main user record too if business user doesn't exist
-        // For now, assuming business user exists for all active users
-      }
-
-      this.logger.log(
-        `Banned user ${userId}. Reason: ${reason || 'No reason'}`,
-      );
-    } catch (error) {
-      this.logger.error(`Error banning user: ${error}`);
-      throw new InternalServerErrorException('Failed to ban user');
-    }
-  }
-
-  /**
-   * Unban user from system
-   */
-  async unbanUser(userId: string): Promise<void> {
-    try {
-      await this.prisma.businessUser.updateMany({
-        where: { userId },
-        data: {
-          status: 'active',
-        },
-      });
-
-      this.logger.log(`Unbanned user ${userId}`);
-    } catch (error) {
-      this.logger.error(`Error unbanning user: ${error}`);
-      throw new InternalServerErrorException('Failed to unban user');
-    }
-  }
-
-  /**
-   * Verify user email
-   */
-  async verifyEmail(userId: string): Promise<void> {
-    try {
-      await this.prisma.user.update({
-        where: { id: userId },
-        data: { emailVerified: true },
-      });
-
-      this.logger.log(`Verified email for user ${userId}`);
-    } catch (error) {
-      this.logger.error(`Error verifying email: ${error}`);
-      throw new InternalServerErrorException('Failed to verify email');
-    }
-  }
+  // The legacy `/users/users*` admin routes (list, get, role, grant/revoke
+  // permission, ban, unban) and their service methods were removed (H1): they
+  // took `restaurantId` from the body with no membership check and were gated
+  // only on the platform `User.role`. Membership changes go through
+  // `TeamService`; platform bans through `AdminService.adminBanUser`.
 
   /**
    * Get user notification preferences
@@ -419,7 +201,9 @@ export class AuthService {
   /**
    * Purge expired sessions from the database (runs daily at 3 AM)
    */
-  @Cron(CronExpression.EVERY_DAY_AT_3AM)
+  // 03:15, staggered from the other 3 AM jobs so they don't contend for the DB.
+  @Cron('15 3 * * *')
+  @CronLock('auth:cleanup-expired-sessions')
   async cleanupExpiredSessions(): Promise<void> {
     try {
       const result = await this.prisma.session.deleteMany({
