@@ -1,0 +1,7 @@
+{
+  "extends": "@ocopus/config/tsconfig/svelte.json",
+  "compilerOptions": {
+    "types": ["@testing-library/jest-dom/vitest"]
+  },
+  "include": ["src", "test", ".storybook", "vite.config.ts", "svelte.config.js", "eslint.config.js"]
+}

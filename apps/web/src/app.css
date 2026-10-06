@@ -1,0 +1,10 @@
+/*
+ * Tailwind v4, CSS-first: no tailwind.config.js and no PostCSS setup. The
+ * tokens, @theme mapping and dark variant come from @ocopus/ui; its
+ * stylesheet also registers the packages/ui sources with @source, and the
+ * explicit @source below keeps the scan if that ever moves.
+ */
+@import 'tailwindcss';
+@import '@ocopus/ui/styles.css';
+
+@source '../../../packages/ui/src';

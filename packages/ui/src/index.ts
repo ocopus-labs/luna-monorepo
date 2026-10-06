@@ -1,0 +1,52 @@
+/**
+ * @ocopus/ui — our own components on Bits UI, styled with the semantic tokens
+ * in `@ocopus/ui/styles.css` (PRD 00 §13). No shadcn. Apps never use raw
+ * interactive HTML controls; a missing primitive is added here with a story,
+ * a unit test and an axe test.
+ */
+export { cn } from './utils';
+
+// Actions
+export { default as Button, type ButtonProps } from './button/Button.svelte';
+export { buttonVariants, type ButtonSize, type ButtonVariant } from './button/variants';
+export { default as IconButton } from './icon-button/IconButton.svelte';
+
+// Fields
+export { Field, getFieldContext, mergeDescribedBy, type FieldContext } from './field';
+export { default as Input, inputClass, type InputProps } from './input/Input.svelte';
+export { default as PasswordInput } from './password-input/PasswordInput.svelte';
+export { default as Checkbox } from './checkbox/Checkbox.svelte';
+
+// Overlays
+export { Dialog } from './dialog';
+export { Sheet } from './sheet';
+export { DropdownMenu } from './dropdown-menu';
+export { default as Tooltip } from './tooltip/Tooltip.svelte';
+
+// Layout and navigation
+export { Card } from './card';
+export { Sidebar } from './sidebar';
+export {
+  default as BottomNav,
+  MAX_BOTTOM_NAV_ITEMS,
+  type BottomNavItem,
+} from './bottom-nav/BottomNav.svelte';
+
+// Data
+export { default as Badge } from './badge/Badge.svelte';
+export { default as StatusBadge } from './badge/StatusBadge.svelte';
+export { badgeVariants, type BadgeTone } from './badge/variants';
+
+// Feedback and state
+export { default as Skeleton } from './skeleton/Skeleton.svelte';
+export { default as Spinner } from './spinner/Spinner.svelte';
+export { default as EmptyState } from './empty-state/EmptyState.svelte';
+export { default as ErrorState } from './error-state/ErrorState.svelte';
+export { default as Toaster } from './toast/Toaster.svelte';
+export {
+  toast,
+  toastStore,
+  type ToastItem,
+  type ToastOptions,
+  type ToastTone,
+} from './toast/toast.svelte';

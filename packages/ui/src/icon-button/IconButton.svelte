@@ -1,0 +1,49 @@
+<script lang="ts">
+  import type { Component, Snippet } from 'svelte';
+  import type { HTMLButtonAttributes } from 'svelte/elements';
+  import { cn } from '../utils';
+  import { buttonVariants, type ButtonVariant } from '../button/variants';
+
+  /**
+   * An icon-only button. `label` is required: it is the accessible name
+   * (`aria-label`) and the native tooltip, so an icon button can never ship
+   * unlabelled.
+   */
+  interface Props extends Omit<HTMLButtonAttributes, 'children' | 'aria-label'> {
+    label: string;
+    icon?: Component<{ class?: string }>;
+    variant?: ButtonVariant;
+    /** `md` is 44 px; `sm` draws 36 px with a 44 px hit area; `touch` is 48 px. */
+    size?: 'sm' | 'md' | 'touch';
+    ref?: HTMLButtonElement | null;
+    children?: Snippet;
+  }
+
+  let {
+    label,
+    icon: Icon,
+    variant = 'ghost',
+    size = 'md',
+    ref = $bindable(null),
+    type = 'button',
+    class: className,
+    children,
+    ...rest
+  }: Props = $props();
+
+  const sizeClass = $derived(
+    size === 'sm' ? 'icon-sm' : size === 'touch' ? 'touch' : ('icon' as const),
+  );
+</script>
+
+<button
+  bind:this={ref}
+  {type}
+  aria-label={label}
+  title={label}
+  class={cn(buttonVariants({ variant, size: sizeClass }), size === 'touch' && 'px-0', className)}
+  {...rest}
+>
+  {#if Icon}<Icon class="size-5" />{/if}
+  {@render children?.()}
+</button>

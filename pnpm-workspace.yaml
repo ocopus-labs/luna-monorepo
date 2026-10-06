@@ -29,6 +29,7 @@ overrides:
   '@prisma/config>deepmerge-ts': 8.0.2
   '@prisma/generator-helper>cross-spawn': 7.0.6
   '@prisma/internals>tmp': 0.2.7
+  '@sveltejs/kit>cookie': 0.7.2
   prisma>mysql2: 3.24.5
   tsup>esbuild: 0.28.2
   'uuid@<11.1.1': 11.1.1

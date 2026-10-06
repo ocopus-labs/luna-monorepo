@@ -10,3 +10,5 @@ export * from './mcp-scopes';
 export * from './launch-config';
 export * from './errors';
 export * from './capabilities';
+export * from './can';
+export * from './nav';

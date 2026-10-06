@@ -1,0 +1,95 @@
+import { LAUNCH_CONFIG } from '@ocopus/domain';
+
+/**
+ * Money formatting (PRD 00 `FND-FR-56`, `FND-FR-81`). Amounts stay decimal
+ * strings end to end: they are parsed and scaled with bigint, never summed as
+ * floats, and formatted with `Intl.NumberFormat` for any ISO 4217 code using
+ * that currency's own minor digits. Launch locale is `en-IN` (lakh grouping),
+ * but nothing here is INR-specific.
+ */
+
+export type MoneyAmount = string | number | bigint;
+
+export interface MoneyFormatOptions {
+  locale?: string;
+  /** Called instead of throwing when the amount or currency is invalid. */
+  onError?: (error: Error) => void;
+  /** `accounting` renders negatives in parentheses. */
+  signDisplay?: Intl.NumberFormatOptions['signDisplay'];
+}
+
+const DECIMAL = /^-?\d+(?:\.\d+)?$/;
+
+/** Minor digits for a currency (INR 2, JPY 0, KWD 3); `null` for an unknown code. */
+export function currencyMinorDigits(currency: string): number | null {
+  try {
+    return (
+      new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions()
+        .maximumFractionDigits ?? 2
+    );
+  } catch {
+    return null;
+  }
+}
+
+function normalise(amount: MoneyAmount): string | null {
+  if (typeof amount === 'bigint') return amount.toString();
+  if (typeof amount === 'number') {
+    return Number.isFinite(amount) ? String(amount) : null;
+  }
+  const trimmed = amount.trim();
+  return DECIMAL.test(trimmed) ? trimmed : null;
+}
+
+export function formatMoney(
+  amount: MoneyAmount,
+  currency: string,
+  options: MoneyFormatOptions = {},
+): string {
+  const locale = options.locale ?? LAUNCH_CONFIG.defaultLocale;
+  const value = normalise(amount);
+  if (value === null) {
+    options.onError?.(new TypeError(`Invalid money amount: ${String(amount)}`));
+    return '—';
+  }
+  const code = currency.toUpperCase();
+  try {
+    const formatter = new Intl.NumberFormat(locale, {
+      style: 'currency',
+      currency: code,
+      ...(options.signDisplay ? { signDisplay: options.signDisplay } : {}),
+    });
+    // A decimal string is formatted exactly (Intl.NumberFormat v3), with no
+    // float rounding on the way.
+    return formatter.format(value as Intl.StringNumericLiteral);
+  } catch (error) {
+    options.onError?.(error instanceof Error ? error : new Error(String(error)));
+    return `${value} ${code}`;
+  }
+}
+
+/** Parse a decimal string into integer minor units (`'12.5'`, INR → `1250n`). */
+export function toMinorUnits(amount: string, currency: string): bigint {
+  const digits = currencyMinorDigits(currency);
+  if (digits === null) throw new RangeError(`Unknown currency: ${currency}`);
+  const trimmed = amount.trim();
+  if (!DECIMAL.test(trimmed)) throw new TypeError(`Invalid money amount: ${amount}`);
+  const negative = trimmed.startsWith('-');
+  const [whole = '0', fraction = ''] = trimmed.replace('-', '').split('.');
+  if (fraction.length > digits && /[1-9]/.test(fraction.slice(digits))) {
+    throw new RangeError(`${currency} allows ${digits} decimal places: ${amount}`);
+  }
+  const minor = BigInt(whole + fraction.slice(0, digits).padEnd(digits, '0'));
+  return negative ? -minor : minor;
+}
+
+/** Integer minor units back to a decimal string (`1250n`, INR → `'12.50'`). */
+export function fromMinorUnits(minor: bigint, currency: string): string {
+  const digits = currencyMinorDigits(currency);
+  if (digits === null) throw new RangeError(`Unknown currency: ${currency}`);
+  const negative = minor < 0n;
+  const abs = (negative ? -minor : minor).toString().padStart(digits + 1, '0');
+  const whole = digits === 0 ? abs : abs.slice(0, -digits);
+  const fraction = digits === 0 ? '' : `.${abs.slice(-digits)}`;
+  return `${negative ? '-' : ''}${whole}${fraction}`;
+}

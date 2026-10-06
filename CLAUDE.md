@@ -9,13 +9,14 @@ Multi-tenant SaaS POS & billing platform. One pnpm + Turborepo monorepo holds th
 | Path | What |
 |---|---|
 | `apps/api` | NestJS 12 API (Prisma 7, PostgreSQL, Redis, BullMQ, Socket.IO). Package name `api`. |
-| `apps/web` | **New** SvelteKit 2 + Svelte 5 app, being built from the PRDs in `docs/frontend/prd/` (phases P6/P7). Not scaffolded yet. Package name `web`. |
+| `apps/web` | **New** SvelteKit 2 + Svelte 5 app (adapter-node, Vite, Tailwind v4), built from the PRDs in `docs/frontend/prd/`. P6 foundations are in: route groups, staff auth and sign-in, the tenant shell (sidebar, bottom nav, More sheet, switcher), error pages, env schema. Feature pages are P7. Package name `web`. |
 | `apps/marketing` | Astro 7 + Tailwind v4 static marketing site. Package name `marketing`. |
 | `packages/config` | Shared tsconfig, ESLint flat config, Prettier. |
 | `packages/domain` | `@ocopus/domain`: roles/permissions, business types, feature registry, statuses, payment methods, launch config, error-code registry (`ERROR_CODES`), and the generated capability manifest (`generated/capabilities.json`). The API imports these; its old files are re-export shims. |
 | `packages/contract` | `@ocopus/contract`: `openapi.json` exported from the API, `openapi-typescript` types and a typed `openapi-fetch` client (`createApiClient`, `unwrap`, `ApiError`). Generated; don't hand-edit. |
 | `packages/validation` | `@ocopus/validation`: zod v4 schemas generated from `openapi.json` (`src/generated/`), plus hand-written `src/refinements/`. |
-| `packages/client-core`, `ui` | Planned (P4b): framework-agnostic client state and our own UI components. |
+| `packages/client-core` | `@ocopus/client-core` (source-only TS): staff/customer API clients with their 401 policies, Better Auth staff wrapper, `ERROR_HANDLERS` + `toPresentedError`, TanStack Query core setup and keys, `SectionState`, `formatMoney`/date formatting (en-IN, INR, Asia/Kolkata defaults), `safeReturnTo`, business-context parsing. Svelte rune bindings under `@ocopus/client-core/svelte`. |
+| `packages/ui` | `@ocopus/ui` (source-only Svelte): our own components on Bits UI, the token stylesheet `@ocopus/ui/styles.css`, Storybook 10 with addon-a11y, Vitest + Testing Library + axe tests. |
 | `tools/capabilities` | ts-morph generator for the capability manifest, plus the route-inventory and contract-coverage checks. |
 | `docs/` | Audits, plans, PRDs, API audit. `docs/frontend/current/` documents the **archived** old frontend (`ocopus-labs/frontend@b6504fd`); it is not in this repo. |
 
@@ -66,9 +67,29 @@ Never run `prisma migrate dev` / `migrate reset` — see Migrations below.
 | Build | `pnpm turbo run build --filter=marketing` |
 | Typecheck | `pnpm --filter marketing typecheck` (`astro check`) |
 
-### Web (`apps/web`)
+### Web (`apps/web`, `pnpm --filter web <script>`)
 
-Not scaffolded yet. It will expose the same `dev`/`build`/`typecheck`/`lint`/`test` scripts and is run as `pnpm --filter web <script>`.
+| Task | Command |
+|------|---------|
+| Dev server (port 5173; proxies `/api/**` to `API_PROXY_TARGET`, default `http://localhost:3000`) | `pnpm --filter web dev` (other port: `pnpm --filter web dev --port 5174`) |
+| Build (adapter-node → `apps/web/build`) | `pnpm turbo run build --filter=web` |
+| Run the build | `pnpm --filter web start` (`node build`; set `ORIGIN`, `PORT`, `API_ORIGIN`) |
+| Typecheck | `pnpm --filter web typecheck` (`svelte-kit sync && svelte-check`) |
+| Lint | `pnpm --filter web lint` (convention guards first, then ESLint) |
+| Unit tests | `pnpm --filter web test` |
+
+Env vars are validated at boot (`src/lib/env-schema.ts`, documented in `apps/web/.env.example`): `PUBLIC_API_BASE` (browser API origin; empty = same origin via the proxy), `API_ORIGIN` (SSR API origin; required in production when `PUBLIC_API_BASE` is empty), `PUBLIC_APP_NAME`, `PUBLIC_SUPPORT_EMAIL`.
+
+### UI and client-core (`packages/ui`, `packages/client-core`)
+
+| Task | Command |
+|------|---------|
+| Storybook (port 6006) | `pnpm --filter @ocopus/ui storybook` · static build: `pnpm --filter @ocopus/ui build-storybook` |
+| Component + axe tests | `pnpm --filter @ocopus/ui test` |
+| client-core tests | `pnpm --filter @ocopus/client-core test` |
+| Convention guards only | `pnpm --filter web exec ocopus-guards --raw-controls --tokens src` |
+
+Both packages are source-only (no build step): Vite/SvelteKit compile them, and `@ocopus/ui/styles.css` `@source`s its own components so the app's Tailwind scans them.
 
 ## Architecture
 
@@ -94,7 +115,7 @@ Key architectural decisions:
 - **Error codes**: every `code: '…'` the API emits (thrown bodies, guards, `wsError` socket acks, status fields) must be in `ERROR_CODES` (`packages/domain/src/errors.ts`); `src/lib/common/error-codes.spec.ts` fails otherwise.
 - **API contract**: `@nestjs/swagger`'s CLI plugin documents DTOs from their class-validator decorators and TS types. `nest build` regenerates `src/metadata.ts` (gitignored, not type-checked). Nested DTO classes must be **exported** and uniquely named, because OpenAPI keys schemas by class name. Use `PartialType` from `@nestjs/swagger`, not `@nestjs/mapped-types`. A `@Body()` typed as an inline object is invisible to the spec: use a DTO class (or `@ApiBody` when changing validation isn't wanted).
 
-### Web — SvelteKit 2 + Svelte 5 (runes) + Tailwind CSS v4 (`apps/web`, being built)
+### Web — SvelteKit 2 + Svelte 5 (runes) + Tailwind CSS v4 (`apps/web`)
 
 The old frontend is archived and is **not** the template. Build against the PRDs: `docs/frontend/prd/00-foundations.md` (app shell, auth, capability map, data layer, errors, money, realtime, design system, package boundaries) and the per-area PRDs `01`–`19`. `docs/frontend/GAPS.md` lists what the old app got wrong.
 
@@ -102,14 +123,17 @@ The old frontend is archived and is **not** the template. Build against the PRDs
 - API types and client come from `packages/contract` (generated from the API's OpenAPI); zod schemas from `packages/validation`. Don't hand-write request/response types.
 - Roles, permissions, business types, feature registry, statuses: import from `packages/domain`; don't copy literals.
 - Deploy: `@sveltejs/adapter-node` in Docker (Node 24).
-- Package dependency direction: `domain` ← `validation` ← `contract` ← `client-core` ← `ui` ← `apps/web` (PRD 00 §14).
+- Package dependency direction: `domain` ← `validation` ← `contract` ← `client-core` ← `ui` ← `apps/web` (PRD 00 §14). ESLint enforces it: `ui` can't import `client-core`/`contract`; `client-core`'s core entry can't import Svelte (only `src/svelte/**`); `apps/web` can't import `bits-ui` or `@tanstack/query-core` directly, and can't write `/api/…` string literals.
+- Route groups (PRD 00 §5.1): `(public)` never reads a session; `(auth)` bounces signed-in users; `(protected)` loads the staff session in `+layout.server.ts` (no session → `/login?returnTo=`; API unreachable → retry screen, never `/login`). The server forwards only the cookie (and client address) to the API origin (`src/lib/server/api.ts`).
+- Tenant routes are `/[business]/[slug]/…`: the layout loads `GET /business/slug/:slug/context`, 308-redirects a wrong type segment, renders one screen per §3.2 outcome, and builds the nav on the server from `@ocopus/domain` `NAV_ITEMS` + `can()` (capability map over the generated route manifest). Sidebar, bottom nav and More sheet render that one list. Add a nav entry in `packages/domain/src/nav.ts`, pointing at the API route the page depends on.
+- The capability manifest must stay out of browser bundles: compute capability-dependent data in server loads.
 
 ### Web UI conventions (MUST follow)
 
 These are enforced in review; new UI that violates them will be sent back. Source: PRD 00 §13.
 
 - **Use `packages/ui` components, never raw HTML controls.** `packages/ui` is our own component library on **Bits UI** headless primitives — there is **no shadcn**. `apps/web` never uses raw `<button>`, `<input>`, `<select>`, `<textarea>`, `<dialog>` or a raw `<label>` + control pair: use `Button`/`IconButton`, `Input`/`NumberInput`/`MoneyInput`/`Checkbox`/`Switch`, `Select`/`NativeSelect`/`Combobox`, `Textarea`, `Dialog`/`AlertDialog`/`Sheet`, and `Field` (Label, Description, Error). A missing primitive is added to `packages/ui` (with a story, unit test and axe test), not hand-rolled in the app.
-- **Design tokens only — no hardcoded colours.** Semantic tokens from the Tailwind v4 `@theme`: `background`/`card`/`muted`/`border`/`foreground` (greys), `primary` (brand), `destructive`/`success`/`warning`/`info` (status). Never `bg-gray-*`/`text-gray-*` or raw-hex utilities (`bg-[#…]`). Categorical accents only with full `dark:` pairs. Until `packages/ui` ships its token lint, review and the `ui-convention-enforcer` agent are the gate.
+- **Design tokens only — no hardcoded colours.** Semantic tokens from the Tailwind v4 `@theme`: `background`/`card`/`muted`/`border`/`foreground` (greys), `primary` (brand), `destructive`/`success`/`warning`/`info` (status). Never `bg-gray-*`/`text-gray-*` or raw-hex utilities (`bg-[#…]`). Categorical accents only with full `dark:` pairs. Tokens live in `packages/ui/src/styles.css` (plus `*-soft` status pairs, `sidebar`, `chart-1..8`). The `ocopus-guards` bin (`packages/config/guards/web-conventions.mjs`) runs first in `lint` for `apps/web` (`--raw-controls --tokens`) and `packages/ui` (`--tokens`) and fails on a violation.
 - **Loading states** use the structure-mirroring `Skeleton`/`Shimmer` from `packages/ui`, inside a `Section` boundary — never hand-rolled `animate-pulse` bars, and never `.catch(() => empty)`.
 - **Accessibility**: WCAG 2.2 AA, keyboard-operable flows, touch targets ≥ 44px (POS/KDS ≥ 48px).
 

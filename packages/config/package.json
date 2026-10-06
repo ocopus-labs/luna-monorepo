@@ -8,23 +8,45 @@
     "./tsconfig/base.json": "./tsconfig/base.json",
     "./tsconfig/node.json": "./tsconfig/node.json",
     "./eslint": "./eslint/index.js",
-    "./prettier": "./prettier/index.json"
+    "./prettier": "./prettier/index.json",
+    "./tsconfig/svelte.json": "./tsconfig/svelte.json",
+    "./guards/web-conventions": "./guards/web-conventions.mjs"
   },
   "files": [
     "tsconfig",
     "eslint",
-    "prettier"
+    "prettier",
+    "guards"
   ],
   "peerDependencies": {
     "@eslint/js": "^9 || ^10",
     "eslint": "^9 || ^10",
     "eslint-config-prettier": "^10",
+    "eslint-plugin-svelte": "^3",
+    "globals": "^16 || ^17",
     "typescript-eslint": "^8"
   },
   "peerDependenciesMeta": {
-    "@eslint/js": { "optional": true },
-    "eslint": { "optional": true },
-    "eslint-config-prettier": { "optional": true },
-    "typescript-eslint": { "optional": true }
+    "@eslint/js": {
+      "optional": true
+    },
+    "eslint": {
+      "optional": true
+    },
+    "eslint-config-prettier": {
+      "optional": true
+    },
+    "eslint-plugin-svelte": {
+      "optional": true
+    },
+    "globals": {
+      "optional": true
+    },
+    "typescript-eslint": {
+      "optional": true
+    }
+  },
+  "bin": {
+    "ocopus-guards": "./guards/web-conventions.mjs"
   }
 }

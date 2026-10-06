@@ -6,7 +6,7 @@ vulnerabilities, and the exceptions to "latest everything". Measure with
 `pnpm-lock.yaml` is what counts; Dependabot alerts on `main` came from the
 old npm lockfiles.
 
-Last full upgrade: October 2026 (`chore/deps-upgrade`). Result:
+Last full upgrade: October 2026 (`chore/deps-upgrade`, including the `apps/web`, `packages/ui` and `packages/client-core` workspaces from `dev`). Result:
 `pnpm audit` 0 critical, 1 high, 1 moderate (both without any patched
 release, see below); `pnpm audit --prod` clean.
 
@@ -25,6 +25,7 @@ its parent ships the fix.
 | `@prisma/generator-helper>cross-spawn` → 7.0.6 | `prisma-dbml-generator` 0.12 (dev, unmaintained) | GHSA-3xgq-45jj-v275 (high, ReDoS) |
 | `@prisma/internals>tmp` → 0.2.7 | `prisma-dbml-generator` 0.12 | GHSA-ph9p-34f9-6g65 (high), GHSA-52f5-9888-hmc6 (low) |
 | `uuid@<11.1.1` → 11.1.1 | `exceljs` 4.4 (uuid 8), `gaxios` 6 via `firebase-admin` 14 (uuid 9), `prisma-dbml-generator` (uuid 3/9) | GHSA-w5hq-g745-h8pq (moderate, v3/v5/v6 buffer bounds) |
+| `@sveltejs/kit>cookie` → 0.7.2 | `@sveltejs/kit` 2.x (apps/web; also an optional peer of `better-auth`), which still ranges `cookie@^0.6` | GHSA-pxg6-pf52-xh8x (low, out-of-bounds characters in cookie name/path/domain) |
 | `tsup>esbuild` → 0.28.2 | `tsup` 8.5 (packages, dev) | GHSA-g7r4-m6w7-qqqr (low, Windows dev-server file read) |
 
 The other entries under `overrides` are not security fixes: the
@@ -52,6 +53,7 @@ DBML schema is used as documentation.
 | `@swc/core` | 1.15 (`~1.15.47`) | 1.16 | 1.16's compressed native-addon carrier refuses to load when its cache directory's ACL grants other principals write access, the default on Windows data drives, and every Jest run fails with "Failed to load native binding". Revisit when SWC relaxes that check. |
 | `@types/node` | 24 | 26 | Matches the Node 24 runtime (`.nvmrc`, `engines`), so newer-Node APIs don't type-check. |
 | `graphql` | 16 | 17 | Only present for `@thallesp/nestjs-better-auth`, whose peer range is `graphql@^16`. |
+| `@sveltejs/kit` / `@sveltejs/adapter-node` | 2.x / 5.x | 3.x / 6.x | Staying on SvelteKit 2 by decision for the web rebuild; adapter-node 6 targets Kit 3. |
 | `prisma` | 7.10 | 8.0.0-rc | The `latest` tag on the CLI points at a release candidate; `@prisma/client` latest is 7.10. |
 
 ## Configuration that the upgrades required
