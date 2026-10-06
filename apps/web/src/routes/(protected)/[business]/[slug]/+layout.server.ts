@@ -58,12 +58,7 @@ export const load: LayoutServerLoad = async (event) => {
 
   // The switcher's list loads independently: if it fails the shell still
   // renders and the switcher shows its own error (FND-FR-34).
-  let businesses: BusinessSummary[] | null = null;
-  try {
-    businesses = await fetchBusinesses(api.staff);
-  } catch {
-    businesses = null;
-  }
+  const businesses: BusinessSummary[] | null = await fetchBusinesses(api.staff).catch(() => null);
 
   return {
     outcome: 'ok',
