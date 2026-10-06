@@ -1,5 +1,15 @@
-// Generate three OKLCH palettes, map semantic tokens, and check WCAG contrast.
-const fs = require('fs');
+#!/usr/bin/env node
+/**
+ * Generates the three OKLCH palettes (Ledger, Graphite, Stone), maps them
+ * onto the semantic tokens, and checks WCAG contrast for every text and
+ * control pair (docs/frontend/design/theme-options.md).
+ *
+ *   node scripts/generate-palettes.mjs palettes.css
+ *
+ * Writes the palette blocks to the given file and prints the contrast table;
+ * paste the blocks into src/styles.css.
+ */
+import fs from 'node:fs';
 function oklchToSrgb(L, C, H) {
   const h = (H * Math.PI) / 180, a = C * Math.cos(h), b = C * Math.sin(h);
   const l_ = L + 0.3963377774 * a + 0.2158037573 * b, m_ = L - 0.1055613458 * a - 0.0638541728 * b, s_ = L - 0.0894841775 * a - 1.291485548 * b;
