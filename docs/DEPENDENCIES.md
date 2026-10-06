@@ -61,6 +61,7 @@ DBML schema is used as documentation.
 | `@types/node` | 24 | 26 | Matches the Node 24 runtime (`.nvmrc`, `engines`), so newer-Node APIs don't type-check. |
 | `graphql` | 16 | 17 | Only present for `@thallesp/nestjs-better-auth`, whose peer range is `graphql@^16`. |
 | `@sveltejs/kit` / `@sveltejs/adapter-node` | 2.x / 5.x | 3.x / 6.x | Staying on SvelteKit 2 by decision for the web rebuild; adapter-node 6 targets Kit 3. |
+| `@tanstack/table-core` | 8.21 | 9.x | `packages/ui` wraps it in a small runes `createTable` (the shadcn-svelte data-table approach), which is built on the v8 `createTable`/options API. v9 replaces it with per-feature composition (`constructTable`, `tableFeatures`); moving is a rewrite of the helper, not a version bump. |
 | `prisma` | 7.10 | 8.0.0-rc | The `latest` tag on the CLI points at a release candidate; `@prisma/client` latest is 7.10. |
 
 ## Configuration that the upgrades required

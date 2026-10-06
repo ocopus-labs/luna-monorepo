@@ -3,6 +3,7 @@ import Content from './DropdownMenuContent.svelte';
 import Item from './DropdownMenuItem.svelte';
 import Separator from './DropdownMenuSeparator.svelte';
 import GroupHeading from './DropdownMenuGroupHeading.svelte';
+import CheckboxItem from './DropdownMenuCheckboxItem.svelte';
 
 /** Action menu on Bits UI (roving focus, typeahead, Escape to close). Items are 44 px tall. */
 export const DropdownMenu = {
@@ -13,4 +14,5 @@ export const DropdownMenu = {
   Item,
   Separator,
   GroupHeading,
+  CheckboxItem,
 };

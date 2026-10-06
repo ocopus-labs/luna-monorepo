@@ -9,7 +9,8 @@
    * hairlines, no box). Numbers align right in tabular figures
    * (`numeric` cells). With `rowNavigation`, interactive body rows form one
    * tab stop: Arrow Up/Down, Home and End move between rows and Enter opens
-   * the row's `[data-row-primary]` link or button. Keys pressed inside a
+   * the row's `[data-row-primary]` link or button, PageUp/PageDown jump ten
+   * rows, and Space clicks the row's `[data-row-select]` control. Keys pressed inside a
    * row's own controls (a switch, a checkbox) are left alone.
    */
   interface Props extends Omit<HTMLTableAttributes, 'children'> {
@@ -19,6 +20,10 @@
     /** Accessible name when there is no caption. */
     label?: string;
     rowNavigation?: boolean;
+    /** The scrolling wrapper (for virtualization and sticky headers). */
+    scrollRef?: HTMLDivElement | null;
+    /** Inline style for the scrolling wrapper (e.g. its `max-height`). */
+    scrollStyle?: string;
     class?: string;
     tableClass?: string;
     children: Snippet;
@@ -29,6 +34,8 @@
     showCaption = false,
     label,
     rowNavigation = false,
+    scrollRef = $bindable(null),
+    scrollStyle,
     class: className,
     tableClass,
     children,
@@ -101,6 +108,23 @@
         event.preventDefault();
         focusRow(list[list.length - 1]);
         break;
+      case 'PageDown':
+        event.preventDefault();
+        focusRow(list[Math.min(index + 10, list.length - 1)]);
+        break;
+      case 'PageUp':
+        event.preventDefault();
+        focusRow(list[Math.max(index - 10, 0)]);
+        break;
+      case ' ': {
+        // Space toggles the row's selection, when the row has a select control.
+        const select = target.querySelector<HTMLElement>('[data-row-select]');
+        if (select) {
+          event.preventDefault();
+          select.click();
+        }
+        break;
+      }
       case 'Enter': {
         const primary = target.querySelector<HTMLElement>('[data-row-primary]');
         if (primary) {
@@ -113,7 +137,11 @@
   }
 </script>
 
-<div class={cn('w-full min-w-0 overflow-x-auto', className)}>
+<div
+  bind:this={scrollRef}
+  class={cn('w-full min-w-0 overflow-x-auto', className)}
+  style={scrollStyle}
+>
   <table
     bind:this={table}
     aria-label={caption ? undefined : label}
