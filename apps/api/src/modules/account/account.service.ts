@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
-import { startOfDayOffsetInTz } from 'src/lib/common';
+import { loadImpersonationState, startOfDayOffsetInTz } from 'src/lib/common';
 import {
   AccountDashboard,
   ActivityEvent,
@@ -96,6 +96,11 @@ export class AccountService {
   >();
 
   constructor(private readonly prisma: PrismaService) {}
+
+  /** Impersonation state of the caller's session (BE-08). */
+  getImpersonationState(sessionId: string | undefined) {
+    return loadImpersonationState(this.prisma, sessionId);
+  }
 
   // =========================================================================
   // Shared

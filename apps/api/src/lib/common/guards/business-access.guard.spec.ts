@@ -796,3 +796,47 @@ describe('BusinessAccessGuard — @RequirePermission uses effective permissions 
     expect(key).toBe('biz-access:v3:u-1:b-1');
   });
 });
+
+describe('BusinessAccessGuard — machine-readable 403 codes (BE-32)', () => {
+  const codeOf = async (p: Promise<unknown>) => {
+    try {
+      await p;
+    } catch (err) {
+      return (err as ForbiddenException).getResponse();
+    }
+    throw new Error('expected a rejection');
+  };
+
+  it('no membership → BUSINESS_ACCESS_DENIED', async () => {
+    const { guard, context } = makeGuard({ businessUser: null });
+    expect(await codeOf(guard.canActivate(context))).toMatchObject({
+      code: 'BUSINESS_ACCESS_DENIED',
+    });
+  });
+
+  it('role outside @BusinessRoles → ROLE_REQUIRED with the allowed roles', async () => {
+    const { guard, context } = makeGuard({
+      businessUser: { id: 'bu-1', role: 'staff', permissions: [] },
+      requiredRoles: ['restaurant_owner', 'manager'],
+    });
+    expect(await codeOf(guard.canActivate(context))).toMatchObject({
+      code: 'ROLE_REQUIRED',
+      details: { requiredRoles: ['restaurant_owner', 'manager'] },
+    });
+  });
+
+  it('revoked permission → PERMISSION_REQUIRED naming only the missing one', async () => {
+    const { guard, context } = makeGuard({
+      businessUser: {
+        id: 'bu-1',
+        role: 'manager',
+        permissions: ['operations:read'],
+      },
+      requiredPermissions: ['operations:read', 'operations:update'],
+    });
+    expect(await codeOf(guard.canActivate(context))).toMatchObject({
+      code: 'PERMISSION_REQUIRED',
+      details: { requiredPermissions: ['operations:update'] },
+    });
+  });
+});

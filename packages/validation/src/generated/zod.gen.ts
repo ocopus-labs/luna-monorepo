@@ -123,6 +123,83 @@ export const zBulkUserActionDto = z.object({
     reason: z.string().max(500).optional()
 });
 
+export const zBusinessDto = z.object({
+    address: z.record(z.string(), z.unknown()),
+    businessInfo: z.record(z.string(), z.unknown()),
+    configSource: z.string(),
+    contact: z.record(z.string(), z.unknown()),
+    createdAt: z.iso.datetime(),
+    currency: z.string(),
+    description: z.string().nullish(),
+    enabledFeatures: z.array(z.string()),
+    featureGraceExpiresAt: z.iso.datetime().nullish(),
+    franchiseId: z.string().nullish(),
+    id: z.string(),
+    logo: z.string().nullish(),
+    name: z.string(),
+    onboardingCompletedAt: z.iso.datetime().nullish(),
+    ownerId: z.string(),
+    settings: z.record(z.string(), z.unknown()),
+    slug: z.string(),
+    status: z.string(),
+    timezone: z.string(),
+    type: z.string(),
+    updatedAt: z.iso.datetime()
+});
+
+export const zBusinessListItemDto = z.object({
+    address: z.record(z.string(), z.unknown()),
+    businessInfo: z.record(z.string(), z.unknown()),
+    configSource: z.string(),
+    contact: z.record(z.string(), z.unknown()),
+    createdAt: z.iso.datetime(),
+    currency: z.string(),
+    description: z.string().nullish(),
+    enabledFeatures: z.array(z.string()),
+    featureGraceExpiresAt: z.iso.datetime().nullish(),
+    franchiseAccess: z.boolean(),
+    franchiseId: z.string().nullish(),
+    id: z.string(),
+    logo: z.string().nullish(),
+    name: z.string(),
+    onboardingCompletedAt: z.iso.datetime().nullish(),
+    ownerId: z.string(),
+    role: z.string(),
+    settings: z.record(z.string(), z.unknown()),
+    slug: z.string(),
+    status: z.string(),
+    timezone: z.string(),
+    type: z.string(),
+    updatedAt: z.iso.datetime()
+});
+
+export const zBusinessListResponseDto = z.object({
+    businesses: z.array(zBusinessListItemDto)
+});
+
+export const zBusinessSubscriptionPlanDto = z.object({
+    currency: z.string(),
+    displayName: z.string(),
+    features: z.record(z.string(), z.unknown()),
+    id: z.string(),
+    maxLocations: z.number(),
+    maxOrdersPerMonth: z.number(),
+    maxTeamMembers: z.number(),
+    name: z.string(),
+    priceMonthly: z.string(),
+    slug: z.string()
+});
+
+export const zBusinessSubscriptionDto = z.object({
+    cancelAtPeriodEnd: z.boolean(),
+    canceledAt: z.iso.datetime().nullish(),
+    currentPeriodEnd: z.iso.datetime(),
+    currentPeriodStart: z.iso.datetime(),
+    id: z.string(),
+    plan: zBusinessSubscriptionPlanDto,
+    status: z.string()
+});
+
 export const zCancelItemDto = z.object({
     note: z.string().max(200).optional(),
     reason: z.enum([
@@ -632,6 +709,28 @@ export const zGstConfigDto = z.object({
     compositionScheme: z.boolean().optional(),
     eInvoiceEnabled: z.boolean().optional(),
     placeOfSupply: z.string().optional()
+});
+
+export const zImpersonationStateDto = z.object({
+    active: z.boolean(),
+    adminId: z.string(),
+    adminName: z.string().nullish(),
+    expiresAt: z.iso.datetime(),
+    targetName: z.string().nullish(),
+    targetUserId: z.string()
+});
+
+export const zBusinessContextResponseDto = z.object({
+    business: zBusinessDto,
+    effectivePermissions: z.array(z.string()),
+    franchiseAccess: z.boolean(),
+    impersonation: zImpersonationStateDto.nullish(),
+    subscription: zBusinessSubscriptionDto.nullish(),
+    userRole: z.string()
+});
+
+export const zImpersonationStatusResponseDto = z.object({
+    impersonation: zImpersonationStateDto.nullish()
 });
 
 export const zInviteFranchiseUserDto = z.object({
@@ -1904,6 +2003,8 @@ export const zAccountControllerGetDashboardQuery = z.object({
     ]).optional()
 });
 
+export const zAccountControllerGetImpersonationResponse = zImpersonationStatusResponseDto;
+
 export const zAdminControllerGetActivityFeedQuery = z.object({
     limit: z.number(),
     since: z.string()
@@ -2205,6 +2306,8 @@ export const zUserAnnouncementControllerDismissPath = z.object({
     id: z.string()
 });
 
+export const zBusinessControllerListUserBusinessesResponse = zBusinessListResponseDto;
+
 export const zBusinessControllerCreateBody = zCreateBusinessDto;
 
 export const zBusinessControllerGetBySlugPath = z.object({
@@ -2214,6 +2317,8 @@ export const zBusinessControllerGetBySlugPath = z.object({
 export const zBusinessControllerGetContextPath = z.object({
     slug: z.string()
 });
+
+export const zBusinessControllerGetContextResponse = zBusinessContextResponseDto;
 
 export const zAccountingControllerCreateExportBody = zCreateExportDto;
 

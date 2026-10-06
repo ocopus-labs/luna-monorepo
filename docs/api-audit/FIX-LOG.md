@@ -98,6 +98,14 @@ Tracks the status of each finding from the audit sections. A finding is **fixed*
 | AI agent | AI-05, 06, 07, 10, 11, 20 | queued |
 | Frontend contract (**cancelled**: the current frontend is retired; carried into the rebuild PRD) | FE-01–05, 08, 11, client cache for pollers; the new 403 codes; API-keys page gating; manager role picker; permission editor can't revoke role defaults | queued (FE-07 done in the access batch) |
 
+## Release-blocker batch (`fix/release-blockers`)
+
+Backend items the rebuild needs before launch. Contract changes are regenerated into `packages/contract` in the same commit.
+
+| Item | Status | Change | Test |
+|---|---|---|---|
+| Web foundations: typed list + context, BE-34, BE-35, BE-32, BE-08 | **fixed** | `GET /business` → `BusinessListResponseDto`: each row is the business plus the caller's `role` and `franchiseAccess`, resolved per business through the guard's cached resolver (a location the guard would refuse is no longer listed; cache key `user-businesses:v2`). `GET /business/slug/:slug/context` → `BusinessContextResponseDto`: adds `effectivePermissions` (role defaults minus revocations, as `@RequirePermission` checks), `franchiseAccess`, `impersonation` (`ImpersonationStateDto` or null); the membership is no longer frozen in the 5-min context cache, so demotions show at once. New `GET /account/impersonation` → `{impersonation}` for shells without a business. 403 codes: `BUSINESS_ACCESS_DENIED` (guard, `/business/:id`, slug and context routes: unknown slug and non-member answer alike), `ADMIN_IMPERSONATION_REQUIRED` (platform admin without membership on the context/slug/id routes), `ROLE_REQUIRED` (`details.requiredRoles`), `PERMISSION_REQUIRED` (`details.requiredPermissions`, the missing ones), `PLAN_FEATURE_REQUIRED` on `SubscriptionGuard` and the feature-tier check (`details.feature`), `PLAN_LIMIT_REACHED` (location limit, `details.metric/current/limit`), `FEATURE_SLOTS_EXHAUSTED`. `AllExceptionsFilter` now passes a plain-object `details` through next to a `code`. Feature enable/disable/preview also allow `FRANCHISE_OWNER` (BE-new-FRN-04). | `business/business-context.spec.ts` (15), `business-access.guard.spec.ts` (+3), `filters/all-exceptions.filter.spec.ts` (3) |
+
 ## Phase 3 — medium / low
 
 _Not started._

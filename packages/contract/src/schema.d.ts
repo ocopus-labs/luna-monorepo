@@ -52,6 +52,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/account/impersonation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether the current session is an admin impersonation (BE-08). Every
+         *     protected shell renders its banner from this, never from a cookie. Not
+         *     business-scoped and keyed to the caller's own session id.
+         */
+        get: operations["AccountController_getImpersonation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/activity-feed": {
         parameters: {
             query?: never;
@@ -6725,6 +6746,148 @@ export interface components {
             ids: string[];
             reason?: string;
         };
+        BusinessContextResponseDto: {
+            business: components["schemas"]["BusinessDto"];
+            /**
+             * @description The caller's effective permissions here: role defaults minus revocations,
+             *     computed exactly as `@RequirePermission` checks them (BE-35).
+             */
+            effectivePermissions: string[];
+            /** @description True when access comes from a franchise membership (BE-35). */
+            franchiseAccess: boolean;
+            /** @description Impersonation state of the current session; null when not impersonating. */
+            impersonation?: components["schemas"]["ImpersonationStateDto"] | null;
+            /** @description The business owner's subscription, not the caller's; null = FREE. */
+            subscription?: components["schemas"]["BusinessSubscriptionDto"] | null;
+            /** @description The caller's effective role in this business. */
+            userRole: string;
+        };
+        BusinessDto: {
+            address: {
+                [key: string]: unknown;
+            };
+            businessInfo: {
+                [key: string]: unknown;
+            };
+            /** @description `local` | `franchise` | `hybrid`. */
+            configSource: string;
+            contact: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            createdAt: string;
+            /** @description ISO 4217; authoritative over `settings.currency`. */
+            currency: string;
+            description?: string | null;
+            enabledFeatures: string[];
+            /**
+             * Format: date-time
+             * @description Feature grace is read-only while this is in the future.
+             */
+            featureGraceExpiresAt?: string | null;
+            franchiseId?: string | null;
+            id: string;
+            logo?: string | null;
+            name: string;
+            /** Format: date-time */
+            onboardingCompletedAt?: string | null;
+            ownerId: string;
+            settings: {
+                [key: string]: unknown;
+            };
+            slug: string;
+            /** @description `active` | `suspended` | `deleted`. */
+            status: string;
+            /** @description IANA zone; authoritative over `settings.timezone`. */
+            timezone: string;
+            /** @description Business type (`restaurant`, `cafe`, …): the `[business]` URL segment. */
+            type: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        BusinessListItemDto: {
+            address: {
+                [key: string]: unknown;
+            };
+            businessInfo: {
+                [key: string]: unknown;
+            };
+            /** @description `local` | `franchise` | `hybrid`. */
+            configSource: string;
+            contact: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            createdAt: string;
+            /** @description ISO 4217; authoritative over `settings.currency`. */
+            currency: string;
+            description?: string | null;
+            enabledFeatures: string[];
+            /**
+             * Format: date-time
+             * @description Feature grace is read-only while this is in the future.
+             */
+            featureGraceExpiresAt?: string | null;
+            /** @description True when the role comes from a franchise membership, not a direct row. */
+            franchiseAccess: boolean;
+            franchiseId?: string | null;
+            id: string;
+            logo?: string | null;
+            name: string;
+            /** Format: date-time */
+            onboardingCompletedAt?: string | null;
+            ownerId: string;
+            /**
+             * @description The caller's effective role in this business, resolved exactly as the
+             *     access guard resolves it (direct membership vs franchise, higher rank wins).
+             */
+            role: string;
+            settings: {
+                [key: string]: unknown;
+            };
+            slug: string;
+            /** @description `active` | `suspended` | `deleted`. */
+            status: string;
+            /** @description IANA zone; authoritative over `settings.timezone`. */
+            timezone: string;
+            /** @description Business type (`restaurant`, `cafe`, …): the `[business]` URL segment. */
+            type: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        BusinessListResponseDto: {
+            businesses: components["schemas"]["BusinessListItemDto"][];
+        };
+        BusinessSubscriptionDto: {
+            cancelAtPeriodEnd: boolean;
+            /** Format: date-time */
+            canceledAt?: string | null;
+            /** Format: date-time */
+            currentPeriodEnd: string;
+            /** Format: date-time */
+            currentPeriodStart: string;
+            id: string;
+            plan: components["schemas"]["BusinessSubscriptionPlanDto"];
+            /** @description `active` | `trialing` | `past_due`. */
+            status: string;
+        };
+        BusinessSubscriptionPlanDto: {
+            currency: string;
+            displayName: string;
+            /** @description Plan feature flags (`kitchenDisplay`, `api`, …). */
+            features: {
+                [key: string]: unknown;
+            };
+            id: string;
+            maxLocations: number;
+            maxOrdersPerMonth: number;
+            maxTeamMembers: number;
+            name: string;
+            /** @description Decimal as a string. */
+            priceMonthly: string;
+            /** @description `free` | `pro` | `enterprise` (unknown slugs are treated as FREE). */
+            slug: string;
+        };
         CancelItemDto: {
             note?: string;
             /** @enum {string} */
@@ -7293,6 +7456,21 @@ export interface components {
             compositionScheme?: boolean;
             eInvoiceEnabled?: boolean;
             placeOfSupply?: string;
+        };
+        ImpersonationStateDto: {
+            active: boolean;
+            /** @description The platform admin doing the impersonating. */
+            adminId: string;
+            adminName?: string | null;
+            /** Format: date-time */
+            expiresAt: string;
+            targetName?: string | null;
+            /** @description The impersonated user (the session's user). */
+            targetUserId: string;
+        };
+        ImpersonationStatusResponseDto: {
+            /** @description Null when the current session is not an impersonation session. */
+            impersonation?: components["schemas"]["ImpersonationStateDto"] | null;
         };
         InviteFranchiseUserDto: {
             /** Format: email */
@@ -8257,6 +8435,25 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    AccountController_getImpersonation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImpersonationStatusResponseDto"];
+                };
             };
         };
     };
@@ -9599,7 +9796,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["BusinessListResponseDto"];
+                };
             };
         };
     };
@@ -9658,7 +9857,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["BusinessContextResponseDto"];
+                };
             };
         };
     };

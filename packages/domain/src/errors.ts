@@ -73,6 +73,30 @@ export const ERROR_CODES = {
     area: 'business',
     description: 'The business is soft-deleted.',
   },
+  BUSINESS_ACCESS_DENIED: {
+    httpStatus: 403,
+    area: 'business',
+    description:
+      'The caller has no active membership in the business, or the slug matches no business (one code for both, so existence is not confirmed).',
+  },
+  ADMIN_IMPERSONATION_REQUIRED: {
+    httpStatus: 403,
+    area: 'business',
+    description:
+      'A platform admin with no membership opened a business; admins open businesses through impersonation.',
+  },
+  ROLE_REQUIRED: {
+    httpStatus: 403,
+    area: 'access',
+    description:
+      'The caller\'s business role is not allowed on this route (@BusinessRoles or a service role check). `details.requiredRoles` lists the allowed roles.',
+  },
+  PERMISSION_REQUIRED: {
+    httpStatus: 403,
+    area: 'access',
+    description:
+      'The caller lacks a permission the route requires (@RequirePermission). `details.requiredPermissions` lists the missing ones.',
+  },
 
   // ── Team ─────────────────────────────────────────────────────────────
   TEAM_SELF_EDIT: {
@@ -147,7 +171,20 @@ export const ERROR_CODES = {
   PLAN_FEATURE_REQUIRED: {
     httpStatus: 403,
     area: 'access',
-    description: 'The business owner\'s plan lacks the feature (API keys).',
+    description:
+      'The business owner\'s plan lacks the feature (API keys, @RequireFeature routes). `details.feature` names it.',
+  },
+  PLAN_LIMIT_REACHED: {
+    httpStatus: 403,
+    area: 'access',
+    description:
+      'A plan limit is used up (locations). `details` carries `metric`, `current` and `limit`.',
+  },
+  FEATURE_SLOTS_EXHAUSTED: {
+    httpStatus: 403,
+    area: 'access',
+    description:
+      'Enabling the feature needs more extra-feature slots than the plan has. `details` carries `needed` and `available`.',
   },
   API_KEY_ROLE_REQUIRED: {
     httpStatus: 403,

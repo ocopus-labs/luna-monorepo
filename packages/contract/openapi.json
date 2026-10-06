@@ -435,6 +435,385 @@
         ],
         "type": "object"
       },
+      "BusinessContextResponseDto": {
+        "properties": {
+          "business": {
+            "$ref": "#/components/schemas/BusinessDto"
+          },
+          "effectivePermissions": {
+            "description": "The caller's effective permissions here: role defaults minus revocations,\ncomputed exactly as `@RequirePermission` checks them (BE-35).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "franchiseAccess": {
+            "description": "True when access comes from a franchise membership (BE-35).",
+            "type": "boolean"
+          },
+          "impersonation": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ImpersonationStateDto"
+              }
+            ],
+            "description": "Impersonation state of the current session; null when not impersonating.",
+            "nullable": true,
+            "type": "object"
+          },
+          "subscription": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BusinessSubscriptionDto"
+              }
+            ],
+            "description": "The business owner's subscription, not the caller's; null = FREE.",
+            "nullable": true,
+            "type": "object"
+          },
+          "userRole": {
+            "description": "The caller's effective role in this business.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "business",
+          "userRole",
+          "effectivePermissions",
+          "franchiseAccess"
+        ],
+        "type": "object"
+      },
+      "BusinessDto": {
+        "properties": {
+          "address": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "businessInfo": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "configSource": {
+            "description": "`local` | `franchise` | `hybrid`.",
+            "type": "string"
+          },
+          "contact": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "currency": {
+            "description": "ISO 4217; authoritative over `settings.currency`.",
+            "type": "string"
+          },
+          "description": {
+            "nullable": true,
+            "type": "string"
+          },
+          "enabledFeatures": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "featureGraceExpiresAt": {
+            "description": "Feature grace is read-only while this is in the future.",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "franchiseId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "logo": {
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "onboardingCompletedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "ownerId": {
+            "type": "string"
+          },
+          "settings": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "status": {
+            "description": "`active` | `suspended` | `deleted`.",
+            "type": "string"
+          },
+          "timezone": {
+            "description": "IANA zone; authoritative over `settings.timezone`.",
+            "type": "string"
+          },
+          "type": {
+            "description": "Business type (`restaurant`, `cafe`, …): the `[business]` URL segment.",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "type",
+          "address",
+          "contact",
+          "ownerId",
+          "businessInfo",
+          "settings",
+          "currency",
+          "timezone",
+          "status",
+          "enabledFeatures",
+          "configSource",
+          "createdAt",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "BusinessListItemDto": {
+        "properties": {
+          "address": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "businessInfo": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "configSource": {
+            "description": "`local` | `franchise` | `hybrid`.",
+            "type": "string"
+          },
+          "contact": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "currency": {
+            "description": "ISO 4217; authoritative over `settings.currency`.",
+            "type": "string"
+          },
+          "description": {
+            "nullable": true,
+            "type": "string"
+          },
+          "enabledFeatures": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "featureGraceExpiresAt": {
+            "description": "Feature grace is read-only while this is in the future.",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "franchiseAccess": {
+            "description": "True when the role comes from a franchise membership, not a direct row.",
+            "type": "boolean"
+          },
+          "franchiseId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "logo": {
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "onboardingCompletedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "ownerId": {
+            "type": "string"
+          },
+          "role": {
+            "description": "The caller's effective role in this business, resolved exactly as the\naccess guard resolves it (direct membership vs franchise, higher rank wins).",
+            "type": "string"
+          },
+          "settings": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "status": {
+            "description": "`active` | `suspended` | `deleted`.",
+            "type": "string"
+          },
+          "timezone": {
+            "description": "IANA zone; authoritative over `settings.timezone`.",
+            "type": "string"
+          },
+          "type": {
+            "description": "Business type (`restaurant`, `cafe`, …): the `[business]` URL segment.",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "franchiseAccess",
+          "id",
+          "name",
+          "slug",
+          "type",
+          "address",
+          "contact",
+          "ownerId",
+          "businessInfo",
+          "settings",
+          "currency",
+          "timezone",
+          "status",
+          "enabledFeatures",
+          "configSource",
+          "createdAt",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "BusinessListResponseDto": {
+        "properties": {
+          "businesses": {
+            "items": {
+              "$ref": "#/components/schemas/BusinessListItemDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "businesses"
+        ],
+        "type": "object"
+      },
+      "BusinessSubscriptionDto": {
+        "properties": {
+          "cancelAtPeriodEnd": {
+            "type": "boolean"
+          },
+          "canceledAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "currentPeriodEnd": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "currentPeriodStart": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/BusinessSubscriptionPlanDto"
+          },
+          "status": {
+            "description": "`active` | `trialing` | `past_due`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "currentPeriodStart",
+          "currentPeriodEnd",
+          "cancelAtPeriodEnd",
+          "plan"
+        ],
+        "type": "object"
+      },
+      "BusinessSubscriptionPlanDto": {
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "features": {
+            "additionalProperties": true,
+            "description": "Plan feature flags (`kitchenDisplay`, `api`, …).",
+            "type": "object"
+          },
+          "id": {
+            "type": "string"
+          },
+          "maxLocations": {
+            "type": "number"
+          },
+          "maxOrdersPerMonth": {
+            "type": "number"
+          },
+          "maxTeamMembers": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "priceMonthly": {
+            "description": "Decimal as a string.",
+            "type": "string"
+          },
+          "slug": {
+            "description": "`free` | `pro` | `enterprise` (unknown slugs are treated as FREE).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "displayName",
+          "priceMonthly",
+          "currency",
+          "maxLocations",
+          "maxTeamMembers",
+          "maxOrdersPerMonth",
+          "features"
+        ],
+        "type": "object"
+      },
       "CancelItemDto": {
         "properties": {
           "note": {
@@ -2517,6 +2896,55 @@
           },
           "placeOfSupply": {
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ImpersonationStateDto": {
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "adminId": {
+            "description": "The platform admin doing the impersonating.",
+            "type": "string"
+          },
+          "adminName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "targetName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "targetUserId": {
+            "description": "The impersonated user (the session's user).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "active",
+          "adminId",
+          "targetUserId",
+          "expiresAt"
+        ],
+        "type": "object"
+      },
+      "ImpersonationStatusResponseDto": {
+        "properties": {
+          "impersonation": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ImpersonationStateDto"
+              }
+            ],
+            "description": "Null when the current session is not an impersonation session.",
+            "nullable": true,
+            "type": "object"
           }
         },
         "type": "object"
@@ -5769,6 +6197,28 @@
         ]
       }
     },
+    "/api/v1/account/impersonation": {
+      "get": {
+        "operationId": "AccountController_getImpersonation",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImpersonationStatusResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Whether the current session is an admin impersonation (BE-08). Every\nprotected shell renders its banner from this, never from a cookie. Not\nbusiness-scoped and keyed to the caller's own session id.",
+        "tags": [
+          "Account"
+        ]
+      }
+    },
     "/api/v1/admin/activity-feed": {
       "get": {
         "operationId": "AdminController_getActivityFeed",
@@ -7733,6 +8183,13 @@
         "parameters": [],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusinessListResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -7804,6 +8261,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusinessContextResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },

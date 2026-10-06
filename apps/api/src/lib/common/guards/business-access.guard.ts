@@ -128,7 +128,10 @@ export class BusinessAccessGuard implements CanActivate {
       businessId,
     );
     if (!membership) {
-      throw new ForbiddenException('You do not have access to this business');
+      throw new ForbiddenException({
+        code: 'BUSINESS_ACCESS_DENIED',
+        message: 'You do not have access to this business',
+      });
     }
     request.businessUser = membership as RequestBusinessUser;
 
@@ -218,9 +221,11 @@ export class BusinessAccessGuard implements CanActivate {
 
     if (requiredRoles && requiredRoles.length > 0) {
       if (!requiredRoles.includes(effectiveRole)) {
-        throw new ForbiddenException(
-          'You do not have permission to perform this action',
-        );
+        throw new ForbiddenException({
+          code: 'ROLE_REQUIRED',
+          message: 'You do not have permission to perform this action',
+          details: { requiredRoles },
+        });
       }
     }
 
@@ -240,9 +245,15 @@ export class BusinessAccessGuard implements CanActivate {
       );
       const hasAll = requiredPermissions.every((perm) => held.has(perm));
       if (!hasAll) {
-        throw new ForbiddenException(
-          'You do not have the required permissions for this action',
-        );
+        throw new ForbiddenException({
+          code: 'PERMISSION_REQUIRED',
+          message: 'You do not have the required permissions for this action',
+          details: {
+            requiredPermissions: requiredPermissions.filter(
+              (perm) => !held.has(perm),
+            ),
+          },
+        });
       }
     }
 

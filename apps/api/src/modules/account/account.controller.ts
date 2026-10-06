@@ -7,7 +7,11 @@ import {
 } from '@nestjs/common';
 import { Session } from '@thallesp/nestjs-better-auth';
 import { AccountService } from './account.service';
-import { GetAccountDashboardDto } from './dto';
+import { ApiOkResponse } from '@nestjs/swagger';
+import {
+  GetAccountDashboardDto,
+  ImpersonationStatusResponseDto,
+} from './dto';
 import { Sanitize, UserSession } from 'src/lib/common';
 
 /**
@@ -53,5 +57,22 @@ export class AccountController {
       session.user.id,
     );
     return { summaries };
+  }
+
+  /**
+   * Whether the current session is an admin impersonation (BE-08). Every
+   * protected shell renders its banner from this, never from a cookie. Not
+   * business-scoped and keyed to the caller's own session id.
+   */
+  @Get('impersonation')
+  @ApiOkResponse({ type: ImpersonationStatusResponseDto })
+  async getImpersonation(
+    @Session() session: UserSession,
+  ): Promise<ImpersonationStatusResponseDto> {
+    return {
+      impersonation: await this.accountService.getImpersonationState(
+        session.session?.id,
+      ),
+    };
   }
 }
