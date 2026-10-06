@@ -252,6 +252,15 @@ Shortcuts are ignored while focus is in an input, textarea, select or contentedi
   - **Never navigates after submit.** The flow stays on the page: order → payment → receipt → cleared cart.
   - The cancel toast points the user to the Orders list.
 
+## Design references
+Visual references (inspiration, not spec): [R03](../../../../../../../design-refs/R03-pos-product-grid-order-panel.png), [R04](../../../../../../../design-refs/R04-floor-plan-table-details.png).
+- **Item grid (R03):** the category chips are the existing tabs (All, Favorites, categories, groups, saved `posLayout`), with search over name and description. Each card shows image, name, price and an availability badge driven only by the item's `isAvailable` from `GET …/menu`: "Available" or "Sold out" (`POS-NEW-ORDER-SA-09`). No "Last N items" badge: no menu read returns a remaining count (`POS-NEW-ORDER-SA-10`). Tapping a card quick-adds, or opens the modifier dialog when the item has options.
+- **Order panel header (R03):** customer (phone lookup or quick add), order type and table come first. Order types follow `enabledFeatures` (POS-FR-27), not R03's fixed "Dine in"; the table select lists `available` tables from `GET …/tables`, grouped by `position.section`.
+- **Cart lines (R03):** "N items" with "Clear all" (undoable), then lines with modifier tags from the chosen options, a quantity stepper (minimum 1) and Edit, which reopens the modifier dialog with the line's option ids so the line stays contract-shaped.
+- **Promo row (R03):** opens the coupon or manual-discount flow (`POS-NEW-ORDER-SA-04`, `-SA-07`). A manual discount over the STAFF limit needs a manager PIN (BE-POS-03, POS-FR-69). The row shows the discount the quote applied, never a client-side percentage.
+- **Totals (R03):** every figure comes from `POST …/orders/quote`, in `priceOrder` order: subtotal → discount → service charge → per-line GST shown as CGST + SGST (or IGST) → total, in ₹ with `en-IN` grouping. R03's single "Tax (8%)" line is not copied. The primary action is "Place order", disabled until a quote for the current cart has succeeded (`POS-NEW-ORDER-MF-03`).
+- **Table pick (R04):** a floor view of the same `GET …/tables` data (section tabs, status legend) can stand in for the plain table list; only `available` tables are selectable.
+
 ## Known issues and rebuild notes
 - **Totals:**
   - The current page already uses `POST /orders/quote` (FIX-LOG 2026-10-06). Keep it as the only source of totals.
@@ -344,3 +353,5 @@ Shortcuts are ignored while focus is in an input, textarea, select or contentedi
 | `POS-NEW-ORDER-SA-06` | P2 | Order priority (`low/normal/high/urgent`) and estimated minutes at the till; the KDS already sorts by priority. | Existing (`CreateOrderDto.priority`, `estimatedMinutes`) | `order.dto.ts:220-227` |
 | `POS-NEW-ORDER-SA-07` | P2 | Coupon code at the till. | Existing DTO field (`DiscountDto.code`); confirm the POS path validates coupons | "Not supported here" |
 | `POS-NEW-ORDER-SA-08` | P2 | A link to the order page when a POS order has a pending self-reported payment (confirm/reject lives there). | Existing (`POST …/payments/self-reports/:paymentId/{confirm,reject}`) | README "Rebuild requirements" |
+| `POS-NEW-ORDER-SA-09` | P2 | Show unavailable items as disabled "Sold out" cards instead of dropping them in load, so staff can tell a customer an item is off; MANAGER+ can toggle availability from the card's menu. | Existing (`isAvailable` on items in `GET …/menu`; `POST …/menu/items/:itemId/toggle-availability`, MANAGER+) | design-refs R03 |
+| `POS-NEW-ORDER-SA-10` | P2 | "Last N left" badge for items whose stock runs low. | Needs backend work: no menu read exposes a remaining count; it would be computed from the item's `ingredients[].inventoryItemId` / `quantityUsed` against `InventoryItem.currentStock` | design-refs R03 |

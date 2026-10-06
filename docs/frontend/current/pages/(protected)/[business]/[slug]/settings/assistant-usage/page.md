@@ -65,6 +65,15 @@ None client-side. There's no date-range picker even though the API accepts `from
 - **Reached from:** settings section nav ("Assistant usage").
 - **Links / goes to:** none.
 
+## Design references
+
+Visual references (inspiration, not spec; see [design-refs/README.md](../../../../../../../design-refs/README.md)): [R13](../../../../../../../design-refs/R13-settings-section-form-completion.png)
+
+- **Visibility:** listed in the settings nav only when `ai-assistant` is enabled. The page is read-only, with no save footer.
+- **Scope:** "Just me" vs "Whole business" as a two-option radio group, for owners only.
+- **Allowance:** today's usage as a limit with a count (used / cap) from the quota payload, plus a date-range control (`SETTINGS-ASSISTANT-USAGE-SA-01`).
+- **Money:** no cost figures until `costMinor` is real.
+
 ## Known issues and rebuild notes
 - **Gate in the route guard:** add `/settings/assistant-usage` → `ai-assistant` (or a nav-level feature check) so a disabled feature doesn't show a raw 403 message.
 - **Date-range control:** offer one (`from`, `to`).

@@ -76,6 +76,13 @@ None. Refresh-after-mutation via `invalidate('app:inventory')`, which re-runs al
 - **Reached from:** sidebar Inventory → Stock; bottom nav Inventory.
 - **Links / goes to:** nothing (purchase orders and suppliers are not linked from here).
 
+## Design references
+See [design-refs](../../../../../../../design-refs/README.md): [R08](../../../../../../../design-refs/R08-pos-dashboard-kpis-low-stock.jpg) (low-stock alert list), [R09](../../../../../../../design-refs/R09-sales-dashboard-activity-feed.png) (stock status badges).
+- **R08 low-stock alert list** → a Low stock view fed by `GET /inventory/low-stock` (active items with server `status` `LOW_STOCK` or `OUT_OF_STOCK`, lowest stock first), each row showing name, current stock and unit. Same `inventory` feature gate as the page; any member may read it. Not a count over the loaded page (`INVENTORY-STOCK-SA-03`).
+- **R08 low-stock row → action** → for MANAGER+ the row offers "Add to PO" (`INVENTORY-STOCK-SA-05`); STAFF see the list read-only plus their allowed adjust types.
+- **R09 stock status badge** → one badge per item row (In stock / Low stock / Out of stock) from the item's server `status`, which the backend recalculates on every write (`calculateStatus`: ≤ 0 out, ≤ `minimumStock` low). Status colours come from the shared status map, not per-badge colours (`INVENTORY-STOCK-SA-07`).
+- **R08 header counts** → "Low stock" and "Out of stock" counts come from `GET /inventory/stats` (`lowStockCount`, `outOfStockCount`), per `INVENTORY-STOCK-MF-03`.
+
 ## Known issues and rebuild notes
 - **FE-02:** export uses a relative `/api/business/...` URL without `/v1`, so it 404s everywhere. Build from the API base. See `docs/api-audit/09-frontend-contract.md`.
 - **FE §4 stale list:** server `@HttpCacheTTL(30)` on `GET /inventory` (and `/stats`) isn't invalidated on writes, so after add/edit/adjust the re-fetched list can still be stale for up to 30s. The client 30s GET cache ([global/](../../../../../../global/), API client) does not apply to load calls but does apply to any rebuild that fetches with the browser client. Rebuild: no shared cache on lists you just mutated, or apply the mutation response locally.
@@ -110,3 +117,4 @@ None. Refresh-after-mutation via `invalidate('app:inventory')`, which re-runs al
 | `INVENTORY-STOCK-SA-04` | P2 | Barcode lookup and scan-to-receive (`#lookupInventoryByBarcode`, `#scanReceiveInventory`). | existing endpoints (duplicate barcodes allowed, CAT-33) | CAT-33 |
 | `INVENTORY-STOCK-SA-05` | P2 | Create a purchase order from a reorder suggestion; links to POs and suppliers. | existing endpoints (PO creation blocked by FE-06 today) | FE-06 |
 | `INVENTORY-STOCK-SA-06` | P2 | Server-side name/SKU search. | needs backend work | — |
+| `INVENTORY-STOCK-SA-07` | P1 | Stock status badge (In stock / Low stock / Out of stock) from the item's server `status`, replacing today's client ratio (Critical < 0.5, Low < 1), which disagrees with the server at `current = minimum` and has no "out of stock". | existing endpoint `GET /business/:businessId/inventory` (`status` per item, set by `inventory.service.ts#calculateStatus`) | design-refs R09 |

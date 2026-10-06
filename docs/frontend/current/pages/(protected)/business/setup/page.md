@@ -194,6 +194,16 @@ None.
   - `/franchise/{slug}/locations`
   - `/login`
 
+## Design references
+
+Visual references (inspiration, not spec; see [design-refs/README.md](../../../../../design-refs/README.md)): [R13](../../../../../design-refs/R13-settings-section-form-completion.png) · [R14](../../../../../design-refs/R14-quick-start-locked-dashboard.png)
+
+- **Step nav (R13 section nav):** lists the visible steps by id with each step's state from `GET /business/:businessId/onboarding` (`completed`, `skippedStepIds`, `currentStepId`, `furthestStepId`). R13's completion meter becomes "N of M steps done", derived from that state, never a stored percentage. Jumping is allowed only up to `furthestStepId` (`BUSINESS-SETUP-SA-03`).
+- **Footer (R13 Back / Save and continue):** maps to Back and Next. Next awaits the step's own save (create, feature apply, the payment/tax saves, `PATCH …/onboarding`) and stays on the step if it fails. Where Skip is allowed it sits beside them and syncs `skippedStepIds`.
+- **Features step (R13 option cards, "Upgrade plan" badge, "2/5" limit):** one card per extra from `GET /business/:businessId/features`. Extras above the owner's tier show "Requires <minimumTier>" with an upgrade link instead of a toggle. The counter is `extraSlotsUsed / extraSlots` and appears only on FREE (`BUSINESS-SETUP-SA-04`).
+- **Radio cards:** business type uses radio cards limited to the launch types (restaurant, cafe, bar, food truck) and is locked after creation. Tax uses radio cards for "Collect GST" vs "Don't collect tax", with GST shown read-only and no example tax totals.
+- **Review (R14 quick-start cards):** the optional steps and the "Recommended next" items render as checklist cards, each marked done or skipped with its summary and a Continue link to the tenant route. Every state comes from server data (`BUSINESS-SETUP-SA-05`). Don't copy R14's KYB and director steps: they don't exist here.
+
 ## Known issues and rebuild notes
 - **Business-type parity is enforced by a lint guard** (see [domain-constants.md](../../../../global/domain-constants.md)).
   - The type list must equal the backend `BUSINESS_TYPES` in `business-types.config.ts`: restaurant, cafe, bar, food_truck, salon, spa, gym, retail, clinic, other (10). It matches today.
@@ -236,3 +246,6 @@ None.
 |---|---|---|---|---|
 | `BUSINESS-SETUP-SA-01` | P1 | Business-type change preview on resume: `POST /business/:businessId/features/preview-type-change {newType}` (owner or super admin) shows `willBeDisabled`, `willBeAdded`, `newSlotLimit`, then `PATCH /business/:id {type}`. | existing | `business.controller.ts:296` |
 | `BUSINESS-SETUP-SA-02` | P1 | Pre-check the location limit (`GET /subscription/usage` `locationsCount`/`locationLimit`) before step 1. | existing | Access |
+| `BUSINESS-SETUP-SA-03` | P1 | Step nav showing each step's server state (done with summary, skipped, current, not reached) and "N of M steps done". | existing: `GET` / `PATCH /business/:businessId/onboarding` (`completed`, `skippedStepIds`, `currentStepId`, `furthestStepId`) | design-refs R13 |
+| `BUSINESS-SETUP-SA-04` | P1 | Plan-gated extras on the features step: "Requires <tier>" badge with an upgrade link instead of a toggle, `dependsOn` shown on the card, and the slot counter only on FREE. | existing: `GET /business/:businessId/features` (`availableFeatures[].minimumTier`, `dependsOn`, `extraSlots`, `extraSlotsUsed`, `tier`) | design-refs R13 |
+| `BUSINESS-SETUP-SA-05` | P1 | "Recommended next" checklist on review, with each item's state read from data: payment gateway ready, hours set, service charge set. | existing: `GET /business/:businessId/payment-credentials` and `settings.businessHours` from `GET /business/slug/:slug/context`; service charge needs backend work (`SETTINGS-SA-01`) | design-refs R14 |

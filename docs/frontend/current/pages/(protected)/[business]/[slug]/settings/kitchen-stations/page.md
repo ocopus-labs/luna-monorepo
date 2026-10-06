@@ -66,6 +66,14 @@ None. The KDS page reads stations separately.
 - **Reached from:** settings section nav ("Kitchen stations").
 - **Links / goes to:** none.
 
+## Design references
+
+Visual references (inspiration, not spec; see [design-refs/README.md](../../../../../../../design-refs/README.md)): [R13](../../../../../../../design-refs/R13-settings-section-form-completion.png)
+
+- **Plan-gated section (R13 "Upgrade plan" badge):** without `kitchenDisplay` on the owner's plan, show the upgrade state naming the tier (owners link to billing). Without `kds` enabled, show the feature-off state, never an empty list.
+- **Station cards:** name, colour identifier and assigned category **names**, with a warning listing the categories in `GET …/kitchen-stations/unassigned-categories`.
+- **Actions:** add and edit in a dialog. Delete confirms and shows the active-orders 409 inline.
+
 ## Known issues and rebuild notes
 - **Gate by `kds` and `kitchenDisplay`:** hide the nav item, or show feature-off and upgrade states, instead of an empty page.
 - **Resolve category names** from the menu categories API. Today assigned categories show as ids.

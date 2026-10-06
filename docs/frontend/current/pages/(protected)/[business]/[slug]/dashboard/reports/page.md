@@ -72,6 +72,14 @@ None client-side. Server: `days`/window ≤ 366, valid ISO dates.
 - **Reached from:** sidebar "Dashboard → Reports", bottom-nav "Money → Reports". The builder's "Back to Reports".
 - **Links / goes to:** none. The page has **no link to `reports/builder` or `reports/gst`**, so both are reachable only by URL.
 
+## Design references
+Refs: [R07](../../../../../../../design-refs/R07-reports-generate-and-list.png). Adaptation rules and "don't copy" lists: [design-refs/README.md](../../../../../../../design-refs/README.md).
+- **Header (R07):** title and period. Then "Custom report" → `reports/builder`, which has no link today (ANL-FR-31). Then "Ask the assistant", only for `AGENT_ROLES` with `ai-assistant` on (`DASHBOARD-REPORTS-SA-05`).
+- **Quick-generate cards (R07)** are the ANL-FR-29 export catalogue, not R07's statements: Sales; GST summary (opens `reports/gst`, `gst_india` only); Expenses; Inventory (labelled as a snapshot); Team roster; Customer list (confirms the PII). Each card's "Generate" downloads the server export for the screen range. A card is not shown when its role or feature is missing.
+- **Stat cards (R07):** omit "Total / Downloaded / Scheduled reports" and "Last generated". These exports are streamed and never recorded, and scheduling is a PRD 14 non-goal. Only counts an API returns may appear.
+- **Generated / saved list (R07):** only two lists exist server-side. Saved builder reports are `DASHBOARD-REPORTS-SA-03`; accounting exports, persisted with a status, are `DASHBOARD-REPORTS-SA-04`. Rows show name, range, format, created on and status. The row menu offers Run or Download, and Delete only for the creator.
+- **Don't copy:** balance sheet, cash flow, budget vs actual, and "Scheduled" status chips.
+
 ## Known issues and rebuild notes
 - **Stale data after a period change (bug):** `report`/`salesSummary`/`topItems`/`paymentBreakdown` are `$state(data.x)`, which only captures the initial value. Because `goto` stays on the same component, changing the period updates the labels but **keeps the old numbers**. CSV/PDF then export stale data under the new period name. Derive these values from `data`.
 - **FE-02 / FE-03** ([09-frontend-contract.md](../../../../../../../../api-audit/09-frontend-contract.md)): every quick-export CSV uses a relative `/api/business/...` path (no `/v1`, not `PUBLIC_API_BASE`) and 404s. Build export URLs from the API base (README "Rebuild requirements").
@@ -112,3 +120,6 @@ None client-side. Server: `days`/window ≤ 366, valid ISO dates.
 |---|---|---|---|---|
 | `DASHBOARD-REPORTS-SA-01` | P2 | Generate/view the stored daily analytics snapshot for a date (manager+). | existing `GET …/analytics/daily/:date`, `POST …/analytics/daily/generate`; `analytics.ts#getDailyAnalytics`, `#generateDailyAnalytics` have no caller | coverage |
 | `DASHBOARD-REPORTS-SA-02` | P2 | Handle `FEATURE_DISABLED` / `RATE_LIMITED` on exports. | existing guard codes | README Rebuild requirements |
+| `DASHBOARD-REPORTS-SA-03` | P2 | "Saved reports" list on the hub (name, creator, shared, created on). Run opens the result in `reports/builder`. MANAGER+. | existing `GET …/analytics/reports/saved`, `GET …/analytics/reports/saved/:reportId/run` (OWN/FO/MGR) | design-refs R07 |
+| `DASHBOARD-REPORTS-SA-04` | P2 | Generated-exports history (R07 table): accounting exports with provider, range, format, generated on, status (`generating`/`ready`/`failed`/`downloaded`) and re-download. Doubles as the ACCOUNTANT entry. | existing `GET …/accounting/exports`, `GET …/accounting/exports/:id/download` (OWN/FO/MGR/ACCOUNTANT). Sales/GST/expense/inventory exports are streamed and not persisted; listing them needs backend work (an export-run record) | design-refs R07 |
+| `DASHBOARD-REPORTS-SA-05` | P2 | "Ask the assistant" header action that opens a new assistant session. | existing `POST …/agent/sessions` (`AGENT_ROLES`, feature `ai-assistant`) | design-refs R07 |

@@ -77,6 +77,12 @@ None.
 - **Reached from:** URL only. No page links here.
 - **Links / goes to:** `dashboard/reports`.
 
+## Design references
+Refs: [R07](../../../../../../../../design-refs/R07-reports-generate-and-list.png). Adaptation rules and "don't copy" lists: [design-refs/README.md](../../../../../../../../design-refs/README.md).
+- R07's "Generate custom report" lands here from the hub (ANL-FR-31). The 4-step wizard stays. Metrics and dimensions come from `analytics/reports/metrics` / `dimensions`.
+- R07's generated-reports table becomes the saved-report list (`GET …/analytics/reports/saved`): name, creator, shared, created on. The row menu has Run (uncached `saved/:reportId/run`, ANL-FR-33) and, for the creator only, Delete (ANL-FR-35). No status or format column: runs are synchronous and not stored, and the only format is a CSV of the shown result (ANL-FR-36).
+- **Don't copy:** stat cards (total, downloaded, scheduled) and scheduling. There is no backend for them, and scheduling is a PRD 14 non-goal.
+
 ## Known issues and rebuild notes
 - **Saved-run caching:** `runSavedReport` is a browser GET through the shared client, so it is **cached for 30 s by URL**. Re-running a saved report within 30 s returns the old result ([api-client.md](../../../../../../../global/api-client.md); FE §4 in [09-frontend-contract.md](../../../../../../../../../api-audit/09-frontend-contract.md)).
 - **Filters:**

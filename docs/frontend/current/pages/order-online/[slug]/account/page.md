@@ -62,6 +62,14 @@ None.
 - **Reached from:** the storefront header (signed in).
 - **Links / goes to:** the storefront (back, sign out, reorder, possibly for a different `slug`).
 
+## Design references
+Visual references (inspiration, not spec): [R02](../../../../../design-refs/R02-customer-account-order-history.png).
+- **Account nav (R02):** profile, order history, addresses, loyalty points, sessions, and the privacy actions (download data, delete account). Not copied: subscriptions, wishlist, saved payment methods and referral links (no FR or backend).
+- **Order list controls (R02):** "This restaurant" / "All" tabs and cursor "Load more". R02's search and sort aren't offered: `GET /customer-auth/me/orders` takes only `slug`, `cursor` and `limit`.
+- **Order cards (R02):** collapsed: order number, date, restaurant, a status pill from the order status plus refund-aware payment status (ONL-FR-54), the item names and `pricing.total` in ₹ (`en-IN`). Expanded: each item with its modifiers, unit price × quantity and line total from the order's `items` (`ORDER-ONLINE-SLUG-ACCOUNT-SA-06`).
+- **Track order (R02):** links to `order/track/[trackingToken]`, but `/me/orders` doesn't return the token today (same row).
+- **Card actions:** Reorder (confirm before replacing the cart, ONL-FR-55) and Rate items on completed orders (ONL-FR-56).
+
 ## Known issues and rebuild notes
 - **Missing GDPR UI (FE contract §2).** The backend has these routes, but the page has no buttons for them:
   - `POST /customer-auth/me/export` (3/min): a JSON export. The backend omits addresses and some PII (CUS-21).
@@ -97,3 +105,4 @@ None.
 | `ORDER-ONLINE-SLUG-ACCOUNT-SA-03` | P0 | Pending-deletion banner with Cancel deletion | existing `POST /customer-auth/me/cancel-deletion`; profile must expose `deletionRequestedAt` (needs backend work) | `customer-me.controller.ts:98`; CUS-20 |
 | `ORDER-ONLINE-SLUG-ACCOUNT-SA-04` | P1 | Phone add/verify in the account | existing phone-number routes; blocked by CUS-07/08 | CUS-07/08 |
 | `ORDER-ONLINE-SLUG-ACCOUNT-SA-05` | P1 | Refund/balance states in order history (`partial`, `partially_refunded`, `refunded`) | existing (`paymentStatus` in `/me/orders`) | this page |
+| `ORDER-ONLINE-SLUG-ACCOUNT-SA-06` | P2 | Expandable order cards: item lines with modifiers, unit price × quantity and line total, plus a "Track order" link for open orders. | Lines: existing (`items` and `pricing` in `GET /customer-auth/me/orders`). Track link: needs backend work, `/me/orders` doesn't select the token (stored at `customerInfo.trackingToken`, `customer-me.service.ts` `getOrders`) | design-refs R02 |

@@ -55,6 +55,15 @@ None.
 - **Reached from:** the `/franchise` "Create franchise" button and its empty state.
 - **Links / goes to:** `/franchise/:slug` on finish; `/dashboard` on cancel.
 
+## Design references
+
+Visual references (inspiration, not spec; see [design-refs/README.md](../../../../../design-refs/README.md)): [R13](../../../../../design-refs/R13-settings-section-form-completion.png)
+
+- **Step nav (R13):** Brand, First location, Payment & tax (`FRANCHISE-SETUP-SA-02`) and Menu template, with Back / Save and continue. Steps already created are shown as done and are never re-created on resume (`FRANCHISE-SETUP-MF-01`).
+- **Plan check before Brand:** the multi-location allowance is checked first (`FRANCHISE-SETUP-SA-01`). At the limit, show the upgrade state instead of the form.
+- **First location:** reuses the business-essentials card (type radio cards limited to the launch types).
+- **Menu template:** the step stays hidden until the template schema exists (`FRANCHISE-SETUP-MF-03`).
+
 ## Known issues and rebuild notes
 - **This is not transactional.** The franchise is created on step 1 and the location on step 2. If the user abandons the wizard, they're left with a franchise that has no locations, and a reload restarts the wizard (which would create a second franchise). The rebuild should either submit everything at the end or resume an existing draft franchise.
 - **The franchise menu template is stored as `{template: "indian"}`.** It is a key, not a menu. `POST /franchise/:id/sync-menu` (on the [locations](../%5BfranchiseSlug%5D/locations/page.md) page) writes the template JSON into `MenuItem.categories` on **every** item at every location (a known backend limitation, see `docs/FRANCHISE-STATUS.md`). That makes the template pushed from this wizard destructive. Don't rebuild the push action until the template schema is defined.

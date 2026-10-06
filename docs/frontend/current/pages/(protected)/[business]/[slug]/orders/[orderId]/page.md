@@ -188,6 +188,14 @@ None. The page subscribes to no socket events and doesn't poll ([realtime.md](..
   - appointment checkout (`appointment-dialog.svelte`)
 - **Links / goes to:** back (history), or `…/orders/pending`.
 
+## Design references
+Visual references (inspiration, not spec): [R04](../../../../../../../design-refs/R04-floor-plan-table-details.png).
+- **Header (R04 details panel):** order number, payment status badge (R04's "Unpaid" maps to the payment status map in `@ocopus/domain`), customer, order type and table. Actions: print bill, reprint KOT, add payment (R04's "Payment now"), mark complete, each shown per role and legal status.
+- **Item lines (R04):** quantity, name, modifiers from the order-item `modifiers`, line total, and the item's kitchen status from `items[].status` (`pending`, `preparing`, `ready`, `served`, `cancelled`). R04's "Served" / "In preparation" badges map directly; marking a ready item served from here is `ORDERS-ORDERID-SA-08`.
+- **Add items (R04):** opens the add-items picker (`ORDERS-ORDERID-SA-01`), with the preview from `POST …/orders/quote` and the saved total from the response.
+- **Payment summary (R04):** subtotal, discount (coupon, loyalty or manual, as priced; R04's "Member discount (10%)" is never a client percentage), service charge, CGST + SGST (or IGST), total, paid and balance due, all from the order's `pricing` and `balanceDue`, in ₹ (`en-IN`).
+- **Late warning (R04):** only when the order has `estimatedCompletionTime` (set when `estimatedMinutes` was sent at create); see `KITCHEN-DISPLAY-ORDERS-SA-03`. No client-invented threshold.
+
 ## Known issues and rebuild notes
 - **Payment data is silently dropped.** The dialog collects card transaction reference (required), UPI UTR and tip, but `handlePaymentComplete` sends only `{orderId, amount, method, cashReceived}`. The backend accepts `transactionReference` and `tipAmount`. Likewise the refund dialog's **reason and method** are discarded: the page sends `reason: ''` and the original method, so a staff choice of "cash" for a gateway payment still refunds via the gateway.
 - **Wrong receipt for "latest".** Payments arrive newest first, but Print and `?print=true` open `payments[length-1]`, which is the **oldest** payment (it can be a cancelled self-report). The `?print` effect strips the param with `history.replaceState`, which SvelteKit's `$page.url` doesn't see, so the effect can fire again when `payments` changes after a mutation. With no payments the param is silently ignored.
@@ -243,3 +251,4 @@ None. The page subscribes to no socket events and doesn't poll ([realtime.md](..
 | `ORDERS-ORDERID-SA-05` | P2 | Refund history per payment. | existing `GET …/payments/:paymentId/refunds`; `payment.ts#getRefunds` unused | coverage |
 | `ORDERS-ORDERID-SA-06` | P2 | Void a mistaken payment (MANAGER+). | existing `DELETE …/payments/:paymentId`; `payment.ts#deletePayment` unused | coverage |
 | `ORDERS-ORDERID-SA-07` | P2 | Handle `FEATURE_DISABLED` / `FEATURE_GRACE_READONLY` / `BUSINESS_SUSPENDED` / `RATE_LIMITED` (payment throttle 1/2 s) as states, not toasts. | existing guard codes | README Rebuild requirements |
+| `ORDERS-ORDERID-SA-08` | P2 | Per-item kitchen status on each line, with "Mark served" for `ready` items (floor staff serving from the order page). | Existing (`items[].status` in `GET …/orders/:orderId`; `PATCH …/orders/:orderId/items/:itemId/status` and `…/items/bulk-status`, STAFF+) | design-refs R04 |

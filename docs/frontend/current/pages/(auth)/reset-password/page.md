@@ -37,6 +37,14 @@ Required, ≥ 8 characters, and must match the confirmation. The server enforces
 - **Reached from:** the reset email link (`redirectTo` set by `/forget-password`).
 - **Links / goes to:** `/login`, `/forget-password`.
 
+## Design references
+
+Visual references (inspiration, not spec; see [design-refs/README.md](../../../../design-refs/README.md)): [R15](../../../../design-refs/R15-sign-in-split.png)
+
+- **If the link flow is kept:** the same split frame as [login](../login/page.md), with new password and confirm on the form side. A missing token or `?error=INVALID_TOKEN` replaces the form with a "request a new link" action to `/forget-password`.
+- **If the OTP reset is adopted:** this route redirects to `/forget-password` and has no frame of its own.
+- **Footer:** a back-to-login link. No Google button.
+
 ## Known issues and rebuild notes
 - It is unreachable today because no reset email is ever sent (see [forget-password](../forget-password/page.md)). If the rebuild uses the email-OTP reset, this page merges into the request page.
 - Better Auth's link flow redirects to `redirectTo?token=…`, or to `?error=INVALID_TOKEN` on a bad link. Handle the `error` param.

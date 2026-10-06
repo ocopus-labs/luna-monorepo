@@ -138,6 +138,15 @@ None. There's no socket or polling. Changes made elsewhere (POS seating a table,
   - `orders/<orderId>`
   - Tabs: `tables/reservations`, `tables/waitlist`
 
+## Design references
+Visual references (inspiration, not spec): [R04](../../../../../../../design-refs/R04-floor-plan-table-details.png).
+- **Section tabs (R04 floor tabs):** one tab per `position.section`, as TBL-FR-41. `position.floor` also exists in the table DTO but nothing sets it, so sections, not floors, drive the tabs; with no sections there is one canvas.
+- **Legend and tiles (R04):** a legend from the table status map (`available`, `occupied`, `reserved`, `maintenance`, `out_of_service`). Occupied tiles show `currentSession.currentTotal` in ₹ ("—" when `null`) and the time since `currentSession.startedAt`. Reserved tiles show the next booking time from the `reservations[]` that `GET …/tables` embeds (`TABLES-LAYOUT-SA-06`).
+- **Details panel (R04):** selecting a table opens a side panel. For an occupied table: order number, customer, order type, payment status, item lines with per-item kitchen status (`items[].status`), Add items, print bill and take payment (`TABLES-LAYOUT-SA-05`). For other statuses: the card actions (Start order, Seat party, Set available).
+- **Panel totals:** the order's server `pricing` (discount → service charge → CGST + SGST), never recomputed. R04's "Member discount (10%)" is whatever loyalty, coupon or manual discount was priced.
+- **"Late served" (R04):** only if the order has `estimatedCompletionTime` (`KITCHEN-DISPLAY-ORDERS-SA-03`); otherwise omitted.
+- R04's "Add Order" is Start order on the POS. The store selector and OPEN pill belong to the app shell (business switcher; open or closed from business hours).
+
 ## Known issues and rebuild notes
 - **Stale data.** No realtime and no refresh. Add table-status realtime or a refetch when the page becomes visible. The server `@HttpCacheTTL(10)` on `GET /tables` is never invalidated, so a reload right after a change can be up to 10s stale ([09-frontend-contract](../../../../../../../../api-audit/09-frontend-contract.md) §4).
 - **Edits leak before save.** The edit dialog copies the table shallowly, so `bind:value={editingTable.position.section}` writes into the list's own `position` object. A section edit shows in the grid before Save and stays after Cancel.
@@ -172,3 +181,5 @@ None. There's no socket or polling. Changes made elsewhere (POS seating a table,
 | `TABLES-LAYOUT-SA-02` | P2 | Maintenance log entry (MANAGER+) when setting `maintenance`/`out_of_service`. | existing `POST …/tables/:id/maintenance`; `table.ts#addMaintenanceLog` has no caller | coverage |
 | `TABLES-LAYOUT-SA-03` | P2 | Table detail (session, order, maintenance history) by id/number. | existing `GET …/tables/:id`, `…/tables/number/:n`; `table.ts#getTableById`, `#getTableByNumber` have no caller | coverage |
 | `TABLES-LAYOUT-SA-04` | P2 | Bulk-create tables from this page (today only in business setup). | existing `POST …/tables/bulk` (`table.ts#bulkCreateTables`, called only by `business-setup/tables-setup-step.svelte`) | coverage |
+| `TABLES-LAYOUT-SA-05` | P1 | Table details panel: selecting an occupied table shows its open order (number, customer, type, payment status, item lines with per-item kitchen status and modifiers, server totals) with Add items, print bill and take payment, without leaving the floor. | Existing (`currentSession.orderId` from `GET …/tables`; `GET …/orders/:orderId` with `items[].status`; `POST …/orders/:orderId/items`; `POST …/payments`; `GET …/payments/:paymentId/receipt`) | design-refs R04 |
+| `TABLES-LAYOUT-SA-06` | P2 | Next booking time on a table's tile (reserved, or available with a booking later today). | Existing (`GET …/tables` includes today's `reservations[]` in `pending`/`confirmed`/`seated`, ordered by `reservationTime`); "today" is the server's UTC date (`table.service.ts` `findAll`), so needs backend work for the business-timezone day | design-refs R04 |

@@ -48,6 +48,15 @@ None.
 - **Reached from:** the billing section tabs.
 - **Links / goes to:** the Dodo portal (new tab) and `/dashboard/billing`.
 
+## Design references
+
+Visual references (inspiration, not spec; see [design-refs/README.md](../../../../../../design-refs/README.md)): [R01](../../../../../../design-refs/R01-shell-sidebar-transactions-table.png) · [R13](../../../../../../design-refs/R13-settings-section-form-completion.png)
+
+- **No invoice table:** invoices stay with the provider, so R01's table doesn't apply. The backend stores no subscription payments: `payment.succeeded` only updates the billing period. Revisit only if an invoice-list endpoint is added.
+- **Page header (R01):** title and subtitle. The primary action is "Open payment portal" (`POST /subscription/portal`) when `hasBillingAccount`, otherwise "See plans".
+- **Summary card:** plan, price in ₹ (`en-IN`), status, and the renewal or scheduled-cancel date, with links to the plan and cancel actions on [billing](../page.md).
+- **Section nav:** the billing tabs (Plan & modules, Usage, Invoices) play the role of R13's section nav.
+
 ## Known issues and rebuild notes
 - The portal is opened with `window.open` *after* an await, so popup blockers can swallow it. Open a blank window synchronously and set its location, or navigate the current tab.
 - There's no in-app invoice history. That's a product decision (provider-held). Keep it unless the backend adds an invoice list.

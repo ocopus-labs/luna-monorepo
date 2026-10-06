@@ -101,6 +101,13 @@ Today `userFriendlyError` maps every 403 to "You don't have permission…" and d
 - **Reached from:** sidebar Team → Members.
 - **Links / goes to:** sidebar siblings `team/schedule`, `team/commissions`. No links out of the page.
 
+## Design references
+See [design-refs](../../../../../../design-refs/README.md): [R12](../../../../../../design-refs/R12-dashboard-team-time-tracker.png) (team list with per-person status, time tracker), [R08](../../../../../../design-refs/R08-pos-dashboard-kpis-low-stock.jpg) (staff on duty).
+- **R12 team list with per-person status** → each member row carries a live attendance status (clocked in since HH:mm / off) from `StaffShift` records, not R12's task statuses. Visible to owner, franchise owner and manager (the roles that may read clock data), with `team` on. No API returns per-member on-duty state today (`TEAM-SA-08`).
+- **R08 "N staff on duty"** → a count above the list, MANAGER+ with `team` on. Same data as the row status; no per-business count route exists (`getOnDutyCount` is unexposed; ANL-FR-16's `shifts/history` workaround).
+- **R12 time tracker** → the caller's own clock widget: Clock in when `GET /team/shifts/current` is empty, otherwise the open shift's start time and a running elapsed time with Clock out (`POST /team/shifts/clock-out`, optional notes). Any member with `team` on; PRD 11 moves it to the shell (TEAM-FR-28). R12's pause maps to a break, which the backend doesn't model (`TEAM-SA-09`).
+- **R12 "Add member"** → the Invite action, owner/franchise owner/manager only (`TEAM-MF-03`).
+
 ## Known issues and rebuild notes
 - **Permission model mismatch.** The backend's effective permissions are `member.permissions ∩ roleDefaults` (`getEffectivePermissions`), so it is revoke-only. The editor does the opposite: it locks defaults on and lets you toggle only non-default permissions, which have no effect. The rebuild must show the effective set, allow revoking defaults, and send the full remaining list, or `resetToRoleDefaults: true` (FIX-LOG access batch, "Frontend follow-up").
 - **Role pickers** are hardcoded to manager/staff/accountant/viewer for everyone. Filter by the actor (managers: staff/accountant/viewer only) and use `GET /team/roles`.
@@ -143,3 +150,5 @@ Today `userFriendlyError` maps every 403 to "You don't have permission…" and d
 | `TEAM-SA-05` | P2 | Custom permissions at invite time. | existing (`InviteTeamMemberDto.customPermissions`) | `invite-member.dto.ts` |
 | `TEAM-SA-06` | P2 | Clock-in history for owners/managers; clock-out notes. | existing endpoints `GET /team/shifts/history`, `ClockOutDto.notes` | `team.controller.ts:370,396` |
 | `TEAM-SA-07` | P2 | Member detail view. | existing endpoint `GET /team/:id` (`#getTeamMemberById`, unused) | `team.controller.ts:164` |
+| `TEAM-SA-08` | P2 | Live on-duty status per member in the list (clocked in since HH:mm / off) and an "N on duty" count, MANAGER+. | needs backend work: a list of the business's active `StaffShift`s (a `status=active` filter on `GET /team/shifts/history`, or an `onDuty`/`clockedInAt` field on `GET /team`). `team.service.ts#getOnDutyCount` exists but no route exposes it; `shifts/history` has no status filter. | design-refs R12, R08 |
+| `TEAM-SA-09` | P2 | Break (pause/resume) inside an open clock shift, with break time excluded from `durationMins`. | needs backend work: `StaffShift` has no break fields or endpoints | design-refs R12 |

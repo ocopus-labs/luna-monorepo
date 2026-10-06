@@ -43,6 +43,9 @@ Field-level rules and cross-field rules enforced client-side, plus server rules 
 - **Reached from:**
 - **Links / goes to:**
 
+## Design references
+Optional. Links to `design-refs/Rnn-*.png`, plus bullets on how each pattern maps to this page's data and actions. Behaviour only, no colours or spacing.
+
 ## Known issues and rebuild notes
 - Backend contract problems (link `docs/api-audit/09-frontend-contract.md` FE-xx or audit IDs).
 - Bugs or dead code observed.

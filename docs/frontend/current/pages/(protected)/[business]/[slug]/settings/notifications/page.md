@@ -52,6 +52,14 @@ None.
 - **Reached from:** settings section nav ("Notifications").
 - **Links / goes to:** none.
 
+## Design references
+
+Visual references (inspiration, not spec; see [design-refs/README.md](../../../../../../../design-refs/README.md)): [R13](../../../../../../../design-refs/R13-settings-section-form-completion.png)
+
+- **Only ship a card here once it's backed:** one "Push notifications on this device" card that registers and removes the device token (`SETTINGS-NOTIFICATIONS-SA-01`). For managers and above, a history list from `GET …/notifications/history` (`-SA-02`).
+- **No email or SMS switches:** there's no backend for them, and SMS is deferred.
+- **No save footer:** the push switch takes effect immediately.
+
 ## Known issues and rebuild notes
 - **These preferences do nothing.** Nothing else in the frontend reads the `pref:*` keys, and no backend notification-preferences API exists. Enabling "push" only grants browser permission; it doesn't register a device token.
 - **Unused backend:** `POST`/`DELETE /business/:businessId/notifications/device-token` (STAFF+) and `GET …/notifications/history` (MANAGER+) exist but have no UI here. Register body: `{token, platform}`, both required non-empty strings. Remove body: `{token}`. FE-08: the client's `removeDeviceToken` sends the token in the path, but the backend expects it in the body (`notification.controller.ts:46`, `dto/index.ts`).

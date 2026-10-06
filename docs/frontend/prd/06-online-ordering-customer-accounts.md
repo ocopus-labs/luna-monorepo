@@ -182,6 +182,7 @@ End customers order from the storefront (`/order-online/:slug`, takeaway and del
 | `ONL-FR-60` | Download my data | `POST /customer-auth/me/export` → JSON file download; 429 shows the retry time. | `ORDER-ONLINE-SLUG-ACCOUNT-SA-01`; CUS-21 |
 | `ONL-FR-61` | Delete my account | Confirm dialog states: deleted after 30 days; what is removed; you stay signed in until then; cancel with the Cancel deletion button (signing in again does not cancel). `DELETE /customer-auth/me`. | `ORDER-ONLINE-SLUG-ACCOUNT-SA-02`; GAPS-58 |
 | `ONL-FR-62` | Pending-deletion banner | When `deletionRequestedAt` is set: banner on the account and the signed-in storefront header with the deletion date (`deletionRequestedAt + 30 days`, business-independent, shown in the browser's zone) and Cancel deletion (`POST /customer-auth/me/cancel-deletion`); the banner clears on success. | `ORDER-ONLINE-SLUG-ACCOUNT-SA-03`; BE-12; CUS-20 |
+| `ONL-FR-69` | Expandable order cards | Each history card (ONL-FR-54) expands to its item lines from `items` in `GET /customer-auth/me/orders`: name, modifiers (size, add-ons, group options), unit price × quantity and line total, plus the order's server `pricing` totals, in INR with `en-IN` grouping; nothing is recomputed. Open orders (not `completed`, `cancelled` or refunded) show "Track order" linking to `/order/track/:trackingToken` once `/me/orders` returns the token (BE-DR-06); until then the link is absent and no other lookup is made. Test: a fixture line Burger (Large, Cheese) × 2 at ₹180 shows "Large, Cheese", "₹180.00 × 2" and "₹360.00"; an open order with a token links to its tracker; a completed order has no Track link. | `ORDER-ONLINE-SLUG-ACCOUNT-SA-06`; design-refs R02; BE-DR-06 |
 
 ### 5.11 Platform and PII
 
@@ -288,6 +289,7 @@ Offline: the storefront and QR flows don't queue orders offline (00-foundations 
 | PWA caches customer PII (`…-ACCOUNT-MF-03`) | NetworkOnly, no PII storage | GAPS-55 |
 | Pending payment in sessionStorage (`…-CHECKOUT-MF-09`) | Recovery by server order id in any tab | GAPS-51 |
 | Dodo offered only on QR/tracker | Also an online checkout option | product scope |
+| Order history without item lines or a tracking link (`ORDER-ONLINE-SLUG-ACCOUNT-SA-06`) | Expandable cards with lines and Track order (ONL-FR-69, BE-DR-06) | Design reference R02 (promoted 2026-10-06) |
 
 ## 11. Dependencies and open questions
 
@@ -311,6 +313,7 @@ Offline: the storefront and QR flows don't queue orders offline (00-foundations 
 | not in GAPS §3 | CUS-29: `payment-qr` amount derived from a tracking token; Dodo `returnUrl` allowlist (ONL-FR-38, -43) | **not queued** |
 | not in GAPS §3 | CUS-34: `qr-ordering` enforced on public QR routes and exposed to the QR page (ONL-FR-41) | **not queued** |
 | not in GAPS §3 | CUS-28: feedback DTO (ONL-FR-51) | **not queued** |
+| BE-DR-06 | `GET /me/orders` returns the tracking token for open orders (ONL-FR-69) | queued (FIX-LOG) |
 
 **Open questions:** none; all resolved (see [OPEN-QUESTIONS.md](OPEN-QUESTIONS.md)).
 

@@ -38,6 +38,15 @@ None.
 - **Reached from:** `/register`.
 - **Links / goes to:** `/dashboard`, `/login`.
 
+## Design references
+
+Visual references (inspiration, not spec; see [design-refs/README.md](../../../../design-refs/README.md)): [R15](../../../../design-refs/R15-sign-in-split.png)
+
+- **Frame:** the same split frame as [login](../login/page.md). The form side holds a 6-digit code input, Verify (`POST /api/auth/email-otp/verify-email`) and Resend with its 60 s cooldown.
+- **Email:** shown read-only from `?email`. Without it, an email field is shown instead (`VERIFY-EMAIL-MF-02`).
+- **On success:** go to `/login?verified=1` and show "verified, please sign in" in the same frame (`VERIFY-EMAIL-MF-01`).
+- **Footer:** a back-to-login link.
+
 ## Known issues and rebuild notes
 - After verifying, the user **isn't signed in**: the backend doesn't set `autoSignInAfterVerification`. The jump to `/dashboard` therefore bounces to `/login?returnTo=/dashboard`.
   - Either go to `/login` with a "verified, please sign in" notice, or enable auto sign-in on the backend.

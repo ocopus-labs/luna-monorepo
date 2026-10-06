@@ -151,6 +151,17 @@ Franchise section nav (`franchise-nav.svelte`): Overview, Locations, Team, Analy
 
 Polls every 30 s with `fetch('/api')`. That's a **relative** URL, not `PUBLIC_API_BASE/ping`, so in production it hits the frontend origin, never returns ok, and the page never self-recovers. On ok it does `location.href = '/dashboard'`. A client-side 503 with `{maintenance: true}` from any API call also sends the user here ([api-client.md](api-client.md)).
 
+## Design references
+
+Visual references (inspiration, not spec; see [design-refs/README.md](../../design-refs/README.md)): [R01](../../design-refs/R01-shell-sidebar-transactions-table.png) · [R05](../../design-refs/R05-mobile-bottom-nav-pill.png) · [R06](../../design-refs/R06-mobile-menu-sheet.png) · [R08](../../design-refs/R08-pos-dashboard-kpis-low-stock.jpg) · [R12](../../design-refs/R12-dashboard-team-time-tracker.png) · [R14](../../design-refs/R14-quick-start-locked-dashboard.png)
+
+- **Sidebar (R01):** grouped sections like R01's "Main menu / Tools", but built from the one capability-filtered nav list (00 `FND-FR-14`). A group with no permitted item disappears; plan-locked items show a lock for owners and are hidden for everyone else. The assistant entry shows only when `ai-assistant` is enabled and the role may use it.
+- **Top bar (R01, R08):** global search with the Cmd/Ctrl+K hint opens the one command palette (`GET /business/:id/search`). R01's context selector is the business switcher. R08's "As a cashier" becomes the caller's role from the business context (`userRole`), so on a shared device staff can see who is signed in and with which role.
+- **Sidebar footer (R14, R01):** business switcher with business name and the caller's role (00 `FND-FR-08`, BE-34), a support link (`PUBLIC_SUPPORT_EMAIL`), and for owners a plan card. The card shows the plan name and any `past_due`, scheduled-cancel or feature-grace end date, and links to `/dashboard/billing` (`GLOBAL-APP-SHELL-SA-03`). Drop R01's "plan ends in 10 days, Renew": trials aren't implemented.
+- **Mobile (R05, R06):** a bottom nav of at most 4 slots, the last one being More, with slots picked per role from the capability map (STAFF: POS, Orders, Tables, More; MANAGER: Dashboard, Orders, POS, More). Today's 5-slot bar with a Search tab shrinks to 4; search stays in the top bar. More opens a full-height sheet with the user identity, the business switcher and the full nav, grouped as on desktop.
+- **Counts on nav items (R06, R12):** only counts the API returns (`GLOBAL-APP-SHELL-SA-04`). Never count a paged list in the browser.
+- **Don't copy:** R12's "Download our mobile app" card and R01's right-rail widgets. Those belong to individual pages, not the shell.
+
 ## Must fix in the rebuild
 
 | ID | Priority | Problem today | Required behaviour | Source |
@@ -173,3 +184,5 @@ Polls every 30 s with `fetch('/api')`. That's a **relative** URL, not `PUBLIC_AP
 |---|---|---|---|---|
 | `GLOBAL-APP-SHELL-SA-01` | P1 | Search results fetched without the shared cache, with 403/feature errors surfaced | existing `GET /business/:id/search` | §5 |
 | `GLOBAL-APP-SHELL-SA-02` | P2 | `?feature_disabled=` toast shows the feature label, not the slug | existing registry labels | `[slug]/+layout.svelte:13-24` |
+| `GLOBAL-APP-SHELL-SA-03` | P1 | Plan state in the shell for owners: plan badge, plus a sidebar-footer card for `past_due` (portal link), scheduled cancel (date) and feature grace (end date), each linking to billing. Hidden for non-owners. | existing: `GET /subscription/business/:businessId` (owner's plan, `status`, `cancelAtPeriodEnd`, `currentPeriodEnd`) and `GET /business/:businessId/features` (`graceActive`, `graceExpiresAt`) | design-refs R01, R14 |
+| `GLOBAL-APP-SHELL-SA-04` | P2 | Server-provided counts on nav items that need attention, in the sidebar and the More sheet: orders pending approval, active deliveries, waitlist. | needs backend work: a nav-counts endpoint, or a `pendingApproval` count in `GET /business/:businessId/orders/stats` (it has none today). `GET …/delivery/active` and `GET …/waitlist/active` return lists, not counts. | design-refs R06, R12 |

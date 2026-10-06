@@ -57,6 +57,16 @@ None.
 - **Reached from:** the account section of the dashboard sidebar.
 - **Links / goes to:** `mailto:` support, and `/` after deletion.
 
+## Design references
+
+Visual references (inspiration, not spec; see [design-refs/README.md](../../../../../design-refs/README.md)): [R13](../../../../../design-refs/R13-settings-section-form-completion.png)
+
+- **Section nav (R13) with one card per section:** Profile (name, photo), Privacy (consents, download my data; `DASHBOARD-SETTINGS-SA-02`, `-SA-03`) and Danger zone (delete account). Preferences isn't shown until the backend stores it (`DASHBOARD-SETTINGS-MF-02`).
+- **Saving:** each card saves on its own. The sticky Save applies to Profile only (`POST /api/auth/update-user`). Destructive actions are never in a shared footer.
+- **Privacy card:** one switch per consent type from `GET /users/me/consents/effective`; `essential` is shown fixed.
+- **Danger zone:** shows the deletion pre-check list (owned businesses, founded franchises) and, once deletion is pending, its date with Cancel (`POST /users/me/cancel-deletion`).
+- **No completion meter:** account settings have no readiness concept.
+
 ## Known issues and rebuild notes
 - **FE-11: deletion uses the wrong endpoint.**
   - The page calls `authClient.deleteUser()`. Better Auth `deleteUser` isn't enabled, so this probably errors. If it were enabled, it would hard-delete and skip anonymisation.

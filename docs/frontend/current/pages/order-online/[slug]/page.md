@@ -76,6 +76,13 @@ None.
 - **Reached from:** the business's shared storefront link, account reorder, and the checkout redirect when the cart is empty.
 - **Links / goes to:** checkout, account, Google OAuth.
 
+## Design references
+Visual references (inspiration, not spec): [R03](../../../../design-refs/R03-pos-product-grid-order-panel.png).
+- **Category chips and search (R03):** "All" plus the active categories from `GET /order-online/:slug/menu`; search over name and description.
+- **Item cards (R03):** image, name, veg and diet tags, rating (when `reviewCount` exists) and price in ₹ (`en-IN`). The menu API already drops unavailable items, so no "Sold out" badge appears, and there is no "Last N" badge (no count in the API).
+- **Cart (R03 order panel):** order type is takeaway or delivery from the config (R03's dine-in and table selects don't apply). Lines show modifier tags, a stepper and Edit (reopens the drawer with option ids). The minimum-order hint and Checkout reflect the server quote and store hours.
+- **Totals:** from the public quote including delivery fee (`ORDER-ONLINE-SLUG-MF-02`, ONL-FR-12), in `priceOrder` order with CGST + SGST. R03's promo row maps to the coupon at checkout (ONL-FR-31), not here.
+
 ## Known issues and rebuild notes
 - **Store hours and closed state are ignored.** `businessHours` is loaded but never used, and the backend doesn't enforce hours either (CUS-14, queued). The rebuild needs:
   - an "open / closed / opens at" state;

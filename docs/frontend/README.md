@@ -5,6 +5,8 @@ This is the functional inventory of the current SvelteKit app (`frontend/`). It 
 **In scope:** what each page does, who can reach it, the data it loads, its client state, user actions and the API calls behind them, its UI states, realtime behaviour, validation rules, and navigation.
 **Out of scope:** layout, styling, visual design and component choice. Those are decided fresh in the rebuild.
 
+**Visual references:** [design-refs/](design-refs/README.md) holds the screenshots chosen for the rebuild (R01–R15). The index records what to adopt, what to adapt and what not to copy from each one, and maps them to pages. Each affected page doc links its references under `## Design references`. They are inspiration, not spec: behaviour still comes from the PRDs. Charts use EvilCharts for Svelte (PRD 00 `FND-FR-115`).
+
 Snapshot of `ocopus-labs/frontend@dev` (`eb5d791`) plus the audit fix branch, 2026-10-06. API paths are relative to `/api/v1` unless noted.
 
 **Paths to the old app.** The old frontend is archived and is not in this monorepo. Every `frontend/...` path in `current/`, `_review/` and `GAPS.md` means `ocopus-labs/frontend@b6504fd:<path>` (for example `frontend/src/lib/api/order.ts` is `ocopus-labs/frontend@b6504fd:src/lib/api/order.ts`). Backend paths in these docs point into this repo (`apps/api/...`). `_coverage.js` needs a checkout of that commit: `FRONTEND_DIR=<checkout> node docs/frontend/_coverage.js`.
@@ -31,6 +33,7 @@ Snapshot of `ocopus-labs/frontend@dev` (`eb5d791`) plus the audit fix branch, 20
 | [current/global/](current/global/) | Cross-cutting concerns: app shell logic, auth/session, business context, permissions and feature gating, API client and caching, realtime, client state and storage, offline, formatting/i18n, errors, PWA, domain constants. |
 | `current/pages/<route>/page.md` | One file per `+page.svelte`, mirroring `frontend/src/routes`, including route groups like `(protected)`. For example, `/[business]/[slug]/orders/[orderId]` is documented at `current/pages/(protected)/[business]/[slug]/orders/[orderId]/page.md`. |
 | [GAPS.md](GAPS.md) | Prioritised cross-cutting gaps for the rebuild (GAPS-nn), the backend dependencies it needs (BE-nn, with status and open decisions), dead code not to port, and out-of-scope features. Start here before writing a PRD. |
+| [design-refs/](design-refs/README.md) | Visual references R01–R15: images, adopt/adapt notes, page → reference map, chart mapping. |
 | [_TEMPLATE.md](_TEMPLATE.md) | The section layout every page doc follows. |
 | [_coverage.js](_coverage.js) | Run `node docs/frontend/_coverage.js` from the repo root. It lists routes that have no page doc, and `lib/api` functions that no doc names. |
 

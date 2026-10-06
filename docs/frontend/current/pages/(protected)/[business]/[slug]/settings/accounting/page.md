@@ -65,6 +65,14 @@ None. Generation is synchronous in the request; the list refreshes after generat
 - **Reached from:** settings section nav ("Accounting").
 - **Links / goes to:** none.
 
+## Design references
+
+Visual references (inspiration, not spec; see [design-refs/README.md](../../../../../../../design-refs/README.md)): [R13](../../../../../../../design-refs/R13-settings-section-form-completion.png) · [R07](../../../../../../../design-refs/R07-reports-generate-and-list.png)
+
+- **Generate card (R13):** the provider format as radio cards, a date range, and Generate (`POST …/accounting/export`).
+- **History list (R07 "Generated reports"):** provider, date range, format, created-on and status (ready, downloaded, failed), with a per-row download. It uses server pagination from `total` (`SETTINGS-ACCOUNTING-MF-04`). This list is backed: exports are persisted.
+- **Don't copy:** R07's quick-generate tiles for statements we don't produce (balance sheet, cash flow), and its scheduled-report stats.
+
 ## Known issues and rebuild notes
 - **FE-04 (broken in prod):** `downloadAccountingExport` fetches the hardcoded relative `/api/v1/business/…/download`. That works only through the Vite proxy; in prod `PUBLIC_API_BASE` is another origin. Build the URL from the API base (`docs/api-audit/09-frontend-contract.md` FE-04).
 - **Re-download is broken** (`accounting.service.ts:166–179`): the backend sets status to `downloaded` on first download, and the download route only serves `status === 'ready'`, returning 400 "Export is not ready for download (status: downloaded)". The UI still offers download for `downloaded`. Fix the backend so it serves `downloaded` too, or only offer download once.

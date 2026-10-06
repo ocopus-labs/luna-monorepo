@@ -134,6 +134,13 @@ None. There are no sockets or polling. The list refreshes only on the explicit a
 - **Reached from:** the sidebar nav "Assistant"; `n` from anywhere in the section; deleting the open thread.
 - **Goes to:** `…/assistant/:sessionId`; the error-card links `…/settings/features` and `…/settings/billing`. Usage and quota detail are in `…/settings/assistant-usage`, not linked from here.
 
+## Design references
+Refs: [R11](../../../../../../design-refs/R11-bento-dashboard-ask-ai.png). Adaptation rules and "don't copy" lists: [design-refs/README.md](../../../../../../design-refs/README.md).
+- R11's "just ask me anything" prompt is this page's empty-state composer. The same input also appears on the business dashboard (`BIZ-DASHBOARD-SA-07`) and in the reports header (`DASHBOARD-REPORTS-SA-05`); a question typed there arrives here as the first message of a new session (`ASSISTANT-SA-03`).
+- R11's quick actions are the existing suggested prompts, in the orders vocabulary at launch.
+- **Gating:** the same as the page, `AGENT_ROLES` with `ai-assistant` on, with readiness from `GET …/agent/status`. A blocked code replaces the prompt with the AI-FR-03 card; the prompt is never hidden without explanation.
+- **Don't copy:** voice input (mic), the mood rating, the "system lock" tile and the date tile.
+
 ## Known issues and rebuild notes
 - **Role gating:** hide the nav entry and route for VIEWER. The backend excludes VIEWER, and the UI currently shows a generic error. Map a role 403 to a proper "not available for your role" state.
 - **30 s client GET cache (FE §4):**
@@ -164,3 +171,4 @@ None. There are no sockets or polling. The list refreshes only on the explicit a
 |---|---|---|---|---|
 | `ASSISTANT-SA-01` | P1 | Disclosure (and an owner opt-out / model restriction) that business and customer data is sent to third-party AI providers. | needs backend work (AI-11: no opt-out; free models auto-enabled) | `07-ai-agent-mcp.md` AI-11; DATA-COMPLIANCE |
 | `ASSISTANT-SA-02` | P2 | Link the quota chip to `settings/assistant-usage`. | existing endpoint `GET /agent/usage` | `agent.controller.ts:294` |
+| `ASSISTANT-SA-03` | P2 | Accept a question handed off from another entry point (dashboard prompt, reports header) and send it as the first message of a new session. The hand-off goes through the client-core assistant store, not a URL param. On create failure the text stays in the composer (AI-FR-09). | existing `POST …/agent/sessions` + `POST …/agent/sessions/:sessionId/chat` | design-refs R11 |

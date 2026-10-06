@@ -71,6 +71,18 @@ None. After a mutation the list is patched locally from the response; it is not 
 - **Reached from:** sidebar Expenses (`/expenses` → here); bottom nav Expenses; section nav.
 - **Links / goes to:** Monthly, Reports (section nav).
 
+## Design references
+Refs: [R01](../../../../../../../design-refs/R01-shell-sidebar-transactions-table.png). Adaptation rules and "don't copy" lists: [design-refs/README.md](../../../../../../../design-refs/README.md).
+- **Page header (R01):** title, then the day picker (URL `?date`, business timezone; FIN-FR-29), Export (MANAGER+; `GET …/expenses/export` for that day, URL from the API base; FIN-FR-39) and one primary "Add expense" (OWN/FO/MGR/STAFF; hidden for VIEWER and ACCOUNTANT).
+- **KPI cards (R01):** day total, pending and approved/paid from `GET …/expenses/summary?startDate=D&endDate=D` (FIN-FR-30), never summed from the visible page. The delta vs the previous day is `EXPENSES-DAILY-SA-07`.
+- **Table (R01):**
+  - Columns: category (name and colour), title and vendor, amount (₹, `en-IN`), payment method (`EXPENSE_PAYMENT_METHODS` labels), status pill (domain status map) and creator.
+  - Row menu: Edit, Approve and Reject for MANAGER+ (never on the user's own expense); Mark paid and Delete for owners, with a confirm.
+  - Page size and numbered pagination use the server `total`.
+  - Status/category filters and sortable columns are `EXPENSES-DAILY-SA-06`.
+- **Right rail (R01):** the category breakdown, from `summary.categoryBreakdown` (keyed by name) rather than from the page's rows.
+- **Don't copy:** R01's signed income/expense mix (this page shows expenses only). The plan card and wallet selector belong to the app shell.
+
 ## Known issues and rebuild notes
 - **Stale list on navigation:** `expenses`/`categories` are `$state(data.…)`. Changing the date or the page re-runs the load, but the reused component keeps the first day's rows. Derive from `data`.
 - **Pagination drops the date:** the links build `date=${{ selectedDate }}`, which serialises as `[object Object]`.
@@ -104,3 +116,5 @@ None. After a mutation the list is patched locally from the response; it is not 
 | `EXPENSES-DAILY-SA-03` | P1 | Mark paid for owners (`#markExpenseAsPaid`). | existing endpoint (`POST …/expenses/:id/mark-paid`) | coverage |
 | `EXPENSES-DAILY-SA-04` | P2 | Edit category (`#updateExpenseCategory`), edit category/date/receipt on an expense, receipt upload (`receiptUrl`). | existing endpoints / DTO fields | coverage |
 | `EXPENSES-DAILY-SA-05` | P2 | Expense detail view (`#getExpenseById`). | existing endpoint | coverage |
+| `EXPENSES-DAILY-SA-06` | P2 | Status and category filter on the day list (R01 filter), kept in the URL. | existing `GET …/expenses?status&categoryId`. Sortable columns: needs backend work (`findAll` always orders by `expenseDate desc`; no sort param) | design-refs R01 |
+| `EXPENSES-DAILY-SA-07` | P2 | Day KPI deltas vs the previous day. | existing: a second `GET …/expenses/summary` for the previous day | design-refs R01 |

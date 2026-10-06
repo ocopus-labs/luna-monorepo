@@ -68,6 +68,15 @@ None.
 
 Times are wall-clock values in `settings.timezone` (set on the General page).
 
+## Design references
+
+Visual references (inspiration, not spec; see [design-refs/README.md](../../../../../../../design-refs/README.md)): [R13](../../../../../../../design-refs/R13-settings-section-form-completion.png)
+
+- **Form card:** seven weekday rows, each with an Open/Closed switch, open time, close time and "closes next day" (`SETTINGS-HOURS-MF-01`). "Copy Monday to all" is a secondary action in the card header.
+- **Timezone:** the card header shows the business timezone (`settings.timezone`, `SETTINGS-HOURS-SA-01`). A business with no `businessHours` shows "Not configured" rather than defaults that look saved.
+- **Saving:** the sticky Save sends `PATCH /business/:id/settings {businessHours}`. It is disabled while any row is invalid, and absent for read-only roles.
+- **Readiness:** "hours set" feeds the settings readiness count (`SETTINGS-SA-04`).
+
 ## Known issues and rebuild notes
 - **Overnight shifts:** the UI rejects `close <= open`, so they can't be entered, although the backend handles them (`22:00`–`02:00`). Allow "closes next day" in the rebuild.
 - **One window per day only:** no split shifts or holiday exceptions.

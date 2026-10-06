@@ -71,6 +71,13 @@ None client-side. Server requires valid `startDate`/`endDate`.
 - **Reached from:** URL only. No sidebar, Reports page or settings link points here.
 - **Links / goes to:** none.
 
+## Design references
+Refs: [R07](../../../../../../../../design-refs/R07-reports-generate-and-list.png). Adaptation rules and "don't copy" lists: [design-refs/README.md](../../../../../../../../design-refs/README.md).
+- This page is where the hub's GST quick-generate card leads (R07). It is not a generated-report list. Header: month navigation and one primary "Download GST export" (server `GET …/tax/export`, MANAGER+; `DASHBOARD-REPORTS-GST-SA-01`). The ACCOUNTANT entry ships with BE-30 (ANL-FR-37).
+- R07's stat cards become the summary figures from `GET …/tax/gst-summary` for the month: invoice count, taxable value, CGST/SGST/IGST, credit notes and net tax liability (`DASHBOARD-REPORTS-GST-MF-01`). No "downloaded" or "scheduled" counts, because tax exports aren't persisted.
+- Rate-slab and HSN breakdowns are R07-style tables with server totals. A back link returns to `dashboard/reports`.
+- **Don't copy:** format chips beyond what `tax/export` produces, and "Scheduled" status.
+
 ## Known issues and rebuild notes
 - **Refunds missing (compliance):** `creditNotes` and `netTaxLiability` are in the API type but **never rendered or exported**. Refunds appear in the GST report as credit notes, so the rebuild must show a credit-note section (count, value, taxable value, per-component tax, the note list with invoice numbers) and net tax liability. Both must be included in the exports.
 - **Timezone bug in the period:**

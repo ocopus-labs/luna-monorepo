@@ -67,6 +67,13 @@ None. There's no socket subscription and no polling, although the app shell join
 - **Reached from:** the orders section nav "Pending", the overview KPI/queue links, the mobile bottom nav "Orders" (`/orders/pending`), the dashboard's "View All", and the order detail's back-button fallback.
 - **Links / goes to:** `orders/:orderId`, `orders/:orderId?print=true`.
 
+## Design references
+Visual references (inspiration, not spec): [R01](../../../../../../../design-refs/R01-shell-sidebar-transactions-table.png).
+- **Page header (R01):** title, table/cards view toggle and Refresh; the primary action is "New order". No period picker or Export: this is the open-orders list.
+- **Table (R01):** order number, table or order type, item count, status badge from the order status map in `@ocopus/domain`, total (₹), elapsed time. The row menu offers only the server-legal next status (`ORDERS-PENDING-MF-03`), print and open; the card layout has the same actions (`ORDERS-PENDING-MF-05`).
+- **Filter chips:** status and type, applied to the complete `GET …/orders/active` response (it isn't paged), so chip counts are counts of what the server returned.
+- No KPI cards: the overview owns them.
+
 ## Known issues and rebuild notes
 - **Refresh is a no-op.** `invalidate('app:orders')` only matches a `depends('app:orders')`, which this load never declares (only the KDS loads do). So the Refresh button, pull-to-refresh, and the reload after "Mark complete" don't re-fetch, and a completed order stays in the list. Fix this with `depends()` or by refetching directly.
 - No realtime on the primary open-orders list. The rebuild should consume `order:created`, `order:updated` and `order:completed`, or poll through an uncached client (README "Rebuild requirements"; §4 of [09-frontend-contract.md](../../../../../../../../api-audit/09-frontend-contract.md)).

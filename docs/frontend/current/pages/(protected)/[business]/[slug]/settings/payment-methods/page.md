@@ -55,6 +55,14 @@ None.
 - **Reached from:** settings section nav ("Payment methods").
 - **Links / goes to:** none.
 
+## Design references
+
+Visual references (inspiration, not spec; see [design-refs/README.md](../../../../../../../design-refs/README.md)): [R13](../../../../../../../design-refs/R13-settings-section-form-completion.png)
+
+- **One form card:** tender switches from the shared vocabulary (`cash`, `card`, `upi`, `digital`), with at least one on. Each tender that relies on a gateway shows the payments-readiness indicator from `GET …/payment-credentials` and links to credentials (`SETTINGS-PAYMENT-METHODS-SA-01`).
+- **Currency:** shown read-only (INR at launch), not a picker.
+- **Saving:** the sticky Save sends `PATCH /business/:id/settings {paymentMethods}`.
+
 ## Known issues and rebuild notes
 - **`settings.paymentMethods` has no consumer.** The page text says only enabled methods appear when closing an order, but no POS or backend code reads this setting. Either wire it into the POS tender list or drop it.
 - **Vocabulary mismatch:** onboarding (`business-setup/payment-tax-step.svelte`) writes `cash`/`upi`/`card`, while this page writes `cash`/`card`/`digital`. A business from onboarding shows "digital" as off. Pick one set (shared constant, [domain-constants.md](../../../../../../global/domain-constants.md)).

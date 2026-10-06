@@ -56,6 +56,14 @@ None (read-only).
 - **Reached from:** expenses section nav.
 - **Links / goes to:** Daily, Reports.
 
+## Design references
+Refs: [R01](../../../../../../../design-refs/R01-shell-sidebar-transactions-table.png). Adaptation rules and "don't copy" lists: [design-refs/README.md](../../../../../../../design-refs/README.md).
+- **Page header (R01):** title, then the month picker (prev/next, URL `?month`, business-timezone bounds; FIN-FR-37) and Export (MANAGER+; server `expenses/export` with the status filter labelled; FIN-FR-39). The page is read-only, so there is no primary action.
+- **KPI cards with deltas (R01):** total (labelled "Pending + approved + paid"; FIN-FR-38), pending, approved, paid and daily average, all from `expenses/summary`. Month-over-month deltas come from a second summary for the previous month (`EXPENSES-MONTHLY-MF-04`).
+- **Table (R01):** the top 5 expenses from a server-sorted `limit=5` query. Each row links to `expenses/daily?date=<expenseDate>`.
+- **Right rail (R01):** the category breakdown from `summary.categoryBreakdown`, with percentages of the server total.
+- **Don't copy:** R01's signed income rows and its "Show 20 of 100" paging (this page has no full list).
+
 ## Known issues and rebuild notes
 - **FE-02:** export uses a relative `/api/business/...` URL (missing `/v1`), so it 404s everywhere. Build it from the API base.
 - **Stale on navigation:** `$state(data.…)` copies mean month navigation never updates the screen. Derive from `data`.

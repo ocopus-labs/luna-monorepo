@@ -63,6 +63,14 @@ None client-side. No check that start ≤ end.
 - **Reached from:** admin sidebar; quick link on `/admin`.
 - **Links / goes to:** none.
 
+## Design references
+Refs: [R09](../../../../../design-refs/R09-sales-dashboard-activity-feed.png), [R10](../../../../../design-refs/R10-analytics-top-nav-kpis.png). Adaptation rules and "don't copy" lists: [design-refs/README.md](../../../../../design-refs/README.md).
+- **KPI cards (R10):** orders, revenue per currency (one INR bucket at launch, `en-IN`), new users and new businesses for the range, from `GET /admin/analytics`. Deltas vs the previous equal-length range are `ADMIN-ANALYTICS-SA-02`. "View details": New users → `/admin/users`, New businesses → `/admin/businesses`.
+- **Charts (R10):** daily orders and the growth series, with tooltips giving exact values. Revenue is never summed across currencies. The revenue breakdown is `ADMIN-ANALYTICS-SA-01`.
+- **Top businesses (R09's top-products table):** name, type, orders, and revenue in each business's own currency. Each row drills into `/admin/businesses/:id` (`ADMIN-ANALYTICS-SA-03`).
+- **Activity (R09):** the platform activity feed stays on `/admin` (ADM-FR-31); this page links to it rather than duplicating it.
+- **Don't copy:** conversion rate, visitors by country and the map.
+
 ## Known issues and rebuild notes
 - No start ≤ end validation and no presets. Add them.
 - `GET /admin/revenue-breakdown` (`#getAdminRevenueBreakdown`) exists in the client and backend, but no page uses it. Candidate for this page.
@@ -80,3 +88,5 @@ None client-side. No check that start ≤ end.
 | ID | Priority | Capability | Backend support | Source |
 |---|---|---|---|---|
 | `ADMIN-ANALYTICS-SA-01` | P2 | Revenue breakdown (`GET /admin/revenue-breakdown`, `admin.ts#getAdminRevenueBreakdown`). | existing, unused | Known issues |
+| `ADMIN-ANALYTICS-SA-02` | P2 | KPI deltas vs the previous equal-length range. | existing: a second `GET /admin/analytics?startDate&endDate` for the preceding range | design-refs R10 |
+| `ADMIN-ANALYTICS-SA-03` | P2 | Top-business rows link to `/admin/businesses/:id`. | existing: `topBusinesses[]` already returns `id` (the `admin.service.ts` query selects `r.id`), and the detail route exists | design-refs R09 |

@@ -56,6 +56,13 @@ None.
 - **Reached from:** expenses section nav.
 - **Links / goes to:** Daily, Monthly.
 
+## Design references
+Refs: [R07](../../../../../../../design-refs/R07-reports-generate-and-list.png). Adaptation rules and "don't copy" lists: [design-refs/README.md](../../../../../../../design-refs/README.md).
+- The R07 entry for this page is the hub's Expenses quick-generate card (`dashboard/reports`, ANL-FR-29). The header here has the range picker (presets and custom, business timezone, ≤ 366 days; FIN-FR-40) and one Export CSV (server `expenses/export`, MANAGER+; `EXPENSES-REPORTS-SA-01`).
+- R07's stat cards become the summary figures: total (rejected excluded; FIN-FR-38), monthly average, and the highest and lowest month from `summary.monthlyTrend`.
+- **Not adopted:** R07's generated-reports list and its scheduled/downloaded counts, because expense exports are streamed, not persisted.
+- **Don't copy:** PDF format chips (client PDF is removed) and the budget-vs-actual card (no FR).
+
 ## Known issues and rebuild notes
 - **Category key mismatch:** the backend keys `categoryBreakdown` by category **name**, but the page looks it up by **id**, so every row is labelled "Other" and gets the fallback colour.
 - **Stale on navigation:** range changes never update the screen (`$state` copies). The range picker also ignores the URL, so it resets to 90d.

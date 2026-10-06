@@ -91,6 +91,15 @@ None.
 - **Reached from:** settings section nav ("Online ordering").
 - **Links / goes to:** the public store `/order-online/:slug` (new tab).
 
+## Design references
+
+Visual references (inspiration, not spec; see [design-refs/README.md](../../../../../../../design-refs/README.md)): [R13](../../../../../../../design-refs/R13-settings-section-form-completion.png)
+
+- **Card header:** the store on/off switch, with share link, open store and a QR generated in the app.
+- **Fields:** order types and sign-in rules as switches; minimum order as a ₹ money input; prep time 1–300.
+- **Payment options:** "Pay online" is disabled with "No payment gateway ready" or "Webhook secret missing", from readiness, with a link to credentials (`SETTINGS-ONLINE-ORDERING-SA-01`).
+- **Saving:** the sticky Save is enabled only when something changed. The form isn't rendered after a failed load (`SETTINGS-ONLINE-ORDERING-MF-01`).
+
 ## Known issues and rebuild notes
 - **Don't save over defaults after a failed load.** Block the form or offer a retry instead.
 - **Prep time:** align the client minimum with the server (≥ 1).

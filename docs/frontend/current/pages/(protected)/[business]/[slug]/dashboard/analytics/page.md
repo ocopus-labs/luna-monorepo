@@ -76,6 +76,14 @@ None.
 - **Reached from:** sidebar "Dashboard → Analytics", bottom-nav "Money → Analytics".
 - **Links / goes to:** none.
 
+## Design references
+Refs: [R09](../../../../../../../design-refs/R09-sales-dashboard-activity-feed.png), [R10](../../../../../../../design-refs/R10-analytics-top-nav-kpis.png). Adaptation rules and "don't copy" lists: [design-refs/README.md](../../../../../../../design-refs/README.md).
+- **KPI cards with "View details" (R10):** Revenue → `dashboard/reports` for the same range. Orders → `orders/history` filtered to the range. Cancellation rate → `orders/history` filtered to the range and to cancelled orders. AOV has no link. Deltas use the previous equivalent period (ANL-FR-13). The whole page is MANAGER+ (ANL-FR-19).
+- **Header (R10):** an "Export report" action goes to `dashboard/reports` with the current range, where the server exports live (ANL-FR-27/28). No client PDF on this page.
+- **Revenue chart (R10):** daily bars from `revenue-trends`, with the selected or hovered day highlighted. The tooltip shows the exact ₹ (`en-IN`) amount and order count. Forecast points (`predictions/forecast`, MANAGER+) form a separate, labelled series and are never merged into actuals.
+- **Breakdowns (R09):** an order-status breakdown (completed, cancelled, active) from the same `orders/stats` response that feeds the cancellation rate, for the screen range. The payment mix comes from `analytics/payments`. R09's sales-by-channel split is `DASHBOARD-ANALYTICS-SA-03` (needs backend). R09's stock badge on top items is omitted, because `top-items` carries no stock status.
+- **Don't copy:** conversion rate, visitors by country and the map, and R09's "customer growth" percentage (no FR).
+
 ## Known issues and rebuild notes
 - **Mixed windows:**
   - The KPIs, trend, top items and payments follow `range`.
@@ -115,3 +123,5 @@ None.
 |---|---|---|---|---|
 | `DASHBOARD-ANALYTICS-SA-01` | P1 | Heatmap/range analytics in one call. | needs backend work | Known issues |
 | `DASHBOARD-ANALYTICS-SA-02` | P2 | Staff performance panel (manager+). | existing `GET …/analytics/staff`; `analytics.ts#getStaffPerformance` has no caller | coverage |
+| `DASHBOARD-ANALYTICS-SA-03` | P2 | Revenue and orders by order source (POS, online, QR, delivery) for the range. | needs backend work: no source/channel aggregate over `orders.order_source` / `order_channel` | design-refs R09 |
+| `DASHBOARD-ANALYTICS-SA-04` | P2 | "View details" drill-in on each KPI card, and an "Export report" header link to `dashboard/reports` with the same range. Today the page has no links and no export. | existing (navigation only; the target pages exist) | design-refs R10 |

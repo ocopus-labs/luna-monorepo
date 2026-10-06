@@ -71,6 +71,15 @@ No socket events and no polling. The list is refreshed only by the Refresh butto
 - **Reached from:** Sidebar POS → Transactions. It is not in the bottom nav.
 - **Links / goes to:** the order detail page, `/[business]/[slug]/orders/[orderId]` (see [orders/[orderId]](<../../orders/[orderId]/page.md>)).
 
+## Design references
+Visual references (inspiration, not spec): [R01](../../../../../../../design-refs/R01-shell-sidebar-transactions-table.png).
+- **Page header (R01):** title and subtitle, a period picker that drives both the list (`fromDate`/`toDate`) and the summary (`date`/`period`) in the business timezone, and Export (`GET …/payments/export`, MANAGER+ only, hidden otherwise). There is no primary "Add" action: payments are recorded against an order. R01's "Main wallet" selector is the shell's business switcher, not a page control.
+- **KPI cards (R01):** net collected, refunded and pending from `GET …/payments/summary` for the selected period, in ₹ (`en-IN`). Nothing is summed from the loaded page (`POS-TRANSACTIONS-MF-01`). A delta against the previous period needs a server comparison (`POS-TRANSACTIONS-SA-07`).
+- **Table (R01):** payment number, order number (links to the order), customer, date and time (business timezone), amount, method and status badge from the payment status map in `@ocopus/domain`. R01's signed amounts become refunds shown as negative with their refund status; category icons are not copied.
+- **Paging (R01):** "Showing N of total" and numbered pages from the server `total` with `limit`/`offset`; the page-size select sets `limit` (≤ 100). Order is the server's (newest first): `GET …/payments` takes no sort param, so R01's sortable Date/Time headers are not copied.
+- **Row menu (R01):** open order, view or resend receipt (`POS-TRANSACTIONS-SA-04`), and "Review on order" for a pending self-report (`POS-TRANSACTIONS-SA-03`). No refund here.
+- **Right rail (R01):** the expense breakdown becomes a payment-method mix from the summary's `byMethod` (`POS-TRANSACTIONS-SA-06`); the subscriptions list is not copied. STAFF's own-shift view (POS-FR-74) shows no KPIs, rail or Export.
+
 ## Known issues and rebuild notes
 - **Misleading summary cards:**
   - "Total Transactions" is the server `total` across all pages.
@@ -107,3 +116,5 @@ No socket events and no polling. The list is refreshed only by the Refresh butto
 | `POS-TRANSACTIONS-SA-03` | P1 | Pending self-reported payments flagged in the list, linking to confirm/reject on the order page. | Existing (`POST …/payments/self-reports/:paymentId/{confirm,reject}`) | README "Rebuild requirements"; FIX-LOG C3 |
 | `POS-TRANSACTIONS-SA-04` | P2 | Per-row receipt (view / resend). | Existing (`GET /payments/:id/receipt`, `POST /orders/:id/send-receipt`) | Known issues "No row actions" |
 | `POS-TRANSACTIONS-SA-05` | P2 | Server-side text search (payment / order number, customer). | Needs backend work (no query param) | Known issues "Search scope" |
+| `POS-TRANSACTIONS-SA-06` | P2 | Payment-method mix for the selected period (count and amount per method) beside the list. | Existing (`byMethod{count, amount}` per method in `GET …/payments/summary`) | design-refs R01 |
+| `POS-TRANSACTIONS-SA-07` | P2 | Change against the previous period on each KPI card. | Needs backend work: `GET …/payments/summary` returns one period only (`date` or `period=yesterday|week|month`), with no previous-period figures | design-refs R01 |

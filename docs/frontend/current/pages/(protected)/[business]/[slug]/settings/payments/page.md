@@ -57,6 +57,14 @@ None. `invalidateAll()` re-runs every load, including the `[slug]` layout.
 - **Reached from:** settings section nav ("Gateways & UPI").
 - **Links / goes to:** [`settings/payments/credentials`](credentials/page.md).
 
+## Design references
+
+Visual references (inspiration, not spec; see [design-refs/README.md](../../../../../../../design-refs/README.md)): [R13](../../../../../../../design-refs/R13-settings-section-form-completion.png)
+
+- **Two cards with independent loads and saves:** UPI (switch, VPA checked with the server pattern, merchant name, QR preview; `PUT …/qr/settings`) and QR self-ordering (`PUT …/ordering/settings`).
+- **Payment timing (R13 radio cards):** "Pay first" vs "Pay later" as radio cards (`requirePrepayment`). "Pay first" is disabled with a reason unless a gateway or UPI is ready (`SETTINGS-PAYMENTS-MF-01`).
+- **Gateway summary card:** per-provider readiness, linking to [credentials](credentials/page.md) (`SETTINGS-PAYMENTS-SA-01`).
+
 ## Known issues and rebuild notes
 - **Split the page:** it mixes two unrelated concerns, UPI tender and QR self-ordering (which belongs with tables or online ordering). Each has its own save.
 - **Validate the VPA client-side** with the same pattern as the server.

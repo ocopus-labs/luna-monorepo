@@ -81,6 +81,15 @@ Server errors to surface:
 - **Reached from:** settings section nav. The dashboard's `?feature_disabled=` banner points users to "Settings > Features".
 - **Links / goes to:** `/dashboard/billing` (upgrade). The back link goes to `settings`.
 
+## Design references
+
+Visual references (inspiration, not spec; see [design-refs/README.md](../../../../../../../design-refs/README.md)): [R13](../../../../../../../design-refs/R13-settings-section-form-completion.png)
+
+- **Option cards (R13 radio-card group with an "Upgrade plan" badge):** one card per entry in `availableFeatures` from `GET /business/:businessId/features`, with the label for the type and the description. Each card is in one state: Core (always on), an on/off toggle, or "Requires <minimumTier>" with a link to billing.
+- **Limit with count (R13 "2/5"):** `extraSlotsUsed / extraSlots`, shown only when `tier` is FREE.
+- **Dependencies:** `dependsOn` appears on the card ("Needs Tables"). Toggling opens the cascade confirm before `POST …/features/enable` or `…/disable` (`SETTINGS-FEATURES-MF-03`).
+- **Read-only and grace:** read-only cards for anyone other than `restaurant_owner` and `super_admin`. `graceActive` / `graceExpiresAt` drive a grace notice with a billing link.
+
 ## Known issues and rebuild notes
 - **Role-gate the toggles:** only `restaurant_owner` and `super_admin` may toggle; everyone else gets 403 today. Show a read-only view to others.
 - **Grace period:** handle `FEATURE_GRACE_READONLY` globally (README "Error codes"; [errors.md](../../../../../../global/errors.md)), and link the grace banner to billing.

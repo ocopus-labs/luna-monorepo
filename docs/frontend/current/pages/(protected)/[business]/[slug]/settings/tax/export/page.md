@@ -66,6 +66,14 @@ None.
 - **Reached from:** [`settings/tax`](../page.md) ("Export report", only when enabled).
 - **Links / goes to:** back to `settings/tax`.
 
+## Design references
+Refs: [R07](../../../../../../../../design-refs/R07-reports-generate-and-list.png) · [R13](../../../../../../../../design-refs/R13-settings-section-form-completion.png). Adaptation rules and "don't copy" lists: [design-refs/README.md](../../../../../../../../design-refs/README.md).
+- R07's quick-generate becomes the date presets: last month, current quarter, last quarter, and financial year (from `financialYearStart`). The report title is the regime's return name from `GET …/tax/settings` (GSTR-1 for `gst_india`).
+- R07's stat cards become the preview figures from `GET …/tax/export?format=json`: taxable value, tax by component, credit notes, and net tax liability with its `netTaxLiabilityLabel` (`SETTINGS-TAX-EXPORT-MF-02`, `-SA-01`).
+- R07's format chips are the two downloads, CSV and JSON. Both are built server-side and MANAGER+ (`SETTINGS-TAX-EXPORT-MF-01`), and are hidden from accountants (`-MF-05`).
+- R13's settings shell: this page sits under Tax & charges in the settings section nav, with a back link to `settings/tax`. The nav entry shows the "Tax not enabled" state rather than hiding the page. There's no save footer, because the page only reads data.
+- **Not adopted:** the generated-reports table and the "last generated" card. Tax exports are not persisted, so there is no history.
+
 ## Known issues and rebuild notes
 - **FE-03, CSV download is broken:** `exportTaxReport` uses `/api/business/…` without `/v1` and relative to the current origin, so it 404s everywhere. Build the URL from `PUBLIC_API_BASE` with credentials (README "Exports and auth-adjacent calls"; [api-client.md](../../../../../../../global/api-client.md)). Only JSON works today.
 - **Credit notes and net liability:** the report now includes `creditNotes` (refunds as credit notes), `netTaxLiability` and `netTaxLiabilityLabel` (`payable` | `adjustment carried forward`). The CSV gets "Credit Notes Tax" and "Net Tax Liability" lines. The preview shows none of this. Add it, since net liability is the filing figure.

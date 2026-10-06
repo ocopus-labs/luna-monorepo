@@ -53,6 +53,14 @@ None.
 - **Reached from:** the franchise section nav ("Settings").
 - **Links / goes to:** nothing.
 
+## Design references
+
+Visual references (inspiration, not spec; see [design-refs/README.md](../../../../../../design-refs/README.md)): [R13](../../../../../../design-refs/R13-settings-section-form-completion.png)
+
+- **Section nav (R13):** Details (name, description, logo), Location settings (franchise `settings` and push, once `FRANCHISE-FRANCHISESLUG-SETTINGS-SA-03` exists) and Danger zone (suspend or delete, founding owner only).
+- **Details card:** the sticky Save sends `PATCH /franchise/:id`, then invalidates the franchise layout.
+- **Push:** shows how many locations (`configSource = 'franchise'`) would be overwritten before the confirm.
+
 ## Known issues and rebuild notes
 - After a save, the layout data isn't invalidated, so the header name and logo stay stale until a reload. Call `invalidate` after a successful PATCH.
 - **Missing flows the backend supports:**

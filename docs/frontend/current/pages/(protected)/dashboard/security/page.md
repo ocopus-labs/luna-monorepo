@@ -60,6 +60,14 @@ None.
 - **Reached from:** the account section of the dashboard sidebar.
 - **Links / goes to:** none.
 
+## Design references
+
+Visual references (inspiration, not spec; see [design-refs/README.md](../../../../../design-refs/README.md)): [R13](../../../../../design-refs/R13-settings-section-form-completion.png)
+
+- **Section nav (R13):** Password, Two-factor and Sessions, one card each, each submitting on its own. There's no shared save footer.
+- **Two-factor card:** shows the current state. When off: Enable (password prompt), then QR and verify, then backup codes. When on: Disable and "regenerate backup codes" (`DASHBOARD-SECURITY-SA-02`).
+- **Sessions card:** lists the Better Auth sessions, marks the current one from `getSession()`, and offers revoke per row and "sign out other sessions".
+
 ## Known issues and rebuild notes
 - **Enabling 2FA reuses the wrong password field.** `twoFactor.enable` is passed the *change-password form's* `currentPassword`, which is usually empty. Enabling 2FA therefore fails unless the user happened to type their current password into the password card first. The rebuild needs a dedicated password prompt for enabling.
 - **The current session is guessed.** It's taken to be `sessions[0]`, which is wrong. Compare against the token or id of `getSession()`.

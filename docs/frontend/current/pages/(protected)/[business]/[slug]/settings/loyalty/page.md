@@ -81,6 +81,15 @@ None.
 - **Reached from:** settings section nav ("Loyalty").
 - **Links / goes to:** none.
 
+## Design references
+
+Visual references (inspiration, not spec; see [design-refs/README.md](../../../../../../../design-refs/README.md)): [R13](../../../../../../../design-refs/R13-settings-section-form-completion.png)
+
+- **Cards:** Programme (on/off, earn rate, redemption rate, minimum redemption, expiry), whose sticky Save sends `PUT …/loyalty/settings`; Tiers; Promotions.
+- **Expiry (R13 radio cards):** "Never" vs "After N days", mapping to `pointsExpiryDays` `null` or 1–3650 (`SETTINGS-LOYALTY-SA-01`).
+- **Redemption example:** in ₹ with the shared formatter, never hard-coded.
+- **Grace:** every card is read-only during grace (`SETTINGS-LOYALTY-MF-02`).
+
 ## Known issues and rebuild notes
 - **Add `pointsExpiryDays`** (loyalty batch, FIX-LOG): opt-in expiry, FIFO, never negative, run nightly. The UI can't set or clear it today. Provide "never" (`null`) and 1–3650 days.
 - **Bound decimal places** on the client to match the server's 4-dp precision bounds on `pointsPerUnit` and the multipliers.

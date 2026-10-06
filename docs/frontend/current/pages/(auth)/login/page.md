@@ -51,6 +51,16 @@ None.
 - **Reached from:** hook redirect for protected routes, API-client 401 redirect, public header, `/register`, `/verify-email`, `/reset-password` (after success), the auth `+error` page.
 - **Links / goes to:** `/forget-password`, `/register`, `returnTo` / `/dashboard` / `/admin`.
 
+## Design references
+
+Visual references (inspiration, not spec; see [design-refs/README.md](../../../../design-refs/README.md)): [R15](../../../../design-refs/R15-sign-in-split.png)
+
+- **Frame (R15):** split layout with the form on the left and a product panel on the right. The panel holds static copy only, with no data or actions, and is hidden on small screens.
+- **Form:** email and password (with reveal); "Forgot password?" goes to `/forget-password` (email-OTP reset); the primary Sign in calls `POST /api/auth/sign-in/email`. Under "or continue with" there is **Google only** (`signIn.social({provider:'google'})`), no Facebook.
+- **Steps inside the same frame:** the TOTP / backup-code challenge (on `twoFactorRedirect`) and the email-verification OTP step replace the form in place, with the email shown read-only. The `reason=session-expired` notice also sits above the form here.
+- **Footer:** "Don't have an account? Sign up" goes to `/register`.
+- **Remember me:** only as `LOGIN-SA-03` (Better Auth `rememberMe`); without it, omit the checkbox.
+
 ## Known issues and rebuild notes
 - **2FA detection is message-sniffing.** Better Auth's two-factor plugin signals with `twoFactorRedirect: true` in the response data. Detect that explicitly.
 - `returnTo` isn't validated. `goto()` of an absolute URL throws, and the Google `callbackURL` concatenates it raw. Only accept same-origin paths that start with a single `/`.
@@ -77,3 +87,4 @@ None.
 |---|---|---|---|---|
 | `LOGIN-SA-01` | P1 | Backup-code sign-in for 2FA users | existing (Better Auth two-factor `verifyBackupCode`) | [auth-and-session.md](../../../global/auth-and-session.md) §5 |
 | `LOGIN-SA-02` | P1 | Banned-account message | existing (ban hook at sign-in) | `auth.config.ts` |
+| `LOGIN-SA-03` | P2 | "Remember me" (on by default). Unticked, the session cookie ends with the browser session, for shared POS terminals and tablets. | existing: Better Auth `rememberMe` on `POST /api/auth/sign-in/email` (session `expiresIn` 7 days in `auth.config.ts`) | design-refs R15 |

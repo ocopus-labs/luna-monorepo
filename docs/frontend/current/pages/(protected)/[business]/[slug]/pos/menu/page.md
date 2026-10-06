@@ -41,6 +41,11 @@ None.
 - **Reached from:** nothing in the current app links here: not the sidebar, not the bottom nav, no `goto`. Only old bookmarks or external links reach it.
 - **Links / goes to:** `/[business]/[slug]/menu/items` (302). See the `menu/items` page doc.
 
+## Design references
+Visual references (inspiration, not spec): [R03](../../../../../../../design-refs/R03-pos-product-grid-order-panel.png), [R04](../../../../../../../design-refs/R04-floor-plan-table-details.png).
+- This route only redirects to `menu/items` and renders nothing, so neither reference changes its behaviour (`POS-MENU-MF-01`: drop it, or a 308 that keeps the query).
+- R03's item grid with availability badges belongs to [pos/new-order](../new-order/page.md); toggling `isAvailable` belongs to menu management on `menu/items` (PRD 08).
+
 ## Known issues and rebuild notes
 - The rebuild can drop the page. If old links must keep working, keep it as a route-level redirect (prefer 301 or 308 once confirmed permanent).
 - The 302 discards query params.

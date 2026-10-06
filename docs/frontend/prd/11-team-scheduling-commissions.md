@@ -92,6 +92,7 @@ Sources: [team](../current/pages/(protected)/[business]/[slug]/team/page.md#acce
 | `TEAM-FR-05` | Export (owner, franchise owner, manager) via the URL builder and blob download. | Production build downloads `team-YYYY-MM-DD.csv` (business-tz date); not shown to STAFF/VIEWER/ACCOUNTANT. | `TEAM-MF-08`; FE-02; GAPS-52 |
 | `TEAM-FR-06` | Member detail (`GET /team/:id`): role, status, effective permissions (read-only for non-owners), joined/invited dates, franchise role if any. | Opening `?member=:id` deep-links the detail. | `TEAM-SA-07` |
 | `TEAM-FR-07` | Mutations patch the row from the response and invalidate `team.*` keys; no 60 s server TTL or client cache can revert them. | Suspend a member, refetch → still suspended. | `TEAM-MF-07`; GAPS-15; BE-46 |
+| `TEAM-FR-54` | Live on-duty status (owner, franchise owner, manager; `team` on): each member row shows "On duty since HH:mm" (business tz) or "Off", and the list header shows "N on duty". Both come from the server's list of the business's active `StaffShift`s (BE-DR-03); the count is the server's, never counted from the loaded page. Until BE-DR-03 ships, no on-duty column or count renders. STAFF, ACCOUNTANT and VIEWER see neither. | With BE-DR-03, given 3 members clocked in (one at 09:05 IST), the header shows "3 on duty" and that row shows "On duty since 09:05"; on page 2 the count is still 3. A member who clocks out shows "Off" after refetch. As STAFF: no on-duty column and no active-shift request. Without BE-DR-03: no on-duty UI and no request. | `TEAM-SA-08`, design-refs R12, R08, BE-DR-03 |
 
 ### 5.2 Member management rules
 
@@ -137,6 +138,7 @@ The actor (`A`) acting on target member (`T`). Every rule below is enforced by t
 | `TEAM-FR-28` | Clock in/out is available to every member (with `team` on, regardless of `scheduling`; Q26) from the app shell, not only the Team page. Shows the open shift's start time and elapsed duration (business tz). | STAFF can clock in from the shell; reload keeps the open shift (`GET shifts/current`). With `team` on and `scheduling` off, clock in/out still works. | team "Clock in/out"; Q26 |
 | `TEAM-FR-29` | Clock out accepts optional notes (≤ 500) and shows the server `durationMins`. Double submit sends one request; a 400 (no open shift / already open) refreshes the state. | Clock out twice quickly → one request; state matches the server. | `TEAM-SA-06` |
 | `TEAM-FR-30` | Clock history (owner, franchise owner, manager) from `GET /team/shifts/history`, filterable by member and date range (business-tz `[start, nextDayStart)`). | A clock-in at 23:30 local appears on that local day. | `TEAM-SA-06`; GAPS-46 |
+| `TEAM-FR-55` | Breaks inside an open clock shift: the clocked-in member can Start break and End break from the shell clock control (TEAM-FR-28); while on break it shows "On break since HH:mm" (business tz). The server excludes break time from `durationMins`; clock-out (TEAM-FR-29) and history (TEAM-FR-30) show worked and break minutes from the response. Ships only with BE-DR-04 (break fields and pause/resume endpoints on `StaffShift`; clocking out while on break closes the break server-side); until then no break control renders. | With BE-DR-04, a 09:00–17:00 shift with a 30-minute break shows 450 worked and 30 break minutes after clock-out, both from the server. Double-tapping Start break sends one request. Without BE-DR-04: no break control. | `TEAM-SA-09`, design-refs R12, BE-DR-04 |
 
 ### 5.6 Schedule
 
@@ -156,6 +158,7 @@ The actor (`A`) acting on target member (`T`). Every rule below is enforced by t
 | `TEAM-FR-42` | Overtime report (MGR+) for the visible week from `GET /schedule/overtime`. | Report renders per member; hidden for STAFF. | `TEAM-SCHEDULE-SA-04` |
 | `TEAM-FR-43` | Post-write reloads bypass caches; per-action busy state (not one shared flag). | New shift visible immediately after save; template save doesn't disable the leave dialog. | `TEAM-SCHEDULE-MF-04`, `-MF-08` |
 | `TEAM-FR-44` | Every load failure renders its own state (error / forbidden / feature-disabled), never an empty grid. | Roster 403 → forbidden; 500 → error with retry. | `TEAM-SCHEDULE-MF-03` |
+| `TEAM-FR-56` | Today's attendance against the roster (owner, franchise owner, manager; `scheduling` and `team` on): in the week view's today column (business tz), each member rostered today shows "Clocked in HH:mm" when they have an open shift, else "Not clocked in" (with the `warning` token and text once their rostered start has passed). Data: `GET /schedule/roster` plus the server's list of active `StaffShift`s (BE-DR-03); no count is derived from paged data. Until BE-DR-03 ships, no attendance state renders. STAFF see no attendance. | With BE-DR-03, given A rostered 09:00 and clocked in at 08:55 and B rostered 09:00 with no open shift, at 09:30 IST A shows "Clocked in 08:55" and B "Not clocked in" with the warning. Other days show no attendance. As STAFF: no attendance and no active-shift request. | `TEAM-SCHEDULE-SA-06`, design-refs R08, R12, BE-DR-03 |
 
 ### 5.7 Commissions
 
@@ -263,6 +266,7 @@ Supports the till approval flow in PRD 03 (decision 2026-10-06, manager PIN appr
 | Leave approve ignores appointments | Impact list (TEAM-FR-41); deferred at launch (restaurant-only) | SCH-14 |
 | Commissions ungated (`TEAM-COMMISSIONS-MF-01`) | PAYROLL_ROLES (TEAM-FR-45); the page is deferred at launch (restaurant-only) | |
 | Cancelled/refunded commission silently paid (`-MF-03`) | Flagged / reversal lines (TEAM-FR-49); deferred at launch (restaurant-only) | SCH-08 |
+| No on-duty status, breaks or roster attendance (`TEAM-SA-08`, `TEAM-SA-09`, `TEAM-SCHEDULE-SA-06`) | On-duty status and count (TEAM-FR-54), breaks (TEAM-FR-55), today's attendance (TEAM-FR-56), each waiting on BE-DR-03 / BE-DR-04 | Design references R08, R12 (promoted 2026-10-06) |
 
 ## 11. Dependencies and open questions
 
@@ -289,6 +293,8 @@ Supports the till approval flow in PRD 03 (decision 2026-10-06, manager PIN appr
 | **BE-TEAM-05** (proposed) reject a manager assigning `accountant` with `TEAM_ROLE_ESCALATION` (Q24) | not queued; decided | TEAM-FR-11 |
 | **BE-POS-03** manager PIN approval (PIN storage + approval token): hashed per-manager PIN, set/change/reset routes, audit; the till side is in PRD 03 | not queued; decided 2026-10-06 | TEAM-FR-52, 53 |
 | SCH-19 also: accept overnight shifts (end ≤ start) on create (Q25) | queued | TEAM-FR-35 |
+| **BE-DR-03** list of the business's active `StaffShift`s (who is on duty since when); also covers BE-new-ANL-03 | queued (FIX-LOG) | TEAM-FR-54, 56 |
+| **BE-DR-04** breaks inside a clock shift (pause/resume, excluded from `durationMins`) | queued (FIX-LOG) | TEAM-FR-55 |
 
 **Open questions:** none; all resolved (see [OPEN-QUESTIONS.md](OPEN-QUESTIONS.md)).
 - Resolved: Q24 → managers assign staff and viewer only, never accountant (TEAM-FR-11, BE-TEAM-05).

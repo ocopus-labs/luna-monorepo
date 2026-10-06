@@ -150,6 +150,8 @@ Sources: [pos/transactions](../current/pages/(protected)/[business]/[slug]/pos/t
 | FIN-FR-39 | Expense export: `GET …/expenses/export?startDate&endDate&status` via 00 §15, MANAGER+ only, status filter defaulting to approved + paid, label stating what's included. | Prod-origin E2E download succeeds; staff see no Export. | `EXPENSES-MONTHLY-MF-01`, `-MF-06`, `EXPENSES-REPORTS-SA-01`, FE-02, CAT-09 |
 | FIN-FR-40 | Reports view: range from the URL (presets 7d/30d/90d/1y and custom), business timezone, capped at 366 days client-side (inclusive end). Category rows joined by name. Client PDF/DOM-capture export removed; CSV is the server export (FIN-FR-39). | Custom range of 400 days is rejected inline. Every category row shows its real name and colour. | `EXPENSES-REPORTS-MF-01`..`-MF-06`, CAT-17 |
 | FIN-FR-41 | Deleting an expense or a category confirms, names the item, and is OWNER/FO only. | Manager sees no Delete. Owner sees a confirm naming the expense title. | `EXPENSES-DAILY-MF-07`, GAPS-22 |
+| FIN-FR-62 | Daily view status filter (`pending`/`approved`/`rejected`/`paid`, from `packages/domain`) and category filter, sent as `GET …/expenses?status&categoryId` and kept in the URL next to `date`. Changing a filter resets to page 1. Sortable columns (amount, title, created time) ship only with BE-DR-12 (sort params on `GET /expenses`); until then the column headers are not sort controls and the list keeps the server order (`expenseDate desc`). No client sort over the loaded page. | Given 3 Oct with 25 expenses, when Status = Pending is picked, then the request carries `status=pending`, the URL contains `date=2026-10-03&status=pending`, and a reload restores both. Without BE-DR-12 no header renders a sort affordance; with it, sorting by amount sends the sort param and page 2 continues the server order. | `EXPENSES-DAILY-SA-06`, BE-DR-12, design-refs R01 |
+| FIN-FR-63 | Day KPI cards (total, pending, approved/paid; FIN-FR-30) show a delta vs the previous calendar day in the business timezone, from a second `GET …/expenses/summary` for D−1. The delta is computed from the two server summaries only, labelled "vs <D−1 date>", and shows direction in text as well as colour. If the D−1 summary fails, the cards render without deltas (no error on the cards). | Given 3 Oct total 1,200 and 2 Oct total 1,000, then the total card reads "+₹200 vs 2 Oct" (`en-IN`). Network log shows exactly two summary requests, for `2026-10-03` and `2026-10-02`. Force the D−1 call to 500: totals render, no delta. | `EXPENSES-DAILY-SA-07`, design-refs R01 |
 
 ### 5.6 Tax settings, GST report and tax export
 
@@ -280,6 +282,7 @@ Sources: [pos/transactions](../current/pages/(protected)/[business]/[slug]/pos/t
 | UK VAT maps to EU; no nexus input (`BUSINESS-SETUP-MF-02`, `SETTINGS-TAX-MF-01`) | GST only at launch; other regimes hidden by a domain list | India-only launch |
 | `₹` hard-coded, USD fallback (GAPS-45) | `Intl` per business (`en-IN`, INR at launch) | Correct and still generic |
 | Payments list visible to every member (`POS-TRANSACTIONS-MF-06`) | Full list MANAGER+ and ACCOUNTANT; STAFF own-shift view with masked customers (FIN-FR-61, POS-FR-74) | Q30; decision 2026-10-06 |
+| Expense day view has no status/category filter and no day-over-day comparison (`EXPENSES-DAILY-SA-06`, `-SA-07`) | Design-reference additions: URL-kept status/category filters, server sort once BE-DR-12 ships (FIN-FR-62), day KPI deltas from two server summaries (FIN-FR-63) | design-refs R01 |
 
 ## 11. Dependencies and open questions
 
@@ -298,6 +301,7 @@ Sources: [pos/transactions](../current/pages/(protected)/[business]/[slug]/pos/t
 | BE-41 | Serve `downloaded` accounting exports | not queued |
 | BE-47 | Payment text search param | not queued |
 | BE-48 | `isRecurring` filter on `GET /expenses`; drawer pay-in/payout REST route | not queued |
+| BE-DR-12 | Sort params on `GET /expenses` (`EXPENSES-DAILY-SA-06`) | queued (FIX-LOG) — FIN-FR-62 sortable columns |
 | BE-52 | Gateway refunds, refund states, balance rules | done (`f8599ec`) |
 | BE-28 | STAFF-readable masked reads (gateway availability on order page) | decided: widen with masking; not queued |
 | ORD-18 | Split cash recorded in drawer | fixed (payments batch) |

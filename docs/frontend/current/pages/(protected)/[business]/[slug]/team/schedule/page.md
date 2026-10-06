@@ -85,6 +85,13 @@ None. `invalidate('app:schedule')` after shift and leave writes, but `schedule.t
 - **Reached from:** sidebar Team → Schedule; the appointments booking dialog's "Open the roster" when a day has no availability.
 - **Links / goes to:** none.
 
+## Design references
+See [design-refs](../../../../../../../design-refs/README.md): [R12](../../../../../../../design-refs/R12-dashboard-team-time-tracker.png) (clock-in/out time tracker, team status list), [R08](../../../../../../../design-refs/R08-pos-dashboard-kpis-low-stock.jpg) (staff on duty).
+- **Two different records:** the roster here is `Shift` (planned, `HH:mm` strings, `scheduling` feature); R12's time tracker and R08's on-duty count are `StaffShift` (actual clock-in/out, `team` feature). Keep them visually distinct; never infer "on duty" from a rostered shift.
+- **R08 staff on duty → today's column** → for MANAGER+, today's cells can mark each rostered member as clocked in / not yet clocked in, comparing the roster (`GET /schedule/roster`) with active clock shifts. Requires both `scheduling` and `team`; no API lists active clock shifts per business yet (`TEAM-SCHEDULE-SA-06`).
+- **R12 time tracker** → not on this page. The self clock-in/out widget lives in the shell (TEAM-FR-28) and works with `scheduling` off; this page doesn't duplicate it.
+- **R12 team status list** → the roster rows already list every active member; leave status ("on leave" from approved requests) is the per-person status here, not R12's task progress.
+
 ## Known issues and rebuild notes
 - **Feature slug mismatch:** gate this page on `scheduling`, not `team`.
 - **Role gating:** hide shift, template and approval actions from STAFF (backend is manager+). Viewer/accountant can't read the roster at all.
@@ -118,5 +125,6 @@ None. `invalidate('app:schedule')` after shift and leave writes, but `schedule.t
 | `TEAM-SCHEDULE-SA-03` | P2 | Bulk shift creation (copy a week / apply a template across days). | existing endpoint `POST /schedule/shifts/bulk` (`#bulkCreateShifts`, unused) | `schedule.controller.ts:103` |
 | `TEAM-SCHEDULE-SA-04` | P2 | Overtime report for managers. | existing endpoint `GET /schedule/overtime` (`#getOvertimeReport`, unused) | `schedule.controller.ts:323` |
 | `TEAM-SCHEDULE-SA-05` | P2 | Leave `type` as a fixed list shared with the backend. | needs backend work (free string ≤ 50) | `schedule` DTO |
+| `TEAM-SCHEDULE-SA-06` | P2 | Today's attendance against the roster (MANAGER+, `scheduling` and `team` on): each rostered member shown as clocked in or not yet clocked in. | `GET /schedule/roster` exists; needs backend work: a per-business list of active `StaffShift`s (no route exposes `team.service.ts#getOnDutyCount`, and `GET /team/shifts/history` has no status filter); same dependency as `TEAM-SA-08` | design-refs R08, R12 |
 
 Backend dependency the rebuild relies on: SCH-02 (tenant-check `businessUserId` on shift create) must land before launch; the UI only ever sends in-tenant ids.

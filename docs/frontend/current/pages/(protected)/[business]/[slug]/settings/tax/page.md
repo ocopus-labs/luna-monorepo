@@ -89,6 +89,15 @@ None.
 - **Reached from:** settings section nav ("Tax").
 - **Links / goes to:** [`settings/tax/export`](export/page.md). The GST summary report lives at `dashboard/reports/gst` (documented with the dashboard pages).
 
+## Design references
+
+Visual references (inspiration, not spec; see [design-refs/README.md](../../../../../../../design-refs/README.md)): [R13](../../../../../../../design-refs/R13-settings-section-form-completion.png)
+
+- **Mode (R13 radio cards):** "Collect GST" vs "Don't collect tax". The regime is GST only, read-only from the launch config; VAT and sales tax aren't offered at launch.
+- **GST card:** GSTIN with Validate (`POST …/tax/validate`) and the result inline; place of supply from the Indian states and UTs; composition-scheme and e-invoice switches.
+- **Rates:** a "rate in effect" line (`SETTINGS-TAX-MF-02`) and the service-charge field with its "taxed after discount" note (`SETTINGS-TAX-SA-01`). The server splits CGST/SGST vs IGST; no tax maths in the browser.
+- **Saving:** the sticky Save sends `PUT …/tax/settings`. "Tax configured" feeds the settings readiness count (`SETTINGS-SA-04`).
+
 ## Known issues and rebuild notes
 - **Which rate applies** (FIX-LOG 2026-10-06): POS, online and QR use the regime rate when a regime is set, otherwise the flat `settings.taxRate` from the General page. Show the user which rate is in effect.
 - **GST order of operations** (decision 2026-10-05):

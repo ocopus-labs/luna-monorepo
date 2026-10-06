@@ -85,6 +85,7 @@ Sources: [assistant](../current/pages/(protected)/[business]/[slug]/assistant/pa
 | AI-FR-08 | Session list: search (`q`, debounced 250 ms), archived toggle, cursor pagination, pin, rename, archive/restore, delete (confirm), export (Markdown, business timezone). Reads uncached; every mutation updates the list from the server row. | Rename then reload: new title. Delete failure restores the row and shows an inline error, with no unhandled rejection. | `ASSISTANT-MF-03`, `-MF-04` |
 | AI-FR-09 | New session from the empty state or panel: on `createSession` failure the typed text stays in the composer and the error shows by code. | Force 500 on create: draft kept, error card shown. | `ASSISTANT-MF-02` |
 | AI-FR-10 | Shortcuts `n` (new), `e` (export), `/` (search) only outside editable elements; none destructive. | Typing "n" in the composer doesn't create a session. | `assistant` shortcuts |
+| AI-FR-42 | **Question hand-off from other entry points** (business dashboard prompt, PRD 14 ANL-FR-43; reports header, ANL-FR-50). The entry point writes the trimmed question to the client-core assistant store (never a URL param or storage that outlives the tab) and opens the assistant. The assistant consumes it once: creates a new session (`POST …/agent/sessions`) and sends it as the first message (`POST …/agent/sessions/:sessionId/chat`). Readiness, blocked codes (AI-FR-03), grace (AI-FR-04), quota (AI-FR-15) and the first-use disclosure (AI-FR-28) apply first; while any of them blocks sending, the question waits in the composer unsent. On create or send failure the text stays in the composer (AI-FR-09). Business switch clears a pending hand-off. | Given a MANAGER types "Top items this week?" on the dashboard, then the assistant opens, the network log shows one session create and one chat POST whose `message` is that text, and the URL never contains it. Reloading the assistant afterwards doesn't send it again. Given the disclosure not yet acknowledged, the question sits in the composer until acknowledgement and nothing is sent. Force create 500: text kept in the composer, error shown. | `ASSISTANT-SA-03`, `BIZ-DASHBOARD-SA-07`, `DASHBOARD-REPORTS-SA-05`, design-refs R11 |
 
 ### 5.3 Thread: history, sending, hydrate
 
@@ -215,6 +216,7 @@ Sources: [assistant](../current/pages/(protected)/[business]/[slug]/assistant/pa
 | Store defaults INR/UTC | Locale from status | Correct and still generic |
 | Disclosure not recorded | Server consent record per user per business | Q37 |
 | No AI-provider disclosure (`ASSISTANT-SA-01`) | Disclosure + acknowledgement | GAPS-59 |
+| The assistant is reachable only from its own page and panel (`ASSISTANT-SA-03`) | Design-reference addition: a question typed on the dashboard or the reports header starts a new session as its first message, via the client-core store (AI-FR-42) | design-refs R11 |
 | `destructive` offered to everyone; hardcoded catalogue (`SETTINGS-API-KEYS-MF-01`) | `grantable` only | Ceiling |
 | No role/plan gate (`-MF-02`, `-MF-03`) | Owner/manager + Enterprise `api` | AI-01, AI-04 |
 | Minter hidden; rotate offered on others' keys (`-MF-04`) | Minter column; rotate own only | AI-02 |

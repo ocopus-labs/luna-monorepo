@@ -77,6 +77,16 @@ None. The webhooks themselves drive settlement server-side.
 - **Reached from:** [`settings/payments`](../page.md) ("Manage credentials").
 - **Links / goes to:** provider dashboards (external).
 
+## Design references
+
+Visual references (inspiration, not spec; see [design-refs/README.md](../../../../../../../../design-refs/README.md)): [R13](../../../../../../../../design-refs/R13-settings-section-form-completion.png)
+
+- **Provider cards:** one each for Razorpay and Stripe; Dodo is hidden. The card header shows readiness from `GET …/payment-credentials`: not configured, test mode, live, or webhook secret missing (a blocking warning).
+- **Mode:** test vs live as a two-option radio group, with the key-prefix check against the chosen mode.
+- **Webhook:** the webhook URL (built from `PUBLIC_BACKEND_URL`) with copy, plus the events to subscribe (`SETTINGS-PAYMENTS-CREDENTIALS-SA-01`).
+- **Actions:** the footer holds Save (owners only, `PUT`) and Verify (owners and managers, `POST …/verify`). Delete is a destructive action outside the footer.
+- **Readiness:** each provider's state feeds the settings readiness count (`SETTINGS-SA-04`).
+
 ## Known issues and rebuild notes
 - **No platform-collect fallback (ORD-15):** Stripe and Razorpay charges must settle into the business's own account.
   - A business without its own enabled keys has **no** online or POS gateway payment, unless the deployment sets `PAYMENTS_ALLOW_PLATFORM_COLLECT=true`.

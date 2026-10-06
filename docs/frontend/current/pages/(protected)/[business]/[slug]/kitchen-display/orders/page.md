@@ -104,6 +104,13 @@ Server rules:
 - **Reached from:** sidebar "Kitchen Display → Orders Queue" (`requiredFeature: 'kds'`), bottom nav "KDS".
 - **Links / goes to:** none (self-contained). There's no `/kitchen-display` index page, so the parent URL has no route.
 
+## Design references
+Visual references (inspiration, not spec): [R04](../../../../../../../design-refs/R04-floor-plan-table-details.png).
+- **Per-item status (R04):** each ticket lists items with quantity, modifiers and notes, and the item status badge (`pending`, `preparing`, `ready`, `served`, `cancelled`) from the status map in `@ocopus/domain`. Start, Done, Back and Served act through `PATCH …/orders/:orderId/items/:itemId/status` (or `…/items/bulk-status`), as ORD-FR-51.
+- **Ticket header:** order number, table (`tableNumber`) or order type, elapsed time and priority; progress is ready over non-cancelled items.
+- **Late warning (R04 "late served"):** today's thresholds are fixed (10 and 15 min, ORD-FR-55). A late flag against the order's own target uses `estimatedCompletionTime` when present (`KITCHEN-DISPLAY-ORDERS-SA-03`).
+- Not copied: R04's floor plan, prices, payment summary and "Payment now". The KDS shows no money and takes no payment.
+
 ## Known issues and rebuild notes
 - **`_stationMeta` is dropped.** The ticket mapping doesn't copy `_stationMeta`, so "Waiting on other stations (N items)" never renders. In station mode the server excludes `ready` items, so "Station Ready" can only appear optimistically just before the ticket disappears.
 - **Cancelled items block completion.** `allReady` requires every item, including cancelled ones, to be `ready`/`served`. An order with any cancelled item never offers "Complete Order", even though the server derives `ready` from non-cancelled items only. In the rebuild, exclude cancelled items (match `deriveOrderStatus`).
@@ -144,3 +151,4 @@ Server rules:
 |---|---|---|---|---|
 | `KITCHEN-DISPLAY-ORDERS-SA-01` | P2 | Reprint KOT for a ticket. | Existing (`POST …/orders/:orderId/reprint-kot`, `order.ts#reprintKot`) | `order.controller.ts:546` |
 | `KITCHEN-DISPLAY-ORDERS-SA-02` | P2 | Accept / reject a `pending_approval` QR order from the KDS (if the kitchen is the approver). | Existing (`POST …/orders/:orderId/{accept,reject}`) | `order.controller.ts:562,581` |
+| `KITCHEN-DISPLAY-ORDERS-SA-03` | P2 | "Late" flag on a ticket (and on the table/order panels) when it passes its own target time, not only the fixed 10/15-minute elapsed bands. | Partial: `Order.estimatedCompletionTime` exists but is set only when `estimatedMinutes` is sent on create (the POS doesn't send it, `POS-NEW-ORDER-SA-06`). Needs backend work for a default target: menu `preparationTime` isn't copied onto order items and there is no business-level prep SLA setting | design-refs R04 |

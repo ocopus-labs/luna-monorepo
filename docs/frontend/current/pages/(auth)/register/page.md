@@ -41,6 +41,15 @@ None.
 - **Reached from:** landing, about and pricing CTAs, `/login`.
 - **Links / goes to:** `/login`, `/verify-email?email=…`, `/dashboard` (Google).
 
+## Design references
+
+Visual references (inspiration, not spec; see [design-refs/README.md](../../../../design-refs/README.md)): [R15](../../../../design-refs/R15-sign-in-split.png)
+
+- **Frame (R15):** split layout with the form on the left and a product panel on the right. The panel holds static copy only, with no data or actions, and is hidden on small screens. It is the same frame as [login](../login/page.md).
+- **Form:** name, email, password and confirm, and the terms/privacy consent (`REGISTER-MF-02`) above the primary "Create account" (`POST /api/auth/sign-up/email`). **Google is the only** alternative.
+- **After submit:** the verify-email step opens in the same frame (`/verify-email?email=…`).
+- **Footer:** "Already have an account? Sign in" goes to `/login`.
+
 ## Known issues and rebuild notes
 - Carry `?plan=` through onboarding, or drop it from the pricing CTAs.
 - No max-length check (server max is 128).

@@ -14,27 +14,27 @@ Every functional requirement (`<AREA>-FR-nn`) has testable acceptance criteria a
 
 | PRD | Area | Own FRs |
 |---|---|---|
-| [00-foundations](00-foundations.md) | Personas, roles, tenancy, capability map, routing/auth, data fetching, errors, money paths & idempotency, realtime, offline, storage, formatting, design system, shared packages, exports, PWA, security, testing, launch config. **Read first.** | 114 |
-| [01-auth-accounts](01-auth-accounts.md) | Staff auth, 2FA, email-OTP reset, sessions, account settings, deletion/export/consent | 36 |
-| [02-onboarding-setup](02-onboarding-setup.md) | Business setup wizard | 28 |
-| [03-pos-checkout](03-pos-checkout.md) | POS cart, quote, payments, KOT, offline, transactions (incl. STAFF own-shift view) | 74 |
-| [04-orders-kds](04-orders-kds.md) | Orders, refunds, self-report confirm, KDS | 72 |
-| [05-tables-reservations-waitlist](05-tables-reservations-waitlist.md) | Tables, reservations, waitlist | 43 |
-| [06-online-ordering-customer-accounts](06-online-ordering-customer-accounts.md) | Storefront, QR ordering, customer accounts, tracking | 68 |
+| [00-foundations](00-foundations.md) | Personas, roles, tenancy, capability map, routing/auth, data fetching, errors, money paths & idempotency, realtime, offline, storage, formatting, design system, shared packages, exports, PWA, security, testing, launch config. **Read first.** | 119 |
+| [01-auth-accounts](01-auth-accounts.md) | Staff auth, 2FA, email-OTP reset, sessions, account settings, deletion/export/consent | 37 |
+| [02-onboarding-setup](02-onboarding-setup.md) | Business setup wizard | 31 |
+| [03-pos-checkout](03-pos-checkout.md) | POS cart, quote, payments, KOT, offline, transactions (incl. STAFF own-shift view) | 78 |
+| [04-orders-kds](04-orders-kds.md) | Orders, refunds, self-report confirm, KDS | 73 |
+| [05-tables-reservations-waitlist](05-tables-reservations-waitlist.md) | Tables, reservations, waitlist | 46 |
+| [06-online-ordering-customer-accounts](06-online-ordering-customer-accounts.md) | Storefront, QR ordering, customer accounts, tracking | 69 |
 | [07-delivery](07-delivery.md) | Deliveries, drivers, zones, fees | 29 |
 | [08-catalog](08-catalog.md) | Menu (services deferred), modifiers, POS layout | 39 |
-| [09-inventory-purchasing](09-inventory-purchasing.md) | Stock, purchase orders, suppliers | 31 |
+| [09-inventory-purchasing](09-inventory-purchasing.md) | Stock, purchase orders, suppliers | 32 |
 | [10-customers-loyalty-campaigns](10-customers-loyalty-campaigns.md) | CRM, segments, campaigns, loyalty | 42 |
-| [11-team-scheduling-commissions](11-team-scheduling-commissions.md) | Team, permissions, clock, schedule (commissions deferred) | 53 |
+| [11-team-scheduling-commissions](11-team-scheduling-commissions.md) | Team, permissions, clock, schedule (commissions deferred) | 56 |
 | [12-appointments-resources](12-appointments-resources.md) | Appointments, resources (**deferred**: kept for the post-launch salon vertical) | 38 |
-| [13-finance](13-finance.md) | Payments, refunds, cash drawer, expenses, tax/GST, accounting | 61 |
-| [14-analytics-reports](14-analytics-reports.md) | Dashboard, analytics, reports, report builder | 38 |
-| [15-ai-assistant-api-keys](15-ai-assistant-api-keys.md) | AI assistant, API keys | 41 |
-| [16-settings-features](16-settings-features.md) | Settings shell and all settings pages, features | 66 |
-| [17-franchise](17-franchise.md) | Franchise | 35 |
-| [18-platform-admin](18-platform-admin.md) | Super-admin console, billing flows | 47 |
+| [13-finance](13-finance.md) | Payments, refunds, cash drawer, expenses, tax/GST, accounting | 63 |
+| [14-analytics-reports](14-analytics-reports.md) | Dashboard, analytics, reports, report builder | 50 |
+| [15-ai-assistant-api-keys](15-ai-assistant-api-keys.md) | AI assistant, API keys | 42 |
+| [16-settings-features](16-settings-features.md) | Settings shell and all settings pages, features | 67 |
+| [17-franchise](17-franchise.md) | Franchise | 37 |
+| [18-platform-admin](18-platform-admin.md) | Super-admin console, billing flows | 50 |
 | [19-public-site-tracking](19-public-site-tracking.md) | Marketing, display board, trackers, maintenance | 32 |
-| | **Total** | **987** (932 at launch, 55 deferred) |
+| | **Total** | **1030** (975 at launch, 55 deferred) |
 
 ## Deferred at launch
 
@@ -61,6 +61,8 @@ These FRs keep their IDs so numbering stays contiguous, but are out of launch sc
 Totals: 51 FRs deferred by this cut (50 new plus `APT-FR-15`, already deferred), 55 deferred overall (with `FND-FR-72`, `ONL-FR-18`, `-19`, `-21`). Amended in place rather than deferred: `FND-FR-06`, `-19`, `-84`, `-113` (plus the new `FND-FR-114`); `ONB-FR-03`, `-05`, `-14`, `-27`; `CAT-FR-01`, `-04`, `-11`, `-14`; `TEAM-FR-16`, `-27`, `-35`, `-41`; `TBL-FR-01`, `-41`; `ANL-FR-10`; `FIN-FR-49`; `SET-FR-09`, `-54`, `-57`; `PUB-FR-04`; `ADM-FR-08` (clarified: admins still filter by every type).
 
 Launch-wide scope cuts that are handled inside FRs rather than by deferring them: STAFF see only an own-shift transactions view with masked customer data (`POS-FR-74`; the full payments list stays MANAGER+ and ACCOUNTANT, `POS-FR-61`, `FIN-FR-61`), India only (GST, INR, `en-IN`, Asia/Kolkata, Indian addresses with pincodes; other regimes, currencies and countries hidden, code stays generic), email-only campaigns and no SMS anywhere, and no plan-targeted announcements (Q39).
+
+**Design references (2026-10-06).** Screenshots R01–R15 in [../design-refs/](../design-refs/README.md) added 43 FRs: 41 page-doc Should-add rows (2 mapped onto existing FRs, 2 sharing one FR) plus mobile nav `FND-FR-118`, `-119` and charts `FND-FR-115`. Their backend needs are `BE-DR-01..15` in FIX-LOG. Mapping: [../_review/design-refs-promotion.md](../_review/design-refs-promotion.md).
 
 ## Supporting files
 

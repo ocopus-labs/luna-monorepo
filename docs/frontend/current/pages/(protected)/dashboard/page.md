@@ -99,6 +99,16 @@ None (read-only).
   - `/{type}/{slug}/dashboard`
   - `/franchise/{slug}`
 
+## Design references
+
+Visual references (inspiration, not spec; see [design-refs/README.md](../../../../design-refs/README.md)): [R14](../../../../design-refs/R14-quick-start-locked-dashboard.png)
+
+- **No business yet (R14 locked dashboard):** one next action, "Create your first business", which goes to `/business/setup`. No zero-valued KPI tiles behind it, and it is never shown for a load error (`DASHBOARD-MF-02`).
+- **Resume setup (R14 "1/3 Quick start"):** one card per business from `GET /onboarding/incomplete`. Each card shows the business name, "N of M steps" and the names of skipped steps, all from the returned `state`, with Continue to `/business/setup?resume=<businessId>` (`DASHBOARD-SA-04`).
+- **Plan badge (R14 "Basic"):** the plan `displayName` from `GET /subscription/me`, linking to `/dashboard/billing`. Plan-state banners follow `DASHBOARD-SA-02`.
+- **Business rows:** like R14's switcher, each shows the business name with the caller's role and status (`DASHBOARD-MF-04`).
+- **Not here:** R14's quick actions (share link, add booking, …) are business-scoped. They belong on `[business]/[slug]/dashboard`, not on the account dashboard.
+
 ## Known issues and rebuild notes
 - **Load errors look like "no businesses".** `dashboardError` is returned but never rendered. A failed `/account/dashboard` call shows "Create your first business" to a user who has businesses. Render an error state with a retry instead.
 - **The layout's catch-all hides partial failures.** If `GET /business` fails, every `/dashboard/*` page sees zero businesses. The rebuild should distinguish "failed" from "empty".
@@ -123,3 +133,4 @@ None (read-only).
 | `DASHBOARD-SA-01` | P1 | Pending account-deletion banner with the scheduled date and a cancel action (`POST /users/me/cancel-deletion`). | Cancel exists; reading `deletionRequestedAt` needs backend work. | FE-11, [settings](settings/page.md) |
 | `DASHBOARD-SA-02` | P1 | Plan-state banners from `GET /subscription/me`: `past_due` (portal link), cancel scheduled (date), feature grace read-only (`FEATURE_GRACE_READONLY`). | existing | README error codes, [billing](billing/page.md) |
 | `DASHBOARD-SA-03` | P2 | Show the user role and status on franchise cards (`userRole`, `status` are in `GET /franchise`). | existing | [franchise](../franchise/page.md) |
+| `DASHBOARD-SA-04` | P1 | Resume-setup cards show progress ("N of M steps", skipped steps named) and resume at the right step on any device. | existing: `GET /onboarding/incomplete` returns `state` (`currentStepId`, `furthestStepId`, `completed`, `skippedStepIds`) per business | design-refs R14 |

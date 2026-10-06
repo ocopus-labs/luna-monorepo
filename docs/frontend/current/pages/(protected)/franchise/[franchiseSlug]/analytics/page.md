@@ -53,6 +53,14 @@ None.
 - **Reached from:** the franchise section nav ("Analytics").
 - **Links / goes to:** `…/locations`.
 
+## Design references
+Refs: [R09](../../../../../../design-refs/R09-sales-dashboard-activity-feed.png), [R10](../../../../../../design-refs/R10-analytics-top-nav-kpis.png). Adaptation rules and "don't copy" lists: [design-refs/README.md](../../../../../../design-refs/README.md).
+- **KPI cards (R10):** network revenue (one figure per currency; at launch one INR bucket, `en-IN`), orders, AOV and locations, from `GET /franchise/:id/analytics`. Deltas come from the FRN-FR-17 two-call compare. "View details" on Locations → `…/locations`.
+- **Per-location table (R09's top-products table, adapted):** rank, location, revenue, orders, AOV, share and delta, ranked within each currency (FRN-FR-14). The response carries `businessId` only, with no slug or type, so rows link to `…/locations`, not to a location's business dashboard.
+- **Charts (R10):** revenue by location, one chart per currency, with tooltips giving the exact amount. Revenue over time is `FRANCHISE-FRANCHISESLUG-ANALYTICS-SA-02` (needs backend).
+- **Activity (R09):** a short recent-activity card from the franchise audit trail, with "View all" → `…/audit-trail` (`FRANCHISE-FRANCHISESLUG-ANALYTICS-SA-03`). It shows no customer personal data (FRN-US-07).
+- **Don't copy:** the country map (the per-location rows replace it), conversion rate, channel split and top products. The franchise aggregate has no source or item data.
+
 ## Known issues and rebuild notes
 - `GET /franchise/:id/analytics/compare` exists but is unused, and the backend implements it as an alias of `/analytics` (FE contract §2: likely incomplete). Don't build against it until it returns real comparison data.
 - Bars and pie slices in different currencies share one axis. Even with labels, ₹ and $ bars look comparable. The rebuild should group the charts by currency.
@@ -74,3 +82,5 @@ None.
 | ID | Priority | Capability | Backend support | Source |
 |---|---|---|---|---|
 | `FRANCHISE-FRANCHISESLUG-ANALYTICS-SA-01` | P1 | Location comparison: period-over-period per location (current vs previous range) with deltas. `GET /franchise/:id/analytics/compare` exists but only wraps the `/analytics` payload in `{comparison}`, so build it from two `/analytics` calls with different ranges, or extend the backend. | existing (alias); real comparison needs backend work | `franchise.service.ts#getLocationComparison`, 09-frontend-contract §2 |
+| `FRANCHISE-FRANCHISESLUG-ANALYTICS-SA-02` | P2 | Network revenue and orders over time (daily/weekly series per currency). | needs backend work: `GET /franchise/:id/analytics` returns only totals and per-location sums, no time series | design-refs R09, R10 |
+| `FRANCHISE-FRANCHISESLUG-ANALYTICS-SA-03` | P2 | Recent-activity card (the latest few audit entries) with a link to the audit-trail page. | existing `GET /franchise/:id/audit-trail?limit&offset` (any franchise member) | design-refs R09 |

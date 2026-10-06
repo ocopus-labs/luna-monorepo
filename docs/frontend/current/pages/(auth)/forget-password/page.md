@@ -37,6 +37,15 @@ Email is required and must match `^[^\s@]+@[^\s@]+\.[^\s@]+$`.
 - **Reached from:** `/login` ("Forgot your password?"), `/reset-password` (invalid token), `/forgot-password`.
 - **Links / goes to:** nothing. There is no link back to `/login`.
 
+## Design references
+
+Visual references (inspiration, not spec; see [design-refs/README.md](../../../../design-refs/README.md)): [R15](../../../../design-refs/R15-sign-in-split.png)
+
+- **Frame (R15):** split layout with the form on the left and a product panel on the right. The panel holds static copy only, with no data or actions, and is hidden on small screens. It is the same frame as [login](../login/page.md).
+- **Form side:** the two-stage OTP reset. First the email (`POST /api/auth/forget-password/email-otp`), then a neutral "if an account exists, we sent a code" message, then the code, new password and confirm (`POST /api/auth/email-otp/reset-password`).
+- **Resend:** a cooldown and 429 retry timing under the code field.
+- **Footer:** where R15 has "Sign up", a back-to-login link (`FORGET-PASSWORD-MF-04`). No Google button on this page.
+
 ## Known issues and rebuild notes
 - **The flow is broken end to end.** The backend's Better Auth 1.6 has no `/forget-password` route. The link flow is `/request-password-reset`, and it also needs `emailAndPassword.sendResetPassword`, which `backend/src/lib/auth/auth.config.ts` doesn't configure. Every request fails (the page also calls `authClient.forgetPassword` through an `as any` cast, `forget-password/+page.svelte:42`, so a missing client method throws before any request).
   - The only working reset path the backend offers is the email-OTP plugin: `POST /api/auth/forget-password/email-otp` `{email}`, then `POST /api/auth/email-otp/reset-password` `{email, otp, password}`.

@@ -77,6 +77,13 @@ None. There's no polling and no socket handling ([realtime.md](../../../../../..
   - the overview's "Cancelled" link (`?status=cancelled`)
 - **Links / goes to:** `orders/:orderId`.
 
+## Design references
+Visual references (inspiration, not spec): [R01](../../../../../../../design-refs/R01-shell-sidebar-transactions-table.png).
+- **Page header (R01):** title, a date-range picker that writes `from`/`to` to the URL (business timezone, end day inclusive), and Export (`GET …/orders/export`, MANAGER+ only, URL built from the API base). No primary action.
+- **Filters:** status (order statuses from `@ocopus/domain`), order type and payment status all go to the server through the URL (`status`, `orderType`, `paymentStatus` on `GET …/orders`). Free-text search isn't offered until the server takes a search param; it is never applied to one page.
+- **KPI cards (R01):** only from a server aggregate for the current filter (`ORDERS-HISTORY-MF-05`); with none available, show no cards rather than sums of the loaded page.
+- **Table (R01):** order number, customer, type, status badge, payment status, total (₹, `en-IN`), date and time; row menu: open order, print receipt (`orders/:id?print=true`). "Showing N of total", page-size select (`limit`) and numbered pages from the server `total`. Order is the server's (newest first); R01's sortable headers aren't copied.
+
 ## Known issues and rebuild notes
 - **FE-02:** export URL is relative `/api/business/...` and 404s everywhere ([09-frontend-contract.md](../../../../../../../../api-audit/09-frontend-contract.md) §1). Build it from the API base (README "Rebuild requirements": exports). Gate the button to MANAGER+.
 - **The end date excludes the chosen day.** `to=YYYY-MM-DD` is parsed as midnight at the start of that day, and the server filters `createdAt <= toDate`. Send an exclusive next-day bound, or an end-of-day bound in the business timezone.
@@ -110,4 +117,4 @@ None. There's no polling and no socket handling ([realtime.md](../../../../../..
 
 | ID | Priority | Capability | Backend support | Source |
 |---|---|---|---|---|
-| `ORDERS-HISTORY-SA-01` | P2 | Filter by payment status (`partially_refunded`, `refunded`) to find refunds. | needs backend work (no `paymentStatus` filter on `GET …/orders`) | Known issues |
+| `ORDERS-HISTORY-SA-01` | P2 | Filter by payment status (`partially_refunded`, `refunded`) to find refunds. | existing endpoint: `GET …/orders?paymentStatus=` (`order.controller.ts` ~L131) | Known issues |

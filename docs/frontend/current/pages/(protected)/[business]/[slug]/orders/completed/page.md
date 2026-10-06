@@ -73,6 +73,12 @@ None.
   - the overview's KPI and "Today" rows
 - **Links / goes to:** `orders/:orderId`, `orders/:orderId?print=true`.
 
+## Design references
+Visual references (inspiration, not spec): [R01](../../../../../../../design-refs/R01-shell-sidebar-transactions-table.png).
+- **Page header (R01):** period picker (today, yesterday, all, or a range) over completion time in the business timezone (`ORDERS-COMPLETED-MF-02`); no Export here (History has it).
+- **KPI cards (R01):** completed count and net revenue from a server aggregate (`GET …/orders/stats` with `date`/`period`), never summed from the list; revenue is MANAGER+ and ACCOUNTANT only.
+- **Table (R01):** order number, customer, type, total (₹), payment status, completed time; row menu: open order, print receipt. Paging uses the server `total` (`ORDERS-COMPLETED-SA-01`).
+
 ## Known issues and rebuild notes
 - **Refresh is a no-op.** No load declares `depends('app:orders')`, so the refresh never matches anything.
 - **Totals are wrong past 50 orders.** "Orders Completed" and "Total Revenue" are computed client-side from at most 50 orders, the backend default page size. A busy day under-reports both. The revenue figure is gross `pricing.total` and ignores refunds. The rebuild should get these numbers from a server aggregate (the stats endpoint, or a summary query that is refund-aware) and paginate the list.

@@ -98,6 +98,8 @@ Ownership transfer is support-only (FIX-LOG Decision 2026-10-05). Sources: [fran
 | FRN-FR-16 | Analytics period in the URL (`7d|30d|90d|ytd|custom`), ≤ 366 days. **Each location's range is in its own business timezone** and franchise aggregates sum per-location calendar dates (Q38); the page states "Dates are each location's local date". At launch locations default to Asia/Kolkata, but the per-location rule is kept. | Reload keeps the period. Seeded locations in Asia/Kolkata and another zone: an order at 23:30 local is counted on that location's local date; the timezone note is visible. | `FRANCHISE-FRANCHISESLUG-ANALYTICS-MF-02`, `-MF-04`, GAPS-46, Q38, BE-new-FRN-01 |
 | FRN-FR-17 | **Compare (decision BE-49): two client calls** to `GET /franchise/:id/analytics` — current range and the immediately preceding range of equal length — joined per location; deltas (revenue, orders, AOV) shown per location within its currency. `analytics/compare` is not used. | Network log: two `/analytics` calls with adjacent ranges; a location with no prior data shows "new". | `FRANCHISE-FRANCHISESLUG-ANALYTICS-SA-01`, BE-49 decision |
 | FRN-FR-18 | Overview loads businesses and analytics independently; a failed businesses call shows a partial-data notice, not a silently missing map. Reads uncached. | Force businesses 500: KPIs render, map area shows error + retry. | `FRANCHISE-FRANCHISESLUG-MF-04`, GAPS-13, GAPS-15 |
+| FRN-FR-36 | **Revenue and orders over time** on franchise analytics: a daily series (weekly when the range exceeds 90 days) for the URL period, one chart per currency (FRN-FR-14), each location's orders bucketed on its own local date (FRN-FR-16), with the revenue label of FRN-FR-15. Charts per 00 `FND-FR-115` (EvilCharts) with a table alternative and tooltips giving the exact `en-IN` amount and order count. Needs BE-DR-11 (franchise analytics time series per currency); until it ships the chart is not rendered and no series is assembled from per-location totals or extra calls. | With BE-DR-11, an INR franchise on "Last 30 days" shows one chart with 30 daily points whose sum equals the revenue KPI. A 180-day custom range shows weekly points. Without BE-DR-11 no time-series chart and no extra requests. | `FRANCHISE-FRANCHISESLUG-ANALYTICS-SA-02`, BE-DR-11, design-refs R09, R10 |
+| FRN-FR-37 | **Recent-activity card** on franchise analytics (any franchise member): the latest 5 entries from `GET /franchise/:id/audit-trail?limit=5&offset=0`, rendered by the FRN-FR-33 per-action renderer (actor, action label, location, time in the location timezone, PII-free summary; raw `details` never shown), with "View all" → `…/audit-trail`. Loads independently of the analytics widgets. | Seeded customer-update audit row: the card shows the action and location but no phone or email. Force the audit call 500: the card shows retry and the charts still render. "View all" opens the audit-trail page. | `FRANCHISE-FRANCHISESLUG-ANALYTICS-SA-03`, FRN-US-07, design-refs R09 |
 
 ### 5.4 Locations
 
@@ -204,6 +206,7 @@ Ownership transfer is support-only (FIX-LOG Decision 2026-10-05). Sources: [fran
 | Wizard creates duplicates; first location untaxed (`FRANCHISE-SETUP-MF-01/02`) | Resumable; tax/payment step | Correct setup |
 | Raw audit `details` (`-AUDIT-TRAIL-MF-02`) | PII-free renderer | PII rules |
 | `/franchise/create` duplicate form (`FRANCHISE-CREATE-MF-02`) | Redirect | One path |
+| Analytics shows totals and per-location sums only (`FRANCHISE-FRANCHISESLUG-ANALYTICS-SA-02/03`) | Design-reference additions: revenue and orders over time per currency once BE-DR-11 ships (FRN-FR-36); a PII-free recent-activity card linking to the audit trail (FRN-FR-37) | design-refs R09, R10 |
 
 ## 11. Dependencies and open questions
 
@@ -222,6 +225,7 @@ Ownership transfer is support-only (FIX-LOG Decision 2026-10-05). Sources: [fran
 | BE-new-FRN-04 | Add `FRANCHISE_OWNER` to the three feature routes (enable, disable, type-change preview) | **decided** (Q63), not queued; blocks FRN-FR-35 |
 | BE-TEAM-03 | Franchise owners may read `GET /team/permissions` at their locations (PRD 11) | proposed, not queued |
 | BE-40 | Validate tax regime and currency ids (launch set GST/INR) | queued |
+| BE-DR-11 | Franchise analytics time series, per currency (`FRANCHISE-FRANCHISESLUG-ANALYTICS-SA-02`) | queued (FIX-LOG) — FRN-FR-36 |
 
 **Open questions:** none; all resolved (see [OPEN-QUESTIONS.md](OPEN-QUESTIONS.md)).
 

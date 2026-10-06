@@ -120,6 +120,14 @@ None. The list isn't refetched after mutations, only patched locally.
 - **Reached from:** the tables tab bar (`tables/+layout.svelte`).
 - **Links / goes to:** the Layout and Waitlist tabs.
 
+## Design references
+Visual references (inspiration, not spec): [R04](../../../../../../../design-refs/R04-floor-plan-table-details.png), [R12](../../../../../../../design-refs/R12-dashboard-team-time-tracker.png).
+- **Next-up card (R12 reminder):** the next `pending` or `confirmed` booking today: time, name, party size and table, with Seat (`POST …/reservations/:id/seat`, table picker) and Confirm (`TABLES-RESERVATIONS-SA-02`).
+- **KPI cards (R12 hero + cards):** today, upcoming, pending, confirmed and cancelled from `GET …/reservations/stats` (TBL-FR-23), never counted from the loaded page; a card's drill-in arrow sets the matching server filter in the URL.
+- **Reserved tables on the floor (R04):** the layout shows a reserved table's booking time (`TABLES-LAYOUT-SA-06`); here, the Seat/assign picker lists only suitable tables (capacity, status, `settings.isReservable`).
+- **List:** status badges from the reservation status map (`pending`, `confirmed`, `seated`, `completed`, `cancelled`, `no_show`) and only the actions legal for each state (TBL-FR-24).
+- Not copied: R12's team list, time tracker and progress gauge.
+
 ## Known issues and rebuild notes
 - **Filtering and sorting are broken.**
   - The date and status filters run on the client over one ascending page. With the default "Upcoming" filter and more than 20 reservations, page 1 holds the oldest (past) bookings, so the list can look empty while upcoming bookings sit on later pages.
@@ -153,3 +161,4 @@ None. The list isn't refetched after mutations, only patched locally.
 | ID | Priority | Capability | Backend support | Source |
 |---|---|---|---|---|
 | `TABLES-RESERVATIONS-SA-01` | P2 | Reservation detail view. | existing `GET …/reservations/:id` (`getReservationById`) | routes.json |
+| `TABLES-RESERVATIONS-SA-02` | P2 | "Next up" card: the next pending or confirmed booking today with Seat and Confirm. | Existing (`GET …/reservations?date=<business today>&status=confirmed` (and `pending`), sorted by `reservationTime` ascending; `POST …/reservations/:id/seat`, `…/confirm`) | design-refs R12 |

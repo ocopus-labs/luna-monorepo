@@ -93,6 +93,8 @@ Feature gates (from `feature-registry.ts`): `tables` (FREE); `reservations` requ
 | `TBL-FR-16` | Setting `maintenance` or `out_of_service` lets a MANAGER+ add a maintenance log entry (`POST /tables/:id/maintenance`). | The entry appears in the table detail. | `TABLES-LAYOUT-SA-02` (P2) |
 | `TBL-FR-17` | Table detail (session, current order, maintenance history) via `GET /tables/:id`. | Opening a card's detail shows the session's order number. | `TABLES-LAYOUT-SA-03` (P2) |
 | `TBL-FR-18` | Bulk-create tables (`POST /tables/bulk`) with a count, prefix, capacity and section. | Create 10 tables in one action. | `TABLES-LAYOUT-SA-04` (P2) |
+| `TBL-FR-44` | **Table details panel** (P1). Selecting an `occupied` table in either view (cards or floor plan, TBL-FR-41) opens a side panel (a sheet on small screens) with its open order, without leaving the floor: order number, customer (masked per role as PRD 04 `ORD-FR-21`), order type, payment status, item lines with modifiers and each line's kitchen status (`items[].status`), and the server totals (`pricing`), never computed. The order is read through `currentSession.orderId` with `GET …/orders/:orderId` and refreshes with TBL-FR-05. Actions, gated as on the order page: Add items (PRD 04 `ORD-FR-38`), Print bill (receipt as PRD 04 `ORD-FR-67`), Take payment (the shared payment component, PRD 03 POS-FR-35..46) and Open order. A table with no open order shows only its TBL-FR-07 actions. | Given T4 occupied with a 3-line order (one line `ready`), selecting T4 opens the panel with the order number, the three lines with their statuses and the server total. Take payment opens the shared dialog for `balanceDue`; after paying, the panel shows Paid on refetch. As VIEWER, the panel has no actions and the customer name is masked. | `TABLES-LAYOUT-SA-05`, design-refs R04 |
+| `TBL-FR-45` | A table's tile (card and floor plan) shows its next booking today: a `reserved` table shows the booking time; an `available` table with a booking later today shows "Booked HH:mm". Data comes from the `reservations[]` embedded in `GET …/tables` (`pending`/`confirmed`/`seated`, ordered by `reservationTime`), times in the business timezone; no per-table reservation request is made. "Today" must be the business-timezone day (BE-DR-08, P1 bug: the server uses its UTC date); until BE-DR-08 ships, the tile shows only bookings whose business-timezone date is today. | Given T2 available with a confirmed booking at 20:00 IST today, its tile shows "Booked 20:00". A booking dated the previous IST day never shows. With BE-DR-08, at 01:00 IST a booking at 13:00 IST that day shows on its table. No `GET /reservations` request is made for tiles. | `TABLES-LAYOUT-SA-06`, design-refs R04, BE-DR-08 |
 
 ### 5.2a Floor plan (restaurants)
 
@@ -123,6 +125,7 @@ Feature gates (from `feature-registry.ts`): `tables` (FREE); `reservations` requ
 | `TBL-FR-28` | Every mutation refetches the list and stats uncached (BE-46 for the server's 10 s cache); no local patching that can drift. | Confirm, then reload at once: confirmed. | `TABLES-RESERVATIONS-MF-07`, GAPS-15 |
 | `TBL-FR-29` | Reservation detail (`GET /reservations/:id`) with timestamps (confirmed, seated, completed, cancelled + reason) and source. | Detail shows the cancellation reason. | `TABLES-RESERVATIONS-SA-01` (P2) |
 | `TBL-FR-30` | Error, empty ("No reservations yet" vs "No reservations match these filters") and forbidden states are distinct. | Force 500: error with retry. | `TABLES-RESERVATIONS-MF-04` |
+| `TBL-FR-46` | "Next up" card at the top of the reservations page: the earliest booking today (business-timezone date) still `pending` or `confirmed`, from `GET …/reservations?date=<business today>&status=confirmed` and `…&status=pending`, sorted by `reservationTime` ascending (earliest of the two results). It shows guest name, party size, time and table, with Seat (TBL-FR-24 table picker) and, for `pending`, Confirm; actions follow TBL-FR-24 role gating, so read-only roles see the card without actions. With no such booking it says "No more bookings today". It refetches after every mutation (TBL-FR-28). | Given today's bookings at 19:00 (confirmed), 19:30 (pending) and 18:30 (cancelled), the card shows the 19:00 booking with Seat and no Confirm; after seating it, the card shows 19:30 with Confirm and Seat. At 00:30 IST the requests use the IST date. | `TABLES-RESERVATIONS-SA-02`, design-refs R12 |
 
 ### 5.5 Waitlist
 
@@ -232,6 +235,7 @@ Feature gates (from `feature-registry.ts`): `tables` (FREE); `reservations` requ
 | Floor plan parked, not rendered (`TABLES-LAYOUT-MF-04`) | Drag-and-drop floor plan for restaurants with keyboard alternative (TBL-FR-41..43) | Q55 |
 | Regenerate changes printed QR codes | Stable QR per table; explicit Rotate with warning (TBL-FR-15) | Q57 |
 | Notify claims "SMS sent" | In-person copy, no SMS (TBL-FR-35) | SMS deferred |
+| No order view, booking time or next-up booking on the floor (`TABLES-LAYOUT-SA-05`, `TABLES-LAYOUT-SA-06`, `TABLES-RESERVATIONS-SA-02`) | Table details panel (TBL-FR-44), next booking on tiles (TBL-FR-45, BE-DR-08), "Next up" card (TBL-FR-46) | Design references R04, R12 (promoted 2026-10-06) |
 
 ## 11. Dependencies and open questions
 
@@ -248,6 +252,7 @@ Feature gates (from `feature-registry.ts`): `tables` (FREE); `reservations` requ
 | **BE-TBL-04** (new) DTO limits: table capacity 1–50, reservation and waitlist party 1–50, notes ≤ 500 | decided (Q56), not queued | TBL-FR-10, -25, -34 |
 | **BE-TBL-05** (new) Stable table QR URL; `qr/tables/all` creates missing codes only; explicit rotate endpoint (MANAGER+, audited) | decided (Q57), not queued | TBL-FR-15 |
 | **BE-TBL-06** (new) Waitlist seat starts a table session with no order; the first order created for the table attaches to it | decided (Q58), not queued | TBL-FR-36 |
+| **BE-DR-08** (P1, bug) `GET /tables` embeds "today's" reservations by the business timezone, not the server's UTC date | queued (FIX-LOG) | TBL-FR-45 |
 
 **Open questions:** none; all resolved (see [OPEN-QUESTIONS.md](OPEN-QUESTIONS.md)).
 

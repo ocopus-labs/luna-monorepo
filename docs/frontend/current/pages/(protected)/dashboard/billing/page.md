@@ -73,6 +73,16 @@ None client-side. The server rejects plans that can't be bought.
   - `/dashboard/businesses`
   - `/contact`
 
+## Design references
+
+Visual references (inspiration, not spec; see [design-refs/README.md](../../../../../design-refs/README.md)): [R01](../../../../../design-refs/R01-shell-sidebar-transactions-table.png) · [R13](../../../../../design-refs/R13-settings-section-form-completion.png)
+
+- **Page header (R01):** title and subtitle; on the right, "Payment portal" (only when `hasBillingAccount`) as the secondary action. No period picker or export: nothing here is filtered.
+- **Current-plan card (R01 plan card):** plan `displayName`, `priceMonthly` in ₹ with `en-IN` grouping, status from the full enum, and the renewal or cancel date (`currentPeriodEnd`, `cancelAtPeriodEnd`). With `past_due`, plan changes are disabled and "Update payment method" (portal) is the primary action.
+- **Plan choice (R13 radio cards):** one card per plan from `GET /subscription/plans`, with the current plan marked. Picking a paid plan runs change-plan (`DASHBOARD-BILLING-SA-01`); checkout is used only when there's no paid subscription. Moving to free is the cancel flow (`DASHBOARD-BILLING-SA-02`). Each card lists its limits with the user's current count (`DASHBOARD-BILLING-SA-04`).
+- **Modules (R13 "Upgrade plan" badge):** a feature above the current tier carries "Requires <tier>". "Manage modules" goes to the business's `settings/features`.
+- **Don't copy:** R01's "Pro plan ends in 10 days" trial countdown (trials aren't implemented, IDT-39).
+
 ## Known issues and rebuild notes
 - **There's no real plan-change path.**
   - Upgrades and downgrades both create a *new* Dodo checkout. `POST /subscription/change-plan` is never called, and `subscription.ts` has no function for it.
@@ -106,3 +116,4 @@ None client-side. The server rejects plans that can't be bought.
 | `DASHBOARD-BILLING-SA-01` | P0 | Plan change: `POST /subscription/change-plan {planSlug}`. `{message}` means changed in place via Dodo (only when `active` with a `dodoSubscriptionId`); `{checkoutUrl, message}` means redirect to checkout. Then poll `GET /subscription/me` for the target plan. | existing | `subscription.controller.ts:141`, 09-frontend-contract §2 |
 | `DASHBOARD-BILLING-SA-02` | P0 | Cancel subscription: confirm dialog, then `POST /subscription/cancel`; show *cancels on <currentPeriodEnd>* from `cancelAtPeriodEnd`. Handle 400 (free plan) and 404 (none). | existing; undo needs backend work | `subscription.controller.ts:164`, `lib/api/subscription.ts#cancelSubscription` (uncalled) |
 | `DASHBOARD-BILLING-SA-03` | P2 | Per-business subscription view (`GET /subscription/business/:businessId`) if billing stays per outlet. | existing, unused | 09-frontend-contract §2 |
+| `DASHBOARD-BILLING-SA-04` | P2 | Plan cards built from the plan rows, not the static `TIER_COPY`: limits (outlets, team members, orders per month; unlimited / not-included semantics) with the user's current usage beside each, so a downgrade shows what would exceed the new limit. | existing: `GET /subscription/plans` (`maxLocations`, `maxTeamMembers`, `maxOrdersPerMonth`, `features`) and `GET /subscription/usage` | design-refs R13 |

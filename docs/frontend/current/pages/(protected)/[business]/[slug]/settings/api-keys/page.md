@@ -83,6 +83,15 @@ None.
 - **Reached from:** settings section nav ("API keys").
 - **Links / goes to:** none (the guide is static).
 
+## Design references
+
+Visual references (inspiration, not spec; see [design-refs/README.md](../../../../../../../design-refs/README.md)): [R13](../../../../../../../design-refs/R13-settings-section-form-completion.png)
+
+- **Plan-gated (R13 "Upgrade plan" badge):** without the `api` plan feature, show the upgrade state instead of Create. Existing keys stay listable and revocable.
+- **Limit with count (R13 "2/5"):** "n / 5 active keys", labelled "your keys" for managers (`SETTINGS-API-KEYS-MF-06`).
+- **Create dialog:** the scope picker comes from `GET …/api-keys/grantable`, and `destructive` is offered only to owners (`SETTINGS-API-KEYS-SA-01`).
+- **Key list:** shows who minted each key (owner view), with rotate for the caller's own keys and revoke.
+
 ## Known issues and rebuild notes
 - **Gate the page (README requirement):**
   - Show it only to owners and managers, and only when the plan has `api`.

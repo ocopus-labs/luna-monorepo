@@ -80,6 +80,16 @@ None. Mutations invalidate `app:business-data` so the layout (and the logo elsew
 - **Reached from:** sidebar "Settings", the settings section nav, and back links of the other settings pages.
 - **Links / goes to:** the other settings sections (via the layout nav). The "Owner" block points users to Account Settings in text only (no link).
 
+## Design references
+
+Visual references (inspiration, not spec; see [design-refs/README.md](../../../../../../design-refs/README.md)): [R13](../../../../../../design-refs/R13-settings-section-form-completion.png)
+
+- **Settings shell (R13 section nav plus one form card per section):** the `settings/+layout.svelte` groups, filtered by `can()`. Sections whose feature is off are hidden or shown as feature-off. Plan-gated sections (API keys → `api`, Kitchen stations → `kitchenDisplay`) carry an upgrade badge for owners and are hidden for everyone else (`SETTINGS-MF-03`).
+- **Completion meter → launch readiness (`SETTINGS-SA-04`):** the number of launch essentials done, each derived from real data, with each nav entry marked ready or needs attention.
+- **General page cards:** identity (name, description, logo; the logo saves immediately via `PATCH /business/:id/logo`); contact and address (Indian state/UT and 6-digit pincode); defaults (timezone picker, and the flat tax rate with the "rate in effect" note, `SETTINGS-SA-02`).
+- **Saving:** the sticky Save sends `PATCH /business/:id`. Managers get read-only cards with no footer (`SETTINGS-MF-01`).
+- **Business type:** shown read-only, with "Change type" opening the preview (`SETTINGS-SA-03`); only the launch types are offered.
+
 ## Known issues and rebuild notes
 - **Role-gate the form:** managers can open it but every save 403s. Make it read-only for managers, or route their edits through `PATCH /business/:id/settings` (which allows managers).
 - **Default tax rate here vs the Tax page:** this is `settings.taxRate`, the flat rate. Per the 2026-10-06 decision (FIX-LOG), the tax regime's rate wins when a regime is set, and `settings.taxRate` is the fallback for POS, online and QR. The rebuild should show which one is in effect, or hide this field when a regime is enabled.
@@ -106,3 +116,4 @@ None. Mutations invalidate `app:business-data` so the layout (and the logo elsew
 | `SETTINGS-SA-01` | P0 | Service charge setting (percent of the discounted subtotal). It is now **taxable for every business**, and the help text must say so. | **Needs backend work:** `settings.serviceCharge` is read by `businessPricingSettings` but isn't declared in `SettingsDto` or `UpdateBusinessSettingsDto`, so whitelisting strips it. | `tax/utils/order-pricing.ts:206`; FIX-LOG Decision 2026-10-05 GST |
 | `SETTINGS-SA-02` | P1 | "Tax rate in effect" indicator: the regime default when tax is enabled, otherwise the flat rate. Link to Tax settings. | Existing: `GET /tax/settings` plus `settings.taxRate`. | FIX-LOG Decision 2026-10-06 |
 | `SETTINGS-SA-03` | P1 | Business-type change with a preview of features added and removed and the new slot limit, behind a confirm. | Existing: `POST /business/:businessId/features/preview-type-change` `{newType}` → `{currentType, newType, willBeDisabled[], willBeAdded[], newSlotLimit}`, then `PATCH /business/:id {type}` (owners or super-admin). | `business.controller.ts:296`; `business.service.ts#previewTypeChange` |
+| `SETTINGS-SA-04` | P2 | Setup readiness in the settings nav: each section marked ready or needs attention, and a "N of M launch essentials" count. The essentials are a payment gateway ready (with webhook secret), tax configured, hours set, service charge decided and online ordering on. Each is derived from data, never from a stored flag. | existing reads: `GET /business/:businessId/payment-credentials`, `GET /business/:businessId/tax/settings`, `GET /business/:businessId/online-ordering/settings`, `settings.businessHours` from the context; service charge needs backend work (`SETTINGS-SA-01`) | design-refs R13 |

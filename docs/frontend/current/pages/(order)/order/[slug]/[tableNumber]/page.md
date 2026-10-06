@@ -64,6 +64,13 @@ None.
 - **Reached from:** the table QR code, generated in the tenant app's QR/tables pages.
 - **Links / goes to:** checkout.
 
+## Design references
+Visual references (inspiration, not spec): [R03](../../../../../../design-refs/R03-pos-product-grid-order-panel.png).
+- **Category chips and search (R03):** "All" plus the categories from `GET /public/order/:slug/menu`; search over name and description; empty categories hidden.
+- **Item cards (R03):** image, name, diet badges, prep time and price in ₹ (`en-IN`). The availability badge comes from `isAvailable` only: unavailable items show "Sold out" and can't be added (`ORDER-SLUG-TABLENUMBER-MF-03`). No "Last N" badge: the API returns no count.
+- **Cart (R03 order panel, as a bottom sheet on phones):** the table comes from the URL, so R03's order-type and table selects don't apply. Lines show modifier tags, a quantity stepper and Edit, which reopens the drawer with the line's option ids.
+- **Totals:** from the public quote (`ORDER-SLUG-TABLENUMBER-SA-02`, ONL-FR-12): subtotal → discount → service charge → CGST + SGST → total. R03's single tax line and promo row aren't copied here; the customer name and "Process transaction" belong to checkout.
+
 ## Known issues and rebuild notes
 - The cart is in sessionStorage, so it is lost when the tab closes. That is acceptable for a table session, but document it.
 - The cart prices and total are client-side and exclude tax. The rebuild should show a server quote, consistent with the "one tax-rate source across POS, online and QR" decision in FIX-LOG.

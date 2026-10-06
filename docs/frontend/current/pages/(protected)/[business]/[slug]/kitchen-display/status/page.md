@@ -84,6 +84,12 @@ None.
 - **Reached from:** sidebar "Kitchen Display → Hall Display".
 - **Links / goes to:** none.
 
+## Design references
+Visual references (inspiration, not spec): [R04](../../../../../../../design-refs/R04-floor-plan-table-details.png).
+- **Columns from item status (R04):** R04's per-item "In preparation" / "Served" chips collapse to order-level Preparing and Ready, derived from item statuses with cancelled items excluded (ORD-FR-64), labelled with semantic tokens from the status map in `@ocopus/domain`.
+- **What the board shows:** order number, table (dine-in) or order type, and status. R04's guest name, items, prices and payment are not copied: the hall screen is unattended (`KITCHEN-DISPLAY-STATUS-MF-05`, ORD-FR-63).
+- No late warning on this board: it faces guests.
+
 ## Known issues and rebuild notes
 - **The shared socket gets broken** (same as the [Orders Queue](../orders/page.md)):
   - The layout already owns a connected `/orders` socket, so `connect` may never fire here and the badge stays "Reconnecting".

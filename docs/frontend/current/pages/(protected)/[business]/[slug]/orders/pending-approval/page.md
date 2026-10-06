@@ -69,6 +69,12 @@ Listeners and the timer are removed `onDestroy`. Approving or rejecting doesn't 
 - **Reached from:** the orders section nav "Approval", and the overview's "Review now" and "Awaiting approval" row.
 - **Links / goes to:** nothing. Rows aren't links, so there's no way to open the full order from here.
 
+## Design references
+Visual references (inspiration, not spec): [R01](../../../../../../../design-refs/R01-shell-sidebar-transactions-table.png).
+- **Page header (R01):** title with the server `total` of `pending_approval` orders ("50 of 60"); no period picker, no Export.
+- **Table (R01):** order number, source badge (Online or QR, from `orderSource`), customer, items, total (₹, `en-IN`), age. Row actions are Approve and Reject under the agreed role policy (`ORDERS-PENDING-APPROVAL-MF-02`), hidden for read-only roles; the row opens the order.
+- **Paging:** numbered pages from the server `total` (`limit`/`offset`). Any nav badge for this page uses the same server `total`, never a client count.
+
 ## Known issues and rebuild notes
 - **QR orders don't arrive live.** The `order:created` filter accepts only `online` orders. Customer QR orders (`orderSource: 'customer_qr'`), which the overview explicitly says need acceptance, appear only after a manual Refresh. They do *disappear* live, through `order:updated`. The rebuild should accept any `pending_approval` order, whatever its source.
 - **Capped at 50** by the backend default limit, with no pagination or "more" indicator.

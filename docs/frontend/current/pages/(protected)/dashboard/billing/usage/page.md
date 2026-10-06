@@ -51,6 +51,15 @@ None.
 - **Reached from:** billing tabs.
 - **Links / goes to:** `/dashboard/billing`.
 
+## Design references
+
+Visual references (inspiration, not spec; see [design-refs/README.md](../../../../../../design-refs/README.md)): [R01](../../../../../../design-refs/R01-shell-sidebar-transactions-table.png) · [R13](../../../../../../design-refs/R13-settings-section-form-completion.png)
+
+- **Meters (R13 limit with count, "2/5 with your current plan"):** one per limit, showing used / limit for outlets, orders this month and team members from `GET /subscription/usage`. Unlimited shows "Unlimited"; `0` shows "Not included" with an upgrade action, never a 0/0 bar.
+- **Cards (R01 KPI cards):** three meter cards with **no delta**. The API returns no previous-period figure.
+- **Order-limit alerts:** at 80 % and 95 % they start the plan-change flow with the next plan preselected (`DASHBOARD-BILLING-USAGE-SA-01`).
+- **Period label:** `periodStart` – `periodEnd` in `en-IN` dates; orders are counted per calendar month.
+
 ## Known issues and rebuild notes
 - Because the layout loads usage once, it's stale after the user creates orders in another tab. Refetch when the tab opens.
 - The order-limit enforcement message must match the backend's behaviour when the limit is hit. Surface the server's 403 message on POS (see [errors.md](../../../../../global/errors.md)).

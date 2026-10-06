@@ -72,6 +72,13 @@ None (read-only).
 - **Reached from:** sidebar "Orders" (`lib/constants/sidebar-data.ts`; not feature-gated) and the "Overview" item in the orders section nav.
 - **Links / goes to:** `orders/pending`, `orders/pending-approval`, `orders/completed`, `orders/history`, `orders/history?status=cancelled`, `orders/:orderId`.
 
+## Design references
+Visual references (inspiration, not spec): [R01](../../../../../../design-refs/R01-shell-sidebar-transactions-table.png).
+- **Page header (R01):** title and subtitle; no period picker (the overview is today in the business timezone) and no Export (that lives on History). The one primary action is "New order" → `pos/new-order`, for roles that can create orders.
+- **KPI cards (R01):** total, in the kitchen, awaiting approval, completed and net revenue (MANAGER+ and ACCOUNTANT only, ORD-FR-05), from `GET …/orders/stats` and the `GET …/orders/active` response; each tile shows unknown on its own failure. A "vs yesterday" delta comes from a second server read (`ORDERS-SA-03`), never from page sums.
+- **Live queue (R01 table, compact):** order number, table or order type, status badge from the order status map in `@ocopus/domain`, total in ₹ (`en-IN`) and relative time; a row opens the order; at most 6 rows with "View all" → Pending.
+- **Approval prompt:** the count is the number of `pending_approval` orders the server returned, not a tally of a paged list.
+
 ## Known issues and rebuild notes
 - **Not live.** On a page labelled "Live queue", the rebuild should subscribe to `order:created`, `order:updated` and `order:completed`, or poll with an uncached client. See the README's "Rebuild requirements" (pollers) and §4 of [09-frontend-contract.md](../../../../../../../api-audit/09-frontend-contract.md).
 - `stats` is server-cached for 15 s (`@HttpCacheTTL(15)`), and that cache is never invalidated (§4). Right after a completion, "Completed" and "Revenue" can lag the queue.
@@ -97,3 +104,4 @@ None (read-only).
 |---|---|---|---|---|
 | `ORDERS-SA-01` | P2 | Jump to an order by number. | existing `GET …/orders/by-number/:orderNumber`; `order.ts#getOrderByNumber` has no caller | coverage |
 | `ORDERS-SA-02` | P2 | Handle `BUSINESS_SUSPENDED` / `RATE_LIMITED` as page states. | existing guard codes | README Rebuild requirements |
+| `ORDERS-SA-03` | P2 | Change against yesterday on the count and revenue cards. | Existing (`GET …/orders/stats?date=<yesterday>` alongside today's read; revenue stays MANAGER+/ACCOUNTANT) | design-refs R01 |
