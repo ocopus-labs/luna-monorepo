@@ -4,6 +4,7 @@ import {
   NotFoundException,
   BadRequestException,
 } from '@nestjs/common';
+import { readSettingsForUpdate } from 'src/lib/common/utils/business-settings.util';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { Prisma, type LoyaltyAccount } from '@prisma/client';
 import { CronLock } from 'src/lib/locks';
@@ -53,32 +54,25 @@ export class LoyaltyService {
     updates: Partial<LoyaltySettings>,
     userId: string,
   ): Promise<LoyaltySettings> {
-    const restaurant = await this.prisma.restaurant.findUnique({
-      where: { id: businessId },
-      select: { settings: true },
-    });
+    // Read-modify-write under the business row lock, so a parallel save of
+    // another settings section can't be lost (see business-settings.util).
+    return this.prisma.$transaction(async (tx) => {
+      const existingSettings = await readSettingsForUpdate(tx, businessId);
+      const currentLoyalty = {
+        ...DEFAULT_LOYALTY_SETTINGS,
+        ...(existingSettings?.loyalty as Partial<LoyaltySettings>),
+      };
 
-    if (!restaurant) {
-      throw new NotFoundException('Business not found');
-    }
+      const newLoyalty: LoyaltySettings = {
+        ...currentLoyalty,
+        ...updates,
+        tiers: { ...currentLoyalty.tiers, ...updates.tiers },
+        tierMultipliers: {
+          ...currentLoyalty.tierMultipliers,
+          ...updates.tierMultipliers,
+        },
+      };
 
-    const existingSettings = restaurant.settings as Record<string, unknown>;
-    const currentLoyalty = {
-      ...DEFAULT_LOYALTY_SETTINGS,
-      ...(existingSettings?.loyalty as Partial<LoyaltySettings>),
-    };
-
-    const newLoyalty: LoyaltySettings = {
-      ...currentLoyalty,
-      ...updates,
-      tiers: { ...currentLoyalty.tiers, ...updates.tiers },
-      tierMultipliers: {
-        ...currentLoyalty.tierMultipliers,
-        ...updates.tierMultipliers,
-      },
-    };
-
-    await this.prisma.$transaction(async (tx) => {
       await tx.restaurant.update({
         where: { id: businessId },
         data: {
@@ -98,9 +92,8 @@ export class LoyaltyService {
           details: { changes: updates } as object,
         },
       });
+      return newLoyalty;
     });
-
-    return newLoyalty;
   }
 
   async getAccount(businessId: string, customerId: string) {

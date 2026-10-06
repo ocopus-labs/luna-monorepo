@@ -68,21 +68,16 @@ export const createAuthConfig = (
       requireEmailVerification: true,
     },
 
+    // Sign-up verification is a 6-digit code (decision 2026-10-06, the same
+    // email-OTP flow as password reset). The emailOTP plugin below supplies
+    // `sendVerificationEmail` (overrideDefaultEmailVerification); it must NOT
+    // be set here, because options set here win over a plugin's and the old
+    // link sender kept sending links. Links already emailed to pending users
+    // still verify: GET /api/auth/verify-email checks the signed token and
+    // needs no sender.
     emailVerification: {
-      sendVerificationEmail: async ({ user, url }) => {
-        try {
-          await mailService.sendVerificationEmail(user.email, {
-            userName: user.name || user.email.split('@')[0],
-            verificationUrl: url,
-          });
-        } catch (error) {
-          // Log the error but don't fail registration
-          // User can request a new verification email later
-          logger.error(
-            `Failed to send verification email to ${user.email}: ${error instanceof Error ? error.message : error}`,
-          );
-        }
-      },
+      sendOnSignUp: true,
+      autoSignInAfterVerification: true,
     },
 
     // Send welcome email when a new user is created

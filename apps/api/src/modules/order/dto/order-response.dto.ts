@@ -32,8 +32,17 @@ export class OrderPricingDto {
   serviceCharge?: number;
   /** Service charge as a percent of subtotal, from business settings. */
   serviceChargeRate?: number;
+  /** Delivery fee from the matched delivery zone (BE-24); added after tax. */
+  deliveryFee?: number;
   total: number;
   taxBreakdown?: OrderTaxBreakdownDto;
+}
+
+export class OrderQuoteDeliveryZoneDto {
+  zoneId: string;
+  zoneName: string;
+  estimatedMinutes?: number | null;
+  minOrderAmount?: number | null;
 }
 
 export class OrderQuoteResponseDto {
@@ -41,6 +50,8 @@ export class OrderQuoteResponseDto {
   pricing: OrderPricingDto;
   /** ISO 4217 code of the business currency. */
   currency: string;
+  /** The delivery zone the pin matched (delivery orders with zones). */
+  deliveryZone?: OrderQuoteDeliveryZoneDto | null;
 }
 
 export class OrderDto {
@@ -72,4 +83,6 @@ export class OrderDto {
 export class CreateOrderResponseDto {
   message: string;
   order: OrderDto;
+  /** True when an `idempotencyKey` retry returned the existing order. */
+  idempotentReplay?: boolean;
 }

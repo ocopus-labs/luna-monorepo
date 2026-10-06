@@ -140,6 +140,8 @@ export const DELIVERY_STATUSES = [
   'in_transit',
   'delivered',
   'failed',
+  // Set by the server when the order is cancelled (BE-DLV-01); not settable.
+  'cancelled',
 ] as const;
 export type DeliveryStatus = (typeof DELIVERY_STATUSES)[number];
 

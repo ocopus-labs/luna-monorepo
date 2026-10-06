@@ -8,6 +8,7 @@ import {
   ConflictException,
   BadRequestException,
 } from '@nestjs/common';
+import { readSettingsForUpdate } from 'src/lib/common/utils/business-settings.util';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import type { Cache } from 'cache-manager';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
@@ -895,9 +896,20 @@ export class FranchiseService {
 
     let synced = 0;
     for (const biz of businesses) {
-      await this.prisma.restaurant.update({
-        where: { id: biz.id },
-        data: { settings: franchise.settings },
+      // Franchise keys win, but the location keeps its own (payment
+      // credentials, tax registration, loyalty): the old full replace wiped
+      // them. Merged under the row lock (business-settings.util).
+      await this.prisma.$transaction(async (tx) => {
+        const current = await readSettingsForUpdate(tx, biz.id);
+        await tx.restaurant.update({
+          where: { id: biz.id },
+          data: {
+            settings: {
+              ...current,
+              ...((franchise.settings ?? {}) as Record<string, unknown>),
+            } as Prisma.InputJsonValue,
+          },
+        });
       });
       synced++;
     }
@@ -934,6 +946,45 @@ export class FranchiseService {
       where: { userId, franchiseId, status: 'active' },
     });
     return !!fu;
+  }
+
+  /**
+   * The caller's role for reading a franchise's own record (`GET
+   * /franchise/:id`, `/franchise/slug/:slug`), or a coded 403.
+   *
+   * BE-33: a suspended franchise grants nothing (M1), which also locked its
+   * founding owner out of the one route that can reactivate it. The founding
+   * owner (`Franchise.ownerId`, with an active membership) may still read a
+   * suspended franchise, so the console can show its status and the
+   * reactivate action. Other members get `FRANCHISE_INACTIVE` with the status;
+   * non-members get `FRANCHISE_ACCESS_DENIED` and learn nothing about it.
+   */
+  async resolveReadAccess(
+    userId: string,
+    franchise: { id: string; ownerId: string; status: string },
+  ): Promise<string> {
+    const fu = await this.prisma.franchiseUser.findFirst({
+      where: { userId, franchiseId: franchise.id, status: 'active' },
+      select: { role: true },
+    });
+    if (!fu) {
+      throw new ForbiddenException({
+        code: 'FRANCHISE_ACCESS_DENIED',
+        message: 'You do not have access to this franchise',
+      });
+    }
+    if (franchise.status === 'active') return fu.role;
+    if (franchise.status === 'suspended' && franchise.ownerId === userId) {
+      return fu.role;
+    }
+    throw new ForbiddenException({
+      code: 'FRANCHISE_INACTIVE',
+      message:
+        franchise.status === 'suspended'
+          ? 'This franchise is suspended. Only its founding owner can reactivate it.'
+          : 'This franchise is not active.',
+      details: { status: franchise.status },
+    });
   }
 
   async getUserRole(
@@ -989,13 +1040,18 @@ export class FranchiseService {
     });
 
     if (!fu) {
-      throw new ForbiddenException('You do not have access to this franchise');
+      throw new ForbiddenException({
+        code: 'FRANCHISE_ACCESS_DENIED',
+        message: 'You do not have access to this franchise',
+      });
     }
 
     if (!allowedRoles.includes(fu.role)) {
-      throw new ForbiddenException(
-        'You do not have permission to perform this action',
-      );
+      throw new ForbiddenException({
+        code: 'ROLE_REQUIRED',
+        message: 'You do not have permission to perform this action',
+        details: { requiredRoles: allowedRoles },
+      });
     }
   }
 

@@ -104,11 +104,29 @@ export class DodoService {
   }
 
   /**
-   * Cancel subscription
+   * Cancel a subscription. By default at the end of the paid period (IDT-06):
+   * Dodo keeps it active until the next billing date and then sends the
+   * cancellation webhook, which downgrades the owner. `immediate` ends it now.
    */
-  async cancelSubscription(subscriptionId: string) {
+  async cancelSubscription(
+    subscriptionId: string,
+    opts: { immediate?: boolean } = {},
+  ) {
+    if (opts.immediate) {
+      return this.client.subscriptions.update(subscriptionId, {
+        status: 'cancelled',
+      });
+    }
     return this.client.subscriptions.update(subscriptionId, {
-      status: 'cancelled',
+      cancel_at_next_billing_date: true,
+      cancel_reason: 'cancelled_by_customer',
+    });
+  }
+
+  /** Undo a scheduled cancellation while the period is still running. */
+  async resumeSubscription(subscriptionId: string) {
+    return this.client.subscriptions.update(subscriptionId, {
+      cancel_at_next_billing_date: false,
     });
   }
 

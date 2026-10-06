@@ -6,7 +6,15 @@ import {
   ConflictException,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { readSettingsForUpdate } from 'src/lib/common/utils/business-settings.util';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { createPendingDelivery } from 'src/modules/delivery/delivery-record';
+import { resolveDeliveryCharge } from 'src/modules/delivery/delivery-zone-charge';
+import {
+  assertModifiersMatchMenu,
+  groupOptionPrices,
+  type ModifierMenuGroup,
+} from 'src/modules/order/order-modifier-validation';
 import { OrderGateway } from 'src/modules/order/order.gateway';
 import { UsageTrackingService } from 'src/modules/subscription/usage-tracking.service';
 import { DodoService } from 'src/modules/subscription/dodo/dodo.service';
@@ -33,9 +41,13 @@ import { Prisma } from '@prisma/client';
 import { v4 as uuidv4 } from 'uuid';
 import {
   assertBusinessPubliclyUsable,
+  assertSameRequest,
   generateOrderNumber,
+  idempotencyKeyReused,
+  isUniqueViolation,
   normalizePhone,
   phoneKey,
+  requestFingerprint,
 } from 'src/lib/common';
 import { buildEncryptedCustomerPii, customerPhoneIndex } from 'src/lib/crypto';
 import type { OrderingSettings, OnlineOrderingConfig } from './interfaces';
@@ -91,58 +103,6 @@ export class OnlineOrderService {
       ...DEFAULT_ONLINE_ORDERING_CONFIG,
       ...(ordering.onlineOrdering || {}),
     };
-  }
-
-  private validateModifierPrices(
-    submitted: any,
-    actual: any,
-    itemName: string,
-  ): void {
-    if (submitted.size && actual.sizes) {
-      const actualSize = actual.sizes.find(
-        (s: any) =>
-          s.id === submitted.size.id || s.name === submitted.size.name,
-      );
-      if (
-        actualSize &&
-        Math.abs(actualSize.price - submitted.size.price) > 0.01
-      ) {
-        throw new BadRequestException(
-          `Size price for "${itemName}" has changed. Please refresh.`,
-        );
-      }
-    }
-    if (submitted.spiceLevel && actual.spiceLevels) {
-      const actualSpice = actual.spiceLevels.find(
-        (s: any) =>
-          s.id === submitted.spiceLevel.id ||
-          s.name === submitted.spiceLevel.name,
-      );
-      if (
-        actualSpice &&
-        Math.abs(actualSpice.price - submitted.spiceLevel.price) > 0.01
-      ) {
-        throw new BadRequestException(
-          `Spice level price for "${itemName}" has changed. Please refresh.`,
-        );
-      }
-    }
-    if (submitted.addOns && actual.addOns) {
-      for (const submittedAddOn of submitted.addOns) {
-        const actualAddOn = actual.addOns.find(
-          (a: any) =>
-            a.id === submittedAddOn.id || a.name === submittedAddOn.name,
-        );
-        if (
-          actualAddOn &&
-          Math.abs(actualAddOn.price - submittedAddOn.price) > 0.01
-        ) {
-          throw new BadRequestException(
-            `Add-on "${submittedAddOn.name}" price for "${itemName}" has changed. Please refresh.`,
-          );
-        }
-      }
-    }
   }
 
   private calculateItemTotal(item: {
@@ -652,6 +612,23 @@ export class OnlineOrderService {
       );
     }
 
+    // Idempotent retry (BE-01), before the per-phone cooldown and the order
+    // limit: a retry of a checkout that went through must return that order,
+    // not trip the spam guard the first attempt armed.
+    const idempotencyKey = dto.idempotencyKey;
+    const fingerprint = idempotencyKey
+      ? requestFingerprint({ ...dto, endCustomerId: endCustomer?.id ?? null })
+      : null;
+    if (idempotencyKey) {
+      const replay = await this.findCheckoutReplay(
+        restaurant.id,
+        idempotencyKey,
+        fingerprint!,
+        onlineConfig.estimatedPrepTime,
+      );
+      if (replay) return replay;
+    }
+
     // Validate order type
     if (dto.orderType === 'delivery' && !onlineConfig.acceptsDelivery) {
       throw new BadRequestException(
@@ -699,8 +676,10 @@ export class OnlineOrderService {
     const menuJson = menuData?.categories as unknown as {
       categories: any[];
       items: any[];
+      modifierGroups?: ModifierMenuGroup[];
     } | null;
     const allMenuItems: any[] = menuJson?.items || [];
+    const groupPrices = groupOptionPrices(menuJson?.modifierGroups);
 
     const menuItemMap = new Map<string, any>();
     for (const mi of allMenuItems) {
@@ -727,13 +706,9 @@ export class OnlineOrderService {
           `Price for "${menuItem.name}" has changed. Please refresh and try again.`,
         );
       }
-      if (dtoItem.modifiers && menuItem.modifiers) {
-        this.validateModifierPrices(
-          dtoItem.modifiers,
-          menuItem.modifiers,
-          menuItem.name,
-        );
-      }
+      // Same option-id contract as POS (CUS-17): real ids of this item or a
+      // modifier group, at their current price.
+      assertModifiersMatchMenu(menuItem, groupPrices, dtoItem.modifiers);
     }
 
     // Build order items using verified server-side prices
@@ -762,6 +737,18 @@ export class OnlineOrderService {
 
     // Validate minimum order amount
     const subtotal = orderItems.reduce((sum, item) => sum + item.totalPrice, 0);
+
+    // Delivery: the zone fee for the pin, server-side (BE-24). Checked before
+    // the customer record is touched, so an out-of-zone order writes nothing.
+    const delivery =
+      dto.orderType === 'delivery'
+        ? await resolveDeliveryCharge(
+            this.prisma,
+            restaurant.id,
+            dto.deliveryLocation,
+            Math.round(subtotal * 100) / 100,
+          )
+        : null;
     if (
       onlineConfig.minOrderAmount > 0 &&
       subtotal < onlineConfig.minOrderAmount
@@ -874,6 +861,11 @@ export class OnlineOrderService {
       if (info.taxCode) item.taxCode = info.taxCode;
     }
 
+    // A free-delivery coupon waives the zone fee; the fee is a pricing line
+    // computed here, never settled out of band (BE-24).
+    const deliveryFeeWaived = couponResult?.freeDelivery === true;
+    const deliveryFee = delivery && !deliveryFeeWaived ? delivery.fee : 0;
+
     const pricing: OrderPricing = priceOrder({
       lines: toPricingLines(orderItems),
       ...(couponResult?.discountAmount
@@ -884,13 +876,9 @@ export class OnlineOrderService {
             },
           }
         : {}),
+      ...(deliveryFee > 0 && { deliveryFee }),
       tax: taxContext,
     });
-
-    // Delivery-fee coupons don't touch the subtotal — the online order settles
-    // the delivery fee out of band after placement, so we carry a flag the
-    // operator honours when confirming the fee.
-    const deliveryFeeWaived = couponResult?.freeDelivery === true;
 
     const discountsApplied = couponResult
       ? [
@@ -930,73 +918,108 @@ export class OnlineOrderService {
       },
     ];
 
-    const order = await this.prisma.$transaction(async (tx) => {
-      const created = await tx.order.create({
-        data: {
-          orderNumber,
-          restaurantId: restaurant.id,
-          currency: restaurant.currency,
-          customerId: customer.id,
-          tableId: null,
-          tableNumber: null,
-          staffId: null,
-          staffName: null,
-          orderSource: 'online',
-          orderType: dto.orderType,
-          orderChannel: 'online',
-          deliveryAddress: dto.deliveryAddress || null,
-          deliveryNotes: dto.deliveryNotes || null,
-          customerInfo: {
-            name: dto.customerName,
-            phone: dto.customerPhone,
-            email: dto.customerEmail || null,
-            trackingToken,
-            paymentMethod: dto.paymentMethod,
-          } as object,
-          items: orderItems as unknown as object[],
-          pricing: pricing as unknown as object,
-          discountsApplied,
-          paymentStatus: 'pending',
-          balanceDue: pricing.total,
-          status: 'pending_approval',
-          priority: 'normal',
-          timestamps: timestamps as unknown as object,
-          auditTrail: auditTrail as unknown as object[],
-        },
-      });
-
-      // Record the redemption inside the same transaction so the usage counter
-      // and the order commit atomically (money-path invariant).
-      if (couponResult) {
-        await this.couponService.recordRedemption(tx, {
-          couponId: couponResult.coupon.id,
-          restaurantId: restaurant.id,
-          endCustomerId: (endCustomer?.id as string | undefined) ?? null,
-          orderId: created.id,
-          discountAmount: couponResult.discountAmount,
-        });
-      }
-
-      await tx.auditLog.create({
-        data: {
-          restaurantId: restaurant.id,
-          userId: null,
-          action: 'order.create',
-          resource: 'order',
-          resourceId: created.id,
-          details: {
+    let order: Prisma.OrderGetPayload<object>;
+    try {
+      order = await this.prisma.$transaction(async (tx) => {
+        const created = await tx.order.create({
+          data: {
             orderNumber,
+            restaurantId: restaurant.id,
+            currency: restaurant.currency,
+            idempotencyKey: idempotencyKey ?? null,
+            idempotencyHash: fingerprint,
+            customerId: customer.id,
+            tableId: null,
+            tableNumber: null,
+            staffId: null,
+            staffName: null,
             orderSource: 'online',
-            orderChannel: 'online',
             orderType: dto.orderType,
-            customerName: dto.customerName,
-            total: pricing.total,
-          } as object,
-        },
-      });
+            orderChannel: 'online',
+            deliveryAddress: dto.deliveryAddress || null,
+            deliveryNotes: dto.deliveryNotes || null,
+            customerInfo: {
+              name: dto.customerName,
+              phone: dto.customerPhone,
+              email: dto.customerEmail || null,
+              trackingToken,
+              paymentMethod: dto.paymentMethod,
+            } as object,
+            items: orderItems as unknown as object[],
+            pricing: pricing as unknown as object,
+            discountsApplied,
+            paymentStatus: 'pending',
+            balanceDue: pricing.total,
+            status: 'pending_approval',
+            priority: 'normal',
+            timestamps: timestamps as unknown as object,
+            auditTrail: auditTrail as unknown as object[],
+          },
+        });
 
-      return created;
-    });
+        // The order's one delivery row, pending, in this transaction
+        // (BE-DLV-01, BE-14), with the customer and the fee charged (CUS-16).
+        if (dto.orderType === 'delivery') {
+          await createPendingDelivery(tx, {
+            restaurantId: restaurant.id,
+            orderId: created.id,
+            customerName: dto.customerName,
+            customerPhone: dto.customerPhone,
+            customerAddress: dto.deliveryAddress ?? '',
+            deliveryFee: pricing.deliveryFee ?? 0,
+            notes: dto.deliveryNotes,
+            zoneId: delivery?.zoneId,
+            estimatedMinutes: delivery?.estimatedMinutes,
+            location: dto.deliveryLocation,
+          });
+        }
+
+        // Record the redemption inside the same transaction so the usage counter
+        // and the order commit atomically (money-path invariant).
+        if (couponResult) {
+          await this.couponService.recordRedemption(tx, {
+            couponId: couponResult.coupon.id,
+            restaurantId: restaurant.id,
+            endCustomerId: (endCustomer?.id as string | undefined) ?? null,
+            orderId: created.id,
+            discountAmount: couponResult.discountAmount,
+          });
+        }
+
+        await tx.auditLog.create({
+          data: {
+            restaurantId: restaurant.id,
+            userId: null,
+            action: 'order.create',
+            resource: 'order',
+            resourceId: created.id,
+            details: {
+              orderNumber,
+              orderSource: 'online',
+              orderChannel: 'online',
+              orderType: dto.orderType,
+              customerName: dto.customerName,
+              total: pricing.total,
+            } as object,
+          },
+        });
+
+        return created;
+      });
+    } catch (error) {
+      // A concurrent send of the same key won: everything above (coupon
+      // redemption included) rolled back; return the winner's order.
+      if (idempotencyKey && isUniqueViolation(error)) {
+        const replay = await this.findCheckoutReplay(
+          restaurant.id,
+          idempotencyKey,
+          fingerprint!,
+          onlineConfig.estimatedPrepTime,
+        );
+        if (replay) return replay;
+      }
+      throw error;
+    }
 
     // Increment order usage
     await this.usageTrackingService.incrementOrderUsage(restaurant.id);
@@ -1028,6 +1051,66 @@ export class OnlineOrderService {
           freeDelivery: couponResult.freeDelivery,
         },
       }),
+    };
+  }
+
+  /**
+   * The checkout response for an order an earlier request placed with this
+   * idempotency key, rebuilt from the stored order, or null. A key reused
+   * with a different body is a 409 (`IDEMPOTENCY_KEY_REUSED`).
+   */
+  private async findCheckoutReplay(
+    restaurantId: string,
+    idempotencyKey: string,
+    fingerprint: string,
+    estimatedPrepTime: number,
+  ) {
+    const order = await this.prisma.order.findUnique({
+      where: { restaurantId_idempotencyKey: { restaurantId, idempotencyKey } },
+    });
+    if (!order || order.orderSource !== 'online') {
+      // A key from another channel never replays here; with no order it is
+      // simply unused.
+      if (order) throw idempotencyKeyReused();
+      return null;
+    }
+    assertSameRequest(order.idempotencyHash, fingerprint);
+
+    const info = (order.customerInfo ?? {}) as { trackingToken?: string };
+    const coupon = (
+      (order.discountsApplied ?? []) as unknown as Array<{
+        code?: string;
+        couponId?: string;
+        amount?: number;
+        freeDelivery?: boolean;
+      }>
+    ).find((d) => d.couponId);
+
+    return {
+      order: {
+        id: order.id,
+        orderNumber: order.orderNumber,
+        status: order.status,
+        paymentStatus: order.paymentStatus,
+        items: order.items,
+        pricing: order.pricing,
+        discountsApplied: order.discountsApplied,
+        orderType: order.orderType,
+        orderChannel: order.orderChannel,
+        deliveryAddress: order.deliveryAddress,
+        deliveryNotes: order.deliveryNotes,
+        createdAt: order.createdAt,
+      },
+      trackingToken: info.trackingToken as string,
+      estimatedPrepTime,
+      ...(coupon && {
+        coupon: {
+          code: coupon.code as string,
+          discountAmount: Number(coupon.amount ?? 0),
+          freeDelivery: coupon.freeDelivery === true,
+        },
+      }),
+      idempotentReplay: true as const,
     };
   }
 
@@ -1113,33 +1196,26 @@ export class OnlineOrderService {
     dto: UpdateOnlineOrderingSettingsDto,
     userId: string,
   ): Promise<OnlineOrderingConfig> {
-    const restaurant = await this.prisma.restaurant.findUnique({
-      where: { id: businessId },
-      select: { settings: true },
-    });
+    // Read-modify-write under the business row lock (business-settings.util):
+    // the QR ordering screen writes the same `ordering` key.
+    return this.prisma.$transaction(async (tx) => {
+      const existingSettings = await readSettingsForUpdate(tx, businessId);
+      const existingOrdering = {
+        ...DEFAULT_ORDERING_SETTINGS,
+        ...(existingSettings?.ordering as Partial<OrderingSettings>),
+      };
 
-    if (!restaurant) {
-      throw new NotFoundException('Business not found');
-    }
+      const newOnlineConfig: OnlineOrderingConfig = {
+        ...DEFAULT_ONLINE_ORDERING_CONFIG,
+        ...(existingOrdering.onlineOrdering || {}),
+        ...dto,
+      };
 
-    const existingSettings = restaurant.settings as Record<string, unknown>;
-    const existingOrdering = {
-      ...DEFAULT_ORDERING_SETTINGS,
-      ...(existingSettings?.ordering as Partial<OrderingSettings>),
-    };
+      const newOrdering = {
+        ...existingOrdering,
+        onlineOrdering: newOnlineConfig,
+      };
 
-    const newOnlineConfig: OnlineOrderingConfig = {
-      ...DEFAULT_ONLINE_ORDERING_CONFIG,
-      ...(existingOrdering.onlineOrdering || {}),
-      ...dto,
-    };
-
-    const newOrdering = {
-      ...existingOrdering,
-      onlineOrdering: newOnlineConfig,
-    };
-
-    await this.prisma.$transaction(async (tx) => {
       await tx.restaurant.update({
         where: { id: businessId },
         data: {
@@ -1159,8 +1235,7 @@ export class OnlineOrderService {
           details: { changes: dto } as object,
         },
       });
+      return newOnlineConfig;
     });
-
-    return newOnlineConfig;
   }
 }

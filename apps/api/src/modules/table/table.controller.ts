@@ -24,6 +24,7 @@ import {
   StartTableSessionDto,
   EndTableSessionDto,
   AddMaintenanceLogDto,
+  BulkCreateTablesDto,
 } from './dto';
 import {
   BusinessRoles,
@@ -74,7 +75,7 @@ export class TableController {
   )
   async bulkCreate(
     @Param('businessId') businessId: string,
-    @Body() body: { count: number; defaultCapacity?: number },
+    @Body() body: BulkCreateTablesDto,
     @Session() session: UserSession,
   ) {
     const tables = await this.tableService.bulkCreate(

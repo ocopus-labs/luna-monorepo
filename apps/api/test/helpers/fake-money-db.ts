@@ -381,6 +381,19 @@ export function createFakeMoneyDb(seed: {
             { code: 'P2002', clientVersion: 'fake' },
           );
         }
+        if (
+          row.clientKey &&
+          db.refunds.some(
+            (r) =>
+              r.restaurantId === row.restaurantId &&
+              r.clientKey === row.clientKey,
+          )
+        ) {
+          throw new Prisma.PrismaClientKnownRequestError(
+            'Unique constraint failed on (restaurant_id, client_key)',
+            { code: 'P2002', clientVersion: 'fake' },
+          );
+        }
         db.refunds.push(row);
         return Promise.resolve(clone(row));
       },
@@ -388,6 +401,24 @@ export function createFakeMoneyDb(seed: {
         Promise.resolve(
           clone(db.refunds.find((r) => matches(r, where)) ?? null),
         ),
+      findUnique: ({
+        where,
+      }: {
+        where: {
+          restaurantId_clientKey: { restaurantId: string; clientKey: string };
+        };
+      }) => {
+        const k = where.restaurantId_clientKey;
+        return Promise.resolve(
+          clone(
+            db.refunds.find(
+              (r) =>
+                r.restaurantId === k.restaurantId &&
+                r.clientKey === k.clientKey,
+            ) ?? null,
+          ),
+        );
+      },
       findMany: ({
         where,
         select,

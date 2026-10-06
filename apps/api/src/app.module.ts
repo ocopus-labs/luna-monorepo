@@ -56,6 +56,7 @@ import { ReservationModule } from './modules/reservation';
 import { QueuesModule } from './lib/queues';
 import { CashDrawerModule } from './modules/cash-drawer';
 import { KitchenStationModule } from './modules/kitchen-station';
+import { ManagerApprovalModule } from './modules/manager-approval';
 import { HealthModule } from './modules/health';
 import { NotificationModule } from './modules/notification';
 import { CouponModule } from './modules/coupon';
@@ -150,6 +151,7 @@ import { AccountModule } from './modules/account';
     QueuesModule,
     CashDrawerModule,
     KitchenStationModule,
+    ManagerApprovalModule,
     HealthModule,
     NotificationModule,
     CouponModule,

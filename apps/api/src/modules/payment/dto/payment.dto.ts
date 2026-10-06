@@ -9,6 +9,8 @@ import {
   Max,
   MaxLength,
   IsISO8601,
+  Length,
+  Matches,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { PAYMENT_METHODS, type PaymentMethod } from '../interfaces';
@@ -156,6 +158,20 @@ export class ProcessRefundDto {
 
   @IsEnum(PAYMENT_METHODS)
   refundMethod: PaymentMethod;
+
+  /**
+   * Client-minted key (a UUID) for this one refund, resent unchanged on every
+   * retry. A retry returns the refund the first request recorded
+   * (`idempotentReplay: true`) instead of refunding again; the same key with a
+   * different payment, amount, method or reason is a 409
+   * `IDEMPOTENCY_KEY_REUSED`.
+   */
+  @IsString()
+  @Length(8, 100)
+  @Matches(/^[A-Za-z0-9_.:-]+$/, {
+    message: 'idempotencyKey may contain letters, digits and _ . : - only',
+  })
+  idempotencyKey: string;
 }
 
 export class UpdatePaymentStatusDto {

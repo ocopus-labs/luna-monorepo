@@ -423,3 +423,80 @@ describe('FranchiseService.create — logo handling', () => {
     ).rejects.toThrow(BadRequestException);
   });
 });
+
+describe('FranchiseService.resolveReadAccess (BE-33)', () => {
+  const franchise = (status: string) => ({
+    id: 'f-1',
+    ownerId: 'u-founder',
+    status,
+  });
+  const codeOf = async (p: Promise<unknown>) =>
+    p.then(
+      () => null,
+      (e: ForbiddenException) => e.getResponse() as Record<string, unknown>,
+    );
+
+  it('the founding owner can read a suspended franchise (to reactivate it)', async () => {
+    const { service } = makeService({ role: 'franchise_owner' });
+    await expect(
+      service.resolveReadAccess('u-founder', franchise('suspended')),
+    ).resolves.toBe('franchise_owner');
+  });
+
+  it('a co-owner of a suspended franchise gets FRANCHISE_INACTIVE with the status', async () => {
+    const { service } = makeService({ role: 'franchise_owner' });
+    expect(
+      await codeOf(
+        service.resolveReadAccess('u-coowner', franchise('suspended')),
+      ),
+    ).toMatchObject({
+      code: 'FRANCHISE_INACTIVE',
+      details: { status: 'suspended' },
+    });
+  });
+
+  it('even the founder cannot read a deleted franchise', async () => {
+    const { service } = makeService({ role: 'franchise_owner' });
+    expect(
+      await codeOf(
+        service.resolveReadAccess('u-founder', franchise('deleted')),
+      ),
+    ).toMatchObject({ code: 'FRANCHISE_INACTIVE' });
+  });
+
+  it('a non-member learns nothing about the status', async () => {
+    const { service } = makeService(null);
+    const res = await codeOf(
+      service.resolveReadAccess('u-outsider', franchise('suspended')),
+    );
+    expect(res).toMatchObject({ code: 'FRANCHISE_ACCESS_DENIED' });
+    expect(res).not.toHaveProperty('details');
+  });
+
+  it('an active franchise returns the member role', async () => {
+    const { service } = makeService({ role: 'viewer' });
+    await expect(
+      service.resolveReadAccess('u-1', franchise('active')),
+    ).resolves.toBe('viewer');
+  });
+
+  it('validateFranchiseAccess 403s carry codes', async () => {
+    const { service } = makeService({ role: 'viewer' });
+    expect(
+      await codeOf(
+        service.validateFranchiseAccess('u-1', 'f-1', ['franchise_owner']),
+      ),
+    ).toMatchObject({
+      code: 'ROLE_REQUIRED',
+      details: { requiredRoles: ['franchise_owner'] },
+    });
+    const outsider = makeService(null);
+    expect(
+      await codeOf(
+        outsider.service.validateFranchiseAccess('u-x', 'f-1', [
+          'franchise_owner',
+        ]),
+      ),
+    ).toMatchObject({ code: 'FRANCHISE_ACCESS_DENIED' });
+  });
+});

@@ -12,7 +12,11 @@ import {
   IsUrl,
   IsNumber,
   IsArray,
+  IsIn,
+  Max,
+  Min,
 } from 'class-validator';
+import { BUSINESS_PALETTES, type BusinessPalette } from '@ocopus/domain';
 import { Type } from 'class-transformer';
 import { IsTimeZone } from 'src/lib/common/decorators/is-time-zone.decorator';
 import { BUSINESS_TYPES, BusinessType } from '../config/business-types.config';
@@ -99,6 +103,27 @@ export class CreateBusinessSettingsDto {
   @IsString({ each: true })
   @IsOptional()
   paymentMethods?: string[];
+
+  /**
+   * Service charge, percent of the discounted subtotal (0–100, two decimals;
+   * 0 or null = none). Taxed like the food it is charged on (decision
+   * 2026-10-05/06). Applies to staff (POS) orders and quotes; orders already
+   * placed keep the rate they were priced with (BE-05).
+   */
+  @IsOptional()
+  @ValidateIf((_o, v) => v !== null)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(100)
+  serviceCharge?: number | null;
+
+  /**
+   * Web app colour palette for this business (owners only; a manager sending
+   * it gets 403 ROLE_REQUIRED). Unset reads as `ledger`.
+   */
+  @IsOptional()
+  @IsIn(BUSINESS_PALETTES)
+  palette?: BusinessPalette;
 }
 
 export class CreateBusinessDto {

@@ -5,6 +5,11 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { v4 as uuidv4 } from 'uuid';
+import {
+  menuOptionIds,
+  reconcileGroupOptions,
+  reconcileItemModifiers,
+} from './menu-option-ids';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { CloudinaryService } from 'src/lib/common/upload/cloudinary.service';
 import {
@@ -669,7 +674,11 @@ export class MenuService {
       requiresKitchen: dto.requiresKitchen,
       preparationTime: dto.preparationTime,
       sortOrder: dto.sortOrder ?? categoryItems.length + 1,
-      modifiers: dto.modifiers,
+      modifiers: reconcileItemModifiers(
+        undefined,
+        dto.modifiers,
+        menuOptionIds(items, modifierGroups),
+      ),
       ingredients: resolvedIngredients,
       foodCost,
       createdAt: now,
@@ -770,6 +779,14 @@ export class MenuService {
     const updatedItem: MenuItem = {
       ...items[itemIndex],
       ...dto,
+      // Existing option ids survive the edit (BE-04).
+      ...(dto.modifiers !== undefined && {
+        modifiers: reconcileItemModifiers(
+          items[itemIndex].modifiers,
+          dto.modifiers,
+          menuOptionIds(items, modifierGroups, { itemId }),
+        ),
+      }),
       image: imageUrl,
       ...(resolvedIngredients !== undefined && {
         ingredients: resolvedIngredients,
@@ -1039,13 +1056,11 @@ export class MenuService {
 
     const now = new Date().toISOString();
 
-    const options: ModifierGroupOption[] = dto.options.map((opt, index) => ({
-      id: uuidv4(),
-      name: opt.name,
-      price: opt.price,
-      isDefault: opt.isDefault,
-      sortOrder: opt.sortOrder ?? index + 1,
-    }));
+    const options: ModifierGroupOption[] = reconcileGroupOptions(
+      undefined,
+      dto.options,
+      menuOptionIds(items, modifierGroups),
+    );
 
     const newGroup: ModifierGroup = {
       id: uuidv4(),
@@ -1106,15 +1121,15 @@ export class MenuService {
       );
     }
 
+    // Existing option ids survive the edit (BE-04): re-minting them broke
+    // every open cart, saved cart and queued offline order that held one.
     let options = modifierGroups[groupIndex].options;
     if (dto.options) {
-      options = dto.options.map((opt, index) => ({
-        id: uuidv4(),
-        name: opt.name,
-        price: opt.price,
-        isDefault: opt.isDefault,
-        sortOrder: opt.sortOrder ?? index + 1,
-      }));
+      options = reconcileGroupOptions(
+        options,
+        dto.options,
+        menuOptionIds(items, modifierGroups, { groupId }),
+      );
     }
 
     const updatedGroup: ModifierGroup = {

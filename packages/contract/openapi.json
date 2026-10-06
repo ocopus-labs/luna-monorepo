@@ -184,6 +184,11 @@
             "maxLength": 50,
             "type": "string"
           },
+          "managerApprovalToken": {
+            "description": "A manager's approval for a discount above the STAFF cap\n(`POST /business/:businessId/manager-approvals`). Single use, two minutes,\nvalid for this exact discount and this cashier (BE-POS-03).",
+            "maxLength": 200,
+            "type": "string"
+          },
           "reason": {
             "maxLength": 255,
             "type": "string"
@@ -335,6 +340,26 @@
         ],
         "type": "object"
       },
+      "BulkCreateTablesDto": {
+        "properties": {
+          "count": {
+            "description": "How many tables to add (1–50).",
+            "maximum": 50,
+            "minimum": 1,
+            "type": "number"
+          },
+          "defaultCapacity": {
+            "description": "Seats per table (1–50, default 4).",
+            "maximum": 50,
+            "minimum": 1,
+            "type": "number"
+          }
+        },
+        "required": [
+          "count"
+        ],
+        "type": "object"
+      },
       "BulkPriceUpdateItemDto": {
         "properties": {
           "itemId": {
@@ -432,6 +457,415 @@
         "required": [
           "ids",
           "action"
+        ],
+        "type": "object"
+      },
+      "BusinessContextResponseDto": {
+        "properties": {
+          "business": {
+            "$ref": "#/components/schemas/BusinessDto"
+          },
+          "effectivePermissions": {
+            "description": "The caller's effective permissions here: role defaults minus revocations,\ncomputed exactly as `@RequirePermission` checks them (BE-35).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "franchiseAccess": {
+            "description": "True when access comes from a franchise membership (BE-35).",
+            "type": "boolean"
+          },
+          "impersonation": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ImpersonationStateDto"
+              }
+            ],
+            "description": "Impersonation state of the current session; null when not impersonating.",
+            "nullable": true,
+            "type": "object"
+          },
+          "subscription": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BusinessSubscriptionDto"
+              }
+            ],
+            "description": "The business owner's subscription, not the caller's; null = FREE.",
+            "nullable": true,
+            "type": "object"
+          },
+          "userRole": {
+            "description": "The caller's effective role in this business.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "business",
+          "userRole",
+          "effectivePermissions",
+          "franchiseAccess"
+        ],
+        "type": "object"
+      },
+      "BusinessDto": {
+        "properties": {
+          "address": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "businessInfo": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "configSource": {
+            "description": "`local` | `franchise` | `hybrid`.",
+            "type": "string"
+          },
+          "contact": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "currency": {
+            "description": "ISO 4217; authoritative over `settings.currency`.",
+            "type": "string"
+          },
+          "description": {
+            "nullable": true,
+            "type": "string"
+          },
+          "enabledFeatures": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "featureGraceExpiresAt": {
+            "description": "Feature grace is read-only while this is in the future.",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "franchiseId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "logo": {
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "onboardingCompletedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "ownerId": {
+            "type": "string"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/BusinessSettingsDto"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "status": {
+            "description": "`active` | `suspended` | `deleted`.",
+            "type": "string"
+          },
+          "timezone": {
+            "description": "IANA zone; authoritative over `settings.timezone`.",
+            "type": "string"
+          },
+          "type": {
+            "description": "Business type (`restaurant`, `cafe`, …): the `[business]` URL segment.",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "type",
+          "address",
+          "contact",
+          "ownerId",
+          "businessInfo",
+          "settings",
+          "currency",
+          "timezone",
+          "status",
+          "enabledFeatures",
+          "configSource",
+          "createdAt",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "BusinessListItemDto": {
+        "properties": {
+          "address": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "businessInfo": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "configSource": {
+            "description": "`local` | `franchise` | `hybrid`.",
+            "type": "string"
+          },
+          "contact": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "currency": {
+            "description": "ISO 4217; authoritative over `settings.currency`.",
+            "type": "string"
+          },
+          "description": {
+            "nullable": true,
+            "type": "string"
+          },
+          "enabledFeatures": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "featureGraceExpiresAt": {
+            "description": "Feature grace is read-only while this is in the future.",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "franchiseAccess": {
+            "description": "True when the role comes from a franchise membership, not a direct row.",
+            "type": "boolean"
+          },
+          "franchiseId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "logo": {
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "onboardingCompletedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "ownerId": {
+            "type": "string"
+          },
+          "role": {
+            "description": "The caller's effective role in this business, resolved exactly as the\naccess guard resolves it (direct membership vs franchise, higher rank wins).",
+            "type": "string"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/BusinessSettingsDto"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "status": {
+            "description": "`active` | `suspended` | `deleted`.",
+            "type": "string"
+          },
+          "timezone": {
+            "description": "IANA zone; authoritative over `settings.timezone`.",
+            "type": "string"
+          },
+          "type": {
+            "description": "Business type (`restaurant`, `cafe`, …): the `[business]` URL segment.",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "franchiseAccess",
+          "id",
+          "name",
+          "slug",
+          "type",
+          "address",
+          "contact",
+          "ownerId",
+          "businessInfo",
+          "settings",
+          "currency",
+          "timezone",
+          "status",
+          "enabledFeatures",
+          "configSource",
+          "createdAt",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "BusinessListResponseDto": {
+        "properties": {
+          "businesses": {
+            "items": {
+              "$ref": "#/components/schemas/BusinessListItemDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "businesses"
+        ],
+        "type": "object"
+      },
+      "BusinessSettingsDto": {
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "palette": {
+            "default": "ledger",
+            "description": "Web app colour palette; `ledger` when the owner hasn't chosen one.",
+            "enum": [
+              "ledger",
+              "graphite",
+              "stone"
+            ],
+            "type": "string"
+          },
+          "serviceCharge": {
+            "description": "Service charge percent; absent or 0 = none.",
+            "nullable": true,
+            "type": "number"
+          },
+          "taxRate": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "palette"
+        ],
+        "type": "object"
+      },
+      "BusinessSubscriptionDto": {
+        "properties": {
+          "cancelAtPeriodEnd": {
+            "type": "boolean"
+          },
+          "canceledAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "currentPeriodEnd": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "currentPeriodStart": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/BusinessSubscriptionPlanDto"
+          },
+          "status": {
+            "description": "`active` | `trialing` | `past_due`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "currentPeriodStart",
+          "currentPeriodEnd",
+          "cancelAtPeriodEnd",
+          "plan"
+        ],
+        "type": "object"
+      },
+      "BusinessSubscriptionPlanDto": {
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "features": {
+            "additionalProperties": true,
+            "description": "Plan feature flags (`kitchenDisplay`, `api`, …).",
+            "type": "object"
+          },
+          "id": {
+            "type": "string"
+          },
+          "maxLocations": {
+            "type": "number"
+          },
+          "maxOrdersPerMonth": {
+            "type": "number"
+          },
+          "maxTeamMembers": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "priceMonthly": {
+            "description": "Decimal as a string.",
+            "type": "string"
+          },
+          "slug": {
+            "description": "`free` | `pro` | `enterprise` (unknown slugs are treated as FREE).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "displayName",
+          "priceMonthly",
+          "currency",
+          "maxLocations",
+          "maxTeamMembers",
+          "maxOrdersPerMonth",
+          "features"
         ],
         "type": "object"
       },
@@ -890,11 +1324,27 @@
             "maxLength": 10,
             "type": "string"
           },
+          "palette": {
+            "description": "Web app colour palette for this business (owners only; a manager sending\nit gets 403 ROLE_REQUIRED). Unset reads as `ledger`.",
+            "enum": [
+              "ledger",
+              "graphite",
+              "stone"
+            ],
+            "type": "string"
+          },
           "paymentMethods": {
             "items": {
               "type": "string"
             },
             "type": "array"
+          },
+          "serviceCharge": {
+            "description": "Service charge, percent of the discounted subtotal (0–100, two decimals;\n0 or null = none). Taxed like the food it is charged on (decision\n2026-10-05/06). Applies to staff (POS) orders and quotes; orders already\nplaced keep the rate they were priced with (BE-05).",
+            "maximum": 100,
+            "minimum": 0,
+            "nullable": true,
+            "type": "number"
           },
           "taxRate": {
             "maxLength": 10,
@@ -1591,17 +2041,37 @@
           "customerInfo": {
             "$ref": "#/components/schemas/OrderCustomerInfoDto"
           },
+          "deliveryLocation": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DeliveryLocationDto"
+              }
+            ],
+            "description": "Delivery orders: the customer's map pin. With delivery zones set up it is\nrequired, must fall in a zone, and the zone's fee is charged (BE-24)."
+          },
           "discount": {
             "$ref": "#/components/schemas/DiscountDto"
           },
           "estimatedMinutes": {
             "type": "number"
           },
+          "idempotencyKey": {
+            "description": "Client-minted key (a UUID) for this one order, resent unchanged on every\nretry, including from the offline queue. A retry returns the order the\nfirst request created (`idempotentReplay: true`) instead of a duplicate;\nthe same key with a different body is a 409 `IDEMPOTENCY_KEY_REUSED`.",
+            "maxLength": 100,
+            "minLength": 8,
+            "pattern": "^[A-Za-z0-9_.:-]+$",
+            "type": "string"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/OrderItemDto"
             },
             "type": "array"
+          },
+          "managerApprovalToken": {
+            "description": "A manager's approval for a discount above the STAFF cap\n(`POST /business/:businessId/manager-approvals`). Single use, two minutes,\nvalid for this exact discount and this cashier (BE-POS-03).",
+            "maxLength": 200,
+            "type": "string"
           },
           "orderType": {
             "enum": [
@@ -1646,6 +2116,10 @@
       },
       "CreateOrderResponseDto": {
         "properties": {
+          "idempotentReplay": {
+            "description": "True when an `idempotencyKey` retry returned the existing order.",
+            "type": "boolean"
+          },
           "message": {
             "type": "string"
           },
@@ -2386,6 +2860,13 @@
             "maxLength": 20,
             "type": "string"
           },
+          "idempotencyKey": {
+            "description": "Client-minted key (a UUID) for this checkout, resent unchanged on every\nretry. A retry returns the order the first request created\n(`idempotentReplay: true`) instead of placing a second one; the same key\nwith a different body is a 409 `IDEMPOTENCY_KEY_REUSED`.",
+            "maxLength": 100,
+            "minLength": 8,
+            "pattern": "^[A-Za-z0-9_.:-]+$",
+            "type": "string"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/CustomerOrderItemDto"
@@ -2408,6 +2889,21 @@
           "customerName",
           "customerPhone",
           "items"
+        ],
+        "type": "object"
+      },
+      "DeliveryLocationDto": {
+        "properties": {
+          "lat": {
+            "type": "number"
+          },
+          "lng": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "lat",
+          "lng"
         ],
         "type": "object"
       },
@@ -2521,6 +3017,96 @@
         },
         "type": "object"
       },
+      "ImpersonationStateDto": {
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "adminId": {
+            "description": "The platform admin doing the impersonating.",
+            "type": "string"
+          },
+          "adminName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "targetName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "targetUserId": {
+            "description": "The impersonated user (the session's user).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "active",
+          "adminId",
+          "targetUserId",
+          "expiresAt"
+        ],
+        "type": "object"
+      },
+      "ImpersonationStatusResponseDto": {
+        "properties": {
+          "impersonation": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ImpersonationStateDto"
+              }
+            ],
+            "description": "Null when the current session is not an impersonation session.",
+            "nullable": true,
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "IncompleteOnboardingBusinessDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/OnboardingStateDto"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "type",
+          "state"
+        ],
+        "type": "object"
+      },
+      "IncompleteOnboardingListDto": {
+        "properties": {
+          "businesses": {
+            "items": {
+              "$ref": "#/components/schemas/IncompleteOnboardingBusinessDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "businesses"
+        ],
+        "type": "object"
+      },
       "InviteFranchiseUserDto": {
         "properties": {
           "email": {
@@ -2608,12 +3194,163 @@
         },
         "type": "object"
       },
+      "ManagerApprovalDiscountDto": {
+        "properties": {
+          "type": {
+            "enum": [
+              "fixed",
+              "percentage"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "maximum": 999999.99,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "type",
+          "value"
+        ],
+        "type": "object"
+      },
+      "ManagerApprovalResponseApproverDto": {
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "name": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "memberId"
+        ],
+        "type": "object"
+      },
+      "ManagerApprovalResponseDto": {
+        "properties": {
+          "approvalToken": {
+            "description": "Send as `managerApprovalToken` on the quote, create or discount request.",
+            "type": "string"
+          },
+          "approver": {
+            "$ref": "#/components/schemas/ManagerApprovalResponseApproverDto"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "approvalToken",
+          "expiresAt",
+          "approver"
+        ],
+        "type": "object"
+      },
+      "ManagerApproverDto": {
+        "properties": {
+          "locked": {
+            "description": "Too many wrong PINs; locked for a while.",
+            "type": "boolean"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "name": {
+            "nullable": true,
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "memberId",
+          "role",
+          "locked"
+        ],
+        "type": "object"
+      },
+      "ManagerApproverListResponseDto": {
+        "properties": {
+          "approvers": {
+            "items": {
+              "$ref": "#/components/schemas/ManagerApproverDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "approvers"
+        ],
+        "type": "object"
+      },
+      "ManagerPinSetResponseDto": {
+        "properties": {
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "updatedAt"
+        ],
+        "type": "object"
+      },
       "MarkAsPaidDto": {
         "properties": {
           "notes": {
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "MenuImportDto": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MenuImportItemDto"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "MenuImportItemDto": {
+        "properties": {
+          "category": {
+            "description": "Category name; created when it doesn't exist (case-insensitive match).",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "description": {
+            "maxLength": 1000,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 200,
+            "type": "string"
+          },
+          "price": {
+            "maximum": 999999.99,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "price",
+          "category"
+        ],
         "type": "object"
       },
       "MenuItemIngredientDto": {
@@ -2639,6 +3376,8 @@
       "MenuItemModifierDto": {
         "properties": {
           "id": {
+            "description": "The option's id. Send it back unchanged when editing; the server keeps an\nexisting option's id (matched by id, else by name) and mints one for a\nnew option sent without it (BE-04).",
+            "maxLength": 100,
             "type": "string"
           },
           "isDefault": {
@@ -2656,7 +3395,6 @@
           }
         },
         "required": [
-          "id",
           "name",
           "price",
           "sortOrder"
@@ -2730,6 +3468,11 @@
       },
       "ModifierGroupOptionDto": {
         "properties": {
+          "id": {
+            "description": "The option's id. Send it back unchanged when editing; the server keeps an\nexisting option's id (matched by id, else by name) and mints one for a\nnew option (BE-04).",
+            "maxLength": 100,
+            "type": "string"
+          },
           "isDefault": {
             "type": "boolean"
           },
@@ -2748,6 +3491,64 @@
         "required": [
           "name",
           "price"
+        ],
+        "type": "object"
+      },
+      "OnboardingStateDto": {
+        "properties": {
+          "completed": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "description": "Per-step completion flags, keyed by step id.",
+            "type": "object"
+          },
+          "currentStepId": {
+            "description": "Step id the user was last on (`essentials`, `features`, …).",
+            "type": "string"
+          },
+          "furthestStepId": {
+            "type": "string"
+          },
+          "selectedFeatures": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "skippedStepIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "summaries": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Per-step summaries for the review screen, keyed by step id.",
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "OnboardingStatusDto": {
+        "properties": {
+          "completedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "isComplete": {
+            "type": "boolean"
+          },
+          "state": {
+            "$ref": "#/components/schemas/OnboardingStateDto"
+          }
+        },
+        "required": [
+          "state",
+          "isComplete"
         ],
         "type": "object"
       },
@@ -2773,8 +3574,23 @@
             "maxLength": 1000,
             "type": "string"
           },
+          "deliveryLocation": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DeliveryLocationDto"
+              }
+            ],
+            "description": "Delivery orders: the customer's map pin. With delivery zones set up it is\nrequired, must fall in a zone, and the zone's fee is charged (BE-24)."
+          },
           "deliveryNotes": {
             "maxLength": 500,
+            "type": "string"
+          },
+          "idempotencyKey": {
+            "description": "Client-minted key (a UUID) for this checkout, resent unchanged on every\nretry. A retry returns the order the first request created\n(`idempotentReplay: true`) instead of placing a second one; the same key\nwith a different body is a 409 `IDEMPOTENCY_KEY_REUSED`.",
+            "maxLength": 100,
+            "minLength": 8,
+            "pattern": "^[A-Za-z0-9_.:-]+$",
             "type": "string"
           },
           "items": {
@@ -3098,6 +3914,10 @@
       },
       "OrderPricingDto": {
         "properties": {
+          "deliveryFee": {
+            "description": "Delivery fee from the matched delivery zone (BE-24); added after tax.",
+            "type": "number"
+          },
           "discountAmount": {
             "type": "number"
           },
@@ -3144,11 +3964,44 @@
         ],
         "type": "object"
       },
+      "OrderQuoteDeliveryZoneDto": {
+        "properties": {
+          "estimatedMinutes": {
+            "nullable": true,
+            "type": "number"
+          },
+          "minOrderAmount": {
+            "nullable": true,
+            "type": "number"
+          },
+          "zoneId": {
+            "type": "string"
+          },
+          "zoneName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "zoneId",
+          "zoneName"
+        ],
+        "type": "object"
+      },
       "OrderQuoteResponseDto": {
         "properties": {
           "currency": {
             "description": "ISO 4217 code of the business currency.",
             "type": "string"
+          },
+          "deliveryZone": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrderQuoteDeliveryZoneDto"
+              }
+            ],
+            "description": "The delivery zone the pin matched (delivery orders with zones).",
+            "nullable": true,
+            "type": "object"
           },
           "pricing": {
             "allOf": [
@@ -3388,6 +4241,13 @@
             "minimum": 0.01,
             "type": "number"
           },
+          "idempotencyKey": {
+            "description": "Client-minted key (a UUID) for this one refund, resent unchanged on every\nretry. A retry returns the refund the first request recorded\n(`idempotentReplay: true`) instead of refunding again; the same key with a\ndifferent payment, amount, method or reason is a 409\n`IDEMPOTENCY_KEY_REUSED`.",
+            "maxLength": 100,
+            "minLength": 8,
+            "pattern": "^[A-Za-z0-9_.:-]+$",
+            "type": "string"
+          },
           "reason": {
             "maxLength": 1000,
             "type": "string"
@@ -3408,7 +4268,8 @@
         },
         "required": [
           "amount",
-          "refundMethod"
+          "refundMethod",
+          "idempotencyKey"
         ],
         "type": "object"
       },
@@ -3416,6 +4277,14 @@
         "properties": {
           "customerId": {
             "type": "string"
+          },
+          "deliveryLocation": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DeliveryLocationDto"
+              }
+            ],
+            "description": "Delivery orders: the customer's map pin. With delivery zones set up it is\nrequired, must fall in a zone, and the zone's fee is added (BE-24)."
           },
           "discount": {
             "$ref": "#/components/schemas/DiscountDto"
@@ -3427,6 +4296,11 @@
             "maxItems": 200,
             "minItems": 1,
             "type": "array"
+          },
+          "managerApprovalToken": {
+            "description": "A manager's approval for a discount above the STAFF cap\n(`POST /business/:businessId/manager-approvals`). Single use, two minutes,\nvalid for this exact discount and this cashier (BE-POS-03).",
+            "maxLength": 200,
+            "type": "string"
           },
           "orderType": {
             "enum": [
@@ -3522,6 +4396,10 @@
           },
           "gatewayRefundStatus": {
             "type": "string"
+          },
+          "idempotentReplay": {
+            "description": "True when an `idempotencyKey` retry returned the existing refund.",
+            "type": "boolean"
           },
           "message": {
             "type": "string"
@@ -3696,6 +4574,35 @@
         ],
         "type": "object"
       },
+      "RequestManagerApprovalDto": {
+        "properties": {
+          "approverMemberId": {
+            "description": "The approving manager's membership id (from `GET …/manager-pin/approvers`).",
+            "type": "string"
+          },
+          "discount": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ManagerApprovalDiscountDto"
+              }
+            ],
+            "description": "The exact discount being approved; the token is valid for it only."
+          },
+          "orderId": {
+            "description": "Bind the approval to an existing order (apply-discount); omit for a new order.",
+            "type": "string"
+          },
+          "pin": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "approverMemberId",
+          "pin",
+          "discount"
+        ],
+        "type": "object"
+      },
       "RescheduleAppointmentDto": {
         "properties": {
           "date": {
@@ -3820,6 +4727,17 @@
         ],
         "type": "object"
       },
+      "SeedMenuTemplateDto": {
+        "properties": {
+          "template": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "template"
+        ],
+        "type": "object"
+      },
       "SegmentRulesDto": {
         "properties": {
           "lastVisitDays": {
@@ -3872,6 +4790,22 @@
         },
         "required": [
           "status"
+        ],
+        "type": "object"
+      },
+      "SetManagerPinDto": {
+        "properties": {
+          "currentPin": {
+            "description": "Required when changing an existing PIN.",
+            "type": "string"
+          },
+          "pin": {
+            "description": "The new PIN: 4 to 8 digits.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pin"
         ],
         "type": "object"
       },
@@ -4385,11 +5319,27 @@
           "currency": {
             "type": "string"
           },
+          "palette": {
+            "description": "Web app colour palette for this business (owners only; a manager sending\nit gets 403 ROLE_REQUIRED). Unset reads as `ledger`.",
+            "enum": [
+              "ledger",
+              "graphite",
+              "stone"
+            ],
+            "type": "string"
+          },
           "paymentMethods": {
             "items": {
               "type": "string"
             },
             "type": "array"
+          },
+          "serviceCharge": {
+            "description": "Service charge, percent of the discounted subtotal (0–100, two decimals;\n0 or null = none). Taxed like the food it is charged on (decision\n2026-10-05/06). Applies to staff (POS) orders and quotes; orders already\nplaced keep the rate they were priced with (BE-05).",
+            "maximum": 100,
+            "minimum": 0,
+            "nullable": true,
+            "type": "number"
           },
           "taxRate": {
             "type": "string"
@@ -5764,6 +6714,28 @@
             "description": ""
           }
         },
+        "tags": [
+          "Account"
+        ]
+      }
+    },
+    "/api/v1/account/impersonation": {
+      "get": {
+        "operationId": "AccountController_getImpersonation",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImpersonationStatusResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Whether the current session is an admin impersonation (BE-08). Every\nprotected shell renders its banner from this, never from a cookie. Not\nbusiness-scoped and keyed to the caller's own session id.",
         "tags": [
           "Account"
         ]
@@ -7733,6 +8705,13 @@
         "parameters": [],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusinessListResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -7804,6 +8783,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusinessContextResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -12544,6 +13530,151 @@
         ]
       }
     },
+    "/api/v1/business/{businessId}/manager-approvals": {
+      "post": {
+        "operationId": "ManagerApprovalController_approve",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestManagerApprovalDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagerApprovalResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "A manager enters their PIN on the cashier's device; a correct PIN returns\na two-minute, single-use `approvalToken` for this exact discount.",
+        "tags": [
+          "ManagerApproval"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/manager-pin": {
+      "put": {
+        "operationId": "ManagerApprovalController_setOwnPin",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetManagerPinDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagerPinSetResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Set or change the caller's own till PIN (managers and owners).",
+        "tags": [
+          "ManagerApproval"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/manager-pin/approvers": {
+      "get": {
+        "operationId": "ManagerApprovalController_listApprovers",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagerApproverListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Managers who can approve here (for the cashier's picker).",
+        "tags": [
+          "ManagerApproval"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/manager-pin/{memberId}": {
+      "delete": {
+        "operationId": "ManagerApprovalController_resetPin",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "memberId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "summary": "An owner clears a member's PIN.",
+        "tags": [
+          "ManagerApproval"
+        ]
+      }
+    },
     "/api/v1/business/{businessId}/menu": {
       "get": {
         "operationId": "MenuController_getMenu",
@@ -12972,6 +14103,16 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MenuImportDto"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": ""
@@ -13535,6 +14676,16 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SeedMenuTemplateDto"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": ""
@@ -13673,7 +14824,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/OnboardingStatusDto"
                 }
               }
             },
@@ -13711,7 +14862,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/OnboardingStatusDto"
                 }
               }
             },
@@ -17321,6 +18472,16 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkCreateTablesDto"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "201": {
             "description": ""
@@ -17840,7 +19001,16 @@
     "/api/v1/business/{businessId}/tax/regimes": {
       "get": {
         "operationId": "TaxController_getRegimes",
-        "parameters": [],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": ""
@@ -17908,7 +19078,16 @@
     "/api/v1/business/{businessId}/tax/validate": {
       "post": {
         "operationId": "TaxController_validateRegistration",
-        "parameters": [],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -19970,6 +21149,13 @@
         "parameters": [],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncompleteOnboardingListDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -20003,6 +21189,13 @@
         },
         "responses": {
           "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -20563,6 +21756,13 @@
         },
         "responses": {
           "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -20707,6 +21907,21 @@
           }
         },
         "summary": "Get customer portal URL for managing billing",
+        "tags": [
+          "Subscription"
+        ]
+      }
+    },
+    "/api/v1/subscription/resume": {
+      "post": {
+        "operationId": "SubscriptionController_resume",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Undo a cancellation scheduled for the end of the period (IDT-06).",
         "tags": [
           "Subscription"
         ]

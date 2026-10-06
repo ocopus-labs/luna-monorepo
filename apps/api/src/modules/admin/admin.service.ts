@@ -6,6 +6,7 @@ import {
   NotFoundException,
   ForbiddenException,
 } from '@nestjs/common';
+import { readSettingsForUpdate } from 'src/lib/common/utils/business-settings.util';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Cache } from 'cache-manager';
@@ -679,15 +680,22 @@ export class AdminService {
     if (dto.description !== undefined) data.description = dto.description;
     if (dto.address !== undefined) data.address = dto.address;
     if (dto.contact !== undefined) data.contact = dto.contact;
-    if (dto.settings !== undefined) data.settings = dto.settings;
-
-    if (Object.keys(data).length === 0) {
+    if (Object.keys(data).length === 0 && dto.settings === undefined) {
       throw new BadRequestException('No fields to update');
     }
 
-    const business = await this.prisma.restaurant.update({
-      where: { id },
-      data,
+    // Settings merge into the stored blob under the row lock: replacing it
+    // erased payment credentials, tax and loyalty config, and raced every
+    // other settings writer (business-settings.util).
+    const business = await this.prisma.$transaction(async (tx) => {
+      if (dto.settings !== undefined) {
+        const current = await readSettingsForUpdate(tx, id);
+        data.settings = { ...current, ...(dto.settings ?? {}) };
+      }
+      return tx.restaurant.update({
+        where: { id },
+        data,
+      });
     });
 
     await this.auditLogService.create(

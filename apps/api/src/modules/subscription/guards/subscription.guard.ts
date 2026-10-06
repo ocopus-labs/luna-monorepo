@@ -47,9 +47,11 @@ export class SubscriptionGuard implements CanActivate {
       this.logger.debug(
         `User ${userId} denied access to feature: ${requiredFeature}`,
       );
-      throw new ForbiddenException(
-        `This feature requires a higher subscription plan. Please upgrade to access ${this.getFeatureDisplayName(requiredFeature)}.`,
-      );
+      throw new ForbiddenException({
+        code: 'PLAN_FEATURE_REQUIRED',
+        message: `This feature requires a higher subscription plan. Please upgrade to access ${this.getFeatureDisplayName(requiredFeature)}.`,
+        details: { feature: requiredFeature },
+      });
     }
 
     return true;

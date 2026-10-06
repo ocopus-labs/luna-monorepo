@@ -15,7 +15,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { Session, Roles } from '@thallesp/nestjs-better-auth';
-import { ApiBody } from '@nestjs/swagger';
+import { ApiBody, ApiOkResponse } from '@nestjs/swagger';
 import { FEATURE_REGISTRY } from '@ocopus/domain';
 
 /** OpenAPI body for the single-field feature toggles (`@Body('featureKey')`). */
@@ -37,6 +37,8 @@ import {
   UpdateBusinessDto,
   UpdateBusinessSettingsDto,
   UpdateBusinessLogoDto,
+  BusinessContextResponseDto,
+  BusinessListResponseDto,
 } from './dto';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import {
@@ -44,11 +46,20 @@ import {
   BusinessRoles,
   Sanitize,
   UserSession,
+  loadImpersonationState,
 } from 'src/lib/common';
+import { PrismaService } from 'src/modules/prisma/prisma.service';
 import {
   BUSINESS_TYPES,
   BUSINESS_TYPE_CONFIG,
 } from './config/business-types.config';
+
+/** Who may change `settings.palette`. */
+const PALETTE_ROLES: string[] = [
+  USER_ROLES.RESTAURANT_OWNER,
+  USER_ROLES.FRANCHISE_OWNER,
+  USER_ROLES.SUPER_ADMIN,
+];
 
 @Controller('business')
 @UsePipes(new ValidationPipe({ transform: true }))
@@ -56,7 +67,31 @@ import {
 export class BusinessController {
   private readonly logger = new Logger(BusinessController.name);
 
-  constructor(private businessService: BusinessService) {}
+  constructor(
+    private businessService: BusinessService,
+    private prisma: PrismaService,
+  ) {}
+
+  /**
+   * The 403 every "can't open this business" path returns. One code for a slug
+   * that matches nothing and for a business the caller has no membership in,
+   * so the response does not confirm that a business exists. A platform admin
+   * with no membership gets a distinct code: they open businesses through
+   * impersonation (PRD 00 §3.2).
+   */
+  private accessDenied(session: UserSession): ForbiddenException {
+    if (session.user.role === USER_ROLES.SUPER_ADMIN) {
+      return new ForbiddenException({
+        code: 'ADMIN_IMPERSONATION_REQUIRED',
+        message:
+          'Platform admins open businesses through impersonation (Admin → Businesses).',
+      });
+    }
+    return new ForbiddenException({
+      code: 'BUSINESS_ACCESS_DENIED',
+      message: 'Business not found or you do not have access',
+    });
+  }
 
   /**
    * Create a new business
@@ -77,6 +112,7 @@ export class BusinessController {
    * List all businesses the current user has access to
    */
   @Get()
+  @ApiOkResponse({ type: BusinessListResponseDto })
   async listUserBusinesses(@Session() session: UserSession) {
     const businesses = await this.businessService.getUserBusinesses(
       session.user.id,
@@ -107,7 +143,7 @@ export class BusinessController {
       id,
     );
     if (!result) {
-      throw new ForbiddenException('You do not have access to this business');
+      throw this.accessDenied(session);
     }
 
     return {
@@ -120,24 +156,31 @@ export class BusinessController {
    * Get business context: business + user role + owner subscription in one call
    */
   @Get('slug/:slug/context')
+  @ApiOkResponse({ type: BusinessContextResponseDto })
   async getContext(
     @Param('slug') slug: string,
     @Session() session: UserSession,
-  ) {
+  ): Promise<BusinessContextResponseDto> {
     const result = await this.businessService.getBusinessContext(
       session.user.id,
       slug,
     );
     if (!result) {
-      throw new ForbiddenException(
-        'Business not found or you do not have access',
-      );
+      throw this.accessDenied(session);
     }
 
     return {
-      business: result.business,
+      business:
+        result.business as unknown as BusinessContextResponseDto['business'],
       userRole: result.role,
-      subscription: result.subscription,
+      subscription:
+        result.subscription as BusinessContextResponseDto['subscription'],
+      effectivePermissions: result.effectivePermissions,
+      franchiseAccess: result.franchiseAccess,
+      impersonation: await loadImpersonationState(
+        this.prisma,
+        session.session?.id,
+      ),
     };
   }
 
@@ -154,9 +197,7 @@ export class BusinessController {
       slug,
     );
     if (!result) {
-      throw new ForbiddenException(
-        'Business not found or you do not have access',
-      );
+      throw this.accessDenied(session);
     }
 
     return {
@@ -200,11 +241,19 @@ export class BusinessController {
     @Body() dto: UpdateBusinessSettingsDto,
     @Session() session: UserSession,
   ) {
-    await this.validateBusinessAccess(session.user.id, id, [
+    const role = await this.validateBusinessAccess(session.user.id, id, [
       USER_ROLES.RESTAURANT_OWNER,
       USER_ROLES.FRANCHISE_OWNER,
       USER_ROLES.MANAGER,
     ]);
+    // Managers may edit settings, but the palette is the owner's choice.
+    if (dto.palette !== undefined && !PALETTE_ROLES.includes(role)) {
+      throw new ForbiddenException({
+        code: 'ROLE_REQUIRED',
+        message: 'Only an owner can change the colour palette.',
+        details: { requiredRoles: PALETTE_ROLES },
+      });
+    }
 
     const business = await this.businessService.updateSettings(
       id,
@@ -277,7 +326,11 @@ export class BusinessController {
    */
   @Post(':businessId/features/enable')
   @ApiBody(FEATURE_KEY_BODY)
-  @BusinessRoles(USER_ROLES.RESTAURANT_OWNER, USER_ROLES.SUPER_ADMIN)
+  @BusinessRoles(
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.SUPER_ADMIN,
+  )
   async enableFeature(
     @Param('businessId') businessId: string,
     @Body('featureKey') featureKey: string,
@@ -295,7 +348,11 @@ export class BusinessController {
    */
   @Post(':businessId/features/disable')
   @ApiBody(FEATURE_KEY_BODY)
-  @BusinessRoles(USER_ROLES.RESTAURANT_OWNER, USER_ROLES.SUPER_ADMIN)
+  @BusinessRoles(
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.SUPER_ADMIN,
+  )
   async disableFeature(
     @Param('businessId') businessId: string,
     @Body('featureKey') featureKey: string,
@@ -321,7 +378,11 @@ export class BusinessController {
       },
     },
   })
-  @BusinessRoles(USER_ROLES.RESTAURANT_OWNER, USER_ROLES.SUPER_ADMIN)
+  @BusinessRoles(
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.SUPER_ADMIN,
+  )
   async previewTypeChange(
     @Param('businessId') businessId: string,
     @Body('newType') newType: string,
@@ -336,13 +397,16 @@ export class BusinessController {
     userId: string,
     businessId: string,
     allowedRoles: string[],
-  ): Promise<void> {
+  ): Promise<string> {
     const result = await this.businessService.findByIdWithAccess(
       userId,
       businessId,
     );
     if (!result) {
-      throw new ForbiddenException('You do not have access to this business');
+      throw new ForbiddenException({
+        code: 'BUSINESS_ACCESS_DENIED',
+        message: 'You do not have access to this business',
+      });
     }
 
     // These `/business/:id` mutations sit outside BusinessAccessGuard (the
@@ -363,9 +427,12 @@ export class BusinessController {
     }
 
     if (!allowedRoles.includes(result.role)) {
-      throw new ForbiddenException(
-        'You do not have permission to perform this action',
-      );
+      throw new ForbiddenException({
+        code: 'ROLE_REQUIRED',
+        message: 'You do not have permission to perform this action',
+        details: { requiredRoles: allowedRoles },
+      });
     }
+    return result.role;
   }
 }

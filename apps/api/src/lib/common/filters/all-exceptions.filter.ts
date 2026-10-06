@@ -19,6 +19,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     let status = HttpStatus.INTERNAL_SERVER_ERROR;
     let message = 'Internal server error';
     let code: string | undefined;
+    let details: Record<string, unknown> | undefined;
 
     if (exception instanceof HttpException) {
       status = exception.getStatus();
@@ -38,6 +39,13 @@ export class AllExceptionsFilter implements ExceptionFilter {
         typeof (exceptionResponse as { code?: unknown }).code === 'string'
       ) {
         code = (exceptionResponse as { code: string }).code;
+        // Coded errors may carry a small, client-safe `details` object (the
+        // roles or permissions a 403 wanted, the plan feature it lacks). Only
+        // passed through alongside a code, and only a plain object.
+        const raw = (exceptionResponse as { details?: unknown }).details;
+        if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+          details = raw as Record<string, unknown>;
+        }
       }
     }
 
@@ -61,6 +69,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       error:
         status >= 500 ? 'Internal Server Error' : HttpStatus[status] || 'Error',
       ...(code ? { code } : {}),
+      ...(code && details ? { details } : {}),
     });
   }
 }

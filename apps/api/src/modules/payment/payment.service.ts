@@ -25,7 +25,14 @@ import type {
 import { PAYMENT_METHODS } from './interfaces';
 import { TaxService } from 'src/modules/tax';
 import { CashDrawerService } from 'src/modules/cash-drawer';
-import { generatePaymentNumber, generateReceiptNumber } from 'src/lib/common';
+import {
+  assertSameRequest,
+  generatePaymentNumber,
+  generateReceiptNumber,
+  idempotencyKeyReused,
+  isUniqueViolation,
+  requestFingerprint,
+} from 'src/lib/common';
 import {
   SETTLED_PAYMENT_STATUSES,
   closedSelfReportIdempotencyKey,
@@ -62,6 +69,19 @@ const SETTLED_ORDER_STATUSES = ['paid', 'partially_refunded', 'refunded'];
 const REFUND_LEASE_MS = 10 * 60 * 1000;
 
 type GatewayName = 'razorpay' | 'stripe';
+
+/**
+ * Fingerprint of a refund request for its client idempotency key: the payment
+ * plus the body, with the amount normalised so 50 and 50.0 agree.
+ */
+function refundFingerprint(paymentId: string, dto: ProcessRefundDto): string {
+  return requestFingerprint({
+    paymentId,
+    amount: Number(dto.amount).toFixed(2),
+    refundMethod: dto.refundMethod,
+    reason: dto.reason ?? '',
+  });
+}
 
 @Injectable()
 export class PaymentService {
@@ -881,6 +901,24 @@ export class PaymentService {
     });
     if (!target) throw new NotFoundException('Payment not found');
 
+    // Idempotent retry (BE-ORD-06): a request whose key already recorded a
+    // refund gets that refund back, never a second one.
+    const clientKey = {
+      key: dto.idempotencyKey,
+      hash: refundFingerprint(paymentId, dto),
+    };
+    const prior = await this.findRefundByClientKey(businessId, clientKey.key);
+    if (prior) {
+      return this.replayRefund(
+        businessId,
+        prior,
+        paymentId,
+        clientKey.hash,
+        staffId,
+        context,
+      );
+    }
+
     const gateway = PaymentService.gatewayFor(target, dto.refundMethod);
     if (gateway) {
       return this.processGatewayRefund(
@@ -891,73 +929,100 @@ export class PaymentService {
         staffId,
         dto,
         context,
+        clientKey,
       );
     }
 
-    const outcome = await this.prisma.$transaction(async (tx) => {
-      const payment = await this.lockPaymentForRefund(
-        tx,
-        businessId,
-        paymentId,
-        target.orderId,
-      );
-      PaymentService.assertRefundable(
-        payment,
-        await PaymentService.pendingRefundTotal(tx, businessId, paymentId),
-        dto.amount,
-      );
-
-      const entry: RefundEntry = {
-        id: randomUUID(),
-        amount: dto.amount,
-        reason: dto.reason,
-        refundedBy: staffId,
-        refundedAt: new Date().toISOString(),
-        method: dto.refundMethod,
-      };
-      const applied = await this.applyRefund(
-        tx,
-        businessId,
-        payment,
-        entry,
-        staffId,
-        context,
-      );
-      await tx.refund.create({
-        data: {
-          id: entry.id,
-          paymentId,
-          restaurantId: businessId,
-          amount: dto.amount,
-          reason: dto.reason ?? '',
-          method: dto.refundMethod,
-          refundedBy: staffId,
-          status: 'completed',
-          creditNoteAmount: applied.creditNoteAmount,
-        },
-      });
-
-      // Money handed back in cash leaves the drawer — keyed on how it was
-      // refunded, not how it was paid (ORD-21) — in the same transaction.
-      if (dto.refundMethod === 'cash') {
-        await this.cashDrawerService.recordTransaction(
-          businessId,
-          {
-            id: entry.id,
-            type: 'refund',
-            amount: Number(dto.amount),
-            orderId: payment.orderId,
-            orderNumber: payment.orderNumber,
-            paymentId: payment.id,
-            description: `Cash refund for order ${payment.orderNumber}`,
-            performedBy: staffId,
-            performedAt: new Date().toISOString(),
-          },
+    let outcome: Awaited<ReturnType<PaymentService['applyRefund']>>;
+    try {
+      outcome = await this.prisma.$transaction(async (tx) => {
+        const payment = await this.lockPaymentForRefund(
           tx,
+          businessId,
+          paymentId,
+          target.orderId,
         );
+        PaymentService.assertRefundable(
+          payment,
+          await PaymentService.pendingRefundTotal(tx, businessId, paymentId),
+          dto.amount,
+        );
+
+        const entry: RefundEntry = {
+          id: randomUUID(),
+          amount: dto.amount,
+          reason: dto.reason,
+          refundedBy: staffId,
+          refundedAt: new Date().toISOString(),
+          method: dto.refundMethod,
+        };
+        const applied = await this.applyRefund(
+          tx,
+          businessId,
+          payment,
+          entry,
+          staffId,
+          context,
+        );
+        await tx.refund.create({
+          data: {
+            id: entry.id,
+            paymentId,
+            restaurantId: businessId,
+            amount: dto.amount,
+            reason: dto.reason ?? '',
+            method: dto.refundMethod,
+            refundedBy: staffId,
+            status: 'completed',
+            creditNoteAmount: applied.creditNoteAmount,
+            clientKey: clientKey.key,
+            clientKeyHash: clientKey.hash,
+          },
+        });
+
+        // Money handed back in cash leaves the drawer — keyed on how it was
+        // refunded, not how it was paid (ORD-21) — in the same transaction.
+        if (dto.refundMethod === 'cash') {
+          await this.cashDrawerService.recordTransaction(
+            businessId,
+            {
+              id: entry.id,
+              type: 'refund',
+              amount: Number(dto.amount),
+              orderId: payment.orderId,
+              orderNumber: payment.orderNumber,
+              paymentId: payment.id,
+              description: `Cash refund for order ${payment.orderNumber}`,
+              performedBy: staffId,
+              performedAt: new Date().toISOString(),
+            },
+            tx,
+          );
+        }
+        return applied;
+      });
+    } catch (error) {
+      // A concurrent send of the same key committed first (it held the order
+      // and payment locks); this one's refund, balance change and drawer entry
+      // rolled back. Return the winner's.
+      if (isUniqueViolation(error)) {
+        const raced = await this.findRefundByClientKey(
+          businessId,
+          clientKey.key,
+        );
+        if (raced) {
+          return this.replayRefund(
+            businessId,
+            raced,
+            paymentId,
+            clientKey.hash,
+            staffId,
+            context,
+          );
+        }
       }
-      return applied;
-    });
+      throw error;
+    }
 
     return {
       message: 'Refund processed successfully',
@@ -965,6 +1030,79 @@ export class PaymentService {
       refundAmount: dto.amount,
       orderPaymentStatus: outcome.state.paymentStatus,
       balanceDue: outcome.state.balanceDue,
+    };
+  }
+
+  private findRefundByClientKey(businessId: string, clientKey: string) {
+    return this.prisma.refund.findUnique({
+      where: {
+        restaurantId_clientKey: { restaurantId: businessId, clientKey },
+      },
+    });
+  }
+
+  /**
+   * Answer a retried refund request from the refund its key already wrote:
+   * completed: the current payment and order state; failed: the same 422;
+   * pending (gateway outcome unknown): finish it with its own gateway key if
+   * the lease is free, else REFUND_IN_PROGRESS. Nothing is refunded twice.
+   */
+  private async replayRefund(
+    businessId: string,
+    prior: Refund,
+    paymentId: string,
+    fingerprint: string,
+    staffId: string,
+    context?: { ipAddress?: string; userAgent?: string },
+  ) {
+    if (prior.paymentId !== paymentId) throw idempotencyKeyReused();
+    assertSameRequest(prior.clientKeyHash, fingerprint);
+
+    if (prior.status === 'failed') {
+      const why = prior.failureReason ? `: ${prior.failureReason}` : '';
+      throw new UnprocessableEntityException({
+        code: 'GATEWAY_REFUND_FAILED',
+        message: `This refund was already refused${why}. Nothing was refunded.`,
+      });
+    }
+    if (prior.status === 'pending') {
+      if (!(await this.claimRefundLease(businessId, prior.id))) {
+        throw PaymentService.refundInProgress();
+      }
+      const resumed = await this.completeGatewayRefund(
+        businessId,
+        prior,
+        prior.gateway as GatewayName,
+        staffId,
+        context,
+        { resume: true },
+      );
+      return { ...resumed, idempotentReplay: true };
+    }
+
+    const payment = await this.prisma.payment.findFirst({
+      where: { id: paymentId, restaurantId: businessId },
+    });
+    if (!payment) throw new NotFoundException('Payment not found');
+    const order = await this.prisma.order.findFirst({
+      where: { id: payment.orderId, restaurantId: businessId },
+      select: { paymentStatus: true, balanceDue: true },
+    });
+    return {
+      message: 'Refund processed successfully',
+      payment,
+      refundAmount: Number(prior.amount),
+      ...(order && {
+        orderPaymentStatus: order.paymentStatus,
+        balanceDue: Number(order.balanceDue),
+      }),
+      ...(prior.gateway && {
+        gateway: prior.gateway as GatewayName,
+        ...(prior.gatewayRefundId && {
+          gatewayRefundId: prior.gatewayRefundId,
+        }),
+      }),
+      idempotentReplay: true,
     };
   }
 
@@ -1007,7 +1145,8 @@ export class PaymentService {
     gateway: GatewayName,
     staffId: string,
     dto: ProcessRefundDto,
-    context?: { ipAddress?: string; userAgent?: string },
+    context: { ipAddress?: string; userAgent?: string } | undefined,
+    clientKey: { key: string; hash: string },
   ) {
     if (
       (gateway === 'razorpay' && !this.razorpayService) ||
@@ -1082,6 +1221,8 @@ export class PaymentService {
             status: 'pending',
             gateway,
             idempotencyKey,
+            clientKey: clientKey.key,
+            clientKeyHash: clientKey.hash,
             // This request holds the lease while it calls the gateway.
             resumeLeaseUntil: new Date(Date.now() + REFUND_LEASE_MS),
           },
@@ -1108,6 +1249,21 @@ export class PaymentService {
       });
     } catch (error) {
       if (this.isIdempotencyConflict(error)) {
+        // Our own client key racing a concurrent send: answer from its row.
+        const raced = await this.findRefundByClientKey(
+          businessId,
+          clientKey.key,
+        );
+        if (raced) {
+          return this.replayRefund(
+            businessId,
+            raced,
+            paymentId,
+            clientKey.hash,
+            staffId,
+            context,
+          );
+        }
         throw PaymentService.refundInProgress();
       }
       throw error;

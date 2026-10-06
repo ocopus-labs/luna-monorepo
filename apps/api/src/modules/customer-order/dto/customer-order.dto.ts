@@ -11,11 +11,13 @@ import {
   Matches,
   ArrayMinSize,
   ArrayMaxSize,
+  Length,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 // See address.dto.ts: imported from the file rather than the `src/lib/common`
 // barrel, which pulls in an ESM-only package that Jest cannot parse.
 import { IsPhoneNumber } from 'src/lib/common/decorators/is-phone-number.decorator';
+import { DeliveryLocationDto } from 'src/modules/delivery/dto/delivery-location.dto';
 
 export class CustomerOrderItemModifierDto {
   @IsString()
@@ -116,6 +118,20 @@ export class CustomerPlaceOrderDto {
   @IsString()
   @MaxLength(500)
   specialInstructions?: string;
+
+  /**
+   * Client-minted key (a UUID) for this checkout, resent unchanged on every
+   * retry. A retry returns the order the first request created
+   * (`idempotentReplay: true`) instead of placing a second one; the same key
+   * with a different body is a 409 `IDEMPOTENCY_KEY_REUSED`.
+   */
+  @IsOptional()
+  @IsString()
+  @Length(8, 100)
+  @Matches(/^[A-Za-z0-9_.:-]+$/, {
+    message: 'idempotencyKey may contain letters, digits and _ . : - only',
+  })
+  idempotencyKey?: string;
 }
 
 export class CustomerPaymentDto {
@@ -226,6 +242,15 @@ export class OnlineOrderCheckoutDto {
   @MaxLength(500)
   deliveryNotes?: string;
 
+  /**
+   * Delivery orders: the customer's map pin. With delivery zones set up it is
+   * required, must fall in a zone, and the zone's fee is charged (BE-24).
+   */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => DeliveryLocationDto)
+  deliveryLocation?: DeliveryLocationDto;
+
   @IsString()
   @MaxLength(50)
   paymentMethod: string;
@@ -234,6 +259,20 @@ export class OnlineOrderCheckoutDto {
   @IsString()
   @MaxLength(40)
   couponCode?: string;
+
+  /**
+   * Client-minted key (a UUID) for this checkout, resent unchanged on every
+   * retry. A retry returns the order the first request created
+   * (`idempotentReplay: true`) instead of placing a second one; the same key
+   * with a different body is a 409 `IDEMPOTENCY_KEY_REUSED`.
+   */
+  @IsOptional()
+  @IsString()
+  @Length(8, 100)
+  @Matches(/^[A-Za-z0-9_.:-]+$/, {
+    message: 'idempotencyKey may contain letters, digits and _ . : - only',
+  })
+  idempotencyKey?: string;
 }
 
 export class PreviewCouponDto {

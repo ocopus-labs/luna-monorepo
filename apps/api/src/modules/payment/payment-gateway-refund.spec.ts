@@ -15,6 +15,7 @@ jest.mock('src/modules/prisma/prisma.service', () => ({
   PrismaService: class PrismaService {},
 }));
 jest.mock('src/lib/common', () => ({
+  ...jest.requireActual('src/lib/common/utils/idempotency.util'),
   generatePaymentNumber: () => `PAY-${Math.random().toString(36).slice(2)}`,
   generateReceiptNumber: () => 'RCPT-TEST',
   AuditLogService: class AuditLogService {},
@@ -35,6 +36,10 @@ import {
   netHeld,
   type FakeMoneyDb,
 } from '../../../test/helpers/fake-money-db';
+
+/** A fresh client idempotency key per refund request. */
+let rkSeq = 0;
+const rk = () => `refund-key-${++rkSeq}`;
 
 /**
  * ORD-05 gateway refunds (pending row → gateway call → finalise, crash/resume
@@ -150,6 +155,7 @@ describe('processRefund through the gateway (ORD-05)', () => {
     const result = await service.processRefund('r-1', 'p-rzp', 'mgr-1', {
       amount: 40,
       reason: 'cold food',
+      idempotencyKey: rk(),
       refundMethod: 'upi',
     });
 
@@ -205,6 +211,7 @@ describe('processRefund through the gateway (ORD-05)', () => {
 
     await service.processRefund('r-1', 'p-st', 'mgr-1', {
       amount: 100,
+      idempotencyKey: rk(),
       refundMethod: 'card',
     });
 
@@ -238,6 +245,7 @@ describe('processRefund through the gateway (ORD-05)', () => {
     const err = await service
       .processRefund('r-1', 'p-rzp', 'mgr-1', {
         amount: 40,
+        idempotencyKey: rk(),
         refundMethod: 'upi',
       })
       .catch((e) => e);
@@ -270,6 +278,7 @@ describe('processRefund through the gateway (ORD-05)', () => {
     const first = await service
       .processRefund('r-1', 'p-rzp', 'mgr-1', {
         amount: 40,
+        idempotencyKey: rk(),
         refundMethod: 'upi',
       })
       .catch((e) => e);
@@ -288,6 +297,7 @@ describe('processRefund through the gateway (ORD-05)', () => {
     await expect(
       service.processRefund('r-1', 'p-rzp', 'mgr-1', {
         amount: 40,
+        idempotencyKey: rk(),
         refundMethod: 'upi',
       }),
     ).rejects.toBeInstanceOf(ConflictException);
@@ -299,6 +309,7 @@ describe('processRefund through the gateway (ORD-05)', () => {
     // Staff retry (any amount): the pending refund is finished, not doubled.
     const retry = await service.processRefund('r-1', 'p-rzp', 'mgr-1', {
       amount: 40,
+      idempotencyKey: rk(),
       refundMethod: 'upi',
     });
 
@@ -349,6 +360,7 @@ describe('processRefund through the gateway (ORD-05)', () => {
 
     const result = await service.processRefund('r-1', 'p-rzp', 'mgr-1', {
       amount: 25,
+      idempotencyKey: rk(),
       refundMethod: 'upi',
     });
 
@@ -388,6 +400,7 @@ describe('processRefund through the gateway (ORD-05)', () => {
     await expect(
       service.processRefund('r-1', 'p-rzp', 'mgr-1', {
         amount: 10,
+        idempotencyKey: rk(),
         refundMethod: 'upi',
       }),
     ).rejects.toBeInstanceOf(ConflictException);
@@ -402,6 +415,7 @@ describe('processRefund through the gateway (ORD-05)', () => {
 
     await service.processRefund('r-1', 'p-rzp', 'mgr-1', {
       amount: 30,
+      idempotencyKey: rk(),
       refundMethod: 'cash',
     });
 
@@ -437,6 +451,7 @@ describe('processRefund through the gateway (ORD-05)', () => {
     await expect(
       service.processRefund('r-1', 'p-rzp', 'mgr-1', {
         amount: 30,
+        idempotencyKey: rk(),
         refundMethod: 'cash',
       }),
     ).rejects.toThrow('exceeds refundable amount (20)');
@@ -459,6 +474,7 @@ describe('processRefund through the gateway (ORD-05)', () => {
 
     await service.processRefund('r-1', 'p-cash', 'mgr-1', {
       amount: 20,
+      idempotencyKey: rk(),
       refundMethod: 'cash',
     });
 
@@ -726,6 +742,7 @@ describe('gateway refund resume safety (review 2a-2d) and the reconciler (9)', (
 
     const result = await service.processRefund('r-1', 'p-st', 'mgr-1', {
       amount: 40,
+      idempotencyKey: rk(),
       refundMethod: 'card',
     });
 
@@ -753,10 +770,12 @@ describe('gateway refund resume safety (review 2a-2d) and the reconciler (9)', (
     const results = await Promise.allSettled([
       service.processRefund('r-1', 'p-st', 'mgr-1', {
         amount: 40,
+        idempotencyKey: rk(),
         refundMethod: 'card',
       }),
       service.processRefund('r-1', 'p-st', 'mgr-2', {
         amount: 40,
+        idempotencyKey: rk(),
         refundMethod: 'card',
       }),
       service.reconcilePendingRefunds(),
@@ -794,6 +813,7 @@ describe('gateway refund resume safety (review 2a-2d) and the reconciler (9)', (
     await expect(
       service.processRefund('r-1', 'p-st', 'mgr-1', {
         amount: 40,
+        idempotencyKey: rk(),
         refundMethod: 'card',
       }),
     ).rejects.toBeInstanceOf(ConflictException);
@@ -845,6 +865,7 @@ describe('refund rows carry their credit-note value (GST)', () => {
     });
     await service.processRefund('r-1', 'p-cash', 'mgr-1', {
       amount: 30,
+      idempotencyKey: rk(),
       refundMethod: 'cash',
     });
     expect(Number(db.refunds[0].creditNoteAmount)).toBe(10);
@@ -862,6 +883,7 @@ describe('refund rows carry their credit-note value (GST)', () => {
     });
     await service.processRefund('r-1', 'p-rzp', 'mgr-1', {
       amount: 30,
+      idempotencyKey: rk(),
       refundMethod: 'upi',
     });
     expect(Number(db.refunds[0].creditNoteAmount)).toBe(0);
@@ -929,6 +951,7 @@ describe('gateway call timeouts and missing credentials (round 2, item 4)', () =
       const pending = service
         .processRefund('r-1', 'p-rzp', 'mgr-1', {
           amount: 40,
+          idempotencyKey: rk(),
           refundMethod: 'upi',
         })
         .catch((e) => e);
@@ -971,6 +994,7 @@ describe('gateway call timeouts and missing credentials (round 2, item 4)', () =
     const err = await service
       .processRefund('r-1', 'p-rzp', 'mgr-1', {
         amount: 40,
+        idempotencyKey: rk(),
         refundMethod: 'upi',
       })
       .catch((e) => e);
@@ -1002,6 +1026,7 @@ describe('gateway call timeouts and missing credentials (round 2, item 4)', () =
     await expect(
       service.processRefund('r-1', 'p-rzp', 'mgr-1', {
         amount: 40,
+        idempotencyKey: rk(),
         refundMethod: 'upi',
       }),
     ).rejects.toBeInstanceOf(UnprocessableEntityException);

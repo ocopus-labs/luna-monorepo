@@ -10,7 +10,6 @@ import {
   HttpCode,
   HttpStatus,
   NotFoundException,
-  ForbiddenException,
   UsePipes,
   ValidationPipe,
 } from '@nestjs/common';
@@ -53,10 +52,10 @@ export class FranchiseController {
   @Get(':id')
   async getById(@Param('id') id: string, @Session() session: UserSession) {
     const franchise = await this.franchiseService.findByIdOrFail(id);
-    const role = await this.franchiseService.getUserRole(session.user.id, id);
-    if (!role) {
-      throw new ForbiddenException('You do not have access to this franchise');
-    }
+    const role = await this.franchiseService.resolveReadAccess(
+      session.user.id,
+      franchise,
+    );
     return { franchise, userRole: role };
   }
 
@@ -69,13 +68,11 @@ export class FranchiseController {
     if (!franchise) {
       throw new NotFoundException('Franchise not found');
     }
-    const role = await this.franchiseService.getUserRole(
+    // BE-33: the founding owner can still open a suspended franchise.
+    const role = await this.franchiseService.resolveReadAccess(
       session.user.id,
-      franchise.id,
+      franchise,
     );
-    if (!role) {
-      throw new ForbiddenException('You do not have access to this franchise');
-    }
     return { franchise, userRole: role };
   }
 

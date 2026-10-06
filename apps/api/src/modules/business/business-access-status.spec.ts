@@ -108,6 +108,8 @@ const makeService = (opts: {
       findMany: jest.fn().mockResolvedValue([]),
     },
     subscription: { findFirst: jest.fn().mockResolvedValue(null) },
+    $queryRawUnsafe: jest.fn().mockResolvedValue([]),
+    $transaction: jest.fn((cb: (tx: unknown) => unknown) => cb(prisma)),
   };
   const service = new BusinessService(
     prisma as never,
@@ -243,7 +245,7 @@ describe('BusinessController — /business/:id mutations respect status (IDT-03)
       delete: jest.fn().mockResolvedValue(undefined),
     };
     return {
-      controller: new BusinessController(businessService as never),
+      controller: new BusinessController(businessService as never, {} as never),
       businessService,
     };
   };

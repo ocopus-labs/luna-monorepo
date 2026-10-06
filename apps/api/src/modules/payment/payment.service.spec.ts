@@ -12,6 +12,7 @@ jest.mock('src/modules/cash-drawer', () => ({
   CashDrawerService: class CashDrawerService {},
 }));
 jest.mock('src/lib/common', () => ({
+  ...jest.requireActual('src/lib/common/utils/idempotency.util'),
   generatePaymentNumber: () => 'PAY-TEST',
   generateReceiptNumber: () => 'RCPT-TEST',
 }));
@@ -177,6 +178,8 @@ const makeRefundMocks = (
   const prisma = {
     // orderId lookup that precedes the order lock
     payment: { findFirst: jest.fn().mockResolvedValue(payment) },
+    // client idempotency-key lookup: no earlier request with this key
+    refund: { findUnique: jest.fn().mockResolvedValue(null) },
     $transaction: jest.fn(async (cb: (t: typeof tx) => unknown) => cb(tx)),
   };
   const cashDrawerService = { recordTransaction: jest.fn() };
@@ -192,6 +195,7 @@ const refundDto = {
   amount: 40,
   reason: 'customer request',
   refundMethod: 'card' as const,
+  idempotencyKey: 'refund-key-1',
 };
 
 describe('PaymentService.processRefund — refund race / over-refund (Bug 3)', () => {

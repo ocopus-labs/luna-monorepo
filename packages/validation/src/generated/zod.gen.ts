@@ -52,6 +52,7 @@ export const zAdminChangePlanDto = z.object({
 
 export const zApplyDiscountDto = z.object({
     code: z.string().max(50).optional(),
+    managerApprovalToken: z.string().max(200).optional(),
     reason: z.string().max(255).optional(),
     type: z.enum(['fixed', 'percentage']),
     value: z.number().gte(0)
@@ -94,6 +95,11 @@ export const zBulkBusinessActionDto = z.object({
     ids: z.array(z.uuid()).max(50)
 });
 
+export const zBulkCreateTablesDto = z.object({
+    count: z.number().gte(1).lte(50),
+    defaultCapacity: z.number().gte(1).lte(50).optional()
+});
+
 export const zBulkPriceUpdateItemDto = z.object({
     itemId: z.string(),
     newPrice: z.number().gte(0)
@@ -121,6 +127,95 @@ export const zBulkUserActionDto = z.object({
     action: z.enum(['ban', 'unban']),
     ids: z.array(z.uuid()).max(50),
     reason: z.string().max(500).optional()
+});
+
+export const zBusinessSettingsDto = z.object({
+    currency: z.string().optional(),
+    palette: z.enum([
+        'ledger',
+        'graphite',
+        'stone'
+    ]).default('ledger'),
+    serviceCharge: z.number().nullish(),
+    taxRate: z.string().optional(),
+    timezone: z.string().optional()
+});
+
+export const zBusinessDto = z.object({
+    address: z.record(z.string(), z.unknown()),
+    businessInfo: z.record(z.string(), z.unknown()),
+    configSource: z.string(),
+    contact: z.record(z.string(), z.unknown()),
+    createdAt: z.iso.datetime(),
+    currency: z.string(),
+    description: z.string().nullish(),
+    enabledFeatures: z.array(z.string()),
+    featureGraceExpiresAt: z.iso.datetime().nullish(),
+    franchiseId: z.string().nullish(),
+    id: z.string(),
+    logo: z.string().nullish(),
+    name: z.string(),
+    onboardingCompletedAt: z.iso.datetime().nullish(),
+    ownerId: z.string(),
+    settings: zBusinessSettingsDto,
+    slug: z.string(),
+    status: z.string(),
+    timezone: z.string(),
+    type: z.string(),
+    updatedAt: z.iso.datetime()
+});
+
+export const zBusinessListItemDto = z.object({
+    address: z.record(z.string(), z.unknown()),
+    businessInfo: z.record(z.string(), z.unknown()),
+    configSource: z.string(),
+    contact: z.record(z.string(), z.unknown()),
+    createdAt: z.iso.datetime(),
+    currency: z.string(),
+    description: z.string().nullish(),
+    enabledFeatures: z.array(z.string()),
+    featureGraceExpiresAt: z.iso.datetime().nullish(),
+    franchiseAccess: z.boolean(),
+    franchiseId: z.string().nullish(),
+    id: z.string(),
+    logo: z.string().nullish(),
+    name: z.string(),
+    onboardingCompletedAt: z.iso.datetime().nullish(),
+    ownerId: z.string(),
+    role: z.string(),
+    settings: zBusinessSettingsDto,
+    slug: z.string(),
+    status: z.string(),
+    timezone: z.string(),
+    type: z.string(),
+    updatedAt: z.iso.datetime()
+});
+
+export const zBusinessListResponseDto = z.object({
+    businesses: z.array(zBusinessListItemDto)
+});
+
+export const zBusinessSubscriptionPlanDto = z.object({
+    currency: z.string(),
+    displayName: z.string(),
+    features: z.record(z.string(), z.unknown()),
+    id: z.string(),
+    maxLocations: z.number(),
+    maxOrdersPerMonth: z.number(),
+    maxTeamMembers: z.number(),
+    name: z.string(),
+    priceMonthly: z.string(),
+    slug: z.string()
+});
+
+export const zBusinessSubscriptionDto = z.object({
+    cancelAtPeriodEnd: z.boolean(),
+    canceledAt: z.iso.datetime().nullish(),
+    currentPeriodEnd: z.iso.datetime(),
+    currentPeriodStart: z.iso.datetime(),
+    id: z.string(),
+    plan: zBusinessSubscriptionPlanDto,
+    status: z.string()
 });
 
 export const zCancelItemDto = z.object({
@@ -238,7 +333,13 @@ export const zCreateAutoReorderRuleDto = z.object({
 export const zCreateBusinessSettingsDto = z.object({
     businessHours: z.record(z.string(), z.unknown()).optional(),
     currency: z.string().max(10),
+    palette: z.enum([
+        'ledger',
+        'graphite',
+        'stone'
+    ]).optional(),
     paymentMethods: z.array(z.string()).optional(),
+    serviceCharge: z.number().gte(0).lte(100).nullish(),
     taxRate: z.string().max(10).optional(),
     timezone: z.string().max(50)
 });
@@ -593,9 +694,15 @@ export const zCustomerPaymentDto = z.object({
 export const zCustomerPlaceOrderDto = z.object({
     customerName: z.string().max(255),
     customerPhone: z.string().max(20),
+    idempotencyKey: z.string().min(8).max(100).regex(/^[A-Za-z0-9_.:-]+$/).optional(),
     items: z.array(zCustomerOrderItemDto).min(1).max(50),
     specialInstructions: z.string().max(500).optional(),
     tableNumber: z.string().max(20)
+});
+
+export const zDeliveryLocationDto = z.object({
+    lat: z.number(),
+    lng: z.number()
 });
 
 export const zDiscountDto = z.object({
@@ -634,6 +741,28 @@ export const zGstConfigDto = z.object({
     placeOfSupply: z.string().optional()
 });
 
+export const zImpersonationStateDto = z.object({
+    active: z.boolean(),
+    adminId: z.string(),
+    adminName: z.string().nullish(),
+    expiresAt: z.iso.datetime(),
+    targetName: z.string().nullish(),
+    targetUserId: z.string()
+});
+
+export const zBusinessContextResponseDto = z.object({
+    business: zBusinessDto,
+    effectivePermissions: z.array(z.string()),
+    franchiseAccess: z.boolean(),
+    impersonation: zImpersonationStateDto.nullish(),
+    subscription: zBusinessSubscriptionDto.nullish(),
+    userRole: z.string()
+});
+
+export const zImpersonationStatusResponseDto = z.object({
+    impersonation: zImpersonationStateDto.nullish()
+});
+
 export const zInviteFranchiseUserDto = z.object({
     email: z.email(),
     permissions: z.array(z.string()).optional(),
@@ -652,8 +781,50 @@ export const zInviteTeamMemberDto = z.object({
     ])
 });
 
+export const zManagerApprovalDiscountDto = z.object({
+    type: z.enum(['fixed', 'percentage']),
+    value: z.number().gte(0).lte(999999.99)
+});
+
+export const zManagerApprovalResponseApproverDto = z.object({
+    memberId: z.string(),
+    name: z.string().nullish()
+});
+
+export const zManagerApprovalResponseDto = z.object({
+    approvalToken: z.string(),
+    approver: zManagerApprovalResponseApproverDto,
+    expiresAt: z.iso.datetime()
+});
+
+export const zManagerApproverDto = z.object({
+    locked: z.boolean(),
+    memberId: z.string(),
+    name: z.string().nullish(),
+    role: z.string()
+});
+
+export const zManagerApproverListResponseDto = z.object({
+    approvers: z.array(zManagerApproverDto)
+});
+
+export const zManagerPinSetResponseDto = z.object({
+    updatedAt: z.iso.datetime()
+});
+
 export const zMarkAsPaidDto = z.object({
     notes: z.string().optional()
+});
+
+export const zMenuImportItemDto = z.object({
+    category: z.string().max(100),
+    description: z.string().max(1000).optional(),
+    name: z.string().max(200),
+    price: z.number().gte(0).lte(999999.99)
+});
+
+export const zMenuImportDto = z.object({
+    items: z.array(zMenuImportItemDto).min(1).max(500)
 });
 
 export const zMenuItemIngredientDto = z.object({
@@ -663,7 +834,7 @@ export const zMenuItemIngredientDto = z.object({
 });
 
 export const zMenuItemModifierDto = z.object({
-    id: z.string(),
+    id: z.string().max(100).optional(),
     isDefault: z.boolean().optional(),
     name: z.string(),
     price: z.number().gte(0),
@@ -722,6 +893,7 @@ export const zMessageFeedbackDto = z.object({
 });
 
 export const zModifierGroupOptionDto = z.object({
+    id: z.string().max(100).optional(),
     isDefault: z.boolean().optional(),
     name: z.string().max(100),
     price: z.number().gte(0),
@@ -738,6 +910,33 @@ export const zCreateModifierGroupDto = z.object({
     sortOrder: z.number().optional()
 });
 
+export const zOnboardingStateDto = z.object({
+    completed: z.record(z.string(), z.boolean()).optional(),
+    currentStepId: z.string().optional(),
+    furthestStepId: z.string().optional(),
+    selectedFeatures: z.array(z.string()).optional(),
+    skippedStepIds: z.array(z.string()).optional(),
+    summaries: z.record(z.string(), z.string()).optional()
+});
+
+export const zIncompleteOnboardingBusinessDto = z.object({
+    id: z.string(),
+    name: z.string(),
+    slug: z.string(),
+    state: zOnboardingStateDto,
+    type: z.string()
+});
+
+export const zIncompleteOnboardingListDto = z.object({
+    businesses: z.array(zIncompleteOnboardingBusinessDto)
+});
+
+export const zOnboardingStatusDto = z.object({
+    completedAt: z.iso.datetime().nullish(),
+    isComplete: z.boolean(),
+    state: zOnboardingStateDto
+});
+
 export const zOnlineOrderItemDto = z.object({
     basePrice: z.number().gte(0).lte(100000),
     menuItemId: z.string(),
@@ -752,7 +951,9 @@ export const zOnlineOrderCheckoutDto = z.object({
     customerName: z.string().max(255),
     customerPhone: z.string().max(20),
     deliveryAddress: z.string().max(1000).optional(),
+    deliveryLocation: zDeliveryLocationDto.optional(),
     deliveryNotes: z.string().max(500).optional(),
+    idempotencyKey: z.string().min(8).max(100).regex(/^[A-Za-z0-9_.:-]+$/).optional(),
     items: z.array(zOnlineOrderItemDto).min(1).max(50),
     orderType: z.enum(['delivery', 'takeaway']),
     paymentMethod: z.string().max(50)
@@ -813,9 +1014,12 @@ export const zAddItemsToOrderDto = z.object({
 export const zCreateOrderDto = z.object({
     customerId: z.string().optional(),
     customerInfo: zOrderCustomerInfoDto.optional(),
+    deliveryLocation: zDeliveryLocationDto.optional(),
     discount: zDiscountDto.optional(),
     estimatedMinutes: z.number().optional(),
+    idempotencyKey: z.string().min(8).max(100).regex(/^[A-Za-z0-9_.:-]+$/).optional(),
     items: z.array(zOrderItemDto),
+    managerApprovalToken: z.string().max(200).optional(),
     orderType: z.enum([
         'delivery',
         'online',
@@ -834,6 +1038,13 @@ export const zCreateOrderDto = z.object({
     taxRate: z.number().gte(0).optional()
 });
 
+export const zOrderQuoteDeliveryZoneDto = z.object({
+    estimatedMinutes: z.number().nullish(),
+    minOrderAmount: z.number().nullish(),
+    zoneId: z.string(),
+    zoneName: z.string()
+});
+
 export const zOrderTaxBreakdownDto = z.object({
     componentTotals: z.record(z.string(), z.number()),
     regime: z.string(),
@@ -841,6 +1052,7 @@ export const zOrderTaxBreakdownDto = z.object({
 });
 
 export const zOrderPricingDto = z.object({
+    deliveryFee: z.number().optional(),
     discountAmount: z.number(),
     discountType: z.enum(['fixed', 'percentage']).optional(),
     discountValue: z.number().optional(),
@@ -908,12 +1120,14 @@ export const zOrderDto = z.object({
 });
 
 export const zCreateOrderResponseDto = z.object({
+    idempotentReplay: z.boolean().optional(),
     message: z.string(),
     order: zOrderDto
 });
 
 export const zOrderQuoteResponseDto = z.object({
     currency: z.string(),
+    deliveryZone: zOrderQuoteDeliveryZoneDto.nullish(),
     pricing: zOrderPricingDto
 });
 
@@ -1026,6 +1240,7 @@ export const zPreviewCouponDto = z.object({
 
 export const zProcessRefundDto = z.object({
     amount: z.number().gte(0.01).lte(999999.99),
+    idempotencyKey: z.string().min(8).max(100).regex(/^[A-Za-z0-9_.:-]+$/),
     reason: z.string().max(1000).optional(),
     refundMethod: z.enum([
         'other',
@@ -1041,8 +1256,10 @@ export const zProcessRefundDto = z.object({
 
 export const zQuoteOrderDto = z.object({
     customerId: z.string().optional(),
+    deliveryLocation: zDeliveryLocationDto.optional(),
     discount: zDiscountDto.optional(),
     items: z.array(zOrderItemDto).min(1).max(200),
+    managerApprovalToken: z.string().max(200).optional(),
     orderType: z.enum([
         'delivery',
         'online',
@@ -1074,6 +1291,7 @@ export const zRefundResponseDto = z.object({
     gateway: z.enum(['razorpay', 'stripe']).optional(),
     gatewayRefundId: z.string().optional(),
     gatewayRefundStatus: z.string().optional(),
+    idempotentReplay: z.boolean().optional(),
     message: z.string(),
     orderPaymentStatus: z.enum([
         'pending',
@@ -1130,6 +1348,13 @@ export const zReportQueryDto = z.object({
     sortBy: z.array(z.string()).optional()
 });
 
+export const zRequestManagerApprovalDto = z.object({
+    approverMemberId: z.string(),
+    discount: zManagerApprovalDiscountDto,
+    orderId: z.string().optional(),
+    pin: z.string()
+});
+
 export const zRescheduleAppointmentDto = z.object({
     date: z.string(),
     resourceId: z.string().optional(),
@@ -1166,6 +1391,10 @@ export const zScanReceiveDto = z.object({
     items: z.array(zScanReceiveItemDto)
 });
 
+export const zSeedMenuTemplateDto = z.object({
+    template: z.string()
+});
+
 export const zSegmentRulesDto = z.object({
     lastVisitDays: z.number().optional(),
     minOrders: z.number().optional(),
@@ -1197,6 +1426,11 @@ export const zSetItemStatusDto = z.object({
         'preparing',
         'served'
     ])
+});
+
+export const zSetManagerPinDto = z.object({
+    currentPin: z.string().optional(),
+    pin: z.string()
 });
 
 export const zSetStaffCommissionDto = z.object({
@@ -1393,7 +1627,13 @@ export const zUpdateBusinessLogoDto = z.object({
 export const zUpdateBusinessSettingsDto = z.object({
     businessHours: z.record(z.string(), z.unknown()).optional(),
     currency: z.string().optional(),
+    palette: z.enum([
+        'ledger',
+        'graphite',
+        'stone'
+    ]).optional(),
     paymentMethods: z.array(z.string()).optional(),
+    serviceCharge: z.number().gte(0).lte(100).nullish(),
     taxRate: z.string().optional(),
     timezone: z.string().optional()
 });
@@ -1904,6 +2144,8 @@ export const zAccountControllerGetDashboardQuery = z.object({
     ]).optional()
 });
 
+export const zAccountControllerGetImpersonationResponse = zImpersonationStatusResponseDto;
+
 export const zAdminControllerGetActivityFeedQuery = z.object({
     limit: z.number(),
     since: z.string()
@@ -2205,6 +2447,8 @@ export const zUserAnnouncementControllerDismissPath = z.object({
     id: z.string()
 });
 
+export const zBusinessControllerListUserBusinessesResponse = zBusinessListResponseDto;
+
 export const zBusinessControllerCreateBody = zCreateBusinessDto;
 
 export const zBusinessControllerGetBySlugPath = z.object({
@@ -2214,6 +2458,8 @@ export const zBusinessControllerGetBySlugPath = z.object({
 export const zBusinessControllerGetContextPath = z.object({
     slug: z.string()
 });
+
+export const zBusinessControllerGetContextResponse = zBusinessContextResponseDto;
 
 export const zAccountingControllerCreateExportBody = zCreateExportDto;
 
@@ -3124,6 +3370,35 @@ export const zLoyaltyControllerConfigureTiersPath = z.object({
     businessId: z.string()
 });
 
+export const zManagerApprovalControllerApproveBody = zRequestManagerApprovalDto;
+
+export const zManagerApprovalControllerApprovePath = z.object({
+    businessId: z.string()
+});
+
+export const zManagerApprovalControllerApproveResponse = zManagerApprovalResponseDto;
+
+export const zManagerApprovalControllerSetOwnPinBody = zSetManagerPinDto;
+
+export const zManagerApprovalControllerSetOwnPinPath = z.object({
+    businessId: z.string()
+});
+
+export const zManagerApprovalControllerSetOwnPinResponse = zManagerPinSetResponseDto;
+
+export const zManagerApprovalControllerListApproversPath = z.object({
+    businessId: z.string()
+});
+
+export const zManagerApprovalControllerListApproversResponse = zManagerApproverListResponseDto;
+
+export const zManagerApprovalControllerResetPinPath = z.object({
+    businessId: z.string(),
+    memberId: z.string()
+});
+
+export const zManagerApprovalControllerResetPinResponse = z.void();
+
 export const zMenuControllerGetMenuPath = z.object({
     businessId: z.string()
 });
@@ -3197,6 +3472,8 @@ export const zMenuControllerUpdateGroupPath = z.object({
     businessId: z.string(),
     groupId: z.string()
 });
+
+export const zMenuControllerBulkImportBody = zMenuImportDto;
 
 export const zMenuControllerBulkImportPath = z.object({
     businessId: z.string()
@@ -3302,6 +3579,8 @@ export const zMenuControllerSeedDefaultCategoriesPath = z.object({
     businessId: z.string()
 });
 
+export const zMenuControllerSeedTemplateBody = zSeedMenuTemplateDto;
+
 export const zMenuControllerSeedTemplatePath = z.object({
     businessId: z.string()
 });
@@ -3329,7 +3608,7 @@ export const zOnboardingControllerGetStatusPath = z.object({
     businessId: z.string()
 });
 
-export const zOnboardingControllerGetStatusResponse = z.record(z.string(), z.unknown());
+export const zOnboardingControllerGetStatusResponse = zOnboardingStatusDto;
 
 export const zOnboardingControllerUpdateStateBody = zUpdateOnboardingStateDto;
 
@@ -3337,7 +3616,7 @@ export const zOnboardingControllerUpdateStatePath = z.object({
     businessId: z.string()
 });
 
-export const zOnboardingControllerUpdateStateResponse = z.record(z.string(), z.unknown());
+export const zOnboardingControllerUpdateStateResponse = zOnboardingStatusDto;
 
 export const zOnlineOrderControllerGetOnlineOrderingSettingsPath = z.object({
     businessId: z.string()
@@ -4001,6 +4280,8 @@ export const zTableControllerCreatePath = z.object({
     businessId: z.string()
 });
 
+export const zTableControllerBulkCreateBody = zBulkCreateTablesDto;
+
 export const zTableControllerBulkCreatePath = z.object({
     businessId: z.string()
 });
@@ -4095,6 +4376,10 @@ export const zTaxControllerGetGstSummaryQuery = z.object({
     endDate: z.string()
 });
 
+export const zTaxControllerGetRegimesPath = z.object({
+    businessId: z.string()
+});
+
 export const zTaxControllerGetSettingsPath = z.object({
     businessId: z.string()
 });
@@ -4106,6 +4391,10 @@ export const zTaxControllerUpdateSettingsPath = z.object({
 });
 
 export const zTaxControllerValidateRegistrationBody = zValidateRegistrationDto;
+
+export const zTaxControllerValidateRegistrationPath = z.object({
+    businessId: z.string()
+});
 
 export const zTaxControllerValidateRegistrationResponse = z.record(z.string(), z.unknown());
 
@@ -4435,11 +4724,15 @@ export const zMailControllerSendVerificationResponse = z.record(z.string(), z.un
 
 export const zMailControllerSendWelcomeResponse = z.record(z.string(), z.unknown());
 
+export const zOnboardingSummaryControllerListIncompleteResponse = zIncompleteOnboardingListDto;
+
 export const zOnlineOrderControllerCheckoutBody = zOnlineOrderCheckoutDto;
 
 export const zOnlineOrderControllerCheckoutPath = z.object({
     slug: z.string()
 });
+
+export const zOnlineOrderControllerCheckoutResponse = z.record(z.string(), z.unknown());
 
 export const zOnlineOrderControllerGetOnlineConfigPath = z.object({
     slug: z.string()
@@ -4542,6 +4835,8 @@ export const zCustomerOrderControllerPlaceCustomerOrderBody = zCustomerPlaceOrde
 export const zCustomerOrderControllerPlaceCustomerOrderPath = z.object({
     slug: z.string()
 });
+
+export const zCustomerOrderControllerPlaceCustomerOrderResponse = z.record(z.string(), z.unknown());
 
 export const zSubscriptionControllerGetBusinessSubscriptionPath = z.object({
     businessId: z.string()

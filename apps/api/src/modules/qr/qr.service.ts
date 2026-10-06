@@ -4,6 +4,7 @@ import {
   NotFoundException,
   BadRequestException,
 } from '@nestjs/common';
+import { readSettingsForUpdate } from 'src/lib/common/utils/business-settings.util';
 import * as QRCode from 'qrcode';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import type { UpiSettings, QrCodeResult } from './interfaces';
@@ -37,27 +38,19 @@ export class QrService {
     updates: Partial<UpiSettings>,
     userId: string,
   ): Promise<UpiSettings> {
-    const restaurant = await this.prisma.restaurant.findUnique({
-      where: { id: businessId },
-      select: { settings: true },
-    });
+    // Read-modify-write under the business row lock (business-settings.util).
+    return this.prisma.$transaction(async (tx) => {
+      const existingSettings = await readSettingsForUpdate(tx, businessId);
+      const currentUpi = {
+        ...DEFAULT_UPI_SETTINGS,
+        ...(existingSettings?.upi as Partial<UpiSettings>),
+      };
 
-    if (!restaurant) {
-      throw new NotFoundException('Business not found');
-    }
+      const newUpi: UpiSettings = {
+        ...currentUpi,
+        ...updates,
+      };
 
-    const existingSettings = restaurant.settings as Record<string, unknown>;
-    const currentUpi = {
-      ...DEFAULT_UPI_SETTINGS,
-      ...(existingSettings?.upi as Partial<UpiSettings>),
-    };
-
-    const newUpi: UpiSettings = {
-      ...currentUpi,
-      ...updates,
-    };
-
-    await this.prisma.$transaction(async (tx) => {
       await tx.restaurant.update({
         where: { id: businessId },
         data: {
@@ -77,9 +70,8 @@ export class QrService {
           details: { changes: updates } as object,
         },
       });
+      return newUpi;
     });
-
-    return newUpi;
   }
 
   async generatePaymentQr(

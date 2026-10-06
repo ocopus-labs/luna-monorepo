@@ -29,6 +29,23 @@ import type {
   OrderAuditEntry,
 } from './interfaces';
 import { OrderGateway } from './order.gateway';
+import {
+  createPendingDelivery,
+  formatDeliveryAddress,
+} from 'src/modules/delivery/delivery-record';
+import {
+  resolveDeliveryCharge,
+  type DeliveryCharge,
+} from 'src/modules/delivery/delivery-zone-charge';
+import {
+  consumeManagerApproval,
+  findUsableManagerApproval,
+  type ApprovalGrant,
+} from 'src/modules/manager-approval/manager-approval.tokens';
+import {
+  assertModifiersMatchMenu,
+  groupOptionPrices,
+} from './order-modifier-validation';
 import { UsageTrackingService } from 'src/modules/subscription/usage-tracking.service';
 import { TableService } from 'src/modules/table/table.service';
 import { LoyaltyService } from 'src/modules/loyalty/loyalty.service';
@@ -44,7 +61,13 @@ import {
 import { resolvePlaceOfSupply } from 'src/modules/tax/utils/place-of-supply';
 import { InventoryService } from 'src/modules/inventory/inventory.service';
 import { MenuService } from 'src/modules/menu/menu.service';
-import { generateOrderNumber, PrintService } from 'src/lib/common';
+import {
+  assertSameRequest,
+  generateOrderNumber,
+  isUniqueViolation,
+  PrintService,
+  requestFingerprint,
+} from 'src/lib/common';
 import type { ReceiptData } from 'src/lib/common';
 import type { MenuItemIngredient } from 'src/modules/menu/interfaces';
 import {
@@ -127,6 +150,8 @@ export interface CreateOrderOptions {
 /** Who is acting, for checks that depend on the member's role. */
 export interface OrderActor {
   role?: string | null;
+  /** The signed-in user; manager approvals are bound to them. */
+  userId?: string | null;
 }
 
 type ItemStatus = OrderItem['status'];
@@ -210,30 +235,7 @@ export class OrderService {
   ): Promise<void> {
     const menu = await this.menuService.getMenu(businessId);
     const menuItemMap = new Map(menu.items.map((mi) => [mi.id, mi]));
-    const modifierGroupMap = new Map(
-      menu.modifierGroups.map((mg) => [mg.id, mg]),
-    );
-
-    // Build a flat lookup of all modifier options by ID across all sources
-    const modifierOptionPrices = new Map<string, number>();
-    for (const mg of menu.modifierGroups) {
-      for (const opt of mg.options) {
-        modifierOptionPrices.set(opt.id, opt.price);
-      }
-    }
-    for (const mi of menu.items) {
-      if (mi.modifiers) {
-        for (const size of mi.modifiers.sizes || []) {
-          modifierOptionPrices.set(size.id, size.price);
-        }
-        for (const spice of mi.modifiers.spiceLevels || []) {
-          modifierOptionPrices.set(spice.id, spice.price);
-        }
-        for (const addOn of mi.modifiers.addOns || []) {
-          modifierOptionPrices.set(addOn.id, addOn.price);
-        }
-      }
-    }
+    const groupPrices = groupOptionPrices(menu.modifierGroups);
 
     for (const item of items) {
       const menuItem = menuItemMap.get(item.menuItemId);
@@ -258,54 +260,9 @@ export class OrderService {
         );
       }
 
-      // Validate modifier prices
-      if (item.modifiers) {
-        if (item.modifiers.size) {
-          const expected = modifierOptionPrices.get(item.modifiers.size.id);
-          if (expected === undefined) {
-            throw new BadRequestException(
-              `Unknown size modifier "${item.modifiers.size.name}" for "${menuItem.name}"`,
-            );
-          }
-          if (item.modifiers.size.price !== expected) {
-            throw new BadRequestException(
-              `Price mismatch for size "${item.modifiers.size.name}": submitted ${item.modifiers.size.price}, actual ${expected}`,
-            );
-          }
-        }
-
-        if (item.modifiers.spiceLevel) {
-          const expected = modifierOptionPrices.get(
-            item.modifiers.spiceLevel.id,
-          );
-          if (expected === undefined) {
-            throw new BadRequestException(
-              `Unknown spice modifier "${item.modifiers.spiceLevel.name}" for "${menuItem.name}"`,
-            );
-          }
-          if (item.modifiers.spiceLevel.price !== expected) {
-            throw new BadRequestException(
-              `Price mismatch for spice level "${item.modifiers.spiceLevel.name}": submitted ${item.modifiers.spiceLevel.price}, actual ${expected}`,
-            );
-          }
-        }
-
-        if (item.modifiers.addOns) {
-          for (const addOn of item.modifiers.addOns) {
-            const expected = modifierOptionPrices.get(addOn.id);
-            if (expected === undefined) {
-              throw new BadRequestException(
-                `Unknown add-on "${addOn.name}" for "${menuItem.name}"`,
-              );
-            }
-            if (addOn.price !== expected) {
-              throw new BadRequestException(
-                `Price mismatch for add-on "${addOn.name}": submitted ${addOn.price}, actual ${expected}`,
-              );
-            }
-          }
-        }
-      }
+      // Each option id must be one of THIS item's options (or a modifier
+      // group's) at its current price — the contract every channel shares.
+      assertModifiersMatchMenu(menuItem, groupPrices, item.modifiers);
     }
   }
 
@@ -413,6 +370,9 @@ export class OrderService {
       ...(existing.serviceChargeRate != null
         ? { serviceChargeRate: existing.serviceChargeRate }
         : { flatServiceCharge: Number(existing.serviceCharge) || 0 }),
+      ...(Number(existing.deliveryFee) > 0 && {
+        deliveryFee: Number(existing.deliveryFee),
+      }),
       tax: existing.taxContext,
     });
   }
@@ -583,7 +543,8 @@ export class OrderService {
     discount: { type: 'percentage' | 'fixed'; value: number },
     subtotal: number,
     actor?: OrderActor,
-  ): void {
+    hasManagerApproval = false,
+  ): boolean {
     const value = Number(discount.value);
     if (!Number.isFinite(value) || value < 0) {
       throw new BadRequestException('Discount must be zero or more');
@@ -606,11 +567,36 @@ export class OrderService {
       percent > STAFF_MAX_DISCOUNT_PERCENT + 0.001 &&
       getRoleRank(actor?.role ?? '') < getRoleRank(USER_ROLES.MANAGER)
     ) {
+      // Above the cap a STAFF member needs a manager's PIN approval
+      // (BE-POS-03); the caller checks or consumes the token.
+      if (hasManagerApproval) return true;
       throw new ForbiddenException({
         code: 'DISCOUNT_REQUIRES_MANAGER',
         message: `Discounts above ${STAFF_MAX_DISCOUNT_PERCENT}% need a manager.`,
       });
     }
+    return false;
+  }
+
+  /**
+   * Check a manager approval token for a discount without using it (quote,
+   * and the create pre-check). 403 MANAGER_APPROVAL_EXPIRED when it isn't
+   * usable by this cashier for this exact discount.
+   */
+  private checkManagerApproval(
+    businessId: string,
+    token: string,
+    discount: { type: 'percentage' | 'fixed'; value: number },
+    actor?: OrderActor,
+    orderId?: string,
+  ): Promise<ApprovalGrant> {
+    return findUsableManagerApproval(this.prisma, {
+      restaurantId: businessId,
+      token,
+      requestedByUserId: actor?.userId ?? '',
+      discount,
+      ...(orderId && { orderId }),
+    });
   }
 
   private static assertItemStatusValue(status: unknown): void {
@@ -674,7 +660,16 @@ export class OrderService {
     businessId: string,
     dto: QuoteOrderDto,
     actor?: OrderActor,
-  ): Promise<{ pricing: OrderPricing; currency: string }> {
+  ): Promise<{
+    pricing: OrderPricing;
+    currency: string;
+    deliveryZone?: {
+      zoneId: string;
+      zoneName: string;
+      estimatedMinutes: number | null;
+      minOrderAmount: number | null;
+    } | null;
+  }> {
     await this.validateItemPrices(businessId, dto.items);
 
     const outlet = await this.prisma.restaurant.findUnique({
@@ -700,12 +695,30 @@ export class OrderService {
     });
 
     if (dto.discount) {
-      OrderService.assertDiscountAllowed(
+      const needsApproval = OrderService.assertDiscountAllowed(
         dto.discount,
         roundMoney(lines.reduce((sum, l) => sum + l.totalPrice, 0)),
         actor,
+        !!dto.managerApprovalToken,
       );
+      if (needsApproval) {
+        await this.checkManagerApproval(
+          businessId,
+          dto.managerApprovalToken!,
+          dto.discount,
+          actor,
+        );
+      }
     }
+
+    const delivery =
+      dto.orderType === 'delivery'
+        ? await this.deliveryChargeFor(
+            businessId,
+            dto.deliveryLocation,
+            lines.reduce((sum, l) => sum + l.totalPrice, 0),
+          )
+        : null;
 
     const pricing: OrderPricing = priceOrder({
       lines: toPricingLines(lines),
@@ -715,9 +728,37 @@ export class OrderService {
       ...(rates.serviceChargeRate != null && {
         serviceChargeRate: rates.serviceChargeRate,
       }),
+      ...(delivery && { deliveryFee: delivery.fee }),
       tax: tax.context,
     });
-    return { pricing, currency: outlet?.currency ?? 'INR' };
+    return {
+      pricing,
+      currency: outlet?.currency ?? 'INR',
+      ...(delivery && {
+        deliveryZone: delivery.zoneId
+          ? {
+              zoneId: delivery.zoneId,
+              zoneName: delivery.zoneName!,
+              estimatedMinutes: delivery.estimatedMinutes,
+              minOrderAmount: delivery.minOrderAmount,
+            }
+          : null,
+      }),
+    };
+  }
+
+  /** The zone fee for a delivery pin (BE-24); see resolveDeliveryCharge. */
+  private deliveryChargeFor(
+    businessId: string,
+    location: { lat: number; lng: number } | undefined,
+    subtotal: number,
+  ): Promise<DeliveryCharge> {
+    return resolveDeliveryCharge(
+      this.prisma,
+      businessId,
+      location,
+      roundMoney(subtotal),
+    );
   }
 
   async createOrder(
@@ -728,6 +769,26 @@ export class OrderService {
     context?: { ipAddress?: string; userAgent?: string; actorRole?: string },
     options?: CreateOrderOptions,
   ) {
+    // Idempotent retry (BE-01): answered before anything else (order limit,
+    // menu prices), so a retry of an order that already went through returns
+    // it even if the menu or the limit changed since.
+    const idempotencyKey = dto.idempotencyKey;
+    const fingerprint = idempotencyKey ? requestFingerprint(dto) : null;
+    if (idempotencyKey) {
+      const replay = await this.findOrderByIdempotencyKey(
+        businessId,
+        idempotencyKey,
+        fingerprint!,
+      );
+      if (replay) {
+        return {
+          message: 'Order created successfully',
+          order: replay,
+          idempotentReplay: true,
+        };
+      }
+    }
+
     // Check subscription order limit
     const limitCheck =
       await this.usageTrackingService.checkOrderLimit(businessId);
@@ -834,15 +895,39 @@ export class OrderService {
       if (info.taxCode) item.taxCode = info.taxCode;
     }
 
+    // Above the STAFF cap the discount needs a manager's PIN approval; it is
+    // checked here and used (single-use) inside the order transaction.
+    let approval: ApprovalGrant | null = null;
     if (dto.discount) {
-      OrderService.assertDiscountAllowed(
+      const actor = { role: context?.actorRole, userId: staffId };
+      const needsApproval = OrderService.assertDiscountAllowed(
         dto.discount,
         roundMoney(orderItems.reduce((sum, i) => sum + i.totalPrice, 0)),
-        { role: context?.actorRole },
+        actor,
+        !!dto.managerApprovalToken,
       );
+      if (needsApproval) {
+        approval = await this.checkManagerApproval(
+          businessId,
+          dto.managerApprovalToken!,
+          dto.discount,
+          actor,
+        );
+      }
     }
 
-    // Discount → service charge on the discounted subtotal → tax per line.
+    // Delivery orders: the zone fee for the pin, server-side (BE-24).
+    const delivery =
+      dto.orderType === 'delivery'
+        ? await this.deliveryChargeFor(
+            businessId,
+            dto.deliveryLocation,
+            orderItems.reduce((sum, i) => sum + i.totalPrice, 0),
+          )
+        : null;
+
+    // Discount → service charge on the discounted subtotal → tax per line →
+    // delivery fee.
     const pricing: OrderPricing = priceOrder({
       lines: toPricingLines(orderItems),
       ...(dto.discount && {
@@ -851,6 +936,7 @@ export class OrderService {
       ...(rates.serviceChargeRate != null && {
         serviceChargeRate: rates.serviceChargeRate,
       }),
+      ...(delivery && { deliveryFee: delivery.fee }),
       tax: tax.context,
     });
 
@@ -869,6 +955,7 @@ export class OrderService {
         value: dto.discount.value,
         amount: pricing.discountAmount,
         reason: dto.discount.reason,
+        ...(approval && { approvedBy: approval.approverUserId }),
       });
     }
 
@@ -878,7 +965,11 @@ export class OrderService {
         action: 'order.create',
         performedBy: staffId || 'customer',
         performedAt: now,
-        details: { orderType: dto.orderType, itemCount: orderItems.length },
+        details: {
+          orderType: dto.orderType,
+          itemCount: orderItems.length,
+          ...(approval && { discountApprovedBy: approval.approverUserId }),
+        },
       },
     ];
 
@@ -899,12 +990,142 @@ export class OrderService {
       options?.performedBy,
     );
 
-    const order = await this.prisma.$transaction(async (tx) => {
+    let order: Awaited<ReturnType<typeof this.createOrderTx>>;
+    try {
+      order = await this.createOrderTx({
+        businessId,
+        staffId,
+        staffName,
+        dto,
+        context,
+        options,
+        orderNumber,
+        currency,
+        orderItems,
+        pricing,
+        discountsApplied,
+        estimatedCompletionTime,
+        timestamps,
+        auditTrail,
+        earnings,
+        idempotencyKey: idempotencyKey ?? null,
+        idempotencyHash: fingerprint,
+        ...(approval && { managerApprovalToken: dto.managerApprovalToken }),
+        ...(delivery?.zoneId && {
+          deliveryZone: {
+            zoneId: delivery.zoneId,
+            estimatedMinutes: delivery.estimatedMinutes,
+          },
+        }),
+      });
+    } catch (error) {
+      // Lost a race with a concurrent send of the same key: everything above
+      // rolled back; return the winner's order.
+      if (idempotencyKey && isUniqueViolation(error)) {
+        const replay = await this.findOrderByIdempotencyKey(
+          businessId,
+          idempotencyKey,
+          fingerprint!,
+        );
+        if (replay) {
+          return {
+            message: 'Order created successfully',
+            order: replay,
+            idempotentReplay: true,
+          };
+        }
+      }
+      throw error;
+    }
+
+    // Emit event — listeners handle WebSocket, usage tracking, notifications asynchronously
+    this.eventEmitter.emit(
+      'order.created',
+      new OrderCreatedEvent(
+        businessId,
+        order.id,
+        order.orderNumber,
+        dto.orderType,
+        orderItems.length,
+        pricing.total,
+        staffId,
+        order,
+      ),
+    );
+
+    return { message: 'Order created successfully', order };
+  }
+
+  /**
+   * The order an earlier request created with this idempotency key, or null.
+   * A key reused with a different body is a 409 (`IDEMPOTENCY_KEY_REUSED`).
+   */
+  private async findOrderByIdempotencyKey(
+    businessId: string,
+    idempotencyKey: string,
+    fingerprint: string,
+  ) {
+    const existing = await this.prisma.order.findUnique({
+      where: {
+        restaurantId_idempotencyKey: {
+          restaurantId: businessId,
+          idempotencyKey,
+        },
+      },
+      include: { table: true },
+    });
+    if (!existing) return null;
+    assertSameRequest(existing.idempotencyHash, fingerprint);
+    return existing;
+  }
+
+  /** The order-creation transaction: the order and every side-effect row. */
+  private createOrderTx(p: {
+    businessId: string;
+    staffId: string | null;
+    staffName: string | null;
+    dto: CreateOrderDto;
+    context?: { ipAddress?: string; userAgent?: string; actorRole?: string };
+    options?: CreateOrderOptions;
+    orderNumber: string;
+    currency: string;
+    orderItems: OrderItem[];
+    pricing: OrderPricing;
+    discountsApplied: OrderDiscount[];
+    estimatedCompletionTime: Date | null;
+    timestamps: OrderTimestamps;
+    auditTrail: OrderAuditEntry[];
+    earnings: Awaited<ReturnType<OrderService['resolveCommissions']>>;
+    idempotencyKey: string | null;
+    idempotencyHash: string | null;
+    deliveryZone?: { zoneId: string; estimatedMinutes?: number | null };
+    managerApprovalToken?: string;
+  }) {
+    const {
+      businessId,
+      staffId,
+      staffName,
+      dto,
+      context,
+      options,
+      orderNumber,
+      currency,
+      orderItems,
+      pricing,
+      discountsApplied,
+      estimatedCompletionTime,
+      timestamps,
+      auditTrail,
+      earnings,
+    } = p;
+    return this.prisma.$transaction(async (tx) => {
       const created = await tx.order.create({
         data: {
           orderNumber,
           restaurantId: businessId,
           currency,
+          idempotencyKey: p.idempotencyKey,
+          idempotencyHash: p.idempotencyHash,
           customerId: dto.customerId || null,
           tableId: dto.tableId || null,
           tableNumber: dto.tableNumber || null,
@@ -951,6 +1172,34 @@ export class OrderService {
             notes: item.notes || null,
             status: item.status || 'pending',
           })),
+        });
+      }
+
+      // The manager approval is used here, once: a rolled-back order leaves
+      // it unused, and a second order can't reuse it (BE-POS-03).
+      if (p.managerApprovalToken && dto.discount) {
+        await consumeManagerApproval(tx, {
+          restaurantId: businessId,
+          token: p.managerApprovalToken,
+          requestedByUserId: staffId ?? '',
+          discount: { type: dto.discount.type, value: dto.discount.value },
+          orderId: created.id,
+        });
+      }
+
+      // A delivery order gets its one delivery row now, in this transaction
+      // (BE-DLV-01, BE-14): pending, with the customer and the fee charged.
+      if (dto.orderType === 'delivery') {
+        await createPendingDelivery(tx, {
+          restaurantId: businessId,
+          orderId: created.id,
+          customerName: dto.customerInfo?.name,
+          customerPhone: dto.customerInfo?.phone,
+          customerAddress: formatDeliveryAddress(dto.customerInfo?.address),
+          deliveryFee: pricing.deliveryFee ?? 0,
+          zoneId: p.deliveryZone?.zoneId,
+          estimatedMinutes: p.deliveryZone?.estimatedMinutes,
+          location: dto.deliveryLocation,
         });
       }
 
@@ -1037,23 +1286,6 @@ export class OrderService {
 
       return created;
     });
-
-    // Emit event — listeners handle WebSocket, usage tracking, notifications asynchronously
-    this.eventEmitter.emit(
-      'order.created',
-      new OrderCreatedEvent(
-        businessId,
-        order.id,
-        order.orderNumber,
-        dto.orderType,
-        orderItems.length,
-        pricing.total,
-        staffId,
-        order,
-      ),
-    );
-
-    return { message: 'Order created successfully', order };
   }
 
   async getOrders(
@@ -2515,6 +2747,8 @@ export class OrderService {
             ...(existingPricing.serviceChargeRate == null && {
               serviceCharge: 0,
             }),
+            // So does the delivery fee: one delivery, on the source order.
+            deliveryFee: undefined,
           },
           itemsToMove.filter((i) => i.status !== 'cancelled'),
         );
@@ -2649,11 +2883,22 @@ export class OrderService {
         const subtotal = roundMoney(
           activeItems.reduce((sum, item) => sum + item.totalPrice, 0),
         );
-        OrderService.assertDiscountAllowed(
+        const needsApproval = OrderService.assertDiscountAllowed(
           { type: dto.type, value: dto.value },
           subtotal,
           actor,
+          !!dto.managerApprovalToken,
         );
+        // Used once, inside this order's transaction (BE-POS-03).
+        const approval = needsApproval
+          ? await consumeManagerApproval(tx, {
+              restaurantId: businessId,
+              token: dto.managerApprovalToken!,
+              requestedByUserId: actor?.userId ?? '',
+              discount: { type: dto.type, value: dto.value },
+              orderId,
+            })
+          : null;
 
         const existingPricing = existing.pricing as unknown as OrderPricing;
         // The new discount replaces the previous one (it is not stacked).
@@ -2675,6 +2920,7 @@ export class OrderService {
           value: dto.value,
           amount: pricing.discountAmount,
           reason: dto.reason,
+          ...(approval && { approvedBy: approval.approverUserId }),
         });
 
         const auditTrail = existing.auditTrail as unknown as OrderAuditEntry[];
@@ -2686,6 +2932,7 @@ export class OrderService {
             type: dto.type,
             value: dto.value,
             amount: pricing.discountAmount,
+            ...(approval && { approvedBy: approval.approverUserId }),
             ...(afterPayment && { afterPayment: true }),
           },
         });

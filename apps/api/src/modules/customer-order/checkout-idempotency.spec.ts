@@ -1,0 +1,383 @@
+// Real OnlineOrderService / CustomerOrderService with the idempotency key on
+// checkout (BE-01): online (takeaway/delivery) and QR self-order.
+jest.mock('src/modules/prisma/prisma.service', () => ({
+  PrismaService: class PrismaService {},
+}));
+jest.mock('src/modules/order/order.gateway', () => ({
+  OrderGateway: class OrderGateway {},
+}));
+jest.mock('src/modules/qr/qr.service', () => ({
+  QrService: class QrService {},
+}));
+jest.mock('src/modules/subscription/usage-tracking.service', () => ({
+  UsageTrackingService: class UsageTrackingService {},
+}));
+jest.mock('src/modules/subscription/dodo/dodo.service', () => ({
+  DodoService: class DodoService {},
+}));
+jest.mock('src/modules/tax/tax.service', () => ({
+  TaxService: class TaxService {},
+}));
+jest.mock('src/modules/tax/utils/tax-calculator', () => ({
+  calculateTaxForOrder: jest.fn(),
+}));
+jest.mock('src/modules/delivery/delivery-zone.service', () => ({
+  DeliveryZoneService: class DeliveryZoneService {},
+}));
+jest.mock('src/modules/payment-credentials', () => ({
+  PaymentCredentialsService: class PaymentCredentialsService {},
+}));
+jest.mock('src/modules/payment/gateways/stripe.gateway', () => ({
+  StripeGateway: class StripeGateway {},
+}));
+jest.mock('src/modules/payment', () => ({
+  RazorpayService: class RazorpayService {},
+  RazorpaySettlementService: class RazorpaySettlementService {},
+}));
+jest.mock('src/modules/customer-auth', () => ({
+  CustomerLinkerService: class CustomerLinkerService {},
+}));
+jest.mock('src/modules/coupon', () => ({
+  CouponService: class CouponService {},
+}));
+jest.mock('src/lib/crypto', () => ({
+  buildEncryptedCustomerPii: () => ({ phone: 'enc' }),
+  customerPhoneIndex: () => 'idx',
+}));
+jest.mock('src/lib/common', () => ({
+  ...jest.requireActual('src/lib/common/utils/idempotency.util'),
+  assertBusinessPubliclyUsable: jest.requireActual(
+    'src/lib/common/utils/access-cache.util',
+  ).assertBusinessPubliclyUsable,
+  generateOrderNumber: () => `ORD-${Math.random().toString(36).slice(2, 7)}`,
+  generatePaymentNumber: () => 'PAY-TEST',
+  normalizePhone: (p: string) => p,
+  phoneKey: (p: string) => p,
+}));
+
+import { BadRequestException, ConflictException } from '@nestjs/common';
+import { OnlineOrderService } from './online-order.service';
+import { CustomerOrderService } from './customer-order.service';
+import { createFakeOrderStore } from '../../../test/helpers/fake-order-store';
+
+const none = {} as never;
+const MENU_ITEM = {
+  id: 'm-1',
+  name: 'Burger',
+  price: 100,
+  isAvailable: true,
+  categoryId: 'c-1',
+};
+
+function world() {
+  const { store, insertOrder } = createFakeOrderStore({
+    restaurant: {
+      findUnique: jest.fn().mockResolvedValue({
+        id: 'r-1',
+        name: 'Shop',
+        status: 'active',
+        currency: 'INR',
+        settings: {
+          taxRate: '5',
+          ordering: {
+            selfOrderEnabled: true,
+            onlineOrdering: {
+              enabled: true,
+              acceptsTakeaway: true,
+              acceptsDelivery: true,
+              acceptedPaymentMethods: ['cash'],
+              estimatedPrepTime: 25,
+            },
+          },
+        },
+      }),
+    },
+    menuItem: {
+      findFirst: jest
+        .fn()
+        .mockResolvedValue({ categories: { items: [MENU_ITEM] } }),
+    },
+    customer: {
+      findFirst: jest.fn().mockResolvedValue({ id: 'cust-1' }),
+      findUnique: jest.fn().mockResolvedValue({ id: 'cust-1' }),
+      create: jest.fn(),
+    },
+    table: {
+      findUnique: jest.fn().mockResolvedValue({ id: 't-1', tableNumber: '4' }),
+    },
+  });
+  const usage = {
+    checkOrderLimit: jest.fn().mockResolvedValue({ allowed: true }),
+    incrementOrderUsage: jest.fn(),
+  };
+  const gateway = { emitOrderCreated: jest.fn() };
+  const tax = { getSettings: jest.fn().mockResolvedValue({ enabled: false }) };
+  const online = new OnlineOrderService(
+    store.client,
+    gateway as never,
+    usage as never,
+    none,
+    tax as never,
+    none,
+    none,
+    none,
+    none,
+    none,
+    none,
+    none,
+  );
+  const qr = new CustomerOrderService(
+    store.client,
+    gateway as never,
+    none,
+    usage as never,
+    none,
+    tax as never,
+  );
+  return { store, insertOrder, usage, gateway, online, qr };
+}
+
+const onlineBody = (quantity = 1) =>
+  ({
+    items: [{ menuItemId: 'm-1', name: 'Burger', quantity, basePrice: 100 }],
+    orderType: 'takeaway',
+    customerName: 'Asha',
+    customerPhone: '+919800000001',
+    paymentMethod: 'cash',
+    idempotencyKey: 'chk-0001',
+  }) as never;
+
+const qrBody = (quantity = 1) =>
+  ({
+    tableNumber: '4',
+    customerName: 'Asha',
+    customerPhone: '+919800000001',
+    items: [{ menuItemId: 'm-1', name: 'Burger', quantity, basePrice: 100 }],
+    idempotencyKey: 'qr-00001',
+  }) as never;
+
+describe('online checkout — idempotency key (BE-01)', () => {
+  it('a retry returns the same order and tracking token, with no second side-effect', async () => {
+    const { store, online, usage, gateway } = world();
+
+    const first = await online.checkout('shop', onlineBody());
+    const retry = await online.checkout('shop', onlineBody());
+
+    expect(store.orders).toHaveLength(1);
+    expect(retry.order.id).toBe(first.order.id);
+    expect(retry.trackingToken).toBe(first.trackingToken);
+    expect(retry.order.pricing).toEqual(first.order.pricing);
+    expect(retry).toMatchObject({ idempotentReplay: true });
+    expect(usage.incrementOrderUsage).toHaveBeenCalledTimes(1);
+    expect(gateway.emitOrderCreated).toHaveBeenCalledTimes(1);
+    expect(
+      store.sideEffects.filter((e) => e.table === 'auditLog'),
+    ).toHaveLength(1);
+  });
+
+  it('a retry is not stopped by the per-phone cooldown the first attempt armed', async () => {
+    const { online } = world();
+    const first = await online.checkout('shop', onlineBody());
+    // Five more retries of the same checkout: all replays, none refused.
+    for (let i = 0; i < 5; i++) {
+      const again = await online.checkout('shop', onlineBody());
+      expect(again.order.id).toBe(first.order.id);
+    }
+  });
+
+  it('the same key with a different cart is a 409', async () => {
+    const { online, store } = world();
+    await online.checkout('shop', onlineBody(1));
+    await expect(online.checkout('shop', onlineBody(2))).rejects.toMatchObject({
+      response: { code: 'IDEMPOTENCY_KEY_REUSED' },
+    });
+    expect(store.orders).toHaveLength(1);
+  });
+
+  it('a lost race returns the winner and rolls back its own audit row', async () => {
+    const a = world();
+    const winner = await a.online.checkout('shop', onlineBody());
+    const winnerRow = a.store.orders[0];
+
+    const b = world();
+    b.store.beforeNextCreate(() => b.insertOrder({ ...winnerRow }));
+    const result = await b.online.checkout('shop', onlineBody());
+
+    expect(result.order.id).toBe(winner.order.id);
+    expect(result.trackingToken).toBe(winner.trackingToken);
+    expect(b.store.orders).toHaveLength(1);
+    expect(b.store.sideEffects).toHaveLength(0);
+    expect(b.usage.incrementOrderUsage).not.toHaveBeenCalled();
+  });
+
+  it('without a key two checkouts are two orders', async () => {
+    const { online, store } = world();
+    const body = { ...(onlineBody() as object), idempotencyKey: undefined };
+    await online.checkout('shop', body as never);
+    await online.checkout('shop', body as never);
+    expect(store.orders).toHaveLength(2);
+  });
+});
+
+describe('QR self-order — idempotency key (BE-01)', () => {
+  it('a retry returns the same order and tracking token', async () => {
+    const { store, qr, usage, gateway } = world();
+
+    const first = await qr.placeCustomerOrder('shop', qrBody());
+    const retry = await qr.placeCustomerOrder('shop', qrBody());
+
+    expect(store.orders).toHaveLength(1);
+    expect(retry.order.id).toBe(first.order.id);
+    expect(retry.trackingToken).toBe(first.trackingToken);
+    expect(retry).toMatchObject({ idempotentReplay: true });
+    expect(usage.incrementOrderUsage).toHaveBeenCalledTimes(1);
+    expect(gateway.emitOrderCreated).toHaveBeenCalledTimes(1);
+  });
+
+  it('the same key with a different cart is a 409', async () => {
+    const { qr } = world();
+    await qr.placeCustomerOrder('shop', qrBody(1));
+    await expect(
+      qr.placeCustomerOrder('shop', qrBody(3)),
+    ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('a key that belongs to an online order never replays it on the QR route', async () => {
+    const { online, qr } = world();
+    await online.checkout('shop', {
+      ...(onlineBody() as object),
+      idempotencyKey: 'shared-key',
+    } as never);
+    await expect(
+      qr.placeCustomerOrder('shop', {
+        ...(qrBody() as object),
+        idempotencyKey: 'shared-key',
+      } as never),
+    ).rejects.toMatchObject({
+      response: { code: 'IDEMPOTENCY_KEY_REUSED' },
+    });
+  });
+
+  it('still re-validates prices on a fresh (non-replay) request', async () => {
+    const { qr } = world();
+    await expect(
+      qr.placeCustomerOrder('shop', {
+        ...(qrBody() as object),
+        items: [
+          { menuItemId: 'm-1', name: 'Burger', quantity: 1, basePrice: 1 },
+        ],
+      } as never),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+});
+
+describe('online and QR modifier validation (CUS-17)', () => {
+  const withBadModifier = (body: object) => ({
+    ...body,
+    idempotencyKey: undefined,
+    items: [
+      {
+        menuItemId: 'm-1',
+        name: 'Burger',
+        quantity: 1,
+        basePrice: 100,
+        modifiers: { addOns: [{ id: 'made-up', name: 'Cheese', price: 0 }] },
+      },
+    ],
+  });
+
+  it('online checkout rejects an unknown modifier id even when the item has no modifiers', async () => {
+    const { online, store } = world();
+    await expect(
+      online.checkout('shop', withBadModifier(onlineBody() as object) as never),
+    ).rejects.toThrow('Unknown add-on "Cheese" for "Burger"');
+    expect(store.orders).toHaveLength(0);
+  });
+
+  it('QR self-order rejects it too', async () => {
+    const { qr, store } = world();
+    await expect(
+      qr.placeCustomerOrder(
+        'shop',
+        withBadModifier(qrBody() as object) as never,
+      ),
+    ).rejects.toThrow('Unknown add-on "Cheese" for "Burger"');
+    expect(store.orders).toHaveLength(0);
+  });
+});
+
+describe('online delivery checkout creates the pending delivery (BE-DLV-01)', () => {
+  it('one row with the customer, address and notes, in the order transaction', async () => {
+    const { online, store } = world();
+    const body = {
+      ...(onlineBody() as object),
+      orderType: 'delivery',
+      deliveryAddress: '12 MG Road, Pune 411001',
+      deliveryNotes: 'Ring twice',
+    } as never;
+    const first = await online.checkout('shop', body);
+    await online.checkout('shop', body);
+
+    const deliveries = store.sideEffects.filter((e) => e.table === 'delivery');
+    expect(deliveries).toHaveLength(1);
+    expect(deliveries[0].data).toMatchObject({
+      orderId: first.order.id,
+      status: 'pending',
+      customerName: 'Asha',
+      customerPhone: '+919800000001',
+      customerAddress: '12 MG Road, Pune 411001',
+      notes: 'Ring twice',
+    });
+  });
+});
+
+describe('online delivery fee from the zone (BE-24)', () => {
+  const ZONE = {
+    id: 'z-1',
+    name: 'Kothrud',
+    polygon: [
+      [18.0, 73.8],
+      [19.0, 73.8],
+      [19.0, 73.9],
+      [18.0, 73.9],
+    ],
+    deliveryFee: '40.00',
+    minOrderAmount: '0',
+    estimatedMinutes: 35,
+  };
+  const body = (location?: { lat: number; lng: number }) =>
+    ({
+      ...(onlineBody() as object),
+      idempotencyKey: undefined,
+      orderType: 'delivery',
+      deliveryAddress: '12 MG Road, Pune 411001',
+      ...(location && { deliveryLocation: location }),
+    }) as never;
+
+  it('charges the zone fee in pricing and stores it on the delivery', async () => {
+    const { online, store } = world();
+    store.client.deliveryZone.findMany.mockResolvedValue([ZONE]);
+
+    const res = await online.checkout('shop', body({ lat: 18.5, lng: 73.85 }));
+
+    expect(res.order.pricing).toMatchObject({
+      subtotal: 100,
+      taxAmount: 5,
+      deliveryFee: 40,
+      total: 145,
+    });
+    expect(Number(store.orders[0].balanceDue)).toBe(145);
+    expect(
+      store.sideEffects.find((e) => e.table === 'delivery')!.data,
+    ).toMatchObject({ deliveryFee: 40, zoneId: 'z-1', latitude: 18.5 });
+  });
+
+  it('refuses an out-of-zone pin before writing anything', async () => {
+    const { online, store } = world();
+    store.client.deliveryZone.findMany.mockResolvedValue([ZONE]);
+    await expect(
+      online.checkout('shop', body({ lat: 18.5, lng: 80 })),
+    ).rejects.toMatchObject({ response: { code: 'DELIVERY_OUT_OF_ZONE' } });
+    expect(store.orders).toHaveLength(0);
+  });
+});

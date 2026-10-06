@@ -4,3 +4,4 @@ export {
   UpdateBusinessSettingsDto,
   UpdateBusinessLogoDto,
 } from './business-settings.dto';
+export * from './business-response.dto';

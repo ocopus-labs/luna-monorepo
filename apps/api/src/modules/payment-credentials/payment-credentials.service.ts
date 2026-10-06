@@ -4,6 +4,7 @@ import {
   NotFoundException,
   BadRequestException,
 } from '@nestjs/common';
+import { readSettingsForUpdate } from 'src/lib/common/utils/business-settings.util';
 import { ConfigService } from '@nestjs/config';
 import { ModuleRef } from '@nestjs/core';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
@@ -319,66 +320,63 @@ export class PaymentCredentialsService {
       );
     }
 
-    const restaurant = await this.prisma.restaurant.findUnique({
-      where: { id: businessId },
-      select: { settings: true },
-    });
-    if (!restaurant) throw new NotFoundException('Business not found');
+    // Read-modify-write under the business row lock (business-settings.util).
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const existingSettings = await readSettingsForUpdate(tx, businessId);
+      const existingCreds = (existingSettings.paymentCredentials ||
+        {}) as Record<string, StoredPaymentCredential>;
+      const existing =
+        existingCreds[provider] || ({} as StoredPaymentCredential);
 
-    const existingSettings = (restaurant.settings || {}) as Record<string, any>;
-    const existingCreds = (existingSettings.paymentCredentials || {}) as Record<
-      string,
-      StoredPaymentCredential
-    >;
-    const existing = existingCreds[provider] || ({} as StoredPaymentCredential);
+      const updated: StoredPaymentCredential = {
+        enabled: input.enabled ?? existing.enabled ?? false,
+        mode: input.mode ?? existing.mode ?? 'test',
+        publishableKey:
+          input.publishableKey !== undefined
+            ? input.publishableKey
+            : existing.publishableKey,
+        keyId: input.keyId !== undefined ? input.keyId : existing.keyId,
+        encryptedSecretKey: existing.encryptedSecretKey,
+        encryptedWebhookSecret: existing.encryptedWebhookSecret,
+        lastFour: existing.lastFour,
+        lastVerifiedAt: existing.lastVerifiedAt,
+        updatedBy: userId,
+        updatedAt: new Date().toISOString(),
+      };
 
-    const updated: StoredPaymentCredential = {
-      enabled: input.enabled ?? existing.enabled ?? false,
-      mode: input.mode ?? existing.mode ?? 'test',
-      publishableKey:
-        input.publishableKey !== undefined
-          ? input.publishableKey
-          : existing.publishableKey,
-      keyId: input.keyId !== undefined ? input.keyId : existing.keyId,
-      encryptedSecretKey: existing.encryptedSecretKey,
-      encryptedWebhookSecret: existing.encryptedWebhookSecret,
-      lastFour: existing.lastFour,
-      lastVerifiedAt: existing.lastVerifiedAt,
-      updatedBy: userId,
-      updatedAt: new Date().toISOString(),
-    };
-
-    // Encrypt new secrets if provided
-    if (input.secretKey !== undefined) {
-      if (input.secretKey === '') {
-        updated.encryptedSecretKey = undefined;
-        updated.lastFour = undefined;
-      } else {
-        updated.encryptedSecretKey = encryptField(input.secretKey);
-        updated.lastFour = input.secretKey.slice(-4);
+      // Encrypt new secrets if provided
+      if (input.secretKey !== undefined) {
+        if (input.secretKey === '') {
+          updated.encryptedSecretKey = undefined;
+          updated.lastFour = undefined;
+        } else {
+          updated.encryptedSecretKey = encryptField(input.secretKey);
+          updated.lastFour = input.secretKey.slice(-4);
+        }
+        // Clear verification timestamp on key change
+        updated.lastVerifiedAt = undefined;
       }
-      // Clear verification timestamp on key change
-      updated.lastVerifiedAt = undefined;
-    }
 
-    if (input.webhookSecret !== undefined) {
-      updated.encryptedWebhookSecret =
-        input.webhookSecret === ''
-          ? undefined
-          : encryptField(input.webhookSecret);
-    }
+      if (input.webhookSecret !== undefined) {
+        updated.encryptedWebhookSecret =
+          input.webhookSecret === ''
+            ? undefined
+            : encryptField(input.webhookSecret);
+      }
 
-    const newSettings = {
-      ...existingSettings,
-      paymentCredentials: {
-        ...existingCreds,
-        [provider]: updated,
-      },
-    };
+      const newSettings = {
+        ...existingSettings,
+        paymentCredentials: {
+          ...existingCreds,
+          [provider]: updated,
+        },
+      };
 
-    await this.prisma.restaurant.update({
-      where: { id: businessId },
-      data: { settings: newSettings as object },
+      await tx.restaurant.update({
+        where: { id: businessId },
+        data: { settings: newSettings as object },
+      });
+      return updated;
     });
 
     // Invalidate any cached gateway clients so the new credentials take
@@ -419,27 +417,22 @@ export class PaymentCredentialsService {
     userId: string,
     context?: { ipAddress?: string; userAgent?: string },
   ): Promise<void> {
-    const restaurant = await this.prisma.restaurant.findUnique({
-      where: { id: businessId },
-      select: { settings: true },
-    });
-    if (!restaurant) throw new NotFoundException('Business not found');
+    await this.prisma.$transaction(async (tx) => {
+      const existingSettings = await readSettingsForUpdate(tx, businessId);
+      const existingCreds = {
+        ...((existingSettings.paymentCredentials || {}) as Record<string, any>),
+      };
+      delete existingCreds[provider];
 
-    const existingSettings = (restaurant.settings || {}) as Record<string, any>;
-    const existingCreds = (existingSettings.paymentCredentials || {}) as Record<
-      string,
-      any
-    >;
-    delete existingCreds[provider];
-
-    await this.prisma.restaurant.update({
-      where: { id: businessId },
-      data: {
-        settings: {
-          ...existingSettings,
-          paymentCredentials: existingCreds,
-        } as object,
-      },
+      await tx.restaurant.update({
+        where: { id: businessId },
+        data: {
+          settings: {
+            ...existingSettings,
+            paymentCredentials: existingCreds,
+          } as object,
+        },
+      });
     });
 
     // Invalidate any cached gateway clients so the removal takes effect
@@ -506,21 +499,21 @@ export class PaymentCredentialsService {
 
       // Mark as verified (only if it's a business credential, not platform)
       if (cred.source === 'business') {
-        const restaurant = await this.prisma.restaurant.findUnique({
-          where: { id: businessId },
-          select: { settings: true },
-        });
-        const settings = (restaurant.settings || {}) as Record<string, any>;
-        const creds = settings.paymentCredentials || {};
-        if (creds[provider]) {
-          creds[provider].lastVerifiedAt = new Date().toISOString();
-          await this.prisma.restaurant.update({
+        await this.prisma.$transaction(async (tx) => {
+          const settings = await readSettingsForUpdate(tx, businessId);
+          const creds = { ...(settings.paymentCredentials || {}) };
+          if (!creds[provider]) return;
+          creds[provider] = {
+            ...creds[provider],
+            lastVerifiedAt: new Date().toISOString(),
+          };
+          await tx.restaurant.update({
             where: { id: businessId },
             data: {
               settings: { ...settings, paymentCredentials: creds } as object,
             },
           });
-        }
+        });
       }
 
       return { success: true };

@@ -177,6 +177,18 @@ export class SubscriptionController {
   }
 
   /**
+   * Undo a cancellation scheduled for the end of the period (IDT-06).
+   */
+  @Post('resume')
+  @HttpCode(HttpStatus.OK)
+  async resume(@Session() session: UserSession) {
+    const result = await this.subscriptionService.resumeSubscription(
+      session.user.id,
+    );
+    return { message: 'Subscription will renew as usual', ...result };
+  }
+
+  /**
    * Get current usage stats
    */
   @Get('usage')

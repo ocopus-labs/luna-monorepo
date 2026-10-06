@@ -18,3 +18,8 @@ export {
   UpdateModifierGroupDto,
 } from './modifier-group.dto';
 export { CreateGroupDto, UpdateGroupDto, SavePOSLayoutDto } from './group.dto';
+export {
+  SeedMenuTemplateDto,
+  MenuImportDto,
+  MenuImportItemDto,
+} from './menu-import.dto';

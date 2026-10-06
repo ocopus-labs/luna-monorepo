@@ -203,3 +203,82 @@ describe('MenuService.saveMenuData merge (CAT-01)', () => {
     expect(db.row.categories.items).toEqual(baseBlob().items);
   });
 });
+
+describe('MenuService: stable modifier option ids (BE-04)', () => {
+  it('updating a modifier group keeps existing option ids and mints only new ones', async () => {
+    const { service, db } = makeService();
+    const group = await service.createModifierGroup(
+      'r-1',
+      {
+        name: 'Extras',
+        options: [
+          { name: 'Cheese', price: 10 },
+          { name: 'Bacon', price: 20 },
+        ],
+      },
+      'u-1',
+    );
+    const [cheese, bacon] = group.options;
+
+    // A client that re-sends options without ids (or with fresh ids), with a
+    // price change, a reorder and one new option.
+    const updated = await service.updateModifierGroup(
+      'r-1',
+      group.id,
+      {
+        options: [
+          { id: 'client-fresh-id', name: 'bacon', price: 25 },
+          { name: 'Cheese', price: 10 },
+          { name: 'Jalapeno', price: 5 },
+        ],
+      },
+      'u-1',
+    );
+
+    expect(updated.options.map((o) => [o.name, o.id, o.price])).toEqual([
+      ['bacon', bacon.id, 25],
+      ['Cheese', cheese.id, 10],
+      ['Jalapeno', expect.any(String), 5],
+    ]);
+    expect([cheese.id, bacon.id]).not.toContain(updated.options[2].id);
+    expect(db.row.categories.modifierGroups[0].options).toEqual(
+      updated.options,
+    );
+  });
+
+  it('updating an item keeps its size and add-on ids when the client regenerates them', async () => {
+    const { service } = makeService();
+    const created = await service.updateItem(
+      'r-1',
+      'item-1',
+      {
+        modifiers: {
+          sizes: [{ id: 'sz-lg', name: 'Large', price: 20, sortOrder: 1 }],
+          addOns: [{ name: 'Cheese', price: 10, sortOrder: 1 }],
+        },
+      },
+      'u-1',
+    );
+    const cheeseId = created.modifiers!.addOns![0].id;
+    expect(created.modifiers!.sizes![0].id).toBe('sz-lg');
+    expect(cheeseId).toEqual(expect.any(String));
+
+    // The old POS sent crypto.randomUUID() for every option on every save.
+    const edited = await service.updateItem(
+      'r-1',
+      'item-1',
+      {
+        modifiers: {
+          sizes: [{ id: 'random-1', name: 'Large', price: 25, sortOrder: 1 }],
+          addOns: [{ id: 'random-2', name: 'Cheese', price: 10, sortOrder: 1 }],
+        },
+      },
+      'u-1',
+    );
+    expect(edited.modifiers!.sizes![0]).toMatchObject({
+      id: 'sz-lg',
+      price: 25,
+    });
+    expect(edited.modifiers!.addOns![0].id).toBe(cheeseId);
+  });
+});

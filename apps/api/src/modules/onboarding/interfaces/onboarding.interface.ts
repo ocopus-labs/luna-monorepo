@@ -33,3 +33,33 @@ export interface OnboardingStatus {
 }
 
 export const EMPTY_ONBOARDING_STATE: OnboardingState = {};
+
+/** Wizard step ids, in order (PRD 02 ONB-FR-03). */
+export const ONBOARDING_STEP_IDS = [
+  'essentials',
+  'features',
+  'catalog',
+  'tables',
+  'payment',
+  'launch',
+] as const;
+
+/**
+ * The state a new business starts with. Creating the business IS the
+ * essentials step, so it is complete and the wizard resumes at `features`,
+ * with the type's default features pre-selected. Written by the server on
+ * create so the client never seeds it (and a create retried from another
+ * device resumes at the same place).
+ */
+export function initialOnboardingState(
+  defaultFeatures: readonly string[],
+): OnboardingState {
+  return {
+    currentStepId: 'features',
+    furthestStepId: 'features',
+    skippedStepIds: [],
+    completed: { essentials: true },
+    summaries: {},
+    selectedFeatures: [...defaultFeatures],
+  };
+}
