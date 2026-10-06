@@ -27,7 +27,12 @@
 *.mp4 binary
 *.zip binary
 *.db binary
+*.pptx binary
+*.docx binary
+*.xlsx binary
 
 # Generated; keep them out of diffs and language stats.
 pnpm-lock.yaml linguist-generated=true -diff
-prisma/dbml/*.dbml linguist-generated=true
+apps/api/prisma/dbml/*.dbml linguist-generated=true
+package-lock.json linguist-generated=true -diff
+bun.lockb binary

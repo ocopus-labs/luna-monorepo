@@ -1,0 +1,991 @@
+# Data Compliance Audit: RestaurantPro
+
+**Date:** 2026-04-07
+**Overall Compliance Rating:** 4.5 / 10 — Legal pages exist, but enforcement infrastructure is largely absent.
+
+---
+
+## Table of Contents
+
+- [Executive Summary](#executive-summary)
+- [Scope](#scope)
+- [Compliance Scorecard](#compliance-scorecard)
+- [What Exists Today](#what-exists-today)
+- [Critical Gaps](#critical-gaps)
+  - [1. GDPR: Right to Erasure](#1-gdpr-right-to-erasure--not-implemented)
+  - [2. GDPR: Data Portability](#2-gdpr-data-portability--minimal)
+  - [3. PII in Plaintext](#3-pii-stored-in-plaintext--no-field-level-encryption)
+  - [4. No Data Retention Policy](#4-no-data-retention--ttl-policy--accumulates-forever)
+  - [5. No Consent Management](#5-no-consent-management)
+  - [6. PII Leaks Into Logs](#6-pii-leaks-into-audit-logs)
+  - [7. Audit Log Integrity](#7-audit-log-integrity--not-tamper-proof)
+  - [8. PCI-DSS Documentation](#8-pci-dss-documentation-gap)
+  - [9. No Key Management](#9-no-encryption-key-management)
+- [PII Inventory](#pii-inventory)
+- [Data Flow Map](#data-flow-map)
+- [Third-Party Subprocessors](#third-party-subprocessors)
+- [Recommendations](#recommendations)
+- [Implementation Roadmap](#implementation-roadmap)
+
+---
+
+## Executive Summary
+
+RestaurantPro is a multi-tenant SaaS POS platform that handles sensitive PII (names, phones, emails, tax IDs, addresses), processes payments via Razorpay and Dodo, and operates across multiple jurisdictions. The platform targets restaurants, salons, gyms, clinics, and other business types — some of which (clinics) carry additional regulatory obligations.
+
+**The core problem:** The platform has good security primitives (auth, RBAC, input sanitization, rate limiting) but lacks the compliance infrastructure required for lawful data processing. Privacy policy promises (erasure, portability, retention limits) have no backing implementation.
+
+**Risk exposure:**
+- GDPR fines: up to 4% of annual turnover or €20M
+- DPDPA (India) fines: up to ₹250 crore (~$30M)
+- PCI-DSS non-compliance: fines of $5K–$100K/month from payment processors
+- Data breach liability: no field-level encryption means a DB breach exposes all PII in plaintext
+
+---
+
+## Scope
+
+This audit covers:
+
+| Layer | Components Reviewed |
+|-------|-------------------|
+| **Backend** | NestJS modules, Prisma schema, auth config, guards, services, queues |
+| **Frontend** | SvelteKit routes, API client, auth client, legal pages, PWA config |
+| **Infrastructure** | Docker config, environment variables, deployment patterns |
+| **Third parties** | Razorpay, Dodo Payments, Resend, Cloudinary, Better Auth, Socket.io |
+
+**Regulations in scope:** GDPR (EU), CCPA (California), DPDPA (India), PCI-DSS, SOC 2, HIPAA (conditional)
+
+---
+
+## Compliance Scorecard
+
+| Regulation | Readiness | Grade | Key Gap |
+|------------|-----------|-------|---------|
+| **GDPR** (EU) | Privacy policy exists, no enforcement | **3/10** | No erasure, portability, or consent implementation |
+| **PCI-DSS** | Tokenization correct, no documentation | **6/10** | No SAQ, gateway responses not sanitized |
+| **CCPA** (California) | Similar to GDPR gaps | **3/10** | No "Do Not Sell" mechanism, no deletion endpoint |
+| **DPDPA** (India) | Razorpay targets Indian market | **2/10** | No data localization, no consent, no Data Protection Officer |
+| **SOC 2** | Audit logging exists | **4/10** | Logs not tamper-proof, no formal access control docs |
+| **HIPAA** | Clinic is a listed business type | **1/10** | No BAA, no PHI encryption, no access logging |
+
+---
+
+## What Exists Today
+
+These are the compliance controls already in place — they form a foundation to build on.
+
+### Authentication & Session Security
+
+| Control | Implementation | Status |
+|---------|---------------|--------|
+| Password policy | Min 8 chars, max 128 | Good |
+| Session expiry | 7-day expiry, daily refresh cycle | Good |
+| Secure cookies | `SameSite=lax`, `Secure` flag in production | Good |
+| 2FA | TOTP + 10 backup codes | Good |
+| Email verification | OTP-based, 6-digit, 5-minute expiry | Good |
+| OAuth | Google with `select_account` prompt | Good |
+| Impersonation | Admin-only, 1-hour session limit | Good |
+
+### Input Validation & Sanitization
+
+| Control | Implementation | Status |
+|---------|---------------|--------|
+| HTML sanitization | Global `SanitizationInterceptor` on all requests | Good |
+| DTO validation | `ValidationPipe` with class-validator decorators | Good |
+| Pagination limits | `clampPagination()` caps at 100 results, default 20 | Good |
+| Rate limiting | 3-tier: 15/1s, 100/10s, 300/60s | Good |
+
+### Payment Security
+
+| Control | Implementation | Status |
+|---------|---------------|--------|
+| Card tokenization | Razorpay/Dodo handle card data, only transaction IDs stored | Good |
+| Webhook verification | HMAC-SHA256 signature validation | Good |
+| Webhook idempotency | `WebhookEvent` table deduplicates by key | Good |
+| API key storage | SHA256 hashed, non-reversible | Good |
+
+### Audit & Access Control
+
+| Control | Implementation | Status |
+|---------|---------------|--------|
+| Audit logging | `AuditLog` model: action, resource, userId, IP, user agent | Partial |
+| RBAC | 7-role hierarchy, 90+ granular permissions | Good |
+| Multi-tenant isolation | Triple-guard chain (Auth → Roles → BusinessAccess) | Good |
+| Error sanitization | `AllExceptionsFilter` strips stack traces from responses | Good |
+
+### Legal Pages
+
+| Page | Route | Last Updated |
+|------|-------|-------------|
+| Privacy Policy | `/privacy` | February 2026 |
+| Terms of Service | `/terms` | February 2026 |
+| Cookie Policy | Not present | — |
+| DPA (Data Processing Agreement) | Not present | — |
+
+---
+
+## Critical Gaps
+
+### 1. GDPR: Right to Erasure — NOT IMPLEMENTED
+
+**Severity:** HIGH
+**GDPR Article:** 17 — Right to erasure ("right to be forgotten")
+**Risk:** Regulatory fine + inability to honor data subject requests
+
+The privacy policy states users can request deletion "at any time." No implementation exists.
+
+**Current state:**
+- No `DELETE /users/me` endpoint
+- Customer deletion blocked if associated orders exist (hard foreign key)
+- User deletion cascades to sessions/tokens but does not anonymize historical data
+- No background job for deferred deletion
+- No anonymization function
+
+**What's needed:**
+
+```typescript
+// User self-service deletion endpoint
+@Delete('me')
+async deleteMyAccount(@Session() session: UserSession) {
+  await this.userService.requestDeletion(session.user.id);
+  // Returns 202 Accepted — deletion processed asynchronously
+}
+```
+
+```typescript
+// Anonymization service
+@Injectable()
+export class AnonymizationService {
+  async anonymizeUser(userId: string) {
+    await this.prisma.$transaction(async (tx) => {
+      // Anonymize user record
+      await tx.user.update({
+        where: { id: userId },
+        data: {
+          name: 'Deleted User',
+          email: `deleted-${hash(userId)}@redacted.local`,
+          image: null,
+          emailVerified: false,
+          twoFactorEnabled: false,
+        },
+      });
+
+      // Anonymize customer records across all businesses
+      await tx.customer.updateMany({
+        where: { /* linked to user */ },
+        data: {
+          name: 'REDACTED',
+          phone: `REDACTED-${hash(phone)}`,
+          email: null,
+          taxId: null,
+          address: Prisma.JsonNull,
+          notes: null,
+        },
+      });
+
+      // Delete sessions, tokens, OAuth accounts
+      await tx.session.deleteMany({ where: { userId } });
+      await tx.account.deleteMany({ where: { userId } });
+
+      // Mark audit logs (preserve for compliance, redact PII)
+      await tx.auditLog.updateMany({
+        where: { userId },
+        data: { userId: 'REDACTED' },
+      });
+    });
+  }
+}
+```
+
+**Acceptance criteria:**
+- [ ] User can request account deletion via API
+- [ ] PII is anonymized, not hard-deleted (preserves relational integrity)
+- [ ] Historical orders/payments retain structure but no PII
+- [ ] Deletion request logged in audit trail
+- [ ] Confirmation email sent before processing
+- [ ] 30-day grace period before irreversible anonymization
+
+---
+
+### 2. GDPR: Data Portability — MINIMAL
+
+**Severity:** HIGH
+**GDPR Article:** 20 — Right to data portability
+**Risk:** Regulatory fine + breach of Terms of Service promises
+
+**Current state:**
+- Only admin-level customer CSV export exists (`GET /business/:id/customers/export`)
+- No user-initiated export
+- No comprehensive data package (orders, payments, loyalty, preferences)
+- Terms promise "export in a portable format within 30 days" — no implementation
+
+**What's needed:**
+
+```typescript
+// User data export endpoint
+@Post('me/export')
+async requestDataExport(@Session() session: UserSession) {
+  // Queue background job — large exports can take minutes
+  await this.exportQueue.add('user-data-export', {
+    userId: session.user.id,
+    requestedAt: new Date(),
+  });
+  return { message: 'Export requested. You will receive an email with download link.' };
+}
+```
+
+**Export package must include:**
+
+| Data Category | Format | Contents |
+|--------------|--------|----------|
+| Profile | JSON | Name, email, preferences, created date |
+| Business memberships | JSON | Roles, permissions, join dates |
+| Orders | JSON + CSV | All orders placed or managed, with items |
+| Payments | JSON + CSV | Payment records, refunds |
+| Customers | JSON + CSV | Customer records created by user |
+| Loyalty | JSON | Points earned, redeemed, balance |
+| Audit trail | JSON | Actions performed by user |
+
+**Acceptance criteria:**
+- [ ] User can request export via API
+- [ ] Export delivered as ZIP (JSON + CSV per category)
+- [ ] Download link emailed within 72 hours
+- [ ] Link expires after 7 days
+- [ ] Export logged in audit trail
+
+---
+
+### 3. PII Stored in Plaintext — NO FIELD-LEVEL ENCRYPTION
+
+**Severity:** HIGH
+**Risk:** Database breach exposes all PII in readable form
+
+**Affected fields:**
+
+| Model | Field | Sensitivity | Needs Encryption |
+|-------|-------|-------------|-----------------|
+| Customer | `phone` | High | Yes (with blind index for search) |
+| Customer | `email` | High | Yes (with blind index for search) |
+| Customer | `taxId` | Critical | Yes (no search needed) |
+| Customer | `address` (JSON) | High | Yes |
+| Reservation | `customerPhone` | High | Yes |
+| Reservation | `customerEmail` | High | Yes |
+| Order | `customerInfo` (JSON) | High | Yes |
+| Payment | `customerInfo` (JSON) | High | Yes |
+| Payment | `billingAddress` (JSON) | High | Yes |
+| User | `email` | High | Consider (with blind index) |
+
+**Recommended approach:**
+
+```typescript
+// Field-level encryption using AES-256-GCM
+import { createCipheriv, createDecipheriv, randomBytes } from 'crypto';
+
+const ALGORITHM = 'aes-256-gcm';
+const KEY = Buffer.from(process.env.FIELD_ENCRYPTION_KEY, 'hex'); // 32 bytes
+
+export function encryptField(plaintext: string): string {
+  const iv = randomBytes(16);
+  const cipher = createCipheriv(ALGORITHM, KEY, iv);
+  const encrypted = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  // Format: iv:tag:ciphertext (all base64)
+  return `${iv.toString('base64')}:${tag.toString('base64')}:${encrypted.toString('base64')}`;
+}
+
+export function decryptField(encrypted: string): string {
+  const [ivB64, tagB64, dataB64] = encrypted.split(':');
+  const iv = Buffer.from(ivB64, 'base64');
+  const tag = Buffer.from(tagB64, 'base64');
+  const data = Buffer.from(dataB64, 'base64');
+  const decipher = createDecipheriv(ALGORITHM, KEY, iv);
+  decipher.setAuthTag(tag);
+  return decipher.update(data) + decipher.final('utf8');
+}
+
+// Blind index for searchable encrypted fields
+export function blindIndex(value: string): string {
+  return createHmac('sha256', process.env.BLIND_INDEX_KEY)
+    .update(value.toLowerCase().trim())
+    .digest('hex');
+}
+```
+
+**Prisma integration using `$extends`:**
+
+```typescript
+const prisma = new PrismaClient().$extends({
+  query: {
+    customer: {
+      async create({ args, query }) {
+        if (args.data.taxId) args.data.taxId = encryptField(args.data.taxId);
+        if (args.data.address) args.data.address = encryptField(JSON.stringify(args.data.address));
+        // Add blind index for searchable fields
+        if (args.data.phone) args.data.phoneIndex = blindIndex(args.data.phone);
+        if (args.data.phone) args.data.phone = encryptField(args.data.phone);
+        return query(args);
+      },
+      async findMany({ args, query }) {
+        const results = await query(args);
+        return results.map(decryptCustomerFields);
+      },
+    },
+  },
+});
+```
+
+**Environment variables needed:**
+
+```env
+FIELD_ENCRYPTION_KEY=<64-char hex string>   # 256-bit AES key
+BLIND_INDEX_KEY=<64-char hex string>        # Separate HMAC key for search indexes
+ENCRYPTION_KEY_VERSION=1                     # For key rotation
+```
+
+**Acceptance criteria:**
+- [ ] `taxId`, `address`, `customerInfo`, `billingAddress` encrypted at rest
+- [ ] `phone` and `email` encrypted with blind index for search
+- [ ] Decryption transparent to service layer (Prisma extension handles it)
+- [ ] Key rotation procedure documented and tested
+- [ ] Migration script to encrypt existing plaintext data
+
+---
+
+### 4. No Data Retention / TTL Policy — ACCUMULATES FOREVER
+
+**Severity:** HIGH
+**GDPR Article:** 5(1)(e) — Storage limitation principle
+**Risk:** Regulatory fine + unbounded storage costs + increased breach surface
+
+**Current state — no data is ever deleted:**
+
+| Data Type | Current Retention | Recommended Retention | Justification |
+|-----------|-------------------|----------------------|---------------|
+| Audit logs | Forever (cascade on business delete) | 2 years active, then archive | SOC 2 / compliance audits |
+| Sessions | 7 days (Better Auth handles) | Already compliant | — |
+| Verification tokens | Has `expiresAt`, no cleanup | Purge expired daily | Reduce DB bloat |
+| Orders | Forever | 2 years active, then archive | Tax/legal requirements |
+| Payments | Forever | 7 years active, then archive | Tax/legal requirements |
+| Customer records | Forever | Until erasure request | GDPR storage limitation |
+| Webhook events | Forever | 90 days, then purge | Debugging only |
+| Refunds | Forever | 7 years (follows payments) | Tax/legal |
+| Stock transactions | Forever | 2 years, then archive | Operational history |
+
+**Implementation:**
+
+```prisma
+// New model for tracking retention
+model DataRetentionJob {
+  id          String   @id @default(cuid())
+  tableName   String
+  condition   String   // JSON: { "createdAt": { "lt": "2024-04-07" } }
+  action      String   // "delete" | "archive" | "anonymize"
+  status      String   @default("pending")
+  recordCount Int?
+  executedAt  DateTime?
+  createdAt   DateTime @default(now())
+}
+```
+
+```typescript
+// Scheduled retention service
+@Injectable()
+export class DataRetentionService {
+  @Cron('0 3 * * *') // Daily at 3 AM UTC
+  async executeRetentionPolicies() {
+    const now = new Date();
+
+    // 1. Purge expired verification tokens
+    const tokenResult = await this.prisma.verification.deleteMany({
+      where: { expiresAt: { lt: now } },
+    });
+    this.logger.log(`Purged ${tokenResult.count} expired verification tokens`);
+
+    // 2. Purge webhook events older than 90 days
+    const webhookCutoff = subDays(now, 90);
+    const webhookResult = await this.prisma.webhookEvent.deleteMany({
+      where: { createdAt: { lt: webhookCutoff } },
+    });
+    this.logger.log(`Purged ${webhookResult.count} webhook events`);
+
+    // 3. Archive audit logs older than 2 years
+    const auditCutoff = subYears(now, 2);
+    await this.archiveAndPurge('auditLog', { createdAt: { lt: auditCutoff } });
+
+    // 4. Archive orders older than 2 years (anonymize customer PII first)
+    const orderCutoff = subYears(now, 2);
+    await this.archiveOrders({ createdAt: { lt: orderCutoff } });
+
+    // 5. Log retention job execution
+    await this.prisma.dataRetentionJob.create({
+      data: {
+        tableName: 'ALL',
+        condition: JSON.stringify({ executedAt: now.toISOString() }),
+        action: 'retention-sweep',
+        status: 'completed',
+        executedAt: now,
+      },
+    });
+  }
+
+  private async archiveAndPurge(table: string, where: any) {
+    // Export to cold storage (S3/GCS) before deletion
+    const records = await this.prisma[table].findMany({ where });
+    if (records.length === 0) return;
+
+    await this.coldStorage.upload(`${table}/${new Date().toISOString()}.json.gz`, records);
+    await this.prisma[table].deleteMany({ where });
+    this.logger.log(`Archived ${records.length} ${table} records to cold storage`);
+  }
+}
+```
+
+**Acceptance criteria:**
+- [ ] Cron job runs daily to enforce retention policies
+- [ ] Expired tokens purged automatically
+- [ ] Webhook events purged after 90 days
+- [ ] Audit logs archived to cold storage after 2 years
+- [ ] Orders/payments archived after statutory retention period
+- [ ] All purge/archive operations logged
+- [ ] Cold storage encrypted at rest
+
+---
+
+### 5. No Consent Management
+
+**Severity:** MEDIUM
+**GDPR Article:** 7 — Conditions for consent
+**ePrivacy Directive:** Cookie consent requirement
+**Risk:** Regulatory fine in EU/UK jurisdictions
+
+**Current state:**
+- No cookie consent banner
+- No consent tracking in database
+- No ability for users to withdraw consent
+- Privacy policy mentions "only essential cookies" but no mechanism to verify
+
+**What's needed:**
+
+```prisma
+model ConsentRecord {
+  id          String   @id @default(cuid())
+  userId      String?
+  sessionId   String?  // For anonymous visitors
+  consentType String   // "essential" | "analytics" | "marketing" | "data_processing"
+  granted     Boolean
+  ipAddress   String
+  userAgent   String
+  version     String   // Privacy policy version at time of consent
+  createdAt   DateTime @default(now())
+  revokedAt   DateTime?
+
+  user        User?    @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([sessionId])
+}
+```
+
+**Frontend cookie banner:**
+
+```svelte
+<!-- CookieConsent.svelte -->
+<script lang="ts">
+  let showBanner = $state(!localStorage.getItem('cookie-consent'));
+
+  function acceptAll() {
+    saveConsent({ essential: true, analytics: true, marketing: true });
+    showBanner = false;
+  }
+
+  function acceptEssential() {
+    saveConsent({ essential: true, analytics: false, marketing: false });
+    showBanner = false;
+  }
+
+  async function saveConsent(preferences: Record<string, boolean>) {
+    localStorage.setItem('cookie-consent', JSON.stringify(preferences));
+    await fetch('/api/consent', {
+      method: 'POST',
+      body: JSON.stringify(preferences),
+    });
+  }
+</script>
+
+{#if showBanner}
+  <div class="fixed bottom-0 inset-x-0 bg-card border-t p-4 z-50">
+    <p>We use essential cookies to make this site work. With your consent, we may also use non-essential cookies for analytics.</p>
+    <div class="flex gap-2 mt-2">
+      <button onclick={acceptEssential}>Essential Only</button>
+      <button onclick={acceptAll}>Accept All</button>
+      <a href="/privacy">Learn More</a>
+    </div>
+  </div>
+{/if}
+```
+
+**Acceptance criteria:**
+- [ ] Cookie consent banner shown on first visit
+- [ ] User can accept all or essential-only
+- [ ] Consent recorded in database with timestamp, IP, policy version
+- [ ] Consent revocable from user settings
+- [ ] Non-essential scripts blocked until consent granted
+- [ ] Consent state persisted across sessions
+
+---
+
+### 6. PII Leaks Into Audit Logs
+
+**Severity:** MEDIUM
+**Risk:** Audit logs become a secondary PII store — increases breach surface
+
+**Current state:**
+
+```typescript
+// Example from customer.service.ts — PII stored in audit details
+await this.auditLogService.create(
+  restaurantId, userId, 'CREATE_CUSTOMER', 'customer', customer.id,
+  { name: dto.name, phone: dto.phone },  // ← Raw PII
+  req,
+);
+```
+
+**The problem:** If audit logs are exported, backed up, or accessed by support staff, they contain the same PII as the primary tables — doubling the breach surface with no encryption.
+
+**Fix — log metadata, not values:**
+
+```typescript
+// Before (PII in logs)
+{ name: 'John Doe', phone: '+1234567890' }
+
+// After (no PII in logs)
+{ fieldsSet: ['name', 'phone', 'email'], recordId: 'cust_abc123' }
+
+// For updates, log field names + change indicator
+{ fieldsChanged: ['phone', 'address'], previouslyNull: ['taxId'] }
+```
+
+**If forensic values are required**, encrypt the details field:
+
+```typescript
+await this.auditLogService.create(
+  restaurantId, userId, 'CREATE_CUSTOMER', 'customer', customer.id,
+  encryptField(JSON.stringify({ name: dto.name, phone: dto.phone })),
+  req,
+);
+```
+
+**Acceptance criteria:**
+- [ ] Audit log `details` field never contains raw PII
+- [ ] Existing audit logs with PII are migrated (encrypt or redact)
+- [ ] Audit service validates no PII patterns in details before writing
+
+---
+
+### 7. Audit Log Integrity — NOT TAMPER-PROOF
+
+**Severity:** MEDIUM
+**SOC 2 Criteria:** CC7.2 — System monitoring
+**Risk:** Audit trail can be silently modified or destroyed
+
+**Current issues:**
+1. Audit logs cascade-delete when a business is deleted
+2. No hash chain — rows can be modified directly in the database
+3. No export mechanism for compliance auditors
+4. No immutability enforcement at the database level
+
+**What's needed:**
+
+```prisma
+model AuditLog {
+  // ... existing fields ...
+
+  // Add hash chain for tamper detection
+  previousHash  String?   // SHA-256 of previous entry
+  entryHash     String    // SHA-256 of this entry's content
+
+  // Remove cascade delete — archive instead
+  restaurant    Restaurant @relation(fields: [restaurantId], references: [id])
+  // was: onDelete: Cascade → change to: onDelete: SetNull
+  restaurantId  String?   // Nullable — preserved after business deletion
+}
+```
+
+```typescript
+// Hash chain implementation
+async createAuditEntry(data: CreateAuditDto) {
+  const lastEntry = await this.prisma.auditLog.findFirst({
+    where: { restaurantId: data.restaurantId },
+    orderBy: { createdAt: 'desc' },
+    select: { entryHash: true },
+  });
+
+  const content = JSON.stringify({
+    action: data.action,
+    resource: data.resource,
+    resourceId: data.resourceId,
+    userId: data.userId,
+    timestamp: new Date().toISOString(),
+    details: data.details,
+  });
+
+  const entryHash = createHash('sha256')
+    .update(content + (lastEntry?.entryHash || 'GENESIS'))
+    .digest('hex');
+
+  return this.prisma.auditLog.create({
+    data: {
+      ...data,
+      previousHash: lastEntry?.entryHash || null,
+      entryHash,
+    },
+  });
+}
+
+// Integrity verification
+async verifyAuditChain(restaurantId: string): Promise<{ valid: boolean; brokenAt?: string }> {
+  const entries = await this.prisma.auditLog.findMany({
+    where: { restaurantId },
+    orderBy: { createdAt: 'asc' },
+  });
+
+  for (let i = 0; i < entries.length; i++) {
+    const expected = createHash('sha256')
+      .update(JSON.stringify({ /* reconstruct content */ }) + (entries[i - 1]?.entryHash || 'GENESIS'))
+      .digest('hex');
+
+    if (entries[i].entryHash !== expected) {
+      return { valid: false, brokenAt: entries[i].id };
+    }
+  }
+  return { valid: true };
+}
+```
+
+**Database-level protection:**
+
+```sql
+-- Revoke UPDATE and DELETE on audit_log for the application user
+REVOKE UPDATE, DELETE ON audit_log FROM app_user;
+
+-- Create a separate audit_admin role for maintenance
+GRANT ALL ON audit_log TO audit_admin;
+```
+
+**Acceptance criteria:**
+- [ ] Hash chain on all new audit entries
+- [ ] Cascade delete removed — audit logs preserved after business deletion
+- [ ] `verifyAuditChain()` endpoint for compliance auditors
+- [ ] Database user has no UPDATE/DELETE on audit table
+- [ ] Audit log export endpoint (JSON/CSV) for compliance
+
+---
+
+### 8. PCI-DSS Documentation Gap
+
+**Severity:** MEDIUM
+**Risk:** Payment processor can suspend service; fines of $5K–$100K/month
+
+**Current state:**
+- Payment tokenization via Razorpay/Dodo is correct (SAQ-A eligible)
+- No formal PCI-DSS documentation
+- `Payment.gatewayResponse` stores full gateway JSON — may contain card metadata
+- No subprocessor documentation
+
+**What's needed:**
+
+**a) Sanitize gateway responses before storage:**
+
+```typescript
+// Before storing gateway response
+function sanitizeGatewayResponse(response: any): any {
+  const SENSITIVE_KEYS = [
+    'card_number', 'card_pan', 'cvv', 'cvc',
+    'card_expiry', 'expiry_month', 'expiry_year',
+    'card_holder', 'cardholder_name',
+  ];
+
+  const sanitized = { ...response };
+  for (const key of SENSITIVE_KEYS) {
+    if (key in sanitized) {
+      sanitized[key] = '[REDACTED]';
+    }
+  }
+  // Keep only: transaction ID, status, amount, method, last 4 digits
+  return sanitized;
+}
+```
+
+**b) Complete PCI-DSS SAQ-A:** Since all card processing is outsourced to Razorpay/Dodo, the platform qualifies for SAQ-A (simplest level). Document:
+- No card data enters your servers (confirmed — gateway handles it)
+- No card data stored in your database (confirmed — only transaction IDs)
+- TLS in transit (confirmed — HTTPS enforced in production)
+- Access controls in place (confirmed — RBAC + audit logging)
+
+**c) Document subprocessors:**
+
+| Subprocessor | Data Handled | PCI Certification |
+|-------------|-------------|-------------------|
+| Razorpay | Card payments (India) | PCI-DSS Level 1 |
+| Dodo Payments | Subscription billing | Document their compliance |
+| Resend | Email addresses | N/A (not payment data) |
+| Cloudinary | Images | N/A (not payment data) |
+| Better Auth | Session tokens | N/A (not payment data) |
+
+---
+
+### 9. No Encryption Key Management
+
+**Severity:** MEDIUM
+**Risk:** Key compromise = all encrypted data exposed; no rotation = permanent exposure
+
+**Current state:**
+- `BETTER_AUTH_SECRET` — single env var, no rotation
+- API keys hashed with SHA256 (good) but no visible salt
+- No key versioning
+- No separation between encryption keys and signing keys
+
+**What's needed:**
+
+```env
+# Key management environment variables
+BETTER_AUTH_SECRET=<current-secret>
+BETTER_AUTH_SECRET_PREVIOUS=<old-secret>    # For rotation grace period
+
+FIELD_ENCRYPTION_KEY=<current-key>
+FIELD_ENCRYPTION_KEY_VERSION=2
+FIELD_ENCRYPTION_KEY_V1=<old-key>           # Decrypt old data during migration
+
+BLIND_INDEX_KEY=<hmac-key>
+BLIND_INDEX_KEY_VERSION=1
+
+WEBHOOK_SIGNING_KEY=<separate-from-encryption>
+```
+
+**Key rotation procedure:**
+
+```typescript
+// Support multiple key versions for decryption
+function decryptField(encrypted: string): string {
+  const [version, ivB64, tagB64, dataB64] = encrypted.split(':');
+
+  const key = getKeyForVersion(parseInt(version));
+  // ... decrypt with version-specific key
+}
+
+// Re-encryption migration job
+@Cron('0 4 * * 0') // Weekly at 4 AM Sunday
+async rotateEncryptionKeys() {
+  const currentVersion = parseInt(process.env.ENCRYPTION_KEY_VERSION);
+  const records = await this.prisma.customer.findMany({
+    where: { encryptionKeyVersion: { lt: currentVersion } },
+    take: 1000, // Batch to avoid memory issues
+  });
+
+  for (const record of records) {
+    const decrypted = decryptField(record.taxId); // Uses old key
+    const reEncrypted = encryptField(decrypted);   // Uses new key
+    await this.prisma.customer.update({
+      where: { id: record.id },
+      data: { taxId: reEncrypted, encryptionKeyVersion: currentVersion },
+    });
+  }
+}
+```
+
+**Acceptance criteria:**
+- [ ] Separate keys for encryption, signing, and blind indexing
+- [ ] Key versioning supports decryption with old keys
+- [ ] Automated re-encryption migration for key rotation
+- [ ] Key rotation documented as a runbook
+- [ ] Keys stored in secrets manager (not just env vars) for production
+
+---
+
+## PII Inventory
+
+Complete mapping of where personally identifiable information is stored in the system.
+
+### Database Models
+
+| Model | Field | PII Type | Encrypted | Searchable | Retention |
+|-------|-------|----------|-----------|------------|-----------|
+| User | `name` | Name | No | No | Account lifetime |
+| User | `email` | Email | No | Yes (login) | Account lifetime |
+| User | `image` | Photo | No | No | Account lifetime |
+| Customer | `name` | Name | No | Yes | Until erasure |
+| Customer | `phone` | Phone | No | Yes (unique key) | Until erasure |
+| Customer | `email` | Email | No | Yes | Until erasure |
+| Customer | `taxId` | Gov ID | No | No | Until erasure |
+| Customer | `address` | Address | No | No | Until erasure |
+| Reservation | `customerName` | Name | No | No | 2 years |
+| Reservation | `customerPhone` | Phone | No | No | 2 years |
+| Reservation | `customerEmail` | Email | No | No | 2 years |
+| Order | `customerInfo` | Name+Contact | No | No | 2 years |
+| Payment | `customerInfo` | Name+Contact | No | No | 7 years |
+| Payment | `billingAddress` | Address | No | No | 7 years |
+| Payment | `gatewayResponse` | Mixed | No | No | 7 years |
+| AuditLog | `details` | Mixed PII | No | No | 2 years |
+| AuditLog | `ipAddress` | IP | No | No | 2 years |
+| AuditLog | `userAgent` | Device info | No | No | 2 years |
+
+### Application Logs
+
+| Location | PII Risk | Current Status |
+|----------|----------|---------------|
+| NestJS Logger | Email in auth errors | Not redacted |
+| AuditLog.details | Customer names, phones | Stored in plaintext |
+| Payment logs | Transaction amounts, order numbers | Low risk |
+| Admin action logs | User IDs, business names | Low risk |
+
+### Third-Party Data Flows
+
+| Destination | PII Sent | Purpose | DPA Required |
+|-------------|----------|---------|-------------|
+| Razorpay | Payment amount, customer contact | Payment processing | Yes |
+| Dodo Payments | Email, subscription info | Billing | Yes |
+| Resend | Email address, name | Transactional email | Yes |
+| Cloudinary | Images (may contain faces) | Image CDN | Yes |
+| Google OAuth | Email, name, profile photo | Authentication | Yes |
+
+---
+
+## Data Flow Map
+
+```
+┌─────────────┐     ┌──────────────┐     ┌─────────────────┐
+│   Browser    │────▶│   SvelteKit  │────▶│     NestJS      │
+│  (Frontend)  │     │    (SSR)     │     │    (Backend)     │
+└─────────────┘     └──────────────┘     └────────┬────────┘
+                                                   │
+                    ┌──────────────────────────────┤
+                    │              │                │
+              ┌─────▼─────┐ ┌─────▼─────┐  ┌──────▼──────┐
+              │ PostgreSQL │ │   Redis   │  │  Bull MQ    │
+              │  (PII DB)  │ │  (Cache)  │  │  (Queues)   │
+              └────────────┘ └───────────┘  └──────┬──────┘
+                                                    │
+                    ┌───────────────┬───────────────┤
+                    │               │               │
+              ┌─────▼─────┐  ┌─────▼─────┐  ┌─────▼─────┐
+              │  Resend   │  │  Razorpay  │  │   Dodo    │
+              │  (Email)  │  │ (Payments) │  │ (Billing) │
+              └───────────┘  └───────────┘  └───────────┘
+
+PII flows through:
+1. Browser → SvelteKit → NestJS → PostgreSQL (primary storage)
+2. NestJS → Resend (email addresses for transactional email)
+3. NestJS → Razorpay/Dodo (payment + contact info)
+4. NestJS → Cloudinary (images, potentially with faces)
+5. NestJS → Redis (session data, cached responses with PII)
+6. NestJS → Bull MQ → Workers (PII in job payloads)
+```
+
+---
+
+## Third-Party Subprocessors
+
+All third parties that process data on behalf of RestaurantPro tenants.
+
+| Subprocessor | Purpose | Data Processed | Data Location | DPA Status | Compliance |
+|-------------|---------|---------------|---------------|------------|------------|
+| **Razorpay** | Payment processing | Card data, amounts, customer contact | India | NOT SIGNED | PCI-DSS Level 1 |
+| **Dodo Payments** | Subscription billing | Email, plan info, usage data | TBD | NOT SIGNED | TBD |
+| **Resend** | Transactional email | Email addresses, names | US (AWS) | NOT SIGNED | SOC 2 |
+| **Cloudinary** | Image CDN | Uploaded images | Multi-region | NOT SIGNED | SOC 2, ISO 27001 |
+| **Google** | OAuth authentication | Email, name, profile photo | US | Standard ToS | ISO 27001, SOC 2 |
+| **PostgreSQL host** | Database | All application data | TBD | NOT SIGNED | Depends on host |
+| **Redis host** | Cache & queues | Session data, cached PII | TBD | NOT SIGNED | Depends on host |
+
+**Action required:** Sign Data Processing Agreements (DPAs) with all subprocessors before production launch.
+
+---
+
+## Recommendations
+
+### Priority Matrix
+
+```
+                    HIGH IMPACT
+                        │
+    ┌───────────────────┼───────────────────┐
+    │                   │                   │
+    │  P1: Data Export  │  P0: Erasure API  │
+    │  P1: Consent Mgmt │  P0: Field Encrypt│
+    │  P1: PII in Logs  │  P0: Retention Job│
+    │                   │                   │
+LOW ├───────────────────┼───────────────────┤ HIGH
+EFFORT│                 │                   │ EFFORT
+    │  P2: SAQ-A Doc   │  P2: Audit Chain  │
+    │  P2: Subprocessor │  P2: Key Rotation │
+    │  P2: Gateway Sanitize               │
+    │                   │  P3: DPDPA Flows  │
+    │                   │  P3: HIPAA Eval   │
+    └───────────────────┼───────────────────┘
+                        │
+                    LOW IMPACT
+```
+
+### Detailed Recommendations
+
+| # | Priority | Action | Effort | Impact | Regulation |
+|---|----------|--------|--------|--------|------------|
+| 1 | **P0** | Implement user data deletion (anonymization) endpoint | 2-3 days | GDPR Article 17 compliance | GDPR, CCPA, DPDPA |
+| 2 | **P0** | Add field-level encryption for `taxId`, `address`, `customerInfo`, `billingAddress` | 3-5 days | Breach liability reduction | All |
+| 3 | **P0** | Implement data retention cron jobs (cleanup expired tokens, archive old logs/events) | 2-3 days | Storage + GDPR Article 5 | GDPR, SOC 2 |
+| 4 | **P1** | Build user-initiated data export (`/users/me/export`) | 2-3 days | GDPR Article 20 compliance | GDPR, CCPA |
+| 5 | **P1** | Add consent management (cookie banner + consent records) | 2-3 days | ePrivacy/GDPR compliance | GDPR, ePrivacy |
+| 6 | **P1** | Sanitize PII from audit log `details` field | 1 day | Reduce breach surface | All |
+| 7 | **P1** | Sanitize `Payment.gatewayResponse` JSON before storage | 1 day | PCI-DSS hygiene | PCI-DSS |
+| 8 | **P2** | Make audit logs tamper-proof (hash chain + no cascade delete) | 2-3 days | SOC 2 readiness | SOC 2 |
+| 9 | **P2** | Document subprocessor list with DPA status | 1 day | GDPR Article 28 | GDPR |
+| 10 | **P2** | Complete PCI-DSS SAQ-A self-assessment | 1-2 days | Payment compliance | PCI-DSS |
+| 11 | **P2** | Add encryption key rotation strategy and runbook | 2-3 days | Security hygiene | All |
+| 12 | **P3** | Add DPDPA consent flows for Indian users | 3-5 days | India market compliance | DPDPA |
+| 13 | **P3** | Evaluate HIPAA requirements if clinics are a target vertical | Research | Regulatory risk assessment | HIPAA |
+
+---
+
+## Implementation Roadmap
+
+### Phase 1: Critical (Weeks 1–2)
+
+**Goal:** Eliminate highest-risk compliance gaps before handling real customer data.
+
+- [ ] **Data erasure API** — anonymization endpoint for users and customers
+- [ ] **Field-level encryption** — encrypt `taxId`, `address`, `customerInfo`, `billingAddress`
+- [ ] **Data retention service** — scheduled cleanup for expired tokens, webhook events, old audit logs
+- [ ] **Migration script** — encrypt existing plaintext PII in database
+
+### Phase 2: Important (Weeks 3–4)
+
+**Goal:** Complete GDPR compliance and improve operational security.
+
+- [ ] **Data export API** — user-initiated data portability with background job
+- [ ] **Consent management** — cookie banner, consent records, revocation
+- [ ] **Audit log PII redaction** — remove raw PII from log details field
+- [ ] **Gateway response sanitization** — strip card metadata before storage
+- [ ] **Sign DPAs** — with Razorpay, Dodo, Resend, Cloudinary
+
+### Phase 3: Hardening (Weeks 5–6)
+
+**Goal:** SOC 2 readiness and advanced compliance features.
+
+- [ ] **Audit log integrity** — hash chain, remove cascade delete, export endpoint
+- [ ] **PCI-DSS SAQ-A** — complete self-assessment questionnaire
+- [ ] **Key management** — rotation strategy, versioning, secrets manager integration
+- [ ] **Subprocessor documentation** — public page listing all data processors
+
+### Phase 4: Market-Specific (Weeks 7–8)
+
+**Goal:** Address jurisdiction-specific requirements for target markets.
+
+- [ ] **DPDPA compliance** — consent flows, data localization assessment for India
+- [ ] **HIPAA evaluation** — determine if clinic vertical requires BAA and PHI protections
+- [ ] **Cookie policy page** — separate from privacy policy
+- [ ] **Breach notification procedure** — documented incident response plan
+
+---
+
+*This audit reflects the codebase state as of 2026-04-07. Re-audit recommended after each implementation phase and annually thereafter.*

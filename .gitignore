@@ -64,3 +64,17 @@ generated/prisma
 # Local tool state
 .code-review-graph/
 *.tsbuildinfo
+
+# Frontend / marketing build output and caches
+.svelte-kit/
+.astro/
+storybook-static/
+
+# One lockfile: pnpm-lock.yaml. npm/bun lockfiles must not creep back in.
+package-lock.json
+bun.lock
+bun.lockb
+
+# Claude Code local state (settings.json, agents, skills and hooks are shared)
+.claude/settings.local.json
+.claude/scheduled_tasks.lock
