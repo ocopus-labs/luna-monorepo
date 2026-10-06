@@ -15,7 +15,11 @@ import {
   ValidateIf,
 } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
-import { CATALOG_MAX_PRICE, CATALOG_PRICE_RULES } from './menu-item.dto';
+import {
+  CATALOG_MAX_PRICE,
+  CATALOG_PRICE_RULES,
+  IsMoneyPrecision,
+} from './menu-item.dto';
 
 const trim = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
@@ -40,6 +44,7 @@ export class ModifierGroupOptionDto {
   name: string;
 
   @IsNumber(CATALOG_PRICE_RULES)
+  @IsMoneyPrecision()
   @Min(0)
   @Max(CATALOG_MAX_PRICE)
   price: number;

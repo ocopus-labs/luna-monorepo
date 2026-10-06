@@ -468,6 +468,7 @@ export class OrderService {
         // Look up menu items to get their tax codes / own rates
         const menuData = await this.prisma.menuItem.findFirst({
           where: { restaurantId: businessId },
+          orderBy: { createdAt: 'asc' },
           select: { categories: true },
         });
         const allMenuItems: Array<{

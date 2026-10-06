@@ -191,6 +191,62 @@ describe('M4: public storefront refuses suspended / deleted businesses', () => {
   });
 });
 
+describe('BE-43: public menus embed each item’s attached modifier groups', () => {
+  const menu = {
+    categories: [{ id: 'c1', name: 'Mains', isActive: true }],
+    items: [
+      {
+        id: 'i1',
+        categoryId: 'c1',
+        name: 'Burger',
+        price: 100,
+        modifierGroupIds: ['g2', 'gone', 'g1'],
+      },
+      { id: 'i2', categoryId: 'c1', name: 'Fries', price: 50 },
+    ],
+    modifierGroups: [
+      { id: 'g1', name: 'Sauces', options: [] },
+      { id: 'g2', name: 'Cheese', options: [] },
+    ],
+  };
+  const prisma = () => ({
+    restaurant: {
+      findUnique: jest.fn().mockResolvedValue(restaurantWith('active')),
+    },
+    menuItem: {
+      findFirst: jest.fn().mockResolvedValue({ categories: menu }),
+    },
+    menuItemReview: { groupBy: jest.fn().mockResolvedValue([]) },
+  });
+  const groupNames = (res: { categories: { items: any[] }[] }) =>
+    res.categories[0].items.map((i) =>
+      (i.modifierGroups as { name: string }[]).map((g) => g.name),
+    );
+
+  it('online menu: in the item’s order, dangling ids skipped, [] when none', async () => {
+    const db = prisma();
+    const res = await onlineService(db).getOnlineMenu('cafe');
+    expect(groupNames(res)).toEqual([['Cheese', 'Sauces'], []]);
+    // The same (oldest) menu row staff edits.
+    expect(db.menuItem.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ orderBy: { createdAt: 'asc' } }),
+    );
+  });
+
+  it('QR self-order menu embeds them too', async () => {
+    const service = new CustomerOrderService(
+      prisma() as never,
+      none,
+      none,
+      none,
+      none,
+      none,
+    );
+    const res = await service.getPublicMenu('cafe');
+    expect(groupNames(res)).toEqual([['Cheese', 'Sauces'], []]);
+  });
+});
+
 describe('CUS-04: online Stripe intent is created for the server amount', () => {
   it('ignores the client amount/currency and charges the order balance in the order currency', async () => {
     const stripe = {

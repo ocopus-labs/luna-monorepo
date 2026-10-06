@@ -234,6 +234,7 @@ export class CustomerOrderService {
 
     const menuData = await this.prisma.menuItem.findFirst({
       where: { restaurantId: restaurant.id },
+      orderBy: { createdAt: 'asc' },
       select: { categories: true },
     });
 
@@ -372,6 +373,7 @@ export class CustomerOrderService {
     // Load actual menu to verify prices — never trust the client
     const menuData = await this.prisma.menuItem.findFirst({
       where: { restaurantId: restaurant.id },
+      orderBy: { createdAt: 'asc' },
       select: { categories: true },
     });
     const menuJson = menuData?.categories as unknown as {

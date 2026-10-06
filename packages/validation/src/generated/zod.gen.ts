@@ -1118,7 +1118,7 @@ export const zMenuImportItemDto = z.object({
     category: z.string().max(100),
     description: z.string().max(1000).optional(),
     name: z.string().max(200),
-    price: z.number().gte(0).lte(999999.99)
+    price: z.number().gte(0)
 });
 
 export const zMenuImportDto = z.object({

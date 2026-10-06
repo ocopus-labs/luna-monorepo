@@ -6,6 +6,7 @@ import {
   LAUNCH_CONFIG,
   findCountry,
   menuTemplatesFor,
+  setupCapabilities,
   suggestedGstRate,
   suggestedRegimeFor,
 } from '../src';
@@ -58,5 +59,28 @@ describe('onboarding vocabularies (PRD 02 §6)', () => {
   it('suggests 5% GST for food service', () => {
     expect(suggestedGstRate('food_truck')).toBe(5);
     expect(suggestedGstRate('retail')).toBe(18);
+  });
+
+  it('seeding the catalog follows the menu gate (menu | services)', () => {
+    const owner = {
+      role: 'restaurant_owner',
+      businessStatus: 'active',
+    } as const;
+    for (const businessType of ['restaurant', 'cafe', 'bar', 'food_truck']) {
+      expect(
+        setupCapabilities({
+          ...owner,
+          businessType,
+          enabledFeatures: ['pos', 'orders', 'customers', 'menu'],
+        }).seedCatalog,
+      ).toBe(true);
+    }
+    expect(
+      setupCapabilities({
+        ...owner,
+        businessType: 'restaurant',
+        enabledFeatures: ['pos', 'orders', 'customers'],
+      }).seedCatalog,
+    ).toBe(false);
   });
 });

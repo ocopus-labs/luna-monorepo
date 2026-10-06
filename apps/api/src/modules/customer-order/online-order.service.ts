@@ -152,6 +152,7 @@ export class OnlineOrderService {
 
     const menuData = await this.prisma.menuItem.findFirst({
       where: { restaurantId: restaurant.id },
+      orderBy: { createdAt: 'asc' },
       select: { categories: true },
     });
 
@@ -678,6 +679,7 @@ export class OnlineOrderService {
     // Server-side price validation
     const menuData = await this.prisma.menuItem.findFirst({
       where: { restaurantId: restaurant.id },
+      orderBy: { createdAt: 'asc' },
       select: { categories: true },
     });
     const menuJson = menuData?.categories as unknown as {

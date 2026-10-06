@@ -4555,7 +4555,6 @@
             "type": "string"
           },
           "price": {
-            "maximum": 999999.99,
             "minimum": 0,
             "type": "number"
           }

@@ -5,7 +5,9 @@ import {
   BulkAvailabilityDto,
   BulkUpdatePricesDto,
   CreateMenuItemDto,
+  CreateModifierGroupDto,
   ListMenuItemsQueryDto,
+  MenuImportDto,
   ReorderCategoriesDto,
   SavePOSLayoutDto,
   UpdateCategoryDto,
@@ -97,6 +99,56 @@ describe('CreateMenuItemDto', () => {
         commissionType: 'percentage',
       }),
     ).toEqual(['commissionType']);
+  });
+});
+
+const BAD_PRICES: [string, unknown][] = [
+  ['null', null],
+  ['NaN', Number.NaN],
+  ['a string', '5'],
+  ['negative', -1],
+  ['three decimals', 1.005],
+  ['exponent notation', 1e-7],
+  ['too large', 10_000_000],
+];
+
+describe('option prices (item modifiers and modifier groups)', () => {
+  it.each(BAD_PRICES)(
+    'refuses a %s option price as a 400, never a throw',
+    async (_label, price) => {
+      expect(
+        await errors(CreateMenuItemDto, {
+          ...create,
+          modifiers: { sizes: [{ name: 'Large', price, sortOrder: 1 }] },
+        }),
+      ).toEqual(['modifiers']);
+      expect(
+        await errors(CreateModifierGroupDto, {
+          name: 'Sauces',
+          options: [{ name: 'Mayo', price }],
+        }),
+      ).toEqual(['options']);
+      expect(
+        await errors(MenuImportDto, {
+          items: [{ name: 'Tea', price, category: 'Drinks' }],
+        }),
+      ).toEqual(['items']);
+    },
+  );
+
+  it('accepts a valid option price', async () => {
+    expect(
+      await errors(CreateModifierGroupDto, {
+        name: 'Sauces',
+        options: [{ name: 'Mayo', price: 10.5 }],
+      }),
+    ).toEqual([]);
+  });
+
+  it('refuses an exponent-notation item price instead of throwing', async () => {
+    expect(await errors(CreateMenuItemDto, { ...create, price: 1e-7 })).toEqual(
+      ['price'],
+    );
   });
 });
 

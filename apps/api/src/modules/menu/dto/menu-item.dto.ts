@@ -15,6 +15,9 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   ArrayUnique,
+  ValidateBy,
+  buildMessage,
+  type ValidationOptions,
 } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
 
@@ -24,11 +27,34 @@ import { Transform, Type } from 'class-transformer';
  * numbers in the menu blob, so the decimal limit is what keeps them exact.
  */
 export const CATALOG_PRICE_RULES = {
-  maxDecimalPlaces: 2,
   allowNaN: false,
   allowInfinity: false,
 } as const;
 export const CATALOG_MAX_PRICE = 9_999_999.99;
+
+/**
+ * At most two decimals. Not `IsNumber({ maxDecimalPlaces })`: that splits
+ * `toString()` on '.', so an exponent value like `1e-7` throws inside the
+ * validator and the request 500s instead of 400ing.
+ */
+export function IsMoneyPrecision(options?: ValidationOptions) {
+  return ValidateBy(
+    {
+      name: 'isMoneyPrecision',
+      validator: {
+        validate: (value: unknown) =>
+          typeof value === 'number' &&
+          Number.isFinite(value) &&
+          Math.abs(value * 100 - Math.round(value * 100)) < 1e-6,
+        defaultMessage: buildMessage(
+          (each) => `${each}$property must have at most two decimal places`,
+          options,
+        ),
+      },
+    },
+    options,
+  );
+}
 
 const trim = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
@@ -55,6 +81,7 @@ export class MenuItemModifierDto {
   name: string;
 
   @IsNumber(CATALOG_PRICE_RULES)
+  @IsMoneyPrecision()
   @Min(0)
   @Max(CATALOG_MAX_PRICE)
   price: number;
@@ -220,6 +247,7 @@ export class MenuItemOptionalFieldsDto {
 
   /** Percent, 0-100. */
   @IsNumber(CATALOG_PRICE_RULES)
+  @IsMoneyPrecision()
   @IsOptional()
   @Min(0)
   @Max(100)
@@ -305,6 +333,7 @@ export class CreateMenuItemDto extends MenuItemOptionalFieldsDto {
   name: string;
 
   @IsNumber(CATALOG_PRICE_RULES)
+  @IsMoneyPrecision()
   @Min(0)
   @Max(CATALOG_MAX_PRICE)
   price: number;
@@ -339,6 +368,7 @@ export class UpdateMenuItemDto extends MenuItemOptionalFieldsDto {
 
   @ValidateIf(present)
   @IsNumber(CATALOG_PRICE_RULES)
+  @IsMoneyPrecision()
   @Min(0)
   @Max(CATALOG_MAX_PRICE)
   price?: number;
@@ -363,6 +393,7 @@ export class BulkPriceUpdateItemDto {
   itemId: string;
 
   @IsNumber(CATALOG_PRICE_RULES)
+  @IsMoneyPrecision()
   @Min(0)
   @Max(CATALOG_MAX_PRICE)
   newPrice: number;
