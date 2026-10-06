@@ -17,6 +17,7 @@
     ErrorState,
     Field,
     Input,
+    Keypad,
     RadioGroup,
     Skeleton,
   } from '@ocopus/ui';
@@ -162,6 +163,14 @@
           />
           {#if error}<Field.Error message={error} />{/if}
         </Field.Root>
+        <Keypad
+          label="Manager PIN"
+          pin
+          onKey={(k) => {
+            if (k === 'back') pin = pin.slice(0, -1);
+            else if (k !== '00' && pin.length < 6) pin += k;
+          }}
+        />
         <Dialog.Footer>
           <Button type="submit" size="touch" disabled={busy}
             >{busy ? 'Checking…' : 'Approve'}</Button

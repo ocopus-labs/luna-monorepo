@@ -8,10 +8,12 @@ import {
   parsePosOrder,
   parsePosPayment,
   parsePosTables,
+  parseOpenOrders,
   type PosApprover,
   type PosCustomer,
   type PosMenu,
   type PosOrder,
+  type PosOpenOrder,
   type PosPayment,
   type PosTable,
 } from './model';
@@ -76,6 +78,7 @@ export const posKeys = {
   receipt: (businessId: string, orderId: string) =>
     ['biz', businessId, 'pos', 'receipt', orderId] as const,
   approvers: (businessId: string) => ['biz', businessId, 'pos', 'approvers'] as const,
+  openOrders: (businessId: string) => ['biz', businessId, 'pos', 'open-orders'] as const,
 };
 
 /** A fresh key for one create or payment attempt (00 §8). */
@@ -236,12 +239,74 @@ export async function printKot(
   );
 }
 
+/** Orders still open in the business, unpaid ones only (brief §11). */
+export async function fetchOpenOrders(
+  client: PolicyClient,
+  businessId: string,
+): Promise<PosOpenOrder[]> {
+  return parseOpenOrders(
+    await unwrap(
+      client.api.GET('/api/v1/business/{businessId}/orders/active', {
+        // The contract marks `stationId` required; it's an optional KDS filter.
+        params: { path: { businessId }, query: {} as { stationId: string } },
+      }),
+    ),
+  );
+}
+
+/**
+ * Add a round to an open order (`POST …/orders/:id/items`). The server
+ * reprices the lines from the menu, exactly as on create; the order must
+ * still be `active` (not yet preparing).
+ */
+export async function addItemsToOrder(
+  client: PolicyClient,
+  businessId: string,
+  orderId: string,
+  items: Schema<'OrderItemDto'>[],
+): Promise<PosOrder> {
+  const raw = await unwrap(
+    client.api.POST('/api/v1/business/{businessId}/orders/{orderId}/items', {
+      params: { path: { businessId, orderId } },
+      body: { items },
+    }),
+  );
+  return parsePosOrder(raw);
+}
+
+export type ReceiptChannel = 'email' | 'whatsapp';
+
+/**
+ * Send the receipt (POS-FR-51). The contract types the body as empty (the
+ * DTO is shadowed in the OpenAPI export); the API validates
+ * `{ channel, recipient }`.
+ */
+export async function sendReceipt(
+  client: PolicyClient,
+  businessId: string,
+  orderId: string,
+  channel: ReceiptChannel,
+  recipient: string,
+): Promise<void> {
+  await unwrap(
+    client.api.POST('/api/v1/business/{businessId}/orders/{orderId}/send-receipt', {
+      params: { path: { businessId, orderId } },
+      body: { channel, recipient } as unknown as Schema<'SendReceiptDto'>,
+    }),
+  );
+}
+
 // ── Tables ──────────────────────────────────────────────────────────────
 
 /** Every table, uncached on each open (POS-FR-28). */
-export async function fetchPosTables(client: PolicyClient, businessId: string): Promise<PosTable[]> {
+export async function fetchPosTables(
+  client: PolicyClient,
+  businessId: string,
+  currency = 'INR',
+): Promise<PosTable[]> {
   return parsePosTables(
     await unwrap(client.api.GET('/api/v1/business/{businessId}/tables', biz(businessId))),
+    currency,
   );
 }
 

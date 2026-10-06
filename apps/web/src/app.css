@@ -25,6 +25,11 @@ html {
     scrollbar-gutter: stable;
   }
 }
+/* Till mode fills the screen and scrolls inside its own areas. */
+html:has(main[data-till]) {
+  overflow: hidden;
+  scrollbar-gutter: auto;
+}
 
 /*
  * POS receipt printing (PRD 03 POS-FR-50): while `printing-receipt` is set

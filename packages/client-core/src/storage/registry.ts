@@ -70,18 +70,21 @@ export const STORAGE_KEYS = {
     clearOn: 'logout',
     maxAgeMs: 18 * 60 * 60 * 1000,
   },
-  /**
-   * Sales parked on this device to resume later (the same shape as
-   * `posCart`, plus a label and the time). Device-local by design: there is
-   * no server-side parked order yet. Kept for a day.
-   */
-  posHeld: {
-    name: 'pos-held',
+  /** Till tile density on this device: `auto` (by the menu's photos), `photo` or `compact`. */
+  posTileDensity: {
+    name: 'pos-tile-density',
     storage: 'local',
-    scope: 'user',
+    scope: 'device',
     pii: false,
-    clearOn: 'logout',
-    maxAgeMs: 24 * 60 * 60 * 1000,
+    clearOn: 'never',
+  },
+  /** Print the KOT as soon as a takeaway order is created (device default until a business setting exists). */
+  posPrintKotOnCreate: {
+    name: 'pos-print-kot-on-create',
+    storage: 'local',
+    scope: 'device',
+    pii: false,
+    clearOn: 'never',
   },
   /** The last signed-in user id, for the identity-switch purge (FND-FR-77). */
   lastUser: {

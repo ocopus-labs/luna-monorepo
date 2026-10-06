@@ -1,5 +1,5 @@
 import type { Schema } from '@ocopus/contract';
-import type { OrderDiscountType, OrderType } from '@ocopus/domain';
+import type { OrderDiscountType, OrderPriority, OrderType } from '@ocopus/domain';
 import { fromMinorUnits } from '../format/money';
 import { choiceErrors, choiceLabels, unitMenuPriceMinor, type LineChoices } from './choices';
 import type { MenuVersion, PosItem, PosMenu, PosOption } from './model';
@@ -44,6 +44,8 @@ export interface PosCart {
   readonly tableId: string | null;
   readonly customerId: string | null;
   readonly discount: CartDiscount | null;
+  /** Kitchen priority (POS-FR-31); absent = normal. */
+  readonly priority?: OrderPriority | null;
   /**
    * The create attempt (POS-FR-32): minted when Place is confirmed and
    * resent unchanged on every retry until a definitive answer. While it is
@@ -51,6 +53,16 @@ export interface PosCart {
    * different body under the same key (`IDEMPOTENCY_KEY_REUSED`).
    */
   readonly attempt: { readonly key: string; readonly hash: string; readonly unresolved: boolean } | null;
+  /**
+   * A later round for an order that is already open (dine-in): the lines go
+   * to `POST …/orders/:id/items` instead of creating an order. The order's
+   * type and table are fixed while this is set.
+   */
+  readonly appendTo?: {
+    readonly orderId: string;
+    readonly orderNumber: string;
+    readonly tableNumber: string | null;
+  } | null;
 }
 
 export function emptyCart(orderType: OrderType): PosCart {
@@ -177,7 +189,7 @@ export function updateLineChoices(
 
 export function setContext(
   cart: PosCart,
-  patch: Partial<Pick<PosCart, 'orderType' | 'tableId' | 'customerId' | 'discount'>>,
+  patch: Partial<Pick<PosCart, 'orderType' | 'tableId' | 'customerId' | 'discount' | 'priority'>>,
 ): PosCart {
   if (isLocked(cart)) return cart;
   const next = { ...cart, ...patch };
@@ -314,6 +326,7 @@ export function createBody(
     idempotencyKey,
     ...(cart.tableId ? { tableId: cart.tableId } : {}),
     ...(cart.tableId && extra.tableNumber ? { tableNumber: extra.tableNumber } : {}),
+    ...(cart.priority && cart.priority !== 'normal' ? { priority: cart.priority } : {}),
     ...(managerApprovalToken ? { managerApprovalToken } : {}),
   };
 }

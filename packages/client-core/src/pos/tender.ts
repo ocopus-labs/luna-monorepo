@@ -48,7 +48,7 @@ function roundUp(amount: bigint, step: bigint): bigint {
 /**
  * Quick cash buttons (POS-FR-37): Exact, then the next round amounts a
  * customer is likely to hand over (next 10, 50, 100, 500 and 2000 in whole
- * currency units), at most five, ascending and distinct.
+ * currency units), at most six, ascending and distinct.
  */
 export function quickCashAmounts(dueMinor: bigint, currency: string): bigint[] {
   if (dueMinor <= 0n) return [];
@@ -58,7 +58,7 @@ export function quickCashAmounts(dueMinor: bigint, currency: string): bigint[] {
   for (const step of steps) {
     const v = roundUp(dueMinor, step);
     if (!out.includes(v)) out.push(v);
-    if (out.length >= 5) break;
+    if (out.length >= 6) break;
   }
   return out.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 }

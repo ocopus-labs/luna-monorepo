@@ -31,6 +31,14 @@ export interface PosAccess {
   readonly editLayout: boolean;
   /** UPI QR from `POST …/qr/payment`. */
   readonly upiQr: boolean;
+  /** The open-orders list (`GET …/orders/active`). */
+  readonly openOrders: boolean;
+  /** Add a round to an open order (`POST …/orders/:id/items`). */
+  readonly addRounds: boolean;
+  /** Print the KOT from the server (`POST …/orders/:id/print-kot`). */
+  readonly printKot: boolean;
+  /** Send the receipt by WhatsApp or email. */
+  readonly sendReceipt: boolean;
   /** The caller may switch features on (for the "turned off" state). */
   readonly canEnableFeature: boolean;
 }

@@ -1,19 +1,25 @@
 <script lang="ts" module>
   /** F1: exactly the shortcuts that work on this till (POS-FR-57). */
   export const POS_SHORTCUTS: readonly { keys: string[]; action: string }[] = [
-    { keys: ['F2'], action: 'Search the menu' },
-    { keys: ['Enter'], action: 'In search: add the first match' },
-    { keys: ['F3'], action: 'Next tab' },
-    { keys: ['Shift', 'F3'], action: 'Previous tab' },
-    { keys: ['↑', '↓', '←', '→'], action: 'Move between items and bill lines' },
-    { keys: ['+', '−'], action: 'On a bill line: change the quantity' },
-    { keys: ['Delete'], action: 'On a bill line: remove it (undo for 5 s)' },
-    { keys: ['F4'], action: 'Park this sale' },
-    { keys: ['F6'], action: 'Parked sales' },
+    { keys: ['F1'], action: 'These shortcuts (also ?)' },
+    { keys: ['F2'], action: 'Search the menu; Enter adds the first match' },
+    { keys: ['F3'], action: 'Next section (Shift+F3: previous)' },
+    { keys: ['3', '*'], action: 'Add 3 of the next item you tap, search or scan' },
+    { keys: ['↑', '↓'], action: 'On the order: move between lines' },
+    { keys: ['+', '−'], action: 'On a line: change the quantity' },
+    { keys: ['Delete'], action: 'On a line: remove it (undo for 5 s)' },
+    { keys: ['Enter'], action: 'On a selected line: change its choices' },
+    { keys: ['F4'], action: 'Tables' },
+    { keys: ['F6'], action: 'Open orders' },
+    { keys: ['F7'], action: 'Charge (dine-in, when F10 sends to the kitchen)' },
     { keys: ['F8'], action: 'Take payment for the last unpaid order' },
     { keys: ['F9'], action: 'Discount' },
-    { keys: ['F10'], action: 'Charge' },
-    { keys: ['Esc'], action: 'Close a dialog or clear the search' },
+    { keys: ['F10'], action: 'Send to kitchen (dine-in) or Charge (takeaway)' },
+    { keys: ['1–9'], action: 'In choices: pick an option of the focused group' },
+    { keys: ['0–9', '⌫'], action: 'In payment: type the cash received' },
+    { keys: ['Alt', '1–5'], action: 'In payment: choose a payment method' },
+    { keys: ['Enter'], action: 'In payment: record it (nothing typed = exact cash)' },
+    { keys: ['Esc'], action: 'Close the top panel (never leaves the till)' },
   ];
 </script>
 

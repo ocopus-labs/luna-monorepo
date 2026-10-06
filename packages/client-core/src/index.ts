@@ -123,5 +123,5 @@ export * from './pos/documents';
 export * from './pos/choices';
 export * from './pos/cart';
 export * from './pos/tender';
-export * from './pos/held';
+export * from './pos/till';
 export * from './pos/api';

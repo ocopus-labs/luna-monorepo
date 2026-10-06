@@ -23,7 +23,7 @@
 
   <div>
     <ItemTile name="Masala chai" price="₹40.00" inCart={2} onclick={() => onAdd('Masala chai')}>
-      {#snippet badges()}<Badge>Instant</Badge>{/snippet}
+      {#snippet badge()}<Badge>Instant</Badge>{/snippet}
     </ItemTile>
     <ItemTile name="Chicken 65" price="₹290.00" soldOut onclick={() => onAdd('Chicken 65')} />
   </div>

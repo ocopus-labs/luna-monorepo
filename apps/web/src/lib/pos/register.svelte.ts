@@ -2,22 +2,18 @@ import {
   addToCart,
   browserStorage,
   emptyCart,
-  holdSale,
   isLocked,
-  readHeldSales,
   readOpenCart,
   removeLine,
   resolveCart,
   restoreLine,
   setContext,
   setLineQuantity,
-  takeHeldSale,
   updateLineChoices,
   writeOpenCart,
   type AddResult,
   type CartDiscount,
   type CartLine,
-  type HeldSale,
   type LineChoices,
   type PosCart,
   type PosCustomer,
@@ -25,7 +21,7 @@ import {
   type PosMenu,
   type ResolveOutcome,
 } from '@ocopus/client-core';
-import type { OrderType } from '@ocopus/domain';
+import type { OrderPriority, OrderType } from '@ocopus/domain';
 import type { PosPage } from './access';
 
 /** A manager's approval for the current discount, in memory only (POS-FR-70). */
@@ -39,28 +35,29 @@ export interface HeldApproval {
 export const discountKey = (d: CartDiscount | null) => (d ? `${d.type}:${Number(d.value)}` : '');
 
 /**
- * The open sale on this till: the cart (persisted per user + business), the
- * attached customer (memory only, POS-FR-14), parked sales and the notices
- * from re-resolving against the menu. Every change goes through a method
- * here so it is persisted in one place. The cart is immutable data, held in
- * `$state.raw` and replaced on each change.
+ * The order being built on this till: the cart (persisted per user +
+ * business), the attached customer (memory only, POS-FR-14), the selected
+ * line, and the notices from re-checking against the menu. Every change goes
+ * through a method here so it is persisted in one place. The cart is
+ * immutable data, held in `$state.raw` and replaced on each change.
  */
 export class Register {
   cart = $state.raw<PosCart>(emptyCart('takeaway'));
   customer = $state.raw<PosCustomer | null>(null);
   approval = $state.raw<HeldApproval | null>(null);
-  held = $state.raw<HeldSale[]>([]);
   /** What changed when the cart was last checked against the menu (POS-FR-11). */
   notices = $state.raw<ResolveOutcome[]>([]);
+  /** The line whose edits are open in the ticket (one at a time). */
+  selected = $state<string | null>(null);
+  /** The line just added, for its brief highlight. */
+  justAdded = $state<string | null>(null);
   #resolvedVersion: number | null = null;
   #menu: PosMenu | null = null;
-
   readonly page: PosPage;
 
   constructor(page: PosPage) {
     this.page = page;
-    const areas = browserStorage();
-    const stored = readOpenCart(areas, page.userId, page.businessId);
+    const stored = readOpenCart(browserStorage(), page.userId, page.businessId);
     const types = page.access.orderTypes;
     if (stored) {
       this.cart = types.includes(stored.orderType)
@@ -69,7 +66,6 @@ export class Register {
     } else {
       this.cart = emptyCart(types[0] ?? 'takeaway');
     }
-    this.held = readHeldSales(areas, page.userId, page.businessId);
   }
 
   get locked(): boolean {
@@ -79,19 +75,18 @@ export class Register {
   #commit(cart: PosCart) {
     this.cart = cart;
     writeOpenCart(browserStorage(), this.page.userId, this.page.businessId, cart);
-    if (this.approval && this.approval.discountKey !== discountKey(cart.discount))
+    if (this.approval && this.approval.discountKey !== discountKey(cart.discount)) {
       this.approval = null;
+    }
+    if (this.selected && !cart.lines.some((l) => l.lineId === this.selected)) this.selected = null;
   }
 
-  /** Replace the whole cart (attempt bookkeeping). */
+  /** Replace the whole cart (attempt bookkeeping, flags from the server). */
   replace(cart: PosCart) {
     this.#commit(cart);
   }
 
-  /**
-   * Check the cart against a (new) menu: on first load after a reload, after
-   * a publish, and after resuming a parked sale.
-   */
+  /** Check the cart against a (new) menu: after a reload, a publish, a catalog edit. */
   resolveAgainst(menu: PosMenu, force = false) {
     if (!force && this.#resolvedVersion === menu.version && this.#menu === menu) return;
     const previous = this.#menu;
@@ -116,7 +111,10 @@ export class Register {
       () => crypto.randomUUID(),
       quantity,
     );
-    if (result.ok) this.#commit(result.cart);
+    if (result.ok) {
+      this.#commit(result.cart);
+      this.justAdded = result.lineId;
+    }
     return result;
   }
 
@@ -141,11 +139,17 @@ export class Register {
     this.#commit(restoreLine(this.cart, removed.line, removed.index));
   }
 
+  select(lineId: string | null) {
+    this.selected = this.selected === lineId ? null : lineId;
+  }
+
   setOrderType(orderType: OrderType) {
+    if (this.cart.appendTo) return;
     this.#commit(setContext(this.cart, { orderType }));
   }
 
   setTable(tableId: string | null) {
+    if (this.cart.appendTo) return;
     this.#commit(
       setContext(this.cart, { tableId, ...(tableId ? { orderType: 'dine_in' as const } : {}) }),
     );
@@ -160,61 +164,33 @@ export class Register {
     this.#commit(setContext(this.cart, { discount }));
   }
 
-  /** Clear the sale and every piece of its context (POS-FR-15). */
+  setPriority(priority: OrderPriority) {
+    this.#commit(setContext(this.cart, { priority }));
+  }
+
+  /** Start a later round for an open order: its lines go to `POST …/orders/:id/items`. */
+  startRound(order: { id: string; orderNumber: string; tableNumber: string | null }) {
+    this.customer = null;
+    this.approval = null;
+    this.notices = [];
+    this.selected = null;
+    this.#commit({
+      ...emptyCart('dine_in'),
+      appendTo: {
+        orderId: order.id,
+        orderNumber: order.orderNumber,
+        tableNumber: order.tableNumber,
+      },
+    });
+  }
+
+  /** Clear the order and every piece of its context (POS-FR-15). */
   reset() {
     this.customer = null;
     this.approval = null;
     this.notices = [];
+    this.selected = null;
+    this.justAdded = null;
     this.#commit(emptyCart(this.page.access.orderTypes[0] ?? 'takeaway'));
-  }
-
-  hold(label: string): ReturnType<typeof holdSale> {
-    const result = holdSale(
-      browserStorage(),
-      this.page.userId,
-      this.page.businessId,
-      this.cart,
-      label,
-      () => crypto.randomUUID(),
-    );
-    if (result.ok) {
-      this.held = result.held;
-      this.reset();
-    }
-    return result;
-  }
-
-  /** Resume a parked sale; the open one (if any) is parked in its place. */
-  resume(id: string, fallbackLabel: string, menu: PosMenu | null): HeldSale | null {
-    const areas = browserStorage();
-    let parkedCurrent: HeldSale | null = null;
-    if (this.cart.lines.length > 0) {
-      const r = holdSale(
-        areas,
-        this.page.userId,
-        this.page.businessId,
-        this.cart,
-        fallbackLabel,
-        () => crypto.randomUUID(),
-      );
-      if (!r.ok) return null;
-      parkedCurrent = r.sale;
-    }
-    const { sale, held } = takeHeldSale(areas, this.page.userId, this.page.businessId, id);
-    this.held = held;
-    if (!sale) return parkedCurrent;
-    this.customer = null;
-    this.approval = null;
-    const types = this.page.access.orderTypes;
-    const cart = types.includes(sale.cart.orderType)
-      ? sale.cart
-      : { ...sale.cart, orderType: types[0]!, tableId: null };
-    this.#commit(cart);
-    if (menu) this.resolveAgainst(menu, true);
-    return parkedCurrent;
-  }
-
-  discardHeld(id: string) {
-    this.held = takeHeldSale(browserStorage(), this.page.userId, this.page.businessId, id).held;
   }
 }

@@ -1,6 +1,6 @@
 # PRD 03 — POS checkout
 
-- **Status:** Draft · **Owner:** product · **Last updated:** 2026-10-06
+- **Status:** Draft · **Owner:** product · **Last updated:** 2026-10-07 (till redesign: [pos-redesign-brief.md](../design/pos-redesign-brief.md))
 - **Scope:** parity with the current app plus every audit fix and launch decision. Planned features that don't exist yet are out of scope (see GAPS.md "Out of scope", including its 2026-10-06 update).
 - **Builds on:** [00-foundations.md](00-foundations.md) for personas, roles, tenancy, errors, data-fetching, design system and shared packages. Don't restate those here; reference them by section. Cited sections: §4 capability map, §6 data fetching, §7 errors, §8 money paths and idempotency, §9 realtime, §10 offline, §13 design system.
 - **Related PRDs:** [04-orders-kds.md](04-orders-kds.md) (order page: refunds, self-reports, item edits), [05-tables-reservations-waitlist.md](05-tables-reservations-waitlist.md) (tables, sessions), [07-delivery.md](07-delivery.md) (delivery fee, dispatch).
@@ -46,7 +46,7 @@ Feature gates: the POS route itself is core (`pos`). Dine-in and the table picke
   - `/[business]/[slug]/pos/menu`: legacy redirect. Current: [pos/menu](<../current/pages/(protected)/[business]/[slug]/pos/menu/page.md>).
   - The shared payment component and gateway state machine (also used by PRD 04's order page).
 - **Out / non-goals:**
-  - Held/parked orders, editing an existing order from the POS (edits live on the order page, PRD 04).
+  - Held/parked carts, including a device-local "park" (removed 2026-10-07: dine-in's Send to kitchen plus the Open orders list covers the need, POS-FR-81). Editing or voiding existing lines from the POS (edits and voids live on the order page, PRD 04). Adding a later round to an open order **is** in scope (POS-FR-80).
   - Offline payments of any kind, including offline cash intent (Q44, Q72: out of launch; offline orders queue unpaid and are paid after sync).
   - A bespoke `milkTypes` modifier kind: the field is migrated into a regular modifier group by the backend (Q45, BE-POS-08), so the POS treats it as any group and has no special UI.
   - Currencies other than INR, tax regimes other than GST and non-Indian address formats: hidden at launch (decision 2026-10-06, India-only launch). The code stays generic (ISO currency, `Intl` formatting); only the options are hidden.
@@ -200,6 +200,16 @@ One client-core state machine, shared with PRD 04 and [PRD 06](06-online-orderin
 |---|---|---|---|
 | `POS-FR-47` | When the POS opens payment for an existing order (e.g. from a table) that has an open self-report, Pay is replaced by "Customer reported a payment of X — confirm or reject it first" with a link to the order page (confirm/reject lives there, PRD 04 `ORD-FR-18`). | Create a self-report via the public tracker, open that order's payment from the POS: no Pay button, the link shows. | `POS-NEW-ORDER-SA-08`, `ORDERS-ORDERID-MF-04`, GAPS-27 |
 
+### 5.11a Order-type-driven action, rounds and open orders (2026-10-07)
+
+| ID | Requirement | Acceptance criteria | Traces to |
+|---|---|---|---|
+| `POS-FR-79` | The ticket's primary action follows the order type. **Dine-in:** primary is **Send to kitchen** (F10): create the order with its table and attempt key (the server seats the table, BE-POS-02), print the KOT from `POST /orders/:id/print-kot`, reset the till, and toast "Order C2D4 sent · Table T2" with a Pay action. Secondary is **Charge** (outline, F7): create, then pay in place. **Takeaway:** primary is **Charge** (F10). Dine-in without a table opens the table picker instead of sending. | Dine-in, T2, Send: one `POST /orders` with `tableId`, one `print-kot`, no `session/start`; the ticket is empty and T2 shows occupied. Takeaway: F10 opens payment for the created order. | brief §6, research §7 |
+| `POS-FR-80` | **Later rounds.** From an occupied table or the Open orders list, "Add items" starts a round for that order: the ticket shows "Order C2D4 · new round" with type and table fixed; its total is the quote for the round. "Send round" sends `POST /orders/:id/items` (repriced server-side, the order must still be `active`) and prints the KOT (the API prints the whole order, marked as a reprint, until a per-round KOT exists). | Add a round of 1 Lime soda to an open dine-in order: one `POST /orders/:id/items` with the menu's ids and prices; the order's balance grows by the server's amount. A preparing order shows the server's "Cannot modify a non-active order". | brief §10, §11 |
+| `POS-FR-81` | **Open orders** replace Park: `GET /orders/active`, unpaid only, newest first, tabs All / Dine-in / Takeaway with counts; each row shows the readable order number, type and table, items, age, kitchen status in words and the balance due, with Pay, KOT and Add items (dine-in, still `active`). The rail shows the count. | A dine-in order sent and unpaid appears with its balance; after it is paid it leaves the list. | brief §11 |
+| `POS-FR-82` | **Print KOT on create** for takeaway: when on, the KOT prints as soon as a takeaway order is created; when off it is offered on the success state. Until a business setting exists this is a per-device setting in the till's view menu (default off). | With the setting on, Charge on takeaway calls `print-kot` once after create. | brief §6, §16 |
+| `POS-FR-83` | **Payment in place.** Payment replaces the menu area (a full-height sheet on phones); the ticket stays visible, read-only, labelled "Paying order C2D4". Success replaces payment in the same place: "Paid ₹x", the readable order number (the last segment of the order number, large, until a daily short number exists), the change to give as the largest figure, and one row of Print, WhatsApp, Email and Print KOT. Nothing auto-dismisses; Enter, tapping an item or the search starts the next order. | Charge, Exact cash, Record: the ticket keeps its lines until the next order starts; change stays on screen until then. | brief §8, §9 |
+
 ### 5.12 Pay later, receipt and KOT
 
 | ID | Requirement | Acceptance criteria | Traces to |
@@ -225,7 +235,7 @@ Queue mechanics (keying, states, cross-tab lock, 401 pause, replay triggers) are
 
 | ID | Requirement | Acceptance criteria | Traces to |
 |---|---|---|---|
-| `POS-FR-57` | Shortcuts (ignored while typing in a text field, except F-keys and Esc): F1 help; F2 focus search; F3 / Shift+F3 next/previous tab; F8 pay last unpaid order; F9 discount; F10 place order; Enter confirms the focused dialog; Esc closes non-money dialogs only; on a focused cart line `+`/`-` change qty and Delete removes it (with undo). F5 is not intercepted. | Keyboard-only e2e: search → add → place → cash Exact → receipt, with no pointer. The help dialog lists exactly the shortcuts that work. | `POS-NEW-ORDER-MF-18`, G5 |
+| `POS-FR-57` | Shortcuts (ignored while typing in a text field, except F-keys and Esc): F1 or `?` help; F2 focus search; F3 / Shift+F3 next/previous tab; F4 tables; F6 open orders; F7 Charge (dine-in, when F10 sends to the kitchen); F8 pay last unpaid order; F9 discount; F10 the primary action (POS-FR-79); `n*` then an item adds n; ↑/↓ move the ticket's line selection; in payment, digits and Backspace type cash received, Alt+1…5 choose a tender, Enter records (nothing typed = exact cash); in the modifier panel 1–9 pick the n-th option of the focused group; Esc closes the top-most panel and never leaves the till; Enter confirms the focused dialog; Esc closes non-money dialogs only; on a focused cart line `+`/`-` change qty and Delete removes it (with undo). F5 is not intercepted. | Keyboard-only e2e: search → add → place → cash Exact → receipt, with no pointer. The help dialog lists exactly the shortcuts that work. | `POS-NEW-ORDER-MF-18`, G5 |
 | `POS-FR-58` | Barcode wedge input works while focus is anywhere except a text field, and never types into the search box. | Scan with focus on the grid: item added, search unchanged. | parity |
 | `POS-FR-59` | Touch: targets ≥ 44 × 44 px; swipe between tabs; long-press opens the item context menu (favorite); no hover-only actions; layout works from 768 px portrait tablets up, with a sticky summary bar on narrow screens. | Axe/size audit on tablet viewport: no target below 44 px. | 00 §13 |
 | `POS-FR-60` | Focus and announcements: dialogs trap focus and return it on close; after adding an item, focus returns to the search or grid; total changes and errors are announced through an `aria-live` region. | Screen-reader test hears "Total 230.00" after a quote and the contract error text after a failed create. | 00 §13 |
@@ -387,6 +397,11 @@ Queue mechanics (keying, states, cross-tab lock, 401 pause, replay triggers) are
 | Q30 role check on `GET /payments` (MANAGER+ and ACCOUNTANT; PRD 13 **BE-new-FIN-03**), plus a STAFF `scope=own_shift` (server-forced window and recorder, masked customer fields; needs the recording user on each payment) | decided, not queued | POS-FR-61, POS-FR-74 |
 | **BE-DR-01** Menu read exposes a remaining-stock count for items linked to inventory | queued (FIX-LOG) | POS-FR-76 |
 | **BE-DR-10** Prior-period comparison on `GET /payments/summary` | queued (FIX-LOG) | POS-FR-78 |
+| **BE-POS-09** (new) Daily-reset short order number (call number) on create | not queued | POS-FR-83 (until then the last segment of the order number is shown) |
+| **BE-POS-10** (new) `icon` (Solar registry name) on each `posLayout` tab | not queued | Category chips and the no-photo tile glyph (until then a default glyph from the tab's name) |
+| **BE-POS-11** (new) Bill split by item or by seat | not queued | Split beyond amounts (POS-FR-40 stays by amount) |
+| **BE-POS-12** (new) Business settings: "Print KOT on create" and a seated-time warning threshold | not queued | POS-FR-82 (per device until then); table picker warning (60 min device default) |
+| BE-46 (above) | not queued | The till marks a table it just seated as occupied itself while `GET /tables` is cached (10 s) |
 
 **Open questions:** none; all resolved (see [OPEN-QUESTIONS.md](OPEN-QUESTIONS.md)).
 

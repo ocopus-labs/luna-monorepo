@@ -13,7 +13,6 @@ import {
   formatMoney,
   fromMinorUnits,
   groupRuleText,
-  holdSale,
   lineView,
   minorFromApi,
   needsChoices,
@@ -25,7 +24,6 @@ import {
   posTabs,
   quickCashAmounts,
   quoteBody,
-  readHeldSales,
   readOpenCart,
   removeLine,
   resolveCart,
@@ -35,7 +33,6 @@ import {
   splitBody,
   splitEvenly,
   splitProblems,
-  takeHeldSale,
   tendersFromSettings,
   toggleGroupOption,
   unitMenuPriceMinor,
@@ -345,7 +342,7 @@ describe('tenders (minor units)', () => {
   it('works out change and quick cash amounts', () => {
     expect(changeDue(50000n, 23000n)).toBe(27000n);
     expect(changeDue(20000n, 23000n)).toBeNull();
-    expect(quickCashAmounts(23050n, 'INR')).toEqual([23050n, 24000n, 25000n, 30000n, 50000n]);
+    expect(quickCashAmounts(23050n, 'INR')).toEqual([23050n, 24000n, 25000n, 30000n, 50000n, 200000n]);
     expect(quickCashAmounts(50000n, 'INR')).toEqual([50000n, 200000n]);
     expect(quickCashAmounts(980n, 'JPY')).toEqual([980n, 1000n, 2000n]);
   });
@@ -381,7 +378,7 @@ describe('tenders (minor units)', () => {
   });
 });
 
-describe('open and held sales (storage registry, no PII)', () => {
+describe('the open sale (storage registry, no PII)', () => {
   function memoryAreas(): StorageAreas {
     const make = () => {
       const m = new Map<string, string>();
@@ -409,16 +406,4 @@ describe('open and held sales (storage registry, no PII)', () => {
     expect(readOpenCart(areas, 'u1', 'b1')).toBeNull();
   });
 
-  it('parks and resumes sales, newest first', () => {
-    const areas = memoryAreas();
-    const a = holdSale(areas, 'u1', 'b1', cartWith(['i-chai']), 'Table 4', id, 1);
-    const b = holdSale(areas, 'u1', 'b1', cartWith(['i-soda']), 'Takeaway · 1 item', id, 2);
-    expect(a.ok && b.ok).toBe(true);
-    expect(readHeldSales(areas, 'u1', 'b1').map((h) => h.label)).toEqual(['Takeaway · 1 item', 'Table 4']);
-    expect(holdSale(areas, 'u1', 'b1', emptyCart('takeaway'), 'x', id)).toEqual({ ok: false, reason: 'empty' });
-    const first = readHeldSales(areas, 'u1', 'b1')[1]!;
-    const taken = takeHeldSale(areas, 'u1', 'b1', first.id);
-    expect(taken.sale?.label).toBe('Table 4');
-    expect(taken.held).toHaveLength(1);
-  });
 });

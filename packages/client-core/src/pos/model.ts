@@ -441,15 +441,25 @@ export interface PosTable {
   readonly capacity: number;
   readonly status: string;
   readonly section: string | null;
+  /** The seated order, from the table's live session; null when free. */
+  readonly session: {
+    readonly orderId: string;
+    readonly orderNumber: string;
+    readonly startedAt: string | null;
+    /** The server's running total for the order; null when it couldn't resolve it. */
+    readonly totalMinor: bigint | null;
+    readonly itemCount: number;
+  } | null;
 }
 
 /** `GET …/tables` → `{ tables }`. */
-export function parsePosTables(raw: unknown): PosTable[] {
+export function parsePosTables(raw: unknown, currency = 'INR'): PosTable[] {
   const list = isRecord(raw) && Array.isArray(raw.tables) ? raw.tables : Array.isArray(raw) ? raw : [];
   return list
     .flatMap((t): PosTable[] => {
       if (!isRecord(t) || typeof t.id !== 'string') return [];
       const position = isRecord(t.position) ? t.position : {};
+      const session = isRecord(t.currentSession) ? t.currentSession : null;
       return [
         {
           id: t.id,
@@ -458,6 +468,19 @@ export function parsePosTables(raw: unknown): PosTable[] {
           capacity: typeof t.capacity === 'number' ? t.capacity : 0,
           status: s(t.status) || 'available',
           section: sn(position.section),
+          session:
+            session && typeof session.orderId === 'string'
+              ? {
+                  orderId: session.orderId,
+                  orderNumber: s(session.orderNumber),
+                  startedAt: sn(session.startedAt),
+                  totalMinor:
+                    typeof session.currentTotal === 'number'
+                      ? minorFromApi(session.currentTotal, currency)
+                      : null,
+                  itemCount: typeof session.itemCount === 'number' ? session.itemCount : 0,
+                }
+              : null,
         },
       ];
     })
@@ -496,4 +519,49 @@ export function parseApprovers(raw: Schema<'ManagerApproverListResponseDto'>): P
     role: a.role,
     locked: a.locked,
   }));
+}
+
+/** An order the till can come back to (`GET …/orders/active`), brief §11. */
+export interface PosOpenOrder {
+  readonly id: string;
+  readonly orderNumber: string;
+  readonly orderType: string;
+  readonly status: string;
+  readonly paymentStatus: string;
+  readonly tableNumber: string | null;
+  readonly itemCount: number;
+  readonly createdAt: string;
+  readonly currency: string;
+  readonly totalMinor: bigint;
+  readonly balanceDueMinor: bigint;
+}
+
+/** `GET …/orders/active` → the unpaid ones, newest first. */
+export function parseOpenOrders(raw: unknown): PosOpenOrder[] {
+  const list = isRecord(raw) && Array.isArray(raw.orders) ? raw.orders : Array.isArray(raw) ? raw : [];
+  return list
+    .flatMap((o): PosOpenOrder[] => {
+      if (!isRecord(o) || typeof o.id !== 'string') return [];
+      const currency = s(o.currency) || 'INR';
+      const pricing = isRecord(o.pricing) ? o.pricing : {};
+      const table = isRecord(o.table) ? o.table : null;
+      const items = Array.isArray(o.items) ? o.items : [];
+      return [
+        {
+          id: o.id,
+          orderNumber: s(o.orderNumber),
+          orderType: s(o.orderType),
+          status: s(o.status),
+          paymentStatus: s(o.paymentStatus),
+          tableNumber: sn(o.tableNumber) ?? (table ? sn(table.tableNumber) : null),
+          itemCount: items.filter((i) => !isRecord(i) || i.status !== 'cancelled').length,
+          createdAt: s(o.createdAt),
+          currency,
+          totalMinor: minorFromApi(pricing.total, currency),
+          balanceDueMinor: minorFromApi(o.balanceDue ?? pricing.total, currency),
+        },
+      ];
+    })
+    .filter((o) => o.paymentStatus !== 'paid' && o.paymentStatus !== 'refunded')
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }

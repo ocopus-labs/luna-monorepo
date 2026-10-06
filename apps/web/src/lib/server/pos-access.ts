@@ -48,6 +48,10 @@ export function posAccess(context: BusinessContext): PosAccess {
     ]),
     editLayout: allowed(businessRoute('menu/pos-layout', 'PUT'), ['menu']),
     upiQr: allowed(businessRoute('qr/payment', 'POST')),
+    openOrders: allowed(businessRoute('orders/active')),
+    addRounds: allowed(businessRoute('orders/:orderId/items', 'POST')),
+    printKot: POS_API.printKot && allowed(businessRoute('orders/:orderId/print-kot', 'POST')),
+    sendReceipt: allowed(businessRoute('orders/:orderId/send-receipt', 'POST')),
     canEnableFeature: can(ctx, { route: businessRoute('features/enable', 'POST') }).allowed,
   };
 }

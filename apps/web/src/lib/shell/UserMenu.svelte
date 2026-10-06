@@ -11,9 +11,11 @@
     roleLabel?: string | null;
     /** Full-width trigger with name and email, for the account rail footer. */
     wide?: boolean;
+    /** Avatar only (the till's top bar on smaller screens). */
+    compact?: boolean;
   }
 
-  let { user, roleLabel = null, wide = false }: Props = $props();
+  let { user, roleLabel = null, wide = false, compact = false }: Props = $props();
   const queryClient = useQueryClient();
   const displayName = $derived(user.name || user.email);
   let signingOut = $state(false);
@@ -41,7 +43,7 @@
         <span
           class={cn(
             'max-w-40 truncate text-left',
-            wide ? 'block min-w-0 flex-1' : 'hidden sm:block',
+            wide ? 'block min-w-0 flex-1' : compact ? 'hidden' : 'hidden sm:block',
           )}
           aria-hidden="true"
         >
@@ -57,7 +59,7 @@
         <span class="sr-only">{displayName}{roleLabel ? `, ${roleLabel}` : ''}, account menu</span>
         <Icon
           name={wide ? 'chevrons-up-down' : 'chevron-down'}
-          class={cn('text-muted-foreground', !wide && 'hidden sm:block')}
+          class={cn('text-muted-foreground', !wide && 'hidden sm:block', compact && 'sm:hidden')}
         />
       </Button>
     {/snippet}

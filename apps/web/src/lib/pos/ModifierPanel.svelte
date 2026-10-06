@@ -1,0 +1,346 @@
+<script lang="ts">
+  import {
+    choiceErrors,
+    defaultChoices,
+    groupRuleText,
+    toggleAddOn,
+    toggleGroupOption,
+    toggleRemoval,
+    unitMenuPriceMinor,
+    MAX_NOTES_LENGTH,
+    type LineChoices,
+    type PosItem,
+    type PosOption,
+  } from '@ocopus/client-core';
+  import {
+    Button,
+    Field,
+    Icon,
+    IconButton,
+    OptionGroup,
+    QuantityStepper,
+    Textarea,
+    cn,
+  } from '@ocopus/ui';
+  import { onMount, tick } from 'svelte';
+  import VegMark from '$lib/catalog/VegMark.svelte';
+  import { money } from './money';
+
+  /**
+   * The modifier panel (pos-redesign-brief §7): it takes the menu's place so
+   * the ticket stays in view. Required groups first, then optional ones,
+   * "Leave out" and a note. One 56 px control everywhere. The same rules as
+   * the server apply (required, min, max, options off today), but nothing is
+   * red until Add is pressed: then the first unmet group scrolls into view
+   * and says what it needs.
+   */
+  interface Props {
+    item: PosItem;
+    currency: string;
+    initial?: LineChoices | null;
+    initialQuantity?: number;
+    focusNote?: boolean;
+    onSubmit: (choices: LineChoices, quantity: number) => void;
+    onBack: () => void;
+  }
+
+  let {
+    item,
+    currency,
+    initial = null,
+    initialQuantity = 1,
+    focusNote = false,
+    onSubmit,
+    onBack,
+  }: Props = $props();
+
+  // svelte-ignore state_referenced_locally
+  let choices = $state<LineChoices>(initial ?? defaultChoices(item));
+  // svelte-ignore state_referenced_locally
+  let quantity = $state(initialQuantity);
+  // svelte-ignore state_referenced_locally
+  let noteOpen = $state(focusNote || !!initial?.notes);
+  let tried = $state(false);
+  let nudged = $state<string | null>(null);
+  let body = $state<HTMLElement | null>(null);
+  let noteRef = $state<HTMLTextAreaElement | null>(null);
+
+  const errors = $derived(choiceErrors(item, choices));
+  const valid = $derived(Object.keys(errors).length === 0);
+  const unit = $derived(unitMenuPriceMinor(item, choices));
+  const m = (minor: bigint) => money(minor, currency);
+  const detail = (o: PosOption) =>
+    !o.isAvailable ? 'Not today' : o.priceMinor > 0n ? `+${m(o.priceMinor)}` : undefined;
+  const opts = (list: readonly PosOption[], full = false, picked: readonly string[] = []) =>
+    list.map((o) => ({
+      value: o.id,
+      label: o.name,
+      detail: detail(o),
+      disabled: !o.isAvailable || (full && !picked.includes(o.id)),
+    }));
+
+  interface Section {
+    key: string;
+    title: string;
+    rule: string;
+  }
+  const sections = $derived.by((): Section[] => {
+    const out: Section[] = [];
+    if (item.sizes.length) out.push({ key: 'size', title: 'Size', rule: 'Pick 1 · Required' });
+    for (const g of item.groups.filter((g) => g.min > 0)) {
+      out.push({ key: `group:${g.id}`, title: g.name, rule: `${groupRuleText(g)} · Required` });
+    }
+    if (item.spiceLevels.length) out.push({ key: 'spice', title: 'Spice level', rule: 'Optional' });
+    for (const g of item.groups.filter((g) => g.min === 0)) {
+      out.push({ key: `group:${g.id}`, title: g.name, rule: groupRuleText(g) });
+    }
+    if (item.addOns.length) out.push({ key: 'addons', title: 'Add-ons', rule: 'Optional' });
+    if (item.removals.length) out.push({ key: 'removals', title: 'Leave out', rule: '' });
+    return out;
+  });
+
+  onMount(async () => {
+    await tick();
+    if (focusNote) noteRef?.focus();
+    else body?.querySelector<HTMLElement>('[role="radio"],[aria-pressed]')?.focus();
+  });
+
+  async function submit() {
+    tried = true;
+    if (!valid) {
+      const first = sections.find((s) => errors[s.key]) ?? null;
+      if (first) {
+        const el = body?.querySelector<HTMLElement>(`[data-group="${first.key}"]`);
+        el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        nudged = null;
+        await tick();
+        nudged = first.key;
+        el?.querySelector<HTMLElement>(
+          '[role="radio"]:not([data-disabled]),button:not(:disabled)',
+        )?.focus();
+      } else if (errors.notes) {
+        noteOpen = true;
+      }
+      return;
+    }
+    onSubmit({ ...choices, notes: choices.notes.trim() }, quantity);
+  }
+
+  function keys(event: KeyboardEvent) {
+    const target = event.target as HTMLElement;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      onBack();
+      return;
+    }
+    if (target.tagName === 'TEXTAREA') return;
+    if (event.key === 'Enter' && !target.closest('[role="radio"],button')) {
+      event.preventDefault();
+      void submit();
+      return;
+    }
+    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      void submit();
+      return;
+    }
+    // 1–9 picks the n-th option of the focused group.
+    if (/^[1-9]$/.test(event.key)) {
+      const group = target.closest<HTMLElement>('[data-group]');
+      const options = group
+        ? [...group.querySelectorAll<HTMLElement>('[role="radio"],[aria-pressed]')]
+        : [];
+      const option = options[Number(event.key) - 1];
+      if (option) {
+        event.preventDefault();
+        option.click();
+        option.focus();
+      }
+    }
+  }
+
+  function setSingle(key: string, v: string) {
+    if (key === 'size') choices = { ...choices, sizeId: v };
+    else if (key === 'spice')
+      choices = { ...choices, spiceLevelId: choices.spiceLevelId === v ? null : v };
+    else {
+      const g = item.groups.find((x) => `group:${x.id}` === key)!;
+      choices = toggleGroupOption({ ...choices, groups: { ...choices.groups, [g.id]: [] } }, g, v);
+    }
+  }
+</script>
+
+<div
+  class="flex h-full min-h-0 animate-panel-in flex-col bg-background"
+  role="region"
+  aria-label="Choices for {item.name}"
+>
+  <header class="flex shrink-0 items-start gap-2 border-b px-3 py-2 sm:px-4">
+    <IconButton label="Back to the menu" icon="arrow-left" onclick={onBack} class="shrink-0" />
+    <div class="flex min-w-0 flex-col gap-0.5 py-1.5">
+      <h2 class="flex items-center gap-2 text-[1.0625rem] leading-6 font-semibold text-foreground">
+        <VegMark veg={item.isVegetarian} />
+        <span class="truncate">{item.name}</span>
+        <span class="shrink-0 text-sm font-normal text-muted-foreground tabular-nums"
+          >{m(item.priceMinor)}</span
+        >
+      </h2>
+      {#if item.description}
+        <p class="line-clamp-2 text-[0.8125rem] leading-[1.125rem] text-muted-foreground">
+          {item.description}
+        </p>
+      {/if}
+    </div>
+  </header>
+
+  <div
+    bind:this={body}
+    class="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6"
+    role="presentation"
+    onkeydown={keys}
+  >
+    <div class="flex flex-col divide-y">
+      {#each sections as section (section.key)}
+        {@const error = tried ? errors[section.key] : undefined}
+        <section
+          class="flex flex-col gap-3 py-4 first:pt-0"
+          data-group={section.key}
+          aria-labelledby="mod-{section.key}"
+        >
+          <div
+            class={cn(
+              'flex items-baseline justify-between gap-3',
+              nudged === section.key && 'animate-nudge',
+            )}
+          >
+            <h3
+              id="mod-{section.key}"
+              class="text-[0.9375rem] leading-5 font-semibold text-foreground"
+            >
+              {section.title}
+            </h3>
+            {#if section.rule}
+              <span
+                class={cn(
+                  'text-[0.8125rem]',
+                  error ? 'font-medium text-destructive' : 'text-muted-foreground',
+                )}>{section.rule}</span
+              >
+            {/if}
+          </div>
+          {#if section.key === 'size'}
+            <OptionGroup
+              mode="single"
+              aria-labelledby="mod-size"
+              value={choices.sizeId ?? ''}
+              onChange={(v) => setSingle('size', v)}
+              options={opts(item.sizes)}
+            />
+          {:else if section.key === 'spice'}
+            <OptionGroup
+              mode="single"
+              aria-labelledby="mod-spice"
+              value={choices.spiceLevelId ?? ''}
+              onChange={(v) => setSingle('spice', v)}
+              options={opts(item.spiceLevels)}
+            />
+          {:else if section.key === 'addons'}
+            <OptionGroup
+              mode="multi"
+              aria-labelledby="mod-addons"
+              value={choices.addOnIds}
+              onChange={(v) => (choices = toggleAddOn(choices, item, v))}
+              options={opts(item.addOns)}
+            />
+          {:else if section.key === 'removals'}
+            <OptionGroup
+              mode="multi"
+              aria-labelledby="mod-removals"
+              value={choices.removals}
+              onChange={(v) => (choices = toggleRemoval(choices, item, v))}
+              options={item.removals.map((r) => ({ value: r, label: `No ${r}` }))}
+            />
+          {:else}
+            {@const g = item.groups.find((x) => `group:${x.id}` === section.key)!}
+            {@const picked = choices.groups[g.id] ?? []}
+            {#if g.max === 1}
+              <OptionGroup
+                mode="single"
+                aria-labelledby="mod-{section.key}"
+                value={picked[0] ?? ''}
+                onChange={(v) => setSingle(section.key, v)}
+                options={opts(g.options)}
+              />
+            {:else}
+              <OptionGroup
+                mode="multi"
+                aria-labelledby="mod-{section.key}"
+                value={picked}
+                onChange={(v) => (choices = toggleGroupOption(choices, g, v))}
+                options={opts(g.options, picked.length >= g.max, picked)}
+              />
+              {#if picked.length >= g.max}
+                <p class="text-[0.8125rem] text-muted-foreground">
+                  Up to {g.max}. Take one off to pick another.
+                </p>
+              {/if}
+            {/if}
+          {/if}
+          {#if error}
+            <p class="flex items-center gap-1.5 text-sm font-medium text-destructive" role="alert">
+              <Icon name="error" size={16} />{error}
+            </p>
+          {/if}
+        </section>
+      {/each}
+
+      <section class="py-4 first:pt-0" data-group="note">
+        {#if noteOpen}
+          <Field.Root invalid={tried && !!errors.notes}>
+            <Field.Label>Note for the kitchen</Field.Label>
+            <Textarea
+              bind:ref={noteRef}
+              rows={2}
+              maxlength={MAX_NOTES_LENGTH}
+              placeholder="Less oil, extra crisp…"
+              value={choices.notes}
+              oninput={(e) => (choices = { ...choices, notes: e.currentTarget.value })}
+            />
+            {#if tried && errors.notes}<Field.Error message={errors.notes} />{/if}
+          </Field.Root>
+        {:else}
+          <Button
+            variant="link"
+            class="h-12 px-0"
+            onclick={async () => {
+              noteOpen = true;
+              await tick();
+              noteRef?.focus();
+            }}
+          >
+            <Icon name="plus" />Add a note for the kitchen
+          </Button>
+        {/if}
+      </section>
+    </div>
+  </div>
+
+  <footer
+    class="flex shrink-0 items-center gap-3 border-t bg-background px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:px-6"
+  >
+    <QuantityStepper
+      value={quantity}
+      label={item.name}
+      size="compact"
+      onValueChange={(v) => (quantity = v)}
+    />
+    <Button
+      class="h-14 min-w-0 flex-1 text-base tabular-nums"
+      onclick={submit}
+      aria-keyshortcuts="Control+Enter"
+    >
+      <span class="truncate">{initial ? 'Update line' : 'Add'} · {m(unit * BigInt(quantity))}</span>
+    </Button>
+  </footer>
+</div>

@@ -14,6 +14,7 @@ export interface PosMenuSeed {
   soda: string;
   paneer: string;
   coffee: string;
+  coldCoffee: string;
   chutneys: string;
 }
 
@@ -101,7 +102,39 @@ export async function seedPosMenu(host: Owner): Promise<PosMenuSeed> {
     }),
     'item',
   );
-  return { dosa, chai, soda, paneer, coffee, chutneys };
+  // A simple item: short single-pick choices, chosen on the tile itself.
+  const temperature = idOf(
+    await post('/modifier-groups', {
+      name: 'Temperature',
+      required: true,
+      multiSelect: false,
+      options: [
+        { name: 'Hot', price: 0, sortOrder: 0 },
+        { name: 'Iced', price: 0, sortOrder: 1 },
+      ],
+    }),
+    'modifierGroup',
+  );
+  const coldCoffee = idOf(
+    await post('/items', {
+      name: 'Cold coffee',
+      price: 110,
+      categoryId: drinks,
+      isVegetarian: true,
+      modifiers: {
+        sizes: [
+          { name: 'S', price: 0, sortOrder: 0, isDefault: true },
+          { name: 'M', price: 20, sortOrder: 1 },
+          { name: 'L', price: 40, sortOrder: 2 },
+        ],
+      },
+    }),
+    'item',
+  );
+  await host.call('PUT', `${base}/items/${coldCoffee}/modifier-groups`, {
+    modifierGroupIds: [temperature],
+  });
+  return { dosa, chai, soda, paneer, coffee, coldCoffee, chutneys };
 }
 
 export async function seedTables(host: Owner): Promise<{ id: string; name: string }[]> {
@@ -139,4 +172,18 @@ export async function serverOrder(
     `/api/v1/business/${host.business.id}/orders/by-number/${encodeURIComponent(orderNumber)}`,
   );
   return (r as { order?: never }).order ?? (r as never);
+}
+
+/** A dine-in order seated at a table through the API (an occupied table, an open order). */
+export async function seatOrder(
+  host: Owner,
+  tableId: string,
+  items: { menuItemId: string; name: string; quantity: number; basePrice: number }[],
+): Promise<{ id: string; orderNumber: string }> {
+  const r = await host.call<{ order: { id: string; orderNumber: string } }>(
+    'POST',
+    `/api/v1/business/${host.business.id}/orders`,
+    { orderType: 'dine_in', tableId, items, idempotencyKey: `seed-${crypto.randomUUID()}` },
+  );
+  return r.order;
 }

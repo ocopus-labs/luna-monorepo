@@ -16,7 +16,8 @@
     label: string;
     min?: number;
     max?: number;
-    size?: 'md' | 'touch';
+    /** `compact` draws 32 px buttons with 48 px hit areas (the ticket's line actions). */
+    size?: 'md' | 'touch' | 'compact';
     disabled?: boolean;
     onValueChange?: (value: number) => void;
     /** Shown at `min`: the minus becomes "Remove". */
@@ -38,7 +39,13 @@
 
   const atMin = $derived(value <= min);
   const removes = $derived(atMin && !!onRemove);
-  const box = $derived(size === 'touch' ? 'size-12' : 'size-11');
+  const box = $derived(
+    size === 'touch'
+      ? 'size-12'
+      : size === 'compact'
+        ? 'relative size-8 rounded-lg bg-muted after:absolute after:-inset-2'
+        : 'size-11',
+  );
 
   function step(delta: number) {
     if (delta < 0 && removes) {
@@ -53,7 +60,11 @@
 <div
   role="group"
   aria-label="Quantity of {label}"
-  class={cn('inline-flex items-center rounded-lg border bg-card shadow-xs', className)}
+  class={cn(
+    'inline-flex items-center',
+    size === 'compact' ? 'gap-1.5' : 'rounded-lg border bg-card shadow-xs',
+    className,
+  )}
 >
   <button
     type="button"

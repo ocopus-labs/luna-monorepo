@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import type { BusinessContext, BusinessSummary } from '@ocopus/client-core';
-  import { Badge, BottomNav, IconButton } from '@ocopus/ui';
+  import { Badge, BottomNav } from '@ocopus/ui';
   import { goto, pushState } from '$app/navigation';
   import { page } from '$app/state';
   import { publicEnv } from '$lib/env';
@@ -71,10 +71,11 @@
   // The More sheet is a shallow-routing state, so the back gesture closes it
   // (FND-FR-119) instead of leaving the page.
   const moreOpen = $derived(page.state.sheet === 'more');
+  // Till mode (pos-redesign-brief §3): a work surface asks for the whole
+  // screen through its load data. No rail, bottom nav, planes or padding;
+  // the till brings its own rail and its own way to the app nav.
+  const till = $derived(page.data.shellFocus === true);
   let moreButton = $state<HTMLButtonElement | null>(null);
-  let headerMenuButton = $state<HTMLButtonElement | null>(null);
-  // A work surface (the POS) asks for the whole plane through its load data.
-  const focus = $derived(page.data.shellFocus === true);
 
   function setMoreOpen(open: boolean) {
     if (open && !moreOpen) pushState('', { sheet: 'more' });
@@ -97,72 +98,66 @@
   {/if}
 {/snippet}
 
-<ShellPlanes contentClass="max-w-6xl" {focus} banner={pendingDeletion ? deletionBanner : undefined}>
-  {#snippet railHeader()}
-    <div class="flex flex-col gap-4">
-      <div class="flex items-center justify-between gap-2 px-3 pt-2">
-        <a href="/dashboard" class="-m-1 rounded-lg p-1" aria-label="{appName}, all businesses">
-          <Brand name={appName} />
-        </a>
-        {@render plan()}
+{#if till}
+  <main id="main" tabindex="-1" data-till class="h-dvh overflow-hidden bg-background outline-none">
+    {@render children()}
+  </main>
+{:else}
+  <ShellPlanes contentClass="max-w-6xl" banner={pendingDeletion ? deletionBanner : undefined}>
+    {#snippet railHeader()}
+      <div class="flex flex-col gap-4">
+        <div class="flex items-center justify-between gap-2 px-3 pt-2">
+          <a href="/dashboard" class="-m-1 rounded-lg p-1" aria-label="{appName}, all businesses">
+            <Brand name={appName} />
+          </a>
+          {@render plan()}
+        </div>
+        <BusinessSwitcher current={business} {roleLabel} {businesses} side="bottom" />
       </div>
-      <BusinessSwitcher current={business} {roleLabel} {businesses} side="bottom" />
-    </div>
-  {/snippet}
-  {#snippet railNav()}
-    <NavGroups groups={nav.groups} activeHref={currentHref} label="Main" />
-  {/snippet}
-  {#snippet railFooter()}
-    {#if planNotice}<PlanCard notice={planNotice} />{/if}
-    <div class="border-t border-sidebar-border pt-2">
-      <UserMenu {user} wide />
-    </div>
-  {/snippet}
-  {#snippet mobileHeader()}
-    <div class="flex min-w-0 items-center gap-2.5">
-      {#if focus}
-        <!-- Tablets in a work surface have no rail and no bottom nav: the
-             full nav opens from here (phones keep the bottom nav's More). -->
-        <IconButton
-          label="Open navigation"
-          icon="drag"
-          class="-ml-2 hidden md:inline-flex"
-          bind:ref={headerMenuButton}
-          aria-expanded={moreOpen}
-          onclick={() => setMoreOpen(true)}
-        />
-      {/if}
-      <span
-        class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-sm font-semibold text-primary-foreground"
-        aria-hidden="true">{business.name.charAt(0)}</span
-      >
-      <span class="truncate font-semibold text-foreground">{business.name}</span>
-    </div>
-    <div class="flex shrink-0 items-center gap-2">
-      {@render plan()}
-      <UserMenu {user} {roleLabel} />
-    </div>
-  {/snippet}
-  {@render children()}
-</ShellPlanes>
+    {/snippet}
+    {#snippet railNav()}
+      <NavGroups groups={nav.groups} activeHref={currentHref} label="Main" />
+    {/snippet}
+    {#snippet railFooter()}
+      {#if planNotice}<PlanCard notice={planNotice} />{/if}
+      <div class="border-t border-sidebar-border pt-2">
+        <UserMenu {user} wide />
+      </div>
+    {/snippet}
+    {#snippet mobileHeader()}
+      <div class="flex min-w-0 items-center gap-2.5">
+        <span
+          class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-sm font-semibold text-primary-foreground"
+          aria-hidden="true">{business.name.charAt(0)}</span
+        >
+        <span class="truncate font-semibold text-foreground">{business.name}</span>
+      </div>
+      <div class="flex shrink-0 items-center gap-2">
+        {@render plan()}
+        <UserMenu {user} {roleLabel} />
+      </div>
+    {/snippet}
+    {@render children()}
+  </ShellPlanes>
 
-<BottomNav
-  items={bottomItems}
-  moreActive={moreOpen || (currentHref !== null && !bottomItems.some((i) => i.active))}
-  moreExpanded={moreOpen}
-  bind:moreRef={moreButton}
-  onMore={() => setMoreOpen(true)}
-/>
+  <BottomNav
+    items={bottomItems}
+    moreActive={moreOpen || (currentHref !== null && !bottomItems.some((i) => i.active))}
+    moreExpanded={moreOpen}
+    bind:moreRef={moreButton}
+    onMore={() => setMoreOpen(true)}
+  />
 
-<MoreSheet
-  open={moreOpen}
-  onOpenChange={setMoreOpen}
-  onNavigate={navigateFromMore}
-  returnFocusTo={focus && headerMenuButton?.offsetParent ? headerMenuButton : moreButton}
-  {user}
-  {roleLabel}
-  {business}
-  {businesses}
-  groups={nav.groups}
-  activeHref={currentHref}
-/>
+  <MoreSheet
+    open={moreOpen}
+    onOpenChange={setMoreOpen}
+    onNavigate={navigateFromMore}
+    returnFocusTo={moreButton}
+    {user}
+    {roleLabel}
+    {business}
+    {businesses}
+    groups={nav.groups}
+    activeHref={currentHref}
+  />
+{/if}

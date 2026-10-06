@@ -1,85 +1,51 @@
 # Design brief: the till (`/[business]/[slug]/pos`)
 
-- **Scope:** the POS order-entry and payment screen. Item grid on the saved POS layout, search and barcode, the modifier picker, the bill (order type, table, customer, lines, discount, server totals), park and resume, payment (cash, card, UPI, other digital, split), the receipt and the kitchen ticket, keyboard and touch. Transactions (`/pos/transactions`), gateways, loyalty, coupons and delivery are not in this pass (§7).
-- **Behaviour** comes from PRD 03 (and PRD 00 §6–§8, §13). This brief decides how it looks, moves and reads. Where they disagree, the PRD wins.
-- **Inherits** [auth-onboarding.md](auth-onboarding.md), [account-area.md](account-area.md) and [catalog.md](catalog.md): type, space, the owner's palette, §5a minimal cards, copy voice, motion, the tenant shell. Only what is new or different is here.
-- **Screens:** `docs/frontend/design/screens/pos/` (375 / 768 / 1280, light and dark), produced by `apps/web/tests/screens/pos.shots.ts` against the real local API.
-- **API:** the POS batch (PR #52): server-priced lines with `lines[]` on the quote, `ORDER_ITEM_INVALID` with a line index, table seating inside create, `GET …/orders/:id/receipt`, `POST …/orders/:id/print-kot`, idempotent create, manager PIN approval.
+- **Status:** built 2026-10-07 from [pos-redesign-brief.md](pos-redesign-brief.md) (the build spec), [pos-research.md](pos-research.md) (evidence and the critique of the first build) and the user's references [U01–U03](../design-refs/pos/). This file replaces the first till brief. It records what was built, where the build differs from the brief and why, and what is left.
+- **Behaviour** comes from [PRD 03](../prd/03-pos-checkout.md), updated on 2026-10-07 for the order-type action, later rounds, open orders, the new shortcuts and the removal of Park (POS-FR-57, -79..83).
+- **Inherits** [catalog.md](catalog.md), [account-area.md](account-area.md) and [auth-onboarding.md](auth-onboarding.md): type, the owner's palette, §5a minimal cards, copy voice.
+- **Screens:** [`screens/pos/`](screens/pos/) at 375 / 768 / 1024 / 1280, light and dark, from `apps/web/tests/screens/pos.shots.ts` against the real local API.
 
-## 1. What we looked at, and what we took
+## 1. The decisions, as built
 
-| Source | Took | Left |
+1. **Till mode.** The tenant shell steps aside (`shellFocus`): no app rail, bottom nav, planes or page padding. From 1024 the till has its own 64 px rail (Till, Tables, Open orders with a count, Shortcuts, Menu); below that a `≡` in the top bar opens the same destinations and the app nav in a left sheet, with "Leave till" first and "This order isn't sent yet. It's kept on this device." when it isn't. Esc closes the top-most panel and never leaves the till. Full screen is in the view menu.
+2. **Tiles by the menu.** Photo tiles (4 across at 1280, 3 at 1024, row tiles at 768) when at least half the available items have photos; compact text tiles otherwise; a per-device override (Automatic / Photos / Compact) in the view menu at the end of the category row. A missing photo shows the item's section glyph (Solar duotone), never a letter. Phones get 64 px rows with the control at the thumb edge: `+` for plain items, `›` for items with choices, an inline stepper once the item is on the order.
+3. **Tile data the API backs.** Name, veg / non-veg mark, price, "from" for priced sizes, "Options", "Combo", "Sold out". No "N sold", struck-through prices or "% Off". "Last N left" waits for BE-DR-01. Category chips show counts; their glyphs are a default picked from the section's name until POS tabs have an icon field (BE-POS-10). At 1280 chips are 80 px tiles; below, 48 px pills.
+4. **Choices.** Simple items (at most 3 single-pick groups, at most 4 options of at most 4 characters) expand on the tile (U01): round buttons, a stepper, "Add · ₹x"; Enter adds, Esc or a tap outside closes. Everything else opens the modifier panel in the menu's place, with the ticket still in view: required groups first, one 56 px control (radio or toggle), "Not today" for options switched off, a full multi-pick group disabling the rest, a collapsed note link, and a sticky "Add · ₹x". Nothing is red until Add; then the first unmet group scrolls into view and says what it needs. Digits 1–9 pick within the focused group.
+5. **The ticket is a list.** One row of chips (order type, table, customer); 56 px lines with quantity, name and the server's line total (the menu figure, muted, before the quote); one muted line of picks or "₹40.00 each". Tapping a line selects it: label / value rows (U01) and a row of Stepper, Choices, Note, Remove. No stepper at rest, one remove. Totals are the quote only: subtotal, discount with Change, service charge, the server's GST lines (collapsed to "CGST + SGST" with a disclosure below 1280), a dashed rule, and a bold total. Tender tiles, then the action.
+6. **The action follows the order type.** Dine-in: **Send to kitchen** (F10) creates the order with its table (the server seats it), prints the KOT and clears the till; **Charge** (outline, F7) creates and pays. Takeaway: **Charge** (F10). Dine-in without a table opens the table picker. Park is gone.
+7. **Payment in place.** It replaces the menu (a full-height sheet on phones); the ticket stays, read-only, "Paying order 4256". The amount due at 40 px, tender tiles, then per tender: cash with the received amount, fixed rows of quick cash (Exact, next ₹10 / ₹50 / ₹100 / ₹500 / ₹2,000), a 3 × 4 keypad (register entry in paise, `00`), and the change as the hero; UPI with a 240 px QR on a scan-paper well; card with the slip reference; split by amount (Equal with a parts stepper, or Custom), one key for the lot. "Pay a different amount", "Add tip" (₹20 / ₹50 / ₹100 / custom, card and UPI), Pay later.
+8. **Paid, in the same place.** A drawn check, "Paid ₹x", the order number with its last segment large (until BE-POS-09), the change to give at 40 px, and one row of Print, WhatsApp, Email and Print KOT; View receipt opens the 80 mm receipt from `GET …/orders/:id/receipt`. Nothing dismisses itself; Enter, a tile or the search starts the next order.
+9. **Tables and open orders.** Tables show every table, by section, with free / occupied in words, the server's running total and the minutes seated (warning text after 60 min, a device default until BE-POS-12). A free table is picked; an occupied one offers Pay, Add items and KOT. Open orders (`GET …/orders/active`, unpaid) show the readable number, type and table, items, age, kitchen status and balance, with Pay, KOT and Add items. **Add items** starts a round: the ticket reads "Order 4256 · new round", and Send round sends `POST …/orders/:id/items`.
+10. **Phone, one-handed.** Rows, a bottom bar with "n items · view order", the quote total and the primary action; the order sheet has a grabber and Done, with Clear in `⋯` (no collision with close).
+
+## 2. Where the build differs from the brief
+
+| Brief | Built | Why |
 |---|---|---|
-| design-refs R03 (POS grid and order panel) | Category chips over a grid of item tiles with an availability badge; an order panel that sets order type and table first; modifier tags and a stepper on each line; a discount row; totals; one primary action | Photos on every tile (we show them only when the menu has them); a bordered card per bill line; the panel as a floating card |
-| design-refs R04 (floor plan, table panel) | Tables grouped by section, status in words | The floor canvas (that is PRD 05's page) |
-| Square "Taking payment" ([flow](https://refero.design/flows/1942)) and its printable receipt ([page](https://refero.design/pages/9d861019-5ea2-46b3-b60f-d8bd4422f09f)) | Tender first, then the amount; the amount due as the largest figure in the dialog; a narrow single-column receipt with hairlines between header, lines, totals and payments | Card-reader steps, signature, the tip screen |
-| Mangomint checkout sidebar ([page](https://refero.design/pages/de37a497-9599-47a7-af35-e7fad5bad5da)) | The bill as a right-hand column on the same surface, divided by a hairline rather than boxed | Its table of past sales beside the till |
+| Payment header "← Back to order" | No back: the order already exists, so "Pay later" (and Esc) is the way out | Going back to an editable cart after create would invite a second order |
+| Defaults on an expanding tile: the menu default, else the first option | Required groups only; optional ones start empty | Preselecting "Hot" on an optional spice level changes the order without anyone choosing it |
+| Order note in `⋯` | Not offered; `⋯` has Priority and Clear | `CreateOrderDto` has no order-level note; line notes cover the kitchen |
+| GST lines "CGST 2.5 %" | "CGST" | The quote returns component amounts, not per-component rates; the till does no tax maths |
+| My shift in the rail | Not shown | POS-FR-74 isn't built (needs BE-new-FIN-03) |
+| A second round's KOT shows that round | The server's KOT for the whole order, marked as a reprint | `print-kot` prints the order; a per-round ticket needs an API |
+| Swipe left reveals Remove | Swipe left selects the line, which shows Remove | One remove affordance, wherever it's reached from |
+| Offline banner after 10 s | Built (Send and Charge off with the reason); offline capture is out of scope | PRD 03 §5.13 is a later pass |
 
-## 2. Principles (in addition to the earlier briefs)
+## 3. Motion
 
-1. **The server's figure, or no figure.** Every total on the till is the quote for the current cart; the line amounts are the quote's `lines[]` once quoted (the menu price, muted, before). While a quote is in flight the last one stays, dimmed, with "Updating…"; when it fails there is "Total unavailable" and Charge is disabled. Payment always charges the created order's `balanceDue`. Money is bigint paisa from the parser to the formatter; the only client sums are change, quick cash amounts and an even split.
-2. **A work surface, not a page.** The till takes the whole plane (`ShellPlanes focus`): no page padding, no content column, the rail only from `xl` so a tablet keeps its width for the grid and the bill. Below `xl` the top bar keeps a nav button; phones keep the bottom nav.
-3. **One tap for the common case.** An item with no choices goes straight on the bill; tapping it again bumps the quantity. Only items with options open the picker.
-4. **Refuse in place.** A required group, a full multi-pick group, an option switched off, a line the server refused: each is stated on the thing itself, in words, and the control that would fail is disabled, never a toast after the fact.
-5. **Keyboard and touch are both first-class.** Every action has a 48 px target and an F-key; nothing needs hover.
+Tile press scales to 0.98; the in-order count pops when it changes; a new line slides in and tints briefly; panels slide 16 px from the right with a fade; the success check draws in; a missed required group's header pulses once. With reduced motion, panels and the success state fade for 100 ms and everything else is instant. No shakes, counting numbers or sounds.
 
-## 3. Layout
+## 4. Keyboard
 
-- **Tablet and desktop (≥ 768):** the grid on the left scrolls on its own; the bill is a fixed-height right column (18 rem at `md`, 22 rem at `lg`, 24 rem at `xl`) with a hairline on its left, its lines scrolling between a fixed header (order type, table, customer) and a fixed footer (discount, totals, Park, Charge). The till fits the viewport: Charge is always in view.
-- **Phones (< 768):** the grid fills the screen; a sticky "View bill · n items · ₹total" bar sits above the bottom nav and opens the same bill in a bottom sheet.
-- **Grid:** auto-fill columns from 8 rem (two on a phone, three at 768, four from 1024). Tiles are the one card on the till: they are discrete, tappable objects.
+F1 / `?` shortcuts, F2 search (Enter adds the first match), F3 / Shift+F3 sections, F4 tables, F6 open orders, F7 Charge on dine-in, F8 the last unpaid order, F9 discount, F10 the primary action, `n*` then an item adds n, ↑ / ↓ on the ticket, `+` / `−` / Delete / Enter on a line, 1–9 in the choices panel, digits / Backspace / Alt+1…5 / Enter in payment, Esc for the top panel. A USB scanner works whenever the cursor isn't in a text field. Key hints show from 1024 on devices with a keyboard.
 
-## 4. Screen decisions
+## 5. New primitives (packages/ui)
 
-### Menu side
-- **Search** at the top (48 px, `F2`, "Search items or scan a barcode"). It searches the whole menu, not the tab; Enter adds the first match; ↓ moves into the grid; Esc clears it.
-- **Tabs** as pills: All, Favourites (when there are some, with a star), then the saved POS layout (or every active category). Each shows its count. ←/→ move between tabs; F3 / Shift+F3 from anywhere.
-- **Tile:** veg / non-veg mark, the name (two lines), a quiet detail line ("Choose options", "Combo · …"), the price, and small badges (Combo, Instant for an item with no kitchen ticket). A count badge at the top-left says how many are on the bill. Sold out stays in the grid, greyed, with "Sold out" in text, and can't be added.
-- **Tile menu** (managers): Add to favourites, Mark sold out / Mark available. Reached by the ⋯ button or the context-menu key / Shift+F10 on a focused tile.
-- **Edit POS tabs** (managers): an icon link to the catalog's POS layout page.
+`ItemTile` (photo / row / compact, glyph fallback, count pill inside, long press), `TenderTiles`, `Keypad`, `OptionGroup` (single / multi, regular / round), `TableTile`, `TillRail`, and a compact `QuantityStepper`. Icons: backspace, tune, dish, chat, wifi-off, fullscreen, share, cup, tea, dessert, bottle, open-orders, shift.
 
-### Modifier picker
-- A dialog with the item name, its menu price and description in the header; sections divided by hairlines: Size (radio cards), Spice level, each linked group with its rule on the right ("Pick 1–2 · Required"), Add-ons, Leave out ("No onion"), and a kitchen note.
-- Pick-one groups are radio cards; multi-pick groups are toggle buttons with a check and the price under the name. A full group disables the rest; an option off on the menu shows "Not available today" and can't be picked.
-- The footer has the quantity stepper and "Add · ₹210.00" (menu price × quantity). Pressing Add with a rule unmet shows the reason under that section and scrolls to it.
+## 6. Left for later (API and PRD)
 
-### Bill
-- Header: "Current sale · 3 items", Parked · n (when there are parked sales), Clear (asks first). Order type as a segmented control (only when there is a choice: takeaway always, dine-in when `tables` is on). Table and customer as dashed buttons until chosen.
-- Lines: name, picks as a muted line ("Large · Ghee roast · Tamarind · No onion"), the note with a note icon, the amount right-aligned, then the stepper (minus becomes remove at 1) and Edit for items with options. A flagged line shows the server's reason in the warning token and "Choose again".
-- Footer: the discount row ("Add discount" / "10% off · Change", F9), totals (subtotal, discount in the success token, service charge, the server's GST lines such as CGST and SGST, total at 24 px), notices, then Park (outline) and Charge (primary, the total on the right edge).
-- Notices stack above the actions, one sentence each: the menu changed (removed lines, options to choose again, old → new price), a price moved since it was rung up, the discount needs a manager (with Manager approval, Set to 20 %, Remove), "Discount approved by …", "Choose a table to place a dine-in order", the create error, and the locked state after an unknown outcome ("Retry sends the same order, so it can't be placed twice").
-
-### Payment
-- The amount due is the biggest thing in the dialog. Tender as a segmented control (the business's tenders, then Split). Enter records the exact balance in the default tender.
-- **Cash:** quick amounts (Exact, then the next round notes), cash received, and "Change to give" in 20 px.
-- **Card:** slip reference (required) and tip. **UPI:** the business's UPI QR for the amount on a scan-paper well, and an optional UTR. **Other digital:** an optional reference.
-- **Split:** two parts by default, cash first then the next tender, each with its method, amount and cash received or reference; Add part, Split evenly, and a live "₹x left to assign / Adds up".
-- A part payment keeps the dialog open on the new balance. "Pay later" (or Esc) saves the order unpaid; F8 reopens it.
-
-### Receipt and kitchen ticket
-- The receipt from `GET …/orders/:id/receipt`: business name, address and GSTIN, invoice and order number, type and table, time in the business zone, lines with their picks, totals with the server's GST lines, and every payment (cash with what was handed over and the change, tip). Print sends only the receipt, 80 mm wide; New sale is focused, so Enter starts the next one.
-- **Kitchen ticket:** from the receipt, or from the "saved unpaid" toast. It prints the server's KOT (`print-kot`); the second print comes back marked "REPRINT".
-
-### Parked sales
-- Park (F4) asks for a name, prefilled ("Table 4 · 3 items"). Parked sales (F6) lists them with type, item count and time; Resume parks the open sale in its place; Discard asks inline.
-
-## 5. States
-
-Loading mirrors the till (search bar, tab pills, a tile grid, the bill outline). A failed menu read shows the error with Retry, never an empty grid; an empty menu teaches with "Add an item" for managers. VIEWER and ACCOUNTANT get "You can't use the till" with no menu or quote request; POS off and grace read-only have their own notices. The bill's quote states are §2.1.
-
-## 6. New primitives (packages/ui)
-
-- **ItemTile:** the POS item card (veg slot, detail, price, badges, bill count, sold out, a side menu slot).
-- **QuantityStepper:** − n + with remove-at-minimum and announced quantity; 44 / 48 px.
-- **SegmentedControl:** a radio group drawn as a track; order type, tender, split method.
-- **Kbd:** shortcut hints.
-- **Icons:** printer, hold, user-add, customer, keyboard, qr, cart, note, card, split, takeaway, favourite, time, hash.
-
-## 7. Open items
-
-- **Gateways (Stripe, Razorpay)**, **loyalty redemption**, **coupon codes** and a **server-side pending gateway attempt** aren't on the API yet; the till hides them (`POS_API` flags in client-core).
-- **Parked sales are device-local.** There is no server-side held order (PRD 03 §3); a sale parked on one till can't be resumed on another.
-- **Delivery** isn't offered from the till: it needs the address, map pin and zone-fee capture of PRD 07 (BE-24).
-- **`GET …/tables` is cached for 10 s** (BE-46): the till marks a table it just seated as occupied itself until the server's list agrees.
-- **Offline** capture and replay (PRD 03 §5.13) are out of this pass.
-- **Transactions** (`/pos/transactions`, own-shift view) are the next POS screen.
+- **BE-POS-09** a daily short order number; **BE-POS-10** an icon on POS tabs; **BE-POS-11** bill split by item or seat; **BE-POS-12** business settings for "Print KOT on create" (per device today) and the seated-time warning; **BE-DR-01** "Last N left"; **BE-46** the 10 s tables cache (the till marks a table it just seated itself meanwhile).
+- `SendReceiptDto` exports with no properties in the contract; the client sends `{ channel, recipient }` as the API validates.
+- Gateways, loyalty, coupons, a server-side pending gateway attempt and offline capture stay behind `POS_API` flags or PRD changes.
+- Transactions and My shift are the next POS screens.

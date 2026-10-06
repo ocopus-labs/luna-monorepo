@@ -28,10 +28,10 @@ describe('POS primitives', () => {
     const onAdd = vi.fn();
     const user = userEvent.setup();
     render(PosHarness, { props: { onAdd } });
-    const chai = screen.getByRole('button', { name: /^Masala chai ₹40.00 Instant\s*\(2 on the bill\)$/ });
+    const chai = screen.getByRole('button', { name: /^Masala chai ₹40.00 Instant\s*\(2 on the order\)$/ });
     await user.click(chai);
     expect(onAdd).toHaveBeenCalledWith('Masala chai');
-    const soldOut = screen.getByRole('button', { name: 'Chicken 65 Sold out' });
+    const soldOut = screen.getByRole('button', { name: /Chicken 65/ });
     expect(soldOut).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByText('Sold out')).toBeInTheDocument();
   });

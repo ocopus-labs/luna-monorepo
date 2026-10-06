@@ -27,7 +27,14 @@
 {#if pos && pos.access.sell}
   <h1 class="sr-only">{label}</h1>
   {#key pos.businessId}
-    <PosRegister page={pos} tenders={data.tenders} initialTableId={tableParam} />
+    <PosRegister
+      page={pos}
+      tenders={data.tenders}
+      initialTableId={tableParam}
+      nav={data.outcome === 'ok' && data.nav ? data.nav : { groups: [], bottom: [] }}
+      user={data.user}
+      roleLabel={data.outcome === 'ok' ? (data.roleLabel ?? '') : ''}
+    />
   {/key}
 {:else if pos && business}
   <!-- Not a work surface: the shell's normal page column (shellFocus is off). -->

@@ -2,87 +2,127 @@
   import {
     ApiError,
     CartNotSendableError,
+    addItemsToOrder,
+    browserStorage,
     buildOrderItems,
     cartHash,
     createBody,
     createOrder,
     defaultChoices,
-    defaultHoldLabel,
     fetchFavorites,
+    fetchOpenOrders,
     fetchPosCustomer,
     fetchPosMenu,
     fetchPosOrder,
     fetchPosTables,
-    fetchOrderReceipt,
     flagLine,
     flagLinesFromMessage,
+    invalidateCatalog,
     isPriceChange,
     lineErrorFrom,
     lineErrorMessage,
-    printKot,
-    invalidateCatalog,
     needsChoices,
     newAttemptKey,
     outcomeUnknown,
     posKeys,
     posTabs,
+    printKot,
     quoteBody,
     quoteOrder,
+    readPrintKotOnCreate,
+    readTileDensity,
     setFavorite,
-    startTableSession,
+    shortOrderNumber,
+    tileDensity,
     toPresentedError,
     toggleItemAvailability,
-    POS_API,
+    writePrintKotOnCreate,
+    writeTileDensity,
     type CartLine,
     type LineChoices,
     type ManualTender,
     type PosItem,
     type PosKot,
     type PosOrder,
-    type PosReceipt,
+    type PosTable,
+    type TileDensitySetting,
   } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
-  import { Alert, Button, EmptyState, ErrorState, Icon, Sheet, Skeleton, toast } from '@ocopus/ui';
+  import {
+    Alert,
+    Button,
+    Dialog,
+    DropdownMenu,
+    EmptyState,
+    ErrorState,
+    Icon,
+    IconButton,
+    Input,
+    Kbd,
+    Sheet,
+    Skeleton,
+    TillRail,
+    cn,
+    toast,
+    type TillRailItem,
+  } from '@ocopus/ui';
   import { STAFF_MAX_DISCOUNT_PERCENT } from '@ocopus/validation';
   import { onMount, tick } from 'svelte';
+  import { MediaQuery } from 'svelte/reactivity';
+  import type { ShellNav } from '$lib/nav/tenant-nav';
   import { browserStaffClient } from '$lib/session/staff';
-  import { ORDER_TYPE_LABELS, type PosPage } from './access';
+  import UserMenu from '$lib/shell/UserMenu.svelte';
+  import type { PosPage } from './access';
   import ApprovalDialog from './ApprovalDialog.svelte';
-  import BillPane from './BillPane.svelte';
-  import ChoicesDialog from './ChoicesDialog.svelte';
   import CustomerSheet from './CustomerSheet.svelte';
   import DiscountDialog from './DiscountDialog.svelte';
-  import HeldSales from './HeldSales.svelte';
-  import MenuPane from './MenuPane.svelte';
-  import { money, type QuoteView } from './money';
-  import PaymentDialog from './PaymentDialog.svelte';
   import KotTicket from './KotTicket.svelte';
+  import MenuArea, { type MenuLayout } from './MenuArea.svelte';
+  import ModifierPanel from './ModifierPanel.svelte';
+  import { money, type QuoteView } from './money';
+  import OpenOrdersPanel from './OpenOrdersPanel.svelte';
+  import PaymentPanel from './PaymentPanel.svelte';
   import { printElement } from './print';
-  import ReceiptDialog from './ReceiptDialog.svelte';
   import { Register, discountKey } from './register.svelte';
   import ShortcutsDialog from './ShortcutsDialog.svelte';
-  import TablePicker from './TablePicker.svelte';
+  import SuccessPanel from './SuccessPanel.svelte';
+  import TablesPanel from './TablesPanel.svelte';
+  import { tenderOptions, type TenderChoice } from './tenders';
+  import Ticket from './Ticket.svelte';
+  import TillNavSheet from './TillNavSheet.svelte';
 
   /**
-   * The till (PRD 03): menu on the left, the bill on the right (a sheet on
-   * phones). Every total is the server quote for the current cart; Charge
-   * creates the order with one attempt key and opens payment against the
-   * order's own balance. See docs/frontend/design/pos.md.
+   * The till (PRD 03; docs/frontend/design/pos.md). Till mode: its own rail,
+   * the menu, and the ticket beside it; payment, choices, tables and open
+   * orders take the menu's place so the ticket stays in view. Every total
+   * is the server quote for the current cart; the order's balance is what
+   * gets charged.
    */
   interface Props {
     page: PosPage;
     tenders: readonly ManualTender[];
     /** `?table=<id>` preselects a table and switches to dine-in (POS-FR-28). */
     initialTableId: string | null;
+    nav: ShellNav;
+    user: { name: string; email: string; image?: string | null };
+    roleLabel: string;
   }
 
-  let { page, tenders, initialTableId }: Props = $props();
+  let { page, tenders, initialTableId, nav, user, roleLabel }: Props = $props();
   // svelte-ignore state_referenced_locally
   const { businessId, currency, access } = page;
   const client = browserStaffClient();
   const queryClient = useQueryClient();
   // svelte-ignore state_referenced_locally
   const register = new Register(page);
+
+  // ── Breakpoints (brief §4) ────────────────────────────────────────────
+  const wide = new MediaQuery('min-width: 768px', true);
+  const desk = new MediaQuery('min-width: 1024px', true);
+  const xl = new MediaQuery('min-width: 1280px', true);
+  const coarse = new MediaQuery('pointer: coarse', false);
+  let usedKeyboard = $state(false);
+  const showKeys = $derived(desk.current && (!coarse.current || usedKeyboard));
 
   // ── Reads ─────────────────────────────────────────────────────────────
   const menuQuery = createQuery(() => ({
@@ -95,14 +135,23 @@
     queryFn: () => fetchFavorites(client, businessId),
     staleTime: 30_000,
   }));
-  let tablesOpen = $state(false);
+
+  type Panel = 'menu' | 'modifiers' | 'payment' | 'success' | 'tables' | 'orders';
+  let panel = $state<Panel>('menu');
+
   const tablesQuery = createQuery(() => ({
     queryKey: posKeys.tables(businessId),
-    queryFn: () => fetchPosTables(client, businessId),
-    enabled: access.tables && (tablesOpen || register.cart.tableId !== null),
+    queryFn: () => fetchPosTables(client, businessId, currency),
+    enabled: access.tables && (panel === 'tables' || register.cart.tableId !== null),
     staleTime: 0,
   }));
-  // A restored cart carries only the customer id; their name is refetched (POS-FR-14).
+  const openOrdersQuery = createQuery(() => ({
+    queryKey: posKeys.openOrders(businessId),
+    queryFn: () => fetchOpenOrders(client, businessId),
+    enabled: access.openOrders,
+    staleTime: 15_000,
+    refetchInterval: 60_000,
+  }));
   const customerQuery = createQuery(() => ({
     queryKey: posKeys.customer(businessId, register.cart.customerId ?? ''),
     queryFn: () => fetchPosCustomer(client, businessId, register.cart.customerId!),
@@ -118,7 +167,6 @@
   );
 
   const menu = $derived(menuQuery.data ?? null);
-  // A new menu (first load, a publish, a catalog edit) re-checks the cart (POS-FR-11).
   $effect(() => {
     if (menu) register.resolveAgainst(menu);
   });
@@ -129,19 +177,59 @@
   );
   const inCart = $derived.by(() => {
     const counts: Record<string, number> = {};
-    for (const l of register.cart.lines)
+    for (const l of register.cart.lines) {
       counts[l.menuItemId] = (counts[l.menuItemId] ?? 0) + l.quantity;
+    }
     return counts;
   });
 
+  // ── Device settings (brief §5.2, §6) ──────────────────────────────────
+  let densitySetting = $state<TileDensitySetting>('auto');
+  let printKotOnCreate = $state(false);
+  let now = $state(Date.now());
+  let online = $state(true);
+  let offlineLong = $state(false);
+
   onMount(() => {
+    densitySetting = readTileDensity(browserStorage());
+    printKotOnCreate = readPrintKotOnCreate(browserStorage());
     if (initialTableId && access.tables) register.setTable(initialTableId);
+    const tickTimer = setInterval(() => (now = Date.now()), 30_000);
+    let offlineTimer: ReturnType<typeof setTimeout> | undefined;
+    const sync = () => {
+      online = navigator.onLine;
+      clearTimeout(offlineTimer);
+      if (online) offlineLong = false;
+      else offlineTimer = setTimeout(() => (offlineLong = true), 10_000);
+    };
+    sync();
+    window.addEventListener('online', sync);
+    window.addEventListener('offline', sync);
+    return () => {
+      clearInterval(tickTimer);
+      clearTimeout(offlineTimer);
+      window.removeEventListener('online', sync);
+      window.removeEventListener('offline', sync);
+    };
   });
+
+  const density = $derived(menu ? tileDensity(menu, densitySetting) : 'compact');
+  const layout = $derived<MenuLayout>(
+    !wide.current ? 'list' : !desk.current ? (density === 'photo' ? 'row' : 'compact') : density,
+  );
+
+  function setDensity(s: TileDensitySetting) {
+    densitySetting = s;
+    writeTileDensity(browserStorage(), s);
+  }
 
   // ── Tabs and search ───────────────────────────────────────────────────
   let tab = $state('all');
   let query = $state('');
   let searchRef = $state<HTMLInputElement | null>(null);
+  let gridRef = $state<HTMLElement | null>(null);
+  /** `3*` then an item adds three (brief §12). */
+  let pendingQty = $state<number | null>(null);
 
   function cycleTab(delta: number) {
     if (!menu) return;
@@ -161,7 +249,6 @@
       ? register.approval.token
       : null,
   );
-  // What can be sent right now; a line needing attention blocks the quote.
   const sendable = $derived.by(() => {
     if (!menu || register.cart.lines.length === 0) return null;
     try {
@@ -174,7 +261,6 @@
       throw e;
     }
   });
-  // Debounced 300 ms: typing 1 → 5 sends one or two quotes, not five.
   let settledKey = $state('');
   let settledBody = $state.raw<ReturnType<typeof quoteBody> | null>(null);
   $effect(() => {
@@ -204,29 +290,27 @@
   const quote = $derived.by((): QuoteView => {
     if (register.cart.lines.length === 0) return { status: 'empty' };
     if (sendable && 'blocked' in sendable) {
-      return { status: 'blocked', message: 'Fix the lines marked below to see the total.' };
+      return { status: 'blocked', message: 'Fix the lines marked above to see the total.' };
     }
     if (quoteError) {
       const p = toPresentedError(quoteError);
       return { status: 'error', message: p.message, code: quoteCode, retryAfter: null };
     }
-    if (current && quoteQuery.isSuccess && !quoteQuery.isFetching)
+    if (current && quoteQuery.isSuccess && !quoteQuery.isFetching) {
       return { status: 'ready', pricing: quoteQuery.data.pricing };
+    }
     return { status: 'updating', previous: lastPricing };
   });
-  // The server's own line totals, once the quote is for this cart.
   const serverLines = $derived(
-    quote.status === 'ready' && quoteQuery.data
-      ? quoteQuery.data.lines.map((l) => l.totalMinor)
-      : null,
+    quote.status === 'ready' && quoteQuery.data ? quoteQuery.data.lines : null,
   );
 
   /**
    * A cart line the server refused (`ORDER_ITEM_INVALID`, POS-FR-19): a price
-   * that moved refetches the menu and re-quotes (the lines hold references,
-   * so they pick up the new price); anything else flags that line with what
-   * to do, and Charge waits until it is fixed.
+   * that moved refetches the menu and re-quotes; anything else flags that
+   * line with what to do.
    */
+  let priceNotice = $state<string | null>(null);
   let handledError: unknown = null;
   function applyLineError(failure: unknown): boolean {
     if (!(failure instanceof ApiError) || failure.status !== 400) return false;
@@ -237,8 +321,7 @@
       return true;
     }
     if (isPriceChange(e)) {
-      priceNotice =
-        'A price changed on the menu since this was rung up. The bill shows the new price.';
+      priceNotice = 'A price changed on the menu. The order shows the new price.';
       void queryClient.invalidateQueries({ queryKey: posKeys.menu(businessId) });
       return true;
     }
@@ -246,18 +329,14 @@
       e.groupId && menu
         ? menu.items.flatMap((i) => i.groups).find((g) => g.id === e.groupId)
         : null;
-    if (e.lineIndex !== null)
+    if (e.lineIndex !== null) {
       register.replace(flagLine(register.cart, e.lineIndex, lineErrorMessage(e, group?.name)));
-    if (
-      e.reason === 'item_not_found' ||
-      e.reason === 'item_unavailable' ||
-      e.reason === 'option_unavailable'
-    ) {
+    }
+    if (['item_not_found', 'item_unavailable', 'option_unavailable'].includes(e.reason)) {
       void queryClient.invalidateQueries({ queryKey: posKeys.menu(businessId) });
     }
     return true;
   }
-  let priceNotice = $state<string | null>(null);
   $effect(() => {
     const e = quoteError;
     if (e && e !== handledError) {
@@ -266,68 +345,74 @@
     }
   });
 
-  const dineInNeedsTable = $derived(
-    register.cart.orderType === 'dine_in' && !register.cart.tableId,
-  );
-  // ── Create, then pay (POS-FR-32..34, -20) ─────────────────────────────
+  // ── Tender, create, send, pay ─────────────────────────────────────────
+  const tenderTiles = $derived(tenderOptions(tenders));
+  let tender = $state<TenderChoice>('cash');
+  $effect.pre(() => {
+    if (!tenderTiles.some((t) => t.value === tender))
+      tender = (tenderTiles[0]?.value ?? 'cash') as TenderChoice;
+  });
+
   let creating = $state(false);
-  const canCharge = $derived(quote.status === 'ready' && !dineInNeedsTable && !creating);
   let createError = $state<string | null>(null);
+  let paying = $state.raw<PosOrder | null>(null);
   /**
    * Tables this till just seated. `GET …/tables` is cached for 10 s on the
-   * server (BE-46), so the picker could still offer one; these are shown
-   * occupied until the server's list agrees.
+   * server (BE-46), so the picker could still offer one; they show occupied
+   * until the server's list agrees.
    */
-  let seatedHere = $state.raw<string[]>([]);
-  let sessionNotice = $state<{ order: PosOrder; tableId: string; tableName: string } | null>(null);
-  let paying = $state.raw<PosOrder | null>(null);
-  let receipt = $state.raw<PosReceipt | null>(null);
+  let seatedHere = $state.raw<Record<string, PosOrder>>({});
+  const tablesView = $derived(
+    tablesQuery.data?.map((t) =>
+      seatedHere[t.id] && t.status === 'available'
+        ? {
+            ...t,
+            status: 'occupied',
+            session: {
+              orderId: seatedHere[t.id]!.id,
+              orderNumber: seatedHere[t.id]!.orderNumber,
+              startedAt: seatedHere[t.id]!.createdAt || null,
+              totalMinor: seatedHere[t.id]!.pricing.totalMinor,
+              itemCount: seatedHere[t.id]!.lines.length,
+            },
+          }
+        : t,
+    ),
+  );
+  /** The order being paid came from the ticket (so success clears the ticket). */
+  let payingFromCart = $state(false);
+  let paidChange = $state<bigint | null>(null);
+  let quotedForPay = $state<bigint | null>(null);
+  let lastUnpaid = $state.raw<PosOrder | null>(null);
+  let kotPrinted = $state.raw<string[]>([]);
   let kot = $state.raw<PosKot | null>(null);
   let kotElement = $state<HTMLElement | null>(null);
   let printingKot = $state(false);
 
-  /** The kitchen ticket from the server (first print, then reprints), POS-FR-52. */
-  async function kitchenTicket(orderId: string) {
-    printingKot = true;
-    try {
-      kot = await printKot(client, businessId, orderId);
-      await tick();
-      printElement(kotElement);
-      toast.success(kot.isReprint ? 'Kitchen ticket reprinted' : 'Kitchen ticket sent to print');
-    } catch (e) {
-      toast.error("Couldn't print the kitchen ticket", {
-        description: toPresentedError(e).message,
-      });
-    } finally {
-      printingKot = false;
-    }
+  const mode = $derived(
+    register.cart.appendTo
+      ? 'round'
+      : register.cart.orderType === 'dine_in'
+        ? 'dine_in'
+        : 'takeaway',
+  );
+  const blockedReason = $derived(
+    offlineLong ? 'Offline. Sending and payments wait for the connection.' : null,
+  );
+  const dineInNeedsTable = $derived(mode === 'dine_in' && !register.cart.tableId);
+
+  function refreshRoom() {
+    void queryClient.invalidateQueries({ queryKey: posKeys.tables(businessId) });
+    void queryClient.invalidateQueries({ queryKey: posKeys.openOrders(businessId) });
   }
 
-  async function showReceipt(order: PosOrder) {
-    try {
-      receipt = await fetchOrderReceipt(client, businessId, order.id);
-    } catch (e) {
-      toast.success(`Order ${order.orderNumber} paid`, {
-        description: `The receipt didn't load: ${toPresentedError(e).message}`,
-      });
-      queueMicrotask(() => searchRef?.focus());
-    }
-  }
-  /** The last order closed with a balance (F8 reopens it, POS-FR-48). */
-  let lastUnpaid = $state.raw<PosOrder | null>(null);
-
-  async function charge() {
-    if (!menu || creating) return;
-    if (dineInNeedsTable) {
-      tablesOpen = true;
-      return;
-    }
-    if (quote.status !== 'ready' && !register.locked) return;
+  /** Create the order with one attempt key, resent on retry (POS-FR-32). */
+  async function create(): Promise<PosOrder | null> {
+    if (!menu || creating) return null;
     const cart = register.cart;
     let body;
     try {
       buildOrderItems(cart, menu);
-      // Reuse the key while the attempt is unresolved (or for the same cart).
       const key =
         cart.attempt && (cart.attempt.unresolved || cart.attempt.hash === hash)
           ? cart.attempt.key
@@ -339,133 +424,250 @@
       register.replace({ ...cart, attempt: { key, hash, unresolved: true } });
     } catch (e) {
       createError = e instanceof Error ? e.message : String(e);
-      return;
+      return null;
     }
-    const quotedTotal = quote.status === 'ready' ? quote.pricing.totalMinor : null;
-    billOpen = false;
-    billReturn = false;
     creating = true;
     createError = null;
     try {
       const { order } = await createOrder(client, businessId, body);
-      const tableId = register.cart.tableId;
-      const tableName = table?.name ?? '';
+      register.replace({
+        ...register.cart,
+        attempt: { ...register.cart.attempt!, unresolved: false },
+      });
       register.approval = null;
-      register.reset();
-      tab = 'all';
-      query = '';
-      void queryClient.invalidateQueries({ queryKey: posKeys.tables(businessId) });
-      if (quotedTotal !== null && order.pricing.totalMinor !== quotedTotal) {
-        toast.info(`Total updated to ${money(order.pricing.totalMinor, order.currency)}`, {
-          description: 'The menu or a price changed while you were ringing this up.',
-        });
-      }
-      if (tableId && !POS_API.tableSessionOnCreate) {
-        await startTableSession(client, businessId, tableId, order)
-          .then(() => (seatedHere = [...seatedHere, tableId]))
-          .catch(() => {
-            sessionNotice = { order, tableId, tableName };
-          });
-      } else if (tableId) {
-        seatedHere = [...seatedHere, tableId];
-      }
-      if (access.pay && order.balanceDueMinor > 0n) paying = order;
-      else toast.success(`Order ${order.orderNumber} placed`);
+      refreshRoom();
+      return order;
     } catch (failure) {
       if (outcomeUnknown(failure)) {
         createError =
-          "Couldn't confirm the order was placed. Retry sends the same order, so it can't be placed twice.";
-        return;
+          "Couldn't confirm the order went through. Retry sends the same order, so it can't be placed twice.";
+        return null;
       }
       register.replace({ ...register.cart, attempt: null });
-      const p = toPresentedError(failure);
-      if (applyLineError(failure)) {
-        createError = null;
-        return;
-      }
+      if (applyLineError(failure)) return null;
       if (failure instanceof ApiError && failure.code === 'MANAGER_APPROVAL_EXPIRED') {
         register.approval = null;
         createError = 'The approval expired. Ask the manager again.';
         approvalOpen = true;
-        return;
+        return null;
       }
-      createError = p.message;
+      createError = toPresentedError(failure).message;
+      return null;
     } finally {
       creating = false;
     }
   }
 
-  async function retrySession() {
-    if (!sessionNotice) return;
-    const n = sessionNotice;
+  async function kitchenTicket(orderId: string, quiet = false) {
+    if (!access.printKot) return;
+    printingKot = true;
     try {
-      await startTableSession(client, businessId, n.tableId, n.order);
-      sessionNotice = null;
-      toast.success(`${n.tableName || 'The table'} marked occupied`);
+      kot = await printKot(client, businessId, orderId);
+      kotPrinted = [...kotPrinted, orderId];
+      await tick();
+      printElement(kotElement);
+      if (!quiet)
+        toast.success(kot.isReprint ? 'Kitchen ticket reprinted' : 'Kitchen ticket sent to print');
     } catch (e) {
-      toast.error("Couldn't mark the table occupied", { description: toPresentedError(e).message });
-    }
-  }
-
-  function paymentClosed(order: PosOrder) {
-    paying = null;
-    if (order.balanceDueMinor > 0n) {
-      lastUnpaid = order;
-      toast.info(`Order ${order.orderNumber} saved unpaid`, {
-        description: `${money(order.balanceDueMinor, order.currency)} due. Press F8 to take payment.`,
-        ...(POS_API.printKot
-          ? { action: { label: 'Kitchen ticket', onClick: () => void kitchenTicket(order.id) } }
-          : {}),
+      toast.error("Couldn't print the kitchen ticket", {
+        description: toPresentedError(e).message,
       });
+    } finally {
+      printingKot = false;
     }
-    queueMicrotask(() => searchRef?.focus());
   }
 
-  async function reopenLastUnpaid() {
-    if (!lastUnpaid) return;
+  function ready(): boolean {
+    if (register.cart.lines.length === 0 || blockedReason) return false;
+    return quote.status === 'ready' || register.locked;
+  }
+
+  /** Dine-in: create, seat the table (the server does it), print the KOT, clear. */
+  async function send() {
+    if (!menu || !ready()) return;
+    if (mode === 'round') return void sendRound();
+    if (dineInNeedsTable) {
+      openPanel('tables');
+      return;
+    }
+    const tableName = table?.name ?? null;
+    const tableId = register.cart.tableId;
+    const order = await create();
+    if (!order) return;
+    if (tableId) seatedHere = { ...seatedHere, [tableId]: order };
+    await kitchenTicket(order.id, true);
+    register.reset();
+    sheetOpen = false;
+    toast.success(
+      `Order ${shortOrderNumber(order.orderNumber)} sent${tableName ? ` · ${tableName}` : ''}`,
+      {
+        description: access.printKot ? 'The kitchen ticket is printing.' : undefined,
+        ...(access.pay ? { action: { label: 'Pay', onClick: () => void openPay(order.id) } } : {}),
+      },
+    );
+    lastUnpaid = order;
+    focusSearch();
+  }
+
+  /** A later round for an open order (`POST …/orders/:id/items`). */
+  async function sendRound() {
+    const round = register.cart.appendTo;
+    if (!menu || !round || creating) return;
+    let items;
     try {
-      const fresh = await fetchPosOrder(client, businessId, lastUnpaid.id);
+      items = buildOrderItems(register.cart, menu);
+    } catch (e) {
+      createError = e instanceof Error ? e.message : String(e);
+      return;
+    }
+    creating = true;
+    createError = null;
+    try {
+      const order = await addItemsToOrder(client, businessId, round.orderId, items);
+      await kitchenTicket(order.id, true);
+      register.reset();
+      sheetOpen = false;
+      refreshRoom();
+      toast.success(`Added to order ${shortOrderNumber(order.orderNumber)}`, {
+        description: `${money(order.balanceDueMinor, order.currency)} now due.`,
+      });
+      focusSearch();
+    } catch (failure) {
+      if (!applyLineError(failure)) createError = toPresentedError(failure).message;
+    } finally {
+      creating = false;
+    }
+  }
+
+  /** Charge: create (or reuse the order this cart already made), then pay in place. */
+  async function charge() {
+    if (!menu || !ready() || paying) return;
+    if (dineInNeedsTable) {
+      openPanel('tables');
+      return;
+    }
+    if (!access.pay) return void send();
+    quotedForPay = quote.status === 'ready' ? quote.pricing.totalMinor : null;
+    const seatedId = register.cart.tableId;
+    const order = await create();
+    if (!order) return;
+    if (seatedId) seatedHere = { ...seatedHere, [seatedId]: order };
+    if (mode === 'takeaway' && printKotOnCreate) void kitchenTicket(order.id, true);
+    sheetOpen = false;
+    if (order.balanceDueMinor <= 0n) {
+      paying = order;
+      payingFromCart = true;
+      paidChange = null;
+      panel = 'success';
+      return;
+    }
+    paying = order;
+    payingFromCart = true;
+    panel = 'payment';
+  }
+
+  async function openPay(orderId: string) {
+    if (paying) return;
+    try {
+      const fresh = await fetchPosOrder(client, businessId, orderId);
       if (fresh.balanceDueMinor <= 0n) {
-        lastUnpaid = null;
-        toast.info(`Order ${fresh.orderNumber} is already paid`);
+        toast.info(`Order ${shortOrderNumber(fresh.orderNumber)} is already paid`);
         return;
       }
+      quotedForPay = null;
       paying = fresh;
+      payingFromCart = false;
+      sheetOpen = false;
+      panel = 'payment';
     } catch (e) {
       toast.error("Couldn't open that order", { description: toPresentedError(e).message });
     }
   }
 
+  function payLater(order: PosOrder) {
+    const fromCart = payingFromCart;
+    paying = null;
+    panel = 'menu';
+    if (fromCart) register.reset();
+    refreshRoom();
+    if (order.balanceDueMinor > 0n) {
+      lastUnpaid = order;
+      toast.info(`Order ${shortOrderNumber(order.orderNumber)} saved unpaid`, {
+        description: `${money(order.balanceDueMinor, order.currency)} due. F8 takes payment.`,
+        action: { label: 'Pay', onClick: () => void openPay(order.id) },
+      });
+    }
+    focusSearch();
+  }
+
+  function paid(order: PosOrder, change: bigint | null) {
+    paying = order;
+    paidChange = change;
+    lastUnpaid = null;
+    panel = 'success';
+    refreshRoom();
+  }
+
+  /** Start the next order from the success state (POS-FR-15). */
+  function startNext() {
+    if (payingFromCart) register.reset();
+    paying = null;
+    paidChange = null;
+    payingFromCart = false;
+    panel = 'menu';
+  }
+
   // ── Lines ─────────────────────────────────────────────────────────────
-  let picking = $state.raw<{ item: PosItem; line: CartLine | null } | null>(null);
+  let picking = $state.raw<{ item: PosItem; line: CartLine | null; focusNote: boolean } | null>(
+    null,
+  );
+
+  function takeQty(): number {
+    const q = pendingQty ?? 1;
+    pendingQty = null;
+    return q;
+  }
 
   function pick(item: PosItem) {
-    if (register.locked) return;
+    if (panel === 'success') startNext();
+    if (register.locked || paying) return;
     if (!item.isAvailable) {
       toast.warning(`${item.name} is sold out`);
       return;
     }
     if (needsChoices(item)) {
-      picking = { item, line: null };
+      picking = { item, line: null, focusNote: false };
+      panel = 'modifiers';
       return;
     }
-    add(item, defaultChoices(item), 1);
+    add(item, defaultChoices(item), takeQty());
   }
 
   function add(item: PosItem, choices: LineChoices, quantity: number) {
     if (!menu) return;
+    if (panel === 'success') startNext();
     const r = register.add(item, choices, menu, quantity);
     if (!r.ok) {
       toast.warning(
         r.reason === 'full'
-          ? 'A bill can have 200 lines at most'
+          ? 'An order can have 200 lines at most'
           : r.reason === 'unavailable'
             ? `${item.name} is sold out`
             : r.reason === 'locked'
               ? 'Finish checking the last order first'
               : 'Choose the required options first',
       );
+    } else if ('vibrate' in navigator && coarse.current) {
+      navigator.vibrate?.(10);
     }
+  }
+
+  /** The phone list's inline stepper on a plain item. */
+  function step(item: PosItem, delta: number) {
+    const line = register.cart.lines.find((l) => l.menuItemId === item.id && !l.issue);
+    if (!line) return add(item, defaultChoices(item), 1);
+    if (line.quantity + delta <= 0) remove(line.lineId);
+    else register.setQuantity(line.lineId, line.quantity + delta);
   }
 
   function submitChoices(choices: LineChoices, quantity: number) {
@@ -475,16 +677,24 @@
       register.editLine(line.lineId, item, choices, menu);
       if (quantity !== line.quantity) register.setQuantity(line.lineId, quantity);
     } else {
-      add(item, choices, quantity);
+      add(item, choices, quantity * (pendingQty ?? 1));
+      pendingQty = null;
     }
-    picking = null;
-    queueMicrotask(() => searchRef?.focus());
+    closePicker();
   }
 
-  function edit(line: CartLine) {
+  function closePicker() {
+    picking = null;
+    if (panel === 'modifiers') panel = 'menu';
+    focusSearch();
+  }
+
+  function edit(line: CartLine, focusNote = false) {
     const item = menu?.byId.get(line.menuItemId);
     if (!item) return;
-    picking = { item, line };
+    sheetOpen = false;
+    picking = { item, line, focusNote };
+    panel = 'modifiers';
   }
 
   function remove(lineId: string) {
@@ -527,81 +737,57 @@
     }
   }
 
-  // ── Overlays ──────────────────────────────────────────────────────────
+  // ── Panels and overlays ───────────────────────────────────────────────
   let customerOpen = $state(false);
   let discountOpen = $state(false);
   let approvalOpen = $state(false);
-  let holdOpen = $state(false);
-  let heldOpen = $state(false);
   let helpOpen = $state(false);
-  let billOpen = $state(false);
+  let navOpen = $state(false);
+  let sheetOpen = $state(false);
 
-  /**
-   * Phones: the bill is a sheet, and a second sheet or dialog opened from it
-   * (table, customer, discount, a line's options…) would sit under it. Step
-   * the bill aside while the other overlay is open, and bring it back after.
-   */
-  let billReturn = false;
-  const fromBill = $derived(
-    tablesOpen || customerOpen || discountOpen || approvalOpen || holdOpen || heldOpen ||
-      confirmClear || !!picking,
-  );
-  $effect(() => {
-    if (fromBill && billOpen) {
-      billOpen = false;
-      billReturn = true;
-    } else if (!fromBill && billReturn) {
-      billReturn = false;
-      if (!paying && !receipt && register.cart.lines.length > 0) billOpen = true;
+  function openPanel(p: 'tables' | 'orders') {
+    if (paying) return;
+    picking = null;
+    sheetOpen = false;
+    panel = panel === p ? 'menu' : p;
+    if (p === 'orders') void openOrdersQuery.refetch();
+  }
+
+  function closePanel() {
+    if (panel === 'modifiers') return closePicker();
+    if (panel === 'success') return startNext();
+    if (panel === 'payment' && paying) return payLater(paying);
+    panel = 'menu';
+    focusSearch();
+  }
+
+  function focusSearch() {
+    if (wide.current) queueMicrotask(() => searchRef?.focus());
+  }
+
+  function startRound(order: { id: string; orderNumber: string; tableNumber: string | null }) {
+    if (register.cart.lines.length > 0 && !register.cart.appendTo) {
+      toast.warning('Send or clear the order on the till first');
+      return;
     }
-  });
+    register.startRound(order);
+    panel = 'menu';
+    focusSearch();
+  }
 
-  const anyOverlay = $derived(
-    !!picking ||
-      !!paying ||
-      !!receipt ||
-      customerOpen ||
-      discountOpen ||
-      approvalOpen ||
-      holdOpen ||
-      heldOpen ||
-      helpOpen ||
-      tablesOpen ||
-      confirmClear,
+  function pickTable(t: PosTable) {
+    register.setTable(t.id);
+    panel = 'menu';
+    focusSearch();
+  }
+
+  const dialogOpen = $derived(
+    customerOpen || discountOpen || approvalOpen || helpOpen || navOpen || confirmClear,
   );
+  // The phone order sheet still takes the till's F-keys; dialogs over it don't.
+  const overlay = $derived(dialogOpen || sheetOpen);
 
-  const holdLabel = $derived(
-    defaultHoldLabel(
-      register.cart,
-      table?.name ?? null,
-      ORDER_TYPE_LABELS[register.cart.orderType],
-    ),
-  );
-
-  function hold(label: string) {
-    const r = register.hold(label);
-    holdOpen = false;
-    billOpen = false;
-    if (r.ok) toast.success(`Parked “${r.sale.label}”`);
-    else
-      toast.warning(
-        r.reason === 'full'
-          ? 'Twelve sales are parked already. Resume or discard one first.'
-          : "This sale can't be parked right now",
-      );
-  }
-
-  function resume(id: string) {
-    const parked = register.resume(id, holdLabel, menu);
-    heldOpen = false;
-    if (parked) toast.info(`Parked “${parked.label}” to resume this one`);
-  }
-
-  function setMaxDiscount() {
-    register.setDiscount({ type: 'percentage', value: String(STAFF_MAX_DISCOUNT_PERCENT) });
-  }
-
-  // ── Keyboard and scanner (POS-FR-57, -58) ─────────────────────────────
+  // ── Keyboard and scanner (brief §12) ──────────────────────────────────
   let scan = { buffer: '', last: 0 };
 
   function isTextField(el: EventTarget | null): boolean {
@@ -609,45 +795,93 @@
     return el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName);
   }
 
+  function primary() {
+    if (mode === 'takeaway') void charge();
+    else void send();
+  }
+
   function onKeydown(event: KeyboardEvent) {
-    const fn = /^F\d{1,2}$/.test(event.key);
-    if (fn) {
-      // F5 (reload) and the browser's own keys are never taken.
-      const handled: Record<string, () => void> = {
+    usedKeyboard = true;
+    if (/^F\d{1,2}$/.test(event.key)) {
+      const run: Record<string, () => void> = {
         F1: () => (helpOpen = true),
         F2: () => {
-          billOpen = false;
-          searchRef?.focus();
-          searchRef?.select();
+          if (panel !== 'menu' && panel !== 'success') closePanel();
+          if (panel === 'success') startNext();
+          sheetOpen = false;
+          void tick().then(() => {
+            searchRef?.focus();
+            searchRef?.select();
+          });
         },
-        F3: () => cycleTab(event.shiftKey ? -1 : 1),
-        F4: () => register.cart.lines.length > 0 && !register.locked && (holdOpen = true),
-        F6: () => (heldOpen = true),
-        F8: () => void reopenLastUnpaid(),
-        F9: () => register.cart.lines.length > 0 && !register.locked && (discountOpen = true),
-        F10: () => !event.shiftKey && void charge(),
+        F3: () => panel === 'menu' && cycleTab(event.shiftKey ? -1 : 1),
+        F4: () => access.tables && openPanel('tables'),
+        F6: () => access.openOrders && openPanel('orders'),
+        F7: () => mode === 'dine_in' && void charge(),
+        F8: () => lastUnpaid && void openPay(lastUnpaid.id),
+        F9: () =>
+          register.cart.lines.length > 0 &&
+          !register.locked &&
+          !paying &&
+          !register.cart.appendTo &&
+          (discountOpen = true),
+        F10: () => !event.shiftKey && !paying && primary(),
       };
-      const run = handled[event.key];
-      if (!run || (anyOverlay && event.key !== 'F1')) return;
-      if (event.key === 'F10' && event.shiftKey) return;
+      const handler = run[event.key];
+      // F5 and the browser's own keys pass through.
+      if (!handler || (dialogOpen && event.key !== 'F1')) return;
+      if (panel === 'payment' && event.key !== 'F1') return;
       event.preventDefault();
-      run();
+      handler();
       return;
     }
-    if (anyOverlay || isTextField(event.target) || event.ctrlKey || event.metaKey || event.altKey)
+    if (overlay || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.key === 'Escape' && !isTextField(event.target)) {
+      if (panel === 'tables' || panel === 'orders') {
+        event.preventDefault();
+        closePanel();
+      } else if (register.selected) {
+        register.select(null);
+      }
       return;
-    // A USB scanner types fast and ends with Enter; it never goes into the search box.
-    const now = performance.now();
+    }
+    if (isTextField(event.target) || panel === 'payment' || panel === 'modifiers') return;
+    if (event.key === '?') {
+      event.preventDefault();
+      helpOpen = true;
+      return;
+    }
+    if (
+      panel === 'success' &&
+      event.key === 'Enter' &&
+      !(event.target instanceof HTMLButtonElement)
+    ) {
+      event.preventDefault();
+      startNext();
+      return;
+    }
+    const nowMs = performance.now();
     if (event.key === 'Enter') {
-      if (scan.buffer.length >= 4 && now - scan.last < 100) {
+      if (scan.buffer.length >= 4 && nowMs - scan.last < 100) {
         event.preventDefault();
         scanned(scan.buffer);
       }
       scan = { buffer: '', last: 0 };
       return;
     }
+    if (event.key === '*' && /^\d{1,3}$/.test(scan.buffer)) {
+      event.preventDefault();
+      const n = Number(scan.buffer);
+      pendingQty = n >= 1 ? Math.min(n, 999) : null;
+      scan = { buffer: '', last: 0 };
+      return;
+    }
     if (event.key.length === 1) {
-      scan = { buffer: now - scan.last < 100 ? scan.buffer + event.key : event.key, last: now };
+      // Typed digits for a quantity are slow; a scanner is fast. Keep both.
+      scan = {
+        buffer: nowMs - scan.last < 1500 ? scan.buffer + event.key : event.key,
+        last: nowMs,
+      };
     }
   }
 
@@ -660,82 +894,219 @@
     pick(item);
   }
 
+  // ── Notices (one at a time, brief §6) ─────────────────────────────────
+  type NoticeKind = 'lock' | 'manager' | 'menu' | 'price' | 'error' | 'table' | 'approved' | null;
+  const noticeKind = $derived.by((): NoticeKind => {
+    if (register.locked && createError) return 'lock';
+    if (quoteCode === 'DISCOUNT_REQUIRES_MANAGER') return 'manager';
+    if (register.notices.length > 0) return 'menu';
+    if (priceNotice) return 'price';
+    if (createError) return 'error';
+    if (dineInNeedsTable && register.cart.lines.length > 0) return 'table';
+    if (register.approval && approvalToken) return 'approved';
+    return null;
+  });
+
   const count = $derived(register.cart.lines.reduce((n, l) => n + l.quantity, 0));
+  const total = $derived(
+    quote.status === 'ready' ? money(quote.pricing.totalMinor, currency) : null,
+  );
+  const payingLabel = $derived(
+    paying
+      ? panel === 'success'
+        ? `Paid · order ${shortOrderNumber(paying.orderNumber)}`
+        : `Paying order ${shortOrderNumber(paying.orderNumber)}`
+      : null,
+  );
+  const dateLabel = $derived(
+    new Intl.DateTimeFormat('en-IN', {
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+      timeZone: page.timezone,
+    }).format(now),
+  );
+  const openCount = $derived(openOrdersQuery.data?.length ?? 0);
+  const tillHref = $derived(`${page.tenant}/pos`);
+
+  const railItems = $derived<TillRailItem[]>([
+    {
+      id: 'till',
+      label: 'Till',
+      icon: 'pos',
+      active: panel !== 'tables' && panel !== 'orders',
+      onSelect: () => (panel === 'tables' || panel === 'orders' ? closePanel() : undefined),
+    },
+    ...(access.tables
+      ? [
+          {
+            id: 'tables',
+            label: 'Tables',
+            icon: 'tables' as const,
+            shortcut: 'F4',
+            active: panel === 'tables',
+            disabled: !!paying,
+            onSelect: () => openPanel('tables'),
+          },
+        ]
+      : []),
+    ...(access.openOrders
+      ? [
+          {
+            id: 'orders',
+            label: 'Open orders',
+            icon: 'open-orders' as const,
+            shortcut: 'F6',
+            badge: openCount || null,
+            active: panel === 'orders',
+            disabled: !!paying,
+            onSelect: () => openPanel('orders'),
+          },
+        ]
+      : []),
+  ]);
+  const railFooter = $derived<TillRailItem[]>([
+    {
+      id: 'keys',
+      label: 'Shortcuts',
+      icon: 'keyboard',
+      shortcut: '?',
+      onSelect: () => (helpOpen = true),
+    },
+    { id: 'menu', label: 'Menu', icon: 'drag', onSelect: () => (navOpen = true) },
+  ]);
+
+  async function fullScreen() {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    } catch {
+      toast.info('Full screen is not available here');
+    }
+  }
 </script>
 
 <svelte:window onkeydown={onKeydown} />
 
-{#snippet billNotices()}
-  {#if register.notices.length > 0}
+{#snippet viewMenu()}
+  <DropdownMenu.Root>
+    <DropdownMenu.Trigger>
+      {#snippet child({ props })}
+        <IconButton
+          {...props}
+          label="View options"
+          icon="columns"
+          variant="ghost"
+          class="shrink-0"
+        />
+      {/snippet}
+    </DropdownMenu.Trigger>
+    <DropdownMenu.Content align="end" class="min-w-60">
+      <DropdownMenu.GroupHeading>Tiles on this device</DropdownMenu.GroupHeading>
+      {#each [['auto', 'Automatic'], ['photo', 'Photos'], ['compact', 'Compact']] as const as [value, label] (value)}
+        <DropdownMenu.Item onSelect={() => setDensity(value)}>
+          <Icon
+            name="check"
+            class={densitySetting === value ? 'opacity-100' : 'opacity-0'}
+          />{label}
+        </DropdownMenu.Item>
+      {/each}
+      {#if access.printKot}
+        <DropdownMenu.Separator />
+        <DropdownMenu.CheckboxItem
+          checked={printKotOnCreate}
+          onCheckedChange={(v) => {
+            printKotOnCreate = v;
+            writePrintKotOnCreate(browserStorage(), v);
+          }}
+        >
+          Print KOT when a takeaway is charged
+        </DropdownMenu.CheckboxItem>
+      {/if}
+      <DropdownMenu.Separator />
+      <DropdownMenu.Item onSelect={fullScreen}
+        ><Icon name="fullscreen" />Full screen</DropdownMenu.Item
+      >
+    </DropdownMenu.Content>
+  </DropdownMenu.Root>
+{/snippet}
+
+{#snippet notice()}
+  {#if noticeKind === 'lock'}
+    <Alert tone="warning" title="Checking the last order" role="alert">{createError}</Alert>
+  {:else if noticeKind === 'manager'}
+    <div class="flex flex-col gap-2" role="alert">
+      <p class="text-sm text-foreground">
+        {#if register.cart.discount?.type === 'percentage'}{Number(register.cart.discount.value)}%
+          is over your {STAFF_MAX_DISCOUNT_PERCENT}% limit.{:else}This discount is over your limit.{/if}
+      </p>
+      <div class="grid auto-cols-fr grid-flow-col gap-2">
+        {#if access.managerApproval}
+          <Button class="h-12 px-2" onclick={() => (approvalOpen = true)}>Manager PIN</Button>
+        {/if}
+        <Button
+          variant="outline"
+          class="h-12 px-2"
+          onclick={() =>
+            register.setDiscount({ type: 'percentage', value: String(STAFF_MAX_DISCOUNT_PERCENT) })}
+          >Set to {STAFF_MAX_DISCOUNT_PERCENT}%</Button
+        >
+        <Button variant="outline" class="h-12 px-2" onclick={() => register.setDiscount(null)}
+          >Remove</Button
+        >
+      </div>
+    </div>
+  {:else if noticeKind === 'menu'}
     <Alert tone="info" title="The menu changed" role="status">
       <ul class="flex flex-col gap-0.5">
         {#each register.notices as n, i (i)}
           <li>
-            {#if n.kind === 'removed'}{n.name} was removed: it's {n.reason === 'gone'
+            {#if n.kind === 'removed'}{n.name} came off: it's {n.reason === 'gone'
                 ? 'no longer on the menu'
                 : 'sold out'}.
             {:else if n.kind === 'choose-again'}{n.name}: an option changed, choose again.
-            {:else}{n.name}: {money(n.fromMinor, currency)} → {money(n.toMinor, currency)}.{/if}
+            {:else}{n.name}: price changed {money(n.fromMinor, currency)} → {money(
+                n.toMinor,
+                currency,
+              )}.{/if}
           </li>
         {/each}
       </ul>
-      {#snippet actions()}
-        <Button variant="ghost" size="sm" onclick={() => register.dismissNotices()}>Got it</Button>
-      {/snippet}
+      {#snippet actions()}<Button
+          variant="ghost"
+          size="sm"
+          onclick={() => register.dismissNotices()}>Got it</Button
+        >{/snippet}
     </Alert>
-  {/if}
-  {#if quoteCode === 'DISCOUNT_REQUIRES_MANAGER'}
-    <Alert tone="warning" title="This discount needs a manager" role="alert">
-      Up to {STAFF_MAX_DISCOUNT_PERCENT}% you can give yourself. Choose what to do:
-      {#snippet actions()}
-        <div class="flex flex-wrap gap-2">
-          {#if access.managerApproval}
-            <Button size="sm" onclick={() => (approvalOpen = true)}>Manager approval</Button>
-          {/if}
-          <Button variant="outline" size="sm" onclick={setMaxDiscount}
-            >Set to {STAFF_MAX_DISCOUNT_PERCENT}%</Button
-          >
-          <Button variant="ghost" size="sm" onclick={() => register.setDiscount(null)}
-            >Remove discount</Button
-          >
-        </div>
-      {/snippet}
-    </Alert>
-  {/if}
-  {#if register.approval && approvalToken}
-    <p class="flex items-center gap-1.5 text-xs text-muted-foreground">
-      <Icon name="check-circle" class="size-3.5 text-success" />Discount approved by {register
-        .approval.approverName}
-    </p>
-  {/if}
-  {#if dineInNeedsTable && register.cart.lines.length > 0}
-    <p class="text-sm text-muted-foreground">Choose a table to place a dine-in order.</p>
-  {/if}
-  {#if priceNotice}
+  {:else if noticeKind === 'price'}
     <Alert tone="info" role="status">
       {priceNotice}
-      {#snippet actions()}
-        <Button variant="ghost" size="sm" onclick={() => (priceNotice = null)}>Got it</Button>
-      {/snippet}
+      {#snippet actions()}<Button variant="ghost" size="sm" onclick={() => (priceNotice = null)}
+          >Got it</Button
+        >{/snippet}
     </Alert>
-  {/if}
-  {#if createError}
-    <Alert tone={register.locked ? 'warning' : 'destructive'} role="alert">{createError}</Alert>
-  {/if}
-  {#if sessionNotice}
-    <Alert tone="warning" role="alert" title="Table not marked occupied">
-      Order {sessionNotice.order.orderNumber} was placed, but {sessionNotice.tableName ||
-        'the table'} still shows as free.
-      {#snippet actions()}
-        <Button variant="outline" size="sm" onclick={retrySession}>Retry</Button>
-      {/snippet}
+  {:else if noticeKind === 'error'}
+    <Alert tone="destructive" role="alert">
+      {createError}
+      {#snippet actions()}<Button variant="ghost" size="sm" onclick={() => (createError = null)}
+          >Dismiss</Button
+        >{/snippet}
     </Alert>
+  {:else if noticeKind === 'table'}
+    <p class="flex items-center gap-2 text-sm text-muted-foreground">
+      <Icon name="tables" size={16} />Choose a table to send a dine-in order.
+    </p>
+  {:else if noticeKind === 'approved'}
+    <p class="flex items-center gap-1.5 text-sm text-muted-foreground">
+      <Icon name="check-circle" size={16} class="text-success" />Discount approved by {register
+        .approval?.approverName}
+    </p>
   {/if}
 {/snippet}
 
-{#snippet bill()}
+{#snippet ticket(variant: 'panel' | 'sheet')}
   {#if menu}
-    <BillPane
+    <Ticket
       cart={register.cart}
       {menu}
       {currency}
@@ -746,161 +1117,447 @@
       showCustomer={access.customers}
       {quote}
       {serverLines}
+      selected={register.selected}
+      justAdded={register.justAdded}
       locked={register.locked}
-      canCharge={register.locked ? !creating : canCharge}
-      charging={creating}
-      notices={billNotices}
-      heldCount={register.held.length}
-      onShowHeld={() => (heldOpen = true)}
+      {payingLabel}
+      busy={creating}
+      {blockedReason}
+      tenders={tenderTiles}
+      {tender}
+      canPay={access.pay}
+      thumbnails={density === 'photo' && desk.current}
+      narrow={!xl.current}
+      {showKeys}
+      {variant}
+      {notice}
+      onDone={() => (sheetOpen = false)}
       onOrderType={(t) => register.setOrderType(t)}
-      onPickTable={() => (tablesOpen = true)}
+      onTable={() => openPanel('tables')}
       onCustomer={() => (customerOpen = true)}
+      onSelect={(id) => register.select(id)}
       onQuantity={(id, q) => register.setQuantity(id, q)}
       onRemove={remove}
       onEdit={edit}
       onDiscount={() => (discountOpen = true)}
       onRetryQuote={() => quoteQuery.refetch()}
       onClear={() => (confirmClear = true)}
-      onHold={() => (holdOpen = true)}
+      onPriority={(p) => register.setPriority(p)}
+      onTender={(t) => (tender = t as TenderChoice)}
+      onSend={send}
       onCharge={charge}
     />
   {/if}
 {/snippet}
 
-<div
-  class="flex h-[calc(100dvh-4rem)] min-h-0 sm:h-[calc(100dvh-5.5rem)] xl:h-[calc(100dvh-1.5rem)]"
->
-  <div class="min-h-0 min-w-0 flex-1 overflow-y-auto pb-36 md:pb-0" data-menu-scroll>
-    {#if menuQuery.isError && !menu}
-      <div class="p-5">
-        <ErrorState
-          title="Couldn't load the menu"
-          message={toPresentedError(menuQuery.error).message}
-          onRetry={() => menuQuery.refetch()}
-          retrying={menuQuery.isFetching}
-          class="items-start text-left"
-        />
-      </div>
-    {:else if !menu}
-      <div class="flex flex-col gap-3 p-4 sm:p-5" aria-busy="true">
-        <span class="sr-only">Loading the menu…</span>
-        <Skeleton class="h-12 w-full rounded-lg" />
-        <div class="flex gap-1.5">
-          {#each [16, 20, 24, 18, 22] as w, i (i)}<Skeleton
-              class="h-11 rounded-full"
-              style="width: {w * 0.25}rem"
-            />{/each}
-        </div>
-        <div class="grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-2.5 sm:gap-3 lg:grid-cols-[repeat(auto-fill,minmax(8.75rem,1fr))]">
-          {#each Array.from({ length: 12 }, (_, i) => i) as i (i)}<Skeleton
-              class="h-28 rounded-xl"
-            />{/each}
-        </div>
-      </div>
-    {:else if menu.items.length === 0}
-      <div class="p-5">
-        <EmptyState
-          align="start"
-          icon="menu"
-          title="No items in this menu"
-          description={access.editLayout
-            ? 'Add items to the menu and they appear here, in the POS tabs you set.'
-            : 'A manager adds items to the menu; they appear here.'}
-        >
-          {#snippet actions()}
-            {#if access.editLayout}<Button href="{page.tenant}/menu/items/new">Add an item</Button
-              >{/if}
-          {/snippet}
-        </EmptyState>
-      </div>
-    {:else}
-      <MenuPane
-        {menu}
-        {favorites}
-        {inCart}
-        {tab}
-        {query}
-        bind:searchRef
-        canFavorite={access.favorites}
-        canToggleAvailability={access.toggleAvailability}
-        editLayoutHref={access.editLayout ? `${page.tenant}/menu/pos-layout` : null}
-        onTab={(k) => (tab = k)}
-        onQuery={(q) => (query = q)}
-        onPick={pick}
-        onFavorite={favorite}
-        onToggleAvailability={toggleAvailability}
+{#snippet panelBody()}
+  {#if panel === 'modifiers' && picking}
+    {#key picking}
+      <ModifierPanel
+        item={picking.item}
+        {currency}
+        initial={picking.line}
+        initialQuantity={picking.line?.quantity ?? 1}
+        focusNote={picking.focusNote}
+        onSubmit={submitChoices}
+        onBack={closePicker}
       />
+    {/key}
+  {:else if panel === 'payment' && paying}
+    {#key paying.id}
+      <PaymentPanel
+        order={paying}
+        {businessId}
+        {tenders}
+        initialTender={tender}
+        upiQr={access.upiQr}
+        businessName={page.businessName}
+        quotedTotalMinor={quotedForPay}
+        tenant={page.tenant}
+        {showKeys}
+        onUpdate={(o) => (paying = o)}
+        onPaid={paid}
+        onPayLater={payLater}
+      />
+    {/key}
+  {:else if panel === 'success' && paying}
+    <SuccessPanel
+      order={paying}
+      {businessId}
+      changeMinor={paidChange}
+      customer={payingFromCart ? customer : null}
+      timezone={page.timezone}
+      canSend={access.sendReceipt}
+      canPrintKot={access.printKot && paying.orderType !== 'dine_in'}
+      kotPrinted={kotPrinted.includes(paying.id)}
+      {printingKot}
+      {showKeys}
+      onPrintKot={() => paying && kitchenTicket(paying.id)}
+      onNewOrder={startNext}
+    />
+  {:else if panel === 'tables'}
+    <TablesPanel
+      tables={tablesView}
+      loading={tablesQuery.isFetching}
+      error={tablesQuery.isError ? tablesQuery.error : null}
+      {currency}
+      selectedId={register.cart.tableId}
+      warnAfter={60}
+      canPick={!register.cart.appendTo && access.orderTypes.includes('dine_in')}
+      canAddRound={access.addRounds}
+      canPrintKot={access.printKot}
+      {now}
+      onRetry={() => tablesQuery.refetch()}
+      onPick={pickTable}
+      onPay={(id) => void openPay(id)}
+      onKot={(id) => void kitchenTicket(id)}
+      onRound={(t) =>
+        t.session &&
+        startRound({
+          id: t.session.orderId,
+          orderNumber: t.session.orderNumber,
+          tableNumber: t.number,
+        })}
+      onClose={closePanel}
+    />
+  {:else if panel === 'orders'}
+    <OpenOrdersPanel
+      orders={openOrdersQuery.data}
+      loading={openOrdersQuery.isFetching}
+      error={openOrdersQuery.isError ? openOrdersQuery.error : null}
+      {now}
+      tenant={page.tenant}
+      canAddRound={access.addRounds}
+      canPrintKot={access.printKot}
+      onRetry={() => openOrdersQuery.refetch()}
+      onPay={(id) => void openPay(id)}
+      onKot={(id) => void kitchenTicket(id)}
+      onRound={(o) => startRound(o)}
+      onClose={closePanel}
+    />
+  {/if}
+{/snippet}
+
+{#snippet searchBox(cls: string)}
+  <div class={cn('relative min-w-0', cls)}>
+    <Icon
+      name="search"
+      class="pointer-events-none absolute top-1/2 left-3.5 size-5 -translate-y-1/2 text-muted-foreground"
+    />
+    <Input
+      bind:ref={searchRef}
+      type="search"
+      value={query}
+      oninput={(e) => {
+        query = e.currentTarget.value;
+        if (panel === 'success') startNext();
+        if (panel === 'tables' || panel === 'orders') panel = 'menu';
+      }}
+      onfocus={() => panel === 'success' && startNext()}
+      onkeydown={(e) => {
+        if (e.key === 'Enter' && menu) {
+          e.preventDefault();
+          const first = query.trim()
+            ? menu.items.find(
+                (i) =>
+                  i.isAvailable &&
+                  i.name.toLowerCase().includes(query.trim().toLowerCase().split(/\s+/)[0] ?? ''),
+              )
+            : null;
+          const exact = menu.items.find((i) => i.barcode === query.trim());
+          const hit = exact ?? first;
+          if (hit) {
+            pick(hit);
+            query = '';
+          }
+        } else if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          gridRef?.querySelector<HTMLElement>('[data-tile-button]')?.focus();
+        } else if (e.key === 'Escape' && query) {
+          e.preventDefault();
+          query = '';
+        }
+      }}
+      aria-label="Search the menu"
+      aria-keyshortcuts="F2"
+      placeholder={desk.current || !wide.current ? 'Search items or scan a barcode' : 'Search or scan'}
+      autocomplete="off"
+      enterkeyhint="go"
+      class={cn(
+        'h-12 rounded-xl pl-11 text-base',
+        showKeys ? 'pr-14' : 'pr-3',
+        pendingQty && 'pl-20',
+      )}
+    />
+    {#if pendingQty}
+      <span
+        class="pointer-events-none absolute top-1/2 left-10 -translate-y-1/2 rounded-md bg-primary px-1.5 text-sm font-semibold text-primary-foreground tabular-nums"
+        >{pendingQty}×</span
+      >
+    {/if}
+    {#if showKeys}<Kbd class="pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2"
+        >F2</Kbd
+      >{/if}
+  </div>
+{/snippet}
+
+<div class="flex h-dvh min-h-0 w-full overflow-hidden bg-background">
+  {#if desk.current}
+    <TillRail items={railItems} footer={railFooter} label="Till">
+      {#snippet brand()}
+        <span
+          class="flex size-10 items-center justify-center rounded-xl bg-primary text-base font-semibold text-primary-foreground"
+          aria-hidden="true">{page.businessName.charAt(0)}</span
+        >
+      {/snippet}
+    </TillRail>
+  {/if}
+
+  <!-- Menu side: top bar, then the menu or the panel in its place. -->
+  <div class="flex min-h-0 min-w-0 flex-1 flex-col">
+    <header
+      class={cn(
+        'flex shrink-0 items-center gap-3 px-4 md:h-16 md:px-5 lg:px-6',
+        wide.current ? 'border-b' : 'h-14',
+      )}
+    >
+      {#if !desk.current}
+        <IconButton
+          label="Open menu"
+          icon="drag"
+          class="-ml-2 shrink-0"
+          aria-expanded={navOpen}
+          onclick={() => (navOpen = true)}
+        />
+      {/if}
+      {#if wide.current}
+        {@render searchBox('max-w-[30rem] flex-1')}
+      {:else}
+        <span class="min-w-0 flex-1 truncate text-base font-semibold text-foreground"
+          >{page.businessName}</span
+        >
+      {/if}
+      <div class="ml-auto flex shrink-0 items-center gap-3">
+        <span
+          class="flex items-center gap-1.5 text-[0.8125rem] text-muted-foreground"
+          title={online ? 'Online' : 'Offline'}
+        >
+          <span
+            class={cn('size-2 rounded-full', online ? 'bg-success' : 'bg-warning')}
+            aria-hidden="true"
+          ></span>
+          <span class="sr-only lg:not-sr-only">{online ? '' : 'Offline'}</span>
+        </span>
+        {#if desk.current}<span class="text-[0.8125rem] text-muted-foreground">{dateLabel}</span
+          >{/if}
+        <UserMenu {user} {roleLabel} compact={!xl.current} />
+      </div>
+    </header>
+    {#if offlineLong}
+      <div
+        class="shrink-0 border-b bg-warning-soft px-5 py-2.5 text-sm text-warning-soft-foreground"
+        role="status"
+      >
+        <Icon name="wifi-off" size={16} class="mr-1.5 inline" />Offline. You can build the order.
+        Sending and payments wait for the connection.
+      </div>
+    {/if}
+
+    {#if wide.current && panel !== 'menu'}
+      <div class="min-h-0 flex-1">{@render panelBody()}</div>
+    {:else}
+      <div class="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-28 md:px-5 md:pt-4 md:pb-6 lg:px-6">
+        {#if !wide.current}
+          <div class="mb-3">{@render searchBox('w-full')}</div>
+        {/if}
+        {#if menuQuery.isError && !menu}
+          <ErrorState
+            title="Couldn't load the menu"
+            message={toPresentedError(menuQuery.error).message}
+            onRetry={() => menuQuery.refetch()}
+            retrying={menuQuery.isFetching}
+            class="items-start text-left"
+          />
+        {:else if !menu}
+          <div class="flex flex-col gap-4" aria-busy="true">
+            <span class="sr-only">Loading the menu…</span>
+            <div class="flex gap-2">
+              {#each [24, 20, 22, 18, 26] as w, i (i)}<Skeleton
+                  class={cn('shrink-0', xl.current ? 'h-20 w-24 rounded-2xl' : 'h-12 rounded-full')}
+                  style={xl.current ? undefined : `width: ${w * 0.25}rem`}
+                />{/each}
+            </div>
+            <div
+              class={cn(
+                'grid gap-4',
+                wide.current ? 'grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))]' : 'grid-cols-1',
+              )}
+            >
+              {#each Array.from({ length: wide.current ? 8 : 6 }, (_, i) => i) as i (i)}
+                <Skeleton class={wide.current ? 'h-56 rounded-2xl' : 'h-16 rounded-xl'} />
+              {/each}
+            </div>
+          </div>
+        {:else if menu.items.length === 0}
+          <EmptyState
+            align="start"
+            icon="menu"
+            title="No items in this menu"
+            description={access.editLayout
+              ? 'Add items to the menu and they show up here, in the POS sections you set.'
+              : 'A manager adds items to the menu; they show up here.'}
+          >
+            {#snippet actions()}
+              {#if access.editLayout}<Button href="{page.tenant}/menu/items/new">Add an item</Button
+                >{/if}
+            {/snippet}
+          </EmptyState>
+        {:else}
+          <MenuArea
+            {menu}
+            {favorites}
+            {inCart}
+            {tab}
+            {query}
+            {layout}
+            bigChips={xl.current}
+            canFavorite={access.favorites}
+            canToggleAvailability={access.toggleAvailability}
+            {viewMenu}
+            bind:gridRef
+            onTab={(k) => (tab = k)}
+            onPick={pick}
+            onAddSimple={(item, choices, qty) => add(item, choices, qty * takeQty())}
+            onStep={step}
+            onFavorite={favorite}
+            onToggleAvailability={toggleAvailability}
+          />
+        {/if}
+      </div>
     {/if}
   </div>
 
-  <aside
-    class="hidden w-[18rem] shrink-0 border-l md:flex md:flex-col lg:w-[22rem] xl:w-[24rem]"
-    aria-label="Bill"
-  >
-    {#if menu}{@render bill()}{:else}
-      <div class="flex flex-col gap-3 p-5" aria-hidden="true">
-        <Skeleton class="h-5 w-32" /><Skeleton class="h-12 w-full" /><Skeleton
-          class="h-12 w-full"
-        />
-      </div>
-    {/if}
-  </aside>
+  {#if wide.current}
+    <aside class="flex w-[21rem] shrink-0 flex-col lg:w-[22.5rem] xl:w-[25rem]" aria-label="Order">
+      {#if menu}
+        {@render ticket('panel')}
+      {:else}
+        <div class="flex h-full flex-col gap-3 border-l bg-card p-4" aria-hidden="true">
+          <Skeleton class="h-6 w-32" />
+          <div class="flex gap-2">
+            <Skeleton class="h-12 flex-1" /><Skeleton class="h-12 flex-1" />
+          </div>
+          <div class="mt-auto flex flex-col gap-2">
+            <Skeleton class="h-16 w-full" /><Skeleton class="h-14 w-full" />
+          </div>
+        </div>
+      {/if}
+    </aside>
+  {/if}
 </div>
 
-<!-- Phones: the bill is a sheet behind a sticky bar above the bottom nav. -->
-{#if menu}
-  <div class="fixed inset-x-3 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-30 md:hidden">
+<!-- Phones: a bottom bar with the total and the action; the ticket and panels are full-height sheets. -->
+{#if !wide.current && menu}
+  <div
+    class="fixed inset-x-0 bottom-0 z-30 flex items-center gap-2 border-t bg-card px-3 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-lg"
+  >
     <Button
-      size="touch"
-      block
-      variant={count === 0 ? 'outline' : 'primary'}
-      class="justify-between shadow-lg"
-      onclick={() => (billOpen = true)}
+      variant="ghost"
+      class="h-12 min-w-0 flex-1 flex-col items-start gap-0 px-2 text-left"
+      onclick={() => (sheetOpen = true)}
       aria-haspopup="dialog"
     >
-      <span class="flex items-center gap-2">
-        <Icon name="cart" class="size-5" />
-        {count === 0 ? 'Bill is empty' : `View bill · ${count} ${count === 1 ? 'item' : 'items'}`}
-      </span>
-      <span class="tabular-nums"
-        >{quote.status === 'ready' ? money(quote.pricing.totalMinor, currency) : ''}</span
+      <span class="text-xs font-normal text-muted-foreground"
+        >{count === 0
+          ? 'No items yet'
+          : `${count} ${count === 1 ? 'item' : 'items'} · view order`}</span
+      >
+      <span class="text-base font-semibold text-foreground tabular-nums"
+        >{count === 0 ? '—' : quote.status === 'ready' ? total : 'Updating…'}</span
       >
     </Button>
-  </div>
-  <Sheet.Root open={billOpen} onOpenChange={(o) => (billOpen = o)}>
-    <Sheet.Content
-      side="bottom"
-      class="h-[min(44rem,calc(100dvh-2rem))] gap-0 p-0 md:hidden"
-      closeLabel="Close bill"
+    <Button
+      class="h-12 shrink-0 px-5 text-base disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100"
+      disabled={!ready() || !!paying}
+      onclick={primary}
     >
-      <Sheet.Title class="sr-only">Bill</Sheet.Title>
-      {@render bill()}
+      {creating
+        ? 'Sending…'
+        : mode === 'takeaway'
+          ? 'Charge'
+          : mode === 'round'
+            ? 'Send round'
+            : 'Send to kitchen'}
+    </Button>
+  </div>
+  <Sheet.Root open={sheetOpen} onOpenChange={(o) => (sheetOpen = o)}>
+    <Sheet.Content side="bottom" class="h-[calc(100dvh-0.5rem)] gap-0 p-0" showClose={false}>
+      <Sheet.Title class="sr-only">Order</Sheet.Title>
+      {@render ticket('sheet')}
+    </Sheet.Content>
+  </Sheet.Root>
+  <Sheet.Root
+    open={panel !== 'menu'}
+    onOpenChange={(o) => {
+      if (!o) closePanel();
+    }}
+  >
+    <Sheet.Content side="bottom" class="h-[calc(100dvh-0.5rem)] gap-0 p-0" showClose={false}>
+      <Sheet.Title class="sr-only"
+        >{panel === 'payment'
+          ? 'Take payment'
+          : panel === 'success'
+            ? 'Paid'
+            : panel === 'tables'
+              ? 'Tables'
+              : panel === 'orders'
+                ? 'Open orders'
+                : 'Choices'}</Sheet.Title
+      >
+      {@render panelBody()}
     </Sheet.Content>
   </Sheet.Root>
 {/if}
 
-<ChoicesDialog
-  item={picking?.item ?? null}
-  {currency}
-  initial={picking?.line ?? null}
-  initialQuantity={picking?.line?.quantity ?? 1}
-  onSubmit={submitChoices}
-  onClose={() => (picking = null)}
-/>
-<TablePicker
-  open={tablesOpen}
-  tables={tablesQuery.data?.map((t) =>
-    seatedHere.includes(t.id) && t.status === 'available' ? { ...t, status: 'occupied' } : t,
-  )}
-  loading={tablesQuery.isFetching}
-  error={tablesQuery.isError ? tablesQuery.error : null}
-  selectedId={register.cart.tableId}
-  onRetry={() => tablesQuery.refetch()}
-  onPick={(t) => {
-    register.setTable(t.id);
-    tablesOpen = false;
-  }}
-  onOpenChange={(o) => (tablesOpen = o)}
+<TillNavSheet
+  open={navOpen}
+  businessName={page.businessName}
+  groups={nav.groups}
+  {tillHref}
+  homeHref="{page.tenant}/dashboard"
+  unsent={register.cart.lines.length > 0}
+  destinations={desk.current
+    ? []
+    : [
+        ...(access.tables
+          ? [
+              {
+                id: 'tables',
+                label: 'Tables',
+                icon: 'tables' as const,
+                onSelect: () => openPanel('tables'),
+              },
+            ]
+          : []),
+        ...(access.openOrders
+          ? [
+              {
+                id: 'orders',
+                label: 'Open orders',
+                icon: 'open-orders' as const,
+                badge: openCount,
+                onSelect: () => openPanel('orders'),
+              },
+            ]
+          : []),
+        {
+          id: 'keys',
+          label: 'Shortcuts',
+          icon: 'keyboard' as const,
+          onSelect: () => (helpOpen = true),
+        },
+      ]}
+  onOpenChange={(o) => (navOpen = o)}
 />
 {#if access.customers}
   <CustomerSheet
@@ -937,66 +1594,32 @@
     onOpenChange={(o) => (approvalOpen = o)}
   />
 {/if}
-<HeldSales
-  {holdOpen}
-  listOpen={heldOpen}
-  defaultLabel={holdLabel}
-  held={register.held}
-  timezone={page.timezone}
-  onHold={hold}
-  onResume={resume}
-  onDiscard={(id) => register.discardHeld(id)}
-  onHoldOpenChange={(o) => (holdOpen = o)}
-  onListOpenChange={(o) => (heldOpen = o)}
-/>
-<PaymentDialog
-  order={paying}
-  {businessId}
-  {tenders}
-  upiQr={access.upiQr}
-  businessName={page.businessName}
-  onUpdate={(o) => (paying = o)}
-  onPaid={(o) => {
-    paying = null;
-    lastUnpaid = null;
-    void showReceipt(o);
-  }}
-  onClose={paymentClosed}
-/>
-<ReceiptDialog
-  {receipt}
-  timezone={page.timezone}
-  canPrintKot={POS_API.printKot}
-  {printingKot}
-  onPrintKot={() => receipt && kitchenTicket(receipt.orderId)}
-  onNewSale={() => {
-    receipt = null;
-    queueMicrotask(() => searchRef?.focus());
-  }}
-/>
 <KotTicket {kot} timezone={page.timezone} bind:ref={kotElement} />
 <ShortcutsDialog open={helpOpen} onOpenChange={(o) => (helpOpen = o)} />
 
-<Sheet.Root open={confirmClear} onOpenChange={(o) => (confirmClear = o)}>
-  <Sheet.Content side="bottom" class="mx-auto max-w-md sm:bottom-6 sm:rounded-2xl sm:border">
-    <Sheet.Header>
-      <Sheet.Title>Clear this sale?</Sheet.Title>
-      <Sheet.Description
-        >All {count}
-        {count === 1 ? 'item' : 'items'}, the discount, table and customer come off.</Sheet.Description
+<Dialog.Root open={confirmClear} onOpenChange={(o) => (confirmClear = o)}>
+  <Dialog.Content class="max-w-sm">
+    <Dialog.Header>
+      <Dialog.Title
+        >{register.cart.appendTo ? 'Discard this round?' : 'Clear this order?'}</Dialog.Title
       >
-    </Sheet.Header>
-    <Sheet.Footer>
-      <Button variant="outline" size="touch" onclick={() => (confirmClear = false)}>Keep</Button>
+      <Dialog.Description>
+        All {count}
+        {count === 1 ? 'item' : 'items'}, the discount, table and customer come off. Nothing was
+        sent.
+      </Dialog.Description>
+    </Dialog.Header>
+    <Dialog.Footer>
+      <Button variant="outline" class="h-12" onclick={() => (confirmClear = false)}>Keep</Button>
       <Button
         variant="destructive"
-        size="touch"
+        class="h-12"
         onclick={() => {
           register.reset();
           confirmClear = false;
-          billOpen = false;
-        }}>Clear sale</Button
+          sheetOpen = false;
+        }}>Clear</Button
       >
-    </Sheet.Footer>
-  </Sheet.Content>
-</Sheet.Root>
+    </Dialog.Footer>
+  </Dialog.Content>
+</Dialog.Root>
