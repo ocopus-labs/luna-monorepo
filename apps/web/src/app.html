@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-palette="%ocopus.palette%">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -8,7 +8,8 @@
     <!--
       Theme bootstrap: the one inline script (to be CSP-hashed, FND-FR-107).
       Applies the device-scoped theme ("ocopus:theme", FND-FR-78) or the OS
-      preference before first paint, so dark mode never flashes light.
+      preference before first paint, so dark mode never flashes light. The
+      palette is the business's choice and is set on <html> by the server.
     -->
     <script>
       (function () {

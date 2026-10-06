@@ -1,5 +1,7 @@
 <script lang="ts">
-  import type { Component, Snippet } from 'svelte';
+  import type { Snippet } from 'svelte';
+  import Icon from '../icons/Icon.svelte';
+  import type { IconName } from '../icons/registry';
   import type { HTMLButtonAttributes } from 'svelte/elements';
   import { cn } from '../utils';
   import { buttonVariants, type ButtonVariant } from '../button/variants';
@@ -11,7 +13,7 @@
    */
   interface Props extends Omit<HTMLButtonAttributes, 'children' | 'aria-label'> {
     label: string;
-    icon?: Component<{ class?: string }>;
+    icon?: IconName;
     variant?: ButtonVariant;
     /** `md` is 44 px; `sm` draws 36 px with a 44 px hit area; `touch` is 48 px. */
     size?: 'sm' | 'md' | 'touch';
@@ -21,7 +23,7 @@
 
   let {
     label,
-    icon: Icon,
+    icon,
     variant = 'ghost',
     size = 'md',
     ref = $bindable(null),
@@ -44,6 +46,6 @@
   class={cn(buttonVariants({ variant, size: sizeClass }), size === 'touch' && 'px-0', className)}
   {...rest}
 >
-  {#if Icon}<Icon class="size-5" />{/if}
+  {#if icon}<Icon name={icon} />{/if}
   {@render children?.()}
 </button>

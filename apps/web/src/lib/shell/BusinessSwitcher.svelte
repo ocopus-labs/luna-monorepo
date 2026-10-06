@@ -1,7 +1,5 @@
 <script lang="ts">
-  import Check from '@lucide/svelte/icons/check';
-  import ChevronsUpDown from '@lucide/svelte/icons/chevrons-up-down';
-  import LayoutGrid from '@lucide/svelte/icons/layout-grid';
+  import { Icon } from '@ocopus/ui';
   import type { BusinessSummary } from '@ocopus/client-core';
   import { Button, DropdownMenu } from '@ocopus/ui';
   import { goto } from '$app/navigation';
@@ -59,7 +57,7 @@
           <span class="block truncate text-sm font-medium text-foreground">{current.name}</span>
           <span class="block truncate text-xs text-muted-foreground">{roleLabel}</span>
         </span>
-        <ChevronsUpDown class="text-muted-foreground" />
+        <Icon name="chevrons-up-down" class="text-muted-foreground" />
       </Button>
     {/snippet}
   </DropdownMenu.Trigger>
@@ -76,7 +74,7 @@
         {#each businesses as business (business.id)}
           <DropdownMenu.Item onSelect={() => open(business)}>
             <span class="min-w-0 flex-1 truncate">{business.name}</span>
-            {#if business.id === current.id}<Check aria-label="Current business" />{/if}
+            {#if business.id === current.id}<Icon name="check" label="Current business" />{/if}
           </DropdownMenu.Item>
         {/each}
       {/if}
@@ -88,7 +86,7 @@
         goto('/dashboard', { replaceState });
       }}
     >
-      <LayoutGrid /> All businesses
+      <Icon name="businesses" /> All businesses
     </DropdownMenu.Item>
   </DropdownMenu.Content>
 </DropdownMenu.Root>

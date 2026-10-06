@@ -10,6 +10,13 @@ Last full upgrade: October 2026 (`chore/deps-upgrade`, including the `apps/web`,
 `pnpm audit` 0 critical, 1 high, 1 moderate (both without any patched
 release, see below); `pnpm audit --prod` clean.
 
+## Icons and fonts (attribution)
+
+- **Icons: Solar** (`@iconify-json/solar` and `@iconify/utils`, devDependencies of `@ocopus/ui`). Licensed by 480 Design under CC BY 4.0, which requires attribution: see `THIRD_PARTY_NOTICES.md` and the `/credits` page.
+  - `pnpm --filter @ocopus/ui icons:generate` compiles only the glyphs named in `packages/ui/src/icons/registry.ts` into `glyphs.generated.ts`. There is no runtime fetch.
+  - Lucide was removed. The `ocopus-guards` lint fails on any Lucide import.
+- **Font: Inter** (`@fontsource-variable/inter`, OFL 1.1), self-hosted.
+
 ## Security overrides
 
 Pinned in `pnpm-workspace.yaml` under `overrides`. Each one exists only

@@ -31,7 +31,7 @@ const context = (
       },
       userRole: overrides.role ?? 'staff',
       subscription: overrides.subscription ?? null,
-    },
+    } as never,
     new Date('2026-10-06T00:00:00Z'),
   );
 

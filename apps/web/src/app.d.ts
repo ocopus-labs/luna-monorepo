@@ -6,7 +6,10 @@ declare global {
       /** Distinguishes "can't reach the API" from other failures (FND-FR-25). */
       kind?: 'unreachable' | 'not-found' | 'forbidden';
     }
-    // interface Locals {}
+    interface Locals {
+      /** The palette for this response's <html data-palette> (the business's, else the default). */
+      palette?: import('@ocopus/domain').BusinessPalette;
+    }
     // interface PageData {}
     interface PageState {
       /** Shallow-routed overlays, so the back gesture closes them. */

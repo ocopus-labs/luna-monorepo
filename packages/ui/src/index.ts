@@ -6,6 +6,10 @@
  */
 export { cn } from './utils';
 
+// Icons (Solar via the registry; no Lucide)
+export { default as Icon } from './icons/Icon.svelte';
+export { ICON_REGISTRY, type IconName, type IconVariant } from './icons/registry';
+
 // Actions
 export { default as Button, type ButtonProps } from './button/Button.svelte';
 export { buttonVariants, type ButtonSize, type ButtonVariant } from './button/variants';
@@ -16,6 +20,14 @@ export { Field, getFieldContext, mergeDescribedBy, type FieldContext } from './f
 export { default as Input, inputClass, type InputProps } from './input/Input.svelte';
 export { default as PasswordInput } from './password-input/PasswordInput.svelte';
 export { default as Checkbox } from './checkbox/Checkbox.svelte';
+export { default as Textarea } from './textarea/Textarea.svelte';
+export { default as Switch } from './switch/Switch.svelte';
+export { default as OtpInput } from './otp-input/OtpInput.svelte';
+export { default as RadioGroup, type RadioOption } from './radio-group/RadioGroup.svelte';
+export { default as Select, type SelectOption } from './select/Select.svelte';
+export { default as Combobox } from './combobox/Combobox.svelte';
+export { default as TimeInput } from './time-input/TimeInput.svelte';
+export { default as FileButton } from './file-button/FileButton.svelte';
 
 // Overlays
 export { Dialog } from './dialog';
@@ -32,13 +44,22 @@ export {
   type BottomNavItem,
 } from './bottom-nav/BottomNav.svelte';
 
+export {
+  default as Stepper,
+  STEP_STATE_LABELS,
+  type StepState,
+  type StepperStep,
+} from './stepper/Stepper.svelte';
+
 // Data
+export { default as Progress } from './progress/Progress.svelte';
 export { default as Badge } from './badge/Badge.svelte';
 export { default as StatusBadge } from './badge/StatusBadge.svelte';
 export { badgeVariants, type BadgeTone } from './badge/variants';
 
 // Feedback and state
 export { default as Skeleton } from './skeleton/Skeleton.svelte';
+export { default as Alert } from './alert/Alert.svelte';
 export { default as Spinner } from './spinner/Spinner.svelte';
 export { default as EmptyState } from './empty-state/EmptyState.svelte';
 export { default as ErrorState } from './error-state/ErrorState.svelte';

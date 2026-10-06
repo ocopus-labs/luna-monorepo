@@ -61,6 +61,8 @@ export const ERROR_HANDLERS = {
   FRANCHISE_INACTIVE: { kind: 'franchise-inactive' },
   API_KEY_ROLE_REQUIRED: { kind: 'forbidden' },
   PLAN_FEATURE_REQUIRED: { kind: 'plan-required' },
+  // Business create at the plan's location limit (PRD 02 ONB-FR-02).
+  LOCATION_LIMIT_REACHED: { kind: 'plan-required' },
   FEATURE_DISABLED: { kind: 'feature-disabled' },
   FEATURE_GRACE_READONLY: { kind: 'grace-readonly' },
   RATE_LIMITED: { kind: 'rate-limited' },

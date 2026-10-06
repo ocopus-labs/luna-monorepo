@@ -1,5 +1,11 @@
-import { ApiError, unwrap } from '@ocopus/contract';
-import { LAUNCH_CONFIG, planSlugToTier, type FeatureTier } from '@ocopus/domain';
+import { ApiError, unwrap, type Schema } from '@ocopus/contract';
+import {
+  LAUNCH_CONFIG,
+  planSlugToTier,
+  resolveBusinessPalette,
+  type BusinessPalette,
+  type FeatureTier,
+} from '@ocopus/domain';
 import type { PolicyClient } from '../http/clients';
 
 /**
@@ -7,10 +13,9 @@ import type { PolicyClient } from '../http/clients';
  * once per slug change, and the business list for the switcher
  * (`GET /business`).
  *
- * The API does not document these response bodies yet (no response DTOs, so
- * the contract types them as `unknown`). The view types below describe the
- * fields the shell reads, and `parseBusinessContext` checks them at runtime;
- * they go away once the API ships response DTOs (backend follow-up).
+ * Both bodies are typed by the contract (`BusinessContextResponseDto`,
+ * `BusinessListResponseDto`); the views below are the slice the shell reads,
+ * with defaults applied (palette, timezone, currency).
  */
 
 export interface BusinessSummary {
@@ -21,6 +26,14 @@ export interface BusinessSummary {
   readonly status: string;
   readonly logo?: string | null;
   readonly franchiseId?: string | null;
+  /**
+   * The caller's role in this business (from `GET /business`; absent on the
+   * context's own business, where `BusinessContext.role` has it).
+   */
+  readonly role?: string;
+  readonly franchiseAccess?: boolean;
+  /** The owner's palette choice (`settings.palette`); `ledger` when unset. */
+  readonly palette?: BusinessPalette;
 }
 
 export interface BusinessView extends BusinessSummary {
@@ -52,68 +65,76 @@ export interface BusinessContext {
 /** §3.2 outcomes other than OK, each with its own screen. */
 export type ContextFailure = 'suspended' | 'deleted' | 'no-access' | 'retryable';
 
-const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object';
-const str = (v: unknown, fallback = ''): string => (typeof v === 'string' ? v : fallback);
-const strOrNull = (v: unknown): string | null => (typeof v === 'string' ? v : null);
+type BusinessDto = Schema<'BusinessDto'>;
+type BusinessListItemDto = Schema<'BusinessListItemDto'>;
+export type BusinessContextResponse = Schema<'BusinessContextResponseDto'>;
+export type BusinessListResponse = Schema<'BusinessListResponseDto'>;
 
-function parseBusiness(raw: unknown): BusinessView {
-  if (!isRecord(raw) || typeof raw.id !== 'string' || typeof raw.slug !== 'string') {
-    throw new TypeError('Business context: missing business');
-  }
+function toView(b: BusinessDto | BusinessListItemDto): BusinessView {
   return {
-    id: raw.id,
-    slug: raw.slug,
-    name: str(raw.name, raw.slug),
-    type: str(raw.type, 'restaurant'),
-    status: str(raw.status, 'active'),
-    logo: strOrNull(raw.logo),
-    franchiseId: strOrNull(raw.franchiseId),
-    timezone: str(raw.timezone, LAUNCH_CONFIG.defaultTimezone),
-    currency: str(raw.currency, LAUNCH_CONFIG.defaultCurrency),
-    enabledFeatures: Array.isArray(raw.enabledFeatures)
-      ? raw.enabledFeatures.filter((f): f is string => typeof f === 'string')
-      : [],
-    featureGraceExpiresAt: strOrNull(raw.featureGraceExpiresAt),
+    id: b.id,
+    slug: b.slug,
+    name: b.name || b.slug,
+    type: b.type,
+    status: b.status,
+    logo: b.logo ?? null,
+    franchiseId: b.franchiseId ?? null,
+    timezone: b.timezone || LAUNCH_CONFIG.defaultTimezone,
+    currency: b.currency || LAUNCH_CONFIG.defaultCurrency,
+    enabledFeatures: b.enabledFeatures,
+    featureGraceExpiresAt: b.featureGraceExpiresAt ?? null,
+    palette: resolveBusinessPalette(b.settings?.palette),
   };
 }
 
-function parseSubscription(raw: unknown): SubscriptionView | null {
-  if (!isRecord(raw)) return null;
-  const plan = isRecord(raw.plan) ? raw.plan : null;
+function toSubscription(raw: BusinessContextResponse['subscription']): SubscriptionView | null {
+  if (!raw) return null;
   return {
-    status: str(raw.status, 'active'),
-    cancelAtPeriodEnd: raw.cancelAtPeriodEnd === true,
-    currentPeriodEnd: strOrNull(raw.currentPeriodEnd),
-    planSlug: plan ? strOrNull(plan.slug) : null,
-    planName: plan ? strOrNull(plan.name) : null,
-    planFeatures: plan && isRecord(plan.features) ? plan.features : null,
+    status: raw.status,
+    cancelAtPeriodEnd: raw.cancelAtPeriodEnd,
+    currentPeriodEnd: raw.currentPeriodEnd ?? null,
+    planSlug: raw.plan?.slug ?? null,
+    planName: raw.plan?.name ?? null,
+    planFeatures: raw.plan?.features ?? null,
   };
 }
 
-export function parseBusinessContext(raw: unknown, now: Date = new Date()): BusinessContext {
-  if (!isRecord(raw)) throw new TypeError('Business context: not an object');
-  const business = parseBusiness(raw.business);
-  const subscription = parseSubscription(raw.subscription);
+/** The shell's view of `GET /business/slug/:slug/context` (`BusinessContextResponseDto`). */
+export function parseBusinessContext(
+  raw: BusinessContextResponse,
+  now: Date = new Date(),
+): BusinessContext {
+  const business = toView(raw.business);
+  const subscription = toSubscription(raw.subscription);
   const grace = business.featureGraceExpiresAt ? Date.parse(business.featureGraceExpiresAt) : NaN;
   return {
     business,
-    role: str(raw.userRole ?? raw.role),
+    role: raw.userRole,
     subscription,
     tier: planSlugToTier(subscription?.planSlug),
     graceActive: Number.isFinite(grace) && grace > now.getTime(),
   };
 }
 
-export function parseBusinessList(raw: unknown): BusinessSummary[] {
-  const list = isRecord(raw) && Array.isArray(raw.businesses) ? raw.businesses : [];
-  return list.flatMap((b) => {
-    try {
-      const { id, name, slug, type, status, logo, franchiseId } = parseBusiness(b);
-      return status === 'deleted' ? [] : [{ id, name, slug, type, status, logo, franchiseId }];
-    } catch {
-      return [];
-    }
-  });
+/** The switcher's list (`BusinessListResponseDto`), without deleted businesses. */
+export function parseBusinessList(raw: BusinessListResponse): BusinessSummary[] {
+  return raw.businesses
+    .filter((b) => b.status !== 'deleted')
+    .map((b) => {
+      const { id, name, slug, type, status, logo, franchiseId, palette } = toView(b);
+      return {
+        id,
+        name,
+        slug,
+        type,
+        status,
+        logo,
+        franchiseId,
+        palette,
+        role: b.role,
+        franchiseAccess: b.franchiseAccess,
+      };
+    });
 }
 
 /** Map a failed context load to its §3.2 screen. Never `/login` for a non-401. */

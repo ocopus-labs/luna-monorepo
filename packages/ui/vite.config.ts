@@ -9,5 +9,7 @@ export default defineConfig({
     environment: 'jsdom',
     include: ['test/**/*.test.ts'],
     setupFiles: ['test/setup.ts'],
+    // jsdom + axe runs slow when turbo runs every package in parallel.
+    testTimeout: 20_000,
   },
 });

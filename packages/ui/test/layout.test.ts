@@ -1,7 +1,5 @@
 import { render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
-import House from '@lucide/svelte/icons/house';
-import ClipboardList from '@lucide/svelte/icons/clipboard-list';
 import { flushSync } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BottomNav, Toaster, toast } from '../src';
@@ -42,8 +40,8 @@ describe('Sidebar, Card, Badge, StatusBadge, Skeleton, EmptyState, ErrorState', 
 
 describe('BottomNav (FND-FR-118)', () => {
   const items = [
-    { href: '/x/dashboard', label: 'Dashboard', icon: House, active: true },
-    { href: '/x/orders', label: 'Orders', icon: ClipboardList },
+    { href: '/x/dashboard', label: 'Dashboard', icon: 'dashboard' as const, active: true },
+    { href: '/x/orders', label: 'Orders', icon: 'orders' as const },
     { href: '/x/pos', label: 'POS' },
     { href: '/x/tables', label: 'Tables' },
   ];

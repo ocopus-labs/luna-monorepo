@@ -1,6 +1,4 @@
 <script lang="ts">
-  import Eye from '@lucide/svelte/icons/eye';
-  import EyeOff from '@lucide/svelte/icons/eye-off';
   import Input, { type InputProps } from '../input/Input.svelte';
   import IconButton from '../icon-button/IconButton.svelte';
   import { cn } from '../utils';
@@ -36,7 +34,7 @@
   />
   <IconButton
     label={revealed ? hideLabel : showLabel}
-    icon={revealed ? EyeOff : Eye}
+    icon={revealed ? 'eye-off' : 'eye'}
     aria-pressed={revealed}
     class="absolute top-0 right-0 text-muted-foreground hover:bg-transparent hover:text-foreground"
     disabled={rest.disabled}

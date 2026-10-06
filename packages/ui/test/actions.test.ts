@@ -1,6 +1,5 @@
 import { render, screen } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
-import Bell from '@lucide/svelte/icons/bell';
 import { createRawSnippet } from 'svelte';
 import { describe, expect, it, vi } from 'vitest';
 import { Button, IconButton, Spinner } from '../src';
@@ -52,7 +51,7 @@ describe('Button', () => {
 
 describe('IconButton', () => {
   it('always has an accessible name', async () => {
-    render(IconButton, { props: { label: 'Notifications', icon: Bell } });
+    render(IconButton, { props: { label: 'Notifications', icon: 'bell' } });
     expect(screen.getByRole('button', { name: 'Notifications' })).toHaveClass('size-11');
     await expectAccessible();
   });

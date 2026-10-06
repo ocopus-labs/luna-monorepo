@@ -1,6 +1,6 @@
 <script lang="ts">
+  import Icon from '../icons/Icon.svelte';
   import { Dialog as DialogPrimitive } from 'bits-ui';
-  import X from '@lucide/svelte/icons/x';
   import type { Snippet } from 'svelte';
   import { cn } from '../utils';
 
@@ -49,7 +49,7 @@
       <DialogPrimitive.Close
         class="absolute top-2 right-2 inline-flex size-11 cursor-pointer items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
       >
-        <X class="size-5" aria-hidden="true" />
+        <Icon name="close" class="size-5" />
         <span class="sr-only">{closeLabel}</span>
       </DialogPrimitive.Close>
     {/if}

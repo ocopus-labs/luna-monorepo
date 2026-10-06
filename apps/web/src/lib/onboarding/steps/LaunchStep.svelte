@@ -1,0 +1,222 @@
+<script lang="ts">
+  import { Icon } from '@ocopus/ui';
+  import { ONBOARDING_STEP_LABELS } from '@ocopus/domain';
+  import {
+    fetchPaymentCredentials,
+    hoursReadiness,
+    paymentsReadiness,
+    serviceChargeReadiness,
+    toPresentedError,
+    type Readiness,
+  } from '@ocopus/client-core';
+  import { Alert, Badge, Button, Skeleton } from '@ocopus/ui';
+  import { tenantBase } from '$lib/tenant/paths';
+  import { browserStaffClient } from '$lib/session/staff';
+  import HoursSheet from '../HoursSheet.svelte';
+  import PalettePicker from '../PalettePicker.svelte';
+  import type { Wizard } from '../wizard.svelte';
+
+  /**
+   * Step 6 (PRD 02 §5.8, ONB-FR-27/-28/-31): what's done or skipped, what's
+   * recommended next (state derived on render, never stored, never blocking)
+   * and Launch.
+   */
+  interface Props {
+    wizard: Wizard;
+    canReadCredentials: boolean;
+    canSaveHours: boolean;
+    /** Owners choose the business palette here (ONB-FR-32). */
+    canChoosePalette: boolean;
+    launchError: string | null;
+    onGoTo: (step: 'catalog' | 'tables' | 'payment') => void;
+  }
+
+  let { wizard, canReadCredentials, canSaveHours, canChoosePalette, launchError, onGoTo }: Props =
+    $props();
+  const business = $derived(wizard.business!);
+  const base = $derived(tenantBase(business.type, business.slug));
+
+  let payments = $state<Readiness | { status: 'loading' } | { status: 'error'; detail: string }>({
+    status: 'loading',
+  });
+  let hoursOpen = $state(false);
+
+  async function readPayments() {
+    if (!canReadCredentials) {
+      payments = { status: 'unknown', detail: 'An owner can connect a payment gateway' };
+      return;
+    }
+    payments = { status: 'loading' };
+    try {
+      payments = paymentsReadiness(
+        await fetchPaymentCredentials(browserStaffClient(), business.id),
+      );
+    } catch (error) {
+      payments = { status: 'error', detail: toPresentedError(error).message };
+    }
+  }
+  $effect(() => {
+    void readPayments();
+  });
+
+  const hours = $derived(hoursReadiness(business.businessHours));
+  // Label + status on one line, the action under them on phones and beside them from `sm`.
+  const rowClass =
+    'grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 py-3 sm:grid-cols-[minmax(0,1fr)_auto_10.5rem] sm:items-center';
+  const actionClass =
+    'col-span-2 -my-1 inline-flex min-h-11 items-center gap-1 justify-self-start text-sm font-medium text-primary underline-offset-4 hover:underline sm:col-span-1 sm:justify-self-end';
+  // A link with no state until the API returns `serviceCharge` (BE-05).
+  const serviceCharge = $derived(serviceChargeReadiness(business.serviceCharge));
+
+  const optional = $derived(
+    (['catalog', 'tables', 'payment'] as const)
+      .filter((id) => wizard.visible.includes(id))
+      .map((id) => {
+        const step = wizard.steps.find((s) => s.id === id)!;
+        const href =
+          id === 'catalog'
+            ? `${base}/menu/items`
+            : id === 'tables'
+              ? `${base}/tables/layout`
+              : `${base}/settings/payments`;
+        return {
+          id,
+          label: ONBOARDING_STEP_LABELS[id],
+          state: step.state,
+          summary: step.summary,
+          href,
+        };
+      }),
+  );
+</script>
+
+<div class="flex flex-col gap-10">
+  {#if launchError}
+    <Alert tone="destructive" title="Couldn't launch yet">
+      {launchError} Nothing was lost; try again.
+    </Alert>
+  {/if}
+
+  <section class="flex flex-col gap-3" aria-labelledby="review-setup">
+    <h2 id="review-setup" class="text-base font-semibold text-foreground">Your setup</h2>
+    <ul class="flex flex-col divide-y border-y">
+      {#each optional as row (row.id)}
+        <li class="flex flex-wrap items-center gap-x-3 gap-y-1 py-3">
+          {#if row.state === 'done'}
+            <Icon name="check-circle" class="size-5 shrink-0 text-success" />
+          {:else if row.state === 'skipped'}
+            <Icon name="minus-circle" class="size-5 shrink-0 text-muted-foreground" />
+          {:else}
+            <Icon name="pending" class="size-5 shrink-0 text-muted-foreground" />
+          {/if}
+          <div class="flex min-w-0 flex-1 flex-col">
+            <span class="text-sm font-medium text-foreground">{row.label}</span>
+            <span class="text-sm text-muted-foreground">
+              {row.state === 'done'
+                ? (row.summary ?? 'Done')
+                : row.state === 'skipped'
+                  ? 'Skipped. You can do it after launch.'
+                  : 'Not done yet'}
+            </span>
+          </div>
+          {#if row.state === 'done'}
+            <a
+              href={row.href}
+              class="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-primary underline-offset-4 hover:underline"
+            >
+              Open <Icon name="arrow-up-right" class="size-4" />
+            </a>
+          {:else}
+            <Button variant="outline" size="sm" onclick={() => onGoTo(row.id)}>
+              {row.state === 'skipped' ? 'Do it now' : 'Finish'}
+            </Button>
+          {/if}
+        </li>
+      {/each}
+    </ul>
+  </section>
+
+  <section class="flex flex-col gap-3" aria-labelledby="review-next">
+    <div class="flex flex-col gap-1">
+      <h2 id="review-next" class="text-base font-semibold text-foreground">Recommended next</h2>
+      <p class="text-sm text-muted-foreground">
+        None of these block launch. Each takes a couple of minutes.
+      </p>
+    </div>
+    <ul class="flex flex-col divide-y border-y">
+      <li class={rowClass}>
+        <div class="flex min-w-0 flex-col">
+          <span class="text-sm font-medium text-foreground">Online payments</span>
+          {#if payments.status === 'loading'}
+            <Skeleton class="mt-1 h-3.5 w-40" />
+          {:else}
+            <span class="text-sm text-muted-foreground">{payments.detail}</span>
+          {/if}
+        </div>
+        <div class="justify-self-end">
+          {#if payments.status === 'ready'}
+            <Badge tone="success">Ready</Badge>
+          {:else if payments.status === 'attention'}
+            <Badge tone="warning">Needs attention</Badge>
+          {:else if payments.status === 'error'}
+            <Button variant="ghost" size="sm" onclick={readPayments}>Retry</Button>
+          {/if}
+        </div>
+        <a href="{base}/settings/payment-credentials" class={actionClass}>
+          Connect a gateway <Icon name="arrow-up-right" class="size-4" />
+        </a>
+      </li>
+      <li class={rowClass}>
+        <div class="flex min-w-0 flex-col">
+          <span class="text-sm font-medium text-foreground">Opening hours</span>
+          <span class="text-sm text-muted-foreground">{hours.detail}</span>
+        </div>
+        <div class="justify-self-end">
+          <Badge tone={hours.status === 'ready' ? 'success' : 'warning'}>
+            {hours.status === 'ready' ? 'Ready' : 'Needs attention'}
+          </Badge>
+        </div>
+        {#if canSaveHours}
+          <Button
+            variant="outline"
+            size="sm"
+            class="col-span-2 justify-self-start sm:col-span-1 sm:justify-self-end"
+            onclick={() => (hoursOpen = true)}
+          >
+            {hours.status === 'ready' ? 'Edit hours' : 'Set hours'}
+          </Button>
+        {/if}
+      </li>
+      <li class={rowClass}>
+        <div class="flex min-w-0 flex-col">
+          <span class="text-sm font-medium text-foreground">Service charge</span>
+          <span class="text-sm text-muted-foreground">{serviceCharge.detail}</span>
+        </div>
+        <div class="justify-self-end">
+          {#if serviceCharge.status !== 'unknown'}
+            <Badge tone={serviceCharge.status === 'ready' ? 'success' : 'warning'}>
+              {serviceCharge.status === 'ready' ? 'Ready' : 'Needs attention'}
+            </Badge>
+          {/if}
+        </div>
+        <a href="{base}/settings/tax" class={actionClass}>
+          Tax &amp; charges <Icon name="arrow-up-right" class="size-4" />
+        </a>
+      </li>
+    </ul>
+  </section>
+
+  {#if canChoosePalette}
+    <section class="flex flex-col gap-3" aria-labelledby="review-look">
+      <div class="flex flex-col gap-1">
+        <h2 id="review-look" class="text-base font-semibold text-foreground">Appearance</h2>
+        <p class="text-sm text-muted-foreground">
+          Optional. Pick the colours your team will see; change them later in Settings.
+        </p>
+      </div>
+      <PalettePicker {business} onSaved={(b) => (wizard.business = b)} />
+    </section>
+  {/if}
+</div>
+
+<HoursSheet bind:open={hoursOpen} {business} onSaved={(b) => (wizard.business = b)} />

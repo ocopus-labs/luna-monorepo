@@ -1,10 +1,10 @@
 <script lang="ts" module>
-  import type { Component } from 'svelte';
+  import type { IconName } from '../icons/registry';
 
   export interface BottomNavItem {
     readonly href: string;
     readonly label: string;
-    readonly icon?: Component<{ class?: string }>;
+    readonly icon?: IconName;
     readonly active?: boolean;
   }
 
@@ -13,7 +13,7 @@
 </script>
 
 <script lang="ts">
-  import Ellipsis from '@lucide/svelte/icons/ellipsis';
+  import Icon from '../icons/Icon.svelte';
   import { cn } from '../utils';
 
   /**
@@ -73,7 +73,7 @@
           aria-current={item.active ? 'page' : undefined}
           class={cn(slotClass, item.active && activeClass)}
         >
-          {#if item.icon}<item.icon class="size-5" />{/if}
+          {#if item.icon}<Icon name={item.icon} />{/if}
           <span class="max-w-full truncate">{item.label}</span>
         </a>
       </li>
@@ -87,7 +87,7 @@
         class={cn(slotClass, moreActive && activeClass)}
         onclick={onMore}
       >
-        <Ellipsis class="size-5" aria-hidden="true" />
+        <Icon name="more" class="size-5" />
         <span>{moreLabel}</span>
       </button>
     </li>

@@ -1,0 +1,199 @@
+/**
+ * The client storage registry (PRD 00 `FND-FR-75`). Every key the web app
+ * writes is declared here with its scope and when it is cleared; nothing
+ * else touches `localStorage`/`sessionStorage`. User keys are prefixed
+ * `u:<userId>:`, device keys `device:`, tab keys `session:`.
+ */
+
+export type StorageScope = 'user' | 'business' | 'device' | 'customer';
+export type ClearOn = 'logout' | 'identity-switch' | 'business-switch' | 'never';
+
+export interface StorageKeyDef {
+  readonly name: string;
+  readonly storage: 'local' | 'session';
+  readonly scope: StorageScope;
+  readonly pii: boolean;
+  readonly clearOn: ClearOn;
+  /** Entries older than this are ignored and deleted when read. */
+  readonly maxAgeMs?: number;
+}
+
+export const STORAGE_KEYS = {
+  /** Pre-create wizard draft (PRD 02 ONB-FR-25). Business contact data only. */
+  onboardingDraft: {
+    name: 'onboarding-wizard',
+    storage: 'local',
+    scope: 'user',
+    pii: false,
+    clearOn: 'logout',
+  },
+  /** `?plan=` from pricing (PRD 01 AUTH-FR-10), 7 days. */
+  planIntent: {
+    name: 'plan-intent',
+    storage: 'local',
+    scope: 'device',
+    pii: false,
+    clearOn: 'never',
+    maxAgeMs: 7 * 24 * 60 * 60 * 1000,
+  },
+  /** Sign-up consent choices until the first session (AUTH-FR-09). No PII. */
+  pendingSignupConsent: {
+    name: 'pending-signup-consent',
+    storage: 'session',
+    scope: 'device',
+    pii: false,
+    clearOn: 'logout',
+  },
+  /** The last signed-in user id, for the identity-switch purge (FND-FR-77). */
+  lastUser: {
+    name: 'last-user',
+    storage: 'local',
+    scope: 'device',
+    pii: false,
+    clearOn: 'never',
+  },
+} as const satisfies Record<string, StorageKeyDef>;
+
+export type StorageKeyName = keyof typeof STORAGE_KEYS;
+
+export interface StorageAreas {
+  readonly local: Storage | null;
+  readonly session: Storage | null;
+}
+
+export function storageKey(def: StorageKeyDef, userId?: string): string {
+  if (def.scope === 'user') {
+    if (!userId) throw new Error(`Storage key "${def.name}" needs a user id`);
+    return `u:${userId}:${def.name}`;
+  }
+  return `${def.storage === 'session' ? 'session' : 'device'}:${def.name}`;
+}
+
+function area(areas: StorageAreas, def: StorageKeyDef): Storage | null {
+  return def.storage === 'session' ? areas.session : areas.local;
+}
+
+interface Envelope<T> {
+  readonly v: T;
+  readonly at: number;
+}
+
+export function readStored<T>(
+  areas: StorageAreas,
+  def: StorageKeyDef,
+  userId?: string,
+  now: number = Date.now(),
+): T | null {
+  const store = area(areas, def);
+  if (!store) return null;
+  const key = storageKey(def, userId);
+  try {
+    const raw = store.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Envelope<T>;
+    if (!parsed || typeof parsed !== 'object' || !('v' in parsed)) {
+      store.removeItem(key);
+      return null;
+    }
+    if (def.maxAgeMs !== undefined && now - parsed.at > def.maxAgeMs) {
+      store.removeItem(key);
+      return null;
+    }
+    return parsed.v;
+  } catch {
+    return null;
+  }
+}
+
+export function writeStored<T>(
+  areas: StorageAreas,
+  def: StorageKeyDef,
+  value: T,
+  userId?: string,
+  now: number = Date.now(),
+): void {
+  const store = area(areas, def);
+  if (!store) return;
+  try {
+    store.setItem(
+      storageKey(def, userId),
+      JSON.stringify({ v: value, at: now } satisfies Envelope<T>),
+    );
+  } catch {
+    // Storage full or blocked (private mode): the draft is a convenience only.
+  }
+}
+
+export function removeStored(areas: StorageAreas, def: StorageKeyDef, userId?: string): void {
+  const store = area(areas, def);
+  try {
+    store?.removeItem(storageKey(def, userId));
+  } catch {
+    /* ignore */
+  }
+}
+
+/**
+ * Logout purge (`FND-FR-76` step 7): every `u:` key (user and business
+ * scope) in both areas, plus registered tab keys cleared on logout. Device
+ * keys stay.
+ */
+export function clearUserStorage(areas: StorageAreas): void {
+  for (const store of [areas.local, areas.session]) {
+    if (!store) continue;
+    try {
+      const doomed: string[] = [];
+      for (let i = 0; i < store.length; i++) {
+        const key = store.key(i);
+        if (key?.startsWith('u:')) doomed.push(key);
+      }
+      for (const def of Object.values(STORAGE_KEYS) as StorageKeyDef[]) {
+        if (def.scope !== 'user' && def.clearOn === 'logout') doomed.push(storageKey(def));
+      }
+      for (const key of doomed) store.removeItem(key);
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
+/**
+ * Identity switch on sign-in (`FND-FR-77`): if another user's keys are left
+ * (crash before logout), remove them, then remember the new user.
+ */
+export function adoptUser(areas: StorageAreas, userId: string): void {
+  const last = readStored<string>(areas, STORAGE_KEYS.lastUser);
+  if (last && last !== userId) clearUserStorage(areas);
+  writeStored(areas, STORAGE_KEYS.lastUser, userId);
+}
+
+/** The browser's storage areas, or nulls on the server / when blocked. */
+export function browserStorage(): StorageAreas {
+  try {
+    return {
+      local: typeof localStorage === 'undefined' ? null : localStorage,
+      session: typeof sessionStorage === 'undefined' ? null : sessionStorage,
+    };
+  } catch {
+    return { local: null, session: null };
+  }
+}
+
+// ── Plan intent (PRD 01 AUTH-FR-10) ─────────────────────────────────────
+
+/** Keep a `?plan=` slug from pricing if it is a known plan; unknown slugs are dropped. */
+export function rememberPlanIntent(
+  areas: StorageAreas,
+  slug: string | null | undefined,
+  knownSlugs: readonly string[],
+): void {
+  const s = slug?.trim().toLowerCase();
+  if (s && knownSlugs.includes(s)) writeStored(areas, STORAGE_KEYS.planIntent, s);
+}
+
+/** Read and clear the plan intent (it is used once, after the first launch). */
+export function takePlanIntent(areas: StorageAreas): string | null {
+  const plan = readStored<string>(areas, STORAGE_KEYS.planIntent);
+  removeStored(areas, STORAGE_KEYS.planIntent);
+  return plan;
+}

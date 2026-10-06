@@ -2,7 +2,6 @@
   import { Button, EmptyState, ErrorState } from '@ocopus/ui';
   import { invalidateAll } from '$app/navigation';
   import { page } from '$app/state';
-  import FileQuestion from '@lucide/svelte/icons/file-question';
 
   // Rendered inside the tenant shell, so the nav stays usable (FND-FR-28).
   let retrying = $state(false);
@@ -14,7 +13,7 @@
   {#if page.status === 404}
     <EmptyState
       level={2}
-      icon={FileQuestion}
+      icon="not-found"
       title="Page not found"
       description={page.error?.message ?? "This page doesn't exist."}
     >

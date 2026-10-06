@@ -1,9 +1,5 @@
 <script lang="ts">
-  import CircleCheck from '@lucide/svelte/icons/circle-check';
-  import CircleAlert from '@lucide/svelte/icons/circle-alert';
-  import Info from '@lucide/svelte/icons/info';
-  import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
-  import X from '@lucide/svelte/icons/x';
+  import Icon from '../icons/Icon.svelte';
   import Button from '../button/Button.svelte';
   import IconButton from '../icon-button/IconButton.svelte';
   import { cn } from '../utils';
@@ -18,7 +14,12 @@
 
   let { label = 'Notifications', dismissLabel = 'Dismiss', class: className }: Props = $props();
 
-  const icons = { info: Info, success: CircleCheck, warning: TriangleAlert, error: CircleAlert };
+  const icons = {
+    info: 'info',
+    success: 'check-circle',
+    warning: 'warning',
+    error: 'error',
+  } as const;
   const iconTone: Record<ToastTone, string> = {
     info: 'text-info',
     success: 'text-success',
@@ -39,11 +40,10 @@
   {#each ['polite', 'assertive'] as const as politeness (politeness)}
     <ol aria-live={politeness} class="flex w-full flex-col items-center gap-2 md:items-end">
       {#each toastStore.items.filter((t) => (t.tone === 'error') === (politeness === 'assertive')) as item (item.id)}
-        {@const Icon = icons[item.tone]}
         <li
           class="pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-xl border bg-popover p-3 pl-4 text-popover-foreground shadow-lg motion-safe:animate-toast-in"
         >
-          <Icon class={cn('mt-0.5 size-5 shrink-0', iconTone[item.tone])} aria-hidden="true" />
+          <Icon name={icons[item.tone]} class={cn('mt-0.5', iconTone[item.tone])} />
           <div class="flex min-w-0 flex-1 flex-col gap-0.5 py-0.5">
             <p class="text-sm font-medium">{item.title}</p>
             {#if item.description}<p class="text-sm text-muted-foreground">
@@ -65,7 +65,7 @@
           </div>
           <IconButton
             label={dismissLabel}
-            icon={X}
+            icon="close"
             size="sm"
             class="-my-1 -mr-1 shrink-0 text-muted-foreground"
             onclick={() => toastStore.dismiss(item.id)}

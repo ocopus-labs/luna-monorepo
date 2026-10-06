@@ -1,8 +1,5 @@
 <script lang="ts">
-  import ChevronDown from '@lucide/svelte/icons/chevron-down';
-  import LayoutGrid from '@lucide/svelte/icons/layout-grid';
-  import LogOut from '@lucide/svelte/icons/log-out';
-  import Moon from '@lucide/svelte/icons/moon';
+  import { Icon } from '@ocopus/ui';
   import { useQueryClient } from '@ocopus/client-core/svelte';
   import { Button, DropdownMenu, toast } from '@ocopus/ui';
   import { goto } from '$app/navigation';
@@ -34,24 +31,22 @@
 <DropdownMenu.Root>
   <DropdownMenu.Trigger>
     {#snippet child({ props })}
-      <Button
-        {...props}
-        variant="ghost"
-        class="gap-2 px-2"
-        aria-label="Account menu for {user.name || user.email}"
-      >
+      <Button {...props} variant="ghost" class="gap-2 px-2">
         <span
           class="flex size-8 items-center justify-center rounded-full bg-accent text-sm font-semibold text-accent-foreground"
           aria-hidden="true">{initial}</span
         >
-        <span class="hidden max-w-40 truncate text-left sm:block">
+        <span class="hidden max-w-40 truncate text-left sm:block" aria-hidden="true">
           <span class="block truncate text-sm leading-5 font-medium">{user.name || user.email}</span
           >
           {#if roleLabel}<span class="block truncate text-xs text-muted-foreground"
               >{roleLabel}</span
             >{/if}
         </span>
-        <ChevronDown class="hidden text-muted-foreground sm:block" />
+        <span class="sr-only"
+          >{user.name || user.email}{roleLabel ? `, ${roleLabel}` : ''}, account menu</span
+        >
+        <Icon name="chevron-down" class="hidden text-muted-foreground sm:block" />
       </Button>
     {/snippet}
   </DropdownMenu.Trigger>
@@ -62,15 +57,15 @@
         <span class="truncate font-normal">{user.email}</span>
       </DropdownMenu.GroupHeading>
       <DropdownMenu.Item onSelect={() => goto('/dashboard')}>
-        <LayoutGrid /> All businesses
+        <Icon name="businesses" /> All businesses
       </DropdownMenu.Item>
       <DropdownMenu.Item onSelect={toggleTheme}>
-        <Moon /> Switch theme (this device)
+        <Icon name="theme" /> Switch theme (this device)
       </DropdownMenu.Item>
     </DropdownMenu.Group>
     <DropdownMenu.Separator />
     <DropdownMenu.Item variant="destructive" disabled={signingOut} onSelect={signOut}>
-      <LogOut /> Sign out
+      <Icon name="logout" /> Sign out
     </DropdownMenu.Item>
   </DropdownMenu.Content>
 </DropdownMenu.Root>

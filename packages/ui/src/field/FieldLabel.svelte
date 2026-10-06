@@ -16,10 +16,14 @@
 </script>
 
 <Label.Root
+  id={field?.labelId}
   for={htmlFor ?? field?.controlId}
   class={cn(
     'text-sm leading-5 font-medium text-foreground select-none',
     'group-data-disabled/field:cursor-not-allowed group-data-disabled/field:opacity-60',
+    // Beside a checkbox or switch the label takes the rest of the row and
+    // wraps there, instead of dropping under the control.
+    'group-data-[orientation=horizontal]/field:min-w-0 group-data-[orientation=horizontal]/field:flex-1',
     className,
   )}
 >

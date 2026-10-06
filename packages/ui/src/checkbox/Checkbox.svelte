@@ -1,7 +1,6 @@
 <script lang="ts">
+  import Icon from '../icons/Icon.svelte';
   import { Checkbox as CheckboxPrimitive } from 'bits-ui';
-  import Check from '@lucide/svelte/icons/check';
-  import Minus from '@lucide/svelte/icons/minus';
   import { cn } from '../utils';
   import { getFieldContext, mergeDescribedBy } from '../field/context';
 
@@ -34,7 +33,7 @@
   required={required ?? field?.required}
   disabled={disabled ?? field?.disabled}
   class={cn(
-    'peer relative inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-md',
+    'peer relative inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-[0.3125rem]',
     'border border-input bg-card text-primary-foreground shadow-xs transition-colors',
     'after:absolute after:-inset-3',
     'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
@@ -48,9 +47,9 @@
 >
   {#snippet children({ checked, indeterminate })}
     {#if indeterminate}
-      <Minus class="size-3.5" strokeWidth={3} aria-hidden="true" />
+      <Icon name="minus" class="size-3.5" />
     {:else if checked}
-      <Check class="size-3.5" strokeWidth={3} aria-hidden="true" />
+      <Icon name="check" class="size-3.5" />
     {/if}
   {/snippet}
 </CheckboxPrimitive.Root>

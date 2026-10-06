@@ -1,6 +1,6 @@
 <script lang="ts">
-  import Lock from '@lucide/svelte/icons/lock';
-  import type { Component } from 'svelte';
+  import type { IconName } from '../icons/registry';
+  import Icon from '../icons/Icon.svelte';
   import { cn } from '../utils';
 
   /**
@@ -12,7 +12,7 @@
   interface Props {
     href: string;
     label: string;
-    icon?: Component<{ class?: string }>;
+    icon?: IconName;
     active?: boolean;
     count?: number | null;
     /** Screen-reader suffix for the count, e.g. "waiting". */
@@ -26,7 +26,7 @@
   let {
     href,
     label,
-    icon: Icon,
+    icon,
     active = false,
     count = null,
     countLabel = 'pending',
@@ -50,14 +50,15 @@
       className,
     )}
   >
-    {#if Icon}
+    {#if icon}
       <Icon
+        name={icon}
         class="size-5 shrink-0 text-muted-foreground group-hover/item:text-sidebar-accent-foreground group-aria-[current=page]/item:text-primary"
       />
     {/if}
     <span class="min-w-0 flex-1 truncate">{label}</span>
     {#if locked}
-      <Lock class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+      <Icon name="lock" class="size-4 shrink-0 text-muted-foreground" />
       <span class="sr-only">({lockedLabel})</span>
     {:else if count && count > 0}
       <span

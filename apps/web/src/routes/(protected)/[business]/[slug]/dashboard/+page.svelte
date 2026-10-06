@@ -1,5 +1,4 @@
 <script lang="ts">
-  import ChartLine from '@lucide/svelte/icons/chart-line';
   import { formatDate } from '@ocopus/client-core';
   import { Card, EmptyState } from '@ocopus/ui';
   import type { PageProps } from './$types';
@@ -35,7 +34,7 @@
 
     <EmptyState
       level={2}
-      icon={ChartLine}
+      icon="analytics"
       title="No data here yet"
       description="Sales, orders and alerts for {business.name} will show here once you start taking orders."
     />

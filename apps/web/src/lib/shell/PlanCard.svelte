@@ -1,5 +1,5 @@
 <script lang="ts">
-  import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
+  import { Icon } from '@ocopus/ui';
   import type { PlanNotice } from '$lib/tenant/shell-data';
 
   // Sidebar plan card (FND-FR-116): only when the plan needs attention.
@@ -13,7 +13,7 @@
     ? 'border-destructive/40 bg-destructive-soft text-destructive-soft-foreground'
     : 'border-warning/50 bg-warning-soft text-warning-soft-foreground'}"
 >
-  <TriangleAlert class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+  <Icon name="warning" class="mt-0.5 size-4 shrink-0" />
   <span class="flex flex-col gap-0.5">
     <span class="font-semibold">{notice.title}</span>
     <span>{notice.body}</span>

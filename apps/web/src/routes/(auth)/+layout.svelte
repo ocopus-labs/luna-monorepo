@@ -1,65 +1,117 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { formatMoney } from '@ocopus/client-core';
+  import { Alert } from '@ocopus/ui';
   import { publicEnv } from '$lib/env';
   import Brand from '$lib/shell/Brand.svelte';
+  import type { LayoutProps } from './$types';
 
-  // Split layout (design ref R15): the form on the left, a product panel on
-  // the right that is hidden on small screens. Sign-in, 2FA, verify-email and
-  // reset all reuse this frame.
-  let { children }: { children: Snippet } = $props();
+  // Split frame (design ref R15): the form on the left, a product panel on
+  // the right from `lg` up. Sign-in, register, 2FA, verify-email and reset
+  // all render inside it, so moving between them never shifts the frame.
+  let { children, data }: LayoutProps & { children: Snippet } = $props();
   const appName = publicEnv().PUBLIC_APP_NAME;
+
+  // A real-looking dine-in bill: what the product produces, with GST split
+  // the way an Indian bill shows it. Illustration only (aria-hidden).
+  const lines = [
+    { name: 'Masala dosa', qty: 2, amount: 240 },
+    { name: 'Paneer tikka', qty: 1, amount: 280 },
+    { name: 'Filter coffee', qty: 2, amount: 120 },
+  ];
+  const subtotal = lines.reduce((sum, l) => sum + l.amount, 0);
+  const halfGst = subtotal * 0.025;
+  const total = subtotal + 2 * halfGst;
+  const money = (n: number) => formatMoney(n, 'INR');
 </script>
 
-<div class="grid min-h-dvh bg-background lg:grid-cols-2">
-  <div class="flex flex-col px-6 py-8 sm:px-10">
-    <a href="/" class="self-start rounded-lg" aria-label="{appName} home">
+<div class="grid min-h-dvh bg-canvas sm:p-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:gap-3">
+  <div
+    class="flex min-w-0 flex-col bg-background px-6 pt-6 pb-8 sm:rounded-[1.25rem] sm:px-10 sm:pt-8 sm:shadow-xs"
+  >
+    <a href="/" class="-m-1 self-start rounded-lg p-1" aria-label="{appName} home">
       <Brand name={appName} />
     </a>
-    <main class="flex flex-1 items-center justify-center py-10">
-      <div class="w-full max-w-sm">
+    <main class="flex flex-1 items-start justify-center pt-12 pb-10 sm:items-center sm:pt-10">
+      <div class="flex w-full max-w-[400px] flex-col gap-6">
+        {#if data.apiDown}
+          <Alert tone="warning" title="We can't reach the server right now">
+            You can still fill in the form. If signing in fails, try again in a minute.
+          </Alert>
+        {/if}
         {@render children()}
       </div>
     </main>
+    <p class="text-xs text-muted-foreground">
+      <a href="/terms" class="rounded-sm hover:text-foreground hover:underline">Terms</a>
+      <span aria-hidden="true" class="mx-1.5">·</span>
+      <a href="/privacy" class="rounded-sm hover:text-foreground hover:underline">Privacy</a>
+      <span aria-hidden="true" class="mx-1.5">·</span>
+      <a href="/credits" class="rounded-sm hover:text-foreground hover:underline">Credits</a>
+    </p>
   </div>
 
   <aside
-    class="relative hidden overflow-hidden bg-primary p-12 text-primary-foreground lg:flex lg:flex-col"
+    class="relative hidden overflow-hidden rounded-[1.25rem] bg-accent-panel text-accent-panel-foreground lg:flex lg:flex-col lg:justify-center lg:px-14 lg:py-16 xl:px-20"
     aria-label="About {appName}"
   >
     <div class="max-w-md">
-      <p class="text-3xl leading-tight font-semibold">
-        Every order, table and payment in one place
+      <p class="text-[2.25rem] leading-[1.1] font-semibold tracking-[-0.035em] text-balance">
+        From the first order to the last bill of the night.
       </p>
-      <p class="mt-4 text-lg text-primary-foreground/80">
-        Take orders at the counter, send them to the kitchen and settle the bill in rupees with GST
-        worked out for you.
+      <p class="mt-5 text-base leading-7 text-pretty text-accent-panel-foreground/75">
+        Take orders at the counter or the table, send them to the kitchen and settle the bill in
+        rupees, with CGST and SGST worked out on every line.
       </p>
     </div>
-    <div
-      class="mt-12 flex-1 translate-x-12 rounded-tl-2xl border border-primary-foreground/20 bg-background/95 p-6 text-foreground shadow-2xl"
-      aria-hidden="true"
-    >
-      <div class="flex items-center justify-between">
-        <span class="text-sm font-medium text-muted-foreground">Today's sales</span>
-        <span
-          class="rounded-full bg-success-soft px-2 py-0.5 text-xs font-medium text-success-soft-foreground"
-        >
-          +6.4%
-        </span>
-      </div>
-      <p class="mt-2 text-3xl font-semibold tabular-nums">₹1,24,500.00</p>
-      <div class="mt-6 grid grid-cols-3 gap-3">
-        {#each [['Orders', '182'], ['Avg. bill', '₹684'], ['Tables', '14/20']] as [label, value] (label)}
-          <div class="rounded-xl border bg-card p-3">
-            <p class="text-xs text-muted-foreground">{label}</p>
-            <p class="mt-1 font-semibold tabular-nums">{value}</p>
+
+    <div class="relative mt-12 w-full max-w-sm self-start" aria-hidden="true">
+      <div
+        class="absolute -right-12 -bottom-8 h-44 w-60 rounded-3xl hatch text-accent-panel-foreground/20"
+      ></div>
+      <div class="relative rounded-2xl bg-accent-panel-raised p-6 text-foreground shadow-lg">
+        <div class="flex items-baseline justify-between">
+          <p class="text-sm font-semibold text-foreground">Table 7</p>
+          <p class="text-xs text-muted-foreground tabular-nums">Bill 0142 · 21:14</p>
+        </div>
+        <p class="mt-0.5 text-xs text-muted-foreground">Dine-in · 3 guests</p>
+        <div class="my-4 border-t border-dashed"></div>
+        <ul class="flex flex-col gap-2.5 text-sm">
+          {#each lines as line (line.name)}
+            <li class="flex justify-between gap-4">
+              <span class="text-foreground">
+                {line.name}
+                <span class="text-muted-foreground tabular-nums">× {line.qty}</span>
+              </span>
+              <span class="text-foreground tabular-nums">{money(line.amount)}</span>
+            </li>
+          {/each}
+        </ul>
+        <div class="my-4 border-t border-dashed"></div>
+        <dl class="flex flex-col gap-1.5 text-sm">
+          <div class="flex justify-between">
+            <dt class="text-muted-foreground">Subtotal</dt>
+            <dd class="tabular-nums">{money(subtotal)}</dd>
           </div>
-        {/each}
-      </div>
-      <div class="mt-6 flex h-32 items-end gap-2">
-        {#each [40, 65, 50, 80, 72, 95, 60] as height, i (i)}
-          <div class="flex-1 rounded-t-md bg-chart-1/80" style="height: {height}%"></div>
-        {/each}
+          <div class="flex justify-between">
+            <dt class="text-muted-foreground">CGST 2.5%</dt>
+            <dd class="tabular-nums">{money(halfGst)}</dd>
+          </div>
+          <div class="flex justify-between">
+            <dt class="text-muted-foreground">SGST 2.5%</dt>
+            <dd class="tabular-nums">{money(halfGst)}</dd>
+          </div>
+          <div class="mt-2 flex justify-between border-t pt-3 text-base font-semibold">
+            <dt>Total</dt>
+            <dd class="tabular-nums">{money(total)}</dd>
+          </div>
+        </dl>
+        <p
+          class="mt-4 inline-flex items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-1 text-xs font-medium text-success-soft-foreground"
+        >
+          <span class="size-1.5 rounded-full bg-success"></span>
+          Paid by UPI
+        </p>
       </div>
     </div>
   </aside>

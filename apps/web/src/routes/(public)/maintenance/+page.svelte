@@ -1,5 +1,4 @@
 <script lang="ts">
-  import Wrench from '@lucide/svelte/icons/wrench';
   import { safeReturnTo } from '@ocopus/client-core';
   import { Button } from '@ocopus/ui';
   import { page } from '$app/state';
@@ -13,7 +12,7 @@
 <svelte:head><title>Down for maintenance</title></svelte:head>
 
 <StatusScreen
-  icon={Wrench}
+  icon="maintenance"
   title="We'll be right back"
   message="We're doing some maintenance. Your data is safe; please try again in a few minutes."
 >
