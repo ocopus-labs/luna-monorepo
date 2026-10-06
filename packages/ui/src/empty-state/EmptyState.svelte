@@ -1,5 +1,7 @@
 <script lang="ts">
-  import type { Component, Snippet } from 'svelte';
+  import type { Snippet } from 'svelte';
+  import Icon from '../icons/Icon.svelte';
+  import type { IconName } from '../icons/registry';
   import { cn } from '../utils';
 
   /**
@@ -9,14 +11,14 @@
   interface Props {
     title: string;
     description?: string;
-    icon?: Component<{ class?: string }>;
+    icon?: IconName;
     /** Heading level inside the page outline. */
     level?: 2 | 3 | 4;
     actions?: Snippet;
     class?: string;
   }
 
-  let { title, description, icon: Icon, level = 3, actions, class: className }: Props = $props();
+  let { title, description, icon, level = 3, actions, class: className }: Props = $props();
 </script>
 
 <div
@@ -25,11 +27,11 @@
     className,
   )}
 >
-  {#if Icon}
+  {#if icon}
     <div
       class="flex size-12 items-center justify-center rounded-full bg-muted text-muted-foreground"
     >
-      <Icon class="size-6" />
+      <Icon name={icon} variant="duotone" size={24} />
     </div>
   {/if}
   <div class="flex max-w-sm flex-col gap-1">

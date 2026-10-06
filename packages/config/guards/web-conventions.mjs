@@ -13,6 +13,9 @@
  * --raw-controls  no raw <button>, <input>, <select>, <textarea>, <dialog> or
  *                 <label> in .svelte files; use the @ocopus/ui primitives.
  *                 (packages/ui itself is exempt: it builds those primitives.)
+ *
+ * Always: no Lucide imports. Icons are Solar, through the @ocopus/ui `Icon`
+ * registry (packages/ui/src/icons/registry.ts).
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
@@ -30,6 +33,7 @@ const SKIP = new Set(['node_modules', '.svelte-kit', 'build', 'dist', 'storybook
 const GREY = /\b(?:[a-z]+:)*(?:bg|text|border|ring|fill|stroke|from|via|to|outline|divide|placeholder|decoration|accent|caret|shadow|ring-offset)-(?:gray|slate|zinc|neutral|stone)-\d{2,3}\b/g;
 const HEX_UTILITY = /\b(?:[a-z]+:)*[a-z-]+-\[#[0-9a-fA-F]{3,8}\]/g;
 const RAW = /<(button|input|select|textarea|dialog|label)(?=[\s>/])/g;
+const LUCIDE = /from\s+['"](?:@lucide\/|lucide-)[^'"]*['"]/g;
 
 /** @param {string} dir @returns {string[]} */
 function walk(dir) {
@@ -63,6 +67,9 @@ for (const dir of dirs) {
           problems.push(`${where}:${lineOf(src, m.index)}  hardcoded colour "${m[0]}": use a semantic token`);
         }
       }
+    }
+    for (const m of src.matchAll(LUCIDE)) {
+      problems.push(`${where}:${lineOf(src, m.index)}  Lucide import: use the @ocopus/ui Icon registry (Solar)`);
     }
     if (checkRaw && file.endsWith('.svelte')) {
       for (const m of src.matchAll(RAW)) {

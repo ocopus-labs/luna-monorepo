@@ -23,3 +23,12 @@ if (!('ResizeObserver' in window)) {
 }
 if (!Element.prototype.scrollIntoView) Element.prototype.scrollIntoView = () => {};
 if (!document.elementFromPoint) document.elementFromPoint = () => null;
+
+// Bits UI locks body scrolling and pointer events while a modal overlay is
+// open and releases the lock asynchronously; reset it so one test's dialog
+// can't leave the next test's page inert.
+import { afterEach } from 'vitest';
+afterEach(() => {
+  document.body.style.removeProperty('pointer-events');
+  document.body.style.removeProperty('overflow');
+});

@@ -1,8 +1,5 @@
 <script lang="ts">
-  import ChevronDown from '@lucide/svelte/icons/chevron-down';
-  import LayoutGrid from '@lucide/svelte/icons/layout-grid';
-  import LogOut from '@lucide/svelte/icons/log-out';
-  import Moon from '@lucide/svelte/icons/moon';
+  import { Icon } from '@ocopus/ui';
   import { useQueryClient } from '@ocopus/client-core/svelte';
   import { Button, DropdownMenu, toast } from '@ocopus/ui';
   import { goto } from '$app/navigation';
@@ -51,7 +48,7 @@
               >{roleLabel}</span
             >{/if}
         </span>
-        <ChevronDown class="hidden text-muted-foreground sm:block" />
+        <Icon name="chevron-down" class="hidden text-muted-foreground sm:block" />
       </Button>
     {/snippet}
   </DropdownMenu.Trigger>
@@ -62,15 +59,15 @@
         <span class="truncate font-normal">{user.email}</span>
       </DropdownMenu.GroupHeading>
       <DropdownMenu.Item onSelect={() => goto('/dashboard')}>
-        <LayoutGrid /> All businesses
+        <Icon name="businesses" /> All businesses
       </DropdownMenu.Item>
       <DropdownMenu.Item onSelect={toggleTheme}>
-        <Moon /> Switch theme (this device)
+        <Icon name="theme" /> Switch theme (this device)
       </DropdownMenu.Item>
     </DropdownMenu.Group>
     <DropdownMenu.Separator />
     <DropdownMenu.Item variant="destructive" disabled={signingOut} onSelect={signOut}>
-      <LogOut /> Sign out
+      <Icon name="logout" /> Sign out
     </DropdownMenu.Item>
   </DropdownMenu.Content>
 </DropdownMenu.Root>

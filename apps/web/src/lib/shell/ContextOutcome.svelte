@@ -1,7 +1,4 @@
 <script lang="ts">
-  import Ban from '@lucide/svelte/icons/ban';
-  import Lock from '@lucide/svelte/icons/lock';
-  import Trash from '@lucide/svelte/icons/trash-2';
   import type { ContextFailure } from '@ocopus/client-core';
   import { Button } from '@ocopus/ui';
   import { publicEnv } from '$lib/env';
@@ -22,7 +19,7 @@
 
 {#if outcome === 'suspended'}
   <StatusScreen
-    icon={Ban}
+    icon="forbidden"
     title="{businessName ?? 'This business'} is suspended"
     message={message ?? 'Contact support to restore access.'}
   >
@@ -36,7 +33,7 @@
   </StatusScreen>
 {:else if outcome === 'deleted'}
   <StatusScreen
-    icon={Trash}
+    icon="trash"
     title="{businessName ?? 'This business'} was deleted"
     message="It is no longer available."
   >
@@ -44,7 +41,7 @@
   </StatusScreen>
 {:else if superAdmin}
   <StatusScreen
-    icon={Lock}
+    icon="lock"
     title="Admins open businesses through impersonation"
     message="Start an impersonation from the admin console to see this business as its staff do."
   >
@@ -52,7 +49,7 @@
   </StatusScreen>
 {:else}
   <StatusScreen
-    icon={Lock}
+    icon="lock"
     title="You don't have access to this business"
     message="Ask an owner of the business to invite you."
   >

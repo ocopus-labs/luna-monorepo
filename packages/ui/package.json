@@ -29,11 +29,11 @@
     "format": "prettier --write .",
     "test": "vitest run",
     "storybook": "storybook dev -p 6006 --no-open",
-    "build-storybook": "storybook build"
+    "build-storybook": "storybook build",
+    "icons:generate": "node scripts/generate-icons.mjs"
   },
   "dependencies": {
     "@internationalized/date": "^3.12.4",
-    "@lucide/svelte": "^1.52.0",
     "@ocopus/domain": "workspace:*",
     "bits-ui": "^2.19.5",
     "clsx": "^2.1.1",
@@ -46,6 +46,8 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@iconify-json/solar": "^1.2.13",
+    "@iconify/utils": "^3.1.7",
     "@ocopus/config": "workspace:*",
     "@storybook/addon-a11y": "^10.6.1",
     "@storybook/addon-svelte-csf": "^5.1.5",

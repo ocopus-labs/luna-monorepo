@@ -1,10 +1,5 @@
 <script module lang="ts">
   import { defineMeta } from '@storybook/addon-svelte-csf';
-  import ClipboardList from '@lucide/svelte/icons/clipboard-list';
-  import ChefHat from '@lucide/svelte/icons/chef-hat';
-  import CreditCard from '@lucide/svelte/icons/credit-card';
-  import LayoutDashboard from '@lucide/svelte/icons/layout-dashboard';
-  import Table2 from '@lucide/svelte/icons/table-2';
   import { Sidebar } from './index';
   import BottomNav from '../bottom-nav/BottomNav.svelte';
 
@@ -22,19 +17,19 @@
         {#snippet header()}<span class="text-lg font-semibold">Brand</span>{/snippet}
         <Sidebar.Nav label="Main">
           <Sidebar.Group>
-            <Sidebar.Item href="#dashboard" label="Dashboard" icon={LayoutDashboard} active />
+            <Sidebar.Item href="#dashboard" label="Dashboard" icon="dashboard" active />
           </Sidebar.Group>
           <Sidebar.Group label="Operations">
-            <Sidebar.Item href="#pos" label="POS" icon={CreditCard} />
+            <Sidebar.Item href="#pos" label="POS" icon="pos" />
             <Sidebar.Item
               href="#orders"
               label="Orders"
-              icon={ClipboardList}
+              icon="orders"
               count={3}
               countLabel="awaiting approval"
             />
-            <Sidebar.Item href="#kds" label="Kitchen display" icon={ChefHat} locked />
-            <Sidebar.Item href="#tables" label="Tables" icon={Table2} />
+            <Sidebar.Item href="#kds" label="Kitchen display" icon="kitchen" locked />
+            <Sidebar.Item href="#tables" label="Tables" icon="tables" />
           </Sidebar.Group>
         </Sidebar.Nav>
         {#snippet footer()}<span class="text-sm font-medium">Spice Route · Owner</span>{/snippet}
@@ -50,9 +45,9 @@
       <BottomNav
         class="md:flex"
         items={[
-          { href: '#pos', label: 'POS', icon: CreditCard, active: true },
-          { href: '#orders', label: 'Orders', icon: ClipboardList },
-          { href: '#tables', label: 'Tables', icon: Table2 },
+          { href: '#pos', label: 'POS', icon: 'pos', active: true },
+          { href: '#orders', label: 'Orders', icon: 'orders' },
+          { href: '#tables', label: 'Tables', icon: 'tables' },
         ]}
         onMore={() => {}}
       />

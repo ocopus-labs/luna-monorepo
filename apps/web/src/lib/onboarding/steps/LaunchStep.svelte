@@ -1,8 +1,5 @@
 <script lang="ts">
-  import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
-  import CircleCheck from '@lucide/svelte/icons/circle-check';
-  import CircleDashed from '@lucide/svelte/icons/circle-dashed';
-  import CircleMinus from '@lucide/svelte/icons/circle-minus';
+  import { Icon } from '@ocopus/ui';
   import { ONBOARDING_STEP_LABELS } from '@ocopus/domain';
   import {
     fetchPaymentCredentials,
@@ -102,11 +99,11 @@
       {#each optional as row (row.id)}
         <li class="flex flex-wrap items-center gap-x-3 gap-y-1 py-3">
           {#if row.state === 'done'}
-            <CircleCheck class="size-5 shrink-0 text-success" aria-hidden="true" />
+            <Icon name="check-circle" class="size-5 shrink-0 text-success" />
           {:else if row.state === 'skipped'}
-            <CircleMinus class="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <Icon name="minus-circle" class="size-5 shrink-0 text-muted-foreground" />
           {:else}
-            <CircleDashed class="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <Icon name="pending" class="size-5 shrink-0 text-muted-foreground" />
           {/if}
           <div class="flex min-w-0 flex-1 flex-col">
             <span class="text-sm font-medium text-foreground">{row.label}</span>
@@ -123,7 +120,7 @@
               href={row.href}
               class="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-primary underline-offset-4 hover:underline"
             >
-              Open <ArrowUpRight class="size-4" aria-hidden="true" />
+              Open <Icon name="arrow-up-right" class="size-4" />
             </a>
           {:else}
             <Button variant="outline" size="sm" onclick={() => onGoTo(row.id)}>
@@ -162,7 +159,7 @@
           {/if}
         </div>
         <a href="{base}/settings/payment-credentials" class={actionClass}>
-          Connect a gateway <ArrowUpRight class="size-4" aria-hidden="true" />
+          Connect a gateway <Icon name="arrow-up-right" class="size-4" />
         </a>
       </li>
       <li class={rowClass}>
@@ -199,7 +196,7 @@
           {/if}
         </div>
         <a href="{base}/settings/tax" class={actionClass}>
-          Tax &amp; charges <ArrowUpRight class="size-4" aria-hidden="true" />
+          Tax &amp; charges <Icon name="arrow-up-right" class="size-4" />
         </a>
       </li>
     </ul>

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import Check from '@lucide/svelte/icons/check';
+  import { Icon } from '@ocopus/ui';
   import {
     recordConsent,
     safeReturnTo,
@@ -76,11 +76,11 @@
       </div>
       <ul class="mt-6 flex flex-col divide-y border-y">
         <li class="flex items-start gap-3 py-3">
-          <Check class="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
+          <Icon name="check" class="mt-0.5 size-4 shrink-0 text-primary" />
           <span class="text-sm text-foreground">Store your account and business data securely</span>
         </li>
         <li class="flex items-start gap-3 py-3">
-          <Check class="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
+          <Icon name="check" class="mt-0.5 size-4 shrink-0 text-primary" />
           <span class="text-sm text-foreground"
             >Process it to run the service: orders, bills, GST and reports</span
           >

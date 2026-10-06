@@ -20,8 +20,7 @@
 </script>
 
 <script lang="ts">
-  import Check from '@lucide/svelte/icons/check';
-  import Minus from '@lucide/svelte/icons/minus';
+  import Icon from '../icons/Icon.svelte';
   import { cn } from '../utils';
 
   /**
@@ -78,8 +77,8 @@
             )}
             aria-hidden="true"
           >
-            {#if step.state === 'done'}<Check class="size-3.5" strokeWidth={3} />
-            {:else if step.state === 'skipped'}<Minus class="size-3.5" strokeWidth={3} />
+            {#if step.state === 'done'}<Icon name="check" class="size-3.5" />
+            {:else if step.state === 'skipped'}<Icon name="minus" class="size-3.5" />
             {:else}{i + 1}{/if}
           </span>
           <span class="flex min-w-0 flex-1 flex-col">
@@ -94,7 +93,9 @@
             <span class="truncate text-xs leading-5 text-muted-foreground">
               <span class={cn(step.state === 'current' && 'font-medium text-primary')}
                 >{STEP_STATE_LABELS[step.state]}</span
-              >{#if step.summary && step.state === 'done'}<span aria-hidden="true" class="px-1">·</span><span class="sr-only">:</span>{step.summary}{/if}
+              >{#if step.summary && step.state === 'done'}<span aria-hidden="true" class="px-1"
+                  >·</span
+                ><span class="sr-only">:</span>{step.summary}{/if}
             </span>
           </span>
         </svelte:element>

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+  import { Icon } from '@ocopus/ui';
   import {
     isAuthCode,
     safeReturnTo,
@@ -174,7 +174,7 @@
       code.reset('');
     }}
   >
-    <ArrowLeft /> Use a different email
+    <Icon name="arrow-left" /> Use a different email
   </Button>
 {/if}
 

@@ -9,9 +9,8 @@
 </script>
 
 <script lang="ts">
+  import Icon from '../icons/Icon.svelte';
   import { Select as SelectPrimitive } from 'bits-ui';
-  import Check from '@lucide/svelte/icons/check';
-  import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import { cn } from '../utils';
   import { inputClass } from '../input/Input.svelte';
   import { getFieldContext, mergeDescribedBy } from '../field/context';
@@ -82,7 +81,7 @@
     <span id={valueId} class={cn('truncate', !selected && 'text-muted-foreground')}>
       {selected?.label ?? placeholder}
     </span>
-    <ChevronDown class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+    <Icon name="chevron-down" class="size-4 shrink-0 text-muted-foreground" />
   </SelectPrimitive.Trigger>
   <SelectPrimitive.Portal>
     <SelectPrimitive.Content
@@ -112,7 +111,7 @@
                 {/if}
               </span>
               {#if isSelected}
-                <Check class="absolute right-3 size-4 text-primary" aria-hidden="true" />
+                <Icon name="check" class="absolute right-3 size-4 text-primary" />
               {/if}
             {/snippet}
           </SelectPrimitive.Item>

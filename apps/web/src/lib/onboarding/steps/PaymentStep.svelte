@@ -1,5 +1,5 @@
 <script lang="ts">
-  import CircleCheck from '@lucide/svelte/icons/circle-check';
+  import { Icon } from '@ocopus/ui';
   import {
     GSTIN_PATTERN,
     INDIAN_STATES,
@@ -286,7 +286,7 @@
   {#snippet saved(state: SectionStatus)}
     {#if state === 'saved'}<span
         class="inline-flex items-center gap-1 text-xs font-medium text-success"
-        ><CircleCheck class="size-3.5" aria-hidden="true" /> Saved</span
+        ><Icon name="check-circle" class="size-3.5" /> Saved</span
       >{/if}
   {/snippet}
   <div class="flex flex-col">

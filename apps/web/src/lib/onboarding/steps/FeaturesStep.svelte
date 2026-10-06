@@ -1,6 +1,5 @@
 <script lang="ts">
-  import CircleCheck from '@lucide/svelte/icons/circle-check';
-  import CircleX from '@lucide/svelte/icons/circle-x';
+  import { Icon } from '@ocopus/ui';
   import {
     FEATURE_REGISTRY,
     TIER_ORDER,
@@ -228,10 +227,10 @@
           {#each results as r (r.slug)}
             <li class="flex items-start gap-2">
               {#if r.ok}
-                <CircleCheck class="mt-0.5 size-4 shrink-0 text-success" aria-hidden="true" />
+                <Icon name="check-circle" class="mt-0.5 size-4 shrink-0 text-success" />
                 <span>{r.label} {r.enabled ? 'turned on' : 'turned off'}</span>
               {:else}
-                <CircleX class="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true" />
+                <Icon name="x-circle" class="mt-0.5 size-4 shrink-0 text-destructive" />
                 <span><span class="font-medium">{r.label}:</span> {r.message}</span>
               {/if}
             </li>

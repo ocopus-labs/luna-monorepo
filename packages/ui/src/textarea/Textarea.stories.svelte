@@ -6,7 +6,10 @@
   import TimeInput from '../time-input/TimeInput.svelte';
   import Textarea from './Textarea.svelte';
 
-  const { Story } = defineMeta({ title: 'Fields/Textarea, Switch, TimeInput, FileButton', tags: ['autodocs'] });
+  const { Story } = defineMeta({
+    title: 'Fields/Textarea, Switch, TimeInput, FileButton',
+    tags: ['autodocs'],
+  });
 </script>
 
 <Story name="Textarea with counter">

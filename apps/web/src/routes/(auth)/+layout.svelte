@@ -44,6 +44,8 @@
       <a href="/terms" class="rounded-sm hover:text-foreground hover:underline">Terms</a>
       <span aria-hidden="true" class="mx-1.5">·</span>
       <a href="/privacy" class="rounded-sm hover:text-foreground hover:underline">Privacy</a>
+      <span aria-hidden="true" class="mx-1.5">·</span>
+      <a href="/credits" class="rounded-sm hover:text-foreground hover:underline">Credits</a>
     </p>
   </div>
 

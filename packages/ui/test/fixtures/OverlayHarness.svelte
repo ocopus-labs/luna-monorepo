@@ -1,5 +1,4 @@
 <script lang="ts">
-  import Bell from '@lucide/svelte/icons/bell';
   import { Button, Dialog, DropdownMenu, IconButton, Sheet, Tooltip } from '../../src';
 
   let { onSelect = () => {} }: { onSelect?: (value: string) => void } = $props();
@@ -52,5 +51,5 @@
 </DropdownMenu.Root>
 
 <Tooltip content="Notifications">
-  {#snippet trigger(props)}<IconButton {...props} label="Notifications" icon={Bell} />{/snippet}
+  {#snippet trigger(props)}<IconButton {...props} label="Notifications" icon="bell" />{/snippet}
 </Tooltip>

@@ -1,5 +1,4 @@
 <script lang="ts">
-  import ServerCrash from '@lucide/svelte/icons/server-crash';
   import { Button } from '@ocopus/ui';
   import { invalidateAll } from '$app/navigation';
   import { page } from '$app/state';
@@ -31,7 +30,7 @@
 
 <StatusScreen
   code={unreachable ? null : page.status}
-  icon={unreachable ? ServerCrash : undefined}
+  icon={unreachable ? 'unreachable' : undefined}
   {title}
   {message}
 >

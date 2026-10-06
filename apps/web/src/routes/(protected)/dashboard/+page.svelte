@@ -1,7 +1,5 @@
 <script lang="ts">
-  import ArrowRight from '@lucide/svelte/icons/arrow-right';
-  import ChevronRight from '@lucide/svelte/icons/chevron-right';
-  import Plus from '@lucide/svelte/icons/plus';
+  import { Icon } from '@ocopus/ui';
   import {
     BUSINESS_TYPE_CONFIG,
     ONBOARDING_STEP_IDS,
@@ -75,7 +73,7 @@
         </p>
       </div>
       {#if !isEmpty && businesses}
-        <Button href="/business/setup" variant="outline"><Plus /> New business</Button>
+        <Button href="/business/setup" variant="outline"><Icon name="plus" /> New business</Button>
       {/if}
     </div>
 
@@ -92,7 +90,9 @@
             Setup takes about 10 minutes. Stop at any step and pick it up later, on this device or
             any other.
           </p>
-          <Button href="/business/setup" class="mt-2">Create a business <ArrowRight /></Button>
+          <Button href="/business/setup" class="mt-2"
+            >Create a business <Icon name="arrow-right" /></Button
+          >
         </div>
         <ol class="flex flex-col gap-4 border-t pt-6 md:border-t-0 md:border-l md:pt-0 md:pl-10">
           {#each ONBOARDING_STEP_IDS as id, i (id)}
@@ -170,7 +170,7 @@
                 class="justify-self-start sm:justify-self-end"
                 href="/business/setup?resume={encodeURIComponent(item.id)}"
               >
-                Continue setup <ArrowRight />
+                Continue setup <Icon name="arrow-right" />
               </Button>
             </li>
           {/each}
@@ -218,7 +218,7 @@
                     >{business.status === 'suspended' ? 'Suspended' : business.status}</Badge
                   >
                 {/if}
-                <ChevronRight class="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                <Icon name="chevron-right" class="size-5 shrink-0 text-muted-foreground" />
               </a>
             </li>
           {/each}

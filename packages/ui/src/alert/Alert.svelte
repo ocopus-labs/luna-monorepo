@@ -1,8 +1,5 @@
 <script lang="ts">
-  import CircleAlert from '@lucide/svelte/icons/circle-alert';
-  import CircleCheck from '@lucide/svelte/icons/circle-check';
-  import Info from '@lucide/svelte/icons/info';
-  import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
+  import Icon from '../icons/Icon.svelte';
   import type { Snippet } from 'svelte';
   import { cn } from '../utils';
 
@@ -25,12 +22,12 @@
   let { tone = 'info', title, role, actions, children, class: className }: Props = $props();
 
   const icons = {
-    info: Info,
-    success: CircleCheck,
-    warning: TriangleAlert,
-    destructive: CircleAlert,
-  };
-  const Icon = $derived(icons[tone]);
+    info: 'info',
+    success: 'check-circle',
+    warning: 'warning',
+    destructive: 'error',
+  } as const;
+  const iconName = $derived(icons[tone]);
   const liveRole = $derived(
     role === 'none'
       ? undefined
@@ -51,7 +48,7 @@
     className,
   )}
 >
-  <Icon class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+  <Icon name={iconName} size={16} class="mt-0.5" />
   <div class="flex min-w-0 flex-1 flex-col gap-1">
     {#if title}<p class="leading-5 font-medium">{title}</p>{/if}
     {#if children}

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+  import { Icon } from '@ocopus/ui';
   import {
     isAuthCode,
     normaliseBackupCode,
@@ -358,7 +358,7 @@
   </form>
   <ResendCode onResend={resendVerification} />
   <Button variant="ghost" class="self-start" onclick={backToPassword}>
-    <ArrowLeft /> Use a different email
+    <Icon name="arrow-left" /> Use a different email
   </Button>
 {:else}
   <AuthHeading title={titles[step]} focusKey={step}>
@@ -433,7 +433,7 @@
       {step === 'totp' ? 'Use a backup code instead' : 'Use your authenticator app instead'}
     </Button>
     <Button variant="ghost" class="-ml-4" onclick={backToPassword}>
-      <ArrowLeft /> Back to sign in
+      <Icon name="arrow-left" /> Back to sign in
     </Button>
   </div>
 {/if}

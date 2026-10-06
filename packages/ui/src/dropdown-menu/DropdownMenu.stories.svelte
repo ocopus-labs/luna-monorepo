@@ -1,7 +1,6 @@
 <script module lang="ts">
+  import Icon from '../icons/Icon.svelte';
   import { defineMeta } from '@storybook/addon-svelte-csf';
-  import LogOut from '@lucide/svelte/icons/log-out';
-  import Settings from '@lucide/svelte/icons/settings';
   import { DropdownMenu } from './index';
   import Button from '../button/Button.svelte';
 
@@ -18,10 +17,10 @@
       <DropdownMenu.Content align="start">
         <DropdownMenu.Group>
           <DropdownMenu.GroupHeading>priya@example.in</DropdownMenu.GroupHeading>
-          <DropdownMenu.Item><Settings /> Account settings</DropdownMenu.Item>
+          <DropdownMenu.Item><Icon name="settings" /> Account settings</DropdownMenu.Item>
         </DropdownMenu.Group>
         <DropdownMenu.Separator />
-        <DropdownMenu.Item variant="destructive"><LogOut /> Sign out</DropdownMenu.Item>
+        <DropdownMenu.Item variant="destructive"><Icon name="logout" /> Sign out</DropdownMenu.Item>
       </DropdownMenu.Content>
     </DropdownMenu.Root>
   {/snippet}

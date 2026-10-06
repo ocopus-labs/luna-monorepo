@@ -1,6 +1,6 @@
 <script module lang="ts">
+  import Icon from '../icons/Icon.svelte';
   import { defineMeta } from '@storybook/addon-svelte-csf';
-  import Plus from '@lucide/svelte/icons/plus';
   import Button from './Button.svelte';
 
   const { Story } = defineMeta({
@@ -43,7 +43,7 @@
       <Button size="sm">Small (44 px target)</Button>
       <Button>Medium</Button>
       <Button size="lg">Large</Button>
-      <Button size="touch"><Plus /> POS touch</Button>
+      <Button size="touch"><Icon name="plus" /> POS touch</Button>
       <Button loading>Saving</Button>
       <Button disabled>Disabled</Button>
       <Button href="/orders" variant="outline">Link button</Button>

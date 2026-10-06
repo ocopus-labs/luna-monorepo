@@ -1,7 +1,5 @@
 <script lang="ts">
-  import ArrowLeft from '@lucide/svelte/icons/arrow-left';
-  import Lock from '@lucide/svelte/icons/lock';
-  import Store from '@lucide/svelte/icons/store';
+  import { Icon } from '@ocopus/ui';
   import { Button } from '@ocopus/ui';
   import { publicEnv } from '$lib/env';
   import SetupWizard from '$lib/onboarding/SetupWizard.svelte';
@@ -35,9 +33,10 @@
           class="flex size-11 items-center justify-center rounded-xl border bg-card text-muted-foreground"
           aria-hidden="true"
         >
-          {#if gate?.kind === 'not-yours' || gate?.kind === 'not-franchise-owner'}<Lock
+          {#if gate?.kind === 'not-yours' || gate?.kind === 'not-franchise-owner'}<Icon
+              name="lock"
               class="size-5"
-            />{:else}<Store class="size-5" />{/if}
+            />{:else}<Icon name="store" class="size-5" />{/if}
         </span>
         {#if raceGate || gate?.kind === 'limit'}
           <div class="flex flex-col gap-2">
@@ -55,7 +54,9 @@
           </div>
           <div class="flex flex-wrap gap-3">
             <Button href="/dashboard/billing">See plans</Button>
-            <Button href="/dashboard" variant="ghost"><ArrowLeft /> Back to businesses</Button>
+            <Button href="/dashboard" variant="ghost"
+              ><Icon name="arrow-left" /> Back to businesses</Button
+            >
           </div>
         {:else if gate?.kind === 'not-franchise-owner'}
           <div class="flex flex-col gap-2">
@@ -72,7 +73,7 @@
               : '/dashboard'}
             variant="outline"
           >
-            <ArrowLeft /> Back
+            <Icon name="arrow-left" /> Back
           </Button>
         {:else if gate?.kind === 'not-yours'}
           <div class="flex flex-col gap-2">
@@ -83,7 +84,9 @@
               It isn't yours, or you no longer own it. Your own businesses are on the dashboard.
             </p>
           </div>
-          <Button href="/dashboard" variant="outline"><ArrowLeft /> Back to businesses</Button>
+          <Button href="/dashboard" variant="outline"
+            ><Icon name="arrow-left" /> Back to businesses</Button
+          >
         {/if}
       </div>
     </main>

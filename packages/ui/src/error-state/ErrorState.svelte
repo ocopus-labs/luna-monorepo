@@ -1,5 +1,5 @@
 <script lang="ts">
-  import CircleAlert from '@lucide/svelte/icons/circle-alert';
+  import Icon from '../icons/Icon.svelte';
   import type { Snippet } from 'svelte';
   import Button from '../button/Button.svelte';
   import { cn } from '../utils';
@@ -39,7 +39,7 @@
     className,
   )}
 >
-  <CircleAlert class="size-6 text-destructive" aria-hidden="true" />
+  <Icon name="error" class="size-6 text-destructive" />
   <div class="flex max-w-md flex-col gap-1">
     <svelte:element this={`h${level}`} class="text-base font-semibold text-foreground">
       {title}

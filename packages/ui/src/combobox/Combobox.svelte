@@ -1,7 +1,6 @@
 <script lang="ts">
+  import Icon from '../icons/Icon.svelte';
   import { Combobox as ComboboxPrimitive } from 'bits-ui';
-  import Check from '@lucide/svelte/icons/check';
-  import ChevronsUpDown from '@lucide/svelte/icons/chevrons-up-down';
   import { cn } from '../utils';
   import { inputClass } from '../input/Input.svelte';
   import { getFieldContext, mergeDescribedBy } from '../field/context';
@@ -101,7 +100,7 @@
       aria-label="Show options"
       class="absolute inset-y-0 right-0 flex w-11 cursor-pointer items-center justify-center rounded-r-lg text-muted-foreground hover:text-foreground"
     >
-      <ChevronsUpDown class="size-4" aria-hidden="true" />
+      <Icon name="chevrons-up-down" class="size-4" />
     </ComboboxPrimitive.Trigger>
   </div>
   <ComboboxPrimitive.Portal>
@@ -129,7 +128,7 @@
                 {/if}
               </span>
               {#if isSelected}
-                <Check class="absolute right-3 size-4 text-primary" aria-hidden="true" />
+                <Icon name="check" class="absolute right-3 size-4 text-primary" />
               {/if}
             {/snippet}
           </ComboboxPrimitive.Item>

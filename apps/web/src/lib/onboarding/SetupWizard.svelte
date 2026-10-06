@@ -1,8 +1,5 @@
 <script lang="ts">
-  import ArrowLeft from '@lucide/svelte/icons/arrow-left';
-  import ArrowRight from '@lucide/svelte/icons/arrow-right';
-  import ListChecks from '@lucide/svelte/icons/list-checks';
-  import LogOut from '@lucide/svelte/icons/log-out';
+  import { Icon } from '@ocopus/ui';
   import type { OnboardingStepId } from '@ocopus/domain';
   import {
     STORAGE_KEYS,
@@ -174,7 +171,7 @@
           >{user.email}</span
         >
         <Button variant="ghost" size="sm" loading={signingOut} onclick={signOut}>
-          <LogOut /> Sign out
+          <Icon name="logout" /> Sign out
         </Button>
       </div>
     </div>
@@ -218,7 +215,7 @@
         />
       </div>
       <Button variant="outline" size="sm" onclick={() => (stepsOpen = true)}>
-        <ListChecks /> Steps
+        <Icon name="steps" /> Steps
       </Button>
     </div>
 
@@ -322,7 +319,7 @@
               disabled={busy || launching}
               onclick={() => wizard.go(wizard.previous!)}
             >
-              <ArrowLeft /> Back
+              <Icon name="arrow-left" /> Back
             </Button>
           {:else if !wizard.business}
             <Button variant="ghost" href={cancelHref}>Cancel</Button>
@@ -335,7 +332,9 @@
             {/if}
             <Button loading={busy || launching} onclick={primary}>
               {primaryLabel}
-              {#if !busy && !launching && wizard.current !== 'launch'}<ArrowRight />{/if}
+              {#if !busy && !launching && wizard.current !== 'launch'}<Icon
+                  name="arrow-right"
+                />{/if}
             </Button>
           </div>
         </div>

@@ -6,6 +6,10 @@
  */
 export { cn } from './utils';
 
+// Icons (Solar via the registry; no Lucide)
+export { default as Icon } from './icons/Icon.svelte';
+export { ICON_REGISTRY, type IconName, type IconVariant } from './icons/registry';
+
 // Actions
 export { default as Button, type ButtonProps } from './button/Button.svelte';
 export { buttonVariants, type ButtonSize, type ButtonVariant } from './button/variants';

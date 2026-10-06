@@ -1,6 +1,5 @@
 <script lang="ts">
-  import ImageIcon from '@lucide/svelte/icons/image';
-  import Lock from '@lucide/svelte/icons/lock';
+  import { Icon } from '@ocopus/ui';
   import { INDIAN_STATES, LAUNCH_CONFIG, findCountry } from '@ocopus/domain';
   import {
     ApiError,
@@ -344,7 +343,7 @@
       <div class="flex flex-col gap-1.5">
         <p class="text-sm font-medium text-foreground">Business type</p>
         <div class="flex items-center gap-3 py-1">
-          <Lock class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <Icon name="lock" class="size-4 shrink-0 text-muted-foreground" />
           <div class="flex min-w-0 flex-col">
             <span class="text-sm font-medium text-foreground"
               >{businessTypeLabel(existing.type)}</span
@@ -407,7 +406,7 @@
           {#if logo}
             <img src={logo} alt="Current logo" class="size-full object-contain" />
           {:else}
-            <ImageIcon class="size-6 text-muted-foreground" aria-hidden="true" />
+            <Icon name="image" class="size-6 text-muted-foreground" />
           {/if}
         </div>
         <div class="flex flex-wrap items-center gap-2">

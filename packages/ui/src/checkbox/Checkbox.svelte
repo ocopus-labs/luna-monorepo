@@ -1,7 +1,6 @@
 <script lang="ts">
+  import Icon from '../icons/Icon.svelte';
   import { Checkbox as CheckboxPrimitive } from 'bits-ui';
-  import Check from '@lucide/svelte/icons/check';
-  import Minus from '@lucide/svelte/icons/minus';
   import { cn } from '../utils';
   import { getFieldContext, mergeDescribedBy } from '../field/context';
 
@@ -48,9 +47,9 @@
 >
   {#snippet children({ checked, indeterminate })}
     {#if indeterminate}
-      <Minus class="size-3.5" strokeWidth={3} aria-hidden="true" />
+      <Icon name="minus" class="size-3.5" />
     {:else if checked}
-      <Check class="size-3.5" strokeWidth={3} aria-hidden="true" />
+      <Icon name="check" class="size-3.5" />
     {/if}
   {/snippet}
 </CheckboxPrimitive.Root>

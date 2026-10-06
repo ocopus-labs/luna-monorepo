@@ -1,5 +1,5 @@
 <script lang="ts">
-  import CircleCheck from '@lucide/svelte/icons/circle-check';
+  import { Icon } from '@ocopus/ui';
   import { menuTemplatesFor } from '@ocopus/domain';
   import {
     createMenuCategory,
@@ -208,7 +208,7 @@
     <div
       class="flex items-start gap-3 rounded-xl border border-success/30 bg-success-soft px-4 py-3 text-success-soft-foreground"
     >
-      <CircleCheck class="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+      <Icon name="check-circle" class="mt-0.5 size-5 shrink-0" />
       <div class="flex flex-col gap-0.5 text-sm" role="status">
         <p class="font-medium">
           {added
