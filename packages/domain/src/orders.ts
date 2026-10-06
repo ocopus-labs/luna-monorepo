@@ -1,0 +1,98 @@
+/**
+ * Order vocabularies. Every `Order` column below is a `String` in Prisma; the
+ * allowed values live here and the API's DTOs validate against these lists.
+ * (The UPPERCASE Prisma enums `OrderType`/`OrderStatus` are dead: no column
+ * uses them.)
+ */
+
+/** `Order.orderType`. QR orders are `dine_in` with `orderSource: 'customer_qr'`. */
+export const ORDER_TYPES = ['dine_in', 'takeaway', 'delivery', 'online'] as const;
+export type OrderType = (typeof ORDER_TYPES)[number];
+
+/** `Order.orderSource`: who created the order. */
+export const ORDER_SOURCES = ['pos', 'customer_qr', 'online', 'appointment'] as const;
+export type OrderSource = (typeof ORDER_SOURCES)[number];
+
+/**
+ * `Order.status`. `pending_approval` is written only by the customer QR and
+ * online flows (staff approve or reject it); it is not settable through
+ * `PATCH …/status`.
+ */
+export const ORDER_STATUSES = [
+  'active',
+  'pending_approval',
+  'preparing',
+  'ready',
+  'serving',
+  'completed',
+  'cancelled',
+  'refunded',
+] as const;
+export type OrderStatus = (typeof ORDER_STATUSES)[number];
+
+/** Statuses `UpdateOrderStatusDto` accepts. */
+export const SETTABLE_ORDER_STATUSES = [
+  'active',
+  'preparing',
+  'ready',
+  'serving',
+  'completed',
+  'cancelled',
+  'refunded',
+] as const;
+export type SettableOrderStatus = (typeof SETTABLE_ORDER_STATUSES)[number];
+
+/** `OrderItem.status`. */
+export const ORDER_ITEM_STATUSES = [
+  'pending',
+  'preparing',
+  'ready',
+  'served',
+  'cancelled',
+] as const;
+export type OrderItemStatus = (typeof ORDER_ITEM_STATUSES)[number];
+
+/** Item statuses the set/bulk-set endpoints accept (cancel goes through `/cancel`). */
+export const SETTABLE_ORDER_ITEM_STATUSES = [
+  'pending',
+  'preparing',
+  'ready',
+  'served',
+] as const;
+export type SettableOrderItemStatus = (typeof SETTABLE_ORDER_ITEM_STATUSES)[number];
+
+export const ORDER_ITEM_CANCEL_REASONS = [
+  'customer_changed_mind',
+  'out_of_stock',
+  'wrong_item',
+  'kitchen_error',
+  'other',
+] as const;
+export type OrderItemCancelReason = (typeof ORDER_ITEM_CANCEL_REASONS)[number];
+
+export const ORDER_PRIORITIES = ['low', 'normal', 'high', 'urgent'] as const;
+export type OrderPriority = (typeof ORDER_PRIORITIES)[number];
+
+/** Order-level discounts. Coupons use a different vocabulary (`COUPON_DISCOUNT_TYPES`). */
+export const ORDER_DISCOUNT_TYPES = ['percentage', 'fixed'] as const;
+export type OrderDiscountType = (typeof ORDER_DISCOUNT_TYPES)[number];
+
+/** `Order.paymentStatus`, derived from the payments on the order. */
+export const ORDER_PAYMENT_STATUSES = [
+  'pending',
+  'partial',
+  'paid',
+  'partially_refunded',
+  'refunded',
+] as const;
+export type OrderPaymentStatus = (typeof ORDER_PAYMENT_STATUSES)[number];
+
+/** Orders that count towards revenue (a fully `refunded` order nets to zero). */
+export const REVENUE_PAYMENT_STATUSES = ['paid', 'partially_refunded'] as const;
+
+/** Orders that were invoiced (GST): refunded ones get credit notes. */
+export const INVOICED_PAYMENT_STATUSES = [
+  'paid',
+  'partially_refunded',
+  'refunded',
+] as const;

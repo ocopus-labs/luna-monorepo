@@ -1,93 +1,38 @@
-# GEMINI.md - AI-Powered Project Assistant Context
+<!-- code-review-graph MCP tools -->
+## MCP Tools: code-review-graph
 
-This file provides essential context for AI assistants to understand and effectively contribute to this project.
+**IMPORTANT: This project has a knowledge graph. ALWAYS use the
+code-review-graph MCP tools BEFORE using Grep/Glob/Read to explore
+the codebase.** The graph is faster, cheaper (fewer tokens), and gives
+you structural context (callers, dependents, test coverage) that file
+scanning cannot.
 
-## Project Overview
+### When to use graph tools FIRST
 
-This is a backend for a multi-tenant billing and business management application built with the **NestJS** framework. It uses a modular architecture, with clear separation between feature modules and shared libraries.
+- **Exploring code**: `semantic_search_nodes` or `query_graph` instead of Grep
+- **Understanding impact**: `get_impact_radius` instead of manually tracing imports
+- **Code review**: `detect_changes` + `get_review_context` instead of reading entire files
+- **Finding relationships**: `query_graph` with callers_of/callees_of/imports_of/tests_for
+- **Architecture questions**: `get_architecture_overview` + `list_communities`
 
-- **Core Framework:** [NestJS](https://nestjs.com/) (TypeScript)
-- **Database ORM:** [Prisma](https://www.prisma.io/)
-- **Database:** PostgreSQL
-- **Authentication:** Handled by `@thallesp/nestjs-better-auth`.
-- **Package Manager:** [pnpm](https://pnpm.io/)
-- **Containerization:** Docker is used for deployment, with configuration in `docker-compose.yml` and `Dockerfile`.
+Fall back to Grep/Glob/Read **only** when the graph doesn't cover what you need.
 
-### Architecture
+### Key Tools
 
-The project follows a clean, modular structure documented in `docs/project-structure.md`.
+| Tool | Use when |
+|------|----------|
+| `detect_changes` | Reviewing code changes — gives risk-scored analysis |
+| `get_review_context` | Need source snippets for review — token-efficient |
+| `get_impact_radius` | Understanding blast radius of a change |
+| `get_affected_flows` | Finding which execution paths are impacted |
+| `query_graph` | Tracing callers, callees, imports, tests, dependencies |
+| `semantic_search_nodes` | Finding functions/classes by name or keyword |
+| `get_architecture_overview` | Understanding high-level codebase structure |
+| `refactor_tool` | Planning renames, finding dead code |
 
-- **`src/modules`**: Contains self-contained feature modules like `auth`, `business`, `mail`, `menu`, `order`, and `payment`. Each module has its own controller, service, and module definition.
-- **`src/lib`**: Contains shared, reusable code that is not specific to any single NestJS module. This includes shared constants, decorators, guards, and business logic adapters.
-- **`prisma`**: Contains the database schema (`schema.prisma`), migrations, and seeding scripts.
+### Workflow
 
-## Building and Running the Project
-
-### Prerequisites
-
-- Node.js
-- pnpm
-- Docker (optional, for containerized environment)
-
-### Key Commands
-
-The following commands are defined in `package.json` and should be run with `pnpm`:
-
-- **Install dependencies:**
-  ```bash
-  pnpm install
-  ```
-
-- **Run in development mode (with hot-reload):**
-  ```bash
-  pnpm run start:dev
-  ```
-  The server will be available at `http://localhost:3000`.
-
-- **Build for production:**
-  ```bash
-  pnpm run build
-  ```
-
-- **Run in production mode:**
-  ```bash
-  pnpm run start:prod
-  ```
-
-- **Run tests:**
-  ```bash
-  # Run unit tests
-  pnpm run test
-
-  # Run end-to-end (e2e) tests
-  pnpm run test:e2e
-  ```
-
-- **Database commands:**
-  ```bash
-  # Apply database migrations
-  pnpx prisma migrate dev
-
-  # Generate Prisma client after schema changes
-  pnpx prisma generate
-
-  # Seed the database with initial data
-  pnpm run seed
-  ```
-
-- **Run with Docker:**
-  ```bash
-  docker-compose up --build
-  ```
-
-## Development Conventions
-
-- **Coding Style:** The project uses **Prettier** for automated code formatting and **ESLint** for linting.
-  - Style rules are defined in `.prettierrc` (single quotes, trailing commas).
-  - Linting rules are in `eslint.config.mjs`.
-- **Formatting:** To format the code, run:
-  ```bash
-  pnpm run format
-  ```
-- **File Structure:** Adhere to the guidelines in `docs/project-structure.md` when adding new modules or shared utilities.
-- **API Endpoints:** All API routes are prefixed with `/api`. This is configured in `src/main.ts`.
+1. The graph auto-updates on file changes (via hooks).
+2. Use `detect_changes` for code review.
+3. Use `get_affected_flows` to understand impact.
+4. Use `query_graph` pattern="tests_for" to check coverage.

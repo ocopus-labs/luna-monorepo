@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Typecheck, lint, test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # prisma.config.ts reads DATABASE_URL through env(), which throws when it
+      # is unset, so `prisma generate` (turbo's db:generate) needs a value even
+      # though nothing connects. Same placeholder as apps/api/Dockerfile.
+      DATABASE_URL: postgresql://build:build@localhost:5432/build
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - uses: pnpm/action-setup@v4
+        # Version comes from the root package.json "packageManager" field.
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Cache turbo
+        uses: actions/cache@v4
+        with:
+          path: .turbo/cache
+          key: turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-${{ runner.os }}-
+
+      - name: Typecheck, test and build
+        run: pnpm turbo run typecheck test build --cache-dir=.turbo/cache
+
+      # Regenerate everything derived from the API (OpenAPI document ->
+      # @ocopus/contract types -> @ocopus/validation zod schemas -> capability
+      # manifest, plus the route-coverage check) and fail if the committed
+      # copies are stale. Fix locally with `pnpm contract:generate` and commit.
+      - name: Contract drift check
+        run: |
+          pnpm turbo run contract:generate --cache-dir=.turbo/cache
+          git add --intent-to-add packages/contract packages/validation/src/generated packages/domain/generated
+          git diff --exit-code -- packages/contract packages/validation/src/generated packages/domain/generated
+
+      # apps/api carries ~1970 pre-existing ESLint errors (mostly no-unsafe-*
+      # and no-unnecessary-type-assertion on Prisma casts). Report them without
+      # failing the build until that debt is paid down, then drop
+      # continue-on-error so lint gates like typecheck and test do.
+      - name: Lint (non-blocking)
+        continue-on-error: true
+        run: pnpm turbo run lint --cache-dir=.turbo/cache
+
+  docker-api:
+    name: Docker build (apps/api)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/api/Dockerfile
+          push: false
+          tags: ocopus-api:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

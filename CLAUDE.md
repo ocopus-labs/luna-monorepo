@@ -1,0 +1,147 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project Overview
+
+Multi-tenant SaaS POS & billing platform. One pnpm + Turborepo monorepo holds the API, the web app being rebuilt, the marketing site and the shared packages. Designed for restaurants but generalized to support any business type (salons, gyms, clinics); launch is restaurant-only (restaurant, cafe, bar, food truck), and the backend keeps every vertical. The working product name is pending (see `docs/MONOREPO-PLAN.md`); older docs say "RestaurantPro".
+
+| Path | What |
+|---|---|
+| `apps/api` | NestJS 11 API (Prisma, PostgreSQL, Redis, BullMQ, Socket.IO). Package name `api`. |
+| `apps/web` | **New** SvelteKit 2 + Svelte 5 app, being built from the PRDs in `docs/frontend/prd/` (phases P6/P7). Not scaffolded yet. Package name `web`. |
+| `apps/marketing` | Astro 7 + Tailwind v4 static marketing site. Package name `marketing`. |
+| `packages/config` | Shared tsconfig, ESLint flat config, Prettier. |
+| `packages/domain` | `@ocopus/domain`: roles/permissions, business types, feature registry, statuses, payment methods, launch config, error-code registry (`ERROR_CODES`), and the generated capability manifest (`generated/capabilities.json`). The API imports these; its old files are re-export shims. |
+| `packages/contract` | `@ocopus/contract`: `openapi.json` exported from the API, `openapi-typescript` types and a typed `openapi-fetch` client (`createApiClient`, `unwrap`, `ApiError`). Generated; don't hand-edit. |
+| `packages/validation` | `@ocopus/validation`: zod v4 schemas generated from `openapi.json` (`src/generated/`), plus hand-written `src/refinements/`. |
+| `packages/client-core`, `ui` | Planned (P4b): framework-agnostic client state and our own UI components. |
+| `tools/capabilities` | ts-morph generator for the capability manifest, plus the route-inventory and contract-coverage checks. |
+| `docs/` | Audits, plans, PRDs, API audit. `docs/frontend/current/` documents the **archived** old frontend (`ocopus-labs/frontend@b6504fd`); it is not in this repo. |
+
+## Commands
+
+Node 24 (`.nvmrc`), pnpm 10 (`packageManager`). Run from the repo root unless noted.
+
+### Whole repo
+
+| Task | Command |
+|------|---------|
+| Install deps | `pnpm install` (CI: `pnpm install --frozen-lockfile`) |
+| Typecheck / test / build everything | `pnpm turbo run typecheck test build` |
+| One workspace (and its deps) | `pnpm turbo run build --filter=marketing` |
+| Lint (check only) | `pnpm turbo run lint` |
+| Regenerate the Prisma client | `pnpm turbo run db:generate` |
+| Regenerate the API contract (OpenAPI → contract types → zod → capability manifest) | `pnpm contract:generate` — commit the result; CI fails on a stale copy |
+
+Turbo tasks: `build`, `typecheck`, `lint`, `lint:fix`, `test`, `test:e2e`, `db:generate`, `dev`, `contract:generate`, `capabilities:generate`. Workspace packages build with tsup to `dist/`; `build`/`typecheck`/`test` depend on `^build`, so running a single API spec directly (`pnpm --filter api exec jest …`) needs `@ocopus/domain` built once first (`pnpm --filter @ocopus/domain build`). `build`/`typecheck`/`lint`/`test` depend on `db:generate`, so they run `prisma generate` first (see the Windows DLL note under Migrations).
+
+### API (`apps/api`, `pnpm --filter api <script>`)
+
+| Task | Command |
+|------|---------|
+| Dev server (port 3000) | `pnpm --filter api start:dev` |
+| Build | `pnpm --filter api build` |
+| Production | `pnpm --filter api start:prod` (`node dist/main`) |
+| Typecheck | `pnpm --filter api typecheck` |
+| Lint (check only, no `--fix`) | `pnpm --filter api lint` — reports ~2000 pre-existing errors; lint the files you touched: `pnpm --filter api exec eslint src/modules/<f>/<file>.ts` |
+| Autofix lint | **Don't** run `lint:fix` across the API: `--fix` strips Prisma-required `as object` assertions and breaks `tsc`. Fix single files only. |
+| Format (Prettier) | `pnpm --filter api format` |
+| Unit tests | `pnpm --filter api test` (baseline: 124 suites / 2022 tests) |
+| Single test file | `pnpm --filter api exec jest src/modules/<f>/<file>.spec.ts` |
+| Watch / coverage / e2e | `pnpm --filter api test:watch` · `test:cov` · `test:e2e` |
+| Generate Prisma client | `pnpm --filter api db:generate` |
+| Apply migrations (deploy) | `pnpm --filter api exec prisma migrate deploy` |
+| Seed database | `pnpm --filter api seed` |
+| Docker image (from the repo root) | `docker build -f apps/api/Dockerfile .` |
+| Local Postgres/Redis | `docker compose up` (root `docker-compose.yml`) |
+
+Never run `prisma migrate dev` / `migrate reset` — see Migrations below.
+
+### Marketing (`apps/marketing`)
+
+| Task | Command |
+|------|---------|
+| Dev server (port 4321) | `pnpm --filter marketing dev` |
+| Build | `pnpm turbo run build --filter=marketing` |
+| Typecheck | `pnpm --filter marketing typecheck` (`astro check`) |
+
+### Web (`apps/web`)
+
+Not scaffolded yet. It will expose the same `dev`/`build`/`typecheck`/`lint`/`test` scripts and is run as `pnpm --filter web <script>`.
+
+## Architecture
+
+### API — NestJS 11 + Prisma + PostgreSQL (`apps/api`)
+
+- **`src/modules/`** — Feature modules, each with `module.ts`, `controller.ts`, `service.ts`, `index.ts` barrel export
+- **`src/lib/`** — Shared utilities (constants, decorators, guards, adapters). No `@Module` or `@Injectable` here
+- **`prisma/`** — Schema, migrations, seed script
+
+Key architectural decisions:
+- **Body parser disabled globally** in `main.ts` — Better Auth needs raw request access. Raw body capture is set up separately for the payment webhooks (signature verification). JSON/URL-encoded parsing is applied to `/api/**` with a 5MB limit.
+- **Global API prefix**: `api/v1`, excluding the `webhook/*`, `health*`, `api/auth/*` and `api/customer-auth/*` routes — so a `@Controller('account')` serves `/api/v1/account/…`
+- **CORS**: origins from the comma-separated `FRONTEND_URL` env var (defaults to `http://localhost:5173`)
+- **Auth handlers**: Better Auth mounted directly on Express at `/api/auth` (staff) and `/api/customer-auth` (end customers), outside the NestJS pipeline
+- **Multi-tenancy**: All business data scoped by `restaurantId`. Three global guards enforce isolation:
+  1. `AuthGuard` — valid session required
+  2. `RolesGuard` — checks `@BusinessRoles()` decorator
+  3. `BusinessAccessGuard` — verifies membership via `BusinessUser` table, sets `req.businessUser`
+- **Role hierarchy**: `SUPER_ADMIN > FRANCHISE_OWNER > BUSINESS_OWNER > MANAGER > STAFF > VIEWER`
+- **Rate limiting**: 3-tier throttling — 15/1s, 100/10s, 300/60s (`app.module.ts`; Redis-backed storage when `REDIS_URL` is set). Individual routes override with `@Throttle`.
+- **Multi-business generalization**: Permissions in `roles.constants.ts` are already vertical-neutral (`operations:*`, `catalog:*`, `scheduling:*`, `staff:*`, `billing:*`), so nothing needs translating at the permission layer — a salon and a restaurant both check `operations:create`. `business-adapter.ts` only supplies the *display labels* for those generic resources ("operations" → Orders for a restaurant, Appointments for a salon), used on the team permissions screen.
+- **Shared constants live in `@ocopus/domain`** (`packages/domain/src`): roles and permissions, `BUSINESS_TYPES`, the feature registry and `BUSINESS_TYPE_CONFIGS`, `RESOURCE_LABELS`, order/payment/refund/operational statuses, payment methods (`ORDER_PAYMENT_METHODS` vs `EXPENSE_PAYMENT_METHODS`), MCP scopes, the launch config and `ERROR_CODES`. The API's old paths (`lib/auth/roles.constants.ts`, `business-types.config.ts`, `feature-registry.ts`, `business-adapter.ts`, `mcp/scopes.ts`, the module interfaces) re-export them, so existing imports still work, but **change values in the package**. `packages/domain/test/parity.test.ts` asserts the tables agree (business types vs feature registry vs `RESOURCE_LABELS`, registry slugs, roles, MCP permissions, launch config). The dead UPPERCASE Prisma enums (`UserRole`, `OrderStatus`, …) are not the source of truth; they stay only because dropping them needs a migration.
+- **Error codes**: every `code: '…'` the API emits (thrown bodies, guards, `wsError` socket acks, status fields) must be in `ERROR_CODES` (`packages/domain/src/errors.ts`); `src/lib/common/error-codes.spec.ts` fails otherwise.
+- **API contract**: `@nestjs/swagger`'s CLI plugin documents DTOs from their class-validator decorators and TS types. `nest build` regenerates `src/metadata.ts` (gitignored, not type-checked). Nested DTO classes must be **exported** and uniquely named, because OpenAPI keys schemas by class name. Use `PartialType` from `@nestjs/swagger`, not `@nestjs/mapped-types`. A `@Body()` typed as an inline object is invisible to the spec: use a DTO class (or `@ApiBody` when changing validation isn't wanted).
+
+### Web — SvelteKit 2 + Svelte 5 (runes) + Tailwind CSS v4 (`apps/web`, being built)
+
+The old frontend is archived and is **not** the template. Build against the PRDs: `docs/frontend/prd/00-foundations.md` (app shell, auth, capability map, data layer, errors, money, realtime, design system, package boundaries) and the per-area PRDs `01`–`19`. `docs/frontend/GAPS.md` lists what the old app got wrong.
+
+- Data fetching: TanStack Query in `packages/client-core` (per-query keys, real invalidation; no shared GET cache).
+- API types and client come from `packages/contract` (generated from the API's OpenAPI); zod schemas from `packages/validation`. Don't hand-write request/response types.
+- Roles, permissions, business types, feature registry, statuses: import from `packages/domain`; don't copy literals.
+- Deploy: `@sveltejs/adapter-node` in Docker (Node 24).
+- Package dependency direction: `domain` ← `validation` ← `contract` ← `client-core` ← `ui` ← `apps/web` (PRD 00 §14).
+
+### Web UI conventions (MUST follow)
+
+These are enforced in review; new UI that violates them will be sent back. Source: PRD 00 §13.
+
+- **Use `packages/ui` components, never raw HTML controls.** `packages/ui` is our own component library on **Bits UI** headless primitives — there is **no shadcn**. `apps/web` never uses raw `<button>`, `<input>`, `<select>`, `<textarea>`, `<dialog>` or a raw `<label>` + control pair: use `Button`/`IconButton`, `Input`/`NumberInput`/`MoneyInput`/`Checkbox`/`Switch`, `Select`/`NativeSelect`/`Combobox`, `Textarea`, `Dialog`/`AlertDialog`/`Sheet`, and `Field` (Label, Description, Error). A missing primitive is added to `packages/ui` (with a story, unit test and axe test), not hand-rolled in the app.
+- **Design tokens only — no hardcoded colours.** Semantic tokens from the Tailwind v4 `@theme`: `background`/`card`/`muted`/`border`/`foreground` (greys), `primary` (brand), `destructive`/`success`/`warning`/`info` (status). Never `bg-gray-*`/`text-gray-*` or raw-hex utilities (`bg-[#…]`). Categorical accents only with full `dark:` pairs. Until `packages/ui` ships its token lint, review and the `ui-convention-enforcer` agent are the gate.
+- **Loading states** use the structure-mirroring `Skeleton`/`Shimmer` from `packages/ui`, inside a `Section` boundary — never hand-rolled `animate-pulse` bars, and never `.catch(() => empty)`.
+- **Accessibility**: WCAG 2.2 AA, keyboard-operable flows, touch targets ≥ 44px (POS/KDS ≥ 48px).
+
+## Critical Patterns
+
+Paths below are relative to `apps/api` unless stated.
+
+- **Module imports**: Always import from barrel `index.ts` — `import { X } from 'src/modules/feature'`, not from `.service.ts` directly
+- **New modules**: Create in `src/modules/{feature}/` with `module.ts`, `service.ts`, `controller.ts`, `index.ts`, and optional `config/`, `interfaces/` subdirectories
+- **Shared utilities**: Go in `src/lib/`, never in `src/modules/` or `src/` root
+- **Prisma queries**: Must always include `restaurantId` filter for tenant isolation (security requirement)
+- **Permissions**: Check against the generic resource names in `roles.constants.ts` (`operations:*`, `catalog:*`, …), never hardcoded business-specific terms. Use `getResourceLabel()` only when rendering those resources to a user
+- **Error handling**: Use NestJS built-in exceptions (`BadRequestException`, `ForbiddenException`, etc.) — let exception filters handle HTTP responses
+- **Webhook idempotency**: Dodo webhooks are deduplicated via `WebhookEvent` table
+- **Feature gating**: To gate a business-scoped endpoint behind a toggleable feature, use `@RequireBusinessFeature('<slug>')` (from `src/lib/common`) with a slug that exists in `src/modules/business/config/feature-registry.ts`. Enforcement is **live** — the global `FeatureAccessGuard` 403s (`FEATURE_DISABLED`) when the business hasn't enabled it. A slug not in the registry is a permanent 403. Plan-tier gating (`@RequireFeature` + `SubscriptionGuard`) is a separate, older path.
+- **Money-path changes** (order/payment/pricing/inventory): must ship with unit tests; re-validate prices server-side (never trust client amounts); record side-effects inside the order-creation transaction.
+- **End-customer PII**: the `EndCustomer` identity domain stores PII (phone, addresses) in plaintext today; the per-restaurant `Customer` model uses field-level AES-256-GCM + a blind index. Match the domain you're in; don't introduce plaintext PII into the encrypted `Customer` path. **Anything that copies `Customer` data elsewhere must encrypt it too** — the assistant transcript does this in `agent/agent-message-parts.ts`, which encrypts tool `input`/`output` in `agent_messages.parts` while leaving text parts readable because message search matches on them.
+- **Migrations under dev-DB drift**: `prisma migrate dev` wants to **reset** the local DB (drift). Do NOT reset. Hand-author `apps/api/prisma/migrations/<ts>_<name>/migration.sql`, then from `apps/api`: `pnpm exec prisma generate` (types), `pnpm exec prisma db execute --file …` (apply), and `pnpm exec prisma migrate resolve --applied <name>` (record). Migrations are authored but **not** applied to staging/prod here — call that out in the PR. On Windows `prisma generate` fails while the API dev server holds the query-engine DLL; don't kill the server — ask the user.
+- **One lockfile**: `pnpm-lock.yaml` only. Don't add `package-lock.json` or `bun.lock` anywhere.
+
+## How to contribute
+
+See **`docs/CODEBASE-GUIDE.md`** for the end-to-end guide and **`docs/MONOREPO-PLAN.md`** for the repo layout and phases. Branch flow is feature → `dev` → `main`, one PR per change across apps and packages (no submodules). Every PR passes `pnpm install --frozen-lockfile` and `pnpm turbo run typecheck test build`, with per-file lint on what you touched.
+
+## Claude Code tooling
+
+**`.claude/README.md`** documents the project-scoped agents and skills. There are **no hooks**, so nothing blocks these footguns. Follow them yourself:
+
+- Never run `prisma migrate dev` or `migrate reset`: it would reset the drifted dev DB.
+- Never kill the dev servers.
+- Never autofix lint across the API (`lint:fix` from the root, through turbo or `--filter api`, or `eslint --fix` over `src`). It strips Prisma-required `as object` assertions and breaks `tsc`. Plain `lint` is check-only.
+- The repo is LF; watch for whole-file CRLF diffs.
+- Run the auditor agents (UI conventions, tenant scope, PII) on a diff instead of relying on edit-time checks.
+- **Specialist agents** — `tenant-isolation-auditor`, `money-path-reviewer`, `pii-boundary-auditor`, `ui-convention-enforcer`, `api-contract-checker`, `backend-module-scaffolder`, `prisma-migration-author`, `test-author`.
+- **Skills** — `verify-changes`, `add-backend-module`, `add-frontend-feature`, `prisma-migration`, `feature-gating`, `ship-pr`, `pii-and-compliance`, `currency-and-time`.

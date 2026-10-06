@@ -1,0 +1,30 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(pnpm --filter api exec jest *)",
+      "Bash(pnpm exec jest *)",
+      "Bash(pnpm --filter api typecheck)",
+      "Bash(pnpm --filter api lint)",
+      "Bash(pnpm --filter api test)",
+      "Bash(pnpm --filter api test *)",
+      "Bash(pnpm exec tsc --noEmit)",
+      "Bash(pnpm exec tsc --noEmit *)",
+      "Bash(pnpm exec eslint *)",
+      "Bash(pnpm exec prettier --check *)",
+      "Bash(pnpm exec svelte-check *)",
+      "Bash(pnpm --filter marketing typecheck)",
+      "Bash(pnpm --filter marketing build)",
+      "Bash(pnpm turbo run typecheck *)",
+      "Bash(pnpm turbo run test *)",
+      "Bash(pnpm turbo run build *)",
+      "Bash(pnpm turbo run lint *)",
+      "Bash(pnpm --filter api exec prisma migrate status)",
+      "Bash(pnpm exec prisma migrate status)",
+      "Bash(pnpm ls *)",
+      "Bash(pnpm why *)",
+      "Bash(pnpm view *)",
+      "Bash(pnpm outdated *)",
+      "Bash(pnpm --version)"
+    ]
+  }
+}

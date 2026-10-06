@@ -1,0 +1,19 @@
+{
+  "moduleFileExtensions": [
+    "js",
+    "mjs",
+    "cjs",
+    "json",
+    "ts"
+  ],
+  "rootDir": ".",
+  "testEnvironment": "node",
+  "testRegex": ".e2e-spec.ts$",
+  "transform": {
+    "^.+\\.[cm]?[tj]sx?$": "<rootDir>/esm-transformer.cjs"
+  },
+  "modulePaths": [
+    "<rootDir>/.."
+  ],
+  "transformIgnorePatterns": []
+}

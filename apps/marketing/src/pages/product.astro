@@ -1,0 +1,187 @@
+---
+import Layout from '../layouts/Layout.astro';
+import BillMock from '../components/BillMock.astro';
+import ProofDocket from '../components/ProofDocket.astro';
+import { CTA } from '../data/site';
+import { CORE_MODULES, GROUP_ORDER, GROUP_LABELS, GROUP_BLURB, modulesInGroup } from '../data/modules';
+
+/**
+ * Written for a shop owner, not an engineer. Nobody choosing a till cares about
+ * schema design or test counts. Each item names a way a shop actually loses
+ * money, and what stops it. If one stops being true, change it here first.
+ */
+const foundations = [
+	{
+		title: 'The bill is right the first time',
+		body: 'There are four quiet ways a till loses money: a price edited on the customer’s phone, a card charged twice, a refund sent twice because somebody tapped twice, and selling stock you no longer have. All four are shut off. Prices always come from my server rather than from whatever the customer’s device claims they are.',
+	},
+	{
+		title: 'Your numbers stay yours',
+		body: 'No other business on ocopus can see your sales, your customers or your recipes. That wall is part of the foundation rather than something added on later, and an automatic check refuses to let a new version go out if it ever slips.',
+	},
+	{
+		title: 'GST your CA can actually file',
+		body: 'Tax worked out on every line, e-invoices carrying a real IRN, and exports that open in Tally, Zoho or QuickBooks. Customer phone numbers and addresses are stored scrambled, and you can delete a customer properly when they ask you to.',
+	},
+	{
+		title: 'It keeps billing when the internet drops',
+		body: 'The till carries on taking orders with no connection and catches up once the line returns. Card payments and delivery dispatch wait, because those genuinely cannot happen offline.',
+	},
+	{
+		title: 'Every way people pay, on one bill',
+		body: 'UPI, cards and cash, split across a single table if that is what they want. You connect your own payment account, so the money lands with you instead of passing through me first.',
+	},
+	{
+		title: 'A second outlet, one set of numbers',
+		body: 'Open another branch and it starts with your menu and settings already in place. Look at one outlet on its own or all of them together, without exporting anything into a spreadsheet.',
+	},
+];
+---
+
+<Layout
+	title="What’s built"
+	description="Billing that works offline, stock that comes off as you sell, GST invoices your CA can file, and 21 modules you switch on as the shop needs them. Everything ocopus does today, and what it does not."
+>
+	<section class="wrap pb-14 pt-14 lg:pt-20">
+		<div class="max-w-[52rem]">
+			<h1 class="text-[clamp(2.25rem,5.2vw,3.75rem)]">Everything on this page already works.</h1>
+			<p class="measure mt-6 text-lg text-ink-soft sm:text-xl">
+				Here is the whole inventory, including the parts that are still weak and the trades I have
+				not proved yet.
+			</p>
+		</div>
+	</section>
+
+	<!-- Always-on core -->
+	<section class="wrap pb-[var(--section-y)]">
+		<div class="grid gap-10 lg:grid-cols-[6fr_5fr] lg:gap-16">
+			<div>
+				<h2 class="text-[clamp(1.6rem,3.2vw,2.4rem)]">Three things are always on.</h2>
+				<p class="measure mt-4 text-ink-soft">
+					POS, orders and customers are the floor. They are never billed separately, never
+					feature-crippled to push an upgrade, and never switched off, including on the free tier.
+				</p>
+
+				<dl class="mt-8 divide-y divide-rule border-y border-rule">
+					{
+						CORE_MODULES.map((m) => (
+							<div class="py-4">
+								<dt class="font-bold">{m.name}</dt>
+								<dd class="measure mt-1 text-sm text-ink-soft">{m.description}</dd>
+							</div>
+						))
+					}
+				</dl>
+			</div>
+
+			<BillMock class="lg:mt-4" />
+		</div>
+	</section>
+
+	<!-- Module catalogue -->
+	<section class="border-y border-rule bg-sunk">
+		<div class="wrap py-[var(--section-y)]">
+			<div class="max-w-[46rem]">
+				<h2 class="text-[clamp(1.85rem,3.6vw,2.8rem)]">Everything else, switched on as needed.</h2>
+				<p class="measure mt-5 text-lg text-ink-soft">
+					Each module is a real, enforced boundary in the platform, not a marketing label. Turn one
+					on and the endpoints unlock; turn it off and they close, with your data waiting where you
+					left it.
+				</p>
+			</div>
+
+			<div class="mt-12 space-y-12">
+				{
+					GROUP_ORDER.map((group) => (
+						<div>
+							<div class="flex flex-wrap items-baseline justify-between gap-x-8 gap-y-2 border-b border-rule-strong pb-3">
+								<h3 class="text-2xl">{GROUP_LABELS[group]}</h3>
+								<p class="text-sm text-ink-soft">{GROUP_BLURB[group]}</p>
+							</div>
+
+							<dl class="grid gap-x-10 sm:grid-cols-2">
+								{modulesInGroup(group)
+									.filter((m) => !m.core)
+									.map((m) => (
+										<div class="border-b border-rule py-4">
+											<dt class="flex flex-wrap items-baseline gap-2">
+												<span class="font-bold">{m.name}</span>
+												{m.only && (
+													<span class="tag border border-rule-strong bg-surface text-ink-soft">
+														{m.only.join(' · ')}
+													</span>
+												)}
+											</dt>
+											<dd class="measure mt-1 text-sm text-ink-soft">{m.description}</dd>
+										</div>
+									))}
+							</dl>
+						</div>
+					))
+				}
+			</div>
+		</div>
+	</section>
+
+	<!-- Foundations -->
+	<section class="wrap py-[var(--section-y)]">
+		<div class="max-w-[46rem]">
+			<h2 class="text-[clamp(1.85rem,3.6vw,2.8rem)]">The parts you only notice when they fail.</h2>
+			<p class="measure mt-5 text-lg text-ink-soft">
+				A POS that is 99% right is a POS that loses money every week. These are the six places
+				where being nearly right is the same as being wrong, and what was done about each.
+			</p>
+		</div>
+
+		<div class="mt-10 grid gap-x-12 md:grid-cols-2">
+			{
+				foundations.map((f) => (
+					<div class="border-t border-rule-strong py-6">
+						<h3 class="text-lg">{f.title}</h3>
+						<p class="measure mt-2 text-ink-soft">{f.body}</p>
+					</div>
+				))
+			}
+		</div>
+	</section>
+
+	<!-- Honest state -->
+	<section class="border-t border-rule bg-sunk">
+		<div class="wrap py-[var(--section-y)]">
+			<div class="grid gap-10 lg:grid-cols-[5fr_6fr] lg:gap-16">
+				<ProofDocket />
+
+				<div>
+					<h2 class="text-[clamp(1.6rem,3.2vw,2.4rem)]">And here is what is not done.</h2>
+					<ul class="mt-6 space-y-4 text-ink-soft">
+						<li class="border-b border-rule pb-4">
+							<span class="font-bold text-ink">No shop has run a full month on it.</span> Every hour
+							of real use so far has been mine.
+						</li>
+						<li class="border-b border-rule pb-4">
+							<span class="font-bold text-ink">I have not set prices.</span> On purpose. See
+							<a class="link" href="/pricing">how pricing works</a>.
+						</li>
+						<li class="border-b border-rule pb-4">
+							<span class="font-bold text-ink">Salons, gyms and clinics are untested.</span>
+							Everything those trades need is built, but no real salon or gym has put a week
+							through it.
+						</li>
+						<li class="border-b border-rule pb-4">
+							<span class="font-bold text-ink">The hardware list is short.</span> Thermal printers
+							and the usual barcode scanners work. Anything unusual I would need to test alongside
+							you.
+						</li>
+						<li class="border-b border-rule pb-4">
+							<span class="font-bold text-ink">You cannot talk to it yet.</span> The assistant that
+							answers questions and does the work for you is the next thing I am building, and it
+							starts once the first shops are running.
+						</li>
+					</ul>
+
+					<a href={CTA.primary.href} class="btn btn-primary mt-8">{CTA.primary.label}</a>
+				</div>
+			</div>
+		</div>
+	</section>
+</Layout>

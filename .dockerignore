@@ -1,13 +1,31 @@
-node_modules
-dist
+# Build context is the repository root (docker build -f apps/api/Dockerfile .).
+# Everything here is either rebuilt inside the image or must never ship in it.
 .git
-.gitignore
-Dockerfile
-docker-compose.yml
-.env
-.env.*
-npm-debug.log
-*.md
-.claude/
-test/
-coverage/
+.github
+.turbo
+**/.turbo
+out
+docs
+**/.astro
+**/.svelte-kit
+**/node_modules
+**/dist
+**/coverage
+**/*.log
+**/*.tsbuildinfo
+
+# Secrets: only the committed examples may enter the context.
+**/.env
+**/.env.*
+!**/.env.example
+
+# Local tooling and editor state
+.code-review-graph
+.claude
+.vscode
+.idea
+**/.DS_Store
+
+# Docker files themselves
+**/Dockerfile
+**/docker-compose*.yml

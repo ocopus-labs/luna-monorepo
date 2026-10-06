@@ -1,0 +1,7153 @@
+[
+ {
+  "module": "app",
+  "file": "src/app.controller.ts",
+  "controller": "AppController",
+  "mounted": true,
+  "line": 10,
+  "method": "GET",
+  "path": "/",
+  "handler": "getHello",
+  "classDecorators": [
+   "@AllowAnonymous()"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "app",
+  "file": "src/app.controller.ts",
+  "controller": "AppController",
+  "mounted": true,
+  "line": 15,
+  "method": "GET",
+  "path": "/ping",
+  "handler": "ping",
+  "classDecorators": [
+   "@AllowAnonymous()"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "email",
+  "file": "src/email/email.controller.ts",
+  "controller": "EmailController",
+  "mounted": false,
+  "line": 26,
+  "method": "POST",
+  "path": "/email/send",
+  "handler": "sendEmail",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "email",
+  "file": "src/email/email.controller.ts",
+  "controller": "EmailController",
+  "mounted": false,
+  "line": 35,
+  "method": "POST",
+  "path": "/email/welcome",
+  "handler": "sendWelcomeEmail",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "email",
+  "file": "src/email/email.controller.ts",
+  "controller": "EmailController",
+  "mounted": false,
+  "line": 49,
+  "method": "POST",
+  "path": "/email/password-reset",
+  "handler": "sendPasswordResetEmail",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "email",
+  "file": "src/email/email.controller.ts",
+  "controller": "EmailController",
+  "mounted": false,
+  "line": 64,
+  "method": "POST",
+  "path": "/email/test",
+  "handler": "testEmail",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "account",
+  "file": "account/account.controller.ts",
+  "controller": "AccountController",
+  "mounted": true,
+  "line": 38,
+  "method": "GET",
+  "path": "/account/dashboard",
+  "handler": "getDashboard",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "account",
+  "file": "account/account.controller.ts",
+  "controller": "AccountController",
+  "mounted": true,
+  "line": 50,
+  "method": "GET",
+  "path": "/account/businesses/summary",
+  "handler": "getBusinessesSummary",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "accounting",
+  "file": "accounting/accounting.controller.ts",
+  "controller": "AccountingController",
+  "mounted": true,
+  "line": 33,
+  "method": "POST",
+  "path": "/business/:businessId/accounting/export",
+  "handler": "createExport",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, USER_ROLES.ACCOUNTANT, )"
+  ]
+ },
+ {
+  "module": "accounting",
+  "file": "accounting/accounting.controller.ts",
+  "controller": "AccountingController",
+  "mounted": true,
+  "line": 68,
+  "method": "GET",
+  "path": "/business/:businessId/accounting/exports",
+  "handler": "getExports",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, USER_ROLES.ACCOUNTANT, )"
+  ]
+ },
+ {
+  "module": "accounting",
+  "file": "accounting/accounting.controller.ts",
+  "controller": "AccountingController",
+  "mounted": true,
+  "line": 90,
+  "method": "GET",
+  "path": "/business/:businessId/accounting/exports/:id/download",
+  "handler": "downloadExport",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, USER_ROLES.ACCOUNTANT, )"
+  ]
+ },
+ {
+  "module": "admin",
+  "file": "admin/admin.controller.ts",
+  "controller": "AdminController",
+  "mounted": true,
+  "line": 47,
+  "method": "GET",
+  "path": "/admin/stats",
+  "handler": "getPlatformStats",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "admin",
+  "file": "admin/admin.controller.ts",
+  "controller": "AdminController",
+  "mounted": true,
+  "line": 56,
+  "method": "GET",
+  "path": "/admin/live-stats",
+  "handler": "getLiveStats",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "admin",
+  "file": "admin/admin.controller.ts",
+  "controller": "AdminController",
+  "mounted": true,
+  "line": 65,
+  "method": "GET",
+  "path": "/admin/businesses",
+  "handler": "listAllBusinesses",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "admin",
+  "file": "admin/admin.controller.ts",
+  "controller": "AdminController",
+  "mounted": true,
+  "line": 88,
+  "method": "GET",
+  "path": "/admin/businesses/export",
+  "handler": "exportBusinesses",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "admin",
+  "file": "admin/admin.controller.ts",
+  "controller": "AdminController",
+  "mounted": true,
+  "line": 131,
+  "method": "GET",
+  "path": "/admin/businesses/:id",
+  "handler": "getBusinessDetails",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "admin",
+  "file": "admin/admin.controller.ts",
+  "controller": "AdminController",
+  "mounted": true,
+  "line": 143,
+  "method": "PATCH",
+  "path": "/admin/businesses/:id",
+  "handler": "updateBusinessDetails",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "admin",
+  "file": "admin/admin.controller.ts",
+  "controller": "AdminController",
+  "mounted": true,
+  "line": 168,
+  "method": "DELETE",
+  "path": "/admin/businesses/:id",
+  "handler": "deleteBusiness",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "admin",
+  "file": "admin/admin.controller.ts",
+  "controller": "AdminController",
+  "mounted": true,
+  "line": 181,
+  "method": "PATCH",
+  "path": "/admin/businesses/:id/status",
+  "handler": "updateBusinessStatus",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "admin",
+  "file": "admin/admin.controller.ts",
+  "controller": "AdminController",
+  "mounted": true,
+  "line": 203,
+  "method": "GET",
+  "path": "/admin/users",
+  "handler": "listAllUsers",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "admin",
+  "file": "admin/admin.controller.ts",
+  "controller": "AdminController",
+  "mounted": true,
+  "line": 226,
+  "method": "GET",
+  "path": "/admin/users/export",
+  "handler": "exportUsers",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "admin",
+  "file": "admin/admin.controller.ts",
+  "controller": "AdminController",
+  "mounted": true,
+  "line": 273,
+  "method": "GET",
+  "path": "/admin/users/:id",
+  "handler": "getUserDetails",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "admin",
+  "file": "admin/admin.controller.ts",
+  "controller": "AdminController",
+  "mounted": true,
+  "line": 285,
+  "method": "PATCH",
+  "path": "/admin/users/:id/profile",
+  "handler": "updateUserProfile",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "admin",
+  "file": "admin/admin.controller.ts",
+  "controller": "AdminController",
+  "mounted": true,
+  "line": 303,
+  "method": "PATCH",
+  "path": "/admin/users/:id/role",
+  "handler": "updateUserRole",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "admin",
+  "file": "admin/admin.controller.ts",
+  "controller": "AdminController",
+  "mounted": true,
+  "line": 321,
+  "method": "GET",
+  "path": "/admin/audit-logs",
+  "handler": "getAuditLogs",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "admin",
+  "file": "admin/admin.controller.ts",
+  "controller": "AdminController",
+  "mounted": true,
+  "line": 344,
+  "method": "GET",
+  "path": "/admin/audit-logs/export",
+  "handler": "exportAuditLogs",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "admin",
+  "file": "admin/admin.controller.ts",
+  "controller": "AdminController",
+  "mounted": true,
+  "line": 389,
+  "method": "GET",
+  "path": "/admin/activity-feed",
+  "handler": "getActivityFeed",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "admin",
+  "file": "admin/admin.controller.ts",
+  "controller": "AdminController",
+  "mounted": true,
+  "line": 401,
+  "method": "GET",
+  "path": "/admin/analytics",
+  "handler": "getPlatformAnalytics",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "admin",
+  "file": "admin/admin.controller.ts",
+  "controller": "AdminController",
+  "mounted": true,
+  "line": 416,
+  "method": "GET",
+  "path": "/admin/subscriptions",
+  "handler": "getAllSubscriptions",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "admin",
+  "file": "admin/admin.controller.ts",
+  "controller": "AdminController",
+  "mounted": true,
+  "line": 433,
+  "method": "GET",
+  "path": "/admin/subscriptions/export",
+  "handler": "exportSubscriptions",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "admin",
+  "file": "admin/admin.controller.ts",
+  "controller": "AdminController",
+  "mounted": true,
+  "line": 476,
+  "method": "PATCH",
+  "path": "/admin/subscriptions/:id/cancel",
+  "handler": "cancelSubscription",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "admin",
+  "file": "admin/admin.controller.ts",
+  "controller": "AdminController",
+  "mounted": true,
+  "line": 490,
+  "method": "PATCH",
+  "path": "/admin/subscriptions/:id/extend-trial",
+  "handler": "extendTrial",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "admin",
+  "file": "admin/admin.controller.ts",
+  "controller": "AdminController",
+  "mounted": true,
+  "line": 508,
+  "method": "PATCH",
+  "path": "/admin/subscriptions/:id/change-plan",
+  "handler": "changeSubscriptionPlan",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "admin",
+  "file": "admin/admin.controller.ts",
+  "controller": "AdminController",
+  "mounted": true,
+  "line": 527,
+  "method": "GET",
+  "path": "/admin/webhooks",
+  "handler": "getWebhookEvents",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "admin",
+  "file": "admin/admin.controller.ts",
+  "controller": "AdminController",
+  "mounted": true,
+  "line": 550,
+  "method": "GET",
+  "path": "/admin/webhooks/:id",
+  "handler": "getWebhookEventDetail",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "admin",
+  "file": "admin/admin.controller.ts",
+  "controller": "AdminController",
+  "mounted": true,
+  "line": 562,
+  "method": "POST",
+  "path": "/admin/webhooks/:id/retry",
+  "handler": "retryWebhookEvent",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "admin",
+  "file": "admin/admin.controller.ts",
+  "controller": "AdminController",
+  "mounted": true,
+  "line": 574,
+  "method": "POST",
+  "path": "/admin/users/bulk-action",
+  "handler": "bulkUserAction",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "admin",
+  "file": "admin/admin.controller.ts",
+  "controller": "AdminController",
+  "mounted": true,
+  "line": 592,
+  "method": "POST",
+  "path": "/admin/businesses/bulk-action",
+  "handler": "bulkBusinessAction",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "admin",
+  "file": "admin/admin.controller.ts",
+  "controller": "AdminController",
+  "mounted": true,
+  "line": 610,
+  "method": "POST",
+  "path": "/admin/subscriptions/bulk-action",
+  "handler": "bulkSubscriptionAction",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "admin",
+  "file": "admin/admin.controller.ts",
+  "controller": "AdminController",
+  "mounted": true,
+  "line": 630,
+  "method": "GET",
+  "path": "/admin/plans",
+  "handler": "getAllPlans",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "admin",
+  "file": "admin/admin.controller.ts",
+  "controller": "AdminController",
+  "mounted": true,
+  "line": 639,
+  "method": "GET",
+  "path": "/admin/plans/:id",
+  "handler": "getPlanDetail",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "admin",
+  "file": "admin/admin.controller.ts",
+  "controller": "AdminController",
+  "mounted": true,
+  "line": 648,
+  "method": "POST",
+  "path": "/admin/plans",
+  "handler": "createPlan",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "admin",
+  "file": "admin/admin.controller.ts",
+  "controller": "AdminController",
+  "mounted": true,
+  "line": 658,
+  "method": "PATCH",
+  "path": "/admin/plans/:id",
+  "handler": "updatePlan",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "admin",
+  "file": "admin/admin.controller.ts",
+  "controller": "AdminController",
+  "mounted": true,
+  "line": 668,
+  "method": "PATCH",
+  "path": "/admin/plans/:id/archive",
+  "handler": "archivePlan",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "admin",
+  "file": "admin/admin.controller.ts",
+  "controller": "AdminController",
+  "mounted": true,
+  "line": 683,
+  "method": "POST",
+  "path": "/admin/users/:id/impersonate",
+  "handler": "startImpersonation",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "admin",
+  "file": "admin/admin.controller.ts",
+  "controller": "AdminController",
+  "mounted": true,
+  "line": 748,
+  "method": "POST",
+  "path": "/admin/impersonate/stop",
+  "handler": "stopImpersonation",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": [
+   "@AllowAnonymous()"
+  ]
+ },
+ {
+  "module": "admin",
+  "file": "admin/admin.controller.ts",
+  "controller": "AdminController",
+  "mounted": true,
+  "line": 795,
+  "method": "GET",
+  "path": "/admin/health",
+  "handler": "getSystemHealth",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "admin",
+  "file": "admin/admin.controller.ts",
+  "controller": "AdminController",
+  "mounted": true,
+  "line": 803,
+  "method": "GET",
+  "path": "/admin/revenue-breakdown",
+  "handler": "getRevenueBreakdown",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "admin",
+  "file": "admin/admin.controller.ts",
+  "controller": "AdminController",
+  "mounted": true,
+  "line": 816,
+  "method": "GET",
+  "path": "/admin/settings",
+  "handler": "getPlatformSettings",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "admin",
+  "file": "admin/admin.controller.ts",
+  "controller": "AdminController",
+  "mounted": true,
+  "line": 821,
+  "method": "PATCH",
+  "path": "/admin/settings",
+  "handler": "updatePlatformSettings",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "admin",
+  "file": "admin/admin.controller.ts",
+  "controller": "AdminController",
+  "mounted": true,
+  "line": 836,
+  "method": "POST",
+  "path": "/admin/users/:id/ban",
+  "handler": "banUser",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "admin",
+  "file": "admin/admin.controller.ts",
+  "controller": "AdminController",
+  "mounted": true,
+  "line": 851,
+  "method": "POST",
+  "path": "/admin/users/:id/unban",
+  "handler": "unbanUser",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "admin",
+  "file": "admin/admin.controller.ts",
+  "controller": "AdminController",
+  "mounted": true,
+  "line": 864,
+  "method": "POST",
+  "path": "/admin/users/:id/reset-password",
+  "handler": "resetUserPassword",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "admin",
+  "file": "admin/admin.controller.ts",
+  "controller": "AdminController",
+  "mounted": true,
+  "line": 873,
+  "method": "POST",
+  "path": "/admin/users/:id/verify-email",
+  "handler": "forceVerifyEmail",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "admin",
+  "file": "admin/admin.controller.ts",
+  "controller": "AdminController",
+  "mounted": true,
+  "line": 882,
+  "method": "POST",
+  "path": "/admin/users/:id/disable-2fa",
+  "handler": "disable2FA",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "admin",
+  "file": "admin/admin.controller.ts",
+  "controller": "AdminController",
+  "mounted": true,
+  "line": 891,
+  "method": "GET",
+  "path": "/admin/users/:id/sessions",
+  "handler": "getUserSessions",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "admin",
+  "file": "admin/admin.controller.ts",
+  "controller": "AdminController",
+  "mounted": true,
+  "line": 896,
+  "method": "DELETE",
+  "path": "/admin/users/:id/sessions/:sessionId",
+  "handler": "revokeUserSession",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "admin",
+  "file": "admin/admin.controller.ts",
+  "controller": "AdminController",
+  "mounted": true,
+  "line": 910,
+  "method": "DELETE",
+  "path": "/admin/users/:id/sessions",
+  "handler": "revokeAllUserSessions",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "admin",
+  "file": "admin/admin.controller.ts",
+  "controller": "AdminController",
+  "mounted": true,
+  "line": 919,
+  "method": "DELETE",
+  "path": "/admin/users/:id",
+  "handler": "deleteUser",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "admin",
+  "file": "admin/admin.controller.ts",
+  "controller": "AdminController",
+  "mounted": true,
+  "line": 930,
+  "method": "POST",
+  "path": "/admin/businesses/:id/transfer-ownership",
+  "handler": "transferBusinessOwnership",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "admin",
+  "file": "admin/admin.controller.ts",
+  "controller": "AdminController",
+  "mounted": true,
+  "line": 944,
+  "method": "GET",
+  "path": "/admin/businesses/:id/orders",
+  "handler": "getBusinessOrders",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "admin",
+  "file": "admin/admin.controller.ts",
+  "controller": "AdminController",
+  "mounted": true,
+  "line": 959,
+  "method": "GET",
+  "path": "/admin/businesses/:id/payments",
+  "handler": "getBusinessPayments",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "admin",
+  "file": "admin/admin.controller.ts",
+  "controller": "AdminController",
+  "mounted": true,
+  "line": 968,
+  "method": "GET",
+  "path": "/admin/businesses/:id/audit-logs",
+  "handler": "getBusinessAuditLogs",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "agent",
+  "file": "agent/agent.controller.ts",
+  "controller": "AgentController",
+  "mounted": true,
+  "line": 123,
+  "method": "GET",
+  "path": "/business/:businessId/agent/status",
+  "handler": "status",
+  "classDecorators": [
+   "@RequireBusinessFeature('ai-assistant')"
+  ],
+  "decorators": [
+   "@BusinessRoles(...AGENT_ROLES)"
+  ]
+ },
+ {
+  "module": "agent",
+  "file": "agent/agent.controller.ts",
+  "controller": "AgentController",
+  "mounted": true,
+  "line": 193,
+  "method": "POST",
+  "path": "/business/:businessId/agent/sessions",
+  "handler": "createSession",
+  "classDecorators": [
+   "@RequireBusinessFeature('ai-assistant')"
+  ],
+  "decorators": [
+   "@BusinessRoles(...AGENT_ROLES)"
+  ]
+ },
+ {
+  "module": "agent",
+  "file": "agent/agent.controller.ts",
+  "controller": "AgentController",
+  "mounted": true,
+  "line": 203,
+  "method": "GET",
+  "path": "/business/:businessId/agent/sessions",
+  "handler": "listSessions",
+  "classDecorators": [
+   "@RequireBusinessFeature('ai-assistant')"
+  ],
+  "decorators": [
+   "@BusinessRoles(...AGENT_ROLES)"
+  ]
+ },
+ {
+  "module": "agent",
+  "file": "agent/agent.controller.ts",
+  "controller": "AgentController",
+  "mounted": true,
+  "line": 213,
+  "method": "GET",
+  "path": "/business/:businessId/agent/sessions/:sessionId",
+  "handler": "getSession",
+  "classDecorators": [
+   "@RequireBusinessFeature('ai-assistant')"
+  ],
+  "decorators": [
+   "@BusinessRoles(...AGENT_ROLES)"
+  ]
+ },
+ {
+  "module": "agent",
+  "file": "agent/agent.controller.ts",
+  "controller": "AgentController",
+  "mounted": true,
+  "line": 224,
+  "method": "PATCH",
+  "path": "/business/:businessId/agent/sessions/:sessionId",
+  "handler": "updateSession",
+  "classDecorators": [
+   "@RequireBusinessFeature('ai-assistant')"
+  ],
+  "decorators": [
+   "@BusinessRoles(...AGENT_ROLES)"
+  ]
+ },
+ {
+  "module": "agent",
+  "file": "agent/agent.controller.ts",
+  "controller": "AgentController",
+  "mounted": true,
+  "line": 235,
+  "method": "DELETE",
+  "path": "/business/:businessId/agent/sessions/:sessionId",
+  "handler": "deleteSession",
+  "classDecorators": [
+   "@RequireBusinessFeature('ai-assistant')"
+  ],
+  "decorators": [
+   "@BusinessRoles(...AGENT_ROLES)"
+  ]
+ },
+ {
+  "module": "agent",
+  "file": "agent/agent.controller.ts",
+  "controller": "AgentController",
+  "mounted": true,
+  "line": 252,
+  "method": "POST",
+  "path": "/business/:businessId/agent/sessions/:sessionId/branch",
+  "handler": "branchSession",
+  "classDecorators": [
+   "@RequireBusinessFeature('ai-assistant')"
+  ],
+  "decorators": [
+   "@BusinessRoles(...AGENT_ROLES)"
+  ]
+ },
+ {
+  "module": "agent",
+  "file": "agent/agent.controller.ts",
+  "controller": "AgentController",
+  "mounted": true,
+  "line": 274,
+  "method": "POST",
+  "path": "/business/:businessId/agent/messages/:messageId/feedback",
+  "handler": "rateMessage",
+  "classDecorators": [
+   "@RequireBusinessFeature('ai-assistant')"
+  ],
+  "decorators": [
+   "@BusinessRoles(...AGENT_ROLES)"
+  ]
+ },
+ {
+  "module": "agent",
+  "file": "agent/agent.controller.ts",
+  "controller": "AgentController",
+  "mounted": true,
+  "line": 294,
+  "method": "GET",
+  "path": "/business/:businessId/agent/usage",
+  "handler": "getUsage",
+  "classDecorators": [
+   "@RequireBusinessFeature('ai-assistant')"
+  ],
+  "decorators": [
+   "@BusinessRoles(...AGENT_ROLES)"
+  ]
+ },
+ {
+  "module": "agent",
+  "file": "agent/agent.controller.ts",
+  "controller": "AgentController",
+  "mounted": true,
+  "line": 327,
+  "method": "POST",
+  "path": "/business/:businessId/agent/sessions/:sessionId/chat",
+  "handler": "chatStream",
+  "classDecorators": [
+   "@RequireBusinessFeature('ai-assistant')"
+  ],
+  "decorators": [
+   "@BusinessRoles(...AGENT_ROLES)"
+  ]
+ },
+ {
+  "module": "ai",
+  "file": "ai/ai-admin.controller.ts",
+  "controller": "AiAdminController",
+  "mounted": true,
+  "line": 41,
+  "method": "GET",
+  "path": "/admin/ai/providers",
+  "handler": "listProviders",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "ai",
+  "file": "ai/ai-admin.controller.ts",
+  "controller": "AiAdminController",
+  "mounted": true,
+  "line": 56,
+  "method": "PATCH",
+  "path": "/admin/ai/providers/:slug",
+  "handler": "setProviderEnabled",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "ai",
+  "file": "ai/ai-admin.controller.ts",
+  "controller": "AiAdminController",
+  "mounted": true,
+  "line": 68,
+  "method": "POST",
+  "path": "/admin/ai/providers/:slug/test",
+  "handler": "testProvider",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "ai",
+  "file": "ai/ai-admin.controller.ts",
+  "controller": "AiAdminController",
+  "mounted": true,
+  "line": 73,
+  "method": "GET",
+  "path": "/admin/ai/models",
+  "handler": "listModels",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "ai",
+  "file": "ai/ai-admin.controller.ts",
+  "controller": "AiAdminController",
+  "mounted": true,
+  "line": 79,
+  "method": "PATCH",
+  "path": "/admin/ai/models/:id",
+  "handler": "setModelEnabled",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "ai",
+  "file": "ai/ai-admin.controller.ts",
+  "controller": "AiAdminController",
+  "mounted": true,
+  "line": 86,
+  "method": "POST",
+  "path": "/admin/ai/models/sync",
+  "handler": "syncModels",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "analytics",
+  "file": "analytics/analytics.controller.ts",
+  "controller": "AnalyticsController",
+  "mounted": true,
+  "line": 26,
+  "method": "GET",
+  "path": "/business/:businessId/analytics/dashboard",
+  "handler": "getDashboardStats",
+  "classDecorators": [],
+  "decorators": [
+   "@HttpCacheTTL(30)"
+  ]
+ },
+ {
+  "module": "analytics",
+  "file": "analytics/analytics.controller.ts",
+  "controller": "AnalyticsController",
+  "mounted": true,
+  "line": 36,
+  "method": "GET",
+  "path": "/business/:businessId/analytics/sales",
+  "handler": "getSalesSummary",
+  "classDecorators": [],
+  "decorators": [
+   "@HttpCacheTTL(60)"
+  ]
+ },
+ {
+  "module": "analytics",
+  "file": "analytics/analytics.controller.ts",
+  "controller": "AnalyticsController",
+  "mounted": true,
+  "line": 60,
+  "method": "GET",
+  "path": "/business/:businessId/analytics/payments",
+  "handler": "getPaymentBreakdown",
+  "classDecorators": [],
+  "decorators": [
+   "@HttpCacheTTL(60)"
+  ]
+ },
+ {
+  "module": "analytics",
+  "file": "analytics/analytics.controller.ts",
+  "controller": "AnalyticsController",
+  "mounted": true,
+  "line": 84,
+  "method": "GET",
+  "path": "/business/:businessId/analytics/top-items",
+  "handler": "getTopItems",
+  "classDecorators": [],
+  "decorators": [
+   "@HttpCacheTTL(120)"
+  ]
+ },
+ {
+  "module": "analytics",
+  "file": "analytics/analytics.controller.ts",
+  "controller": "AnalyticsController",
+  "mounted": true,
+  "line": 110,
+  "method": "GET",
+  "path": "/business/:businessId/analytics/hourly",
+  "handler": "getHourlyBreakdown",
+  "classDecorators": [],
+  "decorators": [
+   "@HttpCacheTTL(30)"
+  ]
+ },
+ {
+  "module": "analytics",
+  "file": "analytics/analytics.controller.ts",
+  "controller": "AnalyticsController",
+  "mounted": true,
+  "line": 126,
+  "method": "GET",
+  "path": "/business/:businessId/analytics/staff",
+  "handler": "getStaffPerformance",
+  "classDecorators": [],
+  "decorators": [
+   "@HttpCacheTTL(120)",
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "analytics",
+  "file": "analytics/analytics.controller.ts",
+  "controller": "AnalyticsController",
+  "mounted": true,
+  "line": 155,
+  "method": "GET",
+  "path": "/business/:businessId/analytics/report",
+  "handler": "getReport",
+  "classDecorators": [],
+  "decorators": [
+   "@HttpCacheTTL(120)",
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "analytics",
+  "file": "analytics/analytics.controller.ts",
+  "controller": "AnalyticsController",
+  "mounted": true,
+  "line": 184,
+  "method": "GET",
+  "path": "/business/:businessId/analytics/daily/:date",
+  "handler": "getDailyAnalytics",
+  "classDecorators": [],
+  "decorators": [
+   "@HttpCacheTTL(600)"
+  ]
+ },
+ {
+  "module": "analytics",
+  "file": "analytics/analytics.controller.ts",
+  "controller": "AnalyticsController",
+  "mounted": true,
+  "line": 208,
+  "method": "POST",
+  "path": "/business/:businessId/analytics/daily/generate",
+  "handler": "generateDailyAnalytics",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "analytics",
+  "file": "analytics/predictions/prediction.controller.ts",
+  "controller": "PredictionController",
+  "mounted": true,
+  "line": 22,
+  "method": "GET",
+  "path": "/business/:businessId/analytics/predictions/forecast",
+  "handler": "getForecast",
+  "classDecorators": [],
+  "decorators": [
+   "@HttpCacheTTL(300)",
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "analytics",
+  "file": "analytics/predictions/prediction.controller.ts",
+  "controller": "PredictionController",
+  "mounted": true,
+  "line": 69,
+  "method": "GET",
+  "path": "/business/:businessId/analytics/predictions/demand",
+  "handler": "getDemandPrediction",
+  "classDecorators": [],
+  "decorators": [
+   "@HttpCacheTTL(300)",
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "analytics",
+  "file": "analytics/predictions/prediction.controller.ts",
+  "controller": "PredictionController",
+  "mounted": true,
+  "line": 90,
+  "method": "GET",
+  "path": "/business/:businessId/analytics/predictions/reorder-suggestions",
+  "handler": "getReorderSuggestions",
+  "classDecorators": [],
+  "decorators": [
+   "@HttpCacheTTL(120)",
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "analytics",
+  "file": "analytics/reports/report-builder.controller.ts",
+  "controller": "ReportBuilderController",
+  "mounted": true,
+  "line": 30,
+  "method": "GET",
+  "path": "/business/:businessId/analytics/reports/dimensions",
+  "handler": "getDimensions",
+  "classDecorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, )"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "analytics",
+  "file": "analytics/reports/report-builder.controller.ts",
+  "controller": "ReportBuilderController",
+  "mounted": true,
+  "line": 35,
+  "method": "GET",
+  "path": "/business/:businessId/analytics/reports/metrics",
+  "handler": "getMetrics",
+  "classDecorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, )"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "analytics",
+  "file": "analytics/reports/report-builder.controller.ts",
+  "controller": "ReportBuilderController",
+  "mounted": true,
+  "line": 40,
+  "method": "POST",
+  "path": "/business/:businessId/analytics/reports/query",
+  "handler": "executeQuery",
+  "classDecorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, )"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "analytics",
+  "file": "analytics/reports/report-builder.controller.ts",
+  "controller": "ReportBuilderController",
+  "mounted": true,
+  "line": 56,
+  "method": "POST",
+  "path": "/business/:businessId/analytics/reports/saved",
+  "handler": "saveReport",
+  "classDecorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, )"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "analytics",
+  "file": "analytics/reports/report-builder.controller.ts",
+  "controller": "ReportBuilderController",
+  "mounted": true,
+  "line": 70,
+  "method": "GET",
+  "path": "/business/:businessId/analytics/reports/saved",
+  "handler": "getSavedReports",
+  "classDecorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, )"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "analytics",
+  "file": "analytics/reports/report-builder.controller.ts",
+  "controller": "ReportBuilderController",
+  "mounted": true,
+  "line": 82,
+  "method": "GET",
+  "path": "/business/:businessId/analytics/reports/saved/:reportId/run",
+  "handler": "runSavedReport",
+  "classDecorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, )"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "analytics",
+  "file": "analytics/reports/report-builder.controller.ts",
+  "controller": "ReportBuilderController",
+  "mounted": true,
+  "line": 94,
+  "method": "DELETE",
+  "path": "/business/:businessId/analytics/reports/saved/:reportId",
+  "handler": "deleteSavedReport",
+  "classDecorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, )"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "announcement",
+  "file": "announcement/announcement.controller.ts",
+  "controller": "AdminAnnouncementController",
+  "mounted": true,
+  "line": 35,
+  "method": "GET",
+  "path": "/admin/announcements",
+  "handler": "getAll",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "announcement",
+  "file": "announcement/announcement.controller.ts",
+  "controller": "AdminAnnouncementController",
+  "mounted": true,
+  "line": 46,
+  "method": "POST",
+  "path": "/admin/announcements",
+  "handler": "create",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "announcement",
+  "file": "announcement/announcement.controller.ts",
+  "controller": "AdminAnnouncementController",
+  "mounted": true,
+  "line": 62,
+  "method": "PATCH",
+  "path": "/admin/announcements/:id",
+  "handler": "update",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "announcement",
+  "file": "announcement/announcement.controller.ts",
+  "controller": "AdminAnnouncementController",
+  "mounted": true,
+  "line": 72,
+  "method": "DELETE",
+  "path": "/admin/announcements/:id",
+  "handler": "remove",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "announcement",
+  "file": "announcement/announcement.controller.ts",
+  "controller": "AdminAnnouncementController",
+  "mounted": true,
+  "line": 81,
+  "method": "PATCH",
+  "path": "/admin/announcements/:id/publish",
+  "handler": "togglePublish",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "announcement",
+  "file": "announcement/announcement.controller.ts",
+  "controller": "UserAnnouncementController",
+  "mounted": true,
+  "line": 103,
+  "method": "GET",
+  "path": "/announcements/active",
+  "handler": "getActive",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "announcement",
+  "file": "announcement/announcement.controller.ts",
+  "controller": "UserAnnouncementController",
+  "mounted": true,
+  "line": 115,
+  "method": "POST",
+  "path": "/announcements/:id/dismiss",
+  "handler": "dismiss",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "appointment",
+  "file": "appointment/appointment.controller.ts",
+  "controller": "AppointmentController",
+  "mounted": true,
+  "line": 58,
+  "method": "GET",
+  "path": "/business/:businessId/appointments",
+  "handler": "list",
+  "classDecorators": [
+   "@RequireBusinessFeature('appointments')"
+  ],
+  "decorators": [
+   "@BusinessRoles(...BOOKING_ROLES)"
+  ]
+ },
+ {
+  "module": "appointment",
+  "file": "appointment/appointment.controller.ts",
+  "controller": "AppointmentController",
+  "mounted": true,
+  "line": 71,
+  "method": "GET",
+  "path": "/business/:businessId/appointments/availability",
+  "handler": "availability",
+  "classDecorators": [
+   "@RequireBusinessFeature('appointments')"
+  ],
+  "decorators": [
+   "@BusinessRoles(...BOOKING_ROLES)"
+  ]
+ },
+ {
+  "module": "appointment",
+  "file": "appointment/appointment.controller.ts",
+  "controller": "AppointmentController",
+  "mounted": true,
+  "line": 80,
+  "method": "GET",
+  "path": "/business/:businessId/appointments/:id",
+  "handler": "get",
+  "classDecorators": [
+   "@RequireBusinessFeature('appointments')"
+  ],
+  "decorators": [
+   "@BusinessRoles(...BOOKING_ROLES)"
+  ]
+ },
+ {
+  "module": "appointment",
+  "file": "appointment/appointment.controller.ts",
+  "controller": "AppointmentController",
+  "mounted": true,
+  "line": 86,
+  "method": "POST",
+  "path": "/business/:businessId/appointments",
+  "handler": "create",
+  "classDecorators": [
+   "@RequireBusinessFeature('appointments')"
+  ],
+  "decorators": [
+   "@BusinessRoles(...BOOKING_ROLES)"
+  ]
+ },
+ {
+  "module": "appointment",
+  "file": "appointment/appointment.controller.ts",
+  "controller": "AppointmentController",
+  "mounted": true,
+  "line": 96,
+  "method": "PATCH",
+  "path": "/business/:businessId/appointments/:id/reschedule",
+  "handler": "reschedule",
+  "classDecorators": [
+   "@RequireBusinessFeature('appointments')"
+  ],
+  "decorators": [
+   "@BusinessRoles(...BOOKING_ROLES)"
+  ]
+ },
+ {
+  "module": "appointment",
+  "file": "appointment/appointment.controller.ts",
+  "controller": "AppointmentController",
+  "mounted": true,
+  "line": 107,
+  "method": "PATCH",
+  "path": "/business/:businessId/appointments/:id/status",
+  "handler": "updateStatus",
+  "classDecorators": [
+   "@RequireBusinessFeature('appointments')"
+  ],
+  "decorators": [
+   "@BusinessRoles(...BOOKING_ROLES)"
+  ]
+ },
+ {
+  "module": "appointment",
+  "file": "appointment/appointment.controller.ts",
+  "controller": "AppointmentController",
+  "mounted": true,
+  "line": 129,
+  "method": "POST",
+  "path": "/business/:businessId/appointments/:id/checkout",
+  "handler": "checkout",
+  "classDecorators": [
+   "@RequireBusinessFeature('appointments')"
+  ],
+  "decorators": [
+   "@BusinessRoles(...BOOKING_ROLES)"
+  ]
+ },
+ {
+  "module": "auth",
+  "file": "auth/auth.controller.ts",
+  "controller": "AuthController",
+  "mounted": true,
+  "line": 41,
+  "method": "GET",
+  "path": "/users/profile",
+  "handler": "getProfile",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "auth",
+  "file": "auth/auth.controller.ts",
+  "controller": "AuthController",
+  "mounted": true,
+  "line": 55,
+  "method": "DELETE",
+  "path": "/users/me",
+  "handler": "requestDeletion",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "auth",
+  "file": "auth/auth.controller.ts",
+  "controller": "AuthController",
+  "mounted": true,
+  "line": 64,
+  "method": "POST",
+  "path": "/users/me/cancel-deletion",
+  "handler": "cancelDeletion",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "auth",
+  "file": "auth/auth.controller.ts",
+  "controller": "AuthController",
+  "mounted": true,
+  "line": 73,
+  "method": "POST",
+  "path": "/users/me/export",
+  "handler": "exportData",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "auth",
+  "file": "auth/auth.controller.ts",
+  "controller": "AuthController",
+  "mounted": true,
+  "line": 83,
+  "method": "POST",
+  "path": "/users/consent",
+  "handler": "recordConsent",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "auth",
+  "file": "auth/auth.controller.ts",
+  "controller": "AuthController",
+  "mounted": true,
+  "line": 101,
+  "method": "POST",
+  "path": "/users/consent/:type/revoke",
+  "handler": "revokeConsent",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "auth",
+  "file": "auth/auth.controller.ts",
+  "controller": "AuthController",
+  "mounted": true,
+  "line": 118,
+  "method": "GET",
+  "path": "/users/me/consents",
+  "handler": "getConsents",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "auth",
+  "file": "auth/auth.controller.ts",
+  "controller": "AuthController",
+  "mounted": true,
+  "line": 127,
+  "method": "GET",
+  "path": "/users/me/consents/effective",
+  "handler": "getEffectiveConsents",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "auth",
+  "file": "auth/auth.controller.ts",
+  "controller": "AuthController",
+  "mounted": true,
+  "line": 136,
+  "method": "GET",
+  "path": "/users/me/preferences",
+  "handler": "getPreferences",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "auth",
+  "file": "auth/auth.controller.ts",
+  "controller": "AuthController",
+  "mounted": true,
+  "line": 152,
+  "method": "PATCH",
+  "path": "/users/me/preferences",
+  "handler": "updatePreferences",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "business",
+  "file": "business/business.controller.ts",
+  "controller": "BusinessController",
+  "mounted": true,
+  "line": 48,
+  "method": "POST",
+  "path": "/business",
+  "handler": "create",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "business",
+  "file": "business/business.controller.ts",
+  "controller": "BusinessController",
+  "mounted": true,
+  "line": 63,
+  "method": "GET",
+  "path": "/business",
+  "handler": "listUserBusinesses",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "business",
+  "file": "business/business.controller.ts",
+  "controller": "BusinessController",
+  "mounted": true,
+  "line": 74,
+  "method": "GET",
+  "path": "/business/types",
+  "handler": "getBusinessTypes",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "business",
+  "file": "business/business.controller.ts",
+  "controller": "BusinessController",
+  "mounted": true,
+  "line": 87,
+  "method": "GET",
+  "path": "/business/:id",
+  "handler": "getById",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "business",
+  "file": "business/business.controller.ts",
+  "controller": "BusinessController",
+  "mounted": true,
+  "line": 106,
+  "method": "GET",
+  "path": "/business/slug/:slug/context",
+  "handler": "getContext",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "business",
+  "file": "business/business.controller.ts",
+  "controller": "BusinessController",
+  "mounted": true,
+  "line": 131,
+  "method": "GET",
+  "path": "/business/slug/:slug",
+  "handler": "getBySlug",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "business",
+  "file": "business/business.controller.ts",
+  "controller": "BusinessController",
+  "mounted": true,
+  "line": 155,
+  "method": "PATCH",
+  "path": "/business/:id",
+  "handler": "update",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "business",
+  "file": "business/business.controller.ts",
+  "controller": "BusinessController",
+  "mounted": true,
+  "line": 181,
+  "method": "PATCH",
+  "path": "/business/:id/settings",
+  "handler": "updateSettings",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "business",
+  "file": "business/business.controller.ts",
+  "controller": "BusinessController",
+  "mounted": true,
+  "line": 207,
+  "method": "PATCH",
+  "path": "/business/:id/logo",
+  "handler": "updateLogo",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "business",
+  "file": "business/business.controller.ts",
+  "controller": "BusinessController",
+  "mounted": true,
+  "line": 232,
+  "method": "DELETE",
+  "path": "/business/:id",
+  "handler": "delete",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "business",
+  "file": "business/business.controller.ts",
+  "controller": "BusinessController",
+  "mounted": true,
+  "line": 250,
+  "method": "GET",
+  "path": "/business/:businessId/features",
+  "handler": "getFeatures",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "business",
+  "file": "business/business.controller.ts",
+  "controller": "BusinessController",
+  "mounted": true,
+  "line": 262,
+  "method": "POST",
+  "path": "/business/:businessId/features/enable",
+  "handler": "enableFeature",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles(USER_ROLES.RESTAURANT_OWNER, USER_ROLES.SUPER_ADMIN)"
+  ]
+ },
+ {
+  "module": "business",
+  "file": "business/business.controller.ts",
+  "controller": "BusinessController",
+  "mounted": true,
+  "line": 279,
+  "method": "POST",
+  "path": "/business/:businessId/features/disable",
+  "handler": "disableFeature",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles(USER_ROLES.RESTAURANT_OWNER, USER_ROLES.SUPER_ADMIN)"
+  ]
+ },
+ {
+  "module": "business",
+  "file": "business/business.controller.ts",
+  "controller": "BusinessController",
+  "mounted": true,
+  "line": 296,
+  "method": "POST",
+  "path": "/business/:businessId/features/preview-type-change",
+  "handler": "previewTypeChange",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles(USER_ROLES.RESTAURANT_OWNER, USER_ROLES.SUPER_ADMIN)"
+  ]
+ },
+ {
+  "module": "cash-drawer",
+  "file": "cash-drawer/cash-drawer.controller.ts",
+  "controller": "CashDrawerController",
+  "mounted": true,
+  "line": 28,
+  "method": "POST",
+  "path": "/business/:businessId/cash-drawer/open",
+  "handler": "openDrawer",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, USER_ROLES.STAFF, )"
+  ]
+ },
+ {
+  "module": "cash-drawer",
+  "file": "cash-drawer/cash-drawer.controller.ts",
+  "controller": "CashDrawerController",
+  "mounted": true,
+  "line": 44,
+  "method": "GET",
+  "path": "/business/:businessId/cash-drawer/current",
+  "handler": "getCurrentSession",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "cash-drawer",
+  "file": "cash-drawer/cash-drawer.controller.ts",
+  "controller": "CashDrawerController",
+  "mounted": true,
+  "line": 52,
+  "method": "POST",
+  "path": "/business/:businessId/cash-drawer/close",
+  "handler": "closeDrawer",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, USER_ROLES.STAFF, )"
+  ]
+ },
+ {
+  "module": "cash-drawer",
+  "file": "cash-drawer/cash-drawer.controller.ts",
+  "controller": "CashDrawerController",
+  "mounted": true,
+  "line": 68,
+  "method": "GET",
+  "path": "/business/:businessId/cash-drawer/history",
+  "handler": "getHistory",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "cash-drawer",
+  "file": "cash-drawer/cash-drawer.controller.ts",
+  "controller": "CashDrawerController",
+  "mounted": true,
+  "line": 84,
+  "method": "GET",
+  "path": "/business/:businessId/cash-drawer/:sessionId",
+  "handler": "getSessionById",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "commission",
+  "file": "commission/commission.controller.ts",
+  "controller": "CommissionController",
+  "mounted": true,
+  "line": 55,
+  "method": "GET",
+  "path": "/business/:businessId/commissions",
+  "handler": "report",
+  "classDecorators": [
+   "@RequireBusinessFeature('appointments')",
+   "@BusinessRoles(...PAYROLL_ROLES)"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "commission",
+  "file": "commission/commission.controller.ts",
+  "controller": "CommissionController",
+  "mounted": true,
+  "line": 68,
+  "method": "GET",
+  "path": "/business/:businessId/commissions/staff/:businessUserId",
+  "handler": "statement",
+  "classDecorators": [
+   "@RequireBusinessFeature('appointments')",
+   "@BusinessRoles(...PAYROLL_ROLES)"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "commission",
+  "file": "commission/commission.controller.ts",
+  "controller": "CommissionController",
+  "mounted": true,
+  "line": 87,
+  "method": "PUT",
+  "path": "/business/:businessId/commissions/staff/:businessUserId/rate",
+  "handler": "setRate",
+  "classDecorators": [
+   "@RequireBusinessFeature('appointments')",
+   "@BusinessRoles(...PAYROLL_ROLES)"
+  ],
+  "decorators": [
+   "@BusinessRoles(...RATE_ROLES)"
+  ]
+ },
+ {
+  "module": "coupon",
+  "file": "coupon/coupon.controller.ts",
+  "controller": "CouponController",
+  "mounted": true,
+  "line": 29,
+  "method": "GET",
+  "path": "/business/:businessId/coupons",
+  "handler": "list",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles(...MANAGE_ROLES)"
+  ]
+ },
+ {
+  "module": "coupon",
+  "file": "coupon/coupon.controller.ts",
+  "controller": "CouponController",
+  "mounted": true,
+  "line": 35,
+  "method": "POST",
+  "path": "/business/:businessId/coupons",
+  "handler": "create",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles(...MANAGE_ROLES)"
+  ]
+ },
+ {
+  "module": "coupon",
+  "file": "coupon/coupon.controller.ts",
+  "controller": "CouponController",
+  "mounted": true,
+  "line": 44,
+  "method": "PATCH",
+  "path": "/business/:businessId/coupons/:id",
+  "handler": "update",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles(...MANAGE_ROLES)"
+  ]
+ },
+ {
+  "module": "coupon",
+  "file": "coupon/coupon.controller.ts",
+  "controller": "CouponController",
+  "mounted": true,
+  "line": 54,
+  "method": "DELETE",
+  "path": "/business/:businessId/coupons/:id",
+  "handler": "remove",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles(...MANAGE_ROLES)"
+  ]
+ },
+ {
+  "module": "customer-auth",
+  "file": "customer-auth/customer-me.controller.ts",
+  "controller": "CustomerMeController",
+  "mounted": true,
+  "line": 38,
+  "method": "GET",
+  "path": "/customer-auth/me",
+  "handler": "profile",
+  "classDecorators": [
+   "@AllowAnonymous()",
+   "@UseGuards(CustomerAuthGuard)"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "customer-auth",
+  "file": "customer-auth/customer-me.controller.ts",
+  "controller": "CustomerMeController",
+  "mounted": true,
+  "line": 43,
+  "method": "GET",
+  "path": "/customer-auth/me/loyalty",
+  "handler": "loyalty",
+  "classDecorators": [
+   "@AllowAnonymous()",
+   "@UseGuards(CustomerAuthGuard)"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "customer-auth",
+  "file": "customer-auth/customer-me.controller.ts",
+  "controller": "CustomerMeController",
+  "mounted": true,
+  "line": 48,
+  "method": "GET",
+  "path": "/customer-auth/me/orders",
+  "handler": "orders",
+  "classDecorators": [
+   "@AllowAnonymous()",
+   "@UseGuards(CustomerAuthGuard)"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "customer-auth",
+  "file": "customer-auth/customer-me.controller.ts",
+  "controller": "CustomerMeController",
+  "mounted": true,
+  "line": 59,
+  "method": "GET",
+  "path": "/customer-auth/me/sessions",
+  "handler": "sessions",
+  "classDecorators": [
+   "@AllowAnonymous()",
+   "@UseGuards(CustomerAuthGuard)"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "customer-auth",
+  "file": "customer-auth/customer-me.controller.ts",
+  "controller": "CustomerMeController",
+  "mounted": true,
+  "line": 71,
+  "method": "POST",
+  "path": "/customer-auth/me/sessions/:id/revoke",
+  "handler": "revokeSession",
+  "classDecorators": [
+   "@AllowAnonymous()",
+   "@UseGuards(CustomerAuthGuard)"
+  ],
+  "decorators": [
+   "@Throttle({ short: { ttl: 2000, limit: 3 } })"
+  ]
+ },
+ {
+  "module": "customer-auth",
+  "file": "customer-auth/customer-me.controller.ts",
+  "controller": "CustomerMeController",
+  "mounted": true,
+  "line": 82,
+  "method": "POST",
+  "path": "/customer-auth/me/export",
+  "handler": "exportData",
+  "classDecorators": [
+   "@AllowAnonymous()",
+   "@UseGuards(CustomerAuthGuard)"
+  ],
+  "decorators": [
+   "@Throttle({ medium: { ttl: 60000, limit: 3 } })"
+  ]
+ },
+ {
+  "module": "customer-auth",
+  "file": "customer-auth/customer-me.controller.ts",
+  "controller": "CustomerMeController",
+  "mounted": true,
+  "line": 90,
+  "method": "DELETE",
+  "path": "/customer-auth/me",
+  "handler": "requestDeletion",
+  "classDecorators": [
+   "@AllowAnonymous()",
+   "@UseGuards(CustomerAuthGuard)"
+  ],
+  "decorators": [
+   "@Throttle({ medium: { ttl: 60000, limit: 3 } })"
+  ]
+ },
+ {
+  "module": "customer-auth",
+  "file": "customer-auth/customer-me.controller.ts",
+  "controller": "CustomerMeController",
+  "mounted": true,
+  "line": 98,
+  "method": "POST",
+  "path": "/customer-auth/me/cancel-deletion",
+  "handler": "cancelDeletion",
+  "classDecorators": [
+   "@AllowAnonymous()",
+   "@UseGuards(CustomerAuthGuard)"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "customer-auth",
+  "file": "customer-auth/customer-me.controller.ts",
+  "controller": "CustomerMeController",
+  "mounted": true,
+  "line": 106,
+  "method": "GET",
+  "path": "/customer-auth/me/addresses",
+  "handler": "listAddresses",
+  "classDecorators": [
+   "@AllowAnonymous()",
+   "@UseGuards(CustomerAuthGuard)"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "customer-auth",
+  "file": "customer-auth/customer-me.controller.ts",
+  "controller": "CustomerMeController",
+  "mounted": true,
+  "line": 111,
+  "method": "POST",
+  "path": "/customer-auth/me/addresses",
+  "handler": "createAddress",
+  "classDecorators": [
+   "@AllowAnonymous()",
+   "@UseGuards(CustomerAuthGuard)"
+  ],
+  "decorators": [
+   "@Throttle({ medium: { ttl: 60000, limit: 20 } })"
+  ]
+ },
+ {
+  "module": "customer-auth",
+  "file": "customer-auth/customer-me.controller.ts",
+  "controller": "CustomerMeController",
+  "mounted": true,
+  "line": 120,
+  "method": "PATCH",
+  "path": "/customer-auth/me/addresses/:id",
+  "handler": "updateAddress",
+  "classDecorators": [
+   "@AllowAnonymous()",
+   "@UseGuards(CustomerAuthGuard)"
+  ],
+  "decorators": [
+   "@Throttle({ medium: { ttl: 60000, limit: 30 } })"
+  ]
+ },
+ {
+  "module": "customer-auth",
+  "file": "customer-auth/customer-me.controller.ts",
+  "controller": "CustomerMeController",
+  "mounted": true,
+  "line": 130,
+  "method": "POST",
+  "path": "/customer-auth/me/addresses/:id/default",
+  "handler": "setDefaultAddress",
+  "classDecorators": [
+   "@AllowAnonymous()",
+   "@UseGuards(CustomerAuthGuard)"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "customer-auth",
+  "file": "customer-auth/customer-me.controller.ts",
+  "controller": "CustomerMeController",
+  "mounted": true,
+  "line": 139,
+  "method": "DELETE",
+  "path": "/customer-auth/me/addresses/:id",
+  "handler": "deleteAddress",
+  "classDecorators": [
+   "@AllowAnonymous()",
+   "@UseGuards(CustomerAuthGuard)"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "customer-auth",
+  "file": "customer-auth/customer-me.controller.ts",
+  "controller": "CustomerMeController",
+  "mounted": true,
+  "line": 151,
+  "method": "POST",
+  "path": "/customer-auth/me/orders/:orderId/reorder",
+  "handler": "reorder",
+  "classDecorators": [
+   "@AllowAnonymous()",
+   "@UseGuards(CustomerAuthGuard)"
+  ],
+  "decorators": [
+   "@Throttle({ short: { ttl: 2000, limit: 3 }, medium: { ttl: 60000, limit: 20 }, })"
+  ]
+ },
+ {
+  "module": "customer-order",
+  "file": "customer-order/customer-order.controller.ts",
+  "controller": "CustomerOrderController",
+  "mounted": true,
+  "line": 31,
+  "method": "GET",
+  "path": "/public/order/:slug",
+  "handler": "getPublicBusinessInfo",
+  "classDecorators": [],
+  "decorators": [
+   "@AllowAnonymous()",
+   "@Throttle({ short: { ttl: 2000, limit: 5 }, medium: { ttl: 60000, limit: 30 }, })"
+  ]
+ },
+ {
+  "module": "customer-order",
+  "file": "customer-order/customer-order.controller.ts",
+  "controller": "CustomerOrderController",
+  "mounted": true,
+  "line": 41,
+  "method": "GET",
+  "path": "/public/order/:slug/menu",
+  "handler": "getPublicMenu",
+  "classDecorators": [],
+  "decorators": [
+   "@AllowAnonymous()",
+   "@Throttle({ short: { ttl: 2000, limit: 5 }, medium: { ttl: 60000, limit: 30 }, })"
+  ]
+ },
+ {
+  "module": "customer-order",
+  "file": "customer-order/customer-order.controller.ts",
+  "controller": "CustomerOrderController",
+  "mounted": true,
+  "line": 51,
+  "method": "POST",
+  "path": "/public/order/:slug/place",
+  "handler": "placeCustomerOrder",
+  "classDecorators": [],
+  "decorators": [
+   "@AllowAnonymous()",
+   "@Throttle({ short: { ttl: 5000, limit: 1 }, medium: { ttl: 60000, limit: 5 }, long: { ttl: 3600000, limit: 20 }, })"
+  ]
+ },
+ {
+  "module": "customer-order",
+  "file": "customer-order/customer-order.controller.ts",
+  "controller": "CustomerOrderController",
+  "mounted": true,
+  "line": 65,
+  "method": "GET",
+  "path": "/public/order/track/:trackingToken",
+  "handler": "getOrderTracking",
+  "classDecorators": [],
+  "decorators": [
+   "@AllowAnonymous()",
+   "@Throttle({ short: { ttl: 2000, limit: 3 }, medium: { ttl: 60000, limit: 60 }, })"
+  ]
+ },
+ {
+  "module": "customer-order",
+  "file": "customer-order/customer-order.controller.ts",
+  "controller": "CustomerOrderController",
+  "mounted": true,
+  "line": 75,
+  "method": "POST",
+  "path": "/public/order/track/:trackingToken/payment",
+  "handler": "createCustomerPayment",
+  "classDecorators": [],
+  "decorators": [
+   "@AllowAnonymous()",
+   "@Throttle({ short: { ttl: 5000, limit: 1 }, medium: { ttl: 60000, limit: 5 }, })"
+  ]
+ },
+ {
+  "module": "customer-order",
+  "file": "customer-order/customer-order.controller.ts",
+  "controller": "CustomerOrderController",
+  "mounted": true,
+  "line": 88,
+  "method": "POST",
+  "path": "/public/order/:slug/payment-qr",
+  "handler": "generatePaymentQr",
+  "classDecorators": [],
+  "decorators": [
+   "@AllowAnonymous()",
+   "@Throttle({ short: { ttl: 3000, limit: 2 }, medium: { ttl: 60000, limit: 10 }, })"
+  ]
+ },
+ {
+  "module": "customer-order",
+  "file": "customer-order/customer-order.controller.ts",
+  "controller": "CustomerOrderController",
+  "mounted": true,
+  "line": 105,
+  "method": "POST",
+  "path": "/public/order/pay/:trackingToken/checkout",
+  "handler": "createPaymentCheckout",
+  "classDecorators": [],
+  "decorators": [
+   "@AllowAnonymous()",
+   "@Throttle({ short: { ttl: 5000, limit: 2 }, medium: { ttl: 60000, limit: 10 }, })"
+  ]
+ },
+ {
+  "module": "customer-order",
+  "file": "customer-order/customer-order.controller.ts",
+  "controller": "CustomerOrderController",
+  "mounted": true,
+  "line": 130,
+  "method": "POST",
+  "path": "/public/order/track/:trackingToken/feedback",
+  "handler": "submitFeedback",
+  "classDecorators": [],
+  "decorators": [
+   "@AllowAnonymous()",
+   "@Throttle({ short: { ttl: 5000, limit: 1 }, medium: { ttl: 60000, limit: 3 }, })"
+  ]
+ },
+ {
+  "module": "customer-order",
+  "file": "customer-order/customer-order.controller.ts",
+  "controller": "CustomerOrderController",
+  "mounted": true,
+  "line": 145,
+  "method": "GET",
+  "path": "/business/:businessId/ordering/settings",
+  "handler": "getOrderingSettings",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "customer-order",
+  "file": "customer-order/customer-order.controller.ts",
+  "controller": "CustomerOrderController",
+  "mounted": true,
+  "line": 158,
+  "method": "PUT",
+  "path": "/business/:businessId/ordering/settings",
+  "handler": "updateOrderingSettings",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "customer-order",
+  "file": "customer-order/online-order.controller.ts",
+  "controller": "OnlineOrderController",
+  "mounted": true,
+  "line": 33,
+  "method": "GET",
+  "path": "/order-online/:slug/menu",
+  "handler": "getOnlineMenu",
+  "classDecorators": [],
+  "decorators": [
+   "@AllowAnonymous()",
+   "@Throttle({ short: { ttl: 2000, limit: 5 }, medium: { ttl: 60000, limit: 30 }, })"
+  ]
+ },
+ {
+  "module": "customer-order",
+  "file": "customer-order/online-order.controller.ts",
+  "controller": "OnlineOrderController",
+  "mounted": true,
+  "line": 43,
+  "method": "GET",
+  "path": "/order-online/:slug/config",
+  "handler": "getOnlineConfig",
+  "classDecorators": [],
+  "decorators": [
+   "@AllowAnonymous()",
+   "@Throttle({ short: { ttl: 2000, limit: 5 }, medium: { ttl: 60000, limit: 30 }, })"
+  ]
+ },
+ {
+  "module": "customer-order",
+  "file": "customer-order/online-order.controller.ts",
+  "controller": "OnlineOrderController",
+  "mounted": true,
+  "line": 57,
+  "method": "POST",
+  "path": "/order-online/:slug/checkout",
+  "handler": "checkout",
+  "classDecorators": [],
+  "decorators": [
+   "@UseGuards(CheckoutAuthGuard)",
+   "@AllowAnonymous()",
+   "@Throttle({ short: { ttl: 5000, limit: 1 }, medium: { ttl: 60000, limit: 5 }, long: { ttl: 3600000, limit: 20 }, })"
+  ]
+ },
+ {
+  "module": "customer-order",
+  "file": "customer-order/online-order.controller.ts",
+  "controller": "OnlineOrderController",
+  "mounted": true,
+  "line": 73,
+  "method": "POST",
+  "path": "/order-online/:slug/coupon/preview",
+  "handler": "previewCoupon",
+  "classDecorators": [],
+  "decorators": [
+   "@UseGuards(OptionalCustomerAuthGuard)",
+   "@AllowAnonymous()",
+   "@Throttle({ short: { ttl: 2000, limit: 5 }, medium: { ttl: 60000, limit: 20 }, })"
+  ]
+ },
+ {
+  "module": "customer-order",
+  "file": "customer-order/online-order.controller.ts",
+  "controller": "OnlineOrderController",
+  "mounted": true,
+  "line": 88,
+  "method": "POST",
+  "path": "/order-online/:slug/create-payment-intent",
+  "handler": "createPaymentIntent",
+  "classDecorators": [],
+  "decorators": [
+   "@UseGuards(CheckoutAuthGuard)",
+   "@AllowAnonymous()",
+   "@Throttle({ short: { ttl: 2000, limit: 3 }, medium: { ttl: 60000, limit: 10 }, })"
+  ]
+ },
+ {
+  "module": "customer-order",
+  "file": "customer-order/online-order.controller.ts",
+  "controller": "OnlineOrderController",
+  "mounted": true,
+  "line": 104,
+  "method": "POST",
+  "path": "/order-online/:slug/create-razorpay-order",
+  "handler": "createRazorpayOrder",
+  "classDecorators": [],
+  "decorators": [
+   "@UseGuards(CheckoutAuthGuard)",
+   "@AllowAnonymous()",
+   "@Throttle({ short: { ttl: 2000, limit: 3 }, medium: { ttl: 60000, limit: 10 }, })"
+  ]
+ },
+ {
+  "module": "customer-order",
+  "file": "customer-order/online-order.controller.ts",
+  "controller": "OnlineOrderController",
+  "mounted": true,
+  "line": 118,
+  "method": "POST",
+  "path": "/order-online/:slug/verify-razorpay-payment",
+  "handler": "verifyRazorpayPayment",
+  "classDecorators": [],
+  "decorators": [
+   "@AllowAnonymous()",
+   "@Throttle({ short: { ttl: 2000, limit: 3 }, medium: { ttl: 60000, limit: 10 }, })"
+  ]
+ },
+ {
+  "module": "customer-order",
+  "file": "customer-order/online-order.controller.ts",
+  "controller": "OnlineOrderController",
+  "mounted": true,
+  "line": 139,
+  "method": "GET",
+  "path": "/business/:businessId/online-ordering/settings",
+  "handler": "getOnlineOrderingSettings",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "customer-order",
+  "file": "customer-order/online-order.controller.ts",
+  "controller": "OnlineOrderController",
+  "mounted": true,
+  "line": 152,
+  "method": "PUT",
+  "path": "/business/:businessId/online-ordering/settings",
+  "handler": "updateOnlineOrderingSettings",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "customer",
+  "file": "customer/campaigns/campaign.controller.ts",
+  "controller": "CampaignController",
+  "mounted": true,
+  "line": 23,
+  "method": "POST",
+  "path": "/business/:businessId/campaigns",
+  "handler": "create",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "customer",
+  "file": "customer/campaigns/campaign.controller.ts",
+  "controller": "CampaignController",
+  "mounted": true,
+  "line": 42,
+  "method": "GET",
+  "path": "/business/:businessId/campaigns",
+  "handler": "findAll",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "customer",
+  "file": "customer/campaigns/campaign.controller.ts",
+  "controller": "CampaignController",
+  "mounted": true,
+  "line": 53,
+  "method": "GET",
+  "path": "/business/:businessId/campaigns/:id",
+  "handler": "findOne",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "customer",
+  "file": "customer/campaigns/campaign.controller.ts",
+  "controller": "CampaignController",
+  "mounted": true,
+  "line": 67,
+  "method": "POST",
+  "path": "/business/:businessId/campaigns/:id/send",
+  "handler": "send",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "customer",
+  "file": "customer/campaigns/campaign.controller.ts",
+  "controller": "CampaignController",
+  "mounted": true,
+  "line": 78,
+  "method": "GET",
+  "path": "/business/:businessId/campaigns/:id/stats",
+  "handler": "stats",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "customer",
+  "file": "customer/campaigns/campaign.controller.ts",
+  "controller": "CampaignController",
+  "mounted": true,
+  "line": 92,
+  "method": "DELETE",
+  "path": "/business/:businessId/campaigns/:id",
+  "handler": "remove",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "customer",
+  "file": "customer/customer.controller.ts",
+  "controller": "CustomerController",
+  "mounted": true,
+  "line": 73,
+  "method": "POST",
+  "path": "/business/:businessId/customers",
+  "handler": "create",
+  "classDecorators": [
+   "@BusinessRoles(...CUSTOMER_PII_ROLES)"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "customer",
+  "file": "customer/customer.controller.ts",
+  "controller": "CustomerController",
+  "mounted": true,
+  "line": 86,
+  "method": "GET",
+  "path": "/business/:businessId/customers",
+  "handler": "findAll",
+  "classDecorators": [
+   "@BusinessRoles(...CUSTOMER_PII_ROLES)"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "customer",
+  "file": "customer/customer.controller.ts",
+  "controller": "CustomerController",
+  "mounted": true,
+  "line": 114,
+  "method": "GET",
+  "path": "/business/:businessId/customers/stats",
+  "handler": "getStats",
+  "classDecorators": [
+   "@BusinessRoles(...CUSTOMER_PII_ROLES)"
+  ],
+  "decorators": [
+   "@BusinessRoles( ...CUSTOMER_PII_ROLES, USER_ROLES.VIEWER, USER_ROLES.ACCOUNTANT, )"
+  ]
+ },
+ {
+  "module": "customer",
+  "file": "customer/customer.controller.ts",
+  "controller": "CustomerController",
+  "mounted": true,
+  "line": 130,
+  "method": "GET",
+  "path": "/business/:businessId/customers/insights",
+  "handler": "getInsights",
+  "classDecorators": [
+   "@BusinessRoles(...CUSTOMER_PII_ROLES)"
+  ],
+  "decorators": [
+   "@HttpCacheTTL(60)"
+  ]
+ },
+ {
+  "module": "customer",
+  "file": "customer/customer.controller.ts",
+  "controller": "CustomerController",
+  "mounted": true,
+  "line": 141,
+  "method": "GET",
+  "path": "/business/:businessId/customers/export",
+  "handler": "exportCsv",
+  "classDecorators": [
+   "@BusinessRoles(...CUSTOMER_PII_ROLES)"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "customer",
+  "file": "customer/customer.controller.ts",
+  "controller": "CustomerController",
+  "mounted": true,
+  "line": 186,
+  "method": "GET",
+  "path": "/business/:businessId/customers/search/phone/:phone",
+  "handler": "findByPhone",
+  "classDecorators": [
+   "@BusinessRoles(...CUSTOMER_PII_ROLES)"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "customer",
+  "file": "customer/customer.controller.ts",
+  "controller": "CustomerController",
+  "mounted": true,
+  "line": 194,
+  "method": "GET",
+  "path": "/business/:businessId/customers/:customerId",
+  "handler": "findById",
+  "classDecorators": [
+   "@BusinessRoles(...CUSTOMER_PII_ROLES)"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "customer",
+  "file": "customer/customer.controller.ts",
+  "controller": "CustomerController",
+  "mounted": true,
+  "line": 202,
+  "method": "GET",
+  "path": "/business/:businessId/customers/:customerId/orders",
+  "handler": "findWithOrders",
+  "classDecorators": [
+   "@BusinessRoles(...CUSTOMER_PII_ROLES)"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "customer",
+  "file": "customer/customer.controller.ts",
+  "controller": "CustomerController",
+  "mounted": true,
+  "line": 210,
+  "method": "PATCH",
+  "path": "/business/:businessId/customers/:customerId",
+  "handler": "update",
+  "classDecorators": [
+   "@BusinessRoles(...CUSTOMER_PII_ROLES)"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "customer",
+  "file": "customer/customer.controller.ts",
+  "controller": "CustomerController",
+  "mounted": true,
+  "line": 231,
+  "method": "DELETE",
+  "path": "/business/:businessId/customers/:customerId",
+  "handler": "delete",
+  "classDecorators": [
+   "@BusinessRoles(...CUSTOMER_PII_ROLES)"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "customer",
+  "file": "customer/segmentation/segment.controller.ts",
+  "controller": "SegmentController",
+  "mounted": true,
+  "line": 22,
+  "method": "POST",
+  "path": "/business/:businessId/customers/segments",
+  "handler": "create",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "customer",
+  "file": "customer/segmentation/segment.controller.ts",
+  "controller": "SegmentController",
+  "mounted": true,
+  "line": 36,
+  "method": "GET",
+  "path": "/business/:businessId/customers/segments",
+  "handler": "findAll",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "customer",
+  "file": "customer/segmentation/segment.controller.ts",
+  "controller": "SegmentController",
+  "mounted": true,
+  "line": 47,
+  "method": "POST",
+  "path": "/business/:businessId/customers/segments/preview",
+  "handler": "preview",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "customer",
+  "file": "customer/segmentation/segment.controller.ts",
+  "controller": "SegmentController",
+  "mounted": true,
+  "line": 64,
+  "method": "GET",
+  "path": "/business/:businessId/customers/segments/:segmentId",
+  "handler": "findOne",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "customer",
+  "file": "customer/segmentation/segment.controller.ts",
+  "controller": "SegmentController",
+  "mounted": true,
+  "line": 78,
+  "method": "POST",
+  "path": "/business/:businessId/customers/segments/:segmentId/refresh",
+  "handler": "refresh",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "customer",
+  "file": "customer/segmentation/segment.controller.ts",
+  "controller": "SegmentController",
+  "mounted": true,
+  "line": 92,
+  "method": "DELETE",
+  "path": "/business/:businessId/customers/segments/:segmentId",
+  "handler": "remove",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "delivery",
+  "file": "delivery/delivery-tracking.controller.ts",
+  "controller": "DeliveryTrackingController",
+  "mounted": true,
+  "line": 22,
+  "method": "GET",
+  "path": "/delivery/track/:token",
+  "handler": "trackDelivery",
+  "classDecorators": [],
+  "decorators": [
+   "@AllowAnonymous()",
+   "@Throttle({ short: { ttl: 2000, limit: 5 }, medium: { ttl: 60000, limit: 60 }, })"
+  ]
+ },
+ {
+  "module": "delivery",
+  "file": "delivery/delivery-tracking.controller.ts",
+  "controller": "DeliveryTrackingController",
+  "mounted": true,
+  "line": 33,
+  "method": "GET",
+  "path": "/delivery/fee",
+  "handler": "calculateFee",
+  "classDecorators": [],
+  "decorators": [
+   "@AllowAnonymous()",
+   "@Throttle({ short: { ttl: 2000, limit: 5 }, medium: { ttl: 60000, limit: 30 }, })"
+  ]
+ },
+ {
+  "module": "delivery",
+  "file": "delivery/delivery.controller.ts",
+  "controller": "DeliveryController",
+  "mounted": true,
+  "line": 35,
+  "method": "POST",
+  "path": "/business/:businessId/delivery/drivers",
+  "handler": "createDriver",
+  "classDecorators": [
+   "@RequireBusinessFeature('delivery')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "delivery",
+  "file": "delivery/delivery.controller.ts",
+  "controller": "DeliveryController",
+  "mounted": true,
+  "line": 50,
+  "method": "GET",
+  "path": "/business/:businessId/delivery/drivers",
+  "handler": "getDrivers",
+  "classDecorators": [
+   "@RequireBusinessFeature('delivery')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, USER_ROLES.STAFF, )"
+  ]
+ },
+ {
+  "module": "delivery",
+  "file": "delivery/delivery.controller.ts",
+  "controller": "DeliveryController",
+  "mounted": true,
+  "line": 66,
+  "method": "PATCH",
+  "path": "/business/:businessId/delivery/drivers/:id",
+  "handler": "updateDriver",
+  "classDecorators": [
+   "@RequireBusinessFeature('delivery')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "delivery",
+  "file": "delivery/delivery.controller.ts",
+  "controller": "DeliveryController",
+  "mounted": true,
+  "line": 84,
+  "method": "POST",
+  "path": "/business/:businessId/delivery/zones",
+  "handler": "createZone",
+  "classDecorators": [
+   "@RequireBusinessFeature('delivery')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "delivery",
+  "file": "delivery/delivery.controller.ts",
+  "controller": "DeliveryController",
+  "mounted": true,
+  "line": 99,
+  "method": "GET",
+  "path": "/business/:businessId/delivery/zones",
+  "handler": "getZones",
+  "classDecorators": [
+   "@RequireBusinessFeature('delivery')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, USER_ROLES.STAFF, )"
+  ]
+ },
+ {
+  "module": "delivery",
+  "file": "delivery/delivery.controller.ts",
+  "controller": "DeliveryController",
+  "mounted": true,
+  "line": 112,
+  "method": "PATCH",
+  "path": "/business/:businessId/delivery/zones/:id",
+  "handler": "updateZone",
+  "classDecorators": [
+   "@RequireBusinessFeature('delivery')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "delivery",
+  "file": "delivery/delivery.controller.ts",
+  "controller": "DeliveryController",
+  "mounted": true,
+  "line": 130,
+  "method": "POST",
+  "path": "/business/:businessId/delivery/assign",
+  "handler": "assignDelivery",
+  "classDecorators": [
+   "@RequireBusinessFeature('delivery')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "delivery",
+  "file": "delivery/delivery.controller.ts",
+  "controller": "DeliveryController",
+  "mounted": true,
+  "line": 149,
+  "method": "PATCH",
+  "path": "/business/:businessId/delivery/:id/status",
+  "handler": "updateDeliveryStatus",
+  "classDecorators": [
+   "@RequireBusinessFeature('delivery')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, USER_ROLES.STAFF, )"
+  ]
+ },
+ {
+  "module": "delivery",
+  "file": "delivery/delivery.controller.ts",
+  "controller": "DeliveryController",
+  "mounted": true,
+  "line": 170,
+  "method": "GET",
+  "path": "/business/:businessId/delivery/active",
+  "handler": "getActiveDeliveries",
+  "classDecorators": [
+   "@RequireBusinessFeature('delivery')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, USER_ROLES.STAFF, )"
+  ]
+ },
+ {
+  "module": "expense",
+  "file": "expense/expense.controller.ts",
+  "controller": "ExpenseController",
+  "mounted": true,
+  "line": 52,
+  "method": "POST",
+  "path": "/business/:businessId/expenses/categories",
+  "handler": "createCategory",
+  "classDecorators": [
+   "@RequireBusinessFeature('expenses')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "expense",
+  "file": "expense/expense.controller.ts",
+  "controller": "ExpenseController",
+  "mounted": true,
+  "line": 77,
+  "method": "GET",
+  "path": "/business/:businessId/expenses/categories",
+  "handler": "findAllCategories",
+  "classDecorators": [
+   "@RequireBusinessFeature('expenses')"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "expense",
+  "file": "expense/expense.controller.ts",
+  "controller": "ExpenseController",
+  "mounted": true,
+  "line": 91,
+  "method": "GET",
+  "path": "/business/:businessId/expenses/categories/:id",
+  "handler": "findCategoryById",
+  "classDecorators": [
+   "@RequireBusinessFeature('expenses')"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "expense",
+  "file": "expense/expense.controller.ts",
+  "controller": "ExpenseController",
+  "mounted": true,
+  "line": 104,
+  "method": "PATCH",
+  "path": "/business/:businessId/expenses/categories/:id",
+  "handler": "updateCategory",
+  "classDecorators": [
+   "@RequireBusinessFeature('expenses')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "expense",
+  "file": "expense/expense.controller.ts",
+  "controller": "ExpenseController",
+  "mounted": true,
+  "line": 131,
+  "method": "DELETE",
+  "path": "/business/:businessId/expenses/categories/:id",
+  "handler": "deleteCategory",
+  "classDecorators": [
+   "@RequireBusinessFeature('expenses')"
+  ],
+  "decorators": [
+   "@BusinessRoles(USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER)"
+  ]
+ },
+ {
+  "module": "expense",
+  "file": "expense/expense.controller.ts",
+  "controller": "ExpenseController",
+  "mounted": true,
+  "line": 152,
+  "method": "POST",
+  "path": "/business/:businessId/expenses",
+  "handler": "create",
+  "classDecorators": [
+   "@RequireBusinessFeature('expenses')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, USER_ROLES.STAFF, )"
+  ]
+ },
+ {
+  "module": "expense",
+  "file": "expense/expense.controller.ts",
+  "controller": "ExpenseController",
+  "mounted": true,
+  "line": 181,
+  "method": "GET",
+  "path": "/business/:businessId/expenses",
+  "handler": "findAll",
+  "classDecorators": [
+   "@RequireBusinessFeature('expenses')"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "expense",
+  "file": "expense/expense.controller.ts",
+  "controller": "ExpenseController",
+  "mounted": true,
+  "line": 205,
+  "method": "GET",
+  "path": "/business/:businessId/expenses/export",
+  "handler": "exportExpenses",
+  "classDecorators": [
+   "@RequireBusinessFeature('expenses')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "expense",
+  "file": "expense/expense.controller.ts",
+  "controller": "ExpenseController",
+  "mounted": true,
+  "line": 259,
+  "method": "GET",
+  "path": "/business/:businessId/expenses/summary",
+  "handler": "getSummary",
+  "classDecorators": [
+   "@RequireBusinessFeature('expenses')"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "expense",
+  "file": "expense/expense.controller.ts",
+  "controller": "ExpenseController",
+  "mounted": true,
+  "line": 275,
+  "method": "GET",
+  "path": "/business/:businessId/expenses/pending",
+  "handler": "getPending",
+  "classDecorators": [
+   "@RequireBusinessFeature('expenses')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "expense",
+  "file": "expense/expense.controller.ts",
+  "controller": "ExpenseController",
+  "mounted": true,
+  "line": 292,
+  "method": "GET",
+  "path": "/business/:businessId/expenses/:id",
+  "handler": "findById",
+  "classDecorators": [
+   "@RequireBusinessFeature('expenses')"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "expense",
+  "file": "expense/expense.controller.ts",
+  "controller": "ExpenseController",
+  "mounted": true,
+  "line": 302,
+  "method": "PATCH",
+  "path": "/business/:businessId/expenses/:id",
+  "handler": "update",
+  "classDecorators": [
+   "@RequireBusinessFeature('expenses')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "expense",
+  "file": "expense/expense.controller.ts",
+  "controller": "ExpenseController",
+  "mounted": true,
+  "line": 329,
+  "method": "POST",
+  "path": "/business/:businessId/expenses/:id/approve",
+  "handler": "approve",
+  "classDecorators": [
+   "@RequireBusinessFeature('expenses')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "expense",
+  "file": "expense/expense.controller.ts",
+  "controller": "ExpenseController",
+  "mounted": true,
+  "line": 356,
+  "method": "POST",
+  "path": "/business/:businessId/expenses/:id/reject",
+  "handler": "reject",
+  "classDecorators": [
+   "@RequireBusinessFeature('expenses')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "expense",
+  "file": "expense/expense.controller.ts",
+  "controller": "ExpenseController",
+  "mounted": true,
+  "line": 383,
+  "method": "POST",
+  "path": "/business/:businessId/expenses/:id/mark-paid",
+  "handler": "markAsPaid",
+  "classDecorators": [
+   "@RequireBusinessFeature('expenses')"
+  ],
+  "decorators": [
+   "@BusinessRoles(USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER)"
+  ]
+ },
+ {
+  "module": "expense",
+  "file": "expense/expense.controller.ts",
+  "controller": "ExpenseController",
+  "mounted": true,
+  "line": 406,
+  "method": "DELETE",
+  "path": "/business/:businessId/expenses/:id",
+  "handler": "delete",
+  "classDecorators": [
+   "@RequireBusinessFeature('expenses')"
+  ],
+  "decorators": [
+   "@BusinessRoles(USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER)"
+  ]
+ },
+ {
+  "module": "franchise",
+  "file": "franchise/franchise.controller.ts",
+  "controller": "FranchiseController",
+  "mounted": true,
+  "line": 36,
+  "method": "POST",
+  "path": "/franchise",
+  "handler": "create",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "franchise",
+  "file": "franchise/franchise.controller.ts",
+  "controller": "FranchiseController",
+  "mounted": true,
+  "line": 45,
+  "method": "GET",
+  "path": "/franchise",
+  "handler": "listUserFranchises",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "franchise",
+  "file": "franchise/franchise.controller.ts",
+  "controller": "FranchiseController",
+  "mounted": true,
+  "line": 53,
+  "method": "GET",
+  "path": "/franchise/:id",
+  "handler": "getById",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "franchise",
+  "file": "franchise/franchise.controller.ts",
+  "controller": "FranchiseController",
+  "mounted": true,
+  "line": 63,
+  "method": "GET",
+  "path": "/franchise/slug/:slug",
+  "handler": "getBySlug",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "franchise",
+  "file": "franchise/franchise.controller.ts",
+  "controller": "FranchiseController",
+  "mounted": true,
+  "line": 82,
+  "method": "PATCH",
+  "path": "/franchise/:id",
+  "handler": "update",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "franchise",
+  "file": "franchise/franchise.controller.ts",
+  "controller": "FranchiseController",
+  "mounted": true,
+  "line": 96,
+  "method": "DELETE",
+  "path": "/franchise/:id",
+  "handler": "delete",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "franchise",
+  "file": "franchise/franchise.controller.ts",
+  "controller": "FranchiseController",
+  "mounted": true,
+  "line": 105,
+  "method": "GET",
+  "path": "/franchise/:id/businesses",
+  "handler": "getBusinesses",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "franchise",
+  "file": "franchise/franchise.controller.ts",
+  "controller": "FranchiseController",
+  "mounted": true,
+  "line": 117,
+  "method": "POST",
+  "path": "/franchise/:id/businesses",
+  "handler": "addBusiness",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "franchise",
+  "file": "franchise/franchise.controller.ts",
+  "controller": "FranchiseController",
+  "mounted": true,
+  "line": 139,
+  "method": "POST",
+  "path": "/franchise/:id/businesses/create",
+  "handler": "createBusiness",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "franchise",
+  "file": "franchise/franchise.controller.ts",
+  "controller": "FranchiseController",
+  "mounted": true,
+  "line": 153,
+  "method": "DELETE",
+  "path": "/franchise/:id/businesses/:businessId",
+  "handler": "removeBusiness",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "franchise",
+  "file": "franchise/franchise.controller.ts",
+  "controller": "FranchiseController",
+  "mounted": true,
+  "line": 166,
+  "method": "GET",
+  "path": "/franchise/:id/staff",
+  "handler": "getStaff",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "franchise",
+  "file": "franchise/franchise.controller.ts",
+  "controller": "FranchiseController",
+  "mounted": true,
+  "line": 172,
+  "method": "POST",
+  "path": "/franchise/:id/staff",
+  "handler": "inviteStaff",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "franchise",
+  "file": "franchise/franchise.controller.ts",
+  "controller": "FranchiseController",
+  "mounted": true,
+  "line": 186,
+  "method": "PATCH",
+  "path": "/franchise/:id/staff/:userId",
+  "handler": "updateStaff",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "franchise",
+  "file": "franchise/franchise.controller.ts",
+  "controller": "FranchiseController",
+  "mounted": true,
+  "line": 202,
+  "method": "DELETE",
+  "path": "/franchise/:id/staff/:userId",
+  "handler": "removeStaff",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "franchise",
+  "file": "franchise/franchise.controller.ts",
+  "controller": "FranchiseController",
+  "mounted": true,
+  "line": 215,
+  "method": "GET",
+  "path": "/franchise/:id/analytics",
+  "handler": "getAnalytics",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "franchise",
+  "file": "franchise/franchise.controller.ts",
+  "controller": "FranchiseController",
+  "mounted": true,
+  "line": 235,
+  "method": "GET",
+  "path": "/franchise/:id/analytics/compare",
+  "handler": "getLocationComparison",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "franchise",
+  "file": "franchise/franchise.controller.ts",
+  "controller": "FranchiseController",
+  "mounted": true,
+  "line": 257,
+  "method": "PATCH",
+  "path": "/franchise/:id/settings",
+  "handler": "updateSettings",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "franchise",
+  "file": "franchise/franchise.controller.ts",
+  "controller": "FranchiseController",
+  "mounted": true,
+  "line": 271,
+  "method": "PATCH",
+  "path": "/franchise/:id/menu-template",
+  "handler": "updateMenuTemplate",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "franchise",
+  "file": "franchise/franchise.controller.ts",
+  "controller": "FranchiseController",
+  "mounted": true,
+  "line": 285,
+  "method": "POST",
+  "path": "/franchise/:id/sync-settings",
+  "handler": "syncSettings",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "franchise",
+  "file": "franchise/franchise.controller.ts",
+  "controller": "FranchiseController",
+  "mounted": true,
+  "line": 299,
+  "method": "GET",
+  "path": "/franchise/:id/audit-trail",
+  "handler": "getAuditTrail",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "franchise",
+  "file": "franchise/franchise.controller.ts",
+  "controller": "FranchiseController",
+  "mounted": true,
+  "line": 319,
+  "method": "POST",
+  "path": "/franchise/:id/sync-menu",
+  "handler": "syncMenu",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "health",
+  "file": "health/health.controller.ts",
+  "controller": "HealthController",
+  "mounted": true,
+  "line": 35,
+  "method": "GET",
+  "path": "/health/live",
+  "handler": "live",
+  "classDecorators": [
+   "@AllowAnonymous()"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "health",
+  "file": "health/health.controller.ts",
+  "controller": "HealthController",
+  "mounted": true,
+  "line": 40,
+  "method": "GET",
+  "path": "/health",
+  "handler": "check",
+  "classDecorators": [
+   "@AllowAnonymous()"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "health",
+  "file": "health/health.controller.ts",
+  "controller": "HealthController",
+  "mounted": true,
+  "line": 46,
+  "method": "GET",
+  "path": "/health/ready",
+  "handler": "ready",
+  "classDecorators": [
+   "@AllowAnonymous()"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "inventory",
+  "file": "inventory/inventory.controller.ts",
+  "controller": "InventoryController",
+  "mounted": true,
+  "line": 50,
+  "method": "POST",
+  "path": "/business/:businessId/inventory",
+  "handler": "create",
+  "classDecorators": [
+   "@RequireBusinessFeature('inventory')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "inventory",
+  "file": "inventory/inventory.controller.ts",
+  "controller": "InventoryController",
+  "mounted": true,
+  "line": 78,
+  "method": "GET",
+  "path": "/business/:businessId/inventory",
+  "handler": "findAll",
+  "classDecorators": [
+   "@RequireBusinessFeature('inventory')"
+  ],
+  "decorators": [
+   "@HttpCacheTTL(30)"
+  ]
+ },
+ {
+  "module": "inventory",
+  "file": "inventory/inventory.controller.ts",
+  "controller": "InventoryController",
+  "mounted": true,
+  "line": 103,
+  "method": "GET",
+  "path": "/business/:businessId/inventory/export",
+  "handler": "exportInventory",
+  "classDecorators": [
+   "@RequireBusinessFeature('inventory')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "inventory",
+  "file": "inventory/inventory.controller.ts",
+  "controller": "InventoryController",
+  "mounted": true,
+  "line": 156,
+  "method": "GET",
+  "path": "/business/:businessId/inventory/stats",
+  "handler": "getStats",
+  "classDecorators": [
+   "@RequireBusinessFeature('inventory')"
+  ],
+  "decorators": [
+   "@HttpCacheTTL(30)"
+  ]
+ },
+ {
+  "module": "inventory",
+  "file": "inventory/inventory.controller.ts",
+  "controller": "InventoryController",
+  "mounted": true,
+  "line": 166,
+  "method": "GET",
+  "path": "/business/:businessId/inventory/low-stock",
+  "handler": "getLowStock",
+  "classDecorators": [
+   "@RequireBusinessFeature('inventory')"
+  ],
+  "decorators": [
+   "@HttpCacheTTL(60)"
+  ]
+ },
+ {
+  "module": "inventory",
+  "file": "inventory/inventory.controller.ts",
+  "controller": "InventoryController",
+  "mounted": true,
+  "line": 176,
+  "method": "GET",
+  "path": "/business/:businessId/inventory/expiring",
+  "handler": "getExpiring",
+  "classDecorators": [
+   "@RequireBusinessFeature('inventory')"
+  ],
+  "decorators": [
+   "@HttpCacheTTL(60)"
+  ]
+ },
+ {
+  "module": "inventory",
+  "file": "inventory/inventory.controller.ts",
+  "controller": "InventoryController",
+  "mounted": true,
+  "line": 191,
+  "method": "GET",
+  "path": "/business/:businessId/inventory/lookup",
+  "handler": "lookupByBarcode",
+  "classDecorators": [
+   "@RequireBusinessFeature('inventory')"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "inventory",
+  "file": "inventory/inventory.controller.ts",
+  "controller": "InventoryController",
+  "mounted": true,
+  "line": 212,
+  "method": "POST",
+  "path": "/business/:businessId/inventory/scan-receive",
+  "handler": "scanReceive",
+  "classDecorators": [
+   "@RequireBusinessFeature('inventory')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, USER_ROLES.STAFF, )"
+  ]
+ },
+ {
+  "module": "inventory",
+  "file": "inventory/inventory.controller.ts",
+  "controller": "InventoryController",
+  "mounted": true,
+  "line": 240,
+  "method": "GET",
+  "path": "/business/:businessId/inventory/:id",
+  "handler": "findById",
+  "classDecorators": [
+   "@RequireBusinessFeature('inventory')"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "inventory",
+  "file": "inventory/inventory.controller.ts",
+  "controller": "InventoryController",
+  "mounted": true,
+  "line": 250,
+  "method": "GET",
+  "path": "/business/:businessId/inventory/sku/:sku",
+  "handler": "findBySku",
+  "classDecorators": [
+   "@RequireBusinessFeature('inventory')"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "inventory",
+  "file": "inventory/inventory.controller.ts",
+  "controller": "InventoryController",
+  "mounted": true,
+  "line": 264,
+  "method": "PATCH",
+  "path": "/business/:businessId/inventory/:id",
+  "handler": "update",
+  "classDecorators": [
+   "@RequireBusinessFeature('inventory')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "inventory",
+  "file": "inventory/inventory.controller.ts",
+  "controller": "InventoryController",
+  "mounted": true,
+  "line": 294,
+  "method": "GET",
+  "path": "/business/:businessId/inventory/:id/transactions",
+  "handler": "getTransactionHistory",
+  "classDecorators": [
+   "@RequireBusinessFeature('inventory')"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "inventory",
+  "file": "inventory/inventory.controller.ts",
+  "controller": "InventoryController",
+  "mounted": true,
+  "line": 309,
+  "method": "POST",
+  "path": "/business/:businessId/inventory/:id/transaction",
+  "handler": "processTransaction",
+  "classDecorators": [
+   "@RequireBusinessFeature('inventory')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, USER_ROLES.STAFF, )"
+  ]
+ },
+ {
+  "module": "inventory",
+  "file": "inventory/inventory.controller.ts",
+  "controller": "InventoryController",
+  "mounted": true,
+  "line": 338,
+  "method": "DELETE",
+  "path": "/business/:businessId/inventory/:id",
+  "handler": "delete",
+  "classDecorators": [
+   "@RequireBusinessFeature('inventory')"
+  ],
+  "decorators": [
+   "@BusinessRoles(USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER)"
+  ]
+ },
+ {
+  "module": "kitchen-station",
+  "file": "kitchen-station/kitchen-station.controller.ts",
+  "controller": "KitchenStationController",
+  "mounted": true,
+  "line": 34,
+  "method": "GET",
+  "path": "/business/:businessId/kitchen-stations",
+  "handler": "findAll",
+  "classDecorators": [
+   "@RequireBusinessFeature('kds')",
+   "@RequireFeature('kitchenDisplay')",
+   "@UseGuards(SubscriptionGuard)"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "kitchen-station",
+  "file": "kitchen-station/kitchen-station.controller.ts",
+  "controller": "KitchenStationController",
+  "mounted": true,
+  "line": 39,
+  "method": "POST",
+  "path": "/business/:businessId/kitchen-stations",
+  "handler": "create",
+  "classDecorators": [
+   "@RequireBusinessFeature('kds')",
+   "@RequireFeature('kitchenDisplay')",
+   "@UseGuards(SubscriptionGuard)"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "kitchen-station",
+  "file": "kitchen-station/kitchen-station.controller.ts",
+  "controller": "KitchenStationController",
+  "mounted": true,
+  "line": 54,
+  "method": "GET",
+  "path": "/business/:businessId/kitchen-stations/unassigned-categories",
+  "handler": "getUnassignedCategories",
+  "classDecorators": [
+   "@RequireBusinessFeature('kds')",
+   "@RequireFeature('kitchenDisplay')",
+   "@UseGuards(SubscriptionGuard)"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "kitchen-station",
+  "file": "kitchen-station/kitchen-station.controller.ts",
+  "controller": "KitchenStationController",
+  "mounted": true,
+  "line": 65,
+  "method": "GET",
+  "path": "/business/:businessId/kitchen-stations/:stationId",
+  "handler": "findById",
+  "classDecorators": [
+   "@RequireBusinessFeature('kds')",
+   "@RequireFeature('kitchenDisplay')",
+   "@UseGuards(SubscriptionGuard)"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "kitchen-station",
+  "file": "kitchen-station/kitchen-station.controller.ts",
+  "controller": "KitchenStationController",
+  "mounted": true,
+  "line": 73,
+  "method": "PATCH",
+  "path": "/business/:businessId/kitchen-stations/:stationId",
+  "handler": "update",
+  "classDecorators": [
+   "@RequireBusinessFeature('kds')",
+   "@RequireFeature('kitchenDisplay')",
+   "@UseGuards(SubscriptionGuard)"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "kitchen-station",
+  "file": "kitchen-station/kitchen-station.controller.ts",
+  "controller": "KitchenStationController",
+  "mounted": true,
+  "line": 94,
+  "method": "DELETE",
+  "path": "/business/:businessId/kitchen-stations/:stationId",
+  "handler": "delete",
+  "classDecorators": [
+   "@RequireBusinessFeature('kds')",
+   "@RequireFeature('kitchenDisplay')",
+   "@UseGuards(SubscriptionGuard)"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "loyalty",
+  "file": "loyalty/loyalty.controller.ts",
+  "controller": "LoyaltyController",
+  "mounted": true,
+  "line": 35,
+  "method": "GET",
+  "path": "/business/:businessId/loyalty/settings",
+  "handler": "getSettings",
+  "classDecorators": [
+   "@RequireBusinessFeature('loyalty')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "loyalty",
+  "file": "loyalty/loyalty.controller.ts",
+  "controller": "LoyaltyController",
+  "mounted": true,
+  "line": 47,
+  "method": "PUT",
+  "path": "/business/:businessId/loyalty/settings",
+  "handler": "updateSettings",
+  "classDecorators": [
+   "@RequireBusinessFeature('loyalty')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "loyalty",
+  "file": "loyalty/loyalty.controller.ts",
+  "controller": "LoyaltyController",
+  "mounted": true,
+  "line": 67,
+  "method": "GET",
+  "path": "/business/:businessId/loyalty/customers/:customerId",
+  "handler": "getAccount",
+  "classDecorators": [
+   "@RequireBusinessFeature('loyalty')"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "loyalty",
+  "file": "loyalty/loyalty.controller.ts",
+  "controller": "LoyaltyController",
+  "mounted": true,
+  "line": 79,
+  "method": "GET",
+  "path": "/business/:businessId/loyalty/customers/:customerId/transactions",
+  "handler": "getTransactions",
+  "classDecorators": [
+   "@RequireBusinessFeature('loyalty')"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "loyalty",
+  "file": "loyalty/loyalty.controller.ts",
+  "controller": "LoyaltyController",
+  "mounted": true,
+  "line": 102,
+  "method": "POST",
+  "path": "/business/:businessId/loyalty/customers/:customerId/redeem",
+  "handler": "redeemPoints",
+  "classDecorators": [
+   "@RequireBusinessFeature('loyalty')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, USER_ROLES.STAFF, )"
+  ]
+ },
+ {
+  "module": "loyalty",
+  "file": "loyalty/loyalty.controller.ts",
+  "controller": "LoyaltyController",
+  "mounted": true,
+  "line": 118,
+  "method": "POST",
+  "path": "/business/:businessId/loyalty/customers/:customerId/adjust",
+  "handler": "adjustPoints",
+  "classDecorators": [
+   "@RequireBusinessFeature('loyalty')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "loyalty",
+  "file": "loyalty/loyalty.controller.ts",
+  "controller": "LoyaltyController",
+  "mounted": true,
+  "line": 141,
+  "method": "GET",
+  "path": "/business/:businessId/loyalty/leaderboard",
+  "handler": "getLeaderboard",
+  "classDecorators": [
+   "@RequireBusinessFeature('loyalty')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "loyalty",
+  "file": "loyalty/loyalty.controller.ts",
+  "controller": "LoyaltyController",
+  "mounted": true,
+  "line": 162,
+  "method": "POST",
+  "path": "/business/:businessId/loyalty/tiers",
+  "handler": "configureTiers",
+  "classDecorators": [
+   "@RequireBusinessFeature('loyalty')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "loyalty",
+  "file": "loyalty/loyalty.controller.ts",
+  "controller": "LoyaltyController",
+  "mounted": true,
+  "line": 180,
+  "method": "GET",
+  "path": "/business/:businessId/loyalty/tiers",
+  "handler": "getTiers",
+  "classDecorators": [
+   "@RequireBusinessFeature('loyalty')"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "loyalty",
+  "file": "loyalty/loyalty.controller.ts",
+  "controller": "LoyaltyController",
+  "mounted": true,
+  "line": 186,
+  "method": "GET",
+  "path": "/business/:businessId/loyalty/accounts/:customerId/tier",
+  "handler": "getAccountTier",
+  "classDecorators": [
+   "@RequireBusinessFeature('loyalty')"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "loyalty",
+  "file": "loyalty/loyalty.controller.ts",
+  "controller": "LoyaltyController",
+  "mounted": true,
+  "line": 200,
+  "method": "POST",
+  "path": "/business/:businessId/loyalty/referrals",
+  "handler": "generateReferral",
+  "classDecorators": [
+   "@RequireBusinessFeature('loyalty')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "loyalty",
+  "file": "loyalty/loyalty.controller.ts",
+  "controller": "LoyaltyController",
+  "mounted": true,
+  "line": 218,
+  "method": "POST",
+  "path": "/business/:businessId/loyalty/referrals/:code/complete",
+  "handler": "completeReferral",
+  "classDecorators": [
+   "@RequireBusinessFeature('loyalty')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "loyalty",
+  "file": "loyalty/loyalty.controller.ts",
+  "controller": "LoyaltyController",
+  "mounted": true,
+  "line": 240,
+  "method": "POST",
+  "path": "/business/:businessId/loyalty/promotions",
+  "handler": "createPromotion",
+  "classDecorators": [
+   "@RequireBusinessFeature('loyalty')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "loyalty",
+  "file": "loyalty/loyalty.controller.ts",
+  "controller": "LoyaltyController",
+  "mounted": true,
+  "line": 258,
+  "method": "GET",
+  "path": "/business/:businessId/loyalty/promotions",
+  "handler": "getPromotions",
+  "classDecorators": [
+   "@RequireBusinessFeature('loyalty')"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "mail",
+  "file": "mail/mail.controller.ts",
+  "controller": "MailController",
+  "mounted": true,
+  "line": 21,
+  "method": "POST",
+  "path": "/mail/send",
+  "handler": "send",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "mail",
+  "file": "mail/mail.controller.ts",
+  "controller": "MailController",
+  "mounted": true,
+  "line": 31,
+  "method": "POST",
+  "path": "/mail/welcome",
+  "handler": "sendWelcome",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "mail",
+  "file": "mail/mail.controller.ts",
+  "controller": "MailController",
+  "mounted": true,
+  "line": 46,
+  "method": "POST",
+  "path": "/mail/verify",
+  "handler": "sendVerification",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "mail",
+  "file": "mail/mail.controller.ts",
+  "controller": "MailController",
+  "mounted": true,
+  "line": 61,
+  "method": "POST",
+  "path": "/mail/reset-password",
+  "handler": "sendPasswordReset",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "mail",
+  "file": "mail/mail.controller.ts",
+  "controller": "MailController",
+  "mounted": true,
+  "line": 76,
+  "method": "POST",
+  "path": "/mail/notify",
+  "handler": "sendNotification",
+  "classDecorators": [
+   "@Roles([USER_ROLES.SUPER_ADMIN])"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "mcp",
+  "file": "mcp/api-key.controller.ts",
+  "controller": "ApiKeyController",
+  "mounted": true,
+  "line": 51,
+  "method": "POST",
+  "path": "/business/:businessId/api-keys",
+  "handler": "create",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles(...KEY_MANAGER_ROLES)"
+  ]
+ },
+ {
+  "module": "mcp",
+  "file": "mcp/api-key.controller.ts",
+  "controller": "ApiKeyController",
+  "mounted": true,
+  "line": 67,
+  "method": "GET",
+  "path": "/business/:businessId/api-keys",
+  "handler": "list",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "mcp",
+  "file": "mcp/api-key.controller.ts",
+  "controller": "ApiKeyController",
+  "mounted": true,
+  "line": 85,
+  "method": "GET",
+  "path": "/business/:businessId/api-keys/grantable",
+  "handler": "grantable",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles(...KEY_MANAGER_ROLES)"
+  ]
+ },
+ {
+  "module": "mcp",
+  "file": "mcp/api-key.controller.ts",
+  "controller": "ApiKeyController",
+  "mounted": true,
+  "line": 97,
+  "method": "DELETE",
+  "path": "/business/:businessId/api-keys/:keyId",
+  "handler": "revoke",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles(...KEY_MANAGER_ROLES)"
+  ]
+ },
+ {
+  "module": "mcp",
+  "file": "mcp/api-key.controller.ts",
+  "controller": "ApiKeyController",
+  "mounted": true,
+  "line": 114,
+  "method": "POST",
+  "path": "/business/:businessId/api-keys/:keyId/rotate",
+  "handler": "rotate",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles(...KEY_MANAGER_ROLES)"
+  ]
+ },
+ {
+  "module": "mcp",
+  "file": "mcp/mcp.controller.ts",
+  "controller": "McpController",
+  "mounted": true,
+  "line": 44,
+  "method": "POST",
+  "path": "/mcp",
+  "handler": "handlePost",
+  "classDecorators": [
+   "@AllowAnonymous()",
+   "@SkipThrottle()"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "mcp",
+  "file": "mcp/mcp.controller.ts",
+  "controller": "McpController",
+  "mounted": true,
+  "line": 80,
+  "method": "GET",
+  "path": "/mcp",
+  "handler": "handleGet",
+  "classDecorators": [
+   "@AllowAnonymous()",
+   "@SkipThrottle()"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "mcp",
+  "file": "mcp/mcp.controller.ts",
+  "controller": "McpController",
+  "mounted": true,
+  "line": 97,
+  "method": "DELETE",
+  "path": "/mcp",
+  "handler": "handleDelete",
+  "classDecorators": [
+   "@AllowAnonymous()",
+   "@SkipThrottle()"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "menu",
+  "file": "menu/menu.controller.ts",
+  "controller": "MenuController",
+  "mounted": true,
+  "line": 52,
+  "method": "GET",
+  "path": "/business/:businessId/menu",
+  "handler": "getMenu",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "menu",
+  "file": "menu/menu.controller.ts",
+  "controller": "MenuController",
+  "mounted": true,
+  "line": 61,
+  "method": "POST",
+  "path": "/business/:businessId/menu/publish",
+  "handler": "publishMenu",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "menu",
+  "file": "menu/menu.controller.ts",
+  "controller": "MenuController",
+  "mounted": true,
+  "line": 86,
+  "method": "GET",
+  "path": "/business/:businessId/menu/categories",
+  "handler": "getCategories",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "menu",
+  "file": "menu/menu.controller.ts",
+  "controller": "MenuController",
+  "mounted": true,
+  "line": 95,
+  "method": "GET",
+  "path": "/business/:businessId/menu/categories/:categoryId",
+  "handler": "getCategoryById",
+  "classDecorators": [],
+  "decorators": [
+   "@HttpCacheTTL(60)"
+  ]
+ },
+ {
+  "module": "menu",
+  "file": "menu/menu.controller.ts",
+  "controller": "MenuController",
+  "mounted": true,
+  "line": 109,
+  "method": "POST",
+  "path": "/business/:businessId/menu/categories",
+  "handler": "createCategory",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "menu",
+  "file": "menu/menu.controller.ts",
+  "controller": "MenuController",
+  "mounted": true,
+  "line": 137,
+  "method": "PATCH",
+  "path": "/business/:businessId/menu/categories/:categoryId",
+  "handler": "updateCategory",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "menu",
+  "file": "menu/menu.controller.ts",
+  "controller": "MenuController",
+  "mounted": true,
+  "line": 167,
+  "method": "DELETE",
+  "path": "/business/:businessId/menu/categories/:categoryId",
+  "handler": "deleteCategory",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "menu",
+  "file": "menu/menu.controller.ts",
+  "controller": "MenuController",
+  "mounted": true,
+  "line": 195,
+  "method": "POST",
+  "path": "/business/:businessId/menu/categories/reorder",
+  "handler": "reorderCategories",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "menu",
+  "file": "menu/menu.controller.ts",
+  "controller": "MenuController",
+  "mounted": true,
+  "line": 221,
+  "method": "GET",
+  "path": "/business/:businessId/menu/modifier-groups",
+  "handler": "getModifierGroups",
+  "classDecorators": [],
+  "decorators": [
+   "@HttpCacheTTL(60)"
+  ]
+ },
+ {
+  "module": "menu",
+  "file": "menu/menu.controller.ts",
+  "controller": "MenuController",
+  "mounted": true,
+  "line": 231,
+  "method": "GET",
+  "path": "/business/:businessId/menu/modifier-groups/:groupId",
+  "handler": "getModifierGroupById",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "menu",
+  "file": "menu/menu.controller.ts",
+  "controller": "MenuController",
+  "mounted": true,
+  "line": 244,
+  "method": "POST",
+  "path": "/business/:businessId/menu/modifier-groups",
+  "handler": "createModifierGroup",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "menu",
+  "file": "menu/menu.controller.ts",
+  "controller": "MenuController",
+  "mounted": true,
+  "line": 272,
+  "method": "PATCH",
+  "path": "/business/:businessId/menu/modifier-groups/:groupId",
+  "handler": "updateModifierGroup",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "menu",
+  "file": "menu/menu.controller.ts",
+  "controller": "MenuController",
+  "mounted": true,
+  "line": 302,
+  "method": "DELETE",
+  "path": "/business/:businessId/menu/modifier-groups/:groupId",
+  "handler": "deleteModifierGroup",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "menu",
+  "file": "menu/menu.controller.ts",
+  "controller": "MenuController",
+  "mounted": true,
+  "line": 332,
+  "method": "GET",
+  "path": "/business/:businessId/menu/groups",
+  "handler": "getGroups",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "menu",
+  "file": "menu/menu.controller.ts",
+  "controller": "MenuController",
+  "mounted": true,
+  "line": 337,
+  "method": "POST",
+  "path": "/business/:businessId/menu/groups",
+  "handler": "createGroup",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "menu",
+  "file": "menu/menu.controller.ts",
+  "controller": "MenuController",
+  "mounted": true,
+  "line": 357,
+  "method": "PATCH",
+  "path": "/business/:businessId/menu/groups/:groupId",
+  "handler": "updateGroup",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "menu",
+  "file": "menu/menu.controller.ts",
+  "controller": "MenuController",
+  "mounted": true,
+  "line": 379,
+  "method": "DELETE",
+  "path": "/business/:businessId/menu/groups/:groupId",
+  "handler": "deleteGroup",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "menu",
+  "file": "menu/menu.controller.ts",
+  "controller": "MenuController",
+  "mounted": true,
+  "line": 398,
+  "method": "GET",
+  "path": "/business/:businessId/menu/pos-layout",
+  "handler": "getPOSLayout",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "menu",
+  "file": "menu/menu.controller.ts",
+  "controller": "MenuController",
+  "mounted": true,
+  "line": 403,
+  "method": "PUT",
+  "path": "/business/:businessId/menu/pos-layout",
+  "handler": "savePOSLayout",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "menu",
+  "file": "menu/menu.controller.ts",
+  "controller": "MenuController",
+  "mounted": true,
+  "line": 425,
+  "method": "GET",
+  "path": "/business/:businessId/menu/favorites",
+  "handler": "getFavorites",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "menu",
+  "file": "menu/menu.controller.ts",
+  "controller": "MenuController",
+  "mounted": true,
+  "line": 433,
+  "method": "POST",
+  "path": "/business/:businessId/menu/favorites",
+  "handler": "addFavorite",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "menu",
+  "file": "menu/menu.controller.ts",
+  "controller": "MenuController",
+  "mounted": true,
+  "line": 447,
+  "method": "DELETE",
+  "path": "/business/:businessId/menu/favorites/:menuItemId",
+  "handler": "removeFavorite",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "menu",
+  "file": "menu/menu.controller.ts",
+  "controller": "MenuController",
+  "mounted": true,
+  "line": 464,
+  "method": "GET",
+  "path": "/business/:businessId/menu/lookup",
+  "handler": "lookupByBarcode",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "menu",
+  "file": "menu/menu.controller.ts",
+  "controller": "MenuController",
+  "mounted": true,
+  "line": 480,
+  "method": "GET",
+  "path": "/business/:businessId/menu/items",
+  "handler": "getItems",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "menu",
+  "file": "menu/menu.controller.ts",
+  "controller": "MenuController",
+  "mounted": true,
+  "line": 495,
+  "method": "GET",
+  "path": "/business/:businessId/menu/items/:itemId",
+  "handler": "getItemById",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "menu",
+  "file": "menu/menu.controller.ts",
+  "controller": "MenuController",
+  "mounted": true,
+  "line": 505,
+  "method": "POST",
+  "path": "/business/:businessId/menu/items",
+  "handler": "createItem",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "menu",
+  "file": "menu/menu.controller.ts",
+  "controller": "MenuController",
+  "mounted": true,
+  "line": 533,
+  "method": "PATCH",
+  "path": "/business/:businessId/menu/items/:itemId",
+  "handler": "updateItem",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "menu",
+  "file": "menu/menu.controller.ts",
+  "controller": "MenuController",
+  "mounted": true,
+  "line": 563,
+  "method": "DELETE",
+  "path": "/business/:businessId/menu/items/:itemId",
+  "handler": "deleteItem",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "menu",
+  "file": "menu/menu.controller.ts",
+  "controller": "MenuController",
+  "mounted": true,
+  "line": 586,
+  "method": "POST",
+  "path": "/business/:businessId/menu/items/:itemId/toggle-availability",
+  "handler": "toggleItemAvailability",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "menu",
+  "file": "menu/menu.controller.ts",
+  "controller": "MenuController",
+  "mounted": true,
+  "line": 610,
+  "method": "POST",
+  "path": "/business/:businessId/menu/items/bulk-availability",
+  "handler": "bulkUpdateAvailability",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "menu",
+  "file": "menu/menu.controller.ts",
+  "controller": "MenuController",
+  "mounted": true,
+  "line": 635,
+  "method": "PATCH",
+  "path": "/business/:businessId/menu/items/bulk-price",
+  "handler": "bulkUpdatePrices",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "menu",
+  "file": "menu/menu.controller.ts",
+  "controller": "MenuController",
+  "mounted": true,
+  "line": 659,
+  "method": "POST",
+  "path": "/business/:businessId/menu/seed-categories",
+  "handler": "seedDefaultCategories",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "menu",
+  "file": "menu/menu.controller.ts",
+  "controller": "MenuController",
+  "mounted": true,
+  "line": 681,
+  "method": "POST",
+  "path": "/business/:businessId/menu/seed-template",
+  "handler": "seedTemplate",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "menu",
+  "file": "menu/menu.controller.ts",
+  "controller": "MenuController",
+  "mounted": true,
+  "line": 705,
+  "method": "POST",
+  "path": "/business/:businessId/menu/import",
+  "handler": "bulkImport",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "notification",
+  "file": "notification/notification.controller.ts",
+  "controller": "NotificationController",
+  "mounted": true,
+  "line": 24,
+  "method": "POST",
+  "path": "/business/:businessId/notifications/device-token",
+  "handler": "registerDeviceToken",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.STAFF, USER_ROLES.MANAGER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.SUPER_ADMIN, )"
+  ]
+ },
+ {
+  "module": "notification",
+  "file": "notification/notification.controller.ts",
+  "controller": "NotificationController",
+  "mounted": true,
+  "line": 46,
+  "method": "DELETE",
+  "path": "/business/:businessId/notifications/device-token",
+  "handler": "removeDeviceToken",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.STAFF, USER_ROLES.MANAGER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.SUPER_ADMIN, )"
+  ]
+ },
+ {
+  "module": "notification",
+  "file": "notification/notification.controller.ts",
+  "controller": "NotificationController",
+  "mounted": true,
+  "line": 62,
+  "method": "GET",
+  "path": "/business/:businessId/notifications/history",
+  "handler": "getHistory",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.MANAGER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.SUPER_ADMIN, )"
+  ]
+ },
+ {
+  "module": "onboarding",
+  "file": "onboarding/onboarding.controller.ts",
+  "controller": "OnboardingController",
+  "mounted": true,
+  "line": 27,
+  "method": "GET",
+  "path": "/business/:businessId/onboarding",
+  "handler": "getStatus",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "onboarding",
+  "file": "onboarding/onboarding.controller.ts",
+  "controller": "OnboardingController",
+  "mounted": true,
+  "line": 38,
+  "method": "PATCH",
+  "path": "/business/:businessId/onboarding",
+  "handler": "updateState",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "onboarding",
+  "file": "onboarding/onboarding.controller.ts",
+  "controller": "OnboardingSummaryController",
+  "mounted": true,
+  "line": 65,
+  "method": "GET",
+  "path": "/onboarding/incomplete",
+  "handler": "listIncomplete",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "order",
+  "file": "order/display.controller.ts",
+  "controller": "DisplayController",
+  "mounted": true,
+  "line": 17,
+  "method": "GET",
+  "path": "/display/:slug/queue",
+  "handler": "getDisplayQueue",
+  "classDecorators": [],
+  "decorators": [
+   "@AllowAnonymous()",
+   "@Throttle({ short: { ttl: 2000, limit: 5 }, medium: { ttl: 60000, limit: 60 }, })"
+  ]
+ },
+ {
+  "module": "order",
+  "file": "order/order.controller.ts",
+  "controller": "OrderController",
+  "mounted": true,
+  "line": 67,
+  "method": "POST",
+  "path": "/business/:businessId/orders",
+  "handler": "createOrder",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, USER_ROLES.STAFF, )"
+  ]
+ },
+ {
+  "module": "order",
+  "file": "order/order.controller.ts",
+  "controller": "OrderController",
+  "mounted": true,
+  "line": 98,
+  "method": "POST",
+  "path": "/business/:businessId/orders/quote",
+  "handler": "quoteOrder",
+  "classDecorators": [],
+  "decorators": [
+   "@Throttle({ short: { ttl: 1000, limit: 20 }, medium: { ttl: 10000, limit: 150 }, })",
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, USER_ROLES.STAFF, )"
+  ]
+ },
+ {
+  "module": "order",
+  "file": "order/order.controller.ts",
+  "controller": "OrderController",
+  "mounted": true,
+  "line": 119,
+  "method": "GET",
+  "path": "/business/:businessId/orders",
+  "handler": "getOrders",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "order",
+  "file": "order/order.controller.ts",
+  "controller": "OrderController",
+  "mounted": true,
+  "line": 143,
+  "method": "GET",
+  "path": "/business/:businessId/orders/active",
+  "handler": "getActiveOrders",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "order",
+  "file": "order/order.controller.ts",
+  "controller": "OrderController",
+  "mounted": true,
+  "line": 152,
+  "method": "GET",
+  "path": "/business/:businessId/orders/stats",
+  "handler": "getOrderStats",
+  "classDecorators": [],
+  "decorators": [
+   "@HttpCacheTTL(15)"
+  ]
+ },
+ {
+  "module": "order",
+  "file": "order/order.controller.ts",
+  "controller": "OrderController",
+  "mounted": true,
+  "line": 167,
+  "method": "GET",
+  "path": "/business/:businessId/orders/analytics/top-items",
+  "handler": "getTopSellingItems",
+  "classDecorators": [],
+  "decorators": [
+   "@HttpCacheTTL(300)"
+  ]
+ },
+ {
+  "module": "order",
+  "file": "order/order.controller.ts",
+  "controller": "OrderController",
+  "mounted": true,
+  "line": 182,
+  "method": "GET",
+  "path": "/business/:businessId/orders/analytics/peak-hours",
+  "handler": "getPeakHours",
+  "classDecorators": [],
+  "decorators": [
+   "@HttpCacheTTL(300)"
+  ]
+ },
+ {
+  "module": "order",
+  "file": "order/order.controller.ts",
+  "controller": "OrderController",
+  "mounted": true,
+  "line": 192,
+  "method": "GET",
+  "path": "/business/:businessId/orders/analytics/revenue-trends",
+  "handler": "getRevenueTrends",
+  "classDecorators": [],
+  "decorators": [
+   "@HttpCacheTTL(300)"
+  ]
+ },
+ {
+  "module": "order",
+  "file": "order/order.controller.ts",
+  "controller": "OrderController",
+  "mounted": true,
+  "line": 202,
+  "method": "GET",
+  "path": "/business/:businessId/orders/export",
+  "handler": "exportOrders",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "order",
+  "file": "order/order.controller.ts",
+  "controller": "OrderController",
+  "mounted": true,
+  "line": 259,
+  "method": "GET",
+  "path": "/business/:businessId/orders/by-number/:orderNumber",
+  "handler": "getOrderByNumber",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "order",
+  "file": "order/order.controller.ts",
+  "controller": "OrderController",
+  "mounted": true,
+  "line": 268,
+  "method": "GET",
+  "path": "/business/:businessId/orders/by-table/:tableId",
+  "handler": "getOrdersByTable",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "order",
+  "file": "order/order.controller.ts",
+  "controller": "OrderController",
+  "mounted": true,
+  "line": 277,
+  "method": "GET",
+  "path": "/business/:businessId/orders/:orderId/thermal-receipt",
+  "handler": "getThermalReceipt",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, USER_ROLES.STAFF, )"
+  ]
+ },
+ {
+  "module": "order",
+  "file": "order/order.controller.ts",
+  "controller": "OrderController",
+  "mounted": true,
+  "line": 302,
+  "method": "GET",
+  "path": "/business/:businessId/orders/:orderId",
+  "handler": "getOrderById",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "order",
+  "file": "order/order.controller.ts",
+  "controller": "OrderController",
+  "mounted": true,
+  "line": 311,
+  "method": "PATCH",
+  "path": "/business/:businessId/orders/:orderId/status",
+  "handler": "updateOrderStatus",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, USER_ROLES.STAFF, )"
+  ]
+ },
+ {
+  "module": "order",
+  "file": "order/order.controller.ts",
+  "controller": "OrderController",
+  "mounted": true,
+  "line": 334,
+  "method": "POST",
+  "path": "/business/:businessId/orders/:orderId/items",
+  "handler": "addItemsToOrder",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, USER_ROLES.STAFF, )"
+  ]
+ },
+ {
+  "module": "order",
+  "file": "order/order.controller.ts",
+  "controller": "OrderController",
+  "mounted": true,
+  "line": 358,
+  "method": "PATCH",
+  "path": "/business/:businessId/orders/:orderId/items/quantity",
+  "handler": "updateItemQuantity",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, USER_ROLES.STAFF, )"
+  ]
+ },
+ {
+  "module": "order",
+  "file": "order/order.controller.ts",
+  "controller": "OrderController",
+  "mounted": true,
+  "line": 382,
+  "method": "PATCH",
+  "path": "/business/:businessId/orders/:orderId/items/bulk-status",
+  "handler": "bulkUpdateItemStatuses",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, USER_ROLES.STAFF, )"
+  ]
+ },
+ {
+  "module": "order",
+  "file": "order/order.controller.ts",
+  "controller": "OrderController",
+  "mounted": true,
+  "line": 405,
+  "method": "PATCH",
+  "path": "/business/:businessId/orders/:orderId/items/:itemId/status",
+  "handler": "updateItemStatus",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, USER_ROLES.STAFF, )"
+  ]
+ },
+ {
+  "module": "order",
+  "file": "order/order.controller.ts",
+  "controller": "OrderController",
+  "mounted": true,
+  "line": 429,
+  "method": "DELETE",
+  "path": "/business/:businessId/orders/:orderId/items/:itemId",
+  "handler": "removeItemFromOrder",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, USER_ROLES.STAFF, )"
+  ]
+ },
+ {
+  "module": "order",
+  "file": "order/order.controller.ts",
+  "controller": "OrderController",
+  "mounted": true,
+  "line": 454,
+  "method": "PATCH",
+  "path": "/business/:businessId/orders/:orderId/items/:itemId/cancel",
+  "handler": "cancelItem",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, USER_ROLES.STAFF, )"
+  ]
+ },
+ {
+  "module": "order",
+  "file": "order/order.controller.ts",
+  "controller": "OrderController",
+  "mounted": true,
+  "line": 480,
+  "method": "POST",
+  "path": "/business/:businessId/orders/:orderId/transfer",
+  "handler": "transferOrder",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, USER_ROLES.STAFF, )"
+  ]
+ },
+ {
+  "module": "order",
+  "file": "order/order.controller.ts",
+  "controller": "OrderController",
+  "mounted": true,
+  "line": 502,
+  "method": "POST",
+  "path": "/business/:businessId/orders/:orderId/merge",
+  "handler": "mergeOrders",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "order",
+  "file": "order/order.controller.ts",
+  "controller": "OrderController",
+  "mounted": true,
+  "line": 523,
+  "method": "POST",
+  "path": "/business/:businessId/orders/:orderId/split",
+  "handler": "splitOrder",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, USER_ROLES.STAFF, )"
+  ]
+ },
+ {
+  "module": "order",
+  "file": "order/order.controller.ts",
+  "controller": "OrderController",
+  "mounted": true,
+  "line": 546,
+  "method": "POST",
+  "path": "/business/:businessId/orders/:orderId/reprint-kot",
+  "handler": "reprintKot",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, USER_ROLES.STAFF, )"
+  ]
+ },
+ {
+  "module": "order",
+  "file": "order/order.controller.ts",
+  "controller": "OrderController",
+  "mounted": true,
+  "line": 562,
+  "method": "POST",
+  "path": "/business/:businessId/orders/:orderId/accept",
+  "handler": "acceptQrOrder",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "order",
+  "file": "order/order.controller.ts",
+  "controller": "OrderController",
+  "mounted": true,
+  "line": 581,
+  "method": "POST",
+  "path": "/business/:businessId/orders/:orderId/reject",
+  "handler": "rejectQrOrder",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "order",
+  "file": "order/order.controller.ts",
+  "controller": "OrderController",
+  "mounted": true,
+  "line": 602,
+  "method": "POST",
+  "path": "/business/:businessId/orders/:orderId/discount",
+  "handler": "applyDiscount",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, USER_ROLES.STAFF, )"
+  ]
+ },
+ {
+  "module": "order",
+  "file": "order/order.controller.ts",
+  "controller": "OrderController",
+  "mounted": true,
+  "line": 626,
+  "method": "DELETE",
+  "path": "/business/:businessId/orders/:orderId",
+  "handler": "softDeleteOrder",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "payment-credentials",
+  "file": "payment-credentials/payment-credentials.controller.ts",
+  "controller": "PaymentCredentialsController",
+  "mounted": true,
+  "line": 38,
+  "method": "GET",
+  "path": "/business/:businessId/payment-credentials",
+  "handler": "getAll",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "payment-credentials",
+  "file": "payment-credentials/payment-credentials.controller.ts",
+  "controller": "PaymentCredentialsController",
+  "mounted": true,
+  "line": 51,
+  "method": "PUT",
+  "path": "/business/:businessId/payment-credentials/:provider",
+  "handler": "update",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, )"
+  ]
+ },
+ {
+  "module": "payment-credentials",
+  "file": "payment-credentials/payment-credentials.controller.ts",
+  "controller": "PaymentCredentialsController",
+  "mounted": true,
+  "line": 75,
+  "method": "DELETE",
+  "path": "/business/:businessId/payment-credentials/:provider",
+  "handler": "delete",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, )"
+  ]
+ },
+ {
+  "module": "payment-credentials",
+  "file": "payment-credentials/payment-credentials.controller.ts",
+  "controller": "PaymentCredentialsController",
+  "mounted": true,
+  "line": 97,
+  "method": "POST",
+  "path": "/business/:businessId/payment-credentials/:provider/verify",
+  "handler": "verify",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "payment",
+  "file": "payment/payment.controller.ts",
+  "controller": "PaymentController",
+  "mounted": true,
+  "line": 41,
+  "method": "POST",
+  "path": "/business/:businessId/payments",
+  "handler": "createPayment",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, USER_ROLES.STAFF, )",
+   "@Throttle({ short: { ttl: 2000, limit: 1 }, medium: { ttl: 10000, limit: 5 }, })"
+  ]
+ },
+ {
+  "module": "payment",
+  "file": "payment/payment.controller.ts",
+  "controller": "PaymentController",
+  "mounted": true,
+  "line": 65,
+  "method": "POST",
+  "path": "/business/:businessId/payments/split",
+  "handler": "createSplitPayment",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, USER_ROLES.STAFF, )",
+   "@Throttle({ short: { ttl: 2000, limit: 1 }, medium: { ttl: 10000, limit: 5 }, })"
+  ]
+ },
+ {
+  "module": "payment",
+  "file": "payment/payment.controller.ts",
+  "controller": "PaymentController",
+  "mounted": true,
+  "line": 94,
+  "method": "GET",
+  "path": "/business/:businessId/payments",
+  "handler": "getPayments",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "payment",
+  "file": "payment/payment.controller.ts",
+  "controller": "PaymentController",
+  "mounted": true,
+  "line": 116,
+  "method": "GET",
+  "path": "/business/:businessId/payments/export",
+  "handler": "exportPayments",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "payment",
+  "file": "payment/payment.controller.ts",
+  "controller": "PaymentController",
+  "mounted": true,
+  "line": 167,
+  "method": "GET",
+  "path": "/business/:businessId/payments/summary",
+  "handler": "getPaymentSummary",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "payment",
+  "file": "payment/payment.controller.ts",
+  "controller": "PaymentController",
+  "mounted": true,
+  "line": 181,
+  "method": "GET",
+  "path": "/business/:businessId/payments/order/:orderId",
+  "handler": "getPaymentsByOrder",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "payment",
+  "file": "payment/payment.controller.ts",
+  "controller": "PaymentController",
+  "mounted": true,
+  "line": 190,
+  "method": "GET",
+  "path": "/business/:businessId/payments/:paymentId",
+  "handler": "getPaymentById",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "payment",
+  "file": "payment/payment.controller.ts",
+  "controller": "PaymentController",
+  "mounted": true,
+  "line": 199,
+  "method": "GET",
+  "path": "/business/:businessId/payments/:paymentId/receipt",
+  "handler": "generateReceipt",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "payment",
+  "file": "payment/payment.controller.ts",
+  "controller": "PaymentController",
+  "mounted": true,
+  "line": 208,
+  "method": "POST",
+  "path": "/business/:businessId/payments/:paymentId/refund",
+  "handler": "processRefund",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )",
+   "@Throttle({ short: { ttl: 2000, limit: 1 }, medium: { ttl: 10000, limit: 3 }, })"
+  ]
+ },
+ {
+  "module": "payment",
+  "file": "payment/payment.controller.ts",
+  "controller": "PaymentController",
+  "mounted": true,
+  "line": 247,
+  "method": "POST",
+  "path": "/business/:businessId/payments/self-reports/:paymentId/confirm",
+  "handler": "confirmSelfReportedPayment",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, USER_ROLES.STAFF, )",
+   "@Throttle({ short: { ttl: 2000, limit: 1 }, medium: { ttl: 10000, limit: 5 }, })"
+  ]
+ },
+ {
+  "module": "payment",
+  "file": "payment/payment.controller.ts",
+  "controller": "PaymentController",
+  "mounted": true,
+  "line": 280,
+  "method": "POST",
+  "path": "/business/:businessId/payments/self-reports/:paymentId/reject",
+  "handler": "rejectSelfReportedPayment",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, USER_ROLES.STAFF, )",
+   "@Throttle({ short: { ttl: 2000, limit: 1 }, medium: { ttl: 10000, limit: 5 }, })"
+  ]
+ },
+ {
+  "module": "payment",
+  "file": "payment/payment.controller.ts",
+  "controller": "PaymentController",
+  "mounted": true,
+  "line": 313,
+  "method": "GET",
+  "path": "/business/:businessId/payments/:paymentId/refunds",
+  "handler": "getRefunds",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "payment",
+  "file": "payment/payment.controller.ts",
+  "controller": "PaymentController",
+  "mounted": true,
+  "line": 328,
+  "method": "DELETE",
+  "path": "/business/:businessId/payments/:paymentId",
+  "handler": "softDeletePayment",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "payment",
+  "file": "payment/razorpay/razorpay.controller.ts",
+  "controller": "RazorpayController",
+  "mounted": true,
+  "line": 52,
+  "method": "POST",
+  "path": "/business/:businessId/razorpay/create-order",
+  "handler": "createOrder",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, USER_ROLES.STAFF, )"
+  ]
+ },
+ {
+  "module": "payment",
+  "file": "payment/razorpay/razorpay.controller.ts",
+  "controller": "RazorpayController",
+  "mounted": true,
+  "line": 115,
+  "method": "POST",
+  "path": "/business/:businessId/razorpay/verify-payment",
+  "handler": "verifyPayment",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, USER_ROLES.STAFF, )"
+  ]
+ },
+ {
+  "module": "payment",
+  "file": "payment/razorpay/razorpay.controller.ts",
+  "controller": "RazorpayWebhookController",
+  "mounted": true,
+  "line": 163,
+  "method": "POST",
+  "path": "/webhook/razorpay",
+  "handler": "handleWebhook",
+  "classDecorators": [
+   "@AllowAnonymous()",
+   "@SkipThrottle()"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "payment",
+  "file": "payment/razorpay/razorpay.controller.ts",
+  "controller": "RazorpayWebhookController",
+  "mounted": true,
+  "line": 189,
+  "method": "POST",
+  "path": "/webhook/razorpay/:businessId",
+  "handler": "handleBusinessWebhook",
+  "classDecorators": [
+   "@AllowAnonymous()",
+   "@SkipThrottle()"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "payment",
+  "file": "payment/stripe/stripe-webhook.controller.ts",
+  "controller": "StripeWebhookController",
+  "mounted": true,
+  "line": 40,
+  "method": "POST",
+  "path": "/webhook/stripe",
+  "handler": "handleWebhook",
+  "classDecorators": [
+   "@AllowAnonymous()",
+   "@SkipThrottle()"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "payment",
+  "file": "payment/stripe/stripe-webhook.controller.ts",
+  "controller": "StripeWebhookController",
+  "mounted": true,
+  "line": 66,
+  "method": "POST",
+  "path": "/webhook/stripe/:businessId",
+  "handler": "handleBusinessWebhook",
+  "classDecorators": [
+   "@AllowAnonymous()",
+   "@SkipThrottle()"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "payment",
+  "file": "payment/stripe/stripe.controller.ts",
+  "controller": "StripeController",
+  "mounted": true,
+  "line": 43,
+  "method": "POST",
+  "path": "/business/:businessId/payments/stripe/create-intent",
+  "handler": "createPaymentIntent",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, USER_ROLES.STAFF, )"
+  ]
+ },
+ {
+  "module": "payment",
+  "file": "payment/stripe/stripe.controller.ts",
+  "controller": "StripeController",
+  "mounted": true,
+  "line": 97,
+  "method": "POST",
+  "path": "/business/:businessId/payments/stripe/confirm",
+  "handler": "confirmPayment",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, USER_ROLES.STAFF, )"
+  ]
+ },
+ {
+  "module": "purchase-order",
+  "file": "purchase-order/purchase-order.controller.ts",
+  "controller": "PurchaseOrderController",
+  "mounted": true,
+  "line": 40,
+  "method": "POST",
+  "path": "/business/:businessId/purchase-orders",
+  "handler": "create",
+  "classDecorators": [
+   "@RequireBusinessFeature('inventory')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "purchase-order",
+  "file": "purchase-order/purchase-order.controller.ts",
+  "controller": "PurchaseOrderController",
+  "mounted": true,
+  "line": 68,
+  "method": "GET",
+  "path": "/business/:businessId/purchase-orders",
+  "handler": "findAll",
+  "classDecorators": [
+   "@RequireBusinessFeature('inventory')"
+  ],
+  "decorators": [
+   "@HttpCacheTTL(30)"
+  ]
+ },
+ {
+  "module": "purchase-order",
+  "file": "purchase-order/purchase-order.controller.ts",
+  "controller": "PurchaseOrderController",
+  "mounted": true,
+  "line": 84,
+  "method": "GET",
+  "path": "/business/:businessId/purchase-orders/auto-reorder/rules",
+  "handler": "getAutoReorderRules",
+  "classDecorators": [
+   "@RequireBusinessFeature('inventory')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "purchase-order",
+  "file": "purchase-order/purchase-order.controller.ts",
+  "controller": "PurchaseOrderController",
+  "mounted": true,
+  "line": 96,
+  "method": "POST",
+  "path": "/business/:businessId/purchase-orders/auto-reorder/rules",
+  "handler": "createAutoReorderRule",
+  "classDecorators": [
+   "@RequireBusinessFeature('inventory')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "purchase-order",
+  "file": "purchase-order/purchase-order.controller.ts",
+  "controller": "PurchaseOrderController",
+  "mounted": true,
+  "line": 124,
+  "method": "GET",
+  "path": "/business/:businessId/purchase-orders/:id",
+  "handler": "findById",
+  "classDecorators": [
+   "@RequireBusinessFeature('inventory')"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "purchase-order",
+  "file": "purchase-order/purchase-order.controller.ts",
+  "controller": "PurchaseOrderController",
+  "mounted": true,
+  "line": 136,
+  "method": "PATCH",
+  "path": "/business/:businessId/purchase-orders/:id/send",
+  "handler": "markSent",
+  "classDecorators": [
+   "@RequireBusinessFeature('inventory')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "purchase-order",
+  "file": "purchase-order/purchase-order.controller.ts",
+  "controller": "PurchaseOrderController",
+  "mounted": true,
+  "line": 164,
+  "method": "POST",
+  "path": "/business/:businessId/purchase-orders/:id/receive",
+  "handler": "receiveItems",
+  "classDecorators": [
+   "@RequireBusinessFeature('inventory')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "purchase-order",
+  "file": "purchase-order/purchase-order.controller.ts",
+  "controller": "PurchaseOrderController",
+  "mounted": true,
+  "line": 195,
+  "method": "PATCH",
+  "path": "/business/:businessId/purchase-orders/:id/cancel",
+  "handler": "cancel",
+  "classDecorators": [
+   "@RequireBusinessFeature('inventory')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "qr",
+  "file": "qr/qr.controller.ts",
+  "controller": "QrController",
+  "mounted": true,
+  "line": 27,
+  "method": "GET",
+  "path": "/business/:businessId/qr/settings",
+  "handler": "getSettings",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "qr",
+  "file": "qr/qr.controller.ts",
+  "controller": "QrController",
+  "mounted": true,
+  "line": 39,
+  "method": "PUT",
+  "path": "/business/:businessId/qr/settings",
+  "handler": "updateSettings",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "qr",
+  "file": "qr/qr.controller.ts",
+  "controller": "QrController",
+  "mounted": true,
+  "line": 59,
+  "method": "POST",
+  "path": "/business/:businessId/qr/payment",
+  "handler": "generatePaymentQr",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, USER_ROLES.STAFF, )"
+  ]
+ },
+ {
+  "module": "qr",
+  "file": "qr/qr.controller.ts",
+  "controller": "QrController",
+  "mounted": true,
+  "line": 79,
+  "method": "POST",
+  "path": "/business/:businessId/qr/table/:tableId",
+  "handler": "generateTableQr",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "qr",
+  "file": "qr/qr.controller.ts",
+  "controller": "QrController",
+  "mounted": true,
+  "line": 99,
+  "method": "POST",
+  "path": "/business/:businessId/qr/tables/all",
+  "handler": "generateAllTableQrs",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "qr",
+  "file": "qr/qr.controller.ts",
+  "controller": "QrController",
+  "mounted": true,
+  "line": 115,
+  "method": "GET",
+  "path": "/business/:businessId/qr/table/:tableId",
+  "handler": "getTableQr",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "receipt",
+  "file": "receipt/receipt-delivery.controller.ts",
+  "controller": "ReceiptDeliveryController",
+  "mounted": true,
+  "line": 38,
+  "method": "POST",
+  "path": "/business/:businessId/orders/:orderId/send-receipt",
+  "handler": "sendReceipt",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, USER_ROLES.STAFF, )"
+  ]
+ },
+ {
+  "module": "receipt",
+  "file": "receipt/receipt-delivery.controller.ts",
+  "controller": "ReceiptDeliveryController",
+  "mounted": true,
+  "line": 65,
+  "method": "GET",
+  "path": "/business/:businessId/orders/:orderId/receipt-deliveries",
+  "handler": "getDeliveries",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, USER_ROLES.STAFF, )"
+  ]
+ },
+ {
+  "module": "reservation",
+  "file": "reservation/reservation.controller.ts",
+  "controller": "ReservationController",
+  "mounted": true,
+  "line": 33,
+  "method": "POST",
+  "path": "/business/:businessId/reservations",
+  "handler": "create",
+  "classDecorators": [
+   "@RequireBusinessFeature('reservations')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, USER_ROLES.STAFF, )"
+  ]
+ },
+ {
+  "module": "reservation",
+  "file": "reservation/reservation.controller.ts",
+  "controller": "ReservationController",
+  "mounted": true,
+  "line": 57,
+  "method": "GET",
+  "path": "/business/:businessId/reservations",
+  "handler": "findAll",
+  "classDecorators": [
+   "@RequireBusinessFeature('reservations')"
+  ],
+  "decorators": [
+   "@HttpCacheTTL(10)"
+  ]
+ },
+ {
+  "module": "reservation",
+  "file": "reservation/reservation.controller.ts",
+  "controller": "ReservationController",
+  "mounted": true,
+  "line": 84,
+  "method": "GET",
+  "path": "/business/:businessId/reservations/stats",
+  "handler": "getStats",
+  "classDecorators": [
+   "@RequireBusinessFeature('reservations')"
+  ],
+  "decorators": [
+   "@HttpCacheTTL(15)"
+  ]
+ },
+ {
+  "module": "reservation",
+  "file": "reservation/reservation.controller.ts",
+  "controller": "ReservationController",
+  "mounted": true,
+  "line": 91,
+  "method": "GET",
+  "path": "/business/:businessId/reservations/:id",
+  "handler": "findById",
+  "classDecorators": [
+   "@RequireBusinessFeature('reservations')"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "reservation",
+  "file": "reservation/reservation.controller.ts",
+  "controller": "ReservationController",
+  "mounted": true,
+  "line": 100,
+  "method": "PATCH",
+  "path": "/business/:businessId/reservations/:id",
+  "handler": "update",
+  "classDecorators": [
+   "@RequireBusinessFeature('reservations')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, USER_ROLES.STAFF, )"
+  ]
+ },
+ {
+  "module": "reservation",
+  "file": "reservation/reservation.controller.ts",
+  "controller": "ReservationController",
+  "mounted": true,
+  "line": 126,
+  "method": "POST",
+  "path": "/business/:businessId/reservations/:id/confirm",
+  "handler": "confirm",
+  "classDecorators": [
+   "@RequireBusinessFeature('reservations')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, USER_ROLES.STAFF, )"
+  ]
+ },
+ {
+  "module": "reservation",
+  "file": "reservation/reservation.controller.ts",
+  "controller": "ReservationController",
+  "mounted": true,
+  "line": 150,
+  "method": "POST",
+  "path": "/business/:businessId/reservations/:id/cancel",
+  "handler": "cancel",
+  "classDecorators": [
+   "@RequireBusinessFeature('reservations')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, USER_ROLES.STAFF, )"
+  ]
+ },
+ {
+  "module": "reservation",
+  "file": "reservation/reservation.controller.ts",
+  "controller": "ReservationController",
+  "mounted": true,
+  "line": 176,
+  "method": "POST",
+  "path": "/business/:businessId/reservations/:id/seat",
+  "handler": "seat",
+  "classDecorators": [
+   "@RequireBusinessFeature('reservations')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, USER_ROLES.STAFF, )"
+  ]
+ },
+ {
+  "module": "reservation",
+  "file": "reservation/reservation.controller.ts",
+  "controller": "ReservationController",
+  "mounted": true,
+  "line": 202,
+  "method": "POST",
+  "path": "/business/:businessId/reservations/:id/complete",
+  "handler": "complete",
+  "classDecorators": [
+   "@RequireBusinessFeature('reservations')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, USER_ROLES.STAFF, )"
+  ]
+ },
+ {
+  "module": "reservation",
+  "file": "reservation/reservation.controller.ts",
+  "controller": "ReservationController",
+  "mounted": true,
+  "line": 226,
+  "method": "DELETE",
+  "path": "/business/:businessId/reservations/:id",
+  "handler": "delete",
+  "classDecorators": [
+   "@RequireBusinessFeature('reservations')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "resource",
+  "file": "resource/resource.controller.ts",
+  "controller": "ResourceController",
+  "mounted": true,
+  "line": 56,
+  "method": "GET",
+  "path": "/business/:businessId/resources",
+  "handler": "list",
+  "classDecorators": [
+   "@RequireBusinessFeature('appointments')",
+   "@BusinessRoles(...MANAGE_ROLES)"
+  ],
+  "decorators": [
+   "@BusinessRoles(...READ_ROLES)"
+  ]
+ },
+ {
+  "module": "resource",
+  "file": "resource/resource.controller.ts",
+  "controller": "ResourceController",
+  "mounted": true,
+  "line": 65,
+  "method": "GET",
+  "path": "/business/:businessId/resources/:id",
+  "handler": "get",
+  "classDecorators": [
+   "@RequireBusinessFeature('appointments')",
+   "@BusinessRoles(...MANAGE_ROLES)"
+  ],
+  "decorators": [
+   "@BusinessRoles(...READ_ROLES)"
+  ]
+ },
+ {
+  "module": "resource",
+  "file": "resource/resource.controller.ts",
+  "controller": "ResourceController",
+  "mounted": true,
+  "line": 71,
+  "method": "POST",
+  "path": "/business/:businessId/resources",
+  "handler": "create",
+  "classDecorators": [
+   "@RequireBusinessFeature('appointments')",
+   "@BusinessRoles(...MANAGE_ROLES)"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "resource",
+  "file": "resource/resource.controller.ts",
+  "controller": "ResourceController",
+  "mounted": true,
+  "line": 80,
+  "method": "PATCH",
+  "path": "/business/:businessId/resources/:id",
+  "handler": "update",
+  "classDecorators": [
+   "@RequireBusinessFeature('appointments')",
+   "@BusinessRoles(...MANAGE_ROLES)"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "resource",
+  "file": "resource/resource.controller.ts",
+  "controller": "ResourceController",
+  "mounted": true,
+  "line": 90,
+  "method": "DELETE",
+  "path": "/business/:businessId/resources/:id",
+  "handler": "remove",
+  "classDecorators": [
+   "@RequireBusinessFeature('appointments')",
+   "@BusinessRoles(...MANAGE_ROLES)"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "review",
+  "file": "review/review.controller.ts",
+  "controller": "ReviewController",
+  "mounted": true,
+  "line": 39,
+  "method": "POST",
+  "path": "/order-online/:slug/reviews",
+  "handler": "submit",
+  "classDecorators": [],
+  "decorators": [
+   "@UseGuards(CustomerAuthGuard)",
+   "@AllowAnonymous()",
+   "@Throttle({ short: { ttl: 2000, limit: 3 }, medium: { ttl: 60000, limit: 15 }, })"
+  ]
+ },
+ {
+  "module": "review",
+  "file": "review/review.controller.ts",
+  "controller": "ReviewController",
+  "mounted": true,
+  "line": 55,
+  "method": "GET",
+  "path": "/order-online/:slug/me/reviews",
+  "handler": "mine",
+  "classDecorators": [],
+  "decorators": [
+   "@UseGuards(CustomerAuthGuard)",
+   "@AllowAnonymous()"
+  ]
+ },
+ {
+  "module": "review",
+  "file": "review/review.controller.ts",
+  "controller": "ReviewController",
+  "mounted": true,
+  "line": 72,
+  "method": "GET",
+  "path": "/order-online/:slug/items/:menuItemId/reviews",
+  "handler": "itemReviews",
+  "classDecorators": [],
+  "decorators": [
+   "@AllowAnonymous()",
+   "@Throttle({ short: { ttl: 2000, limit: 10 }, medium: { ttl: 60000, limit: 60 }, })"
+  ]
+ },
+ {
+  "module": "review",
+  "file": "review/review.controller.ts",
+  "controller": "ReviewController",
+  "mounted": true,
+  "line": 88,
+  "method": "GET",
+  "path": "/business/:businessId/reviews",
+  "handler": "adminList",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles(...MANAGE_ROLES)"
+  ]
+ },
+ {
+  "module": "review",
+  "file": "review/review.controller.ts",
+  "controller": "ReviewController",
+  "mounted": true,
+  "line": 101,
+  "method": "DELETE",
+  "path": "/business/:businessId/reviews/:id",
+  "handler": "adminDelete",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles(...MANAGE_ROLES)"
+  ]
+ },
+ {
+  "module": "schedule",
+  "file": "schedule/schedule.controller.ts",
+  "controller": "ScheduleController",
+  "mounted": true,
+  "line": 43,
+  "method": "POST",
+  "path": "/business/:businessId/schedule/templates",
+  "handler": "createTemplate",
+  "classDecorators": [
+   "@RequireBusinessFeature('scheduling')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "schedule",
+  "file": "schedule/schedule.controller.ts",
+  "controller": "ScheduleController",
+  "mounted": true,
+  "line": 66,
+  "method": "GET",
+  "path": "/business/:businessId/schedule/templates",
+  "handler": "getTemplates",
+  "classDecorators": [
+   "@RequireBusinessFeature('scheduling')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, USER_ROLES.STAFF, )"
+  ]
+ },
+ {
+  "module": "schedule",
+  "file": "schedule/schedule.controller.ts",
+  "controller": "ScheduleController",
+  "mounted": true,
+  "line": 80,
+  "method": "POST",
+  "path": "/business/:businessId/schedule/shifts",
+  "handler": "createShift",
+  "classDecorators": [
+   "@RequireBusinessFeature('scheduling')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "schedule",
+  "file": "schedule/schedule.controller.ts",
+  "controller": "ScheduleController",
+  "mounted": true,
+  "line": 103,
+  "method": "POST",
+  "path": "/business/:businessId/schedule/shifts/bulk",
+  "handler": "bulkCreateShifts",
+  "classDecorators": [
+   "@RequireBusinessFeature('scheduling')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "schedule",
+  "file": "schedule/schedule.controller.ts",
+  "controller": "ScheduleController",
+  "mounted": true,
+  "line": 126,
+  "method": "GET",
+  "path": "/business/:businessId/schedule/roster",
+  "handler": "getRoster",
+  "classDecorators": [
+   "@RequireBusinessFeature('scheduling')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, USER_ROLES.STAFF, )"
+  ]
+ },
+ {
+  "module": "schedule",
+  "file": "schedule/schedule.controller.ts",
+  "controller": "ScheduleController",
+  "mounted": true,
+  "line": 153,
+  "method": "GET",
+  "path": "/business/:businessId/schedule/conflicts",
+  "handler": "checkConflicts",
+  "classDecorators": [
+   "@RequireBusinessFeature('scheduling')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "schedule",
+  "file": "schedule/schedule.controller.ts",
+  "controller": "ScheduleController",
+  "mounted": true,
+  "line": 190,
+  "method": "POST",
+  "path": "/business/:businessId/schedule/leave-requests",
+  "handler": "createLeaveRequest",
+  "classDecorators": [
+   "@RequireBusinessFeature('scheduling')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, USER_ROLES.STAFF, )"
+  ]
+ },
+ {
+  "module": "schedule",
+  "file": "schedule/schedule.controller.ts",
+  "controller": "ScheduleController",
+  "mounted": true,
+  "line": 223,
+  "method": "GET",
+  "path": "/business/:businessId/schedule/leave-requests",
+  "handler": "getLeaveRequests",
+  "classDecorators": [
+   "@RequireBusinessFeature('scheduling')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, USER_ROLES.STAFF, )"
+  ]
+ },
+ {
+  "module": "schedule",
+  "file": "schedule/schedule.controller.ts",
+  "controller": "ScheduleController",
+  "mounted": true,
+  "line": 275,
+  "method": "PATCH",
+  "path": "/business/:businessId/schedule/leave-requests/:id/approve",
+  "handler": "approveLeaveRequest",
+  "classDecorators": [
+   "@RequireBusinessFeature('scheduling')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "schedule",
+  "file": "schedule/schedule.controller.ts",
+  "controller": "ScheduleController",
+  "mounted": true,
+  "line": 298,
+  "method": "PATCH",
+  "path": "/business/:businessId/schedule/leave-requests/:id/reject",
+  "handler": "rejectLeaveRequest",
+  "classDecorators": [
+   "@RequireBusinessFeature('scheduling')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "schedule",
+  "file": "schedule/schedule.controller.ts",
+  "controller": "ScheduleController",
+  "mounted": true,
+  "line": 323,
+  "method": "GET",
+  "path": "/business/:businessId/schedule/overtime",
+  "handler": "getOvertimeReport",
+  "classDecorators": [
+   "@RequireBusinessFeature('scheduling')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "search",
+  "file": "search/search.controller.ts",
+  "controller": "SearchController",
+  "mounted": true,
+  "line": 17,
+  "method": "GET",
+  "path": "/business/:businessId/search",
+  "handler": "search",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "subscription",
+  "file": "subscription/dodo/dodo-webhook.controller.ts",
+  "controller": "DodoWebhookController",
+  "mounted": true,
+  "line": 66,
+  "method": "POST",
+  "path": "/webhook/dodo",
+  "handler": "handleWebhook",
+  "classDecorators": [
+   "@AllowAnonymous()",
+   "@SkipThrottle()"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "subscription",
+  "file": "subscription/subscription.controller.ts",
+  "controller": "SubscriptionController",
+  "mounted": true,
+  "line": 36,
+  "method": "GET",
+  "path": "/subscription/plans",
+  "handler": "getPlans",
+  "classDecorators": [],
+  "decorators": [
+   "@AllowAnonymous()",
+   "@HttpCacheTTL(300)"
+  ]
+ },
+ {
+  "module": "subscription",
+  "file": "subscription/subscription.controller.ts",
+  "controller": "SubscriptionController",
+  "mounted": true,
+  "line": 47,
+  "method": "GET",
+  "path": "/subscription/me",
+  "handler": "getMySubscription",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "subscription",
+  "file": "subscription/subscription.controller.ts",
+  "controller": "SubscriptionController",
+  "mounted": true,
+  "line": 85,
+  "method": "GET",
+  "path": "/subscription/business/:businessId",
+  "handler": "getBusinessSubscription",
+  "classDecorators": [],
+  "decorators": [
+   "@HttpCacheTTL(60)"
+  ]
+ },
+ {
+  "module": "subscription",
+  "file": "subscription/subscription.controller.ts",
+  "controller": "SubscriptionController",
+  "mounted": true,
+  "line": 122,
+  "method": "POST",
+  "path": "/subscription/checkout",
+  "handler": "createCheckout",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "subscription",
+  "file": "subscription/subscription.controller.ts",
+  "controller": "SubscriptionController",
+  "mounted": true,
+  "line": 141,
+  "method": "POST",
+  "path": "/subscription/change-plan",
+  "handler": "changePlan",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "subscription",
+  "file": "subscription/subscription.controller.ts",
+  "controller": "SubscriptionController",
+  "mounted": true,
+  "line": 164,
+  "method": "POST",
+  "path": "/subscription/cancel",
+  "handler": "cancel",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "subscription",
+  "file": "subscription/subscription.controller.ts",
+  "controller": "SubscriptionController",
+  "mounted": true,
+  "line": 182,
+  "method": "GET",
+  "path": "/subscription/usage",
+  "handler": "getUsage",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "subscription",
+  "file": "subscription/subscription.controller.ts",
+  "controller": "SubscriptionController",
+  "mounted": true,
+  "line": 193,
+  "method": "POST",
+  "path": "/subscription/portal",
+  "handler": "getPortalUrl",
+  "classDecorators": [],
+  "decorators": []
+ },
+ {
+  "module": "table",
+  "file": "table/table.controller.ts",
+  "controller": "TableController",
+  "mounted": true,
+  "line": 45,
+  "method": "POST",
+  "path": "/business/:businessId/tables",
+  "handler": "create",
+  "classDecorators": [
+   "@RequireBusinessFeature('tables')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "table",
+  "file": "table/table.controller.ts",
+  "controller": "TableController",
+  "mounted": true,
+  "line": 69,
+  "method": "POST",
+  "path": "/business/:businessId/tables/bulk",
+  "handler": "bulkCreate",
+  "classDecorators": [
+   "@RequireBusinessFeature('tables')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "table",
+  "file": "table/table.controller.ts",
+  "controller": "TableController",
+  "mounted": true,
+  "line": 93,
+  "method": "GET",
+  "path": "/business/:businessId/tables",
+  "handler": "findAll",
+  "classDecorators": [
+   "@RequireBusinessFeature('tables')"
+  ],
+  "decorators": [
+   "@HttpCacheTTL(10)"
+  ]
+ },
+ {
+  "module": "table",
+  "file": "table/table.controller.ts",
+  "controller": "TableController",
+  "mounted": true,
+  "line": 109,
+  "method": "GET",
+  "path": "/business/:businessId/tables/stats",
+  "handler": "getStats",
+  "classDecorators": [
+   "@RequireBusinessFeature('tables')"
+  ],
+  "decorators": [
+   "@HttpCacheTTL(15)"
+  ]
+ },
+ {
+  "module": "table",
+  "file": "table/table.controller.ts",
+  "controller": "TableController",
+  "mounted": true,
+  "line": 119,
+  "method": "GET",
+  "path": "/business/:businessId/tables/:id",
+  "handler": "findById",
+  "classDecorators": [
+   "@RequireBusinessFeature('tables')"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "table",
+  "file": "table/table.controller.ts",
+  "controller": "TableController",
+  "mounted": true,
+  "line": 129,
+  "method": "GET",
+  "path": "/business/:businessId/tables/number/:tableNumber",
+  "handler": "findByTableNumber",
+  "classDecorators": [
+   "@RequireBusinessFeature('tables')"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "table",
+  "file": "table/table.controller.ts",
+  "controller": "TableController",
+  "mounted": true,
+  "line": 147,
+  "method": "PATCH",
+  "path": "/business/:businessId/tables/:id",
+  "handler": "update",
+  "classDecorators": [
+   "@RequireBusinessFeature('tables')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "table",
+  "file": "table/table.controller.ts",
+  "controller": "TableController",
+  "mounted": true,
+  "line": 173,
+  "method": "PATCH",
+  "path": "/business/:businessId/tables/:id/status",
+  "handler": "updateStatus",
+  "classDecorators": [
+   "@RequireBusinessFeature('tables')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, USER_ROLES.STAFF, )"
+  ]
+ },
+ {
+  "module": "table",
+  "file": "table/table.controller.ts",
+  "controller": "TableController",
+  "mounted": true,
+  "line": 200,
+  "method": "POST",
+  "path": "/business/:businessId/tables/:id/session/start",
+  "handler": "startSession",
+  "classDecorators": [
+   "@RequireBusinessFeature('tables')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, USER_ROLES.STAFF, )"
+  ]
+ },
+ {
+  "module": "table",
+  "file": "table/table.controller.ts",
+  "controller": "TableController",
+  "mounted": true,
+  "line": 227,
+  "method": "POST",
+  "path": "/business/:businessId/tables/:id/session/end",
+  "handler": "endSession",
+  "classDecorators": [
+   "@RequireBusinessFeature('tables')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, USER_ROLES.STAFF, )"
+  ]
+ },
+ {
+  "module": "table",
+  "file": "table/table.controller.ts",
+  "controller": "TableController",
+  "mounted": true,
+  "line": 252,
+  "method": "POST",
+  "path": "/business/:businessId/tables/:id/maintenance",
+  "handler": "addMaintenanceLog",
+  "classDecorators": [
+   "@RequireBusinessFeature('tables')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "table",
+  "file": "table/table.controller.ts",
+  "controller": "TableController",
+  "mounted": true,
+  "line": 278,
+  "method": "DELETE",
+  "path": "/business/:businessId/tables/:id",
+  "handler": "delete",
+  "classDecorators": [
+   "@RequireBusinessFeature('tables')"
+  ],
+  "decorators": [
+   "@BusinessRoles(USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER)"
+  ]
+ },
+ {
+  "module": "tax",
+  "file": "tax/einvoice/einvoice.controller.ts",
+  "controller": "EinvoiceController",
+  "mounted": true,
+  "line": 22,
+  "method": "POST",
+  "path": "/business/:businessId/tax/einvoice/generate/:orderId",
+  "handler": "generateIrn",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "tax",
+  "file": "tax/einvoice/einvoice.controller.ts",
+  "controller": "EinvoiceController",
+  "mounted": true,
+  "line": 41,
+  "method": "POST",
+  "path": "/business/:businessId/tax/einvoice/eway-bill/:orderId",
+  "handler": "generateEwayBill",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "tax",
+  "file": "tax/einvoice/einvoice.controller.ts",
+  "controller": "EinvoiceController",
+  "mounted": true,
+  "line": 62,
+  "method": "GET",
+  "path": "/business/:businessId/tax/einvoice/status/:orderId",
+  "handler": "getStatus",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, USER_ROLES.ACCOUNTANT, )"
+  ]
+ },
+ {
+  "module": "tax",
+  "file": "tax/tax.controller.ts",
+  "controller": "TaxController",
+  "mounted": true,
+  "line": 30,
+  "method": "GET",
+  "path": "/business/:businessId/tax/settings",
+  "handler": "getSettings",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "tax",
+  "file": "tax/tax.controller.ts",
+  "controller": "TaxController",
+  "mounted": true,
+  "line": 42,
+  "method": "PUT",
+  "path": "/business/:businessId/tax/settings",
+  "handler": "updateSettings",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "tax",
+  "file": "tax/tax.controller.ts",
+  "controller": "TaxController",
+  "mounted": true,
+  "line": 62,
+  "method": "POST",
+  "path": "/business/:businessId/tax/validate",
+  "handler": "validateRegistration",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "tax",
+  "file": "tax/tax.controller.ts",
+  "controller": "TaxController",
+  "mounted": true,
+  "line": 77,
+  "method": "GET",
+  "path": "/business/:businessId/tax/regimes",
+  "handler": "getRegimes",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "tax",
+  "file": "tax/tax.controller.ts",
+  "controller": "TaxController",
+  "mounted": true,
+  "line": 89,
+  "method": "GET",
+  "path": "/business/:businessId/tax/gst-summary",
+  "handler": "getGstSummary",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, USER_ROLES.ACCOUNTANT, )"
+  ]
+ },
+ {
+  "module": "tax",
+  "file": "tax/tax.controller.ts",
+  "controller": "TaxController",
+  "mounted": true,
+  "line": 110,
+  "method": "GET",
+  "path": "/business/:businessId/tax/export",
+  "handler": "exportReport",
+  "classDecorators": [],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "team",
+  "file": "team/team.controller.ts",
+  "controller": "TeamController",
+  "mounted": true,
+  "line": 68,
+  "method": "GET",
+  "path": "/business/:businessId/team",
+  "handler": "findAll",
+  "classDecorators": [
+   "@RequireBusinessFeature('team')"
+  ],
+  "decorators": [
+   "@HttpCacheTTL(60)"
+  ]
+ },
+ {
+  "module": "team",
+  "file": "team/team.controller.ts",
+  "controller": "TeamController",
+  "mounted": true,
+  "line": 98,
+  "method": "GET",
+  "path": "/business/:businessId/team/export",
+  "handler": "exportTeam",
+  "classDecorators": [
+   "@RequireBusinessFeature('team')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "team",
+  "file": "team/team.controller.ts",
+  "controller": "TeamController",
+  "mounted": true,
+  "line": 129,
+  "method": "GET",
+  "path": "/business/:businessId/team/stats",
+  "handler": "getStats",
+  "classDecorators": [
+   "@RequireBusinessFeature('team')"
+  ],
+  "decorators": [
+   "@HttpCacheTTL(30)",
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "team",
+  "file": "team/team.controller.ts",
+  "controller": "TeamController",
+  "mounted": true,
+  "line": 144,
+  "method": "GET",
+  "path": "/business/:businessId/team/roles",
+  "handler": "getRoles",
+  "classDecorators": [
+   "@RequireBusinessFeature('team')"
+  ],
+  "decorators": [
+   "@HttpCacheTTL(600)"
+  ]
+ },
+ {
+  "module": "team",
+  "file": "team/team.controller.ts",
+  "controller": "TeamController",
+  "mounted": true,
+  "line": 154,
+  "method": "GET",
+  "path": "/business/:businessId/team/permissions",
+  "handler": "getPermissionTree",
+  "classDecorators": [
+   "@RequireBusinessFeature('team')"
+  ],
+  "decorators": [
+   "@HttpCacheTTL(300)",
+   "@BusinessRoles(USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER)"
+  ]
+ },
+ {
+  "module": "team",
+  "file": "team/team.controller.ts",
+  "controller": "TeamController",
+  "mounted": true,
+  "line": 164,
+  "method": "GET",
+  "path": "/business/:businessId/team/:id",
+  "handler": "findById",
+  "classDecorators": [
+   "@RequireBusinessFeature('team')"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "team",
+  "file": "team/team.controller.ts",
+  "controller": "TeamController",
+  "mounted": true,
+  "line": 174,
+  "method": "POST",
+  "path": "/business/:businessId/team/invite",
+  "handler": "invite",
+  "classDecorators": [
+   "@RequireBusinessFeature('team')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "team",
+  "file": "team/team.controller.ts",
+  "controller": "TeamController",
+  "mounted": true,
+  "line": 203,
+  "method": "POST",
+  "path": "/business/:businessId/team/add",
+  "handler": "addExistingUser",
+  "classDecorators": [
+   "@RequireBusinessFeature('team')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "team",
+  "file": "team/team.controller.ts",
+  "controller": "TeamController",
+  "mounted": true,
+  "line": 229,
+  "method": "PATCH",
+  "path": "/business/:businessId/team/:id",
+  "handler": "update",
+  "classDecorators": [
+   "@RequireBusinessFeature('team')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "team",
+  "file": "team/team.controller.ts",
+  "controller": "TeamController",
+  "mounted": true,
+  "line": 255,
+  "method": "PATCH",
+  "path": "/business/:businessId/team/:id/role",
+  "handler": "updateRole",
+  "classDecorators": [
+   "@RequireBusinessFeature('team')"
+  ],
+  "decorators": [
+   "@BusinessRoles(USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER)"
+  ]
+ },
+ {
+  "module": "team",
+  "file": "team/team.controller.ts",
+  "controller": "TeamController",
+  "mounted": true,
+  "line": 277,
+  "method": "PATCH",
+  "path": "/business/:businessId/team/:id/permissions",
+  "handler": "updatePermissions",
+  "classDecorators": [
+   "@RequireBusinessFeature('team')"
+  ],
+  "decorators": [
+   "@BusinessRoles(USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER)"
+  ]
+ },
+ {
+  "module": "team",
+  "file": "team/team.controller.ts",
+  "controller": "TeamController",
+  "mounted": true,
+  "line": 299,
+  "method": "POST",
+  "path": "/business/:businessId/team/:id/suspend",
+  "handler": "suspend",
+  "classDecorators": [
+   "@RequireBusinessFeature('team')"
+  ],
+  "decorators": [
+   "@BusinessRoles(USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER)"
+  ]
+ },
+ {
+  "module": "team",
+  "file": "team/team.controller.ts",
+  "controller": "TeamController",
+  "mounted": true,
+  "line": 322,
+  "method": "POST",
+  "path": "/business/:businessId/team/:id/reactivate",
+  "handler": "reactivate",
+  "classDecorators": [
+   "@RequireBusinessFeature('team')"
+  ],
+  "decorators": [
+   "@BusinessRoles(USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER)"
+  ]
+ },
+ {
+  "module": "team",
+  "file": "team/team.controller.ts",
+  "controller": "TeamController",
+  "mounted": true,
+  "line": 342,
+  "method": "DELETE",
+  "path": "/business/:businessId/team/:id",
+  "handler": "remove",
+  "classDecorators": [
+   "@RequireBusinessFeature('team')"
+  ],
+  "decorators": [
+   "@BusinessRoles(USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER)"
+  ]
+ },
+ {
+  "module": "team",
+  "file": "team/team.controller.ts",
+  "controller": "TeamController",
+  "mounted": true,
+  "line": 361,
+  "method": "POST",
+  "path": "/business/:businessId/team/shifts/clock-in",
+  "handler": "clockIn",
+  "classDecorators": [
+   "@RequireBusinessFeature('team')"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "team",
+  "file": "team/team.controller.ts",
+  "controller": "TeamController",
+  "mounted": true,
+  "line": 370,
+  "method": "POST",
+  "path": "/business/:businessId/team/shifts/clock-out",
+  "handler": "clockOut",
+  "classDecorators": [
+   "@RequireBusinessFeature('team')"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "team",
+  "file": "team/team.controller.ts",
+  "controller": "TeamController",
+  "mounted": true,
+  "line": 384,
+  "method": "GET",
+  "path": "/business/:businessId/team/shifts/current",
+  "handler": "getCurrentShift",
+  "classDecorators": [
+   "@RequireBusinessFeature('team')"
+  ],
+  "decorators": []
+ },
+ {
+  "module": "team",
+  "file": "team/team.controller.ts",
+  "controller": "TeamController",
+  "mounted": true,
+  "line": 396,
+  "method": "GET",
+  "path": "/business/:businessId/team/shifts/history",
+  "handler": "getShiftHistory",
+  "classDecorators": [
+   "@RequireBusinessFeature('team')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.SUPER_ADMIN, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER, )"
+  ]
+ },
+ {
+  "module": "waitlist",
+  "file": "waitlist/waitlist.controller.ts",
+  "controller": "WaitlistController",
+  "mounted": true,
+  "line": 27,
+  "method": "POST",
+  "path": "/business/:businessId/waitlist",
+  "handler": "addToWaitlist",
+  "classDecorators": [
+   "@RequireBusinessFeature('reservations')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, USER_ROLES.STAFF, )"
+  ]
+ },
+ {
+  "module": "waitlist",
+  "file": "waitlist/waitlist.controller.ts",
+  "controller": "WaitlistController",
+  "mounted": true,
+  "line": 42,
+  "method": "GET",
+  "path": "/business/:businessId/waitlist/active",
+  "handler": "getActiveQueue",
+  "classDecorators": [
+   "@RequireBusinessFeature('reservations')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, USER_ROLES.STAFF, )"
+  ]
+ },
+ {
+  "module": "waitlist",
+  "file": "waitlist/waitlist.controller.ts",
+  "controller": "WaitlistController",
+  "mounted": true,
+  "line": 54,
+  "method": "PATCH",
+  "path": "/business/:businessId/waitlist/:id/notify",
+  "handler": "notifyCustomer",
+  "classDecorators": [
+   "@RequireBusinessFeature('reservations')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, USER_ROLES.STAFF, )"
+  ]
+ },
+ {
+  "module": "waitlist",
+  "file": "waitlist/waitlist.controller.ts",
+  "controller": "WaitlistController",
+  "mounted": true,
+  "line": 69,
+  "method": "PATCH",
+  "path": "/business/:businessId/waitlist/:id/seat",
+  "handler": "seatCustomer",
+  "classDecorators": [
+   "@RequireBusinessFeature('reservations')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, USER_ROLES.STAFF, )"
+  ]
+ },
+ {
+  "module": "waitlist",
+  "file": "waitlist/waitlist.controller.ts",
+  "controller": "WaitlistController",
+  "mounted": true,
+  "line": 84,
+  "method": "PATCH",
+  "path": "/business/:businessId/waitlist/:id/cancel",
+  "handler": "cancelEntry",
+  "classDecorators": [
+   "@RequireBusinessFeature('reservations')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, USER_ROLES.STAFF, )"
+  ]
+ },
+ {
+  "module": "waitlist",
+  "file": "waitlist/waitlist.controller.ts",
+  "controller": "WaitlistController",
+  "mounted": true,
+  "line": 99,
+  "method": "PATCH",
+  "path": "/business/:businessId/waitlist/:id/no-show",
+  "handler": "markNoShow",
+  "classDecorators": [
+   "@RequireBusinessFeature('reservations')"
+  ],
+  "decorators": [
+   "@BusinessRoles( USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER, USER_ROLES.MANAGER, USER_ROLES.STAFF, )"
+  ]
+ },
+ {
+  "module": "waitlist",
+  "file": "waitlist/waitlist.controller.ts",
+  "controller": "WaitlistTrackingController",
+  "mounted": true,
+  "line": 120,
+  "method": "GET",
+  "path": "/waitlist/track/:token",
+  "handler": "trackPosition",
+  "classDecorators": [],
+  "decorators": [
+   "@AllowAnonymous()",
+   "@Throttle({ short: { ttl: 2000, limit: 3 }, medium: { ttl: 60000, limit: 60 }, })"
+  ]
+ }
+]

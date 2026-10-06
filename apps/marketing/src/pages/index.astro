@@ -1,0 +1,319 @@
+---
+import Layout from '../layouts/Layout.astro';
+import DashMock from '../components/DashMock.astro';
+import TicketRail from '../components/TicketRail.astro';
+import AskPanel from '../components/AskPanel.astro';
+import FaqList from '../components/FaqList.astro';
+import { SITE, CTA } from '../data/site';
+import { VERTICALS } from '../data/verticals';
+import { FAQ } from '../data/faq';
+import {
+	CORE_MODULES,
+	ADDON_MODULES,
+	GROUP_ORDER,
+	GROUP_LABELS,
+	GROUP_BLURB,
+	modulesInGroup,
+} from '../data/modules';
+
+const moduleGroups = GROUP_ORDER.map((g) => ({
+	label: GROUP_LABELS[g],
+	blurb: GROUP_BLURB[g],
+	items: modulesInGroup(g).filter((m) => !m.core),
+})).filter((g) => g.items.length);
+
+const stack = [
+	['The billing machine', 'knows the sale, never the store room'],
+	['The stock register', 'counted Sunday, wrong by Tuesday'],
+	['The payment app', 'settles where the till cannot see'],
+	['The aggregator', 'you cooked it, they kept the customer'],
+	['Loyalty cards', 'a drawer nobody has ever totalled'],
+	['The CA and a spreadsheet', 'one lost evening, every month'],
+];
+
+const homeFaq = FAQ.slice(0, 5);
+---
+
+<Layout title={SITE.name} description={SITE.description}>
+	<!-- Hero: warm aurora, dual-audience copy, product shown big. -->
+	<section class="has-aurora overflow-hidden">
+		<div aria-hidden="true" class="aurora"></div>
+		<div class="wrap grid items-center gap-x-12 gap-y-16 pt-14 pb-20 lg:grid-cols-[1.05fr_0.95fr] lg:pt-20 lg:pb-28">
+			<div>
+				<p class="rise rise-1 inline-flex items-center gap-2 rounded-full border border-brand-edge bg-surface/70 px-3.5 py-1.5 text-sm font-semibold text-brand-ink backdrop-blur-sm">
+					<span aria-hidden="true" class="inline-block h-1.5 w-1.5 rounded-full bg-brand"></span>
+					Pre-launch · built and looking for its first ten shops
+				</p>
+
+				<h1 class="rise rise-2 mt-7 text-[clamp(2.5rem,5.6vw,4.5rem)] leading-[0.98]">
+					Run the whole shop from one place.
+				</h1>
+
+				<p class="rise rise-3 measure mt-7 text-lg text-ink-soft sm:text-xl">
+					Billing, orders, stock, payments, staff and GST, together at last instead of six apps that
+					never talk. Built restaurant-first, for shops like my brother's café.
+				</p>
+
+				<div class="rise rise-4 mt-9 flex flex-wrap items-center gap-3">
+					<a href={CTA.primary.href} class="btn btn-primary h-14 px-8 text-base">{CTA.primary.label}</a>
+					<a href="#vision" class="btn btn-secondary h-14 px-7 text-base">Read the plan</a>
+				</div>
+
+				<p class="rise rise-5 mt-5 text-sm text-ink-soft">
+					Owners join free as design partners. Investors, the plan is below.
+				</p>
+			</div>
+
+			<div class="rise rise-4 mx-auto w-full max-w-md lg:mx-0 lg:ml-auto lg:max-w-[27rem]">
+				<DashMock />
+			</div>
+		</div>
+	</section>
+
+	<!-- The problem: a numbered set of six. Editorial, warmed. -->
+	<section class="wrap py-[var(--section-y)]">
+		<div class="grid gap-x-16 gap-y-12 lg:grid-cols-[0.85fr_1.15fr]">
+			<div class="lg:sticky lg:top-28 lg:self-start">
+				<h2 class="text-[clamp(2rem,5vw,3.5rem)]">Six tools. None of them talk.</h2>
+				<p class="measure mt-8 text-lg text-ink-soft">
+					Nobody chose this setup. It piled up over the years, and the shop loses money in the gaps
+					between each piece.
+				</p>
+			</div>
+
+			<ol class="grid sm:grid-cols-2 sm:gap-x-12">
+				{
+					stack.map(([tool, gap], i) => (
+						<li class="flex gap-5 border-t border-rule py-7">
+							<span class="figure pt-1 text-sm text-brand-ink">{String(i + 1).padStart(2, '0')}</span>
+							<div>
+								<h3 class="font-display text-xl font-bold">{tool}</h3>
+								<p class="mt-1 text-ink-soft">{gap}</p>
+							</div>
+						</li>
+					))
+				}
+			</ol>
+		</div>
+	</section>
+
+	<!-- The solution: the same lines, now connected on the pass. -->
+	<section class="bg-sunk">
+		<div class="wrap py-[var(--section-y)]">
+			<div class="max-w-[34rem]">
+				<h2 class="text-[clamp(2rem,5vw,3.5rem)]">ocopus is the one that talks to all of them.</h2>
+			</div>
+			<p class="measure mt-8 text-lg text-ink-soft">
+				A modifier rung up at the counter reaches the right station. It cooks, it settles back onto
+				the bill, the stock comes off, the GST works itself out. One flow, not six islands.
+			</p>
+			<TicketRail class="mt-14" />
+		</div>
+	</section>
+
+	<!-- Where this stands. The honest number, kept plain, with warm glow. -->
+	<section class="has-aurora overflow-hidden bg-night text-night-ink">
+		<div aria-hidden="true" class="aurora aurora-night"></div>
+		<div class="wrap py-[var(--section-y)] text-center">
+			<p class="figure text-[clamp(6rem,20vw,14rem)] leading-[0.8] text-brand">0</p>
+			<h2 class="mx-auto mt-8 max-w-[20ch] text-[clamp(1.75rem,4vw,2.75rem)] text-night-ink">
+				shops are using this apart from mine
+			</h2>
+			<p class="mx-auto mt-8 max-w-[52ch] text-lg text-night-mute">
+				Everything works. Nothing has survived a Saturday night in someone else's shop yet. That gap
+				is the whole reason for this page, and it is the one thing I am asking ten owners to help me
+				close.
+			</p>
+			<a href={CTA.primary.href} class="btn btn-on-night mt-12 h-14 px-8 text-base">
+				{CTA.primary.label}
+			</a>
+		</div>
+	</section>
+
+	<!-- Modules: core always-on, then four group cards. -->
+	<section class="wrap py-[var(--section-y)]">
+		<div class="max-w-[46rem]">
+			<h2 class="text-[clamp(2rem,5vw,3.5rem)]">Switch on only what you need</h2>
+			<p class="measure mt-8 text-lg text-ink-soft">
+				Billing, orders and customers are always on and never billed apart. The other {
+					ADDON_MODULES.length
+				} switch on the day the shop reaches for them, and off again when the season turns.
+			</p>
+		</div>
+
+		<!-- Always-on core -->
+		<div class="mt-14 grid gap-4 sm:grid-cols-3">
+			{
+				CORE_MODULES.map((m) => (
+					<div class="rounded-[var(--radius-docket)] border border-brand-edge bg-brand-wash p-6">
+						<div class="flex items-center justify-between gap-3">
+							<h3 class="font-display text-lg font-bold">{m.name}</h3>
+							<span class="text-2xs font-bold uppercase tracking-[0.06em] text-brand-ink">
+								Always on
+							</span>
+						</div>
+						<p class="mt-2 text-sm text-ink-soft">{m.description}</p>
+					</div>
+				))
+			}
+		</div>
+
+		<!-- Add-on groups as soft cards -->
+		<div class="mt-4 grid gap-4 sm:grid-cols-2">
+			{
+				moduleGroups.map((g) => (
+					<div class="rounded-[var(--radius-docket)] border border-rule bg-surface p-6 shadow-[var(--lift-sm)]">
+						<div class="flex items-baseline justify-between gap-3">
+							<h3 class="font-display text-lg font-bold">{g.label}</h3>
+							<span class="text-2xs font-semibold text-ink-faint">{g.items.length} modules</span>
+						</div>
+						<p class="mt-1 text-sm text-ink-soft">{g.blurb}</p>
+						<ul class="mt-4 flex flex-wrap gap-2">
+							{g.items.map((m) => (
+								<li class="rounded-full bg-sunk px-3 py-1.5 text-sm font-semibold text-ink">
+									{m.name}
+								</li>
+							))}
+						</ul>
+					</div>
+				))
+			}
+		</div>
+
+		<a href="/product" class="link mt-12 inline-block">Everything that is built today</a>
+	</section>
+
+	<!-- Verticals. Warm photo cards. -->
+	<section class="bg-sunk">
+		<div class="wrap py-[var(--section-y)]">
+			<div class="max-w-[44rem]">
+				<h2 class="text-[clamp(2rem,5vw,3.5rem)]">One engine, four trades</h2>
+				<p class="measure mt-8 text-lg text-ink-soft">
+					A table booking and a salon appointment are the same record wearing different words, which
+					is how one person builds for all four.
+				</p>
+			</div>
+
+			<div class="mt-14 grid gap-5 sm:grid-cols-2">
+				{
+					VERTICALS.map((v) => (
+						<a
+							href={`/for/${v.slug}`}
+							class="group overflow-hidden rounded-[var(--radius-docket)] border border-rule bg-surface no-underline shadow-[var(--lift-sm)] transition-shadow duration-300 hover:shadow-[var(--lift-lg)]"
+						>
+							<div class="overflow-hidden">
+								<img
+									src={v.photo.src}
+									alt={v.photo.alt}
+									width="1400"
+									height="875"
+									loading="lazy"
+									decoding="async"
+									class="aspect-[16/10] w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+								/>
+							</div>
+							<div class="p-6">
+								<h3 class="font-display text-xl font-bold group-hover:text-brand-ink">{v.label}</h3>
+								<p class="measure-sm mt-1.5 text-sm text-ink-soft">{v.readiness}</p>
+							</div>
+						</a>
+					))
+				}
+			</div>
+		</div>
+	</section>
+
+	<!-- The plan: the assistant. Anchor for the "Read the plan" CTA. -->
+	<section id="vision" class="wrap py-[var(--section-y)] scroll-mt-24">
+		<div class="grid gap-16 lg:grid-cols-[1fr_0.9fr] lg:items-center lg:gap-24">
+			<div>
+				<p class="text-sm font-semibold text-brand-ink">The plan · building this next</p>
+				<h2 class="mt-6 max-w-[15ch] text-[clamp(2rem,5vw,3.5rem)]">Then stop opening it at all</h2>
+				<p class="measure mt-8 text-lg text-ink-soft">
+					Once the whole shop lives in one place, you should be able to just ask. How last weekend
+					went. What is about to run out. And it should act on the answer, not hand you a report and
+					leave the work to you.
+				</p>
+				<p class="measure mt-6 text-ink-soft">
+					This is where the platform is going, and the reason I am gathering the data in one place
+					first. It is not built yet. Partners help decide what it does first, and it is the wedge the
+					whole business is built to earn.
+				</p>
+			</div>
+
+			<AskPanel />
+		</div>
+	</section>
+
+	<!-- The offer. Two warm cards. -->
+	<section class="bg-sunk">
+		<div class="wrap py-[var(--section-y)]">
+			<h2 class="max-w-[18ch] text-[clamp(2rem,5vw,3.5rem)]">What I offer, and what I want back</h2>
+
+			<div class="mt-14 grid gap-5 sm:grid-cols-2">
+				<div class="rounded-[var(--radius-panel)] border border-brand-edge bg-brand-wash p-7 sm:p-8">
+					<p class="text-sm font-bold text-brand-ink">You get</p>
+					<ul class="mt-5 space-y-4">
+						<li class="border-t border-brand-edge pt-4">Every module, free, the whole time you are a partner.</li>
+						<li class="border-t border-brand-edge pt-4">Your menu, stock, staff and printers set up with you.</li>
+						<li class="border-t border-brand-edge pt-4">My phone number, and a fix that week when something blocks service.</li>
+						<li class="border-t border-brand-edge pt-4">The founding rate for life, once there is a rate.</li>
+					</ul>
+				</div>
+				<div class="rounded-[var(--radius-panel)] border border-rule bg-surface p-7 shadow-[var(--lift-sm)] sm:p-8">
+					<p class="text-sm font-bold text-ink">I ask for</p>
+					<ul class="mt-5 space-y-4">
+						<li class="border-t border-rule pt-4">Real service. Your actual customers, not a test account.</li>
+						<li class="border-t border-rule pt-4">Twenty minutes a week, the annoying parts included.</li>
+						<li class="border-t border-rule pt-4">One shift where I stand at the counter and watch.</li>
+						<li class="border-t border-rule pt-4">Nothing else. No fee, no contract, no case study.</li>
+					</ul>
+				</div>
+			</div>
+		</div>
+	</section>
+
+	<!-- FAQ -->
+	<section class="wrap py-[var(--section-y)]">
+		<div class="grid gap-12 lg:grid-cols-[0.5fr_1fr] lg:gap-20">
+			<div class="lg:sticky lg:top-28 lg:self-start">
+				<h2 class="text-[clamp(2rem,5vw,3.5rem)]">Fair questions</h2>
+				<p class="mt-6 text-ink-soft">
+					The rest are on the <a class="link" href="/design-partners">design-partner page</a>.
+				</p>
+			</div>
+			<FaqList items={homeFaq} />
+		</div>
+	</section>
+
+	<!-- Closing CTA: night aurora + giant wordmark finish. -->
+	<section class="has-aurora relative overflow-hidden bg-night text-night-ink">
+		<div aria-hidden="true" class="aurora aurora-night"></div>
+		<div class="wrap pt-[var(--section-y)]">
+			<div class="mx-auto max-w-[44rem] text-center">
+				<h2 class="text-[clamp(2.2rem,5.5vw,4rem)] text-night-ink">
+					Run the whole shop from one place.
+				</h2>
+				<p class="mx-auto mt-6 max-w-[46ch] text-lg text-night-mute">
+					Owners: join the first ten and help finish it, free. Investors: this is the wedge, and the
+					plan is a shop that runs itself.
+				</p>
+				<div class="mt-10 flex flex-wrap justify-center gap-3">
+					<a href={CTA.primary.href} class="btn btn-on-night h-14 px-8 text-base">{CTA.primary.label}</a>
+					<a href={`mailto:${SITE.email}`} class="btn btn-ghost-night h-14 px-7 text-base">
+						Talk to me
+					</a>
+				</div>
+			</div>
+		</div>
+
+		<!-- Giant wordmark, bleeding off the bottom edge. -->
+		<p
+			aria-hidden="true"
+			class="pointer-events-none mt-16 select-none text-center font-display font-extrabold leading-[0.72] tracking-[-0.04em] text-white/[0.06]"
+			style="font-size: clamp(6rem, 26vw, 26rem); margin-bottom: -0.16em;"
+		>
+			ocopus
+		</p>
+	</section>
+</Layout>

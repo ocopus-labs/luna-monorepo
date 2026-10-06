@@ -1,0 +1,38 @@
+# Normalise line endings to LF in the repository.
+#
+# Without this, editing on Windows writes CRLF, git stores CRLF, and a later
+# tool that writes LF (Prettier) rewrites the whole file, so a one-line change
+# lands as a whole-file diff. `text=auto` lets git decide what is text;
+# `eol=lf` fixes what goes into the repository.
+* text=auto eol=lf
+
+# Shell scripts must stay LF even in Windows working copies: the Docker
+# entrypoint is executed by /bin/sh inside a Linux image.
+*.sh text eol=lf
+
+# Binary: never touch these.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.webp binary
+*.avif binary
+*.pdf binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.eot binary
+*.mp3 binary
+*.mp4 binary
+*.zip binary
+*.db binary
+*.pptx binary
+*.docx binary
+*.xlsx binary
+
+# Generated; keep them out of diffs and language stats.
+pnpm-lock.yaml linguist-generated=true -diff
+apps/api/prisma/dbml/*.dbml linguist-generated=true
+package-lock.json linguist-generated=true -diff
+bun.lockb binary
