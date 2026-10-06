@@ -3,8 +3,17 @@ jest.mock('src/lib/locks', () => ({
   CronLock: () => () => undefined,
 }));
 
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, HttpException } from '@nestjs/common';
 import { SubscriptionService } from './subscription.service';
+
+/** The rejection of `p`, typed for assertions; fails if `p` resolves. */
+const rejectionOf = (p: Promise<unknown>): Promise<HttpException> =>
+  p.then(
+    () => {
+      throw new Error('expected a rejection');
+    },
+    (e: unknown) => e as HttpException,
+  );
 
 /**
  * BE-39: subscription checkout accepted any `returnUrl`, so the API could be
@@ -60,9 +69,9 @@ describe('createCheckoutSession returnUrl (BE-39)', () => {
   it('refuses a foreign returnUrl with RETURN_URL_NOT_ALLOWED before calling Dodo', async () => {
     const { service, dodo, planService } = makeService();
 
-    const err = await service
-      .createCheckoutSession(USER, 'pro', 'https://evil.test/phish')
-      .catch((e) => e);
+    const err = await rejectionOf(
+      service.createCheckoutSession(USER, 'pro', 'https://evil.test/phish'),
+    );
 
     expect(err).toBeInstanceOf(BadRequestException);
     expect(err.getResponse()).toEqual(
@@ -81,8 +90,11 @@ describe('createCheckoutSession returnUrl (BE-39)', () => {
       'http://localhost:5173/dashboard/billing?tab=plans',
     );
 
-    expect(dodo.createCheckoutSession.mock.calls[0][0].returnUrl).toBe(
-      'http://localhost:5173/dashboard/billing?tab=plans&from=checkout',
+    expect(dodo.createCheckoutSession).toHaveBeenCalledWith(
+      expect.objectContaining({
+        returnUrl:
+          'http://localhost:5173/dashboard/billing?tab=plans&from=checkout',
+      }),
     );
   });
 
@@ -91,8 +103,11 @@ describe('createCheckoutSession returnUrl (BE-39)', () => {
 
     await service.createCheckoutSession(USER, 'pro');
 
-    expect(dodo.createCheckoutSession.mock.calls[0][0].returnUrl).toBe(
-      'https://app.example.com/dashboard/subscriptions/result?from=checkout',
+    expect(dodo.createCheckoutSession).toHaveBeenCalledWith(
+      expect.objectContaining({
+        returnUrl:
+          'https://app.example.com/dashboard/subscriptions/result?from=checkout',
+      }),
     );
   });
 });

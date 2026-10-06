@@ -369,17 +369,16 @@ describe('FranchiseService.create — plan gate', () => {
     const { service, prisma } = makeService(null);
     prisma.franchise.findUnique.mockResolvedValue(null);
     userUpdateMany.mockClear();
-    prisma.$transaction.mockImplementation(
-      async (cb: (tx: unknown) => unknown) =>
-        cb({
-          franchise: {
-            create: jest
-              .fn()
-              .mockResolvedValue({ id: 'f-9', name: 'Acme Group' }),
-          },
-          franchiseUser: { create: jest.fn().mockResolvedValue({}) },
-          user: { updateMany: userUpdateMany },
-        }),
+    prisma.$transaction.mockImplementation((cb: (tx: unknown) => unknown) =>
+      cb({
+        franchise: {
+          create: jest
+            .fn()
+            .mockResolvedValue({ id: 'f-9', name: 'Acme Group' }),
+        },
+        franchiseUser: { create: jest.fn().mockResolvedValue({}) },
+        user: { updateMany: userUpdateMany },
+      }),
     );
 
     await service.create(DTO, 'u-pro');

@@ -43,13 +43,13 @@ describe('limitOrNull', () => {
     [0, 0],
     [100, 100],
   ])('%p -> %p', (input, expected) => {
-    expect(limitOrNull(input as number | null | undefined)).toBe(expected);
+    expect(limitOrNull(input)).toBe(expected);
   });
 });
 
 describe('toPlanDto', () => {
   it('maps unlimited to null, keeps 0 as not included, formats prices', () => {
-    const dto = toPlanDto(PRO as never);
+    const dto = toPlanDto(PRO);
 
     expect(dto).toEqual({
       id: 'p-pro',
@@ -79,11 +79,11 @@ describe('toPlanDto', () => {
   });
 
   it('handles a row read back from the JSON cache (Decimal as string)', () => {
-    const cached = JSON.parse(
+    const cached: unknown = JSON.parse(
       JSON.stringify({ ...PRO, dodoProductId: null, priceYearly: null }),
     );
 
-    const dto = toPlanDto(cached);
+    const dto = toPlanDto(cached as typeof PRO);
 
     expect(dto.priceMonthly).toBe('2499.00');
     expect(dto.priceYearly).toBeNull();
@@ -112,7 +112,7 @@ describe('toSubscriptionDto', () => {
       createdAt: new Date(),
       updatedAt: new Date(),
       plan: PRO,
-    } as never);
+    });
 
     expect(dto).toEqual(
       expect.objectContaining({

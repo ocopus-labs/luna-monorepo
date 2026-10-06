@@ -4,12 +4,22 @@ import {
   ExecutionContext,
   PayloadTooLargeException,
   UnsupportedMediaTypeException,
+  HttpException,
 } from '@nestjs/common';
 import { of } from 'rxjs';
 import { Readable } from 'stream';
 import { ImageFileInterceptor } from './image-file.interceptor';
 import { MAX_IMAGE_BYTES } from './media.constants';
 import { MediaService, sniffImageType } from './media.service';
+
+/** The rejection of `p`, typed for assertions; fails if `p` resolves. */
+const rejectionOf = (p: Promise<unknown>): Promise<HttpException> =>
+  p.then(
+    () => {
+      throw new Error('expected a rejection');
+    },
+    (e: unknown) => e as HttpException,
+  );
 
 /**
  * Shared image upload (BE-CAT-02). Proves the type is judged from the bytes
@@ -93,15 +103,17 @@ describe('MediaService.uploadImage', () => {
 
     await service.uploadImage(file(PNG, 'image/jpeg'));
 
-    expect(cloudinary.uploadImageBuffer.mock.calls[0][1]).toBe('image/png');
+    expect(cloudinary.uploadImageBuffer).toHaveBeenCalledWith(
+      PNG,
+      'image/png',
+      { folder: 'avatars', maxDimension: 512 },
+    );
   });
 
   it('refuses an SVG declared as PNG with IMAGE_TYPE_NOT_ALLOWED', async () => {
     const { service, cloudinary } = makeService();
 
-    const err = await service
-      .uploadImage(file(SVG, 'image/png'))
-      .catch((e) => e);
+    const err = await rejectionOf(service.uploadImage(file(SVG, 'image/png')));
 
     expect(err).toBeInstanceOf(UnsupportedMediaTypeException);
     expect(err.getStatus()).toBe(415);
@@ -114,7 +126,7 @@ describe('MediaService.uploadImage', () => {
   it('refuses a missing file with IMAGE_REQUIRED', async () => {
     const { service } = makeService();
 
-    const err = await service.uploadImage(undefined).catch((e) => e);
+    const err = await rejectionOf(service.uploadImage(undefined));
 
     expect(err).toBeInstanceOf(BadRequestException);
     expect(err.getResponse()).toEqual(
@@ -126,9 +138,7 @@ describe('MediaService.uploadImage', () => {
     const { service, cloudinary } = makeService();
     const big = Buffer.concat([JPEG, Buffer.alloc(MAX_IMAGE_BYTES)]);
 
-    const err = await service
-      .uploadImage(file(big, 'image/jpeg'))
-      .catch((e) => e);
+    const err = await rejectionOf(service.uploadImage(file(big, 'image/jpeg')));
 
     expect(err).toBeInstanceOf(PayloadTooLargeException);
     expect(err.getResponse()).toEqual(
@@ -180,9 +190,12 @@ describe('ImageFileInterceptor', () => {
   it('re-throws multer’s size cap with the IMAGE_TOO_LARGE code', async () => {
     const interceptor = new ImageFileInterceptor();
 
-    const err = await interceptor
-      .intercept(context(multipartRequest(MAX_IMAGE_BYTES + 1)), next)
-      .catch((e) => e);
+    const err = await rejectionOf(
+      interceptor.intercept(
+        context(multipartRequest(MAX_IMAGE_BYTES + 1)),
+        next,
+      ),
+    );
 
     expect(err).toBeInstanceOf(PayloadTooLargeException);
     expect(err.getResponse()).toEqual(

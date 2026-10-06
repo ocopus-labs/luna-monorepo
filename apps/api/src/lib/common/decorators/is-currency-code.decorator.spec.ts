@@ -21,7 +21,7 @@ class Probe {
 }
 
 const errorsFor = async (cls: new () => object, body: object) =>
-  validate(plainToInstance(cls, body) as object, { whitelist: true });
+  validate(plainToInstance(cls, body), { whitelist: true });
 
 describe('IsCurrencyCode', () => {
   it.each(['INR', 'USD', 'EUR', 'AED'])('accepts %s', async (currency) => {

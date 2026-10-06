@@ -1,10 +1,19 @@
-import { ConflictException } from '@nestjs/common';
+import { ConflictException, HttpException } from '@nestjs/common';
 import {
   AnonymizationService,
   DELETION_GRACE_PERIOD_DAYS,
   deletionScheduledFor,
 } from './anonymization.service';
 import { DataRetentionService } from './data-retention.service';
+
+/** The rejection of `p`, typed for assertions; fails if `p` resolves. */
+const rejectionOf = (p: Promise<unknown>): Promise<HttpException> =>
+  p.then(
+    () => {
+      throw new Error('expected a rejection');
+    },
+    (e: unknown) => e as HttpException,
+  );
 
 /**
  * Account deletion (BE-12, PRD 01 AUTH-FR-25..27). Proves the owned-business
@@ -14,6 +23,8 @@ import { DataRetentionService } from './data-retention.service';
  * retention cron never anonymises someone who owns a business by then.
  */
 const DAY = 24 * 60 * 60 * 1000;
+/** `expect.any(Date)` without leaking `any` into the object literals. */
+const ANY_DATE: unknown = expect.any(Date);
 
 function makePrisma(opts: {
   businesses?: { id: string; name: string; slug: string }[];
@@ -86,7 +97,7 @@ describe('AnonymizationService.requestDeletion', () => {
     const prisma = makePrisma({ businesses: [biz] });
     const service = new AnonymizationService(prisma as never);
 
-    const err = await service.requestDeletion('u-1').catch((e) => e);
+    const err = await rejectionOf(service.requestDeletion('u-1'));
 
     expect(err).toBeInstanceOf(ConflictException);
     expect(err.getStatus()).toBe(409);
@@ -104,7 +115,7 @@ describe('AnonymizationService.requestDeletion', () => {
     const prisma = makePrisma({ franchises: [fr] });
     const service = new AnonymizationService(prisma as never);
 
-    const err = await service.requestDeletion('u-1').catch((e) => e);
+    const err = await rejectionOf(service.requestDeletion('u-1'));
 
     expect(err).toBeInstanceOf(ConflictException);
     expect(err.getResponse()).toEqual(
@@ -125,9 +136,10 @@ describe('AnonymizationService.requestDeletion', () => {
 
     expect(prisma.user.update).toHaveBeenCalledWith({
       where: { id: 'u-1' },
-      data: { deletionRequestedAt: expect.any(Date) },
+      data: { deletionRequestedAt: ANY_DATE },
     });
-    const requested = res.deletionRequestedAt as Date;
+    const requested = res.deletionRequestedAt;
+    if (!requested) throw new Error('expected deletionRequestedAt');
     expect(requested.getTime()).toBeGreaterThanOrEqual(before);
     expect(res.deletionScheduledFor).toEqual(
       new Date(requested.getTime() + DELETION_GRACE_PERIOD_DAYS * DAY),
@@ -213,13 +225,12 @@ describe('DataRetentionService — deletion sweep', () => {
 
     await service.executeRetentionPolicies();
 
+    const where: unknown = expect.objectContaining({
+      deletionRequestedAt: { lt: ANY_DATE },
+      NOT: { email: { endsWith: '@redacted.local' } },
+    });
     expect(prisma.user.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: expect.objectContaining({
-          deletionRequestedAt: { lt: expect.any(Date) },
-          NOT: { email: { endsWith: '@redacted.local' } },
-        }),
-      }),
+      expect.objectContaining({ where }),
     );
     expect(anonymization.anonymizeUser).toHaveBeenCalledWith('u-1');
   });

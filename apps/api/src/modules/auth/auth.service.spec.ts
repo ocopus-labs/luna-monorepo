@@ -1,4 +1,8 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  NotFoundException,
+  HttpException,
+} from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import {
@@ -7,6 +11,15 @@ import {
   normalizePreferences,
 } from './auth.service';
 import { UpdatePreferencesDto } from './dto/update-preferences.dto';
+
+/** The rejection of `p`, typed for assertions; fails if `p` resolves. */
+const rejectionOf = (p: Promise<unknown>): Promise<HttpException> =>
+  p.then(
+    () => {
+      throw new Error('expected a rejection');
+    },
+    (e: unknown) => e as HttpException,
+  );
 
 /**
  * Profile and preferences (BE-12 profile fields, BE-36 display preferences,
@@ -20,12 +33,16 @@ const BIZ = '5b0c6f8e-1f7a-4a57-9a43-8a3c3c0e9c11';
 function makeService(stored: unknown = null, membership = true) {
   const prisma = {
     user: {
-      findUnique: jest.fn().mockImplementation(({ select }) => {
-        if (select?.preferences)
-          return Promise.resolve({ preferences: stored });
-        if (select?.banned) return Promise.resolve({ banned: false });
-        return Promise.resolve(null);
-      }),
+      findUnique: jest
+        .fn()
+        .mockImplementation(
+          ({ select }: { select?: Record<string, boolean> }) => {
+            if (select?.preferences)
+              return Promise.resolve({ preferences: stored });
+            if (select?.banned) return Promise.resolve({ banned: false });
+            return Promise.resolve(null);
+          },
+        ),
       update: jest.fn().mockResolvedValue({}),
     },
     businessUser: {
@@ -162,9 +179,9 @@ describe('AuthService preferences', () => {
   it('rejects a defaultBusinessId the user cannot open', async () => {
     const { service, prisma } = makeService(null, false);
 
-    const err = await service
-      .updateUserPreferences('u-1', { defaultBusinessId: BIZ })
-      .catch((e) => e);
+    const err = await rejectionOf(
+      service.updateUserPreferences('u-1', { defaultBusinessId: BIZ }),
+    );
 
     expect(err).toBeInstanceOf(BadRequestException);
     expect(err.getResponse()).toEqual(
