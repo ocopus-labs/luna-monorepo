@@ -25,6 +25,12 @@ describe('Sidebar, Card, Badge, StatusBadge, Skeleton, EmptyState, ErrorState', 
     expect(screen.getByText('Paid')).toBeInTheDocument();
     expect(document.querySelector('[data-skeleton]')).toHaveAttribute('aria-hidden', 'true');
     expect(screen.getByRole('heading', { name: 'No orders yet' })).toBeInTheDocument();
+    const start = screen
+      .getByRole('heading', { name: 'No categories yet' })
+      .closest('[data-align]');
+    expect(start).toHaveAttribute('data-align', 'start');
+    expect(start).toHaveClass('text-left');
+    expect(start).not.toHaveClass('border-dashed');
     await expectAccessible();
   });
 

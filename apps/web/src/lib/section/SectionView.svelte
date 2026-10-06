@@ -1,0 +1,91 @@
+<script lang="ts" generics="T">
+  import type { Snippet } from 'svelte';
+  import type { SectionState } from '@ocopus/client-core';
+  import { ErrorState } from '@ocopus/ui';
+  import StateNotice from './StateNotice.svelte';
+
+  /**
+   * Renders exactly one §6.1 state for an independently loaded section
+   * (PRD 00 `FND-FR-34/35`, GAPS-13): a structure-mirroring skeleton while
+   * loading, the error with Retry (keeping stale rows when there are some),
+   * forbidden, feature-disabled, plan-required, empty, or the data. A failed
+   * or forbidden load is never drawn as empty.
+   */
+  interface Props {
+    state: SectionState<T>;
+    /** What the section holds, for the copy ("items", "categories"). */
+    noun: string;
+    onRetry?: () => void;
+    retrying?: boolean;
+    loading: Snippet;
+    empty: Snippet;
+    data: Snippet<[T]>;
+    /** Where an owner turns the feature on, when the feature is off. */
+    featureHref?: string | null;
+    featureLabel?: string;
+    level?: 2 | 3;
+  }
+
+  let {
+    state,
+    noun,
+    onRetry,
+    retrying = false,
+    loading,
+    empty,
+    data,
+    featureHref = null,
+    featureLabel = 'This feature',
+    level = 2,
+  }: Props = $props();
+</script>
+
+{#if state.status === 'loading'}
+  <div aria-busy="true" aria-live="polite">
+    <span class="sr-only">Loading {noun}…</span>
+    {@render loading()}
+  </div>
+{:else if state.status === 'error'}
+  <div class="flex flex-col gap-6">
+    <ErrorState
+      {level}
+      title="Couldn't load {noun}"
+      message={state.error.message}
+      {onRetry}
+      {retrying}
+      class="items-start text-left"
+    />
+    {#if state.stale !== undefined}{@render data(state.stale)}{/if}
+  </div>
+{:else if state.status === 'forbidden'}
+  <StateNotice
+    {level}
+    icon="forbidden"
+    title="You can't see {noun}"
+    body="Your role in this business doesn't include them. Ask an owner if you need access."
+  />
+{:else if state.status === 'feature-disabled'}
+  <StateNotice
+    {level}
+    icon="lock"
+    title="{featureLabel} is turned off"
+    body={featureHref
+      ? 'Turn it on in Settings to use it here.'
+      : 'An owner can turn it on in Settings.'}
+    href={featureHref}
+    action="Open Settings"
+  />
+{:else if state.status === 'plan-required'}
+  <StateNotice
+    {level}
+    icon="lock"
+    title="Not on your plan"
+    body={state.error.message}
+    href="/dashboard/billing"
+    action="See plans"
+  />
+{:else if state.status === 'empty'}
+  {@render empty()}
+{:else}
+  {@render data(state.data)}
+{/if}

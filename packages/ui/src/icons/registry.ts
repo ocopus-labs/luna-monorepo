@@ -18,6 +18,14 @@ export const ICON_REGISTRY = {
   'arrow-up-right': 'arrow-right-up',
   'chevron-down': 'alt-arrow-down',
   'chevron-right': 'alt-arrow-right',
+  'chevron-left': 'alt-arrow-left',
+  'chevrons-left': 'double-alt-arrow-left',
+  'chevrons-right': 'double-alt-arrow-right',
+  'sort-asc': 'sort-from-bottom-to-top',
+  'sort-desc': 'sort-from-top-to-bottom',
+  pin: 'pin',
+  columns: 'widget',
+  export: 'export',
   'chevrons-up-down': 'sort-vertical',
   close: 'close',
   plus: 'add',
@@ -44,6 +52,18 @@ export const ICON_REGISTRY = {
   mail: 'letter',
   date: 'calendar-minimalistic',
   history: 'history',
+
+  // Catalog and data
+  drag: 'hamburger-menu',
+  edit: 'pen-2',
+  barcode: 'code-scan',
+  filter: 'filter',
+  tag: 'tag',
+  percent: 'tag-price',
+  'arrow-up': 'alt-arrow-up',
+  'arrow-down': 'alt-arrow-down',
+  layers: 'layers-minimalistic',
+  leaf: 'leaf',
 
   // Account area
   profile: 'user-circle',

@@ -29,10 +29,18 @@ export { default as Select, type SelectOption } from './select/Select.svelte';
 export { default as Combobox } from './combobox/Combobox.svelte';
 export { default as TimeInput } from './time-input/TimeInput.svelte';
 export { default as FileButton } from './file-button/FileButton.svelte';
+export { default as MoneyInput, type MoneyInputProps } from './money-input/MoneyInput.svelte';
+export {
+  finishMoneyInput,
+  moneyMinorDigits,
+  moneySymbol,
+  sanitizeMoneyInput,
+} from './money-input/sanitize';
 
 // Overlays
 export { Dialog } from './dialog';
 export { Sheet } from './sheet';
+export { Popover } from './popover';
 export { DropdownMenu } from './dropdown-menu';
 export { default as Tooltip } from './tooltip/Tooltip.svelte';
 
@@ -53,6 +61,25 @@ export {
 } from './stepper/Stepper.svelte';
 
 // Data
+export { Table } from './table';
+export { createTable, mergeObjects } from './table/create-table.svelte';
+// The TanStack Table pieces the app needs, re-exported so apps depend on
+// `@ocopus/ui`, not on table-core directly.
+export {
+  getCoreRowModel,
+  type ColumnDef,
+  type ColumnFiltersState,
+  type PaginationState,
+  type Row,
+  type RowSelectionState,
+  type Table as TanStackTable,
+  type SortingState,
+  type TableState,
+  type Updater,
+  type VisibilityState,
+} from '@tanstack/table-core';
+export * from './data-table';
+export { default as ReorderList } from './reorder-list/ReorderList.svelte';
 export { default as Progress } from './progress/Progress.svelte';
 export { default as Badge } from './badge/Badge.svelte';
 export { default as Avatar } from './avatar/Avatar.svelte';

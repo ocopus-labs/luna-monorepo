@@ -1,0 +1,36 @@
+import type { ColumnDef } from '@tanstack/table-core';
+import { renderComponent } from './render';
+import RowActions, { type RowAction } from './RowActions.svelte';
+import './types';
+
+export type { RowAction };
+
+export const ACTIONS_COLUMN_ID = '__actions';
+
+/**
+ * A row actions column: a "more" menu per row, never sortable, hidden from
+ * export. `label` names the row in the button ("Actions for Masala dosa").
+ */
+export function actionsColumn<T>(options: {
+  actions: (row: T) => readonly RowAction[];
+  label: (row: T) => string;
+}): ColumnDef<T> {
+  return {
+    id: ACTIONS_COLUMN_ID,
+    header: () => '',
+    size: 56,
+    enableSorting: false,
+    enableHiding: false,
+    enableResizing: false,
+    enableColumnFilter: false,
+    enableGlobalFilter: false,
+    enableGrouping: false,
+    enablePinning: false,
+    meta: { label: 'Actions', align: 'end', exportValue: false },
+    cell: ({ row }) =>
+      renderComponent(RowActions, {
+        actions: options.actions(row.original),
+        label: options.label(row.original),
+      }),
+  };
+}

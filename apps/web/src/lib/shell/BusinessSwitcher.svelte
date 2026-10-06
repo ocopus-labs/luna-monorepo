@@ -19,6 +19,8 @@
     onSwitch?: () => void;
     /** Replace the current history entry (used from the More sheet). */
     replaceState?: boolean;
+    /** Where the menu opens: below the switcher at the top of the rail. */
+    side?: 'top' | 'bottom';
     class?: string;
   }
 
@@ -28,6 +30,7 @@
     businesses,
     onSwitch,
     replaceState = false,
+    side = 'bottom',
     class: className,
   }: Props = $props();
 
@@ -46,9 +49,10 @@
         {...props}
         variant="ghost"
         block
-        class="h-auto min-h-14 justify-start gap-3 px-2 text-left {className ?? ''}"
-        aria-label="Switch business. Current: {current.name}, {roleLabel}"
+        class="h-auto min-h-14 justify-start gap-3 bg-sidebar-accent/60 px-2 text-left hover:bg-sidebar-accent {className ??
+          ''}"
       >
+        <span class="sr-only">Switch business, current:</span>
         <span
           class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary text-sm font-semibold text-primary-foreground"
           aria-hidden="true">{current.name.charAt(0)}</span
@@ -61,11 +65,7 @@
       </Button>
     {/snippet}
   </DropdownMenu.Trigger>
-  <DropdownMenu.Content
-    side="top"
-    align="start"
-    class="w-(--bits-dropdown-menu-anchor-width) min-w-60"
-  >
+  <DropdownMenu.Content {side} align="start" class="w-(--bits-dropdown-menu-anchor-width) min-w-60">
     <DropdownMenu.Group>
       <DropdownMenu.GroupHeading>Businesses</DropdownMenu.GroupHeading>
       {#if businesses === null}

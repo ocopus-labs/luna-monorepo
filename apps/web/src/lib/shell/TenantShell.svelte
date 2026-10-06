@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import type { BusinessContext, BusinessSummary } from '@ocopus/client-core';
-  import { Badge, BottomNav, Sidebar } from '@ocopus/ui';
+  import { Badge, BottomNav } from '@ocopus/ui';
   import { goto, pushState } from '$app/navigation';
   import { page } from '$app/state';
   import { publicEnv } from '$lib/env';
@@ -13,20 +13,28 @@
   import MoreSheet from './MoreSheet.svelte';
   import NavGroups from './NavGroups.svelte';
   import PlanCard from './PlanCard.svelte';
+  import ShellPlanes from './ShellPlanes.svelte';
   import UserMenu from './UserMenu.svelte';
   import DeletionBanner from '$lib/account/DeletionBanner.svelte';
   import { effectiveDeletion, type PendingDeletion } from '$lib/account/deletion.svelte';
 
   /**
-   * The tenant app shell (PRD 00; design refs R01, R05, R06, R14): grouped
-   * sidebar with the business switcher in its footer on md+, a top bar, and
-   * below md a bottom nav of at most three slots plus More.
+   * The tenant app shell (PRD 00 §3–4; design refs R01, R05, R06, R14). Same
+   * planes as the account shell (`ShellPlanes`): the rail holds the wordmark
+   * with the owner's plan badge, the business switcher, the capability-
+   * filtered nav and the user menu; the page is the second plane. Below `md`
+   * the rail becomes a bottom nav of at most three slots plus More, and More
+   * opens the identity, the switcher and the full nav in a sheet.
+   *
+   * The business's palette is applied to `<html>` by the server on the first
+   * paint and kept in step on client navigation (root layout), so everything
+   * inside a business wears the owner's colours (FND-FR-120).
    */
   interface Props {
     context: BusinessContext;
     businesses: readonly BusinessSummary[] | null;
     nav: ShellNav;
-    user: { name: string; email: string };
+    user: { name: string; email: string; image?: string | null };
     roleLabel: string;
     planBadge: string | null;
     planNotice: PlanNotice | null;
@@ -76,44 +84,52 @@
   }
 </script>
 
-<a
-  href="#main"
-  class="sr-only z-50 rounded-lg bg-primary px-4 py-3 text-primary-foreground focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
->
-  Skip to content
-</a>
+{#snippet deletionBanner()}
+  {#if pendingDeletion}<DeletionBanner deletion={pendingDeletion} />{/if}
+{/snippet}
 
-<div class="flex min-h-dvh bg-background">
-  <Sidebar.Root>
-    {#snippet header()}<Brand name={appName} />{/snippet}
+{#snippet plan()}
+  {#if planBadge}
+    <Badge tone="primary" aria-label="Plan: {planBadge}">{planBadge}</Badge>
+  {/if}
+{/snippet}
+
+<ShellPlanes contentClass="max-w-6xl" banner={pendingDeletion ? deletionBanner : undefined}>
+  {#snippet railHeader()}
+    <div class="flex flex-col gap-4">
+      <div class="flex items-center justify-between gap-2 px-3 pt-2">
+        <a href="/dashboard" class="-m-1 rounded-lg p-1" aria-label="{appName}, all businesses">
+          <Brand name={appName} />
+        </a>
+        {@render plan()}
+      </div>
+      <BusinessSwitcher current={business} {roleLabel} {businesses} side="bottom" />
+    </div>
+  {/snippet}
+  {#snippet railNav()}
     <NavGroups groups={nav.groups} activeHref={currentHref} label="Main" />
-    {#snippet footer()}
-      <div class="flex flex-col gap-3">
-        {#if planNotice}<PlanCard notice={planNotice} />{/if}
-        <BusinessSwitcher current={business} {roleLabel} {businesses} />
-      </div>
-    {/snippet}
-  </Sidebar.Root>
-
-  <div class="flex min-w-0 flex-1 flex-col">
-    <header
-      class="sticky top-0 z-30 flex h-16 shrink-0 items-center gap-3 border-b bg-background/95 px-4 backdrop-blur md:px-8"
-    >
-      <span class="min-w-0 truncate font-semibold text-foreground md:hidden">{business.name}</span>
-      <div class="ml-auto flex items-center gap-2">
-        {#if planBadge}
-          <Badge tone="primary" aria-label="Plan: {planBadge}">{planBadge}</Badge>
-        {/if}
-        <UserMenu {user} {roleLabel} />
-      </div>
-    </header>
-
-    {#if pendingDeletion}<DeletionBanner deletion={pendingDeletion} />{/if}
-    <main id="main" tabindex="-1" class="flex-1 px-4 pt-6 pb-32 outline-none md:px-8 md:pb-10">
-      {@render children()}
-    </main>
-  </div>
-</div>
+  {/snippet}
+  {#snippet railFooter()}
+    {#if planNotice}<PlanCard notice={planNotice} />{/if}
+    <div class="border-t border-sidebar-border pt-2">
+      <UserMenu {user} wide />
+    </div>
+  {/snippet}
+  {#snippet mobileHeader()}
+    <div class="flex min-w-0 items-center gap-2.5">
+      <span
+        class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-sm font-semibold text-primary-foreground"
+        aria-hidden="true">{business.name.charAt(0)}</span
+      >
+      <span class="truncate font-semibold text-foreground">{business.name}</span>
+    </div>
+    <div class="flex shrink-0 items-center gap-2">
+      {@render plan()}
+      <UserMenu {user} {roleLabel} />
+    </div>
+  {/snippet}
+  {@render children()}
+</ShellPlanes>
 
 <BottomNav
   items={bottomItems}
