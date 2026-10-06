@@ -1,13 +1,16 @@
 import 'reflect-metadata';
 import { Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
-import { SCHEDULE_CRON_OPTIONS } from '@nestjs/schedule/dist/schedule.constants';
 import {
   CronLock,
   DistributedLock,
   LockRedisClient,
   setCronLockForTests,
 } from './distributed-lock';
+
+// The metadata key @Cron() writes. @nestjs/schedule 12 exports only its root
+// entry, so its `dist/schedule.constants` can no longer be imported.
+const SCHEDULE_CRON_OPTIONS = 'SCHEDULE_CRON_OPTIONS';
 
 /**
  * In-memory stand-in for the ioredis calls the lock makes: SET … PX … NX and

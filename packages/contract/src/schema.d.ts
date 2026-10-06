@@ -18474,13 +18474,17 @@ export interface operations {
                         /**
                          * @example {
                          *       "database": {
+                         *         "responseTime": 12,
                          *         "status": "up"
                          *       }
                          *     }
                          */
                         details?: {
                             [key: string]: {
-                                status: string;
+                                /** @description Time the health indicator took to respond, in ms */
+                                responseTime?: number;
+                                /** @enum {string} */
+                                status: "up" | "degraded" | "down";
                             } & {
                                 [key: string]: unknown;
                             };
@@ -18488,7 +18492,10 @@ export interface operations {
                         /** @example {} */
                         error?: {
                             [key: string]: {
-                                status: string;
+                                /** @description Time the health indicator took to respond, in ms */
+                                responseTime?: number;
+                                /** @enum {string} */
+                                status: "up" | "degraded" | "down";
                             } & {
                                 [key: string]: unknown;
                             };
@@ -18496,19 +18503,26 @@ export interface operations {
                         /**
                          * @example {
                          *       "database": {
+                         *         "responseTime": 12,
                          *         "status": "up"
                          *       }
                          *     }
                          */
                         info?: {
                             [key: string]: {
-                                status: string;
+                                /** @description Time the health indicator took to respond, in ms */
+                                responseTime?: number;
+                                /** @enum {string} */
+                                status: "up" | "degraded" | "down";
                             } & {
                                 [key: string]: unknown;
                             };
                         } | null;
-                        /** @example ok */
-                        status?: string;
+                        /**
+                         * @example ok
+                         * @enum {string}
+                         */
+                        status?: "ok" | "degraded";
                     };
                 };
             };
@@ -18522,17 +18536,22 @@ export interface operations {
                         /**
                          * @example {
                          *       "database": {
+                         *         "responseTime": 12,
                          *         "status": "up"
                          *       },
                          *       "redis": {
                          *         "message": "Could not connect",
+                         *         "responseTime": 3005,
                          *         "status": "down"
                          *       }
                          *     }
                          */
                         details?: {
                             [key: string]: {
-                                status: string;
+                                /** @description Time the health indicator took to respond, in ms */
+                                responseTime?: number;
+                                /** @enum {string} */
+                                status: "up" | "degraded" | "down";
                             } & {
                                 [key: string]: unknown;
                             };
@@ -18541,13 +18560,17 @@ export interface operations {
                          * @example {
                          *       "redis": {
                          *         "message": "Could not connect",
+                         *         "responseTime": 3005,
                          *         "status": "down"
                          *       }
                          *     }
                          */
                         error?: {
                             [key: string]: {
-                                status: string;
+                                /** @description Time the health indicator took to respond, in ms */
+                                responseTime?: number;
+                                /** @enum {string} */
+                                status: "up" | "degraded" | "down";
                             } & {
                                 [key: string]: unknown;
                             };
@@ -18555,19 +18578,26 @@ export interface operations {
                         /**
                          * @example {
                          *       "database": {
+                         *         "responseTime": 12,
                          *         "status": "up"
                          *       }
                          *     }
                          */
                         info?: {
                             [key: string]: {
-                                status: string;
+                                /** @description Time the health indicator took to respond, in ms */
+                                responseTime?: number;
+                                /** @enum {string} */
+                                status: "up" | "degraded" | "down";
                             } & {
                                 [key: string]: unknown;
                             };
                         } | null;
-                        /** @example error */
-                        status?: string;
+                        /**
+                         * @example error
+                         * @enum {string}
+                         */
+                        status?: "error" | "shutting_down";
                     };
                 };
             };
@@ -18609,13 +18639,17 @@ export interface operations {
                         /**
                          * @example {
                          *       "database": {
+                         *         "responseTime": 12,
                          *         "status": "up"
                          *       }
                          *     }
                          */
                         details?: {
                             [key: string]: {
-                                status: string;
+                                /** @description Time the health indicator took to respond, in ms */
+                                responseTime?: number;
+                                /** @enum {string} */
+                                status: "up" | "degraded" | "down";
                             } & {
                                 [key: string]: unknown;
                             };
@@ -18623,7 +18657,10 @@ export interface operations {
                         /** @example {} */
                         error?: {
                             [key: string]: {
-                                status: string;
+                                /** @description Time the health indicator took to respond, in ms */
+                                responseTime?: number;
+                                /** @enum {string} */
+                                status: "up" | "degraded" | "down";
                             } & {
                                 [key: string]: unknown;
                             };
@@ -18631,19 +18668,26 @@ export interface operations {
                         /**
                          * @example {
                          *       "database": {
+                         *         "responseTime": 12,
                          *         "status": "up"
                          *       }
                          *     }
                          */
                         info?: {
                             [key: string]: {
-                                status: string;
+                                /** @description Time the health indicator took to respond, in ms */
+                                responseTime?: number;
+                                /** @enum {string} */
+                                status: "up" | "degraded" | "down";
                             } & {
                                 [key: string]: unknown;
                             };
                         } | null;
-                        /** @example ok */
-                        status?: string;
+                        /**
+                         * @example ok
+                         * @enum {string}
+                         */
+                        status?: "ok" | "degraded";
                     };
                 };
             };
@@ -18657,17 +18701,22 @@ export interface operations {
                         /**
                          * @example {
                          *       "database": {
+                         *         "responseTime": 12,
                          *         "status": "up"
                          *       },
                          *       "redis": {
                          *         "message": "Could not connect",
+                         *         "responseTime": 3005,
                          *         "status": "down"
                          *       }
                          *     }
                          */
                         details?: {
                             [key: string]: {
-                                status: string;
+                                /** @description Time the health indicator took to respond, in ms */
+                                responseTime?: number;
+                                /** @enum {string} */
+                                status: "up" | "degraded" | "down";
                             } & {
                                 [key: string]: unknown;
                             };
@@ -18676,13 +18725,17 @@ export interface operations {
                          * @example {
                          *       "redis": {
                          *         "message": "Could not connect",
+                         *         "responseTime": 3005,
                          *         "status": "down"
                          *       }
                          *     }
                          */
                         error?: {
                             [key: string]: {
-                                status: string;
+                                /** @description Time the health indicator took to respond, in ms */
+                                responseTime?: number;
+                                /** @enum {string} */
+                                status: "up" | "degraded" | "down";
                             } & {
                                 [key: string]: unknown;
                             };
@@ -18690,19 +18743,26 @@ export interface operations {
                         /**
                          * @example {
                          *       "database": {
+                         *         "responseTime": 12,
                          *         "status": "up"
                          *       }
                          *     }
                          */
                         info?: {
                             [key: string]: {
-                                status: string;
+                                /** @description Time the health indicator took to respond, in ms */
+                                responseTime?: number;
+                                /** @enum {string} */
+                                status: "up" | "degraded" | "down";
                             } & {
                                 [key: string]: unknown;
                             };
                         } | null;
-                        /** @example error */
-                        status?: string;
+                        /**
+                         * @example error
+                         * @enum {string}
+                         */
+                        status?: "error" | "shutting_down";
                     };
                 };
             };

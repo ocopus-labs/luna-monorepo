@@ -1,8 +1,7 @@
 import { Injectable, OnModuleDestroy } from '@nestjs/common';
 import {
-  HealthIndicator,
   HealthIndicatorResult,
-  HealthCheckError,
+  HealthIndicatorService,
 } from '@nestjs/terminus';
 import Redis from 'ioredis';
 import { withTimeout } from './with-timeout';
@@ -14,11 +13,12 @@ import { withTimeout } from './with-timeout';
  * REDIS_URL is unset, which is the supported single-instance dev setup.
  */
 @Injectable()
-export class RedisHealthIndicator
-  extends HealthIndicator
-  implements OnModuleDestroy
-{
+export class RedisHealthIndicator implements OnModuleDestroy {
   private client: Redis | null = null;
+
+  constructor(
+    private readonly healthIndicatorService: HealthIndicatorService,
+  ) {}
 
   private getClient(): Redis | null {
     const url = process.env.REDIS_URL;
@@ -38,24 +38,23 @@ export class RedisHealthIndicator
     return this.client;
   }
 
+  /** Reports `down` (rather than throwing) on failure; see PrismaHealthIndicator. */
   async isHealthy(
     key: string,
     timeoutMs = 2000,
   ): Promise<HealthIndicatorResult> {
+    const indicator = this.healthIndicatorService.check(key);
     const client = this.getClient();
-    if (!client) return this.getStatus(key, true, { configured: false });
+    if (!client) return indicator.up({ configured: false });
 
     try {
       if (client.status === 'wait' || client.status === 'end') {
         await withTimeout(client.connect(), timeoutMs, 'Redis connect');
       }
       await withTimeout(client.ping(), timeoutMs, 'Redis ping');
-      return this.getStatus(key, true);
+      return indicator.up();
     } catch (error) {
-      throw new HealthCheckError(
-        'Redis check failed',
-        this.getStatus(key, false, { message: (error as Error).message }),
-      );
+      return indicator.down({ message: (error as Error).message });
     }
   }
 
@@ -69,15 +68,17 @@ export class RedisHealthIndicator
     key: string,
     timeoutMs = 2000,
   ): Promise<HealthIndicatorResult> {
+    let result: HealthIndicatorResult;
     try {
-      return await this.isHealthy(key, timeoutMs);
+      result = await this.isHealthy(key, timeoutMs);
     } catch (error) {
-      const message =
-        error instanceof HealthCheckError
-          ? ((error.causes as HealthIndicatorResult)[key]?.message as string)
-          : (error as Error).message;
-      return this.getStatus(key, true, { degraded: true, message });
+      result = { [key]: { status: 'down', message: (error as Error).message } };
     }
+    if (result[key]?.status !== 'down') return result;
+    return this.healthIndicatorService.check(key).up({
+      degraded: true,
+      message: result[key]?.message as string | undefined,
+    });
   }
 
   onModuleDestroy(): void {
