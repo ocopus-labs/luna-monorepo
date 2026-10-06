@@ -94,6 +94,16 @@ export async function fetchFranchiseOwnership(
   }));
 }
 
+/**
+ * Upload a prepared profile photo and return its HTTPS URL, to be saved with
+ * Better Auth `update-user` (AUTH-FR-23). Adapter for BE-CAT-02
+ * `POST /uploads/images` (`purpose: 'avatar'`); until that route is in the
+ * contract `ACCOUNT_API.photoUpload` is off and nothing calls this.
+ */
+export async function uploadProfileImage(_client: PolicyClient, _image: Blob): Promise<string> {
+  throw new Error('Photo upload is not available yet');
+}
+
 // ── Preferences and consent ─────────────────────────────────────────────
 
 export async function fetchPreferences(client: PolicyClient): Promise<UserPreferences> {
