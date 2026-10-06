@@ -116,6 +116,29 @@ describe('plan limits (Q39: null = unlimited, 0 = not included)', () => {
     expect(limitText({ kind: 'not-included' })).toBe('Not included');
   });
 
+  it('compares the largest team with the per-business team limit', () => {
+    const usage = parseAccountUsage({
+      usage: {
+        teamMembersCount: 14,
+        largestTeamSize: 9,
+        teamMemberLimit: 10,
+        locationLimit: null,
+        orderLimit: 0,
+      },
+    });
+    expect(usage.meters.teamMembers).toEqual({ used: 9, limit: { kind: 'limited', max: 10 } });
+    expect(usage.teamMembersTotal).toBe(14);
+    expect(usage.meters.locations.limit).toEqual({ kind: 'unlimited' });
+    expect(usage.meters.ordersThisMonth.limit).toEqual({ kind: 'not-included' });
+  });
+
+  it('reads `purchasable` from the typed plan rows', () => {
+    const [plan] = parsePlans({
+      plans: [planRow({ slug: 'pro', purchasable: false, dodoProductId: undefined })],
+    });
+    expect(plan?.purchasable).toBe(false);
+  });
+
   it('parses usage with the API field names', () => {
     const usage = parseAccountUsage({
       usage: {

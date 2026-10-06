@@ -1,11 +1,19 @@
-import { CONSENT_TYPES, SUBSCRIPTION_STATUSES, type ConsentType } from '@ocopus/domain';
+import type { Schema } from '@ocopus/contract';
+import {
+  CONSENT_TYPES,
+  SUBSCRIPTION_STATUSES,
+  type ConsentType,
+  type UserDateFormat,
+  type UserTimeFormat,
+} from '@ocopus/domain';
 
 /**
- * The signed-in user's own data (PRD 01 §5.5–5.7, PRD 18 §5.6). Several of
- * these responses are still untyped in the contract on `dev`; the parsers
- * below are the adapters that keep the screens independent of that. When the
- * account-area API batch (BE-12, BE-36, typed responses) lands, each parser
- * is replaced by the contract type it already mirrors.
+ * The signed-in user's own data (PRD 01 §5.5–5.7, PRD 18 §5.6), read from
+ * the contract types of the account-area API batch (BE-12, BE-36, typed
+ * `/users` and `/subscription` responses). The parsers turn them into what
+ * the screens render: ISO strings, plan limits as kinds rather than
+ * sentinels, and no field the launch UI must not show (push). Consent
+ * responses are still untyped in the contract and are read defensively.
  */
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -150,6 +158,7 @@ export function deletionBlockersFrom(
     type: string;
     status: string;
     role?: string;
+    ownerId?: string;
   }[],
   franchises: readonly {
     id: string;
@@ -161,7 +170,9 @@ export function deletionBlockersFrom(
 ): DeletionBlockers {
   return {
     businesses: businesses
-      .filter((b) => b.role === 'restaurant_owner' && b.status !== 'deleted')
+      .filter(
+        (b) => (b.role === 'restaurant_owner' || b.ownerId === userId) && b.status !== 'deleted',
+      )
       .map((b) => ({ id: b.id, name: b.name, slug: b.slug, type: b.type })),
     franchises: franchises
       .filter((f) => f.ownerId === userId && f.status === 'active')
@@ -196,8 +207,9 @@ export interface UserPreferences {
 export interface DisplayPreferences {
   readonly language: string;
   readonly timezone: string;
-  readonly dateFormat: string;
-  readonly timeFormat: string;
+  readonly dateFormat: UserDateFormat;
+  readonly timeFormat: UserTimeFormat;
+  readonly defaultBusinessId: string | null;
 }
 
 const NOTIFICATION_DEFAULTS: NotificationPreferences = {
@@ -220,8 +232,9 @@ export function parsePreferences(raw: unknown): UserPreferences {
       ? {
           language: p.language,
           timezone: p.timezone,
-          dateFormat: str(p.dateFormat),
-          timeFormat: str(p.timeFormat),
+          dateFormat: (str(p.dateFormat) || 'DD/MM/YYYY') as UserDateFormat,
+          timeFormat: (str(p.timeFormat) || '12h') as UserTimeFormat,
+          defaultBusinessId: strOrNull(p.defaultBusinessId),
         }
       : null;
   return { notifications, display };
@@ -340,7 +353,12 @@ export function parsePlan(p: Record<string, unknown>): Plan {
       maxOrdersPerMonth: toPlanLimit(p.maxOrdersPerMonth),
     },
     features: featureMap(p.features),
-    purchasable: 'dodoProductId' in p ? !!p.dodoProductId : null,
+    purchasable:
+      typeof p.purchasable === 'boolean'
+        ? p.purchasable
+        : 'dodoProductId' in p
+          ? !!p.dodoProductId
+          : null,
     sortOrder: typeof p.sortOrder === 'number' ? p.sortOrder : 0,
   };
 }
@@ -381,6 +399,10 @@ export function parseSubscription(raw: unknown): Subscription {
   };
 }
 
+/**
+ * Metered limits. `teamMembers` is the largest team in any one business:
+ * the plan's team limit is per business, so that is what is compared.
+ */
 export const USAGE_METRICS = ['locations', 'teamMembers', 'ordersThisMonth'] as const;
 export type UsageMetric = (typeof USAGE_METRICS)[number];
 
@@ -398,6 +420,8 @@ export interface UsageMeter {
 
 export interface AccountUsage {
   readonly meters: Readonly<Record<UsageMetric, UsageMeter>>;
+  /** Members across every business the user owns (context, not a limit). */
+  readonly teamMembersTotal: number;
   /** The calendar month orders are counted in (not the billing period). */
   readonly periodStart: string | null;
   readonly periodEnd: string | null;
@@ -408,11 +432,13 @@ const count = (v: unknown): number =>
 
 /** `GET /subscription/usage`: `{ usage }`. */
 export function parseAccountUsage(raw: unknown): AccountUsage {
-  const u = isRecord(raw) && isRecord(raw.usage) ? raw.usage : {};
+  const u: Record<string, unknown> = isRecord(raw) && isRecord(raw.usage) ? raw.usage : {};
+  const largest = 'largestTeamSize' in u ? u.largestTeamSize : u.teamMembersCount;
   return {
+    teamMembersTotal: count(u.teamMembersCount),
     meters: {
       locations: { used: count(u.locationsCount), limit: toPlanLimit(u.locationLimit) },
-      teamMembers: { used: count(u.teamMembersCount), limit: toPlanLimit(u.teamMemberLimit) },
+      teamMembers: { used: count(largest), limit: toPlanLimit(u.teamMemberLimit) },
       ordersThisMonth: { used: count(u.ordersThisMonth), limit: toPlanLimit(u.orderLimit) },
     },
     periodStart: isoOrNull(u.periodStart),

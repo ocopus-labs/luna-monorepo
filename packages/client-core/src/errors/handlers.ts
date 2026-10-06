@@ -66,6 +66,12 @@ export const ERROR_HANDLERS = {
   FEATURE_DISABLED: { kind: 'feature-disabled' },
   FEATURE_GRACE_READONLY: { kind: 'grace-readonly' },
   RATE_LIMITED: { kind: 'rate-limited' },
+  // Account area (PRD 01 §5.6, BE-12/BE-CAT-02). The deletion block renders
+  // its own list from `details`; the server message is the fallback.
+  ACCOUNT_OWNS_BUSINESSES: { kind: 'conflict' },
+  IMAGE_TOO_LARGE: { kind: 'validation', message: 'Choose an image of 5 MB or less.' },
+  IMAGE_TYPE_NOT_ALLOWED: { kind: 'validation', message: 'Choose a JPEG, PNG or WebP image.' },
+  IMAGE_REQUIRED: { kind: 'validation', message: 'Choose an image to upload.' },
   OTP_RATE_LIMITED: { kind: 'rate-limited' },
   PAID_ORDER_EDIT_REQUIRES_MANAGER: { kind: 'inline', message: 'A manager must edit a paid order' },
   DISCOUNT_REQUIRES_MANAGER: { kind: 'inline', message: 'Discount needs a manager' },

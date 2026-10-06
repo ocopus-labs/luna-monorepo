@@ -11,7 +11,6 @@ import {
   parsePreferences,
   parseProfile,
   parseSubscription,
-  parseUrl,
   toEffectiveConsent,
   type AccountProfile,
   type AccountUsage,
@@ -32,21 +31,21 @@ import {
  */
 
 /**
- * What the account-area API batch adds, as switches the screens read. Each
- * is `false` on `dev` today; flipping one (after `pnpm contract:generate`)
- * is the whole switch.
+ * What the account-area API batch (PR #48) added, as switches the screens
+ * read. Both are live in the contract; turning one off hides its controls
+ * again (capability `backed:false`, PRD 00 §4).
  */
 export const ACCOUNT_API = {
   /** BE-CAT-02 `POST /uploads/images`: the photo control renders (AUTH-FR-23). */
-  photoUpload: false,
-  /** BE-36 display preferences: language/time zone/date format render (AUTH-FR-24). */
-  displayPreferences: false,
+  photoUpload: true,
+  /** BE-36 display preferences: time zone and date/time format render (AUTH-FR-24). */
+  displayPreferences: true,
 } as const;
 
 // ── Profile and deletion ────────────────────────────────────────────────
 
 export async function fetchProfile(client: PolicyClient): Promise<AccountProfile> {
-  return parseProfile(await unwrap(client.api.GET('/api/v1/users/profile')));
+  return parseProfile(await unwrap(client.api.GET('/api/v1/users/me')));
 }
 
 /** `DELETE /users/me` (202). Never Better Auth `delete-user` (FE-11). */
@@ -63,8 +62,7 @@ export async function cancelAccountDeletion(client: PolicyClient): Promise<Delet
 
 /** `POST /users/me/export`: the export document, to be saved as JSON (AUTH-FR-28). */
 export async function exportAccountData(client: PolicyClient): Promise<unknown> {
-  const raw = await unwrap(client.api.POST('/api/v1/users/me/export'));
-  return raw && typeof raw === 'object' && 'data' in raw ? (raw as { data: unknown }).data : raw;
+  return (await unwrap(client.api.POST('/api/v1/users/me/export'))).data;
 }
 
 /** The franchises the user belongs to, with `ownerId` for the deletion pre-check. */
@@ -95,13 +93,36 @@ export async function fetchFranchiseOwnership(
 }
 
 /**
- * Upload a prepared profile photo and return its HTTPS URL, to be saved with
- * Better Auth `update-user` (AUTH-FR-23). Adapter for BE-CAT-02
- * `POST /uploads/images` (`purpose: 'avatar'`); until that route is in the
- * contract `ACCOUNT_API.photoUpload` is off and nothing calls this.
+ * Upload a prepared profile photo (BE-CAT-02 `POST /uploads/images`,
+ * `purpose: 'avatar'`) and return its HTTPS URL, to be saved with Better
+ * Auth `update-user` (AUTH-FR-23). The server checks type and size again
+ * (`IMAGE_TOO_LARGE`, `IMAGE_TYPE_NOT_ALLOWED`).
  */
-export async function uploadProfileImage(_client: PolicyClient, _image: Blob): Promise<string> {
-  throw new Error('Photo upload is not available yet');
+export async function uploadProfileImage(client: PolicyClient, image: Blob): Promise<string> {
+  const form = new FormData();
+  form.append('file', image, image.type === 'image/webp' ? 'avatar.webp' : 'avatar');
+  form.append('purpose', 'avatar');
+  const result = await unwrap(
+    client.api.POST('/api/v1/uploads/images', {
+      body: form as unknown as Schema<'UploadImageDto'>,
+      bodySerializer: (body) => body as unknown as FormData,
+    }),
+  );
+  if (!result.url) throw new Error('The upload returned no URL');
+  return result.url;
+}
+
+/** Display preferences (BE-36): time zone, date and time format. */
+export async function updateDisplayPreferences(
+  client: PolicyClient,
+  patch: Pick<
+    Schema<'UpdatePreferencesDto'>,
+    'timezone' | 'dateFormat' | 'timeFormat' | 'language'
+  >,
+): Promise<UserPreferences> {
+  return parsePreferences(
+    await unwrap(client.api.PATCH('/api/v1/users/me/preferences', { body: patch })),
+  );
 }
 
 // ── Preferences and consent ─────────────────────────────────────────────
@@ -165,12 +186,11 @@ export async function fetchAccountUsage(client: PolicyClient): Promise<AccountUs
  * `/dashboard/subscriptions/result` on the frontend origin (BIL-FR-10).
  */
 export async function startCheckout(client: PolicyClient, planSlug: string): Promise<string> {
-  const url = parseUrl(
-    await unwrap(client.api.POST('/api/v1/subscription/checkout', { body: { planSlug } })),
-    'checkoutUrl',
+  const { checkoutUrl } = await unwrap(
+    client.api.POST('/api/v1/subscription/checkout', { body: { planSlug } }),
   );
-  if (!url) throw new Error('Checkout returned no URL');
-  return url;
+  if (!checkoutUrl) throw new Error('Checkout returned no URL');
+  return checkoutUrl;
 }
 
 export async function changePlan(
@@ -194,7 +214,7 @@ export async function resumeSubscription(client: PolicyClient): Promise<void> {
 
 /** The provider's customer portal (invoices, payment method). */
 export async function fetchPortalUrl(client: PolicyClient): Promise<string> {
-  const url = parseUrl(await unwrap(client.api.POST('/api/v1/subscription/portal')), 'url');
+  const { url } = await unwrap(client.api.POST('/api/v1/subscription/portal'));
   if (!url) throw new Error('The billing portal returned no link');
   return url;
 }

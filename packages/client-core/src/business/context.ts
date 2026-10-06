@@ -36,6 +36,8 @@ export interface BusinessSummary {
   readonly palette?: BusinessPalette;
   /** Extras are read-only until this instant after a downgrade (grace). */
   readonly featureGraceExpiresAt?: string | null;
+  /** The owner of record (from `GET /business`). */
+  readonly ownerId?: string;
 }
 
 export interface BusinessView extends BusinessSummary {
@@ -136,6 +138,7 @@ export function parseBusinessList(raw: BusinessListResponse): BusinessSummary[] 
         role: b.role,
         franchiseAccess: b.franchiseAccess,
         featureGraceExpiresAt: b.featureGraceExpiresAt ?? null,
+        ownerId: b.ownerId,
       };
     });
 }

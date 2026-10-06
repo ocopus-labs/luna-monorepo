@@ -132,3 +132,55 @@ export function formatRelative(value: Instant, now: Instant = Date.now(), locale
   }
   return 'just now';
 }
+
+/** A user's display preferences (BE-36), as the account area applies them. */
+export interface UserDateStyle {
+  readonly timeZone: string;
+  /** `DD/MM/YYYY`, `MM/DD/YYYY` or `YYYY-MM-DD`. */
+  readonly dateFormat: string;
+  /** `12h` or `24h`. */
+  readonly timeFormat: string;
+}
+
+/** `06/10/2026`, `10/06/2026` or `2026-10-06` in the given zone. */
+export function formatUserDate(value: Instant, style: UserDateStyle): string {
+  const [year, month, day] = dateKey(value, { timeZone: style.timeZone }).split('-');
+  switch (style.dateFormat) {
+    case 'MM/DD/YYYY':
+      return `${month}/${day}/${year}`;
+    case 'YYYY-MM-DD':
+      return `${year}-${month}-${day}`;
+    default:
+      return `${day}/${month}/${year}`;
+  }
+}
+
+/** `2:30 pm` or `14:30` in the given zone. */
+export function formatUserTime(value: Instant, style: UserDateStyle): string {
+  const h12 = style.timeFormat === '12h';
+  const parts = new Intl.DateTimeFormat('en-IN', {
+    timeZone: style.timeZone,
+    hour: h12 ? 'numeric' : '2-digit',
+    minute: '2-digit',
+    hourCycle: h12 ? 'h12' : 'h23',
+  }).formatToParts(toDate(value));
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
+  return h12
+    ? `${get('hour')}:${get('minute')} ${get('dayPeriod').toLowerCase()}`
+    : `${get('hour')}:${get('minute')}`;
+}
+
+export function formatUserDateTime(value: Instant, style: UserDateStyle): string {
+  return `${formatUserDate(value, style)}, ${formatUserTime(value, style)}`;
+}
+
+/** Every IANA zone the runtime knows, for a time-zone picker. */
+export function supportedTimeZones(): string[] {
+  try {
+    return (Intl as unknown as { supportedValuesOf(key: string): string[] }).supportedValuesOf(
+      'timeZone',
+    );
+  } catch {
+    return [LAUNCH_CONFIG.defaultTimezone];
+  }
+}
