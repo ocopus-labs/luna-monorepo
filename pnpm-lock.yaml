@@ -344,6 +344,9 @@ importers:
       '@ocopus/ui':
         specifier: workspace:*
         version: link:../../packages/ui
+      '@ocopus/validation':
+        specifier: workspace:*
+        version: link:../../packages/validation
       '@tanstack/svelte-query':
         specifier: ^6.3.1
         version: 6.3.1(svelte@5.57.1(@typescript-eslint/types@8.71.1))
@@ -432,6 +435,9 @@ importers:
       '@ocopus/domain':
         specifier: workspace:*
         version: link:../domain
+      '@ocopus/validation':
+        specifier: workspace:*
+        version: link:../validation
       '@tanstack/query-core':
         specifier: ^5.104.1
         version: 5.104.1

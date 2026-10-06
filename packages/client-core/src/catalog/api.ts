@@ -1,0 +1,404 @@
+import { ApiError, unwrap, type Schema } from '@ocopus/contract';
+import type { QueryClient } from '@tanstack/query-core';
+import type { PolicyClient } from '../http/clients';
+import {
+  parseCatalogCategories,
+  parseCatalogCategory,
+  parseCatalogItem,
+  parseCatalogItemPage,
+  parseCatalogItems,
+  parseModifierGroup,
+  parseModifierGroups,
+  parsePosLayout,
+  parseQuickGroups,
+  type CatalogCategory,
+  type CatalogItem,
+  type CatalogItemPage,
+  type ModifierGroup,
+  type PosTab,
+  type QuickGroup,
+} from './model';
+import type {
+  CategoryRequest,
+  CreateMenuItemRequest,
+  ModifierGroupRequest,
+  Patch,
+  UpdateMenuItemRequest,
+} from './requests';
+
+/**
+ * Catalog calls (PRD 08 §6, prefix `/business/:businessId/menu`). Paths and
+ * request bodies come from the contract; responses go through `./model`.
+ */
+
+/**
+ * Catalog API capabilities that land with the catalog API batch
+ * (`feat/catalog-api`). Each switch hides its control until the API serves
+ * it (capability `backed: false`, PRD 00 §4): no search box that silently
+ * ignores the query, no bulk price that 404s, no modifier link that isn't
+ * stored.
+ */
+export const CATALOG_API = {
+  /** BE-CAT-01: `GET items?q=` name search (CAT-FR-07). */
+  search: false,
+  /** BE-17: `PATCH items/bulk-price` reachable (CAT-FR-25). */
+  bulkPrice: false,
+  /** BE-43: `modifierGroupIds` on items (CAT-FR-33). */
+  itemModifierGroups: false,
+} as const;
+
+export type CatalogApiFlags = { -readonly [K in keyof typeof CATALOG_API]: boolean };
+
+const biz = (businessId: string) => ({ params: { path: { businessId } } });
+
+/** Query keys. Every catalog key sits under `['biz', id, 'catalog']` (FND-FR-32). */
+export const catalogKeys = {
+  all: (businessId: string) => ['biz', businessId, 'catalog'] as const,
+  items: (businessId: string, params: ItemQuery) =>
+    ['biz', businessId, 'catalog', 'items', params] as const,
+  item: (businessId: string, itemId: string) =>
+    ['biz', businessId, 'catalog', 'item', itemId] as const,
+  categories: (businessId: string) => ['biz', businessId, 'catalog', 'categories'] as const,
+  modifierGroups: (businessId: string) =>
+    ['biz', businessId, 'catalog', 'modifier-groups'] as const,
+  quickGroups: (businessId: string) => ['biz', businessId, 'catalog', 'groups'] as const,
+  posLayout: (businessId: string) => ['biz', businessId, 'catalog', 'pos-layout'] as const,
+  /** The full menu POS and the storefront read (PRD 03, 06). */
+  menu: (businessId: string) => ['biz', businessId, 'menu'] as const,
+};
+
+/**
+ * After any catalog write: refetch every catalog list and the POS/storefront
+ * menu, so nothing can render the old version (CAT-FR-38).
+ */
+export async function invalidateCatalog(client: QueryClient, businessId: string): Promise<void> {
+  await Promise.all([
+    client.invalidateQueries({ queryKey: catalogKeys.all(businessId) }),
+    client.invalidateQueries({ queryKey: catalogKeys.menu(businessId) }),
+  ]);
+}
+
+// ── Items ───────────────────────────────────────────────────────────────
+
+export interface ItemQuery {
+  readonly limit: number;
+  readonly offset: number;
+  readonly categoryId?: string;
+  readonly q?: string;
+}
+
+export async function fetchCatalogItems(
+  client: PolicyClient,
+  businessId: string,
+  query: ItemQuery,
+): Promise<CatalogItemPage> {
+  const q: Record<string, string> = {
+    limit: String(query.limit),
+    offset: String(query.offset),
+  };
+  if (query.categoryId) q.categoryId = query.categoryId;
+  if (query.q && CATALOG_API.search) q.q = query.q;
+  return parseCatalogItemPage(
+    await unwrap(
+      client.api.GET('/api/v1/business/{businessId}/menu/items', {
+        params: { path: { businessId }, query: q as { limit: string; offset: string } },
+      }),
+    ),
+  );
+}
+
+export async function fetchCatalogItem(
+  client: PolicyClient,
+  businessId: string,
+  itemId: string,
+): Promise<CatalogItem> {
+  return parseCatalogItem(
+    await unwrap(
+      client.api.GET('/api/v1/business/{businessId}/menu/items/{itemId}', {
+        params: { path: { businessId, itemId } },
+      }),
+    ),
+  );
+}
+
+export async function createCatalogItem(
+  client: PolicyClient,
+  businessId: string,
+  body: CreateMenuItemRequest,
+): Promise<CatalogItem> {
+  return parseCatalogItem(
+    await unwrap(
+      client.api.POST('/api/v1/business/{businessId}/menu/items', { ...biz(businessId), body }),
+    ),
+  );
+}
+
+export async function updateCatalogItem(
+  client: PolicyClient,
+  businessId: string,
+  itemId: string,
+  patch: UpdateMenuItemRequest,
+): Promise<CatalogItem> {
+  return parseCatalogItem(
+    await unwrap(
+      client.api.PATCH('/api/v1/business/{businessId}/menu/items/{itemId}', {
+        params: { path: { businessId, itemId } },
+        // Nullable keys clear a field (CAT-FR-12); the DTO marks them optional.
+        body: patch as Schema<'UpdateMenuItemDto'>,
+      }),
+    ),
+  );
+}
+
+export async function deleteCatalogItem(
+  client: PolicyClient,
+  businessId: string,
+  itemId: string,
+): Promise<void> {
+  await unwrap(
+    client.api.DELETE('/api/v1/business/{businessId}/menu/items/{itemId}', {
+      params: { path: { businessId, itemId } },
+    }),
+  );
+}
+
+export async function toggleItemAvailability(
+  client: PolicyClient,
+  businessId: string,
+  itemId: string,
+): Promise<CatalogItem> {
+  return parseCatalogItem(
+    await unwrap(
+      client.api.POST('/api/v1/business/{businessId}/menu/items/{itemId}/toggle-availability', {
+        params: { path: { businessId, itemId } },
+      }),
+    ),
+  );
+}
+
+export async function setItemsAvailability(
+  client: PolicyClient,
+  businessId: string,
+  itemIds: readonly string[],
+  isAvailable: boolean,
+): Promise<CatalogItem[]> {
+  return parseCatalogItems(
+    await unwrap(
+      client.api.POST('/api/v1/business/{businessId}/menu/items/bulk-availability', {
+        ...biz(businessId),
+        // The DTO isn't in the contract yet (CAT-25); the controller reads these two keys.
+        body: { itemIds: [...itemIds], isAvailable } as never,
+      }),
+    ),
+  );
+}
+
+export async function updateItemPrices(
+  client: PolicyClient,
+  businessId: string,
+  updates: readonly { itemId: string; newPrice: string }[],
+): Promise<{ updatedCount: number }> {
+  const raw = await unwrap(
+    client.api.PATCH('/api/v1/business/{businessId}/menu/items/bulk-price', {
+      ...biz(businessId),
+      body: { updates: updates.map((u) => ({ itemId: u.itemId, newPrice: Number(u.newPrice) })) },
+    }),
+  );
+  const count = (raw as unknown as { updatedCount?: unknown } | null)?.updatedCount;
+  return { updatedCount: typeof count === 'number' ? count : updates.length };
+}
+
+/** The item using a barcode, or `null` (CAT-FR-19). */
+export async function lookupBarcode(
+  client: PolicyClient,
+  businessId: string,
+  barcode: string,
+): Promise<CatalogItem | null> {
+  try {
+    return parseCatalogItem(
+      await unwrap(
+        client.api.GET('/api/v1/business/{businessId}/menu/lookup', {
+          params: { path: { businessId }, query: { barcode } },
+        }),
+      ),
+    );
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  }
+}
+
+/**
+ * Upload a prepared catalog image (BE-CAT-02 `POST /uploads/images`,
+ * `purpose: 'catalog'`, kept within 1600 px) and return its HTTPS URL.
+ */
+export async function uploadCatalogImage(client: PolicyClient, image: Blob): Promise<string> {
+  const form = new FormData();
+  form.append('file', image, image.type === 'image/webp' ? 'item.webp' : 'item');
+  form.append('purpose', 'catalog');
+  const result = await unwrap(
+    client.api.POST('/api/v1/uploads/images', {
+      body: form as unknown as Schema<'UploadImageDto'>,
+      bodySerializer: (body) => body as unknown as FormData,
+    }),
+  );
+  if (!result.url) throw new Error('The upload returned no URL');
+  return result.url;
+}
+
+// ── Categories ──────────────────────────────────────────────────────────
+
+export async function fetchCatalogCategories(
+  client: PolicyClient,
+  businessId: string,
+): Promise<CatalogCategory[]> {
+  return parseCatalogCategories(
+    await unwrap(client.api.GET('/api/v1/business/{businessId}/menu/categories', biz(businessId))),
+  );
+}
+
+export async function createCatalogCategory(
+  client: PolicyClient,
+  businessId: string,
+  body: CategoryRequest,
+): Promise<CatalogCategory> {
+  return parseCatalogCategory(
+    await unwrap(
+      client.api.POST('/api/v1/business/{businessId}/menu/categories', {
+        ...biz(businessId),
+        body,
+      }),
+    ),
+  );
+}
+
+export async function updateCatalogCategory(
+  client: PolicyClient,
+  businessId: string,
+  categoryId: string,
+  patch: Patch<CategoryRequest>,
+): Promise<CatalogCategory> {
+  return parseCatalogCategory(
+    await unwrap(
+      client.api.PATCH('/api/v1/business/{businessId}/menu/categories/{categoryId}', {
+        params: { path: { businessId, categoryId } },
+        body: patch as Schema<'UpdateCategoryDto'>,
+      }),
+    ),
+  );
+}
+
+export async function deleteCatalogCategory(
+  client: PolicyClient,
+  businessId: string,
+  categoryId: string,
+): Promise<void> {
+  await unwrap(
+    client.api.DELETE('/api/v1/business/{businessId}/menu/categories/{categoryId}', {
+      params: { path: { businessId, categoryId } },
+    }),
+  );
+}
+
+export async function reorderCatalogCategories(
+  client: PolicyClient,
+  businessId: string,
+  categoryIds: readonly string[],
+): Promise<CatalogCategory[]> {
+  return parseCatalogCategories(
+    await unwrap(
+      client.api.POST('/api/v1/business/{businessId}/menu/categories/reorder', {
+        ...biz(businessId),
+        body: { categoryIds: [...categoryIds] },
+      }),
+    ),
+  );
+}
+
+// ── Modifier groups ─────────────────────────────────────────────────────
+
+export async function fetchModifierGroups(
+  client: PolicyClient,
+  businessId: string,
+): Promise<ModifierGroup[]> {
+  return parseModifierGroups(
+    await unwrap(
+      client.api.GET('/api/v1/business/{businessId}/menu/modifier-groups', biz(businessId)),
+    ),
+  );
+}
+
+export async function createModifierGroup(
+  client: PolicyClient,
+  businessId: string,
+  body: ModifierGroupRequest,
+): Promise<ModifierGroup> {
+  return parseModifierGroup(
+    await unwrap(
+      client.api.POST('/api/v1/business/{businessId}/menu/modifier-groups', {
+        ...biz(businessId),
+        body,
+      }),
+    ),
+  );
+}
+
+export async function updateModifierGroup(
+  client: PolicyClient,
+  businessId: string,
+  groupId: string,
+  body: ModifierGroupRequest,
+): Promise<ModifierGroup> {
+  return parseModifierGroup(
+    await unwrap(
+      client.api.PATCH('/api/v1/business/{businessId}/menu/modifier-groups/{groupId}', {
+        params: { path: { businessId, groupId } },
+        body,
+      }),
+    ),
+  );
+}
+
+export async function deleteModifierGroup(
+  client: PolicyClient,
+  businessId: string,
+  groupId: string,
+): Promise<void> {
+  await unwrap(
+    client.api.DELETE('/api/v1/business/{businessId}/menu/modifier-groups/{groupId}', {
+      params: { path: { businessId, groupId } },
+    }),
+  );
+}
+
+// ── Quick groups and POS layout ─────────────────────────────────────────
+
+export async function fetchQuickGroups(
+  client: PolicyClient,
+  businessId: string,
+): Promise<QuickGroup[]> {
+  return parseQuickGroups(
+    await unwrap(client.api.GET('/api/v1/business/{businessId}/menu/groups', biz(businessId))),
+  );
+}
+
+export async function fetchPosLayout(client: PolicyClient, businessId: string): Promise<PosTab[]> {
+  return parsePosLayout(
+    await unwrap(client.api.GET('/api/v1/business/{businessId}/menu/pos-layout', biz(businessId))),
+  );
+}
+
+export async function savePosLayout(
+  client: PolicyClient,
+  businessId: string,
+  tabs: readonly Omit<PosTab, 'sortOrder'>[],
+): Promise<PosTab[]> {
+  return parsePosLayout(
+    await unwrap(
+      client.api.PUT('/api/v1/business/{businessId}/menu/pos-layout', {
+        ...biz(businessId),
+        body: { tabs: tabs.map((t, i) => ({ ...t, sortOrder: i })) },
+      }),
+    ),
+  );
+}

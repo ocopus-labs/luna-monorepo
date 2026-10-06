@@ -9,6 +9,7 @@
   import { publicEnv } from '$lib/env';
   import { browserStaffClient } from '$lib/session/staff';
   import Brand from '$lib/shell/Brand.svelte';
+  import ShellPlanes from '$lib/shell/ShellPlanes.svelte';
   import PlanCard from '$lib/shell/PlanCard.svelte';
   import UserMenu from '$lib/shell/UserMenu.svelte';
   import type { PlanNotice } from '$lib/tenant/shell-data';
@@ -124,17 +125,12 @@
   </Sidebar.Nav>
 {/snippet}
 
-<a
-  href="#main"
-  class="sr-only z-50 rounded-lg bg-primary px-4 py-3 text-primary-foreground focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
->
-  Skip to content
-</a>
+{#snippet deletionBanner()}
+  {#if pending}<DeletionBanner deletion={pending} />{/if}
+{/snippet}
 
-<div class="min-h-dvh bg-canvas sm:p-3 md:flex md:items-start md:gap-3">
-  <aside
-    class="sticky top-3 hidden h-[calc(100dvh-1.5rem)] w-60 shrink-0 flex-col gap-6 rounded-[1.25rem] bg-sidebar p-3 text-sidebar-foreground md:flex lg:w-64"
-  >
+<ShellPlanes banner={pending && !onPrivacy ? deletionBanner : undefined}>
+  {#snippet railHeader()}
     <a
       href="/dashboard"
       class="-m-1 self-start rounded-lg p-1 px-3 pt-2"
@@ -142,42 +138,22 @@
     >
       <Brand name={appName} />
     </a>
-    <div class="min-h-0 flex-1 overflow-y-auto">{@render nav('Account')}</div>
-    <div class="flex flex-col gap-3">
-      {#if planNotice}<PlanCard notice={planNotice} />{/if}
-      <div class="border-t border-sidebar-border pt-2">
-        <UserMenu {user} wide />
-      </div>
+  {/snippet}
+  {#snippet railNav()}{@render nav('Account')}{/snippet}
+  {#snippet railFooter()}
+    {#if planNotice}<PlanCard notice={planNotice} />{/if}
+    <div class="border-t border-sidebar-border pt-2">
+      <UserMenu {user} wide />
     </div>
-  </aside>
-
-  <div
-    class="flex min-h-dvh min-w-0 flex-1 flex-col bg-background sm:min-h-[calc(100dvh-1.5rem)] sm:rounded-[1.25rem] sm:shadow-xs"
-  >
-    <header class="flex h-16 shrink-0 items-center justify-between border-b px-4 sm:px-6 md:hidden">
-      <a href="/dashboard" class="-m-1 rounded-lg p-1" aria-label="{appName}, all businesses">
-        <Brand name={appName} />
-      </a>
-      <UserMenu {user} />
-    </header>
-    {#if pending && !onPrivacy}
-      <div class="overflow-hidden sm:rounded-t-[1.25rem]">
-        <DeletionBanner deletion={pending} />
-      </div>
-    {/if}
-    <main
-      id="main"
-      tabindex="-1"
-      class="flex w-full min-w-0 flex-1 flex-col px-4 pt-8 pb-32 outline-none sm:px-8 md:pb-14 lg:px-12 lg:pt-12"
-    >
-      <!-- The one content column for every account page: titles and content
-           line up across tabs (pages don't set their own width). -->
-      <div class="mx-auto flex w-full max-w-4xl min-w-0 flex-1 flex-col">
-        {@render children()}
-      </div>
-    </main>
-  </div>
-</div>
+  {/snippet}
+  {#snippet mobileHeader()}
+    <a href="/dashboard" class="-m-1 rounded-lg p-1" aria-label="{appName}, all businesses">
+      <Brand name={appName} />
+    </a>
+    <UserMenu {user} />
+  {/snippet}
+  {@render children()}
+</ShellPlanes>
 
 <BottomNav
   label="Account"

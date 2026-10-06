@@ -1,42 +1,167 @@
 <script lang="ts">
-  import { formatDate } from '@ocopus/client-core';
-  import { Card, EmptyState } from '@ocopus/ui';
+  import {
+    catalogKeys,
+    deriveSteps,
+    fetchCatalogCategories,
+    fetchCatalogItems,
+    fetchOnboarding,
+    formatDate,
+    stepProgress,
+    visibleSteps,
+  } from '@ocopus/client-core';
+  import { createQuery } from '@ocopus/client-core/svelte';
+  import { Button, Icon, Progress, Skeleton } from '@ocopus/ui';
+  import PageHeader from '$lib/account/PageHeader.svelte';
+  import { browserStaffClient } from '$lib/session/staff';
+  import { tenantBase } from '$lib/tenant/paths';
   import type { PageProps } from './$types';
 
-  // Placeholder dashboard for the foundations pass: proves the shell, the
-  // context and the business-zone formatting end to end. Widgets are PRD 14.
+  /**
+   * The business home (PRD 14 owns the analytics; until then this page is
+   * the way in): setup progress while setup is unfinished (the one accent
+   * panel), the menu at a glance, and an honest note where the day's figures
+   * will appear. No zero-value tiles, no sample charts.
+   */
   let { data }: PageProps = $props();
-  const business = $derived(data.outcome === 'ok' ? data.context.business : null);
-  const today = $derived(business ? formatDate(new Date(), { timeZone: business.timezone }) : '');
+  const business = $derived(data.outcome === 'ok' ? (data.context?.business ?? null) : null);
+  const home = $derived(data.home);
+  const base = $derived(business ? tenantBase(business.type, business.slug) : '');
+  const today = $derived(
+    business ? formatDate(new Date(), { timeZone: business.timezone }) : '',
+  );
+  const client = browserStaffClient();
+  const businessId = $derived(business?.id ?? '');
+
+  const onboarding = createQuery(() => ({
+    queryKey: ['biz', businessId, 'onboarding'] as const,
+    queryFn: () => fetchOnboarding(client, businessId),
+    enabled: !!business && !!home?.setup,
+  }));
+  const steps = $derived.by(() => {
+    const status = onboarding.data;
+    if (!status || status.isComplete || !business) return null;
+    const visible = visibleSteps(status.state.selectedFeatures ?? business.enabledFeatures);
+    return deriveSteps(status.state, visible);
+  });
+  const progress = $derived(steps ? stepProgress(steps) : null);
+  const remaining = $derived(
+    steps ? steps.filter((s) => s.state !== 'done' && s.id !== 'launch').map((s) => s.label) : [],
+  );
+
+  const items = createQuery(() => ({
+    queryKey: catalogKeys.items(businessId, { limit: 1, offset: 0 }),
+    queryFn: () => fetchCatalogItems(client, businessId, { limit: 1, offset: 0 }),
+    enabled: !!business && !!home?.menu,
+  }));
+  const categories = createQuery(() => ({
+    queryKey: catalogKeys.categories(businessId),
+    queryFn: () => fetchCatalogCategories(client, businessId),
+    enabled: !!business && !!home?.menu,
+  }));
+  const menuLine = $derived.by(() => {
+    if (!items.isSuccess || !categories.isSuccess) return null;
+    const n = items.data.total;
+    const c = categories.data.length;
+    if (n === 0 && c === 0) return 'Nothing on the menu yet.';
+    return `${n} ${n === 1 ? 'item' : 'items'} in ${c} ${c === 1 ? 'category' : 'categories'}`;
+  });
 </script>
 
-<svelte:head><title>Dashboard · {business?.name ?? ''}</title></svelte:head>
+<svelte:head><title>Home · {business?.name ?? ''}</title></svelte:head>
 
 {#if business}
-  <div class="flex flex-col gap-6">
-    <div class="flex flex-col gap-1">
-      <h1 class="text-2xl font-semibold tracking-tight text-foreground">Dashboard</h1>
-      <p class="text-muted-foreground">{business.name} · {today}</p>
-    </div>
+  <PageHeader title={business.name} lead={today} />
 
-    <div class="grid gap-4 sm:grid-cols-3">
-      {#each ['Sales today', 'Orders today', 'Average bill'] as label (label)}
-        <Card.Root>
-          <Card.Header>
-            <Card.Title level={2} class="text-sm font-medium text-muted-foreground"
-              >{label}</Card.Title
+  <div class="flex flex-col gap-10">
+    {#if steps && progress}
+      <section
+        aria-labelledby="setup-title"
+        class="grid gap-6 rounded-2xl bg-accent-panel p-6 text-accent-panel-foreground sm:p-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-end lg:gap-12"
+      >
+        <div class="flex flex-col gap-3">
+          <h2 id="setup-title" class="text-xs font-medium text-accent-panel-foreground/75">
+            Setup
+          </h2>
+          <p class="text-[2.5rem] leading-none font-semibold tracking-[-0.04em] tabular-nums">
+            {progress.done}<span class="text-accent-panel-foreground/55"> of {progress.total}</span>
+          </p>
+          <p class="max-w-sm text-sm leading-6 text-accent-panel-foreground/80">
+            {remaining.length > 0
+              ? `Still to do: ${remaining.join(', ')}.`
+              : 'Everything is in place. Launch when you are ready.'}
+          </p>
+        </div>
+        <div class="flex flex-col gap-5">
+          <Progress
+            value={progress.done}
+            max={progress.total}
+            label="Setup progress"
+            valueText={progress.label}
+            inverse
+            hatched
+          />
+          <div>
+            <Button
+              href="/business/setup?resume={encodeURIComponent(business.id)}"
+              class="bg-accent-panel-foreground text-accent-panel hover:bg-accent-panel-foreground/90"
             >
-          </Card.Header>
-          <Card.Content><p class="text-2xl font-semibold text-muted-foreground">—</p></Card.Content>
-        </Card.Root>
-      {/each}
-    </div>
+              Continue setup <Icon name="arrow-right" />
+            </Button>
+          </div>
+        </div>
+      </section>
+    {/if}
 
-    <EmptyState
-      level={2}
-      icon="analytics"
-      title="No data here yet"
-      description="Sales, orders and alerts for {business.name} will show here once you start taking orders."
-    />
+    {#if home?.menu}
+      <section aria-labelledby="menu-title" class="flex flex-col gap-1 border-t pt-8">
+        <div class="flex flex-wrap items-end justify-between gap-4">
+          <div class="flex flex-col gap-1.5">
+            <h2 id="menu-title" class="text-base font-semibold">Menu</h2>
+            {#if items.isError || categories.isError}
+              <p class="text-sm text-muted-foreground">
+                Couldn't load the menu summary.
+                <Button
+                  variant="link"
+                  size="sm"
+                  class="h-auto px-0"
+                  onclick={() => {
+                    void items.refetch();
+                    void categories.refetch();
+                  }}>Retry</Button
+                >
+              </p>
+            {:else if menuLine === null}
+              <Skeleton class="h-4 w-48" />
+            {:else}
+              <p class="text-sm text-muted-foreground tabular-nums">{menuLine}</p>
+            {/if}
+          </div>
+          <Button variant="outline" href="{base}/menu/items">
+            Open menu <Icon name="arrow-right" />
+          </Button>
+        </div>
+      </section>
+    {/if}
+
+    <section aria-labelledby="today-title" class="flex flex-col gap-5 border-t pt-8">
+      <div class="flex flex-col gap-1.5">
+        <h2 id="today-title" class="text-base font-semibold">Today</h2>
+        <p class="max-w-prose text-sm leading-6 text-muted-foreground">
+          Sales, orders and the average bill for the day appear here once orders come in. Until
+          then there is nothing to count, so we don't show zeros.
+        </p>
+      </div>
+      <dl class="grid divide-y border-y sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+        {#each ['Sales', 'Orders', 'Average bill'] as label (label)}
+          <div class="flex flex-col gap-2 py-5 sm:px-6 sm:first:pl-0">
+            <dt class="text-xs font-medium text-muted-foreground">{label}</dt>
+            <dd class="flex items-center gap-3">
+              <span class="hatch h-2 w-16 rounded-full text-foreground/15" aria-hidden="true"></span>
+              <span class="text-sm text-muted-foreground">No orders yet</span>
+            </dd>
+          </div>
+        {/each}
+      </dl>
+    </section>
   </div>
 {/if}

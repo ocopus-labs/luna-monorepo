@@ -51,5 +51,12 @@
   <EmptyState title="No orders yet" description="New orders appear here." icon="orders" level={2}>
     {#snippet actions()}<Button><Icon name="plus" /> New order</Button>{/snippet}
   </EmptyState>
+  <EmptyState
+    align="start"
+    title="No categories yet"
+    description="Categories group your menu."
+    icon="menu"
+    level={2}
+  />
   <ErrorState message="Can't reach the server." {onRetry} level={2} />
 </main>

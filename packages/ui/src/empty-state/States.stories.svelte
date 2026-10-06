@@ -20,6 +20,19 @@
   {/snippet}
 </Story>
 
+<Story name="Empty, in page (start)">
+  {#snippet template()}
+    <EmptyState
+      align="start"
+      title="No categories yet"
+      description="Categories group your menu on the POS and online. Start with the sections of your printed menu."
+      icon="menu"
+    >
+      {#snippet actions()}<Button><Icon name="plus" /> Add category</Button>{/snippet}
+    </EmptyState>
+  {/snippet}
+</Story>
+
 <Story name="Error">
   {#snippet template()}
     <ErrorState

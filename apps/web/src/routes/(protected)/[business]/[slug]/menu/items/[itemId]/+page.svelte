@@ -1,0 +1,129 @@
+<script lang="ts">
+  import {
+    catalogKeys,
+    fetchCatalogCategories,
+    fetchCatalogItem,
+    fetchCatalogItems,
+    fetchModifierGroups,
+    fetchTaxSettings,
+    itemDraft,
+    toSectionState,
+    type CatalogItem,
+  } from '@ocopus/client-core';
+  import { createQuery } from '@ocopus/client-core/svelte';
+  import { menuItemDraftSchema, type MenuItemDraft } from '@ocopus/validation';
+  import { Button, Icon } from '@ocopus/ui';
+  import { page } from '$app/state';
+  import { catalogPage } from '$lib/catalog/access';
+  import EditorHeader from '$lib/catalog/EditorHeader.svelte';
+  import EditorSkeleton from '$lib/catalog/EditorSkeleton.svelte';
+  import { DraftForm } from '$lib/catalog/form.svelte';
+  import ItemEditor from '$lib/catalog/ItemEditor.svelte';
+  import SectionView from '$lib/section/SectionView.svelte';
+  import StateNotice from '$lib/section/StateNotice.svelte';
+  import { browserStaffClient } from '$lib/session/staff';
+  import type { PageProps } from './$types';
+
+  /** Edit one item (PRD 08 §5.3). Readers see the same page with every field read-only. */
+  let { data }: PageProps = $props();
+  const catalog = $derived(catalogPage(data)!);
+  const businessId = $derived(catalog.businessId);
+  const itemId = $derived(page.params.itemId ?? '');
+  const client = browserStaffClient();
+
+  const item = createQuery(() => ({
+    queryKey: catalogKeys.item(businessId, itemId),
+    queryFn: () => fetchCatalogItem(client, businessId, itemId),
+    // An open editor is never overwritten by a background refetch (FND-FR-33).
+    refetchOnWindowFocus: false,
+  }));
+  const categories = createQuery(() => ({
+    queryKey: catalogKeys.categories(businessId),
+    queryFn: () => fetchCatalogCategories(client, businessId),
+  }));
+  const groups = createQuery(() => ({
+    queryKey: catalogKeys.modifierGroups(businessId),
+    queryFn: () => fetchModifierGroups(client, businessId),
+    enabled: catalog.access.linkModifierGroups,
+  }));
+  const tax = createQuery(() => ({
+    queryKey: ['biz', businessId, 'tax-settings'] as const,
+    queryFn: () => fetchTaxSettings(client, businessId),
+    enabled: catalog.access.editItems,
+    retry: false,
+  }));
+  // Combo parts deleted elsewhere are flagged (CAT-FR-21).
+  const known = createQuery(() => ({
+    queryKey: catalogKeys.items(businessId, { limit: 500, offset: 0 }),
+    queryFn: () => fetchCatalogItems(client, businessId, { limit: 500, offset: 0 }),
+    enabled: item.data?.isCombo === true,
+  }));
+
+  const section = $derived(toSectionState(item, { isEmpty: () => false }));
+  const notFound = $derived(item.isError && (item.error as { status?: number })?.status === 404);
+  const form = $derived(
+    item.data
+      ? new DraftForm<MenuItemDraft>(itemDraft(item.data), menuItemDraftSchema({ itemId }))
+      : null,
+  );
+  const dropped = $derived(
+    (page.url.searchParams.get('dropped') ?? '').split(',').filter(Boolean),
+  );
+</script>
+
+<svelte:head><title>{item.data?.name ?? 'Item'} · Menu · {catalog.businessName}</title></svelte:head>
+
+<EditorHeader
+  title={item.data?.name ?? 'Item'}
+  backHref="{catalog.base}/items"
+  backLabel="Items"
+>
+  {#snippet actions()}
+    {#if item.data && catalog.access.editItems}
+      <Button variant="outline" href="{catalog.base}/items/new?from={item.data.id}">
+        <Icon name="copy" /> Duplicate
+      </Button>
+    {/if}
+  {/snippet}
+</EditorHeader>
+
+{#if notFound}
+  <StateNotice
+    icon="not-found"
+    title="This item is gone"
+    body="It was deleted, maybe by someone else. Nothing else changed."
+    href="{catalog.base}/items"
+    action="Back to items"
+  />
+{:else}
+  <SectionView state={section} noun="this item" onRetry={() => item.refetch()} retrying={item.isFetching}>
+    {#snippet loading()}<EditorSkeleton />{/snippet}
+    {#snippet empty()}{/snippet}
+    {#snippet data(loaded: CatalogItem)}
+      {#if form && categories.isSuccess}
+        <ItemEditor
+          {catalog}
+          {form}
+          item={loaded}
+          categories={categories.data}
+          modifierGroups={catalog.access.linkModifierGroups ? (groups.data ?? []) : null}
+          defaultTaxRate={tax.data?.defaultTaxRate ?? null}
+          knownItemIds={known.data ? new Set(known.data.items.map((i) => i.id)) : null}
+          {dropped}
+        />
+      {:else if categories.isError}
+        <StateNotice
+          icon="error"
+          title="Couldn't load your categories"
+          body="The editor needs them to save. Try again."
+        >
+          {#snippet actions()}
+            <Button variant="outline" onclick={() => categories.refetch()}>Retry</Button>
+          {/snippet}
+        </StateNotice>
+      {:else}
+        <EditorSkeleton />
+      {/if}
+    {/snippet}
+  </SectionView>
+{/if}

@@ -54,10 +54,16 @@ export const NAV_GROUPS: readonly NavGroup[] = [
   { id: 'settings', label: 'Business' },
 ];
 
-const biz = (rest: string, method: RouteRef['method'] = 'GET'): RouteRef => ({
-  method,
-  path: `/api/v1/business/:businessId/${rest}`,
-});
+/**
+ * A business-scoped API route, as the capability map names it
+ * (`businessRoute('menu/items', 'POST')`). Apps use this instead of writing
+ * `/api/…` paths themselves.
+ */
+export function businessRoute(rest: string, method: RouteRef['method'] = 'GET'): RouteRef {
+  return { method, path: `/api/v1/business/:businessId/${rest}` };
+}
+
+const biz = businessRoute;
 
 export const NAV_ITEMS: readonly NavItem[] = [
   {

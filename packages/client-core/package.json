@@ -28,6 +28,7 @@
   "dependencies": {
     "@ocopus/contract": "workspace:*",
     "@ocopus/domain": "workspace:*",
+    "@ocopus/validation": "workspace:*",
     "@tanstack/query-core": "^5.104.1"
   },
   "peerDependencies": {

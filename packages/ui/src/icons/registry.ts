@@ -45,6 +45,18 @@ export const ICON_REGISTRY = {
   date: 'calendar-minimalistic',
   history: 'history',
 
+  // Catalog and data
+  drag: 'hamburger-menu',
+  edit: 'pen-2',
+  barcode: 'code-scan',
+  filter: 'filter',
+  tag: 'tag',
+  percent: 'tag-price',
+  'arrow-up': 'alt-arrow-up',
+  'arrow-down': 'alt-arrow-down',
+  layers: 'layers-minimalistic',
+  leaf: 'leaf',
+
   // Account area
   profile: 'user-circle',
   security: 'shield-keyhole',
