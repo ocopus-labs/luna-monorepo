@@ -179,11 +179,11 @@ export const ERROR_CODES = {
     description:
       'The business owner\'s plan lacks the feature (API keys, @RequireFeature routes). `details.feature` names it.',
   },
-  PLAN_LIMIT_REACHED: {
+  LOCATION_LIMIT_REACHED: {
     httpStatus: 403,
     area: 'access',
     description:
-      'A plan limit is used up (locations). `details` carries `metric`, `current` and `limit`.',
+      'The plan location limit is used up (business create). `details.limit` and `details.current`; owners link to billing.',
   },
   FEATURE_SLOTS_EXHAUSTED: {
     httpStatus: 403,

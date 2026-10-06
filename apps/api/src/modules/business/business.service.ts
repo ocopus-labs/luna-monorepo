@@ -39,6 +39,8 @@ import {
   planSlugToTier,
 } from './config/feature-registry';
 import { resolveBusinessPalette } from '@ocopus/domain';
+import { Prisma } from '@prisma/client';
+import { initialOnboardingState } from 'src/modules/onboarding/interfaces';
 import { UsageTrackingService } from 'src/modules/subscription/usage-tracking.service';
 import {
   AuditLogService,
@@ -98,15 +100,11 @@ export class BusinessService {
     );
     if (!limitCheck.allowed) {
       throw new ForbiddenException({
-        code: 'PLAN_LIMIT_REACHED',
+        code: 'LOCATION_LIMIT_REACHED',
         message:
           limitCheck.message ||
           `Location limit reached (${limitCheck.current}/${limitCheck.limit}). Please upgrade your subscription.`,
-        details: {
-          metric: 'locations',
-          current: limitCheck.current,
-          limit: limitCheck.limit,
-        },
+        details: { limit: limitCheck.limit, current: limitCheck.current },
       });
     }
 
@@ -135,6 +133,10 @@ export class BusinessService {
           description: dto.description,
           ownerId,
           enabledFeatures: defaultFeatures,
+          // Setup starts server-side: essentials done, resume at features.
+          onboardingState: initialOnboardingState(
+            defaultFeatures,
+          ) as Prisma.InputJsonValue,
           address: {
             street: dto.address.street,
             city: dto.address.city || '',
