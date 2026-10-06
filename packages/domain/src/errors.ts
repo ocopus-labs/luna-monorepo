@@ -151,6 +151,11 @@ export const ERROR_CODES = {
     area: 'franchise',
     description: 'The founding owner cannot be removed or demoted.',
   },
+  FRANCHISE_ACCESS_DENIED: {
+    httpStatus: 403,
+    area: 'franchise',
+    description: 'The caller has no active membership in the franchise.',
+  },
   FRANCHISE_INACTIVE: {
     httpStatus: 403,
     area: 'franchise',

@@ -12,7 +12,7 @@
     "api/auth/(.*)",
     "api/customer-auth/(.*)"
   ],
-  "routeCount": 503,
+  "routeCount": 504,
   "routes": [
     {
       "method": "GET",
@@ -11648,6 +11648,26 @@
       "routePath": "/subscription/portal",
       "controller": "SubscriptionController",
       "handler": "getPortalUrl",
+      "file": "src/modules/subscription/subscription.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/subscription/resume",
+      "routePath": "/subscription/resume",
+      "controller": "SubscriptionController",
+      "handler": "resume",
       "file": "src/modules/subscription/subscription.controller.ts",
       "mounted": true,
       "public": false,

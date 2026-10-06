@@ -21635,6 +21635,21 @@
         ]
       }
     },
+    "/api/v1/subscription/resume": {
+      "post": {
+        "operationId": "SubscriptionController_resume",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Undo a cancellation scheduled for the end of the period (IDT-06).",
+        "tags": [
+          "Subscription"
+        ]
+      }
+    },
     "/api/v1/subscription/usage": {
       "get": {
         "operationId": "SubscriptionController_getUsage",
