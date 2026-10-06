@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * PostToolUse (advisory): flag Prisma queries in backend services that look
+ * PostToolUse (advisory): flag Prisma queries in API services (apps/api/src) that look
  * genuinely tenant-blind.
  *
  * Multi-tenancy rule from CLAUDE.md: business-data queries must be scoped by
@@ -69,7 +69,10 @@ const tool = payload.tool_name || '';
 if (tool !== 'Edit' && tool !== 'Write') process.exit(0);
 
 const filePath = String(payload.tool_input?.file_path ?? '').replace(/\\/g, '/');
-if (!/\/backend\/src\//.test(filePath)) process.exit(0);
+// The API lives in apps/api/src. The legacy backend/src form is still accepted
+// so the check does not silently switch off in an old checkout.
+const API_SRC = /\/(?:apps\/api|backend)\/src\//;
+if (!API_SRC.test(filePath)) process.exit(0);
 if (!/\.ts$/.test(filePath)) process.exit(0);
 if (/\.spec\.ts$|\.e2e-spec\.ts$/.test(filePath)) process.exit(0);
 
@@ -135,7 +138,7 @@ for (const region of regions) {
 
 if (!findings.length) process.exit(0);
 
-const rel = filePath.split('/backend/')[1] ?? filePath;
+const rel = filePath.match(/(?:apps\/api|backend)\/src\/.*$/)?.[0] ?? filePath;
 const context = [
   `Tenant-isolation check on ${rel}:`,
   '',

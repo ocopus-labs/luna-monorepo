@@ -43,7 +43,10 @@ const tool = payload.tool_name || '';
 if (tool !== 'Edit' && tool !== 'Write') process.exit(0);
 
 const filePath = String(payload.tool_input?.file_path ?? '').replace(/\\/g, '/');
-if (!/\/backend\/src\//.test(filePath)) process.exit(0);
+// The API lives in apps/api/src. The legacy backend/src form is still accepted
+// so the check does not silently switch off in an old checkout.
+const API_SRC = /\/(?:apps\/api|backend)\/src\//;
+if (!API_SRC.test(filePath)) process.exit(0);
 if (!/\.ts$/.test(filePath)) process.exit(0);
 if (/\.spec\.ts$/.test(filePath)) process.exit(0);
 // The crypto helpers themselves legitimately name these fields.
@@ -159,7 +162,7 @@ while ((m = callRe.exec(src)) !== null) {
 
 if (!writes.length && !lookups.length) process.exit(0);
 
-const rel = filePath.split('/backend/')[1] ?? filePath;
+const rel = filePath.match(/(?:apps\/api|backend)\/src\/.*$/)?.[0] ?? filePath;
 const parts = [`Customer-PII check on ${rel}:`, ''];
 
 if (writes.length) {

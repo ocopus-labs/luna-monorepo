@@ -1,16 +1,23 @@
 #!/usr/bin/env node
 /**
- * PostToolUse (advisory): check freshly-edited Svelte files against the frontend
- * UI conventions in CLAUDE.md. Never blocks — it feeds a note back to Claude so
+ * PostToolUse (advisory): check freshly-edited Svelte files against the web UI
+ * conventions in CLAUDE.md. Never blocks — it feeds a note back to Claude so
  * violations get fixed in the same turn instead of at review time.
  *
- * Mirrors the rules enforced in review:
- *   - shadcn primitives instead of raw <button>/<input>/<select>/<textarea>/<label>
- *   - design tokens only (no bg-gray-*, text-gray-*, bg-[#hex])
- *   - <Shimmer>/<Skeleton> instead of hand-rolled animate-pulse bars
+ * Scope:
+ *   - apps/web/src/**      every rule below
+ *   - packages/ui/src/**   design-token rules only. packages/ui IS the primitive
+ *                          layer (our own components on Bits UI), so raw
+ *                          <button>/<input>/… are expected there.
  *
- * `frontend/scripts/check-design-tokens.mjs` is the authoritative gate (wired into
- * `npm run lint`); this is the fast inline version so you hear about it sooner.
+ * Rules (docs/frontend/prd/00-foundations.md §13):
+ *   - packages/ui components instead of raw <button>/<input>/<select>/<textarea>/
+ *     <dialog>/<label>. No shadcn.
+ *   - design tokens only (no bg-gray-*, text-gray-*, bg-[#hex])
+ *   - packages/ui Skeleton/Shimmer instead of hand-rolled animate-pulse bars
+ *
+ * Until packages/ui ships its token lint (successor to the old frontend's
+ * check-design-tokens.mjs, FND-FR-90), this hook and review are the gate.
  */
 
 import { readFileSync } from 'node:fs';
@@ -35,10 +42,12 @@ if (tool !== 'Edit' && tool !== 'Write') process.exit(0);
 
 const filePath = String(payload.tool_input?.file_path ?? '').replace(/\\/g, '/');
 if (!filePath.endsWith('.svelte')) process.exit(0);
-if (!/\/frontend\/src\//.test(filePath)) process.exit(0);
 
-// The ui/ directory IS the primitive layer — raw elements are expected there.
-const isPrimitive = /\/frontend\/src\/lib\/components\/ui\//.test(filePath);
+const WEB_SRC = /\/apps\/web\/src\//;
+const UI_SRC = /\/packages\/ui\/src\//;
+const isWeb = WEB_SRC.test(filePath);
+const isPrimitive = UI_SRC.test(filePath);
+if (!isWeb && !isPrimitive) process.exit(0);
 
 let src = '';
 try {
@@ -70,7 +79,7 @@ const scan = (re, message, { skipInPrimitives = false } = {}) => {
   }
 };
 
-// --- design tokens -------------------------------------------------------
+// --- design tokens (apps/web and packages/ui) ----------------------------
 scan(
   /\b(?:bg|text|border|ring|fill|stroke|divide|from|to|via)-(?:gray|grey|slate|zinc|neutral|stone)-\d{2,3}\b/,
   'hardcoded grey — use semantic tokens (background/card/muted/border/foreground)',
@@ -80,34 +89,36 @@ scan(
   'raw hex utility — use a semantic token, or a categorical accent with a full dark: pair',
 );
 
-// --- shadcn primitives ---------------------------------------------------
+// --- packages/ui components (apps/web only) ------------------------------
 // CASE-SENSITIVE on purpose: Svelte components are capitalized (<Button>, the
-// correct shadcn primitive) and raw DOM elements are lowercase (<button>). An
-// /i flag here would flag every correct usage as a violation.
+// correct packages/ui component) and raw DOM elements are lowercase (<button>).
+// An /i flag here would flag every correct usage as a violation.
 // `\b` rather than [\s>] so a tag broken across lines (`<button\n  class=…`)
-// still matches — that is the dominant formatting in this codebase.
-scan(/<button\b/, 'raw <button> — use Button from $lib/components/ui/button', { skipInPrimitives: true });
-scan(/<input\b/, 'raw <input> — use Input / Checkbox from $lib/components/ui', { skipInPrimitives: true });
-scan(/<textarea\b/, 'raw <textarea> — use Textarea from $lib/components/ui/textarea', { skipInPrimitives: true });
-scan(/<select\b/, 'raw <select> — use Select / NativeSelect from $lib/components/ui', { skipInPrimitives: true });
-scan(/<label\b/, 'raw <label> — use Field.Field + Field.Label from $lib/components/ui/field', { skipInPrimitives: true });
+// still matches.
+const UI = 'from packages/ui (our own components on Bits UI; no shadcn)';
+scan(/<button\b/, `raw <button> — use Button / IconButton ${UI}`, { skipInPrimitives: true });
+scan(/<input\b/, `raw <input> — use Input / Checkbox / Switch / NumberInput / MoneyInput ${UI}`, { skipInPrimitives: true });
+scan(/<textarea\b/, `raw <textarea> — use Textarea ${UI}`, { skipInPrimitives: true });
+scan(/<select\b/, `raw <select> — use Select / NativeSelect / Combobox ${UI}`, { skipInPrimitives: true });
+scan(/<dialog\b/, `raw <dialog> — use Dialog / AlertDialog / Sheet ${UI}`, { skipInPrimitives: true });
+scan(/<label\b/, `raw <label> — use Field (Label, Description, Error) ${UI}`, { skipInPrimitives: true });
 
 // --- loading states ------------------------------------------------------
 scan(
   /animate-pulse/,
-  'hand-rolled animate-pulse — use <Shimmer> or <Skeleton> with placeholder* data',
+  'hand-rolled animate-pulse — use the packages/ui Skeleton/Shimmer (structure-mirroring) or Section',
   { skipInPrimitives: true },
 );
 
 if (!findings.length) process.exit(0);
 
+const rel = filePath.match(/(?:apps\/web|packages\/ui)\/src\/.*$/)?.[0] ?? filePath;
 const context = [
-  `UI convention check on ${filePath.split('/frontend/')[1] ?? filePath}:`,
+  `UI convention check on ${rel}:`,
   ...findings,
   '',
-  'These are enforced in review (CLAUDE.md > "Frontend UI conventions"). Fix them now',
-  'rather than leaving them for the reviewer. Run `npm run lint:tokens` in frontend/',
-  'for the authoritative check.',
+  'These are enforced in review (CLAUDE.md > "Web UI conventions"; PRD 00 §13). Fix',
+  'them now rather than leaving them for the reviewer.',
 ].join('\n');
 
 process.stdout.write(

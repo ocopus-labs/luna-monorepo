@@ -15,7 +15,7 @@ import path from 'node:path';
 
 const EXTENSIONS = new Set([
   '.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs',
-  '.svelte', '.svx', '.css', '.scss', '.html',
+  '.svelte', '.svx', '.astro', '.css', '.scss', '.html',
   '.json', '.jsonc', '.md', '.mdx',
   '.prisma', '.sql', '.yml', '.yaml', '.sh', '.env', '.example',
 ]);
@@ -25,6 +25,9 @@ const SKIP = [
   /node_modules/,
   /[/\\]\.git[/\\]/,
   /package-lock\.json$/,
+  /pnpm-lock\.yaml$/,
+  /[/\\]\.turbo[/\\]/,
+  /[/\\]\.astro[/\\]/,
   /[/\\]build[/\\]/,
   /[/\\]dist[/\\]/,
   /[/\\]\.svelte-kit[/\\]/,
