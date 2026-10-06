@@ -1,9 +1,8 @@
 <script lang="ts">
+  import { accountDateTime } from '$lib/account/time.svelte';
   import {
-    deviceTimeZone,
     fetchConsentHistory,
     fetchConsentState,
-    formatDateTime,
     grantConsent,
     queryKeys,
     revokeConsent,
@@ -22,7 +21,6 @@
    */
   const client = browserStaffClient();
   const queryClient = useQueryClient();
-  const timeZone = deviceTimeZone();
 
   const effective = createQuery(() => ({
     queryKey: queryKeys.account.consent(),
@@ -107,7 +105,9 @@
   <ul class="flex flex-col divide-y border-y" aria-busy="true" aria-label="Loading consent">
     {#each CONSENT_TYPES as type (type)}
       <li class="flex items-center gap-6 py-4">
-        <div class="flex flex-1 flex-col gap-2"><Skeleton class="h-4 w-36" /><Skeleton class="h-4 w-80 max-w-full" /></div>
+        <div class="flex flex-1 flex-col gap-2">
+          <Skeleton class="h-4 w-36" /><Skeleton class="h-4 w-80 max-w-full" />
+        </div>
         <Skeleton class="h-6 w-10 rounded-full" />
       </li>
     {/each}
@@ -133,9 +133,15 @@
             <Badge>Always on</Badge>
           </div>
         {:else}
-          <Field.Root orientation="horizontal" disabled={pending === type} class="items-start justify-between gap-6">
+          <Field.Root
+            orientation="horizontal"
+            disabled={pending === type}
+            class="items-start justify-between gap-6"
+          >
             <div class="flex min-w-0 flex-col gap-0.5">
-              <Field.Label class="text-sm font-medium text-foreground">{COPY[type].label}</Field.Label>
+              <Field.Label class="text-sm font-medium text-foreground"
+                >{COPY[type].label}</Field.Label
+              >
               <Field.Description>{COPY[type].description}</Field.Description>
             </div>
             <Switch
@@ -152,7 +158,9 @@
 <div class="flex flex-col gap-3">
   <h3 class="text-sm font-medium text-foreground">History</h3>
   {#if historySection.current.status === 'loading'}
-    <div class="flex flex-col gap-2" aria-busy="true"><Skeleton class="h-4 w-full" /><Skeleton class="h-4 w-2/3" /></div>
+    <div class="flex flex-col gap-2" aria-busy="true">
+      <Skeleton class="h-4 w-full" /><Skeleton class="h-4 w-2/3" />
+    </div>
   {:else if historySection.current.status === 'error'}
     <ErrorState
       level={4}
@@ -166,13 +174,16 @@
   {:else}
     <ul class="flex flex-col divide-y border-y text-sm" aria-label="Consent history">
       {#each shown as record (record.id)}
-        <li class="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-0.5 py-2.5 sm:grid-cols-[11rem_minmax(0,1fr)_auto]">
-          <span class="text-muted-foreground tabular-nums">{formatDateTime(record.at, { timeZone })}</span>
+        <li
+          class="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-0.5 py-2.5 sm:grid-cols-[11rem_minmax(0,1fr)_auto]"
+        >
+          <span class="text-muted-foreground tabular-nums">{accountDateTime(record.at)}</span>
           <span class="col-start-1 text-foreground sm:col-start-auto">
             {COPY[record.type].label}
             <span class="text-muted-foreground"> · {record.granted ? 'Given' : 'Withdrawn'}</span>
           </span>
-          <span class="row-span-2 row-start-1 self-center text-xs text-muted-foreground sm:row-span-1 sm:row-start-auto"
+          <span
+            class="row-span-2 row-start-1 self-center text-xs text-muted-foreground sm:row-span-1 sm:row-start-auto"
             >Policy {record.version}</span
           >
         </li>

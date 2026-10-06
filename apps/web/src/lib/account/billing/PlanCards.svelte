@@ -42,10 +42,8 @@
   );
 
   function limitLine(limit: PlanLimit, metric: UsageMetric): string {
-    const copy = METRIC_COPY[metric];
-    if (limit.kind === 'unlimited') return `Unlimited ${copy.unit(2)}`;
-    if (limit.kind === 'not-included') return `${copy.label}: not included`;
-    return `${limit.max} ${copy.unit(limit.max)}`;
+    if (limit.kind === 'not-included') return `${METRIC_COPY[metric].label}: not included`;
+    return METRIC_COPY[metric].limit(limit.kind === 'unlimited' ? null : limit.max);
   }
 
   const currentOrder = $derived(me.plan.sortOrder);
@@ -104,7 +102,11 @@
           {@const metric = METRIC_FOR[key]!}
           {@const limit = plan.limits[key]}
           <li class="flex items-start justify-between gap-3">
-            <span class="flex items-start gap-2 {limit.kind === 'not-included' ? 'text-muted-foreground' : 'text-foreground'}">
+            <span
+              class="flex items-start gap-2 {limit.kind === 'not-included'
+                ? 'text-muted-foreground'
+                : 'text-foreground'}"
+            >
               <Icon
                 name={limit.kind === 'not-included' ? 'minus-circle' : 'check-circle'}
                 size={16}
@@ -131,17 +133,19 @@
       </ul>
 
       {#if exceeded.length > 0}
-        <div class="flex flex-col gap-1 rounded-lg bg-warning-soft px-3 py-2.5 text-sm text-warning-soft-foreground" role="note">
+        <div
+          class="flex flex-col gap-1 rounded-lg bg-warning-soft px-3 py-2.5 text-sm text-warning-soft-foreground"
+          role="note"
+        >
           {#each exceeded as e (e.metric)}
             <p class="flex gap-2">
               <Icon name="warning" size={16} class="mt-0.5 shrink-0" />
-              <span>
-                You have {e.used}
-                {METRIC_COPY[e.metric].unit(e.used).replace(' a month', ' this month')};
-                {e.limit.kind === 'limited'
-                  ? `this plan allows ${e.limit.max}.`
-                  : 'this plan doesn’t include them.'}
-              </span>
+              <span
+                >{METRIC_COPY[e.metric].exceeded(
+                  e.used,
+                  e.limit.kind === 'limited' ? e.limit.max : 0,
+                )}</span
+              >
             </p>
           {/each}
         </div>
@@ -153,7 +157,11 @@
         {:else if action.kind === 'scheduled'}
           <p class="text-sm text-muted-foreground">You move to {plan.name} when your plan ends.</p>
         {:else if action.kind === 'blocked'}
-          <Button variant="outline" disabled block>{plan.sortOrder > currentOrder ? `Upgrade to ${plan.name}` : `Switch to ${plan.name}`}</Button>
+          <Button variant="outline" disabled block
+            >{plan.sortOrder > currentOrder
+              ? `Upgrade to ${plan.name}`
+              : `Switch to ${plan.name}`}</Button
+          >
           <p class="text-xs text-muted-foreground">{action.reason}</p>
         {:else if action.kind === 'contact'}
           <Button

@@ -67,7 +67,9 @@
         {busy === 'upload' ? 'Uploading…' : image ? 'Replace photo' : 'Upload photo'}
       </FileButton>
       {#if image}
-        <Button variant="ghost" size="sm" loading={busy === 'remove'} onclick={remove}>Remove</Button>
+        <Button variant="ghost" size="sm" loading={busy === 'remove'} onclick={remove}
+          >Remove</Button
+        >
       {/if}
     </div>
     {#if error}

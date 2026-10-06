@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { cancelAccountDeletion, formatDate, toPresentedError } from '@ocopus/client-core';
+  import { accountDate } from '$lib/account/time.svelte';
+  import { cancelAccountDeletion, toPresentedError } from '@ocopus/client-core';
   import { Button, Icon, toast } from '@ocopus/ui';
   import { invalidate } from '$app/navigation';
   import { browserStaffClient } from '$lib/session/staff';
@@ -34,7 +35,9 @@
 >
   <Icon name="warning" size={16} class="shrink-0" />
   <p class="min-w-0 flex-1">
-    <span class="font-medium">Your account will be deleted on {formatDate(deletion.scheduledFor)}.</span>
+    <span class="font-medium"
+      >Your account will be deleted on {accountDate(deletion.scheduledFor)}.</span
+    >
     Sign-in keeps working until then.
   </p>
   <Button size="sm" variant="outline" loading={cancelling} onclick={cancel}>Cancel deletion</Button>

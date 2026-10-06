@@ -14,6 +14,8 @@
   import NavGroups from './NavGroups.svelte';
   import PlanCard from './PlanCard.svelte';
   import UserMenu from './UserMenu.svelte';
+  import DeletionBanner from '$lib/account/DeletionBanner.svelte';
+  import { effectiveDeletion, type PendingDeletion } from '$lib/account/deletion.svelte';
 
   /**
    * The tenant app shell (PRD 00; design refs R01, R05, R06, R14): grouped
@@ -28,11 +30,23 @@
     roleLabel: string;
     planBadge: string | null;
     planNotice: PlanNotice | null;
+    /** A pending account deletion (AUTH-FR-27). */
+    deletion?: PendingDeletion | null;
     children: Snippet;
   }
 
-  let { context, businesses, nav, user, roleLabel, planBadge, planNotice, children }: Props =
-    $props();
+  let {
+    context,
+    businesses,
+    nav,
+    user,
+    roleLabel,
+    planBadge,
+    planNotice,
+    deletion = null,
+    children,
+  }: Props = $props();
+  const pendingDeletion = $derived(effectiveDeletion(deletion));
 
   const appName = publicEnv().PUBLIC_APP_NAME;
   const business = $derived({ id: context.business.id, name: context.business.name });
@@ -94,6 +108,7 @@
       </div>
     </header>
 
+    {#if pendingDeletion}<DeletionBanner deletion={pendingDeletion} />{/if}
     <main id="main" tabindex="-1" class="flex-1 px-4 pt-6 pb-32 outline-none md:px-8 md:pb-10">
       {@render children()}
     </main>

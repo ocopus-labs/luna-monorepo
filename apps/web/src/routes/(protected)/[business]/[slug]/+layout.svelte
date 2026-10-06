@@ -29,6 +29,7 @@
     roleLabel={data.roleLabel}
     planBadge={data.planBadge}
     planNotice={data.planNotice}
+    deletion={data.deletion}
   >
     {@render children()}
   </TenantShell>

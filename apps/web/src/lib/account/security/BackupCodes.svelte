@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { backupCodesFile, formatDate } from '@ocopus/client-core';
+  import { accountDate } from '$lib/account/time.svelte';
+  import { backupCodesFile } from '@ocopus/client-core';
   import { Button, CopyButton, Icon } from '@ocopus/ui';
   import { publicEnv } from '$lib/env';
 
@@ -11,7 +12,7 @@
   const appName = publicEnv().PUBLIC_APP_NAME;
 
   function download() {
-    const text = backupCodesFile({ appName, email, codes, generatedOn: formatDate(new Date()) });
+    const text = backupCodesFile({ appName, email, codes, generatedOn: accountDate(new Date()) });
     const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
     const a = document.createElement('a');
     a.href = url;

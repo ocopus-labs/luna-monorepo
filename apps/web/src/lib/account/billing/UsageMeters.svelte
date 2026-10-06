@@ -1,8 +1,7 @@
 <script lang="ts">
+  import { accountDate } from '$lib/account/time.svelte';
   import {
     USAGE_METRICS,
-    deviceTimeZone,
-    formatDate,
     meterView,
     type AccountUsage,
     type UsageMetric,
@@ -22,7 +21,6 @@
   }
 
   let { usage, upgradeHref = '#plans' }: Props = $props();
-  const timeZone = deviceTimeZone();
 
   const rows = $derived(
     USAGE_METRICS.map((metric: UsageMetric) => ({
@@ -34,7 +32,9 @@
 
 <ul class="flex flex-col divide-y border-y">
   {#each rows as { metric, view } (metric)}
-    <li class="grid items-center gap-x-6 gap-y-2 py-4 sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)_auto]">
+    <li
+      class="grid items-center gap-x-6 gap-y-2 py-4 sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)_auto]"
+    >
       <div class="flex flex-col">
         <span class="text-sm font-medium text-foreground">{METRIC_COPY[metric].label}</span>
         <span class="text-xs text-muted-foreground">{METRIC_COPY[metric].hint}</span>
@@ -78,9 +78,8 @@
 </ul>
 {#if usage.periodStart && usage.periodEnd}
   <p class="text-xs text-muted-foreground">
-    Orders are counted per calendar month, {formatDate(usage.periodStart, { timeZone })} to {formatDate(
+    Orders are counted per calendar month, {accountDate(usage.periodStart)} to {accountDate(
       usage.periodEnd,
-      { timeZone },
     )}, not per billing period.
   </p>
 {/if}

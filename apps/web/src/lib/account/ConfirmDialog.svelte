@@ -65,8 +65,14 @@
     {#if children}<div class="text-sm leading-6 text-foreground">{@render children()}</div>{/if}
     <FormAlert message={error} />
     <Dialog.Footer>
-      <Button bind:ref={cancelRef} variant="outline" onclick={() => (open = false)}>{cancelLabel}</Button>
-      <Button variant={tone === 'destructive' ? 'destructive' : 'primary'} loading={busy} onclick={confirm}>
+      <Button bind:ref={cancelRef} variant="outline" onclick={() => (open = false)}
+        >{cancelLabel}</Button
+      >
+      <Button
+        variant={tone === 'destructive' ? 'destructive' : 'primary'}
+        loading={busy}
+        onclick={confirm}
+      >
         {busy && busyLabel ? busyLabel : confirmLabel}
       </Button>
     </Dialog.Footer>

@@ -1,15 +1,10 @@
 <script lang="ts">
-  import {
-    deviceTimeZone,
-    parseDeviceSessions,
-    queryKeys,
-    timeZoneLabel,
-    type StaffDeviceSession,
-  } from '@ocopus/client-core';
+  import { parseDeviceSessions, queryKeys, type StaffDeviceSession } from '@ocopus/client-core';
   import { createQuery, sectionState, useQueryClient } from '@ocopus/client-core/svelte';
   import { Badge, Button, ErrorState, Icon, Skeleton } from '@ocopus/ui';
   import { invalidate } from '$app/navigation';
   import ConfirmDialog from '$lib/account/ConfirmDialog.svelte';
+  import { accountZoneLabel } from '$lib/account/time.svelte';
   import PageHeader from '$lib/account/PageHeader.svelte';
   import SettingsSection from '$lib/account/SettingsSection.svelte';
   import PasswordSection from '$lib/account/security/PasswordSection.svelte';
@@ -62,7 +57,7 @@
   const others = $derived(
     (sessions.data ?? []).filter((s) => s.id !== current?.id && s.token !== current?.token),
   );
-  const zone = timeZoneLabel(deviceTimeZone());
+  const zone = $derived(accountZoneLabel());
 
   let twoFactorMode = $state<'enable' | 'regenerate' | 'disable'>('enable');
   let twoFactorOpen = $state(false);
@@ -117,7 +112,9 @@
     {#if accountsSection.current.status === 'loading'}
       <div class="flex items-center gap-3" aria-busy="true">
         <Skeleton class="size-9 rounded-lg" />
-        <div class="flex flex-1 flex-col gap-2"><Skeleton class="h-4 w-32" /><Skeleton class="h-4 w-64" /></div>
+        <div class="flex flex-1 flex-col gap-2">
+          <Skeleton class="h-4 w-32" /><Skeleton class="h-4 w-64" />
+        </div>
       </div>
     {:else if accountsSection.current.status === 'error'}
       <ErrorState
@@ -132,7 +129,8 @@
         email={data.user.email}
         {hasPassword}
         onChanged={async ({ revokedOthers, passwordSet }) => {
-          if (passwordSet) await queryClient.invalidateQueries({ queryKey: queryKeys.account.linkedAccounts() });
+          if (passwordSet)
+            await queryClient.invalidateQueries({ queryKey: queryKeys.account.linkedAccounts() });
           if (revokedOthers || passwordSet) await refreshSession();
         }}
       />
@@ -152,7 +150,9 @@
     {#if sessionSection.current.status === 'loading'}
       <div class="flex items-center gap-3" aria-busy="true">
         <Skeleton class="size-9 rounded-lg" />
-        <div class="flex flex-1 flex-col gap-2"><Skeleton class="h-4 w-40" /><Skeleton class="h-4 w-72" /></div>
+        <div class="flex flex-1 flex-col gap-2">
+          <Skeleton class="h-4 w-40" /><Skeleton class="h-4 w-72" />
+        </div>
       </div>
     {:else if sessionSection.current.status === 'error'}
       <ErrorState
@@ -190,7 +190,11 @@
             <Button variant="outline" onclick={() => openTwoFactor('regenerate')}>
               New backup codes
             </Button>
-            <Button variant="ghost" class="text-destructive" onclick={() => openTwoFactor('disable')}>
+            <Button
+              variant="ghost"
+              class="text-destructive"
+              onclick={() => openTwoFactor('disable')}
+            >
               Turn off
             </Button>
           {:else}
@@ -200,8 +204,9 @@
       </div>
       <p class="max-w-prose border-t pt-4 text-sm leading-6 text-muted-foreground">
         Lost your phone? Sign in with one of your backup codes. If you have none left, email
-        <a class="font-medium text-primary underline-offset-4 hover:underline" href="mailto:{env.PUBLIC_SUPPORT_EMAIL}"
-          >{env.PUBLIC_SUPPORT_EMAIL}</a
+        <a
+          class="font-medium text-primary underline-offset-4 hover:underline"
+          href="mailto:{env.PUBLIC_SUPPORT_EMAIL}">{env.PUBLIC_SUPPORT_EMAIL}</a
         > from your account’s address and we’ll turn it off after checking it’s you.
       </p>
     {/if}
@@ -210,11 +215,13 @@
   <SettingsSection
     id="devices"
     title="Signed-in devices"
-    description="Times are in {zone}, this device’s time zone."
+    description="Times are in {zone}. Change the time zone on your Profile."
   >
     {#snippet aside()}
       {#if sessions.data}
-        <Badge tone="neutral" aria-label="{sessions.data.length} signed in">{sessions.data.length}</Badge>
+        <Badge tone="neutral" aria-label="{sessions.data.length} signed in"
+          >{sessions.data.length}</Badge
+        >
       {/if}
     {/snippet}
     {#if sessionsSection.current.status === 'loading'}
@@ -222,7 +229,9 @@
         {#each [0, 1] as i (i)}
           <li class="flex items-center gap-4 py-3.5">
             <Skeleton class="size-9 rounded-lg" />
-            <div class="flex flex-1 flex-col gap-2"><Skeleton class="h-4 w-36" /><Skeleton class="h-4 w-80 max-w-full" /></div>
+            <div class="flex flex-1 flex-col gap-2">
+              <Skeleton class="h-4 w-36" /><Skeleton class="h-4 w-80 max-w-full" />
+            </div>
             <Skeleton class="h-9 w-20" />
           </li>
         {/each}

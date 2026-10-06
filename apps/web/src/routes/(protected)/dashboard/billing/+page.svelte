@@ -1,18 +1,19 @@
 <script lang="ts">
+  import { accountDate } from '$lib/account/time.svelte';
   import {
     STORAGE_KEYS,
+    USAGE_METRICS,
+    USAGE_METRIC_LIMIT,
     browserStorage,
     canStartCheckout,
     cancelSubscription,
     changePlan,
-    deviceTimeZone,
     exceededLimits,
     fetchAccountUsage,
     fetchBusinesses,
     fetchPlans,
     fetchPortalUrl,
     fetchSubscription,
-    formatDate,
     isFreePlan,
     mayFollowChangePlanCheckout,
     queryKeys,
@@ -45,7 +46,6 @@
   const env = publicEnv();
   const client = browserStaffClient();
   const queryClient = useQueryClient();
-  const timeZone = deviceTimeZone();
 
   const me = createQuery(() => ({
     queryKey: queryKeys.account.subscription(),
@@ -80,7 +80,11 @@
   // plan arrives or after 24 h.
   let pendingTarget = $state<string | null>(null);
   $effect(() => {
-    const stored = readStored<{ slug: string }>(browserStorage(), STORAGE_KEYS.billingTarget, data.user.id);
+    const stored = readStored<{ slug: string }>(
+      browserStorage(),
+      STORAGE_KEYS.billingTarget,
+      data.user.id,
+    );
     if (stored && me.data?.plan.slug === stored.slug) {
       removeStored(browserStorage(), STORAGE_KEYS.billingTarget, data.user.id);
       pendingTarget = null;
@@ -97,7 +101,7 @@
   const freePlan = $derived(plans.data?.find((p) => isFreePlan(p)) ?? null);
   const freeExceeded = $derived(freePlan ? exceededLimits(freePlan, usage.data ?? null) : []);
   const endDate = $derived(
-    me.data?.currentPeriodEnd ? formatDate(me.data.currentPeriodEnd, { timeZone }) : null,
+    me.data?.currentPeriodEnd ? accountDate(me.data.currentPeriodEnd) : null,
   );
 
   let busySlug = $state<string | null>(null);
@@ -136,7 +140,8 @@
     if (action.kind !== 'checkout') return;
     // BIL-FR-03: re-checked on the live state, not on the button's.
     if (!canStartCheckout(current)) {
-      actionError = 'You already have a paid plan. Switch plans instead of starting a new checkout.';
+      actionError =
+        'You already have a paid plan. Switch plans instead of starting a new checkout.';
       return;
     }
     busySlug = plan.slug;
@@ -213,8 +218,7 @@
     }
   }
 
-  const raised =
-    'bg-accent-panel-raised text-foreground shadow-xs hover:bg-accent-panel-raised/90';
+  const raised = 'bg-accent-panel-raised text-foreground shadow-xs hover:bg-accent-panel-raised/90';
   const onPanel =
     'text-accent-panel-foreground hover:bg-accent-panel-foreground/10 hover:text-accent-panel-foreground';
 </script>
@@ -253,17 +257,23 @@
 
     {#each graceBusinesses as b (b.id)}
       <Alert tone="warning" title="Extras on {b.name} are read-only">
-        You can view them until {formatDate(b.featureGraceExpiresAt!, { timeZone })}; after that they
-        turn off. Choose a plan that includes them to keep editing.
+        You can view them until {accountDate(b.featureGraceExpiresAt!)}; after that they turn off.
+        Choose a plan that includes them to keep editing.
       </Alert>
     {/each}
 
     {#if meSection.current.status === 'loading'}
-      <div class="flex flex-col gap-6 rounded-2xl bg-muted p-6 sm:p-8" aria-busy="true" aria-label="Loading your plan">
+      <div
+        class="flex flex-col gap-6 rounded-2xl bg-muted p-6 sm:p-8"
+        aria-busy="true"
+        aria-label="Loading your plan"
+      >
         <Skeleton class="h-3 w-24 bg-border" />
         <Skeleton class="h-10 w-40 bg-border" />
         <div class="grid gap-4 border-t pt-5 sm:grid-cols-3">
-          <Skeleton class="h-8 bg-border" /><Skeleton class="h-8 bg-border" /><Skeleton class="h-8 bg-border" />
+          <Skeleton class="h-8 bg-border" /><Skeleton class="h-8 bg-border" /><Skeleton
+            class="h-8 bg-border"
+          />
         </div>
       </div>
     {:else if meSection.current.status === 'error'}
@@ -293,7 +303,9 @@
             <Button class={raised} href="#plans">Compare plans</Button>
           {:else}
             <Button class={raised} href="#plans">Change plan</Button>
-            <Button variant="ghost" class={onPanel} onclick={() => (cancelOpen = true)}>Cancel plan</Button>
+            <Button variant="ghost" class={onPanel} onclick={() => (cancelOpen = true)}
+              >Cancel plan</Button
+            >
           {/if}
         {/snippet}
       </PlanSummary>
@@ -301,7 +313,9 @@
         <Alert tone="info" title="Confirming your plan change">
           We’re waiting for the payment provider to confirm. This page updates when it does.
           {#snippet actions()}
-            <Button size="sm" variant="outline" href="/dashboard/subscriptions/result?from=billing">Check status</Button>
+            <Button size="sm" variant="outline" href="/dashboard/subscriptions/result?from=billing"
+              >Check status</Button
+            >
           {/snippet}
         </Alert>
       {/if}
@@ -314,7 +328,9 @@
       <ul class="flex flex-col divide-y border-y" aria-busy="true" aria-label="Loading usage">
         {#each [0, 1, 2] as i (i)}
           <li class="grid items-center gap-6 py-4 sm:grid-cols-[13rem_minmax(0,1fr)_auto]">
-            <Skeleton class="h-4 w-28" /><Skeleton class="h-2 w-full" /><Skeleton class="h-6 w-16" />
+            <Skeleton class="h-4 w-28" /><Skeleton class="h-2 w-full" /><Skeleton
+              class="h-6 w-16"
+            />
           </li>
         {/each}
       </ul>
@@ -331,18 +347,28 @@
     {/if}
   </section>
 
-  <section aria-labelledby="plans" class="mt-12 flex scroll-mt-6 flex-col gap-5 border-t pt-8" id="plans-section">
+  <section
+    aria-labelledby="plans"
+    class="mt-12 flex scroll-mt-6 flex-col gap-5 border-t pt-8"
+    id="plans-section"
+  >
     {@render sectionHead(
       'plans',
       'Plans',
       'Upgrades start right away. Switching between paid plans is charged or credited on the spot, pro rata.',
     )}
     {#if plansSection.current.status === 'loading' || meSection.current.status === 'loading'}
-      <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-3" aria-busy="true" aria-label="Loading plans">
+      <div
+        class="grid gap-3 md:grid-cols-2 xl:grid-cols-3"
+        aria-busy="true"
+        aria-label="Loading plans"
+      >
         {#each [0, 1, 2] as i (i)}
           <div class="flex flex-col gap-4 rounded-xl border p-5">
             <Skeleton class="h-5 w-24" /><Skeleton class="h-8 w-32" />
-            <Skeleton class="h-4 w-full" /><Skeleton class="h-4 w-4/5" /><Skeleton class="h-11 w-full" />
+            <Skeleton class="h-4 w-full" /><Skeleton class="h-4 w-4/5" /><Skeleton
+              class="h-11 w-full"
+            />
           </div>
         {/each}
       </div>
@@ -356,7 +382,10 @@
       />
     {:else if plansSection.current.status === 'empty'}
       <p class="text-sm text-muted-foreground">
-        No plans are on sale right now. Email <a class="font-medium text-primary underline-offset-4 hover:underline" href="mailto:{env.PUBLIC_SUPPORT_EMAIL}">{env.PUBLIC_SUPPORT_EMAIL}</a> to change your plan.
+        No plans are on sale right now. Email <a
+          class="font-medium text-primary underline-offset-4 hover:underline"
+          href="mailto:{env.PUBLIC_SUPPORT_EMAIL}">{env.PUBLIC_SUPPORT_EMAIL}</a
+        > to change your plan.
       </p>
     {:else if plans.data && me.data}
       <PlanCards
@@ -371,7 +400,11 @@
     {/if}
   </section>
 
-  <section aria-labelledby="invoices" class="mt-12 flex scroll-mt-6 flex-col gap-5 border-t pt-8" id="invoices-section">
+  <section
+    aria-labelledby="invoices"
+    class="mt-12 flex scroll-mt-6 flex-col gap-5 border-t pt-8"
+    id="invoices-section"
+  >
     {@render sectionHead(
       'invoices',
       'Invoices and payment method',
@@ -380,12 +413,15 @@
     {#if me.data?.hasBillingAccount}
       <div class="flex flex-wrap items-center justify-between gap-4 border-y py-4">
         <div class="flex items-center gap-3">
-          <span class="flex size-9 items-center justify-center rounded-lg bg-muted text-muted-foreground" aria-hidden="true"
-            ><Icon name="receipts" size={20} /></span
+          <span
+            class="flex size-9 items-center justify-center rounded-lg bg-muted text-muted-foreground"
+            aria-hidden="true"><Icon name="receipts" size={20} /></span
           >
           <div>
             <p class="text-sm font-medium text-foreground">Billing portal</p>
-            <p class="text-sm text-muted-foreground">Download invoices or change how you pay. Opens in a new tab.</p>
+            <p class="text-sm text-muted-foreground">
+              Download invoices or change how you pay. Opens in a new tab.
+            </p>
           </div>
         </div>
         <Button variant="outline" loading={openingPortal} onclick={openPortal}>
@@ -394,7 +430,9 @@
       </div>
     {:else if me.data}
       <div class="flex flex-wrap items-center justify-between gap-4 border-y py-4">
-        <p class="text-sm text-muted-foreground">No invoices yet. They appear in the billing portal after your first payment.</p>
+        <p class="text-sm text-muted-foreground">
+          No invoices yet. They appear in the billing portal after your first payment.
+        </p>
         <Button variant="outline" href="#plans">See plans</Button>
       </div>
     {/if}
@@ -414,7 +452,9 @@
     {#if over.length > 0}
       <ul class="flex flex-col gap-1 text-warning-soft-foreground">
         {#each over as e (e.metric)}
-          <li>You have {e.used} {METRIC_COPY[e.metric].unit(e.used)}; {changeTarget.name} allows {e.limit.kind === 'limited' ? e.limit.max : 'none'}.</li>
+          <li>
+            {METRIC_COPY[e.metric].exceeded(e.used, e.limit.kind === 'limited' ? e.limit.max : 0)}
+          </li>
         {/each}
       </ul>
     {/if}
@@ -437,22 +477,25 @@
     <p>After that you move to Free{freePlan ? ':' : '.'}</p>
     {#if freePlan}
       <ul class="flex list-disc flex-col gap-1 pl-5 text-muted-foreground">
-        {#each Object.entries(freePlan.limits) as [key, limit] (key)}
+        {#each USAGE_METRICS as metric (metric)}
+          {@const limit = freePlan.limits[USAGE_METRIC_LIMIT[metric]]}
           <li>
-            {limit.kind === 'unlimited'
-              ? 'Unlimited'
-              : limit.kind === 'not-included'
-                ? 'No'
-                : limit.max}
-            {key === 'maxLocations' ? 'outlets' : key === 'maxTeamMembers' ? 'team members' : 'orders a month'}
+            {limit.kind === 'not-included'
+              ? `${METRIC_COPY[metric].label}: not included`
+              : METRIC_COPY[metric].limit(limit.kind === 'unlimited' ? null : limit.max)}
           </li>
         {/each}
       </ul>
     {/if}
-    <p>Extras on your businesses that Free doesn’t include become read-only for 7 days, then turn off.</p>
+    <p>
+      Extras on your businesses that Free doesn’t include become read-only for 7 days, then turn
+      off.
+    </p>
     {#if freeExceeded.length > 0}
       <p class="text-warning-soft-foreground">
-        You’re over Free’s limits for {freeExceeded.map((e) => METRIC_COPY[e.metric].label.toLowerCase()).join(' and ')}.
+        You’re over Free’s limits for {freeExceeded
+          .map((e) => METRIC_COPY[e.metric].label.toLowerCase())
+          .join(' and ')}.
       </p>
     {/if}
   </div>

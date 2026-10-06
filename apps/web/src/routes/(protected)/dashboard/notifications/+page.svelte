@@ -49,7 +49,11 @@
   );
 
   type Alerts = Exclude<NotificationPreferenceKey, 'marketingEmails'>;
-  const ALERTS: { key: Exclude<Alerts, 'emailNotifications'>; label: string; description: string }[] = [
+  const ALERTS: {
+    key: Exclude<Alerts, 'emailNotifications'>;
+    label: string;
+    description: string;
+  }[] = [
     {
       key: 'orderAlerts',
       label: 'Order alerts',
@@ -98,7 +102,9 @@
   );
   const marketingDirty = $derived(marketing !== null && marketing !== seedMarketing);
   const dirty = $derived(alertsDirty || marketingDirty);
-  const canSave = $derived(prefsSection.current.status === 'data' && consentSection.current.status === 'data');
+  const canSave = $derived(
+    prefsSection.current.status === 'data' && consentSection.current.status === 'data',
+  );
 
   let saving = $state(false);
   let failure = $state<string | null>(null);
@@ -146,7 +152,12 @@
   }
 
   beforeNavigate((navigation) => {
-    if (dirty && !saving && navigation.type !== 'leave' && !confirm('Leave without saving your notification changes?')) {
+    if (
+      dirty &&
+      !saving &&
+      navigation.type !== 'leave' &&
+      !confirm('Leave without saving your notification changes?')
+    ) {
       navigation.cancel();
     }
   });
@@ -158,14 +169,22 @@
   <ul class="flex flex-col divide-y border-y" aria-busy="true" aria-label="Loading">
     {#each Array.from({ length: count }, (_, i) => i) as i (i)}
       <li class="flex items-center gap-6 py-4">
-        <div class="flex flex-1 flex-col gap-2"><Skeleton class="h-4 w-32" /><Skeleton class="h-4 w-72 max-w-full" /></div>
+        <div class="flex flex-1 flex-col gap-2">
+          <Skeleton class="h-4 w-32" /><Skeleton class="h-4 w-72 max-w-full" />
+        </div>
         <Skeleton class="h-6 w-10 rounded-full" />
       </li>
     {/each}
   </ul>
 {/snippet}
 
-{#snippet toggleRow(label: string, description: string, checked: boolean, onChange: (v: boolean) => void, disabled = false)}
+{#snippet toggleRow(
+  label: string,
+  description: string,
+  checked: boolean,
+  onChange: (v: boolean) => void,
+  disabled = false,
+)}
   <li class="py-4">
     <Field.Root orientation="horizontal" {disabled} class="items-start justify-between gap-6">
       <div class="flex min-w-0 flex-col gap-0.5">
@@ -178,7 +197,10 @@
 {/snippet}
 
 <form class="mx-auto flex w-full max-w-4xl flex-col" novalidate onsubmit={save}>
-  <PageHeader title="Notifications" lead="Email we send to {data.user.email}. Push notifications aren’t available yet." />
+  <PageHeader
+    title="Notifications"
+    lead="Email we send to {data.user.email}. Push notifications aren’t available yet."
+  />
 
   <FormAlert message={failure} />
 
@@ -203,7 +225,9 @@
       <ul class="flex flex-col divide-y border-y">
         {@render toggleRow(
           'Email notifications',
-          draft.emailNotifications ? 'On. Choose which alerts below.' : 'Off. Nothing below is sent; your choices are kept.',
+          draft.emailNotifications
+            ? 'On. Choose which alerts below.'
+            : 'Off. Nothing below is sent; your choices are kept.',
           draft.emailNotifications,
           (v) => (draft!.emailNotifications = v),
         )}
@@ -260,6 +284,8 @@
       {/if}
     </p>
     {#if dirty}<Button variant="ghost" onclick={discard} disabled={saving}>Discard</Button>{/if}
-    <Button type="submit" loading={saving} disabled={!canSave}>{saving ? 'Saving…' : 'Save changes'}</Button>
+    <Button type="submit" loading={saving} disabled={!canSave}
+      >{saving ? 'Saving…' : 'Save changes'}</Button
+    >
   </div>
 </form>

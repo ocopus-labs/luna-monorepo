@@ -17,6 +17,8 @@ export function rememberDeletion(value: PendingDeletion | null): void {
   local.value = value;
 }
 
-export function effectiveDeletion(server: PendingDeletion | null | undefined): PendingDeletion | null {
+export function effectiveDeletion(
+  server: PendingDeletion | null | undefined,
+): PendingDeletion | null {
   return local.set ? local.value : (server ?? null);
 }

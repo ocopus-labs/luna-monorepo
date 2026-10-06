@@ -6,11 +6,13 @@
     type PresentedError,
   } from '@ocopus/client-core';
   import { Avatar, Badge, Button, Field, Icon, Input, RadioGroup, toast } from '@ocopus/ui';
+  import { onMount } from 'svelte';
   import { invalidate } from '$app/navigation';
   import FormAlert from '$lib/auth/FormAlert.svelte';
   import PageHeader from '$lib/account/PageHeader.svelte';
   import SettingsSection from '$lib/account/SettingsSection.svelte';
   import ProfilePhoto from '$lib/account/ProfilePhoto.svelte';
+  import DisplayPreferences from '$lib/account/DisplayPreferences.svelte';
   import { publicEnv } from '$lib/env';
   import { FormField, validateFields } from '$lib/forms/field.svelte';
   import { browserStaffAuth } from '$lib/session/staff';
@@ -52,14 +54,19 @@
     }
   }
 
-  // Appearance is a device preference (FND-FR-78), real today; language and
-  // region wait for BE-36 (AUTH-FR-24) and are not rendered until then.
-  let theme = $state<ThemeMode>('system');
-  $effect(() => {
-    theme = themeMode();
-  });
+  // Appearance is a device preference (FND-FR-78); time zone and formats are
+  // stored on the account (BE-36, AUTH-FR-24).
+  // Read on the client after mount (the bootstrap script already applied it),
+  // so the server render and hydration agree.
+  let mounted = $state(false);
+  onMount(() => (mounted = true));
+  let theme = $derived<ThemeMode>(mounted ? themeMode() : 'system');
   const THEME_OPTIONS = [
-    { value: 'system', label: 'Match this device', description: 'Light or dark, as your system is set.' },
+    {
+      value: 'system',
+      label: 'Match this device',
+      description: 'Light or dark, as your system is set.',
+    },
     { value: 'light', label: 'Light' },
     { value: 'dark', label: 'Dark' },
   ];
@@ -131,6 +138,16 @@
     </p>
   </SettingsSection>
 
+  {#if ACCOUNT_API.displayPreferences}
+    <SettingsSection
+      id="region"
+      title="Time zone and formats"
+      description="How dates and times appear across your account."
+    >
+      <DisplayPreferences />
+    </SettingsSection>
+  {/if}
+
   <SettingsSection
     id="appearance"
     title="Appearance"
@@ -139,10 +156,13 @@
     <RadioGroup
       aria-label="Theme"
       options={THEME_OPTIONS}
-      bind:value={() => theme, (v) => {
-        theme = v as ThemeMode;
-        setThemeMode(theme);
-      }}
+      bind:value={
+        () => theme,
+        (v) => {
+          theme = v as ThemeMode;
+          setThemeMode(theme);
+        }
+      }
     />
   </SettingsSection>
 </div>

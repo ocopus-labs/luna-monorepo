@@ -30,7 +30,9 @@
 
   let open = $state(false);
   let stage = $state<'form' | 'code'>('form');
-  const current = new FormField<string>('', (v: string) => (v ? null : 'Enter your current password.'));
+  const current = new FormField<string>('', (v: string) =>
+    v ? null : 'Enter your current password.',
+  );
   const next = new FormField<string>('', validatePassword);
   const confirm = new FormField<string>('', (v: string) => validatePasswordConfirm(next.value, v));
   const code = new FormField<string>('', (v: string) => validateOtp(v));
@@ -181,8 +183,8 @@
       {:else if stage === 'form'}
         <form class="flex max-w-md flex-col gap-4" novalidate onsubmit={sendCode}>
           <p class="text-sm leading-6 text-foreground">
-            We’ll email a 6-digit code to <span class="font-medium">{email}</span> to check it’s
-            you. It expires in 5&nbsp;minutes.
+            We’ll email a 6-digit code to <span class="font-medium">{email}</span> to check it’s you.
+            It expires in 5&nbsp;minutes.
           </p>
           <div class="flex gap-3">
             <Button bind:ref={firstField} type="submit" loading={busy}>

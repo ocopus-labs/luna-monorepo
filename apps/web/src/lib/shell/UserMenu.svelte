@@ -39,14 +39,19 @@
       >
         <Avatar name={displayName} src={user.image} size="sm" />
         <span
-          class={cn('max-w-40 truncate text-left', wide ? 'block min-w-0 flex-1' : 'hidden sm:block')}
+          class={cn(
+            'max-w-40 truncate text-left',
+            wide ? 'block min-w-0 flex-1' : 'hidden sm:block',
+          )}
           aria-hidden="true"
         >
           <span class="block truncate text-sm leading-5 font-medium">{displayName}</span>
           {#if roleLabel}
             <span class="block truncate text-xs text-muted-foreground">{roleLabel}</span>
           {:else if wide}
-            <span class="block truncate text-xs font-normal text-muted-foreground">{user.email}</span>
+            <span class="block truncate text-xs font-normal text-muted-foreground"
+              >{user.email}</span
+            >
           {/if}
         </span>
         <span class="sr-only">{displayName}{roleLabel ? `, ${roleLabel}` : ''}, account menu</span>

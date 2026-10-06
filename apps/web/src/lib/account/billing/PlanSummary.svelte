@@ -1,8 +1,7 @@
 <script lang="ts">
+  import { accountDate } from '$lib/account/time.svelte';
   import type { Snippet } from 'svelte';
   import {
-    deviceTimeZone,
-    formatDate,
     formatMoney,
     isFreePlan,
     subscriptionStatusView,
@@ -20,11 +19,10 @@
   }
 
   let { me, actions }: Props = $props();
-  const timeZone = deviceTimeZone();
   const free = $derived(isFreePlan(me.plan));
   const status = $derived(subscriptionStatusView(me));
-  const end = $derived(me.currentPeriodEnd ? formatDate(me.currentPeriodEnd, { timeZone }) : null);
-  const start = $derived(me.currentPeriodStart ? formatDate(me.currentPeriodStart, { timeZone }) : null);
+  const end = $derived(me.currentPeriodEnd ? accountDate(me.currentPeriodEnd) : null);
+  const start = $derived(me.currentPeriodStart ? accountDate(me.currentPeriodStart) : null);
 
   const facts = $derived.by(() => {
     const list: { label: string; value: string }[] = [];
@@ -34,7 +32,11 @@
     if (!free && start && end) list.push({ label: 'This period', value: `${start} – ${end}` });
     list.push({
       label: 'Billed by',
-      value: me.hasBillingAccount ? 'Dodo Payments' : free ? 'No payment method needed' : 'Dodo Payments',
+      value: me.hasBillingAccount
+        ? 'Dodo Payments'
+        : free
+          ? 'No payment method needed'
+          : 'Dodo Payments',
     });
     return list;
   });

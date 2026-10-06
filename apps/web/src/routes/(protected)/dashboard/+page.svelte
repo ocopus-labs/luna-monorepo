@@ -102,145 +102,142 @@
     {/snippet}
   </PageHeader>
 
-    {#if isEmpty}
-      <section
-        aria-labelledby="first-business"
-        class="grid gap-8 border-t pt-8 md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] md:gap-12"
-      >
-        <div class="flex flex-col items-start gap-4">
-          <h2 id="first-business" class="text-xl font-semibold tracking-tight text-foreground">
-            Create your first business
-          </h2>
-          <p class="text-sm leading-6 text-pretty text-muted-foreground">
-            Setup takes about 10 minutes. Stop at any step and pick it up later, on this device or
-            any other.
-          </p>
-          <Button href="/business/setup" class="mt-2"
-            >Create a business <Icon name="arrow-right" /></Button
-          >
-        </div>
-        <ol class="flex flex-col gap-4 border-t pt-6 md:border-t-0 md:border-l md:pt-0 md:pl-10">
-          {#each ONBOARDING_STEP_IDS as id, i (id)}
-            <li class="flex gap-3">
-              <span
-                class="mt-px flex size-6 shrink-0 items-center justify-center rounded-full border text-xs font-semibold text-muted-foreground tabular-nums"
-                aria-hidden="true">{i + 1}</span
-              >
-              <span class="flex flex-col">
-                <span class="text-sm font-medium text-foreground">{ONBOARDING_STEP_LABELS[id]}</span
-                >
-                <span class="text-sm text-muted-foreground">{SETUP_OUTLINE[id]}</span>
-              </span>
-            </li>
-          {/each}
-        </ol>
-      </section>
-    {/if}
-
-    {#if !data.incomplete.ok}
-      <ErrorState
-        level={2}
-        title="Couldn't load setups in progress"
-        message={data.incomplete.message}
-        {retrying}
-        onRetry={retry}
-      />
-    {/if}
-
-    {#if !data.businesses.ok}
-      <ErrorState
-        level={2}
-        title="Couldn't load your businesses"
-        message={data.businesses.message}
-        {retrying}
-        onRetry={retry}
-      />
-    {/if}
-
-    {#if rows.length > 0}
-      <section aria-labelledby="list-heading" class="flex flex-col gap-3">
-        <h2 id="list-heading" class="text-sm font-medium text-muted-foreground">
-          {rows.length === 1 ? 'Your business' : `Your businesses · ${rows.length}`}
+  {#if isEmpty}
+    <section
+      aria-labelledby="first-business"
+      class="grid gap-8 border-t pt-8 md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] md:gap-12"
+    >
+      <div class="flex flex-col items-start gap-4">
+        <h2 id="first-business" class="text-xl font-semibold tracking-tight text-foreground">
+          Create your first business
         </h2>
-        <ul class="flex flex-col divide-y border-y">
-          {#each rows as row (row.id)}
-            <li>
-              {#if row.setup}
-                {@const summary = resumeSummary(row.setup.state)}
-                <div
-                  class="grid items-center gap-x-6 gap-y-3 py-4 sm:grid-cols-[minmax(0,1fr)_17rem_auto]"
-                >
-                  <div class="flex min-w-0 items-center gap-4">
-                    {@render monogram(row.name, row.palette)}
-                    <div class="min-w-0">
-                      <p class="truncate text-sm font-medium text-foreground">{row.name}</p>
-                      <p class="truncate text-sm text-muted-foreground">
-                        {typeLabel(row.type)}<span class="px-1" aria-hidden="true">·</span><span
-                          class="text-warning-soft-foreground">Setup in progress</span
-                        >{#if summary.skippedLabels.length}<span class="px-1" aria-hidden="true"
-                            >·</span
-                          >Skipped: {summary.skippedLabels.join(', ')}{/if}
-                      </p>
-                    </div>
-                  </div>
-                  {#if summary.progress}
-                    <div class="flex flex-col gap-1.5">
-                      <p class="flex min-w-0 items-baseline gap-1.5 text-xs">
-                        <span
-                          class="shrink-0 font-medium whitespace-nowrap text-foreground tabular-nums"
-                          >{summary.progress.done} of {summary.progress.total} steps</span
-                        >
-                        <span class="text-muted-foreground" aria-hidden="true">·</span>
-                        <span
-                          class="min-w-0 truncate text-muted-foreground"
-                          title="Next: {summary.currentLabel}">Next: {summary.currentLabel}</span
-                        >
-                      </p>
-                      <Progress
-                        hatched
-                        value={summary.progress.done}
-                        max={summary.progress.total}
-                        label="{row.name} setup"
-                        valueText={summary.progress.label}
-                      />
-                    </div>
-                  {:else}
-                    <p class="text-sm text-foreground">
-                      At: <span class="font-medium">{summary.currentLabel}</span>
-                    </p>
-                  {/if}
-                  <Button
-                    class="justify-self-start sm:justify-self-end"
-                    href="/business/setup?resume={encodeURIComponent(row.id)}"
-                  >
-                    Continue setup <Icon name="arrow-right" />
-                  </Button>
-                </div>
-              {:else}
-                <a
-                  href="{tenantBase(row.type, row.slug)}/dashboard"
-                  class="-mx-3 flex min-h-16 items-center gap-4 rounded-lg px-3 py-3 transition-colors duration-150 hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
-                >
+        <p class="text-sm leading-6 text-pretty text-muted-foreground">
+          Setup takes about 10 minutes. Stop at any step and pick it up later, on this device or any
+          other.
+        </p>
+        <Button href="/business/setup" class="mt-2"
+          >Create a business <Icon name="arrow-right" /></Button
+        >
+      </div>
+      <ol class="flex flex-col gap-4 border-t pt-6 md:border-t-0 md:border-l md:pt-0 md:pl-10">
+        {#each ONBOARDING_STEP_IDS as id, i (id)}
+          <li class="flex gap-3">
+            <span
+              class="mt-px flex size-6 shrink-0 items-center justify-center rounded-full border text-xs font-semibold text-muted-foreground tabular-nums"
+              aria-hidden="true">{i + 1}</span
+            >
+            <span class="flex flex-col">
+              <span class="text-sm font-medium text-foreground">{ONBOARDING_STEP_LABELS[id]}</span>
+              <span class="text-sm text-muted-foreground">{SETUP_OUTLINE[id]}</span>
+            </span>
+          </li>
+        {/each}
+      </ol>
+    </section>
+  {/if}
+
+  {#if !data.incomplete.ok}
+    <ErrorState
+      level={2}
+      title="Couldn't load setups in progress"
+      message={data.incomplete.message}
+      {retrying}
+      onRetry={retry}
+    />
+  {/if}
+
+  {#if !data.businesses.ok}
+    <ErrorState
+      level={2}
+      title="Couldn't load your businesses"
+      message={data.businesses.message}
+      {retrying}
+      onRetry={retry}
+    />
+  {/if}
+
+  {#if rows.length > 0}
+    <section aria-labelledby="list-heading" class="flex flex-col gap-3">
+      <h2 id="list-heading" class="text-sm font-medium text-muted-foreground">
+        {rows.length === 1 ? 'Your business' : `Your businesses · ${rows.length}`}
+      </h2>
+      <ul class="flex flex-col divide-y border-y">
+        {#each rows as row (row.id)}
+          <li>
+            {#if row.setup}
+              {@const summary = resumeSummary(row.setup.state)}
+              <div
+                class="grid items-center gap-x-6 gap-y-3 py-4 sm:grid-cols-[minmax(0,1fr)_17rem_auto]"
+              >
+                <div class="flex min-w-0 items-center gap-4">
                   {@render monogram(row.name, row.palette)}
-                  <span class="min-w-0 flex-1">
-                    <span class="block truncate text-sm font-medium text-foreground"
-                      >{row.name}</span
-                    >
-                    <span class="block truncate text-sm text-muted-foreground"
-                      >{typeLabel(row.type)}</span
-                    >
-                  </span>
-                  {#if row.status !== 'active'}
-                    <Badge tone="warning"
-                      >{row.status === 'suspended' ? 'Suspended' : row.status}</Badge
-                    >
-                  {/if}
-                  <Icon name="chevron-right" class="text-muted-foreground" />
-                </a>
-              {/if}
-            </li>
-          {/each}
-        </ul>
-      </section>
-    {/if}
+                  <div class="min-w-0">
+                    <p class="truncate text-sm font-medium text-foreground">{row.name}</p>
+                    <p class="truncate text-sm text-muted-foreground">
+                      {typeLabel(row.type)}<span class="px-1" aria-hidden="true">·</span><span
+                        class="text-warning-soft-foreground">Setup in progress</span
+                      >{#if summary.skippedLabels.length}<span class="px-1" aria-hidden="true"
+                          >·</span
+                        >Skipped: {summary.skippedLabels.join(', ')}{/if}
+                    </p>
+                  </div>
+                </div>
+                {#if summary.progress}
+                  <div class="flex flex-col gap-1.5">
+                    <p class="flex min-w-0 items-baseline gap-1.5 text-xs">
+                      <span
+                        class="shrink-0 font-medium whitespace-nowrap text-foreground tabular-nums"
+                        >{summary.progress.done} of {summary.progress.total} steps</span
+                      >
+                      <span class="text-muted-foreground" aria-hidden="true">·</span>
+                      <span
+                        class="min-w-0 truncate text-muted-foreground"
+                        title="Next: {summary.currentLabel}">Next: {summary.currentLabel}</span
+                      >
+                    </p>
+                    <Progress
+                      hatched
+                      value={summary.progress.done}
+                      max={summary.progress.total}
+                      label="{row.name} setup"
+                      valueText={summary.progress.label}
+                    />
+                  </div>
+                {:else}
+                  <p class="text-sm text-foreground">
+                    At: <span class="font-medium">{summary.currentLabel}</span>
+                  </p>
+                {/if}
+                <Button
+                  class="justify-self-start sm:justify-self-end"
+                  href="/business/setup?resume={encodeURIComponent(row.id)}"
+                >
+                  Continue setup <Icon name="arrow-right" />
+                </Button>
+              </div>
+            {:else}
+              <a
+                href="{tenantBase(row.type, row.slug)}/dashboard"
+                class="-mx-3 flex min-h-16 items-center gap-4 rounded-lg px-3 py-3 transition-colors duration-150 hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
+              >
+                {@render monogram(row.name, row.palette)}
+                <span class="min-w-0 flex-1">
+                  <span class="block truncate text-sm font-medium text-foreground">{row.name}</span>
+                  <span class="block truncate text-sm text-muted-foreground"
+                    >{typeLabel(row.type)}</span
+                  >
+                </span>
+                {#if row.status !== 'active'}
+                  <Badge tone="warning"
+                    >{row.status === 'suspended' ? 'Suspended' : row.status}</Badge
+                  >
+                {/if}
+                <Icon name="chevron-right" class="text-muted-foreground" />
+              </a>
+            {/if}
+          </li>
+        {/each}
+      </ul>
+    </section>
+  {/if}
 </div>

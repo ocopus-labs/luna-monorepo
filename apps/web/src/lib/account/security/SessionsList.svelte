@@ -1,8 +1,7 @@
 <script lang="ts">
+  import { accountDateTime } from '$lib/account/time.svelte';
   import {
     describeUserAgent,
-    deviceTimeZone,
-    formatDateTime,
     formatRelative,
     orderDeviceSessions,
     type StaffDeviceSession,
@@ -24,7 +23,6 @@
   }
 
   let { sessions, current, onSignOutHere, onRevoke, signingOut = false }: Props = $props();
-  const timeZone = deviceTimeZone();
   const rows = $derived(orderDeviceSessions(sessions, current));
 
   const ICONS: Record<string, IconName> = {
@@ -55,17 +53,15 @@
         </p>
         <p class="text-sm text-muted-foreground">
           {#if row.session.createdAt}
-            <span title={formatDateTime(row.session.createdAt, { timeZone })}
-              >Signed in {formatDateTime(row.session.createdAt, { timeZone })}</span
+            <span title={accountDateTime(row.session.createdAt)}
+              >Signed in {accountDateTime(row.session.createdAt)}</span
             >
           {/if}
           {#if !row.current && row.session.updatedAt}
             <span aria-hidden="true"> · </span>Active {formatRelative(row.session.updatedAt)}
           {/if}
           {#if row.session.expiresAt}
-            <span aria-hidden="true"> · </span>Expires {formatDateTime(row.session.expiresAt, {
-              timeZone,
-            })}
+            <span aria-hidden="true"> · </span>Expires {accountDateTime(row.session.expiresAt)}
           {/if}
         </p>
       </div>

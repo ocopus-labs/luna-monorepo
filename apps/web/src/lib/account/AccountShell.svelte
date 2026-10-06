@@ -1,11 +1,7 @@
 <script lang="ts">
+  import { accountDate } from '$lib/account/time.svelte';
   import type { Snippet } from 'svelte';
-  import {
-    deviceTimeZone,
-    fetchSubscription,
-    formatDate,
-    queryKeys,
-  } from '@ocopus/client-core';
+  import { fetchPreferences, fetchSubscription, queryKeys } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
   import { BottomNav, Sheet, Sidebar } from '@ocopus/ui';
   import { goto, pushState } from '$app/navigation';
@@ -19,6 +15,7 @@
   import DeletionBanner from './DeletionBanner.svelte';
   import { effectiveDeletion, type PendingDeletion } from './deletion.svelte';
   import { ACCOUNT_NAV, activeAccountHref, bottomNavItems } from './nav';
+  import { setAccountDateStyle } from './time.svelte';
 
   /**
    * The account shell (`/dashboard/*`): the user's own space, outside any
@@ -69,11 +66,28 @@
     if (me.cancelAtPeriodEnd && me.currentPeriodEnd) {
       return {
         tone: 'warning',
-        title: `${me.plan.name} ends on ${formatDate(me.currentPeriodEnd, { timeZone: deviceTimeZone() })}`,
+        title: `${me.plan.name} ends on ${accountDate(me.currentPeriodEnd)}`,
         body: 'You move to Free then, unless you keep your plan.',
       };
     }
     return null;
+  });
+
+  // The user's time zone and formats for every date in the account area (BE-36).
+  const preferences = createQuery(() => ({
+    queryKey: queryKeys.account.preferences(),
+    queryFn: () => fetchPreferences(browserStaffClient()),
+    staleTime: 60_000,
+  }));
+  $effect(() => {
+    const display = preferences.data?.display;
+    if (display) {
+      setAccountDateStyle({
+        timeZone: display.timezone,
+        dateFormat: display.dateFormat,
+        timeFormat: display.timeFormat,
+      });
+    }
   });
 
   const moreOpen = $derived(page.state.sheet === 'more');
@@ -147,7 +161,9 @@
       <UserMenu {user} />
     </header>
     {#if pending && !onPrivacy}
-      <div class="overflow-hidden sm:rounded-t-[1.25rem]"><DeletionBanner deletion={pending} /></div>
+      <div class="overflow-hidden sm:rounded-t-[1.25rem]">
+        <DeletionBanner deletion={pending} />
+      </div>
     {/if}
     <main
       id="main"
@@ -181,6 +197,8 @@
       <Sheet.Title>{user.name || user.email}</Sheet.Title>
       <Sheet.Description>{user.email}</Sheet.Description>
     </Sheet.Header>
-    <div class="min-h-0 overflow-y-auto pb-4">{@render nav('Account, all pages', navigateFromMore)}</div>
+    <div class="min-h-0 overflow-y-auto pb-4">
+      {@render nav('Account, all pages', navigateFromMore)}
+    </div>
   </Sheet.Content>
 </Sheet.Root>

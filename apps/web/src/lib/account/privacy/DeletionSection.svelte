@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { accountDate } from '$lib/account/time.svelte';
   import {
     ApiError,
     DELETION_GRACE_DAYS,
@@ -7,7 +8,6 @@
     deletionBlockersFrom,
     fetchBusinesses,
     fetchFranchiseOwnership,
-    formatDate,
     hasDeletionBlockers,
     parseDeletionBlockers,
     queryKeys,
@@ -16,7 +16,17 @@
     type DeletionBlockers,
   } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
-  import { Alert, Button, Dialog, ErrorState, Field, Icon, Input, Skeleton, toast } from '@ocopus/ui';
+  import {
+    Alert,
+    Button,
+    Dialog,
+    ErrorState,
+    Field,
+    Icon,
+    Input,
+    Skeleton,
+    toast,
+  } from '@ocopus/ui';
   import { invalidate } from '$app/navigation';
   import FormAlert from '$lib/auth/FormAlert.svelte';
   import { rememberDeletion, type PendingDeletion } from '$lib/account/deletion.svelte';
@@ -99,7 +109,9 @@
       await invalidate('app:session');
     } catch (error) {
       const parsed =
-        error instanceof ApiError && error.status === 409 ? parseDeletionBlockers(error.details) : null;
+        error instanceof ApiError && error.status === 409
+          ? parseDeletionBlockers(error.details)
+          : null;
       if (parsed && hasDeletionBlockers(parsed)) {
         serverBlockers = parsed;
         open = false;
@@ -158,7 +170,7 @@
 {/snippet}
 
 {#if pending}
-  <Alert tone="warning" title="Deletion scheduled for {formatDate(pending.scheduledFor)}">
+  <Alert tone="warning" title="Deletion scheduled for {accountDate(pending.scheduledFor)}">
     Your account will be erased on that date. Until then everything works as usual.
     {#snippet actions()}
       <Button size="sm" variant="outline" loading={cancelling} onclick={cancelDeletion}>
@@ -195,8 +207,9 @@
       <ul class="flex flex-col divide-y border-y">
         {#each blockers.businesses as b (b.id)}
           <li class="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
-            <span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground" aria-hidden="true"
-              ><Icon name="store" size={16} /></span
+            <span
+              class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground"
+              aria-hidden="true"><Icon name="store" size={16} /></span
             >
             <span class="min-w-0 flex-1">
               <span class="block truncate text-sm font-medium text-foreground">{b.name}</span>
@@ -216,8 +229,9 @@
         {/each}
         {#each blockers.franchises as f (f.id)}
           <li class="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
-            <span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground" aria-hidden="true"
-              ><Icon name="businesses" size={16} /></span
+            <span
+              class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground"
+              aria-hidden="true"><Icon name="businesses" size={16} /></span
             >
             <span class="min-w-0 flex-1">
               <span class="block truncate text-sm font-medium text-foreground">{f.name}</span>
@@ -230,8 +244,12 @@
         {/each}
       </ul>
       <div class="flex flex-wrap items-center gap-3">
-        <Button variant="destructive" disabled aria-describedby="deletion-blockers">Delete account</Button>
-        <Button variant="ghost" size="sm" onclick={recheck}><Icon name="refresh" size={16} /> Check again</Button>
+        <Button variant="destructive" disabled aria-describedby="deletion-blockers"
+          >Delete account</Button
+        >
+        <Button variant="ghost" size="sm" onclick={recheck}
+          ><Icon name="refresh" size={16} /> Check again</Button
+        >
       </div>
     </div>
   {:else}
@@ -279,7 +297,9 @@
         <Field.Error message={typedError} />
       </Field.Root>
       <Dialog.Footer>
-        <Button bind:ref={keepRef} variant="outline" onclick={() => (open = false)}>Keep my account</Button>
+        <Button bind:ref={keepRef} variant="outline" onclick={() => (open = false)}
+          >Keep my account</Button
+        >
         <Button type="submit" variant="destructive" loading={busy}>
           {busy ? 'Requesting…' : 'Delete account'}
         </Button>
