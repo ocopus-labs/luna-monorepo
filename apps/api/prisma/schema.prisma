@@ -739,10 +739,16 @@ model Refund {
   /// Bumped on every write (e.g. pending -> completed). Cursor for the loyalty
   /// refund-reversal reconciler.
   updatedAt       DateTime   @default(now()) @updatedAt @map("updated_at")
+  /// The client's idempotency key for the refund request (BE-ORD-06); a retry
+  /// with it returns this refund instead of recording another. The hash
+  /// fingerprints the request so a reused key with another body is refused.
+  clientKey       String?    @map("client_key")
+  clientKeyHash   String?    @map("client_key_hash")
   payment         Payment    @relation(fields: [paymentId], references: [id], onDelete: Cascade)
   restaurant      Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
 
   @@unique([restaurantId, idempotencyKey])
+  @@unique([restaurantId, clientKey])
   @@index([paymentId, status])
   @@index([status, updatedAt])
   @@index([paymentId, refundedAt(sort: Desc)])

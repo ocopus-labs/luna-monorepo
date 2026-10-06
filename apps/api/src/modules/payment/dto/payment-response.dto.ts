@@ -68,4 +68,6 @@ export class RefundResponseDto {
   gatewayRefundStatus?: string;
   /** True when this call completed an earlier, unconfirmed gateway refund. */
   resumedPendingRefund?: boolean;
+  /** True when an `idempotencyKey` retry returned the existing refund. */
+  idempotentReplay?: boolean;
 }

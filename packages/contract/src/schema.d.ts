@@ -7728,6 +7728,14 @@ export interface components {
         };
         ProcessRefundDto: {
             amount: number;
+            /**
+             * @description Client-minted key (a UUID) for this one refund, resent unchanged on every
+             *     retry. A retry returns the refund the first request recorded
+             *     (`idempotentReplay: true`) instead of refunding again; the same key with a
+             *     different payment, amount, method or reason is a 409
+             *     `IDEMPOTENCY_KEY_REUSED`.
+             */
+            idempotencyKey: string;
             reason?: string;
             /** @enum {string} */
             refundMethod: "other" | "razorpay" | "stripe" | "cash" | "card" | "upi" | "net_banking" | "wallet";
@@ -7763,6 +7771,8 @@ export interface components {
             gateway?: "razorpay" | "stripe";
             gatewayRefundId?: string;
             gatewayRefundStatus?: string;
+            /** @description True when an `idempotencyKey` retry returned the existing refund. */
+            idempotentReplay?: boolean;
             message: string;
             /**
              * @description Absent when a resumed gateway refund had already been finalised.

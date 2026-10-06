@@ -1129,6 +1129,7 @@ export const zPreviewCouponDto = z.object({
 
 export const zProcessRefundDto = z.object({
     amount: z.number().gte(0.01).lte(999999.99),
+    idempotencyKey: z.string().min(8).max(100).regex(/^[A-Za-z0-9_.:-]+$/),
     reason: z.string().max(1000).optional(),
     refundMethod: z.enum([
         'other',
@@ -1177,6 +1178,7 @@ export const zRefundResponseDto = z.object({
     gateway: z.enum(['razorpay', 'stripe']).optional(),
     gatewayRefundId: z.string().optional(),
     gatewayRefundStatus: z.string().optional(),
+    idempotentReplay: z.boolean().optional(),
     message: z.string(),
     orderPaymentStatus: z.enum([
         'pending',

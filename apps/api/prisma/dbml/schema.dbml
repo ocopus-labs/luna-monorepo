@@ -594,11 +594,16 @@ excludes surplus/over-payment returned to the customer. Null on rows
 written before this column = the full amount.']
   updatedAt DateTime [default: `now()`, not null, note: 'Bumped on every write (e.g. pending -> completed). Cursor for the loyalty
 refund-reversal reconciler.']
+  clientKey String [note: 'The client\'s idempotency key for the refund request (BE-ORD-06); a retry
+with it returns this refund instead of recording another. The hash
+fingerprints the request so a reused key with another body is refused.']
+  clientKeyHash String
   payment payments [not null]
   restaurant restaurants [not null]
 
   indexes {
     (restaurantId, idempotencyKey) [unique]
+    (restaurantId, clientKey) [unique]
   }
 }
 

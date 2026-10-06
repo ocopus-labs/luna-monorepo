@@ -3841,6 +3841,13 @@
             "minimum": 0.01,
             "type": "number"
           },
+          "idempotencyKey": {
+            "description": "Client-minted key (a UUID) for this one refund, resent unchanged on every\nretry. A retry returns the refund the first request recorded\n(`idempotentReplay: true`) instead of refunding again; the same key with a\ndifferent payment, amount, method or reason is a 409\n`IDEMPOTENCY_KEY_REUSED`.",
+            "maxLength": 100,
+            "minLength": 8,
+            "pattern": "^[A-Za-z0-9_.:-]+$",
+            "type": "string"
+          },
           "reason": {
             "maxLength": 1000,
             "type": "string"
@@ -3861,7 +3868,8 @@
         },
         "required": [
           "amount",
-          "refundMethod"
+          "refundMethod",
+          "idempotencyKey"
         ],
         "type": "object"
       },
@@ -3975,6 +3983,10 @@
           },
           "gatewayRefundStatus": {
             "type": "string"
+          },
+          "idempotentReplay": {
+            "description": "True when an `idempotencyKey` retry returned the existing refund.",
+            "type": "boolean"
           },
           "message": {
             "type": "string"
