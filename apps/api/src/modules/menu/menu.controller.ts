@@ -3,6 +3,7 @@ import {
   Get,
   Post,
   Patch,
+  Put,
   Delete,
   Body,
   Param,
@@ -13,14 +14,21 @@ import {
   Logger,
   UsePipes,
   ValidationPipe,
-  NotFoundException,
+  BadRequestException,
 } from '@nestjs/common';
+import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
+import type { Request } from 'express';
 import { Session } from '@thallesp/nestjs-better-auth';
 import { MenuService } from './menu.service';
 import {
   CreateMenuItemDto,
   UpdateMenuItemDto,
   BulkUpdatePricesDto,
+  BulkAvailabilityDto,
+  SetItemModifierGroupsDto,
+  AttachItemModifierGroupDto,
+  ListMenuItemsQueryDto,
+  AddFavoriteDto,
   CreateCategoryDto,
   UpdateCategoryDto,
   ReorderCategoriesDto,
@@ -31,47 +39,84 @@ import {
   SavePOSLayoutDto,
   MenuImportDto,
   SeedMenuTemplateDto,
+  CatalogMessageResponseDto,
+  CategoriesMutationResponseDto,
+  CategoryListResponseDto,
+  CategoryMutationResponseDto,
+  CategoryResponseDto,
+  FavoriteAddResponseDto,
+  FavoritesResponseDto,
+  ItemModifierGroupsDto,
+  ItemModifierGroupsResponseDto,
+  MenuItemBulkResponseDto,
+  MenuItemListResponseDto,
+  MenuItemMutationResponseDto,
+  MenuItemResponseDto,
+  MenuPublishResponseDto,
+  MenuResponseDto,
+  MenuSeedResponseDto,
+  ModifierGroupListResponseDto,
+  ModifierGroupMutationResponseDto,
+  ModifierGroupResponseDto,
+  PosLayoutResponseDto,
+  PosLayoutSaveResponseDto,
+  QuickGroupListResponseDto,
+  QuickGroupMutationResponseDto,
 } from './dto';
 import {
   BusinessRoles,
-  HttpCacheTTL,
+  RequireBusinessFeature,
   Sanitize,
   UserSession,
 } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
-import { Put } from '@nestjs/common';
 
+/**
+ * The catalog: categories, items, modifier groups, quick groups, POS layout.
+ *
+ * Catalog management is gated on `menu` **or** `services` (any-of, Q16): food
+ * types use `menu`; `services` is the service verticals' slug (deferred at
+ * launch). The routes the till needs to sell — the full menu, POS layout read,
+ * barcode lookup and favorites — are not gated, so a business that switches
+ * the catalog screens off still has a working POS. Public storefront menus are
+ * served by the customer-order controllers and never pass this gate.
+ *
+ * Route order matters: the literal `items/bulk-*` routes are declared before
+ * `items/:itemId`, which would otherwise swallow them (BE-17).
+ */
 @Controller('business/:businessId/menu')
-@UsePipes(new ValidationPipe({ transform: true }))
+@UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 @Sanitize()
 export class MenuController {
   private readonly logger = new Logger(MenuController.name);
 
   constructor(private menuService: MenuService) {}
 
-  // ==================== MENU ====================
+  private static ctx(req: Request) {
+    return { ipAddress: req.ip, userAgent: req.headers['user-agent'] };
+  }
+
+  // ==================== MENU (POS / storefront reads) ====================
 
   @Get()
-  async getMenu(
-    @Param('businessId') businessId: string,
-    @Session() session: UserSession,
-  ) {
-    const menu = await this.menuService.getMenu(businessId);
-    return menu;
+  @ApiOkResponse({ type: MenuResponseDto })
+  async getMenu(@Param('businessId') businessId: string) {
+    return this.menuService.getMenu(businessId);
   }
 
   @Post('publish')
   @HttpCode(HttpStatus.OK)
+  @RequireBusinessFeature('menu', 'services')
   @BusinessRoles(
     USER_ROLES.SUPER_ADMIN,
     USER_ROLES.FRANCHISE_OWNER,
     USER_ROLES.RESTAURANT_OWNER,
     USER_ROLES.MANAGER,
   )
+  @ApiOkResponse({ type: MenuPublishResponseDto })
   async publishMenu(
     @Param('businessId') businessId: string,
     @Session() session: UserSession,
-    @Req() req: any,
   ) {
     const menu = await this.menuService.publishMenu(
       businessId,
@@ -86,122 +131,23 @@ export class MenuController {
   // ==================== CATEGORIES ====================
 
   @Get('categories')
-  async getCategories(
-    @Param('businessId') businessId: string,
-    @Session() session: UserSession,
-  ) {
+  @RequireBusinessFeature('menu', 'services')
+  @ApiOkResponse({ type: CategoryListResponseDto })
+  async getCategories(@Param('businessId') businessId: string) {
     const categories = await this.menuService.getCategories(businessId);
     return { categories };
   }
 
-  @Get('categories/:categoryId')
-  @HttpCacheTTL(60)
-  async getCategoryById(
-    @Param('businessId') businessId: string,
-    @Param('categoryId') categoryId: string,
-    @Session() session: UserSession,
-  ) {
-    const category = await this.menuService.getCategoryById(
-      businessId,
-      categoryId,
-    );
-    return { category };
-  }
-
-  @Post('categories')
-  @BusinessRoles(
-    USER_ROLES.SUPER_ADMIN,
-    USER_ROLES.FRANCHISE_OWNER,
-    USER_ROLES.RESTAURANT_OWNER,
-    USER_ROLES.MANAGER,
-  )
-  async createCategory(
-    @Param('businessId') businessId: string,
-    @Body() dto: CreateCategoryDto,
-    @Session() session: UserSession,
-    @Req() req: any,
-  ) {
-    const category = await this.menuService.createCategory(
-      businessId,
-      dto,
-      session.user.id,
-      {
-        ipAddress: req.ip,
-        userAgent: req.headers['user-agent'],
-      },
-    );
-    return {
-      message: 'Category created successfully',
-      category,
-    };
-  }
-
-  @Patch('categories/:categoryId')
-  @BusinessRoles(
-    USER_ROLES.SUPER_ADMIN,
-    USER_ROLES.FRANCHISE_OWNER,
-    USER_ROLES.RESTAURANT_OWNER,
-    USER_ROLES.MANAGER,
-  )
-  async updateCategory(
-    @Param('businessId') businessId: string,
-    @Param('categoryId') categoryId: string,
-    @Body() dto: UpdateCategoryDto,
-    @Session() session: UserSession,
-    @Req() req: any,
-  ) {
-    const category = await this.menuService.updateCategory(
-      businessId,
-      categoryId,
-      dto,
-      session.user.id,
-      {
-        ipAddress: req.ip,
-        userAgent: req.headers['user-agent'],
-      },
-    );
-    return {
-      message: 'Category updated successfully',
-      category,
-    };
-  }
-
-  @Delete('categories/:categoryId')
-  @HttpCode(HttpStatus.OK)
-  @BusinessRoles(
-    USER_ROLES.SUPER_ADMIN,
-    USER_ROLES.FRANCHISE_OWNER,
-    USER_ROLES.RESTAURANT_OWNER,
-    USER_ROLES.MANAGER,
-  )
-  async deleteCategory(
-    @Param('businessId') businessId: string,
-    @Param('categoryId') categoryId: string,
-    @Session() session: UserSession,
-    @Req() req: any,
-  ) {
-    await this.menuService.deleteCategory(
-      businessId,
-      categoryId,
-      session.user.id,
-      {
-        ipAddress: req.ip,
-        userAgent: req.headers['user-agent'],
-      },
-    );
-    return {
-      message: 'Category deleted successfully',
-    };
-  }
-
   @Post('categories/reorder')
   @HttpCode(HttpStatus.OK)
+  @RequireBusinessFeature('menu', 'services')
   @BusinessRoles(
     USER_ROLES.SUPER_ADMIN,
     USER_ROLES.FRANCHISE_OWNER,
     USER_ROLES.RESTAURANT_OWNER,
     USER_ROLES.MANAGER,
   )
+  @ApiOkResponse({ type: CategoriesMutationResponseDto })
   async reorderCategories(
     @Param('businessId') businessId: string,
     @Body() dto: ReorderCategoriesDto,
@@ -218,23 +164,119 @@ export class MenuController {
     };
   }
 
+  @Get('categories/:categoryId')
+  @RequireBusinessFeature('menu', 'services')
+  @ApiOkResponse({ type: CategoryResponseDto })
+  async getCategoryById(
+    @Param('businessId') businessId: string,
+    @Param('categoryId') categoryId: string,
+  ) {
+    const category = await this.menuService.getCategoryById(
+      businessId,
+      categoryId,
+    );
+    return { category };
+  }
+
+  @Post('categories')
+  @RequireBusinessFeature('menu', 'services')
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.MANAGER,
+  )
+  @ApiCreatedResponse({ type: CategoryMutationResponseDto })
+  async createCategory(
+    @Param('businessId') businessId: string,
+    @Body() dto: CreateCategoryDto,
+    @Session() session: UserSession,
+    @Req() req: Request,
+  ) {
+    const category = await this.menuService.createCategory(
+      businessId,
+      dto,
+      session.user.id,
+      MenuController.ctx(req),
+    );
+    return {
+      message: 'Category created successfully',
+      category,
+    };
+  }
+
+  @Patch('categories/:categoryId')
+  @RequireBusinessFeature('menu', 'services')
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.MANAGER,
+  )
+  @ApiOkResponse({ type: CategoryMutationResponseDto })
+  async updateCategory(
+    @Param('businessId') businessId: string,
+    @Param('categoryId') categoryId: string,
+    @Body() dto: UpdateCategoryDto,
+    @Session() session: UserSession,
+    @Req() req: Request,
+  ) {
+    const category = await this.menuService.updateCategory(
+      businessId,
+      categoryId,
+      dto,
+      session.user.id,
+      MenuController.ctx(req),
+    );
+    return {
+      message: 'Category updated successfully',
+      category,
+    };
+  }
+
+  @Delete('categories/:categoryId')
+  @HttpCode(HttpStatus.OK)
+  @RequireBusinessFeature('menu', 'services')
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.MANAGER,
+  )
+  @ApiOkResponse({ type: CatalogMessageResponseDto })
+  async deleteCategory(
+    @Param('businessId') businessId: string,
+    @Param('categoryId') categoryId: string,
+    @Session() session: UserSession,
+    @Req() req: Request,
+  ) {
+    await this.menuService.deleteCategory(
+      businessId,
+      categoryId,
+      session.user.id,
+      MenuController.ctx(req),
+    );
+    return {
+      message: 'Category deleted successfully',
+    };
+  }
+
   // ==================== MODIFIER GROUPS ====================
 
   @Get('modifier-groups')
-  @HttpCacheTTL(60)
-  async getModifierGroups(
-    @Param('businessId') businessId: string,
-    @Session() session: UserSession,
-  ) {
+  @RequireBusinessFeature('menu', 'services')
+  @ApiOkResponse({ type: ModifierGroupListResponseDto })
+  async getModifierGroups(@Param('businessId') businessId: string) {
     const modifierGroups = await this.menuService.getModifierGroups(businessId);
     return { modifierGroups };
   }
 
   @Get('modifier-groups/:groupId')
+  @RequireBusinessFeature('menu', 'services')
+  @ApiOkResponse({ type: ModifierGroupResponseDto })
   async getModifierGroupById(
     @Param('businessId') businessId: string,
     @Param('groupId') groupId: string,
-    @Session() session: UserSession,
   ) {
     const modifierGroup = await this.menuService.getModifierGroupById(
       businessId,
@@ -244,26 +286,25 @@ export class MenuController {
   }
 
   @Post('modifier-groups')
+  @RequireBusinessFeature('menu', 'services')
   @BusinessRoles(
     USER_ROLES.SUPER_ADMIN,
     USER_ROLES.FRANCHISE_OWNER,
     USER_ROLES.RESTAURANT_OWNER,
     USER_ROLES.MANAGER,
   )
+  @ApiCreatedResponse({ type: ModifierGroupMutationResponseDto })
   async createModifierGroup(
     @Param('businessId') businessId: string,
     @Body() dto: CreateModifierGroupDto,
     @Session() session: UserSession,
-    @Req() req: any,
+    @Req() req: Request,
   ) {
     const modifierGroup = await this.menuService.createModifierGroup(
       businessId,
       dto,
       session.user.id,
-      {
-        ipAddress: req.ip,
-        userAgent: req.headers['user-agent'],
-      },
+      MenuController.ctx(req),
     );
     return {
       message: 'Modifier group created successfully',
@@ -272,28 +313,27 @@ export class MenuController {
   }
 
   @Patch('modifier-groups/:groupId')
+  @RequireBusinessFeature('menu', 'services')
   @BusinessRoles(
     USER_ROLES.SUPER_ADMIN,
     USER_ROLES.FRANCHISE_OWNER,
     USER_ROLES.RESTAURANT_OWNER,
     USER_ROLES.MANAGER,
   )
+  @ApiOkResponse({ type: ModifierGroupMutationResponseDto })
   async updateModifierGroup(
     @Param('businessId') businessId: string,
     @Param('groupId') groupId: string,
     @Body() dto: UpdateModifierGroupDto,
     @Session() session: UserSession,
-    @Req() req: any,
+    @Req() req: Request,
   ) {
     const modifierGroup = await this.menuService.updateModifierGroup(
       businessId,
       groupId,
       dto,
       session.user.id,
-      {
-        ipAddress: req.ip,
-        userAgent: req.headers['user-agent'],
-      },
+      MenuController.ctx(req),
     );
     return {
       message: 'Modifier group updated successfully',
@@ -303,46 +343,49 @@ export class MenuController {
 
   @Delete('modifier-groups/:groupId')
   @HttpCode(HttpStatus.OK)
+  @RequireBusinessFeature('menu', 'services')
   @BusinessRoles(
     USER_ROLES.SUPER_ADMIN,
     USER_ROLES.FRANCHISE_OWNER,
     USER_ROLES.RESTAURANT_OWNER,
     USER_ROLES.MANAGER,
   )
+  @ApiOkResponse({ type: CatalogMessageResponseDto })
   async deleteModifierGroup(
     @Param('businessId') businessId: string,
     @Param('groupId') groupId: string,
     @Session() session: UserSession,
-    @Req() req: any,
+    @Req() req: Request,
   ) {
     await this.menuService.deleteModifierGroup(
       businessId,
       groupId,
       session.user.id,
-      {
-        ipAddress: req.ip,
-        userAgent: req.headers['user-agent'],
-      },
+      MenuController.ctx(req),
     );
     return {
       message: 'Modifier group deleted successfully',
     };
   }
 
-  // ==================== GROUPS ====================
+  // ==================== QUICK GROUPS ====================
 
   @Get('groups')
+  @RequireBusinessFeature('menu', 'services')
+  @ApiOkResponse({ type: QuickGroupListResponseDto })
   async getGroups(@Param('businessId') businessId: string) {
     return this.menuService.getGroups(businessId);
   }
 
   @Post('groups')
+  @RequireBusinessFeature('menu', 'services')
   @BusinessRoles(
     USER_ROLES.SUPER_ADMIN,
     USER_ROLES.FRANCHISE_OWNER,
     USER_ROLES.RESTAURANT_OWNER,
     USER_ROLES.MANAGER,
   )
+  @ApiCreatedResponse({ type: QuickGroupMutationResponseDto })
   async createGroup(
     @Param('businessId') businessId: string,
     @Body() dto: CreateGroupDto,
@@ -357,12 +400,14 @@ export class MenuController {
   }
 
   @Patch('groups/:groupId')
+  @RequireBusinessFeature('menu', 'services')
   @BusinessRoles(
     USER_ROLES.SUPER_ADMIN,
     USER_ROLES.FRANCHISE_OWNER,
     USER_ROLES.RESTAURANT_OWNER,
     USER_ROLES.MANAGER,
   )
+  @ApiOkResponse({ type: QuickGroupMutationResponseDto })
   async updateGroup(
     @Param('businessId') businessId: string,
     @Param('groupId') groupId: string,
@@ -380,12 +425,14 @@ export class MenuController {
 
   @Delete('groups/:groupId')
   @HttpCode(HttpStatus.OK)
+  @RequireBusinessFeature('menu', 'services')
   @BusinessRoles(
     USER_ROLES.SUPER_ADMIN,
     USER_ROLES.FRANCHISE_OWNER,
     USER_ROLES.RESTAURANT_OWNER,
     USER_ROLES.MANAGER,
   )
+  @ApiOkResponse({ type: CatalogMessageResponseDto })
   async deleteGroup(
     @Param('businessId') businessId: string,
     @Param('groupId') groupId: string,
@@ -398,17 +445,20 @@ export class MenuController {
   // ==================== POS LAYOUT ====================
 
   @Get('pos-layout')
+  @ApiOkResponse({ type: PosLayoutResponseDto })
   async getPOSLayout(@Param('businessId') businessId: string) {
     return this.menuService.getPOSLayout(businessId);
   }
 
   @Put('pos-layout')
+  @RequireBusinessFeature('menu', 'services')
   @BusinessRoles(
     USER_ROLES.SUPER_ADMIN,
     USER_ROLES.FRANCHISE_OWNER,
     USER_ROLES.RESTAURANT_OWNER,
     USER_ROLES.MANAGER,
   )
+  @ApiOkResponse({ type: PosLayoutSaveResponseDto })
   async savePOSLayout(
     @Param('businessId') businessId: string,
     @Body() dto: SavePOSLayoutDto,
@@ -425,6 +475,7 @@ export class MenuController {
   // ==================== FAVORITES ====================
 
   @Get('favorites')
+  @ApiOkResponse({ type: FavoritesResponseDto })
   async getFavorites(
     @Param('businessId') businessId: string,
     @Session() session: UserSession,
@@ -433,21 +484,23 @@ export class MenuController {
   }
 
   @Post('favorites')
+  @ApiCreatedResponse({ type: FavoriteAddResponseDto })
   async addFavorite(
     @Param('businessId') businessId: string,
-    @Body('menuItemId') menuItemId: string,
+    @Body() dto: AddFavoriteDto,
     @Session() session: UserSession,
   ) {
     const favorite = await this.menuService.addFavorite(
       businessId,
       session.user.id,
-      menuItemId,
+      dto.menuItemId,
     );
     return { message: 'Added to favorites', favorite };
   }
 
   @Delete('favorites/:menuItemId')
   @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: CatalogMessageResponseDto })
   async removeFavorite(
     @Param('businessId') businessId: string,
     @Param('menuItemId') menuItemId: string,
@@ -464,13 +517,13 @@ export class MenuController {
   // ==================== BARCODE LOOKUP ====================
 
   @Get('lookup')
+  @ApiOkResponse({ type: MenuItemResponseDto })
   async lookupByBarcode(
     @Param('businessId') businessId: string,
     @Query('barcode') barcode: string,
-    @Session() session: UserSession,
   ) {
     if (!barcode) {
-      throw new NotFoundException('Barcode query parameter is required');
+      throw new BadRequestException('Barcode query parameter is required');
     }
 
     const item = await this.menuService.getItemByBarcode(businessId, barcode);
@@ -480,51 +533,41 @@ export class MenuController {
   // ==================== ITEMS ====================
 
   @Get('items')
+  @RequireBusinessFeature('menu', 'services')
+  @ApiOkResponse({ type: MenuItemListResponseDto })
   async getItems(
     @Param('businessId') businessId: string,
-    @Query('categoryId') categoryId: string | undefined,
-    @Query('limit') limit?: string,
-    @Query('offset') offset?: string,
-    @Session() session?: UserSession,
+    @Query() query: ListMenuItemsQueryDto,
   ) {
-    const result = await this.menuService.getItems(businessId, categoryId, {
-      limit: limit ? parseInt(limit, 10) : undefined,
-      offset: offset ? parseInt(offset, 10) : undefined,
+    return this.menuService.getItems(businessId, query.categoryId, {
+      q: query.q,
+      isAvailable: query.isAvailable,
+      page: query.page,
+      limit: query.limit,
+      offset: query.offset,
     });
-    return result;
-  }
-
-  @Get('items/:itemId')
-  async getItemById(
-    @Param('businessId') businessId: string,
-    @Param('itemId') itemId: string,
-    @Session() session: UserSession,
-  ) {
-    const item = await this.menuService.getItemById(businessId, itemId);
-    return { item };
   }
 
   @Post('items')
+  @RequireBusinessFeature('menu', 'services')
   @BusinessRoles(
     USER_ROLES.SUPER_ADMIN,
     USER_ROLES.FRANCHISE_OWNER,
     USER_ROLES.RESTAURANT_OWNER,
     USER_ROLES.MANAGER,
   )
+  @ApiCreatedResponse({ type: MenuItemMutationResponseDto })
   async createItem(
     @Param('businessId') businessId: string,
     @Body() dto: CreateMenuItemDto,
     @Session() session: UserSession,
-    @Req() req: any,
+    @Req() req: Request,
   ) {
     const item = await this.menuService.createItem(
       businessId,
       dto,
       session.user.id,
-      {
-        ipAddress: req.ip,
-        userAgent: req.headers['user-agent'],
-      },
+      MenuController.ctx(req),
     );
     return {
       message: 'Menu item created successfully',
@@ -532,29 +575,96 @@ export class MenuController {
     };
   }
 
-  @Patch('items/:itemId')
+  // Literal `items/bulk-*` routes stay above `items/:itemId` (BE-17).
+
+  @Post('items/bulk-availability')
+  @HttpCode(HttpStatus.OK)
+  @RequireBusinessFeature('menu', 'services')
   @BusinessRoles(
     USER_ROLES.SUPER_ADMIN,
     USER_ROLES.FRANCHISE_OWNER,
     USER_ROLES.RESTAURANT_OWNER,
     USER_ROLES.MANAGER,
   )
+  @ApiOkResponse({ type: MenuItemBulkResponseDto })
+  async bulkUpdateAvailability(
+    @Param('businessId') businessId: string,
+    @Body() dto: BulkAvailabilityDto,
+    @Session() session: UserSession,
+  ) {
+    const items = await this.menuService.bulkUpdateAvailability(
+      businessId,
+      dto.itemIds,
+      dto.isAvailable,
+      session.user.id,
+    );
+    return {
+      message: `${items.length} item${items.length !== 1 ? 's' : ''} updated`,
+      updatedCount: items.length,
+      items,
+    };
+  }
+
+  @Patch('items/bulk-price')
+  @HttpCode(HttpStatus.OK)
+  @RequireBusinessFeature('menu', 'services')
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.MANAGER,
+  )
+  @ApiOkResponse({ type: MenuItemBulkResponseDto })
+  async bulkUpdatePrices(
+    @Param('businessId') businessId: string,
+    @Body() dto: BulkUpdatePricesDto,
+    @Session() session: UserSession,
+  ) {
+    const result = await this.menuService.bulkUpdatePrices(
+      businessId,
+      session.user.id,
+      dto.updates,
+    );
+    return {
+      message: `${result.updatedCount} item${result.updatedCount !== 1 ? 's' : ''} price updated successfully`,
+      updatedCount: result.updatedCount,
+      items: result.items,
+    };
+  }
+
+  @Get('items/:itemId')
+  @RequireBusinessFeature('menu', 'services')
+  @ApiOkResponse({ type: MenuItemResponseDto })
+  async getItemById(
+    @Param('businessId') businessId: string,
+    @Param('itemId') itemId: string,
+  ) {
+    const item = await this.menuService.getItemById(businessId, itemId);
+    return { item };
+  }
+
+  @Patch('items/:itemId')
+  @RequireBusinessFeature('menu', 'services')
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.MANAGER,
+  )
+  @ApiOkResponse({ type: MenuItemMutationResponseDto })
   async updateItem(
     @Param('businessId') businessId: string,
     @Param('itemId') itemId: string,
     @Body() dto: UpdateMenuItemDto,
     @Session() session: UserSession,
-    @Req() req: any,
+    @Req() req: Request,
   ) {
     const item = await this.menuService.updateItem(
       businessId,
       itemId,
       dto,
       session.user.id,
-      {
-        ipAddress: req.ip,
-        userAgent: req.headers['user-agent'],
-      },
+      MenuController.ctx(req),
     );
     return {
       message: 'Menu item updated successfully',
@@ -564,22 +674,26 @@ export class MenuController {
 
   @Delete('items/:itemId')
   @HttpCode(HttpStatus.OK)
+  @RequireBusinessFeature('menu', 'services')
   @BusinessRoles(
     USER_ROLES.SUPER_ADMIN,
     USER_ROLES.FRANCHISE_OWNER,
     USER_ROLES.RESTAURANT_OWNER,
     USER_ROLES.MANAGER,
   )
+  @ApiOkResponse({ type: CatalogMessageResponseDto })
   async deleteItem(
     @Param('businessId') businessId: string,
     @Param('itemId') itemId: string,
     @Session() session: UserSession,
-    @Req() req: any,
+    @Req() req: Request,
   ) {
-    await this.menuService.deleteItem(businessId, itemId, session.user.id, {
-      ipAddress: req.ip,
-      userAgent: req.headers['user-agent'],
-    });
+    await this.menuService.deleteItem(
+      businessId,
+      itemId,
+      session.user.id,
+      MenuController.ctx(req),
+    );
     return {
       message: 'Menu item deleted successfully',
     };
@@ -587,12 +701,14 @@ export class MenuController {
 
   @Post('items/:itemId/toggle-availability')
   @HttpCode(HttpStatus.OK)
+  @RequireBusinessFeature('menu', 'services')
   @BusinessRoles(
     USER_ROLES.SUPER_ADMIN,
     USER_ROLES.FRANCHISE_OWNER,
     USER_ROLES.RESTAURANT_OWNER,
     USER_ROLES.MANAGER,
   )
+  @ApiOkResponse({ type: MenuItemMutationResponseDto })
   async toggleItemAvailability(
     @Param('businessId') businessId: string,
     @Param('itemId') itemId: string,
@@ -609,63 +725,105 @@ export class MenuController {
     };
   }
 
-  @Post('items/bulk-availability')
-  @HttpCode(HttpStatus.OK)
-  @BusinessRoles(
-    USER_ROLES.SUPER_ADMIN,
-    USER_ROLES.FRANCHISE_OWNER,
-    USER_ROLES.RESTAURANT_OWNER,
-    USER_ROLES.MANAGER,
-  )
-  async bulkUpdateAvailability(
+  // ---- Item ↔ modifier-group links (BE-43) ----
+
+  @Get('items/:itemId/modifier-groups')
+  @RequireBusinessFeature('menu', 'services')
+  @ApiOkResponse({ type: ItemModifierGroupsDto })
+  async getItemModifierGroups(
     @Param('businessId') businessId: string,
-    @Body() body: { itemIds: string[]; isAvailable: boolean },
-    @Session() session: UserSession,
+    @Param('itemId') itemId: string,
   ) {
-    const items = await this.menuService.bulkUpdateAvailability(
-      businessId,
-      body.itemIds,
-      body.isAvailable,
-      session.user.id,
-    );
-    return {
-      message: `${items.length} items updated`,
-      items,
-    };
+    return this.menuService.getItemModifierGroups(businessId, itemId);
   }
 
-  @Patch('items/bulk-price')
-  @HttpCode(HttpStatus.OK)
+  @Put('items/:itemId/modifier-groups')
+  @RequireBusinessFeature('menu', 'services')
   @BusinessRoles(
     USER_ROLES.SUPER_ADMIN,
     USER_ROLES.FRANCHISE_OWNER,
     USER_ROLES.RESTAURANT_OWNER,
     USER_ROLES.MANAGER,
   )
-  async bulkUpdatePrices(
+  @ApiOkResponse({ type: ItemModifierGroupsResponseDto })
+  async setItemModifierGroups(
     @Param('businessId') businessId: string,
-    @Body() dto: BulkUpdatePricesDto,
+    @Param('itemId') itemId: string,
+    @Body() dto: SetItemModifierGroupsDto,
     @Session() session: UserSession,
   ) {
-    const result = await this.menuService.bulkUpdatePrices(
+    const result = await this.menuService.setItemModifierGroups(
       businessId,
+      itemId,
+      dto.modifierGroupIds,
       session.user.id,
-      dto.updates,
     );
-    return {
-      message: `${result.updatedCount} item${result.updatedCount !== 1 ? 's' : ''} price updated successfully`,
-      updatedCount: result.updatedCount,
-    };
+    return { message: 'Modifier groups updated', ...result };
   }
+
+  @Post('items/:itemId/modifier-groups')
+  @HttpCode(HttpStatus.OK)
+  @RequireBusinessFeature('menu', 'services')
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.MANAGER,
+  )
+  @ApiOkResponse({ type: ItemModifierGroupsResponseDto })
+  async attachItemModifierGroup(
+    @Param('businessId') businessId: string,
+    @Param('itemId') itemId: string,
+    @Body() dto: AttachItemModifierGroupDto,
+    @Session() session: UserSession,
+  ) {
+    const result = await this.menuService.attachItemModifierGroup(
+      businessId,
+      itemId,
+      dto.modifierGroupId,
+      dto.position,
+      session.user.id,
+    );
+    return { message: 'Modifier group attached', ...result };
+  }
+
+  @Delete('items/:itemId/modifier-groups/:groupId')
+  @HttpCode(HttpStatus.OK)
+  @RequireBusinessFeature('menu', 'services')
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.MANAGER,
+  )
+  @ApiOkResponse({ type: ItemModifierGroupsResponseDto })
+  async detachItemModifierGroup(
+    @Param('businessId') businessId: string,
+    @Param('itemId') itemId: string,
+    @Param('groupId') groupId: string,
+    @Session() session: UserSession,
+  ) {
+    const result = await this.menuService.detachItemModifierGroup(
+      businessId,
+      itemId,
+      groupId,
+      session.user.id,
+    );
+    return { message: 'Modifier group detached', ...result };
+  }
+
+  // ==================== SEED / IMPORT ====================
 
   @Post('seed-categories')
   @HttpCode(HttpStatus.OK)
+  @RequireBusinessFeature('menu', 'services')
   @BusinessRoles(
     USER_ROLES.SUPER_ADMIN,
     USER_ROLES.FRANCHISE_OWNER,
     USER_ROLES.RESTAURANT_OWNER,
     USER_ROLES.MANAGER,
   )
+  @ApiOkResponse({ type: CategoriesMutationResponseDto })
   async seedDefaultCategories(
     @Param('businessId') businessId: string,
     @Session() session: UserSession,
@@ -682,12 +840,14 @@ export class MenuController {
 
   @Post('seed-template')
   @HttpCode(HttpStatus.OK)
+  @RequireBusinessFeature('menu', 'services')
   @BusinessRoles(
     USER_ROLES.SUPER_ADMIN,
     USER_ROLES.FRANCHISE_OWNER,
     USER_ROLES.RESTAURANT_OWNER,
     USER_ROLES.MANAGER,
   )
+  @ApiOkResponse({ type: MenuSeedResponseDto })
   async seedTemplate(
     @Param('businessId') businessId: string,
     @Body() body: SeedMenuTemplateDto,
@@ -706,12 +866,14 @@ export class MenuController {
 
   @Post('import')
   @HttpCode(HttpStatus.OK)
+  @RequireBusinessFeature('menu', 'services')
   @BusinessRoles(
     USER_ROLES.SUPER_ADMIN,
     USER_ROLES.FRANCHISE_OWNER,
     USER_ROLES.RESTAURANT_OWNER,
     USER_ROLES.MANAGER,
   )
+  @ApiOkResponse({ type: MenuSeedResponseDto })
   async bulkImport(
     @Param('businessId') businessId: string,
     @Body() body: MenuImportDto,

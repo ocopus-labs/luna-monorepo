@@ -222,6 +222,17 @@
         ],
         "type": "object"
       },
+      "AddFavoriteDto": {
+        "properties": {
+          "menuItemId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "menuItemId"
+        ],
+        "type": "object"
+      },
       "AddItemsToOrderDto": {
         "properties": {
           "items": {
@@ -429,6 +440,22 @@
         ],
         "type": "object"
       },
+      "AttachItemModifierGroupDto": {
+        "properties": {
+          "modifierGroupId": {
+            "type": "string"
+          },
+          "position": {
+            "description": "0-based position; absent or past the end = append.",
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "modifierGroupId"
+        ],
+        "type": "object"
+      },
       "BanUserDto": {
         "properties": {
           "expiresIn": {
@@ -491,6 +518,27 @@
         },
         "required": [
           "messageId"
+        ],
+        "type": "object"
+      },
+      "BulkAvailabilityDto": {
+        "properties": {
+          "isAvailable": {
+            "type": "boolean"
+          },
+          "itemIds": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "itemIds",
+          "isAvailable"
         ],
         "type": "object"
       },
@@ -616,6 +664,8 @@
             "items": {
               "$ref": "#/components/schemas/BulkPriceUpdateItemDto"
             },
+            "maxItems": 500,
+            "minItems": 1,
             "type": "array"
           }
         },
@@ -1259,6 +1309,555 @@
         ],
         "type": "object"
       },
+      "CatalogCategory": {
+        "properties": {
+          "createdAt": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "image": {
+            "type": "string"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "requiresKitchen": {
+            "type": "boolean"
+          },
+          "sortOrder": {
+            "type": "number"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "sortOrder",
+          "isActive",
+          "createdAt",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "CatalogComboComponent": {
+        "properties": {
+          "menuItemId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "menuItemId",
+          "name",
+          "quantity"
+        ],
+        "type": "object"
+      },
+      "CatalogFavorite": {
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "menuItemId": {
+            "type": "string"
+          },
+          "restaurantId": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "userId",
+          "restaurantId",
+          "menuItemId",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "CatalogItem": {
+        "properties": {
+          "barcode": {
+            "type": "string"
+          },
+          "barcodeFormat": {
+            "type": "string"
+          },
+          "bufferAfterMinutes": {
+            "type": "number"
+          },
+          "bufferBeforeMinutes": {
+            "type": "number"
+          },
+          "categoryId": {
+            "type": "string"
+          },
+          "comboComponents": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogComboComponent"
+            },
+            "type": "array"
+          },
+          "commissionType": {
+            "enum": [
+              "percentage",
+              "flat"
+            ],
+            "type": "string"
+          },
+          "commissionValue": {
+            "type": "number"
+          },
+          "createdAt": {
+            "description": "ISO timestamp.",
+            "type": "string"
+          },
+          "customTaxRate": {
+            "type": "number"
+          },
+          "description": {
+            "type": "string"
+          },
+          "durationMinutes": {
+            "type": "number"
+          },
+          "eligibleResourceIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "eligibleStaffIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "foodCost": {
+            "description": "Derived from `ingredients`; display only.",
+            "type": "number"
+          },
+          "id": {
+            "type": "string"
+          },
+          "image": {
+            "type": "string"
+          },
+          "ingredients": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogItemIngredient"
+            },
+            "type": "array"
+          },
+          "isAvailable": {
+            "type": "boolean"
+          },
+          "isCombo": {
+            "type": "boolean"
+          },
+          "isGlutenFree": {
+            "type": "boolean"
+          },
+          "isVegan": {
+            "type": "boolean"
+          },
+          "isVegetarian": {
+            "type": "boolean"
+          },
+          "modifierGroupIds": {
+            "description": "Attached library modifier groups, in display order (BE-43).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "modifiers": {
+            "$ref": "#/components/schemas/CatalogItemModifiers"
+          },
+          "name": {
+            "type": "string"
+          },
+          "preparationTime": {
+            "description": "Minutes.",
+            "type": "number"
+          },
+          "price": {
+            "type": "number"
+          },
+          "requiresKitchen": {
+            "description": "Absent or null = inherit the category's setting.",
+            "nullable": true,
+            "type": "boolean"
+          },
+          "requiresResource": {
+            "type": "boolean"
+          },
+          "sortOrder": {
+            "type": "number"
+          },
+          "taxCategory": {
+            "type": "string"
+          },
+          "taxCode": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "description": "ISO timestamp.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "price",
+          "categoryId",
+          "isAvailable",
+          "sortOrder",
+          "createdAt",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "CatalogItemIngredient": {
+        "properties": {
+          "costPerUnit": {
+            "type": "number"
+          },
+          "inventoryItemId": {
+            "type": "string"
+          },
+          "inventoryItemName": {
+            "type": "string"
+          },
+          "quantityUsed": {
+            "type": "number"
+          },
+          "unit": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "inventoryItemId",
+          "inventoryItemName",
+          "quantityUsed",
+          "unit",
+          "costPerUnit"
+        ],
+        "type": "object"
+      },
+      "CatalogItemModifierOption": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "isDefault": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "price": {
+            "type": "number"
+          },
+          "sortOrder": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "price",
+          "sortOrder"
+        ],
+        "type": "object"
+      },
+      "CatalogItemModifiers": {
+        "properties": {
+          "addOns": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogItemModifierOption"
+            },
+            "type": "array"
+          },
+          "preparation": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "removals": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "sizes": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogItemModifierOption"
+            },
+            "type": "array"
+          },
+          "spiceLevels": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogItemModifierOption"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "CatalogMessageResponseDto": {
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "type": "object"
+      },
+      "CatalogModifierGroup": {
+        "properties": {
+          "createdAt": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "maxSelections": {
+            "type": "number"
+          },
+          "minSelections": {
+            "type": "number"
+          },
+          "multiSelect": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogModifierGroupOption"
+            },
+            "type": "array"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "sortOrder": {
+            "type": "number"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "required",
+          "multiSelect",
+          "options",
+          "sortOrder",
+          "createdAt",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "CatalogModifierGroupOption": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "isDefault": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "price": {
+            "type": "number"
+          },
+          "sortOrder": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "price",
+          "sortOrder"
+        ],
+        "type": "object"
+      },
+      "CatalogPosLayout": {
+        "properties": {
+          "tabs": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogPosTab"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "tabs"
+        ],
+        "type": "object"
+      },
+      "CatalogPosTab": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "referenceId": {
+            "type": "string"
+          },
+          "sortOrder": {
+            "type": "number"
+          },
+          "type": {
+            "enum": [
+              "category",
+              "group"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "id",
+          "referenceId",
+          "sortOrder"
+        ],
+        "type": "object"
+      },
+      "CatalogQuickGroup": {
+        "properties": {
+          "color": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "icon": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "itemIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "sortOrder": {
+            "type": "number"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "itemIds",
+          "sortOrder",
+          "isActive",
+          "createdAt",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "CategoriesMutationResponseDto": {
+        "properties": {
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogCategory"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "categories"
+        ],
+        "type": "object"
+      },
+      "CategoryListResponseDto": {
+        "properties": {
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogCategory"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "categories"
+        ],
+        "type": "object"
+      },
+      "CategoryMutationResponseDto": {
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/CatalogCategory"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "category"
+        ],
+        "type": "object"
+      },
+      "CategoryResponseDto": {
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/CatalogCategory"
+          }
+        },
+        "required": [
+          "category"
+        ],
+        "type": "object"
+      },
       "ChangePlanDto": {
         "properties": {
           "planSlug": {
@@ -1351,6 +1950,29 @@
         },
         "required": [
           "actualAmount"
+        ],
+        "type": "object"
+      },
+      "ComboComponentDto": {
+        "properties": {
+          "menuItemId": {
+            "description": "Another item of this business's menu; never the combo itself.",
+            "type": "string"
+          },
+          "name": {
+            "description": "Ignored: the server stores the component item's current name.",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "quantity": {
+            "maximum": 99,
+            "minimum": 1,
+            "type": "number"
+          }
+        },
+        "required": [
+          "menuItemId",
+          "quantity"
         ],
         "type": "object"
       },
@@ -2114,6 +2736,7 @@
       "CreateGroupDto": {
         "properties": {
           "color": {
+            "description": "`#rgb` or `#rrggbb`.",
             "type": "string"
           },
           "description": {
@@ -2121,15 +2744,18 @@
             "type": "string"
           },
           "icon": {
+            "maxLength": 50,
             "type": "string"
           },
           "isActive": {
             "type": "boolean"
           },
           "itemIds": {
+            "description": "Items of this menu; unknown ids are dropped.",
             "items": {
               "type": "string"
             },
+            "maxItems": 500,
             "type": "array"
           },
           "name": {
@@ -2257,21 +2883,26 @@
       "CreateMenuItemDto": {
         "properties": {
           "barcode": {
+            "description": "Unique within the business (409 on a duplicate).",
             "maxLength": 100,
+            "nullable": true,
             "type": "string"
           },
           "barcodeFormat": {
             "maxLength": 50,
+            "nullable": true,
             "type": "string"
           },
           "bufferAfterMinutes": {
             "maximum": 480,
             "minimum": 0,
+            "nullable": true,
             "type": "number"
           },
           "bufferBeforeMinutes": {
             "maximum": 480,
             "minimum": 0,
+            "nullable": true,
             "type": "number"
           },
           "categoryId": {
@@ -2279,86 +2910,112 @@
           },
           "comboComponents": {
             "items": {
-              "properties": {
-                "menuItemId": {
-                  "type": "string"
-                },
-                "name": {
-                  "type": "string"
-                },
-                "quantity": {
-                  "type": "number"
-                }
-              },
-              "required": [
-                "menuItemId",
-                "name",
-                "quantity"
-              ],
-              "type": "object"
+              "$ref": "#/components/schemas/ComboComponentDto"
             },
+            "maxItems": 50,
+            "nullable": true,
             "type": "array"
           },
           "customTaxRate": {
+            "description": "Percent, 0-100.",
+            "maximum": 100,
             "minimum": 0,
+            "nullable": true,
             "type": "number"
           },
           "description": {
             "maxLength": 500,
+            "nullable": true,
             "type": "string"
           },
           "durationMinutes": {
             "maximum": 1440,
             "minimum": 0,
+            "nullable": true,
             "type": "number"
           },
           "eligibleResourceIds": {
-            "description": "Empty or absent means any active resource: the \"any chair\" case.",
+            "description": "This business's resources; empty or absent = any active resource.",
             "items": {
               "type": "string"
             },
-            "type": "array"
+            "maxItems": 200,
+            "nullable": true,
+            "type": "array",
+            "uniqueItems": true
           },
           "eligibleStaffIds": {
+            "description": "Active members of this business; empty = anyone.",
             "items": {
               "type": "string"
             },
-            "type": "array"
+            "maxItems": 200,
+            "nullable": true,
+            "type": "array",
+            "uniqueItems": true
           },
           "image": {
+            "description": "An https URL (or a `data:` image, uploaded server-side). `null` removes\nthe image.",
             "format": "uri",
+            "nullable": true,
             "type": "string"
           },
           "ingredients": {
             "items": {
               "$ref": "#/components/schemas/MenuItemIngredientDto"
             },
+            "maxItems": 100,
+            "nullable": true,
             "type": "array"
           },
           "isAvailable": {
+            "description": "Defaults to true.",
             "type": "boolean"
           },
           "isCombo": {
+            "nullable": true,
             "type": "boolean"
           },
           "isGlutenFree": {
+            "nullable": true,
             "type": "boolean"
           },
           "isVegan": {
+            "nullable": true,
             "type": "boolean"
           },
           "isVegetarian": {
+            "nullable": true,
             "type": "boolean"
           },
+          "modifierGroupIds": {
+            "description": "Library modifier groups attached to the item, in display order (BE-43).\nReplaces the whole list; every id must be one of this business's groups.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "nullable": true,
+            "type": "array",
+            "uniqueItems": true
+          },
           "modifiers": {
-            "$ref": "#/components/schemas/MenuItemModifiersDto"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MenuItemModifiersDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
           },
           "name": {
             "maxLength": 100,
             "type": "string"
           },
           "preparationTime": {
+            "description": "Minutes.",
+            "maximum": 1440,
             "minimum": 0,
+            "nullable": true,
             "type": "number"
           },
           "price": {
@@ -2366,22 +3023,28 @@
             "type": "number"
           },
           "requiresKitchen": {
+            "description": "`null`/absent = inherit the category's setting.",
             "nullable": true,
             "type": "boolean"
           },
           "requiresResource": {
             "description": "Whether this service occupies a chair, room or machine. Explicit, because\n\"empty means any\" -- the convention `eligibleStaffIds` uses -- would make\nevery service in the catalog start consuming a room the day a salon adds\nits first one.",
+            "nullable": true,
             "type": "boolean"
           },
           "sortOrder": {
+            "description": "Defaults to the end of the category.",
             "type": "number"
           },
           "taxCategory": {
             "maxLength": 50,
+            "nullable": true,
             "type": "string"
           },
           "taxCode": {
+            "description": "HSN/SAC code at launch.",
             "maxLength": 20,
+            "nullable": true,
             "type": "string"
           }
         },
@@ -2413,6 +3076,7 @@
             "items": {
               "$ref": "#/components/schemas/ModifierGroupOptionDto"
             },
+            "maxItems": 100,
             "minItems": 1,
             "type": "array"
           },
@@ -3434,6 +4098,36 @@
         ],
         "type": "object"
       },
+      "FavoriteAddResponseDto": {
+        "properties": {
+          "favorite": {
+            "$ref": "#/components/schemas/CatalogFavorite"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "favorite"
+        ],
+        "type": "object"
+      },
+      "FavoritesResponseDto": {
+        "properties": {
+          "favorites": {
+            "description": "Menu item ids, oldest first.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "favorites"
+        ],
+        "type": "object"
+      },
       "GenerateCustomerPaymentQrDto": {
         "properties": {
           "amount": {
@@ -3639,6 +4333,48 @@
         ],
         "type": "object"
       },
+      "ItemModifierGroupsDto": {
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/CatalogItem"
+          },
+          "modifierGroups": {
+            "description": "The attached groups, resolved, in the item's order.",
+            "items": {
+              "$ref": "#/components/schemas/CatalogModifierGroup"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "item",
+          "modifierGroups"
+        ],
+        "type": "object"
+      },
+      "ItemModifierGroupsResponseDto": {
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/CatalogItem"
+          },
+          "message": {
+            "type": "string"
+          },
+          "modifierGroups": {
+            "description": "The attached groups, resolved, in the item's order.",
+            "items": {
+              "$ref": "#/components/schemas/CatalogModifierGroup"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "item",
+          "modifierGroups",
+          "message"
+        ],
+        "type": "object"
+      },
       "ItemModifiersDto": {
         "properties": {
           "addOns": {
@@ -3831,6 +4567,28 @@
         ],
         "type": "object"
       },
+      "MenuItemBulkResponseDto": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogItem"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "updatedCount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "message",
+          "updatedCount",
+          "items"
+        ],
+        "type": "object"
+      },
       "MenuItemIngredientDto": {
         "properties": {
           "inventoryItemId": {
@@ -3851,6 +4609,42 @@
         ],
         "type": "object"
       },
+      "MenuItemListResponseDto": {
+        "properties": {
+          "hasMore": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogItem"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "offset": {
+            "type": "number"
+          },
+          "page": {
+            "description": "1-based page of `offset` / `limit`.",
+            "type": "number"
+          },
+          "total": {
+            "description": "Matches across all pages.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "limit",
+          "offset",
+          "hasMore"
+        ],
+        "type": "object"
+      },
       "MenuItemModifierDto": {
         "properties": {
           "id": {
@@ -3862,6 +4656,7 @@
             "type": "boolean"
           },
           "name": {
+            "maxLength": 100,
             "type": "string"
           },
           "price": {
@@ -3885,33 +4680,155 @@
             "items": {
               "$ref": "#/components/schemas/MenuItemModifierDto"
             },
+            "maxItems": 100,
             "type": "array"
           },
           "preparation": {
             "items": {
               "type": "string"
             },
+            "maxItems": 50,
             "type": "array"
           },
           "removals": {
             "items": {
               "type": "string"
             },
+            "maxItems": 50,
             "type": "array"
           },
           "sizes": {
             "items": {
               "$ref": "#/components/schemas/MenuItemModifierDto"
             },
+            "maxItems": 50,
             "type": "array"
           },
           "spiceLevels": {
             "items": {
               "$ref": "#/components/schemas/MenuItemModifierDto"
             },
+            "maxItems": 50,
             "type": "array"
           }
         },
+        "type": "object"
+      },
+      "MenuItemMutationResponseDto": {
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/CatalogItem"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "item"
+        ],
+        "type": "object"
+      },
+      "MenuItemResponseDto": {
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/CatalogItem"
+          }
+        },
+        "required": [
+          "item"
+        ],
+        "type": "object"
+      },
+      "MenuPublishResponseDto": {
+        "properties": {
+          "menu": {
+            "$ref": "#/components/schemas/MenuResponseDto"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "menu"
+        ],
+        "type": "object"
+      },
+      "MenuResponseDto": {
+        "properties": {
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogCategory"
+            },
+            "type": "array"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogQuickGroup"
+            },
+            "type": "array"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogItem"
+            },
+            "type": "array"
+          },
+          "lastPublished": {
+            "description": "ISO timestamp of the last publish.",
+            "type": "string"
+          },
+          "menuVersion": {
+            "type": "number"
+          },
+          "modifierGroups": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogModifierGroup"
+            },
+            "type": "array"
+          },
+          "posLayout": {
+            "$ref": "#/components/schemas/CatalogPosLayout"
+          },
+          "totalCategories": {
+            "type": "number"
+          },
+          "totalItems": {
+            "type": "number"
+          },
+          "totalModifierGroups": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "categories",
+          "items",
+          "modifierGroups",
+          "totalCategories",
+          "totalItems",
+          "totalModifierGroups",
+          "menuVersion"
+        ],
+        "type": "object"
+      },
+      "MenuSeedResponseDto": {
+        "properties": {
+          "categoriesCreated": {
+            "type": "number"
+          },
+          "itemsCreated": {
+            "type": "number"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "categoriesCreated",
+          "itemsCreated"
+        ],
         "type": "object"
       },
       "MergeOrderDto": {
@@ -3968,6 +4885,35 @@
         ],
         "type": "object"
       },
+      "ModifierGroupListResponseDto": {
+        "properties": {
+          "modifierGroups": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogModifierGroup"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "modifierGroups"
+        ],
+        "type": "object"
+      },
+      "ModifierGroupMutationResponseDto": {
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "modifierGroup": {
+            "$ref": "#/components/schemas/CatalogModifierGroup"
+          }
+        },
+        "required": [
+          "message",
+          "modifierGroup"
+        ],
+        "type": "object"
+      },
       "ModifierGroupOptionDto": {
         "properties": {
           "id": {
@@ -3993,6 +4939,17 @@
         "required": [
           "name",
           "price"
+        ],
+        "type": "object"
+      },
+      "ModifierGroupResponseDto": {
+        "properties": {
+          "modifierGroup": {
+            "$ref": "#/components/schemas/CatalogModifierGroup"
+          }
+        },
+        "required": [
+          "modifierGroup"
         ],
         "type": "object"
       },
@@ -4777,6 +5734,39 @@
         ],
         "type": "object"
       },
+      "PosLayoutResponseDto": {
+        "properties": {
+          "posLayout": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CatalogPosLayout"
+              }
+            ],
+            "description": "`null` until a layout is saved: the POS shows categories in order.",
+            "nullable": true,
+            "type": "object"
+          }
+        },
+        "required": [
+          "posLayout"
+        ],
+        "type": "object"
+      },
+      "PosLayoutSaveResponseDto": {
+        "properties": {
+          "layout": {
+            "$ref": "#/components/schemas/CatalogPosLayout"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "layout"
+        ],
+        "type": "object"
+      },
       "PosRazorpayCreateOrderDto": {
         "properties": {
           "amount": {
@@ -4815,6 +5805,35 @@
           "razorpay_order_id",
           "razorpay_payment_id",
           "razorpay_signature"
+        ],
+        "type": "object"
+      },
+      "PosTabDto": {
+        "properties": {
+          "id": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "referenceId": {
+            "description": "A category id (`type: category`) or quick-group id (`type: group`).",
+            "type": "string"
+          },
+          "sortOrder": {
+            "type": "number"
+          },
+          "type": {
+            "enum": [
+              "category",
+              "group"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "id",
+          "referenceId",
+          "sortOrder"
         ],
         "type": "object"
       },
@@ -4892,6 +5911,35 @@
           "amount",
           "refundMethod",
           "idempotencyKey"
+        ],
+        "type": "object"
+      },
+      "QuickGroupListResponseDto": {
+        "properties": {
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogQuickGroup"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "groups"
+        ],
+        "type": "object"
+      },
+      "QuickGroupMutationResponseDto": {
+        "properties": {
+          "group": {
+            "$ref": "#/components/schemas/CatalogQuickGroup"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "group"
         ],
         "type": "object"
       },
@@ -5133,7 +6181,10 @@
             "items": {
               "type": "string"
             },
-            "type": "array"
+            "maxItems": 500,
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
           }
         },
         "required": [
@@ -5287,32 +6338,9 @@
         "properties": {
           "tabs": {
             "items": {
-              "properties": {
-                "id": {
-                  "type": "string"
-                },
-                "referenceId": {
-                  "type": "string"
-                },
-                "sortOrder": {
-                  "type": "number"
-                },
-                "type": {
-                  "enum": [
-                    "category",
-                    "group"
-                  ],
-                  "type": "string"
-                }
-              },
-              "required": [
-                "id",
-                "type",
-                "referenceId",
-                "sortOrder"
-              ],
-              "type": "object"
+              "$ref": "#/components/schemas/PosTabDto"
             },
+            "maxItems": 200,
             "type": "array"
           }
         },
@@ -5415,6 +6443,22 @@
         },
         "required": [
           "enabled"
+        ],
+        "type": "object"
+      },
+      "SetItemModifierGroupsDto": {
+        "properties": {
+          "modifierGroupIds": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "type": "array",
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "modifierGroupIds"
         ],
         "type": "object"
       },
@@ -6196,10 +7240,12 @@
         "properties": {
           "description": {
             "maxLength": 200,
+            "nullable": true,
             "type": "string"
           },
           "image": {
             "format": "uri",
+            "nullable": true,
             "type": "string"
           },
           "isActive": {
@@ -6520,22 +7566,28 @@
       "UpdateGroupDto": {
         "properties": {
           "color": {
+            "nullable": true,
             "type": "string"
           },
           "description": {
             "maxLength": 500,
+            "nullable": true,
             "type": "string"
           },
           "icon": {
+            "maxLength": 50,
+            "nullable": true,
             "type": "string"
           },
           "isActive": {
             "type": "boolean"
           },
           "itemIds": {
+            "description": "Items of this menu; unknown ids are dropped.",
             "items": {
               "type": "string"
             },
+            "maxItems": 500,
             "type": "array"
           },
           "name": {
@@ -6716,21 +7768,26 @@
       "UpdateMenuItemDto": {
         "properties": {
           "barcode": {
+            "description": "Unique within the business (409 on a duplicate).",
             "maxLength": 100,
+            "nullable": true,
             "type": "string"
           },
           "barcodeFormat": {
             "maxLength": 50,
+            "nullable": true,
             "type": "string"
           },
           "bufferAfterMinutes": {
             "maximum": 480,
             "minimum": 0,
+            "nullable": true,
             "type": "number"
           },
           "bufferBeforeMinutes": {
             "maximum": 480,
             "minimum": 0,
+            "nullable": true,
             "type": "number"
           },
           "categoryId": {
@@ -6738,86 +7795,111 @@
           },
           "comboComponents": {
             "items": {
-              "properties": {
-                "menuItemId": {
-                  "type": "string"
-                },
-                "name": {
-                  "type": "string"
-                },
-                "quantity": {
-                  "type": "number"
-                }
-              },
-              "required": [
-                "menuItemId",
-                "name",
-                "quantity"
-              ],
-              "type": "object"
+              "$ref": "#/components/schemas/ComboComponentDto"
             },
+            "maxItems": 50,
+            "nullable": true,
             "type": "array"
           },
           "customTaxRate": {
+            "description": "Percent, 0-100.",
+            "maximum": 100,
             "minimum": 0,
+            "nullable": true,
             "type": "number"
           },
           "description": {
             "maxLength": 500,
+            "nullable": true,
             "type": "string"
           },
           "durationMinutes": {
             "maximum": 1440,
             "minimum": 0,
+            "nullable": true,
             "type": "number"
           },
           "eligibleResourceIds": {
-            "description": "Empty or absent means any active resource: the \"any chair\" case.",
+            "description": "This business's resources; empty or absent = any active resource.",
             "items": {
               "type": "string"
             },
-            "type": "array"
+            "maxItems": 200,
+            "nullable": true,
+            "type": "array",
+            "uniqueItems": true
           },
           "eligibleStaffIds": {
+            "description": "Active members of this business; empty = anyone.",
             "items": {
               "type": "string"
             },
-            "type": "array"
+            "maxItems": 200,
+            "nullable": true,
+            "type": "array",
+            "uniqueItems": true
           },
           "image": {
+            "description": "An https URL (or a `data:` image, uploaded server-side). `null` removes\nthe image.",
             "format": "uri",
+            "nullable": true,
             "type": "string"
           },
           "ingredients": {
             "items": {
               "$ref": "#/components/schemas/MenuItemIngredientDto"
             },
+            "maxItems": 100,
+            "nullable": true,
             "type": "array"
           },
           "isAvailable": {
             "type": "boolean"
           },
           "isCombo": {
+            "nullable": true,
             "type": "boolean"
           },
           "isGlutenFree": {
+            "nullable": true,
             "type": "boolean"
           },
           "isVegan": {
+            "nullable": true,
             "type": "boolean"
           },
           "isVegetarian": {
+            "nullable": true,
             "type": "boolean"
           },
+          "modifierGroupIds": {
+            "description": "Library modifier groups attached to the item, in display order (BE-43).\nReplaces the whole list; every id must be one of this business's groups.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "nullable": true,
+            "type": "array",
+            "uniqueItems": true
+          },
           "modifiers": {
-            "$ref": "#/components/schemas/MenuItemModifiersDto"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MenuItemModifiersDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
           },
           "name": {
             "maxLength": 100,
             "type": "string"
           },
           "preparationTime": {
+            "description": "Minutes.",
+            "maximum": 1440,
             "minimum": 0,
+            "nullable": true,
             "type": "number"
           },
           "price": {
@@ -6825,11 +7907,13 @@
             "type": "number"
           },
           "requiresKitchen": {
+            "description": "`null`/absent = inherit the category's setting.",
             "nullable": true,
             "type": "boolean"
           },
           "requiresResource": {
             "description": "Whether this service occupies a chair, room or machine. Explicit, because\n\"empty means any\" -- the convention `eligibleStaffIds` uses -- would make\nevery service in the catalog start consuming a room the day a salon adds\nits first one.",
+            "nullable": true,
             "type": "boolean"
           },
           "sortOrder": {
@@ -6837,10 +7921,13 @@
           },
           "taxCategory": {
             "maxLength": 50,
+            "nullable": true,
             "type": "string"
           },
           "taxCode": {
+            "description": "HSN/SAC code at launch.",
             "maxLength": 20,
+            "nullable": true,
             "type": "string"
           }
         },
@@ -6850,10 +7937,12 @@
         "properties": {
           "maxSelections": {
             "minimum": 1,
+            "nullable": true,
             "type": "number"
           },
           "minSelections": {
             "minimum": 0,
+            "nullable": true,
             "type": "number"
           },
           "multiSelect": {
@@ -6867,6 +7956,7 @@
             "items": {
               "$ref": "#/components/schemas/ModifierGroupOptionDto"
             },
+            "maxItems": 100,
             "minItems": 1,
             "type": "array"
           },
@@ -14818,7 +15908,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/MenuResponseDto"
                 }
               }
             },
@@ -14845,6 +15935,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryListResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -14876,6 +15973,13 @@
         },
         "responses": {
           "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryMutationResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -14909,6 +16013,13 @@
         },
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoriesMutationResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -14940,6 +16051,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogMessageResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -14969,6 +16087,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -15008,6 +16133,13 @@
         },
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryMutationResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -15031,6 +16163,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FavoritesResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -15050,8 +16189,25 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddFavoriteDto"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FavoriteAddResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -15083,6 +16239,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogMessageResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -15106,6 +16269,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuickGroupListResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -15137,6 +16307,13 @@
         },
         "responses": {
           "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuickGroupMutationResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -15168,6 +16345,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogMessageResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -15207,6 +16391,13 @@
         },
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuickGroupMutationResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -15240,6 +16431,13 @@
         },
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MenuSeedResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -15261,24 +16459,72 @@
             }
           },
           {
+            "description": "Case-insensitive match on name, description or barcode.",
             "in": "query",
-            "name": "limit",
-            "required": true,
+            "name": "q",
+            "required": false,
             "schema": {
+              "maxLength": 100,
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "offset",
-            "required": true,
+            "name": "categoryId",
+            "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "description": "`true` = available only, `false` = 86'd only, absent = both.",
+            "in": "query",
+            "name": "isAvailable",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "1-based. Ignored when `offset` is sent.",
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "description": "Default 50, max 200.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "maximum": 200,
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "minimum": 0,
+              "type": "number"
             }
           }
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MenuItemListResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -15310,6 +16556,13 @@
         },
         "responses": {
           "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MenuItemMutationResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -15331,8 +16584,25 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkAvailabilityDto"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MenuItemBulkResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -15366,6 +16636,13 @@
         },
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MenuItemBulkResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -15397,6 +16674,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogMessageResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -15426,6 +16710,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MenuItemResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -15465,6 +16756,189 @@
         },
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MenuItemMutationResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Menu"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/menu/items/{itemId}/modifier-groups": {
+      "get": {
+        "operationId": "MenuController_getItemModifierGroups",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemModifierGroupsDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Menu"
+        ]
+      },
+      "post": {
+        "operationId": "MenuController_attachItemModifierGroup",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttachItemModifierGroupDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemModifierGroupsResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Menu"
+        ]
+      },
+      "put": {
+        "operationId": "MenuController_setItemModifierGroups",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetItemModifierGroupsDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemModifierGroupsResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Menu"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/menu/items/{itemId}/modifier-groups/{groupId}": {
+      "delete": {
+        "operationId": "MenuController_detachItemModifierGroup",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "groupId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemModifierGroupsResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -15496,6 +16970,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MenuItemMutationResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -15527,6 +17008,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MenuItemResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -15550,6 +17038,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModifierGroupListResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -15581,6 +17076,13 @@
         },
         "responses": {
           "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModifierGroupMutationResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -15612,6 +17114,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogMessageResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -15641,6 +17150,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModifierGroupResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -15680,6 +17196,13 @@
         },
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModifierGroupMutationResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -15703,6 +17226,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosLayoutResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -15734,6 +17264,13 @@
         },
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosLayoutSaveResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -15757,6 +17294,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MenuPublishResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -15780,6 +17324,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoriesMutationResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -15813,6 +17364,13 @@
         },
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MenuSeedResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },

@@ -34,6 +34,10 @@ export const zAddExistingUserDto = z.object({
     userId: z.string()
 });
 
+export const zAddFavoriteDto = z.object({
+    menuItemId: z.string()
+});
+
 export const zAddMaintenanceLogDto = z.object({
     action: z.string(),
     notes: z.string().optional()
@@ -88,6 +92,11 @@ export const zAssignDeliveryDto = z.object({
     orderId: z.string()
 });
 
+export const zAttachItemModifierGroupDto = z.object({
+    modifierGroupId: z.string(),
+    position: z.number().gte(0).optional()
+});
+
 export const zBanUserDto = z.object({
     expiresIn: z.number().gte(0).optional(),
     reason: z.string().optional()
@@ -108,6 +117,11 @@ export const zBillingPortalResponseDto = z.object({
 export const zBranchSessionDto = z.object({
     messageId: z.string(),
     title: z.string().min(1).optional()
+});
+
+export const zBulkAvailabilityDto = z.object({
+    isAvailable: z.boolean(),
+    itemIds: z.array(z.string()).min(1).max(500)
 });
 
 export const zBulkBusinessActionDto = z.object({
@@ -140,7 +154,7 @@ export const zBulkSubscriptionActionDto = z.object({
 });
 
 export const zBulkUpdatePricesDto = z.object({
-    updates: z.array(zBulkPriceUpdateItemDto)
+    updates: z.array(zBulkPriceUpdateItemDto).min(1).max(500)
 });
 
 export const zBulkUserActionDto = z.object({
@@ -295,6 +309,160 @@ export const zCancelItemDto = z.object({
     ])
 });
 
+export const zCatalogCategory = z.object({
+    createdAt: z.string(),
+    description: z.string().optional(),
+    id: z.string(),
+    image: z.string().optional(),
+    isActive: z.boolean(),
+    name: z.string(),
+    requiresKitchen: z.boolean().optional(),
+    sortOrder: z.number(),
+    updatedAt: z.string()
+});
+
+export const zCatalogComboComponent = z.object({
+    menuItemId: z.string(),
+    name: z.string(),
+    quantity: z.number()
+});
+
+export const zCatalogFavorite = z.object({
+    createdAt: z.iso.datetime(),
+    id: z.string(),
+    menuItemId: z.string(),
+    restaurantId: z.string(),
+    userId: z.string()
+});
+
+export const zCatalogItemIngredient = z.object({
+    costPerUnit: z.number(),
+    inventoryItemId: z.string(),
+    inventoryItemName: z.string(),
+    quantityUsed: z.number(),
+    unit: z.string()
+});
+
+export const zCatalogItemModifierOption = z.object({
+    id: z.string(),
+    isDefault: z.boolean().optional(),
+    name: z.string(),
+    price: z.number(),
+    sortOrder: z.number()
+});
+
+export const zCatalogItemModifiers = z.object({
+    addOns: z.array(zCatalogItemModifierOption).optional(),
+    preparation: z.array(z.string()).optional(),
+    removals: z.array(z.string()).optional(),
+    sizes: z.array(zCatalogItemModifierOption).optional(),
+    spiceLevels: z.array(zCatalogItemModifierOption).optional()
+});
+
+export const zCatalogItem = z.object({
+    barcode: z.string().optional(),
+    barcodeFormat: z.string().optional(),
+    bufferAfterMinutes: z.number().optional(),
+    bufferBeforeMinutes: z.number().optional(),
+    categoryId: z.string(),
+    comboComponents: z.array(zCatalogComboComponent).optional(),
+    commissionType: z.enum(['percentage', 'flat']).optional(),
+    commissionValue: z.number().optional(),
+    createdAt: z.string(),
+    customTaxRate: z.number().optional(),
+    description: z.string().optional(),
+    durationMinutes: z.number().optional(),
+    eligibleResourceIds: z.array(z.string()).optional(),
+    eligibleStaffIds: z.array(z.string()).optional(),
+    foodCost: z.number().optional(),
+    id: z.string(),
+    image: z.string().optional(),
+    ingredients: z.array(zCatalogItemIngredient).optional(),
+    isAvailable: z.boolean(),
+    isCombo: z.boolean().optional(),
+    isGlutenFree: z.boolean().optional(),
+    isVegan: z.boolean().optional(),
+    isVegetarian: z.boolean().optional(),
+    modifierGroupIds: z.array(z.string()).optional(),
+    modifiers: zCatalogItemModifiers.optional(),
+    name: z.string(),
+    preparationTime: z.number().optional(),
+    price: z.number(),
+    requiresKitchen: z.boolean().nullish(),
+    requiresResource: z.boolean().optional(),
+    sortOrder: z.number(),
+    taxCategory: z.string().optional(),
+    taxCode: z.string().optional(),
+    updatedAt: z.string()
+});
+
+export const zCatalogMessageResponseDto = z.object({
+    message: z.string()
+});
+
+export const zCatalogModifierGroupOption = z.object({
+    id: z.string(),
+    isDefault: z.boolean().optional(),
+    name: z.string(),
+    price: z.number(),
+    sortOrder: z.number()
+});
+
+export const zCatalogModifierGroup = z.object({
+    createdAt: z.string(),
+    id: z.string(),
+    maxSelections: z.number().optional(),
+    minSelections: z.number().optional(),
+    multiSelect: z.boolean(),
+    name: z.string(),
+    options: z.array(zCatalogModifierGroupOption),
+    required: z.boolean(),
+    sortOrder: z.number(),
+    updatedAt: z.string()
+});
+
+export const zCatalogPosTab = z.object({
+    id: z.string(),
+    referenceId: z.string(),
+    sortOrder: z.number(),
+    type: z.enum(['category', 'group'])
+});
+
+export const zCatalogPosLayout = z.object({
+    tabs: z.array(zCatalogPosTab)
+});
+
+export const zCatalogQuickGroup = z.object({
+    color: z.string().optional(),
+    createdAt: z.string(),
+    description: z.string().optional(),
+    icon: z.string().optional(),
+    id: z.string(),
+    isActive: z.boolean(),
+    itemIds: z.array(z.string()),
+    name: z.string(),
+    sortOrder: z.number(),
+    updatedAt: z.string()
+});
+
+export const zCategoriesMutationResponseDto = z.object({
+    categories: z.array(zCatalogCategory),
+    message: z.string()
+});
+
+export const zCategoryListResponseDto = z.object({
+    categories: z.array(zCatalogCategory)
+});
+
+export const zCategoryMutationResponseDto = z.object({
+    category: zCatalogCategory,
+    message: z.string()
+});
+
+export const zCategoryResponseDto = z.object({
+    category: zCatalogCategory
+});
+
 export const zChangePlanDto = z.object({
     planSlug: z.string()
 });
@@ -328,6 +496,12 @@ export const zCloseDrawerDto = z.object({
     actualAmount: z.number().gte(0),
     denominations: z.record(z.string(), z.number()).optional(),
     notes: z.string().max(500).optional()
+});
+
+export const zComboComponentDto = z.object({
+    menuItemId: z.string(),
+    name: z.string().max(100).optional(),
+    quantity: z.number().gte(1).lte(99)
 });
 
 export const zConfirmSelfReportDto = z.object({
@@ -546,9 +720,9 @@ export const zCreateFranchiseDto = z.object({
 export const zCreateGroupDto = z.object({
     color: z.string().optional(),
     description: z.string().max(500).optional(),
-    icon: z.string().optional(),
+    icon: z.string().max(50).optional(),
     isActive: z.boolean().optional(),
-    itemIds: z.array(z.string()),
+    itemIds: z.array(z.string()).max(500),
     name: z.string().max(100),
     sortOrder: z.number().optional()
 });
@@ -824,6 +998,15 @@ export const zExtendTrialDto = z.object({
     days: z.number().gte(1).lte(90)
 });
 
+export const zFavoriteAddResponseDto = z.object({
+    favorite: zCatalogFavorite,
+    message: z.string()
+});
+
+export const zFavoritesResponseDto = z.object({
+    favorites: z.array(z.string())
+});
+
 export const zGenerateCustomerPaymentQrDto = z.object({
     amount: z.number().gte(0.01).lte(500000),
     note: z.string().max(255).optional()
@@ -885,6 +1068,17 @@ export const zInviteTeamMemberDto = z.object({
     ])
 });
 
+export const zItemModifierGroupsDto = z.object({
+    item: zCatalogItem,
+    modifierGroups: z.array(zCatalogModifierGroup)
+});
+
+export const zItemModifierGroupsResponseDto = z.object({
+    item: zCatalogItem,
+    message: z.string(),
+    modifierGroups: z.array(zCatalogModifierGroup)
+});
+
 export const zManagerApprovalDiscountDto = z.object({
     type: z.enum(['fixed', 'percentage']),
     value: z.number().gte(0).lte(999999.99)
@@ -931,60 +1125,105 @@ export const zMenuImportDto = z.object({
     items: z.array(zMenuImportItemDto).min(1).max(500)
 });
 
+export const zMenuItemBulkResponseDto = z.object({
+    items: z.array(zCatalogItem),
+    message: z.string(),
+    updatedCount: z.number()
+});
+
 export const zMenuItemIngredientDto = z.object({
     inventoryItemId: z.string(),
     quantityUsed: z.number().gte(0.001),
     unit: z.string()
 });
 
+export const zMenuItemListResponseDto = z.object({
+    hasMore: z.boolean(),
+    items: z.array(zCatalogItem),
+    limit: z.number(),
+    offset: z.number(),
+    page: z.number(),
+    total: z.number()
+});
+
 export const zMenuItemModifierDto = z.object({
     id: z.string().max(100).optional(),
     isDefault: z.boolean().optional(),
-    name: z.string(),
+    name: z.string().max(100),
     price: z.number().gte(0),
     sortOrder: z.number()
 });
 
 export const zMenuItemModifiersDto = z.object({
-    addOns: z.array(zMenuItemModifierDto).optional(),
-    preparation: z.array(z.string()).optional(),
-    removals: z.array(z.string()).optional(),
-    sizes: z.array(zMenuItemModifierDto).optional(),
-    spiceLevels: z.array(zMenuItemModifierDto).optional()
+    addOns: z.array(zMenuItemModifierDto).max(100).optional(),
+    preparation: z.array(z.string()).max(50).optional(),
+    removals: z.array(z.string()).max(50).optional(),
+    sizes: z.array(zMenuItemModifierDto).max(50).optional(),
+    spiceLevels: z.array(zMenuItemModifierDto).max(50).optional()
 });
 
 export const zCreateMenuItemDto = z.object({
-    barcode: z.string().max(100).optional(),
-    barcodeFormat: z.string().max(50).optional(),
-    bufferAfterMinutes: z.number().gte(0).lte(480).optional(),
-    bufferBeforeMinutes: z.number().gte(0).lte(480).optional(),
+    barcode: z.string().max(100).nullish(),
+    barcodeFormat: z.string().max(50).nullish(),
+    bufferAfterMinutes: z.number().gte(0).lte(480).nullish(),
+    bufferBeforeMinutes: z.number().gte(0).lte(480).nullish(),
     categoryId: z.string(),
-    comboComponents: z.array(z.object({
-        menuItemId: z.string(),
-        name: z.string(),
-        quantity: z.number()
-    })).optional(),
-    customTaxRate: z.number().gte(0).optional(),
-    description: z.string().max(500).optional(),
-    durationMinutes: z.number().gte(0).lte(1440).optional(),
-    eligibleResourceIds: z.array(z.string()).optional(),
-    eligibleStaffIds: z.array(z.string()).optional(),
-    image: z.url().optional(),
-    ingredients: z.array(zMenuItemIngredientDto).optional(),
+    comboComponents: z.array(zComboComponentDto).max(50).nullish(),
+    customTaxRate: z.number().gte(0).lte(100).nullish(),
+    description: z.string().max(500).nullish(),
+    durationMinutes: z.number().gte(0).lte(1440).nullish(),
+    eligibleResourceIds: z.array(z.string()).max(200).nullish(),
+    eligibleStaffIds: z.array(z.string()).max(200).nullish(),
+    image: z.url().nullish(),
+    ingredients: z.array(zMenuItemIngredientDto).max(100).nullish(),
     isAvailable: z.boolean().optional(),
-    isCombo: z.boolean().optional(),
-    isGlutenFree: z.boolean().optional(),
-    isVegan: z.boolean().optional(),
-    isVegetarian: z.boolean().optional(),
-    modifiers: zMenuItemModifiersDto.optional(),
+    isCombo: z.boolean().nullish(),
+    isGlutenFree: z.boolean().nullish(),
+    isVegan: z.boolean().nullish(),
+    isVegetarian: z.boolean().nullish(),
+    modifierGroupIds: z.array(z.string()).max(50).nullish(),
+    modifiers: zMenuItemModifiersDto.nullish(),
     name: z.string().max(100),
-    preparationTime: z.number().gte(0).optional(),
+    preparationTime: z.number().gte(0).lte(1440).nullish(),
     price: z.number().gte(0),
     requiresKitchen: z.boolean().nullish(),
-    requiresResource: z.boolean().optional(),
+    requiresResource: z.boolean().nullish(),
     sortOrder: z.number().optional(),
-    taxCategory: z.string().max(50).optional(),
-    taxCode: z.string().max(20).optional()
+    taxCategory: z.string().max(50).nullish(),
+    taxCode: z.string().max(20).nullish()
+});
+
+export const zMenuItemMutationResponseDto = z.object({
+    item: zCatalogItem,
+    message: z.string()
+});
+
+export const zMenuItemResponseDto = z.object({
+    item: zCatalogItem
+});
+
+export const zMenuResponseDto = z.object({
+    categories: z.array(zCatalogCategory),
+    groups: z.array(zCatalogQuickGroup).optional(),
+    items: z.array(zCatalogItem),
+    lastPublished: z.string().optional(),
+    menuVersion: z.number(),
+    modifierGroups: z.array(zCatalogModifierGroup),
+    posLayout: zCatalogPosLayout.optional(),
+    totalCategories: z.number(),
+    totalItems: z.number(),
+    totalModifierGroups: z.number()
+});
+
+export const zMenuPublishResponseDto = z.object({
+    menu: zMenuResponseDto,
+    message: z.string()
+});
+
+export const zMenuSeedResponseDto = z.object({
+    categoriesCreated: z.number(),
+    itemsCreated: z.number(),
+    message: z.string()
 });
 
 export const zMergeOrderDto = z.object({
@@ -1010,6 +1249,15 @@ export const zAccountTotalsDto = z.object({
     revenue: zMetricValueDto
 });
 
+export const zModifierGroupListResponseDto = z.object({
+    modifierGroups: z.array(zCatalogModifierGroup)
+});
+
+export const zModifierGroupMutationResponseDto = z.object({
+    message: z.string(),
+    modifierGroup: zCatalogModifierGroup
+});
+
 export const zModifierGroupOptionDto = z.object({
     id: z.string().max(100).optional(),
     isDefault: z.boolean().optional(),
@@ -1023,9 +1271,13 @@ export const zCreateModifierGroupDto = z.object({
     minSelections: z.number().gte(0).optional(),
     multiSelect: z.boolean().optional(),
     name: z.string().max(100),
-    options: z.array(zModifierGroupOptionDto).min(1),
+    options: z.array(zModifierGroupOptionDto).min(1).max(100),
     required: z.boolean().optional(),
     sortOrder: z.number().optional()
+});
+
+export const zModifierGroupResponseDto = z.object({
+    modifierGroup: zCatalogModifierGroup
 });
 
 export const zOnboardingStateDto = z.object({
@@ -1352,6 +1604,15 @@ export const zPlanFeaturesDto = z.object({
     whiteLabel: z.boolean()
 });
 
+export const zPosLayoutResponseDto = z.object({
+    posLayout: zCatalogPosLayout.nullable()
+});
+
+export const zPosLayoutSaveResponseDto = z.object({
+    layout: zCatalogPosLayout,
+    message: z.string()
+});
+
 export const zPosRazorpayCreateOrderDto = z.object({
     amount: z.number().gte(0.01).optional(),
     orderId: z.uuid()
@@ -1362,6 +1623,13 @@ export const zPosRazorpayVerifyDto = z.object({
     razorpay_order_id: z.string(),
     razorpay_payment_id: z.string(),
     razorpay_signature: z.string()
+});
+
+export const zPosTabDto = z.object({
+    id: z.string().max(100),
+    referenceId: z.string(),
+    sortOrder: z.number(),
+    type: z.enum(['category', 'group'])
 });
 
 export const zPreviewCouponDto = z.object({
@@ -1384,6 +1652,15 @@ export const zProcessRefundDto = z.object({
         'net_banking',
         'wallet'
     ])
+});
+
+export const zQuickGroupListResponseDto = z.object({
+    groups: z.array(zCatalogQuickGroup)
+});
+
+export const zQuickGroupMutationResponseDto = z.object({
+    group: zCatalogQuickGroup,
+    message: z.string()
 });
 
 export const zQuoteOrderDto = z.object({
@@ -1461,7 +1738,7 @@ export const zRemoveDeviceTokenDto = z.object({
 });
 
 export const zReorderCategoriesDto = z.object({
-    categoryIds: z.array(z.string())
+    categoryIds: z.array(z.string()).min(1).max(500)
 });
 
 export const zReportFilterDto = z.object({
@@ -1506,12 +1783,7 @@ export const zSalesTaxConfigDto = z.object({
 });
 
 export const zSavePosLayoutDto = z.object({
-    tabs: z.array(z.object({
-        id: z.string(),
-        referenceId: z.string(),
-        sortOrder: z.number(),
-        type: z.enum(['category', 'group'])
-    }))
+    tabs: z.array(zPosTabDto).max(200)
 });
 
 export const zSaveReportDto = z.object({
@@ -1555,6 +1827,10 @@ export const zSendReceiptDto = z.record(z.string(), z.unknown());
 
 export const zSetEnabledDto = z.object({
     enabled: z.boolean()
+});
+
+export const zSetItemModifierGroupsDto = z.object({
+    modifierGroupIds: z.array(z.string()).max(50)
 });
 
 export const zSetItemStatusDto = z.object({
@@ -1870,8 +2146,8 @@ export const zUpdateBusinessStatusDto = z.object({
 });
 
 export const zUpdateCategoryDto = z.object({
-    description: z.string().max(200).optional(),
-    image: z.url().optional(),
+    description: z.string().max(200).nullish(),
+    image: z.url().nullish(),
     isActive: z.boolean().optional(),
     name: z.string().max(50).optional(),
     requiresKitchen: z.boolean().optional(),
@@ -1984,11 +2260,11 @@ export const zUpdateFranchiseUserDto = z.object({
 });
 
 export const zUpdateGroupDto = z.object({
-    color: z.string().optional(),
-    description: z.string().max(500).optional(),
-    icon: z.string().optional(),
+    color: z.string().nullish(),
+    description: z.string().max(500).nullish(),
+    icon: z.string().max(50).nullish(),
     isActive: z.boolean().optional(),
-    itemIds: z.array(z.string()).optional(),
+    itemIds: z.array(z.string()).max(500).optional(),
     name: z.string().max(100).optional(),
     sortOrder: z.number().optional()
 });
@@ -2070,45 +2346,42 @@ export const zUpdateMemberRoleDto = z.object({
 });
 
 export const zUpdateMenuItemDto = z.object({
-    barcode: z.string().max(100).optional(),
-    barcodeFormat: z.string().max(50).optional(),
-    bufferAfterMinutes: z.number().gte(0).lte(480).optional(),
-    bufferBeforeMinutes: z.number().gte(0).lte(480).optional(),
+    barcode: z.string().max(100).nullish(),
+    barcodeFormat: z.string().max(50).nullish(),
+    bufferAfterMinutes: z.number().gte(0).lte(480).nullish(),
+    bufferBeforeMinutes: z.number().gte(0).lte(480).nullish(),
     categoryId: z.string().optional(),
-    comboComponents: z.array(z.object({
-        menuItemId: z.string(),
-        name: z.string(),
-        quantity: z.number()
-    })).optional(),
-    customTaxRate: z.number().gte(0).optional(),
-    description: z.string().max(500).optional(),
-    durationMinutes: z.number().gte(0).lte(1440).optional(),
-    eligibleResourceIds: z.array(z.string()).optional(),
-    eligibleStaffIds: z.array(z.string()).optional(),
-    image: z.url().optional(),
-    ingredients: z.array(zMenuItemIngredientDto).optional(),
+    comboComponents: z.array(zComboComponentDto).max(50).nullish(),
+    customTaxRate: z.number().gte(0).lte(100).nullish(),
+    description: z.string().max(500).nullish(),
+    durationMinutes: z.number().gte(0).lte(1440).nullish(),
+    eligibleResourceIds: z.array(z.string()).max(200).nullish(),
+    eligibleStaffIds: z.array(z.string()).max(200).nullish(),
+    image: z.url().nullish(),
+    ingredients: z.array(zMenuItemIngredientDto).max(100).nullish(),
     isAvailable: z.boolean().optional(),
-    isCombo: z.boolean().optional(),
-    isGlutenFree: z.boolean().optional(),
-    isVegan: z.boolean().optional(),
-    isVegetarian: z.boolean().optional(),
-    modifiers: zMenuItemModifiersDto.optional(),
+    isCombo: z.boolean().nullish(),
+    isGlutenFree: z.boolean().nullish(),
+    isVegan: z.boolean().nullish(),
+    isVegetarian: z.boolean().nullish(),
+    modifierGroupIds: z.array(z.string()).max(50).nullish(),
+    modifiers: zMenuItemModifiersDto.nullish(),
     name: z.string().max(100).optional(),
-    preparationTime: z.number().gte(0).optional(),
+    preparationTime: z.number().gte(0).lte(1440).nullish(),
     price: z.number().gte(0).optional(),
     requiresKitchen: z.boolean().nullish(),
-    requiresResource: z.boolean().optional(),
+    requiresResource: z.boolean().nullish(),
     sortOrder: z.number().optional(),
-    taxCategory: z.string().max(50).optional(),
-    taxCode: z.string().max(20).optional()
+    taxCategory: z.string().max(50).nullish(),
+    taxCode: z.string().max(20).nullish()
 });
 
 export const zUpdateModifierGroupDto = z.object({
-    maxSelections: z.number().gte(1).optional(),
-    minSelections: z.number().gte(0).optional(),
+    maxSelections: z.number().gte(1).nullish(),
+    minSelections: z.number().gte(0).nullish(),
     multiSelect: z.boolean().optional(),
     name: z.string().max(100).optional(),
-    options: z.array(zModifierGroupOptionDto).min(1).optional(),
+    options: z.array(zModifierGroupOptionDto).min(1).max(100).optional(),
     required: z.boolean().optional(),
     sortOrder: z.number().optional()
 });
@@ -3710,11 +3983,13 @@ export const zMenuControllerGetMenuPath = z.object({
     businessId: z.string()
 });
 
-export const zMenuControllerGetMenuResponse = z.record(z.string(), z.unknown());
+export const zMenuControllerGetMenuResponse = zMenuResponseDto;
 
 export const zMenuControllerGetCategoriesPath = z.object({
     businessId: z.string()
 });
+
+export const zMenuControllerGetCategoriesResponse = zCategoryListResponseDto;
 
 export const zMenuControllerCreateCategoryBody = zCreateCategoryDto;
 
@@ -3722,21 +3997,29 @@ export const zMenuControllerCreateCategoryPath = z.object({
     businessId: z.string()
 });
 
+export const zMenuControllerCreateCategoryResponse = zCategoryMutationResponseDto;
+
 export const zMenuControllerReorderCategoriesBody = zReorderCategoriesDto;
 
 export const zMenuControllerReorderCategoriesPath = z.object({
     businessId: z.string()
 });
 
+export const zMenuControllerReorderCategoriesResponse = zCategoriesMutationResponseDto;
+
 export const zMenuControllerDeleteCategoryPath = z.object({
     businessId: z.string(),
     categoryId: z.string()
 });
 
+export const zMenuControllerDeleteCategoryResponse = zCatalogMessageResponseDto;
+
 export const zMenuControllerGetCategoryByIdPath = z.object({
     businessId: z.string(),
     categoryId: z.string()
 });
+
+export const zMenuControllerGetCategoryByIdResponse = zCategoryResponseDto;
 
 export const zMenuControllerUpdateCategoryBody = zUpdateCategoryDto;
 
@@ -3745,22 +4028,34 @@ export const zMenuControllerUpdateCategoryPath = z.object({
     categoryId: z.string()
 });
 
+export const zMenuControllerUpdateCategoryResponse = zCategoryMutationResponseDto;
+
 export const zMenuControllerGetFavoritesPath = z.object({
     businessId: z.string()
 });
 
+export const zMenuControllerGetFavoritesResponse = zFavoritesResponseDto;
+
+export const zMenuControllerAddFavoriteBody = zAddFavoriteDto;
+
 export const zMenuControllerAddFavoritePath = z.object({
     businessId: z.string()
 });
+
+export const zMenuControllerAddFavoriteResponse = zFavoriteAddResponseDto;
 
 export const zMenuControllerRemoveFavoritePath = z.object({
     businessId: z.string(),
     menuItemId: z.string()
 });
 
+export const zMenuControllerRemoveFavoriteResponse = zCatalogMessageResponseDto;
+
 export const zMenuControllerGetGroupsPath = z.object({
     businessId: z.string()
 });
+
+export const zMenuControllerGetGroupsResponse = zQuickGroupListResponseDto;
 
 export const zMenuControllerCreateGroupBody = zCreateGroupDto;
 
@@ -3768,10 +4063,14 @@ export const zMenuControllerCreateGroupPath = z.object({
     businessId: z.string()
 });
 
+export const zMenuControllerCreateGroupResponse = zQuickGroupMutationResponseDto;
+
 export const zMenuControllerDeleteGroupPath = z.object({
     businessId: z.string(),
     groupId: z.string()
 });
+
+export const zMenuControllerDeleteGroupResponse = zCatalogMessageResponseDto;
 
 export const zMenuControllerUpdateGroupBody = zUpdateGroupDto;
 
@@ -3780,20 +4079,30 @@ export const zMenuControllerUpdateGroupPath = z.object({
     groupId: z.string()
 });
 
+export const zMenuControllerUpdateGroupResponse = zQuickGroupMutationResponseDto;
+
 export const zMenuControllerBulkImportBody = zMenuImportDto;
 
 export const zMenuControllerBulkImportPath = z.object({
     businessId: z.string()
 });
 
+export const zMenuControllerBulkImportResponse = zMenuSeedResponseDto;
+
 export const zMenuControllerGetItemsPath = z.object({
     businessId: z.string()
 });
 
 export const zMenuControllerGetItemsQuery = z.object({
-    limit: z.string(),
-    offset: z.string()
+    q: z.string().max(100).optional(),
+    categoryId: z.string().optional(),
+    isAvailable: z.boolean().optional(),
+    page: z.number().gte(1).optional(),
+    limit: z.number().gte(1).lte(200).optional(),
+    offset: z.number().gte(0).optional()
 });
+
+export const zMenuControllerGetItemsResponse = zMenuItemListResponseDto;
 
 export const zMenuControllerCreateItemBody = zCreateMenuItemDto;
 
@@ -3801,9 +4110,15 @@ export const zMenuControllerCreateItemPath = z.object({
     businessId: z.string()
 });
 
+export const zMenuControllerCreateItemResponse = zMenuItemMutationResponseDto;
+
+export const zMenuControllerBulkUpdateAvailabilityBody = zBulkAvailabilityDto;
+
 export const zMenuControllerBulkUpdateAvailabilityPath = z.object({
     businessId: z.string()
 });
+
+export const zMenuControllerBulkUpdateAvailabilityResponse = zMenuItemBulkResponseDto;
 
 export const zMenuControllerBulkUpdatePricesBody = zBulkUpdatePricesDto;
 
@@ -3811,15 +4126,21 @@ export const zMenuControllerBulkUpdatePricesPath = z.object({
     businessId: z.string()
 });
 
+export const zMenuControllerBulkUpdatePricesResponse = zMenuItemBulkResponseDto;
+
 export const zMenuControllerDeleteItemPath = z.object({
     businessId: z.string(),
     itemId: z.string()
 });
 
+export const zMenuControllerDeleteItemResponse = zCatalogMessageResponseDto;
+
 export const zMenuControllerGetItemByIdPath = z.object({
     businessId: z.string(),
     itemId: z.string()
 });
+
+export const zMenuControllerGetItemByIdResponse = zMenuItemResponseDto;
 
 export const zMenuControllerUpdateItemBody = zUpdateMenuItemDto;
 
@@ -3828,10 +4149,47 @@ export const zMenuControllerUpdateItemPath = z.object({
     itemId: z.string()
 });
 
+export const zMenuControllerUpdateItemResponse = zMenuItemMutationResponseDto;
+
+export const zMenuControllerGetItemModifierGroupsPath = z.object({
+    businessId: z.string(),
+    itemId: z.string()
+});
+
+export const zMenuControllerGetItemModifierGroupsResponse = zItemModifierGroupsDto;
+
+export const zMenuControllerAttachItemModifierGroupBody = zAttachItemModifierGroupDto;
+
+export const zMenuControllerAttachItemModifierGroupPath = z.object({
+    businessId: z.string(),
+    itemId: z.string()
+});
+
+export const zMenuControllerAttachItemModifierGroupResponse = zItemModifierGroupsResponseDto;
+
+export const zMenuControllerSetItemModifierGroupsBody = zSetItemModifierGroupsDto;
+
+export const zMenuControllerSetItemModifierGroupsPath = z.object({
+    businessId: z.string(),
+    itemId: z.string()
+});
+
+export const zMenuControllerSetItemModifierGroupsResponse = zItemModifierGroupsResponseDto;
+
+export const zMenuControllerDetachItemModifierGroupPath = z.object({
+    businessId: z.string(),
+    itemId: z.string(),
+    groupId: z.string()
+});
+
+export const zMenuControllerDetachItemModifierGroupResponse = zItemModifierGroupsResponseDto;
+
 export const zMenuControllerToggleItemAvailabilityPath = z.object({
     businessId: z.string(),
     itemId: z.string()
 });
+
+export const zMenuControllerToggleItemAvailabilityResponse = zMenuItemMutationResponseDto;
 
 export const zMenuControllerLookupByBarcodePath = z.object({
     businessId: z.string()
@@ -3841,9 +4199,13 @@ export const zMenuControllerLookupByBarcodeQuery = z.object({
     barcode: z.string()
 });
 
+export const zMenuControllerLookupByBarcodeResponse = zMenuItemResponseDto;
+
 export const zMenuControllerGetModifierGroupsPath = z.object({
     businessId: z.string()
 });
+
+export const zMenuControllerGetModifierGroupsResponse = zModifierGroupListResponseDto;
 
 export const zMenuControllerCreateModifierGroupBody = zCreateModifierGroupDto;
 
@@ -3851,15 +4213,21 @@ export const zMenuControllerCreateModifierGroupPath = z.object({
     businessId: z.string()
 });
 
+export const zMenuControllerCreateModifierGroupResponse = zModifierGroupMutationResponseDto;
+
 export const zMenuControllerDeleteModifierGroupPath = z.object({
     businessId: z.string(),
     groupId: z.string()
 });
 
+export const zMenuControllerDeleteModifierGroupResponse = zCatalogMessageResponseDto;
+
 export const zMenuControllerGetModifierGroupByIdPath = z.object({
     businessId: z.string(),
     groupId: z.string()
 });
+
+export const zMenuControllerGetModifierGroupByIdResponse = zModifierGroupResponseDto;
 
 export const zMenuControllerUpdateModifierGroupBody = zUpdateModifierGroupDto;
 
@@ -3868,9 +4236,13 @@ export const zMenuControllerUpdateModifierGroupPath = z.object({
     groupId: z.string()
 });
 
+export const zMenuControllerUpdateModifierGroupResponse = zModifierGroupMutationResponseDto;
+
 export const zMenuControllerGetPosLayoutPath = z.object({
     businessId: z.string()
 });
+
+export const zMenuControllerGetPosLayoutResponse = zPosLayoutResponseDto;
 
 export const zMenuControllerSavePosLayoutBody = zSavePosLayoutDto;
 
@@ -3878,19 +4250,27 @@ export const zMenuControllerSavePosLayoutPath = z.object({
     businessId: z.string()
 });
 
+export const zMenuControllerSavePosLayoutResponse = zPosLayoutSaveResponseDto;
+
 export const zMenuControllerPublishMenuPath = z.object({
     businessId: z.string()
 });
 
+export const zMenuControllerPublishMenuResponse = zMenuPublishResponseDto;
+
 export const zMenuControllerSeedDefaultCategoriesPath = z.object({
     businessId: z.string()
 });
+
+export const zMenuControllerSeedDefaultCategoriesResponse = zCategoriesMutationResponseDto;
 
 export const zMenuControllerSeedTemplateBody = zSeedMenuTemplateDto;
 
 export const zMenuControllerSeedTemplatePath = z.object({
     businessId: z.string()
 });
+
+export const zMenuControllerSeedTemplateResponse = zMenuSeedResponseDto;
 
 export const zNotificationControllerRemoveDeviceTokenBody = zRemoveDeviceTokenDto;
 

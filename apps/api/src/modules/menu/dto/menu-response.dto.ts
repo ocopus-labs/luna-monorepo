@@ -1,0 +1,304 @@
+/**
+ * OpenAPI response classes for the catalog (`business/:businessId/menu`).
+ * They `implements` the interfaces in `../interfaces/menu.interface.ts`, so a
+ * field change there fails to compile here. Names carry a `Catalog`/`Menu`
+ * prefix because OpenAPI keys schemas by class name across the whole API.
+ */
+import { ApiProperty } from '@nestjs/swagger';
+import type {
+  ComboComponent,
+  MenuCategory,
+  MenuGroup,
+  MenuItem,
+  MenuItemIngredient,
+  MenuItemModifier,
+  MenuItemModifiers,
+  MenuResponse,
+  ModifierGroup,
+  ModifierGroupOption,
+  POSLayout,
+  POSTab,
+} from '../interfaces';
+
+// ── Entities ────────────────────────────────────────────────────────────
+
+/** A priced option on an item (size, spice level, add-on). Ids are stable. */
+export class CatalogItemModifierOption implements MenuItemModifier {
+  id: string;
+  name: string;
+  price: number;
+  isDefault?: boolean;
+  sortOrder: number;
+}
+
+export class CatalogItemModifiers implements MenuItemModifiers {
+  sizes?: CatalogItemModifierOption[];
+  spiceLevels?: CatalogItemModifierOption[];
+  preparation?: string[];
+  addOns?: CatalogItemModifierOption[];
+  removals?: string[];
+}
+
+export class CatalogItemIngredient implements MenuItemIngredient {
+  inventoryItemId: string;
+  inventoryItemName: string;
+  quantityUsed: number;
+  unit: string;
+  costPerUnit: number;
+}
+
+export class CatalogComboComponent implements ComboComponent {
+  menuItemId: string;
+  name: string;
+  quantity: number;
+}
+
+/**
+ * A catalog item. Optional fields that were never set, or were cleared with
+ * `null`, are absent.
+ */
+export class CatalogItem implements MenuItem {
+  id: string;
+  name: string;
+  description?: string;
+  price: number;
+  image?: string;
+  categoryId: string;
+  isAvailable: boolean;
+  isVegetarian?: boolean;
+  isVegan?: boolean;
+  isGlutenFree?: boolean;
+  /** Absent or null = inherit the category's setting. */
+  @ApiProperty({ type: Boolean, required: false, nullable: true })
+  requiresKitchen?: boolean | null;
+  isCombo?: boolean;
+  comboComponents?: CatalogComboComponent[];
+  /** Minutes. */
+  preparationTime?: number;
+  sortOrder: number;
+  modifiers?: CatalogItemModifiers;
+  /** Attached library modifier groups, in display order (BE-43). */
+  modifierGroupIds?: string[];
+  ingredients?: CatalogItemIngredient[];
+  /** Derived from `ingredients`; display only. */
+  foodCost?: number;
+  taxCode?: string;
+  taxCategory?: string;
+  customTaxRate?: number;
+  barcode?: string;
+  barcodeFormat?: string;
+  durationMinutes?: number;
+  bufferBeforeMinutes?: number;
+  bufferAfterMinutes?: number;
+  eligibleStaffIds?: string[];
+  @ApiProperty({ enum: ['percentage', 'flat'], required: false })
+  commissionType?: 'percentage' | 'flat';
+  commissionValue?: number;
+  requiresResource?: boolean;
+  eligibleResourceIds?: string[];
+  /** ISO timestamp. */
+  createdAt: string;
+  /** ISO timestamp. */
+  updatedAt: string;
+}
+
+export class CatalogCategory implements MenuCategory {
+  id: string;
+  name: string;
+  description?: string;
+  image?: string;
+  sortOrder: number;
+  isActive: boolean;
+  requiresKitchen?: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export class CatalogModifierGroupOption implements ModifierGroupOption {
+  id: string;
+  name: string;
+  price: number;
+  isDefault?: boolean;
+  sortOrder: number;
+}
+
+export class CatalogModifierGroup implements ModifierGroup {
+  id: string;
+  name: string;
+  required: boolean;
+  multiSelect: boolean;
+  minSelections?: number;
+  maxSelections?: number;
+  options: CatalogModifierGroupOption[];
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** A POS quick group (a hand-picked set of items shown as a POS tab). */
+export class CatalogQuickGroup implements MenuGroup {
+  id: string;
+  name: string;
+  description?: string;
+  icon?: string;
+  color?: string;
+  itemIds: string[];
+  sortOrder: number;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export class CatalogPosTab implements POSTab {
+  id: string;
+  @ApiProperty({ enum: ['category', 'group'] })
+  type: 'category' | 'group';
+  referenceId: string;
+  sortOrder: number;
+}
+
+export class CatalogPosLayout implements POSLayout {
+  tabs: CatalogPosTab[];
+}
+
+export class CatalogFavorite {
+  id: string;
+  userId: string;
+  restaurantId: string;
+  menuItemId: string;
+  createdAt: Date;
+}
+
+// ── Envelopes ───────────────────────────────────────────────────────────
+
+export class CatalogMessageResponseDto {
+  message: string;
+}
+
+/** `GET …/menu`: the whole menu (POS and storefront only, not pickers). */
+export class MenuResponseDto implements MenuResponse {
+  categories: CatalogCategory[];
+  items: CatalogItem[];
+  modifierGroups: CatalogModifierGroup[];
+  groups?: CatalogQuickGroup[];
+  posLayout?: CatalogPosLayout;
+  totalCategories: number;
+  totalItems: number;
+  totalModifierGroups: number;
+  menuVersion: number;
+  /** ISO timestamp of the last publish. */
+  lastPublished?: string;
+}
+
+export class MenuPublishResponseDto {
+  message: string;
+  menu: MenuResponseDto;
+}
+
+export class CategoryListResponseDto {
+  categories: CatalogCategory[];
+}
+
+export class CategoryResponseDto {
+  category: CatalogCategory;
+}
+
+export class CategoryMutationResponseDto {
+  message: string;
+  category: CatalogCategory;
+}
+
+/** Reorder and seed: the full category list after the write. */
+export class CategoriesMutationResponseDto {
+  message: string;
+  categories: CatalogCategory[];
+}
+
+export class ModifierGroupListResponseDto {
+  modifierGroups: CatalogModifierGroup[];
+}
+
+export class ModifierGroupResponseDto {
+  modifierGroup: CatalogModifierGroup;
+}
+
+export class ModifierGroupMutationResponseDto {
+  message: string;
+  modifierGroup: CatalogModifierGroup;
+}
+
+export class QuickGroupListResponseDto {
+  groups: CatalogQuickGroup[];
+}
+
+export class QuickGroupMutationResponseDto {
+  message: string;
+  group: CatalogQuickGroup;
+}
+
+export class PosLayoutResponseDto {
+  /** `null` until a layout is saved: the POS shows categories in order. */
+  @ApiProperty({ type: CatalogPosLayout, nullable: true })
+  posLayout: CatalogPosLayout | null;
+}
+
+export class PosLayoutSaveResponseDto {
+  message: string;
+  layout: CatalogPosLayout;
+}
+
+export class FavoritesResponseDto {
+  /** Menu item ids, oldest first. */
+  favorites: string[];
+}
+
+export class FavoriteAddResponseDto {
+  message: string;
+  favorite: CatalogFavorite;
+}
+
+/** `GET …/menu/items`: one page, filtered and sorted in the database. */
+export class MenuItemListResponseDto {
+  items: CatalogItem[];
+  /** Matches across all pages. */
+  total: number;
+  /** 1-based page of `offset` / `limit`. */
+  page: number;
+  limit: number;
+  offset: number;
+  hasMore: boolean;
+}
+
+export class MenuItemResponseDto {
+  item: CatalogItem;
+}
+
+export class MenuItemMutationResponseDto {
+  message: string;
+  item: CatalogItem;
+}
+
+/** Bulk availability and bulk price: the items that changed. */
+export class MenuItemBulkResponseDto {
+  message: string;
+  updatedCount: number;
+  items: CatalogItem[];
+}
+
+/** `GET …/items/:itemId/modifier-groups` (BE-43). */
+export class ItemModifierGroupsDto {
+  item: CatalogItem;
+  /** The attached groups, resolved, in the item's order. */
+  modifierGroups: CatalogModifierGroup[];
+}
+
+/** Item ↔ modifier-group link writes (BE-43). */
+export class ItemModifierGroupsResponseDto extends ItemModifierGroupsDto {
+  message: string;
+}
+
+export class MenuSeedResponseDto {
+  message: string;
+  categoriesCreated: number;
+  itemsCreated: number;
+}

@@ -16,7 +16,9 @@ function makeCtx(req: any): ExecutionContext {
 }
 /* eslint-enable @typescript-eslint/no-unsafe-return */
 
-function guardRequiring(feature: string | undefined): FeatureAccessGuard {
+function guardRequiring(
+  feature: string | string[] | undefined,
+): FeatureAccessGuard {
   const reflector = {
     getAllAndOverride: jest.fn().mockReturnValue(feature),
   } as unknown as Reflector;
@@ -114,5 +116,42 @@ describe('FeatureAccessGuard', () => {
       },
     };
     await expect(guard.canActivate(makeCtx(req))).resolves.toBe(true);
+  });
+
+  describe('any-of (several slugs)', () => {
+    const req = (enabledFeatures: string[], method = 'GET') => ({
+      method,
+      businessUser: {
+        restaurant: { enabledFeatures, featureGraceExpiresAt: null },
+      },
+    });
+
+    it('allows when any one of the slugs is enabled', async () => {
+      const guard = guardRequiring(['menu', 'services']);
+      await expect(
+        guard.canActivate(makeCtx(req(['pos', 'services']))),
+      ).resolves.toBe(true);
+      await expect(guard.canActivate(makeCtx(req(['menu'])))).resolves.toBe(
+        true,
+      );
+    });
+
+    it('403s FEATURE_DISABLED naming the first slug when none is enabled', async () => {
+      const guard = guardRequiring(['menu', 'services']);
+      const err = await guard
+        .canActivate(makeCtx(req(['pos'])))
+        .catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(ForbiddenException);
+      expect((err as ForbiddenException).getResponse()).toMatchObject({
+        code: 'FEATURE_DISABLED',
+        feature: 'menu',
+        anyOf: ['menu', 'services'],
+      });
+    });
+
+    it('treats an empty list as no requirement', async () => {
+      const guard = guardRequiring([]);
+      await expect(guard.canActivate(makeCtx(req([])))).resolves.toBe(true);
+    });
   });
 });

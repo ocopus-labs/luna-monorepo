@@ -4,13 +4,22 @@ import {
   IsOptional,
   IsNumber,
   IsBoolean,
+  IsInt,
   IsArray,
   ValidateNested,
   MaxLength,
   Min,
+  Max,
   ArrayMinSize,
+  ArrayMaxSize,
+  ValidateIf,
 } from 'class-validator';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
+import { CATALOG_MAX_PRICE, CATALOG_PRICE_RULES } from './menu-item.dto';
+
+const trim = ({ value }: { value: unknown }) =>
+  typeof value === 'string' ? value.trim() : value;
+const present = (_: object, value: unknown) => value !== undefined;
 
 export class ModifierGroupOptionDto {
   /**
@@ -24,13 +33,15 @@ export class ModifierGroupOptionDto {
   @MaxLength(100)
   id?: string;
 
+  @Transform(trim)
   @IsString()
   @IsNotEmpty()
   @MaxLength(100)
   name: string;
 
-  @IsNumber()
+  @IsNumber(CATALOG_PRICE_RULES)
   @Min(0)
+  @Max(CATALOG_MAX_PRICE)
   price: number;
 
   @IsBoolean()
@@ -43,6 +54,7 @@ export class ModifierGroupOptionDto {
 }
 
 export class CreateModifierGroupDto {
+  @Transform(trim)
   @IsString()
   @IsNotEmpty()
   @MaxLength(100)
@@ -56,12 +68,12 @@ export class CreateModifierGroupDto {
   @IsOptional()
   multiSelect?: boolean;
 
-  @IsNumber()
+  @IsInt()
   @IsOptional()
   @Min(0)
   minSelections?: number;
 
-  @IsNumber()
+  @IsInt()
   @IsOptional()
   @Min(1)
   maxSelections?: number;
@@ -70,6 +82,7 @@ export class CreateModifierGroupDto {
   @ValidateNested({ each: true })
   @Type(() => ModifierGroupOptionDto)
   @ArrayMinSize(1)
+  @ArrayMaxSize(100)
   options: ModifierGroupOptionDto[];
 
   @IsNumber()
@@ -77,38 +90,46 @@ export class CreateModifierGroupDto {
   sortOrder?: number;
 }
 
+/**
+ * A diff: absent keys are unchanged. `minSelections`/`maxSelections` clear
+ * with `null`; the rest can't be null. `options` replaces the list: send
+ * existing options with their `id` (BE-04); an option left out is removed.
+ */
 export class UpdateModifierGroupDto {
+  @Transform(trim)
+  @ValidateIf(present)
   @IsString()
-  @IsOptional()
+  @IsNotEmpty()
   @MaxLength(100)
   name?: string;
 
+  @ValidateIf(present)
   @IsBoolean()
-  @IsOptional()
   required?: boolean;
 
+  @ValidateIf(present)
   @IsBoolean()
-  @IsOptional()
   multiSelect?: boolean;
 
-  @IsNumber()
+  @IsInt()
   @IsOptional()
   @Min(0)
-  minSelections?: number;
+  minSelections?: number | null;
 
-  @IsNumber()
+  @IsInt()
   @IsOptional()
   @Min(1)
-  maxSelections?: number;
+  maxSelections?: number | null;
 
+  @ValidateIf(present)
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => ModifierGroupOptionDto)
   @ArrayMinSize(1)
-  @IsOptional()
+  @ArrayMaxSize(100)
   options?: ModifierGroupOptionDto[];
 
+  @ValidateIf(present)
   @IsNumber()
-  @IsOptional()
   sortOrder?: number;
 }

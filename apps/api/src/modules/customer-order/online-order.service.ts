@@ -7,6 +7,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { readSettingsForUpdate } from 'src/lib/common/utils/business-settings.util';
+import { resolveAttachedModifierGroups } from 'src/lib/common/utils/item-modifier-groups.util';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { createPendingDelivery } from 'src/modules/delivery/delivery-record';
 import { resolveDeliveryCharge } from 'src/modules/delivery/delivery-zone-charge';
@@ -161,6 +162,7 @@ export class OnlineOrderService {
     const data = menuData.categories as unknown as {
       categories: any[];
       items: any[];
+      modifierGroups?: any[];
     };
     const cats = data?.categories || [];
     const items = (data?.items || []).filter(
@@ -202,6 +204,11 @@ export class OnlineOrderService {
             image: item.image,
             isVeg: item.isVeg,
             modifiers: item.modifiers || null,
+            // Attached library groups, in the item's order (BE-43).
+            modifierGroups: resolveAttachedModifierGroups(
+              item,
+              data?.modifierGroups,
+            ),
             tags: item.tags || [],
             ...(ratingMap.get(item.id) ?? { avgRating: null, reviewCount: 0 }),
           })),

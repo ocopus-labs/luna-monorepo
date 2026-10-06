@@ -93,14 +93,21 @@ export function can(
   const route = req.route ? resolveRoute(req.route) : undefined;
   if (req.route && !route) return deny('unbacked');
 
-  const features = [
-    ...new Set([...(route?.features ?? []), ...(req.features ?? [])]),
-  ];
+  // The route's own slugs are an any-of (`@RequireBusinessFeature('menu',
+  // 'services')`: one enabled slug opens it, as FeatureAccessGuard does); the
+  // surface's extra slugs are all required. Deferred slugs are evaluated before
+  // enabledFeatures (§4.2), so they stay hidden even for a business that has
+  // them switched on; an any-of keeps its non-deferred slugs.
+  const isDeferred = (f: string) => launch.deferredFeatures.includes(f);
+  const routeFeatures = [...new Set(route?.features ?? [])];
+  const surfaceFeatures = [...new Set(req.features ?? [])];
 
-  // Deferred features are evaluated before enabledFeatures (§4.2), so they
-  // stay hidden even for a business that has them switched on.
-  const deferred = features.find((f) => launch.deferredFeatures.includes(f));
+  const deferred = surfaceFeatures.find(isDeferred);
   if (deferred) return deny('deferred', deferred);
+  const routeLive = routeFeatures.filter((f) => !isDeferred(f));
+  if (routeFeatures.length > 0 && routeLive.length === 0) {
+    return deny('deferred', routeFeatures[0]);
+  }
 
   if (ctx.businessStatus !== 'active' && !route?.allowInactiveBusiness) {
     return deny('business_blocked');
@@ -127,16 +134,37 @@ export function can(
     ...typeConfig.coreFeatures,
     ...typeConfig.availableFeatures,
   ]);
-  for (const feature of features) {
+  const featureDenial = (feature: string): CapabilityResult | undefined => {
     if (!offered.has(feature))
       return deny('feature_unavailable_for_type', feature);
     if (!ctx.enabledFeatures.includes(feature))
       return deny('feature_disabled', feature);
+    return undefined;
+  };
+  for (const feature of surfaceFeatures) {
+    const denial = featureDenial(feature);
+    if (denial) return denial;
+  }
+  if (routeLive.length > 0) {
+    const denials = routeLive
+      .map(featureDenial)
+      .filter((d): d is CapabilityResult => d !== undefined);
+    if (denials.length === routeLive.length) {
+      // Prefer "switched off" (actionable) over "not offered for this type".
+      return (
+        denials.find((d) => !d.allowed && d.reason === 'feature_disabled') ??
+        denials[0]
+      );
+    }
   }
 
   if (route?.plan && !ctx.planFeatures?.[route.plan]) return deny('plan');
 
-  if (req.write && ctx.graceActive && features.length > 0)
+  if (
+    req.write &&
+    ctx.graceActive &&
+    routeFeatures.length + surfaceFeatures.length > 0
+  )
     return deny('grace_readonly');
 
   return ALLOWED;

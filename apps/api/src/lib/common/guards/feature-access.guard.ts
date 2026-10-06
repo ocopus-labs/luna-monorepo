@@ -12,12 +12,15 @@ export class FeatureAccessGuard implements CanActivate {
   constructor(private reflector: Reflector) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const requiredFeature = this.reflector.getAllAndOverride<string>(
-      BUSINESS_FEATURE_KEY,
-      [context.getHandler(), context.getClass()],
-    );
+    const required = this.reflector.getAllAndOverride<
+      string | string[] | undefined
+    >(BUSINESS_FEATURE_KEY, [context.getHandler(), context.getClass()]);
+    // Any-of: one enabled slug opens the route.
+    const requiredFeatures = (
+      Array.isArray(required) ? required : [required]
+    ).filter((f): f is string => !!f);
 
-    if (!requiredFeature) {
+    if (requiredFeatures.length === 0) {
       return true;
     }
 
@@ -32,10 +35,15 @@ export class FeatureAccessGuard implements CanActivate {
     const restaurant = businessUser.restaurant;
     const enabledFeatures: string[] = restaurant.enabledFeatures || [];
 
+    const requiredFeature =
+      requiredFeatures.find((f) => enabledFeatures.includes(f)) ??
+      requiredFeatures[0];
+
     if (!enabledFeatures.includes(requiredFeature)) {
       throw new ForbiddenException({
         code: 'FEATURE_DISABLED',
         feature: requiredFeature,
+        ...(requiredFeatures.length > 1 && { anyOf: requiredFeatures }),
         message: `Feature "${requiredFeature}" is not enabled for this business. Enable it in Settings > Features.`,
       });
     }
