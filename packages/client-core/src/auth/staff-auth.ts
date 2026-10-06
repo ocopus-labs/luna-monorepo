@@ -65,6 +65,8 @@ export interface StaffAuth {
     callbackURL: string;
     errorCallbackURL?: string;
   }): Promise<{ url: string }>;
+  /** Second factor after `two-factor` (Better Auth `twoFactor` plugin, TOTP). */
+  verifyTotp(input: { code: string; trustDevice?: boolean }): Promise<{ user: StaffUser }>;
   signOut(): Promise<void>;
 }
 
@@ -116,6 +118,11 @@ export function createStaffAuth(options: StaffAuthOptions): StaffAuth {
       const result = await call<{ url?: string }>('POST', '/sign-in/social', input);
       if (!result?.url) throw new Error('Sign-in returned no provider URL');
       return { url: result.url };
+    },
+    async verifyTotp(input) {
+      const result = await call<{ user?: StaffUser }>('POST', '/two-factor/verify-totp', input);
+      if (!result?.user) throw new Error('Verification returned no user');
+      return { user: result.user };
     },
     async signOut() {
       await call('POST', '/sign-out', {});

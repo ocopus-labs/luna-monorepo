@@ -128,6 +128,15 @@ describe('staff auth (Better Auth /api/auth)', () => {
     });
   });
 
+  it('verifies a TOTP code', async () => {
+    const fetch = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) =>
+      json(200, { token: 't', user: { id: 'u1' } }),
+    );
+    const auth = createStaffAuth({ baseUrl: 'https://api.test', fetch });
+    expect((await auth.verifyTotp({ code: '123456' })).user.id).toBe('u1');
+    expect(fetch.mock.calls[0]?.[0]).toBe('https://api.test/api/auth/two-factor/verify-totp');
+  });
+
   it('returns the Google URL for social sign-in', async () => {
     const fetch = vi.fn(async () =>
       json(200, { url: 'https://accounts.google.com/x', redirect: true }),

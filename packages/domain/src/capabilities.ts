@@ -59,8 +59,14 @@ export interface CapabilityManifest {
 export const CAPABILITY_MANIFEST = manifest as unknown as CapabilityManifest;
 
 /** Every mounted route (the ones the API actually serves). */
-export const ROUTE_CAPABILITIES: readonly RouteCapability[] =
-  CAPABILITY_MANIFEST.routes.filter((r) => r.mounted);
+export const ROUTE_CAPABILITIES: readonly RouteCapability[] = /* @__PURE__ */ mountedRoutes();
+
+// A function call marked pure, so bundlers drop the ~330 KB manifest from
+// browser bundles that never touch the route table (they import @ocopus/domain
+// for labels and constants only).
+function mountedRoutes(): readonly RouteCapability[] {
+  return CAPABILITY_MANIFEST.routes.filter((r) => r.mounted);
+}
 
 function matches(pattern: string, path: string): boolean {
   const a = pattern.split('/');
