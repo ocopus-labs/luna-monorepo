@@ -536,7 +536,11 @@
               <p class="text-[2rem] leading-10 font-semibold text-foreground tabular-nums">
                 {m(amountMinor)}
               </p>
-              {#if upiQr}
+              {#if qrError}
+                <Alert tone="info" role="status" class="w-full max-w-sm">
+                  {qrError}. Ask them to pay to the business's UPI ID, then record it here.
+                </Alert>
+              {:else if upiQr}
                 <div
                   class="flex size-[17rem] items-center justify-center rounded-2xl border bg-scan-paper p-4"
                 >
@@ -553,7 +557,6 @@
                   {/if}
                 </div>
               {/if}
-              {#if qrError}<p class="text-sm text-muted-foreground">{qrError}</p>{/if}
               <p class="text-center text-sm text-muted-foreground">
                 Record it once their app shows the payment went through.
               </p>

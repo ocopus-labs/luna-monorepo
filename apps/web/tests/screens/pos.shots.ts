@@ -100,6 +100,11 @@ test('pos screens', async ({ browser }) => {
   ] as const) {
     await main.call('PATCH', `/api/v1/business/${main.business.id}/menu/items/${itemId}`, { image });
   }
+  await main.call('PUT', `/api/v1/business/${main.business.id}/qr/settings`, {
+    enabled: true,
+    vpa: 'chaipoint@okaxis',
+    merchantName: 'Chai Point',
+  });
   const seated = await seatOrder(main, tables[0]!.id, [
     { menuItemId: ids.paneer, name: 'Paneer tikka', quantity: 2, basePrice: 260 },
     { menuItemId: ids.chai, name: 'Masala chai', quantity: 2, basePrice: 40 },
@@ -356,7 +361,7 @@ test('pos screens', async ({ browser }) => {
             await state.act?.(page, width);
             break;
           } catch (error) {
-            if (attempt >= 1) throw new Error(`${state.name} @ ${width} ${theme}: ${String(error)}`);
+            if (attempt >= 1) throw new Error(`${state.name} @ ${width} ${theme}: ${String(error)}`, { cause: error });
             await page.keyboard.press('Escape').catch(() => {});
             await page.waitForTimeout(4000);
           }

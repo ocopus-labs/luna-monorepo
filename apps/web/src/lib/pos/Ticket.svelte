@@ -230,14 +230,14 @@
     class={cn(
       'h-12 min-w-0 justify-start gap-1.5 rounded-xl px-2.5 text-sm shadow-none',
       !value && 'text-muted-foreground',
-      icon === 'customer' && !value ? 'flex-1 @max-[24rem]:w-12 @max-[24rem]:flex-none @max-[24rem]:justify-center' : 'flex-1',
+      icon === 'customer' && !value && cart.orderType === 'dine_in' ? 'flex-1 @max-[24rem]:w-12 @max-[24rem]:flex-none @max-[24rem]:justify-center' : 'flex-1',
     )}
     disabled={readOnly || !!round}
     aria-label={aria}
     {onclick}
   >
     <Icon name={icon} size={20} class="shrink-0" />
-    <span class={cn('truncate', icon === 'customer' && !value && '@max-[24rem]:sr-only')}>{value ?? label}</span>
+    <span class={cn('truncate', icon === 'customer' && !value && cart.orderType === 'dine_in' && '@max-[24rem]:sr-only')}>{value ?? label}</span>
   </Button>
 {/snippet}
 
@@ -518,7 +518,9 @@
 
     {#if cart.lines.length > 0}
       <div class="flex flex-col gap-1.5" data-bill-totals>
-        {#if quote.status === 'error'}
+        {#if quote.status === 'error' && quote.code === 'DISCOUNT_REQUIRES_MANAGER'}
+          <!-- The manager notice above says it; the total isn't repeated as an error. -->
+        {:else if quote.status === 'error'}
           <div class="flex flex-col gap-1" role="alert">
             <p class="text-sm font-semibold text-foreground">Total unavailable</p>
             {#if quote.code !== 'DISCOUNT_REQUIRES_MANAGER'}

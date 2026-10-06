@@ -784,6 +784,18 @@
   const dialogOpen = $derived(
     customerOpen || discountOpen || approvalOpen || helpOpen || navOpen || confirmClear,
   );
+  // Phones: a dialog opened from the order sheet would sit under it; step the
+  // sheet aside while the dialog is open and bring it back after.
+  let sheetReturn = false;
+  $effect(() => {
+    if (dialogOpen && sheetOpen && !navOpen && !helpOpen) {
+      sheetOpen = false;
+      sheetReturn = true;
+    } else if (!dialogOpen && sheetReturn) {
+      sheetReturn = false;
+      if (panel === 'menu' && register.cart.lines.length > 0) sheetOpen = true;
+    }
+  });
   // The phone order sheet still takes the till's F-keys; dialogs over it don't.
   const overlay = $derived(dialogOpen || sheetOpen);
 

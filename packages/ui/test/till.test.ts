@@ -61,7 +61,7 @@ describe('till primitives', () => {
     const onKey = vi.fn();
     render(TillHarness, { props: { onKey } });
     await userEvent.click(screen.getByRole('button', { name: '5' }));
-    await userEvent.click(screen.getByRole('button', { name: '00', exact: true }));
+    await userEvent.click(screen.getByRole('button', { name: '00' }));
     await userEvent.click(screen.getByRole('button', { name: 'Delete last digit' }));
     expect(onKey.mock.calls.map((c) => c[0])).toEqual(['5', '00', 'back']);
     expect(screen.getByRole('button', { name: /^T3\W+Occupied\W+₹1,240.00\s*Seated 18 min$/ })).toBeEnabled();
