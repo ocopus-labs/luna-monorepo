@@ -1,6 +1,7 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { CreateZoneDto } from './dto';
+import { findZoneForPoint } from './delivery-zone-charge';
 
 @Injectable()
 export class DeliveryZoneService {
@@ -65,22 +66,13 @@ export class DeliveryZoneService {
     });
   }
 
-  /**
-   * Point-in-polygon check using the ray casting algorithm.
-   * Polygon is stored as a JSON array of [lat, lng] coordinate pairs.
-   */
+  /** The first active zone containing the point (`[lat, lng]` polygons). */
   findZoneForPoint<T extends { polygon: unknown }>(
     zones: T[],
     lat: number,
     lng: number,
   ): T | null {
-    for (const zone of zones) {
-      const polygon = zone.polygon as [number, number][];
-      if (this.isPointInPolygon(lat, lng, polygon)) {
-        return zone;
-      }
-    }
-    return null;
+    return findZoneForPoint(zones, { lat, lng });
   }
 
   async findZoneForPointByBusiness(
@@ -109,34 +101,5 @@ export class DeliveryZoneService {
       minOrderAmount: zone.minOrderAmount,
       estimatedMinutes: zone.estimatedMinutes,
     };
-  }
-
-  /**
-   * Ray casting algorithm for point-in-polygon detection.
-   * Casts a ray from the point to the right and counts how many
-   * polygon edges it crosses. An odd count means the point is inside.
-   */
-  private isPointInPolygon(
-    lat: number,
-    lng: number,
-    polygon: [number, number][],
-  ): boolean {
-    let inside = false;
-    const n = polygon.length;
-
-    for (let i = 0, j = n - 1; i < n; j = i++) {
-      const [yi, xi] = polygon[i];
-      const [yj, xj] = polygon[j];
-
-      const intersect =
-        yi > lng !== yj > lng &&
-        lat < ((xj - xi) * (lng - yi)) / (yj - yi) + xi;
-
-      if (intersect) {
-        inside = !inside;
-      }
-    }
-
-    return inside;
   }
 }

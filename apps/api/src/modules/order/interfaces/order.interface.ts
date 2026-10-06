@@ -59,6 +59,11 @@ export interface OrderPricing {
   serviceCharge?: number;
   /** Service charge as a percent of subtotal, from business settings. */
   serviceChargeRate?: number;
+  /**
+   * Delivery fee charged on a delivery order, from the matched delivery zone
+   * (BE-24). Added after tax; carried through every re-price.
+   */
+  deliveryFee?: number;
   total: number;
   taxBreakdown?: import('src/modules/tax/interfaces').TaxBreakdown;
   /**
@@ -86,6 +91,8 @@ export interface OrderDiscount {
   value: number;
   amount: number;
   reason?: string;
+  /** The manager whose PIN approved a discount above the STAFF cap. */
+  approvedBy?: string;
 }
 
 export interface OrderAuditEntry {

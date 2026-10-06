@@ -260,9 +260,13 @@ export class SubscriptionService {
       throw new BadRequestException('Cannot cancel free plan');
     }
 
+    // IDT-06: the default is cancel at period end, at Dodo too. This used to
+    // cancel immediately at Dodo while telling the owner they kept the plan
+    // until the period ended, so they lost what they had paid for.
     if (subscription.dodoSubscriptionId) {
       await this.dodoService.cancelSubscription(
         subscription.dodoSubscriptionId,
+        { immediate },
       );
     }
 
@@ -295,6 +299,29 @@ export class SubscriptionService {
     );
 
     return { success: true, cancelAtPeriodEnd: !immediate };
+  }
+
+  /**
+   * Undo a cancel-at-period-end before the period ends (at Dodo and here).
+   */
+  async resumeSubscription(userId: string) {
+    const subscription = await this.getActiveSubscription(userId);
+    if (!subscription || !subscription.cancelAtPeriodEnd) {
+      throw new BadRequestException(
+        'There is no scheduled cancellation to undo',
+      );
+    }
+    if (subscription.dodoSubscriptionId) {
+      await this.dodoService.resumeSubscription(
+        subscription.dodoSubscriptionId,
+      );
+    }
+    await this.prisma.subscription.update({
+      where: { id: subscription.id },
+      data: { cancelAtPeriodEnd: false },
+    });
+    await this.invalidateOwnerCaches(userId);
+    return { success: true, cancelAtPeriodEnd: false };
   }
 
   /**

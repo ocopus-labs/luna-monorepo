@@ -16,7 +16,7 @@ import {
  * | `biz-access:v3:{userId}:{businessId}` | BusinessAccessGuard, API keys    |
  * | `biz-features:{businessId}`           | BusinessAccessGuard (features +  |
  * |                                       | status), API keys                |
- * | `user-businesses:{userId}`            | business switcher list           |
+ * | `user-businesses:v2:{userId}`         | business switcher list           |
  * | `biz-ctx-ver:{slug}`                  | generation marker for every      |
  * |                                       | user's `biz-ctx:*` entry         |
  *
@@ -48,7 +48,8 @@ export const accessCacheKeys = {
   planFeature: (feature: string, businessId: string) =>
     `biz-plan:${feature}:${businessId}`,
   businessFeatures: (businessId: string) => `biz-features:${businessId}`,
-  userBusinesses: (userId: string) => `user-businesses:${userId}`,
+  // v2: rows carry the caller's `role` and `franchiseAccess` (BE-34).
+  userBusinesses: (userId: string) => `user-businesses:v2:${userId}`,
   contextVersion: (slug: string) => `biz-ctx-ver:${slug}`,
 };
 

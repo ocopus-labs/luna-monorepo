@@ -52,6 +52,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/account/impersonation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether the current session is an admin impersonation (BE-08). Every
+         *     protected shell renders its banner from this, never from a cookie. Not
+         *     business-scoped and keyed to the caller's own session id.
+         */
+        get: operations["AccountController_getImpersonation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/activity-feed": {
         parameters: {
             query?: never;
@@ -2866,6 +2887,77 @@ export interface paths {
         put?: never;
         post: operations["LoyaltyController_configureTiers"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/manager-approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A manager enters their PIN on the cashier's device; a correct PIN returns
+         *     a two-minute, single-use `approvalToken` for this exact discount.
+         */
+        post: operations["ManagerApprovalController_approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/manager-pin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set or change the caller's own till PIN (managers and owners). */
+        put: operations["ManagerApprovalController_setOwnPin"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/manager-pin/approvers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Managers who can approve here (for the cashier's picker). */
+        get: operations["ManagerApprovalController_listApprovers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/manager-pin/{memberId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** An owner clears a member's PIN. */
+        delete: operations["ManagerApprovalController_resetPin"];
         options?: never;
         head?: never;
         patch?: never;
@@ -6261,6 +6353,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/subscription/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Undo a cancellation scheduled for the end of the period (IDT-06). */
+        post: operations["SubscriptionController_resume"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/subscription/usage": {
         parameters: {
             query?: never;
@@ -6659,6 +6768,12 @@ export interface components {
         };
         ApplyDiscountDto: {
             code?: string;
+            /**
+             * @description A manager's approval for a discount above the STAFF cap
+             *     (`POST /business/:businessId/manager-approvals`). Single use, two minutes,
+             *     valid for this exact discount and this cashier (BE-POS-03).
+             */
+            managerApprovalToken?: string;
             reason?: string;
             /** @enum {string} */
             type: "fixed" | "percentage";
@@ -6724,6 +6839,148 @@ export interface components {
             action: "ban" | "unban";
             ids: string[];
             reason?: string;
+        };
+        BusinessContextResponseDto: {
+            business: components["schemas"]["BusinessDto"];
+            /**
+             * @description The caller's effective permissions here: role defaults minus revocations,
+             *     computed exactly as `@RequirePermission` checks them (BE-35).
+             */
+            effectivePermissions: string[];
+            /** @description True when access comes from a franchise membership (BE-35). */
+            franchiseAccess: boolean;
+            /** @description Impersonation state of the current session; null when not impersonating. */
+            impersonation?: components["schemas"]["ImpersonationStateDto"] | null;
+            /** @description The business owner's subscription, not the caller's; null = FREE. */
+            subscription?: components["schemas"]["BusinessSubscriptionDto"] | null;
+            /** @description The caller's effective role in this business. */
+            userRole: string;
+        };
+        BusinessDto: {
+            address: {
+                [key: string]: unknown;
+            };
+            businessInfo: {
+                [key: string]: unknown;
+            };
+            /** @description `local` | `franchise` | `hybrid`. */
+            configSource: string;
+            contact: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            createdAt: string;
+            /** @description ISO 4217; authoritative over `settings.currency`. */
+            currency: string;
+            description?: string | null;
+            enabledFeatures: string[];
+            /**
+             * Format: date-time
+             * @description Feature grace is read-only while this is in the future.
+             */
+            featureGraceExpiresAt?: string | null;
+            franchiseId?: string | null;
+            id: string;
+            logo?: string | null;
+            name: string;
+            /** Format: date-time */
+            onboardingCompletedAt?: string | null;
+            ownerId: string;
+            settings: {
+                [key: string]: unknown;
+            };
+            slug: string;
+            /** @description `active` | `suspended` | `deleted`. */
+            status: string;
+            /** @description IANA zone; authoritative over `settings.timezone`. */
+            timezone: string;
+            /** @description Business type (`restaurant`, `cafe`, …): the `[business]` URL segment. */
+            type: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        BusinessListItemDto: {
+            address: {
+                [key: string]: unknown;
+            };
+            businessInfo: {
+                [key: string]: unknown;
+            };
+            /** @description `local` | `franchise` | `hybrid`. */
+            configSource: string;
+            contact: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            createdAt: string;
+            /** @description ISO 4217; authoritative over `settings.currency`. */
+            currency: string;
+            description?: string | null;
+            enabledFeatures: string[];
+            /**
+             * Format: date-time
+             * @description Feature grace is read-only while this is in the future.
+             */
+            featureGraceExpiresAt?: string | null;
+            /** @description True when the role comes from a franchise membership, not a direct row. */
+            franchiseAccess: boolean;
+            franchiseId?: string | null;
+            id: string;
+            logo?: string | null;
+            name: string;
+            /** Format: date-time */
+            onboardingCompletedAt?: string | null;
+            ownerId: string;
+            /**
+             * @description The caller's effective role in this business, resolved exactly as the
+             *     access guard resolves it (direct membership vs franchise, higher rank wins).
+             */
+            role: string;
+            settings: {
+                [key: string]: unknown;
+            };
+            slug: string;
+            /** @description `active` | `suspended` | `deleted`. */
+            status: string;
+            /** @description IANA zone; authoritative over `settings.timezone`. */
+            timezone: string;
+            /** @description Business type (`restaurant`, `cafe`, …): the `[business]` URL segment. */
+            type: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        BusinessListResponseDto: {
+            businesses: components["schemas"]["BusinessListItemDto"][];
+        };
+        BusinessSubscriptionDto: {
+            cancelAtPeriodEnd: boolean;
+            /** Format: date-time */
+            canceledAt?: string | null;
+            /** Format: date-time */
+            currentPeriodEnd: string;
+            /** Format: date-time */
+            currentPeriodStart: string;
+            id: string;
+            plan: components["schemas"]["BusinessSubscriptionPlanDto"];
+            /** @description `active` | `trialing` | `past_due`. */
+            status: string;
+        };
+        BusinessSubscriptionPlanDto: {
+            currency: string;
+            displayName: string;
+            /** @description Plan feature flags (`kitchenDisplay`, `api`, …). */
+            features: {
+                [key: string]: unknown;
+            };
+            id: string;
+            maxLocations: number;
+            maxOrdersPerMonth: number;
+            maxTeamMembers: number;
+            name: string;
+            /** @description Decimal as a string. */
+            priceMonthly: string;
+            /** @description `free` | `pro` | `enterprise` (unknown slugs are treated as FREE). */
+            slug: string;
         };
         CancelItemDto: {
             note?: string;
@@ -6863,6 +7120,13 @@ export interface components {
             };
             currency: string;
             paymentMethods?: string[];
+            /**
+             * @description Service charge, percent of the discounted subtotal (0–100, two decimals;
+             *     0 or null = none). Taxed like the food it is charged on (decision
+             *     2026-10-05/06). Applies to staff (POS) orders and quotes; orders already
+             *     placed keep the rate they were priced with (BE-05).
+             */
+            serviceCharge?: number | null;
             taxRate?: string;
             timezone: string;
         };
@@ -7049,9 +7313,27 @@ export interface components {
         CreateOrderDto: {
             customerId?: string;
             customerInfo?: components["schemas"]["OrderCustomerInfoDto"];
+            /**
+             * @description Delivery orders: the customer's map pin. With delivery zones set up it is
+             *     required, must fall in a zone, and the zone's fee is charged (BE-24).
+             */
+            deliveryLocation?: components["schemas"]["DeliveryLocationDto"];
             discount?: components["schemas"]["DiscountDto"];
             estimatedMinutes?: number;
+            /**
+             * @description Client-minted key (a UUID) for this one order, resent unchanged on every
+             *     retry, including from the offline queue. A retry returns the order the
+             *     first request created (`idempotentReplay: true`) instead of a duplicate;
+             *     the same key with a different body is a 409 `IDEMPOTENCY_KEY_REUSED`.
+             */
+            idempotencyKey?: string;
             items: components["schemas"]["OrderItemDto"][];
+            /**
+             * @description A manager's approval for a discount above the STAFF cap
+             *     (`POST /business/:businessId/manager-approvals`). Single use, two minutes,
+             *     valid for this exact discount and this cashier (BE-POS-03).
+             */
+            managerApprovalToken?: string;
             /** @enum {string} */
             orderType: "delivery" | "online" | "dine_in" | "takeaway";
             /** @enum {string} */
@@ -7067,6 +7349,8 @@ export interface components {
             taxRate?: number;
         };
         CreateOrderResponseDto: {
+            /** @description True when an `idempotencyKey` retry returned the existing order. */
+            idempotentReplay?: boolean;
             message: string;
             order: components["schemas"]["OrderDto"];
         };
@@ -7259,9 +7543,20 @@ export interface components {
         CustomerPlaceOrderDto: {
             customerName: string;
             customerPhone: string;
+            /**
+             * @description Client-minted key (a UUID) for this checkout, resent unchanged on every
+             *     retry. A retry returns the order the first request created
+             *     (`idempotentReplay: true`) instead of placing a second one; the same key
+             *     with a different body is a 409 `IDEMPOTENCY_KEY_REUSED`.
+             */
+            idempotencyKey?: string;
             items: components["schemas"]["CustomerOrderItemDto"][];
             specialInstructions?: string;
             tableNumber: string;
+        };
+        DeliveryLocationDto: {
+            lat: number;
+            lng: number;
         };
         DiscountDto: {
             code?: string;
@@ -7294,6 +7589,21 @@ export interface components {
             eInvoiceEnabled?: boolean;
             placeOfSupply?: string;
         };
+        ImpersonationStateDto: {
+            active: boolean;
+            /** @description The platform admin doing the impersonating. */
+            adminId: string;
+            adminName?: string | null;
+            /** Format: date-time */
+            expiresAt: string;
+            targetName?: string | null;
+            /** @description The impersonated user (the session's user). */
+            targetUserId: string;
+        };
+        ImpersonationStatusResponseDto: {
+            /** @description Null when the current session is not an impersonation session. */
+            impersonation?: components["schemas"]["ImpersonationStateDto"] | null;
+        };
         InviteFranchiseUserDto: {
             /** Format: email */
             email: string;
@@ -7316,6 +7626,36 @@ export interface components {
             specialInstructions?: string;
             spiceLevel?: components["schemas"]["OrderItemModifierDto"];
         };
+        ManagerApprovalDiscountDto: {
+            /** @enum {string} */
+            type: "fixed" | "percentage";
+            value: number;
+        };
+        ManagerApprovalResponseApproverDto: {
+            memberId: string;
+            name?: string | null;
+        };
+        ManagerApprovalResponseDto: {
+            /** @description Send as `managerApprovalToken` on the quote, create or discount request. */
+            approvalToken: string;
+            approver: components["schemas"]["ManagerApprovalResponseApproverDto"];
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        ManagerApproverDto: {
+            /** @description Too many wrong PINs; locked for a while. */
+            locked: boolean;
+            memberId: string;
+            name?: string | null;
+            role: string;
+        };
+        ManagerApproverListResponseDto: {
+            approvers: components["schemas"]["ManagerApproverDto"][];
+        };
+        ManagerPinSetResponseDto: {
+            /** Format: date-time */
+            updatedAt: string;
+        };
         MarkAsPaidDto: {
             notes?: string;
         };
@@ -7325,7 +7665,12 @@ export interface components {
             unit: string;
         };
         MenuItemModifierDto: {
-            id: string;
+            /**
+             * @description The option's id. Send it back unchanged when editing; the server keeps an
+             *     existing option's id (matched by id, else by name) and mints one for a
+             *     new option sent without it (BE-04).
+             */
+            id?: string;
             isDefault?: boolean;
             name: string;
             price: number;
@@ -7347,6 +7692,12 @@ export interface components {
             rating: "up" | "down";
         };
         ModifierGroupOptionDto: {
+            /**
+             * @description The option's id. Send it back unchanged when editing; the server keeps an
+             *     existing option's id (matched by id, else by name) and mints one for a
+             *     new option (BE-04).
+             */
+            id?: string;
             isDefault?: boolean;
             name: string;
             price: number;
@@ -7358,7 +7709,19 @@ export interface components {
             customerName: string;
             customerPhone: string;
             deliveryAddress?: string;
+            /**
+             * @description Delivery orders: the customer's map pin. With delivery zones set up it is
+             *     required, must fall in a zone, and the zone's fee is charged (BE-24).
+             */
+            deliveryLocation?: components["schemas"]["DeliveryLocationDto"];
             deliveryNotes?: string;
+            /**
+             * @description Client-minted key (a UUID) for this checkout, resent unchanged on every
+             *     retry. A retry returns the order the first request created
+             *     (`idempotentReplay: true`) instead of placing a second one; the same key
+             *     with a different body is a 409 `IDEMPOTENCY_KEY_REUSED`.
+             */
+            idempotencyKey?: string;
             items: components["schemas"]["OnlineOrderItemDto"][];
             /** @enum {string} */
             orderType: "delivery" | "takeaway";
@@ -7442,6 +7805,8 @@ export interface components {
             price: number;
         };
         OrderPricingDto: {
+            /** @description Delivery fee from the matched delivery zone (BE-24); added after tax. */
+            deliveryFee?: number;
             discountAmount: number;
             /** @enum {string} */
             discountType?: "fixed" | "percentage";
@@ -7456,9 +7821,17 @@ export interface components {
             taxRate: number;
             total: number;
         };
+        OrderQuoteDeliveryZoneDto: {
+            estimatedMinutes?: number | null;
+            minOrderAmount?: number | null;
+            zoneId: string;
+            zoneName: string;
+        };
         OrderQuoteResponseDto: {
             /** @description ISO 4217 code of the business currency. */
             currency: string;
+            /** @description The delivery zone the pin matched (delivery orders with zones). */
+            deliveryZone?: components["schemas"]["OrderQuoteDeliveryZoneDto"] | null;
             /** @description Server-side price of the cart; the client never supplies amounts. */
             pricing: components["schemas"]["OrderPricingDto"];
         };
@@ -7527,14 +7900,33 @@ export interface components {
         };
         ProcessRefundDto: {
             amount: number;
+            /**
+             * @description Client-minted key (a UUID) for this one refund, resent unchanged on every
+             *     retry. A retry returns the refund the first request recorded
+             *     (`idempotentReplay: true`) instead of refunding again; the same key with a
+             *     different payment, amount, method or reason is a 409
+             *     `IDEMPOTENCY_KEY_REUSED`.
+             */
+            idempotencyKey: string;
             reason?: string;
             /** @enum {string} */
             refundMethod: "other" | "razorpay" | "stripe" | "cash" | "card" | "upi" | "net_banking" | "wallet";
         };
         QuoteOrderDto: {
             customerId?: string;
+            /**
+             * @description Delivery orders: the customer's map pin. With delivery zones set up it is
+             *     required, must fall in a zone, and the zone's fee is added (BE-24).
+             */
+            deliveryLocation?: components["schemas"]["DeliveryLocationDto"];
             discount?: components["schemas"]["DiscountDto"];
             items: components["schemas"]["OrderItemDto"][];
+            /**
+             * @description A manager's approval for a discount above the STAFF cap
+             *     (`POST /business/:businessId/manager-approvals`). Single use, two minutes,
+             *     valid for this exact discount and this cashier (BE-POS-03).
+             */
+            managerApprovalToken?: string;
             /** @enum {string} */
             orderType?: "delivery" | "online" | "dine_in" | "takeaway";
         };
@@ -7562,6 +7954,8 @@ export interface components {
             gateway?: "razorpay" | "stripe";
             gatewayRefundId?: string;
             gatewayRefundStatus?: string;
+            /** @description True when an `idempotencyKey` retry returned the existing refund. */
+            idempotentReplay?: boolean;
             message: string;
             /**
              * @description Absent when a resumed gateway refund had already been finalised.
@@ -7608,6 +8002,15 @@ export interface components {
             filters?: components["schemas"]["ReportFilterDto"];
             metrics: string[];
             sortBy?: string[];
+        };
+        RequestManagerApprovalDto: {
+            /** @description The approving manager's membership id (from `GET …/manager-pin/approvers`). */
+            approverMemberId: string;
+            /** @description The exact discount being approved; the token is valid for it only. */
+            discount: components["schemas"]["ManagerApprovalDiscountDto"];
+            /** @description Bind the approval to an existing order (apply-discount); omit for a new order. */
+            orderId?: string;
+            pin: string;
         };
         RescheduleAppointmentDto: {
             date: string;
@@ -7656,6 +8059,12 @@ export interface components {
         SetItemStatusDto: {
             /** @enum {string} */
             status: "ready" | "pending" | "preparing" | "served";
+        };
+        SetManagerPinDto: {
+            /** @description Required when changing an existing PIN. */
+            currentPin?: string;
+            /** @description The new PIN: 4 to 8 digits. */
+            pin: string;
         };
         SetStaffCommissionDto: {
             /**
@@ -7808,6 +8217,13 @@ export interface components {
             };
             currency?: string;
             paymentMethods?: string[];
+            /**
+             * @description Service charge, percent of the discounted subtotal (0–100, two decimals;
+             *     0 or null = none). Taxed like the food it is charged on (decision
+             *     2026-10-05/06). Applies to staff (POS) orders and quotes; orders already
+             *     placed keep the rate they were priced with (BE-05).
+             */
+            serviceCharge?: number | null;
             taxRate?: string;
             timezone?: string;
         };
@@ -8257,6 +8673,25 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    AccountController_getImpersonation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImpersonationStatusResponseDto"];
+                };
             };
         };
     };
@@ -9599,7 +10034,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["BusinessListResponseDto"];
+                };
             };
         };
     };
@@ -9658,7 +10095,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["BusinessContextResponseDto"];
+                };
             };
         };
     };
@@ -12717,6 +13156,97 @@ export interface operations {
         };
         responses: {
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ManagerApprovalController_approve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestManagerApprovalDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagerApprovalResponseDto"];
+                };
+            };
+        };
+    };
+    ManagerApprovalController_setOwnPin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetManagerPinDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagerPinSetResponseDto"];
+                };
+            };
+        };
+    };
+    ManagerApprovalController_listApprovers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagerApproverListResponseDto"];
+                };
+            };
+        };
+    };
+    ManagerApprovalController_resetPin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                memberId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -17712,7 +18242,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": Record<string, never>;
+                };
             };
         };
     };
@@ -18104,7 +18636,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": Record<string, never>;
+                };
             };
         };
     };
@@ -18232,6 +18766,23 @@ export interface operations {
         requestBody?: never;
         responses: {
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SubscriptionController_resume: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };

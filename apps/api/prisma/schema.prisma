@@ -47,6 +47,8 @@ model Restaurant {
   analyticsDailies      AnalyticsDaily[]
   auditLogs             AuditLog[]
   businessUsers         BusinessUser[]
+  managerPins           ManagerPin[]
+  managerApprovals      ManagerApproval[]
   customers             Customer[]
   expenseCategories     ExpenseCategory[]
   expenses              Expense[]
@@ -200,6 +202,7 @@ model BusinessUser {
   overtimeLogs  OvertimeLog[]
   appointments  Appointment[]
   commissions   StaffCommission[]
+  managerPin    ManagerPin?
 
   @@unique([restaurantId, userId])
   @@index([restaurantId])
@@ -208,6 +211,50 @@ model BusinessUser {
   @@index([status])
   @@index([userId, restaurantId, status])
   @@map("business_users")
+}
+
+/// A manager's till PIN (BE-POS-03): scrypt hash, failed-attempt counter and
+/// lockout. Separate from BusinessUser so no member read returns the hash.
+model ManagerPin {
+  id             String    @id @default(uuid())
+  restaurantId   String    @map("restaurant_id")
+  businessUserId String    @unique @map("business_user_id")
+  pinHash        String    @map("pin_hash")
+  failedAttempts Int       @default(0) @map("failed_attempts")
+  lockedUntil    DateTime? @map("locked_until")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at")
+
+  restaurant   Restaurant   @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  businessUser BusinessUser @relation(fields: [businessUserId], references: [id], onDelete: Cascade)
+
+  @@index([restaurantId])
+  @@map("manager_pins")
+}
+
+/// A single-use manager approval issued after a correct PIN (BE-POS-03).
+/// Only the token's SHA-256 is stored; bound to the business, approver,
+/// requesting cashier and the exact discount.
+model ManagerApproval {
+  id                String    @id @default(uuid())
+  restaurantId      String    @map("restaurant_id")
+  approverMemberId  String    @map("approver_member_id")
+  approverUserId    String    @map("approver_user_id")
+  requestedByUserId String    @map("requested_by_user_id")
+  action            String
+  discountType      String    @map("discount_type")
+  discountValue     Decimal   @map("discount_value") @db.Decimal(10, 2)
+  orderId           String?   @map("order_id")
+  tokenHash         String    @unique @map("token_hash")
+  expiresAt         DateTime  @map("expires_at")
+  usedAt            DateTime? @map("used_at")
+  usedOnOrderId     String?   @map("used_on_order_id")
+  createdAt         DateTime  @default(now()) @map("created_at")
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@index([restaurantId, createdAt])
+  @@map("manager_approvals")
 }
 
 // ==================== FRANCHISE MODELS ====================
@@ -593,6 +640,11 @@ model Order {
   ewayBillNumber          String?           @map("eway_bill_number")
   einvoiceStatus          String?           @map("einvoice_status") // pending, simulated (local, legally invalid), generated, registered, failed
   deletedAt               DateTime?         @map("deleted_at")
+  // BE-01: client idempotency key for order creation, unique per business;
+  // the hash fingerprints the request so a reused key with another cart is
+  // refused instead of replayed.
+  idempotencyKey          String?           @map("idempotency_key")
+  idempotencyHash         String?           @map("idempotency_hash")
   createdAt               DateTime          @default(now()) @map("created_at")
   updatedAt               DateTime          @updatedAt @map("updated_at")
   customer                Customer?         @relation(fields: [customerId], references: [id])
@@ -602,7 +654,7 @@ model Order {
   payments                Payment[]
   orderItems              OrderItem[]
   receiptDeliveries       ReceiptDelivery[]
-  deliveries              Delivery[]
+  delivery                Delivery?
   appointment             Appointment?
   staffCommissions        StaffCommission[]
 
@@ -619,6 +671,7 @@ model Order {
   @@index([restaurantId, paymentStatus, createdAt(sort: Desc)])
   @@index([restaurantId, status, paymentStatus])
   @@index([restaurantId, deletedAt, createdAt(sort: Desc)])
+  @@unique([restaurantId, idempotencyKey])
   @@map("orders")
 }
 
@@ -733,10 +786,16 @@ model Refund {
   /// Bumped on every write (e.g. pending -> completed). Cursor for the loyalty
   /// refund-reversal reconciler.
   updatedAt       DateTime   @default(now()) @updatedAt @map("updated_at")
+  /// The client's idempotency key for the refund request (BE-ORD-06); a retry
+  /// with it returns this refund instead of recording another. The hash
+  /// fingerprints the request so a reused key with another body is refused.
+  clientKey       String?    @map("client_key")
+  clientKeyHash   String?    @map("client_key_hash")
   payment         Payment    @relation(fields: [paymentId], references: [id], onDelete: Cascade)
   restaurant      Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
 
   @@unique([restaurantId, idempotencyKey])
+  @@unique([restaurantId, clientKey])
   @@index([paymentId, status])
   @@index([status, updatedAt])
   @@index([paymentId, refundedAt(sort: Desc)])
@@ -2130,13 +2189,19 @@ model DeliveryZone {
 model Delivery {
   id               String    @id @default(uuid())
   restaurantId     String    @map("restaurant_id")
-  orderId          String    @map("order_id")
+  // One delivery per order (BE-14): created `pending` with the order
+  // (BE-DLV-01); assigning a driver updates that row.
+  orderId          String    @unique @map("order_id")
   driverId         String?   @map("driver_id")
   zoneId           String?   @map("zone_id")
+  // pending | assigned | picked_up | in_transit | delivered | failed | cancelled
   status           String    @default("pending")
   customerAddress  String    @map("customer_address")
   customerPhone    String    @map("customer_phone")
   customerName     String?   @map("customer_name")
+  /// The customer's map pin (BE-24); null when the order had none.
+  latitude         Float?
+  longitude        Float?
   deliveryFee      Decimal   @map("delivery_fee") @db.Decimal(10, 2)
   estimatedMinutes Int?      @map("estimated_minutes")
   trackingToken    String    @unique @map("tracking_token")
@@ -2155,7 +2220,6 @@ model Delivery {
   @@index([restaurantId, status])
   @@index([driverId, status])
   @@index([trackingToken])
-  @@index([orderId])
   @@map("deliveries")
 }
 

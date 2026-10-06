@@ -1183,3 +1183,163 @@ describe('orders with modifiers priced by real option ids (launch blocker)', () 
     ).rejects.toThrow('Price mismatch');
   });
 });
+
+describe('BE-24: re-pricing keeps the delivery fee', () => {
+  it('adding an item re-prices the food and keeps the fee once', async () => {
+    const { service, order } = setup({
+      orders: [
+        seedOrder({
+          orderType: 'delivery',
+          balanceDue: 140,
+          items: [
+            { ...item('i-1'), taxRate: 0 },
+            { ...item('i-2'), taxRate: 0 },
+          ],
+          pricing: {
+            subtotal: 100,
+            taxRate: 0,
+            taxAmount: 0,
+            discountAmount: 0,
+            serviceCharge: 0,
+            deliveryFee: 40,
+            total: 140,
+            taxContext: { mode: 'flat' },
+          },
+        }),
+      ],
+    });
+
+    await addOne(service, MANAGER);
+
+    expect(order().pricing).toMatchObject({
+      deliveryFee: 40,
+      total: expect.any(Number),
+    });
+    const p = order().pricing as {
+      subtotal: number;
+      taxAmount: number;
+      serviceCharge: number;
+      total: number;
+    };
+    expect(p.total).toBeCloseTo(
+      p.subtotal + p.serviceCharge + p.taxAmount + 40,
+      2,
+    );
+  });
+});
+
+/** In-memory `managerApproval` table with one issued token (BE-POS-03). */
+function approvalTable(
+  token: string,
+  over: Record<string, unknown> = {},
+): { rows: Record<string, any>[]; client: any } {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const {
+    hashApprovalToken,
+  } = require('src/modules/manager-approval/manager-approval.tokens');
+  const rows: Record<string, any>[] = [
+    {
+      id: 'ap-1',
+      restaurantId: 'r-1',
+      approverMemberId: 'bu-mgr',
+      approverUserId: 'u-mgr',
+      requestedByUserId: 'u-1',
+      action: 'discount',
+      discountType: 'percentage',
+      discountValue: '30.00',
+      orderId: null,
+      tokenHash: hashApprovalToken(token),
+      expiresAt: new Date(Date.now() + 60_000),
+      usedAt: null,
+      usedOnOrderId: null,
+      ...over,
+    },
+  ];
+  const client = {
+    findUnique: jest.fn(({ where }: any) =>
+      Promise.resolve(
+        rows.find((r) => r.tokenHash === where.tokenHash) ?? null,
+      ),
+    ),
+    updateMany: jest.fn(({ where, data }: any) => {
+      const hit = rows.filter(
+        (r) =>
+          r.id === where.id &&
+          r.restaurantId === where.restaurantId &&
+          r.usedAt === null &&
+          r.expiresAt > where.expiresAt.gt,
+      );
+      hit.forEach((r) => Object.assign(r, data));
+      return Promise.resolve({ count: hit.length });
+    }),
+  };
+  return { rows, client };
+}
+
+describe('BE-POS-03: apply-discount with a manager approval', () => {
+  it('STAFF above the cap: refused without, applied once with an approval', async () => {
+    const { db, service, order } = setup();
+    const approvals = approvalTable('tok-9', { orderId: 'o-1' });
+    db.client.managerApproval = approvals.client;
+    const staff = { role: 'staff', userId: 'u-1' };
+
+    await expect(
+      service.applyDiscount(
+        'r-1',
+        'o-1',
+        'u-1',
+        { type: 'percentage', value: 30 } as never,
+        staff,
+      ),
+    ).rejects.toMatchObject({
+      response: { code: 'DISCOUNT_REQUIRES_MANAGER' },
+    });
+
+    await service.applyDiscount(
+      'r-1',
+      'o-1',
+      'u-1',
+      { type: 'percentage', value: 30, managerApprovalToken: 'tok-9' } as never,
+      staff,
+    );
+    expect(order().pricing).toMatchObject({ discountAmount: 30 });
+    expect(order().discountsApplied.at(-1)).toMatchObject({
+      approvedBy: 'u-mgr',
+    });
+    expect(approvals.rows[0].usedOnOrderId).toBe('o-1');
+
+    await expect(
+      service.applyDiscount(
+        'r-1',
+        'o-1',
+        'u-1',
+        {
+          type: 'percentage',
+          value: 30,
+          managerApprovalToken: 'tok-9',
+        } as never,
+        staff,
+      ),
+    ).rejects.toMatchObject({ response: { code: 'MANAGER_APPROVAL_EXPIRED' } });
+  });
+
+  it('an approval bound to another order is refused', async () => {
+    const { db, service } = setup();
+    db.client.managerApproval = approvalTable('tok-9', {
+      orderId: 'o-other',
+    }).client;
+    await expect(
+      service.applyDiscount(
+        'r-1',
+        'o-1',
+        'u-1',
+        {
+          type: 'percentage',
+          value: 30,
+          managerApprovalToken: 'tok-9',
+        } as never,
+        { role: 'staff', userId: 'u-1' },
+      ),
+    ).rejects.toMatchObject({ response: { code: 'MANAGER_APPROVAL_EXPIRED' } });
+  });
+});

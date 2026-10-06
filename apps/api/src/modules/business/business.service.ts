@@ -15,8 +15,17 @@ import {
   UpdateBusinessDto,
   UpdateBusinessSettingsDto,
 } from './dto';
-import { USER_ROLES, getRolePermissions } from 'src/lib/auth/roles.constants';
-import { Business, BusinessWithUsers } from './interfaces';
+import {
+  USER_ROLES,
+  getEffectivePermissions,
+  getRolePermissions,
+} from 'src/lib/auth/roles.constants';
+import {
+  Business,
+  BusinessContext,
+  BusinessListItem,
+  BusinessWithUsers,
+} from './interfaces';
 import {
   getCoreFeatures,
   getDefaultFeatures,
@@ -35,6 +44,7 @@ import {
   bumpBusinessContextVersion,
   invalidateBusinessAccess,
   invalidateBusinessFeatureCache,
+  loadCachedMembership,
   resolveBusinessMembership,
 } from 'src/lib/common';
 
@@ -73,10 +83,17 @@ export class BusinessService {
       franchiseContext?.franchiseId,
     );
     if (!limitCheck.allowed) {
-      throw new ForbiddenException(
-        limitCheck.message ||
+      throw new ForbiddenException({
+        code: 'PLAN_LIMIT_REACHED',
+        message:
+          limitCheck.message ||
           `Location limit reached (${limitCheck.current}/${limitCheck.limit}). Please upgrade your subscription.`,
-      );
+        details: {
+          metric: 'locations',
+          current: limitCheck.current,
+          limit: limitCheck.limit,
+        },
+      });
     }
 
     const slug = await this.generateSlug(dto.name);
@@ -133,6 +150,9 @@ export class BusinessService {
             // that never reached the row.
             ...(dto.settings.businessHours
               ? { businessHours: dto.settings.businessHours }
+              : {}),
+            ...(dto.settings.serviceCharge != null
+              ? { serviceCharge: dto.settings.serviceCharge }
               : {}),
             ...(dto.settings.paymentMethods
               ? { paymentMethods: dto.settings.paymentMethods }
@@ -251,7 +271,7 @@ export class BusinessService {
     this.logger.log(
       `Business created: ${business.name} (${business.id}) by user ${ownerId}`,
     );
-    await this.cacheManager.del(`user-businesses:${ownerId}`);
+    await this.cacheManager.del(accessCacheKeys.userBusinesses(ownerId));
     return business;
   }
 
@@ -282,9 +302,19 @@ export class BusinessService {
     });
   }
 
-  async getUserBusinesses(userId: string): Promise<Business[]> {
-    const cacheKey = `user-businesses:${userId}`;
-    const cached = await this.cacheManager.get<Business[]>(cacheKey);
+  /**
+   * Every business the user can open, each with the caller's effective role.
+   *
+   * Candidates are the user's active direct memberships plus every location of
+   * the franchises they belong to; each one is then resolved through the same
+   * cached resolver `BusinessAccessGuard` uses, so the role shown in the
+   * switcher is the role the API will enforce (BE-34), and a business the guard
+   * would refuse (a location of a suspended franchise reached only through the
+   * franchise, a franchise viewer whose direct row is suspended) is not listed.
+   */
+  async getUserBusinesses(userId: string): Promise<BusinessListItem[]> {
+    const cacheKey = accessCacheKeys.userBusinesses(userId);
+    const cached = await this.cacheManager.get<BusinessListItem[]>(cacheKey);
     if (cached) return cached;
 
     // Get directly assigned businesses
@@ -299,10 +329,10 @@ export class BusinessService {
       orderBy: { joinedAt: 'desc' },
     });
 
-    const directBusinesses = businessUsers
+    const candidates = businessUsers
       .map((bu) => bu.restaurant)
       .filter((b) => b.status !== 'deleted');
-    const directIds = new Set(directBusinesses.map((b) => b.id));
+    const directIds = new Set(candidates.map((b) => b.id));
 
     // Get businesses from franchise membership
     const franchiseUsers = await this.prisma.franchiseUser.findMany({
@@ -320,14 +350,30 @@ export class BusinessService {
         },
         orderBy: { createdAt: 'desc' },
       });
-
-      const all = [...directBusinesses, ...franchiseBusinesses];
-      await this.cacheManager.set(cacheKey, all, 300_000);
-      return all;
+      candidates.push(...franchiseBusinesses);
     }
 
-    await this.cacheManager.set(cacheKey, directBusinesses, 300_000);
-    return directBusinesses;
+    const resolved = await Promise.all(
+      candidates.map(async (business) => {
+        const membership = await loadCachedMembership(
+          this.cacheManager,
+          this.prisma,
+          userId,
+          business.id,
+        );
+        return membership
+          ? {
+              ...business,
+              role: membership.role,
+              franchiseAccess: membership.franchiseAccess === true,
+            }
+          : null;
+      }),
+    );
+    const all = resolved.filter((b): b is BusinessListItem => b !== null);
+
+    await this.cacheManager.set(cacheKey, all, 300_000);
+    return all;
   }
 
   async update(
@@ -550,7 +596,7 @@ export class BusinessService {
     // caller's — plus the guard's status entry, so the next request from any
     // member is refused with BUSINESS_DELETED rather than served from cache.
     await invalidateBusinessAccess(this.cacheManager, this.prisma, id);
-    await this.cacheManager.del(`user-businesses:${userId}`);
+    await this.cacheManager.del(accessCacheKeys.userBusinesses(userId));
   }
 
   /**
@@ -588,65 +634,83 @@ export class BusinessService {
   }
 
   /**
-   * Get business context: business data + user's role + owner subscription in one flow.
-   * Used to consolidate multiple API calls into a single request.
+   * Get business context: business data + the caller's role and effective
+   * permissions + owner subscription in one flow.
+   *
+   * The business and owner subscription are cached per user and slug under a
+   * generation that feature toggles and status changes bump. The caller's
+   * membership is resolved on every call through the guard's own cached
+   * resolver, which every membership change invalidates, so a demotion or a
+   * permission revocation shows up here as soon as the API enforces it.
+   *
+   * Returns null when the slug matches no business or the caller has no
+   * access; the controller answers both the same way.
    */
   async getBusinessContext(
     userId: string,
     slug: string,
-  ): Promise<{
-    business: Business;
-    role: string;
-    subscription: any | null;
-  } | null> {
+  ): Promise<BusinessContext | null> {
     // The generation is part of the key, so bumping it strands every user's
     // entry at once — see `invalidateBusinessCaches`. Without it a feature
     // toggle stayed invisible to this cache for its whole 5-minute TTL, and
     // `enabledFeatures` rides along in this payload.
     const version = await this.contextCacheVersion(slug);
     const cacheKey = `biz-ctx:${userId}:${slug}:v${version}`;
-    const cached = await this.cacheManager.get<{
+    let base = await this.cacheManager.get<{
       business: Business;
-      role: string;
       subscription: any | null;
     }>(cacheKey);
-    if (cached) return cached;
 
-    const business = await this.prisma.restaurant.findUnique({
-      where: { slug },
-    });
-
-    if (!business) return null;
-
-    const role = await this.roleIn(userId, business.id);
-    if (!role) return null;
-
-    // Fetch owner subscription
-    const owner = await this.prisma.businessUser.findFirst({
-      where: { restaurantId: business.id, role: 'restaurant_owner' },
-      select: { userId: true },
-    });
-
-    let subscription = null;
-    if (owner) {
-      subscription = await this.prisma.subscription.findFirst({
-        where: {
-          userId: owner.userId,
-          status: { in: ['active', 'trialing', 'past_due'] },
-          currentPeriodEnd: { gt: new Date() },
-        },
-        include: { plan: true },
-        orderBy: { createdAt: 'desc' },
+    if (!base) {
+      const business = await this.prisma.restaurant.findUnique({
+        where: { slug },
       });
+      if (!business) return null;
+
+      // Fetch owner subscription
+      const owner = await this.prisma.businessUser.findFirst({
+        where: { restaurantId: business.id, role: 'restaurant_owner' },
+        select: { userId: true },
+      });
+
+      let subscription = null;
+      if (owner) {
+        subscription = await this.prisma.subscription.findFirst({
+          where: {
+            userId: owner.userId,
+            status: { in: ['active', 'trialing', 'past_due'] },
+            currentPeriodEnd: { gt: new Date() },
+          },
+          include: { plan: true },
+          orderBy: { createdAt: 'desc' },
+        });
+      }
+      base = { business, subscription };
     }
 
-    const result = { business, role, subscription };
+    const membership = await loadCachedMembership(
+      this.cacheManager,
+      this.prisma,
+      userId,
+      base.business.id,
+    );
+    if (!membership) return null;
+
     await this.cacheManager.set(
       cacheKey,
-      result,
+      base,
       BusinessService.CONTEXT_CACHE_TTL_MS,
     );
-    return result;
+    return {
+      business: base.business,
+      subscription: base.subscription,
+      role: membership.role,
+      effectivePermissions: getEffectivePermissions(
+        membership.role,
+        membership.permissions,
+      ),
+      franchiseAccess: membership.franchiseAccess === true,
+    };
   }
 
   async checkUserAccess(userId: string, businessId: string): Promise<boolean> {
@@ -859,9 +923,11 @@ export class BusinessService {
     };
 
     if ((tierOrder[tier] || 0) < (tierOrder[feature.minimumTier] || 0)) {
-      throw new ForbiddenException(
-        `Feature "${feature.labels.default}" requires ${feature.minimumTier} plan`,
-      );
+      throw new ForbiddenException({
+        code: 'PLAN_FEATURE_REQUIRED',
+        message: `Feature "${feature.labels.default}" requires ${feature.minimumTier} plan`,
+        details: { feature: featureSlug, minimumTier: feature.minimumTier },
+      });
     }
 
     // Collect features to enable (requested + its dependencies)
@@ -881,9 +947,14 @@ export class BusinessService {
     const extraSlots = tier === 'FREE' ? typeConfig.freeExtraSlots : 999;
 
     if (enabledExtras.length + newExtras.length > extraSlots) {
-      throw new ForbiddenException(
-        `Not enough feature slots (${enabledExtras.length + newExtras.length}/${extraSlots} needed). Upgrade your plan or disable another feature.`,
-      );
+      throw new ForbiddenException({
+        code: 'FEATURE_SLOTS_EXHAUSTED',
+        message: `Not enough feature slots (${enabledExtras.length + newExtras.length}/${extraSlots} needed). Upgrade your plan or disable another feature.`,
+        details: {
+          needed: enabledExtras.length + newExtras.length,
+          available: extraSlots,
+        },
+      });
     }
 
     const updated = await this.prisma.restaurant.update({

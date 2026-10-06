@@ -73,6 +73,30 @@ export const ERROR_CODES = {
     area: 'business',
     description: 'The business is soft-deleted.',
   },
+  BUSINESS_ACCESS_DENIED: {
+    httpStatus: 403,
+    area: 'business',
+    description:
+      'The caller has no active membership in the business, or the slug matches no business (one code for both, so existence is not confirmed).',
+  },
+  ADMIN_IMPERSONATION_REQUIRED: {
+    httpStatus: 403,
+    area: 'business',
+    description:
+      'A platform admin with no membership opened a business; admins open businesses through impersonation.',
+  },
+  ROLE_REQUIRED: {
+    httpStatus: 403,
+    area: 'access',
+    description:
+      'The caller\'s business role is not allowed on this route (@BusinessRoles or a service role check). `details.requiredRoles` lists the allowed roles.',
+  },
+  PERMISSION_REQUIRED: {
+    httpStatus: 403,
+    area: 'access',
+    description:
+      'The caller lacks a permission the route requires (@RequirePermission). `details.requiredPermissions` lists the missing ones.',
+  },
 
   // ── Team ─────────────────────────────────────────────────────────────
   TEAM_SELF_EDIT: {
@@ -127,6 +151,11 @@ export const ERROR_CODES = {
     area: 'franchise',
     description: 'The founding owner cannot be removed or demoted.',
   },
+  FRANCHISE_ACCESS_DENIED: {
+    httpStatus: 403,
+    area: 'franchise',
+    description: 'The caller has no active membership in the franchise.',
+  },
   FRANCHISE_INACTIVE: {
     httpStatus: 403,
     area: 'franchise',
@@ -147,7 +176,20 @@ export const ERROR_CODES = {
   PLAN_FEATURE_REQUIRED: {
     httpStatus: 403,
     area: 'access',
-    description: 'The business owner\'s plan lacks the feature (API keys).',
+    description:
+      'The business owner\'s plan lacks the feature (API keys, @RequireFeature routes). `details.feature` names it.',
+  },
+  PLAN_LIMIT_REACHED: {
+    httpStatus: 403,
+    area: 'access',
+    description:
+      'A plan limit is used up (locations). `details` carries `metric`, `current` and `limit`.',
+  },
+  FEATURE_SLOTS_EXHAUSTED: {
+    httpStatus: 403,
+    area: 'access',
+    description:
+      'Enabling the feature needs more extra-feature slots than the plan has. `details` carries `needed` and `available`.',
   },
   API_KEY_ROLE_REQUIRED: {
     httpStatus: 403,
@@ -178,6 +220,30 @@ export const ERROR_CODES = {
     area: 'orders',
     description: 'Applying this discount needs a manager or above.',
   },
+  MANAGER_PIN_INVALID: {
+    httpStatus: 403,
+    area: 'orders',
+    description:
+      'Wrong manager PIN (also returned for an approver who has no PIN or is not a manager, so the route reveals nothing).',
+  },
+  MANAGER_PIN_LOCKED: {
+    httpStatus: 403,
+    area: 'orders',
+    description:
+      'Too many wrong PINs; the PIN is locked. `details.lockedUntil` (ISO time).',
+  },
+  MANAGER_PIN_NOT_ALLOWED: {
+    httpStatus: 403,
+    area: 'orders',
+    description:
+      'Only a manager or owner with a membership at this location can set a till PIN.',
+  },
+  MANAGER_APPROVAL_EXPIRED: {
+    httpStatus: 403,
+    area: 'orders',
+    description:
+      'The managerApprovalToken is expired, already used, issued to another cashier, or for a different discount.',
+  },
   ORDER_HAS_PAYMENTS: {
     httpStatus: 400,
     area: 'orders',
@@ -187,6 +253,37 @@ export const ERROR_CODES = {
     httpStatus: 400,
     area: 'orders',
     description: 'The change would leave the order overpaid; refund the excess first.',
+  },
+
+  IDEMPOTENCY_KEY_REUSED: {
+    httpStatus: 409,
+    area: 'orders',
+    description:
+      'The idempotency key was already used for a different request (order create, refund). Mint a new key for a new action; resend the original body to retry.',
+  },
+
+  DELIVERY_LOCATION_REQUIRED: {
+    httpStatus: 400,
+    area: 'orders',
+    description:
+      'A delivery order needs a map pin (deliveryLocation) because the business uses delivery zones.',
+  },
+  DELIVERY_OUT_OF_ZONE: {
+    httpStatus: 400,
+    area: 'orders',
+    description: 'The delivery pin is outside every active delivery zone.',
+  },
+  DELIVERY_BELOW_MINIMUM: {
+    httpStatus: 400,
+    area: 'orders',
+    description:
+      'The order subtotal is below the matched zone minimum. `details.minOrderAmount` and `details.zoneName`.',
+  },
+  DELIVERY_ALREADY_ASSIGNED: {
+    httpStatus: 409,
+    area: 'orders',
+    description:
+      'The delivery for this order already has a driver (or has moved past pending); refresh the board.',
   },
 
   // ── Payments ─────────────────────────────────────────────────────────

@@ -11,6 +11,8 @@ import {
   MaxLength,
   ArrayMinSize,
   ArrayMaxSize,
+  Length,
+  Matches,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import type { OrderType, OrderPriority } from '../interfaces';
@@ -23,6 +25,7 @@ import {
   SETTABLE_ORDER_ITEM_STATUSES,
   SETTABLE_ORDER_STATUSES,
 } from '@ocopus/domain';
+import { DeliveryLocationDto } from 'src/modules/delivery/dto/delivery-location.dto';
 
 export class OrderCustomerAddressDto {
   @IsOptional()
@@ -178,6 +181,25 @@ export class QuoteOrderDto {
   @ValidateNested()
   @Type(() => DiscountDto)
   discount?: DiscountDto;
+
+  /**
+   * Delivery orders: the customer's map pin. With delivery zones set up it is
+   * required, must fall in a zone, and the zone's fee is added (BE-24).
+   */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => DeliveryLocationDto)
+  deliveryLocation?: DeliveryLocationDto;
+
+  /**
+   * A manager's approval for a discount above the STAFF cap
+   * (`POST /business/:businessId/manager-approvals`). Single use, two minutes,
+   * valid for this exact discount and this cashier (BE-POS-03).
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  managerApprovalToken?: string;
 }
 
 export class CreateOrderDto {
@@ -233,6 +255,39 @@ export class CreateOrderDto {
   @IsOptional()
   @IsNumber()
   estimatedMinutes?: number;
+
+  /**
+   * Delivery orders: the customer's map pin. With delivery zones set up it is
+   * required, must fall in a zone, and the zone's fee is charged (BE-24).
+   */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => DeliveryLocationDto)
+  deliveryLocation?: DeliveryLocationDto;
+
+  /**
+   * A manager's approval for a discount above the STAFF cap
+   * (`POST /business/:businessId/manager-approvals`). Single use, two minutes,
+   * valid for this exact discount and this cashier (BE-POS-03).
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  managerApprovalToken?: string;
+
+  /**
+   * Client-minted key (a UUID) for this one order, resent unchanged on every
+   * retry, including from the offline queue. A retry returns the order the
+   * first request created (`idempotentReplay: true`) instead of a duplicate;
+   * the same key with a different body is a 409 `IDEMPOTENCY_KEY_REUSED`.
+   */
+  @IsOptional()
+  @IsString()
+  @Length(8, 100)
+  @Matches(/^[A-Za-z0-9_.:-]+$/, {
+    message: 'idempotencyKey may contain letters, digits and _ . : - only',
+  })
+  idempotencyKey?: string;
 }
 
 export class UpdateOrderItemsDto {
@@ -302,6 +357,16 @@ export class ApplyDiscountDto {
   @IsString()
   @MaxLength(255)
   reason?: string;
+
+  /**
+   * A manager's approval for a discount above the STAFF cap
+   * (`POST /business/:businessId/manager-approvals`). Single use, two minutes,
+   * valid for this exact discount and this cashier (BE-POS-03).
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  managerApprovalToken?: string;
 }
 
 export class AddItemsToOrderDto {

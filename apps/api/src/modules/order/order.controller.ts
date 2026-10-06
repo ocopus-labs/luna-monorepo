@@ -59,8 +59,12 @@ const parseDays = (raw: string | undefined, fallback: number): number => {
   return days;
 };
 
-const actorOf = (req: { businessUser?: { role?: string } }) => ({
+const actorOf = (req: {
+  businessUser?: { role?: string };
+  user?: { id?: string };
+}) => ({
   role: req?.businessUser?.role,
+  userId: req?.user?.id,
 });
 
 @Controller('business/:businessId/orders')

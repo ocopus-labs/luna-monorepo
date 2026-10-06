@@ -10,6 +10,7 @@ jest.mock('src/modules/cash-drawer', () => ({
   CashDrawerService: class CashDrawerService {},
 }));
 jest.mock('src/lib/common', () => ({
+  ...jest.requireActual('src/lib/common/utils/idempotency.util'),
   generatePaymentNumber: () => 'PAY-TEST',
   generateReceiptNumber: () => 'RCPT-TEST',
 }));
@@ -25,6 +26,10 @@ import {
   netHeld,
   type FakeMoneyDb,
 } from '../../../test/helpers/fake-money-db';
+
+/** A fresh client idempotency key per refund request. */
+let rkSeq = 0;
+const rk = () => `refund-key-${++rkSeq}`;
 
 /**
  * State-based money-path tests (in-memory db with real transaction rollback,
@@ -377,6 +382,7 @@ describe('pending rows are not money held', () => {
     await expect(
       serviceFor(db).processRefund('r-1', 'p-self', 'mgr-1', {
         amount: 10,
+        idempotencyKey: rk(),
         refundMethod: 'upi',
       }),
     ).rejects.toThrow('Cannot refund a payment with status "pending"');
@@ -412,6 +418,7 @@ describe('pending rows are not money held', () => {
     // were counted, the order would read partially_refunded, not refunded.
     await serviceFor(db).processRefund('r-1', 'p-card', 'mgr-1', {
       amount: 100,
+      idempotencyKey: rk(),
       refundMethod: 'card',
     });
 
@@ -439,6 +446,7 @@ describe('pending rows are not money held', () => {
 
     await serviceFor(db).processRefund('r-1', 'p-card', 'mgr-1', {
       amount: 10,
+      idempotencyKey: rk(),
       refundMethod: 'card',
     });
 
@@ -484,6 +492,7 @@ describe('pending rows are not money held', () => {
 
     await serviceFor(db).processRefund('r-1', 'p-card', 'mgr-1', {
       amount: 40,
+      idempotencyKey: rk(),
       refundMethod: 'card',
     });
 
@@ -537,6 +546,7 @@ describe('pending rows are not money held', () => {
 
     await serviceFor(db).processRefund('r-1', 'p-a', 'mgr-1', {
       amount: 20,
+      idempotencyKey: rk(),
       refundMethod: 'card',
     });
 
@@ -567,6 +577,7 @@ describe('pending rows are not money held', () => {
 
     await serviceFor(db).processRefund('r-1', 'p-rzp', 'mgr-1', {
       amount: 30,
+      idempotencyKey: rk(),
       refundMethod: 'upi',
     });
 
@@ -597,6 +608,7 @@ describe('pending rows are not money held', () => {
 
     await serviceFor(db).processRefund('r-1', 'p-rzp', 'mgr-1', {
       amount: 10,
+      idempotencyKey: rk(),
       refundMethod: 'upi',
     });
 

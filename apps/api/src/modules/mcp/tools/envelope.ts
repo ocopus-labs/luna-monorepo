@@ -198,6 +198,7 @@ const ALWAYS_HIDDEN = new Set([
   'deletedAt',
   'auditTrail',
   'idempotencyKey',
+  'idempotencyHash',
   'gatewayResponse',
 ]);
 

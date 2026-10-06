@@ -243,7 +243,7 @@ describe('BusinessController — /business/:id mutations respect status (IDT-03)
       delete: jest.fn().mockResolvedValue(undefined),
     };
     return {
-      controller: new BusinessController(businessService as never),
+      controller: new BusinessController(businessService as never, {} as never),
       businessService,
     };
   };

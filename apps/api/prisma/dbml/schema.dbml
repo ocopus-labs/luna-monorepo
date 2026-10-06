@@ -28,6 +28,8 @@ Table restaurants {
   analyticsDailies analytics_daily [not null]
   auditLogs audit_logs [not null]
   businessUsers business_users [not null]
+  managerPins manager_pins [not null]
+  managerApprovals manager_approvals [not null]
   customers customers [not null]
   expenseCategories expense_categories [not null]
   expenses expenses [not null]
@@ -162,10 +164,49 @@ month\'s payout stays what it was when a stylist\'s split is renegotiated.']
   overtimeLogs overtime_logs [not null]
   appointments appointments [not null]
   commissions staff_commissions [not null]
+  managerPin manager_pins
 
   indexes {
     (restaurantId, userId) [unique]
   }
+}
+
+Table manager_pins {
+  id String [pk]
+  restaurantId String [not null]
+  businessUserId String [unique, not null]
+  pinHash String [not null]
+  failedAttempts Int [not null, default: 0]
+  lockedUntil DateTime
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [default: `now()`, not null]
+  restaurant restaurants [not null]
+  businessUser business_users [not null]
+
+  Note: 'A manager\'s till PIN (BE-POS-03): scrypt hash, failed-attempt counter and
+lockout. Separate from BusinessUser so no member read returns the hash.'
+}
+
+Table manager_approvals {
+  id String [pk]
+  restaurantId String [not null]
+  approverMemberId String [not null]
+  approverUserId String [not null]
+  requestedByUserId String [not null]
+  action String [not null]
+  discountType String [not null]
+  discountValue Decimal [not null]
+  orderId String
+  tokenHash String [unique, not null]
+  expiresAt DateTime [not null]
+  usedAt DateTime
+  usedOnOrderId String
+  createdAt DateTime [default: `now()`, not null]
+  restaurant restaurants [not null]
+
+  Note: 'A single-use manager approval issued after a correct PIN (BE-POS-03).
+Only the token\'s SHA-256 is stored; bound to the business, approver,
+requesting cashier and the exact discount.'
 }
 
 Table franchises {
@@ -490,6 +531,8 @@ Table orders {
   ewayBillNumber String
   einvoiceStatus String
   deletedAt DateTime
+  idempotencyKey String
+  idempotencyHash String
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
   customer customers
@@ -499,9 +542,13 @@ Table orders {
   payments payments [not null]
   orderItems order_items_rel [not null]
   receiptDeliveries receipt_deliveries [not null]
-  deliveries deliveries [not null]
+  delivery deliveries
   appointment appointments
   staffCommissions staff_commissions [not null]
+
+  indexes {
+    (restaurantId, idempotencyKey) [unique]
+  }
 }
 
 Table order_items_rel {
@@ -588,11 +635,16 @@ excludes surplus/over-payment returned to the customer. Null on rows
 written before this column = the full amount.']
   updatedAt DateTime [default: `now()`, not null, note: 'Bumped on every write (e.g. pending -> completed). Cursor for the loyalty
 refund-reversal reconciler.']
+  clientKey String [note: 'The client\'s idempotency key for the refund request (BE-ORD-06); a retry
+with it returns this refund instead of recording another. The hash
+fingerprints the request so a reused key with another body is refused.']
+  clientKeyHash String
   payment payments [not null]
   restaurant restaurants [not null]
 
   indexes {
     (restaurantId, idempotencyKey) [unique]
+    (restaurantId, clientKey) [unique]
   }
 }
 
@@ -1591,13 +1643,15 @@ Table delivery_zones {
 Table deliveries {
   id String [pk]
   restaurantId String [not null]
-  orderId String [not null]
+  orderId String [unique, not null]
   driverId String
   zoneId String
   status String [not null, default: 'pending']
   customerAddress String [not null]
   customerPhone String [not null]
   customerName String
+  latitude Float [note: 'The customer\'s map pin (BE-24); null when the order had none.']
+  longitude Float
   deliveryFee Decimal [not null]
   estimatedMinutes Int
   trackingToken String [unique, not null]
@@ -1826,6 +1880,12 @@ Ref: business_users.restaurantId > restaurants.id [delete: Cascade]
 
 Ref: business_users.userId > users.id [delete: Cascade]
 
+Ref: manager_pins.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: manager_pins.businessUserId - business_users.id [delete: Cascade]
+
+Ref: manager_approvals.restaurantId > restaurants.id [delete: Cascade]
+
 Ref: franchises.ownerId > users.id
 
 Ref: franchise_users.franchiseId > franchises.id [delete: Cascade]
@@ -2034,7 +2094,7 @@ Ref: delivery_zones.restaurantId > restaurants.id [delete: Cascade]
 
 Ref: deliveries.restaurantId > restaurants.id [delete: Cascade]
 
-Ref: deliveries.orderId > orders.id
+Ref: deliveries.orderId - orders.id
 
 Ref: deliveries.driverId > delivery_drivers.id
 

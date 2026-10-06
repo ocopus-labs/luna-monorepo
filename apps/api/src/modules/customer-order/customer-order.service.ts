@@ -6,6 +6,11 @@ import {
   ConflictException,
 } from '@nestjs/common';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
+import {
+  assertModifiersMatchMenu,
+  groupOptionPrices,
+  type ModifierMenuGroup,
+} from 'src/modules/order/order-modifier-validation';
 import { OrderGateway } from 'src/modules/order/order.gateway';
 import { QrService } from 'src/modules/qr/qr.service';
 import { UsageTrackingService } from 'src/modules/subscription/usage-tracking.service';
@@ -31,9 +36,13 @@ import type {
 } from 'src/modules/order/interfaces';
 import {
   assertBusinessPubliclyUsable,
+  assertSameRequest,
   generateOrderNumber,
   generatePaymentNumber,
+  idempotencyKeyReused,
+  isUniqueViolation,
   normalizePhone,
+  requestFingerprint,
 } from 'src/lib/common';
 import { buildEncryptedCustomerPii, customerPhoneIndex } from 'src/lib/crypto';
 import {
@@ -64,61 +73,6 @@ export class CustomerOrderService {
     private readonly dodoService: DodoService,
     private readonly taxService: TaxService,
   ) {}
-
-  private validateModifierPrices(
-    submitted: any,
-    actual: any,
-    itemName: string,
-  ): void {
-    // Validate size price
-    if (submitted.size && actual.sizes) {
-      const actualSize = actual.sizes.find(
-        (s: any) =>
-          s.id === submitted.size.id || s.name === submitted.size.name,
-      );
-      if (
-        actualSize &&
-        Math.abs(actualSize.price - submitted.size.price) > 0.01
-      ) {
-        throw new BadRequestException(
-          `Size price for "${itemName}" has changed. Please refresh.`,
-        );
-      }
-    }
-    // Validate spice level price
-    if (submitted.spiceLevel && actual.spiceLevels) {
-      const actualSpice = actual.spiceLevels.find(
-        (s: any) =>
-          s.id === submitted.spiceLevel.id ||
-          s.name === submitted.spiceLevel.name,
-      );
-      if (
-        actualSpice &&
-        Math.abs(actualSpice.price - submitted.spiceLevel.price) > 0.01
-      ) {
-        throw new BadRequestException(
-          `Spice level price for "${itemName}" has changed. Please refresh.`,
-        );
-      }
-    }
-    // Validate add-on prices
-    if (submitted.addOns && actual.addOns) {
-      for (const submittedAddOn of submitted.addOns) {
-        const actualAddOn = actual.addOns.find(
-          (a: any) =>
-            a.id === submittedAddOn.id || a.name === submittedAddOn.name,
-        );
-        if (
-          actualAddOn &&
-          Math.abs(actualAddOn.price - submittedAddOn.price) > 0.01
-        ) {
-          throw new BadRequestException(
-            `Add-on "${submittedAddOn.name}" price for "${itemName}" has changed. Please refresh.`,
-          );
-        }
-      }
-    }
-  }
 
   private calculateItemTotal(item: {
     basePrice: number;
@@ -372,6 +326,19 @@ export class CustomerOrderService {
       );
     }
 
+    // Idempotent retry (BE-01), before the per-phone cooldown that the first
+    // attempt armed.
+    const idempotencyKey = dto.idempotencyKey;
+    const fingerprint = idempotencyKey ? requestFingerprint(dto) : null;
+    if (idempotencyKey) {
+      const replay = await this.findQrOrderReplay(
+        restaurant.id,
+        idempotencyKey,
+        fingerprint!,
+      );
+      if (replay) return replay;
+    }
+
     // Per-phone spam protection
     this.checkPhoneCooldown(dto.customerPhone, restaurant.id);
 
@@ -408,8 +375,10 @@ export class CustomerOrderService {
     const menuJson = menuData?.categories as unknown as {
       categories: any[];
       items: any[];
+      modifierGroups?: ModifierMenuGroup[];
     } | null;
     const allMenuItems: any[] = menuJson?.items || [];
+    const groupPrices = groupOptionPrices(menuJson?.modifierGroups);
 
     // Build a lookup map: menuItemId → menu item
     const menuItemMap = new Map<string, any>();
@@ -439,14 +408,9 @@ export class CustomerOrderService {
           `Price for "${menuItem.name}" has changed. Please refresh and try again.`,
         );
       }
-      // Validate modifier prices if present
-      if (dtoItem.modifiers && menuItem.modifiers) {
-        this.validateModifierPrices(
-          dtoItem.modifiers,
-          menuItem.modifiers,
-          menuItem.name,
-        );
-      }
+      // Same option-id contract as POS (CUS-17): real ids of this item or a
+      // modifier group, at their current price.
+      assertModifiersMatchMenu(menuItem, groupPrices, dtoItem.modifiers);
     }
 
     // Find or create the per-restaurant Customer by phone. Same encrypted-PII
@@ -556,56 +520,71 @@ export class CustomerOrderService {
       },
     ];
 
-    const order = await this.prisma.$transaction(async (tx) => {
-      const created = await tx.order.create({
-        data: {
-          orderNumber,
-          restaurantId: restaurant.id,
-          currency: restaurant.currency,
-          customerId: customer.id,
-          tableId: table.id,
-          tableNumber: dto.tableNumber,
-          staffId: null,
-          staffName: null,
-          orderSource: 'customer_qr',
-          orderType: 'dine_in',
-          customerInfo: {
-            name: dto.customerName,
-            phone: dto.customerPhone,
-            trackingToken,
-          } as object,
-          items: orderItems as unknown as object[],
-          pricing: pricing as unknown as object,
-          discountsApplied: [],
-          paymentStatus: 'pending',
-          balanceDue: pricing.total,
-          status: 'pending_approval',
-          priority: 'normal',
-          timestamps: timestamps as unknown as object,
-          auditTrail: auditTrail as unknown as object[],
-        },
-        include: { table: true },
-      });
-
-      await tx.auditLog.create({
-        data: {
-          restaurantId: restaurant.id,
-          userId: null,
-          action: 'order.create',
-          resource: 'order',
-          resourceId: created.id,
-          details: {
+    let order: Prisma.OrderGetPayload<{ include: { table: true } }>;
+    try {
+      order = await this.prisma.$transaction(async (tx) => {
+        const created = await tx.order.create({
+          data: {
             orderNumber,
-            orderSource: 'customer_qr',
-            customerName: dto.customerName,
+            restaurantId: restaurant.id,
+            currency: restaurant.currency,
+            idempotencyKey: idempotencyKey ?? null,
+            idempotencyHash: fingerprint,
+            customerId: customer.id,
+            tableId: table.id,
             tableNumber: dto.tableNumber,
-            total: pricing.total,
-          } as object,
-        },
-      });
+            staffId: null,
+            staffName: null,
+            orderSource: 'customer_qr',
+            orderType: 'dine_in',
+            customerInfo: {
+              name: dto.customerName,
+              phone: dto.customerPhone,
+              trackingToken,
+            } as object,
+            items: orderItems as unknown as object[],
+            pricing: pricing as unknown as object,
+            discountsApplied: [],
+            paymentStatus: 'pending',
+            balanceDue: pricing.total,
+            status: 'pending_approval',
+            priority: 'normal',
+            timestamps: timestamps as unknown as object,
+            auditTrail: auditTrail as unknown as object[],
+          },
+          include: { table: true },
+        });
 
-      return created;
-    });
+        await tx.auditLog.create({
+          data: {
+            restaurantId: restaurant.id,
+            userId: null,
+            action: 'order.create',
+            resource: 'order',
+            resourceId: created.id,
+            details: {
+              orderNumber,
+              orderSource: 'customer_qr',
+              customerName: dto.customerName,
+              tableNumber: dto.tableNumber,
+              total: pricing.total,
+            } as object,
+          },
+        });
+
+        return created;
+      });
+    } catch (error) {
+      if (idempotencyKey && isUniqueViolation(error)) {
+        const replay = await this.findQrOrderReplay(
+          restaurant.id,
+          idempotencyKey,
+          fingerprint!,
+        );
+        if (replay) return replay;
+      }
+      throw error;
+    }
 
     // Increment order usage
     await this.usageTrackingService.incrementOrderUsage(restaurant.id);
@@ -625,6 +604,39 @@ export class CustomerOrderService {
         createdAt: order.createdAt,
       },
       trackingToken,
+    };
+  }
+
+  /**
+   * The response for a QR order an earlier request placed with this
+   * idempotency key, or null. A key reused with a different body, or one that
+   * belongs to an order from another channel, is a 409.
+   */
+  private async findQrOrderReplay(
+    restaurantId: string,
+    idempotencyKey: string,
+    fingerprint: string,
+  ) {
+    const order = await this.prisma.order.findUnique({
+      where: { restaurantId_idempotencyKey: { restaurantId, idempotencyKey } },
+    });
+    if (!order) return null;
+    if (order.orderSource !== 'customer_qr') throw idempotencyKeyReused();
+    assertSameRequest(order.idempotencyHash, fingerprint);
+    const info = (order.customerInfo ?? {}) as { trackingToken?: string };
+    return {
+      order: {
+        id: order.id,
+        orderNumber: order.orderNumber,
+        status: order.status,
+        paymentStatus: order.paymentStatus,
+        items: order.items,
+        pricing: order.pricing,
+        tableNumber: order.tableNumber,
+        createdAt: order.createdAt,
+      },
+      trackingToken: info.trackingToken as string,
+      idempotentReplay: true as const,
     };
   }
 

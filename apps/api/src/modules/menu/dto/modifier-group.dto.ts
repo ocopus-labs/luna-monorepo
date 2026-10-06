@@ -13,6 +13,17 @@ import {
 import { Type } from 'class-transformer';
 
 export class ModifierGroupOptionDto {
+  /**
+   * The option's id. Send it back unchanged when editing; the server keeps an
+   * existing option's id (matched by id, else by name) and mints one for a
+   * new option (BE-04).
+   */
+  @IsString()
+  @IsNotEmpty()
+  @IsOptional()
+  @MaxLength(100)
+  id?: string;
+
   @IsString()
   @IsNotEmpty()
   @MaxLength(100)

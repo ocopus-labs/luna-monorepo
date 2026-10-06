@@ -23,7 +23,7 @@ import {
   TableMaintenanceLog,
 } from './interfaces';
 import { ReservationService } from 'src/modules/reservation/reservation.service';
-import { AuditLogService } from 'src/lib/common';
+import { AuditLogService, businessToday } from 'src/lib/common';
 
 @Injectable()
 export class TableService {
@@ -149,13 +149,16 @@ export class TableService {
   }
 
   async findAll(restaurantId: string) {
+    // "Today" is the business's calendar day, not the server's UTC one (BE-DR-08).
+    const today = await businessToday(this.prisma, restaurantId);
     const tables = await this.prisma.table.findMany({
       where: { restaurantId },
       orderBy: { tableNumber: 'asc' },
       include: {
         reservations: {
           where: {
-            reservationDate: new Date().toISOString().split('T')[0],
+            restaurantId,
+            reservationDate: today,
             status: { in: ['pending', 'confirmed', 'seated'] },
           },
           orderBy: { reservationTime: 'asc' },
@@ -396,9 +399,10 @@ export class TableService {
     > | null;
 
     // Check if there are more active reservations today — if so, revert to 'reserved'
-    const today = new Date().toISOString().split('T')[0];
+    const today = await businessToday(this.prisma, restaurantId);
     const activeReservations = await this.prisma.reservation.count({
       where: {
+        restaurantId,
         tableId: id,
         reservationDate: today,
         status: { in: ['pending', 'confirmed'] },

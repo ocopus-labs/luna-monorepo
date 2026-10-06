@@ -55,3 +55,18 @@ export type Business = Restaurant;
 export interface BusinessWithUsers extends Business {
   businessUsers: BusinessUser[];
 }
+
+/** A `GET /business` row: the business and the caller's effective access. */
+export type BusinessListItem = Business & {
+  role: string;
+  franchiseAccess: boolean;
+};
+
+/** `GET /business/slug/:slug/context` before the controller shapes it. */
+export interface BusinessContext {
+  business: Business;
+  role: string;
+  subscription: any | null;
+  effectivePermissions: string[];
+  franchiseAccess: boolean;
+}
