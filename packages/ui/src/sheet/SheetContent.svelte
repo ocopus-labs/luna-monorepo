@@ -1,0 +1,57 @@
+<script lang="ts">
+  import { Dialog as DialogPrimitive } from 'bits-ui';
+  import X from '@lucide/svelte/icons/x';
+  import type { Snippet } from 'svelte';
+  import { cn } from '../utils';
+
+  type Side = 'left' | 'right' | 'bottom';
+  type Props = Omit<DialogPrimitive.ContentProps, 'child'> & {
+    side?: Side;
+    closeLabel?: string;
+    showClose?: boolean;
+    children?: Snippet;
+  };
+
+  let {
+    ref = $bindable(null),
+    side = 'right',
+    class: className,
+    closeLabel = 'Close',
+    showClose = true,
+    children,
+    ...rest
+  }: Props = $props();
+
+  const sideClass: Record<Side, string> = {
+    left: 'inset-y-0 left-0 h-dvh w-[min(22rem,100%-3rem)] border-r data-[state=open]:animate-sheet-in-left',
+    right:
+      'inset-y-0 right-0 h-dvh w-[min(22rem,100%-3rem)] border-l data-[state=open]:animate-sheet-in-right',
+    bottom:
+      'inset-x-0 bottom-0 max-h-[calc(100dvh-1rem)] rounded-t-2xl border-t pb-[env(safe-area-inset-bottom)] data-[state=open]:animate-sheet-in-bottom',
+  };
+</script>
+
+<DialogPrimitive.Portal>
+  <DialogPrimitive.Overlay
+    class="fixed inset-0 z-50 bg-foreground/40 data-[state=closed]:animate-fade-out data-[state=open]:animate-fade-in"
+  />
+  <DialogPrimitive.Content
+    bind:ref
+    class={cn(
+      'fixed z-50 flex flex-col gap-4 overflow-y-auto bg-popover p-5 text-popover-foreground shadow-xl',
+      sideClass[side],
+      className as string,
+    )}
+    {...rest}
+  >
+    {@render children?.()}
+    {#if showClose}
+      <DialogPrimitive.Close
+        class="absolute top-2 right-2 inline-flex size-11 cursor-pointer items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+      >
+        <X class="size-5" aria-hidden="true" />
+        <span class="sr-only">{closeLabel}</span>
+      </DialogPrimitive.Close>
+    {/if}
+  </DialogPrimitive.Content>
+</DialogPrimitive.Portal>

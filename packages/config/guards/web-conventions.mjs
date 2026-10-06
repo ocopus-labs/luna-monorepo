@@ -15,7 +15,7 @@
  *                 (packages/ui itself is exempt: it builds those primitives.)
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join, relative, sep } from 'node:path';
 
 const args = process.argv.slice(2);
 const checkTokens = args.includes('--tokens');
@@ -56,7 +56,7 @@ for (const dir of dirs) {
   for (const file of walk(dir)) {
     if (/\.(test|spec)\.ts$/.test(file)) continue;
     const src = stripComments(readFileSync(file, 'utf8'));
-    const where = relative(process.cwd(), file).replaceAll('\', '/');
+    const where = relative(process.cwd(), file).split(sep).join('/');
     if (checkTokens) {
       for (const re of [GREY, HEX_UTILITY]) {
         for (const m of src.matchAll(re)) {
