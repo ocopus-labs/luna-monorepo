@@ -1,0 +1,124 @@
+import { toApiError } from '@ocopus/contract';
+import { apiUrl } from '../http/clients';
+
+/**
+ * Staff authentication against Better Auth at `/api/auth` (PRD 00 §5,
+ * PRD 01). Better Auth is mounted on Express outside the Nest pipeline, so
+ * these endpoints are not in the OpenAPI contract; this is a thin, typed REST
+ * wrapper over the handful of endpoints the shell needs. Errors are thrown as
+ * the contract's `ApiError` (Better Auth bodies carry `code` and `message`).
+ *
+ * The customer identity (`/api/customer-auth`) is a separate system and gets
+ * its own wrapper in PRD 06; nothing here may be used on storefront routes.
+ */
+
+export const STAFF_AUTH_BASE_PATH = '/api/auth';
+
+export interface StaffUser {
+  readonly id: string;
+  readonly email: string;
+  readonly name: string;
+  readonly image?: string | null;
+  readonly emailVerified: boolean;
+  /** Platform role (`user`, `super_admin`, …), from the admin plugin. */
+  readonly role?: string | null;
+  readonly banned?: boolean | null;
+  readonly twoFactorEnabled?: boolean | null;
+}
+
+export interface StaffSessionInfo {
+  readonly id: string;
+  readonly expiresAt: string;
+  /** Set while an admin impersonates this user (admin plugin). */
+  readonly impersonatedBy?: string | null;
+}
+
+export interface StaffSession {
+  readonly user: StaffUser;
+  readonly session: StaffSessionInfo;
+}
+
+export type EmailSignInResult =
+  | { readonly kind: 'signed-in'; readonly user: StaffUser }
+  /** Better Auth `twoFactorRedirect: true`: show the second-factor step (`FND-FR-24`). */
+  | { readonly kind: 'two-factor' };
+
+export interface StaffAuthOptions {
+  /** API origin (`PUBLIC_API_BASE`); `''` = same origin. */
+  baseUrl: string;
+  fetch?: typeof fetch;
+  /** Extra headers, e.g. the forwarded `cookie` during SSR. */
+  headers?: Record<string, string>;
+}
+
+export interface StaffAuth {
+  getSession(): Promise<StaffSession | null>;
+  signInEmail(input: {
+    email: string;
+    password: string;
+    rememberMe?: boolean;
+    callbackURL?: string;
+  }): Promise<EmailSignInResult>;
+  /** Returns the provider URL to navigate to. */
+  signInSocial(input: {
+    provider: 'google';
+    callbackURL: string;
+    errorCallbackURL?: string;
+  }): Promise<{ url: string }>;
+  signOut(): Promise<void>;
+}
+
+export function createStaffAuth(options: StaffAuthOptions): StaffAuth {
+  const doFetch = options.fetch ?? fetch;
+  const url = (path: string) => apiUrl(options.baseUrl, `${STAFF_AUTH_BASE_PATH}${path}`);
+
+  async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+    const response = await doFetch(url(path), {
+      method,
+      credentials: 'include',
+      cache: 'no-store',
+      headers: {
+        accept: 'application/json',
+        ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
+        ...options.headers,
+      },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    });
+    const text = await response.text();
+    let parsed: unknown = null;
+    if (text) {
+      try {
+        parsed = JSON.parse(text);
+      } catch {
+        parsed = text;
+      }
+    }
+    if (!response.ok) throw toApiError(response, parsed);
+    return parsed as T;
+  }
+
+  return {
+    async getSession() {
+      const result = await call<StaffSession | null>('GET', '/get-session');
+      return result && typeof result === 'object' && 'user' in result ? result : null;
+    },
+    async signInEmail(input) {
+      const result = await call<{ twoFactorRedirect?: boolean; user?: StaffUser }>(
+        'POST',
+        '/sign-in/email',
+        input,
+      );
+      if (result?.twoFactorRedirect) return { kind: 'two-factor' };
+      if (!result?.user) throw new Error('Sign-in returned no user');
+      return { kind: 'signed-in', user: result.user };
+    },
+    async signInSocial(input) {
+      const result = await call<{ url?: string }>('POST', '/sign-in/social', input);
+      if (!result?.url) throw new Error('Sign-in returned no provider URL');
+      return { url: result.url };
+    },
+    async signOut() {
+      await call('POST', '/sign-out', {});
+    },
+  };
+}

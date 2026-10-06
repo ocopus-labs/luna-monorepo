@@ -1,0 +1,60 @@
+{
+  "name": "@ocopus/client-core",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Framework-agnostic client state for the web app: typed API clients and 401 policies, error handling, TanStack Query setup, section states, formatting and safeReturnTo. Svelte 5 rune bindings live under the ./svelte subpath.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./svelte": {
+      "types": "./src/svelte/index.ts",
+      "svelte": "./src/svelte/index.ts",
+      "default": "./src/svelte/index.ts"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "typecheck": "svelte-check --tsconfig ./tsconfig.json",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "test": "vitest run",
+    "format": "prettier --write ."
+  },
+  "dependencies": {
+    "@ocopus/contract": "workspace:*",
+    "@ocopus/domain": "workspace:*",
+    "@tanstack/query-core": "^5.104.1"
+  },
+  "peerDependencies": {
+    "@tanstack/svelte-query": "^6.3.1",
+    "svelte": "^5.57.1"
+  },
+  "peerDependenciesMeta": {
+    "@tanstack/svelte-query": {
+      "optional": true
+    },
+    "svelte": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@ocopus/config": "workspace:*",
+    "@tanstack/svelte-query": "^6.3.1",
+    "eslint": "^10.12.0",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-svelte": "^3.23.0",
+    "globals": "^17.13.0",
+    "prettier": "^3.9.9",
+    "svelte": "^5.57.1",
+    "svelte-check": "^4.7.6",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.71.1",
+    "vitest": "^5.0.3"
+  }
+}

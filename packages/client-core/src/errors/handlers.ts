@@ -1,0 +1,161 @@
+import { ApiError } from '@ocopus/contract';
+import { isErrorCode, type ErrorCode } from '@ocopus/domain';
+
+/**
+ * Per-code error handling (PRD 00 §7). Precedence (§7.1): (1) a registered
+ * handler for `code`; (2) the server `message` for any 4xx that has one;
+ * (3) a status sentence, only for network, timeout and 5xx. Server messages
+ * are never replaced by generic copy.
+ */
+
+export type ErrorKind =
+  | 'business-suspended'
+  | 'business-deleted'
+  | 'no-access'
+  | 'franchise-inactive'
+  | 'forbidden'
+  | 'feature-disabled'
+  | 'plan-required'
+  | 'grace-readonly'
+  | 'rate-limited'
+  | 'inline'
+  | 'payment-blocked'
+  | 'pending'
+  | 'session-expired'
+  | 'not-found'
+  | 'conflict'
+  | 'validation'
+  | 'server'
+  | 'network';
+
+export interface ErrorHandler {
+  readonly kind: ErrorKind;
+  /** Copy that replaces the server message; omit to show the server message. */
+  readonly message?: string;
+}
+
+/** §7.2. Codes owned by area PRDs (assistant, customer auth) are merged in by callers. */
+export const ERROR_HANDLERS = {
+  BUSINESS_SUSPENDED: { kind: 'business-suspended' },
+  BUSINESS_DELETED: { kind: 'business-deleted' },
+  BUSINESS_NOT_FOUND: { kind: 'no-access' },
+  TEAM_SELF_EDIT: { kind: 'inline', message: "You can't change your own role or access" },
+  TEAM_TARGET_SENIOR: {
+    kind: 'inline',
+    message: 'Only someone more senior can change this member',
+  },
+  TEAM_OWNER_REQUIRED: { kind: 'inline', message: 'Only an owner can change managers or owners' },
+  TEAM_ROLE_ESCALATION: { kind: 'inline' },
+  TEAM_PERMISSION_ESCALATION: { kind: 'inline' },
+  TEAM_FRANCHISE_OUTRANKS: {
+    kind: 'inline',
+    message: 'This person is a franchise owner; manage them in the franchise',
+  },
+  LAST_OWNER: { kind: 'inline', message: 'Add or promote another owner first' },
+  LAST_FRANCHISE_OWNER: { kind: 'inline', message: 'Add or promote another owner first' },
+  FOUNDING_OWNER_REQUIRED: { kind: 'inline', message: 'Only the founding owner can do this' },
+  FOUNDING_OWNER_PROTECTED: {
+    kind: 'inline',
+    message: "The founding owner can't be removed or demoted",
+  },
+  FRANCHISE_INACTIVE: { kind: 'franchise-inactive' },
+  API_KEY_ROLE_REQUIRED: { kind: 'forbidden' },
+  PLAN_FEATURE_REQUIRED: { kind: 'plan-required' },
+  FEATURE_DISABLED: { kind: 'feature-disabled' },
+  FEATURE_GRACE_READONLY: { kind: 'grace-readonly' },
+  RATE_LIMITED: { kind: 'rate-limited' },
+  OTP_RATE_LIMITED: { kind: 'rate-limited' },
+  PAID_ORDER_EDIT_REQUIRES_MANAGER: { kind: 'inline', message: 'A manager must edit a paid order' },
+  DISCOUNT_REQUIRES_MANAGER: { kind: 'inline', message: 'Discount needs a manager' },
+  ORDER_HAS_PAYMENTS: {
+    kind: 'inline',
+    message: 'This order has payments; refund or void them first',
+  },
+  REFUND_REQUIRED: { kind: 'inline', message: 'Refund the excess first' },
+  REFUND_IN_PROGRESS: { kind: 'pending', message: 'A refund is already running' },
+  GATEWAY_REFUND_PENDING: { kind: 'pending', message: 'Refund submitted, awaiting the gateway' },
+  GATEWAY_REFUND_FAILED: { kind: 'inline' },
+  PAYMENT_NOT_APPLIED: { kind: 'payment-blocked' },
+  PAYMENTS_UNAVAILABLE: { kind: 'payment-blocked' },
+  GATEWAY_METHOD_NOT_MANUAL: {
+    kind: 'inline',
+    message: 'This method must be paid through the gateway',
+  },
+  GATEWAY_NOT_CONFIGURED: { kind: 'payment-blocked' },
+  PHONE_VERIFICATION_REQUIRED: { kind: 'inline' },
+  INVALID_ORIGIN: { kind: 'inline', message: "This store can't be reached from this address" },
+  UNAUTHENTICATED: { kind: 'session-expired' },
+  FORBIDDEN: { kind: 'forbidden' },
+  NOT_FOUND: { kind: 'not-found' },
+} as const satisfies Partial<Record<ErrorCode, ErrorHandler>>;
+
+export type HandledErrorCode = keyof typeof ERROR_HANDLERS;
+
+export interface PresentedError {
+  readonly kind: ErrorKind;
+  readonly message: string;
+  readonly status: number;
+  readonly code?: string;
+  readonly retryAfterSeconds?: number;
+  readonly details?: unknown;
+}
+
+/** Default wait when a 429 carries no `Retry-After` (§7.2). */
+export const DEFAULT_RETRY_AFTER_SECONDS = 30;
+
+export const STATUS_SENTENCES = {
+  network: "Can't reach the server. Check your connection and try again.",
+  timeout: 'The server took too long to respond. Try again.',
+  server: 'Something went wrong on our side. Try again.',
+} as const;
+
+function kindForStatus(status: number): ErrorKind {
+  if (status === 401) return 'session-expired';
+  if (status === 403) return 'forbidden'; // a codeless 403 is reason `role` (GAPS-20)
+  if (status === 404) return 'not-found';
+  if (status === 409) return 'conflict';
+  if (status === 429) return 'rate-limited';
+  return 'validation';
+}
+
+function isTimeout(err: ApiError): boolean {
+  const cause = (err as { cause?: unknown }).cause;
+  return (
+    !!cause && typeof cause === 'object' && (cause as { name?: string }).name === 'TimeoutError'
+  );
+}
+
+export function toPresentedError(
+  error: unknown,
+  handlers: Readonly<Partial<Record<string, ErrorHandler>>> = ERROR_HANDLERS,
+): PresentedError {
+  if (!(error instanceof ApiError)) {
+    return { kind: 'network', status: 0, message: STATUS_SENTENCES.network };
+  }
+  const handler = error.code ? handlers[error.code] : undefined;
+  const rateLimited = error.status === 429 || handler?.kind === 'rate-limited';
+  const retryAfterSeconds = rateLimited
+    ? (error.retryAfterSeconds ?? DEFAULT_RETRY_AFTER_SECONDS)
+    : error.retryAfterSeconds;
+  const base = {
+    status: error.status,
+    ...(error.code ? { code: error.code } : {}),
+    ...(error.details !== undefined ? { details: error.details } : {}),
+    ...(retryAfterSeconds !== undefined ? { retryAfterSeconds } : {}),
+  };
+
+  if (handler) return { ...base, kind: handler.kind, message: handler.message ?? error.message };
+  if (error.status === 0) {
+    return {
+      ...base,
+      kind: 'network',
+      message: isTimeout(error) ? STATUS_SENTENCES.timeout : STATUS_SENTENCES.network,
+    };
+  }
+  if (error.status >= 500) return { ...base, kind: 'server', message: STATUS_SENTENCES.server };
+  return { ...base, kind: kindForStatus(error.status), message: error.message };
+}
+
+/** Every code with a registered handler; asserted against the registry in tests. */
+export const HANDLED_ERROR_CODES: readonly ErrorCode[] =
+  Object.keys(ERROR_HANDLERS).filter(isErrorCode);

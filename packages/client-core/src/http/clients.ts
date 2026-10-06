@@ -1,0 +1,79 @@
+import { createApiClient, type ApiClient } from '@ocopus/contract';
+
+/**
+ * The two API clients (PRD 00 `FND-FR-21`). Each route class uses only its
+ * own: the staff client for staff/admin routes (401 → staff login with
+ * `returnTo`), the customer client for the storefront (401 → customer sign-in
+ * or guest state, never `/login`). Both send cookies, never cache, and time
+ * out after 15 s by default (`FND-FR-37`).
+ */
+
+export type ClientKind = 'staff' | 'customer';
+
+export const DEFAULT_TIMEOUT_MS = 15_000;
+
+export interface ClientPolicyOptions {
+  /** API origin, e.g. `PUBLIC_API_BASE`; `''` means same origin (the dev proxy). */
+  baseUrl: string;
+  fetch?: (input: Request) => Promise<Response>;
+  timeoutMs?: number;
+  /** Called on any 401. Staff: go to `/login?returnTo=…&reason=session-expired`. */
+  onUnauthorized?: (response: Response) => void;
+  /** Called on a 503 `{ maintenance: true }` (`FND-FR-26`). */
+  onMaintenance?: (response: Response) => void;
+  headers?: Record<string, string>;
+}
+
+export interface PolicyClient {
+  readonly kind: ClientKind;
+  readonly api: ApiClient;
+}
+
+async function isMaintenance(response: Response): Promise<boolean> {
+  if (response.status !== 503) return false;
+  try {
+    const body: unknown = await response.clone().json();
+    return (
+      !!body && typeof body === 'object' && (body as { maintenance?: unknown }).maintenance === true
+    );
+  } catch {
+    return false;
+  }
+}
+
+function createPolicyClient(kind: ClientKind, options: ClientPolicyOptions): PolicyClient {
+  const api = createApiClient({
+    baseUrl: options.baseUrl,
+    fetch: options.fetch,
+    headers: options.headers,
+  });
+  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  api.use({
+    onRequest({ request }) {
+      if (timeoutMs <= 0) return request;
+      const signal = AbortSignal.any([request.signal, AbortSignal.timeout(timeoutMs)]);
+      return new Request(request, { signal });
+    },
+    async onResponse({ response }) {
+      if (response.status === 401) options.onUnauthorized?.(response);
+      else if (options.onMaintenance && (await isMaintenance(response))) {
+        options.onMaintenance(response);
+      }
+      return response;
+    },
+  });
+  return { kind, api };
+}
+
+export function createStaffClient(options: ClientPolicyOptions): PolicyClient {
+  return createPolicyClient('staff', options);
+}
+
+export function createCustomerClient(options: ClientPolicyOptions): PolicyClient {
+  return createPolicyClient('customer', options);
+}
+
+/** `${base}/${path}` with exactly one slash between them (`FND-FR-95`). */
+export function apiUrl(baseUrl: string, path: string): string {
+  return `${baseUrl.replace(/\/+$/, '')}/${path.replace(/^\/+/, '')}`;
+}

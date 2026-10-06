@@ -1,0 +1,42 @@
+import type { QueryClient } from '@tanstack/query-core';
+
+/**
+ * Query keys (PRD 00 `FND-FR-32`). Every load declares its key here and every
+ * mutation names the keys it refreshes. Business-scoped keys all start with
+ * `['biz', businessId]`, so switching business can drop everything belonging
+ * to the old one in one call (`FND-FR-09`).
+ */
+export const queryKeys = {
+  session: () => ['session'] as const,
+  account: {
+    businesses: () => ['account', 'businesses'] as const,
+  },
+  businessContext: (slug: string) => ['business-context', slug] as const,
+  business: (businessId: string) => ['biz', businessId] as const,
+  businessResource: (businessId: string, resource: string, params?: Record<string, unknown>) =>
+    params === undefined
+      ? (['biz', businessId, resource] as const)
+      : (['biz', businessId, resource, params] as const),
+} as const;
+
+/** Refetch everything for one business (after a write that touches many sections). */
+export function invalidateBusiness(client: QueryClient, businessId: string): Promise<void> {
+  return client.invalidateQueries({ queryKey: queryKeys.business(businessId) });
+}
+
+/**
+ * Drop every query of a business you are leaving (`FND-FR-09`): in-flight
+ * requests are cancelled and cached data removed, so nothing from business A
+ * can render on business B.
+ */
+export async function releaseBusiness(client: QueryClient, businessId: string): Promise<void> {
+  const queryKey = queryKeys.business(businessId);
+  await client.cancelQueries({ queryKey });
+  client.removeQueries({ queryKey });
+}
+
+/** Identity switch / sign-out: cancel and clear every query (`FND-FR-76` step 4). */
+export async function clearAllQueries(client: QueryClient): Promise<void> {
+  await client.cancelQueries();
+  client.clear();
+}
