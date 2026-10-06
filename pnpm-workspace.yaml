@@ -34,8 +34,11 @@ overrides:
   'uuid@<11.1.1': 11.1.1
 
 # Install scripts deliberately not run: @firebase/util and protobufjs only print
-# notices, and msgpackr-extract falls back to its prebuilt/JS path.
+# notices, msgpackr-extract falls back to its prebuilt/JS path, and
+# @parcel/watcher (Jest 30.5's haste map) uses its per-platform prebuilt
+# package; its script only compiles from source when none matches.
 ignoredBuiltDependencies:
   - '@firebase/util'
+  - '@parcel/watcher'
   - msgpackr-extract
   - protobufjs
