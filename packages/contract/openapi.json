@@ -239,6 +239,8 @@
             "items": {
               "$ref": "#/components/schemas/OrderItemDto"
             },
+            "maxItems": 200,
+            "minItems": 1,
             "type": "array"
           }
         },
@@ -1571,6 +1573,9 @@
           "id": {
             "type": "string"
           },
+          "isAvailable": {
+            "type": "boolean"
+          },
           "isDefault": {
             "type": "boolean"
           },
@@ -1690,6 +1695,9 @@
         "properties": {
           "id": {
             "type": "string"
+          },
+          "isAvailable": {
+            "type": "boolean"
           },
           "isDefault": {
             "type": "boolean"
@@ -3126,6 +3134,8 @@
             "items": {
               "$ref": "#/components/schemas/OrderItemDto"
             },
+            "maxItems": 200,
+            "minItems": 1,
             "type": "array"
           },
           "managerApprovalToken": {
@@ -4408,6 +4418,101 @@
         },
         "type": "object"
       },
+      "KotItemDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "menuItemId": {
+            "type": "string"
+          },
+          "modifiers": {
+            "additionalProperties": true,
+            "description": "Options as stored on the order line.",
+            "type": "object"
+          },
+          "name": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "menuItemId",
+          "name",
+          "quantity",
+          "status"
+        ],
+        "type": "object"
+      },
+      "KotPayloadDto": {
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "isReprint": {
+            "type": "boolean"
+          },
+          "items": {
+            "description": "The order's non-cancelled lines.",
+            "items": {
+              "$ref": "#/components/schemas/KotItemDto"
+            },
+            "type": "array"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "orderType": {
+            "type": "string"
+          },
+          "printedAt": {
+            "type": "string"
+          },
+          "reprintedAt": {
+            "description": "Set on a reprint.",
+            "type": "string"
+          },
+          "staffName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "tableNumber": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "orderNumber",
+          "orderType",
+          "items",
+          "createdAt",
+          "printedAt",
+          "isReprint"
+        ],
+        "type": "object"
+      },
+      "KotPrintResponseDto": {
+        "properties": {
+          "kot": {
+            "$ref": "#/components/schemas/KotPayloadDto"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "kot"
+        ],
+        "type": "object"
+      },
       "ManagerApprovalDiscountDto": {
         "properties": {
           "type": {
@@ -4650,6 +4755,10 @@
             "description": "The option's id. Send it back unchanged when editing; the server keeps an\nexisting option's id (matched by id, else by name) and mints one for a\nnew option sent without it (BE-04).",
             "maxLength": 100,
             "type": "string"
+          },
+          "isAvailable": {
+            "description": "`false` marks the option sold out: orders carrying it are refused.",
+            "type": "boolean"
           },
           "isDefault": {
             "type": "boolean"
@@ -4919,6 +5028,10 @@
             "description": "The option's id. Send it back unchanged when editing; the server keeps an\nexisting option's id (matched by id, else by name) and mints one for a\nnew option (BE-04).",
             "maxLength": 100,
             "type": "string"
+          },
+          "isAvailable": {
+            "description": "`false` marks the option sold out: orders carrying it are refused.",
+            "type": "boolean"
           },
           "isDefault": {
             "type": "boolean"
@@ -5399,6 +5512,7 @@
             "type": "number"
           },
           "menuItemId": {
+            "maxLength": 100,
             "type": "string"
           },
           "modifiers": {
@@ -5409,6 +5523,7 @@
             "type": "string"
           },
           "quantity": {
+            "maximum": 999,
             "minimum": 1,
             "type": "number"
           }
@@ -5424,9 +5539,11 @@
       "OrderItemModifierDto": {
         "properties": {
           "id": {
+            "maxLength": 100,
             "type": "string"
           },
           "name": {
+            "maxLength": 255,
             "type": "string"
           },
           "price": {
@@ -5515,6 +5632,51 @@
         ],
         "type": "object"
       },
+      "OrderQuoteLineDto": {
+        "properties": {
+          "basePrice": {
+            "description": "The item's menu price, per unit.",
+            "type": "number"
+          },
+          "lineIndex": {
+            "description": "Index of the line in the request's `items`.",
+            "type": "number"
+          },
+          "menuItemId": {
+            "type": "string"
+          },
+          "modifierUnitPrice": {
+            "description": "Menu price of the chosen options, per unit.",
+            "type": "number"
+          },
+          "name": {
+            "description": "The menu's name for the item.",
+            "type": "string"
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "taxRate": {
+            "description": "Tax rate applied to the line, percent.",
+            "type": "number"
+          },
+          "totalPrice": {
+            "description": "(basePrice + modifierUnitPrice) × quantity.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "lineIndex",
+          "menuItemId",
+          "name",
+          "quantity",
+          "basePrice",
+          "modifierUnitPrice",
+          "totalPrice",
+          "taxRate"
+        ],
+        "type": "object"
+      },
       "OrderQuoteResponseDto": {
         "properties": {
           "currency": {
@@ -5531,6 +5693,13 @@
             "nullable": true,
             "type": "object"
           },
+          "lines": {
+            "description": "Each line as priced from the menu.",
+            "items": {
+              "$ref": "#/components/schemas/OrderQuoteLineDto"
+            },
+            "type": "array"
+          },
           "pricing": {
             "allOf": [
               {
@@ -5542,7 +5711,339 @@
         },
         "required": [
           "pricing",
-          "currency"
+          "currency",
+          "lines"
+        ],
+        "type": "object"
+      },
+      "OrderReceiptBusinessDto": {
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "gstin": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "OrderReceiptDiscountDto": {
+        "properties": {
+          "amount": {
+            "type": "number"
+          },
+          "code": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "fixed",
+              "percentage"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "type",
+          "value",
+          "amount"
+        ],
+        "type": "object"
+      },
+      "OrderReceiptDto": {
+        "properties": {
+          "business": {
+            "$ref": "#/components/schemas/OrderReceiptBusinessDto"
+          },
+          "discounts": {
+            "items": {
+              "$ref": "#/components/schemas/OrderReceiptDiscountDto"
+            },
+            "type": "array"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/OrderReceiptLineDto"
+            },
+            "type": "array"
+          },
+          "order": {
+            "$ref": "#/components/schemas/OrderReceiptOrderDto"
+          },
+          "payments": {
+            "items": {
+              "$ref": "#/components/schemas/OrderReceiptPaymentDto"
+            },
+            "type": "array"
+          },
+          "pricing": {
+            "$ref": "#/components/schemas/OrderReceiptPricingDto"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/OrderReceiptTotalsDto"
+          }
+        },
+        "required": [
+          "business",
+          "order",
+          "lines",
+          "discounts",
+          "pricing",
+          "payments",
+          "totals"
+        ],
+        "type": "object"
+      },
+      "OrderReceiptLineDto": {
+        "properties": {
+          "modifiers": {
+            "description": "Chosen option names: size, spice level, add-ons.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "removals": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "specialInstructions": {
+            "type": "string"
+          },
+          "totalPrice": {
+            "type": "number"
+          },
+          "unitPrice": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "quantity",
+          "unitPrice",
+          "totalPrice",
+          "modifiers",
+          "removals"
+        ],
+        "type": "object"
+      },
+      "OrderReceiptOrderDto": {
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "invoiceNumber": {
+            "nullable": true,
+            "type": "string"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "orderType": {
+            "type": "string"
+          },
+          "paymentStatus": {
+            "type": "string"
+          },
+          "staffName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "tableNumber": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "orderNumber",
+          "invoiceNumber",
+          "orderType",
+          "status",
+          "paymentStatus",
+          "tableNumber",
+          "staffName",
+          "currency",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "OrderReceiptPaymentDto": {
+        "properties": {
+          "amount": {
+            "type": "number"
+          },
+          "cashReceived": {
+            "type": "number"
+          },
+          "change": {
+            "type": "number"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "paymentNumber": {
+            "type": "string"
+          },
+          "receiptNumber": {
+            "type": "string"
+          },
+          "refundedAmount": {
+            "type": "number"
+          },
+          "status": {
+            "type": "string"
+          },
+          "tipAmount": {
+            "type": "number"
+          },
+          "transactionReference": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "paymentNumber",
+          "method",
+          "status",
+          "amount",
+          "refundedAmount",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "OrderReceiptPricingDto": {
+        "properties": {
+          "deliveryFee": {
+            "type": "number"
+          },
+          "discountAmount": {
+            "type": "number"
+          },
+          "serviceCharge": {
+            "type": "number"
+          },
+          "subtotal": {
+            "type": "number"
+          },
+          "taxAmount": {
+            "type": "number"
+          },
+          "taxLines": {
+            "description": "The server's GST lines; empty when tax is a flat rate.",
+            "items": {
+              "$ref": "#/components/schemas/OrderReceiptTaxLineDto"
+            },
+            "type": "array"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "subtotal",
+          "discountAmount",
+          "serviceCharge",
+          "deliveryFee",
+          "taxAmount",
+          "taxLines",
+          "total"
+        ],
+        "type": "object"
+      },
+      "OrderReceiptResponseDto": {
+        "properties": {
+          "receipt": {
+            "$ref": "#/components/schemas/OrderReceiptDto"
+          }
+        },
+        "required": [
+          "receipt"
+        ],
+        "type": "object"
+      },
+      "OrderReceiptTaxLineDto": {
+        "properties": {
+          "amount": {
+            "type": "number"
+          },
+          "name": {
+            "description": "CGST, SGST, IGST, VAT, …",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "amount"
+        ],
+        "type": "object"
+      },
+      "OrderReceiptTotalsDto": {
+        "properties": {
+          "balanceDue": {
+            "type": "number"
+          },
+          "netPaid": {
+            "description": "Money held now (paid minus refunds).",
+            "type": "number"
+          },
+          "paid": {
+            "description": "Paid towards the order before refunds.",
+            "type": "number"
+          },
+          "refunded": {
+            "type": "number"
+          },
+          "tips": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "paid",
+          "refunded",
+          "netPaid",
+          "tips",
+          "balanceDue"
         ],
         "type": "object"
       },
@@ -7688,6 +8189,7 @@
             "type": "string"
           },
           "quantity": {
+            "maximum": 999,
             "minimum": 1,
             "type": "number"
           }
@@ -8364,10 +8866,10 @@
           "status": {
             "enum": [
               "available",
-              "occupied",
-              "reserved",
+              "out_of_service",
               "maintenance",
-              "out_of_service"
+              "occupied",
+              "reserved"
             ],
             "type": "string"
           },
@@ -8427,10 +8929,10 @@
           "status": {
             "enum": [
               "available",
-              "occupied",
-              "reserved",
+              "out_of_service",
               "maintenance",
-              "out_of_service"
+              "occupied",
+              "reserved"
             ],
             "type": "string"
           }
@@ -18535,6 +19037,84 @@
         ]
       }
     },
+    "/api/v1/business/{businessId}/orders/{orderId}/print-kot": {
+      "post": {
+        "operationId": "OrderController_printKot",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "orderId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KotPrintResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "First KOT print (BE-POS-04), audited as `order.kot_printed`. Once a KOT\nhas been printed this answers as a reprint (`isReprint: true`).",
+        "tags": [
+          "Order"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/orders/{orderId}/receipt": {
+      "get": {
+        "operationId": "OrderController_getOrderReceipt",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "orderId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderReceiptResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The per-order receipt (BE-POS-07): every line, the server's tax lines and\nevery payment on the order (a split lists each). No customer data.",
+        "tags": [
+          "Order"
+        ]
+      }
+    },
     "/api/v1/business/{businessId}/orders/{orderId}/receipt-deliveries": {
       "get": {
         "operationId": "ReceiptDeliveryController_getDeliveries",
@@ -18634,7 +19214,14 @@
           }
         ],
         "responses": {
-          "201": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KotPrintResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },

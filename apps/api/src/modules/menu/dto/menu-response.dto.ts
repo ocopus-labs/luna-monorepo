@@ -28,6 +28,7 @@ export class CatalogItemModifierOption implements MenuItemModifier {
   name: string;
   price: number;
   isDefault?: boolean;
+  isAvailable?: boolean;
   sortOrder: number;
 }
 
@@ -119,6 +120,7 @@ export class CatalogModifierGroupOption implements ModifierGroupOption {
   name: string;
   price: number;
   isDefault?: boolean;
+  isAvailable?: boolean;
   sortOrder: number;
 }
 

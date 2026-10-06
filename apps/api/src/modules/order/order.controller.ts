@@ -21,7 +21,9 @@ import { Throttle } from '@nestjs/throttler';
 import { ApiBody, ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
 import {
   CreateOrderResponseDto,
+  KotPrintResponseDto,
   OrderQuoteResponseDto,
+  OrderReceiptResponseDto,
 } from './dto/order-response.dto';
 import { OrderService } from './order.service';
 import {
@@ -310,6 +312,26 @@ export class OrderController {
     res.send(receiptData);
   }
 
+  /**
+   * The per-order receipt (BE-POS-07): every line, the server's tax lines and
+   * every payment on the order (a split lists each). No customer data.
+   */
+  @Get(':orderId/receipt')
+  @ApiOkResponse({ type: OrderReceiptResponseDto })
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.MANAGER,
+    USER_ROLES.STAFF,
+  )
+  async getOrderReceipt(
+    @Param('businessId') businessId: string,
+    @Param('orderId') orderId: string,
+  ) {
+    return this.orderService.getOrderReceipt(businessId, orderId);
+  }
+
   @Get(':orderId')
   async getOrderById(
     @Param('businessId') businessId: string,
@@ -554,7 +576,30 @@ export class OrderController {
     );
   }
 
+  /**
+   * First KOT print (BE-POS-04), audited as `order.kot_printed`. Once a KOT
+   * has been printed this answers as a reprint (`isReprint: true`).
+   */
+  @Post(':orderId/print-kot')
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: KotPrintResponseDto })
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.MANAGER,
+    USER_ROLES.STAFF,
+  )
+  async printKot(
+    @Param('businessId') businessId: string,
+    @Param('orderId') orderId: string,
+    @Session() session: UserSession,
+  ) {
+    return this.orderService.printKot(businessId, orderId, session.user.id);
+  }
+
   @Post(':orderId/reprint-kot')
+  @ApiOkResponse({ type: KotPrintResponseDto })
   @BusinessRoles(
     USER_ROLES.SUPER_ADMIN,
     USER_ROLES.FRANCHISE_OWNER,

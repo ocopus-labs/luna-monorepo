@@ -381,3 +381,79 @@ describe('online delivery fee from the zone (BE-24)', () => {
     expect(store.orders).toHaveLength(0);
   });
 });
+
+describe('online and QR price options from the menu (BE-43 linked groups)', () => {
+  const menu = {
+    categories: {
+      items: [
+        { ...MENU_ITEM, modifierGroupIds: ['g-sauce'] },
+        {
+          id: 'm-2',
+          name: 'Fries',
+          price: 50,
+          isAvailable: true,
+          categoryId: 'c-1',
+        },
+      ],
+      modifierGroups: [
+        {
+          id: 'g-sauce',
+          name: 'Sauce',
+          multiSelect: true,
+          options: [{ id: 'o-bbq', name: 'BBQ', price: 15 }],
+        },
+      ],
+    },
+  };
+  const lines = (menuItemId: string, basePrice: number) => [
+    {
+      menuItemId,
+      name: 'X',
+      quantity: 2,
+      basePrice,
+      modifiers: { addOns: [{ id: 'o-bbq', name: 'Gold', price: 15 }] },
+    },
+  ];
+
+  it('stores the menu option name and charges (item + option) × qty', async () => {
+    const { online, qr, store } = world();
+    (store.client as any).menuItem.findFirst.mockResolvedValue(menu);
+    await online.checkout('shop', {
+      ...(onlineBody() as object),
+      idempotencyKey: undefined,
+      items: lines('m-1', 100),
+    } as never);
+    await qr.placeCustomerOrder('shop', {
+      ...(qrBody() as object),
+      idempotencyKey: undefined,
+      items: lines('m-1', 100),
+    } as never);
+    for (const order of store.orders) {
+      expect((order.items as any[])[0]).toMatchObject({
+        totalPrice: 230,
+        modifiers: { addOns: [{ id: 'o-bbq', name: 'BBQ', price: 15 }] },
+      });
+    }
+    expect(store.orders).toHaveLength(2);
+  });
+
+  it('refuses an option of a group the item does not carry', async () => {
+    const { online, qr, store } = world();
+    (store.client as any).menuItem.findFirst.mockResolvedValue(menu);
+    await expect(
+      online.checkout('shop', {
+        ...(onlineBody() as object),
+        idempotencyKey: undefined,
+        items: lines('m-2', 50),
+      } as never),
+    ).rejects.toThrow('Unknown add-on "Gold" for "Fries"');
+    await expect(
+      qr.placeCustomerOrder('shop', {
+        ...(qrBody() as object),
+        idempotencyKey: undefined,
+        items: lines('m-2', 50),
+      } as never),
+    ).rejects.toThrow('Unknown add-on "Gold" for "Fries"');
+    expect(store.orders).toHaveLength(0);
+  });
+});

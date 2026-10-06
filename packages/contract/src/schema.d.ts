@@ -3735,6 +3735,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/orders/{orderId}/print-kot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * First KOT print (BE-POS-04), audited as `order.kot_printed`. Once a KOT
+         *     has been printed this answers as a reprint (`isReprint: true`).
+         */
+        post: operations["OrderController_printKot"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/orders/{orderId}/receipt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The per-order receipt (BE-POS-07): every line, the server's tax lines and
+         *     every payment on the order (a split lists each). No customer data.
+         */
+        get: operations["OrderController_getOrderReceipt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/orders/{orderId}/receipt-deliveries": {
         parameters: {
             query?: never;
@@ -7244,6 +7284,7 @@ export interface components {
         };
         CatalogItemModifierOption: {
             id: string;
+            isAvailable?: boolean;
             isDefault?: boolean;
             name: string;
             price: number;
@@ -7273,6 +7314,7 @@ export interface components {
         };
         CatalogModifierGroupOption: {
             id: string;
+            isAvailable?: boolean;
             isDefault?: boolean;
             name: string;
             price: number;
@@ -8053,6 +8095,35 @@ export interface components {
             specialInstructions?: string;
             spiceLevel?: components["schemas"]["OrderItemModifierDto"];
         };
+        KotItemDto: {
+            id: string;
+            menuItemId: string;
+            /** @description Options as stored on the order line. */
+            modifiers?: {
+                [key: string]: unknown;
+            };
+            name: string;
+            quantity: number;
+            status: string;
+        };
+        KotPayloadDto: {
+            /** Format: date-time */
+            createdAt: string;
+            isReprint: boolean;
+            /** @description The order's non-cancelled lines. */
+            items: components["schemas"]["KotItemDto"][];
+            orderNumber: string;
+            orderType: string;
+            printedAt: string;
+            /** @description Set on a reprint. */
+            reprintedAt?: string;
+            staffName?: string | null;
+            tableNumber?: string | null;
+        };
+        KotPrintResponseDto: {
+            kot: components["schemas"]["KotPayloadDto"];
+            message: string;
+        };
         ManagerApprovalDiscountDto: {
             /** @enum {string} */
             type: "fixed" | "percentage";
@@ -8123,6 +8194,8 @@ export interface components {
              *     new option sent without it (BE-04).
              */
             id?: string;
+            /** @description `false` marks the option sold out: orders carrying it are refused. */
+            isAvailable?: boolean;
             isDefault?: boolean;
             name: string;
             price: number;
@@ -8193,6 +8266,8 @@ export interface components {
              *     new option (BE-04).
              */
             id?: string;
+            /** @description `false` marks the option sold out: orders carrying it are refused. */
+            isAvailable?: boolean;
             isDefault?: boolean;
             name: string;
             price: number;
@@ -8372,13 +8447,119 @@ export interface components {
             zoneId: string;
             zoneName: string;
         };
+        OrderQuoteLineDto: {
+            /** @description The item's menu price, per unit. */
+            basePrice: number;
+            /** @description Index of the line in the request's `items`. */
+            lineIndex: number;
+            menuItemId: string;
+            /** @description Menu price of the chosen options, per unit. */
+            modifierUnitPrice: number;
+            /** @description The menu's name for the item. */
+            name: string;
+            quantity: number;
+            /** @description Tax rate applied to the line, percent. */
+            taxRate: number;
+            /** @description (basePrice + modifierUnitPrice) × quantity. */
+            totalPrice: number;
+        };
         OrderQuoteResponseDto: {
             /** @description ISO 4217 code of the business currency. */
             currency: string;
             /** @description The delivery zone the pin matched (delivery orders with zones). */
             deliveryZone?: components["schemas"]["OrderQuoteDeliveryZoneDto"] | null;
+            /** @description Each line as priced from the menu. */
+            lines: components["schemas"]["OrderQuoteLineDto"][];
             /** @description Server-side price of the cart; the client never supplies amounts. */
             pricing: components["schemas"]["OrderPricingDto"];
+        };
+        OrderReceiptBusinessDto: {
+            address?: string;
+            gstin?: string;
+            name: string;
+            phone?: string;
+        };
+        OrderReceiptDiscountDto: {
+            amount: number;
+            code?: string;
+            reason?: string;
+            /** @enum {string} */
+            type: "fixed" | "percentage";
+            value: number;
+        };
+        OrderReceiptDto: {
+            business: components["schemas"]["OrderReceiptBusinessDto"];
+            discounts: components["schemas"]["OrderReceiptDiscountDto"][];
+            lines: components["schemas"]["OrderReceiptLineDto"][];
+            order: components["schemas"]["OrderReceiptOrderDto"];
+            payments: components["schemas"]["OrderReceiptPaymentDto"][];
+            pricing: components["schemas"]["OrderReceiptPricingDto"];
+            totals: components["schemas"]["OrderReceiptTotalsDto"];
+        };
+        OrderReceiptLineDto: {
+            /** @description Chosen option names: size, spice level, add-ons. */
+            modifiers: string[];
+            name: string;
+            quantity: number;
+            removals: string[];
+            specialInstructions?: string;
+            totalPrice: number;
+            unitPrice: number;
+        };
+        OrderReceiptOrderDto: {
+            /** Format: date-time */
+            createdAt: string;
+            currency: string;
+            id: string;
+            invoiceNumber: string | null;
+            orderNumber: string;
+            orderType: string;
+            paymentStatus: string;
+            staffName: string | null;
+            status: string;
+            tableNumber: string | null;
+        };
+        OrderReceiptPaymentDto: {
+            amount: number;
+            cashReceived?: number;
+            change?: number;
+            /** Format: date-time */
+            createdAt: string;
+            id: string;
+            method: string;
+            paymentNumber: string;
+            receiptNumber?: string;
+            refundedAmount: number;
+            status: string;
+            tipAmount?: number;
+            transactionReference?: string;
+        };
+        OrderReceiptPricingDto: {
+            deliveryFee: number;
+            discountAmount: number;
+            serviceCharge: number;
+            subtotal: number;
+            taxAmount: number;
+            /** @description The server's GST lines; empty when tax is a flat rate. */
+            taxLines: components["schemas"]["OrderReceiptTaxLineDto"][];
+            total: number;
+        };
+        OrderReceiptResponseDto: {
+            receipt: components["schemas"]["OrderReceiptDto"];
+        };
+        OrderReceiptTaxLineDto: {
+            amount: number;
+            /** @description CGST, SGST, IGST, VAT, … */
+            name: string;
+        };
+        OrderReceiptTotalsDto: {
+            balanceDue: number;
+            /** @description Money held now (paid minus refunds). */
+            netPaid: number;
+            /** @description Paid towards the order before refunds. */
+            paid: number;
+            refunded: number;
+            tips: number;
         };
         OrderTaxBreakdownDto: {
             /** @description Tax per component (CGST, SGST, IGST, VAT…), keyed by component name. */
@@ -9231,7 +9412,7 @@ export interface components {
             /** @enum {string} */
             shape?: "square" | "round" | "rectangle" | "oval";
             /** @enum {string} */
-            status?: "available" | "occupied" | "reserved" | "maintenance" | "out_of_service";
+            status?: "available" | "out_of_service" | "maintenance" | "occupied" | "reserved";
             tableNumber?: string;
         };
         UpdateTablePositionDto: {
@@ -9250,7 +9431,7 @@ export interface components {
         UpdateTableStatusDto: {
             notes?: string;
             /** @enum {string} */
-            status: "available" | "occupied" | "reserved" | "maintenance" | "out_of_service";
+            status: "available" | "out_of_service" | "maintenance" | "occupied" | "reserved";
         };
         UpdateTaxSettingsDto: {
             defaultTaxRate?: number;
@@ -15634,6 +15815,50 @@ export interface operations {
             };
         };
     };
+    OrderController_printKot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KotPrintResponseDto"];
+                };
+            };
+        };
+    };
+    OrderController_getOrderReceipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderReceiptResponseDto"];
+                };
+            };
+        };
+    };
     ReceiptDeliveryController_getDeliveries: {
         parameters: {
             query?: never;
@@ -15692,11 +15917,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["KotPrintResponseDto"];
+                };
             };
         };
     };

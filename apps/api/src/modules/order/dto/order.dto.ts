@@ -4,10 +4,10 @@ import {
   IsNumber,
   IsArray,
   IsEnum,
-  IsBoolean,
+  IsInt,
   ValidateNested,
   Min,
-  IsObject,
+  Max,
   MaxLength,
   ArrayMinSize,
   ArrayMaxSize,
@@ -71,11 +71,19 @@ export class OrderCustomerInfoDto {
   address?: OrderCustomerAddressDto;
 }
 
+/**
+ * An option picked on a line: the menu option's `id`, copied with its `name`
+ * and `price`. The server charges the menu's price; a `price` that differs is
+ * a 400 (`ORDER_ITEM_INVALID`, reason `option_price_changed`) so a stale cart
+ * is caught rather than silently re-priced.
+ */
 export class OrderItemModifierDto {
   @IsString()
+  @MaxLength(100)
   id: string;
 
   @IsString()
+  @MaxLength(255)
   name: string;
 
   @IsNumber()
@@ -115,16 +123,24 @@ export class ItemModifiersDto {
   specialInstructions?: string;
 }
 
+/**
+ * One cart line. Charged from the menu: the stored name, unit price and
+ * option prices are the menu's. `basePrice` must equal the item's current
+ * price (a mismatch is a 400 `ORDER_ITEM_INVALID`, reason
+ * `item_price_changed`).
+ */
 export class OrderItemDto {
   @IsString()
+  @MaxLength(100)
   menuItemId: string;
 
   @IsString()
   @MaxLength(255)
   name: string;
 
-  @IsNumber()
+  @IsInt()
   @Min(1)
+  @Max(999)
   quantity: number;
 
   @IsNumber()
@@ -224,6 +240,8 @@ export class CreateOrderDto {
   customerInfo?: OrderCustomerInfoDto;
 
   @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(200)
   @ValidateNested({ each: true })
   @Type(() => OrderItemDto)
   items: OrderItemDto[];
@@ -371,6 +389,8 @@ export class ApplyDiscountDto {
 
 export class AddItemsToOrderDto {
   @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(200)
   @ValidateNested({ each: true })
   @Type(() => OrderItemDto)
   items: OrderItemDto[];
@@ -385,8 +405,9 @@ export class UpdateItemQuantityDto {
   @IsString()
   itemId: string;
 
-  @IsNumber()
+  @IsInt()
   @Min(1)
+  @Max(999)
   quantity: number;
 }
 

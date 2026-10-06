@@ -8,12 +8,12 @@ import {
 } from '@nestjs/common';
 import { readSettingsForUpdate } from 'src/lib/common/utils/business-settings.util';
 import { resolveAttachedModifierGroups } from 'src/lib/common/utils/item-modifier-groups.util';
+import { assertComboSellable } from 'src/modules/order/order-line-pricing';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { createPendingDelivery } from 'src/modules/delivery/delivery-record';
 import { resolveDeliveryCharge } from 'src/modules/delivery/delivery-zone-charge';
 import {
-  assertModifiersMatchMenu,
-  groupOptionPrices,
+  resolveLineModifiers,
   type ModifierMenuGroup,
 } from 'src/modules/order/order-modifier-validation';
 import { OrderGateway } from 'src/modules/order/order.gateway';
@@ -37,6 +37,7 @@ import {
 import {
   CONTACT_RESTAURANT_MESSAGE,
   recordUnappliedCaptureAlert,
+  roundMoney,
 } from 'src/lib/payments';
 import { Prisma } from '@prisma/client';
 import { v4 as uuidv4 } from 'uuid';
@@ -104,30 +105,6 @@ export class OnlineOrderService {
       ...DEFAULT_ONLINE_ORDERING_CONFIG,
       ...(ordering.onlineOrdering || {}),
     };
-  }
-
-  private calculateItemTotal(item: {
-    basePrice: number;
-    quantity: number;
-    modifiers?: any;
-  }): number {
-    let total = item.basePrice * item.quantity;
-
-    if (item.modifiers) {
-      if (item.modifiers.size) {
-        total += item.modifiers.size.price * item.quantity;
-      }
-      if (item.modifiers.spiceLevel) {
-        total += item.modifiers.spiceLevel.price * item.quantity;
-      }
-      if (item.modifiers.addOns) {
-        for (const addOn of item.modifiers.addOns) {
-          total += addOn.price * item.quantity;
-        }
-      }
-    }
-
-    return total;
   }
 
   // ==================== Public Endpoints ====================
@@ -688,7 +665,8 @@ export class OnlineOrderService {
       modifierGroups?: ModifierMenuGroup[];
     } | null;
     const allMenuItems: any[] = menuJson?.items || [];
-    const groupPrices = groupOptionPrices(menuJson?.modifierGroups);
+    // Each line's options as the menu has them (id, name, price), by index.
+    const resolvedModifiers: ReturnType<typeof resolveLineModifiers>[] = [];
 
     const menuItemMap = new Map<string, any>();
     for (const mi of allMenuItems) {
@@ -715,9 +693,18 @@ export class OnlineOrderService {
           `Price for "${menuItem.name}" has changed. Please refresh and try again.`,
         );
       }
-      // Same option-id contract as POS (CUS-17): real ids of this item or a
-      // modifier group, at their current price.
-      assertModifiersMatchMenu(menuItem, groupPrices, dtoItem.modifiers);
+      // Same contract as POS (CUS-17): a combo needs every component; each
+      // option is the item's own or on a group attached to it (BE-43),
+      // available, at its current price, within the group's rules.
+      assertComboSellable(menuItem, menuItemMap);
+      resolvedModifiers.push(
+        resolveLineModifiers(
+          menuItem,
+          menuJson?.modifierGroups,
+          dtoItem.modifiers,
+          resolvedModifiers.length,
+        ),
+      );
     }
 
     // Build order items using verified server-side prices
@@ -725,20 +712,20 @@ export class OnlineOrderService {
     const now = new Date().toISOString();
     const trackingToken = uuidv4();
 
-    const orderItems: OrderItem[] = dto.items.map((item) => {
+    const orderItems: OrderItem[] = dto.items.map((item, index) => {
       const menuItem = menuItemMap.get(item.menuItemId)!;
+      const resolved = resolvedModifiers[index];
       return {
         id: uuidv4(),
         menuItemId: item.menuItemId,
         name: menuItem.name,
         quantity: item.quantity,
         basePrice: menuItem.price,
-        totalPrice: this.calculateItemTotal({
-          basePrice: menuItem.price,
-          quantity: item.quantity,
-          modifiers: item.modifiers,
-        }),
-        modifiers: item.modifiers,
+        // Menu prices only: the item's and each resolved option's.
+        totalPrice: roundMoney(
+          (Number(menuItem.price) + resolved.unitPrice) * item.quantity,
+        ),
+        ...(resolved.modifiers && { modifiers: resolved.modifiers }),
         status: 'pending' as const,
         categoryId: menuItem.categoryId as string | undefined,
       };

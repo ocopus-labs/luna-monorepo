@@ -158,6 +158,7 @@ export function reconcileGroupOptions(
       name: opt.name,
       price: opt.price,
       isDefault: opt.isDefault,
+      ...(opt.isAvailable === false && { isAvailable: false }),
       sortOrder: opt.sortOrder ?? index + 1,
     }),
   );
