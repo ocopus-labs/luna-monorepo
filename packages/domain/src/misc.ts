@@ -12,8 +12,8 @@ export const RESOURCE_STATUSES = ['active', 'inactive'] as const;
 export type ResourceStatus = (typeof RESOURCE_STATUSES)[number];
 
 /**
- * Tax regime ids (`TaxSettings.regime`). The API stores the string unvalidated
- * today (BE-40); the calculator treats an unknown non-GST regime as `vat_eu`.
+ * Tax regime ids (`TaxSettings.regime`). The API refuses any other id on write
+ * (BE-40); a regime stored before that still reads back as it was.
  */
 export const TAX_REGIMES = [
   'gst_india',

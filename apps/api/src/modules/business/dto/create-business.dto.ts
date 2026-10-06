@@ -19,6 +19,7 @@ import {
 import { BUSINESS_PALETTES, type BusinessPalette } from '@ocopus/domain';
 import { Type } from 'class-transformer';
 import { IsTimeZone } from 'src/lib/common/decorators/is-time-zone.decorator';
+import { IsCurrencyCode } from 'src/lib/common/decorators/is-currency-code.decorator';
 import { BUSINESS_TYPES, BusinessType } from '../config/business-types.config';
 
 export class AddressDto {
@@ -80,9 +81,10 @@ export class CreateBusinessSettingsDto {
   @IsTimeZone()
   timezone: string;
 
+  /** ISO 4217, upper case (`INR`). */
   @IsString()
   @IsNotEmpty()
-  @MaxLength(10)
+  @IsCurrencyCode()
   currency: string;
 
   @IsString()
