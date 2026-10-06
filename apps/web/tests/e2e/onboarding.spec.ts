@@ -111,6 +111,8 @@ test('first business: empty dashboard → cafe setup with skip → resume elsewh
 
   // Launch (ONB-FR-28) opens the tenant app.
   await page.goto(resumeUrl);
+  // Click only once the page has hydrated; a pre-hydration click is a no-op.
+  await page.waitForLoadState('networkidle');
   await page.getByRole('button', { name: 'Launch business' }).click();
   await page.waitForURL(/\/cafe\/[^/]+\/pos\/new-order\?tour=true/);
 });
