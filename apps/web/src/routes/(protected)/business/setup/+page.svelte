@@ -4,6 +4,7 @@
   import { publicEnv } from '$lib/env';
   import SetupWizard from '$lib/onboarding/SetupWizard.svelte';
   import type { SetupGate } from '$lib/onboarding/types';
+  import AppFrame from '$lib/shell/AppFrame.svelte';
   import Brand from '$lib/shell/Brand.svelte';
   import type { PageProps } from './$types';
 
@@ -19,7 +20,7 @@
 <svelte:head><title>Set up your business · {appName}</title></svelte:head>
 
 {#if gate || raceGate}
-  <div class="flex min-h-dvh flex-col bg-background px-6 py-6 sm:px-10 sm:py-8">
+  <AppFrame class="px-6 py-6 sm:px-10 sm:py-8">
     <a
       href="/dashboard"
       class="-m-1 self-start rounded-lg p-1"
@@ -90,7 +91,7 @@
         {/if}
       </div>
     </main>
-  </div>
+  </AppFrame>
 {:else}
   {#key data.business?.id ?? 'new'}
     <SetupWizard

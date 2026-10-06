@@ -10,6 +10,7 @@
   import { Badge, Button, ErrorState, Progress } from '@ocopus/ui';
   import { invalidate } from '$app/navigation';
   import { publicEnv } from '$lib/env';
+  import AppFrame from '$lib/shell/AppFrame.svelte';
   import Brand from '$lib/shell/Brand.svelte';
   import UserMenu from '$lib/shell/UserMenu.svelte';
   import { tenantBase } from '$lib/tenant/paths';
@@ -50,7 +51,7 @@
 
 <svelte:head><title>Businesses · {appName}</title></svelte:head>
 
-<div class="min-h-dvh bg-background">
+<AppFrame>
   <header class="border-b">
     <div class="mx-auto flex h-16 max-w-5xl items-center justify-between px-4 sm:px-6">
       <a href="/dashboard" class="-m-1 rounded-lg p-1" aria-label="{appName}, all businesses">
@@ -60,10 +61,12 @@
     </div>
   </header>
 
-  <main class="mx-auto flex max-w-5xl flex-col gap-10 px-4 py-8 sm:px-6 sm:py-12">
+  <main class="mx-auto flex w-full max-w-5xl flex-col gap-10 px-4 py-8 sm:px-6 sm:py-12">
     <div class="flex flex-wrap items-end justify-between gap-4">
       <div class="flex flex-col gap-1">
-        <h1 class="text-2xl font-semibold tracking-tight text-foreground">Businesses</h1>
+        <h1 class="text-[2rem] leading-tight font-semibold tracking-[-0.03em] text-foreground">
+          Businesses
+        </h1>
         <p class="text-sm text-muted-foreground">
           {#if isEmpty}
             You don't have a business yet.
@@ -154,6 +157,7 @@
                     <span class="truncate text-muted-foreground">Next: {summary.currentLabel}</span>
                   </div>
                   <Progress
+                    hatched
                     value={summary.progress.done}
                     max={summary.progress.total}
                     label="{item.name} setup"
@@ -226,4 +230,4 @@
       </section>
     {/if}
   </main>
-</div>
+</AppFrame>

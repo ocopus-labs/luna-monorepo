@@ -152,74 +152,92 @@
   });
 </script>
 
-<div class="min-h-dvh bg-background">
-  <header class="sticky top-0 z-30 border-b bg-background/95 backdrop-blur-sm">
-    <div class="mx-auto flex h-16 max-w-6xl items-center gap-4 px-4 sm:px-6">
-      <a
-        href="/dashboard"
-        class="-m-1 shrink-0 rounded-lg p-1"
-        aria-label="{appName}, all businesses"
-      >
-        <Brand name={appName} />
-      </a>
-      <span class="hidden h-5 w-px bg-border sm:block" aria-hidden="true"></span>
-      <p class="hidden min-w-0 truncate text-sm text-muted-foreground sm:block">
-        {franchise ? `New location for ${franchise.name}` : 'Business setup'}
+<div class="min-h-dvh bg-canvas sm:p-3 lg:flex lg:items-start lg:gap-3">
+  <!-- Step rail (R13), its own plane on the canvas (R12) -->
+  <aside
+    class="hidden w-72 shrink-0 flex-col gap-6 rounded-[1.25rem] bg-sidebar p-4 lg:sticky lg:top-3 lg:flex lg:h-[calc(100dvh-1.5rem)]"
+  >
+    <a
+      href="/dashboard"
+      class="-m-1 self-start rounded-lg p-1 px-2"
+      aria-label="{appName}, all businesses"
+    >
+      <Brand name={appName} />
+    </a>
+    <div class="flex flex-col gap-3 rounded-2xl bg-primary p-4 text-primary-foreground">
+      <p class="text-xs font-medium text-primary-foreground/75">
+        {franchise ? `New location · ${franchise.name}` : 'Business setup'}
       </p>
-      <div class="ml-auto flex items-center gap-2">
-        <span class="hidden max-w-48 truncate text-sm text-muted-foreground md:block"
-          >{user.email}</span
+      <p class="flex items-baseline gap-1.5 tabular-nums">
+        <span class="text-[2.5rem] leading-none font-semibold tracking-[-0.04em]"
+          >{wizard.progress.done}</span
         >
-        <Button variant="ghost" size="sm" loading={signingOut} onclick={signOut}>
-          <Icon name="logout" /> Sign out
-        </Button>
-      </div>
+        <span class="text-base text-primary-foreground/70"
+          >/ {wizard.progress.total} steps done</span
+        >
+      </p>
+      <Progress
+        inverse
+        hatched
+        value={wizard.progress.done}
+        max={wizard.progress.total}
+        label="Setup progress"
+        valueText={wizard.progress.label}
+      />
     </div>
-  </header>
+    <Stepper
+      class="-mx-1 min-h-0 flex-1 overflow-y-auto"
+      label="Setup steps"
+      steps={wizard.steps}
+      onSelect={wizard.business ? (id) => wizard.go(id as OnboardingStepId) : undefined}
+    />
+    <div class="flex items-center gap-2 border-t pt-3">
+      <span class="min-w-0 flex-1 truncate px-2 text-xs text-muted-foreground">{user.email}</span>
+      <Button variant="ghost" size="sm" loading={signingOut} onclick={signOut}>
+        <Icon name="logout" size={16} /> Sign out
+      </Button>
+    </div>
+  </aside>
 
   <div
-    class="mx-auto grid max-w-6xl gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-10 lg:py-10"
+    class="flex min-h-dvh min-w-0 flex-1 flex-col bg-background sm:min-h-[calc(100dvh-1.5rem)] sm:rounded-[1.25rem] sm:shadow-xs"
   >
-    <!-- Step nav (R13): desktop rail -->
-    <aside class="hidden lg:block">
-      <div class="sticky top-26 flex flex-col gap-5">
-        <div class="flex flex-col gap-2 px-2.5">
-          <p class="text-sm font-medium text-foreground tabular-nums">{wizard.progress.label}</p>
+    <!-- Compact header and step bar below lg -->
+    <header class="flex flex-col gap-4 border-b px-4 py-3 sm:px-6 lg:hidden">
+      <div class="flex items-center gap-3">
+        <a href="/dashboard" class="-m-1 rounded-lg p-1" aria-label="{appName}, all businesses">
+          <Brand name={appName} />
+        </a>
+        <div class="ml-auto">
+          <Button variant="ghost" size="sm" loading={signingOut} onclick={signOut}>
+            <Icon name="logout" size={16} /> Sign out
+          </Button>
+        </div>
+      </div>
+      <div class="flex items-center gap-3">
+        <div class="flex min-w-0 flex-1 flex-col gap-1.5">
+          <p class="truncate text-sm text-foreground">
+            <span class="font-medium tabular-nums">Step {index + 1} of {wizard.visible.length}</span
+            >
+            <span class="text-muted-foreground"> · {currentLabel}</span>
+          </p>
           <Progress
+            hatched
             value={wizard.progress.done}
             max={wizard.progress.total}
             label="Setup progress"
             valueText={wizard.progress.label}
           />
         </div>
-        <Stepper
-          label="Setup steps"
-          steps={wizard.steps}
-          onSelect={wizard.business ? (id) => wizard.go(id as OnboardingStepId) : undefined}
-        />
+        <Button variant="outline" size="sm" onclick={() => (stepsOpen = true)}>
+          <Icon name="steps" size={16} /> Steps
+        </Button>
       </div>
-    </aside>
+    </header>
 
-    <!-- Step nav: compact bar below lg -->
-    <div class="-mx-4 flex items-center gap-3 border-b px-4 pb-4 sm:mx-0 sm:px-0 lg:hidden">
-      <div class="flex min-w-0 flex-1 flex-col gap-1.5">
-        <p class="truncate text-sm text-foreground">
-          <span class="font-medium tabular-nums">Step {index + 1} of {wizard.visible.length}</span>
-          <span class="text-muted-foreground"> · {currentLabel}</span>
-        </p>
-        <Progress
-          value={wizard.progress.done}
-          max={wizard.progress.total}
-          label="Setup progress"
-          valueText={wizard.progress.label}
-        />
-      </div>
-      <Button variant="outline" size="sm" onclick={() => (stepsOpen = true)}>
-        <Icon name="steps" /> Steps
-      </Button>
-    </div>
-
-    <div class="flex min-w-0 flex-col gap-4">
+    <div
+      class="mx-auto flex w-full max-w-3xl min-w-0 flex-1 flex-col px-4 pt-8 sm:px-8 lg:px-12 lg:pt-14"
+    >
       {#if wizard.syncError}
         <Alert tone="warning" title="Progress not saved">
           {wizard.syncError} Your work on this step is kept; we'll try again when you move on.
@@ -234,13 +252,13 @@
         </Alert>
       {/if}
 
-      <section class="flex flex-col" aria-labelledby="step-title">
-        <div class="flex flex-col gap-1.5 pb-8">
+      <section class="flex flex-1 flex-col" aria-labelledby="step-title">
+        <div class="flex flex-col gap-2 pb-10">
           <h1
             id="step-title"
             bind:this={heading}
             tabindex="-1"
-            class="text-2xl font-semibold tracking-tight text-balance text-foreground outline-none"
+            class="text-[1.75rem] leading-[1.15] font-semibold tracking-[-0.03em] text-balance text-foreground outline-none sm:text-[2rem]"
           >
             {COPY[wizard.current].title}
           </h1>
@@ -311,7 +329,7 @@
         </div>
 
         <div
-          class="sticky bottom-0 -mx-4 flex flex-wrap items-center gap-3 border-t bg-background px-4 py-4 sm:mx-0 sm:px-0"
+          class="sticky bottom-0 -mx-4 mt-auto flex flex-wrap items-center gap-3 border-t bg-background px-4 py-4 sm:-mx-8 sm:px-8 lg:-mx-12 lg:px-12"
         >
           {#if wizard.previous && wizard.business}
             <Button

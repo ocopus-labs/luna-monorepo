@@ -13,10 +13,23 @@
     label: string;
     valueText?: string;
     tone?: 'primary' | 'success';
+    /** Draw the remaining part hatched (pending work, refs R12/R16). */
+    hatched?: boolean;
+    /** On a filled accent panel: light fill on a translucent track. */
+    inverse?: boolean;
     class?: string;
   }
 
-  let { value, max = 100, label, valueText, tone = 'primary', class: className }: Props = $props();
+  let {
+    value,
+    max = 100,
+    label,
+    valueText,
+    tone = 'primary',
+    hatched = false,
+    inverse = false,
+    class: className,
+  }: Props = $props();
   const pct = $derived(max > 0 ? Math.min(100, Math.max(0, (value / max) * 100)) : 0);
 </script>
 
@@ -25,12 +38,17 @@
   {max}
   aria-label={label}
   aria-valuetext={valueText}
-  class={cn('relative h-1.5 w-full overflow-hidden rounded-full bg-muted', className)}
+  class={cn(
+    'relative h-1.5 w-full overflow-hidden rounded-full',
+    inverse ? 'bg-primary-foreground/15 text-primary-foreground/45' : 'bg-muted text-foreground/20',
+    hatched && 'h-2 hatch',
+    className,
+  )}
 >
   <div
     class={cn(
       'h-full rounded-full transition-[width] duration-300 ease-out',
-      tone === 'success' ? 'bg-success' : 'bg-primary',
+      inverse ? 'bg-primary-foreground' : tone === 'success' ? 'bg-success' : 'bg-primary',
     )}
     style="width: {pct}%"
   ></div>

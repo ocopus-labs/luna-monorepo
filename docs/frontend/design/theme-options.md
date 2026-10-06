@@ -26,13 +26,22 @@ The first theme (deep teal on cool grey) read as generic. Three replacement pale
 
 | Palette | Neutral | Accent (light / dark) | Feels like | Screens |
 |---|---|---|---|---|
-| **Ledger** (default) | warm (hue 80) | deep green `oklch(0.43 0.075 165)` / `oklch(0.79 0.085 165)` | paper and ink; calm, hospitality | `screens/theme-options/ledger-*` |
+| **Ledger** (default) | green-grey (hue 160) | deep green `oklch(0.40 0.085 158)` / `oklch(0.78 0.115 158)`, lighter green ramp for soft fills | R12-style: deep green accent panels, hatched pending data, tinted canvas with an inset frame | `screens/theme-options/ledger-*` |
 | **Graphite** | cool (hue 260) | ink blue `oklch(0.47 0.13 262)` / `oklch(0.74 0.11 262)` | crisp, software-like; closest to Linear and Stripe | `screens/theme-options/graphite-*` |
 | **Stone** | stone (hue 70, almost grey) | near-black `oklch(0.22 0.004 70)` / near-white `oklch(0.95 0.004 70)` | monochrome, brand-neutral; closest to Vercel and Mercury | `screens/theme-options/stone-*` |
 
-Each palette has four screenshots at 1280 px: sign-in and the wizard features step, in light and dark (`<palette>-sign-in-1280-{light,dark}.png`, `<palette>-wizard-features-1280-{light,dark}.png`).
+Each palette has six screenshots at 1280 px: sign-in, the wizard features step and the business list, in light and dark (`<palette>-sign-in-1280-{light,dark}.png`, `<palette>-wizard-features-1280-{light,dark}.png`, `<palette>-businesses-1280-{light,dark}.png`).
+
+**All palettes share the non-generic system** (design brief §5b, refs R12/R16/R17):
+
+- a tinted canvas (`--canvas`) with the app as an inset rounded frame, and the wizard rail as its own plane;
+- one filled accent panel per screen (the setup-progress panel, the sign-in product panel);
+- hatched fills for pending data (`hatch`);
+- large, tight titles and numerals.
 
 ## Why Ledger is the default
+
+- **It is the direction of the references the user picked (R12).** The deep green has a lighter ramp, and hatching marks what is still pending.
 
 - **A colour that belongs to the product.** Green on warm paper suits restaurants: it is fresh and quietly money-adjacent, without the fintech blue of Graphite.
 - **Brand-neutral enough** to keep while the name is pending.

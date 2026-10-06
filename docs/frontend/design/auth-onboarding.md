@@ -73,6 +73,30 @@ No gradients, no purple, no glow, no illustrations. The auth side panel is a `mu
 - **When a card is right:** only for an object that is genuinely discrete, selectable or draggable. The business-type picker keeps radio cards (four mutually exclusive, scannable choices); the menu-mode and template pickers use a plain radio list with descriptions. The bill on the sign-in panel is an object (a printed bill), so it keeps its frame.
 - **Never a card inside a card.** Alerts are messages, not containers, and stay.
 
+## 5b. Not generic: the checklist (refs R12, R16, R17)
+
+Check every new screen against this list before it ships.
+
+1. **App frame.**
+   - The page is a tinted canvas (`bg-canvas`). The app sits on it as an inset, rounded surface (`AppFrame`): 20 px radius, 12 px inset from `sm` up, edge to edge on phones.
+   - The sidebar or rail and the main area are separate planes, with clear tonal separation.
+   - Panels are used only for these major regions. Inside a region use rows and hairlines (§5a), never a card inside a card.
+2. **Confident type.**
+   - Page titles are 28–32 px with -0.03em tracking.
+   - Key numbers are 40 px or larger, tabular, with -0.04em tracking.
+   - Labels are small (12–13 px) and muted.
+   - Aim for strong contrast in scale, not 14–16 px everywhere.
+3. **One saturated signature accent.**
+   - Ledger's deep green and its lighter ramp mark the primary action and the current step.
+   - At most one filled **accent panel** per screen, such as the setup-progress panel in the wizard rail or the product panel on sign-in.
+   - Pending or secondary data is **hatched** (`hatch`, `Progress hatched`), never shown with a second colour.
+4. **Dense, crafted rows.** Collections are compact rows with status pills and inline detail (R17), not tiles.
+5. **Craft details.**
+   - Duotone icons for emphasis and linear icons for chrome (Solar, through the registry), at 16/20/24 px on the text baseline.
+   - Small count badges and keyboard hints where they help.
+   - Arrow drill-ins on rows that navigate.
+   - No gratuitous decoration.
+
 ## 6. Copy voice
 
 - Second person, sentence case, active voice. Short: a heading is ≤ 6 words, helper text one sentence.

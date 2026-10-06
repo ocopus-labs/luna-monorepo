@@ -12,6 +12,7 @@
   import { page } from '$app/state';
   import { publicEnv } from '$lib/env';
   import { CONSENT_VERSION, browserStaffClient, signOutEverywhere } from '$lib/session/staff';
+  import AppFrame from '$lib/shell/AppFrame.svelte';
   import Brand from '$lib/shell/Brand.svelte';
   import type { PageProps } from './$types';
 
@@ -55,7 +56,7 @@
 
 <svelte:head><title>Before you continue · {appName}</title></svelte:head>
 
-<div class="flex min-h-dvh flex-col bg-background px-6 py-6 sm:px-10 sm:py-8">
+<AppFrame class="px-6 py-6 sm:px-10 sm:py-8">
   <Brand name={appName} />
   <main class="flex flex-1 items-start justify-center pt-12 sm:items-center sm:pt-0">
     <section aria-labelledby="consent-title" class="flex w-full max-w-md flex-col">
@@ -107,4 +108,4 @@
       </div>
     </section>
   </main>
-</div>
+</AppFrame>

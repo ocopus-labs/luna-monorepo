@@ -38,6 +38,8 @@ Agents can open any image with the Read tool, using the repo path below. The ori
 | R13 | [R13-settings-section-form-completion.png](R13-settings-section-form-completion.png) | `C:\Users\Rohit\Downloads\original-7e65c536f7d9a59ad97f8ceaf8b10ed2.png` | Settings/wizard: icon rail, section nav with completion %, form with radio cards, Back / Save and continue | 16, 02 |
 | R14 | [R14-quick-start-locked-dashboard.png](R14-quick-start-locked-dashboard.png) | `C:\Users\Rohit\Downloads\1829388619cc66644fd9a405e78d7511.png` | Quick-start checklist (1/3) above an empty dashboard; business switcher in the sidebar footer | 02, 14, 00 |
 | R15 | [R15-sign-in-split.png](R15-sign-in-split.png) | `C:\Users\Rohit\Downloads\1ddaa42758de4ac8362ebbf19b848d3e.png` | Split sign-in: form on the left, product panel on the right | 01 |
+| R16 | [R16-fintech-dashboard-hatched-bars.png](R16-fintech-dashboard-hatched-bars.png) | `C:\Users\Rohit\Downloads\1d60937832a1a7f4028b1737834740f2.png` | Inset app frame on a tinted canvas; big balance figures; hatched bars for pending/secondary data; one saturated accent (lime) | 00, 13, 14 |
+| R17 | [R17-dense-analytics-inline-expand.png](R17-dense-analytics-inline-expand.png) | `C:\Users\Rohit\Downloads\2bccc85c17fdfdfba8854098351c20bc.png` | Dense data table with inline row expansion, status pills, KPI strip; inset frame; one accent (orange-red) | 04, 14, 10 |
 
 ## Reference notes
 
@@ -237,6 +239,35 @@ Agents can open any image with the Read tool, using the repo path below. The ori
   - The 2FA step and the verify-email notice reuse the same frame.
 - **Adapt:** "Remember me" only if Better Auth session config supports a short vs long session; otherwise omit it.
 - **Applies to:** `(auth)/login`, `(auth)/register`, `(auth)/forget-password`, `(auth)/reset-password`, `(auth)/verify-email`.
+
+### R16: fintech dashboard with hatched bars
+- **Shows:**
+  - The app sits as an inset, rounded surface on a light grey canvas. The sidebar and the main area are separate planes.
+  - Balance figures are large and tabular, with small muted labels.
+  - Bars for "other" or pending values are hatched, not solid.
+  - A single saturated accent (lime) marks the selected or important value.
+  - Quick-action icon buttons, a row of avatars, and a transaction list with status text.
+- **Adopt:**
+  - **App frame:** a tinted canvas with an inset surface (`bg-canvas`, `AppFrame`), and the sidebar as its own plane.
+  - **Hatched fills** for pending or secondary data (`hatch` utility; `Progress hatched`; the evilcharts dither).
+  - **Big numerals** against small labels.
+- **Adapt:**
+  - Our accent is the palette primary, not lime.
+  - Money is in ₹ with en-IN grouping.
+  - No credit-card art.
+- **Applies to:** app shell, dashboards (PRD 14), finance (PRD 13), the setup progress panel.
+
+### R17: dense analytics with inline row expansion
+- **Shows:**
+  - A strip of compact KPI figures with deltas.
+  - A trend chart.
+  - A dense table (about 13 px rows) with status pills. One row expands inline to show details and actions (score ring, notes, primary action), without navigating away.
+  - Everything sits inside an inset frame.
+- **Adopt:**
+  - **Dense, crafted rows** with status pills, and inline expansion for detail instead of a modal or a new page.
+  - The KPI strip as plain figures, not boxed stats.
+- **Adapt:** rows keep the 44 px minimum touch height on touch layouts. Dense 32 px rows are only for pointer-first desktop tables.
+- **Applies to:** orders and history tables (PRD 04), reports (PRD 14), customers (PRD 10).
 
 ## Page → reference map
 
