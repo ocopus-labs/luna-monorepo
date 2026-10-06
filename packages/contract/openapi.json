@@ -554,8 +554,7 @@
             "type": "string"
           },
           "settings": {
-            "additionalProperties": true,
-            "type": "object"
+            "$ref": "#/components/schemas/BusinessSettingsDto"
           },
           "slug": {
             "type": "string"
@@ -670,8 +669,7 @@
             "type": "string"
           },
           "settings": {
-            "additionalProperties": true,
-            "type": "object"
+            "$ref": "#/components/schemas/BusinessSettingsDto"
           },
           "slug": {
             "type": "string"
@@ -726,6 +724,38 @@
         },
         "required": [
           "businesses"
+        ],
+        "type": "object"
+      },
+      "BusinessSettingsDto": {
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "palette": {
+            "default": "ledger",
+            "description": "Web app colour palette; `ledger` when the owner hasn't chosen one.",
+            "enum": [
+              "ledger",
+              "graphite",
+              "stone"
+            ],
+            "type": "string"
+          },
+          "serviceCharge": {
+            "description": "Service charge percent; absent or 0 = none.",
+            "nullable": true,
+            "type": "number"
+          },
+          "taxRate": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "palette"
         ],
         "type": "object"
       },
@@ -1272,6 +1302,15 @@
           },
           "currency": {
             "maxLength": 10,
+            "type": "string"
+          },
+          "palette": {
+            "description": "Web app colour palette for this business (owners only; a manager sending\nit gets 403 ROLE_REQUIRED). Unset reads as `ledger`.",
+            "enum": [
+              "ledger",
+              "graphite",
+              "stone"
+            ],
             "type": "string"
           },
           "paymentMethods": {
@@ -5104,6 +5143,15 @@
             "type": "object"
           },
           "currency": {
+            "type": "string"
+          },
+          "palette": {
+            "description": "Web app colour palette for this business (owners only; a manager sending\nit gets 403 ROLE_REQUIRED). Unset reads as `ledger`.",
+            "enum": [
+              "ledger",
+              "graphite",
+              "stone"
+            ],
             "type": "string"
           },
           "paymentMethods": {

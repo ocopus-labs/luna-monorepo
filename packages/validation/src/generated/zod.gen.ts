@@ -124,6 +124,18 @@ export const zBulkUserActionDto = z.object({
     reason: z.string().max(500).optional()
 });
 
+export const zBusinessSettingsDto = z.object({
+    currency: z.string().optional(),
+    palette: z.enum([
+        'ledger',
+        'graphite',
+        'stone'
+    ]).default('ledger'),
+    serviceCharge: z.number().nullish(),
+    taxRate: z.string().optional(),
+    timezone: z.string().optional()
+});
+
 export const zBusinessDto = z.object({
     address: z.record(z.string(), z.unknown()),
     businessInfo: z.record(z.string(), z.unknown()),
@@ -140,7 +152,7 @@ export const zBusinessDto = z.object({
     name: z.string(),
     onboardingCompletedAt: z.iso.datetime().nullish(),
     ownerId: z.string(),
-    settings: z.record(z.string(), z.unknown()),
+    settings: zBusinessSettingsDto,
     slug: z.string(),
     status: z.string(),
     timezone: z.string(),
@@ -166,7 +178,7 @@ export const zBusinessListItemDto = z.object({
     onboardingCompletedAt: z.iso.datetime().nullish(),
     ownerId: z.string(),
     role: z.string(),
-    settings: z.record(z.string(), z.unknown()),
+    settings: zBusinessSettingsDto,
     slug: z.string(),
     status: z.string(),
     timezone: z.string(),
@@ -316,6 +328,11 @@ export const zCreateAutoReorderRuleDto = z.object({
 export const zCreateBusinessSettingsDto = z.object({
     businessHours: z.record(z.string(), z.unknown()).optional(),
     currency: z.string().max(10),
+    palette: z.enum([
+        'ledger',
+        'graphite',
+        'stone'
+    ]).optional(),
     paymentMethods: z.array(z.string()).optional(),
     serviceCharge: z.number().gte(0).lte(100).nullish(),
     taxRate: z.string().max(10).optional(),
@@ -1563,6 +1580,11 @@ export const zUpdateBusinessLogoDto = z.object({
 export const zUpdateBusinessSettingsDto = z.object({
     businessHours: z.record(z.string(), z.unknown()).optional(),
     currency: z.string().optional(),
+    palette: z.enum([
+        'ledger',
+        'graphite',
+        'stone'
+    ]).optional(),
     paymentMethods: z.array(z.string()).optional(),
     serviceCharge: z.number().gte(0).lte(100).nullish(),
     taxRate: z.string().optional(),

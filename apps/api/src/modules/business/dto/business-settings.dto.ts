@@ -4,11 +4,13 @@ import {
   IsObject,
   IsUrl,
   IsArray,
+  IsIn,
   IsNumber,
   Max,
   Min,
   ValidateIf,
 } from 'class-validator';
+import { BUSINESS_PALETTES, type BusinessPalette } from '@ocopus/domain';
 import { IsTimeZone } from 'src/lib/common/decorators/is-time-zone.decorator';
 
 export class UpdateBusinessSettingsDto {
@@ -49,6 +51,14 @@ export class UpdateBusinessSettingsDto {
   @Min(0)
   @Max(100)
   serviceCharge?: number | null;
+
+  /**
+   * Web app colour palette for this business (owners only; a manager sending
+   * it gets 403 ROLE_REQUIRED). Unset reads as `ledger`.
+   */
+  @IsOptional()
+  @IsIn(BUSINESS_PALETTES)
+  palette?: BusinessPalette;
 
   // NOTE: no `features` here on purpose. It used to be declared as
   // `@IsObject() features?: string[]` -- a decorator/type mismatch that

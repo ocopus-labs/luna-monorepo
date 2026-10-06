@@ -37,6 +37,7 @@ import {
   getDependencies,
   planSlugToTier,
 } from './config/feature-registry';
+import { resolveBusinessPalette } from '@ocopus/domain';
 import { UsageTrackingService } from 'src/modules/subscription/usage-tracking.service';
 import {
   AuditLogService,
@@ -47,6 +48,18 @@ import {
   loadCachedMembership,
   resolveBusinessMembership,
 } from 'src/lib/common';
+
+/** The business with `settings.palette` filled in (default `ledger`). */
+export function withPalette<T extends { settings: unknown }>(business: T): T {
+  const settings = (business.settings ?? {}) as Record<string, unknown>;
+  return {
+    ...business,
+    settings: {
+      ...settings,
+      palette: resolveBusinessPalette(settings.palette),
+    },
+  };
+}
 
 @Injectable()
 export class BusinessService {
@@ -154,6 +167,7 @@ export class BusinessService {
             ...(dto.settings.serviceCharge != null
               ? { serviceCharge: dto.settings.serviceCharge }
               : {}),
+            ...(dto.settings.palette ? { palette: dto.settings.palette } : {}),
             ...(dto.settings.paymentMethods
               ? { paymentMethods: dto.settings.paymentMethods }
               : {}),
@@ -363,7 +377,7 @@ export class BusinessService {
         );
         return membership
           ? {
-              ...business,
+              ...withPalette(business),
               role: membership.role,
               franchiseAccess: membership.franchiseAccess === true,
             }
@@ -702,7 +716,7 @@ export class BusinessService {
       BusinessService.CONTEXT_CACHE_TTL_MS,
     );
     return {
-      business: base.business,
+      business: withPalette(base.business),
       subscription: base.subscription,
       role: membership.role,
       effectivePermissions: getEffectivePermissions(

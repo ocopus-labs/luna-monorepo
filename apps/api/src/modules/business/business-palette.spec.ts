@@ -1,0 +1,130 @@
+jest.mock('@thallesp/nestjs-better-auth', () => {
+  const noopDecorator = () => () => undefined;
+  return {
+    AllowAnonymous: noopDecorator,
+    OptionalAuth: noopDecorator,
+    Session: noopDecorator,
+    Roles: noopDecorator,
+    AuthGuard: class {},
+    AuthService: class {},
+    AuthModule: class {},
+  };
+});
+jest.mock('better-auth/node', () => ({
+  fromNodeHeaders: () => new Headers(),
+  toNodeHandler: () => () => undefined,
+}));
+
+import 'reflect-metadata';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
+import { ForbiddenException } from '@nestjs/common';
+import { UpdateBusinessSettingsDto } from './dto/business-settings.dto';
+import { CreateBusinessSettingsDto } from './dto/create-business.dto';
+import { BusinessController } from './business.controller';
+import { withPalette } from './business.service';
+
+/** Owner-chosen web palette stored in `settings.palette`. */
+
+const invalidProps = async (
+  cls: typeof UpdateBusinessSettingsDto | typeof CreateBusinessSettingsDto,
+  body: Record<string, unknown>,
+) =>
+  (
+    await validate(plainToInstance(cls, body), {
+      whitelist: true,
+      forbidNonWhitelisted: true,
+    })
+  ).map((e) => e.property);
+
+describe('palette DTO validation', () => {
+  it.each(['ledger', 'graphite', 'stone'])('accepts %s', async (palette) => {
+    expect(await invalidProps(UpdateBusinessSettingsDto, { palette })).toEqual(
+      [],
+    );
+    expect(
+      await invalidProps(CreateBusinessSettingsDto, {
+        timezone: 'Asia/Kolkata',
+        currency: 'INR',
+        palette,
+      }),
+    ).toEqual([]);
+  });
+
+  it.each([['neon'], [''], [1]])('rejects %p', async (palette) => {
+    expect(await invalidProps(UpdateBusinessSettingsDto, { palette })).toEqual([
+      'palette',
+    ]);
+  });
+});
+
+describe('PATCH /business/:id/settings palette role rule', () => {
+  const makeController = (role: string) => {
+    const businessService = {
+      findByIdWithAccess: jest
+        .fn()
+        .mockResolvedValue({ business: { id: 'b-1', status: 'active' }, role }),
+      updateSettings: jest.fn().mockResolvedValue({}),
+    };
+    return {
+      controller: new BusinessController(businessService as never, {} as never),
+      businessService,
+    };
+  };
+  const session = { user: { id: 'u-1' } } as never;
+
+  it('a manager changing the palette gets 403 ROLE_REQUIRED and nothing is saved', async () => {
+    const { controller, businessService } = makeController('manager');
+    const err = await controller
+      .updateSettings('b-1', { palette: 'stone' }, session)
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ForbiddenException);
+    expect((err as ForbiddenException).getResponse()).toMatchObject({
+      code: 'ROLE_REQUIRED',
+      details: {
+        requiredRoles: ['restaurant_owner', 'franchise_owner', 'super_admin'],
+      },
+    });
+    expect(businessService.updateSettings).not.toHaveBeenCalled();
+  });
+
+  it('a manager can still save other settings', async () => {
+    const { controller, businessService } = makeController('manager');
+    await controller.updateSettings('b-1', { timezone: 'UTC' }, session);
+    expect(businessService.updateSettings).toHaveBeenCalled();
+  });
+
+  it.each(['restaurant_owner', 'franchise_owner'])(
+    '%s can change it',
+    async (role) => {
+      const { controller, businessService } = makeController(role);
+      await controller.updateSettings('b-1', { palette: 'graphite' }, session);
+      expect(businessService.updateSettings).toHaveBeenCalledWith(
+        'b-1',
+        { palette: 'graphite' },
+        'u-1',
+      );
+    },
+  );
+});
+
+describe('withPalette (list and context responses)', () => {
+  it('defaults an unset or unknown palette to ledger, keeping other settings', () => {
+    expect(withPalette({ settings: { taxRate: '5' } }).settings).toEqual({
+      taxRate: '5',
+      palette: 'ledger',
+    });
+    expect(withPalette({ settings: { palette: 'neon' } }).settings).toEqual({
+      palette: 'ledger',
+    });
+    expect(withPalette({ settings: null }).settings).toEqual({
+      palette: 'ledger',
+    });
+  });
+
+  it('keeps a chosen palette', () => {
+    expect(withPalette({ settings: { palette: 'stone' } }).settings).toEqual({
+      palette: 'stone',
+    });
+  });
+});

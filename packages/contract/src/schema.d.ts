@@ -6886,9 +6886,7 @@ export interface components {
             /** Format: date-time */
             onboardingCompletedAt?: string | null;
             ownerId: string;
-            settings: {
-                [key: string]: unknown;
-            };
+            settings: components["schemas"]["BusinessSettingsDto"];
             slug: string;
             /** @description `active` | `suspended` | `deleted`. */
             status: string;
@@ -6936,9 +6934,7 @@ export interface components {
              *     access guard resolves it (direct membership vs franchise, higher rank wins).
              */
             role: string;
-            settings: {
-                [key: string]: unknown;
-            };
+            settings: components["schemas"]["BusinessSettingsDto"];
             slug: string;
             /** @description `active` | `suspended` | `deleted`. */
             status: string;
@@ -6951,6 +6947,19 @@ export interface components {
         };
         BusinessListResponseDto: {
             businesses: components["schemas"]["BusinessListItemDto"][];
+        };
+        BusinessSettingsDto: {
+            currency?: string;
+            /**
+             * @description Web app colour palette; `ledger` when the owner hasn't chosen one.
+             * @default ledger
+             * @enum {string}
+             */
+            palette: "ledger" | "graphite" | "stone";
+            /** @description Service charge percent; absent or 0 = none. */
+            serviceCharge?: number | null;
+            taxRate?: string;
+            timezone?: string;
         };
         BusinessSubscriptionDto: {
             cancelAtPeriodEnd: boolean;
@@ -7119,6 +7128,12 @@ export interface components {
                 [key: string]: unknown;
             };
             currency: string;
+            /**
+             * @description Web app colour palette for this business (owners only; a manager sending
+             *     it gets 403 ROLE_REQUIRED). Unset reads as `ledger`.
+             * @enum {string}
+             */
+            palette?: "ledger" | "graphite" | "stone";
             paymentMethods?: string[];
             /**
              * @description Service charge, percent of the discounted subtotal (0–100, two decimals;
@@ -8216,6 +8231,12 @@ export interface components {
                 [key: string]: unknown;
             };
             currency?: string;
+            /**
+             * @description Web app colour palette for this business (owners only; a manager sending
+             *     it gets 403 ROLE_REQUIRED). Unset reads as `ledger`.
+             * @enum {string}
+             */
+            palette?: "ledger" | "graphite" | "stone";
             paymentMethods?: string[];
             /**
              * @description Service charge, percent of the discounted subtotal (0–100, two decimals;

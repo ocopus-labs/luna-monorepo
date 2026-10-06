@@ -5,7 +5,10 @@ import {
   RESTAURANT_SUBTYPES,
   isValidBusinessType,
 } from './business-types.config';
-import { BUSINESS_TYPE_CONFIGS, getFeatureTypeConfig } from './feature-registry';
+import {
+  BUSINESS_TYPE_CONFIGS,
+  getFeatureTypeConfig,
+} from './feature-registry';
 
 /**
  * A business type is declared in four places and every one of them has to

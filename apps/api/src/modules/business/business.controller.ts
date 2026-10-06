@@ -54,6 +54,13 @@ import {
   BUSINESS_TYPE_CONFIG,
 } from './config/business-types.config';
 
+/** Who may change `settings.palette`. */
+const PALETTE_ROLES: string[] = [
+  USER_ROLES.RESTAURANT_OWNER,
+  USER_ROLES.FRANCHISE_OWNER,
+  USER_ROLES.SUPER_ADMIN,
+];
+
 @Controller('business')
 @UsePipes(new ValidationPipe({ transform: true }))
 @Sanitize()
@@ -234,11 +241,19 @@ export class BusinessController {
     @Body() dto: UpdateBusinessSettingsDto,
     @Session() session: UserSession,
   ) {
-    await this.validateBusinessAccess(session.user.id, id, [
+    const role = await this.validateBusinessAccess(session.user.id, id, [
       USER_ROLES.RESTAURANT_OWNER,
       USER_ROLES.FRANCHISE_OWNER,
       USER_ROLES.MANAGER,
     ]);
+    // Managers may edit settings, but the palette is the owner's choice.
+    if (dto.palette !== undefined && !PALETTE_ROLES.includes(role)) {
+      throw new ForbiddenException({
+        code: 'ROLE_REQUIRED',
+        message: 'Only an owner can change the colour palette.',
+        details: { requiredRoles: PALETTE_ROLES },
+      });
+    }
 
     const business = await this.businessService.updateSettings(
       id,
@@ -382,7 +397,7 @@ export class BusinessController {
     userId: string,
     businessId: string,
     allowedRoles: string[],
-  ): Promise<void> {
+  ): Promise<string> {
     const result = await this.businessService.findByIdWithAccess(
       userId,
       businessId,
@@ -418,5 +433,6 @@ export class BusinessController {
         details: { requiredRoles: allowedRoles },
       });
     }
+    return result.role;
   }
 }
