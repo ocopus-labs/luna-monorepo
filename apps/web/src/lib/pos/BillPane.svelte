@@ -42,6 +42,8 @@
     customerLoading: boolean;
     showCustomer: boolean;
     quote: QuoteView;
+    /** The quote's own line totals (by line index) when it is for this cart. */
+    serverLines: readonly bigint[] | null;
     locked: boolean;
     canCharge: boolean;
     charging: boolean;
@@ -72,6 +74,7 @@
     customerLoading,
     showCustomer,
     quote,
+    serverLines,
     locked,
     canCharge,
     charging,
@@ -220,8 +223,9 @@
       </div>
     {:else}
       <ul class="divide-y" aria-label="Items on the bill">
-        {#each views as v (v.line.lineId)}
+        {#each views as v, index (v.line.lineId)}
           {@const line = v.line}
+          {@const serverAmount = serverLines?.[index] ?? null}
           <!-- A bill line is one tab stop that takes +/-/Delete/Enter (POS-FR-57);
                its stepper and edit buttons stay ordinary buttons inside it. -->
           <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
@@ -247,8 +251,19 @@
                   </span>
                 {/if}
               </div>
-              <span class="shrink-0 text-sm font-medium text-foreground tabular-nums">
-                {v.menuAmountMinor !== null ? money(v.menuAmountMinor, currency) : '—'}
+              <!-- The server's line total once quoted; the menu figure, muted, until then. -->
+              <span
+                class={cn(
+                  'shrink-0 text-sm font-medium tabular-nums',
+                  serverAmount !== null ? 'text-foreground' : 'text-muted-foreground',
+                )}
+                data-line-total={serverAmount !== null ? 'server' : 'menu'}
+              >
+                {serverAmount !== null
+                  ? money(serverAmount, currency)
+                  : v.menuAmountMinor !== null
+                    ? money(v.menuAmountMinor, currency)
+                    : '—'}
               </span>
             </div>
             {#if line.issue}

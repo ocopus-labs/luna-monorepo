@@ -13,7 +13,13 @@
     fetchPosMenu,
     fetchPosOrder,
     fetchPosTables,
+    fetchOrderReceipt,
+    flagLine,
     flagLinesFromMessage,
+    isPriceChange,
+    lineErrorFrom,
+    lineErrorMessage,
+    printKot,
     invalidateCatalog,
     needsChoices,
     newAttemptKey,
@@ -31,12 +37,14 @@
     type LineChoices,
     type ManualTender,
     type PosItem,
+    type PosKot,
     type PosOrder,
+    type PosReceipt,
   } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
   import { Alert, Button, EmptyState, ErrorState, Icon, Sheet, Skeleton, toast } from '@ocopus/ui';
   import { STAFF_MAX_DISCOUNT_PERCENT } from '@ocopus/validation';
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import { ORDER_TYPE_LABELS, type PosPage } from './access';
   import ApprovalDialog from './ApprovalDialog.svelte';
@@ -48,6 +56,8 @@
   import MenuPane from './MenuPane.svelte';
   import { money, type QuoteView } from './money';
   import PaymentDialog from './PaymentDialog.svelte';
+  import KotTicket from './KotTicket.svelte';
+  import { printElement } from './print';
   import ReceiptDialog from './ReceiptDialog.svelte';
   import { Register, discountKey } from './register.svelte';
   import ShortcutsDialog from './ShortcutsDialog.svelte';
@@ -119,7 +129,8 @@
   );
   const inCart = $derived.by(() => {
     const counts: Record<string, number> = {};
-    for (const l of register.cart.lines) counts[l.menuItemId] = (counts[l.menuItemId] ?? 0) + l.quantity;
+    for (const l of register.cart.lines)
+      counts[l.menuItemId] = (counts[l.menuItemId] ?? 0) + l.quantity;
     return counts;
   });
 
@@ -184,9 +195,9 @@
       count < 2 && (!(error instanceof ApiError) || error.status >= 500 || error.status === 0),
   }));
   const current = $derived(!!sendable && !('blocked' in sendable) && settledKey === sendable.hash);
-  let lastPricing = $state.raw<NonNullable<typeof quoteQuery.data> | null>(null);
+  let lastPricing = $state.raw<NonNullable<typeof quoteQuery.data>['pricing'] | null>(null);
   $effect(() => {
-    if (quoteQuery.data) lastPricing = quoteQuery.data;
+    if (quoteQuery.data) lastPricing = quoteQuery.data.pricing;
   });
   const quoteError = $derived(current && quoteQuery.isError ? quoteQuery.error : null);
   const quoteCode = $derived(quoteError instanceof ApiError ? (quoteError.code ?? null) : null);
@@ -200,14 +211,58 @@
       return { status: 'error', message: p.message, code: quoteCode, retryAfter: null };
     }
     if (current && quoteQuery.isSuccess && !quoteQuery.isFetching)
-      return { status: 'ready', pricing: quoteQuery.data };
+      return { status: 'ready', pricing: quoteQuery.data.pricing };
     return { status: 'updating', previous: lastPricing };
   });
-  // A contract 400 names the line; flag it so the cashier can choose again (POS-FR-19).
+  // The server's own line totals, once the quote is for this cart.
+  const serverLines = $derived(
+    quote.status === 'ready' && quoteQuery.data
+      ? quoteQuery.data.lines.map((l) => l.totalMinor)
+      : null,
+  );
+
+  /**
+   * A cart line the server refused (`ORDER_ITEM_INVALID`, POS-FR-19): a price
+   * that moved refetches the menu and re-quotes (the lines hold references,
+   * so they pick up the new price); anything else flags that line with what
+   * to do, and Charge waits until it is fixed.
+   */
+  let handledError: unknown = null;
+  function applyLineError(failure: unknown): boolean {
+    if (!(failure instanceof ApiError) || failure.status !== 400) return false;
+    const e = lineErrorFrom(failure.code, failure.details);
+    if (!e) {
+      if (failure.code) return false;
+      register.replace(flagLinesFromMessage(register.cart, failure.message));
+      return true;
+    }
+    if (isPriceChange(e)) {
+      priceNotice =
+        'A price changed on the menu since this was rung up. The bill shows the new price.';
+      void queryClient.invalidateQueries({ queryKey: posKeys.menu(businessId) });
+      return true;
+    }
+    const group =
+      e.groupId && menu
+        ? menu.items.flatMap((i) => i.groups).find((g) => g.id === e.groupId)
+        : null;
+    if (e.lineIndex !== null)
+      register.replace(flagLine(register.cart, e.lineIndex, lineErrorMessage(e, group?.name)));
+    if (
+      e.reason === 'item_not_found' ||
+      e.reason === 'item_unavailable' ||
+      e.reason === 'option_unavailable'
+    ) {
+      void queryClient.invalidateQueries({ queryKey: posKeys.menu(businessId) });
+    }
+    return true;
+  }
+  let priceNotice = $state<string | null>(null);
   $effect(() => {
-    if (quoteError instanceof ApiError && quoteError.status === 400 && !quoteCode) {
-      const flagged = flagLinesFromMessage(register.cart, quoteError.message);
-      if (flagged !== register.cart) register.replace(flagged);
+    const e = quoteError;
+    if (e && e !== handledError) {
+      handledError = e;
+      applyLineError(e);
     }
   });
 
@@ -226,7 +281,38 @@
   let seatedHere = $state.raw<string[]>([]);
   let sessionNotice = $state<{ order: PosOrder; tableId: string; tableName: string } | null>(null);
   let paying = $state.raw<PosOrder | null>(null);
-  let receipt = $state.raw<PosOrder | null>(null);
+  let receipt = $state.raw<PosReceipt | null>(null);
+  let kot = $state.raw<PosKot | null>(null);
+  let kotElement = $state<HTMLElement | null>(null);
+  let printingKot = $state(false);
+
+  /** The kitchen ticket from the server (first print, then reprints), POS-FR-52. */
+  async function kitchenTicket(orderId: string) {
+    printingKot = true;
+    try {
+      kot = await printKot(client, businessId, orderId);
+      await tick();
+      printElement(kotElement);
+      toast.success(kot.isReprint ? 'Kitchen ticket reprinted' : 'Kitchen ticket sent to print');
+    } catch (e) {
+      toast.error("Couldn't print the kitchen ticket", {
+        description: toPresentedError(e).message,
+      });
+    } finally {
+      printingKot = false;
+    }
+  }
+
+  async function showReceipt(order: PosOrder) {
+    try {
+      receipt = await fetchOrderReceipt(client, businessId, order.id);
+    } catch (e) {
+      toast.success(`Order ${order.orderNumber} paid`, {
+        description: `The receipt didn't load: ${toPresentedError(e).message}`,
+      });
+      queueMicrotask(() => searchRef?.focus());
+    }
+  }
   /** The last order closed with a balance (F8 reopens it, POS-FR-48). */
   let lastUnpaid = $state.raw<PosOrder | null>(null);
 
@@ -291,8 +377,9 @@
       }
       register.replace({ ...register.cart, attempt: null });
       const p = toPresentedError(failure);
-      if (failure instanceof ApiError && failure.status === 400 && !failure.code) {
-        register.replace(flagLinesFromMessage(register.cart, failure.message));
+      if (applyLineError(failure)) {
+        createError = null;
+        return;
       }
       if (failure instanceof ApiError && failure.code === 'MANAGER_APPROVAL_EXPIRED') {
         register.approval = null;
@@ -324,6 +411,9 @@
       lastUnpaid = order;
       toast.info(`Order ${order.orderNumber} saved unpaid`, {
         description: `${money(order.balanceDueMinor, order.currency)} due. Press F8 to take payment.`,
+        ...(POS_API.printKot
+          ? { action: { label: 'Kitchen ticket', onClick: () => void kitchenTicket(order.id) } }
+          : {}),
       });
     }
     queueMicrotask(() => searchRef?.focus());
@@ -599,6 +689,14 @@
   {#if dineInNeedsTable && register.cart.lines.length > 0}
     <p class="text-sm text-muted-foreground">Choose a table to place a dine-in order.</p>
   {/if}
+  {#if priceNotice}
+    <Alert tone="info" role="status">
+      {priceNotice}
+      {#snippet actions()}
+        <Button variant="ghost" size="sm" onclick={() => (priceNotice = null)}>Got it</Button>
+      {/snippet}
+    </Alert>
+  {/if}
   {#if createError}
     <Alert tone={register.locked ? 'warning' : 'destructive'} role="alert">{createError}</Alert>
   {/if}
@@ -625,6 +723,7 @@
       customerLoading={customerQuery.isFetching && !customer}
       showCustomer={access.customers}
       {quote}
+      {serverLines}
       locked={register.locked}
       canCharge={register.locked ? !creating : canCharge}
       charging={creating}
@@ -837,19 +936,22 @@
   onPaid={(o) => {
     paying = null;
     lastUnpaid = null;
-    receipt = o;
+    void showReceipt(o);
   }}
   onClose={paymentClosed}
 />
 <ReceiptDialog
-  order={receipt}
-  businessName={page.businessName}
+  {receipt}
   timezone={page.timezone}
+  canPrintKot={POS_API.printKot}
+  {printingKot}
+  onPrintKot={() => receipt && kitchenTicket(receipt.orderId)}
   onNewSale={() => {
     receipt = null;
     queueMicrotask(() => searchRef?.focus());
   }}
 />
+<KotTicket {kot} timezone={page.timezone} bind:ref={kotElement} />
 <ShortcutsDialog open={helpOpen} onOpenChange={(o) => (helpOpen = o)} />
 
 <Sheet.Root open={confirmClear} onOpenChange={(o) => (confirmClear = o)}>

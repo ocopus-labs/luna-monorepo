@@ -19,17 +19,23 @@ export interface LineChoices {
 
 export const MAX_NOTES_LENGTH = 1000;
 
-const defaultOf = (options: readonly PosOption[]) => options.find((o) => o.isDefault)?.id ?? null;
+const defaultOf = (options: readonly PosOption[]) =>
+  options.find((o) => o.isDefault && o.isAvailable)?.id ?? null;
 
 /** The starting picks: each list's default, nothing else (a required group stays empty). */
 export function defaultChoices(item: PosItem): LineChoices {
   return {
-    sizeId: defaultOf(item.sizes) ?? (item.sizes.length === 1 ? item.sizes[0]!.id : null),
+    sizeId:
+      defaultOf(item.sizes) ??
+      (item.sizes.length === 1 && item.sizes[0]!.isAvailable ? item.sizes[0]!.id : null),
     spiceLevelId: defaultOf(item.spiceLevels),
     addOnIds: [],
     groups: Object.fromEntries(
       item.groups.map((g) => {
-        const defaults = g.options.filter((o) => o.isDefault).map((o) => o.id).slice(0, g.max);
+        const defaults = g.options
+          .filter((o) => o.isDefault && o.isAvailable)
+          .map((o) => o.id)
+          .slice(0, g.max);
         return [g.id, defaults];
       }),
     ),
@@ -56,6 +62,9 @@ export function toggleGroupOption(
   optionId: string,
 ): LineChoices {
   const current = choices.groups[group.id] ?? [];
+  const option = group.options.find((o) => o.id === optionId);
+  // An option switched off on the menu can be taken off a line, never put on.
+  if (!current.includes(optionId) && (!option || !option.isAvailable)) return choices;
   let next: string[];
   if (current.includes(optionId)) {
     next = current.filter((id) => id !== optionId);
@@ -74,6 +83,7 @@ export function toggleGroupOption(
 
 export function toggleAddOn(choices: LineChoices, item: PosItem, optionId: string): LineChoices {
   const has = choices.addOnIds.includes(optionId);
+  if (!has && !item.addOns.some((o) => o.id === optionId && o.isAvailable)) return choices;
   const order = item.addOns.map((o) => o.id);
   const next = has ? choices.addOnIds.filter((id) => id !== optionId) : [...choices.addOnIds, optionId];
   return { ...choices, addOnIds: [...next].sort((a, b) => order.indexOf(a) - order.indexOf(b)) };
@@ -98,14 +108,24 @@ export type ChoiceErrors = Readonly<Record<string, string>>;
  */
 export function choiceErrors(item: PosItem, choices: LineChoices): ChoiceErrors {
   const errors: Record<string, string> = {};
-  if (item.sizes.length > 0 && !item.sizes.some((o) => o.id === choices.sizeId)) {
-    errors.size = 'Choose a size';
+  const usable = (list: readonly PosOption[], id: string | null) =>
+    !!id && list.some((o) => o.id === id && o.isAvailable);
+  if (item.sizes.length > 0 && !usable(item.sizes, choices.sizeId)) {
+    errors.size = choices.sizeId ? 'That size is off right now. Choose another.' : 'Choose a size';
   }
-  if (choices.spiceLevelId && !item.spiceLevels.some((o) => o.id === choices.spiceLevelId)) {
+  if (choices.spiceLevelId && !usable(item.spiceLevels, choices.spiceLevelId)) {
     errors.spice = 'Choose a spice level again';
   }
+  if (choices.addOnIds.some((id) => !usable(item.addOns, id))) {
+    errors.addons = 'An add-on is off right now. Take it off to continue.';
+  }
   for (const g of item.groups) {
-    const picked = (choices.groups[g.id] ?? []).filter((id) => g.options.some((o) => o.id === id));
+    const all = choices.groups[g.id] ?? [];
+    if (all.some((id) => !usable(g.options, id))) {
+      errors[`group:${g.id}`] = `An option in ${g.name} is off right now. Choose another.`;
+      continue;
+    }
+    const picked = all;
     if (picked.length < g.min) {
       errors[`group:${g.id}`] =
         g.min === 1 ? `Choose 1 from ${g.name}` : `Choose at least ${g.min} from ${g.name}`;

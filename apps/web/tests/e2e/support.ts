@@ -36,12 +36,22 @@ export async function readOtp(
 }
 
 async function auth(path: string, body: unknown): Promise<void> {
-  const response = await fetch(`${API_URL}/api/auth${path}`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', origin: BASE_URL },
-    body: JSON.stringify(body),
-  });
-  if (!response.ok) throw new Error(`${path}: ${response.status} ${await response.text()}`);
+  // Better Auth limits sign-ups and OTP sends per IP; a suite that creates
+  // several users waits out the window instead of failing.
+  for (let attempt = 0; ; attempt++) {
+    const response = await fetch(`${API_URL}/api/auth${path}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: BASE_URL },
+      body: JSON.stringify(body),
+    });
+    if (response.status === 429 && attempt < 6) {
+      const wait = Number(response.headers.get('retry-after') ?? 20);
+      await new Promise((r) => setTimeout(r, (Math.min(wait, 60) + 1) * 1000));
+      continue;
+    }
+    if (!response.ok) throw new Error(`${path}: ${response.status} ${await response.text()}`);
+    return;
+  }
 }
 
 /** A verified user, created through the API (the UI path has its own test). */

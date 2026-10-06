@@ -119,6 +119,7 @@ export * from './catalog/model';
 export * from './catalog/requests';
 export * from './catalog/api';
 export * from './pos/model';
+export * from './pos/documents';
 export * from './pos/choices';
 export * from './pos/cart';
 export * from './pos/tender';

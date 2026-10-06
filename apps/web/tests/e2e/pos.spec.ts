@@ -43,11 +43,23 @@ function watchWrites(page: Page) {
 let host: Owner;
 let menu: PosMenuSeed;
 let tables: { id: string; name: string }[];
+let staff: { email: string };
+let viewer: { email: string };
+let other: Owner;
+let viewing: Owner;
 
 test.beforeAll(async () => {
   host = await owner('pos-e2e', 'QA Till Cafe');
   menu = await seedPosMenu(host);
   tables = await seedTables(host);
+  // The free plan has room for tables or a team, and two members: the till
+  // with tables is the owner's; a counter cafe (no tables) has a cashier;
+  // a third business has a viewer.
+  other = await owner('pos-e2e-counter', 'QA Counter Cafe');
+  await seedPosMenu(other);
+  staff = await member(other, 'pos-e2e-staff', 'staff');
+  viewing = await owner('pos-e2e-viewing', 'QA Viewing Cafe');
+  viewer = await member(viewing, 'pos-e2e-viewer', 'viewer');
 });
 
 // Better Auth limits sign-ins per IP; sign in once per role and reuse the cookies.
@@ -68,8 +80,8 @@ async function asOwner(page: Page) {
   await signedIn(page, host.email);
 }
 
-async function openTill(page: Page, query = '') {
-  await page.goto(`${host.business.base}/pos${query}`);
+async function openTill(page: Page, query = '', at: Owner = host) {
+  await page.goto(`${at.business.base}/pos${query}`);
   await page.waitForLoadState('networkidle');
   await settle(page);
   await expect(page.getByRole('searchbox', { name: 'Search the menu' })).toBeVisible();
@@ -323,6 +335,83 @@ test('dine-in needs a table, and a seated table is not offered again', async ({ 
   void tables;
 });
 
+async function clearTill(page: Page) {
+  if (await bill(page).getByRole('button', { name: 'Clear' }).isVisible()) {
+    await bill(page).getByRole('button', { name: 'Clear' }).click();
+    await page.getByRole('button', { name: 'Clear sale' }).click();
+  }
+}
+
+test('server line totals; a refused line is flagged by its lineIndex and fixed in place', async ({
+  page,
+}) => {
+  await asOwner(page);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openTill(page);
+  await clearTill(page);
+  await page.getByRole('radio', { name: 'Takeaway' }).click();
+  await tile(page, 'Masala chai').click();
+  await expect(total(page)).toBeVisible();
+  // The next quote (two lines) is refused for the second line.
+  let refuse = true;
+  await page.route('**/orders/quote', async (route) => {
+    if (!refuse) return route.continue();
+    refuse = false;
+    const items = (route.request().postDataJSON() as { items: { menuItemId: string }[] }).items;
+    await route.fulfill({
+      status: 400,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        statusCode: 400,
+        code: 'ORDER_ITEM_INVALID',
+        message: 'Option unavailable',
+        details: { reason: 'option_unavailable', lineIndex: 1, menuItemId: items[1]?.menuItemId },
+      }),
+    });
+  });
+  await tile(page, 'Lime soda').click();
+  const soda = bill(page).getByRole('listitem').filter({ hasText: 'Lime soda' });
+  await expect(soda).toContainText('An option on this line is off right now. Choose again.');
+  await expect(
+    bill(page).getByRole('listitem').filter({ hasText: 'Masala chai' }),
+  ).not.toContainText('Choose again');
+  await expect(page.getByRole('button', { name: /^Charge/ })).toBeDisabled();
+  await soda.getByRole('button', { name: 'Choose again Lime soda' }).click();
+  await page
+    .getByRole('dialog', { name: 'Lime soda' })
+    .getByRole('button', { name: /^Update/ })
+    .click();
+  await expect(total(page)).toBeVisible();
+  // Once quoted, each line shows the server's own total.
+  await expect(bill(page).locator('[data-line-total="server"]')).toHaveCount(2);
+  await expect(page.getByRole('button', { name: /^Charge/ })).toBeEnabled();
+});
+
+test('kitchen ticket: the first print is the KOT, the next is a reprint', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.print = () => {};
+  });
+  const writes = watchWrites(page);
+  await asOwner(page);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openTill(page);
+  await clearTill(page);
+  await page.getByRole('radio', { name: 'Takeaway' }).click();
+  await tile(page, 'Paneer tikka').click();
+  await expect(total(page)).toBeVisible();
+  await page.keyboard.press('F10');
+  await page.getByRole('dialog', { name: 'Take payment' }).waitFor();
+  await page.keyboard.press('Enter');
+  const receipt = page.getByRole('dialog', { name: 'Paid' });
+  await receipt.getByRole('button', { name: 'Kitchen ticket' }).click();
+  await expect(page.getByText('Kitchen ticket sent to print')).toBeVisible();
+  await receipt.getByRole('button', { name: 'Kitchen ticket' }).click();
+  await expect(page.getByText('Kitchen ticket reprinted')).toBeVisible();
+  expect(writes.filter((w) => w.path.endsWith('/print-kot'))).toHaveLength(2);
+  // The server seats tables inside create now; the till never starts a session itself.
+  expect(writes.some((w) => w.path.endsWith('/session/start'))).toBe(false);
+});
+
 test('a failed quote: no total, Charge disabled, Retry recovers', async ({ page }) => {
   await asOwner(page);
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -349,12 +438,11 @@ test('a failed quote: no total, Charge disabled, Retry recovers', async ({ page 
 });
 
 test('staff over 20 %: the manager choices; Set to 20 % re-quotes', async ({ browser }) => {
-  const staff = await member(host, 'pos-e2e-staff', 'staff');
   const page = await browser.newPage();
   await signedIn(page, staff.email);
   await page.setViewportSize({ width: 1280, height: 900 });
-  await openTill(page);
-  await page.getByRole('radio', { name: 'Takeaway' }).click();
+  // The counter cafe has no tables: takeaway is the only order type.
+  await openTill(page, '', other);
   await tile(page, 'Paneer tikka').click();
   await page.keyboard.press('F9');
   const d = page.getByRole('dialog', { name: 'Discount' });
@@ -372,14 +460,13 @@ test('staff over 20 %: the manager choices; Set to 20 % re-quotes', async ({ bro
 });
 
 test('viewer: the forbidden state, and no menu or quote request', async ({ browser }) => {
-  const viewer = await member(host, 'pos-e2e-viewer', 'viewer');
   const page = await browser.newPage();
   const calls: string[] = [];
   page.on('request', (r) => {
     if (/\/(menu|orders\/quote)$/.test(new URL(r.url()).pathname)) calls.push(r.url());
   });
   await signedIn(page, viewer.email);
-  await page.goto(`${host.business.base}/pos`);
+  await page.goto(`${viewing.business.base}/pos`);
   await page.waitForLoadState('networkidle');
   await expect(page.locator('h1')).toHaveText('POS');
   await expect(page.getByText("You can't use the till")).toBeVisible();
@@ -389,8 +476,6 @@ test('viewer: the forbidden state, and no menu or quote request', async ({ brows
 });
 
 test('tables off: takeaway only, and the order places', async ({ browser }) => {
-  const other = await owner('pos-e2e-notables', 'QA Counter Cafe');
-  await seedPosMenu(other);
   const page = await browser.newPage();
   await signedIn(page, other.email);
   await page.setViewportSize({ width: 768, height: 1024 });

@@ -417,3 +417,17 @@ export function flagLinesFromMessage(cart: PosCart, message: string): PosCart {
     lines: cart.lines.map((l) => (hit.includes(l) ? { ...l, issue: message } : l)),
   };
 }
+
+/**
+ * Flag the line a 400 `ORDER_ITEM_INVALID` points at (`details.lineIndex` is
+ * the index in the request's `items`, which is the cart's line order because
+ * the builder sends every line or none).
+ */
+export function flagLine(cart: PosCart, lineIndex: number, message: string): PosCart {
+  const line = cart.lines[lineIndex];
+  if (!line) return cart;
+  return {
+    ...cart,
+    lines: cart.lines.map((l, i) => (i === lineIndex ? { ...l, issue: message } : l)),
+  };
+}

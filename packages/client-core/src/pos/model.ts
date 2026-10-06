@@ -32,6 +32,8 @@ export interface PosOption {
   readonly name: string;
   readonly priceMinor: bigint;
   readonly isDefault: boolean;
+  /** An option switched off on the menu: shown, but it can't be picked. */
+  readonly isAvailable: boolean;
 }
 
 export interface PosModifierGroup {
@@ -108,13 +110,22 @@ function option(o: CatalogItem['modifiers']['sizes'][number], currency: string):
     name: o.name,
     priceMinor: minorFromApi(o.price, currency),
     isDefault: o.isDefault,
+    isAvailable: o.isAvailable !== false,
   };
 }
 
-function groupRule(g: ModifierGroup): { min: number; max: number } {
+/**
+ * A group's bounds exactly as the server applies them
+ * (`groupSelectionBounds`): `minSelections` when set, else 1 for a required
+ * group; `maxSelections` when set, else one pick for a single-select group.
+ * The maximum is capped at the options there are.
+ */
+function groupRule(g: ModifierGroup, raw: Record<string, unknown> | undefined): { min: number; max: number } {
   const count = g.options.length;
-  const max = g.multiSelect ? Math.min(g.maxSelections ?? count, count) : Math.min(1, count);
-  const min = Math.min(Math.max(g.minSelections, g.required ? 1 : 0), max);
+  const rawMin = raw && typeof raw.minSelections === 'number' ? raw.minSelections : null;
+  const rawMax = raw && typeof raw.maxSelections === 'number' ? raw.maxSelections : null;
+  const max = Math.min(rawMax ?? (g.multiSelect ? count : 1), count);
+  const min = Math.min(rawMin ?? (g.required ? 1 : 0), max);
   return { min, max };
 }
 
@@ -122,6 +133,11 @@ function groupRule(g: ModifierGroup): { min: number; max: number } {
 export function parsePosMenu(raw: Schema<'MenuResponseDto'> | unknown, currency: string): PosMenu {
   const r = isRecord(raw) ? raw : {};
   const library = parseModifierGroups(r.modifierGroups ?? []);
+  const rawGroups = new Map(
+    (Array.isArray(r.modifierGroups) ? r.modifierGroups : []).flatMap((g) =>
+      isRecord(g) && typeof g.id === 'string' ? [[g.id, g] as const] : [],
+    ),
+  );
   const groupsById = new Map(
     library.map((g): [string, PosModifierGroup] => [
       g.id,
@@ -129,7 +145,7 @@ export function parsePosMenu(raw: Schema<'MenuResponseDto'> | unknown, currency:
         id: g.id,
         name: g.name,
         options: g.options.map((o) => option(o, currency)),
-        ...groupRule(g),
+        ...groupRule(g, rawGroups.get(g.id)),
       },
     ]),
   );
@@ -369,7 +385,7 @@ export function parsePosPayment(raw: unknown, currency: string): PosPayment | nu
   };
 }
 
-function optionNames(m: unknown): string[] {
+export function orderOptionNames(m: unknown): string[] {
   if (!isRecord(m)) return [];
   const name = (o: unknown) => (isRecord(o) && typeof o.name === 'string' ? [o.name] : []);
   return [
@@ -393,7 +409,7 @@ export function parsePosOrder(raw: unknown): PosOrder {
         name: s(li.name),
         quantity: typeof li.quantity === 'number' ? li.quantity : 1,
         totalMinor: minorFromApi(li.totalPrice ?? li.total, currency),
-        options: optionNames(m),
+        options: orderOptionNames(m),
         notes: sn(m.specialInstructions) ?? sn(li.specialInstructions),
         cancelled: li.status === 'cancelled',
       },

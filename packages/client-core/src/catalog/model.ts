@@ -16,6 +16,8 @@ export interface CatalogOption {
   readonly price: string;
   readonly isDefault: boolean;
   readonly sortOrder: number;
+  /** `false` = the option is off right now (the POS can't sell it). Absent = available. */
+  readonly isAvailable?: boolean;
 }
 
 export interface CatalogItemModifiers {
@@ -145,6 +147,7 @@ function parseOption(raw: unknown, index: number): CatalogOption | null {
     price: moneyFromApi(raw.price) ?? '0.00',
     isDefault: bool(raw.isDefault),
     sortOrder: num(raw.sortOrder, index),
+    ...(raw.isAvailable === false ? { isAvailable: false } : {}),
   };
 }
 

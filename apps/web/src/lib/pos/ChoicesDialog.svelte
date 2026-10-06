@@ -58,7 +58,11 @@
   const unit = $derived(item && choices ? unitMenuPriceMinor(item, choices) : 0n);
   const money = (minor: bigint) => formatMoney(fromMinorUnits(minor, currency), currency);
   const plus = (o: PosOption) =>
-    o.priceMinor > 0n ? `+${money(o.priceMinor)}` : 'No extra charge';
+    !o.isAvailable
+      ? 'Not available today'
+      : o.priceMinor > 0n
+        ? `+${money(o.priceMinor)}`
+        : 'No extra charge';
 
   function submit() {
     tried = true;
@@ -118,7 +122,7 @@
         variant="outline"
         size="touch"
         aria-pressed={on}
-        disabled={!on && full}
+        disabled={!on && (full || !o.isAvailable)}
         class={cn(
           'h-auto min-h-12 flex-col items-start gap-0 px-3.5 py-2 text-left',
           on && 'border-primary bg-accent text-accent-foreground hover:bg-accent',
@@ -167,6 +171,7 @@
                 value: o.id,
                 label: o.name,
                 description: plus(o),
+                disabled: !o.isAvailable,
               }))}
             />
           {/snippet}
@@ -185,6 +190,7 @@
                 value: o.id,
                 label: o.name,
                 description: plus(o),
+                disabled: !o.isAvailable,
               }))}
             />
           {/snippet}
@@ -210,6 +216,8 @@
                   value: o.id,
                   label: o.name,
                   description: plus(o),
+                  disabled: !o.isAvailable,
+                disabled: !o.isAvailable,
                 }))}
               />
             {:else}

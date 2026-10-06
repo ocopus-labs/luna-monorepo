@@ -29,7 +29,9 @@
   };
   const sections = $derived.by(() => {
     const keys = [...new Set((tables ?? []).map((t) => t.section ?? ''))];
-    return keys.map((key) => [key, (tables ?? []).filter((t) => (t.section ?? '') === key)] as const);
+    return keys.map(
+      (key) => [key, (tables ?? []).filter((t) => (t.section ?? '') === key)] as const,
+    );
   });
   const freeCount = $derived((tables ?? []).filter((t) => t.status === 'available').length);
 </script>

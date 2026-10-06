@@ -8,16 +8,15 @@ import {
   parsePosOrder,
   parsePosPayment,
   parsePosTables,
-  parsePricing,
   type PosApprover,
   type PosCustomer,
   type PosMenu,
   type PosOrder,
   type PosPayment,
-  type PosPricing,
   type PosTable,
 } from './model';
 import { toApiAmount } from './cart';
+import { parseKot, parseQuote, parseReceipt, type PosKot, type PosQuote, type PosReceipt } from './documents';
 import type { ManualTender } from './tender';
 
 /**
@@ -39,15 +38,15 @@ export const POS_API = {
   /** BE-POS-03: `POST …/manager-approvals` and `GET …/manager-pin/approvers` (in the contract). */
   managerApproval: true,
   /**
-   * BE-POS-02: `createOrder` starts the dine-in table session itself. Until
-   * then the till calls `POST …/tables/:id/session/start` after create and
-   * shows a retry notice when that fails (POS-FR-29).
+   * BE-POS-02: `createOrder` seats the dine-in table itself (PR #52). The
+   * till must not call `POST …/tables/:id/session/start` afterwards; that now
+   * 400s on a seated table. Off = the interim client call (POS-FR-29).
    */
-  tableSessionOnCreate: false,
-  /** BE-POS-07: one receipt per order listing every payment. Until then the receipt is built from `GET …/orders/:id`. */
-  orderReceipt: false,
-  /** BE-POS-04: `POST …/orders/:id/print-kot` for the first KOT. */
-  printKot: false,
+  tableSessionOnCreate: true,
+  /** BE-POS-07: `GET …/orders/:id/receipt`, one receipt per order listing every payment. */
+  orderReceipt: true,
+  /** BE-POS-04: `POST …/orders/:id/print-kot` (first print; later calls are reprints). */
+  printKot: true,
   /** BE-POS-01: loyalty redemption bound to order creation. */
   loyaltyRedemption: false,
   /** BE-POS-05: `discount.code` validated on the staff quote and create. */
@@ -74,6 +73,8 @@ export const posKeys = {
   customer: (businessId: string, customerId: string) =>
     ['biz', businessId, 'pos', 'customer', customerId] as const,
   order: (businessId: string, orderId: string) => ['biz', businessId, 'pos', 'order', orderId] as const,
+  receipt: (businessId: string, orderId: string) =>
+    ['biz', businessId, 'pos', 'receipt', orderId] as const,
   approvers: (businessId: string) => ['biz', businessId, 'pos', 'approvers'] as const,
 };
 
@@ -147,15 +148,16 @@ export async function quoteOrder(
   businessId: string,
   body: Schema<'QuoteOrderDto'>,
   signal?: AbortSignal,
-): Promise<PosPricing> {
-  const raw = await unwrap(
-    client.api.POST('/api/v1/business/{businessId}/orders/quote', {
-      ...biz(businessId),
-      body,
-      ...(signal ? { signal } : {}),
-    }),
+): Promise<PosQuote> {
+  return parseQuote(
+    await unwrap(
+      client.api.POST('/api/v1/business/{businessId}/orders/quote', {
+        ...biz(businessId),
+        body,
+        ...(signal ? { signal } : {}),
+      }),
+    ),
   );
-  return parsePricing(raw.pricing, raw.currency);
 }
 
 export interface CreatedOrder {
@@ -200,7 +202,41 @@ export function outcomeUnknown(error: unknown): boolean {
   return error.status === 0 || error.status === 408 || error.status >= 500;
 }
 
-// ── Tables (interim until BE-POS-02) ────────────────────────────────────
+/** The per-order receipt (BE-POS-07): every line, GST line and payment, as stored. */
+export async function fetchOrderReceipt(
+  client: PolicyClient,
+  businessId: string,
+  orderId: string,
+): Promise<PosReceipt> {
+  return parseReceipt(
+    await unwrap(
+      client.api.GET('/api/v1/business/{businessId}/orders/{orderId}/receipt', {
+        params: { path: { businessId, orderId } },
+      }),
+    ),
+  );
+}
+
+/**
+ * Print the kitchen ticket (BE-POS-04): the first call is the KOT, later
+ * calls come back as reprints (`isReprint`) and are audited as such. The
+ * ticket printed is the server's, never the client cart.
+ */
+export async function printKot(
+  client: PolicyClient,
+  businessId: string,
+  orderId: string,
+): Promise<PosKot> {
+  return parseKot(
+    await unwrap(
+      client.api.POST('/api/v1/business/{businessId}/orders/{orderId}/print-kot', {
+        params: { path: { businessId, orderId } },
+      }),
+    ),
+  );
+}
+
+// ── Tables ──────────────────────────────────────────────────────────────
 
 /** Every table, uncached on each open (POS-FR-28). */
 export async function fetchPosTables(client: PolicyClient, businessId: string): Promise<PosTable[]> {
