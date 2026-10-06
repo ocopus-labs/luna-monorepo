@@ -9,6 +9,7 @@ onlyBuiltDependencies:
   - '@prisma/engines'
   - '@swc/core'
   - better-sqlite3
+  - esbuild
   - prisma
   - unrs-resolver
 

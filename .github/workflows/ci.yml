@@ -37,8 +37,8 @@ jobs:
           key: turbo-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-${{ runner.os }}-
 
-      - name: Typecheck and test
-        run: pnpm turbo run typecheck test --cache-dir=.turbo/cache
+      - name: Typecheck, test and build
+        run: pnpm turbo run typecheck test build --cache-dir=.turbo/cache
 
       # apps/api carries ~1970 pre-existing ESLint errors (mostly no-unsafe-*
       # and no-unnecessary-type-assertion on Prisma casts). Report them without

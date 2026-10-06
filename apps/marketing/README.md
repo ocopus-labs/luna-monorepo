@@ -1,46 +1,13 @@
-# Astro Starter Kit: Basics
+# marketing
 
-```sh
-bun create astro@latest -- --template basics
+The public marketing site (Astro 7 + Tailwind CSS v4), statically built to `dist/`.
+
+```bash
+pnpm --filter marketing dev        # dev server on :4321
+pnpm turbo run build --filter=marketing
+pnpm --filter marketing typecheck  # astro check
 ```
 
-> 🧑‍🚀 **Seasoned astronaut?** Delete this file. Have fun!
-
-## 🚀 Project Structure
-
-Inside of your Astro project, you'll see the following folders and files:
-
-```text
-/
-├── public/
-│   └── favicon.svg
-├── src
-│   ├── assets
-│   │   └── astro.svg
-│   ├── components
-│   │   └── Welcome.astro
-│   ├── layouts
-│   │   └── Layout.astro
-│   └── pages
-│       └── index.astro
-└── package.json
-```
-
-To learn more about the folder structure of an Astro project, refer to [our guide on project structure](https://docs.astro.build/en/basics/project-structure/).
-
-## 🧞 Commands
-
-All commands are run from the root of the project, from a terminal:
-
-| Command                   | Action                                           |
-| :------------------------ | :----------------------------------------------- |
-| `bun install`             | Installs dependencies                            |
-| `bun dev`             | Starts local dev server at `localhost:4321`      |
-| `bun build`           | Build your production site to `./dist/`          |
-| `bun preview`         | Preview your build locally, before deploying     |
-| `bun astro ...`       | Run CLI commands like `astro add`, `astro check` |
-| `bun astro -- --help` | Get help using the Astro CLI                     |
-
-## 👀 Want to learn more?
-
-Feel free to check [our documentation](https://docs.astro.build) or jump into our [Discord server](https://astro.build/chat).
+- Pages are in `src/pages/` (product, pricing, about, design partners, per-vertical `for/[slug]`, legal, 404); shared pieces in `src/components/`, copy and lists in `src/data/`, tokens and global styles in `src/styles/global.css`.
+- `PRODUCT.md` and `DESIGN.md` hold the positioning and design direction; `docs/plans/` the redesign plan.
+- `site` in `astro.config.mjs` is a placeholder until the product name and domain are chosen (see `docs/MONOREPO-PLAN.md`).
