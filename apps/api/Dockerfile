@@ -42,6 +42,10 @@ RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
 
 COPY --from=prune /repo/out/full/ .
 
+# Workspace packages the API imports (@ocopus/domain) first: the API resolves
+# them through their built dist/ entry points, at compile time and at runtime.
+RUN pnpm --filter "api^..." run build
+
 WORKDIR /repo/apps/api
 # prisma.config.ts reads DATABASE_URL through env(), which throws when unset.
 # Generating the client never connects, so a placeholder is enough.
@@ -56,7 +60,13 @@ RUN test -f .swcrc && \
     ! grep -rqE "require\(\"src/" dist
 
 # Production-only node_modules in a self-contained directory (D1: frozen
-# lockfile). --legacy because workspace packages are not injected.
+# lockfile). --legacy because workspace packages are not injected: legacy
+# deploy copies each workspace dependency (@ocopus/domain) into the deployed
+# store as a file: package, limited to its package.json "files" (dist,
+# generated), so the built package ships and its sources don't. Turning on
+# injectWorkspacePackages instead would also make every local install copy
+# workspace packages rather than symlink them, so a rebuilt dist/ would not
+# be seen by the API in dev until the next install.
 WORKDIR /repo
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
     pnpm --filter=api deploy --prod --legacy /prod/api
