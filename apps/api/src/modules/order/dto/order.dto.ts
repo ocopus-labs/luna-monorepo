@@ -11,6 +11,8 @@ import {
   MaxLength,
   ArrayMinSize,
   ArrayMaxSize,
+  Length,
+  Matches,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import type { OrderType, OrderPriority } from '../interfaces';
@@ -233,6 +235,20 @@ export class CreateOrderDto {
   @IsOptional()
   @IsNumber()
   estimatedMinutes?: number;
+
+  /**
+   * Client-minted key (a UUID) for this one order, resent unchanged on every
+   * retry, including from the offline queue. A retry returns the order the
+   * first request created (`idempotentReplay: true`) instead of a duplicate;
+   * the same key with a different body is a 409 `IDEMPOTENCY_KEY_REUSED`.
+   */
+  @IsOptional()
+  @IsString()
+  @Length(8, 100)
+  @Matches(/^[A-Za-z0-9_.:-]+$/, {
+    message: 'idempotencyKey may contain letters, digits and _ . : - only',
+  })
+  idempotencyKey?: string;
 }
 
 export class UpdateOrderItemsDto {

@@ -1976,6 +1976,13 @@
           "estimatedMinutes": {
             "type": "number"
           },
+          "idempotencyKey": {
+            "description": "Client-minted key (a UUID) for this one order, resent unchanged on every\nretry, including from the offline queue. A retry returns the order the\nfirst request created (`idempotentReplay: true`) instead of a duplicate;\nthe same key with a different body is a 409 `IDEMPOTENCY_KEY_REUSED`.",
+            "maxLength": 100,
+            "minLength": 8,
+            "pattern": "^[A-Za-z0-9_.:-]+$",
+            "type": "string"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/OrderItemDto"
@@ -2025,6 +2032,10 @@
       },
       "CreateOrderResponseDto": {
         "properties": {
+          "idempotentReplay": {
+            "description": "True when an `idempotencyKey` retry returned the existing order.",
+            "type": "boolean"
+          },
           "message": {
             "type": "string"
           },
@@ -2765,6 +2776,13 @@
             "maxLength": 20,
             "type": "string"
           },
+          "idempotencyKey": {
+            "description": "Client-minted key (a UUID) for this checkout, resent unchanged on every\nretry. A retry returns the order the first request created\n(`idempotentReplay: true`) instead of placing a second one; the same key\nwith a different body is a 409 `IDEMPOTENCY_KEY_REUSED`.",
+            "maxLength": 100,
+            "minLength": 8,
+            "pattern": "^[A-Za-z0-9_.:-]+$",
+            "type": "string"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/CustomerOrderItemDto"
@@ -3203,6 +3221,13 @@
           },
           "deliveryNotes": {
             "maxLength": 500,
+            "type": "string"
+          },
+          "idempotencyKey": {
+            "description": "Client-minted key (a UUID) for this checkout, resent unchanged on every\nretry. A retry returns the order the first request created\n(`idempotentReplay: true`) instead of placing a second one; the same key\nwith a different body is a 409 `IDEMPOTENCY_KEY_REUSED`.",
+            "maxLength": 100,
+            "minLength": 8,
+            "pattern": "^[A-Za-z0-9_.:-]+$",
             "type": "string"
           },
           "items": {
@@ -20467,6 +20492,13 @@
         },
         "responses": {
           "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -21027,6 +21059,13 @@
         },
         "responses": {
           "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
             "description": ""
           }
         },

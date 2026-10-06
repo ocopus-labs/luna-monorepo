@@ -31,9 +31,13 @@ import type {
 } from 'src/modules/order/interfaces';
 import {
   assertBusinessPubliclyUsable,
+  assertSameRequest,
   generateOrderNumber,
   generatePaymentNumber,
+  idempotencyKeyReused,
+  isUniqueViolation,
   normalizePhone,
+  requestFingerprint,
 } from 'src/lib/common';
 import { buildEncryptedCustomerPii, customerPhoneIndex } from 'src/lib/crypto';
 import {
@@ -372,6 +376,19 @@ export class CustomerOrderService {
       );
     }
 
+    // Idempotent retry (BE-01), before the per-phone cooldown that the first
+    // attempt armed.
+    const idempotencyKey = dto.idempotencyKey;
+    const fingerprint = idempotencyKey ? requestFingerprint(dto) : null;
+    if (idempotencyKey) {
+      const replay = await this.findQrOrderReplay(
+        restaurant.id,
+        idempotencyKey,
+        fingerprint!,
+      );
+      if (replay) return replay;
+    }
+
     // Per-phone spam protection
     this.checkPhoneCooldown(dto.customerPhone, restaurant.id);
 
@@ -556,56 +573,71 @@ export class CustomerOrderService {
       },
     ];
 
-    const order = await this.prisma.$transaction(async (tx) => {
-      const created = await tx.order.create({
-        data: {
-          orderNumber,
-          restaurantId: restaurant.id,
-          currency: restaurant.currency,
-          customerId: customer.id,
-          tableId: table.id,
-          tableNumber: dto.tableNumber,
-          staffId: null,
-          staffName: null,
-          orderSource: 'customer_qr',
-          orderType: 'dine_in',
-          customerInfo: {
-            name: dto.customerName,
-            phone: dto.customerPhone,
-            trackingToken,
-          } as object,
-          items: orderItems as unknown as object[],
-          pricing: pricing as unknown as object,
-          discountsApplied: [],
-          paymentStatus: 'pending',
-          balanceDue: pricing.total,
-          status: 'pending_approval',
-          priority: 'normal',
-          timestamps: timestamps as unknown as object,
-          auditTrail: auditTrail as unknown as object[],
-        },
-        include: { table: true },
-      });
-
-      await tx.auditLog.create({
-        data: {
-          restaurantId: restaurant.id,
-          userId: null,
-          action: 'order.create',
-          resource: 'order',
-          resourceId: created.id,
-          details: {
+    let order: Prisma.OrderGetPayload<{ include: { table: true } }>;
+    try {
+      order = await this.prisma.$transaction(async (tx) => {
+        const created = await tx.order.create({
+          data: {
             orderNumber,
-            orderSource: 'customer_qr',
-            customerName: dto.customerName,
+            restaurantId: restaurant.id,
+            currency: restaurant.currency,
+            idempotencyKey: idempotencyKey ?? null,
+            idempotencyHash: fingerprint,
+            customerId: customer.id,
+            tableId: table.id,
             tableNumber: dto.tableNumber,
-            total: pricing.total,
-          } as object,
-        },
-      });
+            staffId: null,
+            staffName: null,
+            orderSource: 'customer_qr',
+            orderType: 'dine_in',
+            customerInfo: {
+              name: dto.customerName,
+              phone: dto.customerPhone,
+              trackingToken,
+            } as object,
+            items: orderItems as unknown as object[],
+            pricing: pricing as unknown as object,
+            discountsApplied: [],
+            paymentStatus: 'pending',
+            balanceDue: pricing.total,
+            status: 'pending_approval',
+            priority: 'normal',
+            timestamps: timestamps as unknown as object,
+            auditTrail: auditTrail as unknown as object[],
+          },
+          include: { table: true },
+        });
 
-      return created;
-    });
+        await tx.auditLog.create({
+          data: {
+            restaurantId: restaurant.id,
+            userId: null,
+            action: 'order.create',
+            resource: 'order',
+            resourceId: created.id,
+            details: {
+              orderNumber,
+              orderSource: 'customer_qr',
+              customerName: dto.customerName,
+              tableNumber: dto.tableNumber,
+              total: pricing.total,
+            } as object,
+          },
+        });
+
+        return created;
+      });
+    } catch (error) {
+      if (idempotencyKey && isUniqueViolation(error)) {
+        const replay = await this.findQrOrderReplay(
+          restaurant.id,
+          idempotencyKey,
+          fingerprint!,
+        );
+        if (replay) return replay;
+      }
+      throw error;
+    }
 
     // Increment order usage
     await this.usageTrackingService.incrementOrderUsage(restaurant.id);
@@ -625,6 +657,39 @@ export class CustomerOrderService {
         createdAt: order.createdAt,
       },
       trackingToken,
+    };
+  }
+
+  /**
+   * The response for a QR order an earlier request placed with this
+   * idempotency key, or null. A key reused with a different body, or one that
+   * belongs to an order from another channel, is a 409.
+   */
+  private async findQrOrderReplay(
+    restaurantId: string,
+    idempotencyKey: string,
+    fingerprint: string,
+  ) {
+    const order = await this.prisma.order.findUnique({
+      where: { restaurantId_idempotencyKey: { restaurantId, idempotencyKey } },
+    });
+    if (!order) return null;
+    if (order.orderSource !== 'customer_qr') throw idempotencyKeyReused();
+    assertSameRequest(order.idempotencyHash, fingerprint);
+    const info = (order.customerInfo ?? {}) as { trackingToken?: string };
+    return {
+      order: {
+        id: order.id,
+        orderNumber: order.orderNumber,
+        status: order.status,
+        paymentStatus: order.paymentStatus,
+        items: order.items,
+        pricing: order.pricing,
+        tableNumber: order.tableNumber,
+        createdAt: order.createdAt,
+      },
+      trackingToken: info.trackingToken as string,
+      idempotentReplay: true as const,
     };
   }
 

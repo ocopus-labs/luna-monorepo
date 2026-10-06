@@ -33,9 +33,13 @@ import { Prisma } from '@prisma/client';
 import { v4 as uuidv4 } from 'uuid';
 import {
   assertBusinessPubliclyUsable,
+  assertSameRequest,
   generateOrderNumber,
+  idempotencyKeyReused,
+  isUniqueViolation,
   normalizePhone,
   phoneKey,
+  requestFingerprint,
 } from 'src/lib/common';
 import { buildEncryptedCustomerPii, customerPhoneIndex } from 'src/lib/crypto';
 import type { OrderingSettings, OnlineOrderingConfig } from './interfaces';
@@ -652,6 +656,23 @@ export class OnlineOrderService {
       );
     }
 
+    // Idempotent retry (BE-01), before the per-phone cooldown and the order
+    // limit: a retry of a checkout that went through must return that order,
+    // not trip the spam guard the first attempt armed.
+    const idempotencyKey = dto.idempotencyKey;
+    const fingerprint = idempotencyKey
+      ? requestFingerprint({ ...dto, endCustomerId: endCustomer?.id ?? null })
+      : null;
+    if (idempotencyKey) {
+      const replay = await this.findCheckoutReplay(
+        restaurant.id,
+        idempotencyKey,
+        fingerprint!,
+        onlineConfig.estimatedPrepTime,
+      );
+      if (replay) return replay;
+    }
+
     // Validate order type
     if (dto.orderType === 'delivery' && !onlineConfig.acceptsDelivery) {
       throw new BadRequestException(
@@ -930,73 +951,91 @@ export class OnlineOrderService {
       },
     ];
 
-    const order = await this.prisma.$transaction(async (tx) => {
-      const created = await tx.order.create({
-        data: {
-          orderNumber,
-          restaurantId: restaurant.id,
-          currency: restaurant.currency,
-          customerId: customer.id,
-          tableId: null,
-          tableNumber: null,
-          staffId: null,
-          staffName: null,
-          orderSource: 'online',
-          orderType: dto.orderType,
-          orderChannel: 'online',
-          deliveryAddress: dto.deliveryAddress || null,
-          deliveryNotes: dto.deliveryNotes || null,
-          customerInfo: {
-            name: dto.customerName,
-            phone: dto.customerPhone,
-            email: dto.customerEmail || null,
-            trackingToken,
-            paymentMethod: dto.paymentMethod,
-          } as object,
-          items: orderItems as unknown as object[],
-          pricing: pricing as unknown as object,
-          discountsApplied,
-          paymentStatus: 'pending',
-          balanceDue: pricing.total,
-          status: 'pending_approval',
-          priority: 'normal',
-          timestamps: timestamps as unknown as object,
-          auditTrail: auditTrail as unknown as object[],
-        },
-      });
-
-      // Record the redemption inside the same transaction so the usage counter
-      // and the order commit atomically (money-path invariant).
-      if (couponResult) {
-        await this.couponService.recordRedemption(tx, {
-          couponId: couponResult.coupon.id,
-          restaurantId: restaurant.id,
-          endCustomerId: (endCustomer?.id as string | undefined) ?? null,
-          orderId: created.id,
-          discountAmount: couponResult.discountAmount,
-        });
-      }
-
-      await tx.auditLog.create({
-        data: {
-          restaurantId: restaurant.id,
-          userId: null,
-          action: 'order.create',
-          resource: 'order',
-          resourceId: created.id,
-          details: {
+    let order: Prisma.OrderGetPayload<object>;
+    try {
+      order = await this.prisma.$transaction(async (tx) => {
+        const created = await tx.order.create({
+          data: {
             orderNumber,
+            restaurantId: restaurant.id,
+            currency: restaurant.currency,
+            idempotencyKey: idempotencyKey ?? null,
+            idempotencyHash: fingerprint,
+            customerId: customer.id,
+            tableId: null,
+            tableNumber: null,
+            staffId: null,
+            staffName: null,
             orderSource: 'online',
-            orderChannel: 'online',
             orderType: dto.orderType,
-            customerName: dto.customerName,
-            total: pricing.total,
-          } as object,
-        },
-      });
+            orderChannel: 'online',
+            deliveryAddress: dto.deliveryAddress || null,
+            deliveryNotes: dto.deliveryNotes || null,
+            customerInfo: {
+              name: dto.customerName,
+              phone: dto.customerPhone,
+              email: dto.customerEmail || null,
+              trackingToken,
+              paymentMethod: dto.paymentMethod,
+            } as object,
+            items: orderItems as unknown as object[],
+            pricing: pricing as unknown as object,
+            discountsApplied,
+            paymentStatus: 'pending',
+            balanceDue: pricing.total,
+            status: 'pending_approval',
+            priority: 'normal',
+            timestamps: timestamps as unknown as object,
+            auditTrail: auditTrail as unknown as object[],
+          },
+        });
 
-      return created;
-    });
+        // Record the redemption inside the same transaction so the usage counter
+        // and the order commit atomically (money-path invariant).
+        if (couponResult) {
+          await this.couponService.recordRedemption(tx, {
+            couponId: couponResult.coupon.id,
+            restaurantId: restaurant.id,
+            endCustomerId: (endCustomer?.id as string | undefined) ?? null,
+            orderId: created.id,
+            discountAmount: couponResult.discountAmount,
+          });
+        }
+
+        await tx.auditLog.create({
+          data: {
+            restaurantId: restaurant.id,
+            userId: null,
+            action: 'order.create',
+            resource: 'order',
+            resourceId: created.id,
+            details: {
+              orderNumber,
+              orderSource: 'online',
+              orderChannel: 'online',
+              orderType: dto.orderType,
+              customerName: dto.customerName,
+              total: pricing.total,
+            } as object,
+          },
+        });
+
+        return created;
+      });
+    } catch (error) {
+      // A concurrent send of the same key won: everything above (coupon
+      // redemption included) rolled back; return the winner's order.
+      if (idempotencyKey && isUniqueViolation(error)) {
+        const replay = await this.findCheckoutReplay(
+          restaurant.id,
+          idempotencyKey,
+          fingerprint!,
+          onlineConfig.estimatedPrepTime,
+        );
+        if (replay) return replay;
+      }
+      throw error;
+    }
 
     // Increment order usage
     await this.usageTrackingService.incrementOrderUsage(restaurant.id);
@@ -1028,6 +1067,66 @@ export class OnlineOrderService {
           freeDelivery: couponResult.freeDelivery,
         },
       }),
+    };
+  }
+
+  /**
+   * The checkout response for an order an earlier request placed with this
+   * idempotency key, rebuilt from the stored order, or null. A key reused
+   * with a different body is a 409 (`IDEMPOTENCY_KEY_REUSED`).
+   */
+  private async findCheckoutReplay(
+    restaurantId: string,
+    idempotencyKey: string,
+    fingerprint: string,
+    estimatedPrepTime: number,
+  ) {
+    const order = await this.prisma.order.findUnique({
+      where: { restaurantId_idempotencyKey: { restaurantId, idempotencyKey } },
+    });
+    if (!order || order.orderSource !== 'online') {
+      // A key from another channel never replays here; with no order it is
+      // simply unused.
+      if (order) throw idempotencyKeyReused();
+      return null;
+    }
+    assertSameRequest(order.idempotencyHash, fingerprint);
+
+    const info = (order.customerInfo ?? {}) as { trackingToken?: string };
+    const coupon = (
+      (order.discountsApplied ?? []) as unknown as Array<{
+        code?: string;
+        couponId?: string;
+        amount?: number;
+        freeDelivery?: boolean;
+      }>
+    ).find((d) => d.couponId);
+
+    return {
+      order: {
+        id: order.id,
+        orderNumber: order.orderNumber,
+        status: order.status,
+        paymentStatus: order.paymentStatus,
+        items: order.items,
+        pricing: order.pricing,
+        discountsApplied: order.discountsApplied,
+        orderType: order.orderType,
+        orderChannel: order.orderChannel,
+        deliveryAddress: order.deliveryAddress,
+        deliveryNotes: order.deliveryNotes,
+        createdAt: order.createdAt,
+      },
+      trackingToken: info.trackingToken as string,
+      estimatedPrepTime,
+      ...(coupon && {
+        coupon: {
+          code: coupon.code as string,
+          discountAmount: Number(coupon.amount ?? 0),
+          freeDelivery: coupon.freeDelivery === true,
+        },
+      }),
+      idempotentReplay: true as const,
     };
   }
 

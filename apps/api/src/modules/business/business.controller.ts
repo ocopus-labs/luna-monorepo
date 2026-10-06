@@ -163,9 +163,11 @@ export class BusinessController {
     }
 
     return {
-      business: result.business as unknown as BusinessContextResponseDto['business'],
+      business:
+        result.business as unknown as BusinessContextResponseDto['business'],
       userRole: result.role,
-      subscription: result.subscription,
+      subscription:
+        result.subscription as BusinessContextResponseDto['subscription'],
       effectivePermissions: result.effectivePermissions,
       franchiseAccess: result.franchiseAccess,
       impersonation: await loadImpersonationState(

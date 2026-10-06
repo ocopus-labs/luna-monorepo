@@ -490,6 +490,8 @@ Table orders {
   ewayBillNumber String
   einvoiceStatus String
   deletedAt DateTime
+  idempotencyKey String
+  idempotencyHash String
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
   customer customers
@@ -502,6 +504,10 @@ Table orders {
   deliveries deliveries [not null]
   appointment appointments
   staffCommissions staff_commissions [not null]
+
+  indexes {
+    (restaurantId, idempotencyKey) [unique]
+  }
 }
 
 Table order_items_rel {

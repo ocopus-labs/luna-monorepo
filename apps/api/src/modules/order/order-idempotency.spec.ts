@@ -1,0 +1,203 @@
+// OrderService.createOrder with an idempotency key (BE-01), on an in-memory
+// orders table that enforces the (restaurantId, idempotencyKey) constraint and
+// rolls back side-effect rows with the transaction.
+jest.mock('./order.gateway', () => ({ OrderGateway: class OrderGateway {} }));
+jest.mock('src/modules/subscription/usage-tracking.service', () => ({
+  UsageTrackingService: class UsageTrackingService {},
+}));
+jest.mock('src/modules/table/table.service', () => ({
+  TableService: class TableService {},
+}));
+jest.mock('src/modules/loyalty/loyalty.service', () => ({
+  LoyaltyService: class LoyaltyService {},
+}));
+jest.mock('src/modules/tax/tax.service', () => ({
+  TaxService: class TaxService {},
+}));
+jest.mock('src/modules/tax', () => ({ TaxService: class TaxService {} }));
+jest.mock('src/modules/inventory/inventory.service', () => ({
+  InventoryService: class InventoryService {},
+}));
+jest.mock('src/modules/menu/menu.service', () => ({
+  MenuService: class MenuService {},
+}));
+jest.mock('src/modules/prisma/prisma.service', () => ({
+  PrismaService: class PrismaService {},
+}));
+jest.mock('src/lib/common', () => ({
+  ...jest.requireActual('src/lib/common/utils/idempotency.util'),
+  generateOrderNumber: () => `ORD-${Math.random().toString(36).slice(2, 7)}`,
+  PrintService: class PrintService {},
+}));
+jest.mock('src/lib/events', () => ({
+  OrderCreatedEvent: class OrderCreatedEvent {},
+  OrderCompletedEvent: class OrderCompletedEvent {},
+  OrderStatusChangedEvent: class OrderStatusChangedEvent {},
+}));
+
+import { ConflictException } from '@nestjs/common';
+import { OrderService } from './order.service';
+import { createFakeOrderStore } from '../../../test/helpers/fake-order-store';
+
+const MENU = {
+  items: [
+    {
+      id: 'm-1',
+      name: 'Burger',
+      price: 100,
+      isAvailable: true,
+      categoryId: 'c-1',
+    },
+  ],
+  categories: [{ id: 'c-1', requiresKitchen: true }],
+  modifierGroups: [],
+};
+
+function setup() {
+  const { store, insertOrder } = createFakeOrderStore({
+    restaurant: {
+      findUnique: jest.fn().mockResolvedValue({
+        currency: 'INR',
+        settings: { taxRate: '5' },
+      }),
+    },
+    businessUser: { findMany: jest.fn().mockResolvedValue([]) },
+    table: { findFirst: jest.fn() },
+    customer: { findFirst: jest.fn() },
+  });
+  const usage = {
+    checkOrderLimit: jest.fn().mockResolvedValue({ allowed: true }),
+  };
+  const events = { emit: jest.fn() };
+  const menu = { getMenu: jest.fn().mockResolvedValue(MENU) };
+  const service = new OrderService(
+    store.client,
+    {} as never,
+    usage as never,
+    {} as never,
+    {} as never,
+    { getSettings: jest.fn().mockResolvedValue({ enabled: false }) } as never,
+    {} as never,
+    menu as never,
+    events as never,
+    {} as never,
+  );
+  return { service, store, insertOrder, usage, events, menu };
+}
+
+const cart = (quantity = 1, key: string | null = 'key-0001') =>
+  ({
+    orderType: 'takeaway',
+    items: [{ menuItemId: 'm-1', name: 'Burger', quantity, basePrice: 100 }],
+    ...(key && { idempotencyKey: key }),
+  }) as never;
+
+const create = (s: OrderService, dto: never) =>
+  s.createOrder('r-1', 'u-1', 'Staff', dto, { actorRole: 'staff' });
+
+describe('POS createOrder — idempotency key (BE-01)', () => {
+  it('a retry returns the same order and writes nothing twice', async () => {
+    const { service, store, events } = setup();
+
+    const first = await create(service, cart());
+    const effectsAfterFirst = store.sideEffects.length;
+    const retry = await create(service, cart());
+
+    expect(store.orders).toHaveLength(1);
+    expect(retry.order.id).toBe(first.order.id);
+    expect(retry.order.orderNumber).toBe(first.order.orderNumber);
+    expect((retry.order.pricing as { total: number }).total).toBe(
+      (first.order.pricing as { total: number }).total,
+    );
+    expect(retry).toMatchObject({ idempotentReplay: true });
+    expect('idempotentReplay' in first).toBe(false);
+    // No second audit log, outbox event or order-item rows, no second event.
+    expect(store.sideEffects).toHaveLength(effectsAfterFirst);
+    expect(events.emit).toHaveBeenCalledTimes(1);
+  });
+
+  it('stores the key and a request fingerprint on the order', async () => {
+    const { service, store } = setup();
+    await create(service, cart());
+    expect(store.orders[0]).toMatchObject({
+      restaurantId: 'r-1',
+      idempotencyKey: 'key-0001',
+      idempotencyHash: expect.stringMatching(/^[0-9a-f]{64}$/),
+    });
+  });
+
+  it('the replay is answered before the order limit and menu checks', async () => {
+    const { service, store, usage, menu } = setup();
+    await create(service, cart());
+    usage.checkOrderLimit.mockResolvedValue({ allowed: false });
+    menu.getMenu.mockClear();
+
+    const retry = await create(service, cart());
+    expect(retry.order.id).toBe(store.orders[0].id);
+    expect(menu.getMenu).not.toHaveBeenCalled();
+  });
+
+  it('the same key with a different cart is a 409 IDEMPOTENCY_KEY_REUSED', async () => {
+    const { service, store } = setup();
+    await create(service, cart(1));
+
+    const err = await create(service, cart(2)).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ConflictException);
+    expect((err as ConflictException).getResponse()).toMatchObject({
+      code: 'IDEMPOTENCY_KEY_REUSED',
+    });
+    expect(store.orders).toHaveLength(1);
+  });
+
+  it('a concurrent send that loses the race returns the winner and leaves no side-effects', async () => {
+    const { service, store, insertOrder, events } = setup();
+    // The pre-check finds nothing; then, before our insert, another request
+    // with the same key and body commits.
+    const winner = await (async () => {
+      const probe = setup();
+      await create(probe.service, cart());
+      return probe.store.orders[0];
+    })();
+    store.beforeNextCreate(() => insertOrder({ ...winner, id: 'o-winner' }));
+
+    const result = await create(service, cart());
+
+    expect(result.order.id).toBe('o-winner');
+    expect(result).toMatchObject({ idempotentReplay: true });
+    expect(store.orders.map((o) => o.id)).toEqual(['o-winner']);
+    expect(store.sideEffects).toHaveLength(0);
+    expect(events.emit).not.toHaveBeenCalled();
+  });
+
+  it('keys are per business: the same key elsewhere creates a new order', async () => {
+    const { service, store } = setup();
+    await create(service, cart());
+    await service.createOrder('r-2', 'u-1', 'Staff', cart(), {
+      actorRole: 'staff',
+    });
+    expect(store.orders.map((o) => o.restaurantId)).toEqual(['r-1', 'r-2']);
+  });
+
+  it('without a key every call creates an order (old clients unchanged)', async () => {
+    const { service, store } = setup();
+    await create(service, cart(1, null));
+    await create(service, cart(1, null));
+    expect(store.orders).toHaveLength(2);
+    expect(store.orders[0].idempotencyKey).toBeNull();
+  });
+
+  it('prices on the replay come from the stored order, never the retry body', async () => {
+    const { service, store } = setup();
+    await create(service, cart());
+    // Menu price rises after the first request committed: the retry must
+    // return what was charged, not re-price.
+    MENU.items[0].price = 999;
+    try {
+      const retry = await create(service, cart());
+      expect((retry.order.pricing as { subtotal: number }).subtotal).toBe(100);
+      expect(store.orders).toHaveLength(1);
+    } finally {
+      MENU.items[0].price = 100;
+    }
+  });
+});

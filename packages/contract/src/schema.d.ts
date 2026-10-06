@@ -7214,6 +7214,13 @@ export interface components {
             customerInfo?: components["schemas"]["OrderCustomerInfoDto"];
             discount?: components["schemas"]["DiscountDto"];
             estimatedMinutes?: number;
+            /**
+             * @description Client-minted key (a UUID) for this one order, resent unchanged on every
+             *     retry, including from the offline queue. A retry returns the order the
+             *     first request created (`idempotentReplay: true`) instead of a duplicate;
+             *     the same key with a different body is a 409 `IDEMPOTENCY_KEY_REUSED`.
+             */
+            idempotencyKey?: string;
             items: components["schemas"]["OrderItemDto"][];
             /** @enum {string} */
             orderType: "delivery" | "online" | "dine_in" | "takeaway";
@@ -7230,6 +7237,8 @@ export interface components {
             taxRate?: number;
         };
         CreateOrderResponseDto: {
+            /** @description True when an `idempotencyKey` retry returned the existing order. */
+            idempotentReplay?: boolean;
             message: string;
             order: components["schemas"]["OrderDto"];
         };
@@ -7422,6 +7431,13 @@ export interface components {
         CustomerPlaceOrderDto: {
             customerName: string;
             customerPhone: string;
+            /**
+             * @description Client-minted key (a UUID) for this checkout, resent unchanged on every
+             *     retry. A retry returns the order the first request created
+             *     (`idempotentReplay: true`) instead of placing a second one; the same key
+             *     with a different body is a 409 `IDEMPOTENCY_KEY_REUSED`.
+             */
+            idempotencyKey?: string;
             items: components["schemas"]["CustomerOrderItemDto"][];
             specialInstructions?: string;
             tableNumber: string;
@@ -7537,6 +7553,13 @@ export interface components {
             customerPhone: string;
             deliveryAddress?: string;
             deliveryNotes?: string;
+            /**
+             * @description Client-minted key (a UUID) for this checkout, resent unchanged on every
+             *     retry. A retry returns the order the first request created
+             *     (`idempotentReplay: true`) instead of placing a second one; the same key
+             *     with a different body is a 409 `IDEMPOTENCY_KEY_REUSED`.
+             */
+            idempotencyKey?: string;
             items: components["schemas"]["OnlineOrderItemDto"][];
             /** @enum {string} */
             orderType: "delivery" | "takeaway";
@@ -17913,7 +17936,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": Record<string, never>;
+                };
             };
         };
     };
@@ -18305,7 +18330,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": Record<string, never>;
+                };
             };
         };
     };

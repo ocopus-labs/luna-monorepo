@@ -226,6 +226,13 @@ export const ERROR_CODES = {
     description: 'The change would leave the order overpaid; refund the excess first.',
   },
 
+  IDEMPOTENCY_KEY_REUSED: {
+    httpStatus: 409,
+    area: 'orders',
+    description:
+      'The idempotency key was already used for a different request (order create, refund). Mint a new key for a new action; resend the original body to retry.',
+  },
+
   // ── Payments ─────────────────────────────────────────────────────────
   PAYMENT_NOT_APPLIED: {
     httpStatus: 409,

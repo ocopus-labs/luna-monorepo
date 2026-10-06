@@ -44,7 +44,13 @@ import {
 import { resolvePlaceOfSupply } from 'src/modules/tax/utils/place-of-supply';
 import { InventoryService } from 'src/modules/inventory/inventory.service';
 import { MenuService } from 'src/modules/menu/menu.service';
-import { generateOrderNumber, PrintService } from 'src/lib/common';
+import {
+  assertSameRequest,
+  generateOrderNumber,
+  isUniqueViolation,
+  PrintService,
+  requestFingerprint,
+} from 'src/lib/common';
 import type { ReceiptData } from 'src/lib/common';
 import type { MenuItemIngredient } from 'src/modules/menu/interfaces';
 import {
@@ -728,6 +734,26 @@ export class OrderService {
     context?: { ipAddress?: string; userAgent?: string; actorRole?: string },
     options?: CreateOrderOptions,
   ) {
+    // Idempotent retry (BE-01): answered before anything else (order limit,
+    // menu prices), so a retry of an order that already went through returns
+    // it even if the menu or the limit changed since.
+    const idempotencyKey = dto.idempotencyKey;
+    const fingerprint = idempotencyKey ? requestFingerprint(dto) : null;
+    if (idempotencyKey) {
+      const replay = await this.findOrderByIdempotencyKey(
+        businessId,
+        idempotencyKey,
+        fingerprint!,
+      );
+      if (replay) {
+        return {
+          message: 'Order created successfully',
+          order: replay,
+          idempotentReplay: true,
+        };
+      }
+    }
+
     // Check subscription order limit
     const limitCheck =
       await this.usageTrackingService.checkOrderLimit(businessId);
@@ -899,12 +925,133 @@ export class OrderService {
       options?.performedBy,
     );
 
-    const order = await this.prisma.$transaction(async (tx) => {
+    let order: Awaited<ReturnType<typeof this.createOrderTx>>;
+    try {
+      order = await this.createOrderTx({
+        businessId,
+        staffId,
+        staffName,
+        dto,
+        context,
+        options,
+        orderNumber,
+        currency,
+        orderItems,
+        pricing,
+        discountsApplied,
+        estimatedCompletionTime,
+        timestamps,
+        auditTrail,
+        earnings,
+        idempotencyKey: idempotencyKey ?? null,
+        idempotencyHash: fingerprint,
+      });
+    } catch (error) {
+      // Lost a race with a concurrent send of the same key: everything above
+      // rolled back; return the winner's order.
+      if (idempotencyKey && isUniqueViolation(error)) {
+        const replay = await this.findOrderByIdempotencyKey(
+          businessId,
+          idempotencyKey,
+          fingerprint!,
+        );
+        if (replay) {
+          return {
+            message: 'Order created successfully',
+            order: replay,
+            idempotentReplay: true,
+          };
+        }
+      }
+      throw error;
+    }
+
+    // Emit event — listeners handle WebSocket, usage tracking, notifications asynchronously
+    this.eventEmitter.emit(
+      'order.created',
+      new OrderCreatedEvent(
+        businessId,
+        order.id,
+        order.orderNumber,
+        dto.orderType,
+        orderItems.length,
+        pricing.total,
+        staffId,
+        order,
+      ),
+    );
+
+    return { message: 'Order created successfully', order };
+  }
+
+  /**
+   * The order an earlier request created with this idempotency key, or null.
+   * A key reused with a different body is a 409 (`IDEMPOTENCY_KEY_REUSED`).
+   */
+  private async findOrderByIdempotencyKey(
+    businessId: string,
+    idempotencyKey: string,
+    fingerprint: string,
+  ) {
+    const existing = await this.prisma.order.findUnique({
+      where: {
+        restaurantId_idempotencyKey: {
+          restaurantId: businessId,
+          idempotencyKey,
+        },
+      },
+      include: { table: true },
+    });
+    if (!existing) return null;
+    assertSameRequest(existing.idempotencyHash, fingerprint);
+    return existing;
+  }
+
+  /** The order-creation transaction: the order and every side-effect row. */
+  private createOrderTx(p: {
+    businessId: string;
+    staffId: string | null;
+    staffName: string | null;
+    dto: CreateOrderDto;
+    context?: { ipAddress?: string; userAgent?: string; actorRole?: string };
+    options?: CreateOrderOptions;
+    orderNumber: string;
+    currency: string;
+    orderItems: OrderItem[];
+    pricing: OrderPricing;
+    discountsApplied: OrderDiscount[];
+    estimatedCompletionTime: Date | null;
+    timestamps: OrderTimestamps;
+    auditTrail: OrderAuditEntry[];
+    earnings: Awaited<ReturnType<OrderService['resolveCommissions']>>;
+    idempotencyKey: string | null;
+    idempotencyHash: string | null;
+  }) {
+    const {
+      businessId,
+      staffId,
+      staffName,
+      dto,
+      context,
+      options,
+      orderNumber,
+      currency,
+      orderItems,
+      pricing,
+      discountsApplied,
+      estimatedCompletionTime,
+      timestamps,
+      auditTrail,
+      earnings,
+    } = p;
+    return this.prisma.$transaction(async (tx) => {
       const created = await tx.order.create({
         data: {
           orderNumber,
           restaurantId: businessId,
           currency,
+          idempotencyKey: p.idempotencyKey,
+          idempotencyHash: p.idempotencyHash,
           customerId: dto.customerId || null,
           tableId: dto.tableId || null,
           tableNumber: dto.tableNumber || null,
@@ -1037,23 +1184,6 @@ export class OrderService {
 
       return created;
     });
-
-    // Emit event — listeners handle WebSocket, usage tracking, notifications asynchronously
-    this.eventEmitter.emit(
-      'order.created',
-      new OrderCreatedEvent(
-        businessId,
-        order.id,
-        order.orderNumber,
-        dto.orderType,
-        orderItems.length,
-        pricing.total,
-        staffId,
-        order,
-      ),
-    );
-
-    return { message: 'Order created successfully', order };
   }
 
   async getOrders(

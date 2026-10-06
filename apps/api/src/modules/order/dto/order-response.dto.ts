@@ -72,4 +72,6 @@ export class OrderDto {
 export class CreateOrderResponseDto {
   message: string;
   order: OrderDto;
+  /** True when an `idempotencyKey` retry returned the existing order. */
+  idempotentReplay?: boolean;
 }

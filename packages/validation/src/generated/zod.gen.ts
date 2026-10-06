@@ -670,6 +670,7 @@ export const zCustomerPaymentDto = z.object({
 export const zCustomerPlaceOrderDto = z.object({
     customerName: z.string().max(255),
     customerPhone: z.string().max(20),
+    idempotencyKey: z.string().min(8).max(100).regex(/^[A-Za-z0-9_.:-]+$/).optional(),
     items: z.array(zCustomerOrderItemDto).min(1).max(50),
     specialInstructions: z.string().max(500).optional(),
     tableNumber: z.string().max(20)
@@ -852,6 +853,7 @@ export const zOnlineOrderCheckoutDto = z.object({
     customerPhone: z.string().max(20),
     deliveryAddress: z.string().max(1000).optional(),
     deliveryNotes: z.string().max(500).optional(),
+    idempotencyKey: z.string().min(8).max(100).regex(/^[A-Za-z0-9_.:-]+$/).optional(),
     items: z.array(zOnlineOrderItemDto).min(1).max(50),
     orderType: z.enum(['delivery', 'takeaway']),
     paymentMethod: z.string().max(50)
@@ -914,6 +916,7 @@ export const zCreateOrderDto = z.object({
     customerInfo: zOrderCustomerInfoDto.optional(),
     discount: zDiscountDto.optional(),
     estimatedMinutes: z.number().optional(),
+    idempotencyKey: z.string().min(8).max(100).regex(/^[A-Za-z0-9_.:-]+$/).optional(),
     items: z.array(zOrderItemDto),
     orderType: z.enum([
         'delivery',
@@ -1007,6 +1010,7 @@ export const zOrderDto = z.object({
 });
 
 export const zCreateOrderResponseDto = z.object({
+    idempotentReplay: z.boolean().optional(),
     message: z.string(),
     order: zOrderDto
 });
@@ -4546,6 +4550,8 @@ export const zOnlineOrderControllerCheckoutPath = z.object({
     slug: z.string()
 });
 
+export const zOnlineOrderControllerCheckoutResponse = z.record(z.string(), z.unknown());
+
 export const zOnlineOrderControllerGetOnlineConfigPath = z.object({
     slug: z.string()
 });
@@ -4647,6 +4653,8 @@ export const zCustomerOrderControllerPlaceCustomerOrderBody = zCustomerPlaceOrde
 export const zCustomerOrderControllerPlaceCustomerOrderPath = z.object({
     slug: z.string()
 });
+
+export const zCustomerOrderControllerPlaceCustomerOrderResponse = z.record(z.string(), z.unknown());
 
 export const zSubscriptionControllerGetBusinessSubscriptionPath = z.object({
     businessId: z.string()
