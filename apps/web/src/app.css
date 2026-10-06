@@ -8,3 +8,20 @@
 @import '@ocopus/ui/styles.css';
 
 @source '../../../packages/ui/src';
+
+/*
+ * Reserve the scrollbar's width on every page (classic scrollbars on
+ * Windows and Linux), so moving between a long and a short page never shifts
+ * the inset frame or the content column sideways. The reserved strip shows
+ * the canvas, the same tint as the frame's inset. The account shell, AppFrame
+ * and the setup wizard all sit on this one document scroller.
+ */
+html {
+  background-color: var(--color-canvas);
+}
+/* Phones use overlay scrollbars and the frame is edge to edge there. */
+@media (min-width: 40rem) {
+  html {
+    scrollbar-gutter: stable;
+  }
+}

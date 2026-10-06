@@ -14,6 +14,7 @@ export { ICON_REGISTRY, type IconName, type IconVariant } from './icons/registry
 export { default as Button, type ButtonProps } from './button/Button.svelte';
 export { buttonVariants, type ButtonSize, type ButtonVariant } from './button/variants';
 export { default as IconButton } from './icon-button/IconButton.svelte';
+export { default as CopyButton } from './copy-button/CopyButton.svelte';
 
 // Fields
 export { Field, getFieldContext, mergeDescribedBy, type FieldContext } from './field';
@@ -54,6 +55,8 @@ export {
 // Data
 export { default as Progress } from './progress/Progress.svelte';
 export { default as Badge } from './badge/Badge.svelte';
+export { default as Avatar } from './avatar/Avatar.svelte';
+export { default as QrCode } from './qr-code/QrCode.svelte';
 export { default as StatusBadge } from './badge/StatusBadge.svelte';
 export { badgeVariants, type BadgeTone } from './badge/variants';
 

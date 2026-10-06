@@ -1,6 +1,7 @@
 import { error, redirect } from '@sveltejs/kit';
 import {
   fetchEffectiveConsent,
+  fetchProfile,
   loginUrl,
   returnToFromUrl,
   type StaffSession,
@@ -31,12 +32,16 @@ export const load: LayoutServerLoad = async (event) => {
   if (!session) redirect(303, loginUrl(returnToFromUrl(event.url)));
 
   const impersonatedBy = session.session.impersonatedBy ?? null;
-  if (!impersonatedBy && event.url.pathname !== CONSENT_PATH) {
-    // A failed consent read doesn't lock anyone out; the next load asks again.
-    const effective = await fetchEffectiveConsent(api.staff).catch(() => null);
-    if (effective && REQUIRED_CONSENTS.some((type) => effective[type] !== true)) {
-      redirect(303, `${CONSENT_PATH}?returnTo=${encodeURIComponent(returnToFromUrl(event.url))}`);
-    }
+  const checkConsent = !impersonatedBy && event.url.pathname !== CONSENT_PATH;
+  // Neither read blocks the shell: a failed consent read doesn't lock anyone
+  // out (the next load asks again), and a failed profile read only hides the
+  // pending-deletion banner until then.
+  const [effective, profile] = await Promise.all([
+    checkConsent ? fetchEffectiveConsent(api.staff).catch(() => null) : null,
+    fetchProfile(api.staff).catch(() => null),
+  ]);
+  if (effective && REQUIRED_CONSENTS.some((type) => effective[type] !== true)) {
+    redirect(303, `${CONSENT_PATH}?returnTo=${encodeURIComponent(returnToFromUrl(event.url))}`);
   }
 
   const { user } = session;
@@ -47,7 +52,13 @@ export const load: LayoutServerLoad = async (event) => {
       email: user.email,
       image: user.image ?? null,
       role: user.role ?? null,
+      emailVerified: user.emailVerified,
     },
     impersonatedBy,
+    /** A pending account deletion (BE-12); null when none or not yet exposed. */
+    deletion:
+      profile?.deletionRequestedAt && profile.deletionScheduledFor
+        ? { requestedAt: profile.deletionRequestedAt, scheduledFor: profile.deletionScheduledFor }
+        : null,
   };
 };

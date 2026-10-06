@@ -81,3 +81,16 @@ describe('dates in the business zone (FND-FR-83)', () => {
     expect(() => formatDateKey('2026-11-1')).toThrow(RangeError);
   });
 });
+
+describe('user display preferences (BE-36)', () => {
+  const at = '2026-10-06T09:05:00.000Z';
+  it('formats the date in each allowed pattern and zone', async () => {
+    const { formatUserDate, formatUserDateTime } = await import('../src');
+    const ist = { timeZone: 'Asia/Kolkata', dateFormat: 'DD/MM/YYYY', timeFormat: '12h' };
+    expect(formatUserDate(at, ist)).toBe('06/10/2026');
+    expect(formatUserDate(at, { ...ist, dateFormat: 'MM/DD/YYYY' })).toBe('10/06/2026');
+    expect(formatUserDate(at, { ...ist, dateFormat: 'YYYY-MM-DD' })).toBe('2026-10-06');
+    expect(formatUserDateTime(at, ist)).toBe('06/10/2026, 2:35 pm');
+    expect(formatUserDateTime(at, { ...ist, timeFormat: '24h' })).toBe('06/10/2026, 14:35');
+  });
+});

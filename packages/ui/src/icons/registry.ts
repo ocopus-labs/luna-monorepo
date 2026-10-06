@@ -36,6 +36,26 @@ export const ICON_REGISTRY = {
   eye: 'eye',
   'eye-off': 'eye-closed',
   bell: 'bell',
+  copy: 'copy',
+  download: 'download-minimalistic',
+  refresh: 'refresh',
+  undo: 'undo-left',
+  key: 'key-minimalistic',
+  mail: 'letter',
+  date: 'calendar-minimalistic',
+  history: 'history',
+
+  // Account area
+  profile: 'user-circle',
+  security: 'shield-keyhole',
+  privacy: 'shield-user',
+  billing: 'card-2',
+  'two-factor': 'shield-check',
+  'device-desktop': 'laptop-minimalistic',
+  'device-phone': 'smartphone',
+  'device-tablet': 'tablet',
+  'device-unknown': 'monitor',
+  'data-export': 'database',
 
   // Status
   'check-circle': 'check-circle',

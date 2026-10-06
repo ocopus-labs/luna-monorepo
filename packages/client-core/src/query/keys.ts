@@ -10,6 +10,18 @@ export const queryKeys = {
   session: () => ['session'] as const,
   account: {
     businesses: () => ['account', 'businesses'] as const,
+    profile: () => ['account', 'profile'] as const,
+    /** `get-session`, read fresh (AUTH-FR-20). */
+    session: () => ['account', 'session'] as const,
+    sessions: () => ['account', 'sessions'] as const,
+    linkedAccounts: () => ['account', 'linked-accounts'] as const,
+    preferences: () => ['account', 'preferences'] as const,
+    consent: () => ['account', 'consent'] as const,
+    consentHistory: () => ['account', 'consent', 'history'] as const,
+    franchises: () => ['account', 'franchises'] as const,
+    subscription: () => ['account', 'subscription'] as const,
+    plans: () => ['account', 'plans'] as const,
+    usage: () => ['account', 'usage'] as const,
   },
   businessContext: (slug: string) => ['business-context', slug] as const,
   business: (businessId: string) => ['biz', businessId] as const,

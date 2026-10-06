@@ -504,6 +504,30 @@ export const PLAN_SLUG_TIERS: Readonly<Record<string, FeatureTier>> = {
   enterprise: 'ENTERPRISE',
 };
 
+/**
+ * Display labels for the keys of a plan's `features` map
+ * (`SubscriptionPlan.features`, the keys `@RequireFeature` checks). A string
+ * value is a level (`analytics: 'basic' | 'advanced'`).
+ */
+export const PLAN_FEATURE_LABELS: Readonly<Record<string, string>> = {
+  kitchenDisplay: 'Kitchen display',
+  analytics: 'Analytics',
+  inventory: 'Inventory',
+  expenses: 'Expenses',
+  api: 'API access',
+  whiteLabel: 'White label',
+};
+
+/** "Advanced analytics", "Kitchen display"; null for an off or unknown feature. */
+export function planFeatureLabel(key: string, value: boolean | string): string | null {
+  const label = PLAN_FEATURE_LABELS[key];
+  if (!label || value === false || value === '') return null;
+  if (typeof value === 'string') {
+    return `${value.charAt(0).toUpperCase()}${value.slice(1)} ${label.toLowerCase()}`;
+  }
+  return label;
+}
+
 export function planSlugToTier(planSlug: string | null | undefined): FeatureTier {
   return (planSlug && PLAN_SLUG_TIERS[planSlug]) || 'FREE';
 }

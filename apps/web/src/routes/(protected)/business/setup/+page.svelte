@@ -101,6 +101,7 @@
       can={'can' in data ? (data.can ?? null) : null}
       mode={data.mode}
       onLimit={(message) => (raceGate = { message })}
+      deletionPending={!!data.deletion}
     />
   {/key}
 {/if}

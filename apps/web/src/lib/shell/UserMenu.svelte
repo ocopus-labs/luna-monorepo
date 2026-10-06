@@ -1,20 +1,21 @@
 <script lang="ts">
-  import { Icon } from '@ocopus/ui';
+  import { Avatar, Button, DropdownMenu, Icon, cn, toast } from '@ocopus/ui';
   import { useQueryClient } from '@ocopus/client-core/svelte';
-  import { Button, DropdownMenu, toast } from '@ocopus/ui';
   import { goto } from '$app/navigation';
   import { signOutEverywhere } from '$lib/session/staff';
   import { toggleTheme } from '$lib/shell/theme';
 
   interface Props {
-    user: { name: string; email: string };
+    user: { name: string; email: string; image?: string | null };
     /** The caller's role in the current business, when inside one. */
     roleLabel?: string | null;
+    /** Full-width trigger with name and email, for the account rail footer. */
+    wide?: boolean;
   }
 
-  let { user, roleLabel = null }: Props = $props();
+  let { user, roleLabel = null, wide = false }: Props = $props();
   const queryClient = useQueryClient();
-  const initial = $derived((user.name || user.email).charAt(0).toUpperCase());
+  const displayName = $derived(user.name || user.email);
   let signingOut = $state(false);
 
   async function signOut() {
@@ -31,26 +32,37 @@
 <DropdownMenu.Root>
   <DropdownMenu.Trigger>
     {#snippet child({ props })}
-      <Button {...props} variant="ghost" class="gap-2 px-2">
+      <Button
+        {...props}
+        variant="ghost"
+        class={cn('gap-2 px-2', wide && 'h-auto w-full justify-start py-2 text-left')}
+      >
+        <Avatar name={displayName} src={user.image} size="sm" />
         <span
-          class="flex size-8 items-center justify-center rounded-full bg-accent text-sm font-semibold text-accent-foreground"
-          aria-hidden="true">{initial}</span
+          class={cn(
+            'max-w-40 truncate text-left',
+            wide ? 'block min-w-0 flex-1' : 'hidden sm:block',
+          )}
+          aria-hidden="true"
         >
-        <span class="hidden max-w-40 truncate text-left sm:block" aria-hidden="true">
-          <span class="block truncate text-sm leading-5 font-medium">{user.name || user.email}</span
-          >
-          {#if roleLabel}<span class="block truncate text-xs text-muted-foreground"
-              >{roleLabel}</span
-            >{/if}
+          <span class="block truncate text-sm leading-5 font-medium">{displayName}</span>
+          {#if roleLabel}
+            <span class="block truncate text-xs text-muted-foreground">{roleLabel}</span>
+          {:else if wide}
+            <span class="block truncate text-xs font-normal text-muted-foreground"
+              >{user.email}</span
+            >
+          {/if}
         </span>
-        <span class="sr-only"
-          >{user.name || user.email}{roleLabel ? `, ${roleLabel}` : ''}, account menu</span
-        >
-        <Icon name="chevron-down" class="hidden text-muted-foreground sm:block" />
+        <span class="sr-only">{displayName}{roleLabel ? `, ${roleLabel}` : ''}, account menu</span>
+        <Icon
+          name={wide ? 'chevrons-up-down' : 'chevron-down'}
+          class={cn('text-muted-foreground', !wide && 'hidden sm:block')}
+        />
       </Button>
     {/snippet}
   </DropdownMenu.Trigger>
-  <DropdownMenu.Content align="end" class="w-64">
+  <DropdownMenu.Content align={wide ? 'start' : 'end'} side={wide ? 'top' : 'bottom'} class="w-64">
     <DropdownMenu.Group>
       <DropdownMenu.GroupHeading class="flex flex-col gap-0.5">
         <span class="truncate text-sm font-medium text-foreground">{user.name}</span>
@@ -58,6 +70,12 @@
       </DropdownMenu.GroupHeading>
       <DropdownMenu.Item onSelect={() => goto('/dashboard')}>
         <Icon name="businesses" /> All businesses
+      </DropdownMenu.Item>
+      <DropdownMenu.Item onSelect={() => goto('/dashboard/settings')}>
+        <Icon name="profile" /> Account settings
+      </DropdownMenu.Item>
+      <DropdownMenu.Item onSelect={() => goto('/dashboard/billing')}>
+        <Icon name="billing" /> Plan and billing
       </DropdownMenu.Item>
       <DropdownMenu.Item onSelect={toggleTheme}>
         <Icon name="theme" /> Switch theme (this device)

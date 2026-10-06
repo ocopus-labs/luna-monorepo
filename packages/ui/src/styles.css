@@ -71,6 +71,13 @@
   --info-soft: oklch(0.962 0.020 252);
   --info-soft-foreground: oklch(0.420 0.110 255);
 
+  /*
+   * Machine-read marks (QR codes) keep dark-on-light in both themes and every
+   * palette: scanners read inverted codes poorly. Not for anything else.
+   */
+  --scan-ink: oklch(0.180 0.004 160);
+  --scan-paper: oklch(1 0 0);
+
   /* Colour-blind-safe categorical order (Okabe–Ito inspired), tuned for both themes. */
   --chart-1: oklch(0.48 0.09 182);
   --chart-2: oklch(0.68 0.15 60);
@@ -418,6 +425,8 @@
 }
 
 @theme inline {
+  --color-scan-ink: var(--scan-ink);
+  --color-scan-paper: var(--scan-paper);
   --color-canvas: var(--canvas);
   --color-accent-panel: var(--accent-panel);
   --color-accent-panel-foreground: var(--accent-panel-foreground);

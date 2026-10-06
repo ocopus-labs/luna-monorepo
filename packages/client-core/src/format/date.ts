@@ -91,3 +91,96 @@ export function formatDateKey(
     year: 'numeric',
   }).format(date);
 }
+
+/**
+ * The device's IANA zone. Account pages have no business, so their times
+ * (sessions, consent history) use the device zone and say so (PRD 01 §8).
+ */
+export function deviceTimeZone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || LAUNCH_CONFIG.defaultTimezone;
+  } catch {
+    return LAUNCH_CONFIG.defaultTimezone;
+  }
+}
+
+/** A short zone name for a label, e.g. `IST` or `GMT+5:30`. */
+export function timeZoneLabel(timeZone: string, at: Instant = Date.now(), locale?: string): string {
+  const parts = new Intl.DateTimeFormat(locale ?? LAUNCH_CONFIG.defaultLocale, {
+    timeZone,
+    timeZoneName: 'short',
+  }).formatToParts(toDate(at));
+  return parts.find((p) => p.type === 'timeZoneName')?.value ?? timeZone;
+}
+
+/** "3 days ago", "in 2 hours", "just now" relative to `now`. */
+export function formatRelative(value: Instant, now: Instant = Date.now(), locale?: string): string {
+  const diffSeconds = Math.round((toDate(value).getTime() - toDate(now).getTime()) / 1000);
+  const abs = Math.abs(diffSeconds);
+  if (abs < 45) return 'just now';
+  const rtf = new Intl.RelativeTimeFormat(locale ?? 'en', { numeric: 'auto' });
+  const units: [Intl.RelativeTimeFormatUnit, number][] = [
+    ['year', 31_536_000],
+    ['month', 2_592_000],
+    ['week', 604_800],
+    ['day', 86_400],
+    ['hour', 3600],
+    ['minute', 60],
+  ];
+  for (const [unit, seconds] of units) {
+    if (abs >= seconds) return rtf.format(Math.round(diffSeconds / seconds), unit);
+  }
+  return 'just now';
+}
+
+/** A user's display preferences (BE-36), as the account area applies them. */
+export interface UserDateStyle {
+  readonly timeZone: string;
+  /** `DD/MM/YYYY`, `MM/DD/YYYY` or `YYYY-MM-DD`. */
+  readonly dateFormat: string;
+  /** `12h` or `24h`. */
+  readonly timeFormat: string;
+}
+
+/** `06/10/2026`, `10/06/2026` or `2026-10-06` in the given zone. */
+export function formatUserDate(value: Instant, style: UserDateStyle): string {
+  const [year, month, day] = dateKey(value, { timeZone: style.timeZone }).split('-');
+  switch (style.dateFormat) {
+    case 'MM/DD/YYYY':
+      return `${month}/${day}/${year}`;
+    case 'YYYY-MM-DD':
+      return `${year}-${month}-${day}`;
+    default:
+      return `${day}/${month}/${year}`;
+  }
+}
+
+/** `2:30 pm` or `14:30` in the given zone. */
+export function formatUserTime(value: Instant, style: UserDateStyle): string {
+  const h12 = style.timeFormat === '12h';
+  const parts = new Intl.DateTimeFormat('en-IN', {
+    timeZone: style.timeZone,
+    hour: h12 ? 'numeric' : '2-digit',
+    minute: '2-digit',
+    hourCycle: h12 ? 'h12' : 'h23',
+  }).formatToParts(toDate(value));
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
+  return h12
+    ? `${get('hour')}:${get('minute')} ${get('dayPeriod').toLowerCase()}`
+    : `${get('hour')}:${get('minute')}`;
+}
+
+export function formatUserDateTime(value: Instant, style: UserDateStyle): string {
+  return `${formatUserDate(value, style)}, ${formatUserTime(value, style)}`;
+}
+
+/** Every IANA zone the runtime knows, for a time-zone picker. */
+export function supportedTimeZones(): string[] {
+  try {
+    return (Intl as unknown as { supportedValuesOf(key: string): string[] }).supportedValuesOf(
+      'timeZone',
+    );
+  } catch {
+    return [LAUNCH_CONFIG.defaultTimezone];
+  }
+}

@@ -33,9 +33,11 @@
     can: SetupCapabilities | null;
     mode: SetupMode;
     onLimit: (message: string) => void;
+    /** A pending account deletion, which creating a business cancels (AUTH-FR-36). */
+    deletionPending?: boolean;
   }
 
-  let { user, business, onboarding, can, mode, onLimit }: Props = $props();
+  let { user, business, onboarding, can, mode, onLimit, deletionPending = false }: Props = $props();
   const appName = publicEnv().PUBLIC_APP_NAME;
   const queryClient = useQueryClient();
   // Remounted per business (keyed in the page), so the initial props are the state.
@@ -230,10 +232,17 @@
     </header>
 
     <!-- The step scrolls inside the frame from lg up; the footer sits below it, never over a row. -->
-    <div bind:this={scroller} class="flex min-h-0 flex-1 flex-col lg:overflow-y-auto">
+    <div bind:this={scroller} class="relative flex min-h-0 flex-1 flex-col lg:overflow-y-auto">
       <div
         class="mx-auto flex w-full max-w-3xl min-w-0 flex-1 flex-col px-4 pt-8 pb-10 sm:px-8 lg:px-12 lg:pt-14"
       >
+        {#if deletionPending && !wizard.business}
+          <!-- PRD 01 AUTH-FR-36 (Q69): creating a business cancels a pending deletion. -->
+          <Alert tone="info" title="This cancels your account deletion" class="mb-6">
+            Your account is scheduled for deletion. Creating a business cancels that, and your
+            account stays.
+          </Alert>
+        {/if}
         {#if wizard.syncError}
           <Alert tone="warning" title="Progress not saved">
             {wizard.syncError} Your work on this step is kept; we'll try again when you move on.
