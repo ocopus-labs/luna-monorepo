@@ -70,6 +70,22 @@ export const ERROR_CODES = {
     area: 'account',
     description: 'Preferences `defaultBusinessId` is not a business the user can open (BE-36).',
   },
+  IMAGE_REQUIRED: {
+    httpStatus: 400,
+    area: 'account',
+    description: 'Image upload with no `file` part (BE-CAT-02).',
+  },
+  IMAGE_TOO_LARGE: {
+    httpStatus: 413,
+    area: 'account',
+    description: 'Image upload over 5 MB (BE-CAT-02). `details.maxBytes`.',
+  },
+  IMAGE_TYPE_NOT_ALLOWED: {
+    httpStatus: 415,
+    area: 'account',
+    description:
+      'Image upload that is not JPEG, PNG or WebP, judged by the file bytes, not the declared type (BE-CAT-02). `details.allowed`.',
+  },
 
   // ── Business context ─────────────────────────────────────────────────
   BUSINESS_NOT_FOUND: {

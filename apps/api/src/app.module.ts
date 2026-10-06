@@ -73,6 +73,7 @@ import { AccountingModule } from './modules/accounting';
 import { PaymentCredentialsModule } from './modules/payment-credentials';
 import { CustomerAuthModule } from './modules/customer-auth';
 import { AccountModule } from './modules/account';
+import { MediaModule } from './modules/media';
 
 @Module({
   imports: [
@@ -168,6 +169,7 @@ import { AccountModule } from './modules/account';
     PaymentCredentialsModule,
     CustomerAuthModule,
     AccountModule,
+    MediaModule,
   ],
   controllers: [AppController],
   providers: [
