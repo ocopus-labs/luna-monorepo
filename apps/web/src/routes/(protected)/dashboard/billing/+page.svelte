@@ -246,12 +246,7 @@
     {#if me.data?.status === 'past_due'}
       <Alert tone="destructive" title="Your last payment didn’t go through">
         Update your payment method to keep {me.data.plan.name}. Plan changes are paused until it’s
-        fixed.
-        {#snippet actions()}
-          <Button size="sm" loading={openingPortal} onclick={openPortal}>
-            Update payment method <Icon name="arrow-up-right" size={16} />
-          </Button>
-        {/snippet}
+        fixed, and your usage counts against the Free plan’s limits meanwhile.
       </Alert>
     {/if}
 
@@ -343,6 +338,11 @@
         retrying={usage.isFetching}
       />
     {:else if usage.data}
+      {#if me.data?.status === 'past_due'}
+        <p class="text-sm text-muted-foreground">
+          While the payment is failing, these are the Free plan’s limits.
+        </p>
+      {/if}
       <UsageMeters usage={usage.data} />
     {/if}
   </section>

@@ -23,7 +23,7 @@ export const ACCOUNT_NAV: readonly AccountNavGroup[] = [
   {
     id: 'businesses',
     label: null,
-    items: [{ href: '/dashboard', label: 'Businesses', icon: 'businesses' }],
+    items: [{ href: '/dashboard', label: 'Businesses', short: 'Home', icon: 'businesses' }],
   },
   {
     id: 'account',

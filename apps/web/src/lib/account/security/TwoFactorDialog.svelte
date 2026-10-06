@@ -251,7 +251,7 @@
           <div class="flex min-w-0 flex-col gap-2">
             <p class="text-sm font-medium text-foreground">Can’t scan it? Enter this key</p>
             <p
-              class="text-base font-medium tracking-wide break-all text-foreground tabular-nums"
+              class="text-base font-medium tracking-wide text-foreground tabular-nums"
               data-testid="totp-secret"
             >
               {key ? groupSecret(key.secret) : ''}

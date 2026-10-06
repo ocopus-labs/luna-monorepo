@@ -24,11 +24,11 @@
 
 <div class="flex flex-col gap-3">
   <ol
-    class="grid grid-cols-2 gap-x-6 gap-y-2 rounded-xl bg-muted px-5 py-4 text-[0.9375rem] font-medium tracking-wide text-foreground tabular-nums"
+    class="grid grid-cols-2 gap-x-4 gap-y-2 rounded-xl bg-muted px-4 py-4 text-sm font-medium text-foreground tabular-nums sm:gap-x-6 sm:px-5 sm:text-[0.9375rem] sm:tracking-wide"
     aria-label="Backup codes"
   >
     {#each codes as code (code)}
-      <li class="truncate">{code}</li>
+      <li class="break-all">{code}</li>
     {/each}
   </ol>
   <div class="flex flex-wrap gap-2">

@@ -215,16 +215,18 @@
               <span class="block truncate text-sm font-medium text-foreground">{b.name}</span>
               <span class="block text-xs text-muted-foreground">Business · you’re the owner</span>
             </span>
-            {#if b.type}
-              <Button href="{tenantBase(b.type, b.slug)}/team" variant="outline" size="sm"
-                >Transfer ownership</Button
-              >
-              <Button href="{tenantBase(b.type, b.slug)}/settings" variant="ghost" size="sm"
-                >Delete business</Button
-              >
-            {:else}
-              <Button href="/dashboard" variant="ghost" size="sm">Open businesses</Button>
-            {/if}
+            <span class="flex w-full gap-2 pl-12 sm:w-auto sm:pl-0">
+              {#if b.type}
+                <Button href="{tenantBase(b.type, b.slug)}/team" variant="outline" size="sm"
+                  >Transfer ownership</Button
+                >
+                <Button href="{tenantBase(b.type, b.slug)}/settings" variant="ghost" size="sm"
+                  >Delete business</Button
+                >
+              {:else}
+                <Button href="/dashboard" variant="ghost" size="sm">Open businesses</Button>
+              {/if}
+            </span>
           </li>
         {/each}
         {#each blockers.franchises as f (f.id)}

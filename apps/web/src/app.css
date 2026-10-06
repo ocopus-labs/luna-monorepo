@@ -17,6 +17,11 @@
  * and the setup wizard all sit on this one document scroller.
  */
 html {
-  scrollbar-gutter: stable;
   background-color: var(--color-canvas);
+}
+/* Phones use overlay scrollbars and the frame is edge to edge there. */
+@media (min-width: 40rem) {
+  html {
+    scrollbar-gutter: stable;
+  }
 }

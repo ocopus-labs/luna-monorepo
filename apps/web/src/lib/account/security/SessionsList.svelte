@@ -23,7 +23,10 @@
   }
 
   let { sessions, current, onSignOutHere, onRevoke, signingOut = false }: Props = $props();
-  const rows = $derived(orderDeviceSessions(sessions, current));
+  const all = $derived(orderDeviceSessions(sessions, current));
+  // The current device and the four most recent others; the rest on request.
+  let showAll = $state(false);
+  const rows = $derived(showAll ? all : all.slice(0, 5));
 
   /** "Active 2 hours ago · Signed in 06/10/2026, 9:16 pm · Expires 13/10/2026". */
   function meta(s: StaffDeviceSession, isCurrent: boolean): string {
@@ -82,3 +85,10 @@
     </li>
   {/each}
 </ul>
+{#if all.length > 5}
+  <div>
+    <Button variant="ghost" size="sm" onclick={() => (showAll = !showAll)}>
+      {showAll ? 'Show fewer' : `Show all ${all.length} devices`}
+    </Button>
+  </div>
+{/if}
