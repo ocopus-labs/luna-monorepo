@@ -19,7 +19,7 @@ ocopus/                    one git repo — pnpm workspaces + Turborepo (Node 24
 │   └── marketing/         Astro static marketing site  (package `marketing`)
 ├── packages/              config today; domain, contract, validation, client-core, ui planned
 ├── docs/                  architecture, audits, plans, PRDs, this guide
-└── .claude/               Claude Code agents, skills, hooks
+└── .claude/               Claude Code agents and skills
 ```
 
 - **Everything is one repository** (see `docs/MONOREPO-PLAN.md`). A feature that touches the
@@ -152,7 +152,7 @@ app got wrong. The packages below are planned for phase P4/P6 and may not exist 
 - **Design tokens only**: greys → `background`/`card`/`muted`/`border`/`foreground`; brand →
   `primary`; status → `destructive`/`success`/`warning`/`info`. No `bg-gray-*` / raw hex.
   Categorical accents only with full `dark:` pairs. Until `packages/ui` ships its token lint,
-  review and the `check-frontend-conventions` hook enforce this.
+  review and the `ui-convention-enforcer` agent enforce this.
 - **Loading**: structure-mirroring `Skeleton`/`Shimmer` inside a `Section` boundary.
 
 ### Per-PR checklist (web)

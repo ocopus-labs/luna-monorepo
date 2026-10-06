@@ -63,8 +63,8 @@ Recommending a new component when one already exists is itself a finding.
    packages/ui primitive is correct, the same line in a route is not.
 2. Colours: there is no token-lint script yet. PRD 00 FND-FR-90 specifies one, run
    first in `lint`, as the successor to the archived app's token guard. Until
-   packages/ui ships it, token rules are enforced by review and by the
-   `check-frontend-conventions` hook on edit; grep for violations yourself:
+   packages/ui ships it, token rules are enforced by review (this agent);
+   grep for violations yourself:
    `grep -rnE "(bg|text|border|ring|fill|stroke)-(gray|slate|zinc|neutral|stone)-|-\[#" apps/web/src`.
    If the guard exists by the time you run, run it and report its real output.
 3. Type-level breakage from component swaps: `pnpm --filter web typecheck` (if the

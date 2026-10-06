@@ -69,7 +69,7 @@ UI, with a story, a unit test and an axe test (FND-FR-87).
 `destructive`/`success`/`warning`/`info` for status. Never `bg-gray-*`, `text-gray-*`,
 or `bg-[#…]`. Categorical accents (blue = delivery/info, amber = loyalty/COD) are allowed
 **only** with a full `dark:` pair. Until the token lint (FND-FR-90) ships in packages/ui,
-this is enforced by review and flagged on edit by the `check-frontend-conventions` hook.
+this is enforced by review and the `ui-convention-enforcer` agent.
 
 **Loading and empty states** go through the packages/ui `Section` boundary rendering a
 `SectionState` (loading → structure-mirroring skeleton, empty, error with retry,

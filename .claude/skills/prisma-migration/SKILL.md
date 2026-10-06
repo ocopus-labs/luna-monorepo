@@ -8,9 +8,9 @@ description: Author and apply a Prisma migration in this repo, where the dev DB 
 ## Why the normal command is wrong here
 
 The local dev database has drifted from the migration history. `prisma migrate dev`
-responds to drift by offering to **reset** the database, destroying local data. A
-PreToolUse hook blocks it (along with `migrate reset` and `db push --force-reset`).
-Do not route around the hook.
+responds to drift by offering to **reset** the database, destroying local data. Never
+run it (nor `migrate reset` or `db push --force-reset`); no hook blocks it, so the
+rule is on you.
 
 Hand-author the SQL instead and record it as applied.
 

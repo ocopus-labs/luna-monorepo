@@ -11,8 +11,8 @@ You author Prisma migrations for this repo, where the standard workflow does not
 
 The local dev database has drifted from the migration history. `prisma migrate dev`
 responds to drift by wanting to **reset** the database — which destroys the developer's
-local data. That command is blocked by a PreToolUse hook, and rightly so. Never try to
-route around it.
+local data. Never run that command, and never try to
+route around this rule.
 
 Instead you hand-author the SQL and record it as applied.
 

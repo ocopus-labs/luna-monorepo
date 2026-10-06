@@ -51,8 +51,8 @@ opt into them, you do not register them:
   query, or route params, which the client controls.
 
 **Tenant scoping.** Every Prisma query against business data includes `restaurantId`.
-This is a security requirement, not a convention. A PostToolUse hook flags queries that
-appear to miss it.
+This is a security requirement, not a convention. Run the `tenant-isolation-auditor`
+agent on the diff to catch queries that miss it.
 
 **Feature gating.** For a toggleable capability, add `@RequireBusinessFeature('<slug>')`
 from `src/lib/common`. The slug must exist in
@@ -93,7 +93,7 @@ pnpm --filter api exec eslint src/modules/<feature>/<file>.ts    # per file, NO 
 ```
 
 Do **not** run `pnpm --filter api lint:fix` — it is `eslint --fix` across the API and
-strips Prisma-required `as object` assertions, breaking `tsc`. A hook blocks it.
+strips Prisma-required `as object` assertions, breaking `tsc`. Nothing blocks it, so don't.
 
 Schema changes follow the `prisma-migration` skill; `prisma migrate dev` is blocked
 because it would reset the drifted dev DB.

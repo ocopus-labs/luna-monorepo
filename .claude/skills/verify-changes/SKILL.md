@@ -37,7 +37,7 @@ Baseline for the full API suite: **124 suites / 2022 tests** green. A drop in ei
 
 **`lint` checks, `lint:fix` fixes — never run `lint:fix` (or `eslint --fix`) across the
 API.** The autofix strips Prisma-required `as object` assertions and breaks `tsc`; you
-will spend longer undoing it than you saved. A PreToolUse hook blocks the repo-wide form.
+will spend longer undoing it than you saved. Never run the repo-wide form.
 `pnpm --filter api lint` (check only) is allowed but reports ~2000 pre-existing errors,
 so per-file lint of what you changed is the useful signal.
 
@@ -56,8 +56,8 @@ pnpm --filter web exec eslint <file>                  # per file
 ```
 
 These may not exist yet (P4/P6). Design-token rules (no grey or hex utilities, dark pairs
-for categorical accents) are enforced by review and by the `check-frontend-conventions`
-hook on edit until packages/ui ships its token lint (PRD 00 FND-FR-90); once it exists it
+for categorical accents) are enforced by review and the `ui-convention-enforcer`
+agent until packages/ui ships its token lint (PRD 00 FND-FR-90); once it exists it
 runs first in `lint` and is authoritative.
 
 ## Marketing (`apps/marketing`)
@@ -69,7 +69,7 @@ pnpm turbo run typecheck build --filter=marketing     # astro check + astro buil
 ## Line endings
 
 Edits on Windows write CRLF; the repo is LF (`.gitattributes`). Left alone, every touched
-file shows as a whole-file rewrite. A PostToolUse hook normalizes this automatically, but
+file shows as a whole-file rewrite. Nothing normalizes this automatically;
 verify before committing with `git diff --stat`. If a file slipped through:
 ```bash
 perl -pi -e 's/\r\n/\n/g' path/to/file.ts
@@ -84,7 +84,7 @@ marketing on :4321). Work around the symptoms instead:
   that depends on `db:generate`) means the API is running. Note it and ask the user to
   restart it; do not `taskkill`. Generated types may be stale until then.
 
-A PreToolUse hook blocks kill commands.
+Never run kill commands.
 
 ## Reporting
 

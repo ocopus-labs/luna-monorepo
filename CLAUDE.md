@@ -109,7 +109,7 @@ The old frontend is archived and is **not** the template. Build against the PRDs
 These are enforced in review; new UI that violates them will be sent back. Source: PRD 00 §13.
 
 - **Use `packages/ui` components, never raw HTML controls.** `packages/ui` is our own component library on **Bits UI** headless primitives — there is **no shadcn**. `apps/web` never uses raw `<button>`, `<input>`, `<select>`, `<textarea>`, `<dialog>` or a raw `<label>` + control pair: use `Button`/`IconButton`, `Input`/`NumberInput`/`MoneyInput`/`Checkbox`/`Switch`, `Select`/`NativeSelect`/`Combobox`, `Textarea`, `Dialog`/`AlertDialog`/`Sheet`, and `Field` (Label, Description, Error). A missing primitive is added to `packages/ui` (with a story, unit test and axe test), not hand-rolled in the app.
-- **Design tokens only — no hardcoded colours.** Semantic tokens from the Tailwind v4 `@theme`: `background`/`card`/`muted`/`border`/`foreground` (greys), `primary` (brand), `destructive`/`success`/`warning`/`info` (status). Never `bg-gray-*`/`text-gray-*` or raw-hex utilities (`bg-[#…]`). Categorical accents only with full `dark:` pairs. Until `packages/ui` ships its token lint, review and the `check-frontend-conventions` hook are the gate.
+- **Design tokens only — no hardcoded colours.** Semantic tokens from the Tailwind v4 `@theme`: `background`/`card`/`muted`/`border`/`foreground` (greys), `primary` (brand), `destructive`/`success`/`warning`/`info` (status). Never `bg-gray-*`/`text-gray-*` or raw-hex utilities (`bg-[#…]`). Categorical accents only with full `dark:` pairs. Until `packages/ui` ships its token lint, review and the `ui-convention-enforcer` agent are the gate.
 - **Loading states** use the structure-mirroring `Skeleton`/`Shimmer` from `packages/ui`, inside a `Section` boundary — never hand-rolled `animate-pulse` bars, and never `.catch(() => empty)`.
 - **Accessibility**: WCAG 2.2 AA, keyboard-operable flows, touch targets ≥ 44px (POS/KDS ≥ 48px).
 
@@ -136,10 +136,12 @@ See **`docs/CODEBASE-GUIDE.md`** for the end-to-end guide and **`docs/MONOREPO-P
 
 ## Claude Code tooling
 
-**`.claude/README.md`** documents the project-scoped agents, skills, and hooks. Hooks run from the repo root (`node .claude/hooks/…`). Highlights:
+**`.claude/README.md`** documents the project-scoped agents and skills. There are **no hooks**, so nothing blocks these footguns. Follow them yourself:
 
-- **Blocking hooks** deny three known footguns with an explanation: `prisma migrate dev/reset` (would reset the drifted dev DB), killing dev servers, and autofix lint across the API (`lint:fix` from the root, through turbo or `--filter api`, or `eslint --fix` over `src`) — it strips Prisma-required `as object` assertions and breaks `tsc`. Plain `lint` is check-only and allowed.
-- **Advisory hooks** flag UI-convention violations (`apps/web/src`, tokens in `packages/ui/src`), tenant-scoping gaps and Customer-PII mistakes (`apps/api/src`) as you edit. They never block.
-- **CRLF→LF** is normalized automatically on every edit.
+- Never run `prisma migrate dev` or `migrate reset`: it would reset the drifted dev DB.
+- Never kill the dev servers.
+- Never autofix lint across the API (`lint:fix` from the root, through turbo or `--filter api`, or `eslint --fix` over `src`). It strips Prisma-required `as object` assertions and breaks `tsc`. Plain `lint` is check-only.
+- The repo is LF; watch for whole-file CRLF diffs.
+- Run the auditor agents (UI conventions, tenant scope, PII) on a diff instead of relying on edit-time checks.
 - **Specialist agents** — `tenant-isolation-auditor`, `money-path-reviewer`, `pii-boundary-auditor`, `ui-convention-enforcer`, `api-contract-checker`, `backend-module-scaffolder`, `prisma-migration-author`, `test-author`.
 - **Skills** — `verify-changes`, `add-backend-module`, `add-frontend-feature`, `prisma-migration`, `feature-gating`, `ship-pr`, `pii-and-compliance`, `currency-and-time`.

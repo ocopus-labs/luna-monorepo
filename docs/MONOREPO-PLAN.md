@@ -22,7 +22,7 @@ ocopus/
 │  └─ config/       shared tsconfig, ESLint flat config, Prettier
 ├─ tools/           generators: OpenAPI export, capability manifest, route inventory
 ├─ docs/            existing docs (api-audit, frontend, PRDs, …)
-├─ .claude/         agents, skills, hooks (paths updated)
+├─ .claude/         agents and skills (hooks removed 2026-10-06)
 ├─ pnpm-workspace.yaml · turbo.json · package.json · .nvmrc · .gitattributes
 └─ .github/workflows/ci.yml
 ```

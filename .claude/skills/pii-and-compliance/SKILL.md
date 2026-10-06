@@ -88,7 +88,7 @@ and the erasure path. A field that is collected but not exportable or not erasab
 a compliance gap.
 
 Erasure overwrites with tombstones (`REDACTED-<hash>`, `null`, `Prisma.JsonNull`) and
-**nulls the blind indexes** — that pattern is correct and is why the PII hook exempts
+**nulls the blind indexes** — that pattern is correct and is why the PII audit exempts
 index-aware writes.
 
 Marketing and campaign sends must check consent before dispatch.
@@ -103,8 +103,8 @@ access check · API responses for roles that should not see full PII.
 
 ## Checks
 
-- `.claude/hooks/check-pii-boundary.mjs` flags plaintext writes and ciphertext-equality
-  lookups on edit (advisory).
+- The `pii-boundary-auditor` agent finds plaintext writes and ciphertext-equality
+  lookups; run it on the diff.
 - The `pii-boundary-auditor` agent does the full audit.
 - `customer.service.spec.ts` documents the intended contract and is a good oracle —
   it proves encrypt/decrypt symmetry and that dedup keys off the blind index.
