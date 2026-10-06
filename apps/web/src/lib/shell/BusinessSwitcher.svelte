@@ -1,0 +1,94 @@
+<script lang="ts">
+  import Check from '@lucide/svelte/icons/check';
+  import ChevronsUpDown from '@lucide/svelte/icons/chevrons-up-down';
+  import LayoutGrid from '@lucide/svelte/icons/layout-grid';
+  import type { BusinessSummary } from '@ocopus/client-core';
+  import { Button, DropdownMenu } from '@ocopus/ui';
+  import { goto } from '$app/navigation';
+  import { tenantBase } from '$lib/tenant/paths';
+
+  /**
+   * Business switcher (design ref R14, FND-FR-08): current business and the
+   * caller's role; the menu lists every business they can open. Switching is
+   * a navigation to the other tenant, whose layout loads its own context; the
+   * old business's queries are released by the shell (FND-FR-09).
+   */
+  interface Props {
+    current: { id: string; name: string };
+    roleLabel: string;
+    /** `null` = the list failed to load (shown as such, never as empty). */
+    businesses: readonly BusinessSummary[] | null;
+    onSwitch?: () => void;
+    /** Replace the current history entry (used from the More sheet). */
+    replaceState?: boolean;
+    class?: string;
+  }
+
+  let {
+    current,
+    roleLabel,
+    businesses,
+    onSwitch,
+    replaceState = false,
+    class: className,
+  }: Props = $props();
+
+  async function open(business: BusinessSummary) {
+    onSwitch?.();
+    if (business.id !== current.id) {
+      await goto(`${tenantBase(business.type, business.slug)}/dashboard`, { replaceState });
+    }
+  }
+</script>
+
+<DropdownMenu.Root>
+  <DropdownMenu.Trigger>
+    {#snippet child({ props })}
+      <Button
+        {...props}
+        variant="ghost"
+        block
+        class="h-auto min-h-14 justify-start gap-3 px-2 text-left {className ?? ''}"
+        aria-label="Switch business. Current: {current.name}, {roleLabel}"
+      >
+        <span
+          class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary text-sm font-semibold text-primary-foreground"
+          aria-hidden="true">{current.name.charAt(0)}</span
+        >
+        <span class="min-w-0 flex-1">
+          <span class="block truncate text-sm font-medium text-foreground">{current.name}</span>
+          <span class="block truncate text-xs text-muted-foreground">{roleLabel}</span>
+        </span>
+        <ChevronsUpDown class="text-muted-foreground" />
+      </Button>
+    {/snippet}
+  </DropdownMenu.Trigger>
+  <DropdownMenu.Content
+    side="top"
+    align="start"
+    class="w-(--bits-dropdown-menu-anchor-width) min-w-60"
+  >
+    <DropdownMenu.Group>
+      <DropdownMenu.GroupHeading>Businesses</DropdownMenu.GroupHeading>
+      {#if businesses === null}
+        <DropdownMenu.Item disabled>Couldn't load your businesses</DropdownMenu.Item>
+      {:else}
+        {#each businesses as business (business.id)}
+          <DropdownMenu.Item onSelect={() => open(business)}>
+            <span class="min-w-0 flex-1 truncate">{business.name}</span>
+            {#if business.id === current.id}<Check aria-label="Current business" />{/if}
+          </DropdownMenu.Item>
+        {/each}
+      {/if}
+    </DropdownMenu.Group>
+    <DropdownMenu.Separator />
+    <DropdownMenu.Item
+      onSelect={() => {
+        onSwitch?.();
+        goto('/dashboard', { replaceState });
+      }}
+    >
+      <LayoutGrid /> All businesses
+    </DropdownMenu.Item>
+  </DropdownMenu.Content>
+</DropdownMenu.Root>

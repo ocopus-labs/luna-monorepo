@@ -1,0 +1,67 @@
+<script lang="ts">
+  import type { BusinessSummary } from '@ocopus/client-core';
+  import { Sheet } from '@ocopus/ui';
+  import type { ShellNavGroup } from '$lib/nav/tenant-nav';
+  import BusinessSwitcher from './BusinessSwitcher.svelte';
+  import NavGroups from './NavGroups.svelte';
+
+  /**
+   * The mobile "More" sheet (design ref R06, FND-FR-119): identity, the
+   * business switcher, and the full nav from the same list as the sidebar.
+   * It is a modal Sheet (focus trapped, Escape closes); the shell owns `open`
+   * so the back gesture closes it too.
+   */
+  interface Props {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    /** Choosing an item: navigate replacing the sheet's history entry. */
+    onNavigate: (href: string) => void;
+    returnFocusTo: HTMLElement | null;
+    user: { name: string; email: string };
+    roleLabel: string;
+    business: { id: string; name: string };
+    businesses: readonly BusinessSummary[] | null;
+    groups: readonly ShellNavGroup[];
+    activeHref: string | null;
+  }
+
+  let {
+    open,
+    onOpenChange,
+    onNavigate,
+    returnFocusTo,
+    user,
+    roleLabel,
+    business,
+    businesses,
+    groups,
+    activeHref,
+  }: Props = $props();
+
+  function interceptNav(event: MouseEvent) {
+    const anchor = (event.currentTarget as HTMLElement | null)?.closest('a');
+    if (!anchor || event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+    event.preventDefault();
+    onNavigate(anchor.getAttribute('href') ?? '/');
+  }
+</script>
+
+<Sheet.Root bind:open={() => open, onOpenChange}>
+  <Sheet.Content
+    side="bottom"
+    class="h-[calc(100dvh-0.5rem)] gap-5 px-3 pt-4"
+    onCloseAutoFocus={(event: Event) => {
+      event.preventDefault();
+      returnFocusTo?.focus();
+    }}
+  >
+    <Sheet.Header class="px-2 pr-12">
+      <Sheet.Title>{user.name || user.email}</Sheet.Title>
+      <Sheet.Description>{user.email} · {roleLabel}</Sheet.Description>
+    </Sheet.Header>
+
+    <BusinessSwitcher current={business} {roleLabel} {businesses} replaceState />
+
+    <NavGroups {groups} {activeHref} label="All sections" onNavigate={interceptNav} />
+  </Sheet.Content>
+</Sheet.Root>
