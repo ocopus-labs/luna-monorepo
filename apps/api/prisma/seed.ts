@@ -1,10 +1,16 @@
+import 'dotenv/config';
+import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '@prisma/client';
 import { v4 as uuidv4 } from 'uuid';
 import { betterAuth } from 'better-auth';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
 import { admin } from 'better-auth/plugins';
 
-const prisma = new PrismaClient();
+// Prisma 7 no longer reads .env or DATABASE_URL by itself: it connects
+// through a driver adapter.
+const prisma = new PrismaClient({
+  adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
+});
 
 // Create a minimal auth instance for seeding (without mail service dependencies)
 const createSeedAuth = () => {

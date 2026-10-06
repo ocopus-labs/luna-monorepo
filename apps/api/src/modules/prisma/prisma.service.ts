@@ -4,6 +4,7 @@ import {
   OnModuleDestroy,
   Logger,
 } from '@nestjs/common';
+import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '@prisma/client';
 import {
   createTenantExtension,
@@ -18,12 +19,18 @@ export class PrismaService
   private readonly logger = new Logger(PrismaService.name);
 
   constructor() {
-    const url = process.env.DATABASE_URL ?? '';
-    const separator = url.includes('?') ? '&' : '?';
-    const pooledUrl = `${url}${separator}connection_limit=20&pool_timeout=30`;
+    // Prisma 7 connects through a driver adapter (node-postgres), so the pool
+    // is pg's: the old `connection_limit=20&pool_timeout=30` URL parameters
+    // become `max` and `connectionTimeoutMillis` (which in pg also covers
+    // waiting for a free pooled connection).
+    const adapter = new PrismaPg({
+      connectionString: process.env.DATABASE_URL ?? '',
+      max: 20,
+      connectionTimeoutMillis: 30_000,
+    });
 
     super({
-      datasourceUrl: pooledUrl,
+      adapter,
       log:
         process.env.NODE_ENV === 'production'
           ? ['error', 'warn']
@@ -63,7 +70,7 @@ export class PrismaService
 
   async onModuleInit() {
     await this.$connect();
-    this.logger.log('Prisma connected (pool: connection_limit=20)');
+    this.logger.log('Prisma connected (pg pool: max=20)');
   }
 
   async onModuleDestroy() {

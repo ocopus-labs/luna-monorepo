@@ -9,7 +9,6 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
-import { Decimal } from '@prisma/client/runtime/library';
 import {
   CreatePaymentDto,
   CreateSplitPaymentDto,
