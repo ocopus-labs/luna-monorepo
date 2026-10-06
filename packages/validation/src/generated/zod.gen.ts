@@ -763,7 +763,7 @@ export const zMenuItemIngredientDto = z.object({
 });
 
 export const zMenuItemModifierDto = z.object({
-    id: z.string(),
+    id: z.string().max(100).optional(),
     isDefault: z.boolean().optional(),
     name: z.string(),
     price: z.number().gte(0),
@@ -822,6 +822,7 @@ export const zMessageFeedbackDto = z.object({
 });
 
 export const zModifierGroupOptionDto = z.object({
+    id: z.string().max(100).optional(),
     isDefault: z.boolean().optional(),
     name: z.string().max(100),
     price: z.number().gte(0),

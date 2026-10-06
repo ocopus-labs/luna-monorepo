@@ -7,6 +7,11 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
+import {
+  assertModifiersMatchMenu,
+  groupOptionPrices,
+  type ModifierMenuGroup,
+} from 'src/modules/order/order-modifier-validation';
 import { OrderGateway } from 'src/modules/order/order.gateway';
 import { UsageTrackingService } from 'src/modules/subscription/usage-tracking.service';
 import { DodoService } from 'src/modules/subscription/dodo/dodo.service';
@@ -95,58 +100,6 @@ export class OnlineOrderService {
       ...DEFAULT_ONLINE_ORDERING_CONFIG,
       ...(ordering.onlineOrdering || {}),
     };
-  }
-
-  private validateModifierPrices(
-    submitted: any,
-    actual: any,
-    itemName: string,
-  ): void {
-    if (submitted.size && actual.sizes) {
-      const actualSize = actual.sizes.find(
-        (s: any) =>
-          s.id === submitted.size.id || s.name === submitted.size.name,
-      );
-      if (
-        actualSize &&
-        Math.abs(actualSize.price - submitted.size.price) > 0.01
-      ) {
-        throw new BadRequestException(
-          `Size price for "${itemName}" has changed. Please refresh.`,
-        );
-      }
-    }
-    if (submitted.spiceLevel && actual.spiceLevels) {
-      const actualSpice = actual.spiceLevels.find(
-        (s: any) =>
-          s.id === submitted.spiceLevel.id ||
-          s.name === submitted.spiceLevel.name,
-      );
-      if (
-        actualSpice &&
-        Math.abs(actualSpice.price - submitted.spiceLevel.price) > 0.01
-      ) {
-        throw new BadRequestException(
-          `Spice level price for "${itemName}" has changed. Please refresh.`,
-        );
-      }
-    }
-    if (submitted.addOns && actual.addOns) {
-      for (const submittedAddOn of submitted.addOns) {
-        const actualAddOn = actual.addOns.find(
-          (a: any) =>
-            a.id === submittedAddOn.id || a.name === submittedAddOn.name,
-        );
-        if (
-          actualAddOn &&
-          Math.abs(actualAddOn.price - submittedAddOn.price) > 0.01
-        ) {
-          throw new BadRequestException(
-            `Add-on "${submittedAddOn.name}" price for "${itemName}" has changed. Please refresh.`,
-          );
-        }
-      }
-    }
   }
 
   private calculateItemTotal(item: {
@@ -720,8 +673,10 @@ export class OnlineOrderService {
     const menuJson = menuData?.categories as unknown as {
       categories: any[];
       items: any[];
+      modifierGroups?: ModifierMenuGroup[];
     } | null;
     const allMenuItems: any[] = menuJson?.items || [];
+    const groupPrices = groupOptionPrices(menuJson?.modifierGroups);
 
     const menuItemMap = new Map<string, any>();
     for (const mi of allMenuItems) {
@@ -748,13 +703,9 @@ export class OnlineOrderService {
           `Price for "${menuItem.name}" has changed. Please refresh and try again.`,
         );
       }
-      if (dtoItem.modifiers && menuItem.modifiers) {
-        this.validateModifierPrices(
-          dtoItem.modifiers,
-          menuItem.modifiers,
-          menuItem.name,
-        );
-      }
+      // Same option-id contract as POS (CUS-17): real ids of this item or a
+      // modifier group, at their current price.
+      assertModifiersMatchMenu(menuItem, groupPrices, dtoItem.modifiers);
     }
 
     // Build order items using verified server-side prices

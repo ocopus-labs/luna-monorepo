@@ -15,9 +15,16 @@ import {
 import { Type } from 'class-transformer';
 
 export class MenuItemModifierDto {
+  /**
+   * The option's id. Send it back unchanged when editing; the server keeps an
+   * existing option's id (matched by id, else by name) and mints one for a
+   * new option sent without it (BE-04).
+   */
   @IsString()
   @IsNotEmpty()
-  id: string;
+  @IsOptional()
+  @MaxLength(100)
+  id?: string;
 
   @IsString()
   @IsNotEmpty()

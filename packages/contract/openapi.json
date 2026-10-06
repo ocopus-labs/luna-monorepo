@@ -3085,6 +3085,8 @@
       "MenuItemModifierDto": {
         "properties": {
           "id": {
+            "description": "The option's id. Send it back unchanged when editing; the server keeps an\nexisting option's id (matched by id, else by name) and mints one for a\nnew option sent without it (BE-04).",
+            "maxLength": 100,
             "type": "string"
           },
           "isDefault": {
@@ -3102,7 +3104,6 @@
           }
         },
         "required": [
-          "id",
           "name",
           "price",
           "sortOrder"
@@ -3176,6 +3177,11 @@
       },
       "ModifierGroupOptionDto": {
         "properties": {
+          "id": {
+            "description": "The option's id. Send it back unchanged when editing; the server keeps an\nexisting option's id (matched by id, else by name) and mints one for a\nnew option (BE-04).",
+            "maxLength": 100,
+            "type": "string"
+          },
           "isDefault": {
             "type": "boolean"
           },

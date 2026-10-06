@@ -7519,7 +7519,12 @@ export interface components {
             unit: string;
         };
         MenuItemModifierDto: {
-            id: string;
+            /**
+             * @description The option's id. Send it back unchanged when editing; the server keeps an
+             *     existing option's id (matched by id, else by name) and mints one for a
+             *     new option sent without it (BE-04).
+             */
+            id?: string;
             isDefault?: boolean;
             name: string;
             price: number;
@@ -7541,6 +7546,12 @@ export interface components {
             rating: "up" | "down";
         };
         ModifierGroupOptionDto: {
+            /**
+             * @description The option's id. Send it back unchanged when editing; the server keeps an
+             *     existing option's id (matched by id, else by name) and mints one for a
+             *     new option (BE-04).
+             */
+            id?: string;
             isDefault?: boolean;
             name: string;
             price: number;

@@ -270,3 +270,38 @@ describe('QR self-order — idempotency key (BE-01)', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 });
+
+describe('online and QR modifier validation (CUS-17)', () => {
+  const withBadModifier = (body: object) => ({
+    ...body,
+    idempotencyKey: undefined,
+    items: [
+      {
+        menuItemId: 'm-1',
+        name: 'Burger',
+        quantity: 1,
+        basePrice: 100,
+        modifiers: { addOns: [{ id: 'made-up', name: 'Cheese', price: 0 }] },
+      },
+    ],
+  });
+
+  it('online checkout rejects an unknown modifier id even when the item has no modifiers', async () => {
+    const { online, store } = world();
+    await expect(
+      online.checkout('shop', withBadModifier(onlineBody() as object) as never),
+    ).rejects.toThrow('Unknown add-on "Cheese" for "Burger"');
+    expect(store.orders).toHaveLength(0);
+  });
+
+  it('QR self-order rejects it too', async () => {
+    const { qr, store } = world();
+    await expect(
+      qr.placeCustomerOrder(
+        'shop',
+        withBadModifier(qrBody() as object) as never,
+      ),
+    ).rejects.toThrow('Unknown add-on "Cheese" for "Burger"');
+    expect(store.orders).toHaveLength(0);
+  });
+});

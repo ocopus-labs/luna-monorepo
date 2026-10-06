@@ -29,6 +29,10 @@ import type {
   OrderAuditEntry,
 } from './interfaces';
 import { OrderGateway } from './order.gateway';
+import {
+  assertModifiersMatchMenu,
+  groupOptionPrices,
+} from './order-modifier-validation';
 import { UsageTrackingService } from 'src/modules/subscription/usage-tracking.service';
 import { TableService } from 'src/modules/table/table.service';
 import { LoyaltyService } from 'src/modules/loyalty/loyalty.service';
@@ -216,30 +220,7 @@ export class OrderService {
   ): Promise<void> {
     const menu = await this.menuService.getMenu(businessId);
     const menuItemMap = new Map(menu.items.map((mi) => [mi.id, mi]));
-    const modifierGroupMap = new Map(
-      menu.modifierGroups.map((mg) => [mg.id, mg]),
-    );
-
-    // Build a flat lookup of all modifier options by ID across all sources
-    const modifierOptionPrices = new Map<string, number>();
-    for (const mg of menu.modifierGroups) {
-      for (const opt of mg.options) {
-        modifierOptionPrices.set(opt.id, opt.price);
-      }
-    }
-    for (const mi of menu.items) {
-      if (mi.modifiers) {
-        for (const size of mi.modifiers.sizes || []) {
-          modifierOptionPrices.set(size.id, size.price);
-        }
-        for (const spice of mi.modifiers.spiceLevels || []) {
-          modifierOptionPrices.set(spice.id, spice.price);
-        }
-        for (const addOn of mi.modifiers.addOns || []) {
-          modifierOptionPrices.set(addOn.id, addOn.price);
-        }
-      }
-    }
+    const groupPrices = groupOptionPrices(menu.modifierGroups);
 
     for (const item of items) {
       const menuItem = menuItemMap.get(item.menuItemId);
@@ -264,54 +245,9 @@ export class OrderService {
         );
       }
 
-      // Validate modifier prices
-      if (item.modifiers) {
-        if (item.modifiers.size) {
-          const expected = modifierOptionPrices.get(item.modifiers.size.id);
-          if (expected === undefined) {
-            throw new BadRequestException(
-              `Unknown size modifier "${item.modifiers.size.name}" for "${menuItem.name}"`,
-            );
-          }
-          if (item.modifiers.size.price !== expected) {
-            throw new BadRequestException(
-              `Price mismatch for size "${item.modifiers.size.name}": submitted ${item.modifiers.size.price}, actual ${expected}`,
-            );
-          }
-        }
-
-        if (item.modifiers.spiceLevel) {
-          const expected = modifierOptionPrices.get(
-            item.modifiers.spiceLevel.id,
-          );
-          if (expected === undefined) {
-            throw new BadRequestException(
-              `Unknown spice modifier "${item.modifiers.spiceLevel.name}" for "${menuItem.name}"`,
-            );
-          }
-          if (item.modifiers.spiceLevel.price !== expected) {
-            throw new BadRequestException(
-              `Price mismatch for spice level "${item.modifiers.spiceLevel.name}": submitted ${item.modifiers.spiceLevel.price}, actual ${expected}`,
-            );
-          }
-        }
-
-        if (item.modifiers.addOns) {
-          for (const addOn of item.modifiers.addOns) {
-            const expected = modifierOptionPrices.get(addOn.id);
-            if (expected === undefined) {
-              throw new BadRequestException(
-                `Unknown add-on "${addOn.name}" for "${menuItem.name}"`,
-              );
-            }
-            if (addOn.price !== expected) {
-              throw new BadRequestException(
-                `Price mismatch for add-on "${addOn.name}": submitted ${addOn.price}, actual ${expected}`,
-              );
-            }
-          }
-        }
-      }
+      // Each option id must be one of THIS item's options (or a modifier
+      // group's) at its current price — the contract every channel shares.
+      assertModifiersMatchMenu(menuItem, groupPrices, item.modifiers);
     }
   }
 
