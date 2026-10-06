@@ -24,7 +24,7 @@ import {
   SETTABLE_ORDER_STATUSES,
 } from '@ocopus/domain';
 
-class CustomerAddressDto {
+export class OrderCustomerAddressDto {
   @IsOptional()
   @IsString()
   @MaxLength(255)
@@ -46,7 +46,7 @@ class CustomerAddressDto {
   postalCode?: string;
 }
 
-class CustomerInfoDto {
+export class OrderCustomerInfoDto {
   @IsOptional()
   @IsString()
   @MaxLength(255)
@@ -64,11 +64,11 @@ class CustomerInfoDto {
 
   @IsOptional()
   @ValidateNested()
-  @Type(() => CustomerAddressDto)
-  address?: CustomerAddressDto;
+  @Type(() => OrderCustomerAddressDto)
+  address?: OrderCustomerAddressDto;
 }
 
-class OrderItemModifierDto {
+export class OrderItemModifierDto {
   @IsString()
   id: string;
 
@@ -79,7 +79,7 @@ class OrderItemModifierDto {
   price: number;
 }
 
-class ItemModifiersDto {
+export class ItemModifiersDto {
   @IsOptional()
   @ValidateNested()
   @Type(() => OrderItemModifierDto)
@@ -112,7 +112,7 @@ class ItemModifiersDto {
   specialInstructions?: string;
 }
 
-class OrderItemDto {
+export class OrderItemDto {
   @IsString()
   menuItemId: string;
 
@@ -134,7 +134,7 @@ class OrderItemDto {
   modifiers?: ItemModifiersDto;
 }
 
-class DiscountDto {
+export class DiscountDto {
   @IsOptional()
   @IsString()
   @MaxLength(50)
@@ -198,8 +198,8 @@ export class CreateOrderDto {
 
   @IsOptional()
   @ValidateNested()
-  @Type(() => CustomerInfoDto)
-  customerInfo?: CustomerInfoDto;
+  @Type(() => OrderCustomerInfoDto)
+  customerInfo?: OrderCustomerInfoDto;
 
   @IsArray()
   @ValidateNested({ each: true })

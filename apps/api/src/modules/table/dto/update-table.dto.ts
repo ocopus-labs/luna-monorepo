@@ -17,7 +17,7 @@ import {
   TABLE_STATUSES,
 } from '../interfaces';
 
-class PositionDto {
+export class UpdateTablePositionDto {
   @IsInt()
   @Min(0)
   @IsOptional()
@@ -37,7 +37,7 @@ class PositionDto {
   section?: string;
 }
 
-class DimensionsDto {
+export class UpdateTableDimensionsDto {
   @IsInt()
   @Min(1)
   @IsOptional()
@@ -49,7 +49,7 @@ class DimensionsDto {
   height?: number;
 }
 
-class SettingsDto {
+export class UpdateTableSettingsDto {
   @IsInt()
   @IsOptional()
   @Min(1)
@@ -91,9 +91,9 @@ export class UpdateTableDto {
 
   @IsObject()
   @ValidateNested()
-  @Type(() => PositionDto)
+  @Type(() => UpdateTablePositionDto)
   @IsOptional()
-  position?: PositionDto;
+  position?: UpdateTablePositionDto;
 
   @IsEnum(TABLE_SHAPES)
   @IsOptional()
@@ -101,9 +101,9 @@ export class UpdateTableDto {
 
   @IsObject()
   @ValidateNested()
-  @Type(() => DimensionsDto)
+  @Type(() => UpdateTableDimensionsDto)
   @IsOptional()
-  dimensions?: DimensionsDto;
+  dimensions?: UpdateTableDimensionsDto;
 
   @IsEnum(Object.values(TABLE_STATUSES))
   @IsOptional()
@@ -111,7 +111,7 @@ export class UpdateTableDto {
 
   @IsObject()
   @ValidateNested()
-  @Type(() => SettingsDto)
+  @Type(() => UpdateTableSettingsDto)
   @IsOptional()
-  settings?: SettingsDto;
+  settings?: UpdateTableSettingsDto;
 }

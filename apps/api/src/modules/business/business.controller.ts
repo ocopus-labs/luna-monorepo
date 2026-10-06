@@ -15,6 +15,22 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { Session, Roles } from '@thallesp/nestjs-better-auth';
+import { ApiBody } from '@nestjs/swagger';
+import { FEATURE_REGISTRY } from '@ocopus/domain';
+
+/** OpenAPI body for the single-field feature toggles (`@Body('featureKey')`). */
+const FEATURE_KEY_BODY = {
+  schema: {
+    type: 'object' as const,
+    required: ['featureKey'],
+    properties: {
+      featureKey: {
+        type: 'string' as const,
+        enum: FEATURE_REGISTRY.map((f) => f.slug),
+      },
+    },
+  },
+};
 import { BusinessService } from './business.service';
 import {
   CreateBusinessDto,
@@ -260,6 +276,7 @@ export class BusinessController {
    * Enable a feature for a business
    */
   @Post(':businessId/features/enable')
+  @ApiBody(FEATURE_KEY_BODY)
   @BusinessRoles(USER_ROLES.RESTAURANT_OWNER, USER_ROLES.SUPER_ADMIN)
   async enableFeature(
     @Param('businessId') businessId: string,
@@ -277,6 +294,7 @@ export class BusinessController {
    * Disable a feature for a business
    */
   @Post(':businessId/features/disable')
+  @ApiBody(FEATURE_KEY_BODY)
   @BusinessRoles(USER_ROLES.RESTAURANT_OWNER, USER_ROLES.SUPER_ADMIN)
   async disableFeature(
     @Param('businessId') businessId: string,
@@ -294,6 +312,15 @@ export class BusinessController {
    * Preview feature changes when switching business type
    */
   @Post(':businessId/features/preview-type-change')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['newType'],
+      properties: {
+        newType: { type: 'string', enum: Object.values(BUSINESS_TYPES) },
+      },
+    },
+  })
   @BusinessRoles(USER_ROLES.RESTAURANT_OWNER, USER_ROLES.SUPER_ADMIN)
   async previewTypeChange(
     @Param('businessId') businessId: string,

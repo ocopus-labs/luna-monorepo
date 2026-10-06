@@ -1,4 +1,4 @@
-import { PartialType } from '@nestjs/mapped-types';
+import { ApiProperty, PartialType } from '@nestjs/swagger';
 import { IsEmpty } from 'class-validator';
 import { CreateBusinessDto } from './create-business.dto';
 
@@ -15,7 +15,14 @@ export class UpdateBusinessDto extends PartialType(CreateBusinessDto) {
    * their own suspension (IDT-03). Declared (rather than just removed) so a
    * request that sends it gets a 400 instead of having it silently stripped
    * by the whitelist; admins use `PATCH /admin/businesses/:id/status`.
+   * Documented as readOnly in OpenAPI: it is never a valid input.
    */
+  @ApiProperty({
+    required: false,
+    readOnly: true,
+    type: String,
+    description: 'Not writable by the business; sending it returns 400.',
+  })
   @IsEmpty({
     message:
       'status cannot be changed by the business. Contact support to suspend or restore a business.',

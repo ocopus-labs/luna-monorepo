@@ -9,7 +9,7 @@ import {
 } from 'class-validator';
 import { Type } from 'class-transformer';
 
-class TierThresholdsDto {
+export class TierThresholdsDto {
   @IsNumber()
   @Min(1)
   silver: number;
@@ -30,7 +30,7 @@ class TierThresholdsDto {
  */
 const RATE_PRECISION = { maxDecimalPlaces: 4 } as const;
 
-class TierMultipliersDto {
+export class TierMultipliersDto {
   @IsNumber(RATE_PRECISION)
   @Min(1)
   @Max(10)

@@ -18,6 +18,11 @@ import {
 import { Response } from 'express';
 import { Session } from '@thallesp/nestjs-better-auth';
 import { Throttle } from '@nestjs/throttler';
+import { ApiBody, ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
+import {
+  CreateOrderResponseDto,
+  OrderQuoteResponseDto,
+} from './dto/order-response.dto';
 import { OrderService } from './order.service';
 import {
   CreateOrderDto,
@@ -65,6 +70,7 @@ export class OrderController {
   constructor(private readonly orderService: OrderService) {}
 
   @Post()
+  @ApiCreatedResponse({ type: CreateOrderResponseDto })
   @BusinessRoles(
     USER_ROLES.SUPER_ADMIN,
     USER_ROLES.FRANCHISE_OWNER,
@@ -97,6 +103,7 @@ export class OrderController {
    */
   @Post('quote')
   @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: OrderQuoteResponseDto })
   @Throttle({
     short: { ttl: 1000, limit: 20 },
     medium: { ttl: 10000, limit: 150 },
@@ -579,6 +586,13 @@ export class OrderController {
   }
 
   @Post(':orderId/reject')
+  @ApiBody({
+    required: false,
+    schema: {
+      type: 'object',
+      properties: { reason: { type: 'string' } },
+    },
+  })
   @BusinessRoles(
     USER_ROLES.SUPER_ADMIN,
     USER_ROLES.FRANCHISE_OWNER,

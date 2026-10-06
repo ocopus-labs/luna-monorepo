@@ -17,7 +17,7 @@ import { Type } from 'class-transformer';
 import { IsTimeZone } from 'src/lib/common/decorators/is-time-zone.decorator';
 import { BUSINESS_TYPES, BusinessType } from '../config/business-types.config';
 
-class AddressDto {
+export class AddressDto {
   @IsString()
   @IsOptional()
   @MaxLength(255)
@@ -52,7 +52,7 @@ class AddressDto {
   lng?: number;
 }
 
-class ContactDto {
+export class ContactDto {
   @IsEmail()
   @IsOptional()
   @MaxLength(255)
@@ -69,7 +69,7 @@ class ContactDto {
   website?: string;
 }
 
-class SettingsDto {
+export class CreateBusinessSettingsDto {
   @IsString()
   @IsNotEmpty()
   @MaxLength(50)
@@ -138,6 +138,6 @@ export class CreateBusinessDto {
 
   @IsObject()
   @ValidateNested()
-  @Type(() => SettingsDto)
-  settings: SettingsDto;
+  @Type(() => CreateBusinessSettingsDto)
+  settings: CreateBusinessSettingsDto;
 }

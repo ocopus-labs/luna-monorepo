@@ -16,6 +16,13 @@ import {
 import { Response } from 'express';
 import { Session } from '@thallesp/nestjs-better-auth';
 import { Throttle } from '@nestjs/throttler';
+import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
+import {
+  ConfirmSelfReportResponseDto,
+  CreatePaymentResponseDto,
+  RefundResponseDto,
+  RejectSelfReportResponseDto,
+} from './dto/payment-response.dto';
 import { PaymentService } from './payment.service';
 import {
   CreatePaymentDto,
@@ -39,6 +46,7 @@ export class PaymentController {
   constructor(private readonly paymentService: PaymentService) {}
 
   @Post()
+  @ApiCreatedResponse({ type: CreatePaymentResponseDto })
   @BusinessRoles(
     USER_ROLES.SUPER_ADMIN,
     USER_ROLES.FRANCHISE_OWNER,
@@ -207,6 +215,7 @@ export class PaymentController {
 
   @Post(':paymentId/refund')
   @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: RefundResponseDto })
   @BusinessRoles(
     USER_ROLES.SUPER_ADMIN,
     USER_ROLES.FRANCHISE_OWNER,
@@ -246,6 +255,7 @@ export class PaymentController {
    */
   @Post('self-reports/:paymentId/confirm')
   @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: ConfirmSelfReportResponseDto })
   @BusinessRoles(
     USER_ROLES.SUPER_ADMIN,
     USER_ROLES.FRANCHISE_OWNER,
@@ -279,6 +289,7 @@ export class PaymentController {
   /** Reject a customer's self-reported payment (no money arrived). */
   @Post('self-reports/:paymentId/reject')
   @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: RejectSelfReportResponseDto })
   @BusinessRoles(
     USER_ROLES.SUPER_ADMIN,
     USER_ROLES.FRANCHISE_OWNER,

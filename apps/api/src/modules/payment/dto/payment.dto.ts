@@ -17,7 +17,7 @@ import {
   type SettablePaymentStatus,
 } from '@ocopus/domain';
 
-class CustomerInfoDto {
+export class PaymentCustomerInfoDto {
   @IsOptional()
   @IsString()
   @MaxLength(255)
@@ -34,7 +34,7 @@ class CustomerInfoDto {
   email?: string;
 }
 
-class BillingAddressDto {
+export class BillingAddressDto {
   @IsOptional()
   @IsString()
   @MaxLength(255)
@@ -78,8 +78,8 @@ export class CreatePaymentDto {
 
   @IsOptional()
   @ValidateNested()
-  @Type(() => CustomerInfoDto)
-  customerInfo?: CustomerInfoDto;
+  @Type(() => PaymentCustomerInfoDto)
+  customerInfo?: PaymentCustomerInfoDto;
 
   @IsOptional()
   @ValidateNested()
@@ -104,7 +104,7 @@ export class CreatePaymentDto {
   cashReceived?: number;
 }
 
-class SplitPaymentItemDto {
+export class SplitPaymentItemDto {
   @IsNumber()
   @Min(0.01)
   @Max(999999.99)
@@ -139,8 +139,8 @@ export class CreateSplitPaymentDto {
 
   @IsOptional()
   @ValidateNested()
-  @Type(() => CustomerInfoDto)
-  customerInfo?: CustomerInfoDto;
+  @Type(() => PaymentCustomerInfoDto)
+  customerInfo?: PaymentCustomerInfoDto;
 }
 
 export class ProcessRefundDto {

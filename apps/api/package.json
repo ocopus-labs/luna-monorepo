@@ -9,6 +9,7 @@
   "scripts": {
     "build": "nest build",
     "build:seed": "swc prisma/seed.ts -o dist/prisma/seed.js",
+    "openapi:export": "nest build && node dist/openapi/export-openapi.js",
     "db:generate": "prisma generate",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
@@ -43,6 +44,7 @@
     "@nestjs/platform-express": "^11.1.28",
     "@nestjs/platform-socket.io": "^11.1.28",
     "@nestjs/schedule": "^6.1.3",
+    "@nestjs/swagger": "^11.4.7",
     "@nestjs/terminus": "^11.1.1",
     "@nestjs/throttler": "^6.5.0",
     "@nestjs/websockets": "^11.1.28",

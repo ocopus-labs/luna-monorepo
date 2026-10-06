@@ -13,7 +13,7 @@ import {
 import { Type } from 'class-transformer';
 import type { TaxRegime } from '../interfaces';
 
-class GstConfigDto {
+export class GstConfigDto {
   @IsOptional()
   @IsBoolean()
   compositionScheme?: boolean;
@@ -31,7 +31,7 @@ class GstConfigDto {
   autoGenerateEinvoice?: boolean;
 }
 
-class VatConfigDto {
+export class VatConfigDto {
   @IsOptional()
   @IsBoolean()
   reverseChargeApplicable?: boolean;
@@ -41,7 +41,7 @@ class VatConfigDto {
   ossRegistered?: boolean;
 }
 
-class SalesTaxConfigDto {
+export class SalesTaxConfigDto {
   @IsOptional()
   @IsArray()
   @IsString({ each: true })

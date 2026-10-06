@@ -13,6 +13,10 @@ import { CUSTOMER_AUTH_INSTANCE } from './modules/customer-auth';
 import { frontendOrigins } from './lib/common/utils';
 import { createCustomerAuthRequestMiddleware } from './lib/auth';
 import { clientIpHeaderMiddleware } from './lib/common/utils/client-ip.util';
+import {
+  GLOBAL_PREFIX,
+  GLOBAL_PREFIX_OPTIONS,
+} from './lib/common/utils/global-prefix';
 import { RedisIoAdapter } from './lib/realtime/redis-io.adapter';
 
 dotenv.config();
@@ -228,23 +232,9 @@ async function bootstrap() {
     }),
   );
 
-  // Set global API prefix (exclude Better Auth routes and webhook routes).
-  // Both the platform-level routes and the per-business variants
-  // (/webhook/<provider>/:businessId) are excluded so they are not
-  // accidentally served under /api/v1.
-  app.setGlobalPrefix('api/v1', {
-    exclude: [
-      'webhook/dodo',
-      'webhook/razorpay',
-      'webhook/razorpay/(.*)',
-      'webhook/stripe',
-      'webhook/stripe/(.*)',
-      'health',
-      'health/(.*)',
-      'api/auth/(.*)',
-      'api/customer-auth/(.*)',
-    ],
-  });
+  // Global API prefix; Better Auth, webhook and health routes are excluded
+  // (see lib/common/utils/global-prefix.ts).
+  app.setGlobalPrefix(GLOBAL_PREFIX, GLOBAL_PREFIX_OPTIONS);
 
   const port = process.env.PORT ?? 3000;
   await app.listen(port);

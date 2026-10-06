@@ -11,6 +11,7 @@ import {
   ValidationPipe,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
+import { ApiBody } from '@nestjs/swagger';
 import { AllowAnonymous, Session, UserSession } from 'src/lib/common';
 import { BusinessRoles } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
@@ -102,6 +103,19 @@ export class OnlineOrderController {
   }
 
   @Post('order-online/:slug/create-razorpay-order')
+  // Inline body type (no DTO class), so documented by hand. The amount is not
+  // trusted: the service re-reads the order's balance.
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['orderId', 'amount', 'currency'],
+      properties: {
+        orderId: { type: 'string' },
+        amount: { type: 'number' },
+        currency: { type: 'string' },
+      },
+    },
+  })
   @UseGuards(CheckoutAuthGuard)
   @AllowAnonymous()
   @Throttle({
@@ -116,6 +130,23 @@ export class OnlineOrderController {
   }
 
   @Post('order-online/:slug/verify-razorpay-payment')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: [
+        'orderId',
+        'razorpay_order_id',
+        'razorpay_payment_id',
+        'razorpay_signature',
+      ],
+      properties: {
+        orderId: { type: 'string' },
+        razorpay_order_id: { type: 'string' },
+        razorpay_payment_id: { type: 'string' },
+        razorpay_signature: { type: 'string' },
+      },
+    },
+  })
   @AllowAnonymous()
   @Throttle({
     short: { ttl: 2000, limit: 3 },

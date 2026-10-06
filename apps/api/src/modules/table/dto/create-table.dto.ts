@@ -13,7 +13,7 @@ import {
 import { Type } from 'class-transformer';
 import { TABLE_SHAPES, TableShape } from '../interfaces';
 
-class PositionDto {
+export class TablePositionDto {
   @IsInt()
   @Min(0)
   x: number;
@@ -31,7 +31,7 @@ class PositionDto {
   section?: string;
 }
 
-class DimensionsDto {
+export class TableDimensionsDto {
   @IsInt()
   @Min(1)
   width: number;
@@ -41,7 +41,7 @@ class DimensionsDto {
   height: number;
 }
 
-class SettingsDto {
+export class TableSettingsDto {
   @IsInt()
   @IsOptional()
   @Min(1)
@@ -82,8 +82,8 @@ export class CreateTableDto {
 
   @IsObject()
   @ValidateNested()
-  @Type(() => PositionDto)
-  position: PositionDto;
+  @Type(() => TablePositionDto)
+  position: TablePositionDto;
 
   @IsEnum(TABLE_SHAPES)
   @IsOptional()
@@ -91,13 +91,13 @@ export class CreateTableDto {
 
   @IsObject()
   @ValidateNested()
-  @Type(() => DimensionsDto)
+  @Type(() => TableDimensionsDto)
   @IsOptional()
-  dimensions?: DimensionsDto;
+  dimensions?: TableDimensionsDto;
 
   @IsObject()
   @ValidateNested()
-  @Type(() => SettingsDto)
+  @Type(() => TableSettingsDto)
   @IsOptional()
-  settings?: SettingsDto;
+  settings?: TableSettingsDto;
 }

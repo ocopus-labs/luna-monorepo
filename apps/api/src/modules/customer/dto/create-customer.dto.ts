@@ -10,7 +10,7 @@ import {
 } from 'class-validator';
 import { Type } from 'class-transformer';
 
-class CustomerAddressDto {
+export class CustomerAddressDto {
   @IsOptional()
   @IsString()
   @MaxLength(255)

@@ -6,7 +6,8 @@
   "description": "Generates packages/domain/generated/capabilities.json from the API controllers' access decorators (ts-morph).",
   "scripts": {
     "capabilities:generate": "node src/generate.mjs",
-    "capabilities:verify": "node src/verify-inventory.mjs"
+    "capabilities:verify": "node src/verify-inventory.mjs",
+    "contract:coverage": "node src/contract-coverage.mjs"
   },
   "devDependencies": {
     "@ocopus/domain": "workspace:*",

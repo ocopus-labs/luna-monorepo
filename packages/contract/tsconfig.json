@@ -1,0 +1,9 @@
+{
+  "extends": "@ocopus/config/tsconfig/node.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": [],
+    "noEmit": true
+  },
+  "include": ["src", "test", "tsup.config.ts"]
+}

@@ -17,7 +17,7 @@ import { Type } from 'class-transformer';
 // barrel, which pulls in an ESM-only package that Jest cannot parse.
 import { IsPhoneNumber } from 'src/lib/common/decorators/is-phone-number.decorator';
 
-class OrderItemModifierDto {
+export class CustomerOrderItemModifierDto {
   @IsString()
   id: string;
 
@@ -31,16 +31,16 @@ class OrderItemModifierDto {
   price: number;
 }
 
-class ItemModifiersDto {
+export class CustomerOrderItemModifiersDto {
   @IsOptional()
   @ValidateNested()
-  @Type(() => OrderItemModifierDto)
-  size?: OrderItemModifierDto;
+  @Type(() => CustomerOrderItemModifierDto)
+  size?: CustomerOrderItemModifierDto;
 
   @IsOptional()
   @ValidateNested()
-  @Type(() => OrderItemModifierDto)
-  spiceLevel?: OrderItemModifierDto;
+  @Type(() => CustomerOrderItemModifierDto)
+  spiceLevel?: CustomerOrderItemModifierDto;
 
   @IsOptional()
   @IsArray()
@@ -51,9 +51,9 @@ class ItemModifiersDto {
   @IsOptional()
   @IsArray()
   @ValidateNested({ each: true })
-  @Type(() => OrderItemModifierDto)
+  @Type(() => CustomerOrderItemModifierDto)
   @ArrayMaxSize(20)
-  addOns?: OrderItemModifierDto[];
+  addOns?: CustomerOrderItemModifierDto[];
 
   @IsOptional()
   @IsArray()
@@ -67,7 +67,7 @@ class ItemModifiersDto {
   specialInstructions?: string;
 }
 
-class CustomerOrderItemDto {
+export class CustomerOrderItemDto {
   @IsString()
   menuItemId: string;
 
@@ -87,8 +87,8 @@ class CustomerOrderItemDto {
 
   @IsOptional()
   @ValidateNested()
-  @Type(() => ItemModifiersDto)
-  modifiers?: ItemModifiersDto;
+  @Type(() => CustomerOrderItemModifiersDto)
+  modifiers?: CustomerOrderItemModifiersDto;
 }
 
 export class CustomerPlaceOrderDto {
@@ -164,7 +164,7 @@ export class CreatePaymentCheckoutDto {
 
 // ==================== Online Ordering DTOs ====================
 
-class OnlineOrderItemDto {
+export class OnlineOrderItemDto {
   @IsString()
   menuItemId: string;
 
@@ -184,8 +184,8 @@ class OnlineOrderItemDto {
 
   @IsOptional()
   @ValidateNested()
-  @Type(() => ItemModifiersDto)
-  modifiers?: ItemModifiersDto;
+  @Type(() => CustomerOrderItemModifiersDto)
+  modifiers?: CustomerOrderItemModifiersDto;
 }
 
 export class OnlineOrderCheckoutDto {
