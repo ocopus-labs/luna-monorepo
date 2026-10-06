@@ -192,6 +192,13 @@ export class BusinessService {
         },
       });
 
+      // Creating a business cancels a pending account deletion (BE-12, Q69):
+      // an owner can't be anonymised, and the wizard told them so.
+      await tx.user.updateMany({
+        where: { id: ownerId, deletionRequestedAt: { not: null } },
+        data: { deletionRequestedAt: null },
+      });
+
       // Create BusinessUser record with owner role
       await tx.businessUser.create({
         data: {

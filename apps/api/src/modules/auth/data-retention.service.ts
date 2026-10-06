@@ -2,7 +2,10 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { CronLock } from 'src/lib/locks';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
-import { AnonymizationService } from './anonymization.service';
+import {
+  AnonymizationService,
+  DELETION_GRACE_PERIOD_DAYS,
+} from './anonymization.service';
 
 @Injectable()
 export class DataRetentionService {
@@ -45,16 +48,32 @@ export class DataRetentionService {
     }
 
     // 3. Process account deletion requests past 30-day grace period
-    const deletionCutoff = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+    const deletionCutoff = new Date(
+      now.getTime() - DELETION_GRACE_PERIOD_DAYS * 24 * 60 * 60 * 1000,
+    );
     const pendingDeletions = await this.prisma.user.findMany({
       where: {
         deletionRequestedAt: { lt: deletionCutoff },
+        // Already anonymised on an earlier run.
+        NOT: { email: { endsWith: '@redacted.local' } },
       },
-      select: { id: true, email: true },
+      select: { id: true },
     });
 
     for (const user of pendingDeletions) {
       try {
+        // The request was checked for owned businesses, but ownership can be
+        // gained during the grace period (an ownership transfer, an admin
+        // action). Anonymising an owner would orphan the tenant, so wait.
+        const blockers = await this.anonymizationService.findDeletionBlockers(
+          user.id,
+        );
+        if (blockers.businesses.length > 0 || blockers.franchises.length > 0) {
+          this.logger.warn(
+            `Skipped anonymising user ${user.id}: owns ${blockers.businesses.length} business(es), ${blockers.franchises.length} franchise(s)`,
+          );
+          continue;
+        }
         await this.anonymizationService.anonymizeUser(user.id);
         this.logger.log(
           `Anonymized user ${user.id} (deletion grace period expired)`,

@@ -16,6 +16,7 @@
 export type ErrorArea =
   | 'request'
   | 'auth'
+  | 'account'
   | 'business'
   | 'team'
   | 'franchise'
@@ -55,6 +56,14 @@ export const ERROR_CODES = {
     httpStatus: 403,
     area: 'auth',
     description: 'Caller may not act on the resource (assistant session; socket room join).',
+  },
+
+  // ── Account (the signed-in user's own space) ─────────────────────────
+  ACCOUNT_OWNS_BUSINESSES: {
+    httpStatus: 409,
+    area: 'account',
+    description:
+      'Account deletion refused: the user owns a business that is not deleted, or founded an active franchise (BE-12). `details.businesses` and `details.franchises` list `{ id, name, slug }`; transfer or delete them first.',
   },
 
   // ── Business context ─────────────────────────────────────────────────
