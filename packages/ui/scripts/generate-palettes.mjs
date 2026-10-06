@@ -23,9 +23,9 @@ const cr = (x, y) => { const a = lum(oklchToSrgb(...parse(x))), b = lum(oklchToS
 const ok = (L, C, H) => `oklch(${L.toFixed(3)} ${C.toFixed(3)} ${H})`;
 const STEPS = { 0: 0.995, 25: 0.985, 50: 0.972, 75: 0.958, 100: 0.94, 150: 0.912, 200: 0.87, 300: 0.74, 400: 0.6, 500: 0.5, 600: 0.43, 700: 0.36, 750: 0.31, 800: 0.27, 850: 0.235, 900: 0.205, 950: 0.172, 975: 0.155 };
 const themes = {
-  ledger: { label: 'Ledger: green-grey neutral, deep green', nH: 160, nC: 0.006, nCdark: 0.008, canvas: [0.938, 0.008], canvasDark: [0.118, 0.008], acc: { light: [0.4, 0.085, 158], dark: [0.78, 0.115, 158], softL: [0.95, 0.03, 158], softD: [0.29, 0.05, 158] } },
-  graphite: { label: 'Graphite: cool graphite, ink blue', nH: 260, nC: 0.006, nCdark: 0.009, canvas: [0.942, 0.008], canvasDark: [0.118, 0.009], acc: { light: [0.47, 0.13, 262], dark: [0.74, 0.11, 262], softL: [0.955, 0.02, 262], softD: [0.29, 0.045, 262] } },
-  stone: { label: 'Stone: off-white stone, near-black', nH: 70, nC: 0.004, nCdark: 0.004, canvas: [0.945, 0.005], canvasDark: [0.12, 0.004], acc: { light: [0.22, 0.004, 70], dark: [0.95, 0.004, 70], softL: [0.94, 0.004, 70], softD: [0.3, 0.004, 70] } },
+  ledger: { label: 'Ledger: green-grey neutral, deep green', nH: 160, nC: 0.006, nCdark: 0.008, canvas: [0.938, 0.008], canvasDark: [0.118, 0.008], panelDark: [0.3, 0.06, 158], acc: { light: [0.4, 0.085, 158], dark: [0.78, 0.115, 158], softL: [0.95, 0.03, 158], softD: [0.29, 0.05, 158] } },
+  graphite: { label: 'Graphite: cool graphite, ink blue', nH: 260, nC: 0.006, nCdark: 0.009, canvas: [0.942, 0.008], canvasDark: [0.118, 0.009], panelDark: [0.3, 0.07, 262], acc: { light: [0.47, 0.13, 262], dark: [0.74, 0.11, 262], softL: [0.955, 0.02, 262], softD: [0.29, 0.045, 262] } },
+  stone: { label: 'Stone: off-white stone, near-black', nH: 70, nC: 0.004, nCdark: 0.004, canvas: [0.945, 0.005], canvasDark: [0.12, 0.004], panelDark: [0.27, 0.004, 70], acc: { light: [0.22, 0.004, 70], dark: [0.95, 0.004, 70], softL: [0.94, 0.004, 70], softD: [0.3, 0.004, 70] } },
 };
 function ramp(t, dark) { const c = dark ? t.nCdark : t.nC; const r = {}; for (const [k, L] of Object.entries(STEPS)) r[k] = ok(L, c * (L > 0.97 ? 0.6 : 1), t.nH); return r; }
 const status = {
@@ -42,12 +42,14 @@ function tokens(t, dark) {
     muted: n[900], 'muted-foreground': ok(0.68, t.nCdark, t.nH), accent: ok(...a.softD), 'accent-foreground': ok(0.9, a.dark[1] * 0.5, a.dark[2]),
     border: n[850], input: ok(0.485, t.nCdark, t.nH), ring: ok(P[0], P[1], P[2]),
     primary: ok(...P), 'primary-foreground': t === themes.stone ? n[950] : ok(0.18, P[1] * 0.4, P[2]),
+    'accent-panel': ok(t.panelDark[0], t.panelDark[1], t.panelDark[2]), 'accent-panel-foreground': ok(0.965, Math.min(0.02, t.panelDark[1] * 0.4), t.panelDark[2]), 'accent-panel-raised': ok(t.panelDark[0] + 0.07, t.panelDark[1] * 0.75, t.panelDark[2]),
     secondary: n[850], 'secondary-foreground': n[25], sidebar: n[975], 'sidebar-foreground': n[25], 'sidebar-border': n[850], 'sidebar-accent': n[850], 'sidebar-accent-foreground': n[0],
   } : {
     canvas: ok(t.canvas[0], t.canvas[1], t.nH), background: n[25], foreground: n[900], card: n[0], 'card-foreground': n[900], popover: n[0], 'popover-foreground': n[900],
     muted: n[75], 'muted-foreground': n[500], accent: ok(...a.softL), 'accent-foreground': ok(0.32, a.light[1] * 0.8, a.light[2]),
     border: n[150], input: ok(0.655, t.nC, t.nH), ring: ok(t === themes.stone ? 0.45 : P[0] + 0.04, t === themes.stone ? 0.004 : P[1], P[2]),
     primary: ok(...P), 'primary-foreground': n[0], secondary: n[75], 'secondary-foreground': n[900],
+    'accent-panel': ok(...P), 'accent-panel-foreground': n[0], 'accent-panel-raised': n[0],
     sidebar: n[50], 'sidebar-foreground': n[900], 'sidebar-border': n[150], 'sidebar-accent': n[100], 'sidebar-accent-foreground': n[950],
   };
   for (const k of ['destructive', 'success', 'warning', 'info']) {
@@ -58,7 +60,7 @@ function tokens(t, dark) {
   return tk;
 }
 const report = [];
-const pairs = [['foreground', 'canvas'], ['muted-foreground', 'canvas'], ['foreground', 'background'], ['muted-foreground', 'background'], ['muted-foreground', 'muted'], ['foreground', 'card'], ['primary-foreground', 'primary'], ['primary', 'background'], ['accent-foreground', 'accent'], ['destructive', 'background'], ['destructive-foreground', 'destructive'], ['success-soft-foreground', 'success-soft'], ['warning-soft-foreground', 'warning-soft'], ['destructive-soft-foreground', 'destructive-soft'], ['info-soft-foreground', 'info-soft'], ['warning-foreground', 'warning'], ['success', 'background'], ['ring', 'background'], ['input', 'background']];
+const pairs = [['accent-panel-foreground', 'accent-panel'], ['foreground', 'accent-panel-raised'], ['foreground', 'canvas'], ['muted-foreground', 'canvas'], ['foreground', 'background'], ['muted-foreground', 'background'], ['muted-foreground', 'muted'], ['foreground', 'card'], ['primary-foreground', 'primary'], ['primary', 'background'], ['accent-foreground', 'accent'], ['destructive', 'background'], ['destructive-foreground', 'destructive'], ['success-soft-foreground', 'success-soft'], ['warning-soft-foreground', 'warning-soft'], ['destructive-soft-foreground', 'destructive-soft'], ['info-soft-foreground', 'info-soft'], ['warning-foreground', 'warning'], ['success', 'background'], ['ring', 'background'], ['input', 'background']];
 let css = '';
 for (const [name, t] of Object.entries(themes)) {
   for (const dark of [false, true]) {

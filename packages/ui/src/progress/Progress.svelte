@@ -40,7 +40,7 @@
   aria-valuetext={valueText}
   class={cn(
     'relative h-1.5 w-full overflow-hidden rounded-full',
-    inverse ? 'bg-primary-foreground/15 text-primary-foreground/45' : 'bg-muted text-foreground/20',
+    inverse ? 'bg-accent-panel-foreground/15 text-accent-panel-foreground/45' : 'bg-muted text-foreground/20',
     hatched && 'h-2 hatch',
     className,
   )}
@@ -48,7 +48,7 @@
   <div
     class={cn(
       'h-full rounded-full transition-[width] duration-300 ease-out',
-      inverse ? 'bg-primary-foreground' : tone === 'success' ? 'bg-success' : 'bg-primary',
+      inverse ? 'bg-accent-panel-foreground' : tone === 'success' ? 'bg-success' : 'bg-primary',
     )}
     style="width: {pct}%"
   ></div>

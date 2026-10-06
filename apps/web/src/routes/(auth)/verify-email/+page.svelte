@@ -34,6 +34,14 @@
   let notice = $state<string | null>(null);
   let sentOnce = $state(false);
   const countdown = new RetryCountdown();
+  // After the first step change, each new step heading takes focus (PRD 01 §8).
+  let stepChanged = $state(false);
+  let firstStep = true;
+  $effect(() => {
+    void step;
+    if (firstStep) firstStep = false;
+    else stepChanged = true;
+  });
   $effect(() => () => countdown.stop());
 
   function fail(error: unknown): PresentedError {
@@ -110,7 +118,7 @@
 <svelte:head><title>Verify your email · {appName}</title></svelte:head>
 
 {#if step === 'email'}
-  <AuthHeading title="Verify your email" focusKey={step}>
+  <AuthHeading title="Verify your email" focusKey={step} focusOnMount={stepChanged}>
     Enter the email you signed up with and we'll send you a 6-digit code.
   </AuthHeading>
   {#if failure}<FormAlert message={failure.message} />{/if}
@@ -137,7 +145,7 @@
     </Button>
   </form>
 {:else}
-  <AuthHeading title="Check your email" focusKey={step}>
+  <AuthHeading title="Check your email" focusKey={step} focusOnMount={stepChanged}>
     Enter the 6-digit code we sent to
     <span class="font-medium break-all text-foreground">{email.value.trim()}</span>. It expires in
     5&nbsp;minutes.
@@ -156,7 +164,12 @@
   <form method="post" class="flex flex-col gap-5" onsubmit={verify} novalidate>
     <Field.Root>
       <Field.Label>Verification code</Field.Label>
-      <OtpInput bind:value={code.value} bind:ref={code.ref} autofocus onComplete={() => verify()} />
+      <OtpInput
+        bind:value={code.value}
+        bind:ref={code.ref}
+        autofocus={!stepChanged}
+        onComplete={() => verify()}
+      />
       <Field.Error message={code.error} />
     </Field.Root>
     <Button type="submit" block loading={submitting} disabled={countdown.active}>

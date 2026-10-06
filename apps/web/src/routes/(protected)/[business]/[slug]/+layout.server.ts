@@ -42,6 +42,9 @@ export const load: LayoutServerLoad = async (event) => {
     } as const;
   }
 
+  // The owner's palette paints the first response (no flash) and follows client navigation.
+  event.locals.palette = context.business.palette;
+
   const canonical = canonicalTenantUrl(url, context.business.type);
   if (canonical) redirect(308, canonical);
 
@@ -62,6 +65,7 @@ export const load: LayoutServerLoad = async (event) => {
 
   return {
     outcome: 'ok',
+    palette: context.business.palette,
     context,
     businesses,
     nav: buildShellNav(context),

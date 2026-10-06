@@ -13,6 +13,7 @@
   import { tenantBase } from '$lib/tenant/paths';
   import { browserStaffClient } from '$lib/session/staff';
   import HoursSheet from '../HoursSheet.svelte';
+  import PalettePicker from '../PalettePicker.svelte';
   import type { Wizard } from '../wizard.svelte';
 
   /**
@@ -24,11 +25,14 @@
     wizard: Wizard;
     canReadCredentials: boolean;
     canSaveHours: boolean;
+    /** Owners choose the business palette here (ONB-FR-32). */
+    canChoosePalette: boolean;
     launchError: string | null;
     onGoTo: (step: 'catalog' | 'tables' | 'payment') => void;
   }
 
-  let { wizard, canReadCredentials, canSaveHours, launchError, onGoTo }: Props = $props();
+  let { wizard, canReadCredentials, canSaveHours, canChoosePalette, launchError, onGoTo }: Props =
+    $props();
   const business = $derived(wizard.business!);
   const base = $derived(tenantBase(business.type, business.slug));
 
@@ -201,6 +205,18 @@
       </li>
     </ul>
   </section>
+
+  {#if canChoosePalette}
+    <section class="flex flex-col gap-3" aria-labelledby="review-look">
+      <div class="flex flex-col gap-1">
+        <h2 id="review-look" class="text-base font-semibold text-foreground">Appearance</h2>
+        <p class="text-sm text-muted-foreground">
+          Optional. Pick the colours your team will see; change them later in Settings.
+        </p>
+      </div>
+      <PalettePicker {business} onSaved={(b) => (wizard.business = b)} />
+    </section>
+  {/if}
 </div>
 
 <HoursSheet bind:open={hoursOpen} {business} onSaved={(b) => (wizard.business = b)} />

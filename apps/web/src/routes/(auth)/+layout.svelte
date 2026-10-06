@@ -52,14 +52,14 @@
   </div>
 
   <aside
-    class="relative hidden overflow-hidden rounded-[1.25rem] bg-primary text-primary-foreground lg:flex lg:flex-col lg:justify-center lg:px-14 lg:py-16 xl:px-20"
+    class="relative hidden overflow-hidden rounded-[1.25rem] bg-accent-panel text-accent-panel-foreground lg:flex lg:flex-col lg:justify-center lg:px-14 lg:py-16 xl:px-20"
     aria-label="About {appName}"
   >
     <div class="max-w-md">
       <p class="text-[2.25rem] leading-[1.1] font-semibold tracking-[-0.035em] text-balance">
         From the first order to the last bill of the night.
       </p>
-      <p class="mt-5 text-base leading-7 text-pretty text-primary-foreground/75">
+      <p class="mt-5 text-base leading-7 text-pretty text-accent-panel-foreground/75">
         Take orders at the counter or the table, send them to the kitchen and settle the bill in
         rupees, with CGST and SGST worked out on every line.
       </p>
@@ -67,9 +67,9 @@
 
     <div class="relative mt-12 w-full max-w-sm self-start" aria-hidden="true">
       <div
-        class="absolute -right-12 -bottom-8 h-44 w-60 rounded-3xl hatch text-primary-foreground/20"
+        class="absolute -right-12 -bottom-8 h-44 w-60 rounded-3xl hatch text-accent-panel-foreground/20"
       ></div>
-      <div class="relative rounded-2xl bg-card p-6 text-card-foreground shadow-lg">
+      <div class="relative rounded-2xl bg-accent-panel-raised p-6 text-foreground shadow-lg">
         <div class="flex items-baseline justify-between">
           <p class="text-sm font-semibold text-foreground">Table 7</p>
           <p class="text-xs text-muted-foreground tabular-nums">Bill 0142 · 21:14</p>

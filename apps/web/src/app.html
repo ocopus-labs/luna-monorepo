@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-palette="%ocopus.palette%">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -8,8 +8,8 @@
     <!--
       Theme bootstrap: the one inline script (to be CSP-hashed, FND-FR-107).
       Applies the device-scoped theme ("ocopus:theme", FND-FR-78) or the OS
-      preference, and the palette option ("ocopus:palette"), before first
-      paint, so neither flashes.
+      preference before first paint, so dark mode never flashes light. The
+      palette is the business's choice and is set on <html> by the server.
     -->
     <script>
       (function () {
@@ -19,13 +19,6 @@
             stored === 'dark' ||
             (stored !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
           document.documentElement.classList.toggle('dark', dark);
-          // Palette option (device-scoped, "ocopus:palette"); ?palette= sets it.
-          var asked = new URLSearchParams(location.search).get('palette');
-          if (asked === 'ledger' || asked === 'graphite' || asked === 'stone') {
-            localStorage.setItem('ocopus:palette', asked);
-          }
-          var palette = localStorage.getItem('ocopus:palette');
-          if (palette) document.documentElement.setAttribute('data-palette', palette);
         } catch (e) {}
       })();
     </script>

@@ -49,6 +49,7 @@
   let stepsOpen = $state(false);
   let signingOut = $state(false);
   let heading = $state<HTMLHeadingElement | null>(null);
+  let scroller = $state<HTMLDivElement | null>(null);
   let announcement = $state('');
   let active = $state<{ submit: () => Promise<void> } | null>(null);
 
@@ -94,6 +95,7 @@
     announcement = `Step ${index + 1} of ${wizard.visible.length}: ${currentLabel}`;
     heading?.focus();
     window.scrollTo({ top: 0 });
+    scroller?.scrollTo({ top: 0 });
   });
 
   async function onCreated(created: BusinessRecord) {
@@ -164,15 +166,15 @@
     >
       <Brand name={appName} />
     </a>
-    <div class="flex flex-col gap-3 rounded-2xl bg-primary p-4 text-primary-foreground">
-      <p class="text-xs font-medium text-primary-foreground/75">
+    <div class="flex flex-col gap-3 rounded-2xl bg-accent-panel p-4 text-accent-panel-foreground">
+      <p class="text-xs font-medium text-accent-panel-foreground/75">
         {franchise ? `New location · ${franchise.name}` : 'Business setup'}
       </p>
       <p class="flex items-baseline gap-1.5 tabular-nums">
         <span class="text-[2.5rem] leading-none font-semibold tracking-[-0.04em]"
           >{wizard.progress.done}</span
         >
-        <span class="text-base text-primary-foreground/70"
+        <span class="text-base text-accent-panel-foreground/70"
           >/ {wizard.progress.total} steps done</span
         >
       </p>
@@ -200,7 +202,7 @@
   </aside>
 
   <div
-    class="flex min-h-dvh min-w-0 flex-1 flex-col bg-background sm:min-h-[calc(100dvh-1.5rem)] sm:rounded-[1.25rem] sm:shadow-xs"
+    class="flex min-h-dvh min-w-0 flex-1 flex-col bg-background sm:min-h-[calc(100dvh-1.5rem)] sm:rounded-[1.25rem] sm:shadow-xs lg:sticky lg:top-3 lg:h-[calc(100dvh-1.5rem)] lg:min-h-0"
   >
     <!-- Compact header and step bar below lg -->
     <header class="flex flex-col gap-4 border-b px-4 py-3 sm:px-6 lg:hidden">
@@ -235,128 +237,131 @@
       </div>
     </header>
 
-    <div
-      class="mx-auto flex w-full max-w-3xl min-w-0 flex-1 flex-col px-4 pt-8 sm:px-8 lg:px-12 lg:pt-14"
-    >
-      {#if wizard.syncError}
-        <Alert tone="warning" title="Progress not saved">
-          {wizard.syncError} Your work on this step is kept; we'll try again when you move on.
-          {#snippet actions()}
-            <Button
-              size="sm"
-              variant="outline"
-              loading={wizard.syncing}
-              onclick={() => wizard.retrySync()}>Retry now</Button
-            >
-          {/snippet}
-        </Alert>
-      {/if}
-
-      <section class="flex flex-1 flex-col" aria-labelledby="step-title">
-        <div class="flex flex-col gap-2 pb-10">
-          <h1
-            id="step-title"
-            bind:this={heading}
-            tabindex="-1"
-            class="text-[1.75rem] leading-[1.15] font-semibold tracking-[-0.03em] text-balance text-foreground outline-none sm:text-[2rem]"
-          >
-            {COPY[wizard.current].title}
-          </h1>
-          <p class="max-w-prose text-sm leading-6 text-pretty text-muted-foreground">
-            {COPY[wizard.current].lead}
-          </p>
-        </div>
-
-        <div class="pb-10">
-          {#key wizard.current}
-            <div class="motion-safe:animate-step-in">
-              {#if wizard.current === 'essentials'}
-                <EssentialsStep
-                  bind:this={active}
-                  bind:busy
-                  {wizard}
-                  userId={user.id}
-                  userEmail={user.email}
-                  franchiseId={franchise?.id ?? null}
-                  canEdit={can?.editEssentials ?? true}
-                  canEditLogo={can?.editLogo ?? true}
-                  {onCreated}
-                  {onLimit}
-                />
-              {:else if wizard.current === 'features'}
-                <FeaturesStep
-                  bind:this={active}
-                  bind:busy
-                  {wizard}
-                  canToggle={can?.toggleFeatures ?? false}
-                />
-              {:else if wizard.current === 'catalog'}
-                <CatalogStep
-                  bind:this={active}
-                  bind:busy
-                  {wizard}
-                  canWrite={can?.seedCatalog ?? false}
-                />
-              {:else if wizard.current === 'tables'}
-                <TablesStep
-                  bind:this={active}
-                  bind:busy
-                  {wizard}
-                  canWrite={can?.createTables ?? false}
-                />
-              {:else if wizard.current === 'payment'}
-                <PaymentStep
-                  bind:this={active}
-                  bind:busy
-                  {wizard}
-                  can={{
-                    savePaymentMethods: can?.savePaymentMethods ?? false,
-                    saveUpi: can?.saveUpi ?? false,
-                    saveTax: can?.saveTax ?? false,
-                  }}
-                />
-              {:else}
-                <LaunchStep
-                  {wizard}
-                  {launchError}
-                  canReadCredentials={can?.readCredentials ?? false}
-                  canSaveHours={can?.saveHours ?? false}
-                  onGoTo={(id) => wizard.go(id)}
-                />
-              {/if}
-            </div>
-          {/key}
-        </div>
-
-        <div
-          class="sticky bottom-0 -mx-4 mt-auto flex flex-wrap items-center gap-3 border-t bg-background px-4 py-4 sm:-mx-8 sm:px-8 lg:-mx-12 lg:px-12"
-        >
-          {#if wizard.previous && wizard.business}
-            <Button
-              variant="ghost"
-              disabled={busy || launching}
-              onclick={() => wizard.go(wizard.previous!)}
-            >
-              <Icon name="arrow-left" /> Back
-            </Button>
-          {:else if !wizard.business}
-            <Button variant="ghost" href={cancelHref}>Cancel</Button>
-          {/if}
-          <div class="ml-auto flex items-center gap-2">
-            {#if canSkip}
-              <Button variant="ghost" disabled={busy} onclick={() => wizard.skip()}
-                >Skip for now</Button
+    <!-- The step scrolls inside the frame from lg up; the footer sits below it, never over a row. -->
+    <div bind:this={scroller} class="flex min-h-0 flex-1 flex-col lg:overflow-y-auto">
+      <div
+        class="mx-auto flex w-full max-w-3xl min-w-0 flex-1 flex-col px-4 pt-8 pb-10 sm:px-8 lg:px-12 lg:pt-14"
+      >
+        {#if wizard.syncError}
+          <Alert tone="warning" title="Progress not saved">
+            {wizard.syncError} Your work on this step is kept; we'll try again when you move on.
+            {#snippet actions()}
+              <Button
+                size="sm"
+                variant="outline"
+                loading={wizard.syncing}
+                onclick={() => wizard.retrySync()}>Retry now</Button
               >
-            {/if}
-            <Button loading={busy || launching} onclick={primary}>
-              {primaryLabel}
-              {#if !busy && !launching && wizard.current !== 'launch'}<Icon
-                  name="arrow-right"
-                />{/if}
-            </Button>
+            {/snippet}
+          </Alert>
+        {/if}
+
+        <section class="flex flex-1 flex-col" aria-labelledby="step-title">
+          <div class="flex flex-col gap-2 pb-10">
+            <h1
+              id="step-title"
+              bind:this={heading}
+              tabindex="-1"
+              class="text-[1.75rem] leading-[1.15] font-semibold tracking-[-0.03em] text-balance text-foreground outline-none sm:text-[2rem]"
+            >
+              {COPY[wizard.current].title}
+            </h1>
+            <p class="max-w-prose text-sm leading-6 text-pretty text-muted-foreground">
+              {COPY[wizard.current].lead}
+            </p>
           </div>
+
+          <div>
+            {#key wizard.current}
+              <div class="motion-safe:animate-step-in">
+                {#if wizard.current === 'essentials'}
+                  <EssentialsStep
+                    bind:this={active}
+                    bind:busy
+                    {wizard}
+                    userId={user.id}
+                    userEmail={user.email}
+                    franchiseId={franchise?.id ?? null}
+                    canEdit={can?.editEssentials ?? true}
+                    canEditLogo={can?.editLogo ?? true}
+                    {onCreated}
+                    {onLimit}
+                  />
+                {:else if wizard.current === 'features'}
+                  <FeaturesStep
+                    bind:this={active}
+                    bind:busy
+                    {wizard}
+                    canToggle={can?.toggleFeatures ?? false}
+                  />
+                {:else if wizard.current === 'catalog'}
+                  <CatalogStep
+                    bind:this={active}
+                    bind:busy
+                    {wizard}
+                    canWrite={can?.seedCatalog ?? false}
+                  />
+                {:else if wizard.current === 'tables'}
+                  <TablesStep
+                    bind:this={active}
+                    bind:busy
+                    {wizard}
+                    canWrite={can?.createTables ?? false}
+                  />
+                {:else if wizard.current === 'payment'}
+                  <PaymentStep
+                    bind:this={active}
+                    bind:busy
+                    {wizard}
+                    can={{
+                      savePaymentMethods: can?.savePaymentMethods ?? false,
+                      saveUpi: can?.saveUpi ?? false,
+                      saveTax: can?.saveTax ?? false,
+                    }}
+                  />
+                {:else}
+                  <LaunchStep
+                    {wizard}
+                    {launchError}
+                    canReadCredentials={can?.readCredentials ?? false}
+                    canSaveHours={can?.saveHours ?? false}
+                    canChoosePalette={can?.editEssentials ?? false}
+                    onGoTo={(id) => wizard.go(id)}
+                  />
+                {/if}
+              </div>
+            {/key}
+          </div>
+        </section>
+      </div>
+    </div>
+    <div
+      class="sticky bottom-0 z-10 border-t bg-background px-4 py-4 sm:rounded-b-[1.25rem] sm:px-8 lg:static lg:px-12"
+    >
+      <div class="mx-auto flex w-full max-w-3xl flex-wrap items-center gap-3">
+        {#if wizard.previous && wizard.business}
+          <Button
+            variant="ghost"
+            disabled={busy || launching}
+            onclick={() => wizard.go(wizard.previous!)}
+          >
+            <Icon name="arrow-left" /> Back
+          </Button>
+        {:else if !wizard.business}
+          <Button variant="ghost" href={cancelHref}>Cancel</Button>
+        {/if}
+        <div class="ml-auto flex items-center gap-2">
+          {#if canSkip}
+            <Button variant="ghost" disabled={busy} onclick={() => wizard.skip()}
+              >Skip for now</Button
+            >
+          {/if}
+          <Button loading={busy || launching} onclick={primary}>
+            {primaryLabel}
+            {#if !busy && !launching && wizard.current !== 'launch'}<Icon name="arrow-right" />{/if}
+          </Button>
         </div>
-      </section>
+      </div>
     </div>
   </div>
 </div>

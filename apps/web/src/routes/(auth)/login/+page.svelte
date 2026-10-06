@@ -45,6 +45,14 @@
   let banned = $state<string | null>(null);
   let notice = $state<string | null>(null);
   const countdown = new RetryCountdown();
+  // After the first step change, each new step heading takes focus (PRD 01 §8).
+  let stepChanged = $state(false);
+  let firstStep = true;
+  $effect(() => {
+    void step;
+    if (firstStep) firstStep = false;
+    else stepChanged = true;
+  });
   $effect(() => () => countdown.stop());
 
   const blocked = $derived(submitting || googleLoading || countdown.active);
@@ -233,7 +241,7 @@
 <svelte:head><title>{titles[step]} · {appName}</title></svelte:head>
 
 {#if step === 'password'}
-  <AuthHeading title="Sign in to {appName}" focusKey={step}>
+  <AuthHeading title="Sign in to {appName}" focusKey={step} focusOnMount={stepChanged}>
     Use the email you registered with, or continue with Google.
   </AuthHeading>
 
@@ -330,7 +338,7 @@
     </a>
   </p>
 {:else if step === 'verify'}
-  <AuthHeading title="Verify your email" focusKey={step}>
+  <AuthHeading title="Verify your email" focusKey={step} focusOnMount={stepChanged}>
     We sent a 6-digit code to <span class="font-medium text-foreground">{email.value.trim()}</span>.
     It expires in 5&nbsp;minutes.
   </AuthHeading>
@@ -347,7 +355,7 @@
       <OtpInput
         bind:value={code.value}
         bind:ref={code.ref}
-        autofocus
+        autofocus={!stepChanged}
         onComplete={() => verifyEmail()}
       />
       <Field.Error message={code.error} />
@@ -361,7 +369,7 @@
     <Icon name="arrow-left" /> Use a different email
   </Button>
 {:else}
-  <AuthHeading title={titles[step]} focusKey={step}>
+  <AuthHeading title={titles[step]} focusKey={step} focusOnMount={stepChanged}>
     {#if step === 'totp'}
       Enter the 6-digit code from your authenticator app.
     {:else}
@@ -388,7 +396,7 @@
         <OtpInput
           bind:value={code.value}
           bind:ref={code.ref}
-          autofocus
+          autofocus={!stepChanged}
           onComplete={() => verifySecondFactor()}
         />
         <Field.Error message={code.error} />

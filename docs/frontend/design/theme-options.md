@@ -1,8 +1,14 @@
 # Theme options (palette)
 
-The first theme (deep teal on cool grey) read as generic. Three replacement palettes are in `packages/ui/src/styles.css`. Pick one with `data-palette` on `<html>`, or open any page with `?palette=ledger|graphite|stone`, which is remembered on the device (`ocopus:palette`). With no attribute set, the default applies.
+The first theme (deep teal on cool grey) read as generic. Three replacement palettes are in `packages/ui/src/styles.css`. **The palette belongs to the business, not the device** (decision 2026-10-06; PRD 00 `FND-FR-120`, PRD 02 `ONB-FR-32`):
 
-**Default: Ledger.** It is the recommendation. Switch the default by changing which palette the plain `:root` / `.dark` blocks copy.
+- The owner picks it in the setup review (Appearance) and later in Settings → Appearance.
+- The server sets `<html data-palette>` from the business on tenant pages; everything else uses the default (Ledger).
+- Light/dark stays a per-device choice.
+- Any element can carry `data-palette`, which is how the swatches preview each palette.
+- In development, `?palette=` previews a palette on any page.
+
+**Default: Ledger** (`DEFAULT_BUSINESS_PALETTE`).
 
 ## What we took from reference products
 

@@ -263,3 +263,13 @@ describe('auth form rules and codes (PRD 01)', () => {
     expect(wrong.message).toBe('Invalid email or password');
   });
 });
+
+describe('business palette (FND-FR-120)', () => {
+  it('defaults to ledger and reads settings.palette', async () => {
+    const { paletteOf, resolveBusinessPalette } = await import('../src');
+    expect(resolveBusinessPalette('nope')).toBe('ledger');
+    expect(paletteOf({ settings: { palette: 'stone' } })).toBe('stone');
+    expect(paletteOf({ settings: {} })).toBe('ledger');
+    expect(paletteOf(null)).toBe('ledger');
+  });
+});

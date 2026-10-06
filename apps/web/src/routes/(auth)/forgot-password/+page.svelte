@@ -35,6 +35,14 @@
   let failure = $state<PresentedError | null>(null);
   let notice = $state<string | null>(null);
   const countdown = new RetryCountdown();
+  // After the first step change, each new step heading takes focus (PRD 01 §8).
+  let stepChanged = $state(false);
+  let firstStep = true;
+  $effect(() => {
+    void step;
+    if (firstStep) firstStep = false;
+    else stepChanged = true;
+  });
   $effect(() => () => countdown.stop());
 
   /** True when the step may advance (anything but rate limits and network errors). */
@@ -113,7 +121,7 @@
 <svelte:head><title>Reset your password · {appName}</title></svelte:head>
 
 {#if step === 'request'}
-  <AuthHeading title="Reset your password" focusKey={step}>
+  <AuthHeading title="Reset your password" focusKey={step} focusOnMount={stepChanged}>
     Enter your account email. We'll send a 6-digit code you can use to set a new password.
   </AuthHeading>
 
@@ -150,7 +158,7 @@
     </Button>
   </form>
 {:else}
-  <AuthHeading title="Set a new password" focusKey={step}>
+  <AuthHeading title="Set a new password" focusKey={step} focusOnMount={stepChanged}>
     If an account exists for <span class="font-medium break-all text-foreground"
       >{email.value.trim()}</span
     >, we sent a 6-digit code. It expires in 5&nbsp;minutes.
@@ -169,7 +177,7 @@
   <form method="post" class="flex flex-col gap-5" onsubmit={submitReset} novalidate>
     <Field.Root required>
       <Field.Label>Code</Field.Label>
-      <OtpInput bind:value={code.value} bind:ref={code.ref} autofocus />
+      <OtpInput bind:value={code.value} bind:ref={code.ref} autofocus={!stepChanged} />
       <Field.Error message={code.error} />
     </Field.Root>
     <Field.Root required>

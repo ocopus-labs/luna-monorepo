@@ -10,10 +10,12 @@
     title: string;
     /** Change this to move focus to the heading (e.g. the step id). */
     focusKey?: string | number | null;
+    /** Focus the heading when it mounts (a new step replaced the old one). */
+    focusOnMount?: boolean;
     children?: Snippet;
   }
 
-  let { title, focusKey = null, children }: Props = $props();
+  let { title, focusKey = null, focusOnMount = false, children }: Props = $props();
   let heading = $state<HTMLHeadingElement | null>(null);
   let first = true;
 
@@ -21,6 +23,7 @@
     void focusKey;
     if (first) {
       first = false;
+      if (focusOnMount) heading?.focus();
       return;
     }
     heading?.focus();

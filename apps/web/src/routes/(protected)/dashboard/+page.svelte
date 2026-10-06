@@ -6,7 +6,7 @@
     ONBOARDING_STEP_LABELS,
     type BusinessType,
   } from '@ocopus/domain';
-  import { resumeSummary } from '@ocopus/client-core';
+  import { DEFAULT_BUSINESS_PALETTE, resumeSummary } from '@ocopus/client-core';
   import { Badge, Button, ErrorState, Progress } from '@ocopus/ui';
   import { invalidate } from '$app/navigation';
   import { publicEnv } from '$lib/env';
@@ -24,7 +24,6 @@
     BUSINESS_TYPE_CONFIG[type as BusinessType]?.label ?? type.replace(/_/g, ' ');
 
   const incomplete = $derived(data.incomplete.ok ? data.incomplete.data : []);
-  const incompleteIds = $derived(new Set(incomplete.map((b) => b.id)));
   const businesses = $derived(data.businesses.ok ? data.businesses.data : null);
   const isEmpty = $derived(
     data.businesses.ok &&
@@ -32,6 +31,35 @@
       data.incomplete.ok &&
       incomplete.length === 0,
   );
+
+  /**
+   * One list (ONB-FR-30 content, placed in the business list): a business
+   * whose setup isn't finished shows its progress and Continue instead of a
+   * drill-in; setups the list didn't return still appear.
+   */
+  const rows = $derived.by(() => {
+    const listed = (businesses ?? []).map((b) => ({
+      id: b.id,
+      name: b.name,
+      slug: b.slug,
+      type: b.type,
+      status: b.status,
+      palette: b.palette ?? DEFAULT_BUSINESS_PALETTE,
+      setup: incomplete.find((i) => i.id === b.id) ?? null,
+    }));
+    const extra = incomplete
+      .filter((i) => !listed.some((b) => b.id === i.id))
+      .map((i) => ({
+        id: i.id,
+        name: i.name,
+        slug: i.slug,
+        type: i.type,
+        status: 'active',
+        palette: DEFAULT_BUSINESS_PALETTE,
+        setup: i,
+      }));
+    return [...extra, ...listed].sort((a, b) => Number(!!b.setup) - Number(!!a.setup));
+  });
 
   async function retry() {
     retrying = true;
@@ -51,6 +79,15 @@
 
 <svelte:head><title>Businesses · {appName}</title></svelte:head>
 
+<!-- The monogram wears the business's own palette, as a small swatch. -->
+{#snippet monogram(name: string, palette: string)}
+  <span
+    data-palette={palette}
+    class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent-panel text-sm font-semibold text-accent-panel-foreground"
+    aria-hidden="true">{name.charAt(0).toUpperCase()}</span
+  >
+{/snippet}
+
 <AppFrame>
   <header class="border-b">
     <div class="mx-auto flex h-16 max-w-5xl items-center justify-between px-4 sm:px-6">
@@ -61,7 +98,7 @@
     </div>
   </header>
 
-  <main class="mx-auto flex w-full max-w-5xl flex-col gap-10 px-4 py-8 sm:px-6 sm:py-12">
+  <main class="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-8 sm:px-6 sm:py-10">
     <div class="flex flex-wrap items-end justify-between gap-4">
       <div class="flex flex-col gap-1">
         <h1 class="text-[2rem] leading-tight font-semibold tracking-[-0.03em] text-foreground">
@@ -116,114 +153,103 @@
     {/if}
 
     {#if !data.incomplete.ok}
-      <section aria-labelledby="resume-heading" class="flex flex-col gap-4">
-        <h2 id="resume-heading" class="text-base font-semibold text-foreground">
-          Finish setting up
-        </h2>
-        <ErrorState
-          level={3}
-          title="Couldn't load setups in progress"
-          message={data.incomplete.message}
-          {retrying}
-          onRetry={retry}
-        />
-      </section>
-    {:else if incomplete.length > 0}
-      <section aria-labelledby="resume-heading" class="flex flex-col gap-4">
-        <h2 id="resume-heading" class="text-base font-semibold text-foreground">
-          Finish setting up
-        </h2>
-        <ul class="flex flex-col divide-y border-y">
-          {#each incomplete as item (item.id)}
-            {@const summary = resumeSummary(item.state)}
-            <li
-              class="grid gap-x-8 gap-y-3 py-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,14rem)_auto] sm:items-center"
-            >
-              <div class="min-w-0">
-                <h3 class="truncate text-sm font-semibold text-foreground">{item.name}</h3>
-                <p class="truncate text-sm text-muted-foreground">
-                  {typeLabel(item.type)}{#if summary.skippedLabels.length}<span
-                      class="px-1"
-                      aria-hidden="true">·</span
-                    >Skipped: {summary.skippedLabels.join(', ')}{/if}
-                </p>
-              </div>
-              {#if summary.progress}
-                <div class="flex flex-col gap-1.5">
-                  <div class="flex items-baseline justify-between gap-2 text-xs">
-                    <span class="font-medium text-foreground tabular-nums"
-                      >{summary.progress.label}</span
-                    >
-                    <span class="truncate text-muted-foreground">Next: {summary.currentLabel}</span>
-                  </div>
-                  <Progress
-                    hatched
-                    value={summary.progress.done}
-                    max={summary.progress.total}
-                    label="{item.name} setup"
-                    valueText={summary.progress.label}
-                  />
-                </div>
-              {:else}
-                <p class="text-sm text-foreground">
-                  At: <span class="font-medium">{summary.currentLabel}</span>
-                </p>
-              {/if}
-              <Button
-                variant="outline"
-                class="justify-self-start sm:justify-self-end"
-                href="/business/setup?resume={encodeURIComponent(item.id)}"
-              >
-                Continue setup <Icon name="arrow-right" />
-              </Button>
-            </li>
-          {/each}
-        </ul>
-      </section>
+      <ErrorState
+        level={2}
+        title="Couldn't load setups in progress"
+        message={data.incomplete.message}
+        {retrying}
+        onRetry={retry}
+      />
     {/if}
 
     {#if !data.businesses.ok}
-      <section aria-labelledby="list-heading" class="flex flex-col gap-4">
-        <h2 id="list-heading" class="text-base font-semibold text-foreground">Your businesses</h2>
-        <ErrorState
-          level={3}
-          title="Couldn't load your businesses"
-          message={data.businesses.message}
-          {retrying}
-          onRetry={retry}
-        />
-      </section>
-    {:else if businesses && businesses.length > 0}
-      <section aria-labelledby="list-heading" class="flex flex-col gap-4">
-        <h2 id="list-heading" class="text-base font-semibold text-foreground">Your businesses</h2>
+      <ErrorState
+        level={2}
+        title="Couldn't load your businesses"
+        message={data.businesses.message}
+        {retrying}
+        onRetry={retry}
+      />
+    {/if}
+
+    {#if rows.length > 0}
+      <section aria-labelledby="list-heading" class="flex flex-col gap-3">
+        <h2 id="list-heading" class="text-sm font-medium text-muted-foreground">
+          {rows.length === 1 ? 'Your business' : `Your businesses · ${rows.length}`}
+        </h2>
         <ul class="flex flex-col divide-y border-y">
-          {#each businesses as business (business.id)}
+          {#each rows as row (row.id)}
             <li>
-              <a
-                href="{tenantBase(business.type, business.slug)}/dashboard"
-                class="-mx-3 flex min-h-16 items-center gap-4 rounded-lg px-3 py-3 transition-colors duration-150 hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
-              >
-                <span
-                  class="flex size-9 shrink-0 items-center justify-center rounded-md bg-muted text-sm font-semibold text-muted-foreground"
-                  aria-hidden="true">{business.name.charAt(0).toUpperCase()}</span
+              {#if row.setup}
+                {@const summary = resumeSummary(row.setup.state)}
+                <div
+                  class="grid items-center gap-x-6 gap-y-3 py-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,13rem)_auto]"
                 >
-                <span class="min-w-0 flex-1">
-                  <span class="block truncate text-sm font-medium text-foreground"
-                    >{business.name}</span
+                  <div class="flex min-w-0 items-center gap-4">
+                    {@render monogram(row.name, row.palette)}
+                    <div class="min-w-0">
+                      <p class="truncate text-sm font-medium text-foreground">{row.name}</p>
+                      <p class="truncate text-sm text-muted-foreground">
+                        {typeLabel(row.type)}<span class="px-1" aria-hidden="true">·</span><span
+                          class="text-warning-soft-foreground">Setup in progress</span
+                        >{#if summary.skippedLabels.length}<span class="px-1" aria-hidden="true"
+                            >·</span
+                          >Skipped: {summary.skippedLabels.join(', ')}{/if}
+                      </p>
+                    </div>
+                  </div>
+                  {#if summary.progress}
+                    <div class="flex flex-col gap-1.5">
+                      <div class="flex items-baseline justify-between gap-2 text-xs">
+                        <span class="font-medium text-foreground tabular-nums"
+                          >{summary.progress.label}</span
+                        >
+                        <span class="truncate text-muted-foreground"
+                          >Next: {summary.currentLabel}</span
+                        >
+                      </div>
+                      <Progress
+                        hatched
+                        value={summary.progress.done}
+                        max={summary.progress.total}
+                        label="{row.name} setup"
+                        valueText={summary.progress.label}
+                      />
+                    </div>
+                  {:else}
+                    <p class="text-sm text-foreground">
+                      At: <span class="font-medium">{summary.currentLabel}</span>
+                    </p>
+                  {/if}
+                  <Button
+                    class="justify-self-start sm:justify-self-end"
+                    href="/business/setup?resume={encodeURIComponent(row.id)}"
                   >
-                  <span class="block truncate text-sm text-muted-foreground"
-                    >{typeLabel(business.type)}</span
-                  >
-                </span>
-                {#if incompleteIds.has(business.id)}
-                  <Badge tone="warning" class="hidden sm:inline-flex">Setup in progress</Badge>
-                {:else if business.status !== 'active'}
-                  <Badge tone="warning"
-                    >{business.status === 'suspended' ? 'Suspended' : business.status}</Badge
-                  >
-                {/if}
-                <Icon name="chevron-right" class="size-5 shrink-0 text-muted-foreground" />
-              </a>
+                    Continue setup <Icon name="arrow-right" />
+                  </Button>
+                </div>
+              {:else}
+                <a
+                  href="{tenantBase(row.type, row.slug)}/dashboard"
+                  class="-mx-3 flex min-h-16 items-center gap-4 rounded-lg px-3 py-3 transition-colors duration-150 hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
+                >
+                  {@render monogram(row.name, row.palette)}
+                  <span class="min-w-0 flex-1">
+                    <span class="block truncate text-sm font-medium text-foreground"
+                      >{row.name}</span
+                    >
+                    <span class="block truncate text-sm text-muted-foreground"
+                      >{typeLabel(row.type)}</span
+                    >
+                  </span>
+                  {#if row.status !== 'active'}
+                    <Badge tone="warning"
+                      >{row.status === 'suspended' ? 'Suspended' : row.status}</Badge
+                    >
+                  {/if}
+                  <Icon name="chevron-right" class="text-muted-foreground" />
+                </a>
+              {/if}
             </li>
           {/each}
         </ul>

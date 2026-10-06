@@ -16,6 +16,7 @@
   } from '@ocopus/client-core';
   import { Alert, Badge, Button, Checkbox, ErrorState, Field, Skeleton } from '@ocopus/ui';
   import { browserStaffClient } from '$lib/session/staff';
+  import { featureCopy } from '../feature-copy';
   import type { Wizard } from '../wizard.svelte';
 
   /**
@@ -294,7 +295,7 @@
             <div class="flex min-w-0 flex-1 flex-col gap-0.5">
               <Field.Label>{feature.label}</Field.Label>
               <Field.Description>
-                {feature.description}{#if feature.dependsOn.length}<span
+                {featureCopy(feature.slug, feature.description)}{#if feature.dependsOn.length}<span
                     class="px-1"
                     aria-hidden="true">·</span
                   >Needs {feature.dependsOn.map(labelOf).join(', ')}{/if}
@@ -313,7 +314,9 @@
             <span class="text-sm font-medium text-muted-foreground"
               >{getFeatureLabel(feature.slug, businessType)}</span
             >
-            <span class="text-sm text-muted-foreground">{feature.description}</span>
+            <span class="text-sm text-muted-foreground"
+              >{featureCopy(feature.slug, feature.description)}</span
+            >
           </div>
           <div class="flex shrink-0 flex-col items-end gap-1">
             <Badge tone="primary"

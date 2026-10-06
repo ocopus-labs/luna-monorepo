@@ -98,3 +98,4 @@ export * from './onboarding/steps';
 export * from './onboarding/readiness';
 export * from './onboarding/csv';
 export * from './storage/registry';
+export * from './business/palette';

@@ -6,6 +6,8 @@
  * (backend follow-up, listed in the PR).
  */
 
+import { paletteOf, type BusinessPalette } from '../business/palette';
+
 export interface OnboardingState {
   readonly currentStepId?: string;
   readonly furthestStepId?: string;
@@ -77,6 +79,8 @@ export interface BusinessRecord {
    * return it (before BE-05); `null` = not decided; `0` is a decision.
    */
   readonly serviceCharge: number | null | undefined;
+  /** The owner's palette (`settings.palette`, PR #45); default when absent. */
+  readonly palette: BusinessPalette;
   readonly onboardingCompletedAt: string | null;
   readonly createdAt: string | null;
 }
@@ -288,6 +292,7 @@ export function parseBusinessRecord(raw: unknown): BusinessRecord {
       ? strings(settings.paymentMethods)
       : null,
     serviceCharge: parseServiceCharge(settings),
+    palette: paletteOf(b),
     onboardingCompletedAt: strOrNull(b.onboardingCompletedAt),
     createdAt: strOrNull(b.createdAt),
   };

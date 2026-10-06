@@ -1,6 +1,7 @@
 import { ApiError, unwrap } from '@ocopus/contract';
 import { LAUNCH_CONFIG, planSlugToTier, type FeatureTier } from '@ocopus/domain';
 import type { PolicyClient } from '../http/clients';
+import { paletteOf, type BusinessPalette } from './palette';
 
 /**
  * The business context (PRD 00 §3): `GET /business/slug/:slug/context`, loaded
@@ -27,6 +28,8 @@ export interface BusinessSummary {
    */
   readonly role?: string;
   readonly franchiseAccess?: boolean;
+  /** The owner's palette choice (`settings.palette`, PR #45); default when absent. */
+  readonly palette?: BusinessPalette;
 }
 
 export interface BusinessView extends BusinessSummary {
@@ -80,6 +83,7 @@ function parseBusiness(raw: unknown): BusinessView {
       ? raw.enabledFeatures.filter((f): f is string => typeof f === 'string')
       : [],
     featureGraceExpiresAt: strOrNull(raw.featureGraceExpiresAt),
+    palette: paletteOf(raw),
   };
 }
 
@@ -114,7 +118,7 @@ export function parseBusinessList(raw: unknown): BusinessSummary[] {
   const list = isRecord(raw) && Array.isArray(raw.businesses) ? raw.businesses : [];
   return list.flatMap((b) => {
     try {
-      const { id, name, slug, type, status, logo, franchiseId } = parseBusiness(b);
+      const { id, name, slug, type, status, logo, franchiseId, palette } = parseBusiness(b);
       const extra = isRecord(b)
         ? {
             ...(typeof b.role === 'string' ? { role: b.role } : {}),
@@ -125,7 +129,7 @@ export function parseBusinessList(raw: unknown): BusinessSummary[] {
         : {};
       return status === 'deleted'
         ? []
-        : [{ id, name, slug, type, status, logo, franchiseId, ...extra }];
+        : [{ id, name, slug, type, status, logo, franchiseId, palette, ...extra }];
     } catch {
       return [];
     }

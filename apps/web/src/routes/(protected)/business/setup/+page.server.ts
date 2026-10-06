@@ -68,6 +68,8 @@ export const load: PageServerLoad = async (event) => {
     if (onboarding.isComplete || business.onboardingCompletedAt) {
       redirect(303, `${tenantBase(business.type, business.slug)}/dashboard`);
     }
+    // Once the business exists, the wizard wears its palette.
+    event.locals.palette = business.palette;
     let mode: SetupMode = { kind: 'new' };
     if (business.franchiseId) {
       const franchises = await fetchFranchises(api).catch(() => []);
@@ -77,6 +79,7 @@ export const load: PageServerLoad = async (event) => {
     return {
       gate: null,
       mode,
+      palette: business.palette,
       business,
       role,
       onboarding,

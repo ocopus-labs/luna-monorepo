@@ -1,5 +1,6 @@
 import { unwrap, type paths, type Schema } from '@ocopus/contract';
 import type { PolicyClient } from '../http/clients';
+import type { BusinessPalette } from '../business/palette';
 import {
   parseBusinessFeatures,
   parseBusinessRecord,
@@ -392,4 +393,17 @@ export async function fetchPaymentCredentials(
       client.api.GET('/api/v1/business/{businessId}/payment-credentials', biz(businessId)),
     ),
   );
+}
+
+/**
+ * Save the business palette (`settings.palette`). The settings DTO accepts it
+ * from PR #45; until then the API's whitelist drops it, so the choice is not
+ * kept (listed as blocked by the backend).
+ */
+export async function updateBusinessPalette(
+  client: PolicyClient,
+  id: string,
+  palette: BusinessPalette,
+): Promise<BusinessRecord> {
+  return updateBusinessSettings(client, id, { palette } as BusinessSettingsInput);
 }

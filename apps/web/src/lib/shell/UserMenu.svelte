@@ -31,23 +31,21 @@
 <DropdownMenu.Root>
   <DropdownMenu.Trigger>
     {#snippet child({ props })}
-      <Button
-        {...props}
-        variant="ghost"
-        class="gap-2 px-2"
-        aria-label="Account menu for {user.name || user.email}"
-      >
+      <Button {...props} variant="ghost" class="gap-2 px-2">
         <span
           class="flex size-8 items-center justify-center rounded-full bg-accent text-sm font-semibold text-accent-foreground"
           aria-hidden="true">{initial}</span
         >
-        <span class="hidden max-w-40 truncate text-left sm:block">
+        <span class="hidden max-w-40 truncate text-left sm:block" aria-hidden="true">
           <span class="block truncate text-sm leading-5 font-medium">{user.name || user.email}</span
           >
           {#if roleLabel}<span class="block truncate text-xs text-muted-foreground"
               >{roleLabel}</span
             >{/if}
         </span>
+        <span class="sr-only"
+          >{user.name || user.email}{roleLabel ? `, ${roleLabel}` : ''}, account menu</span
+        >
         <Icon name="chevron-down" class="hidden text-muted-foreground sm:block" />
       </Button>
     {/snippet}
