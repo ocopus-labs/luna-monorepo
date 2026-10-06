@@ -1,9 +1,8 @@
 <script lang="ts">
+  import { BUSINESS_PALETTES, type BusinessPalette } from '@ocopus/domain';
   import {
-    BUSINESS_PALETTES,
     toPresentedError,
     updateBusinessPalette,
-    type BusinessPalette,
     type BusinessRecord,
   } from '@ocopus/client-core';
   import { Field, RadioGroup } from '@ocopus/ui';

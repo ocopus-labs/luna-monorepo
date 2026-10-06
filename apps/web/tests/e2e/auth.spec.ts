@@ -3,9 +3,11 @@ import {
   PASSWORD,
   createVerifiedUser,
   expectNoA11yViolations,
+  enableTwoFactor,
   passConsent,
   readOtp,
   signIn,
+  totp,
   uniqueEmail,
 } from './support';
 
@@ -38,14 +40,9 @@ test('register → verify by code → sign in → consent recorded, no interstit
   await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible();
   await expectNoA11yViolations(page);
   const code = await readOtp(email);
-  await page.getByLabel('Verification code').pressSequentially(code);
+  await page.getByLabel(/^Verification code/).pressSequentially(code);
 
-  await page.waitForURL('**/login?**verified=1**');
-  await expect(page.getByText('Email verified. Sign in to continue.')).toBeVisible();
-  await expect(page.getByLabel('Email')).toHaveValue(email);
-  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-
+  // Verifying signs the user in (no second password entry).
   // Consent from the sign-up form was posted at the first session (AUTH-FR-09).
   await page.waitForURL('**/dashboard');
   await expect(page.getByRole('heading', { name: 'Create your first business' })).toBeVisible();
@@ -63,7 +60,9 @@ test('wrong password shows the server message and clears the password', async ({
   await expect(page.getByLabel('Password', { exact: true })).toHaveValue('');
 });
 
-test('an unverified account gets the code step with a code sent (AUTH-FR-05)', async ({ page }) => {
+test('an unverified account gets the code step and is signed in by the code (AUTH-FR-05)', async ({
+  page,
+}) => {
   const email = uniqueEmail('unverified');
   await fetch(`${process.env.E2E_API_URL ?? 'http://localhost:3000'}/api/auth/sign-up/email`, {
     method: 'POST',
@@ -79,10 +78,8 @@ test('an unverified account gets the code step with a code sent (AUTH-FR-05)', a
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: 'Verify your email' })).toBeFocused();
-  await page.getByLabel('Verification code').pressSequentially(await readOtp(email));
-  await expect(
-    page.getByText('Email verified. Enter your password again to sign in.'),
-  ).toBeVisible();
+  await page.getByLabel(/^Verification code/).pressSequentially(await readOtp(email));
+  await page.waitForURL((url) => !url.pathname.startsWith('/login'));
 });
 
 test('returnTo never leaves the site (FND-FR-22)', async ({ page }) => {
@@ -161,63 +158,69 @@ test('signed-in users are bounced from auth routes; sign-out returns to login', 
   await passConsent(page);
   await page.goto('/register');
   expect(new URL(page.url()).pathname).toBe('/dashboard');
-  await page.getByRole('button', { name: /account menu/ }).click();
+  await page.waitForLoadState('networkidle');
+  const menu = page.getByRole('button', { name: /account menu/ });
+  await expect(async () => {
+    await menu.click();
+    await expect(page.getByRole('menuitem', { name: 'Sign out' })).toBeVisible({ timeout: 1000 });
+  }).toPass();
   await page.getByRole('menuitem', { name: 'Sign out' }).click();
   await page.waitForURL('**/login');
 });
 
-test('two-step verification: TOTP and backup code steps (Better Auth responses mocked)', async ({
+test('two-step verification: wrong code, backup code (single use), TOTP (AUTH-FR-02)', async ({
   page,
 }) => {
-  // The local API can't enable 2FA yet (its Prisma schema lacks the columns
-  // better-auth 1.7 writes), so this drives the UI against mocked responses.
-  const user = {
-    id: 'u-2fa',
-    email: 'qa.e2e+2fa@example.test',
-    name: 'QA 2FA',
-    emailVerified: true,
-  };
-  await page.route('**/api/auth/sign-in/email', (route) =>
-    route.fulfill({ json: { twoFactorRedirect: true } }),
-  );
-  let totpCalls = 0;
-  await page.route('**/api/auth/two-factor/verify-totp', (route) => {
-    totpCalls += 1;
-    return totpCalls === 1
-      ? route.fulfill({ status: 401, json: { code: 'INVALID_CODE', message: 'Invalid code' } })
-      : route.fulfill({ json: { user } });
-  });
-  await page.route('**/api/auth/two-factor/verify-backup-code', (route) =>
-    route.fulfill({
-      status: 401,
-      json: { code: 'INVALID_BACKUP_CODE', message: 'Invalid backup code' },
-    }),
-  );
+  const { email } = await createVerifiedUser('twofactor');
+  const { secret, backupCodes } = await enableTwoFactor(email);
 
   await page.goto('/login');
   await page.waitForLoadState('networkidle');
-  await page.getByLabel('Email').fill(user.email);
+  await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: 'Two-step verification' })).toBeFocused();
   await expectNoA11yViolations(page);
 
   // A wrong code clears the field and says why.
-  await page.getByLabel('Authentication code').pressSequentially('111111');
+  const wrong = totp(secret) === '000000' ? '111111' : '000000';
+  await page.getByLabel(/^Authentication code/).pressSequentially(wrong);
   await expect(page.getByText(/Codes change every 30 seconds/)).toBeVisible();
-  await expect(page.getByLabel('Authentication code')).toHaveValue('');
+  await expect(page.getByLabel(/^Authentication code/)).toHaveValue('');
 
-  // Backup code path, with its own message.
+  // A backup code signs in once.
   await page.getByRole('button', { name: 'Use a backup code instead' }).click();
   await expect(page.getByRole('heading', { name: 'Use a backup code' })).toBeFocused();
-  await page.getByLabel(/^Backup code/).fill('ABCD1234EF');
+  await page.getByLabel(/^Backup code/).fill(backupCodes[0]!);
+  await page.getByRole('button', { name: 'Verify' }).click();
+  await page.waitForURL((url) => !url.pathname.startsWith('/login'));
+  await passConsent(page);
+  expect(new URL(page.url()).pathname).toBe('/dashboard');
+
+  // Signed out, the same backup code no longer works; the authenticator does.
+  await page.context().clearCookies();
+  await page.goto('/login');
+  await page.waitForLoadState('networkidle');
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.getByRole('button', { name: 'Use a backup code instead' }).click();
+  await page.getByLabel(/^Backup code/).fill(backupCodes[0]!);
   await page.getByRole('button', { name: 'Verify' }).click();
   await expect(page.getByText(/Each code works once/)).toBeVisible();
-
-  // Back to the authenticator; the second code works and the page moves on.
   await page.getByRole('button', { name: 'Use your authenticator app instead' }).click();
-  await page.getByLabel('Authentication code').pressSequentially('222222');
-  // Signed in as far as the mock goes: the app heads for /dashboard, and the
-  // real session check sends this fake user back to sign-in with returnTo.
-  await page.waitForURL(/\/login\?returnTo=%2Fdashboard/);
+  await page.getByLabel(/^Authentication code/).pressSequentially(totp(secret));
+  await page.waitForURL((url) => new URL(url).pathname === '/dashboard');
+});
+
+test('old emailed verification links are handed to the API (AUTH-FR-11)', async ({ page }) => {
+  let handedOff = '';
+  await page.route('**/api/auth/verify-email?**', (route) => {
+    handedOff = route.request().url();
+    return route.fulfill({ status: 302, headers: { location: '/login?verified=1' } });
+  });
+  await page.goto('/verify-email?token=old-link-token');
+  await page.waitForURL('**/login?verified=1');
+  expect(handedOff).toContain('token=old-link-token');
+  expect(new URL(handedOff).searchParams.get('callbackURL')).toContain('/login?verified=1');
 });

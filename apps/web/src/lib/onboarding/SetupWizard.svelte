@@ -17,7 +17,6 @@
   import { browserStaffClient, signOutEverywhere } from '$lib/session/staff';
   import Brand from '$lib/shell/Brand.svelte';
   import { tenantBase } from '$lib/tenant/paths';
-  import { businessTypeLabel } from './essentials';
   import CatalogStep from './steps/CatalogStep.svelte';
   import EssentialsStep from './steps/EssentialsStep.svelte';
   import FeaturesStep from './steps/FeaturesStep.svelte';
@@ -99,14 +98,7 @@
   });
 
   async function onCreated(created: BusinessRecord) {
-    const city = created.address.city;
-    // The API doesn't initialise onboarding state on create; seed it here.
-    await patchOnboarding(browserStaffClient(), created.id, {
-      currentStepId: 'features',
-      furthestStepId: 'features',
-      selectedFeatures: [...created.enabledFeatures],
-      summaries: { essentials: `${businessTypeLabel(created.type)}${city ? ` in ${city}` : ''}` },
-    }).catch(() => undefined);
+    // The API seeds the onboarding state on create (at the features step).
     // Reload through the server so capabilities are computed for the new role.
     await goto(`/business/setup?resume=${encodeURIComponent(created.id)}`, {
       replaceState: true,

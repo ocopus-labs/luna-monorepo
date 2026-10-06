@@ -77,7 +77,6 @@
       await goto(
         withQuery('/verify-email', {
           email: email.value.trim(),
-          sent: 'signup',
           returnTo: page.url.searchParams.get('returnTo') ? returnTo : null,
         }),
       );

@@ -1,11 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import {
-  createVerifiedUser,
-  expectNoA11yViolations,
-  passConsent,
-  settle,
-  signIn,
-} from './support';
+import { createVerifiedUser, expectNoA11yViolations, passConsent, settle, signIn } from './support';
 
 // PRD 02 §12 release criteria (launch scope).
 
@@ -104,7 +98,7 @@ test('first business: empty dashboard → cafe setup with skip → resume elsewh
   // Resume card on the dashboard: N of M and the skipped step (ONB-FR-30).
   await page.goto('/dashboard');
   await settle(page);
-  await expect(page.getByText('3 of 5 steps done')).toBeVisible();
+  await expect(page.getByText('3 of 5 steps', { exact: true })).toBeVisible();
   await expect(page.getByText(/Skipped: Menu/)).toBeVisible();
 
   // Another browser opens at the same step (ONB-FR-26).

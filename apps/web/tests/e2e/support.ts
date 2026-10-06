@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { expect, type Page } from '@playwright/test';
@@ -80,9 +81,7 @@ export async function expectNoA11yViolations(page: Page): Promise<void> {
     const axe = (
       window as unknown as {
         axe: {
-          run: (
-            ctx?: unknown,
-          ) => Promise<{
+          run: (ctx?: unknown) => Promise<{
             violations: { id: string; impact: string; nodes: { target: string[] }[] }[];
           }>;
         };
@@ -110,4 +109,49 @@ export async function settle(page: Page): Promise<void> {
     await page.reload();
     await page.waitForLoadState('networkidle');
   }
+}
+
+/** The current 6-digit TOTP for a base32 secret (RFC 6238, SHA-1, 30 s). */
+export function totp(secret: string, at: number = Date.now()): string {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  let bits = '';
+  for (const c of secret.replace(/=+$/, '').toUpperCase()) {
+    bits += alphabet.indexOf(c).toString(2).padStart(5, '0');
+  }
+  const key = Buffer.from((bits.match(/.{8}/g) ?? []).map((b) => parseInt(b, 2)));
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(at / 30_000)));
+  const hmac = createHmac('sha1', key).update(counter).digest();
+  const offset = hmac[hmac.length - 1]! & 15;
+  return String((hmac.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(6, '0');
+}
+
+/** Turn on two-step verification for a user through the real API. */
+export async function enableTwoFactor(
+  email: string,
+  password = PASSWORD,
+): Promise<{ secret: string; backupCodes: string[] }> {
+  const post = (path: string, body: unknown, cookie = '') =>
+    fetch(`${API_URL}/api/auth${path}`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin: BASE_URL,
+        ...(cookie ? { cookie } : {}),
+      },
+      body: JSON.stringify(body),
+    });
+  const signIn = await post('/sign-in/email', { email, password });
+  const cookie = signIn.headers
+    .getSetCookie()
+    .map((c) => c.split(';')[0])
+    .join('; ');
+  const enabled = (await (await post('/two-factor/enable', { password }, cookie)).json()) as {
+    totpURI: string;
+    backupCodes: string[];
+  };
+  const secret = new URL(enabled.totpURI).searchParams.get('secret') ?? '';
+  const verified = await post('/two-factor/verify-totp', { code: totp(secret) }, cookie);
+  if (!verified.ok) throw new Error(`verify-totp: ${verified.status}`);
+  return { secret, backupCodes: enabled.backupCodes };
 }

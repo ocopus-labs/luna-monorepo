@@ -269,7 +269,7 @@
 
   async function handleCreateError(error: unknown) {
     const presented = toPresentedError(error);
-    if (presented.status === 403 && !existing) {
+    if (presented.code === 'LOCATION_LIMIT_REACHED' && !existing) {
       onLimit(presented.message);
       return;
     }

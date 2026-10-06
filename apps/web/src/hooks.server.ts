@@ -1,6 +1,6 @@
 import type { Handle, ServerInit } from '@sveltejs/kit';
 import { dev } from '$app/environment';
-import { DEFAULT_BUSINESS_PALETTE, isBusinessPalette } from '@ocopus/client-core';
+import { DEFAULT_BUSINESS_PALETTE, isBusinessPalette } from '@ocopus/domain';
 import { serverConfig } from '$lib/server/env';
 
 /** Fail fast on a bad environment (FND-FR-101): the server refuses to start. */

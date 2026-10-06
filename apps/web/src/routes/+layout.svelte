@@ -5,7 +5,7 @@
   import { createQueryClient } from '@ocopus/client-core';
   import { QueryClientProvider } from '@ocopus/client-core/svelte';
   import { Toaster } from '@ocopus/ui';
-  import { DEFAULT_BUSINESS_PALETTE } from '@ocopus/client-core';
+  import { DEFAULT_BUSINESS_PALETTE } from '@ocopus/domain';
   import { browser } from '$app/environment';
   import { page } from '$app/state';
   import { publicEnv } from '$lib/env';

@@ -122,7 +122,10 @@ export function validateOtp(value: string, length = 6): string | null {
   return new RegExp(`^\\d{${length}}$`).test(value) ? null : `Enter all ${length} digits.`;
 }
 
-/** 6-digit TOTP or a 10-character backup code (letters and digits). */
+/**
+ * A backup code as Better Auth issues it (`xxxxx-xxxxx`, case-sensitive):
+ * only stray whitespace is removed.
+ */
 export function normaliseBackupCode(value: string): string {
-  return value.replace(/[\s-]/g, '').toUpperCase();
+  return value.replace(/\s/g, '');
 }

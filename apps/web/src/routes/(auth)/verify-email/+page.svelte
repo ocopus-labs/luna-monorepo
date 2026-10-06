@@ -2,6 +2,7 @@
   import { Icon } from '@ocopus/ui';
   import {
     isAuthCode,
+    postSignInPath,
     safeReturnTo,
     toPresentedAuthError,
     validateEmail,
@@ -19,12 +20,11 @@
   import { withQuery } from '$lib/url';
   import { FormField, validateFields } from '$lib/forms/field.svelte';
   import { RetryCountdown } from '$lib/session/retry-countdown.svelte';
-  import { browserStaffAuth } from '$lib/session/staff';
+  import { afterSignIn, browserStaffAuth } from '$lib/session/staff';
 
   // PRD 01 AUTH-FR-11: verify with the emailed 6-digit code, then sign in.
   const appName = publicEnv().PUBLIC_APP_NAME;
   const initialEmail = page.url.searchParams.get('email')?.trim() ?? '';
-  const fromSignup = page.url.searchParams.get('sent') === 'signup';
 
   // Without an email in the URL, ask for it first.
   let step = $state<'email' | 'code'>(validateEmail(initialEmail) ? 'email' : 'code');
@@ -33,7 +33,6 @@
   let submitting = $state(false);
   let failure = $state<PresentedError | null>(null);
   let notice = $state<string | null>(null);
-  let sentOnce = $state(false);
   const countdown = new RetryCountdown();
   // After the first step change, each new step heading takes focus (PRD 01 §8).
   let stepChanged = $state(false);
@@ -59,7 +58,6 @@
         email: email.value.trim(),
         type: 'email-verification',
       });
-      sentOnce = true;
       return true;
     } catch (error) {
       fail(error);
@@ -67,10 +65,13 @@
     }
   }
 
-  // Sign-up currently emails a link, not a code (backend gap), so a fresh
-  // sign-up asks for a code once on arrival.
+  // Old emailed links (`?token=`) are completed by the API, which then
+  // returns here to the sign-in page.
   $effect(() => {
-    if (fromSignup && step === 'code' && !sentOnce) void send();
+    const token = page.url.searchParams.get('token');
+    if (!token) return;
+    const back = new URL(withQuery('/login', { verified: '1' }), window.location.origin);
+    window.location.replace(browserStaffAuth().verifyEmailLinkUrl(token, back.toString()));
   });
 
   async function submitEmail(event: SubmitEvent) {
@@ -88,8 +89,17 @@
     if (!validateFields([code])) return;
     submitting = true;
     try {
-      await browserStaffAuth().verifyEmailOtp({ email: email.value.trim(), otp: code.value });
+      const user = await browserStaffAuth().verifyEmailOtp({
+        email: email.value.trim(),
+        otp: code.value,
+      });
       const returnTo = page.url.searchParams.get('returnTo');
+      if (user) {
+        // Verifying signs the user in: straight on, no second password entry.
+        await afterSignIn(user);
+        await goto(postSignInPath(user, returnTo), { invalidateAll: true, replaceState: true });
+        return;
+      }
       await goto(
         withQuery('/login', {
           verified: '1',

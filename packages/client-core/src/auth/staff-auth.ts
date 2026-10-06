@@ -80,8 +80,17 @@ export interface StaffAuth {
     email: string;
     type: 'email-verification' | 'forget-password';
   }): Promise<void>;
-  /** Verify an email address with its code (`AUTH-FR-05`, `-11`). */
-  verifyEmailOtp(input: { email: string; otp: string }): Promise<void>;
+  /**
+   * Verify an email address with its code (`AUTH-FR-05`, `-11`). The API
+   * signs the user in on success; the signed-in user is returned (null if
+   * the server didn't start a session).
+   */
+  verifyEmailOtp(input: { email: string; otp: string }): Promise<StaffUser | null>;
+  /**
+   * Where an old emailed verification link (`?token=`) is completed: the
+   * API's `GET /api/auth/verify-email`, which redirects to `callbackURL`.
+   */
+  verifyEmailLinkUrl(token: string, callbackURL: string): string;
   /** Step 1 of the email-OTP reset (`AUTH-FR-12`). */
   requestPasswordReset(input: { email: string }): Promise<void>;
   /** Step 2 of the email-OTP reset (`AUTH-FR-12`). */
@@ -160,7 +169,16 @@ export function createStaffAuth(options: StaffAuthOptions): StaffAuth {
       await call('POST', '/email-otp/send-verification-otp', input);
     },
     async verifyEmailOtp(input) {
-      await call('POST', '/email-otp/verify-email', input);
+      const result = await call<{ token?: string | null; user?: StaffUser } | null>(
+        'POST',
+        '/email-otp/verify-email',
+        input,
+      );
+      return result?.token && result.user ? result.user : null;
+    },
+    verifyEmailLinkUrl(token, callbackURL) {
+      const params = new URLSearchParams({ token, callbackURL });
+      return `${url('/verify-email')}?${params.toString()}`;
     },
     async requestPasswordReset(input) {
       await call('POST', '/forget-password/email-otp', input);

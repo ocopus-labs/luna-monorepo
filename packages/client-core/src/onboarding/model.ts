@@ -1,46 +1,22 @@
 /**
- * Business-setup data as the API returns it (PRD 02 §6). The API has no
- * response DTOs for these routes yet, so the contract types the bodies as
- * `unknown`; the parsers below read only the fields the wizard uses and
- * check them at runtime. They go away when the API documents responses
- * (backend follow-up, listed in the PR).
+ * Business-setup data (PRD 02 §6). Onboarding bodies are the contract's DTOs.
+ * A few routes still return undocumented bodies (`GET /business/:id`, the
+ * create response, features, usage, tax regimes, UPI, credentials, menu
+ * categories); the parsers below read only the fields the wizard uses from
+ * those and go away when the API documents them (backend follow-up).
  */
 
-import { paletteOf, type BusinessPalette } from '../business/palette';
+import type { Schema } from '@ocopus/contract';
+import { resolveBusinessPalette, type BusinessPalette } from '@ocopus/domain';
 
-export interface OnboardingState {
-  readonly currentStepId?: string;
-  readonly furthestStepId?: string;
-  readonly skippedStepIds?: readonly string[];
-  readonly completed?: Readonly<Record<string, boolean>>;
-  readonly summaries?: Readonly<Record<string, string>>;
-  readonly selectedFeatures?: readonly string[];
-}
-
-export interface OnboardingStatus {
-  readonly state: OnboardingState;
-  readonly completedAt: string | null;
-  readonly isComplete: boolean;
-}
-
+/** Server onboarding state (`OnboardingStateDto`). */
+export type OnboardingState = Schema<'OnboardingStateDto'>;
+/** `GET/PATCH …/onboarding` (`OnboardingStatusDto`). */
+export type OnboardingStatus = Schema<'OnboardingStatusDto'>;
 /** `PATCH …/onboarding` body (merged server-side; `complete` is one-way). */
-export interface OnboardingPatch {
-  currentStepId?: string;
-  furthestStepId?: string;
-  skippedStepIds?: string[];
-  completed?: Record<string, boolean>;
-  summaries?: Record<string, string>;
-  selectedFeatures?: string[];
-  complete?: boolean;
-}
-
-export interface IncompleteOnboarding {
-  readonly id: string;
-  readonly name: string;
-  readonly slug: string;
-  readonly type: string;
-  readonly state: OnboardingState;
-}
+export type OnboardingPatch = Schema<'UpdateOnboardingStateDto'>;
+/** An item of `GET /onboarding/incomplete` (`IncompleteOnboardingBusinessDto`). */
+export type IncompleteOnboarding = Schema<'IncompleteOnboardingBusinessDto'>;
 
 export interface BusinessAddress {
   readonly street: string;
@@ -79,7 +55,7 @@ export interface BusinessRecord {
    * return it (before BE-05); `null` = not decided; `0` is a decision.
    */
   readonly serviceCharge: number | null | undefined;
-  /** The owner's palette (`settings.palette`, PR #45); default when absent. */
+  /** The owner's palette (`settings.palette`); `ledger` when unset. */
   readonly palette: BusinessPalette;
   readonly onboardingCompletedAt: string | null;
   readonly createdAt: string | null;
@@ -192,46 +168,6 @@ const strMap = (v: unknown): Record<string, string> =>
 const tier = (v: unknown): 'FREE' | 'PRO' | 'ENTERPRISE' =>
   v === 'PRO' || v === 'ENTERPRISE' ? v : 'FREE';
 
-export function parseOnboardingState(raw: unknown): OnboardingState {
-  if (!isRecord(raw)) return {};
-  return {
-    ...(typeof raw.currentStepId === 'string' ? { currentStepId: raw.currentStepId } : {}),
-    ...(typeof raw.furthestStepId === 'string' ? { furthestStepId: raw.furthestStepId } : {}),
-    ...(Array.isArray(raw.skippedStepIds) ? { skippedStepIds: strings(raw.skippedStepIds) } : {}),
-    ...(isRecord(raw.completed) ? { completed: boolMap(raw.completed) } : {}),
-    ...(isRecord(raw.summaries) ? { summaries: strMap(raw.summaries) } : {}),
-    ...(Array.isArray(raw.selectedFeatures)
-      ? { selectedFeatures: strings(raw.selectedFeatures) }
-      : {}),
-  };
-}
-
-export function parseOnboardingStatus(raw: unknown): OnboardingStatus {
-  const r = isRecord(raw) ? raw : {};
-  return {
-    state: parseOnboardingState(r.state),
-    completedAt: strOrNull(r.completedAt),
-    isComplete: r.isComplete === true,
-  };
-}
-
-export function parseIncompleteOnboarding(raw: unknown): IncompleteOnboarding[] {
-  const list = isRecord(raw) && Array.isArray(raw.businesses) ? raw.businesses : [];
-  return list.flatMap((b) =>
-    isRecord(b) && typeof b.id === 'string'
-      ? [
-          {
-            id: b.id,
-            name: str(b.name, 'Untitled business'),
-            slug: str(b.slug),
-            type: str(b.type, 'restaurant'),
-            state: parseOnboardingState(b.state),
-          },
-        ]
-      : [],
-  );
-}
-
 function parseHours(raw: unknown): Record<string, DayHours> | null {
   if (!isRecord(raw)) return null;
   const out: Record<string, DayHours> = {};
@@ -292,7 +228,7 @@ export function parseBusinessRecord(raw: unknown): BusinessRecord {
       ? strings(settings.paymentMethods)
       : null,
     serviceCharge: parseServiceCharge(settings),
-    palette: paletteOf(b),
+    palette: resolveBusinessPalette(settings.palette),
     onboardingCompletedAt: strOrNull(b.onboardingCompletedAt),
     createdAt: strOrNull(b.createdAt),
   };

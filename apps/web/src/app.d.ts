@@ -8,7 +8,7 @@ declare global {
     }
     interface Locals {
       /** The palette for this response's <html data-palette> (the business's, else the default). */
-      palette?: import('@ocopus/client-core').BusinessPalette;
+      palette?: import('@ocopus/domain').BusinessPalette;
     }
     // interface PageData {}
     interface PageState {

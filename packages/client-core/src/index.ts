@@ -70,6 +70,8 @@ export {
   parseBusinessContext,
   parseBusinessList,
   type BusinessContext,
+  type BusinessContextResponse,
+  type BusinessListResponse,
   type BusinessSummary,
   type BusinessView,
   type ContextFailure,
@@ -98,4 +100,3 @@ export * from './onboarding/steps';
 export * from './onboarding/readiness';
 export * from './onboarding/csv';
 export * from './storage/registry';
-export * from './business/palette';

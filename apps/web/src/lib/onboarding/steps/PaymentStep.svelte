@@ -199,8 +199,7 @@
     busy = true;
     // UPI on means UPI is a payment method (Q66).
     const finalMethods = upiEnabled ? [...new Set([...methods, 'upi'])] : methods;
-    // One at a time: all three write the business's `settings` JSON on the
-    // server, and parallel writes overwrite each other (backend gap, see PR notes).
+    // One at a time, so each section reports its own result in order.
     const saves: (() => Promise<void>)[] = [];
     if (can.savePaymentMethods) {
       saves.push(() =>

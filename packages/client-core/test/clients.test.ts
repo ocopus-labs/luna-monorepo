@@ -180,23 +180,35 @@ describe('query layer (§6)', () => {
 });
 
 describe('business context (§3)', () => {
-  const raw = {
-    business: {
-      id: 'b1',
+  const business = {
+    id: 'b1',
       slug: 'acme',
       name: 'Acme',
       type: 'restaurant',
       status: 'active',
       timezone: 'Asia/Kolkata',
       currency: 'INR',
-      enabledFeatures: ['pos', 'orders', 3],
-      featureGraceExpiresAt: '2026-11-01T00:00:00Z',
-    },
+    enabledFeatures: ['pos', 'orders'],
+    featureGraceExpiresAt: '2026-11-01T00:00:00Z',
+    address: {},
+    contact: {},
+    businessInfo: {},
+    ownerId: 'u1',
+    settings: { palette: 'graphite' as const },
+    configSource: 'local',
+    createdAt: '2026-10-01T00:00:00Z',
+    updatedAt: '2026-10-01T00:00:00Z',
+  };
+  const raw = {
+    business,
     userRole: 'manager',
+    effectivePermissions: [],
+    franchiseAccess: false,
+    impersonation: null,
     subscription: {
       status: 'active',
       plan: { slug: 'pro', name: 'Pro', features: { kitchenDisplay: true } },
-    },
+    } as never,
   };
 
   it('parses the context and derives tier and grace', () => {
@@ -205,16 +217,20 @@ describe('business context (§3)', () => {
     expect(ctx.tier).toBe('PRO');
     expect(ctx.graceActive).toBe(true);
     expect(ctx.business.enabledFeatures).toEqual(['pos', 'orders']);
+    expect(ctx.business.palette).toBe('graphite');
     expect(ctx.subscription?.planFeatures).toEqual({ kitchenDisplay: true });
     expect(parseBusinessContext({ ...raw, subscription: null }).tier).toBe('FREE');
   });
 
-  it('drops deleted and malformed businesses from the switcher list', () => {
+  it('drops deleted businesses from the switcher list and keeps the role', () => {
     expect(
       parseBusinessList({
-        businesses: [raw.business, { ...raw.business, id: 'b2', status: 'deleted' }, { nope: 1 }],
-      }).map((b) => b.id),
-    ).toEqual(['b1']);
+        businesses: [
+          { ...business, role: 'restaurant_owner', franchiseAccess: false },
+          { ...business, id: 'b2', status: 'deleted', role: 'manager', franchiseAccess: false },
+        ],
+      }).map((b) => [b.id, b.role]),
+    ).toEqual([['b1', 'restaurant_owner']]);
   });
 
   it('maps failures to the §3.2 screens, never to login', () => {

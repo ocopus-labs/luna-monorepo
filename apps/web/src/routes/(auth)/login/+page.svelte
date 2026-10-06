@@ -36,7 +36,7 @@
   const password = new FormField('', (v) => (v ? null : 'Enter your password.'));
   const code = new FormField('', (v) => validateOtp(v));
   const backup = new FormField('', (v) =>
-    normaliseBackupCode(v).length >= 8 ? null : 'Enter one of your backup codes.',
+    normaliseBackupCode(v).length >= 8 ? null : 'Enter one of your backup codes, like abcde-12345.',
   );
   let rememberMe = $state(true);
   let trustDevice = $state(false);
@@ -156,7 +156,14 @@
     if (!validateFields([code])) return;
     submitting = true;
     try {
-      await browserStaffAuth().verifyEmailOtp({ email: email.value.trim(), otp: code.value });
+      const user = await browserStaffAuth().verifyEmailOtp({
+        email: email.value.trim(),
+        otp: code.value,
+      });
+      if (user) {
+        await finish(user);
+        return;
+      }
       step = 'password';
       notice = 'Email verified. Enter your password again to sign in.';
       password.reset('');
@@ -404,10 +411,10 @@
         <Input
           name="backup-code"
           autocomplete="one-time-code"
-          autocapitalize="characters"
+          autocapitalize="off"
           spellcheck={false}
-          class="font-medium tracking-widest uppercase"
-          placeholder="XXXXXXXXXX"
+          class="font-mono tracking-wide"
+          placeholder="abcde-12345"
           bind:value={backup.value}
           bind:ref={backup.ref}
           onblur={backup.blur}
