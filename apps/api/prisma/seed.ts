@@ -1,4 +1,4 @@
-import 'dotenv/config';
+import dotenv from 'dotenv';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '@prisma/client';
 import { v4 as uuidv4 } from 'uuid';
@@ -8,6 +8,7 @@ import { admin } from 'better-auth/plugins';
 
 // Prisma 7 no longer reads .env or DATABASE_URL by itself: it connects
 // through a driver adapter.
+dotenv.config();
 const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
 });
