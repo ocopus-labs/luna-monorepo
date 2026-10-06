@@ -86,6 +86,12 @@ export const ERROR_CODES = {
     description:
       'Image upload that is not JPEG, PNG or WebP, judged by the file bytes, not the declared type (BE-CAT-02). `details.allowed`.',
   },
+  RETURN_URL_NOT_ALLOWED: {
+    httpStatus: 400,
+    area: 'account',
+    description:
+      'A checkout `returnUrl` whose origin is not one of the configured frontend origins (`FRONTEND_URL`; BE-39).',
+  },
 
   // ── Business context ─────────────────────────────────────────────────
   BUSINESS_NOT_FOUND: {

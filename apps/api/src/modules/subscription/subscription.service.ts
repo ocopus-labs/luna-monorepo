@@ -23,7 +23,14 @@ import { PlanService } from './plan.service';
 import { UsageTrackingService } from './usage-tracking.service';
 import { User, Subscription, SubscriptionPlan } from '@prisma/client';
 import { getCoreFeatures } from '../business/config/feature-registry';
-import { primaryFrontendUrl } from 'src/lib/common/utils';
+import { isFrontendUrl, primaryFrontendUrl } from 'src/lib/common/utils';
+
+/** `url` with `key=value` set, keeping any query it already has. */
+function withSearchParam(url: string, key: string, value: string): string {
+  const parsed = new URL(url);
+  parsed.searchParams.set(key, value);
+  return parsed.toString();
+}
 
 @Injectable()
 export class SubscriptionService {
@@ -145,6 +152,15 @@ export class SubscriptionService {
     planSlug: string,
     returnUrl?: string,
   ) {
+    // BE-39: the return URL must be on our own frontend, or checkout becomes
+    // an open redirect through the payment provider.
+    if (returnUrl && !isFrontendUrl(returnUrl)) {
+      throw new BadRequestException({
+        code: 'RETURN_URL_NOT_ALLOWED',
+        message: 'returnUrl must be on one of the frontend origins',
+      });
+    }
+
     const plan = await this.planService.getPlanBySlug(planSlug);
 
     if (!plan.dodoProductId) {
@@ -161,9 +177,11 @@ export class SubscriptionService {
       customerEmail: user.email,
       customerName: user.name || user.email.split('@')[0],
       customerId: subscription.dodoCustomerId || undefined,
-      returnUrl:
-        (returnUrl || `${this.appUrl}/dashboard/subscriptions/result`) +
-        '?from=checkout',
+      returnUrl: withSearchParam(
+        returnUrl || `${this.appUrl}/dashboard/subscriptions/result`,
+        'from',
+        'checkout',
+      ),
       metadata: {
         user_id: user.id,
         plan_slug: planSlug,
