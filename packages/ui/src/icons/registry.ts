@@ -65,6 +65,22 @@ export const ICON_REGISTRY = {
   layers: 'layers-minimalistic',
   leaf: 'leaf',
 
+  // POS
+  printer: 'printer-minimalistic',
+  hold: 'pause-circle',
+  'user-add': 'user-plus-rounded',
+  customer: 'user-rounded',
+  keyboard: 'keyboard',
+  qr: 'qr-code',
+  cart: 'cart-large-minimalistic',
+  note: 'notes',
+  card: 'card-transfer',
+  split: 'scissors',
+  takeaway: 'bag-4',
+  favourite: 'star',
+  time: 'clock-circle',
+  hash: 'hashtag',
+
   // Account area
   profile: 'user-circle',
   security: 'shield-keyhole',

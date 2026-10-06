@@ -1,0 +1,77 @@
+import type { BusinessContext } from '@ocopus/client-core';
+import type { CapabilityReason, OrderType } from '@ocopus/domain';
+import { tenantBase } from '$lib/tenant/paths';
+
+/**
+ * What the caller may do on the till (PRD 03 §2), worked out on the server
+ * (`$lib/server/pos-access`) from the generated capability map, so the
+ * manifest never reaches the browser, and sent to the page as plain flags.
+ */
+export interface PosAccess {
+  /** Quote and create orders; when false, `reason` says which state to render. */
+  readonly sell: boolean;
+  readonly reason: CapabilityReason | null;
+  /** Record manual payments (cash, card, UPI, split). */
+  readonly pay: boolean;
+  /** Order types on offer, in order; the first is the default (POS-FR-27). */
+  readonly orderTypes: readonly OrderType[];
+  /** Dine-in table picker and session start (`tables` feature). */
+  readonly tables: boolean;
+  /** Find and quick-add a customer. */
+  readonly customers: boolean;
+  /** Ask a manager to approve a STAFF discount by PIN (BE-POS-03). */
+  readonly managerApproval: boolean;
+  /** The caller is capped at the STAFF discount limit. */
+  readonly staffDiscountCap: boolean;
+  /** Toggle favourites. */
+  readonly favorites: boolean;
+  /** "Mark sold out" / "Mark available" on a tile (MANAGER+, POS-FR-75). */
+  readonly toggleAvailability: boolean;
+  /** Link to the POS tab editor (MANAGER+, POS-FR-09). */
+  readonly editLayout: boolean;
+  /** UPI QR from `POST …/qr/payment`. */
+  readonly upiQr: boolean;
+  /** The caller may switch features on (for the "turned off" state). */
+  readonly canEnableFeature: boolean;
+}
+
+export interface PosPage {
+  readonly businessId: string;
+  readonly businessName: string;
+  readonly businessType: string;
+  readonly userId: string;
+  readonly staffName: string;
+  /** `/{type}/{slug}` */
+  readonly tenant: string;
+  readonly currency: string;
+  readonly timezone: string;
+  readonly access: PosAccess;
+}
+
+export function posPage(data: {
+  outcome: string;
+  context?: BusinessContext;
+  pos?: PosAccess | null;
+  user: { id: string; name: string };
+}): PosPage | null {
+  if (data.outcome !== 'ok' || !data.context || !data.pos) return null;
+  const b = data.context.business;
+  return {
+    businessId: b.id,
+    businessName: b.name,
+    businessType: b.type,
+    userId: data.user.id,
+    staffName: data.user.name,
+    tenant: tenantBase(b.type, b.slug),
+    currency: b.currency,
+    timezone: b.timezone,
+    access: data.pos,
+  };
+}
+
+export const ORDER_TYPE_LABELS: Readonly<Record<OrderType, string>> = {
+  dine_in: 'Dine-in',
+  takeaway: 'Takeaway',
+  delivery: 'Delivery',
+  online: 'Online',
+};

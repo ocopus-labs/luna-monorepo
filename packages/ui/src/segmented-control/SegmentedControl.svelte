@@ -1,0 +1,81 @@
+<script lang="ts" module>
+  import type { IconName } from '../icons/registry';
+
+  export interface SegmentOption {
+    value: string;
+    label: string;
+    icon?: IconName;
+    disabled?: boolean;
+  }
+</script>
+
+<script lang="ts">
+  import { RadioGroup as RadioGroupPrimitive } from 'bits-ui';
+  import Icon from '../icons/Icon.svelte';
+  import { cn } from '../utils';
+
+  /**
+   * A short set of exclusive choices drawn as one track with the chosen
+   * segment raised (order type, tender). It is a radio group underneath:
+   * one tab stop, arrow keys move and select, and the group needs a name
+   * (`aria-label` or `aria-labelledby`). `size="touch"` is 48 px tall.
+   */
+  interface Props {
+    value?: string;
+    options: readonly SegmentOption[];
+    onValueChange?: (value: string) => void;
+    size?: 'md' | 'touch';
+    /** Stretch the segments to fill the width. */
+    block?: boolean;
+    disabled?: boolean;
+    'aria-label'?: string;
+    'aria-labelledby'?: string;
+    class?: string;
+  }
+
+  let {
+    value = $bindable(''),
+    options,
+    onValueChange,
+    size = 'md',
+    block = false,
+    disabled,
+    'aria-label': ariaLabel,
+    'aria-labelledby': labelledBy,
+    class: className,
+  }: Props = $props();
+</script>
+
+<RadioGroupPrimitive.Root
+  bind:value
+  {onValueChange}
+  {disabled}
+  orientation="horizontal"
+  aria-label={ariaLabel}
+  aria-labelledby={ariaLabel ? undefined : labelledBy}
+  class={cn(
+    'inline-flex max-w-full gap-1 overflow-x-auto rounded-xl bg-muted p-1',
+    block && 'flex w-full',
+    className,
+  )}
+>
+  {#each options as option (option.value)}
+    <RadioGroupPrimitive.Item
+      value={option.value}
+      disabled={option.disabled}
+      class={cn(
+        'inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg px-3.5 text-sm font-medium whitespace-nowrap',
+        'text-muted-foreground transition-colors outline-none hover:text-foreground',
+        'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring',
+        'data-[state=checked]:bg-background data-[state=checked]:text-foreground data-[state=checked]:shadow-xs',
+        'data-disabled:cursor-not-allowed data-disabled:opacity-50',
+        'relative after:absolute after:inset-x-0 after:-inset-y-1',
+        size === 'touch' ? 'h-11 min-w-12' : 'h-9 min-w-11',
+        block && 'flex-1',
+      )}
+    >
+      {#if option.icon}<Icon name={option.icon} class="size-4" />{/if}
+      {option.label}
+    </RadioGroupPrimitive.Item>
+  {/each}
+</RadioGroupPrimitive.Root>

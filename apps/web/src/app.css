@@ -25,3 +25,31 @@ html {
     scrollbar-gutter: stable;
   }
 }
+
+/*
+ * POS receipt printing (PRD 03 POS-FR-50): while `printing-receipt` is set
+ * on <html>, only the receipt is visible, sized for an 80 mm roll. Ink on
+ * paper is black regardless of the screen theme.
+ */
+@media print {
+  html.printing-receipt body * {
+    visibility: hidden !important;
+  }
+  html.printing-receipt [data-receipt],
+  html.printing-receipt [data-receipt] * {
+    visibility: visible !important;
+    color: black !important;
+    border-color: black !important;
+  }
+  html.printing-receipt [data-receipt] {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 72mm;
+    max-width: none;
+  }
+  @page {
+    size: 80mm auto;
+    margin: 4mm;
+  }
+}

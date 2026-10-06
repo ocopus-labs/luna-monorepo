@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import type { BusinessContext, BusinessSummary } from '@ocopus/client-core';
-  import { Badge, BottomNav } from '@ocopus/ui';
+  import { Badge, BottomNav, IconButton } from '@ocopus/ui';
   import { goto, pushState } from '$app/navigation';
   import { page } from '$app/state';
   import { publicEnv } from '$lib/env';
@@ -72,6 +72,9 @@
   // (FND-FR-119) instead of leaving the page.
   const moreOpen = $derived(page.state.sheet === 'more');
   let moreButton = $state<HTMLButtonElement | null>(null);
+  let headerMenuButton = $state<HTMLButtonElement | null>(null);
+  // A work surface (the POS) asks for the whole plane through its load data.
+  const focus = $derived(page.data.shellFocus === true);
 
   function setMoreOpen(open: boolean) {
     if (open && !moreOpen) pushState('', { sheet: 'more' });
@@ -94,7 +97,7 @@
   {/if}
 {/snippet}
 
-<ShellPlanes contentClass="max-w-6xl" banner={pendingDeletion ? deletionBanner : undefined}>
+<ShellPlanes contentClass="max-w-6xl" {focus} banner={pendingDeletion ? deletionBanner : undefined}>
   {#snippet railHeader()}
     <div class="flex flex-col gap-4">
       <div class="flex items-center justify-between gap-2 px-3 pt-2">
@@ -117,6 +120,18 @@
   {/snippet}
   {#snippet mobileHeader()}
     <div class="flex min-w-0 items-center gap-2.5">
+      {#if focus}
+        <!-- Tablets in a work surface have no rail and no bottom nav: the
+             full nav opens from here (phones keep the bottom nav's More). -->
+        <IconButton
+          label="Open navigation"
+          icon="drag"
+          class="-ml-2 hidden md:inline-flex"
+          bind:ref={headerMenuButton}
+          aria-expanded={moreOpen}
+          onclick={() => setMoreOpen(true)}
+        />
+      {/if}
       <span
         class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-sm font-semibold text-primary-foreground"
         aria-hidden="true">{business.name.charAt(0)}</span
@@ -143,7 +158,7 @@
   open={moreOpen}
   onOpenChange={setMoreOpen}
   onNavigate={navigateFromMore}
-  returnFocusTo={moreButton}
+  returnFocusTo={focus && headerMenuButton?.offsetParent ? headerMenuButton : moreButton}
   {user}
   {roleLabel}
   {business}

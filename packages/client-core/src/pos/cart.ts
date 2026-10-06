@@ -1,0 +1,419 @@
+import type { Schema } from '@ocopus/contract';
+import type { OrderDiscountType, OrderType } from '@ocopus/domain';
+import { fromMinorUnits } from '../format/money';
+import { choiceErrors, choiceLabels, unitMenuPriceMinor, type LineChoices } from './choices';
+import type { MenuVersion, PosItem, PosMenu, PosOption } from './model';
+
+/**
+ * The till's cart (PRD 03 §5.3). Lines hold **references** (item and option
+ * ids), never prices, so a stored or restored cart can't send a stale amount:
+ * prices are read from the current menu at the moment the request is built.
+ * Everything here is plain JSON (no `bigint`), so the cart can be persisted
+ * through the storage registry as is. No customer name, phone or email is in
+ * it: only `customerId` (POS-FR-14).
+ */
+
+/** The server's line limit (`CreateOrderDto.items`, `maxItems: 200`). */
+export const MAX_CART_LINES = 200;
+/** Per-line quantity cap, so a stuck key can't order 10 000 naans. */
+export const MAX_LINE_QUANTITY = 999;
+
+export interface CartLine extends LineChoices {
+  /** Local only, never sent. */
+  readonly lineId: string;
+  readonly menuItemId: string;
+  /** The item name when it was added, for the request's `name` and for notices. */
+  readonly name: string;
+  readonly quantity: number;
+  /** The menu version the line was last resolved against. */
+  readonly resolvedAt: MenuVersion;
+  /** Set when the line can't be sent as is ("Choose again", POS-FR-11, -19). */
+  readonly issue: string | null;
+}
+
+export interface CartDiscount {
+  readonly type: OrderDiscountType;
+  /** Decimal string as typed: `'10'` (percent) or `'50.00'` (amount). */
+  readonly value: string;
+  readonly reason?: string;
+}
+
+export interface PosCart {
+  readonly lines: readonly CartLine[];
+  readonly orderType: OrderType;
+  readonly tableId: string | null;
+  readonly customerId: string | null;
+  readonly discount: CartDiscount | null;
+  /**
+   * The create attempt (POS-FR-32): minted when Place is confirmed and
+   * resent unchanged on every retry until a definitive answer. While it is
+   * set and `unresolved`, the cart is locked: editing it would send a
+   * different body under the same key (`IDEMPOTENCY_KEY_REUSED`).
+   */
+  readonly attempt: { readonly key: string; readonly hash: string; readonly unresolved: boolean } | null;
+}
+
+export function emptyCart(orderType: OrderType): PosCart {
+  return { lines: [], orderType, tableId: null, customerId: null, discount: null, attempt: null };
+}
+
+/** Lines that would be the same order line: same item, picks and note. */
+function sameLine(a: LineChoices & { menuItemId: string }, b: LineChoices & { menuItemId: string }) {
+  return (
+    a.menuItemId === b.menuItemId &&
+    a.sizeId === b.sizeId &&
+    a.spiceLevelId === b.spiceLevelId &&
+    a.addOnIds.join() === b.addOnIds.join() &&
+    a.removals.join() === b.removals.join() &&
+    a.notes.trim() === b.notes.trim() &&
+    JSON.stringify(sortedGroups(a.groups)) === JSON.stringify(sortedGroups(b.groups))
+  );
+}
+
+function sortedGroups(groups: LineChoices['groups']) {
+  return Object.keys(groups)
+    .sort()
+    .filter((k) => (groups[k] ?? []).length > 0)
+    .map((k) => [k, groups[k]]);
+}
+
+export type AddResult =
+  | { readonly ok: true; readonly cart: PosCart; readonly lineId: string; readonly merged: boolean }
+  | { readonly ok: false; readonly reason: 'unavailable' | 'invalid' | 'full' | 'locked' };
+
+/**
+ * Add a line, or bump the quantity of an identical one (POS-FR-12). An
+ * unavailable item, incomplete picks or a 201st line are refused.
+ */
+export function addToCart(
+  cart: PosCart,
+  item: PosItem,
+  choices: LineChoices,
+  version: MenuVersion,
+  newId: () => string,
+  quantity = 1,
+): AddResult {
+  if (isLocked(cart)) return { ok: false, reason: 'locked' };
+  if (!item.isAvailable) return { ok: false, reason: 'unavailable' };
+  if (Object.keys(choiceErrors(item, choices)).length > 0) return { ok: false, reason: 'invalid' };
+  const candidate = { ...choices, menuItemId: item.id, notes: choices.notes.trim() };
+  const existing = cart.lines.find((l) => !l.issue && sameLine(l, candidate));
+  if (existing) {
+    return {
+      ok: true,
+      merged: true,
+      lineId: existing.lineId,
+      cart: withLines(
+        cart,
+        cart.lines.map((l) =>
+          l.lineId === existing.lineId
+            ? { ...l, quantity: Math.min(MAX_LINE_QUANTITY, l.quantity + quantity) }
+            : l,
+        ),
+      ),
+    };
+  }
+  if (cart.lines.length >= MAX_CART_LINES) return { ok: false, reason: 'full' };
+  const line: CartLine = {
+    ...candidate,
+    lineId: newId(),
+    name: item.name,
+    quantity: Math.max(1, Math.min(MAX_LINE_QUANTITY, quantity)),
+    resolvedAt: version,
+    issue: null,
+  };
+  return { ok: true, merged: false, lineId: line.lineId, cart: withLines(cart, [...cart.lines, line]) };
+}
+
+function withLines(cart: PosCart, lines: readonly CartLine[]): PosCart {
+  return { ...cart, lines, attempt: cart.attempt?.unresolved ? cart.attempt : null };
+}
+
+export function isLocked(cart: PosCart): boolean {
+  return !!cart.attempt?.unresolved;
+}
+
+export function setLineQuantity(cart: PosCart, lineId: string, quantity: number): PosCart {
+  if (isLocked(cart)) return cart;
+  const q = Math.floor(quantity);
+  if (q < 1) return removeLine(cart, lineId);
+  return withLines(
+    cart,
+    cart.lines.map((l) => (l.lineId === lineId ? { ...l, quantity: Math.min(MAX_LINE_QUANTITY, q) } : l)),
+  );
+}
+
+export function removeLine(cart: PosCart, lineId: string): PosCart {
+  if (isLocked(cart)) return cart;
+  return withLines(cart, cart.lines.filter((l) => l.lineId !== lineId));
+}
+
+/** Put a removed line back where it was (the 5 s undo, POS-FR-13). */
+export function restoreLine(cart: PosCart, line: CartLine, index: number): PosCart {
+  if (isLocked(cart) || cart.lines.some((l) => l.lineId === line.lineId)) return cart;
+  const lines = [...cart.lines];
+  lines.splice(Math.min(index, lines.length), 0, line);
+  return withLines(cart, lines);
+}
+
+/** Replace a line's picks after editing it (a fixed "Choose again" line clears its issue). */
+export function updateLineChoices(
+  cart: PosCart,
+  lineId: string,
+  item: PosItem,
+  choices: LineChoices,
+  version: MenuVersion,
+): PosCart {
+  if (isLocked(cart)) return cart;
+  return withLines(
+    cart,
+    cart.lines.map((l) =>
+      l.lineId === lineId
+        ? { ...l, ...choices, notes: choices.notes.trim(), name: item.name, resolvedAt: version, issue: null }
+        : l,
+    ),
+  );
+}
+
+export function setContext(
+  cart: PosCart,
+  patch: Partial<Pick<PosCart, 'orderType' | 'tableId' | 'customerId' | 'discount'>>,
+): PosCart {
+  if (isLocked(cart)) return cart;
+  const next = { ...cart, ...patch };
+  // A table only belongs to dine-in.
+  if (next.orderType !== 'dine_in') next.tableId = null;
+  return { ...next, attempt: null };
+}
+
+export function cartQuantity(cart: PosCart): number {
+  return cart.lines.reduce((n, l) => n + l.quantity, 0);
+}
+
+// ── Display (menu figures, never totals) ────────────────────────────────
+
+export interface LineView {
+  readonly line: CartLine;
+  readonly item: PosItem | null;
+  readonly labels: readonly string[];
+  /** Menu price × quantity, for the line label. The total is the quote's. */
+  readonly menuAmountMinor: bigint | null;
+}
+
+export function lineView(line: CartLine, menu: PosMenu | null): LineView {
+  const item = menu?.byId.get(line.menuItemId) ?? null;
+  if (!item) return { line, item: null, labels: [], menuAmountMinor: null };
+  return {
+    line,
+    item,
+    labels: choiceLabels(item, line),
+    menuAmountMinor: unitMenuPriceMinor(item, line) * BigInt(line.quantity),
+  };
+}
+
+// ── Request building (POS-FR-10) ────────────────────────────────────────
+
+type OrderItemDto = Schema<'OrderItemDto'>;
+type OptionDto = Schema<'OrderItemModifierDto'>;
+
+/** A minor amount as the JSON number the contract wants (`24050n` → `240.5`). */
+export function toApiAmount(minor: bigint, currency: string): number {
+  return Number(fromMinorUnits(minor, currency));
+}
+
+function optionDto(o: PosOption, currency: string): OptionDto {
+  return { id: o.id, name: o.name, price: toApiAmount(o.priceMinor, currency) };
+}
+
+export class CartNotSendableError extends Error {
+  constructor(readonly lineIds: readonly string[]) {
+    super('Some lines need attention before the order can be sent');
+  }
+}
+
+/**
+ * The request items for the cart against the **current** menu: `basePrice`
+ * is the item's menu price and every option is the menu's own
+ * `{ id, name, price }`, unchanged. Never a generated id or a name-only
+ * option; a line that can't be built that way throws instead of guessing.
+ */
+export function buildOrderItems(cart: PosCart, menu: PosMenu): OrderItemDto[] {
+  const bad: string[] = [];
+  const items = cart.lines.flatMap((line): OrderItemDto[] => {
+    const item = menu.byId.get(line.menuItemId);
+    if (!item || !item.isAvailable || line.issue || Object.keys(choiceErrors(item, line)).length) {
+      bad.push(line.lineId);
+      return [];
+    }
+    const find = (list: readonly PosOption[], id: string | null) =>
+      id ? list.find((o) => o.id === id) : undefined;
+    const size = find(item.sizes, line.sizeId);
+    const spice = find(item.spiceLevels, line.spiceLevelId);
+    const addOns = [
+      ...line.addOnIds.map((id) => find(item.addOns, id)),
+      ...item.groups.flatMap((g) => (line.groups[g.id] ?? []).map((id) => find(g.options, id))),
+    ];
+    if (addOns.some((o) => !o) || (line.sizeId && !size) || (line.spiceLevelId && !spice)) {
+      bad.push(line.lineId);
+      return [];
+    }
+    const modifiers: NonNullable<OrderItemDto['modifiers']> = {
+      ...(size ? { size: optionDto(size, menu.currency) } : {}),
+      ...(spice ? { spiceLevel: optionDto(spice, menu.currency) } : {}),
+      ...(addOns.length ? { addOns: addOns.map((o) => optionDto(o!, menu.currency)) } : {}),
+      ...(line.removals.length ? { removals: [...line.removals] } : {}),
+      ...(line.notes ? { specialInstructions: line.notes } : {}),
+    };
+    return [
+      {
+        menuItemId: item.id,
+        name: item.name,
+        quantity: line.quantity,
+        basePrice: toApiAmount(item.priceMinor, menu.currency),
+        ...(Object.keys(modifiers).length ? { modifiers } : {}),
+      },
+    ];
+  });
+  if (bad.length) throw new CartNotSendableError(bad);
+  return items;
+}
+
+function discountDto(cart: PosCart): Schema<'DiscountDto'> | undefined {
+  const d = cart.discount;
+  if (!d) return undefined;
+  const value = Number(d.value);
+  if (!Number.isFinite(value) || value <= 0) return undefined;
+  return { type: d.type, value, ...(d.reason ? { reason: d.reason } : {}) };
+}
+
+export function quoteBody(
+  cart: PosCart,
+  menu: PosMenu,
+  managerApprovalToken?: string | null,
+): Schema<'QuoteOrderDto'> {
+  const discount = discountDto(cart);
+  return {
+    orderType: cart.orderType,
+    items: buildOrderItems(cart, menu),
+    ...(cart.customerId ? { customerId: cart.customerId } : {}),
+    ...(discount ? { discount } : {}),
+    ...(managerApprovalToken ? { managerApprovalToken } : {}),
+  };
+}
+
+export function createBody(
+  cart: PosCart,
+  menu: PosMenu,
+  idempotencyKey: string,
+  extra: { tableNumber?: string | null; managerApprovalToken?: string | null } = {},
+): Schema<'CreateOrderDto'> {
+  const { managerApprovalToken, ...quote } = quoteBody(cart, menu, extra.managerApprovalToken);
+  return {
+    ...quote,
+    orderType: cart.orderType,
+    idempotencyKey,
+    ...(cart.tableId ? { tableId: cart.tableId } : {}),
+    ...(cart.tableId && extra.tableNumber ? { tableNumber: extra.tableNumber } : {}),
+    ...(managerApprovalToken ? { managerApprovalToken } : {}),
+  };
+}
+
+/**
+ * A stable fingerprint of everything that changes the price or the order:
+ * the quote is keyed by it, and Place/Pay need a quote for the current one
+ * (POS-FR-18). Line ids and display names are left out.
+ */
+export function cartHash(cart: PosCart, version: MenuVersion): string {
+  return JSON.stringify([
+    version,
+    cart.orderType,
+    cart.tableId,
+    cart.customerId,
+    cart.discount ? [cart.discount.type, cart.discount.value] : null,
+    cart.lines.map((l) => [
+      l.menuItemId,
+      l.quantity,
+      l.sizeId,
+      l.spiceLevelId,
+      l.addOnIds,
+      sortedGroups(l.groups),
+      l.removals,
+      l.notes,
+      l.issue,
+    ]),
+  ]);
+}
+
+// ── Re-resolve (POS-FR-11) ──────────────────────────────────────────────
+
+export type ResolveOutcome =
+  | { readonly kind: 'removed'; readonly name: string; readonly reason: 'gone' | 'unavailable' }
+  | { readonly kind: 'choose-again'; readonly lineId: string; readonly name: string }
+  | {
+      readonly kind: 'price-changed';
+      readonly lineId: string;
+      readonly name: string;
+      readonly fromMinor: bigint;
+      readonly toMinor: bigint;
+    };
+
+/**
+ * Check a restored cart (reload, held cart, menu publish) against the
+ * current menu. Each line is unchanged, re-priced (shown old → new), flagged
+ * "Choose again" (an option it used is gone; Place is blocked until fixed),
+ * or removed (item gone or sold out) with a notice.
+ *
+ * `previous` is the menu the cart was built against, when known, so a price
+ * change can be shown; without it only removals and flags are reported.
+ */
+export function resolveCart(
+  cart: PosCart,
+  menu: PosMenu,
+  previous: PosMenu | null = null,
+): { cart: PosCart; outcomes: ResolveOutcome[] } {
+  const outcomes: ResolveOutcome[] = [];
+  const lines: CartLine[] = [];
+  for (const line of cart.lines) {
+    const item = menu.byId.get(line.menuItemId);
+    if (!item || !item.isAvailable) {
+      outcomes.push({ kind: 'removed', name: line.name, reason: item ? 'unavailable' : 'gone' });
+      continue;
+    }
+    const known = (list: readonly PosOption[], id: string | null) =>
+      !id || list.some((o) => o.id === id);
+    const optionsKnown =
+      known(item.sizes, line.sizeId) &&
+      known(item.spiceLevels, line.spiceLevelId) &&
+      line.addOnIds.every((id) => item.addOns.some((o) => o.id === id)) &&
+      Object.entries(line.groups).every(([gid, ids]) => {
+        const g = item.groups.find((x) => x.id === gid);
+        return ids.length === 0 || (!!g && ids.every((id) => g.options.some((o) => o.id === id)));
+      }) &&
+      line.removals.every((r) => item.removals.includes(r));
+    if (!optionsKnown || Object.keys(choiceErrors(item, line)).length > 0) {
+      if (!line.issue) outcomes.push({ kind: 'choose-again', lineId: line.lineId, name: item.name });
+      lines.push({ ...line, issue: line.issue ?? 'An option on this line changed. Choose again.' });
+      continue;
+    }
+    const before = previous?.byId.get(line.menuItemId);
+    if (before) {
+      const fromMinor = unitMenuPriceMinor(before, line);
+      const toMinor = unitMenuPriceMinor(item, line);
+      if (fromMinor !== toMinor) {
+        outcomes.push({ kind: 'price-changed', lineId: line.lineId, name: item.name, fromMinor, toMinor });
+      }
+    }
+    lines.push({ ...line, name: item.name, resolvedAt: menu.version });
+  }
+  return { cart: { ...cart, lines }, outcomes };
+}
+
+/** Flag the lines a contract 400 names ("Price mismatch for size …" on Burger, POS-FR-19). */
+export function flagLinesFromMessage(cart: PosCart, message: string): PosCart {
+  const hit = cart.lines.filter((l) => l.name && message.includes(`"${l.name}"`));
+  if (hit.length === 0) return cart;
+  return {
+    ...cart,
+    lines: cart.lines.map((l) => (hit.includes(l) ? { ...l, issue: message } : l)),
+  };
+}

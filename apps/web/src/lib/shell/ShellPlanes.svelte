@@ -28,6 +28,13 @@
     banner?: Snippet;
     /** Width of the one content column every page of this shell shares. */
     contentClass?: string;
+    /**
+     * A work surface that needs the whole plane (the POS): no page padding or
+     * content column, and the rail only from `xl` up, so a tablet keeps its
+     * width for the grid and the bill. Below `xl` the top bar stays; its
+     * `mobileHeader` carries the way to the nav.
+     */
+    focus?: boolean;
     children: Snippet;
   }
 
@@ -38,6 +45,7 @@
     mobileHeader,
     banner,
     contentClass = 'max-w-4xl',
+    focus = false,
     children,
   }: Props = $props();
 </script>
@@ -49,9 +57,17 @@
   Skip to content
 </a>
 
-<div class="min-h-dvh bg-canvas sm:p-3 md:flex md:items-start md:gap-3">
+<div
+  class={cn(
+    'min-h-dvh bg-canvas sm:p-3',
+    focus ? 'xl:flex xl:items-start xl:gap-3' : 'md:flex md:items-start md:gap-3',
+  )}
+>
   <aside
-    class="sticky top-3 hidden h-[calc(100dvh-1.5rem)] w-60 shrink-0 flex-col gap-5 rounded-[1.25rem] bg-sidebar p-3 text-sidebar-foreground md:flex lg:w-64"
+    class={cn(
+      'sticky top-3 hidden h-[calc(100dvh-1.5rem)] w-60 shrink-0 flex-col gap-5 rounded-[1.25rem] bg-sidebar p-3 text-sidebar-foreground lg:w-64',
+      focus ? 'xl:flex' : 'md:flex',
+    )}
   >
     {@render railHeader()}
     <div class="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">{@render railNav()}</div>
@@ -62,7 +78,10 @@
     class="flex min-h-dvh min-w-0 flex-1 flex-col bg-background sm:min-h-[calc(100dvh-1.5rem)] sm:rounded-[1.25rem] sm:shadow-xs"
   >
     <header
-      class="flex h-16 shrink-0 items-center justify-between gap-3 border-b px-4 sm:px-6 md:hidden"
+      class={cn(
+        'flex h-16 shrink-0 items-center justify-between gap-3 border-b px-4 sm:px-6',
+        focus ? 'xl:hidden' : 'md:hidden',
+      )}
     >
       {@render mobileHeader()}
     </header>
@@ -71,16 +90,22 @@
         {@render banner()}
       </div>
     {/if}
-    <main
-      id="main"
-      tabindex="-1"
-      class="flex w-full min-w-0 flex-1 flex-col px-4 pt-8 pb-32 outline-none sm:px-8 md:pb-14 lg:px-12 lg:pt-12"
-    >
-      <!-- The one content column: titles and content line up across tabs
-           (pages never set their own width). -->
-      <div class={cn('mx-auto flex w-full min-w-0 flex-1 flex-col', contentClass)}>
+    {#if focus}
+      <main id="main" tabindex="-1" class="flex w-full min-w-0 flex-1 flex-col outline-none">
         {@render children()}
-      </div>
-    </main>
+      </main>
+    {:else}
+      <main
+        id="main"
+        tabindex="-1"
+        class="flex w-full min-w-0 flex-1 flex-col px-4 pt-8 pb-32 outline-none sm:px-8 md:pb-14 lg:px-12 lg:pt-12"
+      >
+        <!-- The one content column: titles and content line up across tabs
+             (pages never set their own width). -->
+        <div class={cn('mx-auto flex w-full min-w-0 flex-1 flex-col', contentClass)}>
+          {@render children()}
+        </div>
+      </main>
+    {/if}
   </div>
 </div>

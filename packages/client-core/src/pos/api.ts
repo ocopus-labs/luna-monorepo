@@ -1,0 +1,424 @@
+import { ApiError, unwrap, type Schema } from '@ocopus/contract';
+import type { PolicyClient } from '../http/clients';
+import {
+  minorFromApi,
+  parseApprovers,
+  parsePosCustomer,
+  parsePosMenu,
+  parsePosOrder,
+  parsePosPayment,
+  parsePosTables,
+  parsePricing,
+  type PosApprover,
+  type PosCustomer,
+  type PosMenu,
+  type PosOrder,
+  type PosPayment,
+  type PosPricing,
+  type PosTable,
+} from './model';
+import { toApiAmount } from './cart';
+import type { ManualTender } from './tender';
+
+/**
+ * POS calls (PRD 03 §6; prefix `/business/:businessId`). Paths and request
+ * bodies come from the contract; responses go through `./model`, which turns
+ * every money value into minor units.
+ */
+
+/**
+ * POS API capabilities that land with the POS API batch (`feat/pos-api`) or
+ * later. Each switch hides its surface on an API that doesn't serve it
+ * (PRD 00 §4, capability `backed: false`): no control that 404s, no success
+ * that wasn't recorded. Flip one when its endpoint is on `dev` and the
+ * contract is regenerated.
+ */
+export const POS_API = {
+  /** BE-01: `idempotencyKey` on `CreateOrderDto` (in the contract). */
+  idempotentCreate: true,
+  /** BE-POS-03: `POST …/manager-approvals` and `GET …/manager-pin/approvers` (in the contract). */
+  managerApproval: true,
+  /**
+   * BE-POS-02: `createOrder` starts the dine-in table session itself. Until
+   * then the till calls `POST …/tables/:id/session/start` after create and
+   * shows a retry notice when that fails (POS-FR-29).
+   */
+  tableSessionOnCreate: false,
+  /** BE-POS-07: one receipt per order listing every payment. Until then the receipt is built from `GET …/orders/:id`. */
+  orderReceipt: false,
+  /** BE-POS-04: `POST …/orders/:id/print-kot` for the first KOT. */
+  printKot: false,
+  /** BE-POS-01: loyalty redemption bound to order creation. */
+  loyaltyRedemption: false,
+  /** BE-POS-05: `discount.code` validated on the staff quote and create. */
+  couponCode: false,
+  /** BE-28: STAFF read of enabled gateways (Stripe, Razorpay) and their public keys. */
+  gateways: false,
+  /** BE-DR-01: remaining-stock count on menu items ("Last 3 left"). */
+  remainingStock: false,
+} as const;
+
+export type PosApiFlags = { -readonly [K in keyof typeof POS_API]: boolean };
+
+const biz = (businessId: string) => ({ params: { path: { businessId } } });
+
+/** Query keys. Every POS key sits under `['biz', id, 'pos']`; the menu shares the catalog's key. */
+export const posKeys = {
+  all: (businessId: string) => ['biz', businessId, 'pos'] as const,
+  /** Same key the catalog invalidates after every write (CAT-FR-38). */
+  menu: (businessId: string) => ['biz', businessId, 'menu'] as const,
+  favorites: (businessId: string) => ['biz', businessId, 'pos', 'favorites'] as const,
+  settings: (businessId: string) => ['biz', businessId, 'pos', 'settings'] as const,
+  quote: (businessId: string, hash: string) => ['biz', businessId, 'pos', 'quote', hash] as const,
+  tables: (businessId: string) => ['biz', businessId, 'pos', 'tables'] as const,
+  customer: (businessId: string, customerId: string) =>
+    ['biz', businessId, 'pos', 'customer', customerId] as const,
+  order: (businessId: string, orderId: string) => ['biz', businessId, 'pos', 'order', orderId] as const,
+  approvers: (businessId: string) => ['biz', businessId, 'pos', 'approvers'] as const,
+};
+
+/** A fresh key for one create or payment attempt (00 §8). */
+export function newAttemptKey(): string {
+  return `pos-${crypto.randomUUID()}`;
+}
+
+// ── Menu ────────────────────────────────────────────────────────────────
+
+export async function fetchPosMenu(
+  client: PolicyClient,
+  businessId: string,
+  currency: string,
+): Promise<PosMenu> {
+  return parsePosMenu(
+    await unwrap(client.api.GET('/api/v1/business/{businessId}/menu', biz(businessId))),
+    currency,
+  );
+}
+
+export async function fetchFavorites(client: PolicyClient, businessId: string): Promise<string[]> {
+  const raw = await unwrap(client.api.GET('/api/v1/business/{businessId}/menu/favorites', biz(businessId)));
+  return raw.favorites;
+}
+
+export async function setFavorite(
+  client: PolicyClient,
+  businessId: string,
+  menuItemId: string,
+  on: boolean,
+): Promise<string[]> {
+  const raw = on
+    ? await unwrap(
+        client.api.POST('/api/v1/business/{businessId}/menu/favorites', {
+          ...biz(businessId),
+          body: { menuItemId },
+        }),
+      )
+    : await unwrap(
+        client.api.DELETE('/api/v1/business/{businessId}/menu/favorites/{menuItemId}', {
+          params: { path: { businessId, menuItemId } },
+        }),
+      );
+  const favorites = (raw as unknown as { favorites?: unknown } | null)?.favorites;
+  return Array.isArray(favorites) ? favorites.filter((x): x is string => typeof x === 'string') : [];
+}
+
+// ── Settings the till reads ─────────────────────────────────────────────
+
+export interface PosSettings {
+  /** `settings.paymentMethods` (Q66), `null` when never saved. */
+  readonly paymentMethods: readonly string[] | null;
+}
+
+/** `GET /business/:id` (any member) for the tender list; the context DTO doesn't carry it. */
+export async function fetchPosSettings(client: PolicyClient, businessId: string): Promise<PosSettings> {
+  const raw = (await unwrap(
+    client.api.GET('/api/v1/business/{id}', { params: { path: { id: businessId } } }),
+  )) as unknown as { business?: { settings?: { paymentMethods?: unknown } } };
+  const pm = raw.business?.settings?.paymentMethods;
+  return {
+    paymentMethods: Array.isArray(pm) ? pm.filter((x): x is string => typeof x === 'string') : null,
+  };
+}
+
+// ── Quote and create ────────────────────────────────────────────────────
+
+export async function quoteOrder(
+  client: PolicyClient,
+  businessId: string,
+  body: Schema<'QuoteOrderDto'>,
+  signal?: AbortSignal,
+): Promise<PosPricing> {
+  const raw = await unwrap(
+    client.api.POST('/api/v1/business/{businessId}/orders/quote', {
+      ...biz(businessId),
+      body,
+      ...(signal ? { signal } : {}),
+    }),
+  );
+  return parsePricing(raw.pricing, raw.currency);
+}
+
+export interface CreatedOrder {
+  readonly order: PosOrder;
+  /** True when a retry with the same key returned the first order (BE-01). */
+  readonly replay: boolean;
+}
+
+export async function createOrder(
+  client: PolicyClient,
+  businessId: string,
+  body: Schema<'CreateOrderDto'>,
+): Promise<CreatedOrder> {
+  const raw = await unwrap(
+    client.api.POST('/api/v1/business/{businessId}/orders', { ...biz(businessId), body }),
+  );
+  return { order: parsePosOrder(raw.order), replay: raw.idempotentReplay === true };
+}
+
+/** The order with its payments (`GET …/orders/:id` includes them). */
+export async function fetchPosOrder(
+  client: PolicyClient,
+  businessId: string,
+  orderId: string,
+): Promise<PosOrder> {
+  return parsePosOrder(
+    await unwrap(
+      client.api.GET('/api/v1/business/{businessId}/orders/{orderId}', {
+        params: { path: { businessId, orderId } },
+      }),
+    ),
+  );
+}
+
+/**
+ * Is this a definitive answer to a keyed write, or might it have reached the
+ * server? Network errors, timeouts and 5xx are unknown: the same key is
+ * resent (POS-FR-32, -36). Any other 4xx is definitive.
+ */
+export function outcomeUnknown(error: unknown): boolean {
+  if (!(error instanceof ApiError)) return true;
+  return error.status === 0 || error.status === 408 || error.status >= 500;
+}
+
+// ── Tables (interim until BE-POS-02) ────────────────────────────────────
+
+/** Every table, uncached on each open (POS-FR-28). */
+export async function fetchPosTables(client: PolicyClient, businessId: string): Promise<PosTable[]> {
+  return parsePosTables(
+    await unwrap(client.api.GET('/api/v1/business/{businessId}/tables', biz(businessId))),
+  );
+}
+
+export async function startTableSession(
+  client: PolicyClient,
+  businessId: string,
+  tableId: string,
+  order: Pick<PosOrder, 'id' | 'orderNumber'>,
+): Promise<void> {
+  await unwrap(
+    client.api.POST('/api/v1/business/{businessId}/tables/{id}/session/start', {
+      params: { path: { businessId, id: tableId } },
+      body: { orderId: order.id, orderNumber: order.orderNumber },
+    }),
+  );
+}
+
+// ── Customers (STAFF+; PII stays in memory) ─────────────────────────────
+
+/** Exact phone lookup; `null` when nobody has that number. */
+export async function findCustomerByPhone(
+  client: PolicyClient,
+  businessId: string,
+  phone: string,
+): Promise<PosCustomer | null> {
+  try {
+    return parsePosCustomer(
+      await unwrap(
+        client.api.GET('/api/v1/business/{businessId}/customers/search/phone/{phone}', {
+          params: { path: { businessId, phone } },
+        }),
+      ),
+    );
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  }
+}
+
+export async function fetchPosCustomer(
+  client: PolicyClient,
+  businessId: string,
+  customerId: string,
+): Promise<PosCustomer> {
+  return parsePosCustomer(
+    await unwrap(
+      client.api.GET('/api/v1/business/{businessId}/customers/{customerId}', {
+        params: { path: { businessId, customerId } },
+      }),
+    ),
+  );
+}
+
+export async function createPosCustomer(
+  client: PolicyClient,
+  businessId: string,
+  body: { name: string; phone: string },
+): Promise<PosCustomer> {
+  return parsePosCustomer(
+    await unwrap(
+      client.api.POST('/api/v1/business/{businessId}/customers', { ...biz(businessId), body }),
+    ),
+  );
+}
+
+// ── Payments ────────────────────────────────────────────────────────────
+
+export interface ManualPaymentInput {
+  readonly orderId: string;
+  readonly method: ManualTender;
+  readonly amountMinor: bigint;
+  readonly cashReceivedMinor?: bigint | null;
+  readonly reference?: string | null;
+  readonly tipMinor?: bigint | null;
+  readonly idempotencyKey: string;
+}
+
+export interface RecordedPayment {
+  readonly payment: PosPayment | null;
+  readonly remainingMinor: bigint;
+  readonly changeMinor: bigint | null;
+  readonly orderPaymentStatus: string;
+}
+
+/** `CreatePaymentDto` for a manual tender. The method type has no gateway in it (POS-FR-41). */
+export function paymentBody(input: ManualPaymentInput, currency: string): Schema<'CreatePaymentDto'> {
+  const amt = (m: bigint) => toApiAmount(m, currency);
+  return {
+    orderId: input.orderId,
+    method: input.method,
+    amount: amt(input.amountMinor),
+    idempotencyKey: input.idempotencyKey,
+    ...(input.method === 'cash' && input.cashReceivedMinor != null
+      ? { cashReceived: amt(input.cashReceivedMinor) }
+      : {}),
+    ...(input.reference?.trim() ? { transactionReference: input.reference.trim() } : {}),
+    ...(input.tipMinor && input.tipMinor > 0n ? { tipAmount: amt(input.tipMinor) } : {}),
+  };
+}
+
+export async function recordPayment(
+  client: PolicyClient,
+  businessId: string,
+  input: ManualPaymentInput,
+  currency: string,
+): Promise<RecordedPayment> {
+  const raw = await unwrap(
+    client.api.POST('/api/v1/business/{businessId}/payments', {
+      ...biz(businessId),
+      body: paymentBody(input, currency),
+    }),
+  );
+  return {
+    payment: parsePosPayment(raw.payment, currency),
+    remainingMinor: minorFromApi(raw.remainingBalance, currency),
+    changeMinor: raw.change === undefined ? null : minorFromApi(raw.change, currency),
+    orderPaymentStatus: raw.orderPaymentStatus,
+  };
+}
+
+export interface SplitRowInput {
+  readonly method: ManualTender;
+  readonly amountMinor: bigint;
+  readonly cashReceivedMinor?: bigint | null;
+  readonly reference?: string | null;
+}
+
+export function splitBody(
+  orderId: string,
+  rows: readonly SplitRowInput[],
+  idempotencyKey: string,
+  currency: string,
+): Schema<'CreateSplitPaymentDto'> {
+  const amt = (m: bigint) => toApiAmount(m, currency);
+  return {
+    orderId,
+    idempotencyKey,
+    payments: rows.map((r) => ({
+      method: r.method,
+      amount: amt(r.amountMinor),
+      ...(r.method === 'cash' && r.cashReceivedMinor != null ? { cashReceived: amt(r.cashReceivedMinor) } : {}),
+      ...(r.reference?.trim() ? { transactionReference: r.reference.trim() } : {}),
+    })),
+  };
+}
+
+/** One key for the whole split (POS-FR-36). The order is refetched afterwards for its balance. */
+export async function recordSplitPayment(
+  client: PolicyClient,
+  businessId: string,
+  orderId: string,
+  rows: readonly SplitRowInput[],
+  idempotencyKey: string,
+  currency: string,
+): Promise<void> {
+  await unwrap(
+    client.api.POST('/api/v1/business/{businessId}/payments/split', {
+      ...biz(businessId),
+      body: splitBody(orderId, rows, idempotencyKey, currency),
+    }),
+  );
+}
+
+/** A UPI QR for this amount (`POST …/qr/payment`); the string is rendered as the QR. */
+export async function generateUpiQr(
+  client: PolicyClient,
+  businessId: string,
+  amountMinor: bigint,
+  currency: string,
+  note: string,
+): Promise<{ upiString: string }> {
+  const raw = (await unwrap(
+    client.api.POST('/api/v1/business/{businessId}/qr/payment', {
+      ...biz(businessId),
+      body: { amount: toApiAmount(amountMinor, currency), transactionNote: note },
+    }),
+  )) as { upiString?: unknown };
+  if (typeof raw.upiString !== 'string' || !raw.upiString) throw new Error('No UPI QR was returned');
+  return { upiString: raw.upiString };
+}
+
+// ── Manager approval (BE-POS-03) ────────────────────────────────────────
+
+export async function fetchApprovers(client: PolicyClient, businessId: string): Promise<PosApprover[]> {
+  return parseApprovers(
+    await unwrap(
+      client.api.GET('/api/v1/business/{businessId}/manager-pin/approvers', biz(businessId)),
+    ),
+  );
+}
+
+export interface Approval {
+  readonly token: string;
+  readonly expiresAt: string;
+  readonly approverName: string;
+}
+
+/**
+ * Exchange a manager's PIN for a single-use approval token (POS-FR-69, -70).
+ * The PIN goes in this one request body and nowhere else; the token is held
+ * in memory for the retry only.
+ */
+export async function requestApproval(
+  client: PolicyClient,
+  businessId: string,
+  body: { approverMemberId: string; pin: string; discount: { type: 'fixed' | 'percentage'; value: number } },
+): Promise<Approval> {
+  const raw = await unwrap(
+    client.api.POST('/api/v1/business/{businessId}/manager-approvals', { ...biz(businessId), body }),
+  );
+  return {
+    token: raw.approvalToken,
+    expiresAt: raw.expiresAt,
+    approverName: raw.approver.name || 'Manager',
+  };
+}
