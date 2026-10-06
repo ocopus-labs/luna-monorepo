@@ -19,7 +19,7 @@ import type { Server, ServerOptions } from 'socket.io';
  * polls must hit the same instance). WebSocket-only clients do not.
  */
 export class RedisIoAdapter extends IoAdapter {
-  private readonly logger = new Logger(RedisIoAdapter.name);
+  protected override readonly logger = new Logger(RedisIoAdapter.name);
   private adapterConstructor: ReturnType<typeof createAdapter> | undefined;
   private pubClient: Redis | undefined;
   private subClient: Redis | undefined;

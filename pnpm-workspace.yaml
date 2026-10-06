@@ -18,8 +18,8 @@ onlyBuiltDependencies:
 # transitive copy to the app's own version): keep a single Nest core/common in
 # the graph so DI tokens and decorators are shared by every Nest plugin.
 overrides:
-  '@nestjs/core': ^11.1.28
-  '@nestjs/common': ^11.1.28
+  '@nestjs/core': ^11.2.7
+  '@nestjs/common': ^11.2.7
 
 # Install scripts deliberately not run: @firebase/util and protobufjs only print
 # notices, and msgpackr-extract falls back to its prebuilt/JS path.
