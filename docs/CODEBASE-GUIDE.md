@@ -1,6 +1,6 @@
 # Codebase Guide — how things should be done
 
-This is the contributor's guide for the RestaurantPro platform: the repo layout, the
+This is the contributor's guide for the ocopus monorepo: the repo layout, the
 conventions that keep the code coherent, and step-by-step recipes for adding backend and
 frontend features the right way. It complements `CLAUDE.md` (the quick-reference rules) with
 the *why* and the *how*.
@@ -12,17 +12,22 @@ the *why* and the *how*.
 ## 1. Repository layout
 
 ```
-ocopus/                    outer git repo — docs + gitlinks to backend/frontend
-├── backend/               NestJS 11 + Prisma + PostgreSQL  (its own git repo)
-├── frontend/              SvelteKit 2 + Svelte 5 + Tailwind v4  (its own git repo)
-└── docs/                  architecture, audits, plans, this guide
+ocopus/                    one git repo — pnpm workspaces + Turborepo (Node 24, pnpm 10)
+├── apps/
+│   ├── api/               NestJS 11 + Prisma + PostgreSQL  (package `api`)
+│   ├── web/               new SvelteKit 2 + Svelte 5 app, built from docs/frontend/prd (planned)
+│   └── marketing/         Astro static marketing site  (package `marketing`)
+├── packages/              config today; domain, contract, validation, client-core, ui planned
+├── docs/                  architecture, audits, plans, PRDs, this guide
+└── .claude/               Claude Code agents, skills, hooks
 ```
 
-- **`backend/` and `frontend/` are independent git repositories** (the outer repo tracks them
-  as gitlinks — there is no `.gitmodules`). Commit backend changes in `backend/`, frontend in
-  `frontend/`, and docs in the outer repo. A single feature usually means **two PRs** (one per
-  repo) plus optional doc commits in the outer repo.
-- Never bump the outer-repo gitlink to an unmerged feature-branch SHA.
+- **Everything is one repository** (see `docs/MONOREPO-PLAN.md`). A feature that touches the
+  API, the web app and docs is **one branch and one PR**; there are no submodules or gitlinks.
+- The old SvelteKit frontend is archived (`ocopus-labs/frontend`); `docs/frontend/current/`
+  documents it at `b6504fd`. It is not in this repo.
+- Run tasks from the root: `pnpm turbo run typecheck test build`, or one workspace with
+  `pnpm --filter api <script>`.
 
 ## 2. Branch & PR flow
 
@@ -96,77 +101,86 @@ that.** Instead:
 1. Edit `schema.prisma` (add the model + back-relation).
 2. Hand-author `prisma/migrations/<YYYYMMDDHHMMSS>_<name>/migration.sql` (match Prisma's
    generated SQL style — see existing migrations).
-3. `npx prisma generate` — regenerates the client types (reads the schema, not the DB).
-4. `npx prisma db execute --file <migration.sql> --schema prisma/schema.prisma` — applies the
-   additive change locally.
-5. `npx prisma migrate resolve --applied <name>` — records it so `migrate deploy` won't re-run.
+3. `pnpm --filter api db:generate` — regenerates the client types (reads the schema, not the
+   DB). On Windows it fails while the API dev server holds the query-engine DLL.
+4. `pnpm --filter api exec prisma db execute --file <migration.sql> --schema prisma/schema.prisma`
+   — applies the additive change locally.
+5. `pnpm --filter api exec prisma migrate resolve --applied <name>` — records it so
+   `migrate deploy` won't re-run.
 
 Migrations are authored + applied to **local dev only** here; **call out in the PR that
 staging/prod still need `prisma migrate deploy`.**
 
 ### Testing
-- `npx jest path/to/file.spec.ts` for one file; `npm run test` for all.
+- `pnpm --filter api exec jest src/modules/<f>/<file>.spec.ts` for one file;
+  `pnpm --filter api test` for all (baseline 124 suites / 2022 tests).
 - Mock `PrismaService` with `jest.fn()`s. For services that use `$transaction`, mock it to run
   both the callback form (`cb(prismaMock)`) and the array form (`Promise.all(arg)`).
 - The only expected standing failure is `app.controller.spec.ts` (a pre-existing ESM-parse
   issue) — everything else must pass.
 
 ### Per-PR checklist (backend)
-`npx tsc --noEmit` clean · `npx jest <touched>` green · `npx prettier --write` + `npx eslint`
-on touched files (the repo has pre-existing lint debt — don't add new categories; match the
-file's existing style).
+`pnpm --filter api typecheck` clean · `pnpm --filter api exec jest <touched>` green ·
+`pnpm --filter api exec prettier --write` + `pnpm --filter api exec eslint` on touched files
+(the API has pre-existing lint debt — don't add new categories; match the file's existing
+style). `pnpm --filter api lint` only checks; never run `lint:fix` across the API (its
+`--fix` strips Prisma-required `as object` casts and breaks `tsc`).
 
-## 4. Frontend (SvelteKit + Svelte 5 runes)
+## 4. Web app (`apps/web`, SvelteKit 2 + Svelte 5 runes) — being rebuilt
+
+The old frontend is archived; the new app is built from the PRDs in `docs/frontend/prd/`
+(start with `00-foundations.md`), with `docs/frontend/GAPS.md` as the list of what the old
+app got wrong. The packages below are planned for phase P4/P6 and may not exist yet.
 
 ### Structure
-- File-based routes under `src/routes/` with groups `(auth)`, `(public)`, `(protected)`, and
-  business-scoped `(protected)/[business]/[slug]/`.
-- Typed API clients in `src/lib/api/` (one module per backend feature).
-- Domain components in `src/lib/components/{feature}/`; shared shadcn primitives in
-  `src/lib/components/ui/`.
+- Routes, layouts, guards and page composition live in `apps/web`. Business rules don't.
+- Shared code lives in packages, in this dependency direction: `domain` ← `validation` ←
+  `contract` ← `client-core` ← `ui` ← `apps/web` (PRD 00 §14).
+- Roles, permissions, business types, feature registry and statuses come from
+  `packages/domain`; API types and the typed client from `packages/contract` (generated from
+  the API's OpenAPI); zod schemas from `packages/validation`. Don't hand-copy them.
+- Data fetching uses TanStack Query through `packages/client-core` (per-query keys, real
+  invalidation, no shared GET cache).
 - Svelte 5 runes: `$state`, `$derived`, `$props`, `$effect`, `{#snippet}` / `{@render}`.
 
 ### UI conventions (enforced — see CLAUDE.md)
-- **shadcn components, never raw HTML controls**: `Button` (not `<button>`), `Input`/`Textarea`
-  (not `<input>`/`<textarea>`), `Checkbox`, `Select`/`NativeSelect`, and `Field.Field` +
-  `Field.Label` for labelled fields (not raw `<label>`). Canonical form example:
-  `src/lib/components/business-setup/business-essentials-step.svelte`.
+- **`packages/ui` components, never raw HTML controls.** `packages/ui` is our own library on
+  Bits UI (no shadcn): `Button` (not `<button>`), `Input`/`Textarea`/`Checkbox`/`Switch`,
+  `Select`/`NativeSelect`/`Combobox`, `Dialog`/`Sheet`, and `Field` (Label, Description,
+  Error) for labelled fields. Missing primitives are added to `packages/ui` with a story, a
+  unit test and an axe test.
 - **Design tokens only**: greys → `background`/`card`/`muted`/`border`/`foreground`; brand →
-  `primary`; status → `destructive`/`success`/`warning`. No `bg-gray-*` / raw hex. Categorical
-  blue/amber accents only with full `dark:` pairs. `scripts/check-design-tokens.mjs` (in
-  `npm run lint`) fails the build otherwise.
-- **Loading**: structure-aware `<Shimmer>` or `Skeleton`, rendered over `placeholder*` data.
+  `primary`; status → `destructive`/`success`/`warning`/`info`. No `bg-gray-*` / raw hex.
+  Categorical accents only with full `dark:` pairs. Until `packages/ui` ships its token lint,
+  review and the `check-frontend-conventions` hook enforce this.
+- **Loading**: structure-mirroring `Skeleton`/`Shimmer` inside a `Section` boundary.
 
-### API clients
-Follow the `src/lib/api/customer-me.ts` shape: exported types + thin functions using
-`getApiClient()` / `createApiClient({ fetch })`, one per endpoint.
-
-### Per-PR checklist (frontend)
-`npm run check` adds **0 new** svelte-check errors (there's a known baseline of pre-existing
-errors — compare counts) · `npm run lint:tokens` passes · `npx prettier --write` on touched
-files (watch the CRLF gotcha: this environment writes CRLF but the repo is LF — always run
-prettier after editing).
+### Per-PR checklist (web)
+`pnpm turbo run typecheck test build --filter=web...` green · per-file eslint and prettier on
+touched files (watch the CRLF gotcha: this environment writes CRLF but the repo is LF).
 
 ## 5. Recipe — add a feature end to end
 
-Example: a new business-scoped, toggleable feature ("promos").
+Example: a new business-scoped, toggleable feature ("promos"). API and web land in **one
+branch and one PR**.
 
-**Backend**
+**API**
 1. `git checkout dev && git checkout -b feat/promos`.
-2. Add model(s) + back-relation to `schema.prisma`; hand-author the migration (§3).
-3. Create `src/modules/promo/` (module, service, controller, dto, index); register in
-   `app.module.ts`.
+2. Add model(s) + back-relation to `apps/api/prisma/schema.prisma`; hand-author the
+   migration (§3).
+3. Create `apps/api/src/modules/promo/` (module, service, controller, dto, index); register
+   in `app.module.ts`.
 4. Service holds the logic + validation; controller is thin, `@BusinessRoles(...)`-guarded.
    If it should be toggleable, add the slug to `feature-registry.ts` and
    `@RequireBusinessFeature('promos')`.
-5. Write `*.spec.ts` for the service. `tsc` + jest + prettier + eslint. Commit, push, open PR
-   → `dev`. Note any unapplied migration in the PR.
+5. Write `*.spec.ts` for the service. Typecheck + jest + prettier + per-file eslint.
 
-**Frontend**
-6. `git checkout dev && git checkout -b feat/promos` (independent files where possible).
-7. Add the API client in `src/lib/api/`.
-8. Build UI from shadcn primitives + tokens + Shimmer. `npm run check` (0 new errors) +
-   `lint:tokens` + prettier. Commit, push, open PR → `dev`.
+**Web** (same branch)
+6. Regenerate the contract once `packages/contract` exists, so the new endpoints are typed.
+7. Build the page in `apps/web` against its PRD, from `packages/ui` components + tokens, with
+   data through `packages/client-core`.
+8. `pnpm turbo run typecheck test build`, commit, and open one PR → `dev`. Note any unapplied
+   migration in the PR.
 
 ## 6. Gotchas seen in practice
 - **Stale `.git/index.lock`** appears in these repos (editor git poller). If it's 0 bytes and

@@ -144,7 +144,7 @@ npx prisma generate  # Regenerate Prisma client
 pnpm install           # Install deps
 pnpm run start:dev     # Hot-reload development
 pnpm run build         # Compile to dist/
-pnpm run lint          # ESLint + fix
+pnpm run lint          # ESLint (check only; lint:fix autofixes, never across the API)
 pnpm test              # Jest unit tests
 pnpm test:e2e          # End-to-end tests
 ```

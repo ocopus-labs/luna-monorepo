@@ -4,102 +4,111 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Multi-tenant SaaS POS & billing platform ("RestaurantPro") with separate backend and frontend directories. Designed for restaurants but being generalized to support any business type (salons, gyms, clinics).
+Multi-tenant SaaS POS & billing platform. One pnpm + Turborepo monorepo holds the API, the web app being rebuilt, the marketing site and the shared packages. Designed for restaurants but generalized to support any business type (salons, gyms, clinics); launch is restaurant-only (restaurant, cafe, bar, food truck), and the backend keeps every vertical. The working product name is pending (see `docs/MONOREPO-PLAN.md`); older docs say "RestaurantPro".
+
+| Path | What |
+|---|---|
+| `apps/api` | NestJS 11 API (Prisma, PostgreSQL, Redis, BullMQ, Socket.IO). Package name `api`. |
+| `apps/web` | **New** SvelteKit 2 + Svelte 5 app, being built from the PRDs in `docs/frontend/prd/` (phases P6/P7). Not scaffolded yet. Package name `web`. |
+| `apps/marketing` | Astro 7 + Tailwind v4 static marketing site. Package name `marketing`. |
+| `packages/config` | Shared tsconfig, ESLint flat config, Prettier. |
+| `packages/domain`, `contract`, `validation`, `client-core`, `ui` | Planned (phase P4): shared constants, the generated API contract and zod schemas, framework-agnostic client state, and our own UI components. |
+| `docs/` | Audits, plans, PRDs, API audit. `docs/frontend/current/` documents the **archived** old frontend (`ocopus-labs/frontend@b6504fd`); it is not in this repo. |
 
 ## Commands
 
-### Backend (`cd backend`)
+Node 24 (`.nvmrc`), pnpm 10 (`packageManager`). Run from the repo root unless noted.
+
+### Whole repo
 
 | Task | Command |
 |------|---------|
-| Install deps | `npm install` |
-| Dev server (port 3000) | `npm run start:dev` |
-| Build | `npm run build` |
-| Production | `npm run start:prod` |
-| Lint (ESLint + fix) | `npm run lint` |
-| Format (Prettier) | `npm run format` |
-| Unit tests | `npm run test` |
-| Single test file | `npx jest path/to/file.spec.ts` |
-| Watch tests | `npm run test:watch` |
-| E2E tests | `npm run test:e2e` |
-| Coverage | `npm run test:cov` |
-| Generate Prisma client | `npx prisma generate` |
-| Create migration | `npx prisma migrate dev --name <name>` |
-| Deploy migrations | `npx prisma migrate deploy` |
-| Seed database | `npm run seed` |
-| Docker dev | `docker-compose up --build` |
+| Install deps | `pnpm install` (CI: `pnpm install --frozen-lockfile`) |
+| Typecheck / test / build everything | `pnpm turbo run typecheck test build` |
+| One workspace (and its deps) | `pnpm turbo run build --filter=marketing` |
+| Lint (check only) | `pnpm turbo run lint` |
+| Regenerate the Prisma client | `pnpm turbo run db:generate` |
 
-### Frontend (`cd frontend`)
+Turbo tasks: `build`, `typecheck`, `lint`, `lint:fix`, `test`, `test:e2e`, `db:generate`, `dev`. `build`/`typecheck`/`lint`/`test` depend on `db:generate`, so they run `prisma generate` first (see the Windows DLL note under Migrations).
+
+### API (`apps/api`, `pnpm --filter api <script>`)
 
 | Task | Command |
 |------|---------|
-| Install deps | `npm install` |
-| Dev server (Vite, proxies /api to :3000) | `npm run dev` |
-| Build | `npm run build` |
-| Type check | `npm run check` |
-| Lint (Prettier + ESLint) | `npm run lint` |
-| Format | `npm run format` |
-| E2E tests (Playwright) | `npm run test:e2e` |
-| Storybook (port 6006) | `npm run storybook` |
+| Dev server (port 3000) | `pnpm --filter api start:dev` |
+| Build | `pnpm --filter api build` |
+| Production | `pnpm --filter api start:prod` (`node dist/main`) |
+| Typecheck | `pnpm --filter api typecheck` |
+| Lint (check only, no `--fix`) | `pnpm --filter api lint` — reports ~2000 pre-existing errors; lint the files you touched: `pnpm --filter api exec eslint src/modules/<f>/<file>.ts` |
+| Autofix lint | **Don't** run `lint:fix` across the API: `--fix` strips Prisma-required `as object` assertions and breaks `tsc`. Fix single files only. |
+| Format (Prettier) | `pnpm --filter api format` |
+| Unit tests | `pnpm --filter api test` (baseline: 124 suites / 2022 tests) |
+| Single test file | `pnpm --filter api exec jest src/modules/<f>/<file>.spec.ts` |
+| Watch / coverage / e2e | `pnpm --filter api test:watch` · `test:cov` · `test:e2e` |
+| Generate Prisma client | `pnpm --filter api db:generate` |
+| Apply migrations (deploy) | `pnpm --filter api exec prisma migrate deploy` |
+| Seed database | `pnpm --filter api seed` |
+| Docker image (from the repo root) | `docker build -f apps/api/Dockerfile .` |
+| Local Postgres/Redis | `docker compose up` (root `docker-compose.yml`) |
+
+Never run `prisma migrate dev` / `migrate reset` — see Migrations below.
+
+### Marketing (`apps/marketing`)
+
+| Task | Command |
+|------|---------|
+| Dev server (port 4321) | `pnpm --filter marketing dev` |
+| Build | `pnpm turbo run build --filter=marketing` |
+| Typecheck | `pnpm --filter marketing typecheck` (`astro check`) |
+
+### Web (`apps/web`)
+
+Not scaffolded yet. It will expose the same `dev`/`build`/`typecheck`/`lint`/`test` scripts and is run as `pnpm --filter web <script>`.
 
 ## Architecture
 
-### Backend — NestJS 11 + Prisma + PostgreSQL
+### API — NestJS 11 + Prisma + PostgreSQL (`apps/api`)
 
 - **`src/modules/`** — Feature modules, each with `module.ts`, `controller.ts`, `service.ts`, `index.ts` barrel export
 - **`src/lib/`** — Shared utilities (constants, decorators, guards, adapters). No `@Module` or `@Injectable` here
 - **`prisma/`** — Schema, migrations, seed script
 
 Key architectural decisions:
-- **Body parser disabled globally** in `main.ts` — Better Auth needs raw request access. Raw body capture is set up separately for `/webhook/dodo` (signature verification). JSON/URL-encoded parsing is applied to `/api/**` with 5MB limit.
-- **Global API prefix**: `api/v1` (excludes the `webhook/*` routes) — so a `@Controller('account')` serves `/api/v1/account/…`
-- **CORS**: Dynamic origin from `FRONTEND_URL` env var (defaults to `http://localhost:5173`)
-- **Auth handler**: Better Auth mounted directly on Express at `/api/auth`, outside NestJS pipeline
+- **Body parser disabled globally** in `main.ts` — Better Auth needs raw request access. Raw body capture is set up separately for the payment webhooks (signature verification). JSON/URL-encoded parsing is applied to `/api/**` with a 5MB limit.
+- **Global API prefix**: `api/v1`, excluding the `webhook/*`, `health*`, `api/auth/*` and `api/customer-auth/*` routes — so a `@Controller('account')` serves `/api/v1/account/…`
+- **CORS**: origins from the comma-separated `FRONTEND_URL` env var (defaults to `http://localhost:5173`)
+- **Auth handlers**: Better Auth mounted directly on Express at `/api/auth` (staff) and `/api/customer-auth` (end customers), outside the NestJS pipeline
 - **Multi-tenancy**: All business data scoped by `restaurantId`. Three global guards enforce isolation:
   1. `AuthGuard` — valid session required
   2. `RolesGuard` — checks `@BusinessRoles()` decorator
   3. `BusinessAccessGuard` — verifies membership via `BusinessUser` table, sets `req.businessUser`
 - **Role hierarchy**: `SUPER_ADMIN > FRANCHISE_OWNER > BUSINESS_OWNER > MANAGER > STAFF > VIEWER`
-- **Rate limiting**: 3-tier throttling (3/1s, 20/10s, 100/60s)
+- **Rate limiting**: 3-tier throttling — 15/1s, 100/10s, 300/60s (`app.module.ts`; Redis-backed storage when `REDIS_URL` is set). Individual routes override with `@Throttle`.
 - **Multi-business generalization**: Permissions in `roles.constants.ts` are already vertical-neutral (`operations:*`, `catalog:*`, `scheduling:*`, `staff:*`, `billing:*`), so nothing needs translating at the permission layer — a salon and a restaurant both check `operations:create`. `business-adapter.ts` only supplies the *display labels* for those generic resources ("operations" → Orders for a restaurant, Appointments for a salon), used on the team permissions screen.
-- **Business types**: the canonical list is `BUSINESS_TYPES` in `modules/business/config/business-types.config.ts`. Three places must agree with it: `feature-registry.ts` (`BUSINESS_TYPE_CONFIGS`), `business-adapter.ts` (`RESOURCE_LABELS`), and — in the separate frontend repo — `src/lib/types/business.ts` (`VALID_BUSINESS_TYPES`). `business-types.spec.ts` asserts the first three; `frontend/scripts/check-business-types.mjs` (wired into frontend `npm run lint`) diffs the fourth. Adding a type means touching all four.
+- **Business types**: the canonical list is `BUSINESS_TYPES` in `modules/business/config/business-types.config.ts`. Two places in the API must agree with it: `feature-registry.ts` (`BUSINESS_TYPE_CONFIGS`) and `business-adapter.ts` (`RESOURCE_LABELS`); `business-types.spec.ts` asserts all three. Adding a type means touching all three (and the web app's copy, until P4 moves these constants into `packages/domain` and the web app imports them instead).
 
-### Frontend — SvelteKit 2 + Svelte 5 (runes) + Tailwind CSS v4
+### Web — SvelteKit 2 + Svelte 5 (runes) + Tailwind CSS v4 (`apps/web`, being built)
 
-- **`src/routes/`** — SvelteKit file-based routing with route groups: `(auth)`, `(public)`, `(protected)`
-- **`src/lib/api/`** — Typed API client modules (one per backend feature)
-- **`src/lib/components/ui/`** — shadcn-svelte base components (55+)
-- **`src/lib/components/`** — Domain components organized by feature (pos, global, chart, etc.)
-- **`src/lib/auth.ts`** — Better Auth client setup
+The old frontend is archived and is **not** the template. Build against the PRDs: `docs/frontend/prd/00-foundations.md` (app shell, auth, capability map, data layer, errors, money, realtime, design system, package boundaries) and the per-area PRDs `01`–`19`. `docs/frontend/GAPS.md` lists what the old app got wrong.
 
-Key architectural decisions:
-- **Business-scoped routes**: `(protected)/[business]/[slug]/` — dynamic segments for multi-tenant navigation
-- **Production adapter**: `svelte-adapter-bun` (change in `svelte.config.js` for other runtimes)
-- **PWA**: Configured via `@vite-pwa/sveltekit` with service worker caching strategies (CacheFirst for fonts, NetworkFirst for API with 5min TTL, NetworkOnly for auth)
-- **Code splitting**: Manual chunks for d3/charts, socket.io, @tanstack/table, auth, UI vendors
-- **Preprocessors**: vitePreprocess + mdsvex (supports `.svx` files)
-- **Check `@ieedan/shadcn-svelte-extras`** before creating new UI components (per Cursor rules)
+- Data fetching: TanStack Query in `packages/client-core` (per-query keys, real invalidation; no shared GET cache).
+- API types and client come from `packages/contract` (generated from the API's OpenAPI); zod schemas from `packages/validation`. Don't hand-write request/response types.
+- Roles, permissions, business types, feature registry, statuses: import from `packages/domain`; don't copy literals.
+- Deploy: `@sveltejs/adapter-node` in Docker (Node 24).
+- Package dependency direction: `domain` ← `validation` ← `contract` ← `client-core` ← `ui` ← `apps/web` (PRD 00 §14).
 
-### Frontend UI conventions (MUST follow)
+### Web UI conventions (MUST follow)
 
-These are enforced in review; new UI that violates them will be sent back.
+These are enforced in review; new UI that violates them will be sent back. Source: PRD 00 §13.
 
-- **Use shadcn components, never raw HTML controls.** Interactive/form elements must use the shared `src/lib/components/ui/` primitives:
-  - `Button` (`$lib/components/ui/button`) instead of `<button>` — use `variant` (`default`/`outline`/`secondary`/`ghost`/`destructive`) and `size` (`default`/`sm`/`lg`/`icon`/`icon-sm`/…) rather than hand-rolled classes.
-  - `Input` / `Textarea` instead of `<input>` / `<textarea>`; `Checkbox` instead of `<input type="checkbox">`; `Select`/`NativeSelect` instead of `<select>`.
-  - Labelled fields use `Field.Field` + `Field.Label` (+ `Field.Description`/`Field.Error`) from `$lib/components/ui/field` — never a raw `<label>` + input. See `src/lib/components/business-setup/business-essentials-step.svelte` for the canonical pattern.
-  - Before building a new component, check `src/lib/components/ui/` and `@ieedan/shadcn-svelte-extras`.
-- **Design tokens only — no hardcoded colours.** Use semantic tokens: `background`/`card`/`muted`/`border`/`foreground` (greys), `primary` (brand), `destructive`/`success`/`warning` (status). Never use `bg-gray-*`/`text-gray-*` or raw-hex utilities (`bg-[#…]`). Categorical accents (blue = delivery/info, amber = loyalty/COD) are allowed **only** with full `dark:` pairs. The `frontend/scripts/check-design-tokens.mjs` guardrail (wired into `npm run lint`) fails the build on grey/hex utilities. Both repo guardrails run **first** in that script (`npm run lint:guards`), ahead of `prettier`/`eslint`: `eslint .` currently reports ~1150 pre-existing errors, and behind an `&&` chain that meant the guards never executed at all. Run `npm run lint:guards` on its own for a fast check.
-- **Loading states** use the structure-aware `<Shimmer>` (`@shimmer-from-structure/svelte`) or `Skeleton` — render `placeholder*` data while loading so the skeleton mirrors the real layout. Don't hand-roll `animate-pulse` bars.
-- **Navigation**: prefer `goto()` from `$app/navigation`; the ordering surface's raw `goto(\`/…\`)` idiom is fine (the `no-navigation-without-resolve` lint rule is pre-existing debt, not enforced).
-
-Environment variables:
-- **`PUBLIC_API_BASE`** — Backend API base URL for API client calls
-- **`PUBLIC_SUPPORT_EMAIL`** — Support contact address shown in UI
-- **`PUBLIC_BACKEND_URL`** — Optional. Public backend origin used to display webhook URLs in payment credentials settings. Leave empty in dev (auto-detects from `window.location`); set to e.g. `https://api.yourdomain.com` in production.
-- **`PUBLIC_MAP_TILE_URL`** / **`PUBLIC_MAP_TILE_ATTRIBUTION`** — Optional. Tile source for `LocationMap` (`$lib/components/global/location-map.svelte`). Defaults to OpenStreetMap's public tiles, which are fine for dev but not intended for heavy commercial traffic — point these at a paid host (MapTiler/Stadia/Protomaps) before scaling. Provider changes are config-only.
+- **Use `packages/ui` components, never raw HTML controls.** `packages/ui` is our own component library on **Bits UI** headless primitives — there is **no shadcn**. `apps/web` never uses raw `<button>`, `<input>`, `<select>`, `<textarea>`, `<dialog>` or a raw `<label>` + control pair: use `Button`/`IconButton`, `Input`/`NumberInput`/`MoneyInput`/`Checkbox`/`Switch`, `Select`/`NativeSelect`/`Combobox`, `Textarea`, `Dialog`/`AlertDialog`/`Sheet`, and `Field` (Label, Description, Error). A missing primitive is added to `packages/ui` (with a story, unit test and axe test), not hand-rolled in the app.
+- **Design tokens only — no hardcoded colours.** Semantic tokens from the Tailwind v4 `@theme`: `background`/`card`/`muted`/`border`/`foreground` (greys), `primary` (brand), `destructive`/`success`/`warning`/`info` (status). Never `bg-gray-*`/`text-gray-*` or raw-hex utilities (`bg-[#…]`). Categorical accents only with full `dark:` pairs. Until `packages/ui` ships its token lint, review and the `check-frontend-conventions` hook are the gate.
+- **Loading states** use the structure-mirroring `Skeleton`/`Shimmer` from `packages/ui`, inside a `Section` boundary — never hand-rolled `animate-pulse` bars, and never `.catch(() => empty)`.
+- **Accessibility**: WCAG 2.2 AA, keyboard-operable flows, touch targets ≥ 44px (POS/KDS ≥ 48px).
 
 ## Critical Patterns
+
+Paths below are relative to `apps/api` unless stated.
 
 - **Module imports**: Always import from barrel `index.ts` — `import { X } from 'src/modules/feature'`, not from `.service.ts` directly
 - **New modules**: Create in `src/modules/{feature}/` with `module.ts`, `service.ts`, `controller.ts`, `index.ts`, and optional `config/`, `interfaces/` subdirectories
@@ -111,18 +120,19 @@ Environment variables:
 - **Feature gating**: To gate a business-scoped endpoint behind a toggleable feature, use `@RequireBusinessFeature('<slug>')` (from `src/lib/common`) with a slug that exists in `src/modules/business/config/feature-registry.ts`. Enforcement is **live** — the global `FeatureAccessGuard` 403s (`FEATURE_DISABLED`) when the business hasn't enabled it. A slug not in the registry is a permanent 403. Plan-tier gating (`@RequireFeature` + `SubscriptionGuard`) is a separate, older path.
 - **Money-path changes** (order/payment/pricing/inventory): must ship with unit tests; re-validate prices server-side (never trust client amounts); record side-effects inside the order-creation transaction.
 - **End-customer PII**: the `EndCustomer` identity domain stores PII (phone, addresses) in plaintext today; the per-restaurant `Customer` model uses field-level AES-256-GCM + a blind index. Match the domain you're in; don't introduce plaintext PII into the encrypted `Customer` path. **Anything that copies `Customer` data elsewhere must encrypt it too** — the assistant transcript does this in `agent/agent-message-parts.ts`, which encrypts tool `input`/`output` in `agent_messages.parts` while leaving text parts readable because message search matches on them.
-- **Migrations under dev-DB drift**: `prisma migrate dev` wants to **reset** the local DB (drift). Do NOT reset. Hand-author `prisma/migrations/<ts>_<name>/migration.sql`, then `prisma generate` (types), `prisma db execute --file …` (apply), and `prisma migrate resolve --applied <name>` (record). Migrations are authored but **not** applied to staging/prod here — call that out in the PR.
+- **Migrations under dev-DB drift**: `prisma migrate dev` wants to **reset** the local DB (drift). Do NOT reset. Hand-author `apps/api/prisma/migrations/<ts>_<name>/migration.sql`, then from `apps/api`: `pnpm exec prisma generate` (types), `pnpm exec prisma db execute --file …` (apply), and `pnpm exec prisma migrate resolve --applied <name>` (record). Migrations are authored but **not** applied to staging/prod here — call that out in the PR. On Windows `prisma generate` fails while the API dev server holds the query-engine DLL; don't kill the server — ask the user.
+- **One lockfile**: `pnpm-lock.yaml` only. Don't add `package-lock.json` or `bun.lock` anywhere.
 
 ## How to contribute
 
-See **`docs/CODEBASE-GUIDE.md`** for the full end-to-end guide: repo layout, the feature→`dev`→`main` branch flow, how to add a backend module and a frontend feature the right way, and the verification checklist (tsc/tests/lint/tokens) each PR must pass.
+See **`docs/CODEBASE-GUIDE.md`** for the end-to-end guide and **`docs/MONOREPO-PLAN.md`** for the repo layout and phases. Branch flow is feature → `dev` → `main`, one PR per change across apps and packages (no submodules). Every PR passes `pnpm install --frozen-lockfile` and `pnpm turbo run typecheck test build`, with per-file lint on what you touched.
 
 ## Claude Code tooling
 
-**`.claude/README.md`** documents the project-scoped agents, skills, and hooks. Highlights:
+**`.claude/README.md`** documents the project-scoped agents, skills, and hooks. Hooks run from the repo root (`node .claude/hooks/…`). Highlights:
 
-- **Blocking hooks** deny three known footguns with an explanation: `prisma migrate dev/reset` (would reset the drifted dev DB), killing dev servers, and repo-wide `npm run lint` in `backend/` (its `--fix` strips Prisma-required `as object` assertions and breaks `tsc`). Lint per file instead; frontend `npm run lint` is safe.
-- **Advisory hooks** flag UI-convention violations, tenant-scoping gaps, and Customer-PII mistakes as you edit. They never block.
+- **Blocking hooks** deny three known footguns with an explanation: `prisma migrate dev/reset` (would reset the drifted dev DB), killing dev servers, and autofix lint across the API (`lint:fix` from the root, through turbo or `--filter api`, or `eslint --fix` over `src`) — it strips Prisma-required `as object` assertions and breaks `tsc`. Plain `lint` is check-only and allowed.
+- **Advisory hooks** flag UI-convention violations (`apps/web/src`, tokens in `packages/ui/src`), tenant-scoping gaps and Customer-PII mistakes (`apps/api/src`) as you edit. They never block.
 - **CRLF→LF** is normalized automatically on every edit.
 - **Specialist agents** — `tenant-isolation-auditor`, `money-path-reviewer`, `pii-boundary-auditor`, `ui-convention-enforcer`, `api-contract-checker`, `backend-module-scaffolder`, `prisma-migration-author`, `test-author`.
 - **Skills** — `verify-changes`, `add-backend-module`, `add-frontend-feature`, `prisma-migration`, `feature-gating`, `ship-pr`, `pii-and-compliance`, `currency-and-time`.
