@@ -1,0 +1,386 @@
+import {
+  can,
+  type CapabilityContext,
+  type CapabilityReason,
+  type RouteRef,
+} from './can';
+import { getFeatureLabel } from './feature-registry';
+import { OWNER_ROLES, type UserRole } from './roles';
+
+/**
+ * The tenant nav list (PRD 00 §4.3, `FND-FR-14`, `-118`, `-119`): one ordered,
+ * grouped list that the sidebar, the mobile bottom nav and the "More" sheet
+ * all filter through `can()`, so they can never disagree.
+ *
+ * `path` is relative to the tenant base `/{business.type}/{slug}`. `icon` is a
+ * Lucide icon name; the app maps it to a component. Each item names the API
+ * route its page depends on, so role, feature and plan gates come from the
+ * generated capability manifest instead of hand-written role lists.
+ */
+
+export type NavGroupId =
+  | 'overview'
+  | 'operations'
+  | 'catalog'
+  | 'customers'
+  | 'finance'
+  | 'team'
+  | 'settings';
+
+export interface NavGroup {
+  readonly id: NavGroupId;
+  readonly label: string;
+}
+
+export interface NavItem {
+  readonly id: string;
+  readonly group: NavGroupId;
+  /** Static label; feature-backed items use the feature's per-type label instead. */
+  readonly label: string;
+  readonly path: string;
+  readonly icon: string;
+  /** Feature slug whose per-type label names the item and which must be enabled. */
+  readonly feature?: string;
+  readonly route: RouteRef;
+}
+
+export const NAV_GROUPS: readonly NavGroup[] = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'operations', label: 'Operations' },
+  { id: 'catalog', label: 'Menu & stock' },
+  { id: 'customers', label: 'Customers' },
+  { id: 'finance', label: 'Finance' },
+  { id: 'team', label: 'Team' },
+  { id: 'settings', label: 'Business' },
+];
+
+const biz = (rest: string, method: RouteRef['method'] = 'GET'): RouteRef => ({
+  method,
+  path: `/api/v1/business/:businessId/${rest}`,
+});
+
+export const NAV_ITEMS: readonly NavItem[] = [
+  {
+    id: 'dashboard',
+    group: 'overview',
+    label: 'Dashboard',
+    path: '/dashboard',
+    icon: 'LayoutDashboard',
+    route: biz('analytics/dashboard'),
+  },
+  {
+    id: 'assistant',
+    group: 'overview',
+    label: 'Assistant',
+    path: '/assistant',
+    icon: 'Sparkles',
+    feature: 'ai-assistant',
+    route: biz('agent/sessions'),
+  },
+
+  {
+    id: 'pos',
+    group: 'operations',
+    label: 'POS',
+    path: '/pos',
+    icon: 'CreditCard',
+    feature: 'pos',
+    route: biz('orders', 'POST'),
+  },
+  {
+    id: 'orders',
+    group: 'operations',
+    label: 'Orders',
+    path: '/orders',
+    icon: 'ClipboardList',
+    feature: 'orders',
+    route: biz('orders'),
+  },
+  {
+    id: 'kds',
+    group: 'operations',
+    label: 'Kitchen display',
+    path: '/kitchen-display',
+    icon: 'ChefHat',
+    feature: 'kds',
+    route: biz('kitchen-stations'),
+  },
+  {
+    id: 'tables',
+    group: 'operations',
+    label: 'Tables',
+    path: '/tables',
+    icon: 'Table2',
+    feature: 'tables',
+    route: biz('tables'),
+  },
+  {
+    id: 'reservations',
+    group: 'operations',
+    label: 'Reservations',
+    path: '/tables/reservations',
+    icon: 'CalendarCheck',
+    feature: 'reservations',
+    route: biz('reservations'),
+  },
+  {
+    id: 'waitlist',
+    group: 'operations',
+    label: 'Waitlist',
+    path: '/waitlist',
+    icon: 'Hourglass',
+    feature: 'reservations',
+    route: biz('waitlist/active'),
+  },
+  {
+    id: 'delivery',
+    group: 'operations',
+    label: 'Delivery',
+    path: '/delivery',
+    icon: 'Bike',
+    feature: 'delivery',
+    route: biz('delivery/active'),
+  },
+  {
+    id: 'appointments',
+    group: 'operations',
+    label: 'Appointments',
+    path: '/appointments',
+    icon: 'CalendarClock',
+    feature: 'appointments',
+    route: biz('appointments'),
+  },
+
+  {
+    id: 'menu',
+    group: 'catalog',
+    label: 'Menu',
+    path: '/menu',
+    icon: 'UtensilsCrossed',
+    feature: 'menu',
+    route: biz('menu'),
+  },
+  {
+    id: 'inventory',
+    group: 'catalog',
+    label: 'Inventory',
+    path: '/inventory',
+    icon: 'Package',
+    feature: 'inventory',
+    route: biz('inventory'),
+  },
+
+  {
+    id: 'customers',
+    group: 'customers',
+    label: 'Customers',
+    path: '/customers',
+    icon: 'Contact',
+    feature: 'customers',
+    route: biz('customers'),
+  },
+  {
+    id: 'loyalty',
+    group: 'customers',
+    label: 'Loyalty',
+    path: '/loyalty',
+    icon: 'Award',
+    feature: 'loyalty',
+    route: biz('loyalty/settings'),
+  },
+  {
+    id: 'coupons',
+    group: 'customers',
+    label: 'Coupons',
+    path: '/coupons',
+    icon: 'TicketPercent',
+    route: biz('coupons'),
+  },
+  {
+    id: 'campaigns',
+    group: 'customers',
+    label: 'Campaigns',
+    path: '/campaigns',
+    icon: 'Megaphone',
+    route: biz('campaigns'),
+  },
+  {
+    id: 'reviews',
+    group: 'customers',
+    label: 'Reviews',
+    path: '/reviews',
+    icon: 'Star',
+    route: biz('reviews'),
+  },
+
+  {
+    id: 'payments',
+    group: 'finance',
+    label: 'Payments',
+    path: '/payments',
+    icon: 'Wallet',
+    route: biz('payments'),
+  },
+  {
+    id: 'cash-drawer',
+    group: 'finance',
+    label: 'Cash drawer',
+    path: '/cash-drawer',
+    icon: 'Banknote',
+    route: biz('cash-drawer/current'),
+  },
+  {
+    id: 'expenses',
+    group: 'finance',
+    label: 'Expenses',
+    path: '/expenses',
+    icon: 'Receipt',
+    feature: 'expenses',
+    route: biz('expenses'),
+  },
+  {
+    id: 'analytics',
+    group: 'finance',
+    label: 'Analytics',
+    path: '/dashboard/analytics',
+    icon: 'ChartLine',
+    feature: 'analytics',
+    route: biz('analytics/sales'),
+  },
+  {
+    id: 'reports',
+    group: 'finance',
+    label: 'Reports',
+    path: '/dashboard/reports',
+    icon: 'FileChartColumn',
+    feature: 'analytics',
+    route: biz('analytics/report'),
+  },
+
+  {
+    id: 'team',
+    group: 'team',
+    label: 'Team',
+    path: '/team',
+    icon: 'Users',
+    feature: 'team',
+    route: biz('team'),
+  },
+
+  {
+    id: 'settings',
+    group: 'settings',
+    label: 'Settings',
+    path: '/settings',
+    icon: 'Settings',
+    route: biz('payment-credentials'),
+  },
+];
+
+/**
+ * Bottom-nav slot preferences per role (`FND-FR-118`): the first three items
+ * the caller may see fill the slots; the fourth slot is always "More".
+ */
+export const BOTTOM_NAV_PREFERENCES: Readonly<
+  Record<UserRole, readonly string[]>
+> = {
+  staff: ['pos', 'orders', 'tables', 'kds', 'reservations', 'menu'],
+  manager: ['dashboard', 'orders', 'pos', 'tables', 'menu'],
+  restaurant_owner: ['dashboard', 'orders', 'pos', 'menu'],
+  franchise_owner: ['dashboard', 'orders', 'pos', 'menu'],
+  super_admin: ['dashboard', 'orders', 'pos', 'menu'],
+  accountant: ['dashboard', 'payments', 'expenses', 'reports'],
+  viewer: ['dashboard', 'orders', 'menu', 'analytics'],
+};
+
+/** At most four slots, the last always "More" (`FND-FR-118`). */
+export const BOTTOM_NAV_SLOTS = 3;
+
+export type NavVisibility = 'shown' | 'locked' | 'hidden';
+
+export interface ResolvedNavItem extends NavItem {
+  readonly visibility: Exclude<NavVisibility, 'hidden'>;
+  readonly reason?: CapabilityReason;
+}
+
+export interface ResolvedNavGroup extends NavGroup {
+  readonly items: readonly ResolvedNavItem[];
+}
+
+/** How a nav entry renders for a capability outcome (§4.3 table). */
+export function navVisibility(
+  ctx: CapabilityContext,
+  item: NavItem,
+): { visibility: NavVisibility; reason?: CapabilityReason } {
+  const result = can(ctx, {
+    route: item.route,
+    features: item.feature ? [item.feature] : [],
+  });
+  if (result.allowed) return { visibility: 'shown' };
+  switch (result.reason) {
+    case 'plan':
+      return {
+        visibility: OWNER_ROLES.includes(ctx.role as UserRole)
+          ? 'locked'
+          : 'hidden',
+        reason: result.reason,
+      };
+    case 'grace_readonly':
+      return { visibility: 'shown', reason: result.reason };
+    default:
+      return { visibility: 'hidden', reason: result.reason };
+  }
+}
+
+export function navItemLabel(item: NavItem, businessType: string): string {
+  return item.feature
+    ? getFeatureLabel(item.feature, businessType)
+    : item.label;
+}
+
+/** The capability-filtered, grouped nav; groups with no visible item disappear. */
+export function resolveNav(
+  ctx: CapabilityContext,
+  items: readonly NavItem[] = NAV_ITEMS,
+): ResolvedNavGroup[] {
+  return NAV_GROUPS.map((group) => ({
+    ...group,
+    items: items
+      .filter((item) => item.group === group.id)
+      .flatMap((item): ResolvedNavItem[] => {
+        const { visibility, reason } = navVisibility(ctx, item);
+        if (visibility === 'hidden') return [];
+        const resolved: ResolvedNavItem = {
+          ...item,
+          label: navItemLabel(item, ctx.businessType),
+          visibility,
+          ...(reason ? { reason } : {}),
+        };
+        return [resolved];
+      }),
+  })).filter((group) => group.items.length > 0);
+}
+
+/**
+ * The bottom-nav slots before "More": the first `BOTTOM_NAV_SLOTS` items from
+ * the role's preference list that the sidebar shows unlocked.
+ */
+export function bottomNavItems(
+  groups: readonly ResolvedNavGroup[],
+  role: string,
+): ResolvedNavItem[] {
+  const shown = new Map(
+    groups
+      .flatMap((g) => g.items)
+      .filter((i) => i.visibility === 'shown')
+      .map((i) => [i.id, i] as const),
+  );
+  const prefs = BOTTOM_NAV_PREFERENCES[role as UserRole] ?? [];
+  const slots: ResolvedNavItem[] = [];
+  for (const id of prefs) {
+    const item = shown.get(id);
+    if (item) slots.push(item);
+    if (slots.length === BOTTOM_NAV_SLOTS) break;
+  }
+  return slots;
+}
