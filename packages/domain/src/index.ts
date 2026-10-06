@@ -13,3 +13,4 @@ export * from './capabilities';
 export * from './can';
 export * from './nav';
 export * from './palettes';
+export * from './preferences';

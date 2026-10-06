@@ -65,6 +65,11 @@ export const ERROR_CODES = {
     description:
       'Account deletion refused: the user owns a business that is not deleted, or founded an active franchise (BE-12). `details.businesses` and `details.franchises` list `{ id, name, slug }`; transfer or delete them first.',
   },
+  DEFAULT_BUSINESS_NOT_ACCESSIBLE: {
+    httpStatus: 400,
+    area: 'account',
+    description: 'Preferences `defaultBusinessId` is not a business the user can open (BE-36).',
+  },
 
   // ── Business context ─────────────────────────────────────────────────
   BUSINESS_NOT_FOUND: {
