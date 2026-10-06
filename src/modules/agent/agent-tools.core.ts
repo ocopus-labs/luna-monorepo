@@ -11,12 +11,14 @@
 
 import {
   USER_ROLES,
-  getRolePermissions,
+  getEffectivePermissions,
   type UserRole,
 } from 'src/lib/auth/roles.constants';
 import {
   DESTRUCTIVE_SCOPE,
   FEATURE_SCOPES,
+  filterScopesByFeatures,
+  graceReadOnlyScopes,
   type McpScope,
 } from 'src/modules/mcp/scopes';
 
@@ -62,6 +64,8 @@ const EXCLUDED_ROLES: ReadonlySet<string> = new Set([USER_ROLES.VIEWER]);
 export interface AgentAccess {
   scopes: string[];
   permissions: string[];
+  /** Scopes limited to read tools while the business is in feature grace. */
+  readOnlyScopes?: string[];
 }
 
 /**
@@ -89,19 +93,32 @@ export interface AgentAccess {
 export function deriveAgentAccess(
   role: string,
   memberPermissions?: readonly string[],
+  enabledFeatures?: readonly string[],
+  featureGraceExpiresAt?: Date | string | null,
 ): AgentAccess {
   if (EXCLUDED_ROLES.has(role) || !isKnownRole(role)) {
     return { scopes: [], permissions: [] };
   }
 
-  const scopes: McpScope[] = [...FEATURE_SCOPES];
+  // A scope whose feature the business has switched off is dropped (AI-04):
+  // with loyalty disabled the loyalty tools are as unreachable here as the
+  // loyalty routes are over HTTP. `undefined` means "not known" and keeps the
+  // historical all-scopes behaviour for callers that have no feature set.
+  const featureScopes = enabledFeatures
+    ? filterScopesByFeatures(FEATURE_SCOPES, enabledFeatures)
+    : [...FEATURE_SCOPES];
+  const scopes: McpScope[] = [...featureScopes];
   if (DESTRUCTIVE_ROLES.has(role)) scopes.push(DESTRUCTIVE_SCOPE);
 
-  const permissions = memberPermissions?.length
-    ? [...memberPermissions]
-    : getRolePermissions(role);
+  // Role defaults minus revocations; never more than the role (IDT-02).
+  const permissions = getEffectivePermissions(role, memberPermissions);
 
-  return { scopes, permissions };
+  // Feature grace: gated scopes keep their read tools only, as over HTTP (L3).
+  const readOnlyScopes = graceReadOnlyScopes(scopes, featureGraceExpiresAt);
+
+  return readOnlyScopes.length
+    ? { scopes, permissions, readOnlyScopes }
+    : { scopes, permissions };
 }
 
 function isKnownRole(role: string): role is UserRole {

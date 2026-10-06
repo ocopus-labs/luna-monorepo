@@ -13,6 +13,7 @@ import {
   HttpStatus,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
+import { AllowAnonymous } from '../../lib/common/decorators';
 import { CustomerAuthGuard } from '../../lib/common/guards/customer-auth.guard';
 import { EndCustomer } from '../../lib/common/decorators/end-customer.decorator';
 import { CustomerMeService } from './customer-me.service';
@@ -21,6 +22,11 @@ import { EndCustomerAnonymizationService } from './end-customer-anonymization.se
 import { CreateAddressDto, UpdateAddressDto } from './dto/address.dto';
 
 @Controller('customer-auth/me')
+// End customers never hold a staff session, so the global staff AuthGuard must
+// stand aside here or it 401s every request before CustomerAuthGuard runs.
+// This is not "public": CustomerAuthGuard below rejects anyone without a
+// customer session.
+@AllowAnonymous()
 @UseGuards(CustomerAuthGuard)
 export class CustomerMeController {
   constructor(

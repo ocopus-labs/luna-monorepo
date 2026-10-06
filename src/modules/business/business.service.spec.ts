@@ -394,6 +394,9 @@ describe('BusinessService — business-context cache invalidation', () => {
     };
     businessUser: { findFirst: jest.Mock };
     subscription: { findFirst: jest.Mock };
+    user: { findUnique: jest.Mock };
+    franchise: { findUnique: jest.Mock };
+    franchiseUser: { findFirst: jest.Mock };
   };
 
   const BUSINESS = {
@@ -432,7 +435,20 @@ describe('BusinessService — business-context cache invalidation', () => {
             Promise.resolve({ enabledFeatures: args.data.enabledFeatures }),
           ),
       },
-      businessUser: { findFirst: jest.fn().mockResolvedValue(null) },
+      // The caller's own (active) membership resolves; the owner lookup used
+      // for the subscription finds nothing.
+      businessUser: {
+        findFirst: jest.fn(({ where }: { where: { userId?: string } }) =>
+          Promise.resolve(
+            where.userId
+              ? { id: 'bu-1', role: 'restaurant_owner', permissions: [] }
+              : null,
+          ),
+        ),
+      },
+      user: { findUnique: jest.fn().mockResolvedValue({ banned: false }) },
+      franchise: { findUnique: jest.fn().mockResolvedValue(null) },
+      franchiseUser: { findFirst: jest.fn().mockResolvedValue(null) },
       subscription: {
         findFirst: jest.fn().mockResolvedValue({
           plan: { slug: 'enterprise', tier: 'ENTERPRISE' },
@@ -464,9 +480,10 @@ describe('BusinessService — business-context cache invalidation', () => {
 
   it('serves the second call from cache without re-querying', async () => {
     await service.getBusinessContext('user-1', 'acme');
+    const afterFirst = prisma.restaurant.findUnique.mock.calls.length;
     await service.getBusinessContext('user-1', 'acme');
 
-    expect(prisma.restaurant.findUnique).toHaveBeenCalledTimes(1);
+    expect(prisma.restaurant.findUnique).toHaveBeenCalledTimes(afterFirst);
   });
 
   it('strands every cached context when a feature is enabled', async () => {
@@ -479,9 +496,12 @@ describe('BusinessService — business-context cache invalidation', () => {
     // The old entries are still in the store — they expire on their own TTL —
     // but nothing can reach them any more, which is the guarantee that matters
     // when the store cannot pattern-delete a per-user key.
+    const beforeRefetch = prisma.restaurant.findUnique.mock.calls.length;
     await service.getBusinessContext('user-1', 'acme');
     expect(contextKeys()).toContain('biz-ctx:user-1:acme:v1');
-    expect(prisma.restaurant.findUnique).toHaveBeenCalledTimes(3);
+    expect(prisma.restaurant.findUnique.mock.calls.length).toBeGreaterThan(
+      beforeRefetch,
+    );
   });
 
   it('strands them on disable too', async () => {

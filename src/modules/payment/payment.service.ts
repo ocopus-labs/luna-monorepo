@@ -4,6 +4,9 @@ import {
   BadRequestException,
   ConflictException,
   Logger,
+  Optional,
+  ServiceUnavailableException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { Decimal } from '@prisma/client/runtime/library';
@@ -20,9 +23,46 @@ import type {
   Receipt,
   PaymentSummary,
 } from './interfaces';
+import { PAYMENT_METHODS } from './interfaces';
 import { TaxService } from 'src/modules/tax';
 import { CashDrawerService } from 'src/modules/cash-drawer';
 import { generatePaymentNumber, generateReceiptNumber } from 'src/lib/common';
+import {
+  SETTLED_PAYMENT_STATUSES,
+  closedSelfReportIdempotencyKey,
+  deriveOrderPaymentState,
+  GatewayCredentialsMissingException,
+  gatewayErrorMessage,
+  isDefinitiveGatewayRejection,
+  withGatewayTimeout,
+  loadOrderPayments,
+  lockOrderForPayment,
+  netSettled,
+  overpaymentPortionOfRefund,
+  recomputeOrderPaymentState,
+  roundMoney,
+  selfReportIdempotencyKey,
+  supersedePendingSelfReport,
+} from 'src/lib/payments';
+import type { Payment, Prisma, Refund } from '@prisma/client';
+import { Cron, CronExpression } from '@nestjs/schedule';
+import { randomUUID } from 'crypto';
+import { CronLock } from 'src/lib/locks';
+import { RazorpayService } from './razorpay/razorpay.service';
+import { StripeGateway } from './gateways/stripe.gateway';
+
+/** Order payment statuses with nothing left to collect. */
+const SETTLED_ORDER_STATUSES = ['paid', 'partially_refunded', 'refunded'];
+
+/**
+ * Lease on a pending gateway refund. The request that reserves a refund holds
+ * it while it calls the gateway; after an unknown outcome it is renewed for
+ * the whole wait window. Only once it lapses may a staff retry or the
+ * reconciler claim the row and resume it.
+ */
+const REFUND_LEASE_MS = 10 * 60 * 1000;
+
+type GatewayName = 'razorpay' | 'stripe';
 
 @Injectable()
 export class PaymentService {
@@ -32,7 +72,30 @@ export class PaymentService {
     private readonly prisma: PrismaService,
     private readonly taxService: TaxService,
     private readonly cashDrawerService: CashDrawerService,
+    @Optional() private readonly razorpayService?: RazorpayService,
+    @Optional() private readonly stripeGateway?: StripeGateway,
   ) {}
+
+  /**
+   * Invoice number for an order that just became fully paid, assigned with
+   * the payment's own transaction so a rolled-back payment never burns a
+   * number (ORD-24). Null when invoicing is off or the order already has one.
+   */
+  private async assignInvoiceNumber(
+    tx: Prisma.TransactionClient,
+    businessId: string,
+    order: { invoiceNumber?: string | null },
+  ): Promise<string | undefined> {
+    if (order.invoiceNumber) return undefined;
+    if (typeof this.taxService?.generateInvoiceNumberInTx !== 'function') {
+      return undefined;
+    }
+    const number = await this.taxService.generateInvoiceNumberInTx(
+      tx,
+      businessId,
+    );
+    return number ?? undefined;
+  }
 
   /**
    * True when a write failed because of the `(restaurantId, idempotencyKey)`
@@ -47,6 +110,26 @@ export class PaymentService {
       'code' in error &&
       (error as { code?: string }).code === 'P2002'
     );
+  }
+
+  /**
+   * Lock the order row, then re-read it inside the transaction. All balance
+   * maths in this service runs on this fresh copy — never on a read taken
+   * before the transaction — so concurrent payments serialise on the lock.
+   */
+  private async lockAndReadOrder(
+    tx: Prisma.TransactionClient,
+    orderId: string,
+    businessId: string,
+  ) {
+    const locked = await lockOrderForPayment(tx, orderId, businessId);
+    const order = locked
+      ? await tx.order.findFirst({
+          where: { id: orderId, restaurantId: businessId, deletedAt: null },
+        })
+      : null;
+    if (!order) throw new NotFoundException('Order not found');
+    return order;
   }
 
   async createPayment(
@@ -70,42 +153,16 @@ export class PaymentService {
       );
     }
 
-    // Get the order
-    const order = await this.prisma.order.findFirst({
+    // Fast-path validation on a plain read; re-validated under the row lock.
+    const preview = await this.prisma.order.findFirst({
       where: { id: dto.orderId, restaurantId: businessId, deletedAt: null },
     });
-
-    if (!order) {
+    if (!preview) {
       throw new NotFoundException('Order not found');
     }
+    PaymentService.assertPayable(preview, dto.amount);
 
-    if (order.paymentStatus === 'paid') {
-      throw new BadRequestException('Order is already fully paid');
-    }
-
-    if (order.status === 'cancelled') {
-      throw new BadRequestException('Cannot add payment to a cancelled order');
-    }
-
-    const balanceDue = Number(order.balanceDue);
-    if (dto.amount > balanceDue) {
-      throw new BadRequestException(
-        `Payment amount (${dto.amount}) exceeds balance due (${balanceDue})`,
-      );
-    }
-
-    const paymentNumber = generatePaymentNumber();
-    const pricing = order.pricing as {
-      subtotal: number;
-      taxRate: number;
-      taxAmount: number;
-      total: number;
-      taxBreakdown?: {
-        regime: string;
-        componentTotals: Record<string, number>;
-        totalTax: number;
-      };
-    };
+    PaymentService.assertManualMethod(dto.method);
 
     // Calculate change for cash payments
     let change = 0;
@@ -118,28 +175,22 @@ export class PaymentService {
       }
     }
 
-    // Build tax details
-    const taxDetails: TaxDetails = {
-      subtotal: pricing.subtotal,
-      taxRate: pricing.taxRate,
-      taxAmount: pricing.taxAmount,
-      total: pricing.total,
-      ...(pricing.taxBreakdown && {
-        taxBreakdown: {
-          regime: pricing.taxBreakdown.regime,
-          componentTotals: pricing.taxBreakdown.componentTotals,
-          totalTax: pricing.taxBreakdown.totalTax,
-        },
-      }),
+    const paymentNumber = generatePaymentNumber();
+
+    let outcome: {
+      payment: Payment;
+      orderNumber: string;
+      newBalance: number;
+      newPaymentStatus: 'paid' | 'partial';
     };
-
-    // Create payment, update order, and audit log atomically
-    const newBalance = balanceDue - dto.amount;
-    const newPaymentStatus = newBalance <= 0 ? 'paid' : 'partial';
-
-    let result: Awaited<ReturnType<typeof this.prisma.payment.create>>;
     try {
-      result = await this.prisma.$transaction(async (tx) => {
+      outcome = await this.prisma.$transaction(async (tx) => {
+        const order = await this.lockAndReadOrder(tx, dto.orderId, businessId);
+        const balanceDue = PaymentService.assertPayable(order, dto.amount);
+        const newBalance = roundMoney(balanceDue - dto.amount);
+        const newPaymentStatus = newBalance <= 0 ? 'paid' : 'partial';
+        const taxDetails = PaymentService.taxDetailsFor(order.pricing);
+
         const payment = await tx.payment.create({
           data: {
             paymentNumber,
@@ -172,19 +223,12 @@ export class PaymentService {
           },
         });
 
-        // Generate invoice number when order is fully paid (if tax is enabled)
-        let invoiceNumber: string | undefined;
-        if (newPaymentStatus === 'paid') {
-          try {
-            invoiceNumber =
-              await this.taxService.generateInvoiceNumber(businessId);
-          } catch (err) {
-            // Tax not enabled or invoice generation failed — skip silently
-            this.logger.debug(
-              `Invoice number generation skipped: ${(err as Error).message}`,
-            );
-          }
-        }
+        // Invoice number when the order becomes fully paid (tax enabled),
+        // inside this transaction.
+        const invoiceNumber =
+          newPaymentStatus === 'paid'
+            ? await this.assignInvoiceNumber(tx, businessId, order)
+            : undefined;
 
         // Build updated audit trail before the single order update
         const existingAuditTrail =
@@ -204,8 +248,8 @@ export class PaymentService {
         });
 
         // Single atomic order update (balance + status + audit trail)
-        await tx.order.update({
-          where: { id: dto.orderId },
+        await tx.order.updateMany({
+          where: { id: dto.orderId, restaurantId: businessId },
           data: {
             balanceDue: newBalance,
             paymentStatus: newPaymentStatus,
@@ -213,6 +257,11 @@ export class PaymentService {
             ...(invoiceNumber && { invoiceNumber }),
           },
         });
+
+        // A paid order can't also have an open "I paid" self-report.
+        if (newPaymentStatus === 'paid') {
+          await supersedePendingSelfReport(tx, businessId, dto.orderId);
+        }
 
         await tx.auditLog.create({
           data: {
@@ -234,7 +283,31 @@ export class PaymentService {
           },
         });
 
-        return payment;
+        // Cash goes into the open drawer in the same transaction (ORD-21).
+        if (dto.method === 'cash') {
+          await this.cashDrawerService.recordTransaction(
+            businessId,
+            {
+              id: payment.id,
+              type: 'payment',
+              amount: dto.amount,
+              orderId: dto.orderId,
+              orderNumber: order.orderNumber,
+              paymentId: payment.id,
+              description: `Cash payment for order ${order.orderNumber}`,
+              performedBy: staffId,
+              performedAt: new Date().toISOString(),
+            },
+            tx,
+          );
+        }
+
+        return {
+          payment,
+          orderNumber: order.orderNumber,
+          newBalance,
+          newPaymentStatus,
+        };
       });
     } catch (error) {
       if (this.isIdempotencyConflict(error)) {
@@ -245,27 +318,79 @@ export class PaymentService {
       throw error;
     }
 
-    // Record cash payment in active drawer session
-    if (dto.method === 'cash') {
-      await this.cashDrawerService.recordTransaction(businessId, {
-        id: result.id,
-        type: 'payment',
-        amount: dto.amount,
-        orderId: dto.orderId,
-        orderNumber: order.orderNumber,
-        paymentId: result.id,
-        description: `Cash payment for order ${order.orderNumber}`,
-        performedBy: staffId,
-        performedAt: new Date().toISOString(),
-      });
-    }
+    const result = outcome.payment;
 
     return {
       message: 'Payment processed successfully',
       payment: result,
       change: change > 0 ? change : undefined,
-      orderPaymentStatus: newPaymentStatus,
-      remainingBalance: newBalance,
+      orderPaymentStatus: outcome.newPaymentStatus,
+      remainingBalance: outcome.newBalance,
+    };
+  }
+
+  /**
+   * Razorpay / Stripe payments are only ever recorded by their settlement
+   * (checkout verify, POS confirm, webhook) from what the gateway actually
+   * received — never typed in by staff, where the amount and the gateway's
+   * own record could disagree.
+   */
+  private static assertManualMethod(method: string): void {
+    if (method === 'razorpay' || method === 'stripe') {
+      throw new BadRequestException({
+        code: 'GATEWAY_METHOD_NOT_MANUAL',
+        message: `${method === 'razorpay' ? 'Razorpay' : 'Stripe'} payments are recorded automatically when the gateway confirms them. Take the payment through the ${method === 'razorpay' ? 'Razorpay' : 'Stripe'} option instead of recording it manually.`,
+      });
+    }
+  }
+
+  /**
+   * Validate an order can take `amount` and return its current balance due.
+   * Used both as a fast pre-check and, authoritatively, under the row lock.
+   */
+  private static assertPayable(
+    order: { paymentStatus: string; status: string; balanceDue: unknown },
+    amount: number,
+  ): number {
+    if (SETTLED_ORDER_STATUSES.includes(order.paymentStatus)) {
+      throw new BadRequestException('Order is already fully paid');
+    }
+    if (order.status === 'cancelled') {
+      throw new BadRequestException('Cannot add payment to a cancelled order');
+    }
+    const balanceDue = Number(order.balanceDue);
+    if (amount > balanceDue + 0.001) {
+      throw new BadRequestException(
+        `Payment amount (${amount}) exceeds balance due (${balanceDue})`,
+      );
+    }
+    return balanceDue;
+  }
+
+  private static taxDetailsFor(rawPricing: unknown): TaxDetails {
+    const pricing = rawPricing as {
+      subtotal: number;
+      taxRate: number;
+      taxAmount: number;
+      total: number;
+      taxBreakdown?: {
+        regime: string;
+        componentTotals: Record<string, number>;
+        totalTax: number;
+      };
+    };
+    return {
+      subtotal: pricing.subtotal,
+      taxRate: pricing.taxRate,
+      taxAmount: pricing.taxAmount,
+      total: pricing.total,
+      ...(pricing.taxBreakdown && {
+        taxBreakdown: {
+          regime: pricing.taxBreakdown.regime,
+          componentTotals: pricing.taxBreakdown.componentTotals,
+          totalTax: pricing.taxBreakdown.totalTax,
+        },
+      }),
     };
   }
 
@@ -290,68 +415,58 @@ export class PaymentService {
       );
     }
 
-    // Get the order
-    const order = await this.prisma.order.findFirst({
-      where: { id: dto.orderId, restaurantId: businessId, deletedAt: null },
-    });
-
-    if (!order) {
-      throw new NotFoundException('Order not found');
+    if (!Array.isArray(dto.payments) || dto.payments.length === 0) {
+      throw new BadRequestException('A split payment needs at least one part');
     }
-
-    if (order.paymentStatus === 'paid') {
-      throw new BadRequestException('Order is already fully paid');
-    }
-
-    const totalPaymentAmount = dto.payments.reduce(
-      (sum, p) => sum + p.amount,
-      0,
-    );
-    const balanceDue = Number(order.balanceDue);
-
-    if (totalPaymentAmount > balanceDue) {
-      throw new BadRequestException(
-        `Total payment amount (${totalPaymentAmount}) exceeds balance due (${balanceDue})`,
-      );
-    }
-
-    // Validate split amounts reconcile to balance (within tolerance)
-    if (
-      Math.abs(totalPaymentAmount - balanceDue) > 0.01 &&
-      totalPaymentAmount < balanceDue
-    ) {
-      // Allow partial but not mismatched — this is just a warning-level check
-    }
-
-    // Validate each split entry has a minimum amount
+    // Same per-row invariants as a single payment (ORD-18).
     for (const p of dto.payments) {
+      PaymentService.assertManualMethod(p.method);
       if (p.amount < 0.01) {
         throw new BadRequestException(
           'Each split payment must be at least 0.01',
         );
       }
+      if (
+        p.method === 'cash' &&
+        p.cashReceived !== undefined &&
+        p.cashReceived !== null &&
+        p.cashReceived < p.amount
+      ) {
+        throw new BadRequestException(
+          'Cash received is less than payment amount',
+        );
+      }
     }
 
-    const pricing = order.pricing as {
-      subtotal: number;
-      taxRate: number;
-      taxAmount: number;
-      total: number;
-    };
-    const taxDetails: TaxDetails = {
-      subtotal: pricing.subtotal,
-      taxRate: pricing.taxRate,
-      taxAmount: pricing.taxAmount,
-      total: pricing.total,
-    };
+    const totalPaymentAmount = roundMoney(
+      dto.payments.reduce((sum, p) => sum + p.amount, 0),
+    );
 
-    // Create all payments, update order, and audit log atomically
-    const newBalance = balanceDue - totalPaymentAmount;
-    const newPaymentStatus = newBalance <= 0 ? 'paid' : 'partial';
+    // Fast-path validation on a plain read; re-validated under the row lock.
+    const preview = await this.prisma.order.findFirst({
+      where: { id: dto.orderId, restaurantId: businessId, deletedAt: null },
+    });
+    if (!preview) {
+      throw new NotFoundException('Order not found');
+    }
+    PaymentService.assertPayable(preview, totalPaymentAmount);
 
-    let payments: Awaited<ReturnType<typeof this.prisma.payment.create>>[];
+    let outcome: {
+      payments: Payment[];
+      newBalance: number;
+      newPaymentStatus: 'paid' | 'partial';
+    };
     try {
-      payments = await this.prisma.$transaction(async (tx) => {
+      outcome = await this.prisma.$transaction(async (tx) => {
+        const order = await this.lockAndReadOrder(tx, dto.orderId, businessId);
+        const balanceDue = PaymentService.assertPayable(
+          order,
+          totalPaymentAmount,
+        );
+        const newBalance = roundMoney(balanceDue - totalPaymentAmount);
+        const newPaymentStatus = newBalance <= 0 ? 'paid' : 'partial';
+        const taxDetails = PaymentService.taxDetailsFor(order.pricing);
+
         const createdPayments: Awaited<
           ReturnType<typeof this.prisma.payment.create>
         >[] = [];
@@ -395,21 +510,35 @@ export class PaymentService {
             },
           });
           createdPayments.push(payment);
+
+          // Cash portions reach the drawer, inside this transaction (ORD-18).
+          if (p.method === 'cash') {
+            await this.cashDrawerService.recordTransaction(
+              businessId,
+              {
+                id: payment.id,
+                type: 'payment',
+                amount: p.amount,
+                orderId: dto.orderId,
+                orderNumber: order.orderNumber,
+                paymentId: payment.id,
+                description: `Cash (split) payment for order ${order.orderNumber}`,
+                performedBy: staffId,
+                performedAt: new Date().toISOString(),
+              },
+              tx,
+            );
+          }
         }
 
-        const updatedOrder = await tx.order.update({
-          where: { id: dto.orderId },
-          data: {
-            balanceDue: newBalance,
-            paymentStatus: newPaymentStatus,
-          },
-        });
+        const invoiceNumber =
+          newPaymentStatus === 'paid'
+            ? await this.assignInvoiceNumber(tx, businessId, order)
+            : undefined;
 
         // Add audit trail entry for split payment status change on the order
         const existingAuditTrail =
-          (updatedOrder.auditTrail as unknown as Array<
-            Record<string, unknown>
-          >) || [];
+          (order.auditTrail as unknown as Array<Record<string, unknown>>) || [];
         existingAuditTrail.push({
           action: 'order.payment_received',
           performedBy: staffId,
@@ -421,12 +550,22 @@ export class PaymentService {
             methods: dto.payments.map((p) => p.method),
             newPaymentStatus,
             remainingBalance: newBalance,
+            ...(invoiceNumber && { invoiceNumber }),
           },
         });
-        await tx.order.update({
-          where: { id: dto.orderId },
-          data: { auditTrail: existingAuditTrail as unknown as object[] },
+        await tx.order.updateMany({
+          where: { id: dto.orderId, restaurantId: businessId },
+          data: {
+            balanceDue: newBalance,
+            paymentStatus: newPaymentStatus,
+            auditTrail: existingAuditTrail as unknown as object[],
+            ...(invoiceNumber && { invoiceNumber }),
+          },
         });
+
+        if (newPaymentStatus === 'paid') {
+          await supersedePendingSelfReport(tx, businessId, dto.orderId);
+        }
 
         await tx.auditLog.create({
           data: {
@@ -446,7 +585,7 @@ export class PaymentService {
           },
         });
 
-        return createdPayments;
+        return { payments: createdPayments, newBalance, newPaymentStatus };
       });
     } catch (error) {
       if (this.isIdempotencyConflict(error)) {
@@ -459,12 +598,269 @@ export class PaymentService {
 
     return {
       message: 'Split payment processed successfully',
-      payments,
-      orderPaymentStatus: newPaymentStatus,
-      remainingBalance: newBalance,
+      payments: outcome.payments,
+      orderPaymentStatus: outcome.newPaymentStatus,
+      remainingBalance: outcome.newBalance,
     };
   }
 
+  /**
+   * A gateway payment that took more than was due carries
+   * settlementInfo.refundRequired (see the Razorpay settlement). Refunds count
+   * against that excess first; once it is covered the flag clears so the
+   * staff "Refund ₹X" badge goes away. Returns {} when there is nothing to do.
+   */
+  private static settleFlaggedExcess(
+    settlementInfo: unknown,
+    refundAmount: number,
+  ): { settlementInfo?: Prisma.InputJsonObject } {
+    const info = (settlementInfo ?? null) as Record<string, unknown> | null;
+    if (!info || info.refundRequired !== true) return {};
+    const excess = Number(info.excessAmount ?? 0);
+    const refunded = roundMoney(
+      Number(info.excessRefundedAmount ?? 0) + refundAmount,
+    );
+    return {
+      settlementInfo: {
+        ...(info as Prisma.InputJsonObject),
+        excessRefundedAmount: Math.min(refunded, excess),
+        refundRequired: refunded + 0.001 < excess,
+      },
+    };
+  }
+
+  /** Net money held by these payments: settled rows only, minus refunds. */
+  private static netSettled(
+    payments: Array<{ status: string; amount: unknown; refunds: unknown }>,
+  ): number {
+    return netSettled(payments);
+  }
+
+  /**
+   * The gateway a refund must go back through, or null for a local refund.
+   * A Razorpay / Stripe payment that we settled (it carries the gateway's
+   * payment id) is refunded through that gateway with the business's own
+   * keys — unless staff hand the money back another way: `cash` (out of the
+   * drawer) or `other` (already refunded outside the system, e.g. in the
+   * gateway dashboard). Manually recorded "razorpay"/"stripe" payments have no
+   * gateway id and stay local.
+   */
+  private static gatewayFor(
+    payment: {
+      gateway?: string | null;
+      gatewayType?: string | null;
+      gatewayPaymentId?: string | null;
+    },
+    refundMethod: string,
+  ): GatewayName | null {
+    const gateway = payment.gateway ?? payment.gatewayType ?? null;
+    if (gateway !== 'razorpay' && gateway !== 'stripe') return null;
+    if (!payment.gatewayPaymentId) return null;
+    if (refundMethod === 'cash' || refundMethod === 'other') return null;
+    return gateway;
+  }
+
+  /**
+   * Take the order lock, then the payment lock (same order as every payment
+   * writer), and re-read the payment with its order inside the transaction.
+   */
+  private async lockPaymentForRefund(
+    tx: Prisma.TransactionClient,
+    businessId: string,
+    paymentId: string,
+    orderId: string,
+  ) {
+    // Lock the order: its balance is derived from every payment on it, so a
+    // concurrent createPayment / refund on a sibling payment must wait.
+    const orderLocked = await lockOrderForPayment(tx, orderId, businessId);
+    if (!orderLocked) throw new NotFoundException('Payment not found');
+
+    const lockedRows = await tx.$queryRawUnsafe<Array<{ id: string }>>(
+      `SELECT "id" FROM "payments" WHERE "id" = $1 AND "restaurant_id" = $2 AND "deleted_at" IS NULL FOR UPDATE`,
+      paymentId,
+      businessId,
+    );
+    if (!lockedRows || lockedRows.length === 0) {
+      throw new NotFoundException('Payment not found');
+    }
+
+    const payment = await tx.payment.findFirst({
+      where: { id: paymentId, restaurantId: businessId, deletedAt: null },
+      include: { order: true },
+    });
+    if (!payment || payment.orderId !== orderId) {
+      throw new NotFoundException('Payment not found');
+    }
+    return payment;
+  }
+
+  /** Validate a refund of `amount` against what the payment still holds. */
+  private static assertRefundable(
+    payment: { status: string; amount: unknown; refunds: unknown },
+    pendingAmount: number,
+    amount: number,
+  ): void {
+    if (payment.status === 'refunded') {
+      throw new BadRequestException('Payment is already fully refunded');
+    }
+    // Only money we actually hold can be refunded — never a pending
+    // self-report, a failed attempt or a cancelled row.
+    if (
+      !(SETTLED_PAYMENT_STATUSES as readonly string[]).includes(payment.status)
+    ) {
+      throw new BadRequestException(
+        `Cannot refund a payment with status "${payment.status}"`,
+      );
+    }
+    const refunded = ((payment.refunds as unknown as RefundEntry[]) || [])
+      .map((r) => r.amount)
+      .reduce((sum, a) => sum + a, 0);
+    const refundable = roundMoney(
+      Number(payment.amount) - refunded - pendingAmount,
+    );
+    if (amount > refundable + 0.001) {
+      throw new BadRequestException(
+        `Refund amount (${amount}) exceeds refundable amount (${refundable})`,
+      );
+    }
+  }
+
+  private static async pendingRefundTotal(
+    tx: Prisma.TransactionClient,
+    businessId: string,
+    paymentId: string,
+  ): Promise<number> {
+    const pending = await tx.refund.findMany({
+      where: { paymentId, restaurantId: businessId, status: 'pending' },
+      select: { amount: true },
+    });
+    return roundMoney(pending.reduce((s, r) => s + Number(r.amount), 0));
+  }
+
+  /**
+   * Record a refund that has happened (local, or confirmed by the gateway) on
+   * the payment, then re-derive the order. Inside the caller's transaction,
+   * after lockPaymentForRefund.
+   *
+   * A refund never re-opens the order's balance (product rule). The part of a
+   * refund that returns an order-level overpayment (the total dropped below
+   * what was paid) is tagged `overpaymentAmount`, so the order stays exactly
+   * settled; the rest makes it `partially_refunded` / `refunded`.
+   */
+  private async applyRefund(
+    tx: Prisma.TransactionClient,
+    businessId: string,
+    payment: Payment & {
+      order: { id: string; restaurantId: string; pricing: unknown };
+    },
+    entry: RefundEntry,
+    staffId: string,
+    context?: { ipAddress?: string; userAgent?: string },
+    auditDetails?: Record<string, unknown>,
+  ) {
+    const order = payment.order;
+    const before = deriveOrderPaymentState(
+      Number((order.pricing as { total?: unknown } | null)?.total ?? 0),
+      await loadOrderPayments(tx, order),
+    );
+    const overpaymentAmount = overpaymentPortionOfRefund(
+      payment,
+      entry.amount,
+      before.excess,
+    );
+    // The credit note (GST) is the part that reverses invoiced value: not the
+    // gateway surplus (never applied) nor an order-level overpayment (the
+    // invoice total already went down when the items were removed).
+    const surplus = Math.max(
+      0,
+      Number(
+        (payment.settlementInfo as Record<string, unknown> | null)
+          ?.excessAmount ?? 0,
+      ),
+    );
+    const refundedBefore = ((payment.refunds as unknown as RefundEntry[]) || [])
+      .map((r) => r.amount)
+      .reduce((a, b) => a + b, 0);
+    const surplusPortion = Math.min(
+      entry.amount,
+      Math.max(0, surplus - refundedBefore),
+    );
+    const creditNoteAmount = roundMoney(
+      Math.max(0, entry.amount - surplusPortion - overpaymentAmount),
+    );
+    const refundEntry: RefundEntry = {
+      ...entry,
+      ...(overpaymentAmount > 0 && { overpaymentAmount }),
+      creditNoteAmount,
+    };
+
+    const existingRefunds = (payment.refunds as unknown as RefundEntry[]) || [];
+    const newTotalRefunded = roundMoney(
+      existingRefunds.reduce((sum, r) => sum + r.amount, 0) + entry.amount,
+    );
+    const newStatus =
+      newTotalRefunded + 0.001 >= Number(payment.amount)
+        ? 'refunded'
+        : 'partially_refunded';
+
+    const updated = await tx.payment.update({
+      where: { id: payment.id },
+      data: {
+        status: newStatus,
+        refunds: [...existingRefunds, refundEntry] as object[],
+        ...PaymentService.settleFlaggedExcess(
+          payment.settlementInfo,
+          entry.amount,
+        ),
+      },
+    });
+
+    const state = await recomputeOrderPaymentState(tx, order);
+
+    await tx.auditLog.create({
+      data: {
+        restaurantId: businessId,
+        userId: staffId,
+        action: 'payment.refund',
+        resource: 'payment',
+        resourceId: payment.id,
+        details: {
+          paymentNumber: payment.paymentNumber,
+          refundAmount: entry.amount,
+          reason: entry.reason,
+          refundMethod: entry.method,
+          orderPaymentStatus: state.paymentStatus,
+          ...(overpaymentAmount > 0 && { overpaymentAmount }),
+          ...auditDetails,
+        },
+        ipAddress: context?.ipAddress,
+        userAgent: context?.userAgent,
+      },
+    });
+
+    return { updated, state, creditNoteAmount };
+  }
+
+  /**
+   * Refund a payment.
+   *
+   * Local refunds (cash, other, and payments that never went through a
+   * gateway) are recorded in one transaction under the order and payment
+   * locks; a cash refund leaves the drawer in the same transaction.
+   *
+   * Razorpay / Stripe payments are refunded through the gateway (ORD-05):
+   *   1. reserve — a `pending` Refund row with a deterministic idempotency key
+   *      (`refund:<paymentId>:<attempt>`) is committed under the locks;
+   *   2. the gateway is called outside any transaction with that key (Stripe
+   *      Idempotency-Key; Razorpay `notes.refund_key`, looked up first);
+   *   3. finalise — the row becomes `completed` with the gateway refund id and
+   *      the refund is applied to the payment and order.
+   * A definitive gateway refusal marks the row `failed`, applies nothing and
+   * returns 422 GATEWAY_REFUND_FAILED. An unknown outcome (timeout, 5xx)
+   * leaves the row `pending` and returns 503 GATEWAY_REFUND_PENDING; the next
+   * refund request on that payment finishes it with the same key instead of
+   * refunding twice — which also covers a crash between steps 2 and 3.
+   */
   async processRefund(
     businessId: string,
     paymentId: string,
@@ -472,117 +868,666 @@ export class PaymentService {
     dto: ProcessRefundDto,
     context?: { ipAddress?: string; userAgent?: string },
   ) {
-    // All reads and writes inside a single transaction with row-level locking
-    // to prevent double-refund race conditions
-    let capturedPayment: Awaited<
-      ReturnType<typeof this.prisma.payment.findFirst>
-    > | null = null;
-    let capturedRefundEntry: RefundEntry | null = null;
-    const updatedPayment = await this.prisma.$transaction(async (tx) => {
-      // Lock the payment row with SELECT ... FOR UPDATE to prevent concurrent refunds
-      const lockedRows = await tx.$queryRawUnsafe<any[]>(
-        `SELECT * FROM "payments" WHERE "id" = $1 AND "restaurant_id" = $2 AND "deleted_at" IS NULL FOR UPDATE`,
-        paymentId,
+    // orderId never changes, so it is safe to read before the transaction; we
+    // need it to take the ORDER lock first (same lock order as every payment
+    // writer: order, then payment).
+    const target = await this.prisma.payment.findFirst({
+      where: { id: paymentId, restaurantId: businessId, deletedAt: null },
+      select: {
+        orderId: true,
+        gateway: true,
+        gatewayType: true,
+        gatewayPaymentId: true,
+      },
+    });
+    if (!target) throw new NotFoundException('Payment not found');
+
+    const gateway = PaymentService.gatewayFor(target, dto.refundMethod);
+    if (gateway) {
+      return this.processGatewayRefund(
         businessId,
+        paymentId,
+        target.orderId,
+        gateway,
+        staffId,
+        dto,
+        context,
+      );
+    }
+
+    const outcome = await this.prisma.$transaction(async (tx) => {
+      const payment = await this.lockPaymentForRefund(
+        tx,
+        businessId,
+        paymentId,
+        target.orderId,
+      );
+      PaymentService.assertRefundable(
+        payment,
+        await PaymentService.pendingRefundTotal(tx, businessId, paymentId),
+        dto.amount,
       );
 
-      if (!lockedRows || lockedRows.length === 0) {
-        throw new NotFoundException('Payment not found');
-      }
-
-      const payment = await tx.payment.findFirst({
-        where: { id: paymentId, restaurantId: businessId, deletedAt: null },
-        include: { order: true },
-      });
-
-      if (!payment) {
-        throw new NotFoundException('Payment not found');
-      }
-
-      if (payment.status === 'refunded') {
-        throw new BadRequestException('Payment is already fully refunded');
-      }
-
-      const paymentAmount = Number(payment.amount);
-      const existingRefunds =
-        (payment.refunds as unknown as RefundEntry[]) || [];
-      const totalRefunded = existingRefunds.reduce(
-        (sum, r) => sum + r.amount,
-        0,
-      );
-      const refundableAmount = paymentAmount - totalRefunded;
-
-      if (dto.amount > refundableAmount) {
-        throw new BadRequestException(
-          `Refund amount (${dto.amount}) exceeds refundable amount (${refundableAmount})`,
-        );
-      }
-
-      // Add refund entry
-      const refundEntry: RefundEntry = {
-        id: `ref-${Date.now().toString(36)}`,
+      const entry: RefundEntry = {
+        id: randomUUID(),
         amount: dto.amount,
         reason: dto.reason,
         refundedBy: staffId,
         refundedAt: new Date().toISOString(),
         method: dto.refundMethod,
       };
-
-      capturedPayment = payment;
-      capturedRefundEntry = refundEntry;
-
-      const newTotalRefunded = totalRefunded + dto.amount;
-      const newStatus =
-        newTotalRefunded >= paymentAmount ? 'refunded' : 'partially_refunded';
-
-      const updated = await tx.payment.update({
-        where: { id: paymentId },
-        data: {
-          status: newStatus,
-          refunds: [...existingRefunds, refundEntry] as object[],
-        },
-      });
-
-      // Create refund record in separate table
+      const applied = await this.applyRefund(
+        tx,
+        businessId,
+        payment,
+        entry,
+        staffId,
+        context,
+      );
       await tx.refund.create({
         data: {
+          id: entry.id,
           paymentId,
           restaurantId: businessId,
           amount: dto.amount,
-          reason: dto.reason,
+          reason: dto.reason ?? '',
           method: dto.refundMethod,
           refundedBy: staffId,
+          status: 'completed',
+          creditNoteAmount: applied.creditNoteAmount,
         },
       });
 
-      // Determine correct order payment status based on all payments
-      const allPayments = await tx.payment.findMany({
-        where: { orderId: payment.orderId, deletedAt: null },
-      });
-      const orderPricing = payment.order.pricing as { total: number };
-      let totalPaid = 0;
-      let totalRefundedAll = 0;
-      for (const p of allPayments) {
-        totalPaid += Number(p.amount);
-        const refs = (p.refunds as unknown as RefundEntry[]) || [];
-        totalRefundedAll += refs.reduce((s, r) => s + r.amount, 0);
+      // Money handed back in cash leaves the drawer — keyed on how it was
+      // refunded, not how it was paid (ORD-21) — in the same transaction.
+      if (dto.refundMethod === 'cash') {
+        await this.cashDrawerService.recordTransaction(
+          businessId,
+          {
+            id: entry.id,
+            type: 'refund',
+            amount: Number(dto.amount),
+            orderId: payment.orderId,
+            orderNumber: payment.orderNumber,
+            paymentId: payment.id,
+            description: `Cash refund for order ${payment.orderNumber}`,
+            performedBy: staffId,
+            performedAt: new Date().toISOString(),
+          },
+          tx,
+        );
       }
-      // Account for the refund we're currently processing (already added to this payment's refunds above)
-      const netPaid = totalPaid - totalRefundedAll;
-      let orderPaymentStatus: string;
-      if (netPaid <= 0) {
-        orderPaymentStatus = 'refunded';
-      } else if (netPaid >= orderPricing.total) {
-        orderPaymentStatus = 'paid';
-      } else {
-        orderPaymentStatus = 'partial';
+      return applied;
+    });
+
+    return {
+      message: 'Refund processed successfully',
+      payment: outcome.updated,
+      refundAmount: dto.amount,
+      orderPaymentStatus: outcome.state.paymentStatus,
+      balanceDue: outcome.state.balanceDue,
+    };
+  }
+
+  private static refundInProgress(): ConflictException {
+    return new ConflictException({
+      code: 'REFUND_IN_PROGRESS',
+      message:
+        'A refund on this payment is already being processed. Check again in a few minutes.',
+    });
+  }
+
+  /**
+   * Take the lease on a pending gateway refund: a conditional update that only
+   * succeeds when nobody holds it (never set, or expired). Exactly one request
+   * or reconciler run wins and may call the gateway for that row.
+   */
+  private async claimRefundLease(
+    businessId: string,
+    refundId: string,
+  ): Promise<boolean> {
+    const now = new Date();
+    const claimed = await this.prisma.refund.updateMany({
+      where: {
+        id: refundId,
+        restaurantId: businessId,
+        status: 'pending',
+        OR: [{ resumeLeaseUntil: null }, { resumeLeaseUntil: { lt: now } }],
+      },
+      data: {
+        resumeLeaseUntil: new Date(now.getTime() + REFUND_LEASE_MS),
+      },
+    });
+    return claimed.count === 1;
+  }
+
+  private async processGatewayRefund(
+    businessId: string,
+    paymentId: string,
+    orderId: string,
+    gateway: GatewayName,
+    staffId: string,
+    dto: ProcessRefundDto,
+    context?: { ipAddress?: string; userAgent?: string },
+  ) {
+    if (
+      (gateway === 'razorpay' && !this.razorpayService) ||
+      (gateway === 'stripe' && !this.stripeGateway)
+    ) {
+      throw new ServiceUnavailableException(
+        `${gateway} refunds are not available right now. Nothing was refunded.`,
+      );
+    }
+
+    // A refund on this payment that was sent but never confirmed (unknown
+    // gateway outcome, or a crash before we recorded it) is finished first,
+    // with its original key — and only once its lease has run out, so the
+    // request that owns it (or one still waiting on the gateway) can't be
+    // raced. Never start a second one alongside it.
+    const pending = await this.prisma.refund.findFirst({
+      where: { paymentId, restaurantId: businessId, status: 'pending' },
+    });
+    if (pending) {
+      if (!(await this.claimRefundLease(businessId, pending.id))) {
+        throw PaymentService.refundInProgress();
+      }
+      const resumed = await this.completeGatewayRefund(
+        businessId,
+        pending,
+        gateway,
+        staffId,
+        context,
+        { resume: true },
+      );
+      return {
+        ...resumed,
+        resumedPendingRefund: true,
+        refundAmount: Number(pending.amount),
+        message: `A previous refund of ${Number(pending.amount)} on this payment had not been confirmed; it is now complete. Submit again if a further refund is needed.`,
+      };
+    }
+
+    let reserved: Refund;
+    try {
+      reserved = await this.prisma.$transaction(async (tx) => {
+        const payment = await this.lockPaymentForRefund(
+          tx,
+          businessId,
+          paymentId,
+          orderId,
+        );
+        const pendingAmount = await PaymentService.pendingRefundTotal(
+          tx,
+          businessId,
+          paymentId,
+        );
+        if (pendingAmount > 0) throw PaymentService.refundInProgress();
+        PaymentService.assertRefundable(payment, 0, dto.amount);
+
+        // Deterministic per attempt; failed attempts keep their row, so a
+        // retry after a refusal gets a fresh key (Stripe caches the refusal
+        // under the old one).
+        const attempts = await tx.refund.count({
+          where: { paymentId, restaurantId: businessId },
+        });
+        const idempotencyKey = `refund:${paymentId}:${attempts + 1}`;
+
+        const row = await tx.refund.create({
+          data: {
+            paymentId,
+            restaurantId: businessId,
+            amount: dto.amount,
+            reason: dto.reason ?? '',
+            method: dto.refundMethod,
+            refundedBy: staffId,
+            status: 'pending',
+            gateway,
+            idempotencyKey,
+            // This request holds the lease while it calls the gateway.
+            resumeLeaseUntil: new Date(Date.now() + REFUND_LEASE_MS),
+          },
+        });
+
+        await tx.auditLog.create({
+          data: {
+            restaurantId: businessId,
+            userId: staffId,
+            action: 'payment.refund_requested',
+            resource: 'payment',
+            resourceId: paymentId,
+            details: {
+              paymentNumber: payment.paymentNumber,
+              refundAmount: dto.amount,
+              gateway,
+              idempotencyKey,
+            },
+            ipAddress: context?.ipAddress,
+            userAgent: context?.userAgent,
+          },
+        });
+        return row;
+      });
+    } catch (error) {
+      if (this.isIdempotencyConflict(error)) {
+        throw PaymentService.refundInProgress();
+      }
+      throw error;
+    }
+
+    const result = await this.completeGatewayRefund(
+      businessId,
+      reserved,
+      gateway,
+      staffId,
+      context,
+      { resume: false },
+    );
+    return { ...result, refundAmount: dto.amount };
+  }
+
+  /**
+   * Refund reconciler: finish gateway refunds left `pending` whose lease has
+   * expired (unknown gateway outcome, or the process died between the gateway
+   * call and the commit). Each row is claimed with the lease first, so this
+   * never races a live request or another instance; the gateway is asked for
+   * the existing refund before anything is created.
+   */
+  @Cron(CronExpression.EVERY_10_MINUTES)
+  @CronLock('payments:refund-reconciler', { ttlMs: 9 * 60 * 1000 })
+  async reconcilePendingRefunds(): Promise<{
+    completed: number;
+    failed: number;
+    skipped: number;
+  }> {
+    const now = new Date();
+    const stale = await this.prisma.refund.findMany({
+      where: {
+        status: 'pending',
+        gateway: { in: ['razorpay', 'stripe'] },
+        OR: [{ resumeLeaseUntil: null }, { resumeLeaseUntil: { lt: now } }],
+      },
+      take: 50,
+    });
+    let completed = 0;
+    let failed = 0;
+    let skipped = 0;
+    for (const row of stale) {
+      if (!(await this.claimRefundLease(row.restaurantId, row.id))) {
+        skipped += 1;
+        continue;
+      }
+      try {
+        await this.completeGatewayRefund(
+          row.restaurantId,
+          row,
+          row.gateway as GatewayName,
+          row.refundedBy,
+          undefined,
+          { resume: true },
+        );
+        completed += 1;
+      } catch (error) {
+        failed += 1;
+        this.logger.warn(
+          `Refund reconciler: ${row.idempotencyKey} not finished: ${gatewayErrorMessage(error)}`,
+        );
+      }
+    }
+    if (stale.length > 0) {
+      this.logger.log(
+        `Refund reconciler: ${completed} completed, ${failed} not finished, ${skipped} skipped`,
+      );
+    }
+    return { completed, failed, skipped };
+  }
+
+  /**
+   * Steps 2 + 3 of a gateway refund: call the gateway, then finalise. The
+   * caller holds the row's lease. On a resume, the gateway is always asked
+   * for an existing refund with this key first.
+   */
+  private async completeGatewayRefund(
+    businessId: string,
+    refund: Refund,
+    gateway: GatewayName,
+    staffId: string,
+    context: { ipAddress?: string; userAgent?: string } | undefined,
+    opts: { resume: boolean },
+  ) {
+    const label = gateway === 'razorpay' ? 'Razorpay' : 'Stripe';
+    const payment = await this.prisma.payment.findFirst({
+      where: { id: refund.paymentId, restaurantId: businessId },
+      select: { gatewayPaymentId: true, orderId: true },
+    });
+    if (!payment?.gatewayPaymentId) {
+      throw new NotFoundException('Payment not found');
+    }
+
+    let gatewayRefund: { id: string; status: string };
+    try {
+      gatewayRefund = await this.sendGatewayRefund(
+        businessId,
+        gateway,
+        payment.gatewayPaymentId,
+        refund,
+        opts.resume,
+      );
+    } catch (error) {
+      // Keys removed while a refund was in flight: we can no longer ask the
+      // gateway whether it happened, so this is NOT a refusal. Keep the row
+      // pending (outcome unknown) and raise a persisted alert.
+      const credentialsGone =
+        opts.resume && error instanceof GatewayCredentialsMissingException;
+      if (credentialsGone) {
+        this.logger.error(
+          `GATEWAY REFUND UNVERIFIABLE: ${label} credentials missing while resuming refund ${refund.idempotencyKey} (${Number(refund.amount)}) on payment ${refund.paymentId}`,
+        );
+        await this.prisma.auditLog
+          .create({
+            data: {
+              restaurantId: businessId,
+              userId: null,
+              action: 'payment.refund_unverifiable',
+              resource: 'refund',
+              resourceId: refund.id,
+              details: {
+                gateway,
+                paymentId: refund.paymentId,
+                amount: Number(refund.amount),
+                idempotencyKey: refund.idempotencyKey,
+                reason: 'credentials_missing',
+              },
+            },
+          })
+          .catch(() => undefined);
+      }
+      if (!credentialsGone && isDefinitiveGatewayRejection(error)) {
+        const reason = gatewayErrorMessage(error);
+        await this.prisma.refund.updateMany({
+          where: { id: refund.id, restaurantId: businessId, status: 'pending' },
+          data: {
+            status: 'failed',
+            failureReason: reason.slice(0, 500),
+            resumeLeaseUntil: null,
+          },
+        });
+        this.logger.warn(
+          `${label} refused refund ${refund.idempotencyKey} (${Number(refund.amount)}): ${reason}`,
+        );
+        throw new UnprocessableEntityException({
+          code: 'GATEWAY_REFUND_FAILED',
+          message: `${label} refused the refund: ${reason}. Nothing was refunded.`,
+        });
+      }
+      // Outcome unknown: keep the row pending and hold it for the whole wait
+      // window — nobody (staff retry or reconciler) touches it before then.
+      await this.prisma.refund.updateMany({
+        where: { id: refund.id, restaurantId: businessId, status: 'pending' },
+        data: {
+          failureReason: 'unconfirmed',
+          resumeLeaseUntil: new Date(Date.now() + REFUND_LEASE_MS),
+        },
+      });
+      this.logger.error(
+        `GATEWAY REFUND UNCONFIRMED: ${label} refund ${refund.idempotencyKey} (${Number(refund.amount)}) on payment ${refund.paymentId}: ${gatewayErrorMessage(error)}`,
+      );
+      throw new ServiceUnavailableException({
+        code: 'GATEWAY_REFUND_PENDING',
+        message: `We couldn't confirm the refund with ${label} yet, so nothing has been recorded here. We'll check with ${label} and finish it automatically within about ${Math.round(REFUND_LEASE_MS / 60000)} minutes. Please don't refund this payment another way in the meantime.`,
+      });
+    }
+
+    if (gatewayRefund.status === 'failed') {
+      await this.prisma.refund.updateMany({
+        where: { id: refund.id, restaurantId: businessId, status: 'pending' },
+        data: {
+          status: 'failed',
+          gatewayRefundId: gatewayRefund.id,
+          failureReason: 'gateway reported failed',
+          resumeLeaseUntil: null,
+        },
+      });
+      throw new UnprocessableEntityException({
+        code: 'GATEWAY_REFUND_FAILED',
+        message: `${label} reported the refund as failed. Nothing was refunded.`,
+      });
+    }
+
+    const outcome = await this.prisma.$transaction(async (tx) => {
+      const locked = await this.lockPaymentForRefund(
+        tx,
+        businessId,
+        refund.paymentId,
+        payment.orderId,
+      );
+      const flipped = await tx.refund.updateMany({
+        where: { id: refund.id, restaurantId: businessId, status: 'pending' },
+        data: {
+          status: 'completed',
+          gatewayRefundId: gatewayRefund.id,
+          failureReason: null,
+          resumeLeaseUntil: null,
+          refundedAt: new Date(),
+        },
+      });
+      if (flipped.count !== 1) {
+        // Finalised by someone else: nothing more to apply.
+        return { updated: locked, state: null, alreadyFinalised: true };
       }
 
-      await tx.order.update({
-        where: { id: payment.orderId },
+      const entry: RefundEntry = {
+        id: refund.id,
+        amount: Number(refund.amount),
+        reason: refund.reason || undefined,
+        refundedBy: refund.refundedBy,
+        refundedAt: new Date().toISOString(),
+        method: refund.method as RefundEntry['method'],
+        gateway,
+        gatewayRefundId: gatewayRefund.id,
+      };
+      const applied = await this.applyRefund(
+        tx,
+        businessId,
+        locked,
+        entry,
+        staffId,
+        context,
+        {
+          gateway,
+          gatewayRefundId: gatewayRefund.id,
+          gatewayRefundStatus: gatewayRefund.status,
+        },
+      );
+      await tx.refund.updateMany({
+        where: { id: refund.id, restaurantId: businessId },
+        data: { creditNoteAmount: applied.creditNoteAmount },
+      });
+      return { ...applied, alreadyFinalised: false };
+    });
+
+    return {
+      message: 'Refund processed successfully',
+      payment: outcome.updated,
+      refundAmount: Number(refund.amount),
+      gateway,
+      gatewayRefundId: gatewayRefund.id,
+      gatewayRefundStatus: gatewayRefund.status,
+      ...(outcome.state && {
+        orderPaymentStatus: outcome.state.paymentStatus,
+        balanceDue: outcome.state.balanceDue,
+      }),
+    };
+  }
+
+  /**
+   * One gateway refund call for a refund row. Razorpay has no idempotency
+   * header on refunds, so it is always looked up by `notes.refund_key` first.
+   * On a resume, Stripe is looked up by `metadata.refund_key` too — its
+   * Idempotency-Key expires after 24h, so it can't be the only guard.
+   */
+  private async sendGatewayRefund(
+    businessId: string,
+    gateway: GatewayName,
+    gatewayPaymentId: string,
+    refund: Refund,
+    resume: boolean,
+  ): Promise<{ id: string; status: string }> {
+    const key = refund.idempotencyKey ?? `refund:${refund.id}`;
+    const amount = Number(refund.amount);
+    if (gateway === 'razorpay') {
+      const rzp = this.razorpayService!;
+      const existing = await withGatewayTimeout(
+        rzp.findRefundByKeyForBusiness(businessId, gatewayPaymentId, key),
+        'Razorpay refund lookup',
+      );
+      const created =
+        existing ??
+        (await withGatewayTimeout(
+          rzp.createRefundForBusiness(businessId, gatewayPaymentId, amount, {
+            refund_key: key,
+            refund_id: refund.id,
+          }),
+          'Razorpay refund',
+        ));
+      return { id: String(created.id), status: String(created.status ?? '') };
+    }
+    const stripe = this.stripeGateway!;
+    if (resume) {
+      const existing = await withGatewayTimeout(
+        stripe.findRefundByKeyForBusiness(businessId, gatewayPaymentId, key),
+        'Stripe refund lookup',
+      );
+      if (existing) return { id: existing.refundId, status: existing.status };
+    }
+    const result = await withGatewayTimeout(
+      stripe.refundForBusiness(businessId, {
+        paymentIntentId: gatewayPaymentId,
+        amount: Math.round(amount * 100),
+        idempotencyKey: key,
+        metadata: { refund_key: key, refund_id: refund.id },
+      }),
+      'Stripe refund',
+    );
+    return { id: result.refundId, status: result.status };
+  }
+
+  /**
+   * Load an open customer self-report for staff action. Only rows carrying the
+   * self-report key are eligible — other pending rows (gateway attempts) are
+   * not something staff can "confirm" by eye.
+   */
+  private async findSelfReport(businessId: string, paymentId: string) {
+    const payment = await this.prisma.payment.findFirst({
+      where: { id: paymentId, restaurantId: businessId, deletedAt: null },
+    });
+    if (
+      !payment ||
+      payment.idempotencyKey !== selfReportIdempotencyKey(payment.orderId)
+    ) {
+      throw new NotFoundException('Self-reported payment not found');
+    }
+    if (payment.status !== 'pending') {
+      throw new BadRequestException(
+        'Only pending self-reported payments can be confirmed or rejected',
+      );
+    }
+    return payment;
+  }
+
+  private static parseExpectedUpdatedAt(expectedUpdatedAt: string): Date {
+    const at = new Date(expectedUpdatedAt);
+    if (Number.isNaN(at.getTime())) {
+      throw new BadRequestException('expectedUpdatedAt must be a timestamp');
+    }
+    return at;
+  }
+
+  /**
+   * Staff confirmation of a customer's self-reported payment (order-tracking
+   * page). A self-report never settles the order on its own; this does.
+   *
+   * `expectedUpdatedAt` pins the version of the report staff looked at: if the
+   * customer edited it (new reference/amount) in the meantime, the conditional
+   * flip matches nothing and staff get a 409 to re-check. Inside the
+   * transaction the order row is locked and re-read, so a concurrent gateway
+   * payment, staff payment or second confirm can't push money past the total.
+   */
+  async confirmSelfReportedPayment(
+    businessId: string,
+    paymentId: string,
+    staffId: string,
+    expectedUpdatedAt: string,
+    context?: { ipAddress?: string; userAgent?: string },
+  ) {
+    const expectedAt = PaymentService.parseExpectedUpdatedAt(expectedUpdatedAt);
+    const report = await this.findSelfReport(businessId, paymentId);
+
+    const outcome = await this.prisma.$transaction(async (tx) => {
+      const order = await this.lockAndReadOrder(tx, report.orderId, businessId);
+
+      // Fresh read of the report under the order lock (customer edits change
+      // the amount, and are pinned below by updatedAt).
+      const current = await tx.payment.findFirst({
+        where: { id: paymentId, restaurantId: businessId, deletedAt: null },
+      });
+      if (!current || current.status !== 'pending') {
+        throw new ConflictException('Payment has already been processed');
+      }
+      const amount = Number(current.amount);
+      const balanceDue = PaymentService.assertPayable(order, amount);
+      const newBalance = roundMoney(balanceDue - amount);
+      const newPaymentStatus = newBalance <= 0 ? 'paid' : 'partial';
+
+      const flipped = await tx.payment.updateMany({
+        where: {
+          id: paymentId,
+          restaurantId: businessId,
+          status: 'pending',
+          idempotencyKey: selfReportIdempotencyKey(report.orderId),
+          updatedAt: expectedAt,
+        },
         data: {
-          balanceDue: { increment: dto.amount },
-          paymentStatus: orderPaymentStatus,
+          status: 'completed',
+          processedBy: staffId,
+          processedAt: new Date(),
+        },
+      });
+      if (flipped.count !== 1) {
+        throw new ConflictException(
+          'This payment changed or was already processed. Refresh and check it again.',
+        );
+      }
+
+      const invoiceNumber =
+        newPaymentStatus === 'paid'
+          ? await this.assignInvoiceNumber(tx, businessId, order)
+          : undefined;
+
+      const auditTrail =
+        (order.auditTrail as unknown as Array<Record<string, unknown>>) || [];
+      auditTrail.push({
+        action: 'order.payment_received',
+        performedBy: staffId,
+        performedAt: new Date().toISOString(),
+        details: {
+          paymentNumber: current.paymentNumber,
+          amount,
+          method: current.method,
+          confirmedSelfReport: true,
+          transactionReference: current.gatewayTransactionId,
+          newPaymentStatus,
+          remainingBalance: newBalance,
+          ...(invoiceNumber && { invoiceNumber }),
+        },
+      });
+
+      await tx.order.updateMany({
+        where: { id: order.id, restaurantId: businessId },
+        data: {
+          balanceDue: newBalance,
+          paymentStatus: newPaymentStatus,
+          auditTrail: auditTrail as unknown as object[],
+          ...(invoiceNumber && { invoiceNumber }),
         },
       });
 
@@ -590,42 +1535,106 @@ export class PaymentService {
         data: {
           restaurantId: businessId,
           userId: staffId,
-          action: 'payment.refund',
+          action: 'payment.self_report_confirm',
           resource: 'payment',
           resourceId: paymentId,
           details: {
-            paymentNumber: payment.paymentNumber,
-            refundAmount: dto.amount,
-            reason: dto.reason,
-            refundMethod: dto.refundMethod,
+            paymentNumber: current.paymentNumber,
+            orderNumber: order.orderNumber,
+            amount,
+            method: current.method,
+            transactionReference: current.gatewayTransactionId,
+            ...(invoiceNumber && { invoiceNumber }),
           },
           ipAddress: context?.ipAddress,
           userAgent: context?.userAgent,
         },
       });
 
-      return updated;
+      const payment = await tx.payment.findFirst({
+        where: { id: paymentId, restaurantId: businessId },
+      });
+      return { payment, newBalance, newPaymentStatus };
     });
 
-    if (capturedPayment?.method === 'cash' && capturedRefundEntry) {
-      await this.cashDrawerService.recordTransaction(businessId, {
-        id: capturedRefundEntry.id,
-        type: 'refund',
-        amount: Number(dto.amount),
-        orderId: capturedPayment.orderId,
-        orderNumber: capturedPayment.orderNumber,
-        paymentId: capturedPayment.id,
-        description: `Cash refund for order ${capturedPayment.orderNumber}`,
-        performedBy: staffId,
-        performedAt: new Date().toISOString(),
-      });
-    }
-
     return {
-      message: 'Refund processed successfully',
-      payment: updatedPayment,
-      refundAmount: dto.amount,
+      message: 'Payment confirmed',
+      payment: outcome.payment,
+      orderPaymentStatus: outcome.newPaymentStatus,
+      remainingBalance: outcome.newBalance,
     };
+  }
+
+  /**
+   * Staff rejection of a customer's self-reported payment (no money arrived).
+   * The row is kept for the record as `cancelled`, and its live key is freed so
+   * the customer can report again. The order is not touched.
+   */
+  async rejectSelfReportedPayment(
+    businessId: string,
+    paymentId: string,
+    staffId: string,
+    expectedUpdatedAt: string,
+    reason?: string,
+    context?: { ipAddress?: string; userAgent?: string },
+  ) {
+    const expectedAt = PaymentService.parseExpectedUpdatedAt(expectedUpdatedAt);
+    const report = await this.findSelfReport(businessId, paymentId);
+
+    const payment = await this.prisma.$transaction(async (tx) => {
+      const rejected = await tx.payment.updateMany({
+        where: {
+          id: paymentId,
+          restaurantId: businessId,
+          status: 'pending',
+          idempotencyKey: selfReportIdempotencyKey(report.orderId),
+          updatedAt: expectedAt,
+        },
+        data: {
+          status: 'cancelled',
+          idempotencyKey: closedSelfReportIdempotencyKey(report.orderId),
+          processedBy: staffId,
+          processedAt: new Date(),
+          settlementInfo: {
+            closedReason: 'rejected',
+            rejectedBy: staffId,
+            rejectedAt: new Date().toISOString(),
+            ...(reason && { reason }),
+          },
+        },
+      });
+      if (rejected.count !== 1) {
+        throw new ConflictException(
+          'This payment changed or was already processed. Refresh and check it again.',
+        );
+      }
+
+      await tx.auditLog.create({
+        data: {
+          restaurantId: businessId,
+          userId: staffId,
+          action: 'payment.self_report_reject',
+          resource: 'payment',
+          resourceId: paymentId,
+          details: {
+            paymentNumber: report.paymentNumber,
+            orderNumber: report.orderNumber,
+            amount: Number(report.amount),
+            method: report.method,
+            transactionReference: report.gatewayTransactionId,
+            ...(reason && { reason }),
+          },
+          ipAddress: context?.ipAddress,
+          userAgent: context?.userAgent,
+        },
+      });
+
+      return tx.payment.findFirst({
+        where: { id: paymentId, restaurantId: businessId },
+      });
+    });
+
+    return { message: 'Payment rejected', payment };
   }
 
   async getPaymentsByOrder(businessId: string, orderId: string) {
@@ -634,11 +1643,8 @@ export class PaymentService {
       orderBy: { createdAt: 'desc' },
     });
 
-    const totalPaid = payments.reduce((sum, p) => {
-      const refunds = (p.refunds as unknown as RefundEntry[]) || [];
-      const refundedAmount = refunds.reduce((s, r) => s + r.amount, 0);
-      return sum + Number(p.amount) - refundedAmount;
-    }, 0);
+    // Only money actually held counts — a pending self-report is not paid.
+    const totalPaid = PaymentService.netSettled(payments);
 
     return { payments, totalPaid };
   }
@@ -783,7 +1789,14 @@ export class PaymentService {
 
     for (const payment of payments) {
       const amount = Number(payment.amount);
-      const method = payment.method as PaymentMethod;
+      // Legacy/gateway rows can carry a method outside PAYMENT_METHODS
+      // (e.g. 'dodo', or a raw Razorpay 'netbanking'); bucket those as
+      // 'other' rather than crashing the whole summary.
+      const method: PaymentMethod = (
+        PAYMENT_METHODS as readonly string[]
+      ).includes(payment.method)
+        ? (payment.method as PaymentMethod)
+        : 'other';
       const refunds = (payment.refunds as unknown as RefundEntry[]) || [];
       const refunded = refunds.reduce((sum, r) => sum + r.amount, 0);
 
@@ -868,6 +1881,16 @@ export class PaymentService {
     };
   }
 
+  /**
+   * Soft-delete a payment row.
+   *
+   * A payment that still holds money (completed / partially refunded) cannot
+   * be deleted: that would leave the order "paid" with the money — and any
+   * cash in the drawer — gone from every summary (ORD-17). Refund it instead,
+   * which records the reversal (and the drawer cash-out). Rows that hold
+   * nothing (fully refunded, cancelled, failed) may be deleted; the order's
+   * balance and status are then re-derived under its lock.
+   */
   async softDelete(
     businessId: string,
     paymentId: string,
@@ -887,12 +1910,27 @@ export class PaymentService {
         'Cannot delete a pending payment. Cancel it first.',
       );
     }
+    if (
+      (SETTLED_PAYMENT_STATUSES as readonly string[]).includes(payment.status)
+    ) {
+      throw new BadRequestException(
+        'This payment still holds money. Refund it instead of deleting it.',
+      );
+    }
 
     const updated = await this.prisma.$transaction(async (tx) => {
+      const order = await this.lockAndReadOrder(
+        tx,
+        payment.orderId,
+        businessId,
+      );
+
       const deleted = await tx.payment.update({
         where: { id: paymentId },
         data: { deletedAt: new Date() },
       });
+
+      const state = await recomputeOrderPaymentState(tx, order);
 
       await tx.auditLog.create({
         data: {
@@ -901,7 +1939,13 @@ export class PaymentService {
           action: 'payment.delete',
           resource: 'payment',
           resourceId: paymentId,
-          details: { paymentNumber: payment.paymentNumber },
+          details: {
+            paymentNumber: payment.paymentNumber,
+            status: payment.status,
+            amount: Number(payment.amount),
+            orderPaymentStatus: state.paymentStatus,
+            balanceDue: state.balanceDue,
+          },
           ipAddress: context?.ipAddress,
           userAgent: context?.userAgent,
         },

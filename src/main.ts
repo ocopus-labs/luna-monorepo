@@ -1,4 +1,5 @@
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Logger, ValidationPipe } from '@nestjs/common';
 import { AppModule } from './app.module';
 import dotenv from 'dotenv';
@@ -11,6 +12,8 @@ import { AllExceptionsFilter } from './lib/common';
 import { CUSTOMER_AUTH_INSTANCE } from './modules/customer-auth';
 import { frontendOrigins } from './lib/common/utils';
 import { createCustomerAuthRequestMiddleware } from './lib/auth';
+import { clientIpHeaderMiddleware } from './lib/common/utils/client-ip.util';
+import { RedisIoAdapter } from './lib/realtime/redis-io.adapter';
 
 dotenv.config();
 
@@ -29,12 +32,18 @@ const RECOMMENDED_ENV_VARS = [
   'DODO_WEBHOOK_SECRET',
 ] as const;
 
-// Hard-required in production only: without FIELD_ENCRYPTION_KEY, field
-// encryption silently falls back to storing PII as plaintext — unacceptable in
-// prod, tolerated in dev for convenience. (BLIND_INDEX_KEY is only a
-// search-degradation risk, not a confidentiality one, so it warns rather than
-// blocks — see below.)
-const PRODUCTION_REQUIRED_ENV_VARS = ['FIELD_ENCRYPTION_KEY'] as const;
+// Hard-required in production only (tolerated in dev for convenience):
+// - FIELD_ENCRYPTION_KEY: without it field encryption silently falls back to
+//   storing PII as plaintext.
+// - BLIND_INDEX_KEY: without it blind indexes are empty, so every equality
+//   lookup over encrypted fields silently misses. That is not just search:
+//   customer dedup by phone breaks (a returning guest becomes a new Customer
+//   row), which defeats first-order-only coupon detection and splits loyalty
+//   and order history. A correctness/money hole, so it blocks boot.
+const PRODUCTION_REQUIRED_ENV_VARS = [
+  'FIELD_ENCRYPTION_KEY',
+  'BLIND_INDEX_KEY',
+] as const;
 
 function validateEnv() {
   const logger = new Logger('EnvValidation');
@@ -52,6 +61,20 @@ function validateEnv() {
     );
   }
 
+  // Present but malformed keys used to boot fine and only throw on the first
+  // encrypt / blind-index call -- i.e. in the middle of a customer's checkout.
+  // Same rules as src/lib/crypto/field-encryption.ts, checked up front.
+  const encKey = process.env.FIELD_ENCRYPTION_KEY;
+  if (encKey && !/^[0-9a-fA-F]{64}$/.test(encKey)) {
+    throw new Error(
+      'FIELD_ENCRYPTION_KEY must be a 64-character hex string (32 bytes).',
+    );
+  }
+  const indexKey = process.env.BLIND_INDEX_KEY;
+  if (indexKey && indexKey.length < 32) {
+    throw new Error('BLIND_INDEX_KEY must be at least 32 characters.');
+  }
+
   const missingRecommended = RECOMMENDED_ENV_VARS.filter(
     (key) => !process.env[key],
   );
@@ -61,24 +84,16 @@ function validateEnv() {
     );
   }
 
-  // These degrade functionality in production but aren't confidentiality holes,
-  // so warn loudly rather than block boot:
-  // - REDIS_URL: without it the throttler and cache are per-instance (rate
-  //   limits bypassable across instances, cache incoherent) and BullMQ falls
-  //   back to localhost:6379.
-  // - BLIND_INDEX_KEY: without it blind indexes are empty, so search over
-  //   encrypted fields (email/phone) silently returns nothing.
+  // This degrades functionality in production but isn't a confidentiality
+  // hole, so warn loudly rather than block boot:
+  // - REDIS_URL: without it the throttler, cache, cron locks and Socket.IO
+  //   are per-instance and BullMQ falls back to localhost:6379. With it, all
+  //   of those are shared through Redis.
   if (isProd && !process.env.REDIS_URL) {
     logger.warn(
-      'REDIS_URL is not set in production: the throttler and cache will be ' +
-        'per-instance (rate limits bypassable across instances, cache ' +
-        'incoherent) and BullMQ will default to localhost:6379.',
-    );
-  }
-  if (isProd && !process.env.BLIND_INDEX_KEY) {
-    logger.warn(
-      'BLIND_INDEX_KEY is not set in production: blind indexes will be empty, ' +
-        'so search over encrypted fields (email/phone) will not match.',
+      'REDIS_URL is not set in production: the throttler, cache, cron locks ' +
+        'and Socket.IO fan-out are per-instance (run exactly one instance), ' +
+        'and BullMQ will default to localhost:6379.',
     );
   }
 }
@@ -88,27 +103,51 @@ validateEnv();
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
   // Disable body parser for Better Auth
-  const app = await NestFactory.create(AppModule, {
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     bodyParser: false,
   });
 
+  // Run onModuleDestroy / onApplicationShutdown on SIGTERM/SIGINT (every
+  // rolling deploy): closes BullMQ workers (waiting for active jobs instead of
+  // leaving them stalled to re-run elsewhere), the scheduler, Prisma, Redis
+  // clients and the HTTP server. Give the container a stop grace period of at
+  // least 30 s so in-flight jobs can finish (INF-09).
+  app.enableShutdownHooks();
+
   // Trust the reverse proxy so req.ip is the real client rather than the
-  // proxy's own address. This app runs behind a Cloudflare tunnel, whose
-  // cloudflared process connects over loopback — without this every external
-  // request looks like 127.0.0.1 and anything keyed on req.ip (the throttler,
-  // audit logs, the customer OTP IP limit) collapses into one shared bucket.
+  // proxy's own address. Anything keyed on req.ip (the throttler, audit logs,
+  // the customer OTP IP limit, Better Auth's limiter via the header below)
+  // otherwise collapses into one shared bucket.
   //
-  // 'loopback' means only a proxy on the local machine may set X-Forwarded-For,
-  // so an external client cannot spoof its address. Override with TRUST_PROXY
-  // for other topologies (e.g. a hop count for chained proxies).
-  const trustProxy = process.env.TRUST_PROXY || 'loopback';
-  app
-    .getHttpAdapter()
-    .getInstance()
-    .set(
-      'trust proxy',
-      /^\d+$/.test(trustProxy) ? Number(trustProxy) : trustProxy,
-    );
+  // TRUST_PROXY accepts what Express accepts: a hop count ("1"), a list of
+  // addresses/CIDRs, or a preset ("loopback", "uniquelocal"); "true"/"false"
+  // are booleans. Default in production is 1 — exactly one reverse proxy
+  // (Traefik/Coolify, or cloudflared) in front of the app: req.ip is the
+  // address that proxy saw, and anything a client prepends to
+  // X-Forwarded-For beyond that one hop is ignored. Outside production the
+  // default is "loopback". Raise the hop count only if there really are more
+  // proxies that each append to X-Forwarded-For (INF-05).
+  const trustProxy = resolveTrustProxy(process.env.TRUST_PROXY);
+  app.set('trust proxy', trustProxy);
+  logger.log(`trust proxy = ${JSON.stringify(trustProxy)}`);
+
+  // Pass the resolved client IP to Better Auth (whose limiter reads only
+  // headers) in a header a client cannot set. Runs before both auth handlers.
+  app.use(clientIpHeaderMiddleware);
+
+  // Socket.IO fan-out across instances (INF-11). Without Redis, the default
+  // in-process adapter is used (single instance only).
+  if (process.env.REDIS_URL) {
+    const ioAdapter = new RedisIoAdapter(app, process.env.REDIS_URL);
+    try {
+      await ioAdapter.connectToRedis();
+      app.useWebSocketAdapter(ioAdapter);
+    } catch (err) {
+      logger.error(
+        `Socket.IO Redis adapter unavailable, using in-process adapter: ${(err as Error).message}`,
+      );
+    }
+  }
 
   // Enable CORS BEFORE any route handlers so all responses get CORS headers
   app.enableCors({
@@ -155,10 +194,22 @@ async function bootstrap() {
   // Parse cookies for impersonation and other cookie-based features
   app.use(cookieParser());
 
-  // Gzip/deflate compression for all responses
+  // Gzip/deflate compression for all responses except streams. Server-sent
+  // events (the assistant's streamed reply) must not go through zlib: nothing
+  // flushes it, so chunks would be buffered and arrive in bursts or at the end
+  // (INF-18). The filter runs when headers are written, so the SSE handler's
+  // Content-Type is visible here.
   app.use(
     compression({
       threshold: 1024, // Only compress responses > 1KB
+      filter: (req, res) => {
+        const type = res.getHeader('Content-Type');
+        if (typeof type === 'string' && type.includes('text/event-stream')) {
+          return false;
+        }
+        if (req.headers.accept?.includes('text/event-stream')) return false;
+        return compression.filter(req, res);
+      },
     }),
   );
 
@@ -189,6 +240,7 @@ async function bootstrap() {
       'webhook/stripe',
       'webhook/stripe/(.*)',
       'health',
+      'health/(.*)',
       'api/auth/(.*)',
       'api/customer-auth/(.*)',
     ],
@@ -198,4 +250,14 @@ async function bootstrap() {
   await app.listen(port);
   logger.log(`Server is running on port ${port}`);
 }
+/** Parses TRUST_PROXY into the value Express's `trust proxy` setting expects. */
+function resolveTrustProxy(raw: string | undefined): boolean | number | string {
+  const value = raw?.trim();
+  if (!value) return process.env.NODE_ENV === 'production' ? 1 : 'loopback';
+  if (value === 'true') return true;
+  if (value === 'false') return false;
+  if (/^\d+$/.test(value)) return Number(value);
+  return value;
+}
+
 bootstrap();

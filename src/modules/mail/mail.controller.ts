@@ -1,7 +1,14 @@
 import { Controller, Post, Body } from '@nestjs/common';
+import { Roles } from '@thallesp/nestjs-better-auth';
+import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { MailService } from './mail.service';
 import type { SendEmailOptions } from './interfaces/mail.interface';
 
+// Platform-admin only. These endpoints send arbitrary content (including
+// password-reset links) from the platform's verified sender, so with just the
+// global AuthGuard any self-signed-up account could phish as us. Nothing in the
+// app calls them; product email goes through MailService directly.
+@Roles([USER_ROLES.SUPER_ADMIN])
 @Controller('mail')
 export class MailController {
   constructor(private readonly mailService: MailService) {}

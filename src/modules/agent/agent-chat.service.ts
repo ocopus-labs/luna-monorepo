@@ -101,7 +101,14 @@ export interface AgentChatRequest {
    * one, it already accounts for per-member permission grants and revocations,
    * and it resolves franchise owners who have no `BusinessUser` row at all.
    */
-  membership: { role: string; permissions: string[] };
+  membership: {
+    role: string;
+    permissions: string[];
+    /** The business's enabled features, from the guard's cached state. */
+    enabledFeatures?: string[];
+    /** Feature grace expiry from the same cached state. */
+    featureGraceExpiresAt?: Date | string | null;
+  };
 }
 
 @Injectable()
@@ -153,6 +160,8 @@ export class AgentChatService {
       userName: context.userName,
       role: req.membership.role,
       permissions: req.membership.permissions,
+      enabledFeatures: req.membership.enabledFeatures,
+      featureGraceExpiresAt: req.membership.featureGraceExpiresAt,
       sessionId: req.sessionId,
     });
 

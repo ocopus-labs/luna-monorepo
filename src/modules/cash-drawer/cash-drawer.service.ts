@@ -4,6 +4,7 @@ import {
   NotFoundException,
   ConflictException,
 } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { OpenDrawerDto, CloseDrawerDto } from './dto';
 import type { CashTransaction } from './interfaces/cash-drawer.interface';
@@ -161,16 +162,31 @@ export class CashDrawerService {
     return { session };
   }
 
-  async recordTransaction(restaurantId: string, transaction: CashTransaction) {
-    const session = await this.prisma.cashDrawerSession.findFirst({
+  /**
+   * Append a cash movement to the open drawer session.
+   *
+   * Pass the caller's transaction (`tx`) so the entry commits or rolls back
+   * with the payment/refund that caused it — a crash between the two can then
+   * no longer lose drawer entries. The append is an atomic array `push`, so
+   * concurrent cash payments don't overwrite each other's entries.
+   * Returns false (and logs) when no drawer session is open.
+   */
+  async recordTransaction(
+    restaurantId: string,
+    transaction: CashTransaction,
+    tx?: Pick<Prisma.TransactionClient, 'cashDrawerSession'>,
+  ): Promise<boolean> {
+    const client = tx ?? this.prisma;
+    const session = await client.cashDrawerSession.findFirst({
       where: { restaurantId, status: 'open' },
+      select: { id: true },
     });
 
     if (!session) {
       this.logger.warn(
         `No open cash drawer session for restaurant ${restaurantId}, skipping transaction record`,
       );
-      return;
+      return false;
     }
 
     const field =
@@ -178,14 +194,12 @@ export class CashDrawerService {
         ? 'cashOut'
         : 'cashIn';
 
-    const existing = session[field] as unknown as CashTransaction[];
-    existing.push(transaction);
-
-    await this.prisma.cashDrawerSession.update({
+    await client.cashDrawerSession.update({
       where: { id: session.id },
       data: {
-        [field]: existing as unknown as object[],
+        [field]: { push: transaction as unknown as Prisma.InputJsonValue },
       },
     });
+    return true;
   }
 }

@@ -39,8 +39,12 @@ COPY prisma.config.ts entrypoint.sh ./
 
 RUN chmod +x entrypoint.sh && chown -R node:node /app
 
+# Liveness only (outside the api/v1 prefix): no dependency checks, so a DB or
+# Redis outage never gets a healthy container replaced or rolled back.
+# Readiness (DB required, Redis degradable) is /health/ready for the proxy and
+# monitoring. /api had no route and always 404'd (INF-10).
 HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
-  CMD wget -qO- http://localhost:3000/api || exit 1
+  CMD wget -qO- http://localhost:3000/health/live || exit 1
 
 EXPOSE 3000
 USER node

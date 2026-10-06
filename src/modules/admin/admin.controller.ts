@@ -30,6 +30,7 @@ import { BulkUserActionDto } from './dto/bulk-user-action.dto';
 import { BulkBusinessActionDto } from './dto/bulk-business-action.dto';
 import { BulkSubscriptionActionDto } from './dto/bulk-subscription-action.dto';
 import { ChangePlanDto } from './dto/change-plan.dto';
+import { BanUserDto } from './dto/ban-user.dto';
 import { Request, Response } from 'express';
 
 @Controller('admin')
@@ -826,6 +827,39 @@ export class AdminController {
   }
 
   // ==================== DEEP USER MANAGEMENT ====================
+
+  /**
+   * Platform ban: sets `User.banned` (+ reason, optional `expiresIn` seconds),
+   * revokes every session and drops cached business access. Audited.
+   * Replaces the removed `POST /users/users/:userId/ban` (H1 / FE-07).
+   */
+  @Post('users/:id/ban')
+  @HttpCode(HttpStatus.OK)
+  async banUser(
+    @Param('id') userId: string,
+    @Body() dto: BanUserDto,
+    @Session() session: UserSession,
+    @Req() req: Request,
+  ) {
+    return this.adminService.adminBanUser(userId, session.user.id, dto, {
+      ipAddress: req.ip,
+      userAgent: req.headers['user-agent'],
+    });
+  }
+
+  /** Lift a platform ban. Never changes membership status. Audited. */
+  @Post('users/:id/unban')
+  @HttpCode(HttpStatus.OK)
+  async unbanUser(
+    @Param('id') userId: string,
+    @Session() session: UserSession,
+    @Req() req: Request,
+  ) {
+    return this.adminService.adminUnbanUser(userId, session.user.id, {
+      ipAddress: req.ip,
+      userAgent: req.headers['user-agent'],
+    });
+  }
 
   @Post('users/:id/reset-password')
   @HttpCode(HttpStatus.OK)

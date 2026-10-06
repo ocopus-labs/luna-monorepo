@@ -36,6 +36,7 @@ import { McpService } from './mcp.service';
 import { ApiKeyController } from './api-key.controller';
 import { ApiKeyService } from './api-key.service';
 import { McpContextFactory } from './mcp-context.factory';
+import { McpSessionStore } from './mcp-session-store';
 
 @Module({
   imports: [
@@ -72,7 +73,7 @@ import { McpContextFactory } from './mcp-context.factory';
     OnboardingModule,
   ],
   controllers: [McpController, ApiKeyController],
-  providers: [McpService, ApiKeyService, McpContextFactory],
+  providers: [McpService, ApiKeyService, McpContextFactory, McpSessionStore],
   exports: [McpService, ApiKeyService, McpContextFactory],
 })
 export class McpModule {}

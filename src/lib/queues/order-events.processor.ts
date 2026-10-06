@@ -92,12 +92,15 @@ export class OrderEventsProcessor extends WorkerHost {
     }
   }
 
-  private async handleOrderStatusChanged(
-    data: OrderEventJobData,
-  ): Promise<void> {
-    // When an order transitions to completed, treat it like order.completed
-    if (data.newStatus === 'completed') {
-      await this.handleOrderCompleted(data);
-    }
+  private handleOrderStatusChanged(data: OrderEventJobData): Promise<void> {
+    // Deliberately nothing for `completed`: every completion also emits
+    // `order.completed`, whose job is the single loyalty/analytics path.
+    // Re-running it here awarded points (and rebuilt analytics) twice per
+    // completion (INF-08 / CUS-11). Cancellation reversals are handled by
+    // LoyaltyOrderListener / CouponOrderListener.
+    this.logger.debug(
+      `Status change ${data.previousStatus} -> ${data.newStatus} for order ${data.orderId}`,
+    );
+    return Promise.resolve();
   }
 }

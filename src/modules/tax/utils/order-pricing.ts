@@ -1,0 +1,235 @@
+import type { TaxBreakdown, TaxRegime, TaxSettings } from '../interfaces';
+import { DEFAULT_TAX_SETTINGS } from '../interfaces';
+import { calculateTaxForOrder } from './tax-calculator';
+
+/**
+ * One pricing routine for POS, online and QR orders, at creation and on every
+ * re-price (items added / removed / cancelled, discount, split, merge).
+ *
+ * Order of operations (GST: tax on the value actually charged):
+ *   1. subtotal              = Σ line amounts
+ *   2. discount              ≤ subtotal (percentage capped at 100)
+ *   3. discounted subtotal   = subtotal − discount
+ *   4. service charge        = rate % × discounted subtotal (or a flat amount)
+ *   5. taxable value         = discounted subtotal + service charge
+ *   6. tax                   = per line, at each line's own rate, on its share
+ *                              of the taxable value (discount and service
+ *                              charge allocated pro-rata to line amounts)
+ *   7. total                 = taxable value + tax  (never below 0)
+ *
+ * Every line carries its own `taxRate` / `taxCode`, and the pricing carries a
+ * `taxContext` (regime, region, place of supply), so a re-price rebuilds the
+ * per-line breakdown and the CGST/SGST/IGST split instead of a blended rate.
+ */
+
+export interface PricingLine {
+  id: string;
+  name: string;
+  amount: number;
+  /** Percent. */
+  taxRate: number;
+  taxCode?: string;
+}
+
+export interface TaxContext {
+  /** `regime`: the business's tax regime (per-line breakdown); `flat`: one rate. */
+  mode: 'regime' | 'flat';
+  regime?: TaxRegime;
+  regionCode?: string;
+  /** Customer / supply region, for the intra- vs inter-state split. */
+  placeOfSupply?: string;
+}
+
+export interface PricingDiscount {
+  type: 'percentage' | 'fixed';
+  value: number;
+}
+
+export interface PricingInput {
+  lines: PricingLine[];
+  discount?: PricingDiscount;
+  /** Percent of the discounted subtotal; wins over `flatServiceCharge`. */
+  serviceChargeRate?: number;
+  flatServiceCharge?: number;
+  tax: TaxContext;
+}
+
+export interface PricedOrder {
+  subtotal: number;
+  discountType?: 'percentage' | 'fixed';
+  discountValue?: number;
+  discountAmount: number;
+  serviceCharge: number;
+  serviceChargeRate?: number;
+  /** Effective rate on the taxable value (display only). */
+  taxRate: number;
+  taxAmount: number;
+  total: number;
+  taxBreakdown?: TaxBreakdown;
+  taxContext: TaxContext;
+}
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/** Split `amount` across lines pro-rata to `weights`, exact to the paisa. */
+function allocate(amount: number, weights: number[]): number[] {
+  const totalWeight = weights.reduce((s, w) => s + w, 0);
+  if (!(totalWeight > 0) || amount === 0) return weights.map(() => 0);
+  const shares = weights.map((w) => round2((amount * w) / totalWeight));
+  const drift = round2(amount - shares.reduce((s, v) => s + v, 0));
+  if (drift !== 0) {
+    let last = weights.length - 1;
+    while (last > 0 && !(weights[last] > 0)) last -= 1;
+    shares[last] = round2(shares[last] + drift);
+  }
+  return shares;
+}
+
+export function priceOrder(input: PricingInput): PricedOrder {
+  const lines = input.lines;
+  const amounts = lines.map((l) => round2(Math.max(0, l.amount)));
+  const subtotal = round2(amounts.reduce((s, a) => s + a, 0));
+
+  let discountAmount = 0;
+  if (input.discount) {
+    const value = Math.max(0, Number(input.discount.value) || 0);
+    discountAmount =
+      input.discount.type === 'percentage'
+        ? (subtotal * Math.min(100, value)) / 100
+        : value;
+    discountAmount = round2(Math.min(Math.max(0, discountAmount), subtotal));
+  }
+  const discounted = round2(subtotal - discountAmount);
+
+  const serviceCharge =
+    input.serviceChargeRate != null
+      ? round2((discounted * input.serviceChargeRate) / 100)
+      : round2(Math.max(0, input.flatServiceCharge || 0));
+
+  // Each line's taxable value: its share of the discounted subtotal plus its
+  // share of the service charge.
+  const discountShares = allocate(discountAmount, amounts);
+  const chargeShares = allocate(serviceCharge, amounts);
+  const taxable = amounts.map((a, i) =>
+    round2(a - discountShares[i] + chargeShares[i]),
+  );
+  const taxableTotal = round2(discounted + serviceCharge);
+
+  let taxAmount: number;
+  let taxBreakdown: TaxBreakdown | undefined;
+  if (input.tax.mode === 'regime' && input.tax.regime) {
+    const settings: TaxSettings = {
+      ...DEFAULT_TAX_SETTINGS,
+      enabled: true,
+      regime: input.tax.regime,
+      regionCode: input.tax.regionCode ?? '',
+    };
+    taxBreakdown = calculateTaxForOrder(
+      lines.map((l, i) => ({
+        id: l.id,
+        name: l.name,
+        taxCode: l.taxCode,
+        customTaxRate: l.taxRate,
+        taxableValue: taxable[i],
+      })),
+      settings,
+      input.tax.placeOfSupply,
+    );
+    taxAmount = round2(taxBreakdown.totalTax);
+  } else {
+    taxAmount = round2(
+      lines.reduce((s, l, i) => s + (taxable[i] * (l.taxRate || 0)) / 100, 0),
+    );
+  }
+
+  const total = round2(Math.max(0, taxableTotal + taxAmount));
+  const taxRate =
+    taxableTotal > 0 ? Math.round((taxAmount / taxableTotal) * 10000) / 100 : 0;
+
+  return {
+    subtotal,
+    ...(input.discount && {
+      discountType: input.discount.type,
+      discountValue: input.discount.value,
+    }),
+    discountAmount,
+    serviceCharge,
+    ...(input.serviceChargeRate != null && {
+      serviceChargeRate: input.serviceChargeRate,
+    }),
+    taxRate,
+    taxAmount,
+    total,
+    ...(taxBreakdown && { taxBreakdown }),
+    taxContext: input.tax,
+  };
+}
+
+/**
+ * Per-line tax info for new lines: the item's own rate (`customTaxRate`, else
+ * the regime default) under a tax regime, or the business's flat rate.
+ */
+export function lineTaxInfo(
+  context: TaxContext,
+  menuItem: { taxCode?: string; customTaxRate?: number } | undefined,
+  defaults: { regimeDefaultRate: number; flatRate: number },
+): { taxRate: number; taxCode?: string } {
+  if (context.mode === 'regime') {
+    return {
+      taxRate: menuItem?.customTaxRate ?? defaults.regimeDefaultRate,
+      ...(menuItem?.taxCode && { taxCode: menuItem.taxCode }),
+    };
+  }
+  return { taxRate: defaults.flatRate };
+}
+
+/** Order item JSON → pricing lines (cancelled lines must be filtered first). */
+export function toPricingLines(
+  items: Array<{
+    id: string;
+    name: string;
+    totalPrice: number;
+    taxRate?: number;
+    taxCode?: string;
+  }>,
+  fallbackRate = 0,
+): PricingLine[] {
+  return items.map((i) => ({
+    id: i.id,
+    name: i.name,
+    amount: i.totalPrice,
+    taxRate: i.taxRate ?? fallbackRate,
+    ...(i.taxCode && { taxCode: i.taxCode }),
+  }));
+}
+
+/**
+ * The business's own pricing settings, never the request body: the flat tax
+ * rate (`settings.taxRate`, used when no tax regime is on) and the service
+ * charge (`settings.serviceCharge`, percent of the discounted subtotal — a
+ * number or `{ type: 'percentage', value }`). Both clamp to 0..100. POS,
+ * online and QR all read them through here.
+ */
+export function businessPricingSettings(settings: unknown): {
+  taxRate: number;
+  serviceChargeRate?: number;
+} {
+  const s = (settings ?? {}) as Record<string, unknown>;
+  const clampPct = (v: unknown): number | undefined => {
+    const n = Number(v);
+    if (!Number.isFinite(n) || n <= 0) return undefined;
+    return Math.min(100, n);
+  };
+  const sc = s.serviceCharge as
+    number | string | { type?: string; value?: unknown } | undefined;
+  const serviceChargeRate =
+    sc && typeof sc === 'object'
+      ? sc.type === 'percentage' || sc.type === undefined
+        ? clampPct(sc.value)
+        : undefined
+      : clampPct(sc);
+  return {
+    taxRate: clampPct(s.taxRate) ?? 0,
+    ...(serviceChargeRate !== undefined && { serviceChargeRate }),
+  };
+}

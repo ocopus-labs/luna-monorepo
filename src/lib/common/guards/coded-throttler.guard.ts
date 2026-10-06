@@ -1,6 +1,7 @@
 import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { ThrottlerGuard, type ThrottlerLimitDetail } from '@nestjs/throttler';
 import type { ExecutionContext } from '@nestjs/common';
+import { resolveClientIp } from '../utils/client-ip.util';
 
 /**
  * The platform rate limiter, answering with a code clients can switch on.
@@ -17,6 +18,17 @@ import type { ExecutionContext } from '@nestjs/common';
  */
 @Injectable()
 export class CodedThrottlerGuard extends ThrottlerGuard {
+  /**
+   * Bucket by the same client IP the rest of the app uses (CF-Connecting-IP,
+   * then the trust-proxy-resolved `req.ip`), not the raw `req.ip` default, so
+   * the throttler, audit logs and OTP limits agree on who the caller is.
+   */
+  protected getTracker(req: Record<string, any>): Promise<string> {
+    return Promise.resolve(
+      resolveClientIp(req) ?? (req.ip as string | undefined) ?? 'unknown',
+    );
+  }
+
   protected throwThrottlingException(
     context: ExecutionContext,
     throttlerLimitDetail: ThrottlerLimitDetail,

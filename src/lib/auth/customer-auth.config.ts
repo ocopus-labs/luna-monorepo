@@ -13,6 +13,7 @@ import {
   useSecureCookies,
   cookieDomain,
   isValidPhone,
+  CLIENT_IP_HEADER,
 } from '../common/utils';
 import { getCustomerOtpContext } from './customer-otp-context';
 
@@ -78,6 +79,14 @@ export const createCustomerAuthConfig = (
     // COOKIE_DOMAIN doesn't cover the host we're serving from, which leaves the
     // cookie host-only instead of unusable.
     advanced: {
+      // Read the client IP only from the header our own middleware sets from
+      // the trust-proxy-resolved address (clientIpHeaderMiddleware in main.ts).
+      // The default, a raw X-Forwarded-For, is spoofable on a single hop and
+      // unresolvable on multiple hops, where Better Auth falls back to one
+      // shared rate-limit bucket for every user (INF-06).
+      ipAddress: {
+        ipAddressHeaders: [CLIENT_IP_HEADER],
+      },
       cookiePrefix: 'customer',
       useSecureCookies: useSecureCookies(baseURL),
       crossSubDomainCookies: {

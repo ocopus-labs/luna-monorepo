@@ -7,10 +7,15 @@ import { TaxModule } from 'src/modules/tax';
 import { CashDrawerModule } from 'src/modules/cash-drawer';
 import {
   RazorpayService,
+  RazorpaySettlementService,
   RazorpayController,
   RazorpayWebhookController,
 } from './razorpay';
-import { StripeController, StripeWebhookController } from './stripe';
+import {
+  StripeController,
+  StripeSettlementService,
+  StripeWebhookController,
+} from './stripe';
 import { StripeGateway } from './gateways/stripe.gateway';
 import { PaymentCredentialsModule } from 'src/modules/payment-credentials';
 
@@ -29,7 +34,19 @@ import { PaymentCredentialsModule } from 'src/modules/payment-credentials';
     StripeController,
     StripeWebhookController,
   ],
-  providers: [PaymentService, RazorpayService, StripeGateway],
-  exports: [PaymentService, RazorpayService, StripeGateway],
+  providers: [
+    PaymentService,
+    RazorpayService,
+    RazorpaySettlementService,
+    StripeGateway,
+    StripeSettlementService,
+  ],
+  exports: [
+    PaymentService,
+    RazorpayService,
+    RazorpaySettlementService,
+    StripeGateway,
+    StripeSettlementService,
+  ],
 })
 export class PaymentModule {}

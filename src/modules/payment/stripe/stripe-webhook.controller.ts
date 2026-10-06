@@ -10,12 +10,20 @@ import {
   Logger,
   BadRequestException,
   UnauthorizedException,
+  HttpException,
 } from '@nestjs/common';
 import { AllowAnonymous } from '@thallesp/nestjs-better-auth';
 import { SkipThrottle } from '@nestjs/throttler';
 import { Request, Response } from 'express';
+import { Prisma } from '@prisma/client';
 import { StripeGateway } from '../gateways/stripe.gateway';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
+import {
+  gatewayErrorMessage,
+  gatewayErrorStatus,
+  isDefinitiveGatewayRejection,
+} from 'src/lib/payments';
+import { StripeSettlementService } from './stripe-settlement.service';
 
 @Controller('webhook')
 @AllowAnonymous()
@@ -26,6 +34,7 @@ export class StripeWebhookController {
   constructor(
     private readonly stripeGateway: StripeGateway,
     private readonly prisma: PrismaService,
+    private readonly settlement: StripeSettlementService,
   ) {}
 
   @Post('stripe')
@@ -81,20 +90,95 @@ export class StripeWebhookController {
   }
 
   private async processEvent(payload: any, res: Response, businessId?: string) {
-    const eventType: string = payload.type;
-    const eventObject = payload.data?.object;
+    const eventType: string = String(payload?.type ?? '');
+    const eventObject = payload?.data?.object;
 
     this.logger.log(
       `Stripe webhook: ${eventType}${businessId ? ` (business=${businessId})` : ''}`,
     );
 
-    // Idempotency check
-    const eventId = payload.id;
+    // Idempotency: Stripe event ids are stable across redeliveries.
+    const eventId = String(payload?.id ?? '');
+    if (!eventId) throw new BadRequestException('Event id missing');
     const existing = await this.prisma.webhookEvent.findUnique({
       where: { eventId },
     });
-    if (existing?.status === 'processed') {
+    if (existing?.status === 'processed' || existing?.status === 'ignored') {
       return res.json({ received: true, status: 'already_processed' });
+    }
+
+    let status = 'processed';
+    let errorMessage: string | null = null;
+
+    // Settle succeeded intents, only on the per-business endpoint: order
+    // payments are created on the business's own Stripe account (ORD-15), and
+    // the settlement re-fetches the intent with those keys. The platform
+    // endpoint records and ACKs.
+    if (
+      businessId &&
+      eventType === 'payment_intent.succeeded' &&
+      typeof eventObject?.id === 'string'
+    ) {
+      try {
+        const result = await this.settlement.settle(businessId, {
+          paymentIntentId: eventObject.id,
+          source: 'webhook',
+        });
+        this.logger.log(
+          `Stripe webhook settled intent ${eventObject.id} on order ${result.orderId}${result.alreadyRecorded ? ' (already recorded)' : ''}`,
+        );
+      } catch (error) {
+        const httpStatus = gatewayErrorStatus(error);
+        if (error instanceof HttpException && error.getStatus() < 500) {
+          // Definitive "not ours / not applicable" — ACK so Stripe stops.
+          status = 'ignored';
+          errorMessage = error.message;
+        } else if (
+          !(error instanceof HttpException) &&
+          isDefinitiveGatewayRejection(error)
+        ) {
+          // Stripe API refused (e.g. intent not on this account): retrying
+          // won't help. Record loudly and ACK.
+          status = 'ignored';
+          errorMessage = `Stripe API ${httpStatus}: ${gatewayErrorMessage(error)}`;
+          this.logger.error(
+            `Stripe webhook ${eventId} for business ${businessId} not settled: ${errorMessage}`,
+          );
+        } else {
+          // Transient — record and fail so Stripe redelivers.
+          await this.prisma.webhookEvent.upsert({
+            where: { eventId },
+            create: {
+              provider: 'stripe',
+              eventType,
+              eventId,
+              payload: payload as Prisma.InputJsonValue,
+              status: 'failed',
+              errorMessage: (error as Error)?.message ?? 'unknown error',
+            },
+            update: {
+              status: 'failed',
+              errorMessage: (error as Error)?.message ?? 'unknown error',
+              retryCount: { increment: 1 },
+            },
+          });
+          throw error;
+        }
+      }
+    } else {
+      switch (eventType) {
+        case 'payment_intent.payment_failed':
+          this.logger.log(`Payment failed: ${eventObject?.id}`);
+          break;
+        case 'charge.refunded':
+          // Refunds are created by PaymentService.processRefund (which records
+          // the gateway refund id); this event is informational.
+          this.logger.log(`Refund processed: ${eventObject?.id}`);
+          break;
+        default:
+          this.logger.debug(`Unhandled Stripe event: ${eventType}`);
+          break;
+      }
     }
 
     await this.prisma.webhookEvent.upsert({
@@ -103,28 +187,13 @@ export class StripeWebhookController {
         provider: 'stripe',
         eventType,
         eventId,
-        payload: payload,
-        status: 'processed',
+        payload: payload as Prisma.InputJsonValue,
+        status,
+        errorMessage,
         processedAt: new Date(),
       },
-      update: { status: 'processed', processedAt: new Date() },
+      update: { status, errorMessage, processedAt: new Date() },
     });
-
-    // Handle event types
-    switch (eventType) {
-      case 'payment_intent.succeeded':
-        this.logger.log(`Payment succeeded: ${eventObject?.id}`);
-        break;
-      case 'payment_intent.payment_failed':
-        this.logger.log(`Payment failed: ${eventObject?.id}`);
-        break;
-      case 'charge.refunded':
-        this.logger.log(`Refund processed: ${eventObject?.id}`);
-        break;
-      default:
-        this.logger.debug(`Unhandled Stripe event: ${eventType}`);
-        break;
-    }
 
     return res.json({ received: true });
   }

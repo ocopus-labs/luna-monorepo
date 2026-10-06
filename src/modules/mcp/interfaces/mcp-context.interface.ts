@@ -47,6 +47,11 @@ export interface McpContext {
   apiKeyName?: string;
   scopes: string[];
   permissions: string[];
+  /**
+   * Scopes whose tool groups register read tools only — the business is in
+   * its feature grace period (L3). Absent/empty means no restriction.
+   */
+  readOnlyScopes?: readonly string[];
 
   hasScope(scope: string): boolean;
   hasPermission(perm: string): boolean;

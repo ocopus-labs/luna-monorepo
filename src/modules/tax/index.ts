@@ -7,3 +7,16 @@ export * from './dto';
 export * from './interfaces';
 export { EinvoiceService, EinvoiceController, generateIrn } from './einvoice';
 export type { EinvoiceStatus, EinvoiceStatusResponse } from './einvoice';
+export {
+  assignInvoiceNumberInTx,
+  financialYearFor,
+  formatInvoiceNumber,
+} from './utils/invoice-number';
+export {
+  priceOrder,
+  lineTaxInfo,
+  toPricingLines,
+  type TaxContext,
+  type PricingLine,
+  type PricedOrder,
+} from './utils/order-pricing';

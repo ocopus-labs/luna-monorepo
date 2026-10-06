@@ -1,11 +1,15 @@
 import {
   Injectable,
+  Inject,
+  Optional,
   Logger,
   NotFoundException,
   ForbiddenException,
   ConflictException,
   BadRequestException,
 } from '@nestjs/common';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import type { Cache } from 'cache-manager';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import type { Prisma } from '@prisma/client';
 import {
@@ -16,7 +20,11 @@ import {
   UpdateFranchiseUserDto,
 } from './dto';
 import { USER_ROLES, getRolePermissions } from 'src/lib/auth/roles.constants';
-import { mergeMoney } from 'src/lib/common/utils';
+import {
+  invalidateBusinessAccess,
+  invalidateFranchiseAccess,
+  mergeMoney,
+} from 'src/lib/common/utils';
 import { BusinessService } from 'src/modules/business';
 import type { CreateBusinessDto } from 'src/modules/business';
 import { SubscriptionService } from 'src/modules/subscription';
@@ -43,7 +51,94 @@ export class FranchiseService {
     private businessService: BusinessService,
     private subscriptionService: SubscriptionService,
     private cloudinaryService: CloudinaryService,
+    // Optional only so the existing hand-built specs can omit it; Nest always
+    // injects the global cache in the running app.
+    @Optional()
+    @Inject(CACHE_MANAGER)
+    private readonly cacheManager?: Cache,
   ) {}
+
+  /** Throws unless `userId` is the franchise's founding owner (`ownerId`). */
+  private async assertFoundingOwner(
+    franchiseId: string,
+    userId: string,
+    action: string,
+  ): Promise<void> {
+    const franchise = await this.prisma.franchise.findUnique({
+      where: { id: franchiseId },
+      select: { ownerId: true },
+    });
+    if (!franchise || franchise.ownerId !== userId) {
+      throw new ForbiddenException({
+        code: 'FOUNDING_OWNER_REQUIRED',
+        message: `Only the founding franchise owner can ${action}.`,
+      });
+    }
+  }
+
+  /**
+   * Who may take franchise ownership away (L7): only the founding owner
+   * (`Franchise.ownerId`) may demote, deactivate or remove another franchise
+   * owner, and nobody may do so to the founding owner — transferring founding
+   * ownership stays a platform-admin action. The last-active-owner rule still
+   * applies on top. Non-owner targets fall straight through.
+   */
+  private async assertMayRemoveOwnership(
+    franchiseId: string,
+    target: { userId: string; role: string; status: string },
+    actorUserId: string,
+    action: string,
+  ): Promise<void> {
+    if (target.role !== USER_ROLES.FRANCHISE_OWNER) return;
+
+    const franchise = await this.prisma.franchise.findUnique({
+      where: { id: franchiseId },
+      select: { ownerId: true },
+    });
+    if (target.userId === franchise?.ownerId) {
+      throw new ForbiddenException({
+        code: 'FOUNDING_OWNER_PROTECTED',
+        message: `Cannot ${action} the founding franchise owner. Ownership transfer is done by platform support.`,
+      });
+    }
+    await this.assertFoundingOwner(
+      franchiseId,
+      actorUserId,
+      `${action} another owner`,
+    );
+    await this.assertNotLastActiveFranchiseOwner(franchiseId, target, action);
+  }
+
+  /**
+   * Throws unless removing/demoting/deactivating `target` leaves the franchise
+   * with at least one active owner (IDT-14). A franchise with no owner can
+   * never be managed again: every mutation requires `franchise_owner`.
+   */
+  private async assertNotLastActiveFranchiseOwner(
+    franchiseId: string,
+    target: { role: string; status: string },
+    action: string,
+  ): Promise<void> {
+    if (
+      target.role !== USER_ROLES.FRANCHISE_OWNER ||
+      target.status !== 'active'
+    ) {
+      return;
+    }
+    const activeOwners = await this.prisma.franchiseUser.count({
+      where: {
+        franchiseId,
+        role: USER_ROLES.FRANCHISE_OWNER,
+        status: 'active',
+      },
+    });
+    if (activeOwners <= 1) {
+      throw new ForbiddenException({
+        code: 'LAST_FRANCHISE_OWNER',
+        message: `Cannot ${action} the only active franchise owner. Add another owner first.`,
+      });
+    }
+  }
 
   /**
    * Resolve an incoming franchise logo to a storable value.
@@ -173,7 +268,16 @@ export class FranchiseService {
   }
 
   async update(id: string, dto: UpdateFranchiseDto, userId: string) {
-    await this.validateFranchiseAccess(userId, id, ['franchise_owner']);
+    // The one mutation allowed on a suspended franchise: its owner must be able
+    // to set it back to active. A deleted franchise is still refused.
+    await this.validateFranchiseAccess(userId, id, ['franchise_owner'], {
+      allowSuspended: true,
+    });
+    // Suspending or reactivating the whole franchise is the founder's call,
+    // not a co-owner's (R2-M2).
+    if (dto.status !== undefined) {
+      await this.assertFoundingOwner(id, userId, 'change the franchise status');
+    }
 
     const updateData: Prisma.FranchiseUpdateInput = {};
     if (dto.name !== undefined) updateData.name = dto.name;
@@ -197,6 +301,11 @@ export class FranchiseService {
       },
     });
 
+    // Franchise status gates every location's franchise fallback (M1).
+    if (dto.status !== undefined) {
+      await invalidateFranchiseAccess(this.cacheManager, this.prisma, id);
+    }
+
     this.logger.log(
       `Franchise updated: ${franchise.name} (${franchise.id}) by user ${userId}`,
     );
@@ -205,12 +314,16 @@ export class FranchiseService {
 
   async delete(id: string, userId: string) {
     await this.validateFranchiseAccess(userId, id, ['franchise_owner']);
+    // Deleting the franchise cuts every member's fallback access to every
+    // location; only the founding owner may do it (R2-M2).
+    await this.assertFoundingOwner(id, userId, 'delete the franchise');
 
     await this.prisma.franchise.update({
       where: { id },
       data: { status: 'deleted' },
     });
 
+    await invalidateFranchiseAccess(this.cacheManager, this.prisma, id);
     this.logger.log(`Franchise ${id} soft-deleted by user ${userId}`);
   }
 
@@ -252,6 +365,13 @@ export class FranchiseService {
       },
     });
 
+    // Franchise members gain access to this location through the guard's
+    // franchise fallback; their cached "no access" / switcher lists are stale.
+    await invalidateBusinessAccess(
+      this.cacheManager,
+      this.prisma,
+      dto.businessId,
+    );
     this.logger.log(
       `Business ${dto.businessId} added to franchise ${franchiseId}`,
     );
@@ -289,6 +409,7 @@ export class FranchiseService {
       configSource: 'hybrid',
     });
 
+    await invalidateBusinessAccess(this.cacheManager, this.prisma, business.id);
     this.logger.log(
       `Business ${business.id} created under franchise ${franchiseId}`,
     );
@@ -315,6 +436,12 @@ export class FranchiseService {
     await this.prisma.restaurant.update({
       where: { id: businessId },
       data: { franchiseId: null, configSource: 'local' },
+    });
+
+    // The franchise's members lose fallback access to this location. The
+    // business no longer points at the franchise, so name it explicitly.
+    await invalidateBusinessAccess(this.cacheManager, this.prisma, businessId, {
+      franchiseIds: [franchiseId],
     });
 
     this.logger.log(
@@ -386,7 +513,10 @@ export class FranchiseService {
         userId: user.id,
         role: dto.role,
         status: 'active',
-        permissions: dto.permissions || [],
+        // An owner holds the full role; a custom list on an owner row is
+        // ignored by getEffectivePermissions and only misleads (M2).
+        permissions:
+          dto.role === USER_ROLES.FRANCHISE_OWNER ? [] : dto.permissions || [],
       },
       include: {
         user: {
@@ -395,6 +525,14 @@ export class FranchiseService {
       },
     });
 
+    await invalidateFranchiseAccess(
+      this.cacheManager,
+      this.prisma,
+      franchiseId,
+      {
+        userIds: [user.id],
+      },
+    );
     this.logger.log(
       `User ${user.id} invited to franchise ${franchiseId} as ${dto.role}`,
     );
@@ -419,20 +557,34 @@ export class FranchiseService {
       throw new NotFoundException('Staff member not found in this franchise');
     }
 
-    // Prevent modifying the owner's own record
-    if (
-      franchiseUser.role === USER_ROLES.FRANCHISE_OWNER &&
-      targetUserId !== userId
-    ) {
-      throw new ForbiddenException('Cannot modify another franchise owner');
+    // Co-owners are manageable — the old rule ("cannot modify another
+    // franchise owner") made an invited co-owner permanent — but only by the
+    // founding owner, and the founding owner and the last active owner can
+    // never be demoted or deactivated (IDT-14, L7).
+    const demotes =
+      dto.role !== undefined && dto.role !== USER_ROLES.FRANCHISE_OWNER;
+    const deactivates = dto.status !== undefined && dto.status !== 'active';
+    if (demotes || deactivates) {
+      await this.assertMayRemoveOwnership(
+        franchiseId,
+        franchiseUser,
+        userId,
+        demotes ? 'demote' : 'deactivate',
+      );
     }
+
+    const becomesOwner =
+      (dto.role ?? franchiseUser.role) === USER_ROLES.FRANCHISE_OWNER;
 
     const updateData: Record<string, unknown> = {};
     if (dto.role !== undefined) updateData.role = dto.role;
     if (dto.permissions !== undefined) updateData.permissions = dto.permissions;
     if (dto.status !== undefined) updateData.status = dto.status;
+    // Promotion to (or editing) an owner clears the list: owners hold the full
+    // role and a leftover list from a previous role must not cap them (M2).
+    if (becomesOwner) updateData.permissions = [];
 
-    return this.prisma.franchiseUser.update({
+    const updated = await this.prisma.franchiseUser.update({
       where: { franchiseId_userId: { franchiseId, userId: targetUserId } },
       data: updateData,
       include: {
@@ -441,6 +593,16 @@ export class FranchiseService {
         },
       },
     });
+
+    await invalidateFranchiseAccess(
+      this.cacheManager,
+      this.prisma,
+      franchiseId,
+      {
+        userIds: [targetUserId],
+      },
+    );
+    return updated;
   }
 
   async removeStaff(franchiseId: string, targetUserId: string, userId: string) {
@@ -456,13 +618,27 @@ export class FranchiseService {
       throw new NotFoundException('Staff member not found in this franchise');
     }
 
-    if (franchiseUser.role === USER_ROLES.FRANCHISE_OWNER) {
-      throw new ForbiddenException('Cannot remove a franchise owner');
-    }
+    // A co-owner can be removed by the founding owner; the founding owner and
+    // the last active owner cannot be (IDT-14, L7).
+    await this.assertMayRemoveOwnership(
+      franchiseId,
+      franchiseUser,
+      userId,
+      'remove',
+    );
 
     await this.prisma.franchiseUser.delete({
       where: { franchiseId_userId: { franchiseId, userId: targetUserId } },
     });
+
+    await invalidateFranchiseAccess(
+      this.cacheManager,
+      this.prisma,
+      franchiseId,
+      {
+        userIds: [targetUserId],
+      },
+    );
 
     this.logger.log(
       `User ${targetUserId} removed from franchise ${franchiseId}`,
@@ -753,6 +929,7 @@ export class FranchiseService {
   // ==================== Access Control ====================
 
   async checkUserAccess(userId: string, franchiseId: string): Promise<boolean> {
+    if (!(await this.isFranchiseActive(franchiseId))) return false;
     const fu = await this.prisma.franchiseUser.findFirst({
       where: { userId, franchiseId, status: 'active' },
     });
@@ -763,10 +940,19 @@ export class FranchiseService {
     userId: string,
     franchiseId: string,
   ): Promise<string | null> {
+    if (!(await this.isFranchiseActive(franchiseId))) return null;
     const fu = await this.prisma.franchiseUser.findFirst({
       where: { userId, franchiseId, status: 'active' },
     });
     return fu?.role || null;
+  }
+
+  private async isFranchiseActive(franchiseId: string): Promise<boolean> {
+    const franchise = await this.prisma.franchise.findUnique({
+      where: { id: franchiseId },
+      select: { status: true },
+    });
+    return franchise?.status === 'active';
   }
 
   // ==================== Private Helpers ====================
@@ -780,7 +966,24 @@ export class FranchiseService {
     userId: string,
     franchiseId: string,
     allowedRoles: readonly string[],
+    opts: { allowSuspended?: boolean } = {},
   ) {
+    // M1: a suspended or deleted franchise grants nothing. `allowSuspended` is
+    // used only by `update`, so an owner can reactivate a suspended franchise.
+    const franchise = await this.prisma.franchise.findUnique({
+      where: { id: franchiseId },
+      select: { status: true },
+    });
+    const usable =
+      franchise?.status === 'active' ||
+      (opts.allowSuspended === true && franchise?.status === 'suspended');
+    if (!usable) {
+      throw new ForbiddenException({
+        code: 'FRANCHISE_INACTIVE',
+        message: 'This franchise is not active.',
+      });
+    }
+
     const fu = await this.prisma.franchiseUser.findFirst({
       where: { userId, franchiseId, status: 'active' },
     });

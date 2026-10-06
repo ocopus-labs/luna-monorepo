@@ -1,4 +1,9 @@
-import { Module, NestModule, MiddlewareConsumer } from '@nestjs/common';
+import {
+  Module,
+  NestModule,
+  MiddlewareConsumer,
+  OnApplicationShutdown,
+} from '@nestjs/common';
 import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { AuthGuard } from '@thallesp/nestjs-better-auth';
 import { TenantContextMiddleware } from 'src/lib/tenant';
@@ -17,7 +22,10 @@ import {
   FeatureAccessGuard,
   CodedThrottlerGuard,
   HttpCacheInterceptor,
+  RedisThrottlerStorage,
 } from './lib/common';
+import { closeCronLock } from './lib/locks';
+import { createCacheOptions } from './lib/cache';
 import { PrismaModule } from './modules/prisma/prisma.module';
 import { MailModule } from './modules/mail/mail.module';
 import { AuthModule } from './modules/auth/auth.module';
@@ -72,42 +80,26 @@ import { AccountModule } from './modules/account';
       envFilePath: ['.env.local', '.env'],
       cache: true,
     }),
-    ThrottlerModule.forRoot([
-      {
-        name: 'short',
-        ttl: 1000,
-        limit: 15,
+    ThrottlerModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => {
+        const redisUrl = config.get<string>('REDIS_URL');
+        return {
+          throttlers: [
+            { name: 'short', ttl: 1000, limit: 15 },
+            { name: 'medium', ttl: 10000, limit: 100 },
+            { name: 'long', ttl: 60000, limit: 300 },
+          ],
+          // Shared counters across instances when Redis is available (INF-04);
+          // otherwise the default per-process in-memory storage.
+          ...(redisUrl ? { storage: new RedisThrottlerStorage(redisUrl) } : {}),
+        };
       },
-      {
-        name: 'medium',
-        ttl: 10000,
-        limit: 100,
-      },
-      {
-        name: 'long',
-        ttl: 60000,
-        limit: 300,
-      },
-    ]),
+    }),
     CacheModule.registerAsync({
       isGlobal: true,
       inject: [ConfigService],
-      useFactory: async (config: ConfigService) => {
-        const redisUrl = config.get<string>('REDIS_URL');
-        if (redisUrl) {
-          const { redisStore } = await import('cache-manager-ioredis-yet');
-          return {
-            store: await redisStore({
-              host: new URL(redisUrl).hostname,
-              port: parseInt(new URL(redisUrl).port || '6379'),
-              password: new URL(redisUrl).password || undefined,
-            }),
-            ttl: 60_000,
-          };
-        }
-        // Fallback to in-memory if no Redis configured
-        return { ttl: 60_000, max: 5000 };
-      },
+      useFactory: (config: ConfigService) => createCacheOptions(config),
     }),
     EventEmitterModule.forRoot({ wildcard: true }),
     BullModule.forRootAsync({
@@ -236,7 +228,13 @@ import { AccountModule } from './modules/account';
     },
   ],
 })
-export class AppModule implements NestModule {
+export class AppModule implements NestModule, OnApplicationShutdown {
+  async onApplicationShutdown(): Promise<void> {
+    // The cron lock's Redis connection lives outside DI (src/lib), so close it
+    // here once Nest has stopped the scheduler and workers.
+    await closeCronLock();
+  }
+
   configure(consumer: MiddlewareConsumer) {
     // Opens the AsyncLocalStorage tenant scope at the very start of every
     // request so it wraps guards, handlers, and all Prisma calls. It only

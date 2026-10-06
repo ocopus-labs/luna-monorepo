@@ -223,3 +223,33 @@ describe('toolErrorMessage', () => {
     expect(toolErrorMessage(bare)).toBe('Error');
   });
 });
+
+/**
+ * AI-04: the assistant's tool surface follows the business's enabled features,
+ * and IDT-02: a member's permission list can narrow the role, never widen it.
+ */
+describe('deriveAgentAccess — features and effective permissions', () => {
+  it('drops loyalty scopes when the loyalty feature is disabled', () => {
+    const access = deriveAgentAccess(USER_ROLES.MANAGER, undefined, [
+      'pos',
+      'orders',
+      'customers',
+    ]);
+    expect(access.scopes).not.toContain('loyalty');
+    expect(access.scopes).toContain('orders');
+  });
+
+  it('keeps every scope when the feature set is unknown', () => {
+    const access = deriveAgentAccess(USER_ROLES.MANAGER);
+    expect(access.scopes).toEqual(expect.arrayContaining([...FEATURE_SCOPES]));
+  });
+
+  it('ignores permissions above the role stored on the member row', () => {
+    const access = deriveAgentAccess(USER_ROLES.MANAGER, [
+      'operations:read',
+      'billing:refund',
+      'staff:manage',
+    ]);
+    expect(access.permissions).toEqual(['operations:read']);
+  });
+});

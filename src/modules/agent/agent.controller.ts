@@ -76,6 +76,28 @@ const USAGE_BUSINESS_SCOPE_ROLES: readonly string[] = [
   USER_ROLES.RESTAURANT_OWNER,
 ];
 
+/**
+ * The business's enabled features, as BusinessAccessGuard attached them, so
+ * the tool surface drops scopes for disabled features (AI-04). Undefined when
+ * the guard attached nothing, which keeps the full surface.
+ */
+/** The feature grace expiry the guard attached, if any (L3). */
+function graceExpiryOf(membership: RequestBusinessUser): Date | string | null {
+  const restaurant = membership.restaurant as
+    { featureGraceExpiresAt?: Date | string | null } | undefined;
+  return restaurant?.featureGraceExpiresAt ?? null;
+}
+
+function enabledFeaturesOf(
+  membership: RequestBusinessUser,
+): string[] | undefined {
+  const restaurant = membership.restaurant as
+    { enabledFeatures?: unknown } | undefined;
+  return Array.isArray(restaurant?.enabledFeatures)
+    ? (restaurant.enabledFeatures as string[])
+    : undefined;
+}
+
 @Controller('business/:businessId/agent')
 @RequireBusinessFeature('ai-assistant')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
@@ -135,6 +157,8 @@ export class AgentController {
     const surface = this.tools.describe(
       membership.role,
       membership.permissions,
+      enabledFeaturesOf(membership),
+      graceExpiryOf(membership),
     );
     if (surface.toolCount === 0) {
       return {
@@ -347,6 +371,8 @@ export class AgentController {
           membership: {
             role: membership.role,
             permissions: membership.permissions ?? [],
+            enabledFeatures: enabledFeaturesOf(membership),
+            featureGraceExpiresAt: graceExpiryOf(membership),
           },
         },
         res,

@@ -21,6 +21,7 @@ import {
   UpdateOnlineOrderingSettingsDto,
 } from './dto';
 import { CheckoutAuthGuard, OptionalCustomerAuthGuard } from '../customer-auth';
+import { OnlineStripeIntentDto } from 'src/modules/payment';
 
 @Controller()
 @UsePipes(new ValidationPipe({ transform: true }))
@@ -49,8 +50,13 @@ export class OnlineOrderController {
     return this.onlineOrderService.getOnlineConfig(slug);
   }
 
+  // CheckoutAuthGuard routes are @AllowAnonymous only so the global *staff*
+  // AuthGuard stands aside (shoppers have no staff session and were 401'd
+  // before reaching it). CheckoutAuthGuard still enforces the business's
+  // customer-auth / phone-verification settings.
   @Post('order-online/:slug/checkout')
   @UseGuards(CheckoutAuthGuard)
+  @AllowAnonymous()
   @Throttle({
     short: { ttl: 5000, limit: 1 },
     medium: { ttl: 60000, limit: 5 },
@@ -81,25 +87,23 @@ export class OnlineOrderController {
 
   @Post('order-online/:slug/create-payment-intent')
   @UseGuards(CheckoutAuthGuard)
+  @AllowAnonymous()
   @Throttle({
     short: { ttl: 2000, limit: 3 },
     medium: { ttl: 60000, limit: 10 },
   })
   async createPaymentIntent(
     @Param('slug') slug: string,
-    @Body()
-    dto: {
-      orderId: string;
-      amount: number;
-      currency: string;
-      customerEmail?: string;
-    },
+    @Body() dto: OnlineStripeIntentDto,
   ) {
+    // amount / currency in the body are ignored: the server charges the
+    // order's balance due in the order's currency (CUS-04).
     return this.onlineOrderService.createOnlineStripeIntent(slug, dto);
   }
 
   @Post('order-online/:slug/create-razorpay-order')
   @UseGuards(CheckoutAuthGuard)
+  @AllowAnonymous()
   @Throttle({
     short: { ttl: 2000, limit: 3 },
     medium: { ttl: 60000, limit: 10 },

@@ -13,9 +13,11 @@ import {
   HttpStatus,
   UsePipes,
   ValidationPipe,
+  BadRequestException,
 } from '@nestjs/common';
 import { Response } from 'express';
 import { Session } from '@thallesp/nestjs-better-auth';
+import { Throttle } from '@nestjs/throttler';
 import { OrderService } from './order.service';
 import {
   CreateOrderDto,
@@ -27,6 +29,9 @@ import {
   TransferOrderDto,
   MergeOrderDto,
   SplitOrderDto,
+  SetItemStatusDto,
+  BulkSetItemStatusDto,
+  QuoteOrderDto,
 } from './dto';
 import {
   BusinessRoles,
@@ -37,6 +42,21 @@ import {
   UserSession,
 } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
+
+/** The acting member's role, set on the request by BusinessAccessGuard. */
+/** `?days=` → 1..366, else 400 (reporting windows are bounded). */
+const parseDays = (raw: string | undefined, fallback: number): number => {
+  if (raw === undefined || raw === '') return fallback;
+  const days = Number(raw);
+  if (!Number.isInteger(days) || days < 1 || days > 366) {
+    throw new BadRequestException('days must be an integer between 1 and 366');
+  }
+  return days;
+};
+
+const actorOf = (req: { businessUser?: { role?: string } }) => ({
+  role: req?.businessUser?.role,
+});
 
 @Controller('business/:businessId/orders')
 @UsePipes(new ValidationPipe({ transform: true }))
@@ -63,8 +83,37 @@ export class OrderController {
       session.user.id,
       session.user.name || 'Staff',
       dto,
-      { ipAddress: req.ip, userAgent: req.headers['user-agent'] },
+      {
+        ipAddress: req.ip,
+        userAgent: req.headers['user-agent'],
+        actorRole: req.businessUser?.role,
+      },
     );
+  }
+
+  /**
+   * Price a cart for the POS preview. No writes. Called (debounced) on every
+   * cart edit, so it gets a looser limit than the global 15/1s, 100/10s.
+   */
+  @Post('quote')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({
+    short: { ttl: 1000, limit: 20 },
+    medium: { ttl: 10000, limit: 150 },
+  })
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.MANAGER,
+    USER_ROLES.STAFF,
+  )
+  async quoteOrder(
+    @Param('businessId') businessId: string,
+    @Body() dto: QuoteOrderDto,
+    @Req() req: any,
+  ) {
+    return this.orderService.quoteOrder(businessId, dto, actorOf(req));
   }
 
   @Get()
@@ -126,7 +175,7 @@ export class OrderController {
     return this.orderService.getTopSellingItems(
       businessId,
       limit ? parseInt(limit, 10) : 5,
-      days ? parseInt(days, 10) : 7,
+      parseDays(days, 7),
     );
   }
 
@@ -137,10 +186,7 @@ export class OrderController {
     @Session() session: UserSession,
     @Query('days') days?: string,
   ) {
-    return this.orderService.getPeakHours(
-      businessId,
-      days ? parseInt(days, 10) : 7,
-    );
+    return this.orderService.getPeakHours(businessId, parseDays(days, 7));
   }
 
   @Get('analytics/revenue-trends')
@@ -150,10 +196,7 @@ export class OrderController {
     @Session() session: UserSession,
     @Query('days') days?: string,
   ) {
-    return this.orderService.getRevenueTrends(
-      businessId,
-      days ? parseInt(days, 10) : 30,
-    );
+    return this.orderService.getRevenueTrends(businessId, parseDays(days, 30));
   }
 
   @Get('export')
@@ -301,12 +344,14 @@ export class OrderController {
     @Param('orderId') orderId: string,
     @Body() dto: AddItemsToOrderDto,
     @Session() session: UserSession,
+    @Req() req: any,
   ) {
     return this.orderService.addItemsToOrder(
       businessId,
       orderId,
       session.user.id,
       dto,
+      actorOf(req),
     );
   }
 
@@ -323,12 +368,14 @@ export class OrderController {
     @Param('orderId') orderId: string,
     @Body() dto: UpdateItemQuantityDto,
     @Session() session: UserSession,
+    @Req() req: any,
   ) {
     return this.orderService.updateItemQuantity(
       businessId,
       orderId,
       session.user.id,
       dto,
+      actorOf(req),
     );
   }
 
@@ -343,17 +390,15 @@ export class OrderController {
   async bulkUpdateItemStatuses(
     @Param('businessId') businessId: string,
     @Param('orderId') orderId: string,
-    @Body('itemIds') itemIds: string[],
-    @Body('status')
-    status: 'pending' | 'preparing' | 'ready' | 'served' | 'cancelled',
+    @Body() dto: BulkSetItemStatusDto,
     @Session() session: UserSession,
   ) {
     return this.orderService.bulkUpdateItemStatuses(
       businessId,
       orderId,
       session.user.id,
-      itemIds,
-      status,
+      dto.itemIds,
+      dto.status,
     );
   }
 
@@ -369,8 +414,7 @@ export class OrderController {
     @Param('businessId') businessId: string,
     @Param('orderId') orderId: string,
     @Param('itemId') itemId: string,
-    @Body('status')
-    status: 'pending' | 'preparing' | 'ready' | 'served' | 'cancelled',
+    @Body() dto: SetItemStatusDto,
     @Session() session: UserSession,
   ) {
     return this.orderService.updateItemStatus(
@@ -378,7 +422,7 @@ export class OrderController {
       orderId,
       session.user.id,
       itemId,
-      status,
+      dto.status,
     );
   }
 
@@ -396,12 +440,14 @@ export class OrderController {
     @Param('orderId') orderId: string,
     @Param('itemId') itemId: string,
     @Session() session: UserSession,
+    @Req() req: any,
   ) {
     return this.orderService.removeItemFromOrder(
       businessId,
       orderId,
       session.user.id,
       itemId,
+      actorOf(req),
     );
   }
 
@@ -419,6 +465,7 @@ export class OrderController {
     @Param('itemId') itemId: string,
     @Body() dto: CancelItemDto,
     @Session() session: UserSession,
+    @Req() req: any,
   ) {
     return this.orderService.cancelItem(
       businessId,
@@ -426,6 +473,7 @@ export class OrderController {
       session.user.id,
       itemId,
       dto,
+      actorOf(req),
     );
   }
 
@@ -564,12 +612,14 @@ export class OrderController {
     @Param('orderId') orderId: string,
     @Body() dto: ApplyDiscountDto,
     @Session() session: UserSession,
+    @Req() req: any,
   ) {
     return this.orderService.applyDiscount(
       businessId,
       orderId,
       session.user.id,
       dto,
+      actorOf(req),
     );
   }
 

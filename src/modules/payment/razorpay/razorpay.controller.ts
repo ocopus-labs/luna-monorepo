@@ -10,54 +10,95 @@ import {
   HttpStatus,
   Logger,
   BadRequestException,
+  NotFoundException,
   UnauthorizedException,
+  HttpException,
+  UsePipes,
+  ValidationPipe,
 } from '@nestjs/common';
 import { AllowAnonymous } from '@thallesp/nestjs-better-auth';
 import { SkipThrottle } from '@nestjs/throttler';
 import { Request, Response } from 'express';
-import {
-  RazorpayService,
-  RazorpayPaymentVerification,
-} from './razorpay.service';
+import { Prisma } from '@prisma/client';
+import { RazorpayService } from './razorpay.service';
+import { RazorpaySettlementService } from './razorpay-settlement.service';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
-import { UserSession } from 'src/lib/common';
-import { Session } from '@thallesp/nestjs-better-auth';
+import { BusinessRoles } from 'src/lib/common';
+import { USER_ROLES } from 'src/lib/auth/roles.constants';
+import { gatewayErrorStatus, roundMoney } from 'src/lib/payments';
+import { PosRazorpayCreateOrderDto, PosRazorpayVerifyDto } from './dto';
 
+/**
+ * POS card/UPI collection through the business's own Razorpay account.
+ *
+ * The order is always looked up inside the tenant (ORD-12), the amount comes
+ * from the server balance (the client may ask for less, never more), and
+ * verify settles the payment through RazorpaySettlementService — the same
+ * routine as online checkout and the webhook — so the Payment row is written
+ * by the server from what Razorpay captured. The POS must not record a second
+ * manual payment for it.
+ */
 @Controller('business/:businessId/razorpay')
+@UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class RazorpayController {
   private readonly logger = new Logger(RazorpayController.name);
 
   constructor(
     private razorpayService: RazorpayService,
     private prisma: PrismaService,
+    private settlement: RazorpaySettlementService,
   ) {}
 
-  /**
-   * Create a Razorpay order for client-side checkout
-   */
   @Post('create-order')
   @HttpCode(HttpStatus.OK)
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.MANAGER,
+    USER_ROLES.STAFF,
+  )
   async createOrder(
-    @Body() body: { orderId: string; amount: number },
-    @Session() session: UserSession,
+    @Param('businessId') businessId: string,
+    @Body() body: PosRazorpayCreateOrderDto,
   ) {
-    if (!this.razorpayService.isConfigured) {
+    const order = await this.prisma.order.findFirst({
+      where: { id: body.orderId, restaurantId: businessId, deletedAt: null },
+    });
+    if (!order) throw new NotFoundException('Order not found');
+    if (order.status === 'cancelled') {
+      throw new BadRequestException('Cannot take payment on a cancelled order');
+    }
+    if (order.paymentStatus === 'paid') {
+      throw new BadRequestException('Order is already fully paid');
+    }
+
+    const balanceDue = roundMoney(Number(order.balanceDue));
+    const amount = roundMoney(body.amount ?? balanceDue);
+    if (!(amount > 0)) {
+      throw new BadRequestException('Order has no payable amount');
+    }
+    if (amount > balanceDue + 0.001) {
       throw new BadRequestException(
-        'Razorpay is not configured for this platform',
+        `Payment amount (${amount}) exceeds balance due (${balanceDue})`,
       );
     }
 
-    const order = await this.prisma.order.findFirst({
-      where: { id: body.orderId, deletedAt: null },
-    });
-
-    if (!order) throw new BadRequestException('Order not found');
-
-    const razorpayOrder = await this.razorpayService.createOrder({
-      amount: body.amount,
-      receipt: order.orderNumber,
-      notes: { orderId: body.orderId, orderNumber: order.orderNumber },
-    });
+    // Per-business credentials only (no platform fallback, ORD-15).
+    // createOrderForBusiness converts to paise.
+    const razorpayOrder = await this.razorpayService.createOrderForBusiness(
+      businessId,
+      {
+        amount,
+        currency: order.currency || 'INR',
+        receipt: order.orderNumber,
+        notes: {
+          source: 'pos',
+          orderId: order.id,
+          orderNumber: order.orderNumber,
+        },
+      },
+    );
 
     return {
       razorpayOrderId: razorpayOrder.id,
@@ -67,35 +108,40 @@ export class RazorpayController {
   }
 
   /**
-   * Verify payment after client-side Razorpay checkout
+   * Verify the checkout signature with the business's key, then settle from
+   * what Razorpay captured (bound to this order via the Razorpay order notes,
+   * idempotent on the payment id). Returns the server-side settlement.
    */
   @Post('verify-payment')
   @HttpCode(HttpStatus.OK)
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.MANAGER,
+    USER_ROLES.STAFF,
+  )
   async verifyPayment(
-    @Body() body: RazorpayPaymentVerification & { orderId: string },
-    @Session() session: UserSession,
+    @Param('businessId') businessId: string,
+    @Body() body: PosRazorpayVerifyDto,
   ) {
-    const isValid = this.razorpayService.verifyPaymentSignature({
-      razorpay_order_id: body.razorpay_order_id,
-      razorpay_payment_id: body.razorpay_payment_id,
-      razorpay_signature: body.razorpay_signature,
-    });
-
+    const isValid =
+      await this.razorpayService.verifyPaymentSignatureForBusiness(businessId, {
+        razorpay_order_id: body.razorpay_order_id,
+        razorpay_payment_id: body.razorpay_payment_id,
+        razorpay_signature: body.razorpay_signature,
+      });
     if (!isValid) {
       throw new BadRequestException('Payment signature verification failed');
     }
 
-    // Payment verified — details can be fetched and recorded by the PaymentService
-    const paymentDetails = await this.razorpayService.fetchPayment(
-      body.razorpay_payment_id,
-    );
-
-    return {
-      verified: true,
-      paymentId: body.razorpay_payment_id,
-      method: paymentDetails.method,
-      amount: paymentDetails.amount / 100, // Convert from paise
-    };
+    const result = await this.settlement.settle(businessId, {
+      razorpayOrderId: body.razorpay_order_id,
+      razorpayPaymentId: body.razorpay_payment_id,
+      expectedOrderId: body.orderId,
+      source: 'verify',
+    });
+    return { ...result, recorded: true };
   }
 }
 
@@ -111,6 +157,7 @@ export class RazorpayWebhookController {
   constructor(
     private razorpayService: RazorpayService,
     private prisma: PrismaService,
+    private settlement: RazorpaySettlementService,
   ) {}
 
   @Post('razorpay')
@@ -167,7 +214,7 @@ export class RazorpayWebhookController {
   }
 
   private async processEvent(payload: any, res: Response, businessId?: string) {
-    const eventType = payload.event;
+    const eventType = String(payload.event ?? '');
     const entity =
       payload.payload?.payment?.entity || payload.payload?.refund?.entity;
 
@@ -180,8 +227,70 @@ export class RazorpayWebhookController {
     const existing = await this.prisma.webhookEvent.findUnique({
       where: { eventId },
     });
-    if (existing?.status === 'processed') {
+    if (existing?.status === 'processed' || existing?.status === 'ignored') {
       return res.json({ received: true, status: 'already_processed' });
+    }
+
+    // Settle captured order payments, so a customer whose checkout verify
+    // never reached us is still marked paid. Same routine and same
+    // razorpay:<payment_id> idempotency as verify, so either order is safe.
+    // Only the per-business endpoint settles (see settleFromWebhook).
+    let status = 'processed';
+    let errorMessage: string | null = null;
+    const paymentEntity = payload.payload?.payment?.entity as
+      Record<string, unknown> | undefined;
+    if (
+      businessId &&
+      RazorpayWebhookController.SETTLING_EVENTS.has(eventType) &&
+      paymentEntity
+    ) {
+      try {
+        await this.settleFromWebhook(paymentEntity, businessId);
+      } catch (error) {
+        const httpStatus = gatewayErrorStatus(error);
+        if (error instanceof HttpException && error.getStatus() < 500) {
+          // Definitive "not ours / not applicable" — ACK so Razorpay stops.
+          status = 'ignored';
+          errorMessage = error.message;
+        } else if (
+          !(error instanceof HttpException) &&
+          httpStatus !== null &&
+          httpStatus >= 400 &&
+          httpStatus < 500 &&
+          httpStatus !== 429
+        ) {
+          // A Razorpay API rejection (plain `{ statusCode, error }` object,
+          // e.g. 400/401/404 because the payment isn't on this account or the
+          // keys were rotated). Retrying won't change it, and a 5xx would make
+          // Razorpay redeliver for days — record it loudly and ACK.
+          status = 'ignored';
+          const rzpError = (error as { error?: { description?: string } })
+            .error;
+          errorMessage = `Razorpay API ${httpStatus}: ${rzpError?.description ?? 'request rejected'}`;
+          this.logger.error(
+            `Razorpay webhook ${eventId} for business ${businessId} not settled: ${errorMessage}`,
+          );
+        } else {
+          // Transient — record and fail so Razorpay redelivers.
+          await this.prisma.webhookEvent.upsert({
+            where: { eventId },
+            create: {
+              provider: 'razorpay',
+              eventType,
+              eventId,
+              payload: payload as Prisma.InputJsonValue,
+              status: 'failed',
+              errorMessage: (error as Error)?.message ?? 'unknown error',
+            },
+            update: {
+              status: 'failed',
+              errorMessage: (error as Error)?.message ?? 'unknown error',
+              retryCount: { increment: 1 },
+            },
+          });
+          throw error;
+        }
+      }
     }
 
     await this.prisma.webhookEvent.upsert({
@@ -190,13 +299,49 @@ export class RazorpayWebhookController {
         provider: 'razorpay',
         eventType,
         eventId,
-        payload: payload,
-        status: 'processed',
+        payload: payload as Prisma.InputJsonValue,
+        status,
+        errorMessage,
         processedAt: new Date(),
       },
-      update: { status: 'processed', processedAt: new Date() },
+      update: { status, errorMessage, processedAt: new Date() },
     });
 
     return res.json({ received: true });
+  }
+
+  private static readonly SETTLING_EVENTS = new Set([
+    'payment.captured',
+    'order.paid',
+  ]);
+
+  /**
+   * Settle a captured payment reported on a business's own webhook.
+   *
+   * The platform endpoint (`/webhook/razorpay`) deliberately settles nothing.
+   * Order payments are created on the business's own Razorpay account (no
+   * platform fallback, ORD-15), so their events arrive on the per-business
+   * endpoint. An event on the platform account could only name one of our
+   * orders through `notes` — which whoever created that Razorpay order chose —
+   * and the settlement then re-fetches with the business's keys, so it could
+   * never bind safely. It is recorded and ACKed only.
+   */
+  private async settleFromWebhook(
+    entity: Record<string, unknown>,
+    businessId: string,
+  ) {
+    const razorpayOrderId =
+      typeof entity.order_id === 'string' ? entity.order_id : null;
+    const razorpayPaymentId = typeof entity.id === 'string' ? entity.id : null;
+    if (!razorpayOrderId || !razorpayPaymentId) return;
+
+    const result = await this.settlement.settle(businessId, {
+      razorpayOrderId,
+      razorpayPaymentId,
+      source: 'webhook',
+    });
+    this.logger.log(
+      `Razorpay webhook settled payment ${razorpayPaymentId} on order ${result.orderId}${result.alreadyRecorded ? ' (already recorded)' : ''}`,
+    );
   }
 }

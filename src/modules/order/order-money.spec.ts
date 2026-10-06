@@ -1,0 +1,1185 @@
+// OrderService + PaymentService on the in-memory money db. Sibling services
+// and barrels are stubbed; the lock, transactions and payment state are real.
+jest.mock('./order.gateway', () => ({ OrderGateway: class OrderGateway {} }));
+jest.mock('src/modules/subscription/usage-tracking.service', () => ({
+  UsageTrackingService: class UsageTrackingService {},
+}));
+jest.mock('src/modules/table/table.service', () => ({
+  TableService: class TableService {},
+}));
+jest.mock('src/modules/loyalty/loyalty.service', () => ({
+  LoyaltyService: class LoyaltyService {},
+}));
+jest.mock('src/modules/tax/tax.service', () => ({
+  TaxService: class TaxService {},
+}));
+jest.mock('src/modules/tax', () => ({ TaxService: class TaxService {} }));
+jest.mock('src/modules/inventory/inventory.service', () => ({
+  InventoryService: class InventoryService {},
+}));
+jest.mock('src/modules/menu/menu.service', () => ({
+  MenuService: class MenuService {},
+}));
+jest.mock('src/modules/cash-drawer', () => ({
+  CashDrawerService: class CashDrawerService {},
+}));
+jest.mock('src/modules/payment/razorpay/razorpay.service', () => ({
+  RazorpayService: class RazorpayService {},
+}));
+jest.mock('src/modules/payment/gateways/stripe.gateway', () => ({
+  StripeGateway: class StripeGateway {},
+}));
+jest.mock('src/modules/prisma/prisma.service', () => ({
+  PrismaService: class PrismaService {},
+}));
+jest.mock('src/lib/common', () => ({
+  generateOrderNumber: () => `ORD-${Math.random().toString(36).slice(2, 7)}`,
+  generatePaymentNumber: () => `PAY-${Math.random().toString(36).slice(2)}`,
+  generateReceiptNumber: () => 'RCPT',
+  PrintService: class PrintService {},
+}));
+jest.mock('src/lib/events', () => ({
+  OrderCreatedEvent: class OrderCreatedEvent {},
+  OrderCompletedEvent: class OrderCompletedEvent {},
+  OrderStatusChangedEvent: class OrderStatusChangedEvent {
+    constructor(
+      public businessId: string,
+      public orderId: string,
+      public previousStatus: string,
+      public newStatus: string,
+      public order: unknown,
+    ) {}
+  },
+}));
+
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
+import { OrderService } from './order.service';
+import { PaymentService } from 'src/modules/payment/payment.service';
+import {
+  createFakeMoneyDb,
+  netHeld,
+  type FakeMoneyDb,
+} from '../../../test/helpers/fake-money-db';
+
+/**
+ * Item #5 (balance writers under the lock, derived from payments), item #4
+ * (discount clamp + role cap, server-side tax/service charge) and item #6
+ * (item status table, paid-order edits, split, cross-tenant ids, idempotent
+ * completion, cancel/delete of settled orders), asserted on resulting state.
+ */
+
+const MANAGER = { role: 'manager' };
+const STAFF = { role: 'staff' };
+
+const item = (id: string, totalPrice = 50, status = 'pending') => ({
+  id,
+  menuItemId: 'm-1',
+  name: `Item ${id}`,
+  quantity: 1,
+  basePrice: totalPrice,
+  totalPrice,
+  status,
+});
+
+const seedOrder = (overrides: Record<string, unknown> = {}) => ({
+  id: 'o-1',
+  restaurantId: 'r-1',
+  orderNumber: 'ORD-1',
+  status: 'active',
+  paymentStatus: 'pending',
+  balanceDue: 100,
+  currency: 'INR',
+  tableId: null,
+  customerId: null,
+  invoiceNumber: null,
+  items: [item('i-1'), item('i-2')],
+  pricing: {
+    subtotal: 100,
+    taxRate: 0,
+    taxAmount: 0,
+    discountAmount: 0,
+    serviceCharge: 0,
+    total: 100,
+  },
+  discountsApplied: [],
+  timestamps: { placedAt: '2026-10-01T00:00:00.000Z' },
+  auditTrail: [],
+  ...overrides,
+});
+
+const paidCash = (amount = 100, extra: Record<string, unknown> = {}) => ({
+  id: `p-${amount}-${Math.random().toString(36).slice(2, 5)}`,
+  restaurantId: 'r-1',
+  orderId: 'o-1',
+  amount,
+  method: 'cash',
+  status: 'completed',
+  ...extra,
+});
+
+function setup(
+  seed: { orders?: any[]; payments?: any[]; tables?: any[] } = {},
+) {
+  const db: FakeMoneyDb = createFakeMoneyDb({
+    orders: seed.orders ?? [seedOrder()],
+    payments: seed.payments ?? [],
+    tables: seed.tables ?? [],
+    restaurants: [
+      {
+        id: 'r-1',
+        currency: 'INR',
+        settings: { taxRate: '5', serviceCharge: 10 },
+      },
+    ],
+  });
+  // Bits of the Prisma surface the order paths use beyond the money tables.
+  const created: any[] = [];
+  db.client.order.create = ({ data }: any) => {
+    const row = {
+      id: `o-new-${created.length + 1}`,
+      createdAt: new Date(),
+      deletedAt: null,
+      ...data,
+    };
+    created.push(row);
+    db.orders.push(row);
+    return Promise.resolve(row);
+  };
+  db.client.table.findFirst = ({ where }: any) =>
+    Promise.resolve(
+      db.tables.find(
+        (t) => t.id === where.id && t.restaurantId === where.restaurantId,
+      ) ?? null,
+    );
+  db.client.customer = { findFirst: jest.fn().mockResolvedValue(null) };
+  db.client.menuItem = { findFirst: jest.fn().mockResolvedValue(null) };
+  db.client.orderItem = { createMany: jest.fn() };
+  db.client.outboxEvent = { create: jest.fn() };
+  db.client.businessUser = { findMany: jest.fn().mockResolvedValue([]) };
+
+  const menu = {
+    items: [
+      {
+        id: 'm-1',
+        name: 'Item',
+        price: 50,
+        isAvailable: true,
+        categoryId: 'c-1',
+        ingredients: [
+          { inventoryItemId: 'inv-1', quantityUsed: 1, unit: 'pc' },
+        ],
+      },
+    ],
+    categories: [],
+    modifierGroups: [],
+  };
+  const inventory = { deductForOrder: jest.fn() };
+  const events = { emit: jest.fn() };
+  const gateway = {
+    emitOrderUpdated: jest.fn(),
+    emitItemStatusChanged: jest.fn(),
+    emitOrderCreated: jest.fn(),
+  };
+  const loyalty = { awardPointsForOrder: jest.fn() };
+  const tableService = {
+    findByIdOrFail: jest.fn(async (_b: string, id: string) => ({
+      id,
+      tableNumber: 'T9',
+      status: 'available',
+    })),
+    startSession: jest.fn(),
+    endSession: jest.fn(),
+  };
+  const service = new OrderService(
+    db.client,
+    gateway as never,
+    {
+      checkOrderLimit: jest.fn().mockResolvedValue({ allowed: true }),
+    } as never,
+    tableService as never,
+    loyalty as never,
+    { getSettings: jest.fn().mockResolvedValue({ enabled: false }) } as never,
+    inventory as never,
+    { getMenu: jest.fn().mockResolvedValue(menu) } as never,
+    events as never,
+    {} as never,
+  );
+  const payments = new PaymentService(
+    db.client,
+    {} as never,
+    { recordTransaction: jest.fn() } as never,
+  );
+  const order = (id = 'o-1') => db.orders.find((o) => o.id === id);
+  return { db, service, payments, order, inventory, events, loyalty, created };
+}
+
+const addOne = (service: OrderService, actor?: { role: string }) =>
+  service.addItemsToOrder(
+    'r-1',
+    'o-1',
+    'u-1',
+    {
+      items: [{ menuItemId: 'm-1', name: 'Item', quantity: 1, basePrice: 50 }],
+    } as never,
+    actor,
+  );
+
+beforeEach(() => {
+  jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+  jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
+});
+afterEach(() => jest.restoreAllMocks());
+
+describe('#5 balance writers: derived from payments under the order lock', () => {
+  it('adding items to a paid order (manager) reopens it as partial, and createPayment then accepts the delta', async () => {
+    const { db, service, payments, order } = setup({
+      orders: [seedOrder({ paymentStatus: 'paid', balanceDue: 0 })],
+      payments: [paidCash(100)],
+    });
+
+    const result = await addOne(service, MANAGER);
+
+    expect(db.lockLog).toEqual(['orders']);
+    expect(order()).toMatchObject({ paymentStatus: 'partial', balanceDue: 50 });
+    expect((result.order.pricing as any).total).toBe(150);
+    expect(order().auditTrail.at(-1)).toMatchObject({
+      action: 'order.items_added',
+      details: expect.objectContaining({ afterPayment: true }),
+    });
+
+    await payments.createPayment('r-1', 'u-1', {
+      orderId: 'o-1',
+      amount: 50,
+      method: 'card',
+      idempotencyKey: 'delta',
+    });
+    expect(order()).toMatchObject({ paymentStatus: 'paid', balanceDue: 0 });
+  });
+
+  it('removing items from a paid order flags the excess for refund instead of clamping silently', async () => {
+    const { db, service, order } = setup({
+      orders: [seedOrder({ paymentStatus: 'paid', balanceDue: 0 })],
+      payments: [paidCash(100)],
+    });
+
+    const result = await service.removeItemFromOrder(
+      'r-1',
+      'o-1',
+      'u-1',
+      'i-2',
+      MANAGER,
+    );
+
+    expect(result).toMatchObject({ refundDue: 50 });
+    expect(order()).toMatchObject({ paymentStatus: 'paid', balanceDue: 0 });
+    expect(order().pricing.total).toBe(50);
+    expect(order().auditTrail.at(-1)).toMatchObject({
+      action: 'order.refund_required',
+      details: expect.objectContaining({ refundDue: 50 }),
+    });
+    expect(db.auditLogs).toEqual([
+      expect.objectContaining({
+        action: 'order.refund_required',
+        details: expect.objectContaining({ refundDue: 50 }),
+      }),
+    ]);
+  });
+
+  it('interleaving: a payment that commits while the edit waits for the lock is counted, not overwritten', async () => {
+    const { db, service, order } = setup();
+    db.onLock('orders', () => {
+      db.payments.push({ ...paidCash(60), refunds: [], deletedAt: null });
+      Object.assign(order(), { paymentStatus: 'partial', balanceDue: 40 });
+    });
+
+    await addOne(service, STAFF);
+
+    // 150 total, 60 held → 90 due (stale amountPaid maths would say 150).
+    expect(order()).toMatchObject({ paymentStatus: 'partial', balanceDue: 90 });
+    expect(order().items).toHaveLength(3);
+  });
+
+  it('interleaving: a KDS status write that commits first is not lost by an item add', async () => {
+    const { db, service, order } = setup();
+    db.onLock('orders', () => {
+      order().items[0].status = 'ready';
+    });
+
+    await addOne(service, STAFF);
+
+    expect(order().items[0].status).toBe('ready');
+    expect(order().items).toHaveLength(3);
+  });
+
+  it('a partially paid order stays editable by STAFF and is re-derived', async () => {
+    const { service, order } = setup({
+      orders: [seedOrder({ paymentStatus: 'partial', balanceDue: 70 })],
+      payments: [paidCash(30)],
+    });
+    await service.updateItemQuantity(
+      'r-1',
+      'o-1',
+      'u-1',
+      { itemId: 'i-1', quantity: 3 } as never,
+      STAFF,
+    );
+    expect(order()).toMatchObject({
+      paymentStatus: 'partial',
+      balanceDue: 170,
+    });
+  });
+});
+
+describe('#6 paid orders need a manager to edit', () => {
+  it('STAFF cannot add to, remove from, discount or cancel items on a paid order', async () => {
+    const { service, order } = setup({
+      orders: [seedOrder({ paymentStatus: 'paid', balanceDue: 0 })],
+      payments: [paidCash(100)],
+    });
+    await expect(addOne(service, STAFF)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+    await expect(
+      service.removeItemFromOrder('r-1', 'o-1', 'u-1', 'i-2', STAFF),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(
+      service.applyDiscount(
+        'r-1',
+        'o-1',
+        'u-1',
+        { type: 'fixed', value: 5 } as never,
+        STAFF,
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(
+      service.cancelItem(
+        'r-1',
+        'o-1',
+        'u-1',
+        'i-2',
+        { reason: 'other' } as never,
+        undefined,
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(order().items).toHaveLength(2);
+    expect(order().pricing.total).toBe(100);
+  });
+});
+
+describe('#6 item status transitions (ORD-08)', () => {
+  it('a cancelled item cannot be brought back through the status endpoint', async () => {
+    const { service, order } = setup({
+      orders: [
+        seedOrder({ items: [item('i-1'), item('i-2', 50, 'cancelled')] }),
+      ],
+    });
+    await expect(
+      service.updateItemStatus('r-1', 'o-1', 'u-1', 'i-2', 'pending'),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(order().items[1].status).toBe('cancelled');
+  });
+
+  it("'cancelled' and unknown values are refused (cancel goes through cancelItem, which re-prices)", async () => {
+    const { service } = setup();
+    await expect(
+      service.updateItemStatus('r-1', 'o-1', 'u-1', 'i-1', 'cancelled'),
+    ).rejects.toThrow('cancel-item');
+    await expect(
+      service.updateItemStatus('r-1', 'o-1', 'u-1', 'i-1', 'foo' as never),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('served is terminal', async () => {
+    const { service } = setup({
+      orders: [seedOrder({ items: [item('i-1', 50, 'served'), item('i-2')] })],
+    });
+    await expect(
+      service.updateItemStatus('r-1', 'o-1', 'u-1', 'i-1', 'preparing'),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('bulk updates skip cancelled items rather than un-cancelling them', async () => {
+    const { service, order } = setup({
+      orders: [
+        seedOrder({ items: [item('i-1'), item('i-2', 50, 'cancelled')] }),
+      ],
+    });
+    const result = await service.bulkUpdateItemStatuses(
+      'r-1',
+      'o-1',
+      'u-1',
+      ['i-1', 'i-2'],
+      'ready',
+    );
+    expect(order().items.map((i: any) => i.status)).toEqual([
+      'ready',
+      'cancelled',
+    ]);
+    expect(result).toMatchObject({ skippedItemIds: ['i-2'] });
+    // Derived order status written in the same locked transaction.
+    expect(order().status).toBe('ready');
+  });
+});
+
+describe('#4 discounts (ORD-07)', () => {
+  it('STAFF 150% → 400, STAFF above the 20% cap → 403, fixed above the subtotal → 400', async () => {
+    const { service, order } = setup();
+    await expect(
+      service.applyDiscount(
+        'r-1',
+        'o-1',
+        'u-1',
+        { type: 'percentage', value: 150 } as never,
+        MANAGER,
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      service.applyDiscount(
+        'r-1',
+        'o-1',
+        'u-1',
+        { type: 'percentage', value: 30 } as never,
+        STAFF,
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(
+      service.applyDiscount(
+        'r-1',
+        'o-1',
+        'u-1',
+        { type: 'fixed', value: 101 } as never,
+        MANAGER,
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(order().pricing.total).toBe(100);
+  });
+
+  it('MANAGER 100% → total 0, never negative; the order reads paid with nothing due', async () => {
+    const { service, order } = setup();
+    await service.applyDiscount(
+      'r-1',
+      'o-1',
+      'u-1',
+      { type: 'percentage', value: 100 } as never,
+      MANAGER,
+    );
+    expect(order().pricing).toMatchObject({ total: 0, discountAmount: 100 });
+    expect(order()).toMatchObject({ balanceDue: 0, paymentStatus: 'paid' });
+  });
+
+  it('a fixed discount clamps to the subtotal when items are later removed', async () => {
+    const { service, order } = setup();
+    await service.applyDiscount(
+      'r-1',
+      'o-1',
+      'u-1',
+      { type: 'fixed', value: 20 } as never,
+      STAFF,
+    );
+    await service.cancelItem(
+      'r-1',
+      'o-1',
+      'u-1',
+      'i-2',
+      { reason: 'other' } as never,
+      STAFF,
+    );
+    // Subtotal 50, discount 20 → 30.
+    expect(order().pricing.total).toBe(30);
+    expect(order().pricing.total).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe('#4 createOrder: tax and service charge from settings, ids within the tenant', () => {
+  const dto = (extra: Record<string, unknown> = {}) =>
+    ({
+      orderType: 'dine_in',
+      items: [{ menuItemId: 'm-1', name: 'Item', quantity: 2, basePrice: 50 }],
+      ...extra,
+    }) as never;
+
+  it('ignores client taxRate / serviceCharge and uses the business settings', async () => {
+    const { service, db } = setup({ orders: [] });
+    await service.createOrder(
+      'r-1',
+      'u-1',
+      'Staff',
+      dto({ taxRate: 0, serviceCharge: 0 }),
+      { actorRole: 'staff' },
+    );
+    const created = db.orders[0];
+    // subtotal 100, service 10% (settings.serviceCharge) = 10, and tax 5%
+    // (settings.taxRate) on subtotal + service charge = 5.50 (GST applies to
+    // the service charge).
+    expect(created.pricing).toMatchObject({
+      subtotal: 100,
+      taxAmount: 5.5,
+      serviceCharge: 10,
+      serviceChargeRate: 10,
+      total: 115.5,
+    });
+    expect(created.items[0]).toMatchObject({ taxRate: 5 });
+    expect(created.balanceDue).toBe(115.5);
+  });
+
+  it("another tenant's tableId is refused", async () => {
+    const { service, db } = setup({
+      orders: [],
+      tables: [{ id: 't-foreign', restaurantId: 'r-2', status: 'occupied' }],
+    });
+    await expect(
+      service.createOrder(
+        'r-1',
+        'u-1',
+        'Staff',
+        dto({ tableId: 't-foreign' }),
+        {},
+      ),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(db.orders).toHaveLength(0);
+  });
+
+  it('a STAFF discount above the cap on create is refused', async () => {
+    const { service } = setup({ orders: [] });
+    await expect(
+      service.createOrder(
+        'r-1',
+        'u-1',
+        'Staff',
+        dto({ discount: { type: 'percentage', value: 50 } }),
+        { actorRole: 'staff' },
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+});
+
+describe('#6 order status (ORD-14, ORD-16, ORD-11)', () => {
+  it('two completions: the second waits for the lock, sees completed and is refused; inventory deducted once', async () => {
+    const { db, service, order, inventory, loyalty } = setup({
+      orders: [seedOrder({ customerId: 'c-1' })],
+    });
+    await service.updateOrderStatus('r-1', 'o-1', 'u-1', {
+      status: 'completed',
+    } as never);
+    await expect(
+      service.updateOrderStatus('r-1', 'o-1', 'u-2', {
+        status: 'completed',
+      } as never),
+    ).rejects.toBeInstanceOf(ConflictException);
+
+    expect(inventory.deductForOrder).toHaveBeenCalledTimes(1);
+    expect(order().status).toBe('completed');
+    // No inline loyalty award: the order.completed job is the only path.
+    expect(loyalty.awardPointsForOrder).not.toHaveBeenCalled();
+    expect(db.lockLog).toEqual(['orders', 'orders']);
+  });
+
+  it('concurrent: the other completion commits while we wait for the lock → 409, no double deduction', async () => {
+    const { db, service, inventory, order } = setup();
+    db.onLock('orders', () => Object.assign(order(), { status: 'completed' }));
+    await expect(
+      service.updateOrderStatus('r-1', 'o-1', 'u-1', {
+        status: 'completed',
+      } as never),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(inventory.deductForOrder).not.toHaveBeenCalled();
+  });
+
+  it('cancelling (or rejecting) an order with money held is refused until it is refunded', async () => {
+    const { service, order } = setup({
+      orders: [seedOrder({ paymentStatus: 'paid', balanceDue: 0 })],
+      payments: [paidCash(100)],
+    });
+    const err = await service
+      .updateOrderStatus('r-1', 'o-1', 'u-1', { status: 'cancelled' } as never)
+      .catch((e) => e);
+    expect(err).toBeInstanceOf(BadRequestException);
+    expect(err.getResponse()).toMatchObject({ code: 'REFUND_REQUIRED' });
+    expect(order().status).toBe('active');
+  });
+
+  it('a fully refunded order can be cancelled', async () => {
+    const { service, order } = setup({
+      orders: [seedOrder({ paymentStatus: 'refunded', balanceDue: 0 })],
+      payments: [
+        paidCash(100, { status: 'refunded', refunds: [{ amount: 100 }] }),
+      ],
+    });
+    await service.updateOrderStatus('r-1', 'o-1', 'u-1', {
+      status: 'cancelled',
+    } as never);
+    expect(order().status).toBe('cancelled');
+  });
+
+  it("completing frees only this tenant's table", async () => {
+    const { db, service } = setup({
+      orders: [seedOrder({ tableId: 't-1' })],
+      tables: [
+        {
+          id: 't-1',
+          restaurantId: 'r-2',
+          status: 'occupied',
+          currentSession: { orderId: 'x' },
+        },
+      ],
+    });
+    await service.updateOrderStatus('r-1', 'o-1', 'u-1', {
+      status: 'completed',
+    } as never);
+    expect(db.tables[0]).toMatchObject({ status: 'occupied' });
+  });
+});
+
+describe('#6 cancelItem of the last item', () => {
+  it('cancels the order and emits order.status_changed (coupon release / loyalty reversal listeners)', async () => {
+    const { service, order, events } = setup({
+      orders: [
+        seedOrder({
+          items: [item('i-1')],
+          pricing: {
+            subtotal: 50,
+            taxRate: 0,
+            taxAmount: 0,
+            discountAmount: 0,
+            total: 50,
+          },
+          balanceDue: 50,
+        }),
+      ],
+    });
+    await service.cancelItem(
+      'r-1',
+      'o-1',
+      'u-1',
+      'i-1',
+      { reason: 'other' } as never,
+      STAFF,
+    );
+    expect(order().status).toBe('cancelled');
+    expect(events.emit).toHaveBeenCalledWith(
+      'order.status_changed',
+      expect.objectContaining({ newStatus: 'cancelled', orderId: 'o-1' }),
+    );
+  });
+
+  it('refuses when money is held on the order', async () => {
+    const { service, order } = setup({
+      orders: [
+        seedOrder({
+          items: [item('i-1')],
+          paymentStatus: 'partial',
+          balanceDue: 20,
+          pricing: {
+            subtotal: 50,
+            taxRate: 0,
+            taxAmount: 0,
+            discountAmount: 0,
+            total: 50,
+          },
+        }),
+      ],
+      payments: [paidCash(30)],
+    });
+    await expect(
+      service.cancelItem(
+        'r-1',
+        'o-1',
+        'u-1',
+        'i-1',
+        { reason: 'other' } as never,
+        STAFF,
+      ),
+    ).rejects.toThrow('Refund');
+    expect(order().status).toBe('active');
+    expect(order().items[0].status).toBe('pending');
+  });
+});
+
+describe('#6 split / merge keep what was paid (ORD-10)', () => {
+  it('pay 30 → split off 50 of items: the source owes total − paid, the new order owes its own total', async () => {
+    const { service, order, created } = setup({
+      orders: [seedOrder({ paymentStatus: 'partial', balanceDue: 70 })],
+      payments: [paidCash(30)],
+    });
+
+    await service.splitOrder('r-1', 'o-1', 'u-1', 'Staff', {
+      itemIds: ['i-2'],
+      targetTableId: 't-9',
+    } as never);
+
+    expect(order()).toMatchObject({ paymentStatus: 'partial', balanceDue: 20 });
+    expect(order().pricing.total).toBe(50);
+    expect(created[0]).toMatchObject({
+      balanceDue: 50,
+      paymentStatus: 'pending',
+    });
+    // Combined still owed = original remaining balance.
+    expect(order().balanceDue + created[0].balanceDue).toBe(70);
+  });
+
+  it('refuses a split that would leave less on the source than was already paid', async () => {
+    const { service, order, created } = setup({
+      orders: [seedOrder({ paymentStatus: 'partial', balanceDue: 20 })],
+      payments: [paidCash(80)],
+    });
+    await expect(
+      service.splitOrder('r-1', 'o-1', 'u-1', 'Staff', {
+        itemIds: ['i-2'],
+        targetTableId: 't-9',
+      } as never),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(created).toHaveLength(0);
+    expect(order().items).toHaveLength(2);
+  });
+
+  it('merging cancels the source and emits order.status_changed for it (coupon release / loyalty reversal)', async () => {
+    const { db, service, events, order } = setup({
+      orders: [
+        seedOrder(),
+        seedOrder({
+          id: 'o-2',
+          orderNumber: 'ORD-2',
+          items: [item('i-9', 40)],
+        }),
+      ],
+    });
+
+    await service.mergeOrders('r-1', 'o-1', 'u-1', {
+      sourceOrderId: 'o-2',
+    } as never);
+
+    expect(db.orders.find((o) => o.id === 'o-2').status).toBe('cancelled');
+    expect(order().pricing.total).toBe(140);
+    expect(events.emit).toHaveBeenCalledWith(
+      'order.status_changed',
+      expect.objectContaining({
+        orderId: 'o-2',
+        previousStatus: 'active',
+        newStatus: 'cancelled',
+      }),
+    );
+  });
+
+  it('refuses to merge a source order that has payments', async () => {
+    const { db, service } = setup({
+      orders: [seedOrder(), seedOrder({ id: 'o-2', orderNumber: 'ORD-2' })],
+      payments: [paidCash(10, { orderId: 'o-2' })],
+    });
+    await expect(
+      service.mergeOrders('r-1', 'o-1', 'u-1', {
+        sourceOrderId: 'o-2',
+      } as never),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(db.orders.find((o) => o.id === 'o-2').status).toBe('active');
+  });
+});
+
+describe('#6 deleting a paid order (ORD-17)', () => {
+  it('is refused once money touched it, so it stays in revenue/GST', async () => {
+    const { service, order } = setup({
+      orders: [
+        seedOrder({
+          status: 'completed',
+          paymentStatus: 'refunded',
+          balanceDue: 0,
+        }),
+      ],
+      payments: [
+        paidCash(100, { status: 'refunded', refunds: [{ amount: 100 }] }),
+      ],
+    });
+    await expect(
+      service.softDelete('r-1', 'o-1', 'u-1'),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(order().deletedAt).toBeNull();
+  });
+
+  it('a cancelled order with no payments can be deleted', async () => {
+    const { service, db } = setup({
+      orders: [seedOrder({ status: 'cancelled' })],
+    });
+    await service.softDelete('r-1', 'o-1', 'u-1');
+    expect(db.orders[0].deletedAt).toBeInstanceOf(Date);
+  });
+});
+
+describe('net held stays consistent through edits', () => {
+  it('netHeld equals what the payments say after add + remove', async () => {
+    const { db, service } = setup({
+      orders: [seedOrder({ paymentStatus: 'paid', balanceDue: 0 })],
+      payments: [paidCash(100)],
+    });
+    await addOne(service, MANAGER);
+    await service.removeItemFromOrder('r-1', 'o-1', 'u-1', 'i-1', MANAGER);
+    expect(netHeld(db, 'o-1')).toBe(100);
+    expect(db.orders[0]).toMatchObject({
+      paymentStatus: 'paid',
+      balanceDue: 0,
+    });
+  });
+});
+
+describe('#5 re-pricing keeps the per-line tax breakdown', () => {
+  const gstPricing = {
+    subtotal: 200,
+    taxRate: 11.5,
+    taxAmount: 23,
+    discountAmount: 0,
+    serviceCharge: 0,
+    total: 223,
+    taxContext: {
+      mode: 'regime',
+      regime: 'gst_india',
+      regionCode: '29',
+      placeOfSupply: '29',
+    },
+  };
+  const rated = (id: string, rate: number) => ({
+    ...item(id, 100),
+    taxRate: rate,
+  });
+
+  it('cancelling the 18% item on a 5%/18% order leaves 105 with the CGST/SGST split', async () => {
+    const { service, order } = setup({
+      orders: [
+        seedOrder({
+          items: [rated('i-5', 5), rated('i-18', 18)],
+          pricing: gstPricing,
+          balanceDue: 223,
+        }),
+      ],
+    });
+
+    await service.cancelItem(
+      'r-1',
+      'o-1',
+      'u-1',
+      'i-18',
+      { reason: 'other' } as never,
+      STAFF,
+    );
+
+    expect(order().pricing).toMatchObject({ taxAmount: 5, total: 105 });
+    expect(order().pricing.taxBreakdown.componentTotals).toEqual({
+      CGST: 2.5,
+      SGST: 2.5,
+    });
+    expect(order().balanceDue).toBe(105);
+  });
+
+  it('a discount applied later is taken off before tax, per line', async () => {
+    const { service, order } = setup({
+      orders: [
+        seedOrder({
+          items: [rated('i-5', 5), rated('i-18', 18)],
+          pricing: gstPricing,
+          balanceDue: 223,
+        }),
+      ],
+    });
+    await service.applyDiscount(
+      'r-1',
+      'o-1',
+      'u-1',
+      { type: 'percentage', value: 10 } as never,
+      STAFF,
+    );
+    // 90 @5% + 90 @18% = 4.50 + 16.20 tax.
+    expect(order().pricing).toMatchObject({
+      discountAmount: 20,
+      taxAmount: 20.7,
+      total: 200.7,
+    });
+  });
+
+  it('a legacy order (no per-line data) re-prices at its stored blended rate', async () => {
+    const { service, order } = setup({
+      orders: [
+        seedOrder({
+          pricing: {
+            subtotal: 100,
+            taxRate: 12,
+            taxAmount: 12,
+            discountAmount: 0,
+            serviceCharge: 0,
+            total: 112,
+          },
+          balanceDue: 112,
+        }),
+      ],
+    });
+    await service.cancelItem(
+      'r-1',
+      'o-1',
+      'u-1',
+      'i-2',
+      { reason: 'other' } as never,
+      STAFF,
+    );
+    expect(order().pricing).toMatchObject({
+      subtotal: 50,
+      taxAmount: 6,
+      total: 56,
+    });
+  });
+});
+
+describe('legacy orders keep their original formula (round 2, item 5)', () => {
+  const legacyPricing = {
+    subtotal: 100,
+    taxRate: 10,
+    taxAmount: 10,
+    discountType: 'percentage',
+    discountValue: 20,
+    discountAmount: 20,
+    serviceCharge: 5,
+    total: 95,
+    taxBreakdown: { items: [], componentTotals: { CGST: 5, SGST: 5 } },
+  };
+
+  it('a legacy order with a discount and a service charge, edited, keeps the old formula', async () => {
+    const { service, order } = setup({
+      orders: [seedOrder({ pricing: legacyPricing, balanceDue: 95 })],
+    });
+
+    await service.cancelItem(
+      'r-1',
+      'o-1',
+      'u-1',
+      'i-2',
+      { reason: 'other' } as never,
+      STAFF,
+    );
+
+    // Old: subtotal 50 + tax 10% of 50 (pre-discount) − 20% discount + flat 5
+    //      = 50 + 5 − 10 + 5 = 50. (The new formula would give 49.50.)
+    expect(order().pricing).toMatchObject({
+      subtotal: 50,
+      taxAmount: 5,
+      discountAmount: 10,
+      serviceCharge: 5,
+      total: 50,
+    });
+    // The stored GST split is kept, scaled to the new tax.
+    expect(order().pricing.taxBreakdown.componentTotals).toEqual({
+      CGST: 2.5,
+      SGST: 2.5,
+    });
+    expect(order().pricing.taxContext).toBeUndefined();
+  });
+
+  it('the same edit on a new order uses the new formula', async () => {
+    const { service, order } = setup({
+      orders: [
+        seedOrder({
+          items: [
+            { ...item('i-1'), taxRate: 10 },
+            { ...item('i-2'), taxRate: 10 },
+          ],
+          pricing: {
+            ...legacyPricing,
+            taxContext: { mode: 'flat' },
+          },
+          balanceDue: 95,
+        }),
+      ],
+    });
+
+    await service.cancelItem(
+      'r-1',
+      'o-1',
+      'u-1',
+      'i-2',
+      { reason: 'other' } as never,
+      STAFF,
+    );
+
+    // New: (50 − 10 discount + 5 service) = 45 taxable, 10% = 4.50 → 49.50.
+    expect(order().pricing).toMatchObject({ taxAmount: 4.5, total: 49.5 });
+  });
+});
+
+describe('POS quote (round 2, item 7)', () => {
+  const cart = (extra: Record<string, unknown> = {}) =>
+    ({
+      orderType: 'dine_in',
+      items: [{ menuItemId: 'm-1', name: 'Item', quantity: 2, basePrice: 50 }],
+      ...extra,
+    }) as never;
+
+  it('returns exactly what createOrder would price, and writes nothing', async () => {
+    const { service, db } = setup({ orders: [] });
+
+    const quote = await service.quoteOrder('r-1', cart(), STAFF);
+
+    // subtotal 100, service 10% = 10, tax 5% of 110 = 5.50 (settings).
+    expect(quote).toMatchObject({
+      currency: 'INR',
+      pricing: {
+        subtotal: 100,
+        serviceCharge: 10,
+        taxAmount: 5.5,
+        total: 115.5,
+      },
+    });
+    expect(db.orders).toHaveLength(0);
+    expect(db.auditLogs).toHaveLength(0);
+
+    await service.createOrder('r-1', 'u-1', 'Staff', cart(), {
+      actorRole: 'staff',
+    });
+    expect(db.orders[0].pricing.total).toBe(quote.pricing.total);
+  });
+
+  it('only prices this business’s own menu items (unknown / foreign ids → 400)', async () => {
+    const { service } = setup({ orders: [] });
+    const menuService = (service as any).menuService;
+    await expect(
+      service.quoteOrder(
+        'r-1',
+        cart({
+          items: [
+            {
+              menuItemId: 'm-other-tenant',
+              name: 'X',
+              quantity: 1,
+              basePrice: 1,
+            },
+          ],
+        }),
+        STAFF,
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(menuService.getMenu).toHaveBeenCalledWith('r-1');
+  });
+
+  it('applies the same discount rules (STAFF above the cap → 403)', async () => {
+    const { service } = setup({ orders: [] });
+    await expect(
+      service.quoteOrder(
+        'r-1',
+        cart({ discount: { type: 'percentage', value: 50 } }),
+        STAFF,
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    const ok = await service.quoteOrder(
+      'r-1',
+      cart({ discount: { type: 'percentage', value: 10 } }),
+      STAFF,
+    );
+    // 100 − 10 = 90; service 9; tax 5% of 99 = 4.95 → 103.95
+    expect(ok.pricing).toMatchObject({ discountAmount: 10, total: 103.95 });
+  });
+});
+
+describe('orders with modifiers priced by real option ids (launch blocker)', () => {
+  const menuWithModifiers = {
+    items: [
+      {
+        id: 'm-1',
+        name: 'Burger',
+        price: 100,
+        isAvailable: true,
+        categoryId: 'c-1',
+        modifiers: {
+          sizes: [{ id: 'sz-lg', name: 'Large', price: 20 }],
+          spiceLevels: [{ id: 'sp-hot', name: 'Hot', price: 5 }],
+          addOns: [{ id: 'ao-cheese', name: 'Cheese', price: 10 }],
+        },
+      },
+    ],
+    categories: [],
+    modifierGroups: [
+      {
+        id: 'g-1',
+        options: [{ id: 'grp-extra-sauce', name: 'Extra sauce', price: 3 }],
+      },
+    ],
+  };
+  const cart = (modifiers: Record<string, unknown>) =>
+    ({
+      orderType: 'takeaway',
+      items: [
+        {
+          menuItemId: 'm-1',
+          name: 'Burger',
+          quantity: 2,
+          basePrice: 100,
+          modifiers,
+        },
+      ],
+    }) as never;
+  const realModifiers = {
+    size: { id: 'sz-lg', name: 'Large', price: 20 },
+    spiceLevel: { id: 'sp-hot', name: 'Hot', price: 5 },
+    addOns: [
+      { id: 'ao-cheese', name: 'Cheese', price: 10 },
+      { id: 'grp-extra-sauce', name: 'Extra sauce', price: 3 },
+    ],
+  };
+  const withModifierMenu = () => {
+    const ctx = setup({ orders: [] });
+    (ctx.service as any).menuService.getMenu.mockResolvedValue(
+      menuWithModifiers,
+    );
+    return ctx;
+  };
+
+  it('creates and quotes an order with size, spice and add-on modifiers (item + group options)', async () => {
+    const { service, db } = withModifierMenu();
+
+    const quote = await service.quoteOrder('r-1', cart(realModifiers), STAFF);
+    await service.createOrder('r-1', 'u-1', 'Staff', cart(realModifiers), {
+      actorRole: 'staff',
+    });
+
+    // (100 + 20 + 5 + 10 + 3) × 2 = 276; service 10% = 27.60; tax 5% of
+    // 303.60 = 15.18 → 318.78
+    expect(quote.pricing).toMatchObject({
+      subtotal: 276,
+      serviceCharge: 27.6,
+      taxAmount: 15.18,
+      total: 318.78,
+    });
+    expect(db.orders).toHaveLength(1);
+    expect(db.orders[0].pricing.total).toBe(quote.pricing.total);
+    expect(db.orders[0].items[0]).toMatchObject({
+      totalPrice: 276,
+      modifiers: { size: { id: 'sz-lg' } },
+    });
+  });
+
+  it('rejects modifier ids that are not on this menu (e.g. a generated UUID)', async () => {
+    const { service, db } = withModifierMenu();
+    for (const bad of [
+      { size: { id: 'a1b2c3d4-random', name: 'Large', price: 20 } },
+      { spiceLevel: { id: 'nope', name: 'Hot', price: 5 } },
+      { addOns: [{ id: 'other-tenant-addon', name: 'Cheese', price: 10 }] },
+    ]) {
+      await expect(
+        service.quoteOrder('r-1', cart(bad), STAFF),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      await expect(
+        service.createOrder('r-1', 'u-1', 'Staff', cart(bad), {}),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    }
+    expect(db.orders).toHaveLength(0);
+  });
+
+  it('rejects a real option id with a tampered price', async () => {
+    const { service } = withModifierMenu();
+    await expect(
+      service.quoteOrder(
+        'r-1',
+        cart({ size: { id: 'sz-lg', name: 'Large', price: 0 } }),
+        STAFF,
+      ),
+    ).rejects.toThrow('Price mismatch');
+  });
+});

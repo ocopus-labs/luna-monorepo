@@ -13,6 +13,7 @@ import {
   createCipheriv,
   createDecipheriv,
   createHmac,
+  hkdfSync,
   randomBytes,
 } from 'crypto';
 
@@ -128,4 +129,16 @@ export function decryptJsonField<T = unknown>(value: unknown): T {
   } catch {
     return decrypted as T;
   }
+}
+
+/**
+ * A purpose-bound 32-byte subkey derived from FIELD_ENCRYPTION_KEY via HKDF
+ * (SHA-256, `info` names the purpose, e.g. `coupon-customer-key-v1`). Lets a
+ * feature have its own HMAC key without a new env var, and keeps that key
+ * independent of BLIND_INDEX_KEY. Throws if FIELD_ENCRYPTION_KEY is unset.
+ */
+export function deriveSubkey(info: string): Buffer {
+  return Buffer.from(
+    hkdfSync('sha256', getEncryptionKey(), Buffer.alloc(0), info, 32),
+  );
 }

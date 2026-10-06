@@ -138,8 +138,29 @@ export class PaymentCredentialsService {
       };
     }
 
-    // Fallback to platform env vars
+    // Customer-facing charges (Stripe / Razorpay) must settle into the
+    // business's own merchant account. Falling back to the platform's keys
+    // would collect tenant money on the platform account (payment
+    // aggregation) and verify tenant webhooks with the platform secret
+    // (ORD-15). Only an explicit platform-collect deployment opts back in.
+    // Dodo is platform billing and keeps the env fallback.
+    if (provider !== 'dodo' && !this.platformCollectEnabled()) {
+      return null;
+    }
     return this.getPlatformCredential(provider);
+  }
+
+  /**
+   * `PAYMENTS_ALLOW_PLATFORM_COLLECT=true` lets businesses without their own
+   * Stripe/Razorpay keys take payments on the platform's account. Off by
+   * default; a platform-level decision, not a per-business setting.
+   */
+  private platformCollectEnabled(): boolean {
+    return (
+      String(
+        this.config.get<string>('PAYMENTS_ALLOW_PLATFORM_COLLECT') ?? '',
+      ).toLowerCase() === 'true'
+    );
   }
 
   /**
@@ -244,8 +265,12 @@ export class PaymentCredentialsService {
       const stored = creds[provider];
 
       if (!stored || !stored.encryptedSecretKey) {
-        // Check platform fallback
-        const platform = this.getPlatformCredential(provider);
+        // Check platform fallback (same rule as getCredential: Stripe and
+        // Razorpay only when platform-collect is explicitly enabled)
+        const platform =
+          provider === 'dodo' || this.platformCollectEnabled()
+            ? this.getPlatformCredential(provider)
+            : null;
         return {
           provider,
           enabled: !!platform,

@@ -9,9 +9,26 @@ import {
 } from '@nestjs/common';
 import { SkipThrottle } from '@nestjs/throttler';
 import { AllowAnonymous } from 'src/lib/common';
+import { TenantContext } from 'src/lib/tenant';
 import { McpService } from './mcp.service';
 import { RateLimitedException } from './rate-limiter';
-import { ApiKeyService } from './api-key.service';
+import { ApiKeyService, type ValidatedApiKey } from './api-key.service';
+
+/**
+ * Run `fn` inside the key's tenant scope.
+ *
+ * `/mcp` is not a `business/:businessId` URL, so the tenant middleware never
+ * opens a scope for it and the Prisma tenant extension passed every tool query
+ * through unchecked (AI-09). The scope is opened only after the key is
+ * validated (the key lookup itself is cross-tenant by nature) and wraps the
+ * whole transport call, which is where the tool handlers run.
+ */
+function inKeyTenant<T>(
+  key: ValidatedApiKey,
+  fn: () => Promise<T>,
+): Promise<T> {
+  return TenantContext.run({ restaurantId: key.restaurantId }, fn);
+}
 
 @Controller('mcp')
 @AllowAnonymous()
@@ -30,7 +47,9 @@ export class McpController {
     if (!apiKeyContext) return;
 
     try {
-      await this.mcpService.handleRequest(req, res, req.body, apiKeyContext);
+      await inKeyTenant(apiKeyContext, () =>
+        this.mcpService.handleRequest(req, res, req.body, apiKeyContext),
+      );
     } catch (err) {
       // Rate limiting is an expected outcome, not a fault: it is answered with
       // a 429 and the wait, and is not worth an error-level log line per hit.
@@ -64,7 +83,9 @@ export class McpController {
     if (!apiKeyContext) return;
 
     try {
-      await this.mcpService.handleGetRequest(req, res, apiKeyContext.id);
+      await inKeyTenant(apiKeyContext, () =>
+        this.mcpService.handleGetRequest(req, res, apiKeyContext.id),
+      );
     } catch (err) {
       this.logger.error(`MCP GET error: ${(err as Error).message}`);
       if (!res.headersSent) {
@@ -79,7 +100,9 @@ export class McpController {
     if (!apiKeyContext) return;
 
     try {
-      await this.mcpService.handleDeleteRequest(req, res, apiKeyContext.id);
+      await inKeyTenant(apiKeyContext, () =>
+        this.mcpService.handleDeleteRequest(req, res, apiKeyContext.id),
+      );
     } catch (err) {
       this.logger.error(`MCP DELETE error: ${(err as Error).message}`);
       if (!res.headersSent) {
@@ -91,16 +114,7 @@ export class McpController {
   private async extractAndValidateKey(
     req: any,
     res: any,
-  ): Promise<{
-    id: string;
-    name: string;
-    userId: string;
-    restaurantId: string;
-    scopes: string[];
-    permissions: string[];
-    rateLimit: number;
-    userName: string;
-  } | null> {
+  ): Promise<ValidatedApiKey | null> {
     const authHeader = req.headers['authorization'] as string | undefined;
     if (!authHeader?.startsWith('Bearer ')) {
       res.status(401).json({

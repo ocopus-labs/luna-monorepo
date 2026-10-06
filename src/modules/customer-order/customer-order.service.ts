@@ -3,6 +3,7 @@ import {
   Logger,
   NotFoundException,
   BadRequestException,
+  ConflictException,
 } from '@nestjs/common';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { OrderGateway } from 'src/modules/order/order.gateway';
@@ -10,7 +11,14 @@ import { QrService } from 'src/modules/qr/qr.service';
 import { UsageTrackingService } from 'src/modules/subscription/usage-tracking.service';
 import { DodoService } from 'src/modules/subscription/dodo/dodo.service';
 import { TaxService } from 'src/modules/tax/tax.service';
-import { calculateTaxForOrder } from 'src/modules/tax/utils/tax-calculator';
+import {
+  businessPricingSettings,
+  lineTaxInfo,
+  priceOrder,
+  toPricingLines,
+  type TaxContext,
+} from 'src/modules/tax/utils/order-pricing';
+import type { Prisma } from '@prisma/client';
 import { v4 as uuidv4 } from 'uuid';
 import type { OrderingSettings } from './interfaces';
 import { DEFAULT_ORDERING_SETTINGS } from './interfaces';
@@ -21,8 +29,28 @@ import type {
   OrderTimestamps,
   OrderAuditEntry,
 } from 'src/modules/order/interfaces';
-import type { TaxBreakdown } from 'src/modules/tax/interfaces';
-import { generateOrderNumber } from 'src/lib/common';
+import {
+  assertBusinessPubliclyUsable,
+  generateOrderNumber,
+  generatePaymentNumber,
+  normalizePhone,
+} from 'src/lib/common';
+import { buildEncryptedCustomerPii, customerPhoneIndex } from 'src/lib/crypto';
+import {
+  closedSelfReportIdempotencyKey,
+  selfReportIdempotencyKey,
+} from 'src/lib/payments';
+
+/**
+ * Methods a customer may self-report. Cash is paid at the counter and recorded
+ * by staff; gateway methods (razorpay/stripe) are verified via their own flows.
+ */
+const SELF_REPORT_METHODS: readonly string[] = [
+  'upi',
+  'card',
+  'net_banking',
+  'wallet',
+];
 
 @Injectable()
 export class CustomerOrderService {
@@ -116,32 +144,6 @@ export class CustomerOrderService {
     return total;
   }
 
-  private calculatePricing(
-    items: OrderItem[],
-    taxRate: number = 0,
-    taxBreakdown?: TaxBreakdown,
-  ): OrderPricing {
-    const subtotal = items.reduce((sum, item) => sum + item.totalPrice, 0);
-    const taxAmount = taxBreakdown
-      ? taxBreakdown.totalTax
-      : (subtotal * taxRate) / 100;
-    const effectiveRate =
-      taxBreakdown && subtotal > 0
-        ? Math.round((taxAmount / subtotal) * 10000) / 100
-        : taxRate;
-
-    const total = subtotal + taxAmount;
-
-    return {
-      subtotal,
-      taxRate: effectiveRate,
-      taxAmount,
-      discountAmount: 0,
-      total,
-      ...(taxBreakdown && { taxBreakdown }),
-    };
-  }
-
   async getOrderingSettings(businessId: string): Promise<OrderingSettings> {
     const restaurant = await this.prisma.restaurant.findUnique({
       where: { id: businessId },
@@ -213,6 +215,7 @@ export class CustomerOrderService {
     const restaurant = await this.prisma.restaurant.findUnique({
       where: { slug },
       select: {
+        status: true,
         id: true,
         name: true,
         slug: true,
@@ -223,9 +226,8 @@ export class CustomerOrderService {
       },
     });
 
-    if (!restaurant) {
-      throw new NotFoundException('Business not found');
-    }
+    // Suspended / deleted businesses are closed to the public (M4).
+    assertBusinessPubliclyUsable(restaurant?.status);
 
     const settings = restaurant.settings as Record<string, unknown>;
     const ordering = {
@@ -264,12 +266,11 @@ export class CustomerOrderService {
   async getPublicMenu(slug: string) {
     const restaurant = await this.prisma.restaurant.findUnique({
       where: { slug },
-      select: { id: true, settings: true },
+      select: { status: true, id: true, settings: true },
     });
 
-    if (!restaurant) {
-      throw new NotFoundException('Business not found');
-    }
+    // Suspended / deleted businesses are closed to the public (M4).
+    assertBusinessPubliclyUsable(restaurant?.status);
 
     const settings = restaurant.settings as Record<string, unknown>;
     const ordering = {
@@ -347,12 +348,17 @@ export class CustomerOrderService {
   async placeCustomerOrder(slug: string, dto: CustomerPlaceOrderDto) {
     const restaurant = await this.prisma.restaurant.findUnique({
       where: { slug },
-      select: { id: true, name: true, settings: true, currency: true },
+      select: {
+        status: true,
+        id: true,
+        name: true,
+        settings: true,
+        currency: true,
+      },
     });
 
-    if (!restaurant) {
-      throw new NotFoundException('Business not found');
-    }
+    // Suspended / deleted businesses are closed to the public (M4).
+    assertBusinessPubliclyUsable(restaurant?.status);
 
     const settings = restaurant.settings as Record<string, unknown>;
     const ordering = {
@@ -443,24 +449,35 @@ export class CustomerOrderService {
       }
     }
 
-    // Find or create customer by phone
-    let customer = await this.prisma.customer.findUnique({
-      where: {
-        restaurantId_phone: {
-          restaurantId: restaurant.id,
-          phone: dto.customerPhone,
-        },
-      },
-    });
+    // Find or create the per-restaurant Customer by phone. Same encrypted-PII
+    // contract as every other writer (CUS-09): phone is AES-256-GCM encrypted
+    // with a random IV, so equality lookups go through the blind index, and
+    // new rows are written with buildEncryptedCustomerPii (ciphertext +
+    // phoneIndex). Both branches key off the canonical phone.
+    const canonicalPhone =
+      normalizePhone(dto.customerPhone) ?? dto.customerPhone;
+    const phoneIdx = customerPhoneIndex(canonicalPhone);
+    let customer = phoneIdx
+      ? await this.prisma.customer.findFirst({
+          where: { restaurantId: restaurant.id, phoneIndex: phoneIdx },
+        })
+      : await this.prisma.customer.findUnique({
+          where: {
+            restaurantId_phone: {
+              restaurantId: restaurant.id,
+              phone: canonicalPhone,
+            },
+          },
+        });
 
     if (!customer) {
       customer = await this.prisma.customer.create({
         data: {
           restaurantId: restaurant.id,
           name: dto.customerName,
-          phone: dto.customerPhone,
           createdBy: 'customer_self_order',
-        },
+          ...buildEncryptedCustomerPii({ phone: dto.customerPhone }),
+        } as Prisma.CustomerUncheckedCreateInput,
       });
     }
 
@@ -488,35 +505,41 @@ export class CustomerOrderService {
       };
     });
 
-    // Calculate tax breakdown
-    let taxBreakdown: TaxBreakdown | undefined;
+    // Per-line tax rate (the item's own rate under a tax regime), then one
+    // pricing pass: discount → service charge → tax on the discounted value,
+    // shared with POS (tax/utils/order-pricing.ts). Prepared food is restaurant
+    // *service*, so the place of supply is the restaurant's own location
+    // (intra-state CGST+SGST) — no customer region is passed.
+    let taxContext: TaxContext = { mode: 'flat' };
+    let regimeDefaultRate = 0;
+    const flatRate = businessPricingSettings(restaurant.settings).taxRate;
     try {
       const taxSettings = await this.taxService.getSettings(restaurant.id);
       if (taxSettings.enabled) {
-        const taxableItems = orderItems.map((item) => {
-          const menuItem = menuItemMap.get(item.menuItemId);
-          return {
-            id: item.id,
-            name: item.name,
-            taxCode: menuItem?.taxCode,
-            taxCategory: menuItem?.taxCategory,
-            customTaxRate: menuItem?.customTaxRate,
-            taxableValue: item.totalPrice,
-          };
-        });
-
-        // Dine-in is restaurant *service*: GST place of supply is where the
-        // service is performed (the restaurant), so this is always intra-state
-        // — CGST+SGST — regardless of where the customer is registered.
-        // Deliberately does not pass a customer region code.
-        // See `tax/utils/place-of-supply.ts`.
-        taxBreakdown = calculateTaxForOrder(taxableItems, taxSettings);
+        taxContext = {
+          mode: 'regime',
+          regime: taxSettings.regime,
+          regionCode: taxSettings.regionCode,
+        };
+        regimeDefaultRate = taxSettings.defaultTaxRate;
       }
     } catch (err) {
       this.logger.warn(`Tax calculation skipped: ${err}`);
     }
+    for (const item of orderItems) {
+      // Same rate source as POS: the regime when set, else settings.taxRate.
+      const info = lineTaxInfo(taxContext, menuItemMap.get(item.menuItemId), {
+        regimeDefaultRate,
+        flatRate,
+      });
+      item.taxRate = info.taxRate;
+      if (info.taxCode) item.taxCode = info.taxCode;
+    }
 
-    const pricing = this.calculatePricing(orderItems, 0, taxBreakdown);
+    const pricing: OrderPricing = priceOrder({
+      lines: toPricingLines(orderItems),
+      tax: taxContext,
+    });
 
     const timestamps: OrderTimestamps = { placedAt: now };
     const auditTrail: OrderAuditEntry[] = [
@@ -626,12 +649,29 @@ export class CustomerOrderService {
     const order = orders[0];
     const pricing = order.pricing as Record<string, unknown>;
 
+    // A customer self-report that staff haven't confirmed yet — lets the
+    // tracking page say "awaiting confirmation" instead of "Unpaid".
+    const pendingSelfReport =
+      order.paymentStatus === 'paid' || order.status === 'cancelled'
+        ? null
+        : await this.prisma.payment.findFirst({
+            where: {
+              restaurantId: order.restaurantId,
+              orderId: order.id,
+              idempotencyKey: selfReportIdempotencyKey(order.id),
+              status: 'pending',
+              deletedAt: null,
+            },
+            select: { id: true },
+          });
+
     return {
       order: {
         id: order.id,
         orderNumber: order.orderNumber,
         status: order.status,
         paymentStatus: order.paymentStatus,
+        paymentAwaitingVerification: !!pendingSelfReport,
         items: order.items,
         pricing,
         tableNumber: order.tableNumber,
@@ -642,10 +682,32 @@ export class CustomerOrderService {
     };
   }
 
+  /**
+   * Customer self-reported payment (e.g. "I paid by UPI, here's the ref").
+   *
+   * Nothing here is verified — a transactionReference is just a string the
+   * customer typed — so a self-report must NEVER settle the order. It records
+   * a single `pending` Payment row (awaiting staff verification) for the
+   * order's current balance due and leaves the order untouched. Staff settle
+   * or reject it via PaymentService.confirmSelfReportedPayment /
+   * rejectSelfReportedPayment.
+   *
+   * One open self-report per order: the row carries a deterministic
+   * idempotencyKey (unique per restaurant), so repeat submissions update the
+   * open row instead of piling up new ones. Rejected/superseded reports move to
+   * a closed key, which frees the live key for a fresh report.
+   */
   async createCustomerPayment(
     trackingToken: string,
     dto: { amount: number; method: string; transactionReference?: string },
   ) {
+    const method = String(dto.method || '').toLowerCase();
+    if (!SELF_REPORT_METHODS.includes(method)) {
+      throw new BadRequestException(
+        `Payment method must be one of: ${SELF_REPORT_METHODS.join(', ')}`,
+      );
+    }
+
     const orders = await this.prisma.order.findMany({
       where: {
         deletedAt: null,
@@ -662,75 +724,142 @@ export class CustomerOrderService {
     }
 
     const order = orders[0];
-    const pricing = order.pricing as Record<string, number>;
 
     if (order.paymentStatus === 'paid') {
       throw new BadRequestException('Order is already paid');
     }
+    if (order.status === 'cancelled') {
+      throw new BadRequestException('Order has been cancelled');
+    }
 
-    // Validate payment amount matches order total (tolerance for rounding)
-    const orderTotal = pricing.total || 0;
-    if (Math.abs(dto.amount - orderTotal) > 1) {
+    // What the customer owes now (a partly paid order owes less than total).
+    const balanceDue = Number(order.balanceDue);
+    if (!(balanceDue > 0)) {
+      throw new BadRequestException('Nothing is due on this order');
+    }
+    // Tolerance for rounding in what the customer typed.
+    if (Math.abs(dto.amount - balanceDue) > 1) {
       this.logger.warn(
-        `Payment amount mismatch for order ${order.orderNumber}: submitted=${dto.amount}, expected=${orderTotal}`,
+        `Payment amount mismatch for order ${order.orderNumber}: submitted=${dto.amount}, expected=${balanceDue}`,
       );
       throw new BadRequestException(
-        'Payment amount does not match order total',
+        'Payment amount does not match the amount due',
       );
     }
 
-    const paymentNumber = `PAY-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
+    const idempotencyKey = selfReportIdempotencyKey(order.id);
+    const reportFields = {
+      method,
+      gatewayTransactionId: dto.transactionReference?.trim() || null,
+      // Server-side balance, not the client amount.
+      amount: balanceDue,
+    };
 
-    const payment = await this.prisma.$transaction(async (tx) => {
-      const created = await tx.payment.create({
+    // Includes soft-deleted rows: a deleted report still holds the unique key.
+    const findHolder = () =>
+      this.prisma.payment.findFirst({
+        where: {
+          restaurantId: order.restaurantId,
+          orderId: order.id,
+          idempotencyKey,
+        },
+      });
+
+    const reuseOrFree = async (holder: {
+      id: string;
+      status: string;
+      deletedAt: Date | null;
+    }) => {
+      if (holder.deletedAt === null && holder.status === 'pending') {
+        const updated = await this.prisma.payment.updateMany({
+          where: {
+            id: holder.id,
+            restaurantId: order.restaurantId,
+            status: 'pending',
+            deletedAt: null,
+          },
+          data: reportFields,
+        });
+        if (updated.count !== 1) {
+          throw new ConflictException(
+            'Your payment report was just processed. Refresh to see the latest status.',
+          );
+        }
+        return this.prisma.payment.findFirst({
+          where: { id: holder.id, restaurantId: order.restaurantId },
+        });
+      }
+      if (holder.deletedAt === null) {
+        // Confirmed (or otherwise settled) — not something a customer edits.
+        throw new BadRequestException(
+          'A payment for this order has already been recorded',
+        );
+      }
+      // Soft-deleted by staff: move it off the live key, then report afresh.
+      await this.prisma.payment.updateMany({
+        where: { id: holder.id, restaurantId: order.restaurantId },
+        data: { idempotencyKey: closedSelfReportIdempotencyKey(order.id) },
+      });
+      return null;
+    };
+
+    const create = () =>
+      this.prisma.payment.create({
         data: {
           restaurantId: order.restaurantId,
           orderId: order.id,
           orderNumber: order.orderNumber,
-          paymentNumber,
+          paymentNumber: generatePaymentNumber(),
           currency: order.currency,
-          amount: orderTotal, // Use server-side total, not client amount
-          method: dto.method,
-          status: dto.transactionReference ? 'completed' : 'pending',
-          gatewayTransactionId: dto.transactionReference || null,
+          ...reportFields,
+          status: 'pending',
+          idempotencyKey,
           customerInfo: {
             source: 'customer_qr',
+            selfReported: true,
             trackingToken,
-          } as object,
-          taxDetails: {} as object,
+          },
+          taxDetails: {},
           processedBy: null,
-          processedAt: dto.transactionReference ? new Date() : null,
+          processedAt: null,
         },
       });
 
-      // Update order payment status
-      const totalPaid = orderTotal;
-      const balanceDue = Math.max(0, orderTotal - totalPaid);
-      const paymentStatus = balanceDue <= 0 ? 'paid' : 'partial';
+    let payment: Awaited<ReturnType<typeof create>> | null = null;
+    const holder = await findHolder();
+    if (holder) payment = await reuseOrFree(holder);
+    if (!payment) {
+      try {
+        payment = await create();
+      } catch (error) {
+        // Concurrent duplicate submission lost the unique race.
+        if ((error as { code?: string })?.code !== 'P2002') throw error;
+        const raced = await findHolder();
+        if (!raced) throw error;
+        payment = await reuseOrFree(raced);
+        if (!payment) {
+          throw new ConflictException(
+            'Please try submitting your payment again.',
+          );
+        }
+      }
+    }
 
-      await tx.order.update({
-        where: { id: order.id },
-        data: {
-          paymentStatus,
-          balanceDue,
-        },
-      });
-
-      return created;
-    });
-
-    return { payment, message: 'Payment recorded' };
+    return {
+      payment,
+      status: 'pending_verification' as const,
+      message: 'Payment submitted. It will be confirmed by staff shortly.',
+    };
   }
 
   async generatePublicPaymentQr(slug: string, amount: number, note?: string) {
     const restaurant = await this.prisma.restaurant.findUnique({
       where: { slug },
-      select: { id: true },
+      select: { status: true, id: true },
     });
 
-    if (!restaurant) {
-      throw new NotFoundException('Business not found');
-    }
+    // Suspended / deleted businesses are closed to the public (M4).
+    assertBusinessPubliclyUsable(restaurant?.status);
 
     return this.qrService.generatePaymentQr(restaurant.id, amount, note);
   }
@@ -761,16 +890,25 @@ export class CustomerOrderService {
 
     const order = orders[0];
 
-    if (order.paymentStatus === 'paid') {
+    if (
+      ['paid', 'partially_refunded', 'refunded'].includes(order.paymentStatus)
+    ) {
       throw new BadRequestException('Order is already paid');
     }
+    if (order.status === 'cancelled') {
+      throw new BadRequestException('This order was cancelled');
+    }
 
-    const pricing = order.pricing as Record<string, number>;
     const customerInfo = order.customerInfo as Record<string, string>;
-    const totalAmount = pricing.total || 0;
+    // Charge what is still due — not the order total, which would overcharge
+    // an order that is already partly paid.
+    const amountDue = Math.round(Number(order.balanceDue) * 100) / 100;
+    if (!(amountDue > 0)) {
+      throw new BadRequestException('Order has no payable amount');
+    }
 
     // Dodo expects amount in smallest currency unit (paise for INR)
-    const amountInSmallestUnit = Math.round(totalAmount * 100);
+    const amountInSmallestUnit = Math.round(amountDue * 100);
 
     try {
       const result = await this.dodoService.createOrderPaymentCheckout({
@@ -779,6 +917,7 @@ export class CustomerOrderService {
         trackingToken,
         businessId: order.restaurantId,
         amountInSmallestUnit,
+        currency: order.currency || 'INR',
         customerName: customerInfo.name || 'Customer',
         customerPhone: customerInfo.phone || '',
         returnUrl,

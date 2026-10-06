@@ -5,6 +5,7 @@ import {
   HealthCheckError,
 } from '@nestjs/terminus';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { withTimeout } from './with-timeout';
 
 @Injectable()
 export class PrismaHealthIndicator extends HealthIndicator {
@@ -12,9 +13,16 @@ export class PrismaHealthIndicator extends HealthIndicator {
     super();
   }
 
-  async isHealthy(key: string): Promise<HealthIndicatorResult> {
+  async isHealthy(
+    key: string,
+    timeoutMs = 2000,
+  ): Promise<HealthIndicatorResult> {
     try {
-      await this.prisma.$queryRaw`SELECT 1`;
+      await withTimeout(
+        this.prisma.$queryRaw`SELECT 1`,
+        timeoutMs,
+        'Database ping',
+      );
       return this.getStatus(key, true);
     } catch (error) {
       throw new HealthCheckError(

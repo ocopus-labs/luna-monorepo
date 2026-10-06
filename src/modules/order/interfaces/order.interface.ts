@@ -57,8 +57,16 @@ export interface OrderPricing {
   discountValue?: number;
   discountAmount: number;
   serviceCharge?: number;
+  /** Service charge as a percent of subtotal, from business settings. */
+  serviceChargeRate?: number;
   total: number;
   taxBreakdown?: import('src/modules/tax/interfaces').TaxBreakdown;
+  /**
+   * How tax was computed (regime + region + place of supply, or a flat rate),
+   * so a re-price rebuilds the per-line breakdown. Absent on orders priced
+   * before per-line tax: those re-price at their stored blended `taxRate`.
+   */
+  taxContext?: import('src/modules/tax/utils/order-pricing').TaxContext;
 }
 
 export interface OrderTimestamps {
@@ -97,5 +105,6 @@ export type OrderStatus =
   | 'completed'
   | 'cancelled'
   | 'refunded';
-export type PaymentStatus = 'pending' | 'partial' | 'paid' | 'refunded';
+export type PaymentStatus =
+  'pending' | 'partial' | 'paid' | 'partially_refunded' | 'refunded';
 export type OrderPriority = 'low' | 'normal' | 'high' | 'urgent';

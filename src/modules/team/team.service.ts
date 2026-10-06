@@ -1,11 +1,14 @@
 import {
   Injectable,
+  Inject,
   Logger,
   NotFoundException,
   BadRequestException,
   ConflictException,
   ForbiddenException,
 } from '@nestjs/common';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import { Cache } from 'cache-manager';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { UsageTrackingService } from 'src/modules/subscription/usage-tracking.service';
 import { EmailQueueService } from 'src/lib/queues';
@@ -29,10 +32,40 @@ import {
   ROLE_PERMISSIONS,
   getRolePermissions,
   getRoleDisplayName,
+  getEffectivePermissions,
+  getRoleRank,
+  isOwnerRole,
+  OWNER_ROLES,
   UserRole,
 } from 'src/lib/auth/roles.constants';
 import { getResourceLabel } from 'src/lib/auth/business-adapter';
-import { AuditLogService } from 'src/lib/common';
+import {
+  AuditLogService,
+  franchiseRoleForBusiness,
+  invalidateMemberAccess,
+} from 'src/lib/common';
+
+/**
+ * Who is making a team change: their user id plus the membership
+ * BusinessAccessGuard resolved for them (`@CurrentBusinessUser()`). Every rule
+ * below is decided from this — the role and the *effective* permissions of the
+ * caller — rather than from the route's `@BusinessRoles` alone (IDT-02).
+ */
+export interface TeamActor {
+  userId: string;
+  role: string;
+  permissions?: readonly string[];
+}
+
+/** Which aspects of a membership a change touches. */
+interface MemberChange {
+  role?: boolean;
+  status?: boolean;
+  permissions?: boolean;
+  remove?: boolean;
+}
+
+const MANAGER_RANK = getRoleRank(USER_ROLES.MANAGER);
 
 @Injectable()
 export class TeamService {
@@ -43,7 +76,168 @@ export class TeamService {
     private usageTrackingService: UsageTrackingService,
     private emailQueue: EmailQueueService,
     private readonly auditLogService: AuditLogService,
+    @Inject(CACHE_MANAGER) private readonly cacheManager: Cache,
   ) {}
+
+  // ==================== AUTHORIZATION RULES (IDT-02) ====================
+
+  /**
+   * May `actor` change `target`'s membership in the way `change` describes?
+   *
+   *  - Nobody edits their own role, status or permissions. (Removing yourself
+   *    is allowed; the last-owner rule still applies.)
+   *  - Nobody acts on a member senior to themselves.
+   *  - Only owners (restaurant owner, franchise owner, super admin) act on a
+   *    MANAGER or above — a manager can no longer suspend or re-role another
+   *    manager through `PATCH /team/:id`.
+   *
+   * The target is ranked by the higher of their direct role and the role
+   * their franchise membership gives them here (H2). Otherwise a manager could
+   * add the franchise owner as `staff` and then suspend that row.
+   */
+  private async assertCanManage(
+    restaurantId: string,
+    actor: TeamActor,
+    target: TeamMember,
+    change: MemberChange,
+  ): Promise<void> {
+    if (
+      target.userId === actor.userId &&
+      (change.role || change.status || change.permissions)
+    ) {
+      throw new ForbiddenException({
+        code: 'TEAM_SELF_EDIT',
+        message: 'You cannot change your own role, status or permissions.',
+      });
+    }
+
+    const franchiseRole = await franchiseRoleForBusiness(
+      this.prisma,
+      target.userId,
+      restaurantId,
+    );
+    const targetRank = Math.max(
+      getRoleRank(target.role),
+      franchiseRole ? getRoleRank(franchiseRole) : 0,
+    );
+    if (targetRank > getRoleRank(actor.role)) {
+      throw new ForbiddenException({
+        code: 'TEAM_TARGET_SENIOR',
+        message: 'You cannot modify a member with a more senior role.',
+      });
+    }
+
+    if (targetRank >= MANAGER_RANK && !isOwnerRole(actor.role)) {
+      throw new ForbiddenException({
+        code: 'TEAM_OWNER_REQUIRED',
+        message: 'Only a business owner can change a manager or another owner.',
+      });
+    }
+  }
+
+  /**
+   * Refuses to add someone whose franchise access here already outranks the
+   * role being assigned (H2). The direct row would otherwise shadow their
+   * franchise role for every check that reads the row, and give a manager a
+   * row they can suspend.
+   */
+  private async assertFranchiseDoesNotOutrank(
+    restaurantId: string,
+    userId: string,
+    role: string,
+  ): Promise<void> {
+    const franchiseRole = await franchiseRoleForBusiness(
+      this.prisma,
+      userId,
+      restaurantId,
+    );
+    if (franchiseRole && getRoleRank(franchiseRole) > getRoleRank(role)) {
+      throw new ForbiddenException({
+        code: 'TEAM_FRANCHISE_OUTRANKS',
+        message: `This user already has ${franchiseRole} access to this business through the franchise.`,
+      });
+    }
+  }
+
+  /**
+   * Owners may hand out any assignable role. Everyone else may only hand out
+   * roles strictly below their own, so a manager can create staff but not
+   * another manager they would then be unable to manage.
+   */
+  private assertCanAssignRole(actor: TeamActor, role: string): void {
+    const actorRank = getRoleRank(actor.role);
+    const roleRank = getRoleRank(role);
+    const allowed = isOwnerRole(actor.role)
+      ? roleRank <= actorRank
+      : roleRank < actorRank;
+    if (!allowed) {
+      throw new ForbiddenException({
+        code: 'TEAM_ROLE_ESCALATION',
+        message: `You cannot assign the ${role} role.`,
+      });
+    }
+  }
+
+  /**
+   * A caller can only grant permissions they hold themselves — measured by
+   * their effective permissions (role defaults minus anything revoked from
+   * them), not by their role's defaults.
+   */
+  private assertCanGrant(
+    actor: TeamActor,
+    permissions: readonly string[],
+  ): void {
+    const held = new Set(
+      getEffectivePermissions(actor.role, actor.permissions),
+    );
+    const exceeding = [...new Set(permissions)].filter((p) => !held.has(p));
+    if (exceeding.length > 0) {
+      throw new ForbiddenException({
+        code: 'TEAM_PERMISSION_ESCALATION',
+        message: `You cannot grant permissions you do not hold: ${exceeding.join(', ')}`,
+        permissions: exceeding,
+      });
+    }
+  }
+
+  /**
+   * The last *active* owner can't be demoted, suspended or removed. The old
+   * checks counted owners regardless of status, so a suspended co-owner made
+   * the only working owner removable.
+   */
+  private async assertNotLastActiveOwner(
+    restaurantId: string,
+    target: TeamMember,
+    action: string,
+  ): Promise<void> {
+    if (!isOwnerRole(target.role) || target.status !== 'active') return;
+    const activeOwners = await this.prisma.businessUser.count({
+      where: {
+        restaurantId,
+        role: { in: [...OWNER_ROLES] },
+        status: TEAM_MEMBER_STATUSES.ACTIVE,
+      },
+    });
+    if (activeOwners <= 1) {
+      throw new ForbiddenException({
+        code: 'LAST_OWNER',
+        message: `Cannot ${action} the only active business owner. Transfer ownership first.`,
+      });
+    }
+  }
+
+  /** Drop the target's cached access so the change applies on their next request. */
+  private async invalidateMember(
+    restaurantId: string,
+    userId: string,
+  ): Promise<void> {
+    await invalidateMemberAccess(
+      this.cacheManager,
+      this.prisma,
+      userId,
+      restaurantId,
+    );
+  }
 
   /**
    * Get all team members for a business
@@ -218,9 +412,10 @@ export class TeamService {
   async addExistingUser(
     restaurantId: string,
     dto: AddExistingUserDto,
-    inviterId: string,
+    actor: TeamActor,
     context?: { ipAddress?: string; userAgent?: string },
   ): Promise<TeamMember> {
+    const inviterId = actor.userId;
     // Check if user exists
     const user = await this.prisma.user.findUnique({
       where: { id: dto.userId },
@@ -253,6 +448,13 @@ export class TeamService {
     const permissions = dto.customPermissions?.length
       ? dto.customPermissions
       : getRolePermissions(dto.role as UserRole);
+    this.assertCanAssignRole(actor, dto.role);
+    this.assertCanGrant(actor, permissions);
+    await this.assertFranchiseDoesNotOutrank(
+      restaurantId,
+      dto.userId,
+      dto.role,
+    );
 
     const member = await this.prisma.businessUser.create({
       data: {
@@ -289,6 +491,7 @@ export class TeamService {
     );
 
     this.logger.log(`User ${user.email} added to team as ${dto.role}`);
+    await this.invalidateMember(restaurantId, dto.userId);
 
     return {
       id: member.id,
@@ -308,9 +511,20 @@ export class TeamService {
   async inviteByEmail(
     restaurantId: string,
     dto: InviteTeamMemberDto,
-    inviterId: string,
+    actor: TeamActor,
     context?: { ipAddress?: string; userAgent?: string },
   ): Promise<{ invitation: { email: string; role: string; status: string } }> {
+    const inviterId = actor.userId;
+    // Refused before anything is sent: an invitation email for a role the
+    // inviter cannot grant would promise access that is then never given.
+    this.assertCanAssignRole(actor, dto.role);
+    this.assertCanGrant(
+      actor,
+      dto.customPermissions?.length
+        ? dto.customPermissions
+        : getRolePermissions(dto.role),
+    );
+
     // Check team member limit before processing invite
     const limitCheck =
       await this.usageTrackingService.checkTeamMemberLimit(restaurantId);
@@ -359,7 +573,7 @@ export class TeamService {
           role: dto.role,
           customPermissions: dto.customPermissions,
         },
-        inviterId,
+        actor,
         context,
       );
 
@@ -435,8 +649,9 @@ export class TeamService {
     restaurantId: string,
     id: string,
     dto: UpdateTeamMemberDto,
-    updaterId: string,
+    actor: TeamActor,
   ): Promise<TeamMember> {
+    const updaterId = actor.userId;
     const existing = await this.findByIdOrFail(restaurantId, id);
 
     // Prevent updating owner
@@ -444,12 +659,19 @@ export class TeamService {
       throw new ForbiddenException('Cannot modify the business owner');
     }
 
+    await this.assertCanManage(restaurantId, actor, existing, {
+      role: !!dto.role,
+      status: !!dto.status,
+      permissions: !!dto.permissions,
+    });
+
     const updateData: Record<string, unknown> = {};
 
     if (dto.role) {
       if (!ASSIGNABLE_ROLES.includes(dto.role)) {
         throw new BadRequestException(`Invalid role: ${dto.role}`);
       }
+      this.assertCanAssignRole(actor, dto.role);
       updateData.role = dto.role;
       // Update permissions based on new role unless custom ones provided
       if (!dto.permissions) {
@@ -458,11 +680,24 @@ export class TeamService {
     }
 
     if (dto.status) {
+      if (dto.status !== TEAM_MEMBER_STATUSES.ACTIVE) {
+        await this.assertNotLastActiveOwner(restaurantId, existing, 'suspend');
+      }
       updateData.status = dto.status;
     }
 
     if (dto.permissions) {
+      // [] would mean "role defaults", re-granting what is being removed.
+      if (dto.permissions.length === 0) {
+        throw new BadRequestException(
+          'To remove all access, suspend the member instead.',
+        );
+      }
       updateData.permissions = dto.permissions;
+    }
+
+    if (updateData.permissions) {
+      this.assertCanGrant(actor, updateData.permissions as string[]);
     }
 
     const member = await this.prisma.businessUser.update({
@@ -490,6 +725,7 @@ export class TeamService {
         updatedFields: Object.keys(dto),
       },
     );
+    await this.invalidateMember(restaurantId, existing.userId);
 
     return {
       id: member.id,
@@ -510,30 +746,23 @@ export class TeamService {
     restaurantId: string,
     id: string,
     dto: UpdateMemberRoleDto,
-    updaterId: string,
+    actor: TeamActor,
   ): Promise<TeamMember> {
+    const updaterId = actor.userId;
     const existing = await this.findByIdOrFail(restaurantId, id);
 
-    if (existing.role === USER_ROLES.RESTAURANT_OWNER) {
-      // Check if this is the last owner before allowing any role change
-      const ownerCount = await this.prisma.businessUser.count({
-        where: {
-          restaurantId,
-          role: USER_ROLES.RESTAURANT_OWNER,
-        },
-      });
-      if (ownerCount <= 1) {
-        throw new ForbiddenException(
-          'Cannot change the role of the only business owner. Transfer ownership first.',
-        );
-      }
-    }
+    await this.assertCanManage(restaurantId, actor, existing, { role: true });
 
     if (!ASSIGNABLE_ROLES.includes(dto.role)) {
       throw new BadRequestException(`Invalid role: ${dto.role}`);
     }
+    this.assertCanAssignRole(actor, dto.role);
+
+    // Every assignable role is below owner, so any change here demotes an owner.
+    await this.assertNotLastActiveOwner(restaurantId, existing, 'demote');
 
     const permissions = getRolePermissions(dto.role as UserRole);
+    this.assertCanGrant(actor, permissions);
 
     const member = await this.prisma.businessUser.update({
       where: { id },
@@ -565,6 +794,7 @@ export class TeamService {
     this.logger.log(
       `Member ${id} role changed from ${existing.role} to ${dto.role}`,
     );
+    await this.invalidateMember(restaurantId, existing.userId);
 
     return {
       id: member.id,
@@ -585,8 +815,9 @@ export class TeamService {
     restaurantId: string,
     id: string,
     dto: UpdateMemberPermissionsDto,
-    updaterId: string,
+    actor: TeamActor,
   ): Promise<TeamMember> {
+    const updaterId = actor.userId;
     const existing = await this.findByIdOrFail(restaurantId, id);
 
     if (existing.role === USER_ROLES.RESTAURANT_OWNER) {
@@ -595,9 +826,27 @@ export class TeamService {
       );
     }
 
+    await this.assertCanManage(restaurantId, actor, existing, {
+      permissions: true,
+    });
+
+    // `[]` is the stored form of "role defaults"; it is only ever written by
+    // an explicit reset, and the caller must hold those defaults to grant them.
+    const reset = dto.resetToRoleDefaults === true;
+    const permissions = reset ? [] : (dto.permissions ?? []);
+    if (!reset && permissions.length === 0) {
+      throw new BadRequestException(
+        'To remove all access, suspend the member instead.',
+      );
+    }
+    this.assertCanGrant(
+      actor,
+      reset ? getRolePermissions(existing.role as UserRole) : permissions,
+    );
+
     const member = await this.prisma.businessUser.update({
       where: { id },
-      data: { permissions: dto.permissions },
+      data: { permissions },
       include: {
         user: {
           select: {
@@ -617,9 +866,11 @@ export class TeamService {
       'team',
       id,
       {
-        permissions: dto.permissions,
+        permissions,
+        resetToRoleDefaults: reset,
       },
     );
+    await this.invalidateMember(restaurantId, existing.userId);
 
     return {
       id: member.id,
@@ -639,14 +890,18 @@ export class TeamService {
   async suspend(
     restaurantId: string,
     id: string,
-    updaterId: string,
+    actor: TeamActor,
     reason?: string,
   ): Promise<TeamMember> {
+    const updaterId = actor.userId;
     const existing = await this.findByIdOrFail(restaurantId, id);
 
     if (existing.role === USER_ROLES.RESTAURANT_OWNER) {
       throw new ForbiddenException('Cannot suspend the business owner');
     }
+
+    await this.assertCanManage(restaurantId, actor, existing, { status: true });
+    await this.assertNotLastActiveOwner(restaurantId, existing, 'suspend');
 
     if (existing.status === TEAM_MEMBER_STATUSES.SUSPENDED) {
       throw new BadRequestException('Member is already suspended');
@@ -679,6 +934,7 @@ export class TeamService {
     );
 
     this.logger.log(`Member ${id} suspended`);
+    await this.invalidateMember(restaurantId, existing.userId);
 
     return {
       id: member.id,
@@ -698,9 +954,12 @@ export class TeamService {
   async reactivate(
     restaurantId: string,
     id: string,
-    updaterId: string,
+    actor: TeamActor,
   ): Promise<TeamMember> {
+    const updaterId = actor.userId;
     const existing = await this.findByIdOrFail(restaurantId, id);
+
+    await this.assertCanManage(restaurantId, actor, existing, { status: true });
 
     if (existing.status === TEAM_MEMBER_STATUSES.ACTIVE) {
       throw new BadRequestException('Member is already active');
@@ -731,6 +990,7 @@ export class TeamService {
     );
 
     this.logger.log(`Member ${id} reactivated`);
+    await this.invalidateMember(restaurantId, existing.userId);
 
     return {
       id: member.id,
@@ -750,23 +1010,13 @@ export class TeamService {
   async remove(
     restaurantId: string,
     id: string,
-    removerId: string,
+    actor: TeamActor,
   ): Promise<void> {
+    const removerId = actor.userId;
     const existing = await this.findByIdOrFail(restaurantId, id);
 
-    if (existing.role === USER_ROLES.RESTAURANT_OWNER) {
-      const ownerCount = await this.prisma.businessUser.count({
-        where: {
-          restaurantId,
-          role: USER_ROLES.RESTAURANT_OWNER,
-        },
-      });
-      if (ownerCount <= 1) {
-        throw new ForbiddenException(
-          'Cannot remove the only business owner. Transfer ownership first.',
-        );
-      }
-    }
+    await this.assertCanManage(restaurantId, actor, existing, { remove: true });
+    await this.assertNotLastActiveOwner(restaurantId, existing, 'remove');
 
     await this.prisma.businessUser.delete({
       where: { id },
@@ -785,6 +1035,7 @@ export class TeamService {
     );
 
     this.logger.log(`Member ${id} removed from team`);
+    await this.invalidateMember(restaurantId, existing.userId);
   }
 
   /**

@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import Razorpay from 'razorpay';
 import crypto from 'crypto';
 import { PaymentCredentialsService } from 'src/modules/payment-credentials';
+import { GatewayCredentialsMissingException } from 'src/lib/payments';
 
 export interface RazorpayOrderOptions {
   amount: number; // in smallest currency unit (paise for INR)
@@ -88,9 +89,7 @@ export class RazorpayService {
       'razorpay',
     );
     if (!cred || !cred.keyId || !cred.secretKey) {
-      throw new BadRequestException(
-        `Razorpay is not configured for business ${businessId}`,
-      );
+      throw new GatewayCredentialsMissingException('razorpay');
     }
 
     const instance = new Razorpay({
@@ -193,6 +192,34 @@ export class RazorpayService {
   }
 
   /**
+   * Fetch a Razorpay order for a specific business. Used to bind a verified
+   * payment back to the order we created it for (notes.orderId + amount),
+   * since the checkout signature alone only proves (order_id, payment_id).
+   */
+  async fetchOrderForBusiness(
+    businessId: string,
+    razorpayOrderId: string,
+  ): Promise<any> {
+    const { instance } = await this.getClientForBusiness(businessId);
+    return instance.orders.fetch(razorpayOrderId);
+  }
+
+  /**
+   * Capture an `authorized` payment for a specific business (accounts without
+   * auto-capture). `amountPaise` must be the authorized amount in the smallest
+   * currency unit.
+   */
+  async capturePaymentForBusiness(
+    businessId: string,
+    paymentId: string,
+    amountPaise: number,
+    currency: string,
+  ): Promise<any> {
+    const { instance } = await this.getClientForBusiness(businessId);
+    return instance.payments.capture(paymentId, amountPaise, currency);
+  }
+
+  /**
    * Process a refund for a specific business
    */
   async createRefundForBusiness(
@@ -213,6 +240,34 @@ export class RazorpayService {
       `Razorpay refund created for business ${businessId}: ${refund.id} for payment ${paymentId}`,
     );
     return refund;
+  }
+
+  /**
+   * Find a refund we already created on this payment, by the `refund_key` we
+   * put in its notes. Used to make gateway refunds idempotent: before creating
+   * (or after a crash mid-refund) we look for the earlier attempt so the
+   * customer is never refunded twice. Returns null when there is none.
+   */
+  async findRefundByKeyForBusiness(
+    businessId: string,
+    paymentId: string,
+    refundKey: string,
+  ): Promise<any | null> {
+    const { instance } = await this.getClientForBusiness(businessId);
+    const list = await instance.payments.fetchMultipleRefund(paymentId, {
+      count: 100,
+    });
+    const items = (list?.items ?? []) as Array<{
+      notes?: Record<string, unknown> | unknown[];
+    }>;
+    return (
+      items.find(
+        (r) =>
+          !!r.notes &&
+          !Array.isArray(r.notes) &&
+          r.notes.refund_key === refundKey,
+      ) ?? null
+    );
   }
 
   /**

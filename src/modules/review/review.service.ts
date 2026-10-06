@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { assertBusinessPubliclyUsable } from 'src/lib/common';
 import { SubmitReviewDto } from './dto/review.dto';
 
 export interface RatingAggregate {
@@ -20,9 +21,10 @@ export class ReviewService {
   async getRestaurantIdBySlug(slug: string): Promise<string> {
     const r = await this.prisma.restaurant.findUnique({
       where: { slug },
-      select: { id: true },
+      select: { id: true, status: true },
     });
-    if (!r) throw new NotFoundException('Business not found');
+    // Suspended / deleted businesses are closed to the public (M4).
+    assertBusinessPubliclyUsable(r?.status);
     return r.id;
   }
 

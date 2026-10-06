@@ -1,0 +1,323 @@
+/** Same ESM stubs as `franchise.service.spec.ts`. */
+jest.mock('@thallesp/nestjs-better-auth', () => {
+  const noopDecorator = () => () => undefined;
+  return {
+    AllowAnonymous: noopDecorator,
+    OptionalAuth: noopDecorator,
+    Session: noopDecorator,
+    Roles: noopDecorator,
+    Hook: noopDecorator,
+    BeforeHook: noopDecorator,
+    AfterHook: noopDecorator,
+    AuthGuard: class {},
+    AuthService: class {},
+    AuthModule: class {},
+  };
+});
+
+jest.mock('better-auth/node', () => ({
+  fromNodeHeaders: () => new Headers(),
+  toNodeHandler: () => () => undefined,
+}));
+
+import { FranchiseService } from './franchise.service';
+import { accessCacheKeys } from 'src/lib/common/utils/access-cache.util';
+
+/**
+ * Franchise co-owners (IDT-14) and franchise-side cache invalidation (IDT-10).
+ *
+ * Before: "cannot modify another franchise owner" / "cannot remove a franchise
+ * owner" made an invited co-owner permanent, while an owner could demote
+ * *themselves* and leave the franchise unmanageable.
+ */
+
+type FU = { userId: string; role: string; status: string };
+
+const makeService = (
+  members: FU[],
+  franchise: { ownerId?: string; status?: string } = {},
+) => {
+  const byUser = new Map(members.map((m) => [m.userId, m]));
+  const store = new Map<string, unknown>();
+  const cacheManager = {
+    get: jest.fn((k: string) => Promise.resolve(store.get(k))),
+    set: jest.fn((k: string, v: unknown) => {
+      store.set(k, v);
+      return Promise.resolve();
+    }),
+    del: jest.fn((k: string) => {
+      store.delete(k);
+      return Promise.resolve();
+    }),
+  };
+  const prisma = {
+    franchise: {
+      findUnique: jest.fn().mockResolvedValue({
+        id: 'f-1',
+        ownerId: franchise.ownerId ?? 'u-1',
+        status: franchise.status ?? 'active',
+      }),
+      update: jest.fn().mockResolvedValue({ id: 'f-1', name: 'Acme' }),
+    },
+    franchiseUser: {
+      // validateFranchiseAccess: the caller's own active membership.
+      findFirst: jest.fn(({ where }: { where: { userId: string } }) =>
+        Promise.resolve(byUser.get(where.userId) ?? null),
+      ),
+      findUnique: jest.fn(
+        ({ where }: { where: { franchiseId_userId: { userId: string } } }) =>
+          Promise.resolve(byUser.get(where.franchiseId_userId.userId) ?? null),
+      ),
+      count: jest.fn(() =>
+        Promise.resolve(
+          members.filter(
+            (m) => m.role === 'franchise_owner' && m.status === 'active',
+          ).length,
+        ),
+      ),
+      update: jest.fn().mockResolvedValue({}),
+      delete: jest.fn().mockResolvedValue({}),
+      create: jest.fn().mockResolvedValue({}),
+      findMany: jest.fn().mockResolvedValue([]),
+    },
+    restaurant: {
+      findMany: jest.fn(({ select }: { select: Record<string, boolean> }) =>
+        Promise.resolve(select.slug ? [{ slug: 'loc-1' }] : [{ id: 'b-1' }]),
+      ),
+      findUnique: jest
+        .fn()
+        .mockResolvedValue({ slug: 'loc-1', franchiseId: 'f-1' }),
+      findFirst: jest.fn().mockResolvedValue({ id: 'b-1', franchiseId: 'f-1' }),
+      update: jest.fn().mockResolvedValue({}),
+    },
+    businessUser: { findMany: jest.fn().mockResolvedValue([]) },
+    user: {
+      findUnique: jest
+        .fn()
+        .mockResolvedValue({ id: 'u-new', email: 'n@x.test' }),
+    },
+  };
+  const service = new FranchiseService(
+    prisma as never,
+    {} as never,
+    {} as never,
+    {} as never,
+    cacheManager as never,
+  );
+  return { service, prisma, store };
+};
+
+const owner = (userId: string, status = 'active'): FU => ({
+  userId,
+  role: 'franchise_owner',
+  status,
+});
+
+const code = (c: string) => ({ response: { code: c } });
+
+describe('FranchiseService — co-owners (IDT-14 / L7)', () => {
+  it('the founding owner can remove a co-owner', async () => {
+    const { service, prisma } = makeService([owner('u-1'), owner('u-2')]);
+
+    await expect(
+      service.removeStaff('f-1', 'u-2', 'u-1'),
+    ).resolves.toBeUndefined();
+    expect(prisma.franchiseUser.delete).toHaveBeenCalled();
+  });
+
+  it('the founding owner can demote a co-owner', async () => {
+    const { service, prisma } = makeService([owner('u-1'), owner('u-2')]);
+
+    await service.updateStaff('f-1', 'u-2', { role: 'manager' }, 'u-1');
+    expect(prisma.franchiseUser.update).toHaveBeenCalled();
+  });
+
+  it('a co-owner cannot remove or demote another co-owner', async () => {
+    const { service } = makeService([owner('u-1'), owner('u-2'), owner('u-3')]);
+
+    await expect(
+      service.removeStaff('f-1', 'u-3', 'u-2'),
+    ).rejects.toMatchObject(code('FOUNDING_OWNER_REQUIRED'));
+    await expect(
+      service.updateStaff('f-1', 'u-3', { status: 'inactive' }, 'u-2'),
+    ).rejects.toMatchObject(code('FOUNDING_OWNER_REQUIRED'));
+  });
+
+  it('nobody can demote, deactivate or remove the founding owner — not even themselves', async () => {
+    const { service, prisma } = makeService([owner('u-1'), owner('u-2')]);
+
+    await expect(
+      service.updateStaff('f-1', 'u-1', { role: 'viewer' }, 'u-1'),
+    ).rejects.toMatchObject(code('FOUNDING_OWNER_PROTECTED'));
+    await expect(
+      service.updateStaff('f-1', 'u-1', { status: 'inactive' }, 'u-2'),
+    ).rejects.toMatchObject(code('FOUNDING_OWNER_PROTECTED'));
+    await expect(
+      service.removeStaff('f-1', 'u-1', 'u-1'),
+    ).rejects.toMatchObject(code('FOUNDING_OWNER_PROTECTED'));
+    expect(prisma.franchiseUser.update).not.toHaveBeenCalled();
+    expect(prisma.franchiseUser.delete).not.toHaveBeenCalled();
+  });
+
+  it('a non-owner still cannot manage staff', async () => {
+    const { service } = makeService([
+      owner('u-1'),
+      { userId: 'u-m', role: 'manager', status: 'active' },
+    ]);
+
+    await expect(service.removeStaff('f-1', 'u-1', 'u-m')).rejects.toThrow(
+      'You do not have permission to perform this action',
+    );
+  });
+});
+
+describe('FranchiseService — owner permission lists are cleared (M2)', () => {
+  it('promoting a member to franchise owner clears their permission list', async () => {
+    const { service, prisma } = makeService([
+      owner('u-1'),
+      { userId: 'u-2', role: 'manager', status: 'active' },
+    ]);
+
+    await service.updateStaff(
+      'f-1',
+      'u-2',
+      { role: 'franchise_owner', permissions: ['operations:read'] },
+      'u-1',
+    );
+
+    const [[args]] = prisma.franchiseUser.update.mock.calls as [
+      [{ data: { permissions?: string[] } }],
+    ];
+    expect(args.data.permissions).toEqual([]);
+  });
+
+  it('inviting a co-owner stores no permission list', async () => {
+    const { service, prisma } = makeService([owner('u-1')]);
+    prisma.franchiseUser.findUnique.mockResolvedValue(null);
+
+    await service.inviteStaff(
+      'f-1',
+      { email: 'n@x.test', role: 'franchise_owner', permissions: ['x:y'] },
+      'u-1',
+    );
+
+    const [[args]] = prisma.franchiseUser.create.mock.calls as [
+      [{ data: { permissions: string[] } }],
+    ];
+    expect(args.data.permissions).toEqual([]);
+  });
+});
+
+describe('FranchiseService — franchise status (M1)', () => {
+  it.each(['suspended', 'deleted'])(
+    'a %s franchise refuses its members',
+    async (status) => {
+      const { service } = makeService([owner('u-1')], { status });
+
+      await expect(service.getStaff('f-1', 'u-1')).rejects.toMatchObject(
+        code('FRANCHISE_INACTIVE'),
+      );
+      expect(await service.checkUserAccess('u-1', 'f-1')).toBe(false);
+      expect(await service.getUserRole('u-1', 'f-1')).toBeNull();
+    },
+  );
+
+  it('the owner can reactivate a suspended franchise, and access caches are dropped', async () => {
+    const { service, prisma, store } = makeService([owner('u-1')], {
+      status: 'suspended',
+    });
+    prisma.franchiseUser.findMany.mockResolvedValue([{ userId: 'u-2' }]);
+    store.set(accessCacheKeys.membership('u-2', 'b-1'), { role: 'viewer' });
+
+    await service.update('f-1', { status: 'active' }, 'u-1');
+
+    expect(prisma.franchise.update).toHaveBeenCalled();
+    expect(store.has(accessCacheKeys.membership('u-2', 'b-1'))).toBe(false);
+  });
+
+  it('a deleted franchise cannot be updated', async () => {
+    const { service } = makeService([owner('u-1')], { status: 'deleted' });
+
+    await expect(
+      service.update('f-1', { status: 'active' }, 'u-1'),
+    ).rejects.toMatchObject(code('FRANCHISE_INACTIVE'));
+  });
+});
+
+describe('FranchiseService — access-cache invalidation (IDT-10)', () => {
+  const key = accessCacheKeys.membership('u-2', 'b-1');
+
+  it('removing staff drops their access at every location', async () => {
+    const { service, store } = makeService([
+      owner('u-1'),
+      { userId: 'u-2', role: 'manager', status: 'active' },
+    ]);
+    store.set(key, { role: 'viewer' });
+
+    await service.removeStaff('f-1', 'u-2', 'u-1');
+
+    expect(store.has(key)).toBe(false);
+  });
+
+  it('updating staff drops their access at every location', async () => {
+    const { service, store } = makeService([
+      owner('u-1'),
+      { userId: 'u-2', role: 'manager', status: 'active' },
+    ]);
+    store.set(key, { role: 'viewer' });
+
+    await service.updateStaff('f-1', 'u-2', { status: 'inactive' }, 'u-1');
+
+    expect(store.has(key)).toBe(false);
+  });
+
+  it('unlinking a location drops the old franchise members’ access to it', async () => {
+    const { service, prisma, store } = makeService([owner('u-1')]);
+    prisma.franchiseUser.findMany.mockResolvedValue([{ userId: 'u-2' }]);
+    prisma.restaurant.findUnique.mockResolvedValue({
+      slug: 'loc-1',
+      franchiseId: null,
+    });
+    store.set(key, { role: 'viewer' });
+
+    await service.removeBusiness('f-1', 'b-1', 'u-1');
+
+    expect(store.has(key)).toBe(false);
+    expect(store.has(accessCacheKeys.businessFeatures('b-1'))).toBe(false);
+  });
+});
+
+describe('FranchiseService — delete and status are founder-only (R2-M2)', () => {
+  it('a co-owner cannot delete the franchise', async () => {
+    const { service, prisma } = makeService([owner('u-1'), owner('u-2')]);
+
+    await expect(service.delete('f-1', 'u-2')).rejects.toMatchObject(
+      code('FOUNDING_OWNER_REQUIRED'),
+    );
+    expect(prisma.franchise.update).not.toHaveBeenCalled();
+  });
+
+  it('a co-owner cannot suspend the franchise', async () => {
+    const { service, prisma } = makeService([owner('u-1'), owner('u-2')]);
+
+    await expect(
+      service.update('f-1', { status: 'suspended' }, 'u-2'),
+    ).rejects.toMatchObject(code('FOUNDING_OWNER_REQUIRED'));
+    expect(prisma.franchise.update).not.toHaveBeenCalled();
+  });
+
+  it('a co-owner can still edit non-status fields', async () => {
+    const { service, prisma } = makeService([owner('u-1'), owner('u-2')]);
+
+    await service.update('f-1', { name: 'Renamed' }, 'u-2');
+    expect(prisma.franchise.update).toHaveBeenCalled();
+  });
+
+  it('the founder can suspend and delete', async () => {
+    const { service, prisma } = makeService([owner('u-1'), owner('u-2')]);
+
+    await service.update('f-1', { status: 'suspended' }, 'u-1');
+    await service.delete('f-1', 'u-1');
+    expect(prisma.franchise.update).toHaveBeenCalledTimes(2);
+  });
+});

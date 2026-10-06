@@ -10,14 +10,54 @@ import {
 import { Server, Socket } from 'socket.io';
 import { Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
-import { frontendOrigins } from 'src/lib/common/utils';
+import { AuthService as BetterAuthService } from '@thallesp/nestjs-better-auth';
+import {
+  frontendOrigins,
+  getSocketUser,
+  isBusinessBlocked,
+  loadBusinessStatus,
+  resolveBusinessMembership,
+  type SocketUser,
+} from 'src/lib/common/utils';
+import { PrismaService } from 'src/modules/prisma/prisma.service';
 
+/** Error ack shape returned to the client when a join is refused. */
+type WsErrorAck = {
+  event: 'error';
+  data: { code: string; message: string };
+};
+
+/** Pull just the two PII-free fields the display room may see. */
+const displayFields = (order: unknown): [unknown, unknown] => {
+  const o = (order ?? {}) as { id?: unknown; status?: unknown };
+  return [o.id, o.status];
+};
+
+const wsError = (code: string, message: string): WsErrorAck => ({
+  event: 'error',
+  data: { code, message },
+});
+
+/**
+ * Staff-facing order stream.
+ *
+ * Two kinds of room live here, and they carry very different payloads:
+ *
+ * - `business:<id>` — full order objects (customer phone, address, tracking
+ *   token). Joining requires a staff session AND active membership of that
+ *   business (BusinessUser, or the franchise fallback) — the same rule
+ *   `BusinessAccessGuard` applies over HTTP, which never runs for sockets.
+ *
+ * - `display:<id>` — for the anonymous customer-facing order board at
+ *   `/display/<slug>`. Joined by slug, no session needed, and it only ever
+ *   receives `{ orderId, status }` change pings; the board re-fetches its
+ *   (already public, PII-free) queue over HTTP.
+ *
+ * Anonymous connections are therefore allowed, but can only join display rooms.
+ */
 @WebSocketGateway({
   cors: {
-    origin: [
-      ...frontendOrigins(),
-      'http://localhost:4173',
-    ],
+    origin: [...frontendOrigins(), 'http://localhost:4173'],
     credentials: true,
   },
   namespace: '/orders',
@@ -28,8 +68,21 @@ export class OrderGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
   private readonly logger = new Logger(OrderGateway.name);
 
-  handleConnection(client: Socket) {
-    this.logger.log(`Client connected: ${client.id}`);
+  constructor(
+    private readonly betterAuth: BetterAuthService,
+    private readonly prisma: PrismaService,
+  ) {}
+
+  async handleConnection(client: Socket) {
+    const user = await this.userOf(client);
+    this.logger.log(
+      `Client connected: ${client.id} (${user ? `user ${user.id}` : 'anonymous'})`,
+    );
+  }
+
+  /** Staff session for this socket — resolved once, awaited by every handler. */
+  private userOf(client: Socket): Promise<SocketUser | null> {
+    return getSocketUser(client, this.betterAuth.api);
   }
 
   handleDisconnect(client: Socket) {
@@ -37,33 +90,122 @@ export class OrderGateway implements OnGatewayConnection, OnGatewayDisconnect {
   }
 
   @SubscribeMessage('join:business')
-  handleJoinBusiness(
+  async handleJoinBusiness(
     @ConnectedSocket() client: Socket,
-    @MessageBody() businessId: string,
+    @MessageBody() businessId: unknown,
   ) {
-    client.join(`business:${businessId}`);
+    if (typeof businessId !== 'string' || businessId.trim() === '') {
+      return wsError('INVALID_BUSINESS_ID', 'A business id is required.');
+    }
+
+    const user = await this.userOf(client);
+    if (!user) {
+      return wsError('UNAUTHENTICATED', 'Sign in to subscribe to orders.');
+    }
+
+    const membership = await resolveBusinessMembership(
+      this.prisma,
+      user.id,
+      businessId,
+    );
+    if (!membership) {
+      this.logger.warn(
+        `Refused join:business ${businessId} for user ${user.id} (no membership)`,
+      );
+      return wsError('FORBIDDEN', 'You do not have access to this business');
+    }
+
+    // Same rule as BusinessAccessGuard (IDT-03): a suspended or deleted
+    // business gets no live feed.
+    const status = await loadBusinessStatus(this.prisma, businessId);
+    if (isBusinessBlocked(status)) {
+      return wsError(
+        status === 'suspended' ? 'BUSINESS_SUSPENDED' : 'BUSINESS_DELETED',
+        status === 'suspended'
+          ? 'This business has been suspended.'
+          : 'This business has been deleted.',
+      );
+    }
+
+    await client.join(`business:${businessId}`);
     this.logger.log(`Client ${client.id} joined business room: ${businessId}`);
     return { event: 'joined', data: { businessId } };
   }
 
   @SubscribeMessage('leave:business')
-  handleLeaveBusiness(
+  async handleLeaveBusiness(
     @ConnectedSocket() client: Socket,
-    @MessageBody() businessId: string,
+    @MessageBody() businessId: unknown,
   ) {
-    client.leave(`business:${businessId}`);
+    if (typeof businessId !== 'string' || businessId.trim() === '') {
+      return wsError('INVALID_BUSINESS_ID', 'A business id is required.');
+    }
+    await client.leave(`business:${businessId}`);
     this.logger.log(`Client ${client.id} left business room: ${businessId}`);
     return { event: 'left', data: { businessId } };
+  }
+
+  /** Anonymous: subscribe the public order board for `slug`. */
+  @SubscribeMessage('join:display')
+  async handleJoinDisplay(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() slug: unknown,
+  ) {
+    if (typeof slug !== 'string' || slug.trim() === '') {
+      return wsError('INVALID_SLUG', 'A display slug is required.');
+    }
+    const restaurant = await this.prisma.restaurant.findUnique({
+      where: { slug },
+      select: { id: true },
+    });
+    if (!restaurant) {
+      return wsError('NOT_FOUND', 'Business not found');
+    }
+    await client.join(`display:${restaurant.id}`);
+    return { event: 'joined:display', data: { slug } };
+  }
+
+  @SubscribeMessage('leave:display')
+  async handleLeaveDisplay(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() slug: unknown,
+  ) {
+    if (typeof slug !== 'string' || slug.trim() === '') {
+      return wsError('INVALID_SLUG', 'A display slug is required.');
+    }
+    const restaurant = await this.prisma.restaurant.findUnique({
+      where: { slug },
+      select: { id: true },
+    });
+    if (restaurant) await client.leave(`display:${restaurant.id}`);
+    return { event: 'left:display', data: { slug } };
+  }
+
+  /**
+   * Ping the public display room. Deliberately minimal — never forward the
+   * order object, which carries customer PII and the tracking token.
+   */
+  private emitDisplayChanged(
+    businessId: string,
+    orderId: unknown,
+    status: unknown,
+  ) {
+    this.server.to(`display:${businessId}`).emit('display:changed', {
+      orderId: typeof orderId === 'string' ? orderId : null,
+      status: typeof status === 'string' ? status : null,
+    });
   }
 
   // Methods to emit events to clients
   emitOrderCreated(businessId: string, order: any) {
     this.server.to(`business:${businessId}`).emit('order:created', order);
+    this.emitDisplayChanged(businessId, ...displayFields(order));
     this.logger.log(`Emitted order:created for business ${businessId}`);
   }
 
   emitOrderUpdated(businessId: string, order: any) {
     this.server.to(`business:${businessId}`).emit('order:updated', order);
+    this.emitDisplayChanged(businessId, ...displayFields(order));
     this.logger.log(`Emitted order:updated for business ${businessId}`);
   }
 
@@ -81,6 +223,7 @@ export class OrderGateway implements OnGatewayConnection, OnGatewayDisconnect {
     this.server
       .to(`business:${businessId}`)
       .emit('order:completed', { orderId });
+    this.emitDisplayChanged(businessId, orderId, 'completed');
     this.logger.log(`Emitted order:completed for order ${orderId}`);
   }
 

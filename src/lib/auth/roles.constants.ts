@@ -380,3 +380,64 @@ export function getRoleDisplayName(role: UserRole): string {
 export function isAdminRole(role: string): boolean {
   return role === USER_ROLES.SUPER_ADMIN || role === USER_ROLES.FRANCHISE_OWNER;
 }
+
+/**
+ * Roles that own a business: may change the role or status of a MANAGER or
+ * above, and count towards the "last active owner" protection.
+ */
+export const OWNER_ROLES: readonly UserRole[] = [
+  USER_ROLES.SUPER_ADMIN,
+  USER_ROLES.FRANCHISE_OWNER,
+  USER_ROLES.RESTAURANT_OWNER,
+];
+
+/** True for `super_admin`, `franchise_owner` and `restaurant_owner`. */
+export function isOwnerRole(role: string): boolean {
+  return (OWNER_ROLES as readonly string[]).includes(role);
+}
+
+/**
+ * Seniority of each role, used to stop anyone acting on, or handing out, a
+ * role above their own. STAFF and ACCOUNTANT share a rung: neither can manage
+ * the other, and both sit below MANAGER. Unknown roles rank 0 (fail closed).
+ */
+const ROLE_RANK: Record<UserRole, number> = {
+  [USER_ROLES.SUPER_ADMIN]: 6,
+  [USER_ROLES.FRANCHISE_OWNER]: 5,
+  [USER_ROLES.RESTAURANT_OWNER]: 4,
+  [USER_ROLES.MANAGER]: 3,
+  [USER_ROLES.ACCOUNTANT]: 2,
+  [USER_ROLES.STAFF]: 2,
+  [USER_ROLES.VIEWER]: 1,
+};
+
+export function getRoleRank(role: string): number {
+  return ROLE_RANK[role as UserRole] ?? 0;
+}
+
+/**
+ * What a member can actually do: their role's defaults, minus anything an owner
+ * revoked from them.
+ *
+ * `BusinessUser.permissions` is seeded from the role defaults when the
+ * membership is created and then edited, so a non-empty list is the member's
+ * own list. It is intersected with the role defaults rather than trusted
+ * verbatim, so a string written into it (by an old privilege-escalation path,
+ * or by hand) can never lift a member above their role. An empty list is the
+ * schema default and falls back to the role. Owner roles always get their full
+ * role defaults. Unknown roles get nothing.
+ */
+export function getEffectivePermissions(
+  role: string,
+  memberPermissions?: readonly string[] | null,
+): string[] {
+  const rolePermissions = ROLE_PERMISSIONS[role as UserRole];
+  if (!rolePermissions) return [];
+  // Owners always hold their full role. A list stored on an owner row is a
+  // leftover from a previous role (e.g. staff promoted by ownership transfer)
+  // and must not leave an owner unable to manage their own team (M2).
+  if (isOwnerRole(role)) return [...rolePermissions];
+  if (!memberPermissions?.length) return [...rolePermissions];
+  const allowed = new Set(rolePermissions);
+  return [...new Set(memberPermissions)].filter((p) => allowed.has(p));
+}

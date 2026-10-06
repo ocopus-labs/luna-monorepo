@@ -194,6 +194,15 @@ export function normalizeToolName(name: string): string {
   return name.toLowerCase().replace(/_/g, '-');
 }
 
+/** True for tools that only read: the read prefixes plus the named reads. */
+export function isReadOnlyToolName(toolName: string): boolean {
+  const name = normalizeToolName(toolName);
+  return (
+    READ_ONLY_VERB_PREFIXES.some((p) => name.startsWith(p)) ||
+    READ_ONLY_TOOL_NAMES.has(name)
+  );
+}
+
 /**
  * Whether a tool call must pause for human approval.
  *

@@ -1,4 +1,5 @@
 import {
+  Inject,
   Injectable,
   Logger,
   BadRequestException,
@@ -6,7 +7,13 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
-import { AuditLogService } from 'src/lib/common';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import { Cache } from 'cache-manager';
+import {
+  AuditLogService,
+  invalidateBusinessAccess,
+  invalidateUserAccess,
+} from 'src/lib/common';
 import {
   MoneyByCurrency,
   mergeMoney,
@@ -132,6 +139,7 @@ export class AdminService {
     private readonly auditLogService: AuditLogService,
     private readonly mailService: MailService,
     private readonly eventEmitter: EventEmitter2,
+    @Inject(CACHE_MANAGER) private readonly cacheManager: Cache,
   ) {}
 
   async getPlatformStats(): Promise<PlatformStats> {
@@ -621,7 +629,7 @@ export class AdminService {
     status: string,
     context?: { userId?: string; ipAddress?: string; userAgent?: string },
   ): Promise<any> {
-    return this.prisma.$transaction(async (tx) => {
+    const business = await this.prisma.$transaction(async (tx) => {
       const previous = await tx.restaurant.findUnique({
         where: { id },
         select: { status: true },
@@ -648,6 +656,11 @@ export class AdminService {
 
       return business;
     });
+
+    // BusinessAccessGuard reads status from the cached features entry; without
+    // this a suspension (or restore) waited out the 5-minute TTL (IDT-03).
+    await invalidateBusinessAccess(this.cacheManager, this.prisma, id);
+    return business;
   }
 
   async adminUpdateBusiness(
@@ -686,6 +699,7 @@ export class AdminService {
       { updatedFields: Object.keys(data) },
     );
 
+    await invalidateBusinessAccess(this.cacheManager, this.prisma, id);
     this.logger.log(
       `Admin ${adminId} updated business ${id}: ${Object.keys(data).join(', ')}`,
     );
@@ -706,6 +720,7 @@ export class AdminService {
       where: { id },
       data: { status: 'deleted' },
     });
+    await invalidateBusinessAccess(this.cacheManager, this.prisma, id);
 
     await this.auditLogService.create(
       id,
@@ -1544,47 +1559,170 @@ export class AdminService {
     let processed = 0;
     let failed = 0;
 
-    await this.prisma.$transaction(async (tx) => {
-      for (const userId of dto.ids) {
-        try {
-          if (dto.action === BulkUserAction.BAN) {
-            await tx.user.update({
-              where: { id: userId },
-              data: { banned: true, banReason: dto.reason || null },
-            });
-          } else {
-            await tx.user.update({
-              where: { id: userId },
-              data: { banned: false, banReason: null },
-            });
-          }
-          await tx.auditLog.create({
-            data: {
-              restaurantId: null,
-              userId: context?.adminId || null,
-              action: `admin.bulk_${dto.action}_user`,
-              resource: 'user',
-              resourceId: userId,
-              details: { reason: dto.reason } as object,
-              ipAddress: context?.ipAddress,
-              userAgent: context?.userAgent,
-            },
-          });
-          processed++;
-        } catch (error) {
-          failed++;
-          this.logger.warn(
-            `Bulk user action failed for user ${userId}: ${error}`,
+    // Per user through the same path as the single-user routes, so a bulk ban
+    // also revokes sessions and drops cached access (L6). The old version only
+    // flipped `User.banned` and tried to write an audit row with a null
+    // `restaurantId`, which the schema rejects.
+    for (const userId of dto.ids) {
+      try {
+        if (dto.action === BulkUserAction.BAN) {
+          await this.adminBanUser(
+            userId,
+            context?.adminId ?? 'unknown',
+            { reason: dto.reason },
+            context,
+          );
+        } else {
+          await this.adminUnbanUser(
+            userId,
+            context?.adminId ?? 'unknown',
+            context,
           );
         }
+        processed++;
+      } catch (error) {
+        failed++;
+        this.logger.warn(
+          `Bulk user action failed for user ${userId}: ${error}`,
+        );
       }
-    });
+    }
 
     this.logger.log(
       `Admin ${context?.adminId} performed bulk ${dto.action} on ${processed} users (${failed} failed) [ip=${context?.ipAddress}]`,
     );
 
     return { processed, failed };
+  }
+
+  /**
+   * Platform ban (H1). Sets `User.banned` with reason and optional expiry (the
+   * Better Auth admin plugin lifts a ban whose `banExpires` has passed), deletes
+   * every session so the ban bites immediately rather than at the next sign-in,
+   * and drops the user's cached business access. Membership rows are left
+   * alone: the membership resolver refuses banned users, and an unban then
+   * restores exactly the access they had.
+   *
+   * Audited onto each business the user belongs to — `AuditLog.restaurantId`
+   * is NOT NULL, so a platform action has no row of its own (IDT-22); the
+   * structured log line is the platform-level record.
+   */
+  async adminBanUser(
+    userId: string,
+    adminId: string,
+    dto: { reason?: string; expiresIn?: number },
+    context?: { ipAddress?: string; userAgent?: string },
+  ): Promise<{ message: string; sessionsRevoked: number }> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, email: true, role: true },
+    });
+    if (!user) throw new NotFoundException('User not found');
+    if (user.role === 'super_admin') {
+      throw new ForbiddenException('Cannot ban a super admin account');
+    }
+    if (userId === adminId) {
+      throw new BadRequestException('You cannot ban yourself');
+    }
+
+    const banExpires = dto.expiresIn
+      ? new Date(Date.now() + dto.expiresIn * 1000)
+      : null;
+
+    const [, sessions] = await this.prisma.$transaction([
+      this.prisma.user.update({
+        where: { id: userId },
+        data: {
+          banned: true,
+          banReason: dto.reason || null,
+          banExpires,
+        },
+      }),
+      this.prisma.session.deleteMany({ where: { userId } }),
+    ]);
+
+    await invalidateUserAccess(this.cacheManager, this.prisma, userId);
+    await this.auditUserAction(
+      userId,
+      adminId,
+      'admin.ban_user',
+      {
+        targetEmail: user.email,
+        reason: dto.reason ?? null,
+        banExpires: banExpires?.toISOString() ?? null,
+        sessionsRevoked: sessions.count,
+      },
+      context,
+    );
+
+    this.logger.log(
+      `Admin ${adminId} banned user ${userId} (expires ${banExpires?.toISOString() ?? 'never'}, ${sessions.count} sessions revoked)`,
+    );
+    return {
+      message: 'User banned successfully',
+      sessionsRevoked: sessions.count,
+    };
+  }
+
+  /**
+   * Lift a platform ban. Clears `User.banned` only — membership status is never
+   * touched (the legacy unban reactivated every membership, including ones an
+   * owner had deliberately suspended).
+   */
+  async adminUnbanUser(
+    userId: string,
+    adminId: string,
+    context?: { ipAddress?: string; userAgent?: string },
+  ): Promise<{ message: string }> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, email: true },
+    });
+    if (!user) throw new NotFoundException('User not found');
+
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { banned: false, banReason: null, banExpires: null },
+    });
+
+    await invalidateUserAccess(this.cacheManager, this.prisma, userId);
+    await this.auditUserAction(
+      userId,
+      adminId,
+      'admin.unban_user',
+      {
+        targetEmail: user.email,
+      },
+      context,
+    );
+
+    this.logger.log(`Admin ${adminId} unbanned user ${userId}`);
+    return { message: 'User unbanned successfully' };
+  }
+
+  /** One audit row per business the target belongs to (see adminBanUser). */
+  private async auditUserAction(
+    userId: string,
+    adminId: string,
+    action: string,
+    details: Record<string, unknown>,
+    context?: { ipAddress?: string; userAgent?: string },
+  ): Promise<void> {
+    const memberships = await this.prisma.businessUser.findMany({
+      where: { userId },
+      select: { restaurantId: true },
+    });
+    for (const { restaurantId } of memberships) {
+      await this.auditLogService.create(
+        restaurantId,
+        adminId,
+        action,
+        'user',
+        userId,
+        details,
+        context,
+      );
+    }
   }
 
   async bulkBusinessAction(
@@ -1625,6 +1763,14 @@ export class AdminService {
         }
       }
     });
+
+    for (const businessId of dto.ids) {
+      await invalidateBusinessAccess(
+        this.cacheManager,
+        this.prisma,
+        businessId,
+      );
+    }
 
     this.logger.log(
       `Admin ${context?.adminId} performed bulk ${dto.action} on ${processed} businesses (${failed} failed) [ip=${context?.ipAddress}]`,
@@ -2355,6 +2501,11 @@ export class AdminService {
       );
     }
 
+    // Dropped first, while the memberships that say which entries exist are
+    // still there to be read. The sessions go in the same transaction, so no
+    // request can refill the cache afterwards.
+    await invalidateUserAccess(this.cacheManager, this.prisma, userId);
+
     // Cascade: sessions, accounts, 2FA, business memberships
     await this.prisma.$transaction([
       this.prisma.session.deleteMany({ where: { userId } }),
@@ -2412,9 +2563,12 @@ export class AdminService {
           status: 'active',
           permissions: [],
         },
+        // `permissions: []` — an owner holds their full role; a list left
+        // over from a previous role (e.g. staff) must not cap them (M2).
         update: {
           role: 'restaurant_owner',
           status: 'active',
+          permissions: [],
         },
       });
 
@@ -2422,7 +2576,9 @@ export class AdminService {
       if (previousOwnerId && previousOwnerId !== newOwnerId) {
         await tx.businessUser.updateMany({
           where: { userId: previousOwnerId, restaurantId: businessId },
-          data: { role: 'manager' },
+          // Owner permissions must not survive the demotion; [] is the
+          // manager role defaults.
+          data: { role: 'manager', permissions: [] },
         });
       }
 
@@ -2442,6 +2598,7 @@ export class AdminService {
       });
     });
 
+    await invalidateBusinessAccess(this.cacheManager, this.prisma, businessId);
     return { message: 'Ownership transferred successfully' };
   }
 

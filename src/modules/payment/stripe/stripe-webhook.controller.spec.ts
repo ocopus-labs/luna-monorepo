@@ -10,6 +10,9 @@ jest.mock('../gateways/stripe.gateway', () => ({
 jest.mock('src/modules/prisma/prisma.service', () => ({
   PrismaService: class PrismaService {},
 }));
+jest.mock('./stripe-settlement.service', () => ({
+  StripeSettlementService: class StripeSettlementService {},
+}));
 
 import { BadRequestException, UnauthorizedException } from '@nestjs/common';
 import { StripeWebhookController } from './stripe-webhook.controller';
@@ -41,6 +44,7 @@ const makeCtl = () => {
   const controller = new StripeWebhookController(
     stripeGateway as any,
     prisma as any,
+    { settle: jest.fn().mockResolvedValue({ orderId: 'o-1' }) } as any,
   );
   return { controller, prisma, stripeGateway };
 };

@@ -6,6 +6,12 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { TaxService } from './tax.service';
+import {
+  loadCreditNotes,
+  netTaxLiabilityLabel,
+  type CreditNoteSummary,
+} from './utils/credit-notes';
+import { INVOICED_PAYMENT_STATUSES } from 'src/lib/payments';
 import type { TaxSettings, TaxRegime, TaxBreakdown } from './interfaces';
 
 interface OrderForExport {
@@ -65,6 +71,12 @@ export interface TaxReportSummary {
     taxAmount: number;
     invoiceCount: number;
   }>;
+  /** Completed refunds in the period, reported as credit notes. */
+  creditNotes?: CreditNoteSummary;
+  /** Tax on invoices minus tax on credit notes (may be negative). */
+  netTaxLiability?: number;
+  /** 'adjustment carried forward' when netTaxLiability is negative. */
+  netTaxLiabilityLabel?: 'payable' | 'adjustment carried forward';
 }
 
 interface GstrB2BEntry {
@@ -172,11 +184,12 @@ export class TaxExportService {
       throw new BadRequestException('Invalid date range');
     }
 
-    // Fetch paid orders in the date range
+    // Invoices: every settled order (paid, partially refunded, refunded) at
+    // invoice value; refunds are reported as credit notes below.
     const orders = await this.prisma.order.findMany({
       where: {
         restaurantId: businessId,
-        paymentStatus: 'paid',
+        paymentStatus: { in: [...INVOICED_PAYMENT_STATUSES] },
         createdAt: { gte: fromDate, lte: toDate },
         deletedAt: null,
       },
@@ -249,6 +262,18 @@ export class TaxExportService {
       default:
         report = this.buildGenericReport(typedOrders, taxSettings, from, to);
     }
+
+    const creditNotes = await loadCreditNotes(
+      this.prisma,
+      businessId,
+      fromDate,
+      toDate,
+    );
+    report.creditNotes = creditNotes;
+    report.netTaxLiability = this.round(
+      report.totalTaxCollected - creditNotes.totalTax,
+    );
+    report.netTaxLiabilityLabel = netTaxLiabilityLabel(report.netTaxLiability);
 
     if (format === 'csv') {
       const csv = this.convertToCsv(report, taxSettings.regime);
@@ -580,7 +605,43 @@ export class TaxExportService {
     lines.push(`Total Taxable Value,${report.totalTaxableValue}`);
     lines.push(`Total Tax Collected,${report.totalTaxCollected}`);
     lines.push(`Total Gross Value,${report.totalGrossValue}`);
+    if (report.creditNotes) {
+      lines.push(`Credit Notes Tax,${report.creditNotes.totalTax}`);
+      lines.push(
+        `Net Tax Liability,${report.netTaxLiability},${report.netTaxLiabilityLabel ?? ''}`,
+      );
+    }
     lines.push('');
+
+    if (report.creditNotes && report.creditNotes.count > 0) {
+      const componentNames = Object.keys(report.creditNotes.componentTotals);
+      lines.push('Credit Notes (refunds)');
+      lines.push(
+        [
+          'Refund ID',
+          'Refund Date',
+          'Original Invoice',
+          'Credit Note Value',
+          'Taxable Value',
+          'Tax',
+          ...componentNames,
+        ].join(','),
+      );
+      for (const n of report.creditNotes.notes) {
+        lines.push(
+          [
+            n.refundId,
+            n.refundedAt.split('T')[0],
+            this.csvEscape(n.invoiceNumber),
+            n.value,
+            n.taxableValue,
+            n.totalTax,
+            ...componentNames.map((c) => n.components[c] ?? 0),
+          ].join(','),
+        );
+      }
+      lines.push('');
+    }
 
     // Component totals
     lines.push('Tax Component Totals');

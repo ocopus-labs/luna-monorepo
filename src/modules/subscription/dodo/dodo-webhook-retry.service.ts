@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
+import { CronLock } from 'src/lib/locks';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 
 const MAX_RETRIES = 5;
@@ -17,6 +18,7 @@ export class DodoWebhookRetryService {
    * Runs every 2 minutes; only picks up events whose retry delay has elapsed.
    */
   @Cron(CronExpression.EVERY_MINUTE)
+  @CronLock('dodo:webhook-retry', { ttlMs: 60 * 1000 })
   async retryFailedWebhooks(): Promise<void> {
     const failedEvents = await this.prisma.webhookEvent.findMany({
       where: {

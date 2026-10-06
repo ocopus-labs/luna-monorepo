@@ -1,4 +1,6 @@
 import {
+  Inject,
+  Optional,
   Injectable,
   Logger,
   BadRequestException,
@@ -6,7 +8,15 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import type { Cache } from 'cache-manager';
+import {
+  bumpBusinessContextVersion,
+  invalidateBusinessFeatureCache,
+  invalidateOwnerBusinesses,
+} from 'src/lib/common/utils/access-cache.util';
 import { Cron, CronExpression } from '@nestjs/schedule';
+import { CronLock } from 'src/lib/locks';
 import { PrismaService } from '../prisma/prisma.service';
 import { DodoService } from './dodo';
 import { PlanService } from './plan.service';
@@ -26,8 +36,20 @@ export class SubscriptionService {
     private planService: PlanService,
     private usageTracking: UsageTrackingService,
     private configService: ConfigService,
+    @Optional()
+    @Inject(CACHE_MANAGER)
+    private readonly cacheManager?: Cache,
   ) {
     this.appUrl = primaryFrontendUrl();
+  }
+
+  /**
+   * A subscription change for `userId` (the business owner) must reach every
+   * business they own: `biz-ctx` embeds the subscription and API-key
+   * validation caches the plan's `api` answer (M5). Cache-only; never throws.
+   */
+  async invalidateOwnerCaches(userId: string): Promise<void> {
+    await invalidateOwnerBusinesses(this.cacheManager, this.prisma, userId);
   }
 
   /**
@@ -222,6 +244,7 @@ export class SubscriptionService {
         `Created new subscription for user ${userId}, plan ${plan.slug}`,
       );
     }
+    await this.invalidateOwnerCaches(userId);
   }
 
   /**
@@ -266,6 +289,7 @@ export class SubscriptionService {
       });
     }
 
+    await this.invalidateOwnerCaches(userId);
     this.logger.log(
       `Cancelled subscription for user ${userId}, immediate: ${immediate}`,
     );
@@ -300,6 +324,7 @@ export class SubscriptionService {
 
     // Set grace period for feature extras
     await this.setFeatureGracePeriod(subscription.userId);
+    await this.invalidateOwnerCaches(subscription.userId);
 
     this.logger.log(
       `Subscription ${subscription.id} cancelled and downgraded to free`,
@@ -319,6 +344,7 @@ export class SubscriptionService {
       where: { id: subscription.id },
       data: { status: 'past_due' },
     });
+    await this.invalidateOwnerCaches(subscription.userId);
 
     this.logger.warn(
       `Subscription ${subscription.id} marked as past_due due to payment failure`,
@@ -349,10 +375,27 @@ export class SubscriptionService {
 
     // Reset usage for the new period
     await this.usageTracking.resetMonthlyUsage(subscription.id);
+    await this.invalidateOwnerCaches(subscription.userId);
 
     this.logger.log(
       `Updated billing period for subscription ${subscription.id}`,
     );
+  }
+
+  /**
+   * Plan-feature check for a *business*: the same `PlanService` test
+   * `SubscriptionGuard` applies, but against the business owner's subscription
+   * (`getBusinessSubscription`) rather than the caller's. A manager has no
+   * subscription of their own, so checking the caller would refuse every
+   * non-owner on an ENTERPRISE business.
+   */
+  async checkBusinessFeatureAccess(
+    businessId: string,
+    feature: string,
+  ): Promise<boolean> {
+    const subscription = await this.getBusinessSubscription(businessId);
+    if (!subscription) return false;
+    return this.planService.checkFeatureEnabled(subscription.plan, feature);
   }
 
   /**
@@ -432,6 +475,7 @@ export class SubscriptionService {
         plan.dodoProductId,
       );
 
+      await this.invalidateOwnerCaches(user.id);
       this.logger.log(
         `Changed plan for user ${user.id} to ${planSlug} via Dodo changePlan`,
       );
@@ -495,12 +539,13 @@ export class SubscriptionService {
    * Trims features to core-only for businesses past their grace expiry.
    */
   @Cron(CronExpression.EVERY_DAY_AT_4AM)
+  @CronLock('subscription:expired-grace-periods')
   async handleExpiredGracePeriods() {
     const expired = await this.prisma.restaurant.findMany({
       where: {
         featureGraceExpiresAt: { lte: new Date() },
       },
-      select: { id: true, type: true, enabledFeatures: true },
+      select: { id: true, type: true, enabledFeatures: true, slug: true },
     });
 
     for (const biz of expired) {
@@ -512,6 +557,10 @@ export class SubscriptionService {
           featureGraceExpiresAt: null,
         },
       });
+      // Without these the trimmed extras stayed enforceable for up to 5 min
+      // (guard) and visible in the frontend context (M5 / IDT-28).
+      await invalidateBusinessFeatureCache(this.cacheManager, biz.id);
+      await bumpBusinessContextVersion(this.cacheManager, biz.slug);
     }
 
     if (expired.length > 0) {
@@ -525,6 +574,7 @@ export class SubscriptionService {
    * Cron: auto-downgrade subscriptions past their period end (runs daily at 5 AM).
    */
   @Cron('0 5 * * *')
+  @CronLock('subscription:expired-subscriptions')
   async handleExpiredSubscriptions() {
     const now = new Date();
 
@@ -552,6 +602,7 @@ export class SubscriptionService {
         },
       });
       await this.setFeatureGracePeriod(sub.userId);
+      await this.invalidateOwnerCaches(sub.userId);
     }
 
     this.logger.log(
@@ -585,6 +636,8 @@ export class SubscriptionService {
           where: { id: biz.id },
           data: { featureGraceExpiresAt: graceExpiresAt },
         });
+        // The guard enforces grace (read-only extras) from `biz-features`.
+        await invalidateBusinessFeatureCache(this.cacheManager, biz.id);
       }
     }
 

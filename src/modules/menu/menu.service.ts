@@ -274,17 +274,49 @@ export class MenuService {
   }
 
   /**
-   * Save menu data
+   * Save a partial update to the menu JSON blob.
+   *
+   * The blob holds several independent sections (categories, items,
+   * modifierGroups, groups, posLayout). Callers only pass the sections they
+   * changed; this merges them over the *currently stored* blob so sections the
+   * caller didn't touch (e.g. `groups` / `posLayout` on an item edit) are never
+   * dropped (CAT-01). Keys whose value is `undefined` are ignored rather than
+   * clearing the stored section.
+   *
+   * The read and write run in one interactive transaction behind a row lock,
+   * so the merge sees the latest committed blob and two concurrent writers of
+   * *different* sections can't erase each other. Remaining risk (CAT-04): the
+   * callers still compute their section from a read taken before this lock, so
+   * two concurrent edits of the *same* section are last-writer-wins.
    */
   private async saveMenuData(
     menuId: string,
-    menuData: MenuData,
+    patch: Partial<MenuData>,
   ): Promise<void> {
-    await this.prisma.menuItem.update({
-      where: { id: menuId },
-      data: {
-        categories: menuData as object,
-      },
+    const changes = Object.fromEntries(
+      Object.entries(patch).filter(([, value]) => value !== undefined),
+    ) as Partial<MenuData>;
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRawUnsafe(
+        `SELECT "id" FROM "menu_items" WHERE "id" = $1 FOR UPDATE`,
+        menuId,
+      );
+      const current = await tx.menuItem.findUnique({
+        where: { id: menuId },
+        select: { categories: true },
+      });
+      if (!current) {
+        throw new NotFoundException('Menu not found');
+      }
+      const stored = (current.categories ?? {}) as unknown as Partial<MenuData>;
+
+      await tx.menuItem.update({
+        where: { id: menuId },
+        data: {
+          categories: { ...stored, ...changes } as object,
+        },
+      });
     });
   }
 
@@ -1389,10 +1421,7 @@ export class MenuService {
 
     groups.push(group);
 
-    await this.prisma.menuItem.update({
-      where: { id: menuRecord.id },
-      data: { categories: { ...menuData, groups } as any },
-    });
+    await this.saveMenuData(menuRecord.id, { groups });
 
     return group;
   }
@@ -1416,10 +1445,7 @@ export class MenuService {
       updatedAt: new Date().toISOString(),
     };
 
-    await this.prisma.menuItem.update({
-      where: { id: menuRecord.id },
-      data: { categories: { ...menuData, groups } as any },
-    });
+    await this.saveMenuData(menuRecord.id, { groups });
 
     return groups[index];
   }
@@ -1443,10 +1469,7 @@ export class MenuService {
       };
     }
 
-    await this.prisma.menuItem.update({
-      where: { id: menuRecord.id },
-      data: { categories: { ...menuData, groups: filtered, posLayout } as any },
-    });
+    await this.saveMenuData(menuRecord.id, { groups: filtered, posLayout });
   }
 
   // ==================== POS LAYOUT ====================
@@ -1462,14 +1485,10 @@ export class MenuService {
     userId: string,
   ) {
     const menuRecord = await this.getOrCreateMenuRecord(businessId);
-    const menuData = menuRecord.categories as unknown as MenuData;
 
     const posLayout: POSLayout = { tabs: dto.tabs };
 
-    await this.prisma.menuItem.update({
-      where: { id: menuRecord.id },
-      data: { categories: { ...menuData, posLayout } as any },
-    });
+    await this.saveMenuData(menuRecord.id, { posLayout });
 
     return posLayout;
   }

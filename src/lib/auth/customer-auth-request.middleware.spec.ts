@@ -86,9 +86,20 @@ describe('createCustomerAuthRequestMiddleware', () => {
       seen = getCustomerOtpContext()?.ip;
     });
 
-    call(otpRequest({ headers: { 'cf-connecting-ip': '198.51.100.7' } }));
+    call(otpRequest({ ip: '198.51.100.7' }));
 
     expect(seen).toBe('198.51.100.7');
+  });
+
+  it('ignores a client-sent CF-Connecting-IP unless explicitly trusted', () => {
+    let seen: string | null | undefined = 'unset';
+    next.mockImplementation(() => {
+      seen = getCustomerOtpContext()?.ip;
+    });
+
+    call(otpRequest({ headers: { 'cf-connecting-ip': '6.6.6.6' } }));
+
+    expect(seen).toBe('203.0.113.9');
   });
 
   it('reports a null IP for loopback so the limiter skips its IP dimension', () => {

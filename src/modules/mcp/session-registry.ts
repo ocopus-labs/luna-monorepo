@@ -73,10 +73,39 @@ export class McpSessionRegistry<T extends McpSessionEntry = McpSessionEntry> {
     return expired;
   }
 
+  /** Remove every session belonging to one key and return them (revocation). */
+  removeForKey(apiKeyId: string): T[] {
+    const removed: T[] = [];
+    for (const [id, entry] of this.sessions) {
+      if (entry.apiKeyId === apiKeyId) {
+        removed.push(entry);
+        this.sessions.delete(id);
+      }
+    }
+    return removed;
+  }
+
   /** Drain every session, for shutdown. */
   drain(): T[] {
     const all = [...this.sessions.values()];
     this.sessions.clear();
     return all;
   }
+}
+
+/**
+ * The grants a session's tool registrations were built from. Tools are
+ * registered once, at `initialize`, so a session outliving a change to its
+ * key's effective grants (minter demoted, permission revoked, feature turned
+ * off) would keep the old tool set. Comparing this on every request lets the
+ * service retire such a session instead (AI-02/AI-04).
+ */
+export function accessFingerprint(key: {
+  scopes: readonly string[];
+  permissions: readonly string[];
+  readOnlyScopes?: readonly string[];
+}): string {
+  return [key.scopes, key.permissions, key.readOnlyScopes ?? []]
+    .map((list) => [...list].sort().join(','))
+    .join('|');
 }

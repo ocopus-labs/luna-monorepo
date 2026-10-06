@@ -1,0 +1,313 @@
+// Stub heavy barrels so the real CustomerOrderService loads in isolation.
+jest.mock('src/modules/prisma/prisma.service', () => ({
+  PrismaService: class PrismaService {},
+}));
+jest.mock('src/modules/order/order.gateway', () => ({
+  OrderGateway: class OrderGateway {},
+}));
+jest.mock('src/modules/qr/qr.service', () => ({
+  QrService: class QrService {},
+}));
+jest.mock('src/modules/subscription/usage-tracking.service', () => ({
+  UsageTrackingService: class UsageTrackingService {},
+}));
+jest.mock('src/modules/subscription/dodo/dodo.service', () => ({
+  DodoService: class DodoService {},
+}));
+jest.mock('src/modules/tax/tax.service', () => ({
+  TaxService: class TaxService {},
+}));
+jest.mock('src/modules/tax/utils/tax-calculator', () => ({
+  calculateTaxForOrder: jest.fn(),
+}));
+jest.mock('src/lib/common', () => ({
+  assertBusinessPubliclyUsable: jest.requireActual(
+    'src/lib/common/utils/access-cache.util',
+  ).assertBusinessPubliclyUsable,
+  normalizePhone: (p: string) => p,
+  generateOrderNumber: () => 'ORD-TEST',
+  generatePaymentNumber: () => `PAY-${Math.random().toString(36).slice(2)}`,
+}));
+
+import { BadRequestException } from '@nestjs/common';
+import { CustomerOrderService } from './customer-order.service';
+import {
+  createFakeMoneyDb,
+  type FakeMoneyDb,
+} from '../../../test/helpers/fake-money-db';
+
+/**
+ * Money-path tests for C3 (+ review items M1, M2, LOW): a customer's
+ * self-reported payment is unverified and must never settle the order. State
+ * assertions against an in-memory db that enforces the idempotency unique key.
+ */
+
+const KEY = 'self-report:o-1';
+
+const seedOrder = (overrides: Record<string, unknown> = {}) => ({
+  id: 'o-1',
+  restaurantId: 'r-1',
+  orderNumber: 'ORD-1',
+  paymentStatus: 'pending',
+  status: 'pending',
+  currency: 'INR',
+  balanceDue: 300,
+  pricing: { subtotal: 280, taxAmount: 20, total: 300 },
+  customerInfo: { trackingToken: 'tok' },
+  items: [],
+  ...overrides,
+});
+
+function setup(seed: { orders?: any[]; payments?: any[] } = {}) {
+  const db = createFakeMoneyDb({
+    orders: seed.orders ?? [seedOrder()],
+    payments: seed.payments ?? [],
+  });
+  // The service filters orders on a JSON path (customerInfo.trackingToken).
+  db.client.order.findMany = ({ where }: any) =>
+    Promise.resolve(
+      db.orders.filter(
+        (o) =>
+          o.deletedAt == null &&
+          o.customerInfo?.trackingToken === where.customerInfo.equals,
+      ),
+    );
+  const none = {} as never;
+  const service = new CustomerOrderService(
+    db.client,
+    none,
+    none,
+    none,
+    none,
+    none,
+  );
+  return { db, service };
+}
+
+const theOrder = (db: FakeMoneyDb) => db.orders[0];
+const reports = (db: FakeMoneyDb) =>
+  db.payments.filter((p) => String(p.idempotencyKey).startsWith(KEY));
+
+describe('CustomerOrderService.createCustomerPayment (self-report)', () => {
+  it('records a pending report and never settles the order — even with a reference', async () => {
+    const { db, service } = setup();
+
+    const result = await service.createCustomerPayment('tok', {
+      amount: 300,
+      method: 'upi',
+      transactionReference: 'UTR123456',
+    });
+
+    expect(result.status).toBe('pending_verification');
+    expect(reports(db)).toHaveLength(1);
+    expect(reports(db)[0]).toMatchObject({
+      restaurantId: 'r-1',
+      orderId: 'o-1',
+      status: 'pending',
+      amount: 300,
+      gatewayTransactionId: 'UTR123456',
+      idempotencyKey: KEY,
+      processedAt: null,
+    });
+    expect(theOrder(db)).toMatchObject({
+      paymentStatus: 'pending',
+      balanceDue: 300,
+    });
+  });
+
+  it('M1: uses the balance due, not the order total, for a partly paid order', async () => {
+    const { db, service } = setup({
+      orders: [seedOrder({ paymentStatus: 'partial', balanceDue: 120 })],
+    });
+
+    await expect(
+      service.createCustomerPayment('tok', { amount: 300, method: 'upi' }),
+    ).rejects.toThrow('does not match the amount due');
+
+    await service.createCustomerPayment('tok', { amount: 120, method: 'upi' });
+    expect(reports(db)[0].amount).toBe(120);
+    expect(theOrder(db).paymentStatus).toBe('partial');
+  });
+
+  it('M2: rejects cash and gateway methods', async () => {
+    const { db, service } = setup();
+
+    for (const method of ['cash', 'razorpay', 'stripe', 'other', 'bogus']) {
+      await expect(
+        service.createCustomerPayment('tok', { amount: 300, method }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    }
+    expect(db.payments).toHaveLength(0);
+  });
+
+  it('a repeat report updates the open row instead of piling up', async () => {
+    const { db, service } = setup();
+
+    await service.createCustomerPayment('tok', {
+      amount: 300,
+      method: 'upi',
+      transactionReference: 'UTR-1',
+    });
+    const second = await service.createCustomerPayment('tok', {
+      amount: 300,
+      method: 'card',
+      transactionReference: 'UTR-2',
+    });
+
+    expect(reports(db)).toHaveLength(1);
+    expect(reports(db)[0]).toMatchObject({
+      method: 'card',
+      gatewayTransactionId: 'UTR-2',
+      status: 'pending',
+    });
+    expect(second.payment.id).toBe(reports(db)[0].id);
+    expect(theOrder(db).paymentStatus).toBe('pending');
+  });
+
+  it('refuses to overwrite a report staff already confirmed', async () => {
+    const { db, service } = setup({
+      payments: [
+        {
+          id: 'p-done',
+          restaurantId: 'r-1',
+          orderId: 'o-1',
+          amount: 300,
+          status: 'completed',
+          idempotencyKey: KEY,
+        },
+      ],
+    });
+
+    await expect(
+      service.createCustomerPayment('tok', { amount: 300, method: 'upi' }),
+    ).rejects.toThrow('already been recorded');
+    expect(db.payments[0].status).toBe('completed');
+  });
+
+  it('a report rejected by staff (closed key) does not block a fresh report', async () => {
+    const { db, service } = setup({
+      payments: [
+        {
+          id: 'p-rejected',
+          restaurantId: 'r-1',
+          orderId: 'o-1',
+          amount: 300,
+          status: 'cancelled',
+          idempotencyKey: `${KEY}:closed:abc`,
+        },
+      ],
+    });
+
+    await service.createCustomerPayment('tok', { amount: 300, method: 'upi' });
+
+    expect(db.payments).toHaveLength(2);
+    expect(db.payments.find((p) => p.idempotencyKey === KEY).status).toBe(
+      'pending',
+    );
+  });
+
+  it('LOW: a soft-deleted prior report holding the key is moved aside, not a raw 500', async () => {
+    const { db, service } = setup({
+      payments: [
+        {
+          id: 'p-deleted',
+          restaurantId: 'r-1',
+          orderId: 'o-1',
+          amount: 300,
+          status: 'pending',
+          idempotencyKey: KEY,
+          deletedAt: new Date('2026-09-01T00:00:00Z'),
+        },
+      ],
+    });
+
+    const result = await service.createCustomerPayment('tok', {
+      amount: 300,
+      method: 'upi',
+    });
+
+    expect(result.status).toBe('pending_verification');
+    const deleted = db.payments.find((p) => p.id === 'p-deleted');
+    expect(deleted.idempotencyKey).not.toBe(KEY);
+    const live = db.payments.find((p) => p.idempotencyKey === KEY);
+    expect(live).toMatchObject({ status: 'pending', deletedAt: null });
+  });
+
+  it('resolves a concurrent duplicate submission (P2002) onto the existing row', async () => {
+    const { db, service } = setup();
+    const realCreate = db.client.payment.create;
+    db.client.payment.create = (args: any) => {
+      // The other submission's insert lands between our lookup and insert.
+      db.payments.push({
+        id: 'p-raced',
+        restaurantId: 'r-1',
+        orderId: 'o-1',
+        amount: 300,
+        status: 'pending',
+        idempotencyKey: KEY,
+        refunds: [],
+        deletedAt: null,
+        updatedAt: new Date(),
+      });
+      return realCreate(args);
+    };
+
+    const result = await service.createCustomerPayment('tok', {
+      amount: 300,
+      method: 'upi',
+    });
+
+    expect(result.payment.id).toBe('p-raced');
+    expect(reports(db)).toHaveLength(1);
+  });
+
+  it('rejects paid and cancelled orders', async () => {
+    const paid = setup({ orders: [seedOrder({ paymentStatus: 'paid' })] });
+    await expect(
+      paid.service.createCustomerPayment('tok', { amount: 300, method: 'upi' }),
+    ).rejects.toThrow('Order is already paid');
+
+    const cancelled = setup({ orders: [seedOrder({ status: 'cancelled' })] });
+    await expect(
+      cancelled.service.createCustomerPayment('tok', {
+        amount: 300,
+        method: 'upi',
+      }),
+    ).rejects.toThrow('cancelled');
+  });
+});
+
+describe('CustomerOrderService.getOrderByToken — awaiting verification flag', () => {
+  const withReport = (orderOverrides: Record<string, unknown> = {}) =>
+    setup({
+      orders: [seedOrder(orderOverrides)],
+      payments: [
+        {
+          id: 'p-self',
+          restaurantId: 'r-1',
+          orderId: 'o-1',
+          amount: 300,
+          status: 'pending',
+          idempotencyKey: KEY,
+        },
+      ],
+    });
+
+  it('is true while a self-report is open', async () => {
+    const { service } = withReport();
+    const { order } = await service.getOrderByToken('tok');
+    expect(order.paymentAwaitingVerification).toBe(true);
+  });
+
+  it('is false on a cancelled order', async () => {
+    const { service } = withReport({ status: 'cancelled' });
+    const { order } = await service.getOrderByToken('tok');
+    expect(order.paymentAwaitingVerification).toBe(false);
+  });
+
+  it('is false on a paid order', async () => {
+    const { service } = withReport({ paymentStatus: 'paid' });
+    const { order } = await service.getOrderByToken('tok');
+    expect(order.paymentAwaitingVerification).toBe(false);
+  });
+});

@@ -11,7 +11,14 @@ export const PAYMENT_METHODS = [
 
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 export type PaymentStatus =
-  'pending' | 'completed' | 'failed' | 'refunded' | 'partially_refunded';
+  | 'pending'
+  | 'completed'
+  | 'failed'
+  | 'refunded'
+  | 'partially_refunded'
+  // A customer self-report that staff rejected or that another payment
+  // superseded. Never counts as money held.
+  | 'cancelled';
 
 export interface CustomerInfo {
   name?: string;
@@ -46,6 +53,17 @@ export interface RefundEntry {
   refundedBy: string;
   refundedAt: string;
   method: PaymentMethod;
+  /** Set when the refund went back through the gateway. */
+  gateway?: 'razorpay' | 'stripe';
+  gatewayRefundId?: string;
+  /**
+   * Part of this refund that returned an order-level overpayment (the order
+   * total dropped below what was paid). Reduces what counts as paid; the rest
+   * of a refund never re-opens the order's balance.
+   */
+  overpaymentAmount?: number;
+  /** Part of this refund that is a credit note against the invoice (GST). */
+  creditNoteAmount?: number;
 }
 
 export interface Receipt {

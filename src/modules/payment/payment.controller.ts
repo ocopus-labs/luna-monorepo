@@ -21,6 +21,8 @@ import {
   CreatePaymentDto,
   CreateSplitPaymentDto,
   ProcessRefundDto,
+  ConfirmSelfReportDto,
+  RejectSelfReportDto,
 } from './dto';
 import {
   BusinessRoles,
@@ -227,6 +229,80 @@ export class PaymentController {
       paymentId,
       session.user.id,
       dto,
+      {
+        ipAddress: req.ip,
+        userAgent: req.headers['user-agent'],
+      },
+    );
+  }
+
+  /**
+   * Confirm a customer's self-reported payment (order-tracking page). Only
+   * this settles the order; the customer's report alone never does.
+   *
+   * Lives under a static `self-reports/` segment on purpose: a bare
+   * `:paymentId/confirm` would swallow `stripe/confirm` (StripeController),
+   * because PaymentController is registered first in PaymentModule.
+   */
+  @Post('self-reports/:paymentId/confirm')
+  @HttpCode(HttpStatus.OK)
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.MANAGER,
+    USER_ROLES.STAFF,
+  )
+  @Throttle({
+    short: { ttl: 2000, limit: 1 },
+    medium: { ttl: 10000, limit: 5 },
+  })
+  async confirmSelfReportedPayment(
+    @Param('businessId') businessId: string,
+    @Param('paymentId') paymentId: string,
+    @Body() dto: ConfirmSelfReportDto,
+    @Session() session: UserSession,
+    @Req() req: any,
+  ) {
+    return this.paymentService.confirmSelfReportedPayment(
+      businessId,
+      paymentId,
+      session.user.id,
+      dto.expectedUpdatedAt,
+      {
+        ipAddress: req.ip,
+        userAgent: req.headers['user-agent'],
+      },
+    );
+  }
+
+  /** Reject a customer's self-reported payment (no money arrived). */
+  @Post('self-reports/:paymentId/reject')
+  @HttpCode(HttpStatus.OK)
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.MANAGER,
+    USER_ROLES.STAFF,
+  )
+  @Throttle({
+    short: { ttl: 2000, limit: 1 },
+    medium: { ttl: 10000, limit: 5 },
+  })
+  async rejectSelfReportedPayment(
+    @Param('businessId') businessId: string,
+    @Param('paymentId') paymentId: string,
+    @Body() dto: RejectSelfReportDto,
+    @Session() session: UserSession,
+    @Req() req: any,
+  ) {
+    return this.paymentService.rejectSelfReportedPayment(
+      businessId,
+      paymentId,
+      session.user.id,
+      dto.expectedUpdatedAt,
+      dto.reason,
       {
         ipAddress: req.ip,
         userAgent: req.headers['user-agent'],

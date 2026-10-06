@@ -51,6 +51,7 @@ const makeService = (membership: { role: Role } | null) => {
     franchise: {
       findUnique: jest.fn().mockResolvedValue({
         id: 'f-1',
+        status: 'active',
         name: 'Acme',
         menuTemplate: { categories: ['mains'] },
       }),

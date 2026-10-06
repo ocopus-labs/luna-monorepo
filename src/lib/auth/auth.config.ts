@@ -10,6 +10,7 @@ import {
   primaryFrontendUrl,
   useSecureCookies,
   cookieDomain,
+  CLIENT_IP_HEADER,
 } from '../common/utils';
 
 const logger = new Logger('AuthConfig');
@@ -21,6 +22,7 @@ import {
   usage,
 } from '@dodopayments/better-auth';
 import DodoPayments from 'dodopayments';
+import { DISABLED_AUTH_PATHS } from './disabled-auth-paths';
 
 // Initialize Dodo Payments client
 const dodoPaymentsClient = process.env.DODO_PAYMENTS_API_KEY
@@ -44,6 +46,9 @@ export const createAuthConfig = (
   return betterAuth({
     baseURL,
     basePath: '/api/auth',
+    // The admin plugin's own HTTP endpoints bypass /api/v1/admin's session
+    // revocation, cache invalidation and audit (R2-L2); see the list's doc.
+    disabledPaths: DISABLED_AUTH_PATHS,
     secret: process.env.BETTER_AUTH_SECRET,
     trustedOrigins: [baseURL, ...frontendOrigins()],
 
@@ -193,6 +198,14 @@ export const createAuthConfig = (
     // cookie-security.util.ts. A staging-shaped .env used locally would
     // otherwise emit Secure cookies over http, which the browser drops.
     advanced: {
+      // Read the client IP only from the header our own middleware sets from
+      // the trust-proxy-resolved address (clientIpHeaderMiddleware in main.ts).
+      // The default, a raw X-Forwarded-For, is spoofable on a single hop and
+      // unresolvable on multiple hops, where Better Auth falls back to one
+      // shared rate-limit bucket for every user (INF-06).
+      ipAddress: {
+        ipAddressHeaders: [CLIENT_IP_HEADER],
+      },
       useSecureCookies: useSecureCookies(baseURL),
       crossSubDomainCookies: {
         enabled: !!cookieDomain(baseURL),

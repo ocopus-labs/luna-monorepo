@@ -19,6 +19,7 @@ import {
   TransferOrderDto,
   MergeOrderDto,
   SplitOrderDto,
+  QuoteOrderDto,
 } from './dto';
 import type {
   OrderItem,
@@ -32,9 +33,15 @@ import { UsageTrackingService } from 'src/modules/subscription/usage-tracking.se
 import { TableService } from 'src/modules/table/table.service';
 import { LoyaltyService } from 'src/modules/loyalty/loyalty.service';
 import { TaxService } from 'src/modules/tax/tax.service';
-import { calculateTaxForOrder } from 'src/modules/tax/utils/tax-calculator';
+import {
+  businessPricingSettings,
+  lineTaxInfo,
+  priceOrder,
+  toPricingLines,
+  type PricingDiscount,
+  type TaxContext,
+} from 'src/modules/tax/utils/order-pricing';
 import { resolvePlaceOfSupply } from 'src/modules/tax/utils/place-of-supply';
-import type { TaxBreakdown } from 'src/modules/tax/interfaces';
 import { InventoryService } from 'src/modules/inventory/inventory.service';
 import { MenuService } from 'src/modules/menu/menu.service';
 import { generateOrderNumber, PrintService } from 'src/lib/common';
@@ -51,6 +58,19 @@ import {
   OrderCompletedEvent,
   OrderStatusChangedEvent,
 } from 'src/lib/events';
+import {
+  MONEY_EPSILON,
+  RECEIVED_PAYMENT_STATUSES,
+  deriveOrderPaymentState,
+  loadOrderPayments,
+  lockOrderForPayment,
+  MAX_REVENUE_WINDOW_DAYS,
+  netRevenueByDay,
+  sumNetRevenue,
+  recomputeOrderPaymentState,
+  roundMoney,
+} from 'src/lib/payments';
+import { getRoleRank, USER_ROLES } from 'src/lib/auth/roles.constants';
 
 /**
  * Provenance and links another *service* stamps on an order it is creating.
@@ -103,6 +123,44 @@ export interface CreateOrderOptions {
    */
   allowUnavailableItems?: boolean;
 }
+
+/** Who is acting, for checks that depend on the member's role. */
+export interface OrderActor {
+  role?: string | null;
+}
+
+type ItemStatus = OrderItem['status'];
+const ITEM_STATUSES = [
+  'pending',
+  'preparing',
+  'ready',
+  'served',
+  'cancelled',
+] as const;
+
+/**
+ * Allowed item status moves (ORD-08). The kitchen may step between pending /
+ * preparing / ready to correct a mistake; `served` and `cancelled` are
+ * terminal. Cancelling goes through cancelItem, which re-prices the order, so
+ * nothing can be un-cancelled (and served free) through the status endpoint.
+ */
+const ITEM_STATUS_TRANSITIONS: Record<string, ItemStatus[]> = {
+  pending: ['preparing', 'ready', 'served'],
+  preparing: ['pending', 'ready', 'served'],
+  ready: ['preparing', 'served'],
+  served: [],
+  cancelled: [],
+};
+
+/** Largest discount (percent of subtotal) STAFF may give without a manager. */
+export const STAFF_MAX_DISCOUNT_PERCENT = 20;
+
+/** Order payment statuses meaning the bill is settled. */
+const SETTLED_ORDER_PAYMENT_STATUSES = [
+  'paid',
+  'partially_refunded',
+  'refunded',
+];
 
 @Injectable()
 export class OrderService {
@@ -324,45 +382,255 @@ export class OrderService {
     });
   }
 
-  private calculatePricing(
+  /**
+   * Re-price `items` (non-cancelled) with the discount, service charge and tax
+   * context already on the order, through the shared engine
+   * (tax/utils/order-pricing.ts): discount → service charge on the discounted
+   * subtotal → tax per line, at each line's own rate, on its share of
+   * (discounted subtotal + service charge). Discounts clamp so a total never
+   * goes below zero (a fixed discount after items are removed, ORD-07).
+   *
+   * Orders priced before per-line tax have no `taxContext` and no line rates:
+   * they re-price at their stored blended `taxRate`, for them only.
+   */
+  private repriceFrom(
+    existing: OrderPricing,
     items: OrderItem[],
-    taxRate: number = 0,
-    discount?: { type: 'percentage' | 'fixed'; value: number },
-    serviceCharge: number = 0,
-    taxBreakdown?: TaxBreakdown,
   ): OrderPricing {
-    const subtotal = items.reduce((sum, item) => sum + item.totalPrice, 0);
+    const discount: PricingDiscount | undefined =
+      existing.discountType && existing.discountValue
+        ? { type: existing.discountType, value: existing.discountValue }
+        : Number(existing.discountAmount) > 0
+          ? // Online coupon orders store only the amount.
+            { type: 'fixed', value: Number(existing.discountAmount) }
+          : undefined;
+    if (!existing.taxContext) {
+      return OrderService.repriceLegacy(existing, items, discount);
+    }
+    return priceOrder({
+      lines: toPricingLines(items, 0),
+      discount,
+      ...(existing.serviceChargeRate != null
+        ? { serviceChargeRate: existing.serviceChargeRate }
+        : { flatServiceCharge: Number(existing.serviceCharge) || 0 }),
+      tax: existing.taxContext,
+    });
+  }
 
-    // Use tax breakdown total if available, otherwise fall back to flat rate
-    const taxAmount = taxBreakdown
-      ? taxBreakdown.totalTax
-      : (subtotal * taxRate) / 100;
-    const effectiveRate =
-      taxBreakdown && subtotal > 0
-        ? Math.round((taxAmount / subtotal) * 10000) / 100
-        : taxRate;
-
+  /**
+   * Orders priced before the GST pricing change keep the formula they were
+   * created with, so an open pre-deploy order never changes total silently:
+   * tax = blended rate × subtotal (before discount), service charge untaxed,
+   * total = subtotal + tax − discount + service charge. A stored GST split is
+   * kept, scaled to the new tax amount.
+   */
+  private static repriceLegacy(
+    existing: OrderPricing,
+    items: OrderItem[],
+    discount: PricingDiscount | undefined,
+  ): OrderPricing {
+    const subtotal = roundMoney(items.reduce((s, i) => s + i.totalPrice, 0));
+    const rate = Number(existing.taxRate) || 0;
+    const taxAmount = roundMoney((subtotal * rate) / 100);
     let discountAmount = 0;
     if (discount) {
+      const value = Math.max(0, Number(discount.value) || 0);
       discountAmount =
         discount.type === 'percentage'
-          ? (subtotal * discount.value) / 100
-          : discount.value;
+          ? (subtotal * Math.min(100, value)) / 100
+          : value;
+      discountAmount = roundMoney(Math.min(discountAmount, subtotal));
     }
+    const serviceCharge =
+      existing.serviceChargeRate != null
+        ? roundMoney((subtotal * existing.serviceChargeRate) / 100)
+        : roundMoney(Math.max(0, Number(existing.serviceCharge) || 0));
+    const total = roundMoney(
+      Math.max(0, subtotal + taxAmount - discountAmount + serviceCharge),
+    );
 
-    const total = subtotal + taxAmount - discountAmount + serviceCharge;
+    let taxBreakdown = existing.taxBreakdown;
+    if (taxBreakdown) {
+      const oldTax = Number(existing.taxAmount) || 0;
+      const factor = oldTax > 0 ? taxAmount / oldTax : 0;
+      taxBreakdown = {
+        ...taxBreakdown,
+        componentTotals: Object.fromEntries(
+          Object.entries(taxBreakdown.componentTotals ?? {}).map(([k, v]) => [
+            k,
+            roundMoney(Number(v) * factor),
+          ]),
+        ),
+        totalTax: taxAmount,
+      };
+    }
 
     return {
       subtotal,
-      taxRate: effectiveRate,
+      taxRate: rate,
       taxAmount,
-      discountType: discount?.type,
-      discountValue: discount?.value,
+      ...(discount && {
+        discountType: discount.type,
+        discountValue: discount.value,
+      }),
       discountAmount,
       serviceCharge,
+      ...(existing.serviceChargeRate != null && {
+        serviceChargeRate: existing.serviceChargeRate,
+      }),
       total,
       ...(taxBreakdown && { taxBreakdown }),
     };
+  }
+
+  /**
+   * The tax context for a business right now, and how to rate a line under
+   * it: the item's own rate under a tax regime (customTaxRate, else the
+   * regime default), or the business's flat `settings.taxRate`.
+   */
+  private async resolveTax(
+    businessId: string,
+    customerId: string | null | undefined,
+    flatRate: number,
+  ): Promise<{
+    context: TaxContext;
+    rateFor: (menuItemId: string) => { taxRate: number; taxCode?: string };
+  }> {
+    let context: TaxContext = { mode: 'flat' };
+    let regimeDefaultRate = 0;
+    let menuTax = new Map<
+      string,
+      { taxCode?: string; customTaxRate?: number }
+    >();
+    try {
+      const taxSettings = await this.taxService.getSettings(businessId);
+      if (taxSettings.enabled) {
+        // Look up menu items to get their tax codes / own rates
+        const menuData = await this.prisma.menuItem.findFirst({
+          where: { restaurantId: businessId },
+          select: { categories: true },
+        });
+        const allMenuItems: Array<{
+          id: string;
+          taxCode?: string;
+          customTaxRate?: number;
+        }> = menuData
+          ? ((menuData.categories as any[]) || []).flatMap(
+              (cat: any) => cat.items || [],
+            )
+          : [];
+        menuTax = new Map(allMenuItems.map((mi) => [mi.id, mi]));
+
+        // Resolve place of supply. For service businesses this is always the
+        // business's own state; for goods businesses (retail/wholesale) an
+        // out-of-state registered buyer makes the supply inter-state (IGST).
+        const [restaurant, customer] = await Promise.all([
+          this.prisma.restaurant.findUnique({
+            where: { id: businessId },
+            select: { type: true },
+          }),
+          customerId
+            ? this.prisma.customer.findFirst({
+                where: { id: customerId, restaurantId: businessId },
+                select: { taxId: true },
+              })
+            : null,
+        ]);
+        context = {
+          mode: 'regime',
+          regime: taxSettings.regime,
+          regionCode: taxSettings.regionCode,
+          placeOfSupply: resolvePlaceOfSupply({
+            businessRegionCode: taxSettings.regionCode,
+            businessType: restaurant?.type,
+            customerGstin: customer?.taxId,
+          }),
+        };
+        regimeDefaultRate = taxSettings.defaultTaxRate;
+      }
+    } catch (err) {
+      this.logger.warn(`Tax calculation skipped: ${err}`);
+    }
+    return {
+      context,
+      rateFor: (menuItemId: string) =>
+        lineTaxInfo(context, menuTax.get(menuItemId), {
+          regimeDefaultRate,
+          flatRate,
+        }),
+    };
+  }
+
+  /**
+   * Flat tax rate and service-charge rate from the business's own settings —
+   * never from the request body (ORD-07). `settings.taxRate` is the percent
+   * the POS displays; `settings.serviceCharge` is a percent of the subtotal
+   * (a number, or `{ type: 'percentage', value }`). Both clamp to 0..100.
+   */
+  private static pricingSettings(settings: unknown): {
+    taxRate: number;
+    serviceChargeRate?: number;
+  } {
+    return businessPricingSettings(settings);
+  }
+
+  /**
+   * Refuse a discount that is out of range, and one above the staff cap
+   * unless the actor is a manager or above (ORD-07). There is no dedicated
+   * discount permission in roles.constants.ts, so the cap keys on role rank.
+   */
+  private static assertDiscountAllowed(
+    discount: { type: 'percentage' | 'fixed'; value: number },
+    subtotal: number,
+    actor?: OrderActor,
+  ): void {
+    const value = Number(discount.value);
+    if (!Number.isFinite(value) || value < 0) {
+      throw new BadRequestException('Discount must be zero or more');
+    }
+    if (discount.type === 'percentage' && value > 100) {
+      throw new BadRequestException('A percentage discount cannot exceed 100%');
+    }
+    if (discount.type === 'fixed' && value > subtotal + 0.001) {
+      throw new BadRequestException(
+        `A fixed discount (${value}) cannot exceed the subtotal (${subtotal})`,
+      );
+    }
+    const percent =
+      discount.type === 'percentage'
+        ? value
+        : subtotal > 0
+          ? (value / subtotal) * 100
+          : 0;
+    if (
+      percent > STAFF_MAX_DISCOUNT_PERCENT + 0.001 &&
+      getRoleRank(actor?.role ?? '') < getRoleRank(USER_ROLES.MANAGER)
+    ) {
+      throw new ForbiddenException({
+        code: 'DISCOUNT_REQUIRES_MANAGER',
+        message: `Discounts above ${STAFF_MAX_DISCOUNT_PERCENT}% need a manager.`,
+      });
+    }
+  }
+
+  private static assertItemStatusValue(status: unknown): void {
+    if (
+      typeof status !== 'string' ||
+      !(ITEM_STATUSES as readonly string[]).includes(status)
+    ) {
+      throw new BadRequestException(
+        `status must be one of: ${ITEM_STATUSES.join(', ')}`,
+      );
+    }
+    if (status === 'cancelled') {
+      throw new BadRequestException(
+        'Use the cancel-item endpoint to cancel an item (it re-prices the order).',
+      );
+    }
+  }
+
+  private static canMoveItem(from: string, to: string): boolean {
+    return (ITEM_STATUS_TRANSITIONS[from] ?? []).includes(to as ItemStatus);
   }
 
   /**
@@ -395,12 +663,69 @@ export class OrderService {
     return null;
   }
 
+  /**
+   * Price a cart exactly as createOrder would — server menu prices, the
+   * business's tax and service charge, the shared pricing engine — without
+   * writing anything. Every menu item id is checked against this business's
+   * own menu (validateItemPrices), so a quote can't read another tenant's
+   * items or prices.
+   */
+  async quoteOrder(
+    businessId: string,
+    dto: QuoteOrderDto,
+    actor?: OrderActor,
+  ): Promise<{ pricing: OrderPricing; currency: string }> {
+    await this.validateItemPrices(businessId, dto.items);
+
+    const outlet = await this.prisma.restaurant.findUnique({
+      where: { id: businessId },
+      select: { currency: true, settings: true },
+    });
+    const rates = OrderService.pricingSettings(outlet?.settings);
+    const tax = await this.resolveTax(
+      businessId,
+      dto.customerId,
+      rates.taxRate,
+    );
+
+    const lines = dto.items.map((item, i) => {
+      const info = tax.rateFor(item.menuItemId);
+      return {
+        id: `line-${i}`,
+        name: item.name,
+        totalPrice: this.calculateItemTotal(item),
+        taxRate: info.taxRate,
+        ...(info.taxCode && { taxCode: info.taxCode }),
+      };
+    });
+
+    if (dto.discount) {
+      OrderService.assertDiscountAllowed(
+        dto.discount,
+        roundMoney(lines.reduce((sum, l) => sum + l.totalPrice, 0)),
+        actor,
+      );
+    }
+
+    const pricing: OrderPricing = priceOrder({
+      lines: toPricingLines(lines),
+      ...(dto.discount && {
+        discount: { type: dto.discount.type, value: dto.discount.value },
+      }),
+      ...(rates.serviceChargeRate != null && {
+        serviceChargeRate: rates.serviceChargeRate,
+      }),
+      tax: tax.context,
+    });
+    return { pricing, currency: outlet?.currency ?? 'INR' };
+  }
+
   async createOrder(
     businessId: string,
     staffId: string | null,
     staffName: string | null,
     dto: CreateOrderDto,
-    context?: { ipAddress?: string; userAgent?: string },
+    context?: { ipAddress?: string; userAgent?: string; actorRole?: string },
     options?: CreateOrderOptions,
   ) {
     // Check subscription order limit
@@ -419,6 +744,24 @@ export class OrderService {
       dto.items,
       options?.allowUnavailableItems,
     );
+
+    // Every id in the body must belong to this business (ORD-11, ORD-41): a
+    // foreign tableId would otherwise be accepted by the FK, and completing
+    // the order would free another tenant's table.
+    if (dto.tableId) {
+      const table = await this.prisma.table.findFirst({
+        where: { id: dto.tableId, restaurantId: businessId },
+        select: { id: true },
+      });
+      if (!table) throw new NotFoundException('Table not found');
+    }
+    if (dto.customerId) {
+      const customer = await this.prisma.customer.findFirst({
+        where: { id: dto.customerId, restaurantId: businessId },
+        select: { id: true },
+      });
+      if (!customer) throw new NotFoundException('Customer not found');
+    }
 
     // Build category lookup for station routing (getMenu is cached, no extra DB hit)
     const menuForCategories = await this.menuService.getMenu(businessId);
@@ -468,76 +811,48 @@ export class OrderService {
       };
     });
 
-    // Calculate tax breakdown if tax regime is enabled
-    let taxBreakdown: TaxBreakdown | undefined;
-    try {
-      const taxSettings = await this.taxService.getSettings(businessId);
-      if (taxSettings.enabled) {
-        // Look up menu items to get their tax codes/categories
-        const menuData = await this.prisma.menuItem.findFirst({
-          where: { restaurantId: businessId },
-          select: { categories: true },
-        });
-        const allMenuItems = menuData
-          ? ((menuData.categories as any[]) || []).flatMap(
-              (cat: any) => cat.items || [],
-            )
-          : [];
+    // The outlet's currency, stamped onto the order below, and its pricing
+    // settings. Tax rate and service charge come from the business, never
+    // from the request body (ORD-07).
+    const outlet = await this.prisma.restaurant.findUnique({
+      where: { id: businessId },
+      select: { currency: true, settings: true },
+    });
+    const currency = outlet?.currency ?? 'INR';
+    const rates = OrderService.pricingSettings(outlet?.settings);
 
-        const taxableItems = orderItems.map((item) => {
-          const menuItem = allMenuItems.find(
-            (mi: any) => mi.id === item.menuItemId,
-          );
-          return {
-            id: item.id,
-            name: item.name,
-            taxCode: menuItem?.taxCode,
-            taxCategory: menuItem?.taxCategory,
-            customTaxRate: menuItem?.customTaxRate,
-            taxableValue: item.totalPrice,
-          };
-        });
-
-        // Resolve place of supply. For service businesses this is always the
-        // business's own state; for goods businesses (retail/wholesale) an
-        // out-of-state registered buyer makes the supply inter-state (IGST).
-        const [restaurant, customer] = await Promise.all([
-          this.prisma.restaurant.findUnique({
-            where: { id: businessId },
-            select: { type: true },
-          }),
-          dto.customerId
-            ? this.prisma.customer.findFirst({
-                where: { id: dto.customerId, restaurantId: businessId },
-                select: { taxId: true },
-              })
-            : null,
-        ]);
-
-        const placeOfSupply = resolvePlaceOfSupply({
-          businessRegionCode: taxSettings.regionCode,
-          businessType: restaurant?.type,
-          customerGstin: customer?.taxId,
-        });
-
-        taxBreakdown = calculateTaxForOrder(
-          taxableItems,
-          taxSettings,
-          placeOfSupply,
-        );
-      }
-    } catch (err) {
-      this.logger.warn(`Tax calculation skipped: ${err}`);
+    // Each line keeps its own tax rate / code, so later re-prices rebuild
+    // the per-line breakdown (and the CGST/SGST/IGST split).
+    const tax = await this.resolveTax(
+      businessId,
+      dto.customerId,
+      rates.taxRate,
+    );
+    for (const item of orderItems) {
+      const info = tax.rateFor(item.menuItemId);
+      item.taxRate = info.taxRate;
+      if (info.taxCode) item.taxCode = info.taxCode;
     }
 
-    // Calculate pricing
-    const pricing = this.calculatePricing(
-      orderItems,
-      dto.taxRate,
-      dto.discount,
-      dto.serviceCharge,
-      taxBreakdown,
-    );
+    if (dto.discount) {
+      OrderService.assertDiscountAllowed(
+        dto.discount,
+        roundMoney(orderItems.reduce((sum, i) => sum + i.totalPrice, 0)),
+        { role: context?.actorRole },
+      );
+    }
+
+    // Discount → service charge on the discounted subtotal → tax per line.
+    const pricing: OrderPricing = priceOrder({
+      lines: toPricingLines(orderItems),
+      ...(dto.discount && {
+        discount: { type: dto.discount.type, value: dto.discount.value },
+      }),
+      ...(rates.serviceChargeRate != null && {
+        serviceChargeRate: rates.serviceChargeRate,
+      }),
+      tax: tax.context,
+    });
 
     // Build timestamps
     const timestamps: OrderTimestamps = {
@@ -575,15 +890,6 @@ export class OrderService {
       );
     }
 
-    // The outlet's currency, stamped onto the order below. Fetched separately
-    // rather than reusing the restaurant lookup in the tax block above -- that
-    // one only runs when tax is enabled, and selects `type` only.
-    const outlet = await this.prisma.restaurant.findUnique({
-      where: { id: businessId },
-      select: { currency: true },
-    });
-    const currency = outlet?.currency ?? 'INR';
-
     // Rates are resolved before the transaction opens. The arithmetic is pure
     // and lives in `commission.calculator`; all this does is feed it.
     const earnings = await this.resolveCommissions(
@@ -613,7 +919,8 @@ export class OrderService {
           items: orderItems as unknown as object[],
           pricing: pricing as unknown as object,
           discountsApplied: discountsApplied as unknown as object[],
-          paymentStatus: 'pending',
+          // A zero-total order (100% discount) has nothing to collect.
+          paymentStatus: pricing.total > 0 ? 'pending' : 'paid',
           balanceDue: pricing.total,
           status: 'active',
           priority: dto.priority || 'normal',
@@ -915,24 +1222,168 @@ export class OrderService {
     return { orders };
   }
 
+  // ---------------------------------------------------------------------
+  // Locked order mutations
+  // ---------------------------------------------------------------------
+
+  /**
+   * Run `fn` on a fresh copy of the order read under its row lock
+   * (`SELECT … FOR UPDATE`, the same lock every payment writer takes). All
+   * JSON read-modify-write of items/pricing happens inside, so a concurrent
+   * payment, KDS status change or second edit can't interleave with it.
+   */
+  private async withLockedOrder<T>(
+    businessId: string,
+    orderId: string,
+    fn: (
+      tx: Prisma.TransactionClient,
+      order: Prisma.OrderGetPayload<object>,
+    ) => Promise<T>,
+  ): Promise<T> {
+    return this.prisma.$transaction(async (tx) => {
+      const locked = await lockOrderForPayment(tx, orderId, businessId);
+      const order = locked
+        ? await tx.order.findFirst({
+            where: { id: orderId, restaurantId: businessId, deletedAt: null },
+          })
+        : null;
+      if (!order) throw new NotFoundException('Order not found');
+      return fn(tx, order);
+    });
+  }
+
+  /**
+   * Edits to an order that is already fully settled (paid, or paid and part-
+   * refunded) need a manager: they change what a closed bill says. The edit is
+   * then re-derived through recomputeOrderPaymentState — adding items re-opens
+   * it as `partial`, removing items flags the excess for refund — and audited.
+   */
+  private static assertCanEditSettledOrder(
+    order: { paymentStatus: string },
+    actor?: OrderActor,
+  ): boolean {
+    const settled = SETTLED_ORDER_PAYMENT_STATUSES.includes(
+      order.paymentStatus,
+    );
+    if (!settled) return false;
+    if (getRoleRank(actor?.role ?? '') < getRoleRank(USER_ROLES.MANAGER)) {
+      throw new ForbiddenException({
+        code: 'PAID_ORDER_EDIT_REQUIRES_MANAGER',
+        message:
+          'This order is already paid. A manager must make changes to it.',
+      });
+    }
+    return true;
+  }
+
+  /**
+   * Write an order's new items/pricing (plus whatever else `data` carries)
+   * together with the balance and payment status re-derived from its payments
+   * — one write, under the lock the caller holds. When the new total is below
+   * what is held, the excess is flagged (audit trail + audit log + response
+   * `refundDue`) rather than clamped away.
+   */
+  private async writeRepricedOrder(
+    tx: Prisma.TransactionClient,
+    order: { id: string; restaurantId: string; orderNumber: string },
+    staffId: string,
+    data: {
+      pricing: OrderPricing;
+      auditTrail: OrderAuditEntry[];
+      items?: OrderItem[];
+      discountsApplied?: OrderDiscount[];
+      status?: string;
+      timestamps?: OrderTimestamps;
+    },
+  ) {
+    const state = await recomputeOrderPaymentState(
+      tx,
+      { id: order.id, restaurantId: order.restaurantId, pricing: data.pricing },
+      (st) => {
+        if (st.excess > 0) {
+          data.auditTrail.push({
+            action: 'order.refund_required',
+            performedBy: 'system',
+            performedAt: new Date().toISOString(),
+            details: {
+              refundDue: st.excess,
+              total: st.total,
+              netPaid: st.netPaid,
+              triggeredBy: staffId,
+            },
+          });
+        }
+        return {
+          pricing: data.pricing as unknown as object,
+          auditTrail: data.auditTrail as unknown as object[],
+          ...(data.items && { items: data.items as unknown as object[] }),
+          ...(data.discountsApplied && {
+            discountsApplied: data.discountsApplied as unknown as object[],
+          }),
+          ...(data.status && { status: data.status }),
+          ...(data.timestamps && {
+            timestamps: data.timestamps as unknown as object,
+          }),
+        };
+      },
+    );
+
+    if (state.excess > 0) {
+      this.logger.warn(
+        `REFUND DUE: order ${order.orderNumber} total ${state.total} is below the ${state.netPaid} held; ${state.excess} must be refunded`,
+      );
+      await tx.auditLog.create({
+        data: {
+          restaurantId: order.restaurantId,
+          userId: staffId,
+          action: 'order.refund_required',
+          resource: 'order',
+          resourceId: order.id,
+          details: {
+            orderNumber: order.orderNumber,
+            refundDue: state.excess,
+            total: state.total,
+            netPaid: state.netPaid,
+          },
+        },
+      });
+    }
+
+    const updated = await tx.order.findFirst({
+      where: { id: order.id, restaurantId: order.restaurantId },
+      include: { table: true },
+    });
+    return { order: updated, state };
+  }
+
+  /** Move order status forward when item statuses say so (inside the tx). */
+  private applyDerivedStatus(
+    items: OrderItem[],
+    order: { status: string; timestamps: unknown; auditTrail: unknown },
+    auditTrail: OrderAuditEntry[],
+  ): { status: string; timestamps: OrderTimestamps } | null {
+    const derivedStatus = this.deriveOrderStatus(items, order.status);
+    if (!derivedStatus) return null;
+    const timestamps = (order.timestamps ?? {}) as unknown as OrderTimestamps;
+    const statusNow = new Date().toISOString();
+    if (derivedStatus === 'preparing') timestamps.preparingAt = statusNow;
+    else if (derivedStatus === 'ready') timestamps.readyAt = statusNow;
+    else if (derivedStatus === 'serving') timestamps.servingAt = statusNow;
+    auditTrail.push({
+      action: `order.auto_status_${derivedStatus}`,
+      performedBy: 'system',
+      performedAt: statusNow,
+      details: { trigger: 'item_status_change', previousStatus: order.status },
+    });
+    return { status: derivedStatus, timestamps };
+  }
+
   async updateOrderStatus(
     businessId: string,
     orderId: string,
     staffId: string,
     dto: UpdateOrderStatusDto,
   ) {
-    const existing = await this.prisma.order.findFirst({
-      where: { id: orderId, restaurantId: businessId, deletedAt: null },
-    });
-
-    if (!existing) {
-      throw new NotFoundException('Order not found');
-    }
-
-    if (existing.status === dto.status) {
-      throw new BadRequestException(`Order is already ${dto.status}`);
-    }
-
     // Validate status transitions with full state machine
     const validTransitions: Record<string, string[]> = {
       pending_approval: ['active', 'cancelled'],
@@ -945,161 +1396,178 @@ export class OrderService {
       refunded: [],
     };
 
-    const allowed = validTransitions[existing.status];
-    if (allowed && !allowed.includes(dto.status)) {
-      throw new BadRequestException(
-        `Cannot transition order from '${existing.status}' to '${dto.status}'`,
-      );
-    }
-
-    const now = new Date().toISOString();
-    const timestamps = existing.timestamps as unknown as OrderTimestamps;
-    const auditTrail = existing.auditTrail as unknown as OrderAuditEntry[];
-
-    // Update timestamps based on status
-    if (dto.status === 'active' && existing.status === 'pending_approval') {
-      timestamps.confirmedAt = now;
-    } else if (dto.status === 'preparing') {
-      timestamps.preparingAt = now;
-    } else if (dto.status === 'ready') {
-      timestamps.readyAt = now;
-    } else if (dto.status === 'serving') {
-      timestamps.servingAt = now;
-    } else if (dto.status === 'completed') {
-      timestamps.completedAt = now;
-    } else if (dto.status === 'cancelled') {
-      timestamps.cancelledAt = now;
-    }
-
-    // Add audit entry
-    auditTrail.push({
-      action: `order.status_${dto.status}`,
-      performedBy: staffId,
-      performedAt: now,
-      details: { reason: dto.reason, previousStatus: existing.status },
-    });
-
-    // Auto-advance item statuses when order is completed or cancelled
-    const items = existing.items as unknown as OrderItem[];
-    if (dto.status === 'completed') {
-      for (const item of items) {
-        if (item.status !== 'cancelled') {
-          item.status = 'served';
+    // Everything — the transition check included — runs on the row read
+    // under its lock, and the write is conditional on the status we checked.
+    // Two terminals completing at once: the second waits, sees `completed`
+    // and is refused, so inventory is deducted once (ORD-14).
+    const { order, previousStatus, existing } = await this.withLockedOrder(
+      businessId,
+      orderId,
+      async (tx, existing) => {
+        if (existing.status === dto.status) {
+          throw new ConflictException(`Order is already ${dto.status}`);
         }
-      }
-    } else if (dto.status === 'cancelled') {
-      for (const item of items) {
-        if (item.status !== 'cancelled' && item.status !== 'served') {
-          item.status = 'cancelled';
-        }
-      }
-    }
-
-    // Wrap order update, audit log, table session, and inventory deduction
-    // in a single transaction to ensure atomicity
-    const order = await this.prisma.$transaction(async (tx) => {
-      const updated = await tx.order.update({
-        where: { id: orderId },
-        data: {
-          status: dto.status,
-          items: items as unknown as object[],
-          timestamps: timestamps as unknown as object,
-          auditTrail: auditTrail as unknown as object[],
-          actualCompletionTime:
-            dto.status === 'completed' ? new Date() : undefined,
-        },
-        include: {
-          table: true,
-        },
-      });
-
-      // Create audit log
-      await tx.auditLog.create({
-        data: {
-          restaurantId: businessId,
-          userId: staffId,
-          action: `order.${dto.status}`,
-          resource: 'order',
-          resourceId: updated.id,
-          details: {
-            orderNumber: updated.orderNumber,
-            reason: dto.reason,
-          } as object,
-        },
-      });
-
-      // Auto-end table session when order is completed or cancelled (inside transaction)
-      if (
-        (dto.status === 'completed' || dto.status === 'cancelled') &&
-        existing.tableId
-      ) {
-        try {
-          await tx.table.update({
-            where: { id: existing.tableId },
-            data: {
-              status: 'available',
-              currentSession: null,
-            },
-          });
-          this.logger.log(
-            `Table session ended for table ${existing.tableId} (order ${dto.status})`,
-          );
-        } catch (err) {
-          this.logger.warn(
-            `Failed to end table session for table ${existing.tableId}: ${err}`,
+        const allowed = validTransitions[existing.status];
+        if (allowed && !allowed.includes(dto.status)) {
+          throw new BadRequestException(
+            `Cannot transition order from '${existing.status}' to '${dto.status}'`,
           );
         }
-      }
 
-      // Deduct inventory when order is completed (inside transaction for atomicity)
-      if (dto.status === 'completed') {
-        const menu = await this.menuService.getMenu(businessId);
-        const orderItems = existing.items as unknown as OrderItem[];
-        const deductions: {
-          inventoryItemId: string;
-          quantity: number;
-          unit: string;
-        }[] = [];
-
-        for (const orderItem of orderItems) {
-          if (orderItem.status === 'cancelled') continue;
-          const menuItem = menu.items.find(
-            (mi) => mi.id === orderItem.menuItemId,
+        // A settled order can't be cancelled with the money still held: the
+        // refund has to be processed first (it goes back through the gateway
+        // for online payments), then the order can be cancelled (ORD-16).
+        if (dto.status === 'cancelled') {
+          const state = deriveOrderPaymentState(
+            Number((existing.pricing as { total?: unknown })?.total ?? 0),
+            await loadOrderPayments(tx, existing),
           );
-          if (!menuItem?.ingredients?.length) continue;
-
-          for (const ingredient of menuItem.ingredients) {
-            deductions.push({
-              inventoryItemId: ingredient.inventoryItemId,
-              quantity: ingredient.quantityUsed * orderItem.quantity,
-              unit: ingredient.unit,
+          if (state.netPaid > MONEY_EPSILON) {
+            throw new BadRequestException({
+              code: 'REFUND_REQUIRED',
+              message: `This order has ${state.netPaid} paid on it. Refund the payment(s) before cancelling it.`,
             });
           }
         }
 
-        if (deductions.length > 0) {
-          await this.inventoryService.deductForOrder(
-            businessId,
-            orderId,
-            existing.orderNumber,
-            deductions,
-            staffId,
-            'System',
-            tx,
+        const now = new Date().toISOString();
+        const timestamps = existing.timestamps as unknown as OrderTimestamps;
+        const auditTrail = existing.auditTrail as unknown as OrderAuditEntry[];
+
+        if (dto.status === 'active' && existing.status === 'pending_approval') {
+          timestamps.confirmedAt = now;
+        } else if (dto.status === 'preparing') {
+          timestamps.preparingAt = now;
+        } else if (dto.status === 'ready') {
+          timestamps.readyAt = now;
+        } else if (dto.status === 'serving') {
+          timestamps.servingAt = now;
+        } else if (dto.status === 'completed') {
+          timestamps.completedAt = now;
+        } else if (dto.status === 'cancelled') {
+          timestamps.cancelledAt = now;
+        }
+
+        auditTrail.push({
+          action: `order.status_${dto.status}`,
+          performedBy: staffId,
+          performedAt: now,
+          details: { reason: dto.reason, previousStatus: existing.status },
+        });
+
+        // Auto-advance item statuses when order is completed or cancelled
+        const items = existing.items as unknown as OrderItem[];
+        if (dto.status === 'completed') {
+          for (const item of items) {
+            if (item.status !== 'cancelled') item.status = 'served';
+          }
+        } else if (dto.status === 'cancelled') {
+          for (const item of items) {
+            if (item.status !== 'cancelled' && item.status !== 'served') {
+              item.status = 'cancelled';
+            }
+          }
+        }
+
+        const written = await tx.order.updateMany({
+          where: {
+            id: orderId,
+            restaurantId: businessId,
+            status: existing.status,
+          },
+          data: {
+            status: dto.status,
+            items: items as unknown as object[],
+            timestamps: timestamps as unknown as object,
+            auditTrail: auditTrail as unknown as object[],
+            ...(dto.status === 'completed' && {
+              actualCompletionTime: new Date(),
+            }),
+          },
+        });
+        if (written.count !== 1) {
+          throw new ConflictException(
+            'This order was changed by someone else. Refresh and try again.',
           );
         }
-      }
 
-      return updated;
-    });
+        await tx.auditLog.create({
+          data: {
+            restaurantId: businessId,
+            userId: staffId,
+            action: `order.${dto.status}`,
+            resource: 'order',
+            resourceId: orderId,
+            details: {
+              orderNumber: existing.orderNumber,
+              reason: dto.reason,
+            } as object,
+          },
+        });
 
-    // Emit events — listeners handle WebSocket, loyalty, notifications asynchronously
+        // Free the table — only within this tenant (ORD-11).
+        if (
+          (dto.status === 'completed' || dto.status === 'cancelled') &&
+          existing.tableId
+        ) {
+          await tx.table.updateMany({
+            where: { id: existing.tableId, restaurantId: businessId },
+            data: { status: 'available', currentSession: Prisma.DbNull },
+          });
+        }
+
+        // Deduct inventory on completion, inside the transaction.
+        if (dto.status === 'completed') {
+          const menu = await this.menuService.getMenu(businessId);
+          const deductions: {
+            inventoryItemId: string;
+            quantity: number;
+            unit: string;
+          }[] = [];
+          for (const orderItem of items) {
+            if (orderItem.status === 'cancelled') continue;
+            const menuItem = menu.items.find(
+              (mi) => mi.id === orderItem.menuItemId,
+            );
+            if (!menuItem?.ingredients?.length) continue;
+            for (const ingredient of menuItem.ingredients) {
+              deductions.push({
+                inventoryItemId: ingredient.inventoryItemId,
+                quantity: ingredient.quantityUsed * orderItem.quantity,
+                unit: ingredient.unit,
+              });
+            }
+          }
+          if (deductions.length > 0) {
+            await this.inventoryService.deductForOrder(
+              businessId,
+              orderId,
+              existing.orderNumber,
+              deductions,
+              staffId,
+              'System',
+              tx,
+            );
+          }
+        }
+
+        const updated = await tx.order.findFirst({
+          where: { id: orderId, restaurantId: businessId },
+          include: { table: true },
+        });
+        return { order: updated, previousStatus: existing.status, existing };
+      },
+    );
+
+    // Emit events — listeners handle WebSocket, loyalty, coupons and
+    // notifications asynchronously. Loyalty is awarded by the order.completed
+    // job alone (idempotent on earn:<orderId>); there is no inline award.
     this.eventEmitter.emit(
       'order.status_changed',
       new OrderStatusChangedEvent(
         businessId,
         orderId,
-        existing.status,
+        previousStatus,
         dto.status,
         order,
       ),
@@ -1116,15 +1584,6 @@ export class OrderService {
           Number((existing.pricing as any)?.total || 0),
         ),
       );
-
-      // Loyalty points — still try inline since it's quick, but don't block response
-      if (existing.customerId) {
-        this.loyaltyService
-          .awardPointsForOrder(businessId, existing.customerId, orderId)
-          .catch((err) =>
-            this.logger.warn(`Failed to award loyalty points: ${err}`),
-          );
-      }
     }
 
     return { message: `Order ${dto.status}`, order };
@@ -1135,19 +1594,8 @@ export class OrderService {
     orderId: string,
     staffId: string,
     dto: AddItemsToOrderDto,
+    actor?: OrderActor,
   ) {
-    const existing = await this.prisma.order.findFirst({
-      where: { id: orderId, restaurantId: businessId, deletedAt: null },
-    });
-
-    if (!existing) {
-      throw new NotFoundException('Order not found');
-    }
-
-    if (existing.status !== 'active') {
-      throw new BadRequestException('Cannot modify a non-active order');
-    }
-
     // Validate prices and availability against menu database
     await this.validateItemPrices(businessId, dto.items);
 
@@ -1158,72 +1606,89 @@ export class OrderService {
       itemCategoryMap.set(mi.id, mi.categoryId);
     }
 
-    const now = new Date().toISOString();
-    const existingItems = existing.items as unknown as OrderItem[];
-    const auditTrail = existing.auditTrail as unknown as OrderAuditEntry[];
+    const result = await this.withLockedOrder(
+      businessId,
+      orderId,
+      async (tx, existing) => {
+        if (existing.status !== 'active') {
+          throw new BadRequestException('Cannot modify a non-active order');
+        }
+        const afterPayment = OrderService.assertCanEditSettledOrder(
+          existing,
+          actor,
+        );
 
-    // Create new items
-    const newItems: OrderItem[] = dto.items.map((item) => ({
-      id: uuidv4(),
-      menuItemId: item.menuItemId,
-      name: item.name,
-      quantity: item.quantity,
-      basePrice: item.basePrice,
-      totalPrice: this.calculateItemTotal(item),
-      modifiers: item.modifiers,
-      status: 'pending' as const,
-      categoryId: itemCategoryMap.get(item.menuItemId),
-    }));
+        const now = new Date().toISOString();
+        const existingItems = existing.items as unknown as OrderItem[];
+        const auditTrail = existing.auditTrail as unknown as OrderAuditEntry[];
 
-    const allItems = [...existingItems, ...newItems];
-
-    // Recalculate pricing
-    const existingPricing = existing.pricing as unknown as OrderPricing;
-    const pricing = this.calculatePricing(
-      allItems,
-      existingPricing.taxRate,
-      existingPricing.discountType
-        ? {
-            type: existingPricing.discountType,
-            value: existingPricing.discountValue,
+        const newItems: OrderItem[] = dto.items.map((item) => ({
+          id: uuidv4(),
+          menuItemId: item.menuItemId,
+          name: item.name,
+          quantity: item.quantity,
+          basePrice: item.basePrice,
+          totalPrice: this.calculateItemTotal(item),
+          modifiers: item.modifiers,
+          status: 'pending' as const,
+          categoryId: itemCategoryMap.get(item.menuItemId),
+        }));
+        // New lines are rated under the order's own tax context (legacy
+        // orders re-price at their blended rate regardless).
+        const existingPricing = existing.pricing as unknown as OrderPricing;
+        if (existingPricing.taxContext) {
+          const tax = await this.resolveTax(
+            businessId,
+            existing.customerId,
+            OrderService.pricingSettings(
+              (
+                await tx.restaurant.findUnique({
+                  where: { id: businessId },
+                  select: { settings: true },
+                })
+              )?.settings,
+            ).taxRate,
+          );
+          for (const item of newItems) {
+            const info =
+              existingPricing.taxContext.mode === tax.context.mode
+                ? tax.rateFor(item.menuItemId)
+                : { taxRate: Number(existingPricing.taxRate) || 0 };
+            item.taxRate = info.taxRate;
+            if ('taxCode' in info && info.taxCode) item.taxCode = info.taxCode;
           }
-        : undefined,
-      existingPricing.serviceCharge,
+        }
+        const allItems = [...existingItems, ...newItems];
+        const pricing = this.repriceFrom(
+          existing.pricing as unknown as OrderPricing,
+          allItems.filter((i) => i.status !== 'cancelled'),
+        );
+
+        auditTrail.push({
+          action: 'order.items_added',
+          performedBy: staffId,
+          performedAt: now,
+          details: {
+            itemsAdded: newItems.length,
+            newItemNames: newItems.map((i) => i.name),
+            ...(afterPayment && { afterPayment: true }),
+          },
+        });
+
+        return this.writeRepricedOrder(tx, existing, staffId, {
+          items: allItems,
+          pricing,
+          auditTrail,
+        });
+      },
     );
 
-    // Add audit entry
-    auditTrail.push({
-      action: 'order.items_added',
-      performedBy: staffId,
-      performedAt: now,
-      details: {
-        itemsAdded: newItems.length,
-        newItemNames: newItems.map((i) => i.name),
-      },
-    });
-
-    // Calculate new balance: new total minus what's already been paid.
-    // amountPaid = old total - old balance (works correctly with partial payments and refunds)
-    const amountPaid =
-      Number(existingPricing.total) - Number(existing.balanceDue);
-    const newBalanceDue = Math.max(0, pricing.total - amountPaid);
-
-    const order = await this.prisma.order.update({
-      where: { id: orderId },
-      data: {
-        items: allItems as unknown as object[],
-        pricing: pricing as unknown as object,
-        balanceDue: newBalanceDue,
-        auditTrail: auditTrail as unknown as object[],
-      },
-      include: {
-        table: true,
-      },
-    });
-
-    this.orderGateway.emitOrderUpdated(businessId, order);
-
-    return { message: 'Items added to order', order };
+    this.orderGateway.emitOrderUpdated(businessId, result.order);
+    return {
+      message: 'Items added to order',
+      order: result.order,
+      ...(result.state.excess > 0 && { refundDue: result.state.excess }),
+    };
   }
 
   async updateItemQuantity(
@@ -1231,190 +1696,158 @@ export class OrderService {
     orderId: string,
     staffId: string,
     dto: UpdateItemQuantityDto,
+    actor?: OrderActor,
   ) {
-    const existing = await this.prisma.order.findFirst({
-      where: { id: orderId, restaurantId: businessId, deletedAt: null },
-    });
+    const result = await this.withLockedOrder(
+      businessId,
+      orderId,
+      async (tx, existing) => {
+        if (existing.status !== 'active') {
+          throw new BadRequestException('Cannot modify a non-active order');
+        }
+        const items = existing.items as unknown as OrderItem[];
+        const item = items.find((i) => i.id === dto.itemId);
+        if (!item) throw new NotFoundException('Item not found in order');
+        if (item.status === 'cancelled') {
+          throw new BadRequestException('Cannot change a cancelled item');
+        }
+        const afterPayment = OrderService.assertCanEditSettledOrder(
+          existing,
+          actor,
+        );
 
-    if (!existing) {
-      throw new NotFoundException('Order not found');
-    }
+        const oldQuantity = item.quantity;
+        item.quantity = dto.quantity;
+        item.totalPrice = roundMoney(
+          (item.totalPrice / oldQuantity) * dto.quantity,
+        );
 
-    if (existing.status !== 'active') {
-      throw new BadRequestException('Cannot modify a non-active order');
-    }
+        const pricing = this.repriceFrom(
+          existing.pricing as unknown as OrderPricing,
+          items.filter((i) => i.status !== 'cancelled'),
+        );
+        const auditTrail = existing.auditTrail as unknown as OrderAuditEntry[];
+        auditTrail.push({
+          action: 'order.item_quantity_updated',
+          performedBy: staffId,
+          performedAt: new Date().toISOString(),
+          details: {
+            itemId: dto.itemId,
+            oldQuantity,
+            newQuantity: dto.quantity,
+            ...(afterPayment && { afterPayment: true }),
+          },
+        });
 
-    const items = existing.items as unknown as OrderItem[];
-    const itemIndex = items.findIndex((i) => i.id === dto.itemId);
-
-    if (itemIndex === -1) {
-      throw new NotFoundException('Item not found in order');
-    }
-
-    const now = new Date().toISOString();
-    const auditTrail = existing.auditTrail as unknown as OrderAuditEntry[];
-
-    // Update quantity and recalculate total
-    const item = items[itemIndex];
-    const oldQuantity = item.quantity;
-    item.quantity = dto.quantity;
-    item.totalPrice = (item.totalPrice / oldQuantity) * dto.quantity;
-
-    // Recalculate pricing
-    const existingPricing = existing.pricing as unknown as OrderPricing;
-    const pricing = this.calculatePricing(
-      items,
-      existingPricing.taxRate,
-      existingPricing.discountType
-        ? {
-            type: existingPricing.discountType,
-            value: existingPricing.discountValue,
-          }
-        : undefined,
-      existingPricing.serviceCharge,
+        return this.writeRepricedOrder(tx, existing, staffId, {
+          items,
+          pricing,
+          auditTrail,
+        });
+      },
     );
 
-    // Add audit entry
-    auditTrail.push({
-      action: 'order.item_quantity_updated',
-      performedBy: staffId,
-      performedAt: now,
-      details: { itemId: dto.itemId, oldQuantity, newQuantity: dto.quantity },
-    });
-
-    const amountPaid =
-      Number(existingPricing.total) - Number(existing.balanceDue);
-    const newBalanceDue = Math.max(0, pricing.total - amountPaid);
-
-    const order = await this.prisma.order.update({
-      where: { id: orderId },
-      data: {
-        items: items as unknown as object[],
-        pricing: pricing as unknown as object,
-        balanceDue: newBalanceDue,
-        auditTrail: auditTrail as unknown as object[],
-      },
-      include: {
-        table: true,
-      },
-    });
-
-    this.orderGateway.emitOrderUpdated(businessId, order);
-
-    return { message: 'Item quantity updated', order };
+    this.orderGateway.emitOrderUpdated(businessId, result.order);
+    return {
+      message: 'Item quantity updated',
+      order: result.order,
+      ...(result.state.excess > 0 && { refundDue: result.state.excess }),
+    };
   }
 
+  /**
+   * Item status changes from the KDS / floor. Enforced against
+   * ITEM_STATUS_TRANSITIONS: `served` and `cancelled` are terminal, so a
+   * cancelled (and already re-priced) item can never be brought back for
+   * free (ORD-08). Cancelling goes through cancelItem, which re-prices.
+   */
   async updateItemStatus(
     businessId: string,
     orderId: string,
     staffId: string,
     itemId: string,
-    status: 'pending' | 'preparing' | 'ready' | 'served' | 'cancelled',
+    status: ItemStatus,
   ) {
-    const existing = await this.prisma.order.findFirst({
-      where: { id: orderId, restaurantId: businessId, deletedAt: null },
-    });
+    OrderService.assertItemStatusValue(status);
+    const result = await this.withLockedOrder(
+      businessId,
+      orderId,
+      async (tx, existing) => {
+        const modifiableStatuses = ['active', 'preparing', 'ready'];
+        if (!modifiableStatuses.includes(existing.status)) {
+          throw new BadRequestException(
+            `Cannot modify items on an order with status '${existing.status}'`,
+          );
+        }
+        const items = existing.items as unknown as OrderItem[];
+        const item = items.find((i) => i.id === itemId);
+        if (!item) throw new NotFoundException('Item not found in order');
 
-    if (!existing) {
-      throw new NotFoundException('Order not found');
-    }
+        const oldStatus = item.status;
+        if (oldStatus === status) {
+          // Idempotent re-send from a KDS: nothing to change.
+          const order = await tx.order.findFirst({
+            where: { id: orderId, restaurantId: businessId },
+            include: { table: true },
+          });
+          return { order, derived: null, previousStatus: existing.status };
+        }
+        if (!OrderService.canMoveItem(oldStatus, status)) {
+          throw new BadRequestException(
+            `Cannot move an item from '${oldStatus}' to '${status}'`,
+          );
+        }
+        item.status = status;
 
-    const modifiableStatuses = ['active', 'preparing', 'ready'];
-    if (!modifiableStatuses.includes(existing.status)) {
-      throw new BadRequestException(
-        `Cannot modify items on an order with status '${existing.status}'`,
-      );
-    }
+        const auditTrail = existing.auditTrail as unknown as OrderAuditEntry[];
+        auditTrail.push({
+          action: 'order.item_status_updated',
+          performedBy: staffId,
+          performedAt: new Date().toISOString(),
+          details: { itemId, oldStatus, newStatus: status },
+        });
+        const derived = this.applyDerivedStatus(items, existing, auditTrail);
 
-    const items = existing.items as unknown as OrderItem[];
-    const itemIndex = items.findIndex((i) => i.id === itemId);
-
-    if (itemIndex === -1) {
-      throw new NotFoundException('Item not found in order');
-    }
-
-    const now = new Date().toISOString();
-    const auditTrail = existing.auditTrail as unknown as OrderAuditEntry[];
-
-    // Update item status
-    const oldStatus = items[itemIndex].status;
-    items[itemIndex].status = status;
-
-    // Add audit entry
-    auditTrail.push({
-      action: 'order.item_status_updated',
-      performedBy: staffId,
-      performedAt: now,
-      details: { itemId, oldStatus, newStatus: status },
-    });
-
-    const order = await this.prisma.order.update({
-      where: { id: orderId },
-      data: {
-        items: items as unknown as object[],
-        auditTrail: auditTrail as unknown as object[],
+        await tx.order.updateMany({
+          where: { id: orderId, restaurantId: businessId },
+          data: {
+            items: items as unknown as object[],
+            auditTrail: auditTrail as unknown as object[],
+            ...(derived && {
+              status: derived.status,
+              timestamps: derived.timestamps as unknown as object,
+            }),
+          },
+        });
+        const order = await tx.order.findFirst({
+          where: { id: orderId, restaurantId: businessId },
+          include: { table: true },
+        });
+        return { order, derived, previousStatus: existing.status };
       },
-      include: {
-        table: true,
-      },
-    });
+    );
 
-    // Emit WebSocket event for real-time updates
     this.orderGateway.emitItemStatusChanged(businessId, {
       orderId,
       itemId,
       status,
-      order,
+      order: result.order,
     });
-
-    // Auto-advance order status based on item statuses
-    const derivedStatus = this.deriveOrderStatus(items, existing.status);
-    if (derivedStatus) {
-      const timestamps = existing.timestamps as unknown as OrderTimestamps;
-      const statusNow = new Date().toISOString();
-
-      if (derivedStatus === 'preparing') timestamps.preparingAt = statusNow;
-      else if (derivedStatus === 'ready') timestamps.readyAt = statusNow;
-      else if (derivedStatus === 'serving') timestamps.servingAt = statusNow;
-
-      const orderAudit = existing.auditTrail as unknown as OrderAuditEntry[];
-      orderAudit.push({
-        action: `order.auto_status_${derivedStatus}`,
-        performedBy: 'system',
-        performedAt: statusNow,
-        details: {
-          trigger: 'item_status_change',
-          previousStatus: existing.status,
-        },
-      });
-
-      await this.prisma.order.update({
-        where: { id: orderId },
-        data: {
-          status: derivedStatus,
-          timestamps: timestamps as unknown as object,
-          auditTrail: orderAudit as unknown as object[],
-        },
-      });
-
+    if (result.derived) {
       this.eventEmitter.emit(
         'order.status_changed',
         new OrderStatusChangedEvent(
           businessId,
           orderId,
-          existing.status,
-          derivedStatus,
-          order,
+          result.previousStatus,
+          result.derived.status,
+          result.order,
         ),
       );
-
-      this.orderGateway.emitOrderUpdated(businessId, {
-        ...order,
-        status: derivedStatus,
-      });
+      this.orderGateway.emitOrderUpdated(businessId, result.order);
     }
 
-    return { message: 'Item status updated', order };
+    return { message: 'Item status updated', order: result.order };
   }
 
   async bulkUpdateItemStatuses(
@@ -1422,117 +1855,113 @@ export class OrderService {
     orderId: string,
     staffId: string,
     itemIds: string[],
-    status: 'pending' | 'preparing' | 'ready' | 'served' | 'cancelled',
+    status: ItemStatus,
   ) {
-    const existing = await this.prisma.order.findFirst({
-      where: { id: orderId, restaurantId: businessId, deletedAt: null },
-    });
-
-    if (!existing) {
-      throw new NotFoundException('Order not found');
+    OrderService.assertItemStatusValue(status);
+    if (!Array.isArray(itemIds) || itemIds.length === 0) {
+      throw new BadRequestException('itemIds must be a non-empty array');
     }
+    const result = await this.withLockedOrder(
+      businessId,
+      orderId,
+      async (tx, existing) => {
+        const modifiableStatuses = ['active', 'preparing', 'ready'];
+        if (!modifiableStatuses.includes(existing.status)) {
+          throw new BadRequestException(
+            `Cannot modify items on an order with status '${existing.status}'`,
+          );
+        }
 
-    const modifiableStatuses = ['active', 'preparing', 'ready'];
-    if (!modifiableStatuses.includes(existing.status)) {
-      throw new BadRequestException(
-        `Cannot modify items on an order with status '${existing.status}'`,
-      );
-    }
+        const items = existing.items as unknown as OrderItem[];
+        const auditTrail = existing.auditTrail as unknown as OrderAuditEntry[];
+        const now = new Date().toISOString();
+        const updatedItemIds: string[] = [];
+        const skippedItemIds: string[] = [];
 
-    const items = existing.items as unknown as OrderItem[];
-    const auditTrail = existing.auditTrail as unknown as OrderAuditEntry[];
-    const now = new Date().toISOString();
-    const updatedItemIds: string[] = [];
+        let found = 0;
+        for (const id of itemIds) {
+          const item = items.find((i) => i.id === id);
+          if (!item) continue;
+          found += 1;
+          if (item.status === status) continue; // already there: no-op
+          // Not allowed (e.g. a cancelled or served item): skip it rather
+          // than fail the whole KDS bump.
+          if (!OrderService.canMoveItem(item.status, status)) {
+            skippedItemIds.push(id);
+            continue;
+          }
+          const oldStatus = item.status;
+          item.status = status;
+          updatedItemIds.push(id);
+          auditTrail.push({
+            action: 'order.item_status_updated',
+            performedBy: staffId,
+            performedAt: now,
+            details: { itemId: id, oldStatus, newStatus: status },
+          });
+        }
 
-    for (const itemId of itemIds) {
-      const itemIndex = items.findIndex((i) => i.id === itemId);
-      if (itemIndex === -1) continue;
+        if (found === 0) {
+          throw new NotFoundException('No matching items found in order');
+        }
+        if (updatedItemIds.length === 0 && skippedItemIds.length > 0) {
+          throw new BadRequestException(
+            `None of these items can be moved to '${status}'`,
+          );
+        }
 
-      const oldStatus = items[itemIndex].status;
-      items[itemIndex].status = status;
-      updatedItemIds.push(itemId);
-
-      auditTrail.push({
-        action: 'order.item_status_updated',
-        performedBy: staffId,
-        performedAt: now,
-        details: { itemId, oldStatus, newStatus: status },
-      });
-    }
-
-    if (updatedItemIds.length === 0) {
-      throw new NotFoundException('No matching items found in order');
-    }
-
-    const order = await this.prisma.order.update({
-      where: { id: orderId },
-      data: {
-        items: items as unknown as object[],
-        auditTrail: auditTrail as unknown as object[],
+        const derived = this.applyDerivedStatus(items, existing, auditTrail);
+        await tx.order.updateMany({
+          where: { id: orderId, restaurantId: businessId },
+          data: {
+            items: items as unknown as object[],
+            auditTrail: auditTrail as unknown as object[],
+            ...(derived && {
+              status: derived.status,
+              timestamps: derived.timestamps as unknown as object,
+            }),
+          },
+        });
+        const order = await tx.order.findFirst({
+          where: { id: orderId, restaurantId: businessId },
+          include: { table: true },
+        });
+        return {
+          order,
+          derived,
+          previousStatus: existing.status,
+          updatedItemIds,
+          skippedItemIds,
+        };
       },
-      include: {
-        table: true,
-      },
-    });
+    );
 
-    // Emit a single WebSocket event for the bulk update
     this.orderGateway.emitItemStatusChanged(businessId, {
       orderId,
-      itemId: updatedItemIds.join(','),
+      itemId: result.updatedItemIds.join(','),
       status,
-      order,
+      order: result.order,
     });
-
-    // Auto-advance order status based on item statuses
-    const derivedStatus = this.deriveOrderStatus(items, existing.status);
-    if (derivedStatus) {
-      const timestamps = existing.timestamps as unknown as OrderTimestamps;
-      const statusNow = new Date().toISOString();
-
-      if (derivedStatus === 'preparing') timestamps.preparingAt = statusNow;
-      else if (derivedStatus === 'ready') timestamps.readyAt = statusNow;
-      else if (derivedStatus === 'serving') timestamps.servingAt = statusNow;
-
-      const orderAudit = existing.auditTrail as unknown as OrderAuditEntry[];
-      orderAudit.push({
-        action: `order.auto_status_${derivedStatus}`,
-        performedBy: 'system',
-        performedAt: statusNow,
-        details: {
-          trigger: 'item_status_change',
-          previousStatus: existing.status,
-        },
-      });
-
-      await this.prisma.order.update({
-        where: { id: orderId },
-        data: {
-          status: derivedStatus,
-          timestamps: timestamps as unknown as object,
-          auditTrail: orderAudit as unknown as object[],
-        },
-      });
-
+    if (result.derived) {
       this.eventEmitter.emit(
         'order.status_changed',
         new OrderStatusChangedEvent(
           businessId,
           orderId,
-          existing.status,
-          derivedStatus,
-          order,
+          result.previousStatus,
+          result.derived.status,
+          result.order,
         ),
       );
-
-      this.orderGateway.emitOrderUpdated(businessId, {
-        ...order,
-        status: derivedStatus,
-      });
+      this.orderGateway.emitOrderUpdated(businessId, result.order);
     }
 
     return {
-      message: `${updatedItemIds.length} item(s) status updated`,
-      order,
+      message: `${result.updatedItemIds.length} item(s) status updated`,
+      order: result.order,
+      ...(result.skippedItemIds.length > 0 && {
+        skippedItemIds: result.skippedItemIds,
+      }),
     };
   }
 
@@ -1541,79 +1970,63 @@ export class OrderService {
     orderId: string,
     staffId: string,
     itemId: string,
+    actor?: OrderActor,
   ) {
-    const existing = await this.prisma.order.findFirst({
-      where: { id: orderId, restaurantId: businessId, deletedAt: null },
-    });
+    const result = await this.withLockedOrder(
+      businessId,
+      orderId,
+      async (tx, existing) => {
+        if (existing.status !== 'active') {
+          throw new BadRequestException('Cannot modify a non-active order');
+        }
+        const items = existing.items as unknown as OrderItem[];
+        const itemToRemove = items.find((i) => i.id === itemId);
+        if (!itemToRemove) {
+          throw new NotFoundException('Item not found in order');
+        }
+        const filteredItems = items.filter((i) => i.id !== itemId);
+        if (
+          filteredItems.filter((i) => i.status !== 'cancelled').length === 0
+        ) {
+          throw new BadRequestException(
+            'Cannot remove the last item. Cancel the order instead.',
+          );
+        }
+        const afterPayment = OrderService.assertCanEditSettledOrder(
+          existing,
+          actor,
+        );
 
-    if (!existing) {
-      throw new NotFoundException('Order not found');
-    }
+        const pricing = this.repriceFrom(
+          existing.pricing as unknown as OrderPricing,
+          filteredItems.filter((i) => i.status !== 'cancelled'),
+        );
+        const auditTrail = existing.auditTrail as unknown as OrderAuditEntry[];
+        auditTrail.push({
+          action: 'order.item_removed',
+          performedBy: staffId,
+          performedAt: new Date().toISOString(),
+          details: {
+            itemId,
+            itemName: itemToRemove.name,
+            ...(afterPayment && { afterPayment: true }),
+          },
+        });
 
-    if (existing.status !== 'active') {
-      throw new BadRequestException('Cannot modify a non-active order');
-    }
-
-    const items = existing.items as unknown as OrderItem[];
-    const itemToRemove = items.find((i) => i.id === itemId);
-
-    if (!itemToRemove) {
-      throw new NotFoundException('Item not found in order');
-    }
-
-    const now = new Date().toISOString();
-    const auditTrail = existing.auditTrail as unknown as OrderAuditEntry[];
-
-    const filteredItems = items.filter((i) => i.id !== itemId);
-
-    if (filteredItems.length === 0) {
-      throw new BadRequestException(
-        'Cannot remove the last item. Cancel the order instead.',
-      );
-    }
-
-    // Recalculate pricing
-    const existingPricing = existing.pricing as unknown as OrderPricing;
-    const pricing = this.calculatePricing(
-      filteredItems,
-      existingPricing.taxRate,
-      existingPricing.discountType
-        ? {
-            type: existingPricing.discountType,
-            value: existingPricing.discountValue,
-          }
-        : undefined,
-      existingPricing.serviceCharge,
+        return this.writeRepricedOrder(tx, existing, staffId, {
+          items: filteredItems,
+          pricing,
+          auditTrail,
+        });
+      },
     );
 
-    // Add audit entry
-    auditTrail.push({
-      action: 'order.item_removed',
-      performedBy: staffId,
-      performedAt: now,
-      details: { itemId, itemName: itemToRemove.name },
-    });
-
-    const amountPaid =
-      Number(existingPricing.total) - Number(existing.balanceDue);
-    const newBalanceDue = Math.max(0, pricing.total - amountPaid);
-
-    const order = await this.prisma.order.update({
-      where: { id: orderId },
-      data: {
-        items: filteredItems as unknown as object[],
-        pricing: pricing as unknown as object,
-        balanceDue: newBalanceDue,
-        auditTrail: auditTrail as unknown as object[],
-      },
-      include: {
-        table: true,
-      },
-    });
-
-    this.orderGateway.emitOrderUpdated(businessId, order);
-
-    return { message: 'Item removed from order', order };
+    this.orderGateway.emitOrderUpdated(businessId, result.order);
+    return {
+      message: 'Item removed from order',
+      order: result.order,
+      ...(result.state.excess > 0 && { refundDue: result.state.excess }),
+    };
   }
 
   async cancelItem(
@@ -1622,168 +2035,154 @@ export class OrderService {
     staffId: string,
     itemId: string,
     dto: CancelItemDto,
+    actor?: OrderActor,
   ) {
-    const existing = await this.prisma.order.findFirst({
-      where: { id: orderId, restaurantId: businessId, deletedAt: null },
-    });
+    const result = await this.withLockedOrder(
+      businessId,
+      orderId,
+      async (tx, existing) => {
+        const modifiableStatuses = ['active', 'preparing', 'ready'];
+        if (!modifiableStatuses.includes(existing.status)) {
+          throw new BadRequestException(
+            `Cannot cancel items on an order with status '${existing.status}'`,
+          );
+        }
+        const items = existing.items as unknown as OrderItem[];
+        const item = items.find((i) => i.id === itemId);
+        if (!item) throw new NotFoundException('Item not found in order');
+        if (item.status === 'cancelled') {
+          throw new BadRequestException('Item is already cancelled');
+        }
+        if (item.status === 'served') {
+          throw new BadRequestException('Cannot cancel a served item');
+        }
+        const afterPayment = OrderService.assertCanEditSettledOrder(
+          existing,
+          actor,
+        );
 
-    if (!existing) {
-      throw new NotFoundException('Order not found');
-    }
+        const now = new Date().toISOString();
+        const auditTrail = existing.auditTrail as unknown as OrderAuditEntry[];
 
-    const modifiableStatuses = ['active', 'preparing', 'ready'];
-    if (!modifiableStatuses.includes(existing.status)) {
-      throw new BadRequestException(
-        `Cannot cancel items on an order with status '${existing.status}'`,
-      );
-    }
+        item.status = 'cancelled';
+        item.cancellationReason = dto.reason;
+        item.cancellationNote = dto.note;
+        item.cancelledBy = staffId;
+        item.cancelledAt = now;
 
-    const items = existing.items as unknown as OrderItem[];
-    const itemIndex = items.findIndex((i) => i.id === itemId);
+        const activeItems = items.filter((i) => i.status !== 'cancelled');
+        const existingPricing = existing.pricing as unknown as OrderPricing;
+        // Nothing left: a zero bill (no flat service charge on an empty order).
+        const pricing =
+          activeItems.length === 0
+            ? priceOrder({ lines: [], tax: { mode: 'flat' } })
+            : this.repriceFrom(existingPricing, activeItems);
 
-    if (itemIndex === -1) {
-      throw new NotFoundException('Item not found in order');
-    }
+        auditTrail.push({
+          action: 'order.item_cancelled',
+          performedBy: staffId,
+          performedAt: now,
+          details: {
+            itemId,
+            itemName: item.name,
+            reason: dto.reason,
+            note: dto.note,
+            ...(afterPayment && { afterPayment: true }),
+          },
+        });
 
-    if (items[itemIndex].status === 'cancelled') {
-      throw new BadRequestException('Item is already cancelled');
-    }
+        // Last item: the order itself is cancelled — same rule as a direct
+        // cancel, so money still held must be refunded first (ORD-16).
+        if (activeItems.length === 0) {
+          const held = deriveOrderPaymentState(
+            0,
+            await loadOrderPayments(tx, existing),
+          );
+          if (held.netPaid > MONEY_EPSILON) {
+            throw new BadRequestException({
+              code: 'REFUND_REQUIRED',
+              message: `This is the last item and the order has ${held.netPaid} paid on it. Refund the payment(s) before cancelling it.`,
+            });
+          }
+          const timestamps = existing.timestamps as unknown as OrderTimestamps;
+          timestamps.cancelledAt = now;
+          auditTrail.push({
+            action: 'order.status_cancelled',
+            performedBy: staffId,
+            performedAt: now,
+            details: {
+              reason: 'all items cancelled',
+              previousStatus: existing.status,
+            },
+          });
+          const written = await this.writeRepricedOrder(tx, existing, staffId, {
+            items,
+            pricing,
+            auditTrail,
+            status: 'cancelled',
+            timestamps,
+          });
+          if (existing.tableId) {
+            await tx.table.updateMany({
+              where: { id: existing.tableId, restaurantId: businessId },
+              data: { status: 'available', currentSession: Prisma.DbNull },
+            });
+          }
+          return {
+            ...written,
+            orderCancelled: true,
+            derived: null,
+            previousStatus: existing.status,
+          };
+        }
 
-    if (items[itemIndex].status === 'served') {
-      throw new BadRequestException('Cannot cancel a served item');
-    }
-
-    const now = new Date().toISOString();
-    const auditTrail = existing.auditTrail as unknown as OrderAuditEntry[];
-
-    // Mark item as cancelled with reason
-    items[itemIndex].status = 'cancelled';
-    items[itemIndex].cancellationReason = dto.reason;
-    items[itemIndex].cancellationNote = dto.note;
-    items[itemIndex].cancelledBy = staffId;
-    items[itemIndex].cancelledAt = now;
-
-    // Recalculate pricing excluding cancelled items
-    const activeItems = items.filter((i) => i.status !== 'cancelled');
-    const existingPricing = existing.pricing as unknown as OrderPricing;
-
-    let newPricing: OrderPricing;
-    if (activeItems.length === 0) {
-      newPricing = {
-        subtotal: 0,
-        taxRate: 0,
-        taxAmount: 0,
-        discountAmount: 0,
-        total: 0,
-      };
-    } else {
-      const discount =
-        existingPricing.discountType && existingPricing.discountValue
-          ? {
-              type: existingPricing.discountType,
-              value: existingPricing.discountValue,
-            }
-          : undefined;
-      newPricing = this.calculatePricing(
-        activeItems,
-        existingPricing.taxRate,
-        discount,
-        existingPricing.serviceCharge,
-      );
-    }
-
-    auditTrail.push({
-      action: 'order.item_cancelled',
-      performedBy: staffId,
-      performedAt: now,
-      details: {
-        itemId,
-        itemName: items[itemIndex].name,
-        reason: dto.reason,
-        note: dto.note,
+        const derived = this.applyDerivedStatus(items, existing, auditTrail);
+        const written = await this.writeRepricedOrder(tx, existing, staffId, {
+          items,
+          pricing,
+          auditTrail,
+          ...(derived && {
+            status: derived.status,
+            timestamps: derived.timestamps,
+          }),
+        });
+        return {
+          ...written,
+          orderCancelled: false,
+          derived,
+          previousStatus: existing.status,
+        };
       },
-    });
-
-    const amountPaid =
-      Number(existingPricing.total) - Number(existing.balanceDue);
-    const newBalanceDue =
-      activeItems.length === 0 ? 0 : Math.max(0, newPricing.total - amountPaid);
-
-    const order = await this.prisma.order.update({
-      where: { id: orderId },
-      data: {
-        items: items as unknown as object[],
-        pricing: newPricing as unknown as object,
-        balanceDue: newBalanceDue,
-        auditTrail: auditTrail as unknown as object[],
-      },
-      include: { table: true },
-    });
+    );
 
     this.orderGateway.emitItemStatusChanged(businessId, {
       orderId,
       itemId,
       status: 'cancelled',
-      order,
+      order: result.order,
     });
 
-    // Auto-cancel order when all items are cancelled
-    if (activeItems.length === 0 && existing.status !== 'cancelled') {
-      const cancelTimestamps =
-        existing.timestamps as unknown as OrderTimestamps;
-      cancelTimestamps.cancelledAt = new Date().toISOString();
-
-      await this.prisma.order.update({
-        where: { id: orderId },
-        data: {
-          status: 'cancelled',
-          balanceDue: 0,
-          timestamps: cancelTimestamps as unknown as object,
-        },
-      });
-
-      if (existing.tableId) {
-        try {
-          await this.tableService.endSession(
-            businessId,
-            existing.tableId,
-            staffId,
-          );
-        } catch (err) {
-          this.logger.warn(`Failed to end table session: ${err}`);
-        }
-      }
-
-      this.orderGateway.emitOrderUpdated(businessId, {
-        ...order,
-        status: 'cancelled',
-      });
-
-      return {
-        message: 'Item cancelled',
-        order: { ...order, status: 'cancelled' },
-      };
+    if (result.orderCancelled || result.derived) {
+      // Same event the normal status path emits, so coupon release and
+      // loyalty reversal listeners run for an order cancelled item by item.
+      this.eventEmitter.emit(
+        'order.status_changed',
+        new OrderStatusChangedEvent(
+          businessId,
+          orderId,
+          result.previousStatus,
+          result.orderCancelled ? 'cancelled' : result.derived!.status,
+          result.order,
+        ),
+      );
+      this.orderGateway.emitOrderUpdated(businessId, result.order);
     }
 
-    // Auto-advance order status after cancellation
-    const derivedStatus = this.deriveOrderStatus(items, existing.status);
-    if (derivedStatus) {
-      const timestamps = existing.timestamps as unknown as OrderTimestamps;
-      const statusNow = new Date().toISOString();
-      if (derivedStatus === 'preparing') timestamps.preparingAt = statusNow;
-      else if (derivedStatus === 'ready') timestamps.readyAt = statusNow;
-      else if (derivedStatus === 'serving') timestamps.servingAt = statusNow;
-
-      await this.prisma.order.update({
-        where: { id: orderId },
-        data: {
-          status: derivedStatus,
-          timestamps: timestamps as unknown as object,
-        },
-      });
-    }
-
-    return { message: 'Item cancelled', order };
+    return {
+      message: 'Item cancelled',
+      order: result.order,
+      ...(result.state.excess > 0 && { refundDue: result.state.excess }),
+    };
   }
 
   async transferOrder(
@@ -1878,117 +2277,102 @@ export class OrderService {
     staffId: string,
     dto: MergeOrderDto,
   ) {
-    const targetOrder = await this.prisma.order.findFirst({
-      where: { id: targetOrderId, restaurantId: businessId, deletedAt: null },
-      include: { table: true },
-    });
-
-    if (!targetOrder) {
-      throw new NotFoundException('Target order not found');
-    }
-
-    const sourceOrder = await this.prisma.order.findFirst({
-      where: {
-        id: dto.sourceOrderId,
-        restaurantId: businessId,
-        deletedAt: null,
-      },
-      include: { table: true },
-    });
-
-    if (!sourceOrder) {
-      throw new NotFoundException('Source order not found');
-    }
-
     if (targetOrderId === dto.sourceOrderId) {
       throw new BadRequestException('Cannot merge an order with itself');
     }
 
-    for (const o of [targetOrder, sourceOrder]) {
-      if (o.status === 'completed' || o.status === 'cancelled') {
+    const result = await this.prisma.$transaction(async (tx) => {
+      // Lock both orders, in a stable order so two opposite merges can't
+      // deadlock, then read them fresh.
+      for (const id of [targetOrderId, dto.sourceOrderId].sort()) {
+        await lockOrderForPayment(tx, id, businessId);
+      }
+      const [targetOrder, sourceOrder] = await Promise.all([
+        tx.order.findFirst({
+          where: {
+            id: targetOrderId,
+            restaurantId: businessId,
+            deletedAt: null,
+          },
+        }),
+        tx.order.findFirst({
+          where: {
+            id: dto.sourceOrderId,
+            restaurantId: businessId,
+            deletedAt: null,
+          },
+        }),
+      ]);
+      if (!targetOrder) throw new NotFoundException('Target order not found');
+      if (!sourceOrder) throw new NotFoundException('Source order not found');
+
+      for (const o of [targetOrder, sourceOrder]) {
+        if (['completed', 'cancelled', 'pending_approval'].includes(o.status)) {
+          throw new BadRequestException(
+            `Order ${o.orderNumber} is ${o.status} and cannot be merged`,
+          );
+        }
+      }
+
+      // Payments can't move between orders; merging a paid source would leave
+      // its money on a cancelled order (ORD-10).
+      const sourceState = deriveOrderPaymentState(
+        Number((sourceOrder.pricing as { total?: unknown })?.total ?? 0),
+        await loadOrderPayments(tx, sourceOrder),
+      );
+      if (sourceState.grossPaid > MONEY_EPSILON) {
         throw new BadRequestException(
-          `Order ${o.orderNumber} is ${o.status} and cannot be merged`,
+          `Order ${sourceOrder.orderNumber} already has payments. Merge the other way round, or refund it first.`,
         );
       }
-    }
 
-    const now = new Date().toISOString();
-    const sourceItems = sourceOrder.items as unknown as OrderItem[];
-    const targetItems = targetOrder.items as unknown as OrderItem[];
-    const mergedItems = [...targetItems, ...sourceItems];
+      const now = new Date().toISOString();
+      const sourceItems = sourceOrder.items as unknown as OrderItem[];
+      const targetItems = targetOrder.items as unknown as OrderItem[];
+      const mergedItems = [...targetItems, ...sourceItems];
+      const newPricing = this.repriceFrom(
+        targetOrder.pricing as unknown as OrderPricing,
+        mergedItems.filter((i) => i.status !== 'cancelled'),
+      );
 
-    // Recalculate pricing for merged order
-    const activeItems = mergedItems.filter((i) => i.status !== 'cancelled');
-    const existingPricing = targetOrder.pricing as unknown as OrderPricing;
-    const discount =
-      existingPricing.discountType && existingPricing.discountValue
-        ? {
-            type: existingPricing.discountType,
-            value: existingPricing.discountValue,
-          }
-        : undefined;
-
-    const newPricing = this.calculatePricing(
-      activeItems,
-      existingPricing.taxRate,
-      discount,
-      existingPricing.serviceCharge,
-    );
-
-    const targetAudit = targetOrder.auditTrail as unknown as OrderAuditEntry[];
-    const sourceAudit = sourceOrder.auditTrail as unknown as OrderAuditEntry[];
-
-    targetAudit.push({
-      action: 'order.merged_in',
-      performedBy: staffId,
-      performedAt: now,
-      details: {
-        sourceOrderId: sourceOrder.id,
-        sourceOrderNumber: sourceOrder.orderNumber,
-        itemsMerged: sourceItems.length,
-      },
-    });
-
-    sourceAudit.push({
-      action: 'order.merged_out',
-      performedBy: staffId,
-      performedAt: now,
-      details: {
-        targetOrderId: targetOrder.id,
-        targetOrderNumber: targetOrder.orderNumber,
-      },
-    });
-
-    const sourcePricing = sourceOrder.pricing as unknown as OrderPricing;
-    const amountPaidTarget =
-      Number(existingPricing.total) - Number(targetOrder.balanceDue);
-    const amountPaidSource =
-      Number(sourcePricing.total) - Number(sourceOrder.balanceDue);
-    const mergedBalanceDue = Math.max(
-      0,
-      newPricing.total - amountPaidTarget - amountPaidSource,
-    );
-
-    const result = await this.prisma.$transaction(async (tx) => {
-      const updated = await tx.order.update({
-        where: { id: targetOrderId },
-        data: {
-          items: mergedItems as unknown as object[],
-          pricing: newPricing as unknown as object,
-          balanceDue: mergedBalanceDue,
-          auditTrail: targetAudit as unknown as object[],
+      const targetAudit =
+        targetOrder.auditTrail as unknown as OrderAuditEntry[];
+      const sourceAudit =
+        sourceOrder.auditTrail as unknown as OrderAuditEntry[];
+      targetAudit.push({
+        action: 'order.merged_in',
+        performedBy: staffId,
+        performedAt: now,
+        details: {
+          sourceOrderId: sourceOrder.id,
+          sourceOrderNumber: sourceOrder.orderNumber,
+          itemsMerged: sourceItems.length,
         },
-        include: { table: true },
+      });
+      sourceAudit.push({
+        action: 'order.merged_out',
+        performedBy: staffId,
+        performedAt: now,
+        details: {
+          targetOrderId: targetOrder.id,
+          targetOrderNumber: targetOrder.orderNumber,
+        },
+      });
+
+      const written = await this.writeRepricedOrder(tx, targetOrder, staffId, {
+        items: mergedItems,
+        pricing: newPricing,
+        auditTrail: targetAudit,
       });
 
       const sourceTimestamps =
         sourceOrder.timestamps as unknown as OrderTimestamps;
       sourceTimestamps.cancelledAt = now;
-
-      await tx.order.update({
-        where: { id: dto.sourceOrderId },
+      await tx.order.updateMany({
+        where: { id: dto.sourceOrderId, restaurantId: businessId },
         data: {
           status: 'cancelled',
+          balanceDue: 0,
           timestamps: sourceTimestamps as unknown as object,
           auditTrail: sourceAudit as unknown as object[],
         },
@@ -2009,15 +2393,15 @@ export class OrderService {
         },
       });
 
-      return updated;
+      return { updated: written.order, sourceOrder };
     });
 
     // End source table session
-    if (sourceOrder.tableId) {
+    if (result.sourceOrder.tableId) {
       try {
         await this.tableService.endSession(
           businessId,
-          sourceOrder.tableId,
+          result.sourceOrder.tableId,
           staffId,
         );
       } catch (err) {
@@ -2025,9 +2409,21 @@ export class OrderService {
       }
     }
 
-    this.orderGateway.emitOrderUpdated(businessId, result);
+    // The source order was cancelled by the merge: same event as the normal
+    // status path, so its coupon is released and loyalty reversed.
+    this.eventEmitter.emit(
+      'order.status_changed',
+      new OrderStatusChangedEvent(
+        businessId,
+        result.sourceOrder.id,
+        result.sourceOrder.status,
+        'cancelled',
+        { ...result.sourceOrder, status: 'cancelled' },
+      ),
+    );
+    this.orderGateway.emitOrderUpdated(businessId, result.updated);
 
-    return { message: 'Orders merged', order: result };
+    return { message: 'Orders merged', order: result.updated };
   }
 
   async splitOrder(
@@ -2037,27 +2433,23 @@ export class OrderService {
     staffName: string,
     dto: SplitOrderDto,
   ) {
-    const sourceOrder = await this.prisma.order.findFirst({
+    const preview = await this.prisma.order.findFirst({
       where: { id: orderId, restaurantId: businessId, deletedAt: null },
-      include: { table: true },
+      select: { items: true },
     });
-
-    if (!sourceOrder) {
-      throw new NotFoundException('Order not found');
-    }
-
-    const modifiableStatuses = ['active', 'preparing', 'ready'];
-    if (!modifiableStatuses.includes(sourceOrder.status)) {
-      throw new BadRequestException(
-        `Cannot split a ${sourceOrder.status} order`,
-      );
+    if (!preview) throw new NotFoundException('Order not found');
+    const previewItems = preview.items as unknown as OrderItem[];
+    if (!previewItems.some((i) => !dto.itemIds.includes(i.id))) {
+      // All items move: that's a transfer.
+      return this.transferOrder(businessId, orderId, staffId, {
+        targetTableId: dto.targetTableId,
+      });
     }
 
     const targetTable = await this.tableService.findByIdOrFail(
       businessId,
       dto.targetTableId,
     );
-
     if (
       targetTable.status !== 'available' &&
       targetTable.status !== 'reserved'
@@ -2067,130 +2459,148 @@ export class OrderService {
       );
     }
 
-    const allItems = sourceOrder.items as unknown as OrderItem[];
-    const itemsToMove = allItems.filter((i) => dto.itemIds.includes(i.id));
-    const itemsToKeep = allItems.filter((i) => !dto.itemIds.includes(i.id));
+    const result = await this.withLockedOrder(
+      businessId,
+      orderId,
+      async (tx, sourceOrder) => {
+        const modifiableStatuses = ['active', 'preparing', 'ready'];
+        if (!modifiableStatuses.includes(sourceOrder.status)) {
+          throw new BadRequestException(
+            `Cannot split a ${sourceOrder.status} order`,
+          );
+        }
 
-    if (itemsToMove.length === 0) {
-      throw new BadRequestException('No matching items found to split');
-    }
+        const allItems = sourceOrder.items as unknown as OrderItem[];
+        const itemsToMove = allItems.filter((i) => dto.itemIds.includes(i.id));
+        const itemsToKeep = allItems.filter((i) => !dto.itemIds.includes(i.id));
+        if (itemsToMove.length === 0) {
+          throw new BadRequestException('No matching items found to split');
+        }
+        if (itemsToKeep.length === 0) {
+          throw new ConflictException(
+            'The order changed while splitting. Refresh and try again.',
+          );
+        }
 
-    // If all items are being moved, treat as transfer instead
-    if (itemsToKeep.length === 0) {
-      return this.transferOrder(businessId, orderId, staffId, {
-        targetTableId: dto.targetTableId,
-      });
-    }
+        const now = new Date().toISOString();
+        const existingPricing = sourceOrder.pricing as unknown as OrderPricing;
+        const sourcePricing = this.repriceFrom(
+          existingPricing,
+          itemsToKeep.filter((i) => i.status !== 'cancelled'),
+        );
 
-    const now = new Date().toISOString();
-    const existingPricing = sourceOrder.pricing as unknown as OrderPricing;
-    const discountConfig =
-      existingPricing.discountType && existingPricing.discountValue
-        ? {
-            type: existingPricing.discountType,
-            value: existingPricing.discountValue,
-          }
-        : undefined;
+        // What was already paid stays on the source order (payments can't be
+        // split). It must still be covered by the items that remain, or the
+        // customer would be charged twice for the moved ones (ORD-10).
+        const paid = deriveOrderPaymentState(
+          sourcePricing.total,
+          await loadOrderPayments(tx, sourceOrder),
+        );
+        if (paid.grossPaid > sourcePricing.total + MONEY_EPSILON) {
+          throw new BadRequestException(
+            `${paid.grossPaid} has already been paid on this order, more than the ${sourcePricing.total} the remaining items would cost. Move fewer items.`,
+          );
+        }
 
-    // Recalculate pricing for both orders
-    const keepActive = itemsToKeep.filter((i) => i.status !== 'cancelled');
-    const moveActive = itemsToMove.filter((i) => i.status !== 'cancelled');
+        // The new order keeps a percentage discount (a fixed one stays on the
+        // source) and the business's service-charge rate.
+        const newPricing = this.repriceFrom(
+          {
+            ...existingPricing,
+            ...(existingPricing.discountType !== 'percentage' && {
+              discountType: undefined,
+              discountValue: undefined,
+            }),
+            // A legacy flat service charge stays on the source order.
+            ...(existingPricing.serviceChargeRate == null && {
+              serviceCharge: 0,
+            }),
+          },
+          itemsToMove.filter((i) => i.status !== 'cancelled'),
+        );
 
-    const sourcePricing = this.calculatePricing(
-      keepActive,
-      existingPricing.taxRate,
-      discountConfig,
-      existingPricing.serviceCharge,
-    );
-
-    const newPricing = this.calculatePricing(
-      moveActive,
-      existingPricing.taxRate,
-      undefined,
-      0,
-    );
-
-    const sourceAudit = sourceOrder.auditTrail as unknown as OrderAuditEntry[];
-
-    const result = await this.prisma.$transaction(async (tx) => {
-      sourceAudit.push({
-        action: 'order.split_out',
-        performedBy: staffId,
-        performedAt: now,
-        details: {
-          itemIds: dto.itemIds,
-          targetTableId: dto.targetTableId,
-          targetTableNumber: targetTable.tableNumber,
-        },
-      });
-
-      const updatedSource = await tx.order.update({
-        where: { id: orderId },
-        data: {
-          items: itemsToKeep as unknown as object[],
-          pricing: sourcePricing as unknown as object,
-          balanceDue: sourcePricing.total,
-          auditTrail: sourceAudit as unknown as object[],
-        },
-        include: { table: true },
-      });
-
-      const newOrderNumber = generateOrderNumber();
-      const newOrder = await tx.order.create({
-        data: {
-          orderNumber: newOrderNumber,
-          restaurantId: businessId,
-          // Inherit from the order being split, not the outlet's current
-          // setting -- a split must never reinterpret the money it carries.
-          currency: sourceOrder.currency,
-          customerId: sourceOrder.customerId,
-          tableId: dto.targetTableId,
-          tableNumber: targetTable.tableNumber,
-          staffId,
-          staffName,
-          orderType: sourceOrder.orderType,
-          customerInfo: sourceOrder.customerInfo as object,
-          items: itemsToMove as unknown as object[],
-          pricing: newPricing as unknown as object,
-          discountsApplied: [],
-          paymentStatus: 'pending',
-          balanceDue: newPricing.total,
-          status: sourceOrder.status,
-          priority: sourceOrder.priority,
-          timestamps: { placedAt: now } as object,
-          auditTrail: [
-            {
-              action: 'order.split_in',
-              performedBy: staffId,
-              performedAt: now,
-              details: {
-                sourceOrderId: sourceOrder.id,
-                sourceOrderNumber: sourceOrder.orderNumber,
-              },
-            },
-          ] as object[],
-        },
-        include: { table: true },
-      });
-
-      await tx.auditLog.create({
-        data: {
-          restaurantId: businessId,
-          userId: staffId,
-          action: 'order.split',
-          resource: 'order',
-          resourceId: orderId,
+        const sourceAudit =
+          sourceOrder.auditTrail as unknown as OrderAuditEntry[];
+        sourceAudit.push({
+          action: 'order.split_out',
+          performedBy: staffId,
+          performedAt: now,
           details: {
-            sourceOrderNumber: sourceOrder.orderNumber,
-            newOrderNumber,
-            itemCount: itemsToMove.length,
+            itemIds: dto.itemIds,
+            targetTableId: dto.targetTableId,
             targetTableNumber: targetTable.tableNumber,
-          } as object,
-        },
-      });
+            paidOnSource: paid.grossPaid,
+          },
+        });
 
-      return { updatedSource, newOrder };
-    });
+        const written = await this.writeRepricedOrder(
+          tx,
+          sourceOrder,
+          staffId,
+          {
+            items: itemsToKeep,
+            pricing: sourcePricing,
+            auditTrail: sourceAudit,
+          },
+        );
+
+        const newOrderNumber = generateOrderNumber();
+        const newOrder = await tx.order.create({
+          data: {
+            orderNumber: newOrderNumber,
+            restaurantId: businessId,
+            // Inherit from the order being split, not the outlet's current
+            // setting -- a split must never reinterpret the money it carries.
+            currency: sourceOrder.currency,
+            customerId: sourceOrder.customerId,
+            tableId: dto.targetTableId,
+            tableNumber: targetTable.tableNumber,
+            staffId,
+            staffName,
+            orderType: sourceOrder.orderType,
+            customerInfo: sourceOrder.customerInfo as object,
+            items: itemsToMove as unknown as object[],
+            pricing: newPricing as unknown as object,
+            discountsApplied: [],
+            paymentStatus: newPricing.total > 0 ? 'pending' : 'paid',
+            balanceDue: newPricing.total,
+            status: sourceOrder.status,
+            priority: sourceOrder.priority,
+            timestamps: { placedAt: now } as object,
+            auditTrail: [
+              {
+                action: 'order.split_in',
+                performedBy: staffId,
+                performedAt: now,
+                details: {
+                  sourceOrderId: sourceOrder.id,
+                  sourceOrderNumber: sourceOrder.orderNumber,
+                },
+              },
+            ] as object[],
+          },
+          include: { table: true },
+        });
+
+        await tx.auditLog.create({
+          data: {
+            restaurantId: businessId,
+            userId: staffId,
+            action: 'order.split',
+            resource: 'order',
+            resourceId: orderId,
+            details: {
+              sourceOrderNumber: sourceOrder.orderNumber,
+              newOrderNumber,
+              itemCount: itemsToMove.length,
+              targetTableNumber: targetTable.tableNumber,
+            } as object,
+          },
+        });
+
+        return { updatedSource: written.order, newOrder };
+      },
+    );
 
     // Start session on target table
     await this.tableService.startSession(
@@ -2220,76 +2630,80 @@ export class OrderService {
     orderId: string,
     staffId: string,
     dto: ApplyDiscountDto,
+    actor?: OrderActor,
   ) {
-    const existing = await this.prisma.order.findFirst({
-      where: { id: orderId, restaurantId: businessId, deletedAt: null },
-    });
+    const result = await this.withLockedOrder(
+      businessId,
+      orderId,
+      async (tx, existing) => {
+        if (existing.status !== 'active') {
+          throw new BadRequestException('Cannot modify a non-active order');
+        }
+        const afterPayment = OrderService.assertCanEditSettledOrder(
+          existing,
+          actor,
+        );
 
-    if (!existing) {
-      throw new NotFoundException('Order not found');
-    }
+        const items = existing.items as unknown as OrderItem[];
+        const activeItems = items.filter((i) => i.status !== 'cancelled');
+        const subtotal = roundMoney(
+          activeItems.reduce((sum, item) => sum + item.totalPrice, 0),
+        );
+        OrderService.assertDiscountAllowed(
+          { type: dto.type, value: dto.value },
+          subtotal,
+          actor,
+        );
 
-    if (existing.status !== 'active') {
-      throw new BadRequestException('Cannot modify a non-active order');
-    }
+        const existingPricing = existing.pricing as unknown as OrderPricing;
+        // The new discount replaces the previous one (it is not stacked).
+        const pricing = this.repriceFrom(
+          {
+            ...existingPricing,
+            discountType: dto.type,
+            discountValue: dto.value,
+          },
+          activeItems,
+        );
 
-    const now = new Date().toISOString();
-    const items = existing.items as unknown as OrderItem[];
-    const existingPricing = existing.pricing as unknown as OrderPricing;
-    const discountsApplied =
-      existing.discountsApplied as unknown as OrderDiscount[];
-    const auditTrail = existing.auditTrail as unknown as OrderAuditEntry[];
+        const discountsApplied =
+          (existing.discountsApplied as unknown as OrderDiscount[]) || [];
+        discountsApplied.push({
+          id: uuidv4(),
+          code: dto.code,
+          type: dto.type,
+          value: dto.value,
+          amount: pricing.discountAmount,
+          reason: dto.reason,
+        });
 
-    // Calculate new pricing with discount
-    const pricing = this.calculatePricing(
-      items,
-      existingPricing.taxRate,
-      { type: dto.type, value: dto.value },
-      existingPricing.serviceCharge,
+        const auditTrail = existing.auditTrail as unknown as OrderAuditEntry[];
+        auditTrail.push({
+          action: 'order.discount_applied',
+          performedBy: staffId,
+          performedAt: new Date().toISOString(),
+          details: {
+            type: dto.type,
+            value: dto.value,
+            amount: pricing.discountAmount,
+            ...(afterPayment && { afterPayment: true }),
+          },
+        });
+
+        return this.writeRepricedOrder(tx, existing, staffId, {
+          pricing,
+          discountsApplied,
+          auditTrail,
+        });
+      },
     );
 
-    // Add to discounts array
-    discountsApplied.push({
-      id: uuidv4(),
-      code: dto.code,
-      type: dto.type,
-      value: dto.value,
-      amount: pricing.discountAmount,
-      reason: dto.reason,
-    });
-
-    // Add audit entry
-    auditTrail.push({
-      action: 'order.discount_applied',
-      performedBy: staffId,
-      performedAt: now,
-      details: {
-        type: dto.type,
-        value: dto.value,
-        amount: pricing.discountAmount,
-      },
-    });
-
-    const amountPaid =
-      Number(existingPricing.total) - Number(existing.balanceDue);
-    const newBalanceDue = Math.max(0, pricing.total - amountPaid);
-
-    const order = await this.prisma.order.update({
-      where: { id: orderId },
-      data: {
-        pricing: pricing as unknown as object,
-        discountsApplied: discountsApplied as unknown as object[],
-        balanceDue: newBalanceDue,
-        auditTrail: auditTrail as unknown as object[],
-      },
-      include: {
-        table: true,
-      },
-    });
-
-    this.orderGateway.emitOrderUpdated(businessId, order);
-
-    return { message: 'Discount applied', order };
+    this.orderGateway.emitOrderUpdated(businessId, result.order);
+    return {
+      message: 'Discount applied',
+      order: result.order,
+      ...(result.state.excess > 0 && { refundDue: result.state.excess }),
+    };
   }
 
   async getOrdersByTable(businessId: string, tableId: string) {
@@ -2309,6 +2723,15 @@ export class OrderService {
     });
 
     return { orders };
+  }
+
+  /** Reporting windows are bounded so a query can't scan unbounded history. */
+  static assertWindow(days: number): void {
+    if (!Number.isFinite(days) || days < 1 || days > MAX_REVENUE_WINDOW_DAYS) {
+      throw new BadRequestException(
+        `days must be between 1 and ${MAX_REVENUE_WINDOW_DAYS}`,
+      );
+    }
   }
 
   async getOrderStats(businessId: string, date?: Date, period?: string) {
@@ -2349,33 +2772,47 @@ export class OrderService {
       endOfDay.setDate(endOfDay.getDate() + 1);
     }
 
+    if (date && Number.isNaN(date.getTime())) {
+      throw new BadRequestException('Invalid date');
+    }
+    OrderService.assertWindow(
+      Math.max(
+        1,
+        Math.floor((endOfDay.getTime() - startOfDay.getTime()) / 86_400_000),
+      ),
+    );
+
     const result = await this.prisma.$queryRaw<
       [
         {
           total: bigint;
-          completed_paid: bigint;
           completed: bigint;
           cancelled: bigint;
           active: bigint;
-          total_revenue: Prisma.Decimal;
         },
       ]
     >`
       SELECT
         COUNT(*) as total,
-        COUNT(*) FILTER (WHERE status = 'completed' AND payment_status = 'paid') as completed_paid,
         COUNT(*) FILTER (WHERE status = 'completed') as completed,
         COUNT(*) FILTER (WHERE status = 'cancelled') as cancelled,
-        COUNT(*) FILTER (WHERE status = 'active') as active,
-        COALESCE(SUM((pricing->>'total')::numeric) FILTER (WHERE status = 'completed' AND payment_status = 'paid'), 0) as total_revenue
+        COUNT(*) FILTER (WHERE status = 'active') as active
       FROM orders
       WHERE restaurant_id = ${businessId}
         AND deleted_at IS NULL
         AND created_at >= ${startOfDay} AND created_at < ${endOfDay}
     `;
 
+    // Revenue: completed orders that are paid or partially refunded, net of
+    // completed refunds' credit-note value — netted in SQL.
+    const { revenue: totalRevenue } = await sumNetRevenue(
+      this.prisma,
+      businessId,
+      startOfDay,
+      endOfDay,
+    );
+
     const row = result[0];
-    const totalRevenue = Number(row?.total_revenue ?? 0);
     const completedOrders = Number(row?.completed ?? 0);
 
     return {
@@ -2396,6 +2833,7 @@ export class OrderService {
     limit: number = 5,
     days: number = 7,
   ) {
+    OrderService.assertWindow(days);
     const startDate = new Date();
     startDate.setDate(startDate.getDate() - days);
     startDate.setHours(0, 0, 0, 0);
@@ -2437,6 +2875,7 @@ export class OrderService {
   }
 
   async getPeakHours(businessId: string, days: number = 7) {
+    OrderService.assertWindow(days);
     const startDate = new Date();
     startDate.setDate(startDate.getDate() - days);
     startDate.setHours(0, 0, 0, 0);
@@ -2479,33 +2918,14 @@ export class OrderService {
   }
 
   async getRevenueTrends(businessId: string, days: number = 30) {
+    OrderService.assertWindow(days);
     const startDate = new Date();
     startDate.setDate(startDate.getDate() - days);
     startDate.setHours(0, 0, 0, 0);
 
-    const rows = await this.prisma.$queryRaw<
-      Array<{ date: string; revenue: Prisma.Decimal; orders: bigint }>
-    >`
-      SELECT
-        DATE(created_at)::text as date,
-        COALESCE(SUM((pricing->>'total')::numeric), 0) as revenue,
-        COUNT(*) as orders
-      FROM orders
-      WHERE restaurant_id = ${businessId}
-        AND status = 'completed'
-        AND payment_status = 'paid'
-        AND deleted_at IS NULL
-        AND created_at >= ${startDate}
-      GROUP BY DATE(created_at)
-      ORDER BY date
-    `;
-
+    // Same revenue rule as getOrderStats, netted in SQL, per UTC day.
     return {
-      trends: rows.map((row) => ({
-        date: row.date,
-        revenue: Number(row.revenue),
-        orders: Number(row.orders),
-      })),
+      trends: await netRevenueByDay(this.prisma, businessId, startDate),
     };
   }
 
@@ -2529,27 +2949,45 @@ export class OrderService {
       );
     }
 
-    const order = await this.prisma.$transaction(async (tx) => {
-      const deleted = await tx.order.update({
-        where: { id: orderId },
-        data: { deletedAt: new Date() },
-      });
+    const order = await this.withLockedOrder(
+      businessId,
+      orderId,
+      async (tx, locked) => {
+        const payments = await loadOrderPayments(tx, locked);
+        const hasMoney = payments.some((p) =>
+          (RECEIVED_PAYMENT_STATUSES as readonly string[]).includes(p.status),
+        );
+        if (hasMoney || locked.invoiceNumber) {
+          throw new BadRequestException({
+            code: 'ORDER_HAS_PAYMENTS',
+            message:
+              'This order has payments or an invoice, so it must stay in your sales and tax records. It cannot be deleted.',
+          });
+        }
 
-      await tx.auditLog.create({
-        data: {
-          restaurantId: businessId,
-          userId: staffId,
-          action: 'order.delete',
-          resource: 'order',
-          resourceId: orderId,
-          details: { orderNumber: existing.orderNumber } as object,
-          ipAddress: context?.ipAddress,
-          userAgent: context?.userAgent,
-        },
-      });
+        await tx.order.updateMany({
+          where: { id: orderId, restaurantId: businessId },
+          data: { deletedAt: new Date() },
+        });
 
-      return deleted;
-    });
+        await tx.auditLog.create({
+          data: {
+            restaurantId: businessId,
+            userId: staffId,
+            action: 'order.delete',
+            resource: 'order',
+            resourceId: orderId,
+            details: { orderNumber: existing.orderNumber } as object,
+            ipAddress: context?.ipAddress,
+            userAgent: context?.userAgent,
+          },
+        });
+
+        return tx.order.findFirst({
+          where: { id: orderId, restaurantId: businessId },
+        });
+      },
+    );
 
     return { message: 'Order deleted successfully', order };
   }

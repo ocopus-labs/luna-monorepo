@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
+import { CronLock } from 'src/lib/locks';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { Prisma } from '@prisma/client';
 
@@ -420,6 +421,7 @@ export class PredictionService {
    * Runs at 3:00 AM every day.
    */
   @Cron('0 3 * * *')
+  @CronLock('prediction:daily-forecast', { ttlMs: 15 * 60 * 1000 })
   async handleDailyForecastGeneration(): Promise<void> {
     this.logger.log('Starting daily forecast generation...');
 

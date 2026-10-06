@@ -190,6 +190,8 @@ export class DodoService {
     trackingToken: string;
     businessId: string;
     amountInSmallestUnit: number; // paise for INR, cents for USD
+    /** The order's currency; recorded with the amount for settlement. */
+    currency: string;
     customerName: string;
     customerPhone: string;
     returnUrl: string;
@@ -226,6 +228,11 @@ export class DodoService {
         order_number: params.orderNumber,
         tracking_token: params.trackingToken,
         business_id: params.businessId,
+        // What we asked Dodo to charge, written by our server. Settlement
+        // applies this (Dodo's total_amount may include tax Dodo adds as the
+        // merchant of record); total_amount − tax is only a cross-check.
+        amount_minor: String(params.amountInSmallestUnit),
+        currency: params.currency,
       },
     });
 
