@@ -2,6 +2,19 @@
 
 Run through this before the first deploy that includes the `docs/api-audit/FIX-LOG.md` changes. Items are added as each batch lands.
 
+## 0. The backend Docker image cannot currently be built or started (BLOCKER)
+
+Reproduced on 2026-10-06 by building `ocopus-labs/backend@dev` (`aca37af`) with the repo Dockerfile:
+
+| # | Problem | Evidence | Fix |
+|---|---|---|---|
+| D1 | `npm ci` fails: `package-lock.json` is out of sync with `package.json` | `Missing: chokidar@4.0.3 / readdirp@4.1.2 from lock file` | Regenerate the lockfile (or replace it with the monorepo pnpm lockfile) and build the image in CI so drift fails fast. |
+| D2 | The base image is Node 20; dependencies require Node 22 or newer | `EBADENGINE`: `@ai-sdk/*` need `>=22`; `@thallesp/nestjs-better-auth@2.7.0` needs `>=22.22.1` | Use a `node:22` (≥22.22.1) or `node:24` base, and pin it with `engines` / `.nvmrc`. |
+| D3 | `entrypoint.sh` starts `node dist/src/main`, but since the SWC build switch (`6af4167`, 2026-07-28) the build writes `dist/main.js` | Local `dist/` has `main.js` and no `dist/src/` | Start `node dist/main`; fix the seed path, because `prisma/seed.ts` isn't compiled by `nest build` at all. |
+| D4 | The Dockerfile doesn't copy `.swcrc`, so the in-container SWC build may not rewrite the 587 `src/...` imports | `COPY tsconfig*.json nest-cli.json prisma.config.ts ./` | Copy `.swcrc`, then verify `node -e "require('./dist/app.module')"` inside the image. |
+
+None of these is visible in unit tests. Verify with a real image build and a container start before launch.
+
 ## 1. Migrations (authored and applied to the local dev DB only)
 
 Apply them to staging first, then prod, with `npx prisma migrate deploy`. **The loyalty and payments batches must ship together**: `20261005300000` indexes `refunds.status`, which `20261005200000_gateway_refunds` creates. They are hand-authored (see CLAUDE.md, "Migrations under dev-DB drift").
@@ -10,7 +23,7 @@ Apply them to staging first, then prod, with `npx prisma migrate deploy`. **The 
 |---|---|---|
 | `20261005000000_add_user_ban_expires` | Access | Adds a nullable `users.ban_expires` column. Cheap. |
 | `20261005100000_loyalty_coupon_idempotency` | Loyalty / coupons | Adds `loyalty_transactions.idempotency_key` (unique, backfilled `earn:<orderId>` on the oldest earn row per order), `coupon_redemptions.customer_key` plus an index, unique `coupon_redemptions.order_id`, and unique `loyalty_referrals (restaurant_id, referred_customer_id)`. **Run §3b first**: the unique indexes fail if duplicates exist. Plain (non-concurrent) index builds take a SHARE lock; fine at pre-launch volumes. |
-| `20261005200000_gateway_refunds` | Payments | Adds `refunds.status` (pending/completed/failed), `gateway`, `gateway_refund_id`, `idempotency_key` and `failure_reason`, plus a unique key on `(restaurant_id, idempotency_key)`. Required by the gateway-refund code. |
+| `20261005200000_gateway_refunds` | Payments | Adds `refunds.status` (pending/completed/failed), `gateway`, `gateway_refund_id`, `idempotency_key` and `failure_reason`, plus a unique key on `(restaurant_id, idempotency_key)`; also `resume_lease_until` (refund resume lease) and `credit_note_amount` (GST credit notes). Every statement is `IF NOT EXISTS`. Required by the gateway-refund and GST code. |
 | `20261005300000_loyalty_reversal_claimed_and_refund_cursor` | Loyalty / coupons | Adds `loyalty_transactions.claimed_points` (backfilled on reversal rows), and `refunds.updated_at` (backfilled from `refunded_at`, then NOT NULL) plus an index on `(status, updated_at)`. Must run after `gateway_refunds`. |
 
 ## 2. Environment
@@ -86,6 +99,10 @@ GROUP BY order_id HAVING count(*) > 1;
 - **`PAYMENTS_ALLOW_PLATFORM_COLLECT`**: leave unset. Customer-facing charges then require the business's own gateway keys; set it to `true` only if the platform deliberately collects on behalf of businesses.
 - **Razorpay webhooks:** each business's Razorpay dashboard must send `payment.captured` (and `order.paid`) to `POST /webhook/razorpay/:businessId` with its webhook secret saved in payment credentials. Without this, a verify that fails after capture is only recovered when the customer's browser retries.
 - **Refunds:** Razorpay and Stripe refunds now go through the gateway. A refund stuck `pending` (gateway outcome unknown) is resumed on the next refund request for that payment; there is no automatic reconciler yet.
+
+## 4b. Pricing change visible to customers
+
+Tax is now charged on the post-discount amount plus service charge, per line at each line's own rate (see the FIX-LOG decision). Discounted bills get cheaper; bills with a service charge get slightly more expensive, because the service charge is now taxed. Orders created before the deploy keep their stored blended rate when edited. Confirmed for every business, with no exemptions. Tell merchants before launch.
 
 ## 5. Frontend follow-ups that must ship with the backend
 
