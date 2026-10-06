@@ -342,6 +342,8 @@
       return;
     }
     const quotedTotal = quote.status === 'ready' ? quote.pricing.totalMinor : null;
+    billOpen = false;
+    billReturn = false;
     creating = true;
     createError = null;
     try {
@@ -533,6 +535,26 @@
   let heldOpen = $state(false);
   let helpOpen = $state(false);
   let billOpen = $state(false);
+
+  /**
+   * Phones: the bill is a sheet, and a second sheet or dialog opened from it
+   * (table, customer, discount, a line's options…) would sit under it. Step
+   * the bill aside while the other overlay is open, and bring it back after.
+   */
+  let billReturn = false;
+  const fromBill = $derived(
+    tablesOpen || customerOpen || discountOpen || approvalOpen || holdOpen || heldOpen ||
+      confirmClear || !!picking,
+  );
+  $effect(() => {
+    if (fromBill && billOpen) {
+      billOpen = false;
+      billReturn = true;
+    } else if (!fromBill && billReturn) {
+      billReturn = false;
+      if (!paying && !receipt && register.cart.lines.length > 0) billOpen = true;
+    }
+  });
 
   const anyOverlay = $derived(
     !!picking ||
@@ -769,7 +791,7 @@
               style="width: {w * 0.25}rem"
             />{/each}
         </div>
-        <div class="grid grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] gap-2.5 sm:gap-3">
+        <div class="grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-2.5 sm:gap-3 lg:grid-cols-[repeat(auto-fill,minmax(8.75rem,1fr))]">
           {#each Array.from({ length: 12 }, (_, i) => i) as i (i)}<Skeleton
               class="h-28 rounded-xl"
             />{/each}
@@ -831,6 +853,7 @@
     <Button
       size="touch"
       block
+      variant={count === 0 ? 'outline' : 'primary'}
       class="justify-between shadow-lg"
       onclick={() => (billOpen = true)}
       aria-haspopup="dialog"

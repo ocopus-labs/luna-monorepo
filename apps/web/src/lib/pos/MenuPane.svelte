@@ -177,7 +177,7 @@
           onkeydown={searchKeys}
           aria-label="Search the menu"
           aria-keyshortcuts="F2"
-          placeholder="Search items or scan a barcode"
+          placeholder="Search or scan a barcode"
           autocomplete="off"
           enterkeyhint="go"
           class="h-12 pr-12 pl-10 text-base"
@@ -266,7 +266,7 @@
         bind:this={grid}
         tabindex="-1"
         onkeydown={gridKeys}
-        class="grid grid-cols-[repeat(auto-fill,minmax(9.25rem,1fr))] gap-2.5 sm:gap-3"
+        class="grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-2.5 sm:gap-3 lg:grid-cols-[repeat(auto-fill,minmax(8.75rem,1fr))]"
       >
         {#each items as item, index (item.id)}
           <div data-tile class="min-w-0">
@@ -275,6 +275,7 @@
               price={money(item.priceMinor, menu.currency)}
               detail={detail(item)}
               image={showImages ? item.image : null}
+              media={showImages}
               soldOut={!item.isAvailable}
               inCart={inCart[item.id] ?? 0}
               tabindex={index === rovingIndex ? 0 : -1}
@@ -300,7 +301,7 @@
                           size="sm"
                           tabindex={-1}
                           data-tile-menu
-                          class="text-muted-foreground opacity-70 group-hover/tile:opacity-100 focus-visible:opacity-100"
+                          class="text-muted-foreground opacity-0 group-focus-within/tile:opacity-100 group-hover/tile:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-60"
                         />
                       {/snippet}
                     </DropdownMenu.Trigger>

@@ -179,21 +179,29 @@
         <Button
           variant="outline"
           size="touch"
-          class={cn('min-w-0 flex-1 justify-start px-3.5', !table && 'border-dashed')}
+          class={cn(
+            'min-w-0 flex-1 justify-start px-3 text-sm',
+            !table && 'border-dashed text-muted-foreground',
+          )}
           disabled={locked}
           onclick={onPickTable}
+          aria-label={table ? table.name : 'Choose a table'}
         >
           <Icon name="tables" class="size-5" />
-          <span class="truncate">{table ? table.name : 'Choose a table'}</span>
+          <span class="truncate">{table ? table.name : 'Table'}</span>
         </Button>
       {/if}
       {#if showCustomer}
         <Button
           variant="outline"
           size="touch"
-          class={cn('min-w-0 flex-1 justify-start px-3.5', !customer && 'border-dashed')}
+          class={cn(
+            'min-w-0 flex-1 justify-start px-3 text-sm',
+            !customer && 'border-dashed text-muted-foreground',
+          )}
           disabled={locked}
           onclick={onCustomer}
+          aria-label={customer ? `Customer: ${customer.name}` : 'Add customer'}
         >
           <Icon name="customer" class="size-5" />
           <span class="truncate">
@@ -205,7 +213,7 @@
             {:else if customerLoading}
               Loading customer…
             {:else}
-              Add customer
+              Customer
             {/if}
           </span>
         </Button>
@@ -216,6 +224,12 @@
   <div class="min-h-0 flex-1 overflow-y-auto">
     {#if cart.lines.length === 0}
       <div class="flex h-full min-h-40 flex-col items-start justify-center gap-1 px-5 py-8">
+        <span
+          class="mb-2 flex size-11 items-center justify-center rounded-xl bg-muted text-muted-foreground"
+          aria-hidden="true"
+        >
+          <Icon name="cart" variant="duotone" size={24} />
+        </span>
         <p class="text-sm font-medium text-foreground">No items yet</p>
         <p class="text-sm text-muted-foreground">
           Tap an item, or search with <Kbd>F2</Kbd>. A barcode scan adds it too.

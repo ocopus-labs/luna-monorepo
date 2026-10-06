@@ -24,6 +24,11 @@
     /** One quiet line under the name ("Choose size", "Combo · 3 items"). */
     detail?: string | null;
     image?: string | null;
+    /**
+     * Keep a photo area even without a photo (a muted panel with the
+     * name's initial), so a grid where some items have photos stays even.
+     */
+    media?: boolean;
     soldOut?: boolean;
     inCart?: number;
     /** Before the name (the veg / non-veg mark). */
@@ -39,6 +44,7 @@
     price,
     detail = null,
     image = null,
+    media = false,
     soldOut = false,
     inCart = 0,
     leading,
@@ -74,6 +80,12 @@
           class={cn('size-full object-cover', soldOut && 'opacity-50 grayscale')}
         />
       </span>
+    {:else if media}
+      <span
+        aria-hidden="true"
+        class="flex aspect-[16/10] w-full shrink-0 items-center justify-center bg-muted text-2xl font-semibold text-muted-foreground/60"
+        >{name.trim().charAt(0).toUpperCase()}</span
+      >
     {/if}
     <span class="flex min-h-0 flex-1 flex-col gap-1 p-3">
       <span class="flex items-start gap-1.5">

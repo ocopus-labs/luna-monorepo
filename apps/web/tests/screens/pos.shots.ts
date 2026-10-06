@@ -63,12 +63,12 @@ async function sale(p: Page, w: number, table = true) {
   } else {
     await p.getByRole('radio', { name: 'Takeaway' }).click();
   }
-  await p.locator('[data-quote-total]').first().waitFor();
+  await p.locator('[data-quote-total]').filter({ visible: true }).first().waitFor();
 }
 
 async function charge(p: Page, w: number) {
   await sale(p, w, false);
-  await p.getByRole('button', { name: /^Charge/ }).click();
+  await p.getByRole('button', { name: /^Charge/ }).filter({ visible: true }).click();
   await p.getByRole('dialog', { name: 'Take payment' }).waitFor();
 }
 
@@ -76,11 +76,26 @@ test('pos screens', async ({ browser }) => {
   test.setTimeout(2_400_000);
   mkdirSync(OUT, { recursive: true });
 
+  // The free plan has room for tables or a team: the main till has tables;
+  // a counter (no tables) has a cashier; a third business has a viewer.
   const main = await owner('shots-pos', 'Chai Point Indiranagar');
-  await seedPosMenu(main);
+  const ids = await seedPosMenu(main);
   await seedTables(main);
-  const staff = await member(main, 'shots-pos-staff', 'staff');
-  const viewer = await member(main, 'shots-pos-viewer', 'viewer');
+  // Photos on some items (not all), as a real menu has them.
+  const photo = (id: string) => `https://images.unsplash.com/${id}?w=640&q=70&auto=format&fm=jpg`;
+  for (const [itemId, image] of [
+    [ids.dosa, photo('photo-1668236543090-82eba5ee5976')],
+    [ids.paneer, photo('photo-1567188040759-fb8a883dc6d8')],
+    [ids.coffee, photo('photo-1561336313-0bd5e0b27ec8')],
+  ] as const) {
+    await main.call('PATCH', `/api/v1/business/${main.business.id}/menu/items/${itemId}`, { image });
+  }
+  const counter = await owner('shots-pos-counter', 'Chai Point Koramangala');
+  await seedPosMenu(counter);
+  const staff = await member(counter, 'shots-pos-staff', 'staff');
+  const viewing = await owner('shots-pos-viewing', 'Chai Point HSR');
+  const viewer = await member(viewing, 'shots-pos-viewer', 'viewer');
+  const home = { owner: main, staff: counter, viewer: viewing };
   const emails = { owner: main.email, staff: staff.email, viewer: viewer.email };
 
   const sessions = new Map<string, Page>();
@@ -89,7 +104,18 @@ test('pos screens', async ({ browser }) => {
     if (!page) {
       const context = await browser.newContext({ reducedMotion: 'reduce' });
       page = await context.newPage();
-      await signIn(page, emails[who]);
+      // A stuck step should fail the shot, not hang the run.
+      page.setDefaultTimeout(30_000);
+      // Better Auth limits sign-ins per IP; wait the window out and try again.
+      for (let attempt = 0; ; attempt++) {
+        try {
+          await signIn(page, emails[who]);
+          break;
+        } catch (error) {
+          if (attempt >= 4) throw error;
+          await page.waitForTimeout(20_000);
+        }
+      }
       await passConsent(page);
       sessions.set(who, page);
     }
@@ -171,12 +197,11 @@ test('pos screens', async ({ browser }) => {
       act: async (p, w) => {
         await tile(p, 'Paneer tikka').click();
         await openBill(p, w);
-        await p.getByRole('radio', { name: 'Takeaway' }).click();
         await p.keyboard.press('F9');
         const d = p.getByRole('dialog', { name: 'Discount' });
         await d.getByLabel('Percent off').fill('25');
         await d.getByRole('button', { name: 'Apply' }).click();
-        await p.getByText('This discount needs a manager').waitFor();
+        await p.getByText('This discount needs a manager').filter({ visible: true }).first().waitFor();
       },
     },
     {
@@ -220,7 +245,7 @@ test('pos screens', async ({ browser }) => {
       act: async (p, w) => {
         await tile(p, 'Masala chai').click();
         await openBill(p, w);
-        await p.getByText('Total unavailable').first().waitFor({ timeout: 15_000 });
+        await p.getByText('Total unavailable', { exact: true }).filter({ visible: true }).first().waitFor({ timeout: 15_000 });
       },
     },
     {
@@ -261,23 +286,41 @@ test('pos screens', async ({ browser }) => {
       for (const theme of THEMES) {
         await page.unrouteAll({ behavior: 'ignoreErrors' });
         // Every shot starts from an empty till.
-        await page.goto(till(main));
+        await page.goto(till(home[state.user]));
         await page.evaluate(() => {
           for (const k of Object.keys(localStorage)) if (k.includes(':pos-')) localStorage.removeItem(k);
         });
         await state.setup?.(page);
         await page.setViewportSize({ width, height: width === 375 ? 812 : width === 768 ? 1024 : 860 });
         await page.emulateMedia({ colorScheme: theme });
-        await page.goto(state.path(main));
-        if (!state.noIdle) {
-          await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
-          await settle(page);
-        } else {
-          await page.waitForTimeout(800);
+        // One retry: the dev API's per-IP limit can fail a read mid-run.
+        for (let attempt = 0; ; attempt++) {
+          try {
+            await page.goto(state.path(home[state.user]));
+            if (!state.noIdle) {
+              await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
+              await settle(page);
+            } else {
+              await page.waitForTimeout(800);
+            }
+            await state.act?.(page, width);
+            break;
+          } catch (error) {
+            if (attempt >= 1) throw error;
+            await page.keyboard.press('Escape').catch(() => {});
+            await page.evaluate(() => {
+              for (const k of Object.keys(localStorage)) if (k.includes(':pos-')) localStorage.removeItem(k);
+            });
+            await page.waitForTimeout(5000);
+          }
         }
-        await state.act?.(page, width);
         await page.waitForTimeout(450);
-        await page.screenshot({ path: `${OUT}${state.name}-${width}-${theme}.png` });
+        const file = `${OUT}${state.name}-${width}-${theme}.png`;
+        // Windows can briefly lock a file another process is reading; try again.
+        await page.screenshot({ path: file }).catch(async () => {
+          await page.waitForTimeout(1000);
+          await page.screenshot({ path: file });
+        });
       }
     }
   }

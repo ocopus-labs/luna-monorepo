@@ -43,7 +43,6 @@ import {
   ApiError,
   type LineChoices,
   type PosCart,
-  type PosMenu,
   type StorageAreas,
 } from '../src';
 

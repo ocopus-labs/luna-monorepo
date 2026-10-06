@@ -217,7 +217,6 @@
                   label: o.name,
                   description: plus(o),
                   disabled: !o.isAvailable,
-                disabled: !o.isAvailable,
                 }))}
               />
             {:else}
