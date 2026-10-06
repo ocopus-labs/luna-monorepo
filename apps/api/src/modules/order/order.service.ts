@@ -38,6 +38,11 @@ import {
   type DeliveryCharge,
 } from 'src/modules/delivery/delivery-zone-charge';
 import {
+  consumeManagerApproval,
+  findUsableManagerApproval,
+  type ApprovalGrant,
+} from 'src/modules/manager-approval/manager-approval.tokens';
+import {
   assertModifiersMatchMenu,
   groupOptionPrices,
 } from './order-modifier-validation';
@@ -145,6 +150,8 @@ export interface CreateOrderOptions {
 /** Who is acting, for checks that depend on the member's role. */
 export interface OrderActor {
   role?: string | null;
+  /** The signed-in user; manager approvals are bound to them. */
+  userId?: string | null;
 }
 
 type ItemStatus = OrderItem['status'];
@@ -536,7 +543,8 @@ export class OrderService {
     discount: { type: 'percentage' | 'fixed'; value: number },
     subtotal: number,
     actor?: OrderActor,
-  ): void {
+    hasManagerApproval = false,
+  ): boolean {
     const value = Number(discount.value);
     if (!Number.isFinite(value) || value < 0) {
       throw new BadRequestException('Discount must be zero or more');
@@ -559,11 +567,36 @@ export class OrderService {
       percent > STAFF_MAX_DISCOUNT_PERCENT + 0.001 &&
       getRoleRank(actor?.role ?? '') < getRoleRank(USER_ROLES.MANAGER)
     ) {
+      // Above the cap a STAFF member needs a manager's PIN approval
+      // (BE-POS-03); the caller checks or consumes the token.
+      if (hasManagerApproval) return true;
       throw new ForbiddenException({
         code: 'DISCOUNT_REQUIRES_MANAGER',
         message: `Discounts above ${STAFF_MAX_DISCOUNT_PERCENT}% need a manager.`,
       });
     }
+    return false;
+  }
+
+  /**
+   * Check a manager approval token for a discount without using it (quote,
+   * and the create pre-check). 403 MANAGER_APPROVAL_EXPIRED when it isn't
+   * usable by this cashier for this exact discount.
+   */
+  private checkManagerApproval(
+    businessId: string,
+    token: string,
+    discount: { type: 'percentage' | 'fixed'; value: number },
+    actor?: OrderActor,
+    orderId?: string,
+  ): Promise<ApprovalGrant> {
+    return findUsableManagerApproval(this.prisma, {
+      restaurantId: businessId,
+      token,
+      requestedByUserId: actor?.userId ?? '',
+      discount,
+      ...(orderId && { orderId }),
+    });
   }
 
   private static assertItemStatusValue(status: unknown): void {
@@ -662,11 +695,20 @@ export class OrderService {
     });
 
     if (dto.discount) {
-      OrderService.assertDiscountAllowed(
+      const needsApproval = OrderService.assertDiscountAllowed(
         dto.discount,
         roundMoney(lines.reduce((sum, l) => sum + l.totalPrice, 0)),
         actor,
+        !!dto.managerApprovalToken,
       );
+      if (needsApproval) {
+        await this.checkManagerApproval(
+          businessId,
+          dto.managerApprovalToken!,
+          dto.discount,
+          actor,
+        );
+      }
     }
 
     const delivery =
@@ -853,12 +895,25 @@ export class OrderService {
       if (info.taxCode) item.taxCode = info.taxCode;
     }
 
+    // Above the STAFF cap the discount needs a manager's PIN approval; it is
+    // checked here and used (single-use) inside the order transaction.
+    let approval: ApprovalGrant | null = null;
     if (dto.discount) {
-      OrderService.assertDiscountAllowed(
+      const actor = { role: context?.actorRole, userId: staffId };
+      const needsApproval = OrderService.assertDiscountAllowed(
         dto.discount,
         roundMoney(orderItems.reduce((sum, i) => sum + i.totalPrice, 0)),
-        { role: context?.actorRole },
+        actor,
+        !!dto.managerApprovalToken,
       );
+      if (needsApproval) {
+        approval = await this.checkManagerApproval(
+          businessId,
+          dto.managerApprovalToken!,
+          dto.discount,
+          actor,
+        );
+      }
     }
 
     // Delivery orders: the zone fee for the pin, server-side (BE-24).
@@ -900,6 +955,7 @@ export class OrderService {
         value: dto.discount.value,
         amount: pricing.discountAmount,
         reason: dto.discount.reason,
+        ...(approval && { approvedBy: approval.approverUserId }),
       });
     }
 
@@ -909,7 +965,11 @@ export class OrderService {
         action: 'order.create',
         performedBy: staffId || 'customer',
         performedAt: now,
-        details: { orderType: dto.orderType, itemCount: orderItems.length },
+        details: {
+          orderType: dto.orderType,
+          itemCount: orderItems.length,
+          ...(approval && { discountApprovedBy: approval.approverUserId }),
+        },
       },
     ];
 
@@ -950,6 +1010,7 @@ export class OrderService {
         earnings,
         idempotencyKey: idempotencyKey ?? null,
         idempotencyHash: fingerprint,
+        ...(approval && { managerApprovalToken: dto.managerApprovalToken }),
         ...(delivery?.zoneId && {
           deliveryZone: {
             zoneId: delivery.zoneId,
@@ -1038,6 +1099,7 @@ export class OrderService {
     idempotencyKey: string | null;
     idempotencyHash: string | null;
     deliveryZone?: { zoneId: string; estimatedMinutes?: number | null };
+    managerApprovalToken?: string;
   }) {
     const {
       businessId,
@@ -1110,6 +1172,18 @@ export class OrderService {
             notes: item.notes || null,
             status: item.status || 'pending',
           })),
+        });
+      }
+
+      // The manager approval is used here, once: a rolled-back order leaves
+      // it unused, and a second order can't reuse it (BE-POS-03).
+      if (p.managerApprovalToken && dto.discount) {
+        await consumeManagerApproval(tx, {
+          restaurantId: businessId,
+          token: p.managerApprovalToken,
+          requestedByUserId: staffId ?? '',
+          discount: { type: dto.discount.type, value: dto.discount.value },
+          orderId: created.id,
         });
       }
 
@@ -2809,11 +2883,22 @@ export class OrderService {
         const subtotal = roundMoney(
           activeItems.reduce((sum, item) => sum + item.totalPrice, 0),
         );
-        OrderService.assertDiscountAllowed(
+        const needsApproval = OrderService.assertDiscountAllowed(
           { type: dto.type, value: dto.value },
           subtotal,
           actor,
+          !!dto.managerApprovalToken,
         );
+        // Used once, inside this order's transaction (BE-POS-03).
+        const approval = needsApproval
+          ? await consumeManagerApproval(tx, {
+              restaurantId: businessId,
+              token: dto.managerApprovalToken!,
+              requestedByUserId: actor?.userId ?? '',
+              discount: { type: dto.type, value: dto.value },
+              orderId,
+            })
+          : null;
 
         const existingPricing = existing.pricing as unknown as OrderPricing;
         // The new discount replaces the previous one (it is not stacked).
@@ -2835,6 +2920,7 @@ export class OrderService {
           value: dto.value,
           amount: pricing.discountAmount,
           reason: dto.reason,
+          ...(approval && { approvedBy: approval.approverUserId }),
         });
 
         const auditTrail = existing.auditTrail as unknown as OrderAuditEntry[];
@@ -2846,6 +2932,7 @@ export class OrderService {
             type: dto.type,
             value: dto.value,
             amount: pricing.discountAmount,
+            ...(approval && { approvedBy: approval.approverUserId }),
             ...(afterPayment && { afterPayment: true }),
           },
         });

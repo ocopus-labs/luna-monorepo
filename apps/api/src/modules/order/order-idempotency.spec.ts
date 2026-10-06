@@ -330,3 +330,129 @@ describe('POS delivery fee from the zone (BE-24)', () => {
     expect(store.client.deliveryZone.findMany).not.toHaveBeenCalled();
   });
 });
+
+/** In-memory `managerApproval` table with one issued token (BE-POS-03). */
+function approvalTable(
+  token: string,
+  over: Record<string, unknown> = {},
+): { rows: Record<string, any>[]; client: any } {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const {
+    hashApprovalToken,
+  } = require('src/modules/manager-approval/manager-approval.tokens');
+  const rows: Record<string, any>[] = [
+    {
+      id: 'ap-1',
+      restaurantId: 'r-1',
+      approverMemberId: 'bu-mgr',
+      approverUserId: 'u-mgr',
+      requestedByUserId: 'u-1',
+      action: 'discount',
+      discountType: 'percentage',
+      discountValue: '30.00',
+      orderId: null,
+      tokenHash: hashApprovalToken(token),
+      expiresAt: new Date(Date.now() + 60_000),
+      usedAt: null,
+      usedOnOrderId: null,
+      ...over,
+    },
+  ];
+  const client = {
+    findUnique: jest.fn(({ where }: any) =>
+      Promise.resolve(
+        rows.find((r) => r.tokenHash === where.tokenHash) ?? null,
+      ),
+    ),
+    updateMany: jest.fn(({ where, data }: any) => {
+      const hit = rows.filter(
+        (r) =>
+          r.id === where.id &&
+          r.restaurantId === where.restaurantId &&
+          r.usedAt === null &&
+          r.expiresAt > where.expiresAt.gt,
+      );
+      hit.forEach((r) => Object.assign(r, data));
+      return Promise.resolve({ count: hit.length });
+    }),
+  };
+  return { rows, client };
+}
+
+describe('POS createOrder: manager PIN approval above the STAFF cap (BE-POS-03)', () => {
+  const discounted = (token?: string, key = 'disc-key-1') =>
+    ({
+      orderType: 'takeaway',
+      items: [
+        { menuItemId: 'm-1', name: 'Burger', quantity: 1, basePrice: 100 },
+      ],
+      discount: { type: 'percentage', value: 30 },
+      idempotencyKey: key,
+      ...(token && { managerApprovalToken: token }),
+    }) as never;
+
+  it('without a token a STAFF 30% discount is refused', async () => {
+    const { service, store } = setup();
+    await expect(create(service, discounted())).rejects.toMatchObject({
+      response: { code: 'DISCOUNT_REQUIRES_MANAGER' },
+    });
+    expect(store.orders).toHaveLength(0);
+  });
+
+  it('with an approval it is created, the approval is used once and recorded', async () => {
+    const { service, store } = setup();
+    const approvals = approvalTable('tok-1');
+    store.client.managerApproval = approvals.client;
+
+    const { order } = await create(service, discounted('tok-1'));
+
+    expect((order.pricing as { discountAmount: number }).discountAmount).toBe(
+      30,
+    );
+    expect(approvals.rows[0]).toMatchObject({ usedOnOrderId: order.id });
+    expect(approvals.rows[0].usedAt).toBeInstanceOf(Date);
+    expect((order.discountsApplied as any[])[0]).toMatchObject({
+      approvedBy: 'u-mgr',
+    });
+
+    // The same token on a second order is refused; nothing is written.
+    await expect(
+      create(service, discounted('tok-1', 'disc-key-2')),
+    ).rejects.toMatchObject({
+      response: { code: 'MANAGER_APPROVAL_EXPIRED' },
+    });
+    expect(store.orders).toHaveLength(1);
+  });
+
+  it('an approval for a smaller discount does not cover a bigger one', async () => {
+    const { service, store } = setup();
+    store.client.managerApproval = approvalTable('tok-1', {
+      discountValue: '25.00',
+    }).client;
+    await expect(create(service, discounted('tok-1'))).rejects.toMatchObject({
+      response: { code: 'MANAGER_APPROVAL_EXPIRED' },
+    });
+  });
+
+  it('an approval issued to another cashier is refused', async () => {
+    const { service, store } = setup();
+    store.client.managerApproval = approvalTable('tok-1', {
+      requestedByUserId: 'u-other',
+    }).client;
+    await expect(create(service, discounted('tok-1'))).rejects.toMatchObject({
+      response: { code: 'MANAGER_APPROVAL_EXPIRED' },
+    });
+  });
+
+  it('the quote checks the approval without using it', async () => {
+    const { service, store } = setup();
+    const approvals = approvalTable('tok-1');
+    store.client.managerApproval = approvals.client;
+    const quote = await service.quoteOrder('r-1', discounted('tok-1'), {
+      role: 'staff',
+      userId: 'u-1',
+    });
+    expect(quote.pricing.discountAmount).toBe(30);
+    expect(approvals.rows[0].usedAt).toBeNull();
+  });
+});

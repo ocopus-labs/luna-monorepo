@@ -1,0 +1,317 @@
+import {
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
+import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { AuditLogService, type AuditContext } from 'src/lib/common';
+import { getRoleRank, USER_ROLES } from 'src/lib/auth/roles.constants';
+import type { RequestManagerApprovalDto, SetManagerPinDto } from './dto';
+import {
+  APPROVAL_TTL_MS,
+  hashPin,
+  newApprovalToken,
+  verifyPin,
+} from './manager-approval.tokens';
+
+/** Wrong PINs in a row before the PIN locks. */
+export const PIN_MAX_ATTEMPTS = 5;
+/** How long a locked PIN stays locked. */
+export const PIN_LOCK_MS = 15 * 60 * 1000;
+
+const isManagerOrAbove = (role: string) =>
+  getRoleRank(role) >= getRoleRank(USER_ROLES.MANAGER);
+
+/**
+ * Manager PIN approval at the till (BE-POS-03, decision 2026-10-06).
+ *
+ * A manager (or owner) with a membership at this location sets a PIN. When a
+ * cashier needs a discount above the STAFF cap, the manager enters it on the
+ * cashier's device; a correct PIN issues a two-minute, single-use token bound
+ * to this business, the manager, the cashier and the exact discount. The order
+ * routes accept it as `managerApprovalToken` (quote checks, create and
+ * apply-discount consume it inside their transaction). Five wrong PINs lock
+ * that PIN for 15 minutes. Every set, reset, failure, lock and grant is
+ * audited.
+ */
+@Injectable()
+export class ManagerApprovalService {
+  private readonly logger = new Logger(ManagerApprovalService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly auditLogService: AuditLogService,
+  ) {}
+
+  private static pinInvalid(): ForbiddenException {
+    return new ForbiddenException({
+      code: 'MANAGER_PIN_INVALID',
+      message: 'That PIN is not right.',
+    });
+  }
+
+  private static pinLocked(lockedUntil: Date): ForbiddenException {
+    return new ForbiddenException({
+      code: 'MANAGER_PIN_LOCKED',
+      message: `Too many wrong PINs. This manager's PIN is locked until ${lockedUntil.toISOString()}.`,
+      details: { lockedUntil: lockedUntil.toISOString() },
+    });
+  }
+
+  /** Set or change the caller's own PIN at this business. */
+  async setOwnPin(
+    businessId: string,
+    userId: string,
+    dto: SetManagerPinDto,
+    context?: AuditContext,
+  ): Promise<{ updatedAt: Date }> {
+    const member = await this.prisma.businessUser.findFirst({
+      where: { restaurantId: businessId, userId, status: 'active' },
+      select: { id: true, role: true },
+    });
+    if (!member || !isManagerOrAbove(member.role)) {
+      throw new ForbiddenException({
+        code: 'MANAGER_PIN_NOT_ALLOWED',
+        message:
+          'Only a manager or owner who is a member of this location can hold a till PIN.',
+      });
+    }
+
+    const existing = await this.prisma.managerPin.findUnique({
+      where: { businessUserId: member.id },
+    });
+    if (existing) {
+      if (existing.lockedUntil && existing.lockedUntil > new Date()) {
+        throw ManagerApprovalService.pinLocked(existing.lockedUntil);
+      }
+      // Changing a PIN needs the current one, so an unlocked till left signed
+      // in as a manager can't be used to take over their PIN.
+      if (
+        !dto.currentPin ||
+        !(await verifyPin(dto.currentPin, existing.pinHash))
+      ) {
+        await this.recordFailure(businessId, existing.id, member.id, context);
+        throw ManagerApprovalService.pinInvalid();
+      }
+    }
+
+    const pinHash = await hashPin(dto.pin);
+    const saved = await this.prisma.managerPin.upsert({
+      where: { businessUserId: member.id },
+      create: {
+        restaurantId: businessId,
+        businessUserId: member.id,
+        pinHash,
+      },
+      update: { pinHash, failedAttempts: 0, lockedUntil: null },
+    });
+    await this.auditLogService.create(
+      businessId,
+      userId,
+      existing ? 'manager_pin.changed' : 'manager_pin.set',
+      'business_user',
+      member.id,
+      {},
+      context,
+    );
+    return { updatedAt: saved.updatedAt };
+  }
+
+  /** An owner clears a member's PIN (forgotten PIN, or a manager leaving). */
+  async resetPin(
+    businessId: string,
+    actorUserId: string,
+    memberId: string,
+    context?: AuditContext,
+  ): Promise<void> {
+    const removed = await this.prisma.managerPin.deleteMany({
+      where: { businessUserId: memberId, restaurantId: businessId },
+    });
+    if (removed.count === 0) {
+      throw new NotFoundException('This member has no PIN set');
+    }
+    await this.auditLogService.create(
+      businessId,
+      actorUserId,
+      'manager_pin.reset',
+      'business_user',
+      memberId,
+      {},
+      context,
+    );
+  }
+
+  /**
+   * Managers who can approve at this business: active, manager or above, with
+   * a PIN. For the cashier's "who is approving?" picker; no hash, no counters.
+   */
+  async listApprovers(businessId: string) {
+    const pins = await this.prisma.managerPin.findMany({
+      where: { restaurantId: businessId },
+      select: {
+        lockedUntil: true,
+        businessUser: {
+          select: {
+            id: true,
+            role: true,
+            status: true,
+            restaurantId: true,
+            user: { select: { name: true } },
+          },
+        },
+      },
+    });
+    const now = new Date();
+    return pins
+      .filter(
+        (p) =>
+          p.businessUser.restaurantId === businessId &&
+          p.businessUser.status === 'active' &&
+          isManagerOrAbove(p.businessUser.role),
+      )
+      .map((p) => ({
+        memberId: p.businessUser.id,
+        name: p.businessUser.user?.name ?? null,
+        role: p.businessUser.role,
+        locked: !!p.lockedUntil && p.lockedUntil > now,
+      }));
+  }
+
+  /** Verify a manager's PIN and issue a single-use approval token. */
+  async approve(
+    businessId: string,
+    requestedByUserId: string,
+    dto: RequestManagerApprovalDto,
+    context?: AuditContext,
+  ) {
+    const pin = await this.prisma.managerPin.findFirst({
+      where: { businessUserId: dto.approverMemberId, restaurantId: businessId },
+      include: {
+        businessUser: {
+          select: {
+            id: true,
+            userId: true,
+            role: true,
+            status: true,
+            user: { select: { name: true } },
+          },
+        },
+      },
+    });
+    // Unknown member, no PIN, inactive or below manager: the same answer as a
+    // wrong PIN, so the endpoint can't be used to probe who holds one.
+    if (
+      !pin ||
+      pin.businessUser.status !== 'active' ||
+      !isManagerOrAbove(pin.businessUser.role)
+    ) {
+      throw ManagerApprovalService.pinInvalid();
+    }
+    if (pin.lockedUntil && pin.lockedUntil > new Date()) {
+      throw ManagerApprovalService.pinLocked(pin.lockedUntil);
+    }
+
+    if (dto.orderId) {
+      const order = await this.prisma.order.findFirst({
+        where: { id: dto.orderId, restaurantId: businessId },
+        select: { id: true },
+      });
+      if (!order) throw new NotFoundException('Order not found');
+    }
+
+    if (!(await verifyPin(dto.pin, pin.pinHash))) {
+      await this.recordFailure(
+        businessId,
+        pin.id,
+        pin.businessUser.id,
+        context,
+        requestedByUserId,
+      );
+      throw ManagerApprovalService.pinInvalid();
+    }
+
+    if (pin.failedAttempts > 0) {
+      await this.prisma.managerPin.updateMany({
+        where: { id: pin.id, restaurantId: businessId },
+        data: { failedAttempts: 0 },
+      });
+    }
+
+    const { token, tokenHash } = newApprovalToken();
+    const expiresAt = new Date(Date.now() + APPROVAL_TTL_MS);
+    const approval = await this.prisma.managerApproval.create({
+      data: {
+        restaurantId: businessId,
+        approverMemberId: pin.businessUser.id,
+        approverUserId: pin.businessUser.userId,
+        requestedByUserId,
+        action: 'discount',
+        discountType: dto.discount.type,
+        discountValue: dto.discount.value,
+        orderId: dto.orderId ?? null,
+        tokenHash,
+        expiresAt,
+      },
+    });
+    await this.auditLogService.create(
+      businessId,
+      pin.businessUser.userId,
+      'manager_approval.granted',
+      'manager_approval',
+      approval.id,
+      {
+        requestedBy: requestedByUserId,
+        discountType: dto.discount.type,
+        discountValue: dto.discount.value,
+        ...(dto.orderId && { orderId: dto.orderId }),
+      },
+      context,
+    );
+
+    return {
+      approvalToken: token,
+      expiresAt,
+      approver: {
+        memberId: pin.businessUser.id,
+        name: pin.businessUser.user?.name ?? null,
+      },
+    };
+  }
+
+  /**
+   * Count a wrong PIN; the fifth in a row locks it. The increment is atomic,
+   * so parallel guesses can't each see "4 so far" and slip past the lock.
+   */
+  private async recordFailure(
+    businessId: string,
+    pinId: string,
+    memberId: string,
+    context?: AuditContext,
+    attemptedBy?: string,
+  ): Promise<void> {
+    const updated = await this.prisma.managerPin.update({
+      where: { id: pinId, restaurantId: businessId },
+      data: { failedAttempts: { increment: 1 } },
+      select: { failedAttempts: true },
+    });
+    const locked = updated.failedAttempts >= PIN_MAX_ATTEMPTS;
+    if (locked) {
+      const lockedUntil = new Date(Date.now() + PIN_LOCK_MS);
+      await this.prisma.managerPin.updateMany({
+        where: { id: pinId, restaurantId: businessId },
+        data: { lockedUntil, failedAttempts: 0 },
+      });
+      this.logger.warn(`Manager PIN ${memberId} locked at ${businessId}`);
+    }
+    await this.auditLogService.create(
+      businessId,
+      attemptedBy ?? null,
+      locked ? 'manager_pin.locked' : 'manager_pin.failed',
+      'business_user',
+      memberId,
+      { attempts: updated.failedAttempts },
+      context,
+    );
+  }
+}

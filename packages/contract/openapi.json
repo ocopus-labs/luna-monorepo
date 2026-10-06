@@ -184,6 +184,11 @@
             "maxLength": 50,
             "type": "string"
           },
+          "managerApprovalToken": {
+            "description": "A manager's approval for a discount above the STAFF cap\n(`POST /business/:businessId/manager-approvals`). Single use, two minutes,\nvalid for this exact discount and this cashier (BE-POS-03).",
+            "maxLength": 200,
+            "type": "string"
+          },
           "reason": {
             "maxLength": 255,
             "type": "string"
@@ -1997,6 +2002,11 @@
             },
             "type": "array"
           },
+          "managerApprovalToken": {
+            "description": "A manager's approval for a discount above the STAFF cap\n(`POST /business/:businessId/manager-approvals`). Single use, two minutes,\nvalid for this exact discount and this cashier (BE-POS-03).",
+            "maxLength": 200,
+            "type": "string"
+          },
           "orderType": {
             "enum": [
               "delivery",
@@ -3077,6 +3087,113 @@
         },
         "type": "object"
       },
+      "ManagerApprovalDiscountDto": {
+        "properties": {
+          "type": {
+            "enum": [
+              "fixed",
+              "percentage"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "maximum": 999999.99,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "type",
+          "value"
+        ],
+        "type": "object"
+      },
+      "ManagerApprovalResponseApproverDto": {
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "name": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "memberId"
+        ],
+        "type": "object"
+      },
+      "ManagerApprovalResponseDto": {
+        "properties": {
+          "approvalToken": {
+            "description": "Send as `managerApprovalToken` on the quote, create or discount request.",
+            "type": "string"
+          },
+          "approver": {
+            "$ref": "#/components/schemas/ManagerApprovalResponseApproverDto"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "approvalToken",
+          "expiresAt",
+          "approver"
+        ],
+        "type": "object"
+      },
+      "ManagerApproverDto": {
+        "properties": {
+          "locked": {
+            "description": "Too many wrong PINs; locked for a while.",
+            "type": "boolean"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "name": {
+            "nullable": true,
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "memberId",
+          "role",
+          "locked"
+        ],
+        "type": "object"
+      },
+      "ManagerApproverListResponseDto": {
+        "properties": {
+          "approvers": {
+            "items": {
+              "$ref": "#/components/schemas/ManagerApproverDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "approvers"
+        ],
+        "type": "object"
+      },
+      "ManagerPinSetResponseDto": {
+        "properties": {
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "updatedAt"
+        ],
+        "type": "object"
+      },
       "MarkAsPaidDto": {
         "properties": {
           "notes": {
@@ -3971,6 +4088,11 @@
             "minItems": 1,
             "type": "array"
           },
+          "managerApprovalToken": {
+            "description": "A manager's approval for a discount above the STAFF cap\n(`POST /business/:businessId/manager-approvals`). Single use, two minutes,\nvalid for this exact discount and this cashier (BE-POS-03).",
+            "maxLength": 200,
+            "type": "string"
+          },
           "orderType": {
             "enum": [
               "delivery",
@@ -4243,6 +4365,35 @@
         ],
         "type": "object"
       },
+      "RequestManagerApprovalDto": {
+        "properties": {
+          "approverMemberId": {
+            "description": "The approving manager's membership id (from `GET …/manager-pin/approvers`).",
+            "type": "string"
+          },
+          "discount": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ManagerApprovalDiscountDto"
+              }
+            ],
+            "description": "The exact discount being approved; the token is valid for it only."
+          },
+          "orderId": {
+            "description": "Bind the approval to an existing order (apply-discount); omit for a new order.",
+            "type": "string"
+          },
+          "pin": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "approverMemberId",
+          "pin",
+          "discount"
+        ],
+        "type": "object"
+      },
       "RescheduleAppointmentDto": {
         "properties": {
           "date": {
@@ -4419,6 +4570,22 @@
         },
         "required": [
           "status"
+        ],
+        "type": "object"
+      },
+      "SetManagerPinDto": {
+        "properties": {
+          "currentPin": {
+            "description": "Required when changing an existing PIN.",
+            "type": "string"
+          },
+          "pin": {
+            "description": "The new PIN: 4 to 8 digits.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pin"
         ],
         "type": "object"
       },
@@ -13124,6 +13291,151 @@
         },
         "tags": [
           "Loyalty"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/manager-approvals": {
+      "post": {
+        "operationId": "ManagerApprovalController_approve",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestManagerApprovalDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagerApprovalResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "A manager enters their PIN on the cashier's device; a correct PIN returns\na two-minute, single-use `approvalToken` for this exact discount.",
+        "tags": [
+          "ManagerApproval"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/manager-pin": {
+      "put": {
+        "operationId": "ManagerApprovalController_setOwnPin",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetManagerPinDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagerPinSetResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Set or change the caller's own till PIN (managers and owners).",
+        "tags": [
+          "ManagerApproval"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/manager-pin/approvers": {
+      "get": {
+        "operationId": "ManagerApprovalController_listApprovers",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagerApproverListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Managers who can approve here (for the cashier's picker).",
+        "tags": [
+          "ManagerApproval"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/manager-pin/{memberId}": {
+      "delete": {
+        "operationId": "ManagerApprovalController_resetPin",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "memberId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "summary": "An owner clears a member's PIN.",
+        "tags": [
+          "ManagerApproval"
         ]
       }
     },

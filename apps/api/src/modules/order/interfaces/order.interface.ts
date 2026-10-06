@@ -91,6 +91,8 @@ export interface OrderDiscount {
   value: number;
   amount: number;
   reason?: string;
+  /** The manager whose PIN approved a discount above the STAFF cap. */
+  approvedBy?: string;
 }
 
 export interface OrderAuditEntry {

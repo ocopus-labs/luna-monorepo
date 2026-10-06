@@ -47,6 +47,8 @@ model Restaurant {
   analyticsDailies      AnalyticsDaily[]
   auditLogs             AuditLog[]
   businessUsers         BusinessUser[]
+  managerPins           ManagerPin[]
+  managerApprovals      ManagerApproval[]
   customers             Customer[]
   expenseCategories     ExpenseCategory[]
   expenses              Expense[]
@@ -200,6 +202,7 @@ model BusinessUser {
   overtimeLogs  OvertimeLog[]
   appointments  Appointment[]
   commissions   StaffCommission[]
+  managerPin    ManagerPin?
 
   @@unique([restaurantId, userId])
   @@index([restaurantId])
@@ -208,6 +211,50 @@ model BusinessUser {
   @@index([status])
   @@index([userId, restaurantId, status])
   @@map("business_users")
+}
+
+/// A manager's till PIN (BE-POS-03): scrypt hash, failed-attempt counter and
+/// lockout. Separate from BusinessUser so no member read returns the hash.
+model ManagerPin {
+  id             String    @id @default(uuid())
+  restaurantId   String    @map("restaurant_id")
+  businessUserId String    @unique @map("business_user_id")
+  pinHash        String    @map("pin_hash")
+  failedAttempts Int       @default(0) @map("failed_attempts")
+  lockedUntil    DateTime? @map("locked_until")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at")
+
+  restaurant   Restaurant   @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  businessUser BusinessUser @relation(fields: [businessUserId], references: [id], onDelete: Cascade)
+
+  @@index([restaurantId])
+  @@map("manager_pins")
+}
+
+/// A single-use manager approval issued after a correct PIN (BE-POS-03).
+/// Only the token's SHA-256 is stored; bound to the business, approver,
+/// requesting cashier and the exact discount.
+model ManagerApproval {
+  id                String    @id @default(uuid())
+  restaurantId      String    @map("restaurant_id")
+  approverMemberId  String    @map("approver_member_id")
+  approverUserId    String    @map("approver_user_id")
+  requestedByUserId String    @map("requested_by_user_id")
+  action            String
+  discountType      String    @map("discount_type")
+  discountValue     Decimal   @map("discount_value") @db.Decimal(10, 2)
+  orderId           String?   @map("order_id")
+  tokenHash         String    @unique @map("token_hash")
+  expiresAt         DateTime  @map("expires_at")
+  usedAt            DateTime? @map("used_at")
+  usedOnOrderId     String?   @map("used_on_order_id")
+  createdAt         DateTime  @default(now()) @map("created_at")
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@index([restaurantId, createdAt])
+  @@map("manager_approvals")
 }
 
 // ==================== FRANCHISE MODELS ====================

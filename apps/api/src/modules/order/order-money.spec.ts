@@ -1227,3 +1227,119 @@ describe('BE-24: re-pricing keeps the delivery fee', () => {
     );
   });
 });
+
+/** In-memory `managerApproval` table with one issued token (BE-POS-03). */
+function approvalTable(
+  token: string,
+  over: Record<string, unknown> = {},
+): { rows: Record<string, any>[]; client: any } {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const {
+    hashApprovalToken,
+  } = require('src/modules/manager-approval/manager-approval.tokens');
+  const rows: Record<string, any>[] = [
+    {
+      id: 'ap-1',
+      restaurantId: 'r-1',
+      approverMemberId: 'bu-mgr',
+      approverUserId: 'u-mgr',
+      requestedByUserId: 'u-1',
+      action: 'discount',
+      discountType: 'percentage',
+      discountValue: '30.00',
+      orderId: null,
+      tokenHash: hashApprovalToken(token),
+      expiresAt: new Date(Date.now() + 60_000),
+      usedAt: null,
+      usedOnOrderId: null,
+      ...over,
+    },
+  ];
+  const client = {
+    findUnique: jest.fn(({ where }: any) =>
+      Promise.resolve(
+        rows.find((r) => r.tokenHash === where.tokenHash) ?? null,
+      ),
+    ),
+    updateMany: jest.fn(({ where, data }: any) => {
+      const hit = rows.filter(
+        (r) =>
+          r.id === where.id &&
+          r.restaurantId === where.restaurantId &&
+          r.usedAt === null &&
+          r.expiresAt > where.expiresAt.gt,
+      );
+      hit.forEach((r) => Object.assign(r, data));
+      return Promise.resolve({ count: hit.length });
+    }),
+  };
+  return { rows, client };
+}
+
+describe('BE-POS-03: apply-discount with a manager approval', () => {
+  it('STAFF above the cap: refused without, applied once with an approval', async () => {
+    const { db, service, order } = setup();
+    const approvals = approvalTable('tok-9', { orderId: 'o-1' });
+    db.client.managerApproval = approvals.client;
+    const staff = { role: 'staff', userId: 'u-1' };
+
+    await expect(
+      service.applyDiscount(
+        'r-1',
+        'o-1',
+        'u-1',
+        { type: 'percentage', value: 30 } as never,
+        staff,
+      ),
+    ).rejects.toMatchObject({
+      response: { code: 'DISCOUNT_REQUIRES_MANAGER' },
+    });
+
+    await service.applyDiscount(
+      'r-1',
+      'o-1',
+      'u-1',
+      { type: 'percentage', value: 30, managerApprovalToken: 'tok-9' } as never,
+      staff,
+    );
+    expect(order().pricing).toMatchObject({ discountAmount: 30 });
+    expect(order().discountsApplied.at(-1)).toMatchObject({
+      approvedBy: 'u-mgr',
+    });
+    expect(approvals.rows[0].usedOnOrderId).toBe('o-1');
+
+    await expect(
+      service.applyDiscount(
+        'r-1',
+        'o-1',
+        'u-1',
+        {
+          type: 'percentage',
+          value: 30,
+          managerApprovalToken: 'tok-9',
+        } as never,
+        staff,
+      ),
+    ).rejects.toMatchObject({ response: { code: 'MANAGER_APPROVAL_EXPIRED' } });
+  });
+
+  it('an approval bound to another order is refused', async () => {
+    const { db, service } = setup();
+    db.client.managerApproval = approvalTable('tok-9', {
+      orderId: 'o-other',
+    }).client;
+    await expect(
+      service.applyDiscount(
+        'r-1',
+        'o-1',
+        'u-1',
+        {
+          type: 'percentage',
+          value: 30,
+          managerApprovalToken: 'tok-9',
+        } as never,
+        { role: 'staff', userId: 'u-1' },
+      ),
+    ).rejects.toMatchObject({ response: { code: 'MANAGER_APPROVAL_EXPIRED' } });
+  });
+});

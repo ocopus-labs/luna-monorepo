@@ -52,6 +52,7 @@ export const zAdminChangePlanDto = z.object({
 
 export const zApplyDiscountDto = z.object({
     code: z.string().max(50).optional(),
+    managerApprovalToken: z.string().max(200).optional(),
     reason: z.string().max(255).optional(),
     type: z.enum(['fixed', 'percentage']),
     value: z.number().gte(0)
@@ -757,6 +758,37 @@ export const zInviteTeamMemberDto = z.object({
     ])
 });
 
+export const zManagerApprovalDiscountDto = z.object({
+    type: z.enum(['fixed', 'percentage']),
+    value: z.number().gte(0).lte(999999.99)
+});
+
+export const zManagerApprovalResponseApproverDto = z.object({
+    memberId: z.string(),
+    name: z.string().nullish()
+});
+
+export const zManagerApprovalResponseDto = z.object({
+    approvalToken: z.string(),
+    approver: zManagerApprovalResponseApproverDto,
+    expiresAt: z.iso.datetime()
+});
+
+export const zManagerApproverDto = z.object({
+    locked: z.boolean(),
+    memberId: z.string(),
+    name: z.string().nullish(),
+    role: z.string()
+});
+
+export const zManagerApproverListResponseDto = z.object({
+    approvers: z.array(zManagerApproverDto)
+});
+
+export const zManagerPinSetResponseDto = z.object({
+    updatedAt: z.iso.datetime()
+});
+
 export const zMarkAsPaidDto = z.object({
     notes: z.string().optional()
 });
@@ -926,6 +958,7 @@ export const zCreateOrderDto = z.object({
     estimatedMinutes: z.number().optional(),
     idempotencyKey: z.string().min(8).max(100).regex(/^[A-Za-z0-9_.:-]+$/).optional(),
     items: z.array(zOrderItemDto),
+    managerApprovalToken: z.string().max(200).optional(),
     orderType: z.enum([
         'delivery',
         'online',
@@ -1165,6 +1198,7 @@ export const zQuoteOrderDto = z.object({
     deliveryLocation: zDeliveryLocationDto.optional(),
     discount: zDiscountDto.optional(),
     items: z.array(zOrderItemDto).min(1).max(200),
+    managerApprovalToken: z.string().max(200).optional(),
     orderType: z.enum([
         'delivery',
         'online',
@@ -1253,6 +1287,13 @@ export const zReportQueryDto = z.object({
     sortBy: z.array(z.string()).optional()
 });
 
+export const zRequestManagerApprovalDto = z.object({
+    approverMemberId: z.string(),
+    discount: zManagerApprovalDiscountDto,
+    orderId: z.string().optional(),
+    pin: z.string()
+});
+
 export const zRescheduleAppointmentDto = z.object({
     date: z.string(),
     resourceId: z.string().optional(),
@@ -1320,6 +1361,11 @@ export const zSetItemStatusDto = z.object({
         'preparing',
         'served'
     ])
+});
+
+export const zSetManagerPinDto = z.object({
+    currentPin: z.string().optional(),
+    pin: z.string()
 });
 
 export const zSetStaffCommissionDto = z.object({
@@ -3252,6 +3298,35 @@ export const zLoyaltyControllerConfigureTiersBody = zConfigureTiersDto;
 export const zLoyaltyControllerConfigureTiersPath = z.object({
     businessId: z.string()
 });
+
+export const zManagerApprovalControllerApproveBody = zRequestManagerApprovalDto;
+
+export const zManagerApprovalControllerApprovePath = z.object({
+    businessId: z.string()
+});
+
+export const zManagerApprovalControllerApproveResponse = zManagerApprovalResponseDto;
+
+export const zManagerApprovalControllerSetOwnPinBody = zSetManagerPinDto;
+
+export const zManagerApprovalControllerSetOwnPinPath = z.object({
+    businessId: z.string()
+});
+
+export const zManagerApprovalControllerSetOwnPinResponse = zManagerPinSetResponseDto;
+
+export const zManagerApprovalControllerListApproversPath = z.object({
+    businessId: z.string()
+});
+
+export const zManagerApprovalControllerListApproversResponse = zManagerApproverListResponseDto;
+
+export const zManagerApprovalControllerResetPinPath = z.object({
+    businessId: z.string(),
+    memberId: z.string()
+});
+
+export const zManagerApprovalControllerResetPinResponse = z.void();
 
 export const zMenuControllerGetMenuPath = z.object({
     businessId: z.string()

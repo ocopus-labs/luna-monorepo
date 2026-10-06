@@ -12,7 +12,7 @@
     "api/auth/(.*)",
     "api/customer-auth/(.*)"
   ],
-  "routeCount": 499,
+  "routeCount": 503,
   "routes": [
     {
       "method": "GET",
@@ -5095,6 +5095,125 @@
       "features": [
         "loyalty"
       ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/manager-approvals",
+      "routePath": "/business/:businessId/manager-approvals",
+      "controller": "ManagerApprovalController",
+      "handler": "approve",
+      "file": "src/modules/manager-approval/manager-approval.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "staff"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "throttle": {
+        "short": {
+          "ttl": 1000,
+          "limit": 2
+        },
+        "medium": {
+          "ttl": 60000,
+          "limit": 15
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/business/:businessId/manager-pin",
+      "routePath": "/business/:businessId/manager-pin",
+      "controller": "ManagerApprovalController",
+      "handler": "setOwnPin",
+      "file": "src/modules/manager-approval/manager-approval.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "throttle": {
+        "short": {
+          "ttl": 1000,
+          "limit": 2
+        },
+        "medium": {
+          "ttl": 60000,
+          "limit": 10
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/business/:businessId/manager-pin/:memberId",
+      "routePath": "/business/:businessId/manager-pin/:memberId",
+      "controller": "ManagerApprovalController",
+      "handler": "resetPin",
+      "file": "src/modules/manager-approval/manager-approval.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/manager-pin/approvers",
+      "routePath": "/business/:businessId/manager-pin/approvers",
+      "controller": "ManagerApprovalController",
+      "handler": "listApprovers",
+      "file": "src/modules/manager-approval/manager-approval.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "staff"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
       "throttle": null,

@@ -2892,6 +2892,77 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/manager-approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A manager enters their PIN on the cashier's device; a correct PIN returns
+         *     a two-minute, single-use `approvalToken` for this exact discount.
+         */
+        post: operations["ManagerApprovalController_approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/manager-pin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set or change the caller's own till PIN (managers and owners). */
+        put: operations["ManagerApprovalController_setOwnPin"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/manager-pin/approvers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Managers who can approve here (for the cashier's picker). */
+        get: operations["ManagerApprovalController_listApprovers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/manager-pin/{memberId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** An owner clears a member's PIN. */
+        delete: operations["ManagerApprovalController_resetPin"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/menu": {
         parameters: {
             query?: never;
@@ -6680,6 +6751,12 @@ export interface components {
         };
         ApplyDiscountDto: {
             code?: string;
+            /**
+             * @description A manager's approval for a discount above the STAFF cap
+             *     (`POST /business/:businessId/manager-approvals`). Single use, two minutes,
+             *     valid for this exact discount and this cashier (BE-POS-03).
+             */
+            managerApprovalToken?: string;
             reason?: string;
             /** @enum {string} */
             type: "fixed" | "percentage";
@@ -7227,6 +7304,12 @@ export interface components {
              */
             idempotencyKey?: string;
             items: components["schemas"]["OrderItemDto"][];
+            /**
+             * @description A manager's approval for a discount above the STAFF cap
+             *     (`POST /business/:businessId/manager-approvals`). Single use, two minutes,
+             *     valid for this exact discount and this cashier (BE-POS-03).
+             */
+            managerApprovalToken?: string;
             /** @enum {string} */
             orderType: "delivery" | "online" | "dine_in" | "takeaway";
             /** @enum {string} */
@@ -7519,6 +7602,36 @@ export interface components {
             specialInstructions?: string;
             spiceLevel?: components["schemas"]["OrderItemModifierDto"];
         };
+        ManagerApprovalDiscountDto: {
+            /** @enum {string} */
+            type: "fixed" | "percentage";
+            value: number;
+        };
+        ManagerApprovalResponseApproverDto: {
+            memberId: string;
+            name?: string | null;
+        };
+        ManagerApprovalResponseDto: {
+            /** @description Send as `managerApprovalToken` on the quote, create or discount request. */
+            approvalToken: string;
+            approver: components["schemas"]["ManagerApprovalResponseApproverDto"];
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        ManagerApproverDto: {
+            /** @description Too many wrong PINs; locked for a while. */
+            locked: boolean;
+            memberId: string;
+            name?: string | null;
+            role: string;
+        };
+        ManagerApproverListResponseDto: {
+            approvers: components["schemas"]["ManagerApproverDto"][];
+        };
+        ManagerPinSetResponseDto: {
+            /** Format: date-time */
+            updatedAt: string;
+        };
         MarkAsPaidDto: {
             notes?: string;
         };
@@ -7784,6 +7897,12 @@ export interface components {
             deliveryLocation?: components["schemas"]["DeliveryLocationDto"];
             discount?: components["schemas"]["DiscountDto"];
             items: components["schemas"]["OrderItemDto"][];
+            /**
+             * @description A manager's approval for a discount above the STAFF cap
+             *     (`POST /business/:businessId/manager-approvals`). Single use, two minutes,
+             *     valid for this exact discount and this cashier (BE-POS-03).
+             */
+            managerApprovalToken?: string;
             /** @enum {string} */
             orderType?: "delivery" | "online" | "dine_in" | "takeaway";
         };
@@ -7860,6 +7979,15 @@ export interface components {
             metrics: string[];
             sortBy?: string[];
         };
+        RequestManagerApprovalDto: {
+            /** @description The approving manager's membership id (from `GET …/manager-pin/approvers`). */
+            approverMemberId: string;
+            /** @description The exact discount being approved; the token is valid for it only. */
+            discount: components["schemas"]["ManagerApprovalDiscountDto"];
+            /** @description Bind the approval to an existing order (apply-discount); omit for a new order. */
+            orderId?: string;
+            pin: string;
+        };
         RescheduleAppointmentDto: {
             date: string;
             /** @description Move it to a different chair or room. */
@@ -7907,6 +8035,12 @@ export interface components {
         SetItemStatusDto: {
             /** @enum {string} */
             status: "ready" | "pending" | "preparing" | "served";
+        };
+        SetManagerPinDto: {
+            /** @description Required when changing an existing PIN. */
+            currentPin?: string;
+            /** @description The new PIN: 4 to 8 digits. */
+            pin: string;
         };
         SetStaffCommissionDto: {
             /**
@@ -12991,6 +13125,97 @@ export interface operations {
         };
         responses: {
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ManagerApprovalController_approve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestManagerApprovalDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagerApprovalResponseDto"];
+                };
+            };
+        };
+    };
+    ManagerApprovalController_setOwnPin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetManagerPinDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagerPinSetResponseDto"];
+                };
+            };
+        };
+    };
+    ManagerApprovalController_listApprovers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagerApproverListResponseDto"];
+                };
+            };
+        };
+    };
+    ManagerApprovalController_resetPin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                memberId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };

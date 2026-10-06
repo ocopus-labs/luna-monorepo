@@ -190,6 +190,16 @@ export class QuoteOrderDto {
   @ValidateNested()
   @Type(() => DeliveryLocationDto)
   deliveryLocation?: DeliveryLocationDto;
+
+  /**
+   * A manager's approval for a discount above the STAFF cap
+   * (`POST /business/:businessId/manager-approvals`). Single use, two minutes,
+   * valid for this exact discount and this cashier (BE-POS-03).
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  managerApprovalToken?: string;
 }
 
 export class CreateOrderDto {
@@ -254,6 +264,16 @@ export class CreateOrderDto {
   @ValidateNested()
   @Type(() => DeliveryLocationDto)
   deliveryLocation?: DeliveryLocationDto;
+
+  /**
+   * A manager's approval for a discount above the STAFF cap
+   * (`POST /business/:businessId/manager-approvals`). Single use, two minutes,
+   * valid for this exact discount and this cashier (BE-POS-03).
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  managerApprovalToken?: string;
 
   /**
    * Client-minted key (a UUID) for this one order, resent unchanged on every
@@ -337,6 +357,16 @@ export class ApplyDiscountDto {
   @IsString()
   @MaxLength(255)
   reason?: string;
+
+  /**
+   * A manager's approval for a discount above the STAFF cap
+   * (`POST /business/:businessId/manager-approvals`). Single use, two minutes,
+   * valid for this exact discount and this cashier (BE-POS-03).
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  managerApprovalToken?: string;
 }
 
 export class AddItemsToOrderDto {

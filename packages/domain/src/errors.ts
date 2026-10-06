@@ -215,6 +215,30 @@ export const ERROR_CODES = {
     area: 'orders',
     description: 'Applying this discount needs a manager or above.',
   },
+  MANAGER_PIN_INVALID: {
+    httpStatus: 403,
+    area: 'orders',
+    description:
+      'Wrong manager PIN (also returned for an approver who has no PIN or is not a manager, so the route reveals nothing).',
+  },
+  MANAGER_PIN_LOCKED: {
+    httpStatus: 403,
+    area: 'orders',
+    description:
+      'Too many wrong PINs; the PIN is locked. `details.lockedUntil` (ISO time).',
+  },
+  MANAGER_PIN_NOT_ALLOWED: {
+    httpStatus: 403,
+    area: 'orders',
+    description:
+      'Only a manager or owner with a membership at this location can set a till PIN.',
+  },
+  MANAGER_APPROVAL_EXPIRED: {
+    httpStatus: 403,
+    area: 'orders',
+    description:
+      'The managerApprovalToken is expired, already used, issued to another cashier, or for a different discount.',
+  },
   ORDER_HAS_PAYMENTS: {
     httpStatus: 400,
     area: 'orders',

@@ -28,6 +28,8 @@ Table restaurants {
   analyticsDailies analytics_daily [not null]
   auditLogs audit_logs [not null]
   businessUsers business_users [not null]
+  managerPins manager_pins [not null]
+  managerApprovals manager_approvals [not null]
   customers customers [not null]
   expenseCategories expense_categories [not null]
   expenses expenses [not null]
@@ -162,10 +164,49 @@ month\'s payout stays what it was when a stylist\'s split is renegotiated.']
   overtimeLogs overtime_logs [not null]
   appointments appointments [not null]
   commissions staff_commissions [not null]
+  managerPin manager_pins
 
   indexes {
     (restaurantId, userId) [unique]
   }
+}
+
+Table manager_pins {
+  id String [pk]
+  restaurantId String [not null]
+  businessUserId String [unique, not null]
+  pinHash String [not null]
+  failedAttempts Int [not null, default: 0]
+  lockedUntil DateTime
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [default: `now()`, not null]
+  restaurant restaurants [not null]
+  businessUser business_users [not null]
+
+  Note: 'A manager\'s till PIN (BE-POS-03): scrypt hash, failed-attempt counter and
+lockout. Separate from BusinessUser so no member read returns the hash.'
+}
+
+Table manager_approvals {
+  id String [pk]
+  restaurantId String [not null]
+  approverMemberId String [not null]
+  approverUserId String [not null]
+  requestedByUserId String [not null]
+  action String [not null]
+  discountType String [not null]
+  discountValue Decimal [not null]
+  orderId String
+  tokenHash String [unique, not null]
+  expiresAt DateTime [not null]
+  usedAt DateTime
+  usedOnOrderId String
+  createdAt DateTime [default: `now()`, not null]
+  restaurant restaurants [not null]
+
+  Note: 'A single-use manager approval issued after a correct PIN (BE-POS-03).
+Only the token\'s SHA-256 is stored; bound to the business, approver,
+requesting cashier and the exact discount.'
 }
 
 Table franchises {
@@ -1838,6 +1879,12 @@ Ref: consent_records.userId > users.id [delete: Cascade]
 Ref: business_users.restaurantId > restaurants.id [delete: Cascade]
 
 Ref: business_users.userId > users.id [delete: Cascade]
+
+Ref: manager_pins.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: manager_pins.businessUserId - business_users.id [delete: Cascade]
+
+Ref: manager_approvals.restaurantId > restaurants.id [delete: Cascade]
 
 Ref: franchises.ownerId > users.id
 
