@@ -53,6 +53,11 @@ export class ModifierGroupOptionDto {
   @IsOptional()
   isDefault?: boolean;
 
+  /** `false` marks the option sold out: orders carrying it are refused. */
+  @IsBoolean()
+  @IsOptional()
+  isAvailable?: boolean;
+
   @IsNumber()
   @IsOptional()
   sortOrder?: number;

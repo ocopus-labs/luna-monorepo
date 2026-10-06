@@ -345,6 +345,7 @@ export const zCatalogItemIngredient = z.object({
 
 export const zCatalogItemModifierOption = z.object({
     id: z.string(),
+    isAvailable: z.boolean().optional(),
     isDefault: z.boolean().optional(),
     name: z.string(),
     price: z.number(),
@@ -402,6 +403,7 @@ export const zCatalogMessageResponseDto = z.object({
 
 export const zCatalogModifierGroupOption = z.object({
     id: z.string(),
+    isAvailable: z.boolean().optional(),
     isDefault: z.boolean().optional(),
     name: z.string(),
     price: z.number(),
@@ -1079,6 +1081,32 @@ export const zItemModifierGroupsResponseDto = z.object({
     modifierGroups: z.array(zCatalogModifierGroup)
 });
 
+export const zKotItemDto = z.object({
+    id: z.string(),
+    menuItemId: z.string(),
+    modifiers: z.record(z.string(), z.unknown()).optional(),
+    name: z.string(),
+    quantity: z.number(),
+    status: z.string()
+});
+
+export const zKotPayloadDto = z.object({
+    createdAt: z.iso.datetime(),
+    isReprint: z.boolean(),
+    items: z.array(zKotItemDto),
+    orderNumber: z.string(),
+    orderType: z.string(),
+    printedAt: z.string(),
+    reprintedAt: z.string().optional(),
+    staffName: z.string().nullish(),
+    tableNumber: z.string().nullish()
+});
+
+export const zKotPrintResponseDto = z.object({
+    kot: zKotPayloadDto,
+    message: z.string()
+});
+
 export const zManagerApprovalDiscountDto = z.object({
     type: z.enum(['fixed', 'percentage']),
     value: z.number().gte(0).lte(999999.99)
@@ -1148,6 +1176,7 @@ export const zMenuItemListResponseDto = z.object({
 
 export const zMenuItemModifierDto = z.object({
     id: z.string().max(100).optional(),
+    isAvailable: z.boolean().optional(),
     isDefault: z.boolean().optional(),
     name: z.string().max(100),
     price: z.number().gte(0),
@@ -1260,6 +1289,7 @@ export const zModifierGroupMutationResponseDto = z.object({
 
 export const zModifierGroupOptionDto = z.object({
     id: z.string().max(100).optional(),
+    isAvailable: z.boolean().optional(),
     isDefault: z.boolean().optional(),
     name: z.string().max(100),
     price: z.number().gte(0),
@@ -1355,8 +1385,8 @@ export const zOrderCustomerInfoDto = z.object({
 });
 
 export const zOrderItemModifierDto = z.object({
-    id: z.string(),
-    name: z.string(),
+    id: z.string().max(100),
+    name: z.string().max(255),
     price: z.number()
 });
 
@@ -1371,14 +1401,14 @@ export const zItemModifiersDto = z.object({
 
 export const zOrderItemDto = z.object({
     basePrice: z.number().gte(0),
-    menuItemId: z.string(),
+    menuItemId: z.string().max(100),
     modifiers: zItemModifiersDto.optional(),
     name: z.string().max(255),
-    quantity: z.number().gte(1)
+    quantity: z.number().gte(1).lte(999)
 });
 
 export const zAddItemsToOrderDto = z.object({
-    items: z.array(zOrderItemDto)
+    items: z.array(zOrderItemDto).min(1).max(200)
 });
 
 export const zCreateOrderDto = z.object({
@@ -1388,7 +1418,7 @@ export const zCreateOrderDto = z.object({
     discount: zDiscountDto.optional(),
     estimatedMinutes: z.number().optional(),
     idempotencyKey: z.string().min(8).max(100).regex(/^[A-Za-z0-9_.:-]+$/).optional(),
-    items: z.array(zOrderItemDto),
+    items: z.array(zOrderItemDto).min(1).max(200),
     managerApprovalToken: z.string().max(200).optional(),
     orderType: z.enum([
         'delivery',
@@ -1413,6 +1443,107 @@ export const zOrderQuoteDeliveryZoneDto = z.object({
     minOrderAmount: z.number().nullish(),
     zoneId: z.string(),
     zoneName: z.string()
+});
+
+export const zOrderQuoteLineDto = z.object({
+    basePrice: z.number(),
+    lineIndex: z.number(),
+    menuItemId: z.string(),
+    modifierUnitPrice: z.number(),
+    name: z.string(),
+    quantity: z.number(),
+    taxRate: z.number(),
+    totalPrice: z.number()
+});
+
+export const zOrderReceiptBusinessDto = z.object({
+    address: z.string().optional(),
+    gstin: z.string().optional(),
+    name: z.string(),
+    phone: z.string().optional()
+});
+
+export const zOrderReceiptDiscountDto = z.object({
+    amount: z.number(),
+    code: z.string().optional(),
+    reason: z.string().optional(),
+    type: z.enum(['fixed', 'percentage']),
+    value: z.number()
+});
+
+export const zOrderReceiptLineDto = z.object({
+    modifiers: z.array(z.string()),
+    name: z.string(),
+    quantity: z.number(),
+    removals: z.array(z.string()),
+    specialInstructions: z.string().optional(),
+    totalPrice: z.number(),
+    unitPrice: z.number()
+});
+
+export const zOrderReceiptOrderDto = z.object({
+    createdAt: z.iso.datetime(),
+    currency: z.string(),
+    id: z.string(),
+    invoiceNumber: z.string().nullable(),
+    orderNumber: z.string(),
+    orderType: z.string(),
+    paymentStatus: z.string(),
+    staffName: z.string().nullable(),
+    status: z.string(),
+    tableNumber: z.string().nullable()
+});
+
+export const zOrderReceiptPaymentDto = z.object({
+    amount: z.number(),
+    cashReceived: z.number().optional(),
+    change: z.number().optional(),
+    createdAt: z.iso.datetime(),
+    id: z.string(),
+    method: z.string(),
+    paymentNumber: z.string(),
+    receiptNumber: z.string().optional(),
+    refundedAmount: z.number(),
+    status: z.string(),
+    tipAmount: z.number().optional(),
+    transactionReference: z.string().optional()
+});
+
+export const zOrderReceiptTaxLineDto = z.object({
+    amount: z.number(),
+    name: z.string()
+});
+
+export const zOrderReceiptPricingDto = z.object({
+    deliveryFee: z.number(),
+    discountAmount: z.number(),
+    serviceCharge: z.number(),
+    subtotal: z.number(),
+    taxAmount: z.number(),
+    taxLines: z.array(zOrderReceiptTaxLineDto),
+    total: z.number()
+});
+
+export const zOrderReceiptTotalsDto = z.object({
+    balanceDue: z.number(),
+    netPaid: z.number(),
+    paid: z.number(),
+    refunded: z.number(),
+    tips: z.number()
+});
+
+export const zOrderReceiptDto = z.object({
+    business: zOrderReceiptBusinessDto,
+    discounts: z.array(zOrderReceiptDiscountDto),
+    lines: z.array(zOrderReceiptLineDto),
+    order: zOrderReceiptOrderDto,
+    payments: z.array(zOrderReceiptPaymentDto),
+    pricing: zOrderReceiptPricingDto,
+    totals: zOrderReceiptTotalsDto
+});
+
+export const zOrderReceiptResponseDto = z.object({
+    receipt: zOrderReceiptDto
 });
 
 export const zOrderTaxBreakdownDto = z.object({
@@ -1498,6 +1629,7 @@ export const zCreateOrderResponseDto = z.object({
 export const zOrderQuoteResponseDto = z.object({
     currency: z.string(),
     deliveryZone: zOrderQuoteDeliveryZoneDto.nullish(),
+    lines: z.array(zOrderQuoteLineDto),
     pricing: zOrderPricingDto
 });
 
@@ -2318,7 +2450,7 @@ export const zUpdateInventoryItemDto = z.object({
 
 export const zUpdateItemQuantityDto = z.object({
     itemId: z.string(),
-    quantity: z.number().gte(1)
+    quantity: z.number().gte(1).lte(999)
 });
 
 export const zUpdateLoyaltySettingsDto = z.object({
@@ -2536,10 +2668,10 @@ export const zUpdateTableDto = z.object({
     ]).optional(),
     status: z.enum([
         'available',
-        'occupied',
-        'reserved',
+        'out_of_service',
         'maintenance',
-        'out_of_service'
+        'occupied',
+        'reserved'
     ]).optional(),
     tableNumber: z.string().optional()
 });
@@ -2548,10 +2680,10 @@ export const zUpdateTableStatusDto = z.object({
     notes: z.string().optional(),
     status: z.enum([
         'available',
-        'occupied',
-        'reserved',
+        'out_of_service',
         'maintenance',
-        'out_of_service'
+        'occupied',
+        'reserved'
     ])
 });
 
@@ -4489,6 +4621,20 @@ export const zOrderControllerMergeOrdersPath = z.object({
     orderId: z.string()
 });
 
+export const zOrderControllerPrintKotPath = z.object({
+    businessId: z.string(),
+    orderId: z.string()
+});
+
+export const zOrderControllerPrintKotResponse = zKotPrintResponseDto;
+
+export const zOrderControllerGetOrderReceiptPath = z.object({
+    businessId: z.string(),
+    orderId: z.string()
+});
+
+export const zOrderControllerGetOrderReceiptResponse = zOrderReceiptResponseDto;
+
 export const zReceiptDeliveryControllerGetDeliveriesPath = z.object({
     businessId: z.string(),
     orderId: z.string()
@@ -4507,6 +4653,8 @@ export const zOrderControllerReprintKotPath = z.object({
     businessId: z.string(),
     orderId: z.string()
 });
+
+export const zOrderControllerReprintKotResponse = zKotPrintResponseDto;
 
 export const zReceiptDeliveryControllerSendReceiptBody = zSendReceiptDtoWritable;
 

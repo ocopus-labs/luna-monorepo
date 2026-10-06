@@ -76,17 +76,19 @@ const makeService = (menu: ReturnType<typeof aMenu>) => {
     {} as any, // eventEmitter
     {} as any, // printService
   );
-  // validateItemPrices is private; exercise it directly.
+  // priceLines is private; exercise it directly (resolves to nothing here).
   const validate = (items: unknown, allowUnavailable?: boolean) =>
-    (service as any).validateItemPrices(
-      'r-1',
-      items,
-      allowUnavailable,
-    ) as Promise<void>;
+    (
+      (service as any).priceLines(
+        'r-1',
+        items,
+        allowUnavailable,
+      ) as Promise<unknown>
+    ).then(() => undefined);
   return { validate, menuService };
 };
 
-describe('OrderService.validateItemPrices — server-side price validation (Bug 1)', () => {
+describe('OrderService.priceLines — server-side price validation (Bug 1)', () => {
   it('accepts items whose base and modifier prices match the menu', async () => {
     const { validate } = makeService(aMenu());
     await expect(
@@ -518,5 +520,76 @@ describe('OrderService.createOrder — appointment checkout', () => {
       expect(row.source).toBe('service');
       expect(row.amount).toBe(25);
     });
+  });
+});
+
+describe('OrderService.getOrderReceipt (BE-POS-07) — tenant scoping', () => {
+  it('reads the order and its payments inside this business only', async () => {
+    const prisma = {
+      order: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'o-1',
+          orderNumber: 'ORD-1',
+          invoiceNumber: null,
+          orderType: 'takeaway',
+          status: 'active',
+          paymentStatus: 'pending',
+          tableNumber: null,
+          staffName: 'Asha',
+          currency: 'INR',
+          createdAt: new Date(),
+          items: [],
+          pricing: { subtotal: 0, discountAmount: 0, total: 0 },
+          restaurant: { name: 'Cafe' },
+        }),
+      },
+      payment: { findMany: jest.fn().mockResolvedValue([]) },
+    };
+    const service = new OrderService(
+      prisma as any,
+      ...(Array.from({ length: 9 }, () => ({})) as [
+        any,
+        any,
+        any,
+        any,
+        any,
+        any,
+        any,
+        any,
+        any,
+      ]),
+    );
+    const { receipt } = await service.getOrderReceipt('r-1', 'o-1');
+    expect(receipt.order.orderNumber).toBe('ORD-1');
+    expect(prisma.order.findFirst.mock.calls[0][0].where).toEqual({
+      id: 'o-1',
+      restaurantId: 'r-1',
+      deletedAt: null,
+    });
+    expect(prisma.payment.findMany.mock.calls[0][0].where).toEqual({
+      orderId: 'o-1',
+      restaurantId: 'r-1',
+      deletedAt: null,
+    });
+  });
+
+  it('another business’s order is a 404', async () => {
+    const service = new OrderService(
+      { order: { findFirst: jest.fn().mockResolvedValue(null) } } as any,
+      ...(Array.from({ length: 9 }, () => ({})) as [
+        any,
+        any,
+        any,
+        any,
+        any,
+        any,
+        any,
+        any,
+        any,
+      ]),
+    );
+    await expect(service.getOrderReceipt('r-2', 'o-1')).rejects.toThrow(
+      'Order not found',
+    );
   });
 });

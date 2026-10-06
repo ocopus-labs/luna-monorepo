@@ -3,6 +3,11 @@ export interface MenuItemModifier {
   name: string;
   price: number;
   isDefault?: boolean;
+  /**
+   * `false` = this option is off (sold out) and can't be ordered; absent or
+   * `true` = available. Orders with an unavailable option are refused.
+   */
+  isAvailable?: boolean;
   sortOrder: number;
 }
 
@@ -132,6 +137,11 @@ export interface ModifierGroupOption {
   name: string;
   price: number;
   isDefault?: boolean;
+  /**
+   * `false` = this option is off (sold out) and can't be ordered; absent or
+   * `true` = available. Orders with an unavailable option are refused.
+   */
+  isAvailable?: boolean;
   sortOrder: number;
 }
 

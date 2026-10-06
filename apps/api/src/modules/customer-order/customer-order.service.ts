@@ -8,8 +8,7 @@ import {
 import { readSettingsForUpdate } from 'src/lib/common/utils/business-settings.util';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import {
-  assertModifiersMatchMenu,
-  groupOptionPrices,
+  resolveLineModifiers,
   type ModifierMenuGroup,
 } from 'src/modules/order/order-modifier-validation';
 import { OrderGateway } from 'src/modules/order/order.gateway';
@@ -48,9 +47,11 @@ import {
 import { buildEncryptedCustomerPii, customerPhoneIndex } from 'src/lib/crypto';
 import {
   closedSelfReportIdempotencyKey,
+  roundMoney,
   selfReportIdempotencyKey,
 } from 'src/lib/payments';
 import { resolveAttachedModifierGroups } from 'src/lib/common/utils/item-modifier-groups.util';
+import { assertComboSellable } from 'src/modules/order/order-line-pricing';
 
 /**
  * Methods a customer may self-report. Cash is paid at the counter and recorded
@@ -75,30 +76,6 @@ export class CustomerOrderService {
     private readonly dodoService: DodoService,
     private readonly taxService: TaxService,
   ) {}
-
-  private calculateItemTotal(item: {
-    basePrice: number;
-    quantity: number;
-    modifiers?: any;
-  }): number {
-    let total = item.basePrice * item.quantity;
-
-    if (item.modifiers) {
-      if (item.modifiers.size) {
-        total += item.modifiers.size.price * item.quantity;
-      }
-      if (item.modifiers.spiceLevel) {
-        total += item.modifiers.spiceLevel.price * item.quantity;
-      }
-      if (item.modifiers.addOns) {
-        for (const addOn of item.modifiers.addOns) {
-          total += addOn.price * item.quantity;
-        }
-      }
-    }
-
-    return total;
-  }
 
   async getOrderingSettings(businessId: string): Promise<OrderingSettings> {
     const restaurant = await this.prisma.restaurant.findUnique({
@@ -382,7 +359,8 @@ export class CustomerOrderService {
       modifierGroups?: ModifierMenuGroup[];
     } | null;
     const allMenuItems: any[] = menuJson?.items || [];
-    const groupPrices = groupOptionPrices(menuJson?.modifierGroups);
+    // Each line's options as the menu has them (id, name, price), by index.
+    const resolvedModifiers: ReturnType<typeof resolveLineModifiers>[] = [];
 
     // Build a lookup map: menuItemId → menu item
     const menuItemMap = new Map<string, any>();
@@ -412,9 +390,18 @@ export class CustomerOrderService {
           `Price for "${menuItem.name}" has changed. Please refresh and try again.`,
         );
       }
-      // Same option-id contract as POS (CUS-17): real ids of this item or a
-      // modifier group, at their current price.
-      assertModifiersMatchMenu(menuItem, groupPrices, dtoItem.modifiers);
+      // Same contract as POS (CUS-17): a combo needs every component; each
+      // option is the item's own or on a group attached to it (BE-43),
+      // available, at its current price, within the group's rules.
+      assertComboSellable(menuItem, menuItemMap);
+      resolvedModifiers.push(
+        resolveLineModifiers(
+          menuItem,
+          menuJson?.modifierGroups,
+          dtoItem.modifiers,
+          resolvedModifiers.length,
+        ),
+      );
     }
 
     // Find or create the per-restaurant Customer by phone. Same encrypted-PII
@@ -454,20 +441,20 @@ export class CustomerOrderService {
     const now = new Date().toISOString();
     const trackingToken = uuidv4();
 
-    const orderItems: OrderItem[] = dto.items.map((item) => {
+    const orderItems: OrderItem[] = dto.items.map((item, index) => {
       const menuItem = menuItemMap.get(item.menuItemId)!;
+      const resolved = resolvedModifiers[index];
       return {
         id: uuidv4(),
         menuItemId: item.menuItemId,
         name: menuItem.name, // Use server name, not client-provided
         quantity: item.quantity,
         basePrice: menuItem.price, // Use server price
-        totalPrice: this.calculateItemTotal({
-          basePrice: menuItem.price,
-          quantity: item.quantity,
-          modifiers: item.modifiers,
-        }),
-        modifiers: item.modifiers,
+        // Menu prices only: the item's and each resolved option's.
+        totalPrice: roundMoney(
+          (Number(menuItem.price) + resolved.unitPrice) * item.quantity,
+        ),
+        ...(resolved.modifiers && { modifiers: resolved.modifiers }),
         status: 'pending' as const,
         categoryId: menuItem.categoryId as string | undefined,
       };

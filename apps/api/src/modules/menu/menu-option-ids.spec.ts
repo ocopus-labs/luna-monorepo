@@ -1,4 +1,8 @@
-import { reconcileItemModifiers, reconcileOptionIds } from './menu-option-ids';
+import {
+  reconcileGroupOptions,
+  reconcileItemModifiers,
+  reconcileOptionIds,
+} from './menu-option-ids';
 
 let n = 0;
 const mint = () => `minted-${++n}`;
@@ -69,5 +73,39 @@ describe('reconcileOptionIds (BE-04)', () => {
     expect(out!.sizes![0].id).toBe('x');
     expect(out!.addOns![0].id).not.toBe('x');
     expect(out!.removals).toEqual(['Onion']);
+  });
+});
+
+describe('option availability (sold-out options)', () => {
+  it('a group option keeps isAvailable: false; true or absent is not stored', () => {
+    const out = reconcileGroupOptions(
+      undefined,
+      [
+        { name: 'Truffle', price: 50, isAvailable: false },
+        { name: 'BBQ', price: 3, isAvailable: true },
+        { name: 'Mayo', price: 2 },
+      ],
+      new Set(),
+      mint,
+    );
+    expect(out.map((o) => o.isAvailable)).toEqual([
+      false,
+      undefined,
+      undefined,
+    ]);
+  });
+
+  it('an item option keeps isAvailable: false', () => {
+    const out = reconcileItemModifiers(
+      undefined,
+      {
+        addOns: [
+          { name: 'Bacon', price: 30, sortOrder: 1, isAvailable: false },
+        ],
+      },
+      new Set(),
+      mint,
+    );
+    expect(out!.addOns![0].isAvailable).toBe(false);
   });
 });

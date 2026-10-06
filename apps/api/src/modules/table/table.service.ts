@@ -378,6 +378,17 @@ export class TableService {
     return updatedTable;
   }
 
+  /**
+   * Mark today's pending/confirmed reservation for this table seated. Used
+   * after an order seated a reserved table in its own transaction (BE-POS-02).
+   */
+  async seatReservationForTable(
+    restaurantId: string,
+    tableId: string,
+  ): Promise<void> {
+    await this.reservationService.seatActiveReservation(tableId, restaurantId);
+  }
+
   async endSession(
     restaurantId: string,
     id: string,
