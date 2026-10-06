@@ -1,0 +1,102 @@
+/**
+ * Response shapes for the `/users/*` account endpoints, for the OpenAPI
+ * document. The services build these objects; nothing here transforms them.
+ */
+import { ApiProperty } from '@nestjs/swagger';
+import {
+  USER_DATE_FORMATS,
+  USER_TIME_FORMATS,
+  type UserDateFormat,
+  type UserTimeFormat,
+} from '@ocopus/domain';
+
+export class UserProfileDto {
+  id: string;
+  email: string;
+  name?: string;
+  /** Avatar URL (`POST /uploads/images` then Better Auth `update-user`). */
+  image?: string;
+  emailVerified: boolean;
+  twoFactorEnabled: boolean;
+  /**
+   * Role in the user's most recently joined business, `staff` when none.
+   * Kept for older clients; use `GET /business` for per-business roles.
+   */
+  role: string;
+  createdAt: Date;
+  /** Set while an account deletion is pending (BE-12); null otherwise. */
+  deletionRequestedAt: Date | null;
+  /** `deletionRequestedAt` + 30 days: when the account is anonymised. */
+  deletionScheduledFor: Date | null;
+}
+
+/** `GET /users/me` and `GET /users/profile`. */
+export class UserProfileResponseDto {
+  user: UserProfileDto;
+}
+
+/** `DELETE /users/me` (202) and `POST /users/me/cancel-deletion` (200). */
+export class DeletionStatusResponseDto {
+  message: string;
+  /** Null after a cancel. */
+  deletionRequestedAt: Date | null;
+  /** When the account is anonymised; null after a cancel. */
+  deletionScheduledFor: Date | null;
+}
+
+/** One business or franchise listed in an `ACCOUNT_OWNS_BUSINESSES` error. */
+export class DeletionBlockerDto {
+  id: string;
+  name: string;
+  slug: string;
+}
+
+/** `details` of the 409 `ACCOUNT_OWNS_BUSINESSES` from `DELETE /users/me`. */
+export class DeletionBlockersDto {
+  businesses: DeletionBlockerDto[];
+  franchises: DeletionBlockerDto[];
+}
+
+export class AccountOwnsBusinessesErrorDto {
+  statusCode: number;
+  @ApiProperty({ enum: ['ACCOUNT_OWNS_BUSINESSES'] })
+  code: 'ACCOUNT_OWNS_BUSINESSES';
+  message: string[];
+  details: DeletionBlockersDto;
+}
+
+/** Every stored preference, with defaults filled in. */
+export class UserPreferencesDto {
+  /** Master switch: off disables every email below. */
+  emailNotifications: boolean;
+  orderAlerts: boolean;
+  paymentAlerts: boolean;
+  securityAlerts: boolean;
+  weeklyDigest: boolean;
+  /** Mirror of the `marketing` consent; the consent record is authoritative. */
+  marketingEmails: boolean;
+  /** Not used at launch (push is out of scope). */
+  pushNotifications: boolean;
+  /** BCP 47 tag; default `en-IN`. */
+  language: string;
+  /** IANA zone; default `Asia/Kolkata`. */
+  timezone: string;
+  @ApiProperty({ enum: USER_DATE_FORMATS })
+  dateFormat: UserDateFormat;
+  @ApiProperty({ enum: USER_TIME_FORMATS })
+  timeFormat: UserTimeFormat;
+  /** Business to open after sign-in; null = the business list. */
+  defaultBusinessId: string | null;
+}
+
+/** `GET` and `PATCH /users/me/preferences`. */
+export class UserPreferencesResponseDto {
+  preferences: UserPreferencesDto;
+}
+
+/** `POST /users/me/export`. */
+export class DataExportResponseDto {
+  message: string;
+  /** The export document; save it as JSON. */
+  data: Record<string, unknown>;
+}

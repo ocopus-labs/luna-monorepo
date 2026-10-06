@@ -9,6 +9,8 @@ import { Session } from '@thallesp/nestjs-better-auth';
 import { AccountService } from './account.service';
 import { ApiOkResponse } from '@nestjs/swagger';
 import {
+  AccountDashboardResponseDto,
+  BusinessSummariesResponseDto,
   GetAccountDashboardDto,
   ImpersonationStatusResponseDto,
 } from './dto';
@@ -40,10 +42,11 @@ export class AccountController {
   constructor(private readonly accountService: AccountService) {}
 
   @Get('dashboard')
+  @ApiOkResponse({ type: AccountDashboardResponseDto })
   async getDashboard(
     @Query() query: GetAccountDashboardDto,
     @Session() session: UserSession,
-  ) {
+  ): Promise<AccountDashboardResponseDto> {
     const dashboard = await this.accountService.getAccountDashboard(
       session.user.id,
       query.period ?? '7d',
@@ -52,7 +55,10 @@ export class AccountController {
   }
 
   @Get('businesses/summary')
-  async getBusinessesSummary(@Session() session: UserSession) {
+  @ApiOkResponse({ type: BusinessSummariesResponseDto })
+  async getBusinessesSummary(
+    @Session() session: UserSession,
+  ): Promise<BusinessSummariesResponseDto> {
     const summaries = await this.accountService.getBusinessSummaries(
       session.user.id,
     );

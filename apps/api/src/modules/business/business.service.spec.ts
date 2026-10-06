@@ -181,6 +181,7 @@ describe('BusinessService — settings merge', () => {
 describe('BusinessService — create persists onboarding settings', () => {
   let service: BusinessService;
   let restaurantCreate: jest.Mock;
+  let userUpdateMany: jest.Mock;
 
   const BASE_DTO = {
     name: 'Acme Foods',
@@ -196,6 +197,7 @@ describe('BusinessService — create persists onboarding settings', () => {
       .mockImplementation(({ data }) =>
         Promise.resolve({ id: 'biz-1', slug: 'acme-foods', ...data }),
       );
+    userUpdateMany = jest.fn().mockResolvedValue({ count: 1 });
 
     const prisma = {
       // generateSlug() probes for collisions
@@ -205,6 +207,7 @@ describe('BusinessService — create persists onboarding settings', () => {
         .mockImplementation((cb: (tx: unknown) => unknown) =>
           cb({
             restaurant: { create: restaurantCreate },
+            user: { updateMany: userUpdateMany },
             businessUser: { create: jest.fn().mockResolvedValue({}) },
             auditLog: { create: jest.fn().mockResolvedValue({}) },
             expenseCategory: { createMany: jest.fn().mockResolvedValue({}) },
@@ -286,6 +289,17 @@ describe('BusinessService — create persists onboarding settings', () => {
     expect(data.enabledFeatures.length).toBeGreaterThan(0);
     expect(data).not.toHaveProperty('onboardingCompletedAt');
   });
+
+  // BE-12 / AUTH-FR-36: an owner can't be anonymised, so creating a business
+  // cancels the creator's pending account deletion in the same transaction.
+  it('cancels a pending account deletion for the owner', async () => {
+    await service.create(BASE_DTO as never, 'user-1');
+
+    expect(userUpdateMany).toHaveBeenCalledWith({
+      where: { id: 'user-1', deletionRequestedAt: { not: null } },
+      data: { deletionRequestedAt: null },
+    });
+  });
 });
 
 describe('BusinessService.create: location limit', () => {
@@ -349,6 +363,7 @@ describe('BusinessService — logo upload failures surface', () => {
                   Promise.resolve({ id: 'biz-1', slug: 'acme', ...data }),
                 ),
             },
+            user: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
             businessUser: { create: jest.fn().mockResolvedValue({}) },
             auditLog: { create: jest.fn().mockResolvedValue({}) },
             expenseCategory: { createMany: jest.fn().mockResolvedValue({}) },

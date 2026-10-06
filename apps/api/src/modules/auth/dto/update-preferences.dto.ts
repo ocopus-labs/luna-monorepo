@@ -1,5 +1,27 @@
-import { IsBoolean, IsOptional } from 'class-validator';
+import {
+  IsBoolean,
+  IsIn,
+  IsLocale,
+  IsOptional,
+  IsString,
+  IsUUID,
+  MaxLength,
+  ValidateIf,
+} from 'class-validator';
+import { ApiPropertyOptional } from '@nestjs/swagger';
+import {
+  USER_DATE_FORMATS,
+  USER_TIME_FORMATS,
+  type UserDateFormat,
+  type UserTimeFormat,
+} from '@ocopus/domain';
+import { IsTimeZone } from 'src/lib/common/decorators/is-time-zone.decorator';
 
+/**
+ * `PATCH /users/me/preferences`. Every field is optional; only the fields sent
+ * change. Notification toggles (AUTH-FR-33) and display preferences (BE-36,
+ * AUTH-FR-24) share one document.
+ */
 export class UpdatePreferencesDto {
   @IsOptional()
   @IsBoolean()
@@ -28,4 +50,37 @@ export class UpdatePreferencesDto {
   @IsOptional()
   @IsBoolean()
   pushNotifications?: boolean;
+
+  /** BCP 47 language tag, e.g. `en-IN`. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(35)
+  @IsLocale()
+  language?: string;
+
+  /** IANA timezone, e.g. `Asia/Kolkata`. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  @IsTimeZone()
+  timezone?: string;
+
+  @IsOptional()
+  @ApiPropertyOptional({ enum: USER_DATE_FORMATS })
+  @IsIn(USER_DATE_FORMATS)
+  dateFormat?: UserDateFormat;
+
+  @IsOptional()
+  @ApiPropertyOptional({ enum: USER_TIME_FORMATS })
+  @IsIn(USER_TIME_FORMATS)
+  timeFormat?: UserTimeFormat;
+
+  /**
+   * Business to open after sign-in. Must be one the user can open (direct or
+   * franchise membership); `null` clears it.
+   */
+  @IsOptional()
+  @ValidateIf((_o, v) => v !== null)
+  @IsUUID()
+  defaultBusinessId?: string | null;
 }

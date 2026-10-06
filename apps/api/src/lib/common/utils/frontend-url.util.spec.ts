@@ -1,4 +1,8 @@
-import { frontendOrigins, primaryFrontendUrl } from './frontend-url.util';
+import {
+  frontendOrigins,
+  isFrontendUrl,
+  primaryFrontendUrl,
+} from './frontend-url.util';
 
 describe('frontend-url.util', () => {
   const original = process.env.FRONTEND_URL;
@@ -58,6 +62,38 @@ describe('frontend-url.util', () => {
       expect(`${primaryFrontendUrl()}/reset-password?token=abc`).toBe(
         'https://app.example.com/reset-password?token=abc',
       );
+    });
+  });
+
+  // BE-39: checkout `returnUrl` allowlist.
+  describe('isFrontendUrl', () => {
+    beforeEach(() => {
+      process.env.FRONTEND_URL =
+        'http://localhost:5173,https://app.example.com/';
+    });
+
+    it.each([
+      'https://app.example.com/dashboard/billing?x=1',
+      'https://app.example.com',
+      'http://localhost:5173/dashboard/subscriptions/result',
+    ])('accepts %s', (url) => {
+      expect(isFrontendUrl(url)).toBe(true);
+    });
+
+    it.each([
+      'https://evil.test/dashboard',
+      'https://app.example.com.evil.test/',
+      'https://app.example.com@evil.test/',
+      'https://user:pw@app.example.com/',
+      'http://app.example.com/', // scheme is part of the origin
+      'https://app.example.com:8443/',
+      'http://localhost:5174/',
+      'javascript:alert(1)',
+      '//evil.test/x',
+      '/dashboard/billing',
+      'not a url',
+    ])('refuses %s', (url) => {
+      expect(isFrontendUrl(url)).toBe(false);
     });
   });
 });

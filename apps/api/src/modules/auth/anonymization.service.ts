@@ -1,7 +1,40 @@
-import { Injectable, Logger } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { createHash } from 'crypto';
 import { Prisma } from '@prisma/client';
+import { USER_ROLES } from 'src/lib/auth/roles.constants';
+
+/** Days between a deletion request and anonymisation. */
+export const DELETION_GRACE_PERIOD_DAYS = 30;
+
+/** When a deletion requested at `requestedAt` will be carried out. */
+export function deletionScheduledFor(requestedAt: Date): Date {
+  return new Date(
+    requestedAt.getTime() + DELETION_GRACE_PERIOD_DAYS * 24 * 60 * 60 * 1000,
+  );
+}
+
+export interface DeletionBlocker {
+  id: string;
+  name: string;
+  slug: string;
+}
+
+export interface DeletionBlockers {
+  businesses: DeletionBlocker[];
+  franchises: DeletionBlocker[];
+}
+
+export interface DeletionStatus {
+  message: string;
+  deletionRequestedAt: Date | null;
+  deletionScheduledFor: Date | null;
+}
 
 @Injectable()
 export class AnonymizationService {
@@ -76,47 +109,105 @@ export class AnonymizationService {
   }
 
   /**
-   * Request account deletion with 30-day grace period.
-   * Sets deletionRequestedAt — a cron job processes expired requests.
+   * Businesses and franchises that block account deletion (BE-12, Q69).
+   *
+   * - A business blocks when the user is its owner of record (`ownerId`) or an
+   *   active `restaurant_owner` member, and it is not deleted. Suspended
+   *   businesses block too: anonymising their owner would orphan the tenant
+   *   just the same.
+   * - A franchise blocks when the user is its founding owner
+   *   (`Franchise.ownerId`) and it is active.
    */
-  async requestDeletion(userId: string): Promise<{ message: string }> {
-    await this.prisma.user.update({
-      where: { id: userId },
-      data: { deletionRequestedAt: new Date() },
-    });
-
-    // Log the request
-    const businesses = await this.prisma.restaurant.findMany({
-      where: { ownerId: userId },
-      select: { id: true },
-    });
-    for (const biz of businesses) {
-      await this.prisma.auditLog.create({
-        data: {
-          restaurantId: biz.id,
-          userId,
-          action: 'user.deletion_requested',
-          resource: 'user',
-          resourceId: userId,
-          details: { gracePeriodDays: 30 } as object,
+  async findDeletionBlockers(
+    userId: string,
+    db: Pick<Prisma.TransactionClient, 'restaurant' | 'franchise'> = this
+      .prisma,
+  ): Promise<DeletionBlockers> {
+    const [businesses, franchises] = await Promise.all([
+      db.restaurant.findMany({
+        where: {
+          status: { not: 'deleted' },
+          OR: [
+            { ownerId: userId },
+            {
+              businessUsers: {
+                some: {
+                  userId,
+                  role: USER_ROLES.RESTAURANT_OWNER,
+                  status: 'active',
+                },
+              },
+            },
+          ],
         },
+        select: { id: true, name: true, slug: true },
+        orderBy: { name: 'asc' },
+      }),
+      db.franchise.findMany({
+        where: { ownerId: userId, status: 'active' },
+        select: { id: true, name: true, slug: true },
+        orderBy: { name: 'asc' },
+      }),
+    ]);
+    return { businesses, franchises };
+  }
+
+  /**
+   * Request account deletion with a 30-day grace period. Sets
+   * `deletionRequestedAt`; the retention cron anonymises the account once the
+   * grace period has passed. Sign-in keeps working, so the user can cancel.
+   *
+   * Refused with `ACCOUNT_OWNS_BUSINESSES` while the user owns a business or
+   * founded an active franchise. A repeat request keeps the original date
+   * rather than restarting the grace period.
+   */
+  async requestDeletion(userId: string): Promise<DeletionStatus> {
+    const blockers = await this.findDeletionBlockers(userId);
+    if (blockers.businesses.length > 0 || blockers.franchises.length > 0) {
+      throw new ConflictException({
+        code: 'ACCOUNT_OWNS_BUSINESSES',
+        message:
+          'Transfer or delete the businesses and franchises you own before deleting your account.',
+        details: blockers,
       });
     }
 
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { deletionRequestedAt: true },
+    });
+    if (!user) throw new NotFoundException('User not found');
+
+    let requestedAt = user.deletionRequestedAt;
+    if (!requestedAt) {
+      requestedAt = new Date();
+      await this.prisma.user.update({
+        where: { id: userId },
+        data: { deletionRequestedAt: requestedAt },
+      });
+      this.logger.log(`User ${userId} requested account deletion`);
+    }
+
+    const scheduledFor = deletionScheduledFor(requestedAt);
     return {
-      message:
-        'Account deletion requested. Your data will be anonymized after 30 days. Contact support to cancel.',
+      message: `Account deletion requested. Your account will be anonymised on ${scheduledFor.toISOString().slice(0, 10)}, after a ${DELETION_GRACE_PERIOD_DAYS}-day grace period. You can still sign in and cancel until then.`,
+      deletionRequestedAt: requestedAt,
+      deletionScheduledFor: scheduledFor,
     };
   }
 
   /**
-   * Cancel a pending deletion request.
+   * Cancel a pending deletion request. A no-op when none is pending.
    */
-  async cancelDeletion(userId: string): Promise<{ message: string }> {
+  async cancelDeletion(userId: string): Promise<DeletionStatus> {
     await this.prisma.user.update({
       where: { id: userId },
       data: { deletionRequestedAt: null },
     });
-    return { message: 'Deletion request cancelled.' };
+    return {
+      message: 'Deletion request cancelled. Your account stays active.',
+      deletionRequestedAt: null,
+      deletionScheduledFor: null,
+    };
   }
 }

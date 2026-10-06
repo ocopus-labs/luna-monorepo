@@ -11,6 +11,7 @@ import {
   MaxLength,
   IsUrl,
 } from 'class-validator';
+import { IsCurrencyCode } from 'src/lib/common/decorators/is-currency-code.decorator';
 import { Type } from 'class-transformer';
 import {
   PAYMENT_METHODS,
@@ -39,8 +40,10 @@ export class CreateExpenseDto {
   @Type(() => Number)
   amount: number;
 
+  /** ISO 4217, upper case (`INR`). */
   @IsString()
   @IsOptional()
+  @IsCurrencyCode()
   currency?: string;
 
   @IsDate()

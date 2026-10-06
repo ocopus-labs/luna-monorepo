@@ -19,6 +19,8 @@ export interface UsageStats {
   locationsCount: number;
   locationLimit: number;
   teamMembersCount: number;
+  /** Members in the largest owned business (the limit is per business). */
+  largestTeamSize: number;
   teamMemberLimit: number;
   periodStart: Date;
   periodEnd: Date;

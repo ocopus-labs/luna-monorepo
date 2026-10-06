@@ -214,6 +214,13 @@ export class FranchiseService {
         },
       });
 
+      // A founding owner can't be anonymised, so founding a franchise cancels
+      // a pending account deletion, as creating a business does (BE-12).
+      await tx.user.updateMany({
+        where: { id: ownerId, deletionRequestedAt: { not: null } },
+        data: { deletionRequestedAt: null },
+      });
+
       return f;
     });
 

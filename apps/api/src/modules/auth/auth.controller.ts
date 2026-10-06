@@ -9,25 +9,35 @@ import {
   Req,
   HttpCode,
   HttpStatus,
-  Logger,
-  InternalServerErrorException,
+  NotFoundException,
   UsePipes,
   ValidationPipe,
 } from '@nestjs/common';
+import {
+  ApiAcceptedResponse,
+  ApiConflictResponse,
+  ApiCreatedResponse,
+  ApiOkResponse,
+} from '@nestjs/swagger';
 import { Session } from '@thallesp/nestjs-better-auth';
-import { AuthService, UserWithRole } from './auth.service';
+import { AuthService } from './auth.service';
 import { AnonymizationService } from './anonymization.service';
 import { DataExportService } from './data-export.service';
 import { ConsentService } from './consent.service';
 import { RecordConsentDto } from './dto/consent.dto';
 import { UpdatePreferencesDto } from './dto/update-preferences.dto';
+import {
+  AccountOwnsBusinessesErrorDto,
+  DataExportResponseDto,
+  DeletionStatusResponseDto,
+  UserPreferencesResponseDto,
+  UserProfileResponseDto,
+} from './dto/user-response.dto';
 import { UserSession } from 'src/lib/common';
 
 @Controller('users')
 @UsePipes(new ValidationPipe({ transform: true }))
 export class AuthController {
-  private readonly logger = new Logger(AuthController.name);
-
   constructor(
     private authService: AuthService,
     private anonymizationService: AnonymizationService,
@@ -36,25 +46,31 @@ export class AuthController {
   ) {}
 
   /**
-   * Get current user profile
+   * The signed-in user's profile, including a pending deletion (BE-12).
+   * `GET /users/profile` is the older path for the same response.
    */
-  @Get('profile')
-  async getProfile(@Session() session: UserSession) {
-    try {
-      const user = await this.authService.getUserById(session.user.id);
-      return { user };
-    } catch (error) {
-      this.logger.error('Error getting profile:', error);
-      throw new InternalServerErrorException('Failed to get profile');
-    }
+  @Get(['me', 'profile'])
+  @ApiOkResponse({ type: UserProfileResponseDto })
+  async getProfile(
+    @Session() session: UserSession,
+  ): Promise<UserProfileResponseDto> {
+    const user = await this.authService.getUserById(session.user.id);
+    if (!user) throw new NotFoundException('User not found');
+    return { user };
   }
 
   /**
-   * Request account deletion (30-day grace period)
+   * Request account deletion (30-day grace period). Refused with 409
+   * `ACCOUNT_OWNS_BUSINESSES` while the user owns a business or founded an
+   * active franchise; `details` lists them.
    */
   @Delete('me')
   @HttpCode(HttpStatus.ACCEPTED)
-  async requestDeletion(@Session() session: UserSession) {
+  @ApiAcceptedResponse({ type: DeletionStatusResponseDto })
+  @ApiConflictResponse({ type: AccountOwnsBusinessesErrorDto })
+  async requestDeletion(
+    @Session() session: UserSession,
+  ): Promise<DeletionStatusResponseDto> {
     return this.anonymizationService.requestDeletion(session.user.id);
   }
 
@@ -63,7 +79,10 @@ export class AuthController {
    */
   @Post('me/cancel-deletion')
   @HttpCode(HttpStatus.OK)
-  async cancelDeletion(@Session() session: UserSession) {
+  @ApiOkResponse({ type: DeletionStatusResponseDto })
+  async cancelDeletion(
+    @Session() session: UserSession,
+  ): Promise<DeletionStatusResponseDto> {
     return this.anonymizationService.cancelDeletion(session.user.id);
   }
 
@@ -71,9 +90,15 @@ export class AuthController {
    * Export all user data (GDPR Article 20 — Data Portability)
    */
   @Post('me/export')
-  async exportData(@Session() session: UserSession) {
+  @ApiCreatedResponse({ type: DataExportResponseDto })
+  async exportData(
+    @Session() session: UserSession,
+  ): Promise<DataExportResponseDto> {
     const data = await this.dataExportService.generateExport(session.user.id);
-    return { message: 'Data export generated', data };
+    return {
+      message: 'Data export generated',
+      data: data as unknown as Record<string, unknown>,
+    };
   }
 
   /**
@@ -131,39 +156,33 @@ export class AuthController {
   }
 
   /**
-   * Get current user's notification preferences
+   * The user's notification and display preferences, defaults filled in.
    */
   @Get('me/preferences')
-  async getPreferences(@Session() session: UserSession) {
-    try {
-      const preferences = await this.authService.getUserPreferences(
-        session.user.id,
-      );
-      return { preferences };
-    } catch (error) {
-      this.logger.error('Error getting preferences:', error);
-      throw new InternalServerErrorException('Failed to get preferences');
-    }
+  @ApiOkResponse({ type: UserPreferencesResponseDto })
+  async getPreferences(
+    @Session() session: UserSession,
+  ): Promise<UserPreferencesResponseDto> {
+    const preferences = await this.authService.getUserPreferences(
+      session.user.id,
+    );
+    return { preferences };
   }
 
   /**
-   * Update current user's notification preferences
+   * Update preferences; only the fields sent change. Returns all of them.
    */
   @Patch('me/preferences')
+  @ApiOkResponse({ type: UserPreferencesResponseDto })
   async updatePreferences(
     @Session() session: UserSession,
     @Body() body: UpdatePreferencesDto,
-  ) {
-    try {
-      const preferences = await this.authService.updateUserPreferences(
-        session.user.id,
-        body as Record<string, boolean>,
-      );
-      return { preferences };
-    } catch (error) {
-      this.logger.error('Error updating preferences:', error);
-      throw new InternalServerErrorException('Failed to update preferences');
-    }
+  ): Promise<UserPreferencesResponseDto> {
+    const preferences = await this.authService.updateUserPreferences(
+      session.user.id,
+      body,
+    );
+    return { preferences };
   }
 
   // Removed (H1): `GET /users/users`, `GET /users/users/:userId`,
