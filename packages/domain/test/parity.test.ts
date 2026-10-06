@@ -154,3 +154,24 @@ describe('launch config', () => {
     expect(LAUNCH_CONFIG.launchCurrencies).toContain(LAUNCH_CONFIG.defaultCurrency);
   });
 });
+
+describe('capability manifest', () => {
+  it('only gates on registered features and real roles', async () => {
+    const { CAPABILITY_MANIFEST } = await import('../src');
+    const roles = new Set<string>(Object.values(USER_ROLES));
+    for (const r of CAPABILITY_MANIFEST.routes) {
+      // A slug not in the registry is a permanent 403 (FeatureAccessGuard).
+      for (const f of r.features) expect(registrySlugs.has(f)).toBe(true);
+      for (const role of r.roles ?? []) expect(roles.has(role)).toBe(true);
+    }
+  });
+
+  it('resolves concrete paths, literal segments first', async () => {
+    const { findRouteCapability } = await import('../src');
+    expect(findRouteCapability('POST', '/api/v1/business/b1/orders')?.handler).toBe('createOrder');
+    expect(findRouteCapability('GET', '/api/v1/business/b1/orders/active')?.handler).toBe(
+      'getActiveOrders',
+    );
+    expect(findRouteCapability('GET', '/health/ready')?.public).toBe(true);
+  });
+});

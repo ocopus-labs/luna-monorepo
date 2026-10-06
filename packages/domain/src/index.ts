@@ -9,3 +9,4 @@ export * from './misc';
 export * from './mcp-scopes';
 export * from './launch-config';
 export * from './errors';
+export * from './capabilities';

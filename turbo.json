@@ -11,6 +11,11 @@
       "cache": false,
       "passThroughEnv": ["DATABASE_URL"]
     },
+    "capabilities:generate": {
+      "dependsOn": ["^build"],
+      "cache": false,
+      "outputs": []
+    },
     "build": {
       "dependsOn": ["^build", "db:generate"],
       "inputs": ["$TURBO_DEFAULT$", "!**/*.spec.ts", "!test/**", "!.env*", ".env.example"],
