@@ -1,15 +1,17 @@
 #!/bin/sh
 set -e
 
+PRISMA=./node_modules/.bin/prisma
+
 echo "Running database migrations..."
-MAX_RETRIES=30
+MAX_RETRIES=${MIGRATE_MAX_RETRIES:-30}
 RETRY_COUNT=0
 SUCCESS=false
 
 while [ "$RETRY_COUNT" -lt "$MAX_RETRIES" ]; do
   RETRY_COUNT=$((RETRY_COUNT + 1))
 
-  if OUTPUT=$(npx prisma migrate deploy 2>&1); then
+  if OUTPUT=$("$PRISMA" migrate deploy 2>&1); then
     echo "$OUTPUT"
     SUCCESS=true
     break
@@ -21,7 +23,7 @@ while [ "$RETRY_COUNT" -lt "$MAX_RETRIES" ]; do
   FAILED=$(echo "$OUTPUT" | sed -n 's/.*The `\(.*\)` migration .* failed.*/\1/p')
   if [ -n "$FAILED" ]; then
     echo "Resolving failed migration: $FAILED"
-    npx prisma migrate resolve --rolled-back "$FAILED" 2>&1 || true
+    "$PRISMA" migrate resolve --rolled-back "$FAILED" 2>&1 || true
   fi
 
   echo "--- Attempt ${RETRY_COUNT}/${MAX_RETRIES}. Retrying in 3s..."
@@ -41,4 +43,4 @@ if [ "$RUN_SEED" = "true" ]; then
 fi
 
 echo "Starting server..."
-exec node dist/src/main
+exec node dist/main

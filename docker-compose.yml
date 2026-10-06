@@ -1,4 +1,6 @@
-# Local development only. For Coolify, deploy the Dockerfile directly
+# Local development only. Run from the repository root:
+#   docker compose up --build
+# For Coolify, build apps/api/Dockerfile with the repository root as context
 # and create PostgreSQL + Redis as separate Coolify resources.
 services:
   db:
@@ -36,11 +38,14 @@ services:
   app:
     build:
       context: .
-      dockerfile: Dockerfile
+      dockerfile: apps/api/Dockerfile
     container_name: pos_app
     restart: unless-stopped
-    env_file: .env
+    env_file: apps/api/.env
     environment:
+      # Inside the compose network the services are reached by name, not
+      # through the host ports apps/api/.env points at.
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/pos
       REDIS_URL: redis://redis:6379
     ports:
       - "3000:3000"
