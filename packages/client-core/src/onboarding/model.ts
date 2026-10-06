@@ -72,6 +72,11 @@ export interface BusinessRecord {
   readonly franchiseId: string | null;
   readonly businessHours: Readonly<Record<string, DayHours>> | null;
   readonly paymentMethods: readonly string[] | null;
+  /**
+   * `settings.serviceCharge` in percent. `undefined` = the API doesn't
+   * return it (before BE-05); `null` = not decided; `0` is a decision.
+   */
+  readonly serviceCharge: number | null | undefined;
   readonly onboardingCompletedAt: string | null;
   readonly createdAt: string | null;
 }
@@ -237,6 +242,15 @@ function parseHours(raw: unknown): Record<string, DayHours> | null {
   return out;
 }
 
+function parseServiceCharge(settings: Record<string, unknown>): number | null | undefined {
+  if (!('serviceCharge' in settings)) return undefined;
+  const v = settings.serviceCharge;
+  if (v === null) return null;
+  if (typeof v === 'number' && Number.isFinite(v)) return v;
+  if (isRecord(v) && typeof v.value === 'number') return v.value;
+  return null;
+}
+
 export function parseBusinessRecord(raw: unknown): BusinessRecord {
   const wrapper = isRecord(raw) && isRecord(raw.business) ? raw.business : raw;
   if (!isRecord(wrapper) || typeof wrapper.id !== 'string') {
@@ -273,6 +287,7 @@ export function parseBusinessRecord(raw: unknown): BusinessRecord {
     paymentMethods: Array.isArray(settings.paymentMethods)
       ? strings(settings.paymentMethods)
       : null,
+    serviceCharge: parseServiceCharge(settings),
     onboardingCompletedAt: strOrNull(b.onboardingCompletedAt),
     createdAt: strOrNull(b.createdAt),
   };

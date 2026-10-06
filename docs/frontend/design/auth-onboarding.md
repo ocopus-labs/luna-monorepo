@@ -14,6 +14,7 @@
 | Stripe dashboard (setup checklist, empty states) | Checklist embedded in the page, not a modal; each item links to where the work happens; colour only for status; empty states that point at the next action instead of apologising | Sparklines of zero |
 | Mercury account opening | Ask for the least first, prefill what we know, show progress only once there is more than one screen of work | — |
 | Toast / Square restaurant setup | The decision that is hardest to undo comes first (business type is locked after create); every step has a stated outcome ("12 tables, 4 seats each") | Hardware and payment-device steps |
+| Refero design references | Not available in this session's toolset; a Refero-based review pass checks the decisions in this brief afterwards | — |
 | Vercel web interface guidelines | 16 px inputs on mobile, visible `:focus-visible` rings, never block paste, submit stays enabled until the request starts, errors beside the field and focus the first one on submit, `…` on loading copy, tabular numbers | Title Case (we use sentence case, see §6) |
 
 ## 2. Principles
@@ -60,6 +61,14 @@ One family: **Inter Variable**, self-hosted through `@fontsource-variable/inter`
 | Status | `success-soft`, `warning-soft`, `destructive-soft`, `info-soft` + their foregrounds | Done / needs attention / error / notice. Paired with a text label, never colour alone. |
 
 No gradients, no purple, no glow, no illustrations. The auth side panel is a `muted` surface with real, domain-specific content (a GST bill), not a fake analytics chart.
+
+## 5a. Minimal cards (rule, 2026-10-06)
+
+- **Don't box things by default.** Sections, form groups, list items and stats are not wrapped in bordered or shadowed containers. Grouping comes from whitespace, a clear type hierarchy and hairline dividers (`border-b`, `divide-y`).
+- **Collections are rows.** The business list and resume items are plain rows on the page surface, separated by dividers; the review checklist is a divided list.
+- **Settings-style forms** are a label/description column beside the fields (from `xl`), with a hairline between sections (`FormSection` in `apps/web/src/lib/onboarding`), not stacked cards. The wizard step itself sits on the page surface, not in a card.
+- **When a card is right:** only for an object that is genuinely discrete, selectable or draggable. The business-type picker keeps radio cards (four mutually exclusive, scannable choices); the menu-mode and template pickers use a plain radio list with descriptions. The bill on the sign-in panel is an object (a printed bill), so it keeps its frame.
+- **Never a card inside a card.** Alerts are messages, not containers, and stay.
 
 ## 6. Copy voice
 

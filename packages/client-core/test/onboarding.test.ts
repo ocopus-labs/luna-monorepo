@@ -173,6 +173,8 @@ describe('readiness (ONB-FR-31)', () => {
     expect(hoursReadiness({ Monday: { open: '09:00', close: '22:00' } }).status).toBe('ready');
     expect(hoursReadiness({ monday: { open: '09:00', close: '09:00' } }).status).toBe('attention');
     expect(serviceChargeReadiness().status).toBe('unknown');
+    expect(serviceChargeReadiness(0)).toEqual({ status: 'ready', detail: 'No service charge' });
+    expect(serviceChargeReadiness(null).status).toBe('attention');
   });
 
   it('round-trips the hours editor', () => {

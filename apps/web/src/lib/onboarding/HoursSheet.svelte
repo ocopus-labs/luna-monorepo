@@ -68,7 +68,7 @@
 </script>
 
 <Sheet.Root bind:open>
-  <Sheet.Content side="right" class="flex w-[min(30rem,100%)] flex-col gap-0 p-0">
+  <Sheet.Content side="right" class="flex w-[min(32rem,100%)] flex-col gap-0 p-0">
     <Sheet.Header class="border-b px-6 py-5">
       <Sheet.Title>Opening hours</Sheet.Title>
       <Sheet.Description
@@ -92,9 +92,9 @@
                 <span class="text-sm text-muted-foreground">Closed</span>
               {:else}
                 <div class="flex items-center gap-2">
-                  <TimeInput aria-label="{day} opens" bind:value={week[day].open} />
+                  <TimeInput class="w-28" aria-label="{day} opens" bind:value={week[day].open} />
                   <span class="text-sm text-muted-foreground" aria-hidden="true">to</span>
-                  <TimeInput aria-label="{day} closes" bind:value={week[day].close} />
+                  <TimeInput class="w-28" aria-label="{day} closes" bind:value={week[day].close} />
                 </div>
               {/if}
             </div>

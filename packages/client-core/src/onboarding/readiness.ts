@@ -62,11 +62,19 @@ export function hoursReadiness(hours: Readonly<Record<string, DayHours>> | null)
 }
 
 /**
- * Service charge can't be judged until the settings DTO accepts
- * `serviceCharge` (BE-05): the item renders as a link with no state.
+ * Service charge is decided when `settings.serviceCharge` is saved; a saved
+ * 0% counts. Before BE-05 the API doesn't return the field (`undefined`), so
+ * the item is a link with no state.
  */
-export function serviceChargeReadiness(): Readiness {
-  return { status: 'unknown', detail: 'Set it, or leave it at 0%, in Tax & charges' };
+export function serviceChargeReadiness(serviceCharge?: number | null): Readiness {
+  if (serviceCharge === undefined) {
+    return { status: 'unknown', detail: 'Set it, or leave it at 0%, in Tax & charges' };
+  }
+  if (serviceCharge === null) return { status: 'attention', detail: 'Not decided yet' };
+  return {
+    status: 'ready',
+    detail: serviceCharge === 0 ? 'No service charge' : `${serviceCharge}% on every bill`,
+  };
 }
 
 // ── Hours editing helpers ───────────────────────────────────────────────

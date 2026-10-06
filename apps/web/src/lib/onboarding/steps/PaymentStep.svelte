@@ -36,6 +36,7 @@
   } from '@ocopus/ui';
   import { FormField } from '$lib/forms/field.svelte';
   import { browserStaffClient } from '$lib/session/staff';
+  import FormSection from '../FormSection.svelte';
   import type { Wizard } from '../wizard.svelte';
 
   /**
@@ -265,8 +266,6 @@
     const tax = collectTax ? `GST ${rate}%` : 'No GST';
     await wizard.complete(`${tender} · ${tax}`);
   }
-
-  const savedNote = (s: SectionStatus) => (s === 'saved' ? 'Saved' : null);
 </script>
 
 {#if load.status === 'loading'}
@@ -284,15 +283,19 @@
     onRetry={read}
   />
 {:else}
-  <div class="flex flex-col gap-8">
-    <section class="flex flex-col gap-4" aria-labelledby="pay-methods">
-      <div class="flex items-center justify-between gap-3">
-        <h3 id="pay-methods" class="text-sm font-semibold text-foreground">How customers pay</h3>
-        {#if savedNote(status.methods)}<span
-            class="inline-flex items-center gap-1 text-xs font-medium text-success"
-            ><CircleCheck class="size-3.5" aria-hidden="true" /> Saved</span
-          >{/if}
-      </div>
+  {#snippet saved(state: SectionStatus)}
+    {#if state === 'saved'}<span
+        class="inline-flex items-center gap-1 text-xs font-medium text-success"
+        ><CircleCheck class="size-3.5" aria-hidden="true" /> Saved</span
+      >{/if}
+  {/snippet}
+  <div class="flex flex-col">
+    <FormSection
+      id="pay-methods"
+      title="How customers pay"
+      description="These show as buttons at the till."
+    >
+      {#snippet aside()}{@render saved(status.methods)}{/snippet}
       {#if errors.methods}<Alert tone="destructive">{errors.methods}</Alert>{/if}
       <div class="grid gap-x-6 gap-y-1 sm:grid-cols-2">
         {#each PAYMENT_TENDERS as method (method)}
@@ -306,20 +309,17 @@
         {/each}
       </div>
       <p class="text-sm text-muted-foreground">
-        These show up as buttons at the till. Card and online gateways are set up later in Settings.
+        Card machines and online gateways are connected later in Settings.
       </p>
-    </section>
+    </FormSection>
 
     {#if isInr}
-      <div class="border-t"></div>
-      <section class="flex flex-col gap-4" aria-labelledby="pay-upi">
-        <div class="flex items-center justify-between gap-3">
-          <h3 id="pay-upi" class="text-sm font-semibold text-foreground">UPI QR on bills</h3>
-          {#if savedNote(status.upi)}<span
-              class="inline-flex items-center gap-1 text-xs font-medium text-success"
-              ><CircleCheck class="size-3.5" aria-hidden="true" /> Saved</span
-            >{/if}
-        </div>
+      <FormSection
+        id="pay-upi"
+        title="UPI QR on bills"
+        description="Customers scan the code on the bill and pay from any UPI app."
+      >
+        {#snippet aside()}{@render saved(status.upi)}{/snippet}
         {#if errors.upi}<Alert tone="destructive">{errors.upi}</Alert>{/if}
         <Field.Root orientation="horizontal" disabled={!can.saveUpi || busy}>
           <Switch
@@ -351,18 +351,15 @@
             </Field.Root>
           </div>
         {/if}
-      </section>
+      </FormSection>
     {/if}
 
-    <div class="border-t"></div>
-    <section class="flex flex-col gap-4" aria-labelledby="pay-tax">
-      <div class="flex items-center justify-between gap-3">
-        <h3 id="pay-tax" class="text-sm font-semibold text-foreground">GST</h3>
-        {#if savedNote(status.tax)}<span
-            class="inline-flex items-center gap-1 text-xs font-medium text-success"
-            ><CircleCheck class="size-3.5" aria-hidden="true" /> Saved</span
-          >{/if}
-      </div>
+    <FormSection
+      id="pay-tax"
+      title="GST"
+      description="The server works out tax on every order; you set the regime and rate here."
+    >
+      {#snippet aside()}{@render saved(status.tax)}{/snippet}
       {#if errors.tax}<Alert tone="destructive">{errors.tax}</Alert>{/if}
       <Field.Root orientation="horizontal" disabled={!can.saveTax || busy}>
         <Switch bind:checked={collectTax} />
@@ -446,6 +443,6 @@
         Tax is calculated by the server on every order: discounts first, then service charge, then
         tax. Service charge is set in Settings → Tax &amp; charges.
       </p>
-    </section>
+    </FormSection>
   </div>
 {/if}

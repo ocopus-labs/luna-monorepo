@@ -21,6 +21,12 @@ export interface BusinessSummary {
   readonly status: string;
   readonly logo?: string | null;
   readonly franchiseId?: string | null;
+  /**
+   * The caller's role in this business (`GET /business` items carry `role`
+   * and `franchiseAccess` once BE-34 ships); undefined until then.
+   */
+  readonly role?: string;
+  readonly franchiseAccess?: boolean;
 }
 
 export interface BusinessView extends BusinessSummary {
@@ -109,7 +115,17 @@ export function parseBusinessList(raw: unknown): BusinessSummary[] {
   return list.flatMap((b) => {
     try {
       const { id, name, slug, type, status, logo, franchiseId } = parseBusiness(b);
-      return status === 'deleted' ? [] : [{ id, name, slug, type, status, logo, franchiseId }];
+      const extra = isRecord(b)
+        ? {
+            ...(typeof b.role === 'string' ? { role: b.role } : {}),
+            ...(typeof b.franchiseAccess === 'boolean'
+              ? { franchiseAccess: b.franchiseAccess }
+              : {}),
+          }
+        : {};
+      return status === 'deleted'
+        ? []
+        : [{ id, name, slug, type, status, logo, franchiseId, ...extra }];
     } catch {
       return [];
     }

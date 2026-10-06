@@ -200,7 +200,7 @@
   <div class="flex flex-col gap-3" aria-busy="true" aria-label="Loading features">
     <Skeleton class="h-5 w-40" />
     {#each [0, 1, 2, 3, 4] as i (i)}
-      <div class="flex items-start gap-3 rounded-xl border p-4">
+      <div class="flex items-start gap-3 border-b py-4">
         <Skeleton class="size-5 rounded-md" />
         <div class="flex flex-1 flex-col gap-2">
           <Skeleton class="h-4 w-32" /><Skeleton class="h-3.5 w-64" />
@@ -278,10 +278,10 @@
       <Alert tone="info">{notice}</Alert>
     {/if}
 
-    <ul class="flex flex-col divide-y rounded-xl border">
+    <ul class="flex flex-col divide-y border-y">
       {#each extras as feature (feature.slug)}
         {@const on = selected.includes(feature.slug)}
-        <li class="px-4 py-3">
+        <li class="py-3.5">
           <Field.Root
             orientation="horizontal"
             class="flex-nowrap items-start"
@@ -305,7 +305,7 @@
         </li>
       {/each}
       {#each locked as feature (feature.slug)}
-        <li class="flex items-start gap-3 px-4 py-3">
+        <li class="flex items-start gap-3 py-3.5">
           <span
             class="mt-0.5 size-5 shrink-0 rounded-md border border-dashed border-input"
             aria-hidden="true"

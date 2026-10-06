@@ -1,0 +1,87 @@
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { expect, type Page } from '@playwright/test';
+import pg from 'pg';
+
+export const API_URL = process.env.E2E_API_URL ?? 'http://localhost:3000';
+const BASE_URL = process.env.E2E_BASE_URL ?? 'http://localhost:5173';
+export const PASSWORD = 'qa-e2e-pass-2026';
+
+export function uniqueEmail(tag: string): string {
+  return `qa.e2e+${tag}-${Date.now()}-${Math.floor(Math.random() * 1e4)}@example.test`;
+}
+
+/** The latest one-time code Better Auth stored for this email (`<type>-otp-<email>`). */
+export async function readOtp(
+  email: string,
+  type: 'email-verification' | 'forget-password' = 'email-verification',
+): Promise<string> {
+  const client = new pg.Client({ connectionString: process.env.E2E_DATABASE_URL });
+  await client.connect();
+  try {
+    for (let i = 0; i < 20; i++) {
+      const res = await client.query<{ value: string }>(
+        'select value from verification where identifier = $1 order by "createdAt" desc limit 1',
+        [`${type}-otp-${email}`],
+      );
+      const value = res.rows[0]?.value;
+      if (value) return value.split(':')[0] ?? '';
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    throw new Error(`No ${type} code for ${email}`);
+  } finally {
+    await client.end();
+  }
+}
+
+async function auth(path: string, body: unknown): Promise<void> {
+  const response = await fetch(`${API_URL}/api/auth${path}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: BASE_URL },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) throw new Error(`${path}: ${response.status} ${await response.text()}`);
+}
+
+/** A verified user, created through the API (the UI path has its own test). */
+export async function createVerifiedUser(tag: string): Promise<{ email: string; name: string }> {
+  const email = uniqueEmail(tag);
+  const name = `QA E2E ${tag}`;
+  await auth('/sign-up/email', { name, email, password: PASSWORD });
+  await auth('/email-otp/send-verification-otp', { email, type: 'email-verification' });
+  await auth('/email-otp/verify-email', { email, otp: await readOtp(email) });
+  return { email, name };
+}
+
+export async function signIn(page: Page, email: string, password = PASSWORD): Promise<void> {
+  await page.goto('/login');
+  await page.waitForLoadState('networkidle');
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password', { exact: true }).fill(password);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.waitForURL((url) => !url.pathname.startsWith('/login'));
+}
+
+/** Accept the consent step if it shows (users created through the API have none). */
+export async function passConsent(page: Page): Promise<void> {
+  if (new URL(page.url()).pathname === '/consent') {
+    await page.getByRole('button', { name: 'Agree and continue' }).click();
+    await page.waitForURL((url) => url.pathname !== '/consent');
+  }
+}
+
+const require = createRequire(import.meta.url);
+const axeSource = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
+
+/** axe on the current page: no serious or critical violations (PRD 00 G6). */
+export async function expectNoA11yViolations(page: Page): Promise<void> {
+  await page.addScriptTag({ content: axeSource });
+  const violations = await page.evaluate(async () => {
+    const axe = (window as unknown as { axe: { run: (ctx?: unknown) => Promise<{ violations: { id: string; impact: string; nodes: { target: string[] }[] }[] }> } }).axe;
+    const result = await axe.run(document);
+    return result.violations
+      .filter((v) => v.impact === 'serious' || v.impact === 'critical')
+      .map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`);
+  });
+  expect(violations).toEqual([]);
+}

@@ -204,7 +204,7 @@
     </aside>
 
     <!-- Step nav: compact bar below lg -->
-    <div class="flex items-center gap-3 rounded-xl border bg-card px-4 py-3 lg:hidden">
+    <div class="-mx-4 flex items-center gap-3 border-b px-4 pb-4 sm:mx-0 sm:px-0 lg:hidden">
       <div class="flex min-w-0 flex-1 flex-col gap-1.5">
         <p class="truncate text-sm text-foreground">
           <span class="font-medium tabular-nums">Step {index + 1} of {wizard.visible.length}</span>
@@ -237,17 +237,8 @@
         </Alert>
       {/if}
 
-      <section
-        class="flex flex-col rounded-2xl border bg-card shadow-xs"
-        aria-labelledby="step-title"
-      >
-        <div class="flex flex-col gap-1.5 border-b px-5 py-5 sm:px-8 sm:py-6">
-          <p
-            class="text-xs font-medium text-muted-foreground tabular-nums lg:hidden"
-            aria-hidden="true"
-          >
-            {currentLabel}
-          </p>
+      <section class="flex flex-col" aria-labelledby="step-title">
+        <div class="flex flex-col gap-1.5 pb-8">
           <h1
             id="step-title"
             bind:this={heading}
@@ -261,7 +252,7 @@
           </p>
         </div>
 
-        <div class="px-5 py-6 sm:px-8 sm:py-8">
+        <div class="pb-10">
           {#key wizard.current}
             <div class="motion-safe:animate-step-in">
               {#if wizard.current === 'essentials'}
@@ -323,7 +314,7 @@
         </div>
 
         <div
-          class="sticky bottom-0 flex flex-wrap items-center gap-3 rounded-b-2xl border-t bg-card/95 px-5 py-4 backdrop-blur-sm sm:px-8"
+          class="sticky bottom-0 -mx-4 flex flex-wrap items-center gap-3 border-t bg-background/95 px-4 py-4 backdrop-blur-sm sm:mx-0 sm:px-0"
         >
           {#if wizard.previous && wizard.business}
             <Button

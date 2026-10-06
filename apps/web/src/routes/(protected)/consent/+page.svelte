@@ -58,11 +58,8 @@
 <div class="flex min-h-dvh flex-col bg-background px-6 py-6 sm:px-10 sm:py-8">
   <Brand name={appName} />
   <main class="flex flex-1 items-start justify-center pt-12 sm:items-center sm:pt-0">
-    <section
-      aria-labelledby="consent-title"
-      class="flex w-full max-w-lg flex-col rounded-2xl border bg-card shadow-xs"
-    >
-      <div class="flex flex-col gap-2 px-6 pt-6 sm:px-8 sm:pt-8">
+    <section aria-labelledby="consent-title" class="flex w-full max-w-md flex-col">
+      <div class="flex flex-col gap-2">
         <h1 id="consent-title" class="text-2xl font-semibold tracking-tight text-foreground">
           One thing before you start
         </h1>
@@ -77,19 +74,19 @@
           >. In short, you let us:
         </p>
       </div>
-      <ul class="mx-6 mt-5 flex flex-col divide-y rounded-xl border sm:mx-8">
-        <li class="flex items-start gap-3 px-4 py-3">
+      <ul class="mt-6 flex flex-col divide-y border-y">
+        <li class="flex items-start gap-3 py-3">
           <Check class="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
           <span class="text-sm text-foreground">Store your account and business data securely</span>
         </li>
-        <li class="flex items-start gap-3 px-4 py-3">
+        <li class="flex items-start gap-3 py-3">
           <Check class="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
           <span class="text-sm text-foreground"
             >Process it to run the service: orders, bills, GST and reports</span
           >
         </li>
       </ul>
-      <div class="flex flex-col gap-4 px-6 py-5 sm:px-8">
+      <div class="flex flex-col gap-4 py-6">
         {#if failure}<Alert tone="destructive">{failure.message}</Alert>{/if}
         <Field.Root orientation="horizontal">
           <Checkbox bind:checked={marketing} name="marketing" />
@@ -102,9 +99,7 @@
           settings.
         </p>
       </div>
-      <div
-        class="flex flex-col-reverse gap-2 border-t px-6 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-8"
-      >
+      <div class="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
         <Button variant="ghost" loading={signingOut} onclick={signOut}>Sign out</Button>
         <Button loading={saving} onclick={accept}
           >{saving ? 'Saving…' : 'Agree and continue'}</Button

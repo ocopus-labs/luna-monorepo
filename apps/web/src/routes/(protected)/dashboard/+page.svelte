@@ -53,7 +53,7 @@
 <svelte:head><title>Businesses · {appName}</title></svelte:head>
 
 <div class="min-h-dvh bg-background">
-  <header class="border-b bg-card/60">
+  <header class="border-b">
     <div class="mx-auto flex h-16 max-w-5xl items-center justify-between px-4 sm:px-6">
       <a href="/dashboard" class="-m-1 rounded-lg p-1" aria-label="{appName}, all businesses">
         <Brand name={appName} />
@@ -82,7 +82,7 @@
     {#if isEmpty}
       <section
         aria-labelledby="first-business"
-        class="grid gap-8 rounded-2xl border bg-card p-6 shadow-xs sm:p-8 md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] md:gap-12"
+        class="grid gap-8 border-t pt-8 md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] md:gap-12"
       >
         <div class="flex flex-col items-start gap-4">
           <h2 id="first-business" class="text-xl font-semibold tracking-tight text-foreground">
@@ -130,24 +130,28 @@
         <h2 id="resume-heading" class="text-base font-semibold text-foreground">
           Finish setting up
         </h2>
-        <ul class="grid gap-4 md:grid-cols-2">
+        <ul class="flex flex-col divide-y border-y">
           {#each incomplete as item (item.id)}
             {@const summary = resumeSummary(item.state)}
-            <li class="flex flex-col gap-4 rounded-xl border bg-card p-5 shadow-xs">
-              <div class="flex items-start justify-between gap-3">
-                <div class="min-w-0">
-                  <h3 class="truncate text-base font-semibold text-foreground">{item.name}</h3>
-                  <p class="text-sm text-muted-foreground">{typeLabel(item.type)}</p>
-                </div>
-                <Badge tone="warning">Setup in progress</Badge>
+            <li
+              class="grid gap-x-8 gap-y-3 py-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,14rem)_auto] sm:items-center"
+            >
+              <div class="min-w-0">
+                <h3 class="truncate text-sm font-semibold text-foreground">{item.name}</h3>
+                <p class="truncate text-sm text-muted-foreground">
+                  {typeLabel(item.type)}{#if summary.skippedLabels.length}<span
+                      class="px-1"
+                      aria-hidden="true">·</span
+                    >Skipped: {summary.skippedLabels.join(', ')}{/if}
+                </p>
               </div>
               {#if summary.progress}
-                <div class="flex flex-col gap-2">
-                  <div class="flex items-baseline justify-between gap-2 text-sm">
+                <div class="flex flex-col gap-1.5">
+                  <div class="flex items-baseline justify-between gap-2 text-xs">
                     <span class="font-medium text-foreground tabular-nums"
                       >{summary.progress.label}</span
                     >
-                    <span class="text-muted-foreground">Next: {summary.currentLabel}</span>
+                    <span class="truncate text-muted-foreground">Next: {summary.currentLabel}</span>
                   </div>
                   <Progress
                     value={summary.progress.done}
@@ -161,16 +165,13 @@
                   At: <span class="font-medium">{summary.currentLabel}</span>
                 </p>
               {/if}
-              {#if summary.skippedLabels.length}
-                <p class="text-sm text-muted-foreground">
-                  Skipped: {summary.skippedLabels.join(', ')}
-                </p>
-              {/if}
-              <div class="mt-auto flex justify-end">
-                <Button href="/business/setup?resume={encodeURIComponent(item.id)}">
-                  Continue setup <ArrowRight />
-                </Button>
-              </div>
+              <Button
+                variant="outline"
+                class="justify-self-start sm:justify-self-end"
+                href="/business/setup?resume={encodeURIComponent(item.id)}"
+              >
+                Continue setup <ArrowRight />
+              </Button>
             </li>
           {/each}
         </ul>
@@ -191,19 +192,21 @@
     {:else if businesses && businesses.length > 0}
       <section aria-labelledby="list-heading" class="flex flex-col gap-4">
         <h2 id="list-heading" class="text-base font-semibold text-foreground">Your businesses</h2>
-        <ul class="divide-y overflow-hidden rounded-xl border bg-card shadow-xs">
+        <ul class="flex flex-col divide-y border-y">
           {#each businesses as business (business.id)}
             <li>
               <a
                 href="{tenantBase(business.type, business.slug)}/dashboard"
-                class="flex min-h-16 items-center gap-4 px-4 py-3 transition-colors duration-150 hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+                class="-mx-3 flex min-h-16 items-center gap-4 rounded-lg px-3 py-3 transition-colors duration-150 hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
               >
                 <span
-                  class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-accent text-sm font-semibold text-accent-foreground"
+                  class="flex size-9 shrink-0 items-center justify-center rounded-md bg-muted text-sm font-semibold text-muted-foreground"
                   aria-hidden="true">{business.name.charAt(0).toUpperCase()}</span
                 >
                 <span class="min-w-0 flex-1">
-                  <span class="block truncate font-medium text-foreground">{business.name}</span>
+                  <span class="block truncate text-sm font-medium text-foreground"
+                    >{business.name}</span
+                  >
                   <span class="block truncate text-sm text-muted-foreground"
                     >{typeLabel(business.type)}</span
                   >

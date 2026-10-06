@@ -222,7 +222,7 @@
 
   <Field.Root disabled={!canWrite}>
     <Field.Label>How do you want to add your menu?</Field.Label>
-    <RadioGroup variant="card" options={modeOptions} bind:value={mode} />
+    <RadioGroup options={modeOptions} bind:value={mode} />
   </Field.Root>
 
   {#if mode === 'template'}
@@ -289,7 +289,7 @@
               <span class="font-medium text-foreground">{validRows.length}</span> ready to import{#if badRows},
                 <span class="font-medium text-destructive">{badRows}</span> with problems{/if}.
             </p>
-            <div class="max-h-72 overflow-auto rounded-xl border">
+            <div class="max-h-72 overflow-auto border-y">
               <table class="w-full text-sm">
                 <caption class="sr-only">Rows to import</caption>
                 <thead class="sticky top-0 bg-muted text-left text-xs text-muted-foreground">

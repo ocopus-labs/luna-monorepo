@@ -59,7 +59,13 @@
   });
 
   const hours = $derived(hoursReadiness(business.businessHours));
-  const serviceCharge = serviceChargeReadiness();
+  // Label + status on one line, the action under them on phones and beside them from `sm`.
+  const rowClass =
+    'grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 py-3 sm:grid-cols-[minmax(0,1fr)_auto_10.5rem] sm:items-center';
+  const actionClass =
+    'col-span-2 -my-1 inline-flex min-h-11 items-center gap-1 justify-self-start text-sm font-medium text-primary underline-offset-4 hover:underline sm:col-span-1 sm:justify-self-end';
+  // A link with no state until the API returns `serviceCharge` (BE-05).
+  const serviceCharge = $derived(serviceChargeReadiness(business.serviceCharge));
 
   const optional = $derived(
     (['catalog', 'tables', 'payment'] as const)
@@ -83,7 +89,7 @@
   );
 </script>
 
-<div class="flex flex-col gap-8">
+<div class="flex flex-col gap-10">
   {#if launchError}
     <Alert tone="destructive" title="Couldn't launch yet">
       {launchError} Nothing was lost; try again.
@@ -91,10 +97,10 @@
   {/if}
 
   <section class="flex flex-col gap-3" aria-labelledby="review-setup">
-    <h3 id="review-setup" class="text-sm font-semibold text-foreground">Your setup</h3>
-    <ul class="flex flex-col divide-y rounded-xl border">
+    <h2 id="review-setup" class="text-base font-semibold text-foreground">Your setup</h2>
+    <ul class="flex flex-col divide-y border-y">
       {#each optional as row (row.id)}
-        <li class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3">
+        <li class="flex flex-wrap items-center gap-x-3 gap-y-1 py-3">
           {#if row.state === 'done'}
             <CircleCheck class="size-5 shrink-0 text-success" aria-hidden="true" />
           {:else if row.state === 'skipped'}
@@ -131,14 +137,14 @@
 
   <section class="flex flex-col gap-3" aria-labelledby="review-next">
     <div class="flex flex-col gap-1">
-      <h3 id="review-next" class="text-sm font-semibold text-foreground">Recommended next</h3>
+      <h2 id="review-next" class="text-base font-semibold text-foreground">Recommended next</h2>
       <p class="text-sm text-muted-foreground">
         None of these block launch. Each takes a couple of minutes.
       </p>
     </div>
-    <ul class="flex flex-col divide-y rounded-xl border">
-      <li class="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
-        <div class="flex min-w-0 flex-1 flex-col">
+    <ul class="flex flex-col divide-y border-y">
+      <li class={rowClass}>
+        <div class="flex min-w-0 flex-col">
           <span class="text-sm font-medium text-foreground">Online payments</span>
           {#if payments.status === 'loading'}
             <Skeleton class="mt-1 h-3.5 w-40" />
@@ -146,43 +152,53 @@
             <span class="text-sm text-muted-foreground">{payments.detail}</span>
           {/if}
         </div>
-        {#if payments.status === 'ready'}
-          <Badge tone="success">Ready</Badge>
-        {:else if payments.status === 'attention'}
-          <Badge tone="warning">Needs attention</Badge>
-        {:else if payments.status === 'error'}
-          <Button variant="ghost" size="sm" onclick={readPayments}>Retry</Button>
-        {/if}
-        <a
-          href="{base}/settings/payment-credentials"
-          class="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-primary underline-offset-4 hover:underline"
-        >
-          Payment credentials <ArrowUpRight class="size-4" aria-hidden="true" />
+        <div class="justify-self-end">
+          {#if payments.status === 'ready'}
+            <Badge tone="success">Ready</Badge>
+          {:else if payments.status === 'attention'}
+            <Badge tone="warning">Needs attention</Badge>
+          {:else if payments.status === 'error'}
+            <Button variant="ghost" size="sm" onclick={readPayments}>Retry</Button>
+          {/if}
+        </div>
+        <a href="{base}/settings/payment-credentials" class={actionClass}>
+          Connect a gateway <ArrowUpRight class="size-4" aria-hidden="true" />
         </a>
       </li>
-      <li class="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
-        <div class="flex min-w-0 flex-1 flex-col">
+      <li class={rowClass}>
+        <div class="flex min-w-0 flex-col">
           <span class="text-sm font-medium text-foreground">Opening hours</span>
           <span class="text-sm text-muted-foreground">{hours.detail}</span>
         </div>
-        <Badge tone={hours.status === 'ready' ? 'success' : 'warning'}>
-          {hours.status === 'ready' ? 'Ready' : 'Needs attention'}
-        </Badge>
+        <div class="justify-self-end">
+          <Badge tone={hours.status === 'ready' ? 'success' : 'warning'}>
+            {hours.status === 'ready' ? 'Ready' : 'Needs attention'}
+          </Badge>
+        </div>
         {#if canSaveHours}
-          <Button variant="outline" size="sm" onclick={() => (hoursOpen = true)}>
+          <Button
+            variant="outline"
+            size="sm"
+            class="col-span-2 justify-self-start sm:col-span-1 sm:justify-self-end"
+            onclick={() => (hoursOpen = true)}
+          >
             {hours.status === 'ready' ? 'Edit hours' : 'Set hours'}
           </Button>
         {/if}
       </li>
-      <li class="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
-        <div class="flex min-w-0 flex-1 flex-col">
+      <li class={rowClass}>
+        <div class="flex min-w-0 flex-col">
           <span class="text-sm font-medium text-foreground">Service charge</span>
           <span class="text-sm text-muted-foreground">{serviceCharge.detail}</span>
         </div>
-        <a
-          href="{base}/settings/tax"
-          class="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-primary underline-offset-4 hover:underline"
-        >
+        <div class="justify-self-end">
+          {#if serviceCharge.status !== 'unknown'}
+            <Badge tone={serviceCharge.status === 'ready' ? 'success' : 'warning'}>
+              {serviceCharge.status === 'ready' ? 'Ready' : 'Needs attention'}
+            </Badge>
+          {/if}
+        </div>
+        <a href="{base}/settings/tax" class={actionClass}>
           Tax &amp; charges <ArrowUpRight class="size-4" aria-hidden="true" />
         </a>
       </li>

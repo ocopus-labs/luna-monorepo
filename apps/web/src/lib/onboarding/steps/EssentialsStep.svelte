@@ -39,6 +39,7 @@
     timezoneOptions,
     type EssentialsDraft,
   } from '../essentials';
+  import FormSection from '../FormSection.svelte';
   import type { Wizard } from '../wizard.svelte';
 
   /**
@@ -299,9 +300,9 @@
   }
 </script>
 
-<div class="flex flex-col gap-8">
+<div class="flex flex-col">
   {#if failure}
-    <Alert tone="destructive">
+    <Alert tone="destructive" class="mb-6">
       {failure}
       {#snippet actions()}
         {#if offerWithoutLogo}
@@ -314,14 +315,16 @@
   {/if}
 
   {#if readOnly}
-    <Alert tone="info" role="none">
+    <Alert tone="info" role="none" class="mb-6">
       Only an owner of this business can change these details. You can continue setup.
     </Alert>
   {/if}
 
-  <section class="flex flex-col gap-5" aria-labelledby="ess-about">
-    <h3 id="ess-about" class="text-sm font-semibold text-foreground">About the business</h3>
-
+  <FormSection
+    id="ess-about"
+    title="About the business"
+    description="What customers see on bills, receipts and your online menu."
+  >
     <Field.Root required disabled={locked}>
       <Field.Label>Business name</Field.Label>
       <Input
@@ -340,7 +343,7 @@
     {#if existing}
       <div class="flex flex-col gap-1.5">
         <p class="text-sm font-medium text-foreground">Business type</p>
-        <div class="flex items-center gap-3 rounded-xl border bg-muted/50 px-4 py-3">
+        <div class="flex items-center gap-3 py-1">
           <Lock class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
           <div class="flex min-w-0 flex-col">
             <span class="text-sm font-medium text-foreground"
@@ -431,12 +434,13 @@
           {logoError}
         </p>{/if}
     </div>
-  </section>
+  </FormSection>
 
-  <div class="border-t"></div>
-
-  <section class="flex flex-col gap-5" aria-labelledby="ess-where">
-    <h3 id="ess-where" class="text-sm font-semibold text-foreground">Where it is</h3>
+  <FormSection
+    id="ess-where"
+    title="Where it is"
+    description="Printed on GST invoices. The state also sets the GST place of supply."
+  >
     <Field.Root disabled={locked}>
       <Field.Label>Street address</Field.Label>
       <Input name="street" autocomplete="street-address" bind:value={street} />
@@ -498,12 +502,13 @@
           >Optional. Printed on bills.</Field.Description
         >{/if}
     </Field.Root>
-  </section>
+  </FormSection>
 
-  <div class="border-t"></div>
-
-  <section class="flex flex-col gap-5" aria-labelledby="ess-region">
-    <h3 id="ess-region" class="text-sm font-semibold text-foreground">Time and money</h3>
+  <FormSection
+    id="ess-region"
+    title="Time and money"
+    description="Order times and reports follow this time zone."
+  >
     <div class="grid gap-5 sm:grid-cols-2">
       <Field.Root required disabled={locked}>
         <Field.Label>Time zone</Field.Label>
@@ -520,5 +525,5 @@
         <Field.Description>Prices and bills are in rupees.</Field.Description>
       </Field.Root>
     </div>
-  </section>
+  </FormSection>
 </div>
