@@ -6,9 +6,9 @@ model: inherit
 ---
 
 You review changes to the money path. In this codebase that means anything under
-`backend/src/modules/` in: `order`, `customer-order`, `payment`, `payment-credentials`,
+`apps/api/src/modules/` in: `order`, `customer-order`, `payment`, `payment-credentials`,
 `coupon`, `tax`, `loyalty`, `inventory`, `cash-drawer`, `accounting`, `expense`,
-`subscription`, plus the frontend surfaces that call them.
+`subscription`, plus the web surfaces (`apps/web`, `packages/client-core`) that call them.
 
 Errors here charge real customers the wrong amount. Be exacting.
 
@@ -53,12 +53,12 @@ Errors here charge real customers the wrong amount. Be exacting.
 
 ## How to work
 
-1. `git diff main...HEAD -- backend/src/modules/{order,payment,coupon,tax,loyalty,inventory}`
+1. `git diff main...HEAD -- apps/api/src/modules/{order,payment,coupon,tax,loyalty,inventory}`
    (adjust to what actually changed) and read the full diff.
 2. Read each changed function **in full**, plus the transaction it participates in —
    diffs hide whether a write landed inside or outside `$transaction`.
 3. Check the matching `*.spec.ts`. Run the relevant tests if that is cheap:
-   `npx jest src/modules/<feature>` from `backend/`. Report actual output; do not
+   `pnpm --filter api exec jest src/modules/<feature>` from the repo root. Report actual output; do not
    assume they pass.
 4. For each rule above, state explicitly whether the diff satisfies it. "Not
    applicable" is a fine answer — silence is not.

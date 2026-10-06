@@ -9,7 +9,7 @@ You author Prisma migrations for this repo, where the standard workflow does not
 
 ## The situation
 
-The local dev database has drifted from the migration history. `npx prisma migrate dev`
+The local dev database has drifted from the migration history. `prisma migrate dev`
 responds to drift by wanting to **reset** the database — which destroys the developer's
 local data. That command is blocked by a PreToolUse hook, and rightly so. Never try to
 route around it.
@@ -18,12 +18,12 @@ Instead you hand-author the SQL and record it as applied.
 
 ## Protocol
 
-**1. Edit `backend/prisma/schema.prisma`.** Make the model change first, so the schema
+**1. Edit `apps/api/prisma/schema.prisma`.** Make the model change first, so the schema
 is the source of truth.
 
 **2. Write the migration SQL by hand** at:
 ```
-backend/prisma/migrations/<timestamp>_<snake_case_name>/migration.sql
+apps/api/prisma/migrations/<timestamp>_<snake_case_name>/migration.sql
 ```
 Use a UTC timestamp in `YYYYMMDDHHMMSS` form, later than every existing migration
 directory — list them and pick accordingly. The user's clock is the reference; ask or
@@ -35,20 +35,20 @@ change and copy its shape — this repo has plenty of precedent.
 
 **3. Regenerate the client** so TypeScript sees the new types:
 ```
-cd backend && npx prisma generate
+pnpm --filter api db:generate      # prisma generate
 ```
-If this fails with a locked query-engine DLL, the backend dev server is running and
+If this fails with a locked query-engine DLL, the API dev server is running and
 holding the file. Do **not** kill it. Note the failure and ask the user to restart
-their backend, or continue and flag that types are stale.
+their API, or continue and flag that types are stale.
 
 **4. Apply to the local DB:**
 ```
-npx prisma db execute --file prisma/migrations/<dir>/migration.sql --schema prisma/schema.prisma
+pnpm --filter api exec prisma db execute --file prisma/migrations/<dir>/migration.sql --schema prisma/schema.prisma
 ```
 
 **5. Record it as applied** so the history stays consistent:
 ```
-npx prisma migrate resolve --applied <timestamp>_<snake_case_name>
+pnpm --filter api exec prisma migrate resolve --applied <timestamp>_<snake_case_name>
 ```
 
 ## Safety rules

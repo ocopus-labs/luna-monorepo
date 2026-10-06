@@ -1,13 +1,13 @@
 ---
 name: prisma-migration
-description: Author and apply a Prisma migration in this repo, where the dev DB is drifted and `prisma migrate dev` would destructively reset it. Use whenever backend/prisma/schema.prisma changes, or when a migration needs to be written, applied, or recorded.
+description: Author and apply a Prisma migration in this repo, where the dev DB is drifted and `prisma migrate dev` would destructively reset it. Use whenever apps/api/prisma/schema.prisma changes, or when a migration needs to be written, applied, or recorded.
 ---
 
 # Prisma migrations under dev-DB drift
 
 ## Why the normal command is wrong here
 
-The local dev database has drifted from the migration history. `npx prisma migrate dev`
+The local dev database has drifted from the migration history. `prisma migrate dev`
 responds to drift by offering to **reset** the database, destroying local data. A
 PreToolUse hook blocks it (along with `migrate reset` and `db push --force-reset`).
 Do not route around the hook.
@@ -16,26 +16,26 @@ Hand-author the SQL instead and record it as applied.
 
 ## The four steps
 
-**1. Edit the schema** — `backend/prisma/schema.prisma` is the source of truth. Change
+**1. Edit the schema** — `apps/api/prisma/schema.prisma` is the source of truth. Change
 it first.
 
 **2. Write the SQL by hand:**
 ```
-backend/prisma/migrations/<YYYYMMDDHHMMSS>_<snake_case_name>/migration.sql
+apps/api/prisma/migrations/<YYYYMMDDHHMMSS>_<snake_case_name>/migration.sql
 ```
 List the existing migration directories and pick a timestamp later than all of them.
 Match the DDL style Prisma itself generates — read a comparable existing migration and
 copy its shape rather than inventing syntax.
 
-**3. Regenerate types and apply** (from `backend/`):
+**3. Regenerate types and apply** (from the repo root; `exec` runs in `apps/api`):
 ```bash
-npx prisma generate
-npx prisma db execute --file prisma/migrations/<dir>/migration.sql --schema prisma/schema.prisma
+pnpm --filter api db:generate      # prisma generate
+pnpm --filter api exec prisma db execute --file prisma/migrations/<dir>/migration.sql --schema prisma/schema.prisma
 ```
 
 **4. Record it as applied** so the history stays consistent:
 ```bash
-npx prisma migrate resolve --applied <YYYYMMDDHHMMSS>_<snake_case_name>
+pnpm --filter api exec prisma migrate resolve --applied <YYYYMMDDHHMMSS>_<snake_case_name>
 ```
 
 ## Writing the SQL
@@ -53,9 +53,10 @@ npx prisma migrate resolve --applied <YYYYMMDDHHMMSS>_<snake_case_name>
 
 ## Known failure
 
-`npx prisma generate` fails on Windows with a locked query-engine DLL when the backend
+`prisma generate` (`pnpm --filter api db:generate`, also a dependency of turbo's
+`build`/`typecheck`/`test`) fails on Windows with a locked query-engine DLL when the API
 dev server is running. **Do not kill the server.** Either ask the user to restart it
-themselves (`! npm run start:dev`), or proceed and flag that the generated types are
+themselves (`! pnpm --filter api start:dev`), or proceed and flag that the generated types are
 stale.
 
 ## Always report

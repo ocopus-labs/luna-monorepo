@@ -76,14 +76,14 @@ Write tests that fail if the contract breaks — not tests that mirror the code.
 
 ## Verify
 
-From `backend/`:
+From the repo root:
 ```bash
-npx jest src/modules/<feature>          # must actually pass
-npx tsc --noEmit
-npx eslint src/modules/<feature>/<file>.spec.ts   # per file, NO --fix
+pnpm --filter api exec jest src/modules/<feature>          # must actually pass
+pnpm --filter api typecheck
+pnpm --filter api exec eslint src/modules/<feature>/<file>.spec.ts   # per file, NO --fix
 ```
 
-Never run `npm run lint` — it is `eslint --fix` repo-wide and breaks `tsc`.
+Never run `pnpm --filter api lint:fix` — it is `eslint --fix` across the API and breaks `tsc`.
 
 ## Reporting
 

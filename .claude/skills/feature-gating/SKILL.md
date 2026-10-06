@@ -1,6 +1,6 @@
 ---
 name: feature-gating
-description: Gate a capability behind a toggleable business feature using @RequireBusinessFeature and the feature registry, and surface it correctly in the frontend. Use when adding a feature that only some businesses should get, when a 403 FEATURE_DISABLED appears, or when working on the modular/à-la-carte pricing surface.
+description: Gate a capability behind a toggleable business feature using @RequireBusinessFeature and the feature registry, and surface it correctly in the web app (apps/web). Use when adding a feature that only some businesses should get, when a 403 FEATURE_DISABLED appears, or when working on the modular/à-la-carte pricing surface.
 ---
 
 # Feature gating
@@ -29,7 +29,7 @@ when the gate genuinely belongs to the billing tier.
 
 ## The registry is authoritative
 
-The slug must exist in `backend/src/modules/business/config/feature-registry.ts`.
+The slug must exist in `apps/api/src/modules/business/config/feature-registry.ts`.
 **A slug not in the registry is a permanent 403** — the guard cannot resolve it, so the
 endpoint is dead for every business. This is the single most common mistake; check the
 registry before you type the slug.
@@ -46,13 +46,15 @@ Current slugs:
 
 Adding a new feature means adding it to the registry first, in the same PR.
 
-## Frontend side
+## Web side (apps/web)
 
 A gated endpoint needs a gated UI. Do not render a nav entry, button, or page for a
 feature the business has not enabled — a 403 the user cannot act on is a bug, not
 graceful degradation.
 
-- Read the business's enabled features from the business context the protected layout
+- Read gating from the capability map in `packages/domain` (generated from the API's
+  `@BusinessRoles` / `@RequireBusinessFeature` decorators, PRD 00 §4) together with the
+  business's enabled features from the business context the staff layout
   loads, and branch on it.
 - Handle `FEATURE_DISABLED` explicitly where a race is possible (feature disabled
   between page load and action) — show an upgrade/enable affordance, not a generic
@@ -72,6 +74,6 @@ vertical.
 - [ ] `@RequireBusinessFeature('<slug>')` on every endpoint of the capability, not just
       the entry point
 - [ ] Role floor (`@BusinessRoles`) set independently — gating is not authorization
-- [ ] Frontend hides the surface when the feature is off
+- [ ] The web app hides the surface when the feature is off
 - [ ] `FEATURE_DISABLED` handled where a race is possible
 - [ ] Slug reads sensibly for a salon and a gym, not only a restaurant

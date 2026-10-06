@@ -1,6 +1,6 @@
 ---
 name: verify-changes
-description: Run this repo's full pre-PR verification gate — tsc, tests, per-file lint, design tokens, line endings — for backend, frontend, or both. Use before opening a PR, before saying a change is done, or whenever asked to "check everything passes". Knows the repo-specific traps (backend lint autofix breaks tsc; never reset the dev DB; never kill dev servers).
+description: Run this monorepo's full pre-PR verification gate — frozen-lockfile install, turbo typecheck/test/build, per-file lint, design tokens, line endings — for apps/api, apps/web, apps/marketing and packages/*. Use before opening a PR, before saying a change is done, or whenever asked to "check everything passes". Knows the repo-specific traps (API lint:fix breaks tsc; never reset the dev DB; never kill dev servers; prisma generate DLL lock).
 ---
 
 # Verify changes
@@ -10,72 +10,84 @@ commands wrong here.
 
 ## Decide scope first
 
-`backend/` and `frontend/` are **separate git repositories** mounted as submodules.
-A change usually lands in one of them; verify what you touched. `git status` in the
-repo root shows which submodules are dirty.
+One pnpm + Turborepo repo: `apps/api` (NestJS), `apps/web` (new SvelteKit app, being
+built), `apps/marketing` (Astro), `packages/*`. Turbo only runs what is affected, so the
+root commands below are cheap on a small change. Use `--filter <name>` to narrow
+(`api`, `web`, `marketing`, …).
 
-## Backend (`cd backend`)
+## Whole repo (from the root)
 
 ```bash
-npx tsc --noEmit                 # 1. types — always
-npx jest src/modules/<feature>   # 2. tests for what you touched
-npx eslint src/modules/<f>/<file>.ts   # 3. lint, PER FILE, no --fix
+pnpm install --frozen-lockfile        # 1. the lockfile matches every package.json
+pnpm turbo run typecheck test build   # 2. affected workspaces
+git diff --stat                       # 3. sanity: no whole-file CRLF rewrites
 ```
 
-**Do not run `npm run lint`.** The backend script is `eslint … --fix` across the whole
-tree. Its autofix strips Prisma-required `as object` assertions and breaks `tsc` — you
-will spend longer undoing it than you saved. Lint the individual files you changed,
-without `--fix`. (A PreToolUse hook blocks the repo-wide form.)
+## API (`apps/api`)
+
+```bash
+pnpm --filter api typecheck                                   # tsc --noEmit
+pnpm --filter api exec jest src/modules/<feature>             # tests for what you touched
+pnpm --filter api exec eslint src/modules/<f>/<file>.ts       # lint, PER FILE, no --fix
+pnpm --filter api test                                        # full suite before a PR
+```
+
+Baseline for the full API suite: **124 suites / 2022 tests** green. A drop in either count
+(not only a failure) is something to explain.
+
+**`lint` checks, `lint:fix` fixes — never run `lint:fix` (or `eslint --fix`) across the
+API.** The autofix strips Prisma-required `as object` assertions and breaks `tsc`; you
+will spend longer undoing it than you saved. A PreToolUse hook blocks the repo-wide form.
+`pnpm --filter api lint` (check only) is allowed but reports ~2000 pre-existing errors,
+so per-file lint of what you changed is the useful signal.
 
 Money-path changes (order, payment, pricing, coupon, tax, loyalty, inventory) **must**
 ship with unit tests. Run them and show the output; do not assert they pass.
 
 If you changed the schema, migrations follow the hand-authored protocol — see the
-`prisma-migration` skill. `prisma migrate dev` wants to reset the drifted dev DB and
-is blocked.
+`prisma-migration` skill. `prisma migrate dev` wants to reset the drifted dev DB and is
+blocked.
 
-## Frontend (`cd frontend`)
+## Web and packages (`apps/web`, `packages/*`)
 
 ```bash
-npm run check       # 1. svelte-check — types across .svelte + .ts
-npm run lint        # 2. prettier --check + eslint + lint:tokens (safe, no autofix)
-npm run lint:tokens # 3. or just the design-token guardrail on its own
-npm run test:e2e    # 4. Playwright, only if you touched a covered flow
+pnpm turbo run typecheck test build --filter=web...   # web and what it depends on
+pnpm --filter web exec eslint <file>                  # per file
 ```
 
-Frontend `npm run lint` is safe to run repo-wide — unlike backend's, it does not
-autofix. `npm run format` (`prettier --write`) is the intentional fixer.
+These may not exist yet (P4/P6). Design-token rules (no grey or hex utilities, dark pairs
+for categorical accents) are enforced by review and by the `check-frontend-conventions`
+hook on edit until packages/ui ships its token lint (PRD 00 FND-FR-90); once it exists it
+runs first in `lint` and is authoritative.
 
-`lint:tokens` runs `scripts/check-design-tokens.mjs` and fails the build on grey
-utilities (`bg-gray-*`, `text-gray-*`) and raw hex (`bg-[#…]`). It is the authoritative
-colour gate.
+## Marketing (`apps/marketing`)
+
+```bash
+pnpm turbo run typecheck build --filter=marketing     # astro check + astro build
+```
 
 ## Line endings
 
-Edits on Windows write CRLF; the repo is LF. Left alone, every touched file shows as a
-whole-file rewrite and the diff balloons. A PostToolUse hook now normalizes this
-automatically, but verify before committing:
-
-```bash
-git diff --stat        # a 3-line change should not report 400 changed lines
-```
-
-If a file slipped through:
+Edits on Windows write CRLF; the repo is LF (`.gitattributes`). Left alone, every touched
+file shows as a whole-file rewrite. A PostToolUse hook normalizes this automatically, but
+verify before committing with `git diff --stat`. If a file slipped through:
 ```bash
 perl -pi -e 's/\r\n/\n/g' path/to/file.ts
 ```
 
 ## Dev servers
 
-Never kill or restart them — the user runs their own on :3000 (backend) and :5173
-(frontend). Work around the symptoms instead:
+Never kill or restart them — the user runs their own (API on :3000, web on :5173,
+marketing on :4321). Work around the symptoms instead:
 - `EADDRINUSE` means the server is already up. Use it.
-- A locked Prisma query-engine DLL on `prisma generate` means the backend is running.
-  Note it and ask the user to restart; do not `taskkill`.
+- A locked Prisma query-engine DLL on `pnpm --filter api db:generate` (or any turbo task
+  that depends on `db:generate`) means the API is running. Note it and ask the user to
+  restart it; do not `taskkill`. Generated types may be stale until then.
 
 A PreToolUse hook blocks kill commands.
 
 ## Reporting
 
-State the actual result of each command you ran, including failures, and say which
-checks you skipped and why. "Tests pass" without output is not a verification.
+State the actual result of each command you ran, including failures and suite/test
+counts, and say which checks you skipped and why. "Tests pass" without output is not a
+verification.

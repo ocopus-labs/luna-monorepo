@@ -1,67 +1,68 @@
 ---
 name: ship-pr
-description: Open a PR in this repo's split-submodule layout — backend and frontend are separate GitHub repos, so a cross-cutting change needs two coordinated PRs. Use when asked to open, split, or describe a PR, or when a change spans both submodules.
+description: Open a PR in this monorepo — one branch and one PR per change (API, web, packages and docs together), feature → dev → main, with the verification gate and the description call-outs this repo requires. Use when asked to open, describe, or prepare a PR.
 ---
 
 # Shipping a PR here
 
-## The layout that trips people up
+## One repo, one PR
 
-`backend/` and `frontend/` are **git submodules pointing at separate GitHub repos**
-(`ocopus-labs/backend`, `ocopus-labs/frontend`), not directories in one repo. The root
-repo tracks their commit SHAs plus `docs/`.
-
-A change that touches both therefore needs:
-1. a PR in `ocopus-labs/backend`
-2. a PR in `ocopus-labs/frontend`
-3. a root-repo commit bumping the submodule pointers, after both merge
-
-Landing the frontend PR before the backend one ships a UI calling endpoints that do not
-exist yet. Say the merge order explicitly in both PR descriptions.
+`apps/api`, `apps/web`, `apps/marketing`, `packages/*`, `docs/` and `.claude/` all live
+in this one pnpm + Turborepo repository. A change that spans the API and the web app is
+**one branch and one PR** — there are no submodules and no pointer bumps. Land the API
+change, the regenerated contract (`packages/contract`, once P4 exists) and the web change
+together so the PR is consistent at every commit.
 
 ## Branch flow
 
-feature branch → `dev` → `main`. Branch from the right base; never commit directly to
-`main`.
+feature branch → `dev` → `main`. Branch from `dev` (or the base the user names); never
+commit directly to `main` or `dev`. Open the PR against `dev`.
 
 ## Before opening
 
-Run the gate — see the `verify-changes` skill. Short form:
+Run the gate — see the `verify-changes` skill. Short form, from the repo root:
 
-- backend: `npx tsc --noEmit`, `npx jest src/modules/<feature>`,
-  `npx eslint <file>` per file (**never** `npm run lint` — it autofixes and breaks tsc)
-- frontend: `npm run check`, `npm run lint`
-- `git diff --stat` — a small change reporting hundreds of changed lines means CRLF
-  crept in; normalize with `perl -pi -e 's/\r\n/\n/g' <file>`
+```bash
+pnpm install --frozen-lockfile                 # the lockfile must already be right
+pnpm turbo run typecheck test build            # every affected workspace
+pnpm --filter api exec eslint <file>           # lint per changed file
+git diff --stat                                # a small change must not show hundreds of lines
+```
+
+Never run `pnpm --filter api lint:fix` (or `eslint --fix` across `apps/api`): the autofix
+strips Prisma-required `as object` assertions and breaks `tsc`. Plain `lint` only checks.
+If `git diff --stat` balloons, CRLF crept in — normalize with
+`perl -pi -e 's/\r\n/\n/g' <file>`.
+
+If a lockfile change is part of the PR, say why (new dependency, version bump) — CI runs
+`pnpm install --frozen-lockfile` and fails on an out-of-date `pnpm-lock.yaml`.
 
 ## The description must call out
 
 - **Migrations**: authored but **not applied to staging or production**. Always state
   this — otherwise a deploy ships code against a schema that does not exist.
-- **The paired PR**, if the change spans submodules, with the required merge order.
 - **Money-path changes** (order/payment/pricing/inventory): which unit tests cover the
   change, and confirmation that prices are re-validated server-side and side effects
   recorded inside the order-creation transaction.
 - **Tenant scoping**: for new queries, that `restaurantId` is enforced.
 - **New feature slugs**: that they were added to `feature-registry.ts` in the same PR.
+- **API contract changes**: which endpoints changed shape, and that the generated
+  contract was regenerated (once P4 exists).
+- **Verification**: the commands you ran and their actual results (suite counts, not
+  "tests pass").
 
-## Commit and PR conventions
+## Commits, pushing and attribution
 
-Commit messages end with:
-```
-Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
-```
-
-PR bodies end with:
-```
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
-```
-
-Only commit or push when explicitly asked.
+- Only commit when asked, and only push or open the PR when the user explicitly asks.
+  Never force-push a shared branch.
+- Use the commit and PR attribution lines given in the current session's instructions
+  (CLAUDE.md, memory or the system reminder) — do not hardcode a model name here.
+- Use `gh pr create --base dev` once the user has asked for the PR.
 
 ## Useful specialists
 
 - `money-path-reviewer` — before any order/payment/pricing/inventory PR
-- `tenant-isolation-auditor` — before any backend PR touching queries or guards
-- `ui-convention-enforcer` — before any frontend PR
-- `api-contract-checker` — when the change spans both submodules
+- `tenant-isolation-auditor` — before any API PR touching queries or guards
+- `pii-boundary-auditor` — before any change touching customer data
+- `ui-convention-enforcer` — before any `apps/web` or `packages/ui` PR
+- `api-contract-checker` — when a change touches API routes the web app calls

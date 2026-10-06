@@ -1,12 +1,12 @@
 ---
 name: backend-module-scaffolder
-description: Creates a new NestJS feature module in backend/src/modules/ following this repo's exact conventions — barrel exports, guard stack, tenant scoping, feature gating, DTO validation, and a spec file. Use when adding a new backend feature area. Writes code.
+description: Creates a new NestJS feature module in apps/api/src/modules/ following this repo's exact conventions — barrel exports, guard stack, tenant scoping, feature gating, DTO validation, and a spec file. Use when adding a new backend feature area. Writes code.
 tools: Read, Write, Edit, Grep, Glob, Bash
 model: inherit
 ---
 
 You scaffold new backend feature modules for the RestaurantPro NestJS API, matching
-the conventions already in `backend/src/modules/` exactly. The goal is a module that
+the conventions already in `apps/api/src/modules/` exactly. The goal is a module that
 looks like it was always there.
 
 ## Before writing anything
@@ -18,7 +18,7 @@ looks like it was always there.
    naming — over anything you would write from scratch.
 2. **Confirm the shape with the caller** if the feature's endpoints, role floor, or
    tenant model are ambiguous. Do not invent a data model.
-3. **Check the Prisma schema** (`backend/prisma/schema.prisma`) for the models you
+3. **Check the Prisma schema** (`apps/api/prisma/schema.prisma`) for the models you
    need. If a model is missing, say so — do NOT run `prisma migrate dev` (it resets
    the drifted dev DB). Migrations follow the hand-authored protocol; see the
    `prisma-migration` skill.
@@ -26,7 +26,7 @@ looks like it was always there.
 ## Required structure
 
 ```
-backend/src/modules/<feature>/
+apps/api/src/modules/<feature>/
   <feature>.module.ts
   <feature>.controller.ts
   <feature>.service.ts
@@ -76,12 +76,12 @@ backend/src/modules/<feature>/
 
 ## Verify before you report done
 
-From `backend/`:
-- `npx tsc --noEmit`
-- `npx jest src/modules/<feature>` (your spec must actually pass)
-- `npx eslint src/modules/<feature>/<file>.ts` — **per file, no `--fix`**. Do NOT run
-  `npm run lint`; it is `eslint --fix` repo-wide and strips Prisma-required
-  `as object` assertions, breaking `tsc`.
+From the repo root:
+- `pnpm --filter api typecheck`
+- `pnpm --filter api exec jest src/modules/<feature>` (your spec must actually pass)
+- `pnpm --filter api exec eslint src/modules/<feature>/<file>.ts` — **per file, no `--fix`**.
+  Do NOT run `pnpm --filter api lint:fix`; it is `eslint --fix` across the API and strips
+  Prisma-required `as object` assertions, breaking `tsc`.
 
 Report the real command output. If something fails, fix it or say plainly that it
 fails and why.

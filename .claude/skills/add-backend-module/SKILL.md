@@ -7,7 +7,7 @@ description: Add a new feature module to the NestJS backend following this repo'
 
 ## Start by reading a neighbour
 
-Pick the closest existing module in `backend/src/modules/` and read it end to end —
+Pick the closest existing module in `apps/api/src/modules/` and read it end to end —
 `menu`, `reservation`, and `expense` are representative. Match its decorator ordering,
 DTO style, error handling, and naming. Consistency with what is there beats anything
 written from scratch.
@@ -15,7 +15,7 @@ written from scratch.
 ## Structure
 
 ```
-backend/src/modules/<feature>/
+apps/api/src/modules/<feature>/
   <feature>.module.ts
   <feature>.controller.ts
   <feature>.service.ts
@@ -85,15 +85,15 @@ order-creation transaction.
 
 ## Verify
 
-From `backend/`:
+From the repo root:
 ```bash
-npx tsc --noEmit
-npx jest src/modules/<feature>
-npx eslint src/modules/<feature>/<file>.ts    # per file, NO --fix
+pnpm --filter api typecheck
+pnpm --filter api exec jest src/modules/<feature>
+pnpm --filter api exec eslint src/modules/<feature>/<file>.ts    # per file, NO --fix
 ```
 
-Do **not** run `npm run lint` — it is `eslint --fix` repo-wide and strips
-Prisma-required `as object` assertions, breaking `tsc`. A hook blocks it.
+Do **not** run `pnpm --filter api lint:fix` — it is `eslint --fix` across the API and
+strips Prisma-required `as object` assertions, breaking `tsc`. A hook blocks it.
 
 Schema changes follow the `prisma-migration` skill; `prisma migrate dev` is blocked
 because it would reset the drifted dev DB.
