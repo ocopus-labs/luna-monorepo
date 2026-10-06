@@ -3171,6 +3171,38 @@ export interface paths {
         patch: operations["MenuController_updateItem"];
         trace?: never;
     };
+    "/api/v1/business/{businessId}/menu/items/{itemId}/modifier-groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["MenuController_getItemModifierGroups"];
+        put: operations["MenuController_setItemModifierGroups"];
+        post: operations["MenuController_attachItemModifierGroup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/menu/items/{itemId}/modifier-groups/{groupId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["MenuController_detachItemModifierGroup"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/menu/items/{itemId}/toggle-availability": {
         parameters: {
             query?: never;
@@ -6790,6 +6822,9 @@ export interface components {
             role: "staff" | "manager" | "viewer" | "accountant";
             userId: string;
         };
+        AddFavoriteDto: {
+            menuItemId: string;
+        };
         AddItemsToOrderDto: {
             items: components["schemas"]["OrderItemDto"][];
         };
@@ -6870,6 +6905,11 @@ export interface components {
             driverId: string;
             orderId: string;
         };
+        AttachItemModifierGroupDto: {
+            modifierGroupId: string;
+            /** @description 0-based position; absent or past the end = append. */
+            position?: number;
+        };
         BanUserDto: {
             expiresIn?: number;
             reason?: string;
@@ -6889,6 +6929,10 @@ export interface components {
             messageId: string;
             /** @description Omit to inherit the source thread's title. */
             title?: string;
+        };
+        BulkAvailabilityDto: {
+            isAvailable: boolean;
+            itemIds: string[];
         };
         BulkBusinessActionDto: {
             /** @enum {string} */
@@ -7124,6 +7168,152 @@ export interface components {
             /** @enum {string} */
             reason: "other" | "out_of_stock" | "customer_changed_mind" | "wrong_item" | "kitchen_error";
         };
+        CatalogCategory: {
+            createdAt: string;
+            description?: string;
+            id: string;
+            image?: string;
+            isActive: boolean;
+            name: string;
+            requiresKitchen?: boolean;
+            sortOrder: number;
+            updatedAt: string;
+        };
+        CatalogComboComponent: {
+            menuItemId: string;
+            name: string;
+            quantity: number;
+        };
+        CatalogFavorite: {
+            /** Format: date-time */
+            createdAt: string;
+            id: string;
+            menuItemId: string;
+            restaurantId: string;
+            userId: string;
+        };
+        CatalogItem: {
+            barcode?: string;
+            barcodeFormat?: string;
+            bufferAfterMinutes?: number;
+            bufferBeforeMinutes?: number;
+            categoryId: string;
+            comboComponents?: components["schemas"]["CatalogComboComponent"][];
+            /** @enum {string} */
+            commissionType?: "percentage" | "flat";
+            commissionValue?: number;
+            /** @description ISO timestamp. */
+            createdAt: string;
+            customTaxRate?: number;
+            description?: string;
+            durationMinutes?: number;
+            eligibleResourceIds?: string[];
+            eligibleStaffIds?: string[];
+            /** @description Derived from `ingredients`; display only. */
+            foodCost?: number;
+            id: string;
+            image?: string;
+            ingredients?: components["schemas"]["CatalogItemIngredient"][];
+            isAvailable: boolean;
+            isCombo?: boolean;
+            isGlutenFree?: boolean;
+            isVegan?: boolean;
+            isVegetarian?: boolean;
+            /** @description Attached library modifier groups, in display order (BE-43). */
+            modifierGroupIds?: string[];
+            modifiers?: components["schemas"]["CatalogItemModifiers"];
+            name: string;
+            /** @description Minutes. */
+            preparationTime?: number;
+            price: number;
+            /** @description Absent or null = inherit the category's setting. */
+            requiresKitchen?: boolean | null;
+            requiresResource?: boolean;
+            sortOrder: number;
+            taxCategory?: string;
+            taxCode?: string;
+            /** @description ISO timestamp. */
+            updatedAt: string;
+        };
+        CatalogItemIngredient: {
+            costPerUnit: number;
+            inventoryItemId: string;
+            inventoryItemName: string;
+            quantityUsed: number;
+            unit: string;
+        };
+        CatalogItemModifierOption: {
+            id: string;
+            isDefault?: boolean;
+            name: string;
+            price: number;
+            sortOrder: number;
+        };
+        CatalogItemModifiers: {
+            addOns?: components["schemas"]["CatalogItemModifierOption"][];
+            preparation?: string[];
+            removals?: string[];
+            sizes?: components["schemas"]["CatalogItemModifierOption"][];
+            spiceLevels?: components["schemas"]["CatalogItemModifierOption"][];
+        };
+        CatalogMessageResponseDto: {
+            message: string;
+        };
+        CatalogModifierGroup: {
+            createdAt: string;
+            id: string;
+            maxSelections?: number;
+            minSelections?: number;
+            multiSelect: boolean;
+            name: string;
+            options: components["schemas"]["CatalogModifierGroupOption"][];
+            required: boolean;
+            sortOrder: number;
+            updatedAt: string;
+        };
+        CatalogModifierGroupOption: {
+            id: string;
+            isDefault?: boolean;
+            name: string;
+            price: number;
+            sortOrder: number;
+        };
+        CatalogPosLayout: {
+            tabs: components["schemas"]["CatalogPosTab"][];
+        };
+        CatalogPosTab: {
+            id: string;
+            referenceId: string;
+            sortOrder: number;
+            /** @enum {string} */
+            type: "category" | "group";
+        };
+        CatalogQuickGroup: {
+            color?: string;
+            createdAt: string;
+            description?: string;
+            icon?: string;
+            id: string;
+            isActive: boolean;
+            itemIds: string[];
+            name: string;
+            sortOrder: number;
+            updatedAt: string;
+        };
+        CategoriesMutationResponseDto: {
+            categories: components["schemas"]["CatalogCategory"][];
+            message: string;
+        };
+        CategoryListResponseDto: {
+            categories: components["schemas"]["CatalogCategory"][];
+        };
+        CategoryMutationResponseDto: {
+            category: components["schemas"]["CatalogCategory"];
+            message: string;
+        };
+        CategoryResponseDto: {
+            category: components["schemas"]["CatalogCategory"];
+        };
         ChangePlanDto: {
             planSlug: string;
         };
@@ -7157,6 +7347,13 @@ export interface components {
                 [key: string]: number;
             };
             notes?: string;
+        };
+        ComboComponentDto: {
+            /** @description Another item of this business's menu; never the combo itself. */
+            menuItemId: string;
+            /** @description Ignored: the server stores the component item's current name. */
+            name?: string;
+            quantity: number;
         };
         ConfigureTiersDto: {
             tiers: components["schemas"]["TierDto"][];
@@ -7384,10 +7581,12 @@ export interface components {
             };
         };
         CreateGroupDto: {
+            /** @description `#rgb` or `#rrggbb`. */
             color?: string;
             description?: string;
             icon?: string;
             isActive?: boolean;
+            /** @description Items of this menu; unknown ids are dropped. */
             itemIds: string[];
             name: string;
             sortOrder?: number;
@@ -7415,34 +7614,45 @@ export interface components {
             type: string;
         };
         CreateMenuItemDto: {
-            barcode?: string;
-            barcodeFormat?: string;
-            bufferAfterMinutes?: number;
-            bufferBeforeMinutes?: number;
+            /** @description Unique within the business (409 on a duplicate). */
+            barcode?: string | null;
+            barcodeFormat?: string | null;
+            bufferAfterMinutes?: number | null;
+            bufferBeforeMinutes?: number | null;
             categoryId: string;
-            comboComponents?: {
-                menuItemId: string;
-                name: string;
-                quantity: number;
-            }[];
-            customTaxRate?: number;
-            description?: string;
-            durationMinutes?: number;
-            /** @description Empty or absent means any active resource: the "any chair" case. */
-            eligibleResourceIds?: string[];
-            eligibleStaffIds?: string[];
-            /** Format: uri */
-            image?: string;
-            ingredients?: components["schemas"]["MenuItemIngredientDto"][];
+            comboComponents?: components["schemas"]["ComboComponentDto"][] | null;
+            /** @description Percent, 0-100. */
+            customTaxRate?: number | null;
+            description?: string | null;
+            durationMinutes?: number | null;
+            /** @description This business's resources; empty or absent = any active resource. */
+            eligibleResourceIds?: string[] | null;
+            /** @description Active members of this business; empty = anyone. */
+            eligibleStaffIds?: string[] | null;
+            /**
+             * Format: uri
+             * @description An https URL (or a `data:` image, uploaded server-side). `null` removes
+             *     the image.
+             */
+            image?: string | null;
+            ingredients?: components["schemas"]["MenuItemIngredientDto"][] | null;
+            /** @description Defaults to true. */
             isAvailable?: boolean;
-            isCombo?: boolean;
-            isGlutenFree?: boolean;
-            isVegan?: boolean;
-            isVegetarian?: boolean;
-            modifiers?: components["schemas"]["MenuItemModifiersDto"];
+            isCombo?: boolean | null;
+            isGlutenFree?: boolean | null;
+            isVegan?: boolean | null;
+            isVegetarian?: boolean | null;
+            /**
+             * @description Library modifier groups attached to the item, in display order (BE-43).
+             *     Replaces the whole list; every id must be one of this business's groups.
+             */
+            modifierGroupIds?: string[] | null;
+            modifiers?: components["schemas"]["MenuItemModifiersDto"] | null;
             name: string;
-            preparationTime?: number;
+            /** @description Minutes. */
+            preparationTime?: number | null;
             price: number;
+            /** @description `null`/absent = inherit the category's setting. */
             requiresKitchen?: boolean | null;
             /**
              * @description Whether this service occupies a chair, room or machine. Explicit, because
@@ -7450,10 +7660,12 @@ export interface components {
              *     every service in the catalog start consuming a room the day a salon adds
              *     its first one.
              */
-            requiresResource?: boolean;
+            requiresResource?: boolean | null;
+            /** @description Defaults to the end of the category. */
             sortOrder?: number;
-            taxCategory?: string;
-            taxCode?: string;
+            taxCategory?: string | null;
+            /** @description HSN/SAC code at launch. */
+            taxCode?: string | null;
         };
         CreateModifierGroupDto: {
             maxSelections?: number;
@@ -7757,6 +7969,14 @@ export interface components {
         ExtendTrialDto: {
             days: number;
         };
+        FavoriteAddResponseDto: {
+            favorite: components["schemas"]["CatalogFavorite"];
+            message: string;
+        };
+        FavoritesResponseDto: {
+            /** @description Menu item ids, oldest first. */
+            favorites: string[];
+        };
         GenerateCustomerPaymentQrDto: {
             amount: number;
             note?: string;
@@ -7814,6 +8034,17 @@ export interface components {
             /** @enum {string} */
             role: "staff" | "manager" | "viewer" | "accountant";
         };
+        ItemModifierGroupsDto: {
+            item: components["schemas"]["CatalogItem"];
+            /** @description The attached groups, resolved, in the item's order. */
+            modifierGroups: components["schemas"]["CatalogModifierGroup"][];
+        };
+        ItemModifierGroupsResponseDto: {
+            item: components["schemas"]["CatalogItem"];
+            message: string;
+            /** @description The attached groups, resolved, in the item's order. */
+            modifierGroups: components["schemas"]["CatalogModifierGroup"][];
+        };
         ItemModifiersDto: {
             addOns?: components["schemas"]["OrderItemModifierDto"][];
             preparation?: string[];
@@ -7865,10 +8096,25 @@ export interface components {
             name: string;
             price: number;
         };
+        MenuItemBulkResponseDto: {
+            items: components["schemas"]["CatalogItem"][];
+            message: string;
+            updatedCount: number;
+        };
         MenuItemIngredientDto: {
             inventoryItemId: string;
             quantityUsed: number;
             unit: string;
+        };
+        MenuItemListResponseDto: {
+            hasMore: boolean;
+            items: components["schemas"]["CatalogItem"][];
+            limit: number;
+            offset: number;
+            /** @description 1-based page of `offset` / `limit`. */
+            page: number;
+            /** @description Matches across all pages. */
+            total: number;
         };
         MenuItemModifierDto: {
             /**
@@ -7889,6 +8135,35 @@ export interface components {
             sizes?: components["schemas"]["MenuItemModifierDto"][];
             spiceLevels?: components["schemas"]["MenuItemModifierDto"][];
         };
+        MenuItemMutationResponseDto: {
+            item: components["schemas"]["CatalogItem"];
+            message: string;
+        };
+        MenuItemResponseDto: {
+            item: components["schemas"]["CatalogItem"];
+        };
+        MenuPublishResponseDto: {
+            menu: components["schemas"]["MenuResponseDto"];
+            message: string;
+        };
+        MenuResponseDto: {
+            categories: components["schemas"]["CatalogCategory"][];
+            groups?: components["schemas"]["CatalogQuickGroup"][];
+            items: components["schemas"]["CatalogItem"][];
+            /** @description ISO timestamp of the last publish. */
+            lastPublished?: string;
+            menuVersion: number;
+            modifierGroups: components["schemas"]["CatalogModifierGroup"][];
+            posLayout?: components["schemas"]["CatalogPosLayout"];
+            totalCategories: number;
+            totalItems: number;
+            totalModifierGroups: number;
+        };
+        MenuSeedResponseDto: {
+            categoriesCreated: number;
+            itemsCreated: number;
+            message: string;
+        };
         MergeOrderDto: {
             sourceOrderId: string;
         };
@@ -7904,6 +8179,13 @@ export interface components {
             sparkline: number[];
             value: number;
         };
+        ModifierGroupListResponseDto: {
+            modifierGroups: components["schemas"]["CatalogModifierGroup"][];
+        };
+        ModifierGroupMutationResponseDto: {
+            message: string;
+            modifierGroup: components["schemas"]["CatalogModifierGroup"];
+        };
         ModifierGroupOptionDto: {
             /**
              * @description The option's id. Send it back unchanged when editing; the server keeps an
@@ -7915,6 +8197,9 @@ export interface components {
             name: string;
             price: number;
             sortOrder?: number;
+        };
+        ModifierGroupResponseDto: {
+            modifierGroup: components["schemas"]["CatalogModifierGroup"];
         };
         MySubscriptionDto: {
             /** @description True when the plan ends at `currentPeriodEnd` (`POST /resume` undoes it). */
@@ -8146,6 +8431,14 @@ export interface components {
             kitchenDisplay: boolean;
             whiteLabel: boolean;
         };
+        PosLayoutResponseDto: {
+            /** @description `null` until a layout is saved: the POS shows categories in order. */
+            posLayout: components["schemas"]["CatalogPosLayout"] | null;
+        };
+        PosLayoutSaveResponseDto: {
+            layout: components["schemas"]["CatalogPosLayout"];
+            message: string;
+        };
         PosRazorpayCreateOrderDto: {
             /**
              * @description Amount to collect in MAJOR units (rupees). Optional: defaults to the
@@ -8161,6 +8454,14 @@ export interface components {
             razorpay_order_id: string;
             razorpay_payment_id: string;
             razorpay_signature: string;
+        };
+        PosTabDto: {
+            id: string;
+            /** @description A category id (`type: category`) or quick-group id (`type: group`). */
+            referenceId: string;
+            sortOrder: number;
+            /** @enum {string} */
+            type: "category" | "group";
         };
         PreviewCouponDto: {
             code: string;
@@ -8184,6 +8485,13 @@ export interface components {
             reason?: string;
             /** @enum {string} */
             refundMethod: "other" | "razorpay" | "stripe" | "cash" | "card" | "upi" | "net_banking" | "wallet";
+        };
+        QuickGroupListResponseDto: {
+            groups: components["schemas"]["CatalogQuickGroup"][];
+        };
+        QuickGroupMutationResponseDto: {
+            group: components["schemas"]["CatalogQuickGroup"];
+            message: string;
         };
         QuoteOrderDto: {
             customerId?: string;
@@ -8304,13 +8612,7 @@ export interface components {
             taxExemptionId?: string;
         };
         SavePOSLayoutDto: {
-            tabs: {
-                id: string;
-                referenceId: string;
-                sortOrder: number;
-                /** @enum {string} */
-                type: "category" | "group";
-            }[];
+            tabs: components["schemas"]["PosTabDto"][];
         };
         SaveReportDto: {
             config: components["schemas"]["ReportQueryDto"];
@@ -8337,6 +8639,9 @@ export interface components {
         SendReceiptDto: Record<string, never>;
         SetEnabledDto: {
             enabled: boolean;
+        };
+        SetItemModifierGroupsDto: {
+            modifierGroupIds: string[];
         };
         SetItemStatusDto: {
             /** @enum {string} */
@@ -8581,9 +8886,9 @@ export interface components {
             status: string;
         };
         UpdateCategoryDto: {
-            description?: string;
+            description?: string | null;
             /** Format: uri */
-            image?: string;
+            image?: string | null;
             isActive?: boolean;
             name?: string;
             requiresKitchen?: boolean;
@@ -8682,10 +8987,11 @@ export interface components {
             status?: string;
         };
         UpdateGroupDto: {
-            color?: string;
-            description?: string;
-            icon?: string;
+            color?: string | null;
+            description?: string | null;
+            icon?: string | null;
             isActive?: boolean;
+            /** @description Items of this menu; unknown ids are dropped. */
             itemIds?: string[];
             name?: string;
             sortOrder?: number;
@@ -8731,34 +9037,44 @@ export interface components {
             role: "staff" | "manager" | "viewer" | "accountant";
         };
         UpdateMenuItemDto: {
-            barcode?: string;
-            barcodeFormat?: string;
-            bufferAfterMinutes?: number;
-            bufferBeforeMinutes?: number;
+            /** @description Unique within the business (409 on a duplicate). */
+            barcode?: string | null;
+            barcodeFormat?: string | null;
+            bufferAfterMinutes?: number | null;
+            bufferBeforeMinutes?: number | null;
             categoryId?: string;
-            comboComponents?: {
-                menuItemId: string;
-                name: string;
-                quantity: number;
-            }[];
-            customTaxRate?: number;
-            description?: string;
-            durationMinutes?: number;
-            /** @description Empty or absent means any active resource: the "any chair" case. */
-            eligibleResourceIds?: string[];
-            eligibleStaffIds?: string[];
-            /** Format: uri */
-            image?: string;
-            ingredients?: components["schemas"]["MenuItemIngredientDto"][];
+            comboComponents?: components["schemas"]["ComboComponentDto"][] | null;
+            /** @description Percent, 0-100. */
+            customTaxRate?: number | null;
+            description?: string | null;
+            durationMinutes?: number | null;
+            /** @description This business's resources; empty or absent = any active resource. */
+            eligibleResourceIds?: string[] | null;
+            /** @description Active members of this business; empty = anyone. */
+            eligibleStaffIds?: string[] | null;
+            /**
+             * Format: uri
+             * @description An https URL (or a `data:` image, uploaded server-side). `null` removes
+             *     the image.
+             */
+            image?: string | null;
+            ingredients?: components["schemas"]["MenuItemIngredientDto"][] | null;
             isAvailable?: boolean;
-            isCombo?: boolean;
-            isGlutenFree?: boolean;
-            isVegan?: boolean;
-            isVegetarian?: boolean;
-            modifiers?: components["schemas"]["MenuItemModifiersDto"];
+            isCombo?: boolean | null;
+            isGlutenFree?: boolean | null;
+            isVegan?: boolean | null;
+            isVegetarian?: boolean | null;
+            /**
+             * @description Library modifier groups attached to the item, in display order (BE-43).
+             *     Replaces the whole list; every id must be one of this business's groups.
+             */
+            modifierGroupIds?: string[] | null;
+            modifiers?: components["schemas"]["MenuItemModifiersDto"] | null;
             name?: string;
-            preparationTime?: number;
+            /** @description Minutes. */
+            preparationTime?: number | null;
             price?: number;
+            /** @description `null`/absent = inherit the category's setting. */
             requiresKitchen?: boolean | null;
             /**
              * @description Whether this service occupies a chair, room or machine. Explicit, because
@@ -8766,14 +9082,15 @@ export interface components {
              *     every service in the catalog start consuming a room the day a salon adds
              *     its first one.
              */
-            requiresResource?: boolean;
+            requiresResource?: boolean | null;
             sortOrder?: number;
-            taxCategory?: string;
-            taxCode?: string;
+            taxCategory?: string | null;
+            /** @description HSN/SAC code at launch. */
+            taxCode?: string | null;
         };
         UpdateModifierGroupDto: {
-            maxSelections?: number;
-            minSelections?: number;
+            maxSelections?: number | null;
+            minSelections?: number | null;
             multiSelect?: boolean;
             name?: string;
             options?: components["schemas"]["ModifierGroupOptionDto"][];
@@ -13740,7 +14057,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": components["schemas"]["MenuResponseDto"];
                 };
             };
         };
@@ -13760,7 +14077,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CategoryListResponseDto"];
+                };
             };
         };
     };
@@ -13783,7 +14102,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CategoryMutationResponseDto"];
+                };
             };
         };
     };
@@ -13806,7 +14127,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CategoriesMutationResponseDto"];
+                };
             };
         };
     };
@@ -13826,7 +14149,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CategoryResponseDto"];
+                };
             };
         };
     };
@@ -13846,7 +14171,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CatalogMessageResponseDto"];
+                };
             };
         };
     };
@@ -13870,7 +14197,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CategoryMutationResponseDto"];
+                };
             };
         };
     };
@@ -13889,7 +14218,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["FavoritesResponseDto"];
+                };
             };
         };
     };
@@ -13902,13 +14233,19 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddFavoriteDto"];
+            };
+        };
         responses: {
             201: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["FavoriteAddResponseDto"];
+                };
             };
         };
     };
@@ -13928,7 +14265,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CatalogMessageResponseDto"];
+                };
             };
         };
     };
@@ -13947,7 +14286,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["QuickGroupListResponseDto"];
+                };
             };
         };
     };
@@ -13970,7 +14311,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["QuickGroupMutationResponseDto"];
+                };
             };
         };
     };
@@ -13990,7 +14333,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CatalogMessageResponseDto"];
+                };
             };
         };
     };
@@ -14014,7 +14359,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["QuickGroupMutationResponseDto"];
+                };
             };
         };
     };
@@ -14037,15 +14384,25 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["MenuSeedResponseDto"];
+                };
             };
         };
     };
     MenuController_getItems: {
         parameters: {
-            query: {
-                limit: string;
-                offset: string;
+            query?: {
+                /** @description Case-insensitive match on name, description or barcode. */
+                q?: string;
+                categoryId?: string;
+                /** @description `true` = available only, `false` = 86'd only, absent = both. */
+                isAvailable?: boolean;
+                /** @description 1-based. Ignored when `offset` is sent. */
+                page?: number;
+                /** @description Default 50, max 200. */
+                limit?: number;
+                offset?: number;
             };
             header?: never;
             path: {
@@ -14059,7 +14416,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["MenuItemListResponseDto"];
+                };
             };
         };
     };
@@ -14082,7 +14441,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["MenuItemMutationResponseDto"];
+                };
             };
         };
     };
@@ -14095,13 +14456,19 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkAvailabilityDto"];
+            };
+        };
         responses: {
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["MenuItemBulkResponseDto"];
+                };
             };
         };
     };
@@ -14124,7 +14491,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["MenuItemBulkResponseDto"];
+                };
             };
         };
     };
@@ -14144,7 +14513,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["MenuItemResponseDto"];
+                };
             };
         };
     };
@@ -14164,7 +14535,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CatalogMessageResponseDto"];
+                };
             };
         };
     };
@@ -14188,7 +14561,106 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["MenuItemMutationResponseDto"];
+                };
+            };
+        };
+    };
+    MenuController_getItemModifierGroups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemModifierGroupsDto"];
+                };
+            };
+        };
+    };
+    MenuController_setItemModifierGroups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetItemModifierGroupsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemModifierGroupsResponseDto"];
+                };
+            };
+        };
+    };
+    MenuController_attachItemModifierGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttachItemModifierGroupDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemModifierGroupsResponseDto"];
+                };
+            };
+        };
+    };
+    MenuController_detachItemModifierGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                itemId: string;
+                groupId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemModifierGroupsResponseDto"];
+                };
             };
         };
     };
@@ -14208,7 +14680,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["MenuItemMutationResponseDto"];
+                };
             };
         };
     };
@@ -14229,7 +14703,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["MenuItemResponseDto"];
+                };
             };
         };
     };
@@ -14248,7 +14724,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ModifierGroupListResponseDto"];
+                };
             };
         };
     };
@@ -14271,7 +14749,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ModifierGroupMutationResponseDto"];
+                };
             };
         };
     };
@@ -14291,7 +14771,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ModifierGroupResponseDto"];
+                };
             };
         };
     };
@@ -14311,7 +14793,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CatalogMessageResponseDto"];
+                };
             };
         };
     };
@@ -14335,7 +14819,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ModifierGroupMutationResponseDto"];
+                };
             };
         };
     };
@@ -14354,7 +14840,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["PosLayoutResponseDto"];
+                };
             };
         };
     };
@@ -14377,7 +14865,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["PosLayoutSaveResponseDto"];
+                };
             };
         };
     };
@@ -14396,7 +14886,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["MenuPublishResponseDto"];
+                };
             };
         };
     };
@@ -14415,7 +14907,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CategoriesMutationResponseDto"];
+                };
             };
         };
     };
@@ -14438,7 +14932,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["MenuSeedResponseDto"];
+                };
             };
         };
     };

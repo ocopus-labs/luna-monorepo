@@ -45,6 +45,12 @@ export interface MenuItem {
   preparationTime?: number;
   sortOrder: number;
   modifiers?: MenuItemModifiers;
+  /**
+   * Library modifier groups attached to this item, in display order (BE-43).
+   * Every id names a group in `MenuData.modifierGroups`; deleting a group
+   * removes it here.
+   */
+  modifierGroupIds?: string[];
   ingredients?: MenuItemIngredient[];
   foodCost?: number;
   taxCode?: string;

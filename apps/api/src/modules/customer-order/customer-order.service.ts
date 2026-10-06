@@ -50,6 +50,7 @@ import {
   closedSelfReportIdempotencyKey,
   selfReportIdempotencyKey,
 } from 'src/lib/payments';
+import { resolveAttachedModifierGroups } from 'src/lib/common/utils/item-modifier-groups.util';
 
 /**
  * Methods a customer may self-report. Cash is paid at the counter and recorded
@@ -233,6 +234,7 @@ export class CustomerOrderService {
 
     const menuData = await this.prisma.menuItem.findFirst({
       where: { restaurantId: restaurant.id },
+      orderBy: { createdAt: 'asc' },
       select: { categories: true },
     });
 
@@ -245,11 +247,19 @@ export class CustomerOrderService {
     const data = menuData.categories as unknown as {
       categories: any[];
       items: any[];
+      modifierGroups?: any[];
     };
     const cats = data?.categories || [];
-    const items = (data?.items || []).filter(
-      (item: any) => item.isAvailable !== false,
-    );
+    const items = (data?.items || [])
+      .filter((item: any) => item.isAvailable !== false)
+      // Attached library groups, in the item's order (BE-43).
+      .map((item: any) => ({
+        ...item,
+        modifierGroups: resolveAttachedModifierGroups(
+          item,
+          data?.modifierGroups,
+        ),
+      }));
 
     const categories = cats
       .filter((cat: any) => cat.isActive !== false)
@@ -363,6 +373,7 @@ export class CustomerOrderService {
     // Load actual menu to verify prices — never trust the client
     const menuData = await this.prisma.menuItem.findFirst({
       where: { restaurantId: restaurant.id },
+      orderBy: { createdAt: 'asc' },
       select: { categories: true },
     });
     const menuJson = menuData?.categories as unknown as {

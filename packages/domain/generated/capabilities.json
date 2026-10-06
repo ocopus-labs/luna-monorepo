@@ -12,7 +12,7 @@
     "api/auth/(.*)",
     "api/customer-auth/(.*)"
   ],
-  "routeCount": 506,
+  "routeCount": 510,
   "routes": [
     {
       "method": "GET",
@@ -5253,7 +5253,10 @@
       "roles": null,
       "platformRoles": null,
       "permissions": null,
-      "features": [],
+      "features": [
+        "menu",
+        "services"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "throttle": null,
@@ -5278,7 +5281,10 @@
       ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
+      "features": [
+        "menu",
+        "services"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "throttle": null,
@@ -5303,7 +5309,10 @@
       ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
+      "features": [
+        "menu",
+        "services"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "throttle": null,
@@ -5323,12 +5332,15 @@
       "roles": null,
       "platformRoles": null,
       "permissions": null,
-      "features": [],
+      "features": [
+        "menu",
+        "services"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "throttle": null,
       "skipThrottle": false,
-      "cacheTtlSeconds": 60
+      "cacheTtlSeconds": null
     },
     {
       "method": "PATCH",
@@ -5348,7 +5360,10 @@
       ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
+      "features": [
+        "menu",
+        "services"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "throttle": null,
@@ -5373,7 +5388,10 @@
       ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
+      "features": [
+        "menu",
+        "services"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "throttle": null,
@@ -5453,7 +5471,10 @@
       "roles": null,
       "platformRoles": null,
       "permissions": null,
-      "features": [],
+      "features": [
+        "menu",
+        "services"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "throttle": null,
@@ -5478,7 +5499,10 @@
       ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
+      "features": [
+        "menu",
+        "services"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "throttle": null,
@@ -5503,7 +5527,10 @@
       ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
+      "features": [
+        "menu",
+        "services"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "throttle": null,
@@ -5528,7 +5555,10 @@
       ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
+      "features": [
+        "menu",
+        "services"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "throttle": null,
@@ -5553,7 +5583,10 @@
       ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
+      "features": [
+        "menu",
+        "services"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "throttle": null,
@@ -5573,7 +5606,10 @@
       "roles": null,
       "platformRoles": null,
       "permissions": null,
-      "features": [],
+      "features": [
+        "menu",
+        "services"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "throttle": null,
@@ -5598,7 +5634,10 @@
       ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
+      "features": [
+        "menu",
+        "services"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "throttle": null,
@@ -5623,7 +5662,10 @@
       ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
+      "features": [
+        "menu",
+        "services"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "throttle": null,
@@ -5643,7 +5685,10 @@
       "roles": null,
       "platformRoles": null,
       "permissions": null,
-      "features": [],
+      "features": [
+        "menu",
+        "services"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "throttle": null,
@@ -5668,7 +5713,117 @@
       ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
+      "features": [
+        "menu",
+        "services"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/menu/items/:itemId/modifier-groups",
+      "routePath": "/business/:businessId/menu/items/:itemId/modifier-groups",
+      "controller": "MenuController",
+      "handler": "getItemModifierGroups",
+      "file": "src/modules/menu/menu.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "menu",
+        "services"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/menu/items/:itemId/modifier-groups",
+      "routePath": "/business/:businessId/menu/items/:itemId/modifier-groups",
+      "controller": "MenuController",
+      "handler": "attachItemModifierGroup",
+      "file": "src/modules/menu/menu.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "menu",
+        "services"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/business/:businessId/menu/items/:itemId/modifier-groups",
+      "routePath": "/business/:businessId/menu/items/:itemId/modifier-groups",
+      "controller": "MenuController",
+      "handler": "setItemModifierGroups",
+      "file": "src/modules/menu/menu.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "menu",
+        "services"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/business/:businessId/menu/items/:itemId/modifier-groups/:groupId",
+      "routePath": "/business/:businessId/menu/items/:itemId/modifier-groups/:groupId",
+      "controller": "MenuController",
+      "handler": "detachItemModifierGroup",
+      "file": "src/modules/menu/menu.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "menu",
+        "services"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "throttle": null,
@@ -5693,7 +5848,10 @@
       ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
+      "features": [
+        "menu",
+        "services"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "throttle": null,
@@ -5718,7 +5876,10 @@
       ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
+      "features": [
+        "menu",
+        "services"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "throttle": null,
@@ -5743,7 +5904,10 @@
       ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
+      "features": [
+        "menu",
+        "services"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "throttle": null,
@@ -5783,12 +5947,15 @@
       "roles": null,
       "platformRoles": null,
       "permissions": null,
-      "features": [],
+      "features": [
+        "menu",
+        "services"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "throttle": null,
       "skipThrottle": false,
-      "cacheTtlSeconds": 60
+      "cacheTtlSeconds": null
     },
     {
       "method": "POST",
@@ -5808,7 +5975,10 @@
       ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
+      "features": [
+        "menu",
+        "services"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "throttle": null,
@@ -5833,7 +6003,10 @@
       ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
+      "features": [
+        "menu",
+        "services"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "throttle": null,
@@ -5853,7 +6026,10 @@
       "roles": null,
       "platformRoles": null,
       "permissions": null,
-      "features": [],
+      "features": [
+        "menu",
+        "services"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "throttle": null,
@@ -5878,7 +6054,10 @@
       ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
+      "features": [
+        "menu",
+        "services"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "throttle": null,
@@ -5923,7 +6102,10 @@
       ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
+      "features": [
+        "menu",
+        "services"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "throttle": null,
@@ -5948,7 +6130,10 @@
       ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
+      "features": [
+        "menu",
+        "services"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "throttle": null,
@@ -5973,7 +6158,10 @@
       ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
+      "features": [
+        "menu",
+        "services"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "throttle": null,
@@ -5998,7 +6186,10 @@
       ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
+      "features": [
+        "menu",
+        "services"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "throttle": null,
