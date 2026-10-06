@@ -38,6 +38,32 @@ test('catalog screens', async ({ browser }) => {
 
   const main = await owner('shots-cat', 'Chai Point Indiranagar');
   const menu = await seedMenu(main);
+  for (const group of [
+    {
+      name: 'Choose your bread',
+      required: true,
+      multiSelect: false,
+      options: [
+        { name: 'Butter naan', price: 0, sortOrder: 0 },
+        { name: 'Garlic naan', price: 20, sortOrder: 1 },
+        { name: 'Tandoori roti', price: 0, sortOrder: 2 },
+      ],
+    },
+    {
+      name: 'Extra sauces',
+      required: false,
+      multiSelect: true,
+      minSelections: 0,
+      maxSelections: 2,
+      options: [
+        { name: 'Mint chutney', price: 0, sortOrder: 0 },
+        { name: 'Tamarind', price: 10, sortOrder: 1 },
+        { name: 'Schezwan', price: 15, sortOrder: 2 },
+      ],
+    },
+  ]) {
+    await main.call('POST', `/api/v1/business/${main.business.id}/menu/modifier-groups`, group);
+  }
   const empty = await owner('shots-cat-empty', 'Masala Street');
   await empty.call('POST', `/api/v1/business/${empty.business.id}/menu/categories`, {
     name: 'Starters',
@@ -162,6 +188,15 @@ test('catalog screens', async ({ browser }) => {
       name: '19-categories-empty',
       path: `${b(blank)}/menu/categories`,
       user: ['blank', blank.email],
+    },
+    { name: '22-modifiers', path: `${b(main)}/menu/modifiers`, user: ['owner', main.email] },
+    {
+      name: '23-modifier-sheet',
+      path: `${b(main)}/menu/modifiers?new=1`,
+      user: ['owner', main.email],
+      act: async (p) => {
+        await p.getByRole('dialog').waitFor();
+      },
     },
     { name: '20-pos-layout', path: `${b(main)}/menu/pos-layout`, user: ['owner', main.email] },
     {

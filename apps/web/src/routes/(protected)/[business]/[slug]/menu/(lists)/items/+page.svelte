@@ -14,35 +14,36 @@
   import {
     Badge,
     Button,
-    Checkbox,
-    Field,
+    DataTable,
     Icon,
-    IconButton,
-    Input,
-    Select,
-    Skeleton,
     Switch,
-    Table,
+    createDataTable,
+    renderSnippet,
+    searchParamsToTableState,
+    tableStateToSearchParams,
     toast,
+    type ColumnDef,
+    type TableUrlOptions,
   } from '@ocopus/ui';
-  import { SvelteMap, SvelteSet } from 'svelte/reactivity';
+  import { SvelteSet } from 'svelte/reactivity';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { catalogPage } from '$lib/catalog/access';
-  import BulkBar from '$lib/catalog/BulkBar.svelte';
+  import BulkActions from '$lib/catalog/BulkActions.svelte';
   import { applyItems } from '$lib/catalog/cache';
   import ItemThumb from '$lib/catalog/ItemThumb.svelte';
   import VegMark from '$lib/catalog/VegMark.svelte';
-  import SectionView from '$lib/section/SectionView.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
 
   /**
-   * Items (PRD 08 §5.2): a dense row list, never cards. Search, category
-   * filter and paging run on the server and live in the URL (CAT-FR-07), so
-   * reload and back/forward keep them. Items and categories load as separate
-   * sections (CAT-FR-06): a failed category list doesn't blank the items.
+   * Items (PRD 08 §5.2) on the shared data table in server mode: search,
+   * category and availability filters and paging run on the API and live in
+   * the URL (CAT-FR-07), so reload and back/forward keep them. The selection
+   * is keyed by item id and survives paging (CAT-FR-25/26). Items and
+   * categories load separately (CAT-FR-06): a failed category list only
+   * switches the category filter off.
    */
   let { data }: PageProps = $props();
   const catalog = $derived(catalogPage(data)!);
@@ -51,16 +52,25 @@
   const client = browserStaffClient();
   const queryClient = useQueryClient();
 
-  const PAGE_SIZE = 50;
-  const params = $derived(page.url.searchParams);
-  const categoryFilter = $derived(params.get('categoryId') ?? '');
-  const search = $derived(access.search ? (params.get('q') ?? '').trim() : '');
-  const pageNumber = $derived(Math.max(1, Number(params.get('page')) || 1));
-  const query = $derived({
-    limit: PAGE_SIZE,
-    offset: (pageNumber - 1) * PAGE_SIZE,
-    ...(categoryFilter ? { categoryId: categoryFilter } : {}),
-    ...(search ? { q: search } : {}),
+  // ── URL state ↔ API query ──────────────────────────────────────────────
+  const URL_STATE: TableUrlOptions = {
+    filters: { categoryId: 'select', isAvailable: 'boolean' },
+    filterKeys: { categoryId: 'categoryId', isAvailable: 'status' },
+    defaultPageSize: 50,
+  };
+  const view = $derived(searchParamsToTableState(page.url.searchParams, URL_STATE));
+  const filterValue = (id: string) => view.columnFilters.find((f) => f.id === id)?.value;
+  const query = $derived.by(() => {
+    const categoryId = filterValue('categoryId');
+    const isAvailable = filterValue('isAvailable');
+    const q = access.search ? (view.globalFilter ?? '').trim() : '';
+    return {
+      limit: view.pagination.pageSize,
+      offset: view.pagination.pageIndex * view.pagination.pageSize,
+      ...(typeof categoryId === 'string' && categoryId ? { categoryId } : {}),
+      ...(q ? { q } : {}),
+      ...(typeof isAvailable === 'boolean' ? { isAvailable } : {}),
+    };
   });
 
   const categories = createQuery(() => ({
@@ -76,52 +86,110 @@
   const categoryName = $derived(
     new Map((categories.data ?? []).map((c) => [c.id, c.name] as const)),
   );
-  const filtered = $derived(categoryFilter !== '' || search !== '');
   const noCategories = $derived(categories.isSuccess && categories.data.length === 0);
-
   const section = $derived(
     toSectionState(items, { isEmpty: (p: CatalogItemPage) => p.items.length === 0 }),
   );
+  const photos = $derived((items.data?.items ?? []).some((i) => i.image));
 
-  // ── URL state ──────────────────────────────────────────────────────────
-  function setParams(next: Record<string, string | null>) {
-    const url = new URL(page.url);
-    for (const [key, value] of Object.entries(next)) {
-      if (value) url.searchParams.set(key, value);
-      else url.searchParams.delete(key);
-    }
-    void goto(`${url.pathname}${url.search}`, { keepFocus: true, noScroll: true });
-  }
-
-  let searchText = $derived(params.get('q') ?? '');
-  let searchTimer: ReturnType<typeof setTimeout> | undefined;
-  function onSearchInput() {
-    clearTimeout(searchTimer);
-    searchTimer = setTimeout(() => setParams({ q: searchText.trim() || null, page: null }), 300);
-  }
-
-  const categoryOptions = $derived([
-    { value: 'all', label: 'All categories' },
-    ...(categories.data ?? []).map((c) => ({
-      value: c.id,
-      label: c.name,
-      hint: c.isActive ? undefined : 'Hidden',
-    })),
-  ]);
-
-  // ── Selection (kept across pages, CAT-FR-25/26) ─────────────────────────
+  // ── Columns: cells are snippets, filters come from the column meta ─────
   const selectable = $derived(access.bulkAvailability || access.bulkPrice);
-  const selected = new SvelteMap<string, CatalogItem>();
-  function toggleSelected(item: CatalogItem, on: boolean) {
-    if (on) selected.set(item.id, item);
-    else selected.delete(item.id);
-  }
-  function selectPage(rows: readonly CatalogItem[], on: boolean) {
-    for (const row of rows) {
-      if (on) selected.set(row.id, row);
-      else selected.delete(row.id);
-    }
-  }
+  // Options are a getter, so the category filter exists before categories load.
+  const columns: ColumnDef<CatalogItem>[] = [
+    {
+      id: 'name',
+      accessorKey: 'name',
+      header: 'Item',
+      meta: { primary: true, label: 'Item' },
+      cell: ({ row }) => renderSnippet(nameCell, row.original),
+    },
+    {
+      id: 'categoryId',
+      accessorKey: 'categoryId',
+      header: 'Category',
+      meta: {
+        label: 'Category',
+        // Below lg the category sits under the item name instead.
+        headerClass: 'max-lg:hidden',
+        cellClass: 'max-lg:hidden text-muted-foreground',
+        filter: {
+          type: 'select' as const,
+          allLabel: 'All categories',
+          get options() {
+            return (categories.data ?? []).map((c) => ({ value: c.id, label: c.name }));
+          },
+        },
+        exportValue: (i: CatalogItem) => categoryName.get(i.categoryId) ?? '',
+      },
+      cell: ({ row }) => categoryName.get(row.original.categoryId) ?? '—',
+    },
+    {
+      id: 'price',
+      accessorKey: 'price',
+      header: 'Price',
+      meta: { numeric: true, label: 'Price', exportValue: (i: CatalogItem) => i.price },
+      cell: ({ row }) => formatMoney(row.original.price, catalog.currency),
+    },
+    {
+      id: 'isAvailable',
+      accessorKey: 'isAvailable',
+      header: 'Available',
+      meta: {
+        label: 'Available',
+        align: 'end',
+        filter: {
+          type: 'boolean',
+          anyLabel: 'Any availability',
+          trueLabel: 'Available',
+          falseLabel: 'Sold out',
+        },
+        exportValue: (i: CatalogItem) => (i.isAvailable ? 'Available' : 'Sold out'),
+      },
+      cell: ({ row }) => renderSnippet(availabilityCell, row.original),
+    },
+  ];
+
+  const model = createDataTable<CatalogItem>({
+    get data() {
+      return (items.data?.items ?? []) as CatalogItem[];
+    },
+    get rowCount() {
+      return items.data?.total ?? 0;
+    },
+    columns,
+    getRowId: (i) => i.id,
+    mode: 'server',
+    get features() {
+      return {
+        globalFilter: access.search ? { placeholder: 'Search items' } : false,
+        columnFilters: true,
+        pagination: { pageSizes: [25, 50, 100] },
+        selection: selectable,
+      };
+    },
+    state: {
+      get globalFilter() {
+        return view.globalFilter;
+      },
+      get columnFilters() {
+        return view.columnFilters;
+      },
+      get pagination() {
+        return view.pagination;
+      },
+    },
+    onStateChange: (next, previous) => {
+      const reset =
+        next.globalFilter !== previous.globalFilter ||
+        JSON.stringify(next.columnFilters) !== JSON.stringify(previous.columnFilters);
+      const params = tableStateToSearchParams(
+        { ...next, pagination: reset ? { ...next.pagination, pageIndex: 0 } : next.pagination },
+        URL_STATE,
+        page.url.searchParams,
+      );
+      void goto(`?${params}`, { keepFocus: true, noScroll: true });
+    },
+  });
 
   // ── Availability (CAT-FR-24): optimistic, rolled back on failure ───────
   const toggling = new SvelteSet<string>();
@@ -142,86 +210,104 @@
     }
   }
 
-  function range(p: CatalogItemPage) {
-    const start = p.total === 0 ? 0 : query.offset + 1;
-    return { start, end: query.offset + p.items.length, total: p.total };
-  }
+  const status = $derived(
+    section.status === 'loading'
+      ? 'loading'
+      : section.status === 'error'
+        ? 'error'
+        : section.status === 'empty'
+          ? 'empty'
+          : 'data',
+  );
 </script>
+
+{#snippet nameCell(item: CatalogItem)}
+  <span class="flex min-w-0 items-center gap-3">
+    {#if photos}<ItemThumb name={item.name} src={item.image} />{/if}
+    <span class="flex min-w-0 flex-col">
+      <span class="flex min-w-0 items-center gap-1.5">
+        <VegMark veg={item.isVegetarian} />
+        <span class="truncate font-medium">{item.name}</span>
+        {#if item.isCombo}<Badge tone="outline" class="h-5 px-1.5">Combo</Badge>{/if}
+      </span>
+      <span class="truncate text-xs text-muted-foreground">
+        <span class="lg:hidden">{categoryName.get(item.categoryId) ?? ''}</span>
+        <span class="hidden lg:inline">{item.description ?? ''}</span>
+      </span>
+    </span>
+  </span>
+{/snippet}
+
+{#snippet availabilityCell(item: CatalogItem)}
+  {#if access.toggleAvailability}
+    <span class="inline-flex items-center gap-2">
+      {#if !item.isAvailable}
+        <span class="hidden text-xs whitespace-nowrap text-muted-foreground xl:inline"
+          >Sold out</span
+        >
+      {/if}
+      <Switch
+        aria-label="{item.name} available"
+        checked={item.isAvailable}
+        disabled={toggling.has(item.id)}
+        onCheckedChange={() => toggle(item)}
+      />
+    </span>
+  {:else if item.isAvailable}
+    <span class="text-sm text-muted-foreground">Available</span>
+  {:else}
+    <Badge tone="warning">Sold out</Badge>
+  {/if}
+{/snippet}
 
 <svelte:head><title>Items · Menu · {catalog.businessName}</title></svelte:head>
 
-<div class="flex min-w-0 flex-col gap-5">
-  <div class="flex flex-wrap items-center gap-3">
-    {#if access.search}
-      <div class="relative w-full sm:w-72">
-        <Icon
-          name="search"
-          class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground"
-        />
-        <Input
-          type="search"
-          aria-label="Search items"
-          placeholder="Search items"
-          class="pl-9"
-          bind:value={searchText}
-          oninput={onSearchInput}
-        />
-      </div>
-    {/if}
-    {#if categories.isError}
-      <p class="flex items-center gap-2 text-sm text-muted-foreground">
-        <Icon name="warning" class="text-warning" />
-        Categories didn't load, so the filter is off.
-        <Button variant="link" size="sm" class="px-0" onclick={() => categories.refetch()}
-          >Retry</Button
-        >
-      </p>
-    {:else}
-      <Field.Root class="w-full sm:w-56">
-        <Field.Label class="sr-only">Category</Field.Label>
-        <Select
-          options={categoryOptions}
-          value={categoryFilter || 'all'}
-          disabled={!categories.isSuccess}
-          onValueChange={(v) => setParams({ categoryId: v === 'all' ? null : v, page: null })}
-          placeholder="All categories"
-        />
-      </Field.Root>
-    {/if}
-    {#if access.editItems && !noCategories}
-      <Button
-        href="{catalog.base}/items/new{categoryFilter ? `?categoryId=${categoryFilter}` : ''}"
-        class="sm:ml-auto"
-      >
-        <Icon name="plus" /> Add item
-      </Button>
-    {/if}
-  </div>
+{#if categories.isError}
+  <p class="mb-4 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+    <Icon name="warning" class="text-warning" />
+    Categories didn't load, so the category filter is off.
+    <Button variant="link" size="sm" class="h-auto px-0" onclick={() => categories.refetch()}
+      >Retry</Button
+    >
+  </p>
+{/if}
 
-  <SectionView
-    state={section}
-    noun="items"
+{#if section.status === 'forbidden'}
+  <StateNotice
+    icon="forbidden"
+    title="You can't see the items"
+    body="Your role in this business doesn't include them. Ask an owner if you need access."
+  />
+{:else if section.status === 'feature-disabled' || section.status === 'plan-required'}
+  <StateNotice icon="lock" title="Menu is turned off" body={section.error.message} />
+{:else}
+  <DataTable
+    {model}
+    label="Menu items"
+    {status}
+    errorMessage={section.status === 'error' ? section.error.message : undefined}
     onRetry={() => items.refetch()}
     retrying={items.isFetching}
+    rowHref={(i) => `${catalog.base}/items/${i.id}`}
+    rowLabel={(i) => i.name}
+    stickyFirstColumn="mobile"
+    skeletonRows={8}
   >
-    {#snippet loading()}
-      <div class="flex flex-col">
-        <div class="flex h-10 items-center border-b"><Skeleton class="h-3 w-24" /></div>
-        {#each Array.from({ length: 8 }, (_, i) => i) as i (i)}
-          <div class="flex h-16 items-center gap-3 border-b">
-            <Skeleton class="size-10 rounded-lg" />
-            <div class="flex flex-1 flex-col gap-2">
-              <Skeleton class="h-3.5 w-48 max-w-full" />
-              <Skeleton class="h-3 w-28" />
-            </div>
-            <Skeleton class="hidden h-3.5 w-24 md:block" />
-            <Skeleton class="h-3.5 w-16" />
-            <Skeleton class="h-6 w-10 rounded-full" />
-          </div>
-        {/each}
-      </div>
+    {#snippet toolbarEnd()}
+      {#if access.editItems && !noCategories}
+        {@const categoryId = filterValue('categoryId')}
+        <Button
+          href="{catalog.base}/items/new{typeof categoryId === 'string' && categoryId
+            ? `?categoryId=${categoryId}`
+            : ''}"
+        >
+          <Icon name="plus" /> Add item
+        </Button>
+      {/if}
     {/snippet}
-
+    {#snippet selectionBar({ rows })}
+      <BulkActions {catalog} selected={rows} />
+    {/snippet}
     {#snippet empty()}
       {#if noCategories}
         {#if access.editCategories}
@@ -239,13 +325,6 @@
             body="Nothing has been added yet. A manager or owner builds the menu."
           />
         {/if}
-      {:else if filtered}
-        <StateNotice
-          icon="search"
-          title={search ? `Nothing matches “${search}”` : 'No items in this category'}
-          body="Try another category or clear the filter to see every item."
-          actions={clearFilter}
-        />
       {:else if access.editItems}
         <StateNotice
           icon="menu"
@@ -262,156 +341,5 @@
         />
       {/if}
     {/snippet}
-
-    {#snippet data(result: CatalogItemPage)}
-      {@const rows = result.items}
-      {@const pageSelected = rows.length > 0 && rows.every((r) => selected.has(r.id))}
-      {@const somePageSelected = rows.some((r) => selected.has(r.id))}
-      {@const shown = range(result)}
-      {@const photos = rows.some((r) => r.image)}
-      <div class="flex min-w-0 flex-col gap-4" aria-busy={items.isFetching}>
-        <Table.Root
-          label="Menu items"
-          rowNavigation
-          tableClass="min-w-[34rem] md:min-w-0"
-          class={items.isPlaceholderData ? 'opacity-60 transition-opacity' : undefined}
-        >
-          <Table.Header>
-            <tr class="border-b">
-              {#if selectable}
-                <Table.Head class="w-10">
-                  <Checkbox
-                    aria-label="Select all items on this page"
-                    checked={pageSelected}
-                    indeterminate={!pageSelected && somePageSelected}
-                    onCheckedChange={(on) => selectPage(rows, on)}
-                  />
-                </Table.Head>
-              {/if}
-              <Table.Head>Item</Table.Head>
-              <Table.Head class="hidden md:table-cell">Category</Table.Head>
-              <Table.Head numeric>Price</Table.Head>
-              <Table.Head class="w-28 text-right">Available</Table.Head>
-            </tr>
-          </Table.Header>
-          <Table.Body>
-            {#each rows as item (item.id)}
-              {@const category = categoryName.get(item.categoryId)}
-              <Table.Row interactive selected={selected.has(item.id)} aria-label={item.name}>
-                {#if selectable}
-                  <Table.Cell>
-                    <Checkbox
-                      aria-label="Select {item.name}"
-                      checked={selected.has(item.id)}
-                      onCheckedChange={(on) => toggleSelected(item, on)}
-                    />
-                  </Table.Cell>
-                {/if}
-                <Table.Cell class="max-w-0 min-w-56 md:w-[45%]">
-                  <div class="flex min-w-0 items-center gap-3">
-                    {#if photos}<ItemThumb name={item.name} src={item.image} />{/if}
-                    <div class="flex min-w-0 flex-col">
-                      <span class="flex min-w-0 items-center gap-1.5">
-                        <VegMark veg={item.isVegetarian} />
-                        <a
-                          href="{catalog.base}/items/{item.id}"
-                          data-row-primary
-                          tabindex="-1"
-                          class="truncate font-medium text-foreground underline-offset-4 hover:underline focus-visible:underline focus-visible:outline-none"
-                          >{item.name}</a
-                        >
-                        {#if item.isCombo}<Badge tone="outline" class="h-5 px-1.5">Combo</Badge
-                          >{/if}
-                      </span>
-                      <span class="truncate text-xs text-muted-foreground">
-                        <span class="md:hidden">{category ?? 'No category'}</span>
-                        <span class="hidden md:inline"
-                          >{item.description ??
-                            (item.modifiers.sizes.length > 0
-                              ? `${item.modifiers.sizes.length} sizes`
-                              : '')}</span
-                        >
-                      </span>
-                    </div>
-                  </div>
-                </Table.Cell>
-                <Table.Cell class="hidden text-muted-foreground md:table-cell">
-                  {category ?? '—'}
-                </Table.Cell>
-                <Table.Cell numeric class="font-medium">
-                  {formatMoney(item.price, catalog.currency)}
-                </Table.Cell>
-                <Table.Cell class="text-right">
-                  {#if access.toggleAvailability}
-                    <span class="inline-flex items-center gap-2">
-                      {#if !item.isAvailable}
-                        <span class="hidden text-xs text-muted-foreground md:inline">Sold out</span>
-                      {/if}
-                      <Switch
-                        aria-label="{item.name} available"
-                        checked={item.isAvailable}
-                        disabled={toggling.has(item.id)}
-                        onCheckedChange={() => toggle(item)}
-                      />
-                    </span>
-                  {:else}
-                    {#if item.isAvailable}
-                      <span class="text-sm text-muted-foreground">Available</span>
-                    {:else}
-                      <Badge tone="warning">Sold out</Badge>
-                    {/if}
-                  {/if}
-                </Table.Cell>
-              </Table.Row>
-            {/each}
-          </Table.Body>
-        </Table.Root>
-
-        <div
-          class="flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground"
-        >
-          <p class="tabular-nums" aria-live="polite">
-            {shown.start}–{shown.end} of {shown.total}
-            {shown.total === 1 ? 'item' : 'items'}
-          </p>
-          {#if shown.total > PAGE_SIZE}
-            <div class="flex items-center gap-2">
-              <IconButton
-                icon="arrow-left"
-                label="Previous page"
-                variant="outline"
-                disabled={pageNumber <= 1}
-                onclick={() =>
-                  setParams({ page: pageNumber - 1 > 1 ? String(pageNumber - 1) : null })}
-              />
-              <IconButton
-                icon="arrow-right"
-                label="Next page"
-                variant="outline"
-                disabled={shown.end >= shown.total}
-                onclick={() => setParams({ page: String(pageNumber + 1) })}
-              />
-            </div>
-          {/if}
-        </div>
-      </div>
-    {/snippet}
-  </SectionView>
-</div>
-
-{#snippet clearFilter()}
-  <Button variant="outline" onclick={() => setParams({ categoryId: null, q: null, page: null })}
-    >Show every item</Button
-  >
-{/snippet}
-
-{#if selectable && selected.size > 0}
-  <BulkBar
-    {catalog}
-    selected={[...selected.values()]}
-    onClear={() => selected.clear()}
-    onDone={(updated) => {
-      for (const i of updated) if (selected.has(i.id)) selected.set(i.id, i);
-    }}
-  />
+  </DataTable>
 {/if}

@@ -96,7 +96,7 @@ test('items: server search finds a page-2 item, filters live in the URL', async 
   await page.getByRole('searchbox', { name: 'Search items' }).fill('Cold coffee 55');
   await expect(page).toHaveURL(/q=Cold\+coffee\+55|q=Cold%20coffee%2055/);
   await expect(page.getByRole('row', { name: 'Cold coffee 55' })).toBeVisible();
-  await expect(page.getByText(/1–1 of 1\s+item/)).toBeVisible();
+  await expect(page.getByText(/^1–1 of 1$/)).toBeVisible();
   await page.reload();
   await page.waitForLoadState('networkidle');
   await expect(page.getByRole('row', { name: 'Cold coffee 55' })).toBeVisible();
@@ -104,6 +104,19 @@ test('items: server search finds a page-2 item, filters live in the URL', async 
   await page.waitForLoadState('networkidle');
   await expect(page.getByText(/of 66/)).toBeVisible();
   expect(problems).toEqual([]);
+});
+
+test('items: the availability filter asks the server for sold-out items only', async ({
+  page,
+}) => {
+  await asOwner(page);
+  await open(page, `${host.business.base}/menu/items`);
+  await page.getByLabel('Available', { exact: true }).click();
+  await page.getByRole('option', { name: 'Sold out' }).click();
+  await expect(page).toHaveURL(/status=/);
+  await expect(page.getByRole('row', { name: 'Chicken 65' })).toBeVisible();
+  await expect(page.getByRole('row', { name: 'Paneer tikka' })).toHaveCount(0);
+  await expect(page.getByText(/^1–1 of 1$/)).toBeVisible();
 });
 
 test('create an item with the keyboard only; it round-trips every field', async ({ page }) => {
@@ -219,7 +232,7 @@ test('modifier group: rules refused client-side, then created and linked in orde
   const problems = watchConsole(page);
   await asOwner(page);
   await open(page, `${host.business.base}/menu/modifiers`);
-  await page.getByRole('button', { name: 'Add group' }).click();
+  await page.getByRole('link', { name: 'Add group' }).click();
   const sheet = page.getByRole('dialog');
   await sheet.getByLabel(/^Name/).fill('Choose your bread');
   await sheet.getByLabel('Guests can pick more than one').check();
@@ -266,7 +279,7 @@ test('bulk: mark two sold out in one request; 10 % on ₹99 is ₹108.90', async
   await expect(page.getByText('2 items sold out')).toBeVisible();
   expect(bulk.filter((u) => u.includes('availability'))).toHaveLength(1);
 
-  await page.getByRole('button', { name: 'Clear' }).click();
+  await page.getByRole('button', { name: 'Clear', exact: true }).click();
   await page.getByRole('checkbox', { name: 'Select Masala chai' }).check();
   await page.getByRole('button', { name: 'Change prices…' }).click();
   const dialog = page.getByRole('dialog');
@@ -323,7 +336,7 @@ test('a failed item list shows Retry, never an empty menu', async ({ page }) => 
       : route.continue(),
   );
   await open(page, `${host.business.base}/menu/items`);
-  await expect(page.getByRole('alert')).toContainText("Couldn't load items");
+  await expect(page.getByRole('alert')).toContainText("Couldn't load menu items");
   await expect(page.getByText('Add your first item')).toHaveCount(0);
   fail = false;
   await page.getByRole('button', { name: 'Retry' }).click();

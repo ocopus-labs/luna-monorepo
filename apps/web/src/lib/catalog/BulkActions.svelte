@@ -18,21 +18,19 @@
   import { applyItems } from './cache';
 
   /**
-   * The selection bar (refs: Fourthwall's action bar, Marathon's bulk panel):
-   * it appears only while rows are selected, sits above the bottom nav, and
-   * offers the bulk writes the caller may make: mark available / sold out in
+   * The bulk actions inside the data table's selection bar (refs:
+   * Fourthwall's action bar, Marathon's bulk panel): the bulk writes the
+   * caller may make: mark available / sold out in
    * one request (CAT-FR-26), and change prices with a preview of old → new
    * that sends only the rows that change (CAT-FR-25).
    */
   interface Props {
     catalog: CatalogPage;
+    /** The selected rows (from any page the table has shown). */
     selected: readonly CatalogItem[];
-    onClear: () => void;
-    /** The server's version of the selected rows after a write. */
-    onDone: (updated: CatalogItem[]) => void;
   }
 
-  let { catalog, selected, onClear, onDone }: Props = $props();
+  let { catalog, selected }: Props = $props();
   const client = browserStaffClient();
   const queryClient = useQueryClient();
   const access = $derived(catalog.access);
@@ -54,7 +52,6 @@
       toast.success(
         `${updated.length} ${updated.length === 1 ? 'item' : 'items'} ${isAvailable ? 'available' : 'sold out'}`,
       );
-      onDone(updated);
     } catch (failure) {
       toast.error("Couldn't update availability", {
         description: toPresentedError(failure).message,
@@ -110,7 +107,6 @@
       await invalidateCatalog(queryClient, catalog.businessId);
       toast.success(`${preview.length} ${preview.length === 1 ? 'price' : 'prices'} updated`);
       priceOpen = false;
-      onDone(updated);
     } catch (failure) {
       priceError = toPresentedError(failure).message;
     } finally {
@@ -119,38 +115,27 @@
   }
 </script>
 
-<div
-  class="sticky bottom-24 z-20 mt-6 flex flex-wrap items-center gap-2 rounded-xl border bg-card p-2 pl-4 shadow-lg md:bottom-4"
-  role="region"
-  aria-label="Selected items"
->
-  <p class="mr-auto text-sm font-medium tabular-nums" aria-live="polite">
-    {count}
-    {count === 1 ? 'item' : 'items'} selected
-  </p>
-  {#if access.bulkAvailability}
-    <Button
-      variant="outline"
-      size="sm"
-      loading={busy === 'available'}
-      disabled={busy !== null}
-      onclick={() => setAvailability(true)}>Mark available</Button
-    >
-    <Button
-      variant="outline"
-      size="sm"
-      loading={busy === 'sold-out'}
-      disabled={busy !== null}
-      onclick={() => setAvailability(false)}>Mark sold out</Button
-    >
-  {/if}
-  {#if access.bulkPrice}
-    <Button variant="outline" size="sm" disabled={busy !== null} onclick={openPrice}
-      >Change prices…</Button
-    >
-  {/if}
-  <Button variant="ghost" size="sm" onclick={onClear}>Clear</Button>
-</div>
+{#if access.bulkAvailability}
+  <Button
+    variant="outline"
+    size="sm"
+    loading={busy === 'available'}
+    disabled={busy !== null}
+    onclick={() => setAvailability(true)}>Mark available</Button
+  >
+  <Button
+    variant="outline"
+    size="sm"
+    loading={busy === 'sold-out'}
+    disabled={busy !== null}
+    onclick={() => setAvailability(false)}>Mark sold out</Button
+  >
+{/if}
+{#if access.bulkPrice}
+  <Button variant="outline" size="sm" disabled={busy !== null} onclick={openPrice}
+    >Change prices…</Button
+  >
+{/if}
 
 <Dialog.Root bind:open={priceOpen}>
   <Dialog.Content class="sm:max-w-xl">
