@@ -1,0 +1,22 @@
+/** Image upload rules (BE-CAT-02, PRD 01 AUTH-FR-23, Q18/Q70). */
+
+export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+
+export const ALLOWED_IMAGE_TYPES = [
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+] as const;
+export type AllowedImageType = (typeof ALLOWED_IMAGE_TYPES)[number];
+
+export const IMAGE_PURPOSES = ['avatar', 'catalog'] as const;
+export type ImagePurpose = (typeof IMAGE_PURPOSES)[number];
+
+/** Cloudinary folder and the longest side kept, per purpose. */
+export const IMAGE_PURPOSE_CONFIG: Record<
+  ImagePurpose,
+  { folder: string; maxDimension: number }
+> = {
+  avatar: { folder: 'avatars', maxDimension: 512 },
+  catalog: { folder: 'catalog-images', maxDimension: 1600 },
+};

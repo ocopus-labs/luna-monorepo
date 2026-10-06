@@ -8,9 +8,11 @@ import {
   Min,
   Max,
   IsArray,
+  IsIn,
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+import { TAX_REGIMES } from '@ocopus/domain';
 import type { TaxRegime } from '../interfaces';
 
 export class GstConfigDto {
@@ -58,7 +60,7 @@ export class UpdateTaxSettingsDto {
   enabled?: boolean;
 
   @IsOptional()
-  @IsString()
+  @IsIn(TAX_REGIMES)
   regime?: TaxRegime;
 
   @IsOptional()
@@ -115,7 +117,7 @@ export class UpdateTaxSettingsDto {
 }
 
 export class ValidateRegistrationDto {
-  @IsString()
+  @IsIn(TAX_REGIMES)
   regime: TaxRegime;
 
   @IsString()

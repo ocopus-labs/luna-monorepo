@@ -319,12 +319,21 @@ export class UsageTrackingService {
       ordersThisMonth = usageRecords.reduce((sum, r) => sum + r.ordersCount, 0);
     }
 
-    // Get total team members across all restaurants
-    const teamMembersCount = await this.prisma.businessUser.count({
+    // Team members per owned business. The limit applies per business (see
+    // checkTeamMemberLimit), so the meter compares the largest team with it;
+    // the total is reported alongside.
+    const teams = await this.prisma.businessUser.groupBy({
+      by: ['restaurantId'],
       where: {
         restaurantId: { in: restaurants.map((r) => r.id) },
       },
+      _count: { _all: true },
     });
+    const teamMembersCount = teams.reduce((sum, t) => sum + t._count._all, 0);
+    const largestTeamSize = teams.reduce(
+      (max, t) => Math.max(max, t._count._all),
+      0,
+    );
 
     const plan = subscription?.plan;
 
@@ -335,6 +344,7 @@ export class UsageTrackingService {
       locationsCount: restaurants.length,
       locationLimit: plan?.maxLocations ?? FREE_PLAN_DEFAULTS.maxLocations,
       teamMembersCount,
+      largestTeamSize,
       teamMemberLimit:
         plan?.maxTeamMembers ?? FREE_PLAN_DEFAULTS.maxTeamMembers,
       periodStart: start,

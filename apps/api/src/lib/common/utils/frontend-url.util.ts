@@ -40,3 +40,30 @@ export function frontendOrigins(): string[] {
 export function primaryFrontendUrl(): string {
   return frontendOrigins()[0];
 }
+
+/**
+ * True when `url` is an absolute http(s) URL on one of the configured frontend
+ * origins. Use it for any client-supplied redirect target (a payment
+ * `returnUrl`, an OAuth callback) so the API can't be used as an open
+ * redirect. Compares parsed origins, so `https://app.example.com.evil.test`
+ * and `https://user@evil.test` don't pass for `https://app.example.com`.
+ */
+export function isFrontendUrl(url: string): boolean {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    return false;
+  }
+  if (parsed.username || parsed.password) return false;
+  return frontendOrigins().some((origin) => {
+    try {
+      return new URL(origin).origin === parsed.origin;
+    } catch {
+      return false;
+    }
+  });
+}

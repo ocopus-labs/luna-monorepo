@@ -16,6 +16,7 @@
 export type ErrorArea =
   | 'request'
   | 'auth'
+  | 'account'
   | 'business'
   | 'team'
   | 'franchise'
@@ -55,6 +56,41 @@ export const ERROR_CODES = {
     httpStatus: 403,
     area: 'auth',
     description: 'Caller may not act on the resource (assistant session; socket room join).',
+  },
+
+  // ── Account (the signed-in user's own space) ─────────────────────────
+  ACCOUNT_OWNS_BUSINESSES: {
+    httpStatus: 409,
+    area: 'account',
+    description:
+      'Account deletion refused: the user owns a business that is not deleted, or founded an active franchise (BE-12). `details.businesses` and `details.franchises` list `{ id, name, slug }`; transfer or delete them first.',
+  },
+  DEFAULT_BUSINESS_NOT_ACCESSIBLE: {
+    httpStatus: 400,
+    area: 'account',
+    description: 'Preferences `defaultBusinessId` is not a business the user can open (BE-36).',
+  },
+  IMAGE_REQUIRED: {
+    httpStatus: 400,
+    area: 'account',
+    description: 'Image upload with no `file` part (BE-CAT-02).',
+  },
+  IMAGE_TOO_LARGE: {
+    httpStatus: 413,
+    area: 'account',
+    description: 'Image upload over 5 MB (BE-CAT-02). `details.maxBytes`.',
+  },
+  IMAGE_TYPE_NOT_ALLOWED: {
+    httpStatus: 415,
+    area: 'account',
+    description:
+      'Image upload that is not JPEG, PNG or WebP, judged by the file bytes, not the declared type (BE-CAT-02). `details.allowed`.',
+  },
+  RETURN_URL_NOT_ALLOWED: {
+    httpStatus: 400,
+    area: 'account',
+    description:
+      'A checkout `returnUrl` whose origin is not one of the configured frontend origins (`FRONTEND_URL`; BE-39).',
   },
 
   // ── Business context ─────────────────────────────────────────────────

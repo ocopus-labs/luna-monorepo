@@ -25,6 +25,7 @@ export {
 export * from './end-customer.decorator';
 export { IsPhoneNumber } from './is-phone-number.decorator';
 export { IsTimeZone } from './is-time-zone.decorator';
+export { IsCurrencyCode } from './is-currency-code.decorator';
 export {
   AllowInactiveBusiness,
   ALLOW_INACTIVE_BUSINESS_KEY,

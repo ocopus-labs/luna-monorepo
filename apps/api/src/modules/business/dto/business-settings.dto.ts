@@ -12,6 +12,7 @@ import {
 } from 'class-validator';
 import { BUSINESS_PALETTES, type BusinessPalette } from '@ocopus/domain';
 import { IsTimeZone } from 'src/lib/common/decorators/is-time-zone.decorator';
+import { IsCurrencyCode } from 'src/lib/common/decorators/is-currency-code.decorator';
 
 export class UpdateBusinessSettingsDto {
   @IsString()
@@ -19,8 +20,10 @@ export class UpdateBusinessSettingsDto {
   @IsTimeZone()
   timezone?: string;
 
+  /** ISO 4217, upper case (`INR`). */
   @IsString()
   @IsOptional()
+  @IsCurrencyCode()
   currency?: string;
 
   @IsString()

@@ -40,6 +40,9 @@ import { FranchiseService } from './franchise.service';
 
 type Role = 'franchise_owner' | 'manager' | 'viewer';
 
+/** `tx.user.updateMany` in franchise creation (cancels a pending deletion). */
+const userUpdateMany = jest.fn().mockResolvedValue({ count: 0 });
+
 /** `membership` = the FranchiseUser row findFirst resolves to, or null. */
 const makeService = (membership: { role: Role } | null) => {
   const prisma = {
@@ -351,12 +354,39 @@ describe('FranchiseService.create — plan gate', () => {
               .mockResolvedValue({ id: 'f-9', name: 'Acme Group' }),
           },
           franchiseUser: { create: jest.fn().mockResolvedValue({}) },
+          user: { updateMany: userUpdateMany },
         }),
     );
 
     await expect(service.create(DTO, 'u-pro')).resolves.toEqual(
       expect.objectContaining({ id: 'f-9' }),
     );
+  });
+
+  // BE-12: a founding owner can't be anonymised, so founding a franchise
+  // cancels a pending account deletion inside the same transaction.
+  it('cancels a pending account deletion for the founding owner', async () => {
+    const { service, prisma } = makeService(null);
+    prisma.franchise.findUnique.mockResolvedValue(null);
+    userUpdateMany.mockClear();
+    prisma.$transaction.mockImplementation((cb: (tx: unknown) => unknown) =>
+      cb({
+        franchise: {
+          create: jest
+            .fn()
+            .mockResolvedValue({ id: 'f-9', name: 'Acme Group' }),
+        },
+        franchiseUser: { create: jest.fn().mockResolvedValue({}) },
+        user: { updateMany: userUpdateMany },
+      }),
+    );
+
+    await service.create(DTO, 'u-pro');
+
+    expect(userUpdateMany).toHaveBeenCalledWith({
+      where: { id: 'u-pro', deletionRequestedAt: { not: null } },
+      data: { deletionRequestedAt: null },
+    });
   });
 });
 
@@ -375,6 +405,7 @@ describe('FranchiseService.create — logo handling', () => {
         cb({
           franchise: { create: franchiseCreate },
           franchiseUser: { create: jest.fn().mockResolvedValue({}) },
+          user: { updateMany: userUpdateMany },
         }),
     );
 

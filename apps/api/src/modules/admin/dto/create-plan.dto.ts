@@ -10,6 +10,7 @@ import {
   Min,
   Max,
 } from 'class-validator';
+import { IsCurrencyCode } from 'src/lib/common/decorators/is-currency-code.decorator';
 
 export class CreatePlanDto {
   @IsString()
@@ -43,9 +44,10 @@ export class CreatePlanDto {
   @Max(999999.99)
   priceYearly?: number;
 
+  /** ISO 4217, upper case. */
   @IsOptional()
   @IsString()
-  @MaxLength(10)
+  @IsCurrencyCode()
   currency?: string = 'INR';
 
   @IsInt()

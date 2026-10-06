@@ -5,8 +5,9 @@ import type { TaxRegime } from './misc';
  * Launch configuration (PRD 00 `FND-FR-113` / `FND-FR-114`): India-only,
  * restaurant-only.
  *
- * Data, not enforcement. The API keeps accepting every type, currency and
- * regime; the web app reads this to decide what to *offer* (pickers,
+ * Data, not enforcement. The API keeps accepting every type, any ISO 4217
+ * currency and every known regime (`TAX_REGIMES`; BE-40 validates the ids,
+ * not the launch list); the web app reads this to decide what to *offer* (pickers,
  * onboarding, pricing, nav). Removing a slug from `deferredFeatures` or adding
  * a type to `launchBusinessTypes` brings it back with no other code change.
  */

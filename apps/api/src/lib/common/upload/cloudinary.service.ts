@@ -80,27 +80,50 @@ export class CloudinaryService {
     imageData: string,
     folder: string = 'business-logos',
   ): Promise<UploadResult> {
+    this.assertConfigured();
+    this.validateImageData(imageData);
+    return this.upload(imageData, folder, 500);
+  }
+
+  /**
+   * Upload raw image bytes whose type the caller has already verified from
+   * the bytes themselves (see `MediaService`). Images larger than
+   * `maxDimension` on either side are scaled down to fit; smaller ones are
+   * left alone.
+   */
+  async uploadImageBuffer(
+    buffer: Buffer,
+    mimeType: string,
+    options: { folder: string; maxDimension: number },
+  ): Promise<UploadResult> {
+    this.assertConfigured();
+    const dataUri = `data:${mimeType};base64,${buffer.toString('base64')}`;
+    return this.upload(dataUri, options.folder, options.maxDimension);
+  }
+
+  private assertConfigured(): void {
     if (!this.isConfigured) {
       throw new ServiceUnavailableException(
         'Image uploads are unavailable: the image service is not configured. Set CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET.',
       );
     }
+  }
 
-    this.validateImageData(imageData);
-
+  private async upload(
+    data: string,
+    folder: string,
+    maxDimension: number,
+  ): Promise<UploadResult> {
     try {
-      const result: UploadApiResponse = await cloudinary.uploader.upload(
-        imageData,
-        {
-          folder,
-          resource_type: 'image',
-          transformation: [
-            { width: 500, height: 500, crop: 'limit' },
-            { quality: 'auto' },
-            { fetch_format: 'auto' },
-          ],
-        },
-      );
+      const result: UploadApiResponse = await cloudinary.uploader.upload(data, {
+        folder,
+        resource_type: 'image',
+        transformation: [
+          { width: maxDimension, height: maxDimension, crop: 'limit' },
+          { quality: 'auto' },
+          { fetch_format: 'auto' },
+        ],
+      });
 
       return {
         url: result.secure_url,

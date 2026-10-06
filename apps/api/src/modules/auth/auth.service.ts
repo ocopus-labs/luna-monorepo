@@ -1,14 +1,26 @@
 import {
+  BadRequestException,
   Injectable,
   Logger,
   NotFoundException,
   InternalServerErrorException,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import {
+  DEFAULT_USER_DISPLAY_PREFERENCES,
+  USER_DATE_FORMATS,
+  USER_TIME_FORMATS,
+  type UserDateFormat,
+  type UserTimeFormat,
+} from '@ocopus/domain';
 import { Cron } from '@nestjs/schedule';
 import { CronLock } from 'src/lib/locks';
 import { AuthService as BetterAuthService } from '@thallesp/nestjs-better-auth';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthConfig } from 'src/lib/auth/auth.config';
+import { resolveBusinessMembership } from 'src/lib/common/utils/business-membership.util';
+import { isValidTimeZone } from 'src/lib/common/utils/date.util';
+import { deletionScheduledFor } from './anonymization.service';
 
 export interface UserWithRole {
   id: string;
@@ -17,6 +29,87 @@ export interface UserWithRole {
   image?: string;
   emailVerified: boolean;
   role: string;
+}
+
+export interface UserProfile {
+  id: string;
+  email: string;
+  name?: string;
+  image?: string;
+  emailVerified: boolean;
+  twoFactorEnabled: boolean;
+  role: string;
+  createdAt: Date;
+  deletionRequestedAt: Date | null;
+  deletionScheduledFor: Date | null;
+}
+
+export interface UserPreferences {
+  emailNotifications: boolean;
+  orderAlerts: boolean;
+  paymentAlerts: boolean;
+  securityAlerts: boolean;
+  weeklyDigest: boolean;
+  marketingEmails: boolean;
+  pushNotifications: boolean;
+  language: string;
+  timezone: string;
+  dateFormat: UserDateFormat;
+  timeFormat: UserTimeFormat;
+  defaultBusinessId: string | null;
+}
+
+export const DEFAULT_USER_PREFERENCES: UserPreferences = {
+  emailNotifications: true,
+  orderAlerts: true,
+  paymentAlerts: true,
+  securityAlerts: true,
+  weeklyDigest: true,
+  marketingEmails: false,
+  pushNotifications: false,
+  ...DEFAULT_USER_DISPLAY_PREFERENCES,
+};
+
+const BOOLEAN_PREFERENCES = [
+  'emailNotifications',
+  'orderAlerts',
+  'paymentAlerts',
+  'securityAlerts',
+  'weeklyDigest',
+  'marketingEmails',
+  'pushNotifications',
+] as const;
+
+/**
+ * Stored preferences JSON -> a complete `UserPreferences`. Unknown keys are
+ * dropped and a malformed value falls back to its default, so a bad row can
+ * never reach a client (or be written back) as-is.
+ */
+export function normalizePreferences(stored: unknown): UserPreferences {
+  const raw =
+    stored && typeof stored === 'object' && !Array.isArray(stored)
+      ? (stored as Record<string, unknown>)
+      : {};
+  const out: UserPreferences = { ...DEFAULT_USER_PREFERENCES };
+  for (const key of BOOLEAN_PREFERENCES) {
+    if (typeof raw[key] === 'boolean') out[key] = raw[key];
+  }
+  if (typeof raw.language === 'string' && raw.language.length <= 35) {
+    out.language = raw.language;
+  }
+  if (typeof raw.timezone === 'string' && isValidTimeZone(raw.timezone)) {
+    out.timezone = raw.timezone;
+  }
+  if ((USER_DATE_FORMATS as readonly unknown[]).includes(raw.dateFormat)) {
+    out.dateFormat = raw.dateFormat as UserDateFormat;
+  }
+  if ((USER_TIME_FORMATS as readonly unknown[]).includes(raw.timeFormat)) {
+    out.timeFormat = raw.timeFormat as UserTimeFormat;
+  }
+  if (typeof raw.defaultBusinessId === 'string') {
+    out.defaultBusinessId = raw.defaultBusinessId;
+  }
+  return out;
 }
 
 export interface AuthSession {
@@ -34,40 +127,47 @@ export class AuthService {
   ) {}
 
   /**
-   * Get user by ID with role information
+   * The signed-in user's profile (`GET /users/me`), including a pending
+   * deletion (BE-12).
    */
-  async getUserById(userId: string): Promise<UserWithRole | null> {
-    try {
-      const user = await this.prisma.user.findUnique({
-        where: { id: userId },
-        select: {
-          id: true,
-          email: true,
-          name: true,
-          image: true,
-          emailVerified: true,
-        },
-      });
+  async getUserById(userId: string): Promise<UserProfile | null> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        image: true,
+        emailVerified: true,
+        twoFactorEnabled: true,
+        createdAt: true,
+        deletionRequestedAt: true,
+      },
+    });
 
-      if (!user) return null;
+    if (!user) return null;
 
-      // Get role from business user if exists
-      const businessUser = await this.prisma.businessUser.findFirst({
-        where: { userId },
-        orderBy: { createdAt: 'desc' },
-        select: { role: true },
-      });
+    // Role in the most recently joined business (kept for older clients).
+    const businessUser = await this.prisma.businessUser.findFirst({
+      where: { userId },
+      orderBy: { createdAt: 'desc' },
+      select: { role: true },
+    });
 
-      return {
-        ...user,
-        name: user.name ?? undefined,
-        image: user.image ?? undefined,
-        role: businessUser?.role || 'staff',
-      };
-    } catch (error) {
-      this.logger.error(`Error getting user by ID: ${error}`);
-      throw new InternalServerErrorException('Failed to get user');
-    }
+    return {
+      id: user.id,
+      email: user.email,
+      name: user.name ?? undefined,
+      image: user.image ?? undefined,
+      emailVerified: user.emailVerified,
+      twoFactorEnabled: user.twoFactorEnabled === true,
+      role: businessUser?.role || 'staff',
+      createdAt: user.createdAt,
+      deletionRequestedAt: user.deletionRequestedAt,
+      deletionScheduledFor: user.deletionRequestedAt
+        ? deletionScheduledFor(user.deletionRequestedAt)
+        : null,
+    };
   }
 
   /**
@@ -145,57 +245,55 @@ export class AuthService {
   // `TeamService`; platform bans through `AdminService.adminBanUser`.
 
   /**
-   * Get user notification preferences
+   * The user's preferences with defaults filled in. Only known keys are
+   * returned: anything else in the stored JSON is ignored.
    */
-  async getUserPreferences(userId: string): Promise<Record<string, boolean>> {
-    const defaultPreferences = {
-      emailNotifications: true,
-      orderAlerts: true,
-      paymentAlerts: true,
-      securityAlerts: true,
-      weeklyDigest: true,
-      marketingEmails: false,
-      pushNotifications: false,
-    };
-
-    try {
-      const user = await this.prisma.user.findUnique({
-        where: { id: userId },
-        select: { preferences: true },
-      });
-
-      return {
-        ...defaultPreferences,
-        ...((user?.preferences as Record<string, boolean>) || {}),
-      };
-    } catch (error) {
-      this.logger.error(`Error getting preferences: ${error}`);
-      return defaultPreferences;
-    }
+  async getUserPreferences(userId: string): Promise<UserPreferences> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { preferences: true },
+    });
+    if (!user) throw new NotFoundException('User not found');
+    return normalizePreferences(user.preferences);
   }
 
   /**
-   * Update user notification preferences
+   * Merge `patch` into the stored preferences. `defaultBusinessId` must be a
+   * business the user can open right now (direct or franchise membership).
    */
   async updateUserPreferences(
     userId: string,
-    preferences: Record<string, boolean>,
-  ): Promise<Record<string, boolean>> {
-    try {
-      const existing = await this.getUserPreferences(userId);
-      const merged = { ...existing, ...preferences };
-
-      await this.prisma.user.update({
-        where: { id: userId },
-        data: { preferences: merged },
-      });
-
-      this.logger.log(`Updated preferences for user ${userId}`);
-      return merged;
-    } catch (error) {
-      this.logger.error(`Error updating preferences: ${error}`);
-      throw new InternalServerErrorException('Failed to update preferences');
+    patch: Partial<UserPreferences>,
+  ): Promise<UserPreferences> {
+    if (patch.defaultBusinessId) {
+      const membership = await resolveBusinessMembership(
+        this.prisma,
+        userId,
+        patch.defaultBusinessId,
+      );
+      if (!membership) {
+        throw new BadRequestException({
+          code: 'DEFAULT_BUSINESS_NOT_ACCESSIBLE',
+          message: 'defaultBusinessId is not a business you can open',
+        });
+      }
     }
+
+    const existing = await this.getUserPreferences(userId);
+    const merged = normalizePreferences({
+      ...existing,
+      ...Object.fromEntries(
+        Object.entries(patch).filter(([, v]) => v !== undefined),
+      ),
+    });
+
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { preferences: merged as unknown as Prisma.InputJsonObject },
+    });
+
+    this.logger.log(`Updated preferences for user ${userId}`);
+    return merged;
   }
 
   /**

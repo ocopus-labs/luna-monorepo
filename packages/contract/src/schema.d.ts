@@ -6260,7 +6260,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Cancel subscription */
+        /** Cancel at the end of the billing period (IDT-06). */
         post: operations["SubscriptionController_cancel"];
         delete?: never;
         options?: never;
@@ -6294,7 +6294,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Create checkout session for upgrading */
+        /**
+         * Create checkout session for upgrading. `returnUrl` must be on a frontend
+         *     origin (BE-39).
+         */
         post: operations["SubscriptionController_createCheckout"];
         delete?: never;
         options?: never;
@@ -6309,7 +6312,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get current user's subscription */
+        /** The caller's own subscription (FREE is created on first read). */
         get: operations["SubscriptionController_getMySubscription"];
         put?: never;
         post?: never;
@@ -6326,7 +6329,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get all available subscription plans */
+        /** Public, active plans in display order (plan cards, BIL-FR-17). */
         get: operations["SubscriptionController_getPlans"];
         put?: never;
         post?: never;
@@ -6377,10 +6380,29 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get current usage stats */
+        /**
+         * Usage against the plan for the calendar month. Limits: `null` =
+         *     unlimited, `0` = not included.
+         */
         get: operations["SubscriptionController_getUsage"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/uploads/images": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["MediaController_uploadImage"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6431,10 +6453,18 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * The signed-in user's profile, including a pending deletion (BE-12).
+         *     `GET /users/profile` is the older path for the same response.
+         */
+        get: operations["AuthController_getProfile[0]"];
         put?: never;
         post?: never;
-        /** Request account deletion (30-day grace period) */
+        /**
+         * Request account deletion (30-day grace period). Refused with 409
+         *     `ACCOUNT_OWNS_BUSINESSES` while the user owns a business or founded an
+         *     active franchise; `details` lists them.
+         */
         delete: operations["AuthController_requestDeletion"];
         options?: never;
         head?: never;
@@ -6516,14 +6546,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get current user's notification preferences */
+        /** The user's notification and display preferences, defaults filled in. */
         get: operations["AuthController_getPreferences"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        /** Update current user's notification preferences */
+        /** Update preferences; only the fields sent change. Returns all of them. */
         patch: operations["AuthController_updatePreferences"];
         trace?: never;
     };
@@ -6534,8 +6564,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get current user profile */
-        get: operations["AuthController_getProfile"];
+        /**
+         * The signed-in user's profile, including a pending deletion (BE-12).
+         *     `GET /users/profile` is the older path for the same response.
+         */
+        get: operations["AuthController_getProfile[1]"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6705,6 +6738,48 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AccountDashboardDto: {
+            activity: components["schemas"]["ActivityEventDto"][];
+            byBusiness: components["schemas"]["BusinessPerformanceDto"][];
+            /** @description ISO 4217 code every money figure here is in. */
+            currency: string;
+            /** @description True when some outlets bill in another currency; they are omitted. */
+            mixedCurrency: boolean;
+            peakHours: components["schemas"]["PeakHourPointDto"][];
+            /** @enum {string} */
+            period: "today" | "7d" | "30d" | "month" | "year";
+            revenueSeries: components["schemas"]["RevenuePointDto"][];
+            topItems: components["schemas"]["TopItemDto"][];
+            totals: components["schemas"]["AccountTotalsDto"];
+        };
+        AccountDashboardResponseDto: {
+            dashboard: components["schemas"]["AccountDashboardDto"];
+        };
+        AccountOwnsBusinessesErrorDto: {
+            /** @enum {string} */
+            code: "ACCOUNT_OWNS_BUSINESSES";
+            details: components["schemas"]["DeletionBlockersDto"];
+            message: string[];
+            statusCode: number;
+        };
+        AccountTotalsDto: {
+            avgOrderValue: components["schemas"]["MetricValueDto"];
+            newCustomers: components["schemas"]["MetricValueDto"];
+            orders: components["schemas"]["MetricValueDto"];
+            /** @description Down is good. */
+            refunds: components["schemas"]["MetricValueDto"];
+            revenue: components["schemas"]["MetricValueDto"];
+        };
+        ActivityEventDto: {
+            amount?: number;
+            businessName: string;
+            description: string;
+            id: string;
+            /** @enum {string} */
+            kind: "order" | "refund" | "staff" | "stock" | "payout";
+            minutesAgo: number;
+            title: string;
+        };
         AddBusinessToFranchiseDto: {
             businessId: string;
             configSource?: string;
@@ -6806,6 +6881,10 @@ export interface components {
             state?: string;
             street?: string;
         };
+        BillingPortalResponseDto: {
+            /** @description Provider customer portal (invoices, payment method). */
+            url: string;
+        };
         BranchSessionDto: {
             messageId: string;
             /** @description Omit to inherit the source thread's title. */
@@ -6845,6 +6924,13 @@ export interface components {
             action: "ban" | "unban";
             ids: string[];
             reason?: string;
+        };
+        BusinessAlertDto: {
+            /** @enum {string} */
+            kind: "stock" | "payment" | "sync" | "subscription";
+            message: string;
+            /** @enum {string} */
+            severity: "warning" | "destructive";
         };
         BusinessContextResponseDto: {
             business: components["schemas"]["BusinessDto"];
@@ -6954,6 +7040,23 @@ export interface components {
         BusinessListResponseDto: {
             businesses: components["schemas"]["BusinessListItemDto"][];
         };
+        BusinessOwnerSubscriptionResponseDto: {
+            /** @description null = the owner has no active subscription (FREE rules apply). */
+            subscription: components["schemas"]["SubscriptionDto"] | null;
+        };
+        BusinessPerformanceDto: {
+            avgOrderValue: number;
+            businessId: string;
+            orders: number;
+            revenue: number;
+            revenueChange: number;
+            /** @description Fraction of portfolio revenue, 0-1. */
+            share: number;
+            sparkline: number[];
+            /** @enum {string} */
+            status: "open" | "closed" | "attention";
+            statusNote?: string;
+        };
         BusinessSettingsDto: {
             currency?: string;
             /**
@@ -6997,6 +7100,25 @@ export interface components {
             /** @description `free` | `pro` | `enterprise` (unknown slugs are treated as FREE). */
             slug: string;
         };
+        BusinessSummariesResponseDto: {
+            summaries: components["schemas"]["BusinessSummaryDto"][];
+        };
+        BusinessSummaryDto: {
+            activeStaffNow: number;
+            alerts: components["schemas"]["BusinessAlertDto"][];
+            businessId: string;
+            /** @description This outlet's own currency. */
+            currency: string;
+            isOpenNow: boolean;
+            lastActivityMinutesAgo: number | null;
+            pendingOrders: number;
+            revenueChange: number;
+            /** @description Last 7 days of revenue, oldest to newest. */
+            sparkline: number[];
+            staffCount: number;
+            todayOrders: number;
+            todayRevenue: number;
+        };
         CancelItemDto: {
             note?: string;
             /** @enum {string} */
@@ -7004,6 +7126,11 @@ export interface components {
         };
         ChangePlanDto: {
             planSlug: string;
+        };
+        ChangePlanResponseDto: {
+            /** @description Present when the change needs a checkout (no paid subscription yet). */
+            checkoutUrl?: string;
+            message: string;
         };
         ChatMessageDto: {
             /** @description Client-generated id. Ignored for user turns — the server mints its own. */
@@ -7016,6 +7143,10 @@ export interface components {
              * @enum {string}
              */
             role: "user" | "assistant";
+        };
+        CheckoutResponseDto: {
+            /** @description Hosted checkout page; send the browser there. */
+            checkoutUrl: string;
         };
         ClockOutDto: {
             notes?: string;
@@ -7133,6 +7264,7 @@ export interface components {
             businessHours?: {
                 [key: string]: unknown;
             };
+            /** @description ISO 4217, upper case (`INR`). */
             currency: string;
             /**
              * @description Web app colour palette for this business (owners only; a manager sending
@@ -7212,6 +7344,7 @@ export interface components {
         CreateExpenseDto: {
             amount: number;
             categoryId: string;
+            /** @description ISO 4217, upper case (`INR`). */
             currency?: string;
             description?: string;
             /** Format: date-time */
@@ -7400,7 +7533,10 @@ export interface components {
             remainingBalance: number;
         };
         CreatePlanDto: {
-            /** @default INR */
+            /**
+             * @description ISO 4217, upper case.
+             * @default INR
+             */
             currency: string;
             description?: string;
             displayName: string;
@@ -7575,6 +7711,35 @@ export interface components {
             specialInstructions?: string;
             tableNumber: string;
         };
+        DataExportResponseDto: {
+            /** @description The export document; save it as JSON. */
+            data: {
+                [key: string]: unknown;
+            };
+            message: string;
+        };
+        DeletionBlockerDto: {
+            id: string;
+            name: string;
+            slug: string;
+        };
+        DeletionBlockersDto: {
+            businesses: components["schemas"]["DeletionBlockerDto"][];
+            franchises: components["schemas"]["DeletionBlockerDto"][];
+        };
+        DeletionStatusResponseDto: {
+            /**
+             * Format: date-time
+             * @description Null after a cancel.
+             */
+            deletionRequestedAt: string | null;
+            /**
+             * Format: date-time
+             * @description When the account is anonymised; null after a cancel.
+             */
+            deletionScheduledFor: string | null;
+            message: string;
+        };
         DeliveryLocationDto: {
             lat: number;
             lng: number;
@@ -7732,6 +7897,13 @@ export interface components {
             /** @enum {string} */
             rating: "up" | "down";
         };
+        MetricValueDto: {
+            /** @description Signed percentage vs the comparison window; 0 with no prior data. */
+            change: number;
+            /** @description Oldest to newest. */
+            sparkline: number[];
+            value: number;
+        };
         ModifierGroupOptionDto: {
             /**
              * @description The option's id. Send it back unchanged when editing; the server keeps an
@@ -7743,6 +7915,32 @@ export interface components {
             name: string;
             price: number;
             sortOrder?: number;
+        };
+        MySubscriptionDto: {
+            /** @description True when the plan ends at `currentPeriodEnd` (`POST /resume` undoes it). */
+            cancelAtPeriodEnd: boolean;
+            /** Format: date-time */
+            canceledAt: string | null;
+            /** Format: date-time */
+            currentPeriodEnd: string;
+            /**
+             * Format: date-time
+             * @description Billing period (the provider's anniversary dates).
+             */
+            currentPeriodStart: string;
+            /** @description True once a billing account exists, so `POST /portal` can open. */
+            hasBillingAccount: boolean;
+            id: string;
+            plan: components["schemas"]["SubscriptionPlanDto"];
+            /** @description `active` | `trialing` | `past_due` (payment failed, still on the plan). */
+            status: string;
+            /** Format: date-time */
+            trialEnd: string | null;
+            /** Format: date-time */
+            trialStart: string | null;
+        };
+        MySubscriptionResponseDto: {
+            subscription: components["schemas"]["MySubscriptionDto"];
         };
         OnboardingStateDto: {
             /** @description Per-step completion flags, keyed by step id. */
@@ -7935,6 +8133,19 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
         };
+        PeakHourPointDto: {
+            hour: string;
+            orders: number;
+        };
+        PlanFeaturesDto: {
+            /** @enum {string} */
+            analytics: "basic" | "advanced";
+            api: boolean;
+            expenses: boolean;
+            inventory: boolean;
+            kitchenDisplay: boolean;
+            whiteLabel: boolean;
+        };
         PosRazorpayCreateOrderDto: {
             /**
              * @description Amount to collect in MAJOR units (rupees). Optional: defaults to the
@@ -8082,6 +8293,12 @@ export interface components {
             staffId?: string;
             startTime: string;
         };
+        RevenuePointDto: {
+            /** @description Pre-formatted axis label (`Mon`, `Jan`, `9a`, `13`), not a date. */
+            date: string;
+            orders: number;
+            revenue: number;
+        };
         SalesTaxConfigDto: {
             nexusStates?: string[];
             taxExemptionId?: string;
@@ -8175,6 +8392,61 @@ export interface components {
             orderId: string;
             rating: number;
         };
+        SubscriptionActionResponseDto: {
+            /** @description The state after the action. */
+            cancelAtPeriodEnd: boolean;
+            message: string;
+            success: boolean;
+        };
+        SubscriptionDto: {
+            /** @description True when the plan ends at `currentPeriodEnd` (`POST /resume` undoes it). */
+            cancelAtPeriodEnd: boolean;
+            /** Format: date-time */
+            canceledAt: string | null;
+            /** Format: date-time */
+            currentPeriodEnd: string;
+            /**
+             * Format: date-time
+             * @description Billing period (the provider's anniversary dates).
+             */
+            currentPeriodStart: string;
+            id: string;
+            plan: components["schemas"]["SubscriptionPlanDto"];
+            /** @description `active` | `trialing` | `past_due` (payment failed, still on the plan). */
+            status: string;
+            /** Format: date-time */
+            trialEnd: string | null;
+            /** Format: date-time */
+            trialStart: string | null;
+        };
+        SubscriptionPlanDto: {
+            /** @description ISO 4217. */
+            currency: string;
+            description: string | null;
+            displayName: string;
+            features: components["schemas"]["PlanFeaturesDto"];
+            id: string;
+            /** @description null = unlimited, 0 = not included. */
+            maxLocations: number | null;
+            /** @description Per calendar month, across the owner's businesses. null = unlimited. */
+            maxOrdersPerMonth: number | null;
+            /** @description Per business. null = unlimited, 0 = not included. */
+            maxTeamMembers: number | null;
+            /** @description `FREE` | `PRO` | `ENTERPRISE`. */
+            name: string;
+            /** @description Decimal as a string with two places (`"2499.00"`), in `currency`. */
+            priceMonthly: string;
+            /** @description Decimal as a string; null when there is no yearly price. */
+            priceYearly: string | null;
+            /** @description True when checkout can sell this plan (it has a payment product). */
+            purchasable: boolean;
+            /** @description `free` | `pro` | `enterprise`. */
+            slug: string;
+            sortOrder: number;
+        };
+        SubscriptionPlansResponseDto: {
+            plans: components["schemas"]["SubscriptionPlanDto"][];
+        };
         SuspendMemberDto: {
             reason?: string;
         };
@@ -8222,6 +8494,12 @@ export interface components {
             gold: number;
             platinum: number;
             silver: number;
+        };
+        TopItemDto: {
+            businessName: string;
+            name: string;
+            quantity: number;
+            revenue: number;
         };
         TransferOrderDto: {
             targetTableId: string;
@@ -8280,6 +8558,7 @@ export interface components {
             businessHours?: {
                 [key: string]: unknown;
             };
+            /** @description ISO 4217, upper case (`INR`). */
             currency?: string;
             /**
              * @description Web app colour palette for this business (owners only; a manager sending
@@ -8538,7 +8817,10 @@ export interface components {
             selfOrderEnabled?: boolean;
         };
         UpdatePlanDto: {
-            /** @default INR */
+            /**
+             * @description ISO 4217, upper case.
+             * @default INR
+             */
             currency: string;
             description?: string;
             displayName?: string;
@@ -8557,12 +8839,26 @@ export interface components {
             sortOrder?: number;
         };
         UpdatePreferencesDto: {
+            /** @enum {string} */
+            dateFormat?: "DD/MM/YYYY" | "MM/DD/YYYY" | "YYYY-MM-DD";
+            /**
+             * Format: uuid
+             * @description Business to open after sign-in. Must be one the user can open (direct or
+             *     franchise membership); `null` clears it.
+             */
+            defaultBusinessId?: string | null;
             emailNotifications?: boolean;
+            /** @description BCP 47 language tag, e.g. `en-IN`. */
+            language?: string;
             marketingEmails?: boolean;
             orderAlerts?: boolean;
             paymentAlerts?: boolean;
             pushNotifications?: boolean;
             securityAlerts?: boolean;
+            /** @enum {string} */
+            timeFormat?: "12h" | "24h";
+            /** @description IANA timezone, e.g. `Asia/Kolkata`. */
+            timezone?: string;
             weeklyDigest?: boolean;
         };
         UpdateReservationDto: {
@@ -8674,6 +8970,105 @@ export interface components {
         UpdateUserRoleDto: {
             role: string;
         };
+        UploadImageDto: {
+            /**
+             * Format: binary
+             * @description JPEG, PNG or WebP, at most 5 MB.
+             */
+            file?: string;
+            /**
+             * @description What the image is for; sets the stored size. `avatar` (default) is fitted
+             *     within 512 px, `catalog` within 1600 px.
+             * @default avatar
+             * @enum {string}
+             */
+            purpose: "avatar" | "catalog";
+        };
+        UploadedImageResponseDto: {
+            height?: number;
+            /** @description HTTPS URL of the stored image; save it (e.g. Better Auth `update-user` `image`). */
+            url: string;
+            width?: number;
+        };
+        UsageResponseDto: {
+            usage: components["schemas"]["UsageStatsDto"];
+        };
+        UsageStatsDto: {
+            /**
+             * @description Members in the user's largest business. Compare this, not
+             *     `teamMembersCount`, with `teamMemberLimit`: the limit is per business.
+             */
+            largestTeamSize: number;
+            /** @description null = unlimited, 0 = not included. */
+            locationLimit: number | null;
+            /** @description Businesses the user owns. */
+            locationsCount: number;
+            /** @description null = unlimited, 0 = not included. */
+            orderLimit: number | null;
+            ordersThisMonth: number;
+            /** Format: date-time */
+            periodEnd: string;
+            /** Format: date-time */
+            periodStart: string;
+            /** @description Per business. null = unlimited, 0 = not included. */
+            teamMemberLimit: number | null;
+            /** @description Members across every business the user owns. */
+            teamMembersCount: number;
+        };
+        UserPreferencesDto: {
+            /** @enum {string} */
+            dateFormat: "DD/MM/YYYY" | "MM/DD/YYYY" | "YYYY-MM-DD";
+            /** @description Business to open after sign-in; null = the business list. */
+            defaultBusinessId: string | null;
+            /** @description Master switch: off disables every email below. */
+            emailNotifications: boolean;
+            /** @description BCP 47 tag; default `en-IN`. */
+            language: string;
+            /** @description Mirror of the `marketing` consent; the consent record is authoritative. */
+            marketingEmails: boolean;
+            orderAlerts: boolean;
+            paymentAlerts: boolean;
+            /** @description Not used at launch (push is out of scope). */
+            pushNotifications: boolean;
+            securityAlerts: boolean;
+            /** @enum {string} */
+            timeFormat: "12h" | "24h";
+            /** @description IANA zone; default `Asia/Kolkata`. */
+            timezone: string;
+            weeklyDigest: boolean;
+        };
+        UserPreferencesResponseDto: {
+            preferences: components["schemas"]["UserPreferencesDto"];
+        };
+        UserProfileDto: {
+            /** Format: date-time */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description Set while an account deletion is pending (BE-12); null otherwise.
+             */
+            deletionRequestedAt: string | null;
+            /**
+             * Format: date-time
+             * @description `deletionRequestedAt` + 30 days: when the account is anonymised.
+             */
+            deletionScheduledFor: string | null;
+            email: string;
+            emailVerified: boolean;
+            id: string;
+            /** @description Avatar URL (`POST /uploads/images` then Better Auth `update-user`). */
+            image?: string;
+            name?: string;
+            /**
+             * @description Role in the user's most recently joined business, `staff` when none.
+             *     Kept for older clients; use `GET /business` for per-business roles.
+             */
+            role: string;
+            twoFactorEnabled: boolean;
+        };
+        UserProfileResponseDto: {
+            user: components["schemas"]["UserProfileDto"];
+        };
         ValidateRegistrationDto: {
             /** @enum {string} */
             regime: "gst_india" | "vat_eu" | "vat_uk" | "sales_tax_us" | "custom";
@@ -8724,7 +9119,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["BusinessSummariesResponseDto"];
+                };
             };
         };
     };
@@ -8743,7 +9140,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["AccountDashboardResponseDto"];
+                };
             };
         };
     };
@@ -18746,7 +19145,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["BusinessOwnerSubscriptionResponseDto"];
+                };
             };
         };
     };
@@ -18763,7 +19164,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["SubscriptionActionResponseDto"];
+                };
             };
         };
     };
@@ -18785,7 +19188,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": components["schemas"]["ChangePlanResponseDto"];
                 };
             };
         };
@@ -18807,7 +19210,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CheckoutResponseDto"];
+                };
             };
         };
     };
@@ -18824,7 +19229,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["MySubscriptionResponseDto"];
+                };
             };
         };
     };
@@ -18841,7 +19248,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["SubscriptionPlansResponseDto"];
+                };
             };
         };
     };
@@ -18858,7 +19267,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["BillingPortalResponseDto"];
+                };
             };
         };
     };
@@ -18875,7 +19286,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["SubscriptionActionResponseDto"];
+                };
             };
         };
     };
@@ -18889,6 +19302,45 @@ export interface operations {
         requestBody?: never;
         responses: {
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageResponseDto"];
+                };
+            };
+        };
+    };
+    MediaController_uploadImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["UploadImageDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadedImageResponseDto"];
+                };
+            };
+            /** @description IMAGE_TOO_LARGE (over 5 MB) */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description IMAGE_TYPE_NOT_ALLOWED (not JPEG, PNG or WebP) */
+            415: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -18936,6 +19388,25 @@ export interface operations {
             };
         };
     };
+    "AuthController_getProfile[0]": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserProfileResponseDto"];
+                };
+            };
+        };
+    };
     AuthController_requestDeletion: {
         parameters: {
             query?: never;
@@ -18949,7 +19420,17 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["DeletionStatusResponseDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountOwnsBusinessesErrorDto"];
+                };
             };
         };
     };
@@ -18966,7 +19447,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["DeletionStatusResponseDto"];
+                };
             };
         };
     };
@@ -19017,7 +19500,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["DataExportResponseDto"];
+                };
             };
         };
     };
@@ -19034,7 +19519,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["UserPreferencesResponseDto"];
+                };
             };
         };
     };
@@ -19055,11 +19542,13 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["UserPreferencesResponseDto"];
+                };
             };
         };
     };
-    AuthController_getProfile: {
+    "AuthController_getProfile[1]": {
         parameters: {
             query?: never;
             header?: never;
@@ -19072,7 +19561,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["UserProfileResponseDto"];
+                };
             };
         };
     };
