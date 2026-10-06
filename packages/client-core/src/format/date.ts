@@ -91,3 +91,44 @@ export function formatDateKey(
     year: 'numeric',
   }).format(date);
 }
+
+/**
+ * The device's IANA zone. Account pages have no business, so their times
+ * (sessions, consent history) use the device zone and say so (PRD 01 §8).
+ */
+export function deviceTimeZone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || LAUNCH_CONFIG.defaultTimezone;
+  } catch {
+    return LAUNCH_CONFIG.defaultTimezone;
+  }
+}
+
+/** A short zone name for a label, e.g. `IST` or `GMT+5:30`. */
+export function timeZoneLabel(timeZone: string, at: Instant = Date.now(), locale?: string): string {
+  const parts = new Intl.DateTimeFormat(locale ?? LAUNCH_CONFIG.defaultLocale, {
+    timeZone,
+    timeZoneName: 'short',
+  }).formatToParts(toDate(at));
+  return parts.find((p) => p.type === 'timeZoneName')?.value ?? timeZone;
+}
+
+/** "3 days ago", "in 2 hours", "just now" relative to `now`. */
+export function formatRelative(value: Instant, now: Instant = Date.now(), locale?: string): string {
+  const diffSeconds = Math.round((toDate(value).getTime() - toDate(now).getTime()) / 1000);
+  const abs = Math.abs(diffSeconds);
+  if (abs < 45) return 'just now';
+  const rtf = new Intl.RelativeTimeFormat(locale ?? 'en', { numeric: 'auto' });
+  const units: [Intl.RelativeTimeFormatUnit, number][] = [
+    ['year', 31_536_000],
+    ['month', 2_592_000],
+    ['week', 604_800],
+    ['day', 86_400],
+    ['hour', 3600],
+    ['minute', 60],
+  ];
+  for (const [unit, seconds] of units) {
+    if (abs >= seconds) return rtf.format(Math.round(diffSeconds / seconds), unit);
+  }
+  return 'just now';
+}

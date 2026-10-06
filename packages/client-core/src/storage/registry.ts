@@ -44,6 +44,19 @@ export const STORAGE_KEYS = {
     pii: false,
     clearOn: 'logout',
   },
+  /**
+   * The plan a checkout or change-plan is heading to (PRD 18 BIL-FR-07), so
+   * the result page can tell the new plan from the old. Cleared on
+   * confirmation; ignored after 24 h.
+   */
+  billingTarget: {
+    name: 'billing-target',
+    storage: 'local',
+    scope: 'user',
+    pii: false,
+    clearOn: 'logout',
+    maxAgeMs: 24 * 60 * 60 * 1000,
+  },
   /** The last signed-in user id, for the identity-switch purge (FND-FR-77). */
   lastUser: {
     name: 'last-user',

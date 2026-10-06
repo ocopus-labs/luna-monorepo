@@ -28,6 +28,8 @@ export interface StaffUser {
 
 export interface StaffSessionInfo {
   readonly id: string;
+  /** The session token; `revoke-session` takes it (AUTH-FR-21). */
+  readonly token?: string;
   readonly expiresAt: string;
   /** Set while an admin impersonates this user (admin plugin). */
   readonly impersonatedBy?: string | null;
@@ -51,8 +53,15 @@ export interface StaffAuthOptions {
   headers?: Record<string, string>;
 }
 
+/** A sign-in method linked to the account (`credential` = password, `google`, …). */
+export interface LinkedAccount {
+  readonly id: string;
+  readonly providerId: string;
+}
+
 export interface StaffAuth {
-  getSession(): Promise<StaffSession | null>;
+  /** `fresh` skips Better Auth's cookie cache (AUTH-FR-20: re-read after 2FA changes). */
+  getSession(options?: { fresh?: boolean }): Promise<StaffSession | null>;
   signInEmail(input: {
     email: string;
     password: string;
@@ -96,6 +105,27 @@ export interface StaffAuth {
   /** Step 2 of the email-OTP reset (`AUTH-FR-12`). */
   resetPassword(input: { email: string; otp: string; password: string }): Promise<void>;
   signOut(): Promise<void>;
+
+  // ── Account security (PRD 01 §5.5) ──────────────────────────────────
+  /** The raw `list-sessions` rows; parse with `parseDeviceSessions`. */
+  listSessions(): Promise<unknown>;
+  revokeSession(input: { token: string }): Promise<void>;
+  /** Sign out every session except this one. */
+  revokeOtherSessions(): Promise<void>;
+  changePassword(input: {
+    currentPassword: string;
+    newPassword: string;
+    revokeOtherSessions: boolean;
+  }): Promise<void>;
+  /** Name and photo (`image: null` removes it). */
+  updateUser(input: { name?: string; image?: string | null }): Promise<void>;
+  /** Sign-in methods; a user with no `credential` account has no password yet. */
+  listAccounts(): Promise<LinkedAccount[]>;
+  /** Step 1 of turning 2FA on: returns the `otpauth://` URI and backup codes. */
+  enableTwoFactor(input: { password: string }): Promise<{ totpURI: string; backupCodes: string[] }>;
+  disableTwoFactor(input: { password: string }): Promise<void>;
+  /** New backup codes; the old ones stop working. */
+  generateBackupCodes(input: { password: string }): Promise<string[]>;
 }
 
 export function createStaffAuth(options: StaffAuthOptions): StaffAuth {
@@ -129,8 +159,11 @@ export function createStaffAuth(options: StaffAuthOptions): StaffAuth {
   }
 
   return {
-    async getSession() {
-      const result = await call<StaffSession | null>('GET', '/get-session');
+    async getSession(opts) {
+      const result = await call<StaffSession | null>(
+        'GET',
+        opts?.fresh ? '/get-session?disableCookieCache=true' : '/get-session',
+      );
       return result && typeof result === 'object' && 'user' in result ? result : null;
     },
     async signInEmail(input) {
@@ -188,6 +221,56 @@ export function createStaffAuth(options: StaffAuthOptions): StaffAuth {
     },
     async signOut() {
       await call('POST', '/sign-out', {});
+    },
+    async listSessions() {
+      return call<unknown>('GET', '/list-sessions');
+    },
+    async revokeSession(input) {
+      await call('POST', '/revoke-session', input);
+    },
+    async revokeOtherSessions() {
+      await call('POST', '/revoke-other-sessions', {});
+    },
+    async changePassword(input) {
+      await call('POST', '/change-password', input);
+    },
+    async updateUser(input) {
+      await call('POST', '/update-user', input);
+    },
+    async listAccounts() {
+      const result = await call<unknown>('GET', '/list-accounts');
+      return Array.isArray(result)
+        ? result.flatMap((a) =>
+            a && typeof a === 'object' && typeof (a as LinkedAccount).providerId === 'string'
+              ? [
+                  {
+                    id: String((a as LinkedAccount).id ?? ''),
+                    providerId: (a as LinkedAccount).providerId,
+                  },
+                ]
+              : [],
+          )
+        : [];
+    },
+    async enableTwoFactor(input) {
+      const result = await call<{ totpURI?: string; backupCodes?: string[] }>(
+        'POST',
+        '/two-factor/enable',
+        input,
+      );
+      if (!result?.totpURI) throw new Error('Two-step setup returned no key');
+      return { totpURI: result.totpURI, backupCodes: result.backupCodes ?? [] };
+    },
+    async disableTwoFactor(input) {
+      await call('POST', '/two-factor/disable', input);
+    },
+    async generateBackupCodes(input) {
+      const result = await call<{ backupCodes?: string[] }>(
+        'POST',
+        '/two-factor/generate-backup-codes',
+        input,
+      );
+      return result?.backupCodes ?? [];
     },
   };
 }
