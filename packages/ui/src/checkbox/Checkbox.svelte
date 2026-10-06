@@ -34,7 +34,7 @@
   required={required ?? field?.required}
   disabled={disabled ?? field?.disabled}
   class={cn(
-    'peer relative inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-md',
+    'peer relative inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-[0.3125rem]',
     'border border-input bg-card text-primary-foreground shadow-xs transition-colors',
     'after:absolute after:-inset-3',
     'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',

@@ -3,6 +3,7 @@
     Alert,
     Combobox,
     Field,
+    FileButton,
     OtpInput,
     Progress,
     RadioGroup,
@@ -23,6 +24,7 @@
   let gst = $state(false);
   let opens = $state('09:30');
   let selected = $state('');
+  let fileName = $state('');
 </script>
 
 <form>
@@ -83,6 +85,11 @@
     <Field.Label>Opens at</Field.Label>
     <TimeInput bind:value={opens} />
   </Field.Root>
+
+  <FileButton accept=".csv" onSelect={(files) => (fileName = files[0]?.name ?? '')}>
+    Upload a .csv file
+  </FileButton>
+  <output data-testid="file">{fileName}</output>
 
   <Progress value={2} max={6} label="Setup progress" valueText="2 of 6 steps done" />
   <Alert tone="destructive">That code has expired.</Alert>

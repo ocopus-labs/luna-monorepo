@@ -23,6 +23,7 @@ export { default as RadioGroup, type RadioOption } from './radio-group/RadioGrou
 export { default as Select, type SelectOption } from './select/Select.svelte';
 export { default as Combobox } from './combobox/Combobox.svelte';
 export { default as TimeInput } from './time-input/TimeInput.svelte';
+export { default as FileButton } from './file-button/FileButton.svelte';
 
 // Overlays
 export { Dialog } from './dialog';

@@ -1,5 +1,6 @@
-import { BUSINESS_TYPES } from "./business-types";
-import type { TaxRegime } from "./misc";
+import { can } from './can';
+import { BUSINESS_TYPES } from './business-types';
+import type { TaxRegime } from './misc';
 
 /**
  * Business-setup vocabularies (PRD 02 §6 "Domain"): countries, Indian
@@ -12,7 +13,7 @@ import type { TaxRegime } from "./misc";
 
 export interface CountryInfo {
   /** Stored value (`address.country`). */
-  readonly id: "in" | "us" | "ca" | "uk" | "au";
+  readonly id: 'in' | 'us' | 'ca' | 'uk' | 'au';
   /** ISO 3166-1 alpha-2, as used by `LAUNCH_CONFIG.launchCountries`. */
   readonly iso: string;
   readonly name: string;
@@ -23,44 +24,44 @@ export interface CountryInfo {
 
 export const COUNTRIES: readonly CountryInfo[] = [
   {
-    id: "in",
-    iso: "IN",
-    name: "India",
-    defaultCurrency: "INR",
-    defaultTimezone: "Asia/Kolkata",
-    suggestedRegime: "gst_india",
+    id: 'in',
+    iso: 'IN',
+    name: 'India',
+    defaultCurrency: 'INR',
+    defaultTimezone: 'Asia/Kolkata',
+    suggestedRegime: 'gst_india',
   },
   {
-    id: "us",
-    iso: "US",
-    name: "United States",
-    defaultCurrency: "USD",
-    defaultTimezone: "America/New_York",
-    suggestedRegime: "sales_tax_us",
+    id: 'us',
+    iso: 'US',
+    name: 'United States',
+    defaultCurrency: 'USD',
+    defaultTimezone: 'America/New_York',
+    suggestedRegime: 'sales_tax_us',
   },
   {
-    id: "ca",
-    iso: "CA",
-    name: "Canada",
-    defaultCurrency: "CAD",
-    defaultTimezone: "America/Toronto",
-    suggestedRegime: "custom",
+    id: 'ca',
+    iso: 'CA',
+    name: 'Canada',
+    defaultCurrency: 'CAD',
+    defaultTimezone: 'America/Toronto',
+    suggestedRegime: 'custom',
   },
   {
-    id: "uk",
-    iso: "GB",
-    name: "United Kingdom",
-    defaultCurrency: "GBP",
-    defaultTimezone: "Europe/London",
-    suggestedRegime: "vat_uk",
+    id: 'uk',
+    iso: 'GB',
+    name: 'United Kingdom',
+    defaultCurrency: 'GBP',
+    defaultTimezone: 'Europe/London',
+    suggestedRegime: 'vat_uk',
   },
   {
-    id: "au",
-    iso: "AU",
-    name: "Australia",
-    defaultCurrency: "AUD",
-    defaultTimezone: "Australia/Sydney",
-    suggestedRegime: "custom",
+    id: 'au',
+    iso: 'AU',
+    name: 'Australia',
+    defaultCurrency: 'AUD',
+    defaultTimezone: 'Australia/Sydney',
+    suggestedRegime: 'custom',
   },
 ];
 
@@ -77,7 +78,7 @@ export function findCountry(
 export function suggestedRegimeFor(
   country: string | null | undefined,
 ): TaxRegime {
-  return findCountry(country)?.suggestedRegime ?? "custom";
+  return findCountry(country)?.suggestedRegime ?? 'custom';
 }
 
 // ── Indian states and union territories (GST place of supply) ────────────
@@ -86,7 +87,7 @@ export interface IndianState {
   /** Two-digit GST state code (`regionCode` in tax settings). */
   readonly gstCode: string;
   readonly name: string;
-  readonly kind: "state" | "ut";
+  readonly kind: 'state' | 'ut';
 }
 
 /**
@@ -94,42 +95,42 @@ export interface IndianState {
  * minus code 28 "Andhra Pradesh (Old)", which no new business can be in.
  */
 export const INDIAN_STATES: readonly IndianState[] = [
-  { gstCode: "35", name: "Andaman & Nicobar Islands", kind: "ut" },
-  { gstCode: "37", name: "Andhra Pradesh", kind: "state" },
-  { gstCode: "12", name: "Arunachal Pradesh", kind: "state" },
-  { gstCode: "18", name: "Assam", kind: "state" },
-  { gstCode: "10", name: "Bihar", kind: "state" },
-  { gstCode: "04", name: "Chandigarh", kind: "ut" },
-  { gstCode: "22", name: "Chhattisgarh", kind: "state" },
-  { gstCode: "26", name: "Dadra & Nagar Haveli and Daman & Diu", kind: "ut" },
-  { gstCode: "07", name: "Delhi", kind: "ut" },
-  { gstCode: "30", name: "Goa", kind: "state" },
-  { gstCode: "24", name: "Gujarat", kind: "state" },
-  { gstCode: "06", name: "Haryana", kind: "state" },
-  { gstCode: "02", name: "Himachal Pradesh", kind: "state" },
-  { gstCode: "01", name: "Jammu & Kashmir", kind: "ut" },
-  { gstCode: "20", name: "Jharkhand", kind: "state" },
-  { gstCode: "29", name: "Karnataka", kind: "state" },
-  { gstCode: "32", name: "Kerala", kind: "state" },
-  { gstCode: "38", name: "Ladakh", kind: "ut" },
-  { gstCode: "31", name: "Lakshadweep", kind: "ut" },
-  { gstCode: "23", name: "Madhya Pradesh", kind: "state" },
-  { gstCode: "27", name: "Maharashtra", kind: "state" },
-  { gstCode: "14", name: "Manipur", kind: "state" },
-  { gstCode: "17", name: "Meghalaya", kind: "state" },
-  { gstCode: "15", name: "Mizoram", kind: "state" },
-  { gstCode: "13", name: "Nagaland", kind: "state" },
-  { gstCode: "21", name: "Odisha", kind: "state" },
-  { gstCode: "34", name: "Puducherry", kind: "ut" },
-  { gstCode: "03", name: "Punjab", kind: "state" },
-  { gstCode: "08", name: "Rajasthan", kind: "state" },
-  { gstCode: "11", name: "Sikkim", kind: "state" },
-  { gstCode: "33", name: "Tamil Nadu", kind: "state" },
-  { gstCode: "36", name: "Telangana", kind: "state" },
-  { gstCode: "16", name: "Tripura", kind: "state" },
-  { gstCode: "09", name: "Uttar Pradesh", kind: "state" },
-  { gstCode: "05", name: "Uttarakhand", kind: "state" },
-  { gstCode: "19", name: "West Bengal", kind: "state" },
+  { gstCode: '35', name: 'Andaman & Nicobar Islands', kind: 'ut' },
+  { gstCode: '37', name: 'Andhra Pradesh', kind: 'state' },
+  { gstCode: '12', name: 'Arunachal Pradesh', kind: 'state' },
+  { gstCode: '18', name: 'Assam', kind: 'state' },
+  { gstCode: '10', name: 'Bihar', kind: 'state' },
+  { gstCode: '04', name: 'Chandigarh', kind: 'ut' },
+  { gstCode: '22', name: 'Chhattisgarh', kind: 'state' },
+  { gstCode: '26', name: 'Dadra & Nagar Haveli and Daman & Diu', kind: 'ut' },
+  { gstCode: '07', name: 'Delhi', kind: 'ut' },
+  { gstCode: '30', name: 'Goa', kind: 'state' },
+  { gstCode: '24', name: 'Gujarat', kind: 'state' },
+  { gstCode: '06', name: 'Haryana', kind: 'state' },
+  { gstCode: '02', name: 'Himachal Pradesh', kind: 'state' },
+  { gstCode: '01', name: 'Jammu & Kashmir', kind: 'ut' },
+  { gstCode: '20', name: 'Jharkhand', kind: 'state' },
+  { gstCode: '29', name: 'Karnataka', kind: 'state' },
+  { gstCode: '32', name: 'Kerala', kind: 'state' },
+  { gstCode: '38', name: 'Ladakh', kind: 'ut' },
+  { gstCode: '31', name: 'Lakshadweep', kind: 'ut' },
+  { gstCode: '23', name: 'Madhya Pradesh', kind: 'state' },
+  { gstCode: '27', name: 'Maharashtra', kind: 'state' },
+  { gstCode: '14', name: 'Manipur', kind: 'state' },
+  { gstCode: '17', name: 'Meghalaya', kind: 'state' },
+  { gstCode: '15', name: 'Mizoram', kind: 'state' },
+  { gstCode: '13', name: 'Nagaland', kind: 'state' },
+  { gstCode: '21', name: 'Odisha', kind: 'state' },
+  { gstCode: '34', name: 'Puducherry', kind: 'ut' },
+  { gstCode: '03', name: 'Punjab', kind: 'state' },
+  { gstCode: '08', name: 'Rajasthan', kind: 'state' },
+  { gstCode: '11', name: 'Sikkim', kind: 'state' },
+  { gstCode: '33', name: 'Tamil Nadu', kind: 'state' },
+  { gstCode: '36', name: 'Telangana', kind: 'state' },
+  { gstCode: '16', name: 'Tripura', kind: 'state' },
+  { gstCode: '09', name: 'Uttar Pradesh', kind: 'state' },
+  { gstCode: '05', name: 'Uttarakhand', kind: 'state' },
+  { gstCode: '19', name: 'West Bengal', kind: 'state' },
 ];
 
 export function findIndianState(
@@ -152,14 +153,14 @@ export const GSTIN_PATTERN =
  * The one tender vocabulary shared by onboarding, Settings → Payment methods
  * and the POS tender list (PRD 02 ONB-FR-19).
  */
-export const PAYMENT_TENDERS = ["cash", "card", "upi", "digital"] as const;
+export const PAYMENT_TENDERS = ['cash', 'card', 'upi', 'digital'] as const;
 export type PaymentTender = (typeof PAYMENT_TENDERS)[number];
 
 export const PAYMENT_TENDER_LABELS: Readonly<Record<PaymentTender, string>> = {
-  cash: "Cash",
-  card: "Card",
-  upi: "UPI",
-  digital: "Other digital",
+  cash: 'Cash',
+  card: 'Card',
+  upi: 'UPI',
+  digital: 'Other digital',
 };
 
 // ── GST ─────────────────────────────────────────────────────────────────
@@ -194,57 +195,57 @@ export interface MenuTemplateInfo {
  */
 export const MENU_TEMPLATES: readonly MenuTemplateInfo[] = [
   {
-    key: "indian",
-    label: "Indian restaurant",
+    key: 'indian',
+    label: 'Indian restaurant',
     categories: 5,
     items: 18,
     serviceVertical: false,
   },
   {
-    key: "italian",
-    label: "Italian restaurant",
+    key: 'italian',
+    label: 'Italian restaurant',
     categories: 5,
     items: 17,
     serviceVertical: false,
   },
   {
-    key: "fast-food",
-    label: "Fast food",
+    key: 'fast-food',
+    label: 'Fast food',
     categories: 5,
     items: 18,
     serviceVertical: false,
   },
   {
-    key: "cafe",
-    label: "Cafe",
+    key: 'cafe',
+    label: 'Cafe',
     categories: 5,
     items: 18,
     serviceVertical: false,
   },
   {
-    key: "bakery",
-    label: "Bakery",
+    key: 'bakery',
+    label: 'Bakery',
     categories: 5,
     items: 18,
     serviceVertical: false,
   },
   {
-    key: "bar",
-    label: "Bar and lounge",
+    key: 'bar',
+    label: 'Bar and lounge',
     categories: 4,
     items: 16,
     serviceVertical: false,
   },
   {
-    key: "salon",
-    label: "Salon and spa",
+    key: 'salon',
+    label: 'Salon and spa',
     categories: 5,
     items: 16,
     serviceVertical: true,
   },
   {
-    key: "gym",
-    label: "Gym and fitness",
+    key: 'gym',
+    label: 'Gym and fitness',
     categories: 4,
     items: 13,
     serviceVertical: true,
@@ -252,11 +253,11 @@ export const MENU_TEMPLATES: readonly MenuTemplateInfo[] = [
 ];
 
 const TEMPLATES_BY_TYPE: Readonly<Record<string, readonly string[]>> = {
-  restaurant: ["indian", "italian", "fast-food"],
-  cafe: ["cafe", "bakery"],
-  bar: ["bar"],
-  salon: ["salon"],
-  gym: ["gym"],
+  restaurant: ['indian', 'italian', 'fast-food'],
+  cafe: ['cafe', 'bakery'],
+  bar: ['bar'],
+  salon: ['salon'],
+  gym: ['gym'],
 };
 
 /**
@@ -281,12 +282,12 @@ export function menuTemplatesFor(
 // ── Wizard steps ────────────────────────────────────────────────────────
 
 export const ONBOARDING_STEP_IDS = [
-  "essentials",
-  "features",
-  "catalog",
-  "tables",
-  "payment",
-  "launch",
+  'essentials',
+  'features',
+  'catalog',
+  'tables',
+  'payment',
+  'launch',
 ] as const;
 export type OnboardingStepId = (typeof ONBOARDING_STEP_IDS)[number];
 
@@ -294,30 +295,30 @@ export type OnboardingStepId = (typeof ONBOARDING_STEP_IDS)[number];
 export const ONBOARDING_STEP_LABELS: Readonly<
   Record<OnboardingStepId, string>
 > = {
-  essentials: "Essentials",
-  features: "Features",
-  catalog: "Menu",
-  tables: "Tables",
-  payment: "Payments & tax",
-  launch: "Review & launch",
+  essentials: 'Essentials',
+  features: 'Features',
+  catalog: 'Menu',
+  tables: 'Tables',
+  payment: 'Payments & tax',
+  launch: 'Review & launch',
 };
 
 export function isOnboardingStepId(value: unknown): value is OnboardingStepId {
   return (
-    typeof value === "string" &&
+    typeof value === 'string' &&
     (ONBOARDING_STEP_IDS as readonly string[]).includes(value)
   );
 }
 
 /** Weekday keys of `settings.businessHours` (API `business-hours.util.ts`). */
 export const WEEKDAYS = [
-  "Monday",
-  "Tuesday",
-  "Wednesday",
-  "Thursday",
-  "Friday",
-  "Saturday",
-  "Sunday",
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+  'Sunday',
 ] as const;
 export type Weekday = (typeof WEEKDAYS)[number];
 
@@ -326,3 +327,56 @@ export const WALL_CLOCK_TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /** UPI VPA, as the API validates it (`UpdateUpiSettingsDto`). */
 export const UPI_VPA_PATTERN = /^[\w.-]+@[\w]+$/;
+
+// ── What the caller may do in the setup wizard (PRD 02 §2, ONB-FR-12) ────
+
+export interface SetupCapabilityContext {
+  readonly role: string;
+  readonly businessType: string;
+  readonly businessStatus: string;
+  readonly enabledFeatures: readonly string[];
+}
+
+export interface SetupCapabilities {
+  editEssentials: boolean;
+  editLogo: boolean;
+  toggleFeatures: boolean;
+  seedCatalog: boolean;
+  createTables: boolean;
+  savePaymentMethods: boolean;
+  saveUpi: boolean;
+  saveTax: boolean;
+  saveHours: boolean;
+  readCredentials: boolean;
+}
+
+const BIZ = '/api/v1/business/:businessId';
+const BIZ_ID = '/api/v1/business/:id';
+
+/**
+ * The wizard's controls, each evaluated against the API route it calls
+ * through the generated capability map. Server-side only (the manifest stays
+ * out of browser bundles).
+ */
+export function setupCapabilities(
+  ctx: SetupCapabilityContext,
+): SetupCapabilities {
+  const allowed = (method: 'GET' | 'POST' | 'PATCH' | 'PUT', path: string) =>
+    can(ctx, { route: { method, path } }).allowed;
+  return {
+    editEssentials: allowed('PATCH', BIZ_ID),
+    editLogo: allowed('PATCH', `${BIZ_ID}/logo`),
+    toggleFeatures: allowed('POST', `${BIZ}/features/enable`),
+    seedCatalog: allowed('POST', `${BIZ}/menu/seed-template`),
+    // The tables step only shows with `tables` on; check the role list.
+    createTables: can(
+      { ...ctx, enabledFeatures: [...ctx.enabledFeatures, 'tables'] },
+      { route: { method: 'POST', path: `${BIZ}/tables/bulk` } },
+    ).allowed,
+    savePaymentMethods: allowed('PATCH', `${BIZ_ID}/settings`),
+    saveUpi: allowed('PUT', `${BIZ}/qr/settings`),
+    saveTax: allowed('PUT', `${BIZ}/tax/settings`),
+    saveHours: allowed('PATCH', `${BIZ_ID}/settings`),
+    readCredentials: allowed('GET', `${BIZ}/payment-credentials`),
+  };
+}

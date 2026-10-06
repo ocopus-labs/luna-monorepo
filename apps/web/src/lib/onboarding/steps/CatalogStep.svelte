@@ -1,0 +1,413 @@
+<script lang="ts">
+  import CircleCheck from '@lucide/svelte/icons/circle-check';
+  import { menuTemplatesFor } from '@ocopus/domain';
+  import {
+    createMenuCategory,
+    createMenuItem,
+    fetchMenuCategories,
+    formatMoney,
+    importMenu,
+    parseMenuCsv,
+    parsePrice,
+    seedMenuTemplate,
+    toPresentedError,
+    type MenuCategory,
+  } from '@ocopus/client-core';
+  import { Alert, Badge, Button, Field, FileButton, Input, RadioGroup, Textarea } from '@ocopus/ui';
+  import { FormField, validateFields } from '$lib/forms/field.svelte';
+  import { browserStaffClient } from '$lib/session/staff';
+  import type { Wizard } from '../wizard.svelte';
+
+  /**
+   * Step 3, the menu (PRD 02 §5.4, ONB-FR-14..17): a template, a spreadsheet
+   * or items by hand. After the first success templates and import are
+   * closed (parity); "Add more" stays for single items.
+   */
+  interface Props {
+    wizard: Wizard;
+    canWrite: boolean;
+    busy?: boolean;
+  }
+
+  let { wizard, canWrite, busy = $bindable(false) }: Props = $props();
+  // The step remounts per business, so these are read once on purpose.
+  // svelte-ignore state_referenced_locally
+  const businessId = wizard.business!.id;
+  // svelte-ignore state_referenced_locally
+  const templates = menuTemplatesFor(wizard.business!.type);
+
+  const CSV_PLACEHOLDER = [
+    'name,price,category,description',
+    'Masala dosa,120,Breakfast,"Crisp, with chutney"',
+  ].join(String.fromCharCode(10));
+  let mode = $state<string>('template');
+  let template = $state(templates[0]?.key ?? '');
+  let csvText = $state('');
+  let failure = $state<string | null>(null);
+  /** Items/categories created in this visit, added to the server's summary. */
+  let added = $state<{ items: number; categories: number } | null>(null);
+  const alreadyDone = $derived(wizard.server.completed?.catalog === true);
+  const closed = $derived(alreadyDone || added !== null);
+
+  const preview = $derived(csvText.trim() ? parseMenuCsv(csvText) : null);
+  const validRows = $derived(preview?.rows.filter((r) => r.errors.length === 0) ?? []);
+  const badRows = $derived(preview ? preview.rows.length - validRows.length : 0);
+
+  // Manual mode
+  const itemName = new FormField('', (v) => (v.trim() ? null : 'Enter the item name.'));
+  const itemPrice = new FormField('', (v) =>
+    parsePrice(v) === null ? 'Enter a price above 0, like 120 or 99.50.' : null,
+  );
+  const itemCategory = new FormField('', (v) => (v.trim() ? null : 'Enter or pick a category.'));
+  let categories = $state<MenuCategory[]>([]);
+  let manualAdded = $state<string[]>([]);
+
+  $effect(() => {
+    if (mode === 'manual') void refreshCategories();
+  });
+
+  async function refreshCategories() {
+    try {
+      categories = await fetchMenuCategories(browserStaffClient(), businessId);
+    } catch {
+      /* suggestions only */
+    }
+  }
+
+  function summaryText(items: number, cats: number): string {
+    return `${items} item${items === 1 ? '' : 's'} in ${cats} categor${cats === 1 ? 'y' : 'ies'}`;
+  }
+
+  function record(result: { items: number; categories: number }) {
+    added = {
+      items: (added?.items ?? 0) + result.items,
+      categories: (added?.categories ?? 0) + result.categories,
+    };
+  }
+
+  async function addTemplate() {
+    failure = null;
+    busy = true;
+    try {
+      record(await seedMenuTemplate(browserStaffClient(), businessId, template));
+    } catch (error) {
+      failure = presentCatalogError(error);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function importCsv() {
+    failure = null;
+    if (validRows.length === 0) {
+      failure = 'No valid rows to import. Fix the rows marked below.';
+      return;
+    }
+    busy = true;
+    try {
+      record(
+        await importMenu(
+          browserStaffClient(),
+          businessId,
+          validRows.map((r) => ({
+            name: r.name,
+            price: r.price!,
+            category: r.category,
+            ...(r.description ? { description: r.description } : {}),
+          })),
+        ),
+      );
+      csvText = '';
+    } catch (error) {
+      failure = presentCatalogError(error);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function addItem(event: SubmitEvent) {
+    event.preventDefault();
+    failure = null;
+    if (!validateFields([itemName, itemPrice, itemCategory])) return;
+    busy = true;
+    try {
+      // ONB-FR-15: existing categories match case-insensitively; a new name is
+      // created first. Read uncached so another tab's category is seen.
+      await refreshCategories();
+      const wanted = itemCategory.value.trim();
+      let category = categories.find((c) => c.name.toLowerCase() === wanted.toLowerCase());
+      let newCategory = 0;
+      if (!category) {
+        category = await createMenuCategory(browserStaffClient(), businessId, wanted);
+        newCategory = 1;
+      }
+      await createMenuItem(browserStaffClient(), businessId, {
+        name: itemName.value.trim(),
+        price: parsePrice(itemPrice.value)!,
+        categoryId: category.id,
+      });
+      manualAdded = [...manualAdded, itemName.value.trim()];
+      record({ items: 1, categories: newCategory });
+      itemName.reset('');
+      itemPrice.reset('');
+      itemName.ref?.focus();
+      await refreshCategories();
+    } catch (error) {
+      failure = presentCatalogError(error);
+    } finally {
+      busy = false;
+    }
+  }
+
+  function presentCatalogError(error: unknown): string {
+    const presented = toPresentedError(error);
+    if (presented.kind === 'feature-disabled') return 'Turn on Menu in the features step first.';
+    return presented.message;
+  }
+
+  async function readCsvFile(files: File[]) {
+    const file = files[0];
+    if (!file) return;
+    if (file.size > 1024 * 1024) {
+      failure = 'That file is over 1 MB. Split it into smaller files.';
+      return;
+    }
+    csvText = await file.text();
+  }
+
+  export async function submit(): Promise<void> {
+    if (!added && !alreadyDone) {
+      failure = 'Add at least one item, or skip this step for now.';
+      return;
+    }
+    const previous = wizard.server.summaries?.catalog ?? null;
+    const summary = added ? summaryText(added.items, added.categories) : previous;
+    await wizard.complete(summary);
+  }
+
+  const modeOptions = [
+    {
+      value: 'template',
+      label: 'Start from a template',
+      description: 'A sample menu you edit later',
+    },
+    { value: 'csv', label: 'Import a spreadsheet', description: 'Paste or upload a CSV file' },
+    { value: 'manual', label: 'Add items by hand', description: 'One at a time, with prices' },
+  ];
+</script>
+
+<div class="flex flex-col gap-6">
+  {#if !canWrite}
+    <Alert tone="info" role="none"
+      >Only an owner or manager can add menu items. You can skip this step.</Alert
+    >
+  {/if}
+  {#if failure}<Alert tone="destructive">{failure}</Alert>{/if}
+
+  {#if added || alreadyDone}
+    <div
+      class="flex items-start gap-3 rounded-xl border border-success/30 bg-success-soft px-4 py-3 text-success-soft-foreground"
+    >
+      <CircleCheck class="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+      <div class="flex flex-col gap-0.5 text-sm" role="status">
+        <p class="font-medium">
+          {added
+            ? `Added ${summaryText(added.items, added.categories)}`
+            : `Menu added: ${wizard.server.summaries?.catalog ?? 'done'}`}
+        </p>
+        <p>You can edit items, prices and photos any time from Menu.</p>
+      </div>
+    </div>
+  {/if}
+
+  <Field.Root disabled={!canWrite}>
+    <Field.Label>How do you want to add your menu?</Field.Label>
+    <RadioGroup variant="card" options={modeOptions} bind:value={mode} />
+  </Field.Root>
+
+  {#if mode === 'template'}
+    <section class="flex flex-col gap-4" aria-label="Templates">
+      {#if closed}
+        <p class="text-sm text-muted-foreground">
+          Templates are closed once your menu has items, so nothing is added twice. Use “Add items
+          by hand” for more.
+        </p>
+      {:else}
+        <Field.Root disabled={!canWrite || busy}>
+          <Field.Label>Template</Field.Label>
+          <RadioGroup
+            options={templates.map((t) => ({
+              value: t.key,
+              label: t.label,
+              description: `${t.items} items in ${t.categories} categories`,
+            }))}
+            bind:value={template}
+          />
+        </Field.Root>
+        <div>
+          <Button variant="secondary" loading={busy} disabled={!canWrite} onclick={addTemplate}
+            >Add this menu</Button
+          >
+        </div>
+      {/if}
+    </section>
+  {:else if mode === 'csv'}
+    <section class="flex flex-col gap-4" aria-label="Spreadsheet import">
+      {#if closed}
+        <p class="text-sm text-muted-foreground">
+          Import is closed once your menu has items. Use “Add items by hand” for more.
+        </p>
+      {:else}
+        <Field.Root disabled={!canWrite || busy}>
+          <Field.Label>Paste rows</Field.Label>
+          <Textarea
+            rows={6}
+            showCount={false}
+            spellcheck={false}
+            class="font-mono text-sm"
+            placeholder={CSV_PLACEHOLDER}
+            bind:value={csvText}
+          />
+          <Field.Description>
+            Columns: name, price, category, description. Only name and price are required; rows
+            without a category go into General.
+          </Field.Description>
+        </Field.Root>
+        <div class="flex flex-wrap items-center gap-2">
+          <FileButton
+            accept=".csv,text/csv"
+            size="sm"
+            disabled={!canWrite || busy}
+            onSelect={readCsvFile}
+          >
+            Upload a .csv file
+          </FileButton>
+        </div>
+        {#if preview}
+          <div class="flex flex-col gap-2">
+            <p class="text-sm text-muted-foreground" aria-live="polite">
+              <span class="font-medium text-foreground">{validRows.length}</span> ready to import{#if badRows},
+                <span class="font-medium text-destructive">{badRows}</span> with problems{/if}.
+            </p>
+            <div class="max-h-72 overflow-auto rounded-xl border">
+              <table class="w-full text-sm">
+                <caption class="sr-only">Rows to import</caption>
+                <thead class="sticky top-0 bg-muted text-left text-xs text-muted-foreground">
+                  <tr>
+                    <th scope="col" class="px-3 py-2 font-medium">Row</th>
+                    <th scope="col" class="px-3 py-2 font-medium">Name</th>
+                    <th scope="col" class="px-3 py-2 text-right font-medium">Price</th>
+                    <th scope="col" class="px-3 py-2 font-medium">Category</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y">
+                  {#each preview.rows as row (row.line)}
+                    <tr class={row.errors.length ? 'bg-destructive-soft/40' : ''}>
+                      <th
+                        scope="row"
+                        class="px-3 py-2 text-left font-normal text-muted-foreground tabular-nums"
+                        >{row.line}</th
+                      >
+                      <td class="px-3 py-2">
+                        {row.name || '—'}
+                        {#if row.errors.length}
+                          <span class="block text-xs font-medium text-destructive"
+                            >{row.errors.join('. ')}</span
+                          >
+                        {/if}
+                      </td>
+                      <td class="px-3 py-2 text-right tabular-nums"
+                        >{row.price !== null
+                          ? formatMoney(row.price, 'INR')
+                          : row.priceText || '—'}</td
+                      >
+                      <td class="px-3 py-2">{row.category}</td>
+                    </tr>
+                  {/each}
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div>
+            <Button variant="secondary" loading={busy} disabled={!canWrite} onclick={importCsv}>
+              Import {validRows.length} item{validRows.length === 1 ? '' : 's'}
+            </Button>
+          </div>
+        {/if}
+      {/if}
+    </section>
+  {:else}
+    <section class="flex flex-col gap-4" aria-label="Add an item">
+      <form class="flex flex-col gap-4" onsubmit={addItem} novalidate>
+        <div class="grid gap-4 sm:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+          <Field.Root required disabled={!canWrite || busy}>
+            <Field.Label>Item name</Field.Label>
+            <Input
+              placeholder="Masala dosa"
+              maxlength={100}
+              bind:value={itemName.value}
+              bind:ref={itemName.ref}
+              onblur={itemName.blur}
+            />
+            <Field.Error message={itemName.error} />
+          </Field.Root>
+          <Field.Root required disabled={!canWrite || busy}>
+            <Field.Label>Price (₹)</Field.Label>
+            <Input
+              inputmode="decimal"
+              placeholder="120"
+              class="tabular-nums"
+              bind:value={itemPrice.value}
+              bind:ref={itemPrice.ref}
+              onblur={itemPrice.blur}
+            />
+            <Field.Error message={itemPrice.error} />
+          </Field.Root>
+        </div>
+        <Field.Root required disabled={!canWrite || busy}>
+          <Field.Label>Category</Field.Label>
+          <Input
+            placeholder="Breakfast"
+            maxlength={50}
+            bind:value={itemCategory.value}
+            bind:ref={itemCategory.ref}
+            onblur={itemCategory.blur}
+          />
+          {#if itemCategory.error}
+            <Field.Error message={itemCategory.error} />
+          {:else}
+            <Field.Description>Type a new category, or pick one you already have.</Field.Description
+            >
+          {/if}
+        </Field.Root>
+        {#if categories.length}
+          <div class="flex flex-wrap gap-2" aria-label="Your categories">
+            {#each categories as c (c.id)}
+              <Button
+                size="sm"
+                variant={itemCategory.value.trim().toLowerCase() === c.name.toLowerCase()
+                  ? 'secondary'
+                  : 'outline'}
+                aria-pressed={itemCategory.value.trim().toLowerCase() === c.name.toLowerCase()}
+                onclick={() => itemCategory.reset(c.name)}
+              >
+                {c.name}
+              </Button>
+            {/each}
+          </div>
+        {/if}
+        <div>
+          <Button type="submit" variant="secondary" loading={busy} disabled={!canWrite}>
+            {manualAdded.length ? 'Add another item' : 'Add item'}
+          </Button>
+        </div>
+      </form>
+      {#if manualAdded.length}
+        <div class="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+          <span>Added:</span>
+          {#each manualAdded as item, i (i)}<Badge tone="success">{item}</Badge>{/each}
+        </div>
+      {/if}
+    </section>
+  {/if}
+</div>

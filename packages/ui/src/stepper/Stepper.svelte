@@ -94,10 +94,7 @@
             <span class="truncate text-xs leading-5 text-muted-foreground">
               <span class={cn(step.state === 'current' && 'font-medium text-primary')}
                 >{STEP_STATE_LABELS[step.state]}</span
-              >{#if step.summary && step.state === 'done'}<span aria-hidden="true"> · </span><span
-                  class="sr-only"
-                  >:
-                </span>{step.summary}{/if}
+              >{#if step.summary && step.state === 'done'}<span aria-hidden="true" class="px-1">·</span><span class="sr-only">:</span>{step.summary}{/if}
             </span>
           </span>
         </svelte:element>

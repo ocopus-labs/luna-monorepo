@@ -1,11 +1,12 @@
 <script module lang="ts">
   import { defineMeta } from '@storybook/addon-svelte-csf';
   import { Field } from '../field';
+  import FileButton from '../file-button/FileButton.svelte';
   import Switch from '../switch/Switch.svelte';
   import TimeInput from '../time-input/TimeInput.svelte';
   import Textarea from './Textarea.svelte';
 
-  const { Story } = defineMeta({ title: 'Fields/Textarea, Switch, TimeInput', tags: ['autodocs'] });
+  const { Story } = defineMeta({ title: 'Fields/Textarea, Switch, TimeInput, FileButton', tags: ['autodocs'] });
 </script>
 
 <Story name="Textarea with counter">
@@ -41,5 +42,11 @@
       <Field.Label>Opens at</Field.Label>
       <TimeInput value="09:30" />
     </Field.Root>
+  {/snippet}
+</Story>
+
+<Story name="FileButton">
+  {#snippet template()}
+    <FileButton accept=".csv" onSelect={() => {}}>Upload a .csv file</FileButton>
   {/snippet}
 </Story>

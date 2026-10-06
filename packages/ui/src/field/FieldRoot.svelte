@@ -73,9 +73,10 @@
   role="group"
   data-invalid={invalid || errors > 0 || undefined}
   data-disabled={disabled || undefined}
+  data-orientation={orientation}
   class={cn(
     'group/field flex gap-1.5',
-    orientation === 'horizontal' ? 'flex-row flex-wrap items-center gap-x-3' : 'flex-col',
+    orientation === 'horizontal' ? 'flex-row flex-wrap items-start gap-x-3' : 'flex-col',
     className,
   )}
   {...rest}

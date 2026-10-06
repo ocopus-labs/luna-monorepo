@@ -1,0 +1,524 @@
+<script lang="ts">
+  import ImageIcon from '@lucide/svelte/icons/image';
+  import Lock from '@lucide/svelte/icons/lock';
+  import { INDIAN_STATES, LAUNCH_CONFIG, findCountry } from '@ocopus/domain';
+  import {
+    ApiError,
+    STORAGE_KEYS,
+    browserStorage,
+    createBusiness,
+    fetchIncompleteOnboarding,
+    readStored,
+    removeStored,
+    toPresentedError,
+    updateBusiness,
+    updateBusinessLogo,
+    writeStored,
+    type BusinessRecord,
+  } from '@ocopus/client-core';
+  import {
+    Alert,
+    Button,
+    Combobox,
+    Field,
+    FileButton,
+    Input,
+    RadioGroup,
+    Select,
+    Textarea,
+  } from '@ocopus/ui';
+  import { FormField, validateFields } from '$lib/forms/field.svelte';
+  import { browserStaffClient } from '$lib/session/staff';
+  import {
+    LAUNCH_TYPE_OPTIONS,
+    RESTAURANT_SUBTYPE_OPTIONS,
+    businessTypeLabel,
+    emptyEssentials,
+    imageToDataUrl,
+    rules,
+    timezoneOptions,
+    type EssentialsDraft,
+  } from '../essentials';
+  import type { Wizard } from '../wizard.svelte';
+
+  /**
+   * Step 1 (PRD 02 §5.2, ONB-FR-05..08): create the business, or edit its
+   * essentials on a revisit. The type is locked once the business exists.
+   */
+  interface Props {
+    wizard: Wizard;
+    userId: string;
+    userEmail: string;
+    franchiseId: string | null;
+    canEdit: boolean;
+    canEditLogo: boolean;
+    /** Called after a successful create with the new business (ONB-FR-06). */
+    onCreated: (business: BusinessRecord) => Promise<void>;
+    /** Location limit hit on create (ONB-FR-02 race). */
+    onLimit: (message: string) => void;
+    busy?: boolean;
+  }
+
+  let {
+    wizard,
+    userId,
+    userEmail,
+    franchiseId,
+    canEdit,
+    canEditLogo,
+    onCreated,
+    onLimit,
+    busy = $bindable(false),
+  }: Props = $props();
+
+  // The step remounts per business (keyed), so these are read once on purpose.
+  // svelte-ignore state_referenced_locally
+  const existing = wizard.business;
+  const country = findCountry(LAUNCH_CONFIG.defaultCountry)!;
+  const areas = browserStorage();
+  const draft: EssentialsDraft = existing
+    ? {
+        name: existing.name,
+        type: existing.type,
+        subType: existing.subType ?? '',
+        description: existing.description ?? '',
+        street: existing.address.street,
+        city: existing.address.city,
+        state: existing.address.state,
+        pincode: existing.address.postalCode,
+        phone: existing.phone,
+        timezone: existing.timezone,
+      }
+    : savedDraft();
+
+  /** The user's own pre-create draft (ONB-FR-25), merged over the defaults. */
+  function savedDraft(): EssentialsDraft {
+    return {
+      ...emptyEssentials(),
+      ...readStored<EssentialsDraft>(areas, STORAGE_KEYS.onboardingDraft, userId),
+    };
+  }
+
+  const name = new FormField(draft.name, rules.name);
+  const type = new FormField(draft.type, rules.type);
+  let subType = $state(draft.subType);
+  const description = new FormField(draft.description, rules.description);
+  let street = $state(draft.street);
+  const city = new FormField(draft.city, rules.city);
+  const region = new FormField(draft.state, rules.state);
+  const pincode = new FormField(draft.pincode, rules.pincode);
+  const phone = new FormField(draft.phone, rules.phone);
+  const timezone = new FormField(draft.timezone, rules.timezone);
+  let logo = $state<string | null>(existing?.logo ?? null);
+  let logoError = $state<string | null>(null);
+  let logoSaving = $state(false);
+  let failure = $state<string | null>(null);
+  let offerWithoutLogo = $state(false);
+
+  const readOnly = $derived(!!existing && !canEdit);
+  const locked = $derived(readOnly || busy);
+  const zones = timezoneOptions();
+  const stateOptions = INDIAN_STATES.map((s) => ({
+    value: s.name,
+    label: s.name,
+    ...(s.kind === 'ut' ? { hint: 'Union territory' } : {}),
+  }));
+
+  // Preview the steps for the chosen type before the business exists.
+  $effect.pre(() => {
+    if (!existing) wizard.draftType = type.value;
+  });
+
+  // ONB-FR-25: the pre-create draft lives under the user's own key.
+  $effect(() => {
+    if (existing) return;
+    const snapshot: EssentialsDraft = {
+      name: name.value,
+      type: type.value,
+      subType,
+      description: description.value,
+      street,
+      city: city.value,
+      state: region.value,
+      pincode: pincode.value,
+      phone: phone.value,
+      timezone: timezone.value,
+    };
+    writeStored(areas, STORAGE_KEYS.onboardingDraft, snapshot, userId);
+  });
+
+  async function pickLogo(files: File[]) {
+    logoError = null;
+    try {
+      const dataUrl = await imageToDataUrl(files[0]!);
+      if (existing && canEditLogo) {
+        // ONB-FR-08: a changed logo is saved straight away on a revisit.
+        logoSaving = true;
+        const saved = await updateBusinessLogo(browserStaffClient(), existing.id, dataUrl);
+        logo = saved.logo;
+        wizard.business = saved;
+      } else {
+        logo = dataUrl;
+      }
+    } catch (error) {
+      logoError =
+        error instanceof ApiError ? toPresentedError(error).message : (error as Error).message;
+    } finally {
+      logoSaving = false;
+    }
+  }
+
+  async function removeLogo() {
+    logoError = null;
+    if (existing && canEditLogo) {
+      logoSaving = true;
+      try {
+        wizard.business = await updateBusinessLogo(browserStaffClient(), existing.id, '');
+        logo = null;
+      } catch (error) {
+        logoError = toPresentedError(error).message;
+      } finally {
+        logoSaving = false;
+      }
+    } else logo = null;
+  }
+
+  const FIELD_MAP: Record<string, FormField> = {
+    name,
+    description,
+    'address.city': city,
+    'address.state': region,
+    'address.postalCode': pincode,
+    'contact.phone': phone,
+    'settings.timezone': timezone,
+  };
+
+  /** Map a validation 400 onto fields (PRD 00 `FND-FR-43`); return what's left. */
+  function mapFieldErrors(message: string): string | null {
+    const rest: string[] = [];
+    for (const part of message.split('; ')) {
+      const key = Object.keys(FIELD_MAP).find(
+        (k) => part.startsWith(`${k} `) || part.startsWith(`${k.split('.').pop()} `),
+      );
+      if (key) FIELD_MAP[key]!.setServerError(part.charAt(0).toUpperCase() + part.slice(1));
+      else rest.push(part);
+    }
+    return rest.length ? rest.join('; ') : null;
+  }
+
+  function summary(): string {
+    return `${businessTypeLabel(type.value)} in ${city.value.trim()}`;
+  }
+
+  export async function submit(options: { withoutLogo?: boolean } = {}): Promise<void> {
+    failure = null;
+    offerWithoutLogo = false;
+    if (readOnly) {
+      await wizard.complete(summary());
+      return;
+    }
+    const fields = [name, type, description, city, region, pincode, phone, timezone];
+    if (!validateFields(fields)) return;
+    busy = true;
+    const address = {
+      ...(street.trim() ? { street: street.trim() } : {}),
+      city: city.value.trim(),
+      state: region.value,
+      postalCode: pincode.value.trim(),
+      country: country.id,
+    };
+    const contact = {
+      email: userEmail,
+      ...(phone.value.trim() ? { phone: phone.value.trim() } : {}),
+    };
+    try {
+      if (existing) {
+        wizard.business = await updateBusiness(browserStaffClient(), existing.id, {
+          name: name.value.trim(),
+          ...(existing.type === 'restaurant' && subType ? { subType } : {}),
+          description: description.value.trim(),
+          address,
+          contact,
+          settings: { timezone: timezone.value, currency: existing.currency },
+        });
+        await wizard.complete(summary());
+        return;
+      }
+      const created = await createBusiness(
+        browserStaffClient(),
+        {
+          name: name.value.trim(),
+          type: type.value as 'restaurant',
+          ...(type.value === 'restaurant' && subType ? { subType } : {}),
+          ...(description.value.trim() ? { description: description.value.trim() } : {}),
+          ...(logo && !options.withoutLogo ? { logo } : {}),
+          address,
+          contact,
+          settings: { timezone: timezone.value, currency: country.defaultCurrency },
+        },
+        franchiseId,
+      );
+      removeStored(areas, STORAGE_KEYS.onboardingDraft, userId);
+      await onCreated(created);
+    } catch (error) {
+      await handleCreateError(error);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function handleCreateError(error: unknown) {
+    const presented = toPresentedError(error);
+    if (presented.status === 403 && !existing) {
+      onLimit(presented.message);
+      return;
+    }
+    if (presented.kind === 'network' && !existing) {
+      // ONB-FR-07: the create may have committed before the connection
+      // dropped. Resume a business with this name from the last 10 minutes
+      // instead of creating a second one.
+      const match = await fetchIncompleteOnboarding(browserStaffClient())
+        .then((list) =>
+          list.find((b) => b.name.trim().toLowerCase() === name.value.trim().toLowerCase()),
+        )
+        .catch(() => undefined);
+      if (match) {
+        removeStored(areas, STORAGE_KEYS.onboardingDraft, userId);
+        window.location.assign(`/business/setup?resume=${encodeURIComponent(match.id)}`);
+        return;
+      }
+    }
+    if (presented.status === 400) {
+      const left = mapFieldErrors(presented.message);
+      failure = left;
+      if (!left) return;
+    } else {
+      failure = presented.message;
+    }
+    if (logo && !existing && presented.status >= 400) offerWithoutLogo = true;
+  }
+</script>
+
+<div class="flex flex-col gap-8">
+  {#if failure}
+    <Alert tone="destructive">
+      {failure}
+      {#snippet actions()}
+        {#if offerWithoutLogo}
+          <Button size="sm" variant="outline" onclick={() => submit({ withoutLogo: true })}>
+            Create without logo
+          </Button>
+        {/if}
+      {/snippet}
+    </Alert>
+  {/if}
+
+  {#if readOnly}
+    <Alert tone="info" role="none">
+      Only an owner of this business can change these details. You can continue setup.
+    </Alert>
+  {/if}
+
+  <section class="flex flex-col gap-5" aria-labelledby="ess-about">
+    <h3 id="ess-about" class="text-sm font-semibold text-foreground">About the business</h3>
+
+    <Field.Root required disabled={locked}>
+      <Field.Label>Business name</Field.Label>
+      <Input
+        name="business-name"
+        autocomplete="organization"
+        maxlength={100}
+        bind:value={name.value}
+        bind:ref={name.ref}
+        onblur={name.blur}
+      />
+      {#if name.error}<Field.Error message={name.error} />{:else}<Field.Description
+          >Shown on bills, receipts and your online menu.</Field.Description
+        >{/if}
+    </Field.Root>
+
+    {#if existing}
+      <div class="flex flex-col gap-1.5">
+        <p class="text-sm font-medium text-foreground">Business type</p>
+        <div class="flex items-center gap-3 rounded-xl border bg-muted/50 px-4 py-3">
+          <Lock class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <div class="flex min-w-0 flex-col">
+            <span class="text-sm font-medium text-foreground"
+              >{businessTypeLabel(existing.type)}</span
+            >
+            <span class="text-sm text-muted-foreground"
+              >Change type later in Settings → Features.</span
+            >
+          </div>
+        </div>
+      </div>
+    {:else}
+      <Field.Root required>
+        <Field.Label>What kind of business is it?</Field.Label>
+        <RadioGroup
+          variant="card"
+          columns={2}
+          name="business-type"
+          options={LAUNCH_TYPE_OPTIONS}
+          bind:value={type.value}
+          onValueChange={(v) => {
+            type.touched = true;
+            subType = '';
+            wizard.draftType = v;
+          }}
+        />
+        <Field.Error message={type.error} />
+      </Field.Root>
+    {/if}
+
+    {#if (existing?.type ?? type.value) === 'restaurant'}
+      <Field.Root disabled={locked}>
+        <Field.Label>Style</Field.Label>
+        <Select
+          options={RESTAURANT_SUBTYPE_OPTIONS}
+          placeholder="Choose a style (optional)"
+          bind:value={subType}
+        />
+      </Field.Root>
+    {/if}
+
+    <Field.Root disabled={locked}>
+      <Field.Label>Short description</Field.Label>
+      <Textarea
+        name="description"
+        rows={3}
+        maxlength={500}
+        bind:value={description.value}
+        onblur={description.blur}
+      />
+      <Field.Error message={description.error} />
+    </Field.Root>
+
+    <div class="flex flex-col gap-2">
+      <p class="text-sm font-medium text-foreground" id="logo-label">Logo</p>
+      <div class="flex items-center gap-4">
+        <div
+          class="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border bg-muted"
+          aria-hidden={!logo}
+        >
+          {#if logo}
+            <img src={logo} alt="Current logo" class="size-full object-contain" />
+          {:else}
+            <ImageIcon class="size-6 text-muted-foreground" aria-hidden="true" />
+          {/if}
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <FileButton
+            accept="image/png,image/jpeg,image/webp"
+            size="sm"
+            disabled={readOnly || logoSaving || (!!existing && !canEditLogo)}
+            onSelect={pickLogo}
+            aria-describedby="logo-hint"
+          >
+            {logo ? 'Replace' : 'Upload logo'}
+          </FileButton>
+          {#if logo && !readOnly}
+            <Button variant="ghost" size="sm" disabled={logoSaving} onclick={removeLogo}
+              >Remove</Button
+            >
+          {/if}
+        </div>
+      </div>
+      <p id="logo-hint" class="text-sm text-muted-foreground">
+        Optional. PNG, JPG or WebP up to 5&nbsp;MB; we resize it for you.
+      </p>
+      {#if logoError}<p class="text-sm font-medium text-destructive" role="alert">
+          {logoError}
+        </p>{/if}
+    </div>
+  </section>
+
+  <div class="border-t"></div>
+
+  <section class="flex flex-col gap-5" aria-labelledby="ess-where">
+    <h3 id="ess-where" class="text-sm font-semibold text-foreground">Where it is</h3>
+    <Field.Root disabled={locked}>
+      <Field.Label>Street address</Field.Label>
+      <Input name="street" autocomplete="street-address" bind:value={street} />
+    </Field.Root>
+    <div class="grid gap-5 sm:grid-cols-2">
+      <Field.Root required disabled={locked}>
+        <Field.Label>City</Field.Label>
+        <Input
+          name="city"
+          autocomplete="address-level2"
+          bind:value={city.value}
+          bind:ref={city.ref}
+          onblur={city.blur}
+        />
+        <Field.Error message={city.error} />
+      </Field.Root>
+      <Field.Root required disabled={locked}>
+        <Field.Label>State or union territory</Field.Label>
+        <Combobox
+          options={stateOptions}
+          placeholder="Type to search…"
+          bind:value={region.value}
+          onClose={() => (region.touched = true)}
+        />
+        <Field.Error message={region.error} />
+      </Field.Root>
+      <Field.Root required disabled={locked}>
+        <Field.Label>Pincode</Field.Label>
+        <Input
+          name="pincode"
+          autocomplete="postal-code"
+          inputmode="numeric"
+          maxlength={6}
+          class="tabular-nums"
+          bind:value={pincode.value}
+          bind:ref={pincode.ref}
+          onblur={pincode.blur}
+        />
+        <Field.Error message={pincode.error} />
+      </Field.Root>
+      <Field.Root disabled={locked}>
+        <Field.Label>Country</Field.Label>
+        <Input value={country.name} readonly aria-readonly="true" class="bg-muted/60" />
+      </Field.Root>
+    </div>
+    <Field.Root disabled={locked}>
+      <Field.Label>Phone</Field.Label>
+      <Input
+        type="tel"
+        name="phone"
+        autocomplete="tel"
+        inputmode="tel"
+        class="sm:max-w-xs"
+        bind:value={phone.value}
+        bind:ref={phone.ref}
+        onblur={phone.blur}
+      />
+      {#if phone.error}<Field.Error message={phone.error} />{:else}<Field.Description
+          >Optional. Printed on bills.</Field.Description
+        >{/if}
+    </Field.Root>
+  </section>
+
+  <div class="border-t"></div>
+
+  <section class="flex flex-col gap-5" aria-labelledby="ess-region">
+    <h3 id="ess-region" class="text-sm font-semibold text-foreground">Time and money</h3>
+    <div class="grid gap-5 sm:grid-cols-2">
+      <Field.Root required disabled={locked}>
+        <Field.Label>Time zone</Field.Label>
+        <Combobox
+          options={zones}
+          bind:value={timezone.value}
+          onClose={() => (timezone.touched = true)}
+        />
+        <Field.Error message={timezone.error} />
+      </Field.Root>
+      <Field.Root>
+        <Field.Label>Currency</Field.Label>
+        <Input value="Indian rupee (₹ INR)" readonly aria-readonly="true" class="bg-muted/60" />
+        <Field.Description>Prices and bills are in rupees.</Field.Description>
+      </Field.Root>
+    </div>
+  </section>
+</div>

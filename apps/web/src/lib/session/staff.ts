@@ -1,5 +1,21 @@
 import type { QueryClient } from '@tanstack/svelte-query';
-import { clearAllQueries, createStaffAuth, type StaffAuth } from '@ocopus/client-core';
+import { CONSENT_TYPES } from '@ocopus/domain';
+import {
+  STORAGE_KEYS,
+  adoptUser,
+  browserStorage,
+  clearAllQueries,
+  clearUserStorage,
+  createStaffAuth,
+  createStaffClient,
+  loginUrl,
+  readStored,
+  recordConsent,
+  removeStored,
+  returnToFromUrl,
+  type PolicyClient,
+  type StaffAuth,
+} from '@ocopus/client-core';
 import { toast } from '@ocopus/ui';
 import { publicEnv } from '$lib/env';
 
@@ -8,18 +24,75 @@ export function browserStaffAuth(): StaffAuth {
   return createStaffAuth({ baseUrl: publicEnv().PUBLIC_API_BASE });
 }
 
+let client: PolicyClient | undefined;
+
 /**
- * Sign out of the staff identity (first slice of `signOutEverywhere`,
- * `FND-FR-76`): end the session, drop every query and toast, then
- * hard-navigate so no in-memory state of this user survives. The offline
- * queue, sockets, IndexedDB and service-worker steps join here as those
- * layers land.
+ * The browser's staff API client (PRD 00 `FND-FR-21`): a 401 sends the user
+ * to `/login?returnTo=<here>&reason=session-expired`.
+ */
+export function browserStaffClient(): PolicyClient {
+  client ??= createStaffClient({
+    baseUrl: publicEnv().PUBLIC_API_BASE,
+    onUnauthorized: () => {
+      window.location.assign(
+        loginUrl(returnToFromUrl(new URL(window.location.href)), 'session-expired'),
+      );
+    },
+  });
+  return client;
+}
+
+/** What the sign-up form chose, held for the tab until the first session (AUTH-FR-09). */
+export interface PendingSignupConsent {
+  marketing: boolean;
+}
+
+/** The consent policy version the API records when none is sent. */
+export const CONSENT_VERSION = '1.0';
+
+/**
+ * Everything that happens right after any successful sign-in, before the
+ * redirect: purge a previous user's leftovers on this device (`FND-FR-77`)
+ * and record the sign-up consent choices if this tab holds them
+ * (`AUTH-FR-09`). A failed consent post is not fatal: the consent
+ * interstitial asks again (`AUTH-FR-30`).
+ */
+export async function afterSignIn(user: { id: string }): Promise<void> {
+  const areas = browserStorage();
+  adoptUser(areas, user.id);
+  const pending = readStored<PendingSignupConsent>(areas, STORAGE_KEYS.pendingSignupConsent);
+  if (!pending) return;
+  try {
+    await recordConsent(browserStaffClient(), {
+      version: CONSENT_VERSION,
+      consents: [
+        { type: 'essential', granted: true },
+        { type: 'data_processing', granted: true },
+        { type: 'marketing', granted: pending.marketing },
+      ].filter((c) => (CONSENT_TYPES as readonly string[]).includes(c.type)) as {
+        type: 'essential' | 'data_processing' | 'marketing';
+        granted: boolean;
+      }[],
+    });
+    removeStored(areas, STORAGE_KEYS.pendingSignupConsent);
+  } catch {
+    // Kept for the interstitial; nothing to tell the user yet.
+  }
+}
+
+/**
+ * Sign out of the staff identity (`signOutEverywhere`, `FND-FR-76`): end the
+ * session, drop every query and toast, remove user-scoped storage (the setup
+ * draft among it), then hard-navigate so no in-memory state of this user
+ * survives. The offline queue, sockets, IndexedDB and service-worker steps
+ * join here as those layers land.
  */
 export async function signOutEverywhere(queryClient: QueryClient): Promise<void> {
   try {
     await browserStaffAuth().signOut();
   } finally {
     await clearAllQueries(queryClient);
+    clearUserStorage(browserStorage());
     toast.clear();
     window.location.assign('/login');
   }

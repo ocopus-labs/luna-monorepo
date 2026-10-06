@@ -92,4 +92,13 @@ describe('OtpInput, RadioGroup, Select, Combobox, Textarea, Switch, TimeInput, S
     await user.click(screen.getByRole('button', { name: /Essentials/ }));
     expect(values()[8]).toBe('essentials');
   });
+
+  it('FileButton opens a labelled file input and hands over the file', async () => {
+    const user = userEvent.setup();
+    render(ControlsHarness);
+    const input = screen.getByLabelText('Upload a .csv file');
+    expect(input).toHaveAttribute('type', 'file');
+    await user.upload(input, new File(['name,price'], 'menu.csv', { type: 'text/csv' }));
+    expect(screen.getByTestId('file')).toHaveTextContent('menu.csv');
+  });
 });

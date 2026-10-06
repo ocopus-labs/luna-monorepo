@@ -1,80 +1,202 @@
 <script lang="ts">
-  import ArrowRight from '@lucide/svelte/icons/arrow-right';
+  import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import {
+    isAuthCode,
+    normaliseBackupCode,
     postSignInPath,
     safeReturnTo,
-    toPresentedError,
+    toPresentedAuthError,
+    validateEmail,
+    validateOtp,
     type PresentedError,
+    type StaffUser,
   } from '@ocopus/client-core';
-  import { Button, Checkbox, Field, Input, PasswordInput } from '@ocopus/ui';
+  import { Button, Checkbox, Field, Input, OtpInput, PasswordInput } from '@ocopus/ui';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
+  import AuthHeading from '$lib/auth/AuthHeading.svelte';
+  import FormAlert from '$lib/auth/FormAlert.svelte';
+  import OrDivider from '$lib/auth/OrDivider.svelte';
+  import ResendCode from '$lib/auth/ResendCode.svelte';
   import { publicEnv } from '$lib/env';
+  import { FormField, validateFields } from '$lib/forms/field.svelte';
   import { RetryCountdown } from '$lib/session/retry-countdown.svelte';
-  import { browserStaffAuth } from '$lib/session/staff';
+  import { afterSignIn, browserStaffAuth } from '$lib/session/staff';
   import GoogleIcon from '$lib/shell/GoogleIcon.svelte';
 
-  const appName = publicEnv().PUBLIC_APP_NAME;
-  const returnTo = $derived(safeReturnTo(page.url.searchParams.get('returnTo')));
-  const sessionExpired = $derived(page.url.searchParams.get('reason') === 'session-expired');
+  const { PUBLIC_APP_NAME: appName, PUBLIC_SUPPORT_EMAIL: support } = publicEnv();
+  const params = $derived(page.url.searchParams);
+  const returnTo = $derived(safeReturnTo(params.get('returnTo')));
 
-  let step = $state<'password' | 'two-factor'>('password');
-  let email = $state('');
-  let password = $state('');
+  type Step = 'password' | 'totp' | 'backup' | 'verify';
+  let step = $state<Step>('password');
+
+  const email = new FormField(page.url.searchParams.get('email') ?? '', validateEmail);
+  const password = new FormField('', (v) => (v ? null : 'Enter your password.'));
+  const code = new FormField('', (v) => validateOtp(v));
+  const backup = new FormField('', (v) =>
+    normaliseBackupCode(v).length >= 8 ? null : 'Enter one of your backup codes.',
+  );
   let rememberMe = $state(true);
-  let code = $state('');
   let trustDevice = $state(false);
   let submitting = $state(false);
   let googleLoading = $state(false);
   let failure = $state<PresentedError | null>(null);
+  let banned = $state<string | null>(null);
+  let notice = $state<string | null>(null);
   const countdown = new RetryCountdown();
-
   $effect(() => () => countdown.stop());
 
   const blocked = $derived(submitting || googleLoading || countdown.active);
+  const googleError = $derived.by(() => {
+    const err = params.get('error');
+    if (!err) return null;
+    return err === 'access_denied'
+      ? 'Google sign-in was cancelled. Try again, or use your email and password.'
+      : "Google sign-in didn't finish. Try again, or use your email and password.";
+  });
+  const pageNotice = $derived.by(() => {
+    if (params.get('verified') === '1') return 'Email verified. Sign in to continue.';
+    if (params.get('reset') === '1') return 'Password updated. Sign in with your new password.';
+    if (params.get('reason') === 'session-expired')
+      return 'Your session expired. Sign in again to continue.';
+    return null;
+  });
 
-  function fail(error: unknown) {
-    failure = toPresentedError(error);
-    if (failure.kind === 'rate-limited') countdown.start(failure.retryAfterSeconds ?? 30);
+  function fail(error: unknown): PresentedError {
+    const presented = toPresentedAuthError(error);
+    failure = presented;
+    if (presented.kind === 'rate-limited') countdown.start(presented.retryAfterSeconds ?? 30);
+    return presented;
   }
 
-  async function finish(user: { role?: string | null }) {
+  async function finish(user: StaffUser) {
+    await afterSignIn(user);
     await goto(postSignInPath(user, returnTo), { invalidateAll: true, replaceState: true });
   }
 
   async function signIn(event: SubmitEvent) {
     event.preventDefault();
     if (blocked) return;
-    submitting = true;
     failure = null;
+    banned = null;
+    if (!validateFields([email, password])) return;
+    submitting = true;
     try {
-      const result = await browserStaffAuth().signInEmail({ email, password, rememberMe });
+      const result = await browserStaffAuth().signInEmail({
+        email: email.value.trim(),
+        password: password.value,
+        rememberMe,
+      });
       if (result.kind === 'two-factor') {
-        step = 'two-factor';
-        password = '';
+        step = 'totp';
+        notice = null;
       } else {
         await finish(result.user);
+        return;
       }
     } catch (error) {
-      fail(error);
+      const presented = fail(error);
+      if (isAuthCode(presented, 'EMAIL_NOT_VERIFIED')) {
+        failure = null;
+        await startVerification();
+      } else if (isAuthCode(presented, 'BANNED_USER')) {
+        failure = null;
+        banned = presented.message;
+      } else if (isAuthCode(presented, 'INVALID_EMAIL_OR_PASSWORD')) {
+        password.reset('');
+        password.ref?.focus();
+      }
     } finally {
       submitting = false;
     }
   }
 
-  async function verify(event: SubmitEvent) {
-    event.preventDefault();
-    if (blocked) return;
-    submitting = true;
-    failure = null;
+  async function startVerification() {
+    step = 'verify';
+    code.reset('');
     try {
-      const { user } = await browserStaffAuth().verifyTotp({ code: code.trim(), trustDevice });
-      await finish(user);
+      await browserStaffAuth().sendVerificationOtp({
+        email: email.value.trim(),
+        type: 'email-verification',
+      });
     } catch (error) {
       fail(error);
+    }
+  }
+
+  async function resendVerification(): Promise<boolean> {
+    failure = null;
+    try {
+      await browserStaffAuth().sendVerificationOtp({
+        email: email.value.trim(),
+        type: 'email-verification',
+      });
+      notice = 'We sent a new code.';
+      return true;
+    } catch (error) {
+      fail(error);
+      return false;
+    }
+  }
+
+  async function verifyEmail(event?: SubmitEvent) {
+    event?.preventDefault();
+    if (blocked) return;
+    failure = null;
+    if (!validateFields([code])) return;
+    submitting = true;
+    try {
+      await browserStaffAuth().verifyEmailOtp({ email: email.value.trim(), otp: code.value });
+      step = 'password';
+      notice = 'Email verified. Enter your password again to sign in.';
+      password.reset('');
+    } catch (error) {
+      const presented = fail(error);
+      if (isAuthCode(presented, 'INVALID_OTP', 'OTP_EXPIRED', 'TOO_MANY_ATTEMPTS')) {
+        code.reset('');
+        code.ref?.focus();
+      }
     } finally {
       submitting = false;
     }
+  }
+
+  async function verifySecondFactor(event?: SubmitEvent) {
+    event?.preventDefault();
+    if (blocked) return;
+    failure = null;
+    const field = step === 'totp' ? code : backup;
+    if (!validateFields([field])) return;
+    submitting = true;
+    try {
+      const auth = browserStaffAuth();
+      const { user } =
+        step === 'totp'
+          ? await auth.verifyTotp({ code: code.value, trustDevice })
+          : await auth.verifyBackupCode({ code: normaliseBackupCode(backup.value), trustDevice });
+      await finish(user);
+      return;
+    } catch (error) {
+      const presented = fail(error);
+      if (isAuthCode(presented, 'INVALID_TWO_FACTOR_COOKIE', 'TWO_FACTOR_NOT_ENABLED')) {
+        backToPassword();
+        failure = presented;
+      } else {
+        field.reset('');
+        field.ref?.focus();
+      }
+    } finally {
+      submitting = false;
+    }
+  }
+
+  function backToPassword() {
+    step = 'password';
+    code.reset('');
+    backup.reset('');
+    failure = null;
+    notice = null;
   }
 
   async function signInWithGoogle() {
@@ -82,7 +204,7 @@
     googleLoading = true;
     failure = null;
     try {
-      // Better Auth returns to this absolute, same-origin URL after Google.
+      // AUTH-FR-04: absolute, same-origin URLs only.
       const callbackURL = new URL(returnTo, window.location.origin).toString();
       const errorCallbackURL = new URL('/login', window.location.origin).toString();
       const { url } = await browserStaffAuth().signInSocial({
@@ -96,131 +218,222 @@
       googleLoading = false;
     }
   }
+
+  const titles: Record<Step, string> = {
+    password: 'Sign in',
+    totp: 'Two-step verification',
+    backup: 'Use a backup code',
+    verify: 'Verify your email',
+  };
+  const signupHref = $derived(
+    params.get('returnTo') ? `/register?returnTo=${encodeURIComponent(returnTo)}` : '/register',
+  );
 </script>
 
-<svelte:head><title>Sign in · {appName}</title></svelte:head>
+<svelte:head><title>{titles[step]} · {appName}</title></svelte:head>
 
-<div class="flex flex-col gap-8">
-  <div class="flex flex-col gap-2">
-    <h1 class="text-2xl font-semibold tracking-tight text-foreground">
-      {step === 'password' ? 'Sign in to your account' : 'Two-step verification'}
-    </h1>
-    <p class="text-sm text-muted-foreground">
-      {step === 'password'
-        ? 'Enter your email and password, or continue with Google.'
-        : 'Enter the 6-digit code from your authenticator app.'}
-    </p>
-  </div>
+{#if step === 'password'}
+  <AuthHeading title="Sign in to {appName}" focusKey={step}>
+    Use the email you registered with, or continue with Google.
+  </AuthHeading>
 
-  {#if sessionExpired && !failure}
-    <p
-      role="status"
-      class="rounded-lg border border-info/30 bg-info-soft px-4 py-3 text-sm text-info-soft-foreground"
-    >
-      Your session expired. Sign in again to continue.
-    </p>
+  {#if banned}
+    <FormAlert title="This account is suspended">
+      {banned}
+      {#if support}
+        Write to <a href="mailto:{support}">{support}</a> if you think this is a mistake.
+      {/if}
+    </FormAlert>
+  {:else if failure}
+    <FormAlert message={failure.message}>
+      {failure.message}
+      {#if countdown.active}<span class="tabular-nums">Try again in {countdown.remaining} s.</span
+        >{/if}
+    </FormAlert>
+  {:else if googleError}
+    <FormAlert message={googleError} />
+  {:else if notice || pageNotice}
+    <FormAlert
+      tone={!notice && params.get('reason') === 'session-expired' ? 'info' : 'success'}
+      message={notice ?? pageNotice}
+    />
   {/if}
+
+  <form method="post" class="flex flex-col gap-5" onsubmit={signIn} novalidate>
+    <Field.Root>
+      <Field.Label>Email</Field.Label>
+      <Input
+        required
+        type="email"
+        name="email"
+        autocomplete="username"
+        inputmode="email"
+        autocapitalize="off"
+        spellcheck={false}
+        placeholder="you@restaurant.in"
+        bind:value={email.value}
+        bind:ref={email.ref}
+        onblur={email.blur}
+      />
+      <Field.Error message={email.error} />
+    </Field.Root>
+    <Field.Root>
+      <div class="flex items-center justify-between gap-3">
+        <Field.Label>Password</Field.Label>
+        <a
+          href="/forgot-password{email.value
+            ? `?email=${encodeURIComponent(email.value.trim())}`
+            : ''}"
+          class="-my-3 inline-flex min-h-11 items-center rounded-md text-sm font-medium text-primary underline-offset-4 hover:underline"
+        >
+          Forgot password?
+        </a>
+      </div>
+      <PasswordInput
+        required
+        name="password"
+        autocomplete="current-password"
+        bind:value={password.value}
+        bind:ref={password.ref}
+        onblur={password.blur}
+      />
+      <Field.Error message={password.error} />
+    </Field.Root>
+    <Field.Root orientation="horizontal">
+      <Checkbox bind:checked={rememberMe} name="rememberMe" />
+      <Field.Label class="font-normal">Keep me signed in</Field.Label>
+      <Field.Description class="basis-full pl-8 text-xs">
+        Untick on shared devices such as POS terminals and tablets.
+      </Field.Description>
+    </Field.Root>
+    <Button type="submit" block loading={submitting} disabled={countdown.active || googleLoading}>
+      {submitting ? 'Signing in…' : 'Sign in'}
+    </Button>
+  </form>
+
+  <OrDivider />
+
+  <Button
+    variant="outline"
+    block
+    loading={googleLoading}
+    disabled={blocked}
+    onclick={signInWithGoogle}
+  >
+    {#if !googleLoading}<GoogleIcon />{/if} Continue with Google
+  </Button>
+
+  <p class="text-sm text-muted-foreground">
+    New here?
+    <a href={signupHref} class="font-medium text-primary underline-offset-4 hover:underline">
+      Create an account
+    </a>
+  </p>
+{:else if step === 'verify'}
+  <AuthHeading title="Verify your email" focusKey={step}>
+    We sent a 6-digit code to <span class="font-medium text-foreground">{email.value.trim()}</span>.
+    It expires in 5&nbsp;minutes.
+  </AuthHeading>
 
   {#if failure}
-    <p
-      role="alert"
-      class="rounded-lg border border-destructive/30 bg-destructive-soft px-4 py-3 text-sm text-destructive-soft-foreground"
-    >
-      {failure.message}
-      {#if countdown.active}
-        Try again in {countdown.remaining} s.
-      {/if}
-    </p>
+    <FormAlert message={failure.message} />
+  {:else if notice}
+    <FormAlert tone="success" message={notice} />
   {/if}
 
-  {#if step === 'password'}
-    <form class="flex flex-col gap-5" onsubmit={signIn} novalidate>
-      <Field.Root required>
-        <Field.Label>Email</Field.Label>
-        <Input
-          type="email"
-          name="email"
-          autocomplete="username"
-          inputmode="email"
-          autocapitalize="off"
-          spellcheck={false}
-          bind:value={email}
-        />
-      </Field.Root>
-      <Field.Root required>
-        <div class="flex items-center justify-between gap-3">
-          <Field.Label>Password</Field.Label>
-          <a
-            href="/forgot-password"
-            class="-my-3 inline-flex min-h-11 items-center rounded-md text-sm font-medium text-primary underline-offset-4 hover:underline"
-          >
-            Forgot password?
-          </a>
-        </div>
-        <PasswordInput name="password" autocomplete="current-password" bind:value={password} />
-      </Field.Root>
-      <Field.Root orientation="horizontal">
-        <Checkbox bind:checked={rememberMe} name="rememberMe" />
-        <Field.Label class="font-normal">Keep me signed in on this device</Field.Label>
-      </Field.Root>
-      <Button type="submit" block loading={submitting} disabled={blocked || !email || !password}>
-        Sign in <ArrowRight />
-      </Button>
-    </form>
-
-    <div class="flex items-center gap-3 text-xs text-muted-foreground">
-      <span class="h-px flex-1 bg-border"></span>
-      or continue with
-      <span class="h-px flex-1 bg-border"></span>
-    </div>
-
-    <Button
-      variant="outline"
-      block
-      loading={googleLoading}
-      disabled={blocked}
-      onclick={signInWithGoogle}
-    >
-      <GoogleIcon /> Sign in with Google
+  <form method="post" class="flex flex-col gap-5" onsubmit={verifyEmail} novalidate>
+    <Field.Root>
+      <Field.Label>Verification code</Field.Label>
+      <OtpInput
+        bind:value={code.value}
+        bind:ref={code.ref}
+        autofocus
+        onComplete={() => verifyEmail()}
+      />
+      <Field.Error message={code.error} />
+    </Field.Root>
+    <Button type="submit" block loading={submitting} disabled={countdown.active}>
+      {submitting ? 'Verifying…' : 'Verify email'}
     </Button>
+  </form>
+  <ResendCode onResend={resendVerification} />
+  <Button variant="ghost" class="self-start" onclick={backToPassword}>
+    <ArrowLeft /> Use a different email
+  </Button>
+{:else}
+  <AuthHeading title={titles[step]} focusKey={step}>
+    {#if step === 'totp'}
+      Enter the 6-digit code from your authenticator app.
+    {:else}
+      Enter one of the backup codes you saved when you turned on two-step verification. Each code
+      works once.
+    {/if}
+  </AuthHeading>
 
-    <p class="text-sm text-muted-foreground">
-      Don't have an account?
-      <a href="/register" class="font-medium text-primary underline-offset-4 hover:underline">
-        Sign up
-      </a>
-    </p>
-  {:else}
-    <form class="flex flex-col gap-5" onsubmit={verify} novalidate>
-      <Field.Root required>
-        <Field.Label>Authentication code</Field.Label>
-        <Input
-          name="code"
-          inputmode="numeric"
-          autocomplete="one-time-code"
-          maxlength={6}
-          pattern="[0-9]*"
-          bind:value={code}
-        />
-      </Field.Root>
-      <Field.Root orientation="horizontal">
-        <Checkbox bind:checked={trustDevice} name="trustDevice" />
-        <Field.Label class="font-normal">Trust this device for 30 days</Field.Label>
-      </Field.Root>
-      <Button type="submit" block loading={submitting} disabled={blocked || code.trim().length < 6}>
-        Verify
-      </Button>
-      <Button
-        variant="ghost"
-        block
-        onclick={() => {
-          step = 'password';
-          code = '';
-          failure = null;
-        }}
-      >
-        Use a different account
-      </Button>
-    </form>
+  {#if failure}
+    <FormAlert message={failure.message}>
+      {failure.message}
+      {#if step === 'backup' && isAuthCode(failure, 'INVALID_BACKUP_CODE') && support}
+        No codes left? Write to <a href="mailto:{support}">{support}</a> to reset two-step verification.
+      {/if}
+      {#if countdown.active}<span class="tabular-nums">Try again in {countdown.remaining} s.</span
+        >{/if}
+    </FormAlert>
   {/if}
-</div>
+
+  <form method="post" class="flex flex-col gap-5" onsubmit={verifySecondFactor} novalidate>
+    {#if step === 'totp'}
+      <Field.Root>
+        <Field.Label>Authentication code</Field.Label>
+        <OtpInput
+          bind:value={code.value}
+          bind:ref={code.ref}
+          autofocus
+          onComplete={() => verifySecondFactor()}
+        />
+        <Field.Error message={code.error} />
+      </Field.Root>
+    {:else}
+      <Field.Root>
+        <Field.Label>Backup code</Field.Label>
+        <Input
+          name="backup-code"
+          autocomplete="one-time-code"
+          autocapitalize="characters"
+          spellcheck={false}
+          class="font-medium tracking-widest uppercase"
+          placeholder="XXXXXXXXXX"
+          bind:value={backup.value}
+          bind:ref={backup.ref}
+          onblur={backup.blur}
+        />
+        <Field.Error message={backup.error} />
+      </Field.Root>
+    {/if}
+    <Field.Root orientation="horizontal">
+      <Checkbox bind:checked={trustDevice} name="trustDevice" />
+      <Field.Label class="font-normal">Trust this device for 30 days</Field.Label>
+    </Field.Root>
+    <Button type="submit" block loading={submitting} disabled={countdown.active}>
+      {submitting ? 'Checking…' : 'Verify'}
+    </Button>
+  </form>
+
+  <div class="flex flex-col items-start gap-1">
+    <Button
+      variant="link"
+      class="px-0"
+      onclick={() => {
+        step = step === 'totp' ? 'backup' : 'totp';
+        failure = null;
+        code.reset('');
+        backup.reset('');
+      }}
+    >
+      {step === 'totp' ? 'Use a backup code instead' : 'Use your authenticator app instead'}
+    </Button>
+    <Button variant="ghost" class="-ml-4" onclick={backToPassword}>
+      <ArrowLeft /> Back to sign in
+    </Button>
+  </div>
+{/if}

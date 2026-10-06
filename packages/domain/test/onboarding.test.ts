@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from 'vitest';
 import {
   COUNTRIES,
   INDIAN_PINCODE_PATTERN,
@@ -8,55 +8,55 @@ import {
   menuTemplatesFor,
   suggestedGstRate,
   suggestedRegimeFor,
-} from "../src";
+} from '../src';
 
-describe("onboarding vocabularies (PRD 02 §6)", () => {
-  it("maps countries to regimes generically (ONB-FR-21, G3)", () => {
-    expect(suggestedRegimeFor("in")).toBe("gst_india");
-    expect(suggestedRegimeFor("uk")).toBe("vat_uk");
-    expect(suggestedRegimeFor("GB")).toBe("vat_uk");
-    expect(suggestedRegimeFor("us")).toBe("sales_tax_us");
-    expect(findCountry("uk")).toMatchObject({
-      defaultCurrency: "GBP",
-      defaultTimezone: "Europe/London",
+describe('onboarding vocabularies (PRD 02 §6)', () => {
+  it('maps countries to regimes generically (ONB-FR-21, G3)', () => {
+    expect(suggestedRegimeFor('in')).toBe('gst_india');
+    expect(suggestedRegimeFor('uk')).toBe('vat_uk');
+    expect(suggestedRegimeFor('GB')).toBe('vat_uk');
+    expect(suggestedRegimeFor('us')).toBe('sales_tax_us');
+    expect(findCountry('uk')).toMatchObject({
+      defaultCurrency: 'GBP',
+      defaultTimezone: 'Europe/London',
     });
   });
 
-  it("offers only launch countries through the launch config", () => {
+  it('offers only launch countries through the launch config', () => {
     const offered = COUNTRIES.filter((c) =>
       LAUNCH_CONFIG.launchCountries.includes(c.iso),
     );
-    expect(offered.map((c) => c.id)).toEqual(["in"]);
+    expect(offered.map((c) => c.id)).toEqual(['in']);
   });
 
-  it("lists 36 states and UTs with unique GST codes", () => {
+  it('lists 36 states and UTs with unique GST codes', () => {
     expect(INDIAN_STATES).toHaveLength(36);
     expect(new Set(INDIAN_STATES.map((s) => s.gstCode)).size).toBe(36);
   });
 
-  it("validates pincodes (FND-FR-113)", () => {
-    expect(INDIAN_PINCODE_PATTERN.test("12345")).toBe(false);
-    expect(INDIAN_PINCODE_PATTERN.test("560001")).toBe(true);
+  it('validates pincodes (FND-FR-113)', () => {
+    expect(INDIAN_PINCODE_PATTERN.test('12345')).toBe(false);
+    expect(INDIAN_PINCODE_PATTERN.test('560001')).toBe(true);
   });
 
-  it("never offers service-vertical templates at launch (ONB-FR-14)", () => {
-    expect(menuTemplatesFor("cafe").map((t) => t.key)).toEqual([
-      "cafe",
-      "bakery",
+  it('never offers service-vertical templates at launch (ONB-FR-14)', () => {
+    expect(menuTemplatesFor('cafe').map((t) => t.key)).toEqual([
+      'cafe',
+      'bakery',
     ]);
-    expect(menuTemplatesFor("restaurant").map((t) => t.key)).toEqual([
-      "indian",
-      "italian",
-      "fast-food",
+    expect(menuTemplatesFor('restaurant').map((t) => t.key)).toEqual([
+      'indian',
+      'italian',
+      'fast-food',
     ]);
-    const truck = menuTemplatesFor("food_truck").map((t) => t.key);
-    expect(truck).not.toContain("salon");
-    expect(truck).not.toContain("gym");
+    const truck = menuTemplatesFor('food_truck').map((t) => t.key);
+    expect(truck).not.toContain('salon');
+    expect(truck).not.toContain('gym');
     expect(truck.length).toBeGreaterThan(3);
   });
 
-  it("suggests 5% GST for food service", () => {
-    expect(suggestedGstRate("food_truck")).toBe(5);
-    expect(suggestedGstRate("retail")).toBe(18);
+  it('suggests 5% GST for food service', () => {
+    expect(suggestedGstRate('food_truck')).toBe(5);
+    expect(suggestedGstRate('retail')).toBe(18);
   });
 });

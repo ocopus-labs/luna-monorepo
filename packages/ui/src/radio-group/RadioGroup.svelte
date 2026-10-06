@@ -92,7 +92,6 @@
               'hover:bg-muted/60 data-[state=checked]:border-primary data-[state=checked]:bg-accent',
               'data-[state=checked]:ring-1 data-[state=checked]:ring-primary',
               'data-disabled:opacity-60 data-disabled:hover:bg-card',
-              invalid && 'border-destructive',
             )
           : 'min-h-11 rounded-lg px-1 py-2.5 data-disabled:opacity-60',
       )}

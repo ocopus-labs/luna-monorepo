@@ -1,0 +1,193 @@
+<script lang="ts">
+  import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
+  import CircleCheck from '@lucide/svelte/icons/circle-check';
+  import CircleDashed from '@lucide/svelte/icons/circle-dashed';
+  import CircleMinus from '@lucide/svelte/icons/circle-minus';
+  import { ONBOARDING_STEP_LABELS } from '@ocopus/domain';
+  import {
+    fetchPaymentCredentials,
+    hoursReadiness,
+    paymentsReadiness,
+    serviceChargeReadiness,
+    toPresentedError,
+    type Readiness,
+  } from '@ocopus/client-core';
+  import { Alert, Badge, Button, Skeleton } from '@ocopus/ui';
+  import { tenantBase } from '$lib/tenant/paths';
+  import { browserStaffClient } from '$lib/session/staff';
+  import HoursSheet from '../HoursSheet.svelte';
+  import type { Wizard } from '../wizard.svelte';
+
+  /**
+   * Step 6 (PRD 02 §5.8, ONB-FR-27/-28/-31): what's done or skipped, what's
+   * recommended next (state derived on render, never stored, never blocking)
+   * and Launch.
+   */
+  interface Props {
+    wizard: Wizard;
+    canReadCredentials: boolean;
+    canSaveHours: boolean;
+    launchError: string | null;
+    onGoTo: (step: 'catalog' | 'tables' | 'payment') => void;
+  }
+
+  let { wizard, canReadCredentials, canSaveHours, launchError, onGoTo }: Props = $props();
+  const business = $derived(wizard.business!);
+  const base = $derived(tenantBase(business.type, business.slug));
+
+  let payments = $state<Readiness | { status: 'loading' } | { status: 'error'; detail: string }>({
+    status: 'loading',
+  });
+  let hoursOpen = $state(false);
+
+  async function readPayments() {
+    if (!canReadCredentials) {
+      payments = { status: 'unknown', detail: 'An owner can connect a payment gateway' };
+      return;
+    }
+    payments = { status: 'loading' };
+    try {
+      payments = paymentsReadiness(
+        await fetchPaymentCredentials(browserStaffClient(), business.id),
+      );
+    } catch (error) {
+      payments = { status: 'error', detail: toPresentedError(error).message };
+    }
+  }
+  $effect(() => {
+    void readPayments();
+  });
+
+  const hours = $derived(hoursReadiness(business.businessHours));
+  const serviceCharge = serviceChargeReadiness();
+
+  const optional = $derived(
+    (['catalog', 'tables', 'payment'] as const)
+      .filter((id) => wizard.visible.includes(id))
+      .map((id) => {
+        const step = wizard.steps.find((s) => s.id === id)!;
+        const href =
+          id === 'catalog'
+            ? `${base}/menu/items`
+            : id === 'tables'
+              ? `${base}/tables/layout`
+              : `${base}/settings/payments`;
+        return {
+          id,
+          label: ONBOARDING_STEP_LABELS[id],
+          state: step.state,
+          summary: step.summary,
+          href,
+        };
+      }),
+  );
+</script>
+
+<div class="flex flex-col gap-8">
+  {#if launchError}
+    <Alert tone="destructive" title="Couldn't launch yet">
+      {launchError} Nothing was lost; try again.
+    </Alert>
+  {/if}
+
+  <section class="flex flex-col gap-3" aria-labelledby="review-setup">
+    <h3 id="review-setup" class="text-sm font-semibold text-foreground">Your setup</h3>
+    <ul class="flex flex-col divide-y rounded-xl border">
+      {#each optional as row (row.id)}
+        <li class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3">
+          {#if row.state === 'done'}
+            <CircleCheck class="size-5 shrink-0 text-success" aria-hidden="true" />
+          {:else if row.state === 'skipped'}
+            <CircleMinus class="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+          {:else}
+            <CircleDashed class="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+          {/if}
+          <div class="flex min-w-0 flex-1 flex-col">
+            <span class="text-sm font-medium text-foreground">{row.label}</span>
+            <span class="text-sm text-muted-foreground">
+              {row.state === 'done'
+                ? (row.summary ?? 'Done')
+                : row.state === 'skipped'
+                  ? 'Skipped. You can do it after launch.'
+                  : 'Not done yet'}
+            </span>
+          </div>
+          {#if row.state === 'done'}
+            <a
+              href={row.href}
+              class="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-primary underline-offset-4 hover:underline"
+            >
+              Open <ArrowUpRight class="size-4" aria-hidden="true" />
+            </a>
+          {:else}
+            <Button variant="outline" size="sm" onclick={() => onGoTo(row.id)}>
+              {row.state === 'skipped' ? 'Do it now' : 'Finish'}
+            </Button>
+          {/if}
+        </li>
+      {/each}
+    </ul>
+  </section>
+
+  <section class="flex flex-col gap-3" aria-labelledby="review-next">
+    <div class="flex flex-col gap-1">
+      <h3 id="review-next" class="text-sm font-semibold text-foreground">Recommended next</h3>
+      <p class="text-sm text-muted-foreground">
+        None of these block launch. Each takes a couple of minutes.
+      </p>
+    </div>
+    <ul class="flex flex-col divide-y rounded-xl border">
+      <li class="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
+        <div class="flex min-w-0 flex-1 flex-col">
+          <span class="text-sm font-medium text-foreground">Online payments</span>
+          {#if payments.status === 'loading'}
+            <Skeleton class="mt-1 h-3.5 w-40" />
+          {:else}
+            <span class="text-sm text-muted-foreground">{payments.detail}</span>
+          {/if}
+        </div>
+        {#if payments.status === 'ready'}
+          <Badge tone="success">Ready</Badge>
+        {:else if payments.status === 'attention'}
+          <Badge tone="warning">Needs attention</Badge>
+        {:else if payments.status === 'error'}
+          <Button variant="ghost" size="sm" onclick={readPayments}>Retry</Button>
+        {/if}
+        <a
+          href="{base}/settings/payment-credentials"
+          class="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-primary underline-offset-4 hover:underline"
+        >
+          Payment credentials <ArrowUpRight class="size-4" aria-hidden="true" />
+        </a>
+      </li>
+      <li class="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
+        <div class="flex min-w-0 flex-1 flex-col">
+          <span class="text-sm font-medium text-foreground">Opening hours</span>
+          <span class="text-sm text-muted-foreground">{hours.detail}</span>
+        </div>
+        <Badge tone={hours.status === 'ready' ? 'success' : 'warning'}>
+          {hours.status === 'ready' ? 'Ready' : 'Needs attention'}
+        </Badge>
+        {#if canSaveHours}
+          <Button variant="outline" size="sm" onclick={() => (hoursOpen = true)}>
+            {hours.status === 'ready' ? 'Edit hours' : 'Set hours'}
+          </Button>
+        {/if}
+      </li>
+      <li class="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
+        <div class="flex min-w-0 flex-1 flex-col">
+          <span class="text-sm font-medium text-foreground">Service charge</span>
+          <span class="text-sm text-muted-foreground">{serviceCharge.detail}</span>
+        </div>
+        <a
+          href="{base}/settings/tax"
+          class="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-primary underline-offset-4 hover:underline"
+        >
+          Tax &amp; charges <ArrowUpRight class="size-4" aria-hidden="true" />
+        </a>
+      </li>
+    </ul>
+  </section>
+</div>
+
+<HoursSheet bind:open={hoursOpen} {business} onSaved={(b) => (wizard.business = b)} />
