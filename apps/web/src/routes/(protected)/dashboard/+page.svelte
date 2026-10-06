@@ -183,7 +183,7 @@
               {#if row.setup}
                 {@const summary = resumeSummary(row.setup.state)}
                 <div
-                  class="grid items-center gap-x-6 gap-y-3 py-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,13rem)_auto]"
+                  class="grid items-center gap-x-6 gap-y-3 py-4 sm:grid-cols-[minmax(0,1fr)_17rem_auto]"
                 >
                   <div class="flex min-w-0 items-center gap-4">
                     {@render monogram(row.name, row.palette)}
@@ -200,14 +200,17 @@
                   </div>
                   {#if summary.progress}
                     <div class="flex flex-col gap-1.5">
-                      <div class="flex items-baseline justify-between gap-2 text-xs">
-                        <span class="font-medium text-foreground tabular-nums"
-                          >{summary.progress.label}</span
+                      <p class="flex min-w-0 items-baseline gap-1.5 text-xs">
+                        <span
+                          class="shrink-0 font-medium whitespace-nowrap text-foreground tabular-nums"
+                          >{summary.progress.done} of {summary.progress.total} steps</span
                         >
-                        <span class="truncate text-muted-foreground"
-                          >Next: {summary.currentLabel}</span
+                        <span class="text-muted-foreground" aria-hidden="true">·</span>
+                        <span
+                          class="min-w-0 truncate text-muted-foreground"
+                          title="Next: {summary.currentLabel}">Next: {summary.currentLabel}</span
                         >
-                      </div>
+                      </p>
                       <Progress
                         hatched
                         value={summary.progress.done}

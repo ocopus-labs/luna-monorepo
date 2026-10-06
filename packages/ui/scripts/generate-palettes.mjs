@@ -23,7 +23,7 @@ const cr = (x, y) => { const a = lum(oklchToSrgb(...parse(x))), b = lum(oklchToS
 const ok = (L, C, H) => `oklch(${L.toFixed(3)} ${C.toFixed(3)} ${H})`;
 const STEPS = { 0: 0.995, 25: 0.985, 50: 0.972, 75: 0.958, 100: 0.94, 150: 0.912, 200: 0.87, 300: 0.74, 400: 0.6, 500: 0.5, 600: 0.43, 700: 0.36, 750: 0.31, 800: 0.27, 850: 0.235, 900: 0.205, 950: 0.172, 975: 0.155 };
 const themes = {
-  ledger: { label: 'Ledger: green-grey neutral, deep green', nH: 160, nC: 0.006, nCdark: 0.008, canvas: [0.938, 0.008], canvasDark: [0.118, 0.008], panelDark: [0.3, 0.06, 158], acc: { light: [0.4, 0.085, 158], dark: [0.78, 0.115, 158], softL: [0.95, 0.03, 158], softD: [0.29, 0.05, 158] } },
+  ledger: { label: 'Ledger: green-grey neutral, deep green', nH: 160, nC: 0.006, nCdark: 0.008, canvas: [0.938, 0.008], canvasDark: [0.118, 0.008], panelDark: [0.3, 0.06, 158], acc: { light: [0.4, 0.085, 158], dark: [0.66, 0.135, 156], softL: [0.95, 0.03, 158], softD: [0.29, 0.05, 158] } },
   graphite: { label: 'Graphite: cool graphite, ink blue', nH: 260, nC: 0.006, nCdark: 0.009, canvas: [0.942, 0.008], canvasDark: [0.118, 0.009], panelDark: [0.3, 0.07, 262], acc: { light: [0.47, 0.13, 262], dark: [0.74, 0.11, 262], softL: [0.955, 0.02, 262], softD: [0.29, 0.045, 262] } },
   stone: { label: 'Stone: off-white stone, near-black', nH: 70, nC: 0.004, nCdark: 0.004, canvas: [0.945, 0.005], canvasDark: [0.12, 0.004], panelDark: [0.27, 0.004, 70], acc: { light: [0.22, 0.004, 70], dark: [0.95, 0.004, 70], softL: [0.94, 0.004, 70], softD: [0.3, 0.004, 70] } },
 };

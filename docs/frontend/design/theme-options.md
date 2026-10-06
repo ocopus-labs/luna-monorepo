@@ -32,7 +32,7 @@ The first theme (deep teal on cool grey) read as generic. Three replacement pale
 
 | Palette | Neutral | Accent (light / dark) | Feels like | Screens |
 |---|---|---|---|---|
-| **Ledger** (default) | green-grey (hue 160) | deep green `oklch(0.40 0.085 158)` / `oklch(0.78 0.115 158)`, lighter green ramp for soft fills | R12-style: deep green accent panels, hatched pending data, tinted canvas with an inset frame | `screens/theme-options/ledger-*` |
+| **Ledger** (default) | green-grey (hue 160) | deep green `oklch(0.40 0.085 158)` / `oklch(0.66 0.135 156)` (dark: a saturated mid-green fill with dark ink, 6.3:1, matching the deep-green accent panels), lighter green ramp for soft fills | R12-style: deep green accent panels, hatched pending data, tinted canvas with an inset frame | `screens/theme-options/ledger-*` |
 | **Graphite** | cool (hue 260) | ink blue `oklch(0.47 0.13 262)` / `oklch(0.74 0.11 262)` | crisp, software-like; closest to Linear and Stripe | `screens/theme-options/graphite-*` |
 | **Stone** | stone (hue 70, almost grey) | near-black `oklch(0.22 0.004 70)` / near-white `oklch(0.95 0.004 70)` | monochrome, brand-neutral; closest to Vercel and Mercury | `screens/theme-options/stone-*` |
 
