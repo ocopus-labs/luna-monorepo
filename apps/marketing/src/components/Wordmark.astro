@@ -1,0 +1,24 @@
+---
+import Mark from './Mark.astro';
+
+interface Props {
+	/** Renders for a dark band. */
+	night?: boolean;
+	class?: string;
+}
+const { night = false, class: klass = '' } = Astro.props;
+---
+
+<a
+	href="/"
+	class:list={['inline-flex items-center gap-2 no-underline', klass]}
+	aria-label="ocopus home"
+>
+	<Mark size={22} class={night ? 'text-brand' : 'text-brand-ink'} />
+	<span
+		class:list={[
+			'text-[1.0625rem] font-bold tracking-[-0.035em] leading-none',
+			night ? 'text-night-ink' : 'text-ink',
+		]}>ocopus</span
+	>
+</a>
