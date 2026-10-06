@@ -33,18 +33,18 @@ import type {
 
 /**
  * Catalog API capabilities that land with the catalog API batch
- * (`feat/catalog-api`). Each switch hides its control until the API serves
- * it (capability `backed: false`, PRD 00 §4): no search box that silently
+ * (`feat/catalog-api`). All three shipped with PR #50; each switch still hides its control on an
+ * API that doesn't serve it (capability `backed: false`, PRD 00 §4): no search box that silently
  * ignores the query, no bulk price that 404s, no modifier link that isn't
  * stored.
  */
 export const CATALOG_API = {
   /** BE-CAT-01: `GET items?q=` name search (CAT-FR-07). */
-  search: false,
+  search: true,
   /** BE-17: `PATCH items/bulk-price` reachable (CAT-FR-25). */
-  bulkPrice: false,
+  bulkPrice: true,
   /** BE-43: `modifierGroupIds` on items (CAT-FR-33). */
-  itemModifierGroups: false,
+  itemModifierGroups: true,
 } as const;
 
 export type CatalogApiFlags = { -readonly [K in keyof typeof CATALOG_API]: boolean };
@@ -85,6 +85,8 @@ export interface ItemQuery {
   readonly offset: number;
   readonly categoryId?: string;
   readonly q?: string;
+  /** `true` available only, `false` sold out only, absent both. */
+  readonly isAvailable?: boolean;
 }
 
 export async function fetchCatalogItems(
@@ -92,16 +94,19 @@ export async function fetchCatalogItems(
   businessId: string,
   query: ItemQuery,
 ): Promise<CatalogItemPage> {
-  const q: Record<string, string> = {
-    limit: String(query.limit),
-    offset: String(query.offset),
-  };
-  if (query.categoryId) q.categoryId = query.categoryId;
-  if (query.q && CATALOG_API.search) q.q = query.q;
   return parseCatalogItemPage(
     await unwrap(
       client.api.GET('/api/v1/business/{businessId}/menu/items', {
-        params: { path: { businessId }, query: q as { limit: string; offset: string } },
+        params: {
+          path: { businessId },
+          query: {
+            limit: query.limit,
+            offset: query.offset,
+            ...(query.categoryId ? { categoryId: query.categoryId } : {}),
+            ...(query.q && CATALOG_API.search ? { q: query.q } : {}),
+            ...(query.isAvailable !== undefined ? { isAvailable: query.isAvailable } : {}),
+          },
+        },
       }),
     ),
   );
@@ -143,8 +148,7 @@ export async function updateCatalogItem(
     await unwrap(
       client.api.PATCH('/api/v1/business/{businessId}/menu/items/{itemId}', {
         params: { path: { businessId, itemId } },
-        // Nullable keys clear a field (CAT-FR-12); the DTO marks them optional.
-        body: patch as Schema<'UpdateMenuItemDto'>,
+        body: patch,
       }),
     ),
   );
@@ -186,8 +190,7 @@ export async function setItemsAvailability(
     await unwrap(
       client.api.POST('/api/v1/business/{businessId}/menu/items/bulk-availability', {
         ...biz(businessId),
-        // The DTO isn't in the contract yet (CAT-25); the controller reads these two keys.
-        body: { itemIds: [...itemIds], isAvailable } as never,
+        body: { itemIds: [...itemIds], isAvailable },
       }),
     ),
   );

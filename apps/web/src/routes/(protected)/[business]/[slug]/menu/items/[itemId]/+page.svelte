@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { browser } from '$app/environment';
   import {
     catalogKeys,
     fetchCatalogCategories,
@@ -44,19 +45,19 @@
   const groups = createQuery(() => ({
     queryKey: catalogKeys.modifierGroups(businessId),
     queryFn: () => fetchModifierGroups(client, businessId),
-    enabled: catalog.access.linkModifierGroups,
+    enabled: browser && catalog.access.linkModifierGroups,
   }));
   const tax = createQuery(() => ({
     queryKey: ['biz', businessId, 'tax-settings'] as const,
     queryFn: () => fetchTaxSettings(client, businessId),
-    enabled: catalog.access.editItems,
+    enabled: browser && catalog.access.editItems,
     retry: false,
   }));
   // Combo parts deleted elsewhere are flagged (CAT-FR-21).
   const known = createQuery(() => ({
     queryKey: catalogKeys.items(businessId, { limit: 500, offset: 0 }),
     queryFn: () => fetchCatalogItems(client, businessId, { limit: 500, offset: 0 }),
-    enabled: item.data?.isCombo === true,
+    enabled: browser && item.data?.isCombo === true,
   }));
 
   const section = $derived(toSectionState(item, { isEmpty: () => false }));
@@ -66,18 +67,13 @@
       ? new DraftForm<MenuItemDraft>(itemDraft(item.data), menuItemDraftSchema({ itemId }))
       : null,
   );
-  const dropped = $derived(
-    (page.url.searchParams.get('dropped') ?? '').split(',').filter(Boolean),
-  );
+  const dropped = $derived((page.url.searchParams.get('dropped') ?? '').split(',').filter(Boolean));
 </script>
 
-<svelte:head><title>{item.data?.name ?? 'Item'} · Menu · {catalog.businessName}</title></svelte:head>
-
-<EditorHeader
-  title={item.data?.name ?? 'Item'}
-  backHref="{catalog.base}/items"
-  backLabel="Items"
+<svelte:head><title>{item.data?.name ?? 'Item'} · Menu · {catalog.businessName}</title></svelte:head
 >
+
+<EditorHeader title={item.data?.name ?? 'Item'} backHref="{catalog.base}/items" backLabel="Items">
   {#snippet actions()}
     {#if item.data && catalog.access.editItems}
       <Button variant="outline" href="{catalog.base}/items/new?from={item.data.id}">
@@ -96,7 +92,12 @@
     action="Back to items"
   />
 {:else}
-  <SectionView state={section} noun="this item" onRetry={() => item.refetch()} retrying={item.isFetching}>
+  <SectionView
+    state={section}
+    noun="this item"
+    onRetry={() => item.refetch()}
+    retrying={item.isFetching}
+  >
     {#snippet loading()}<EditorSkeleton />{/snippet}
     {#snippet empty()}{/snippet}
     {#snippet data(loaded: CatalogItem)}
@@ -107,7 +108,7 @@
           item={loaded}
           categories={categories.data}
           modifierGroups={catalog.access.linkModifierGroups ? (groups.data ?? []) : null}
-          defaultTaxRate={tax.data?.defaultTaxRate ?? null}
+          defaultTaxRate={tax.data?.enabled ? tax.data.defaultTaxRate : null}
           knownItemIds={known.data ? new Set(known.data.items.map((i) => i.id)) : null}
           {dropped}
         />

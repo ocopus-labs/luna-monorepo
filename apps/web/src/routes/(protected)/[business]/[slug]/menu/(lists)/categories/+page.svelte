@@ -91,7 +91,17 @@
   }
   async function confirmDelete() {
     if (!deleting) return;
-    await deleteCatalogCategory(client, businessId, deleting.id);
+    try {
+      await deleteCatalogCategory(client, businessId, deleting.id);
+    } catch (failure) {
+      const count = /with (\d+) items?/i.exec(toPresentedError(failure).message)?.[1];
+      if (!count) throw failure;
+      // CAT-FR-31: guidance, not the raw 400.
+      throw new Error(
+        `${count} ${count === '1' ? 'item is' : 'items are'} still in ${deleting.name}. Move ${count === '1' ? 'it' : 'them'} to another category from the item page, then delete.`,
+        { cause: failure },
+      );
+    }
     await invalidateCatalog(queryClient, businessId);
     toast.success(`${deleting.name} deleted`);
   }
@@ -185,8 +195,7 @@
                   {#if !category.requiresKitchen}<Badge tone="outline">Counter</Badge>{/if}
                 </span>
                 {#if category.description}
-                  <span class="truncate text-sm text-muted-foreground">{category.description}</span
-                  >
+                  <span class="truncate text-sm text-muted-foreground">{category.description}</span>
                 {/if}
               </div>
               {#if category.itemCount !== null}

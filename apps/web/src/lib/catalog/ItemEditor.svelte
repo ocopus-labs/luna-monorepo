@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { browser } from '$app/environment';
   import {
     catalogKeys,
     createCatalogItem,
@@ -103,8 +104,8 @@
   const rateInEffect = $derived.by(() => {
     const custom = d.customTaxRate.trim();
     if (custom !== '' && /^\d+(\.\d{1,2})?$/.test(custom)) return `${custom}% GST on this item`;
-    return defaultTaxRate === null
-      ? 'The business GST rate applies.'
+    return defaultTaxRate === null || defaultTaxRate <= 0
+      ? 'No GST yet: the business has no GST rate set up.'
       : `${defaultTaxRate}% GST, the business rate`;
   });
 
@@ -138,7 +139,7 @@
         offset: 0,
         ...(comboQuery ? { q: comboQuery } : {}),
       }),
-    enabled: d.isCombo && !readOnly,
+    enabled: browser && d.isCombo && !readOnly,
   }));
   const comboOptions = $derived(
     (comboCandidates.data?.items ?? [])
@@ -297,7 +298,10 @@
         </Field.Root>
       </div>
       <Field.Root invalid={!!errors.description} data-field="description">
-        <Field.Label>Description <span class="font-normal text-muted-foreground">(optional)</span></Field.Label>
+        <Field.Label
+          >Description <span class="font-normal text-muted-foreground">(optional)</span
+          ></Field.Label
+        >
         <Textarea bind:value={d.description} rows={3} maxlength={500} />
         {#if errors.description}<Field.Error>{errors.description}</Field.Error>{/if}
       </Field.Root>
@@ -336,7 +340,12 @@
       title="Photo"
       description="Shown on your online menu and the POS tile. Square photos look best."
     >
-      <ImageField bind:value={d.image} name={d.name} disabled={readOnly} onBusy={(b) => (uploading = b)} />
+      <ImageField
+        bind:value={d.image}
+        name={d.name}
+        disabled={readOnly}
+        onBusy={(b) => (uploading = b)}
+      />
     </SettingsSection>
 
     <SettingsSection
@@ -452,11 +461,11 @@
                 {@render handle()}
                 <span class="w-5 text-sm text-muted-foreground tabular-nums">{index + 1}</span>
                 <div class="flex min-w-0 flex-1 flex-col">
-                  <span class="truncate text-sm font-medium"
-                    >{group?.name ?? 'Deleted group'}</span
-                  >
+                  <span class="truncate text-sm font-medium">{group?.name ?? 'Deleted group'}</span>
                   <span class="text-xs text-muted-foreground"
-                    >{group ? `${ruleText(group)} · ${group.options.length} options` : 'Remove it to save'}</span
+                    >{group
+                      ? `${ruleText(group)} · ${group.options.length} options`
+                      : 'Remove it to save'}</span
                   >
                 </div>
                 {#if !readOnly}
@@ -509,11 +518,10 @@
                 <li class="flex flex-wrap items-center gap-3 py-2">
                   <div class="flex min-w-0 flex-1 flex-col">
                     <span class="truncate text-sm font-medium">{component.name}</span>
-                    {#if component.deleted || isDeleted(component.menuItemId)}<span class="text-xs text-destructive"
-                        >Deleted item</span
+                    {#if component.deleted || isDeleted(component.menuItemId)}<span
+                        class="text-xs text-destructive">Deleted item</span
                       >{/if}
-                    {#if idError}<span class="text-xs text-destructive" role="alert"
-                        >{idError}</span
+                    {#if idError}<span class="text-xs text-destructive" role="alert">{idError}</span
                       >{/if}
                   </div>
                   <Field.Root invalid={!!qtyError} class="w-24 gap-1">
@@ -563,14 +571,20 @@
     >
       <div class="grid gap-5 sm:grid-cols-2">
         <Field.Root invalid={!!errors.taxCode} data-field="taxCode">
-          <Field.Label>HSN/SAC code <span class="font-normal text-muted-foreground">(optional)</span></Field.Label>
+          <Field.Label
+            >HSN/SAC code <span class="font-normal text-muted-foreground">(optional)</span
+            ></Field.Label
+          >
           <Input bind:value={d.taxCode} inputmode="numeric" maxlength={8} class="tabular-nums" />
           {#if errors.taxCode}<Field.Error>{errors.taxCode}</Field.Error>{:else}<Field.Description
               >Restaurant service is usually 996331.</Field.Description
             >{/if}
         </Field.Root>
         <Field.Root invalid={!!errors.customTaxRate} data-field="customTaxRate">
-          <Field.Label>GST rate (%) <span class="font-normal text-muted-foreground">(optional)</span></Field.Label>
+          <Field.Label
+            >GST rate (%) <span class="font-normal text-muted-foreground">(optional)</span
+            ></Field.Label
+          >
           <Input bind:value={d.customTaxRate} inputmode="decimal" class="tabular-nums" />
           {#if errors.customTaxRate}<Field.Error>{errors.customTaxRate}</Field.Error
             >{:else}<Field.Description>Leave empty to use the business rate.</Field.Description
@@ -589,12 +603,17 @@
     >
       <div class="grid gap-5 sm:grid-cols-2">
         <Field.Root invalid={!!errors.preparationTime} data-field="preparationTime">
-          <Field.Label>Prep time (minutes) <span class="font-normal text-muted-foreground">(optional)</span></Field.Label>
+          <Field.Label
+            >Prep time (minutes) <span class="font-normal text-muted-foreground">(optional)</span
+            ></Field.Label
+          >
           <Input bind:value={d.preparationTime} inputmode="numeric" class="tabular-nums" />
           {#if errors.preparationTime}<Field.Error>{errors.preparationTime}</Field.Error>{/if}
         </Field.Root>
         <Field.Root invalid={!!errors.barcode} data-field="barcode">
-          <Field.Label>Barcode <span class="font-normal text-muted-foreground">(optional)</span></Field.Label>
+          <Field.Label
+            >Barcode <span class="font-normal text-muted-foreground">(optional)</span></Field.Label
+          >
           <Input
             bind:value={d.barcode}
             maxlength={100}

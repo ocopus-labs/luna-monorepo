@@ -15,7 +15,9 @@ import { passConsent, settle, signIn } from '../e2e/support';
  *     --config tests/screens/playwright.config.ts catalog
  */
 
-const OUT = fileURLToPath(new URL('../../../../docs/frontend/design/screens/catalog/', import.meta.url));
+const OUT = fileURLToPath(
+  new URL('../../../../docs/frontend/design/screens/catalog/', import.meta.url),
+);
 const WIDTHS = (process.env.WIDTHS?.split(',').map(Number) ?? [375, 768, 1280]) as number[];
 const THEMES = (process.env.THEMES?.split(',') ?? ['light', 'dark']) as ('light' | 'dark')[];
 
@@ -103,11 +105,19 @@ test('catalog screens', async ({ browser }) => {
       user: ['owner', main.email],
       setup: (p) =>
         p.route('**/menu/items?*', (r) =>
-          r.fulfill({ status: 403, contentType: 'application/json', body: '{"message":"Forbidden"}' }),
+          r.fulfill({
+            status: 403,
+            contentType: 'application/json',
+            body: '{"message":"Forbidden"}',
+          }),
         ),
     },
     { name: '08-items-empty', path: `${b(empty)}/menu/items`, user: ['empty', empty.email] },
-    { name: '09-items-no-categories', path: `${b(blank)}/menu/items`, user: ['blank', blank.email] },
+    {
+      name: '09-items-no-categories',
+      path: `${b(blank)}/menu/items`,
+      user: ['blank', blank.email],
+    },
     { name: '10-items-staff', path: `${b(main)}/menu/items`, user: ['staff', staff.email] },
     { name: '11-menu-off', path: `${b(off)}/menu/items`, user: ['off', off.email] },
     { name: '12-item-new', path: `${b(main)}/menu/items/new`, user: ['owner', main.email] },
@@ -148,7 +158,11 @@ test('catalog screens', async ({ browser }) => {
         await p.keyboard.press('Alt+ArrowUp');
       },
     },
-    { name: '19-categories-empty', path: `${b(blank)}/menu/categories`, user: ['blank', blank.email] },
+    {
+      name: '19-categories-empty',
+      path: `${b(blank)}/menu/categories`,
+      user: ['blank', blank.email],
+    },
     { name: '20-pos-layout', path: `${b(main)}/menu/pos-layout`, user: ['owner', main.email] },
     {
       name: '21-more-sheet',
@@ -182,7 +196,10 @@ test('catalog screens', async ({ browser }) => {
         }
         await state.act?.(page);
         await page.waitForTimeout(400);
-        const dialog = await page.getByRole('dialog').isVisible().catch(() => false);
+        const dialog = await page
+          .getByRole('dialog')
+          .isVisible()
+          .catch(() => false);
         await page.screenshot({
           path: `${OUT}${state.name}-${width}-${theme}.png`,
           fullPage: !dialog,

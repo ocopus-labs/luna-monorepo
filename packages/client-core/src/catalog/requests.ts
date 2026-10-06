@@ -29,11 +29,8 @@ import type {
 /** A PATCH body: every optional key may also be `null` to clear it. */
 export type Patch<T> = { -readonly [K in keyof T]?: T[K] | null };
 
-export type CreateMenuItemRequest = Schema<'CreateMenuItemDto'> & {
-  /** BE-43 item ↔ modifier-group link, ordered. */
-  modifierGroupIds?: string[];
-};
-export type UpdateMenuItemRequest = Patch<CreateMenuItemRequest>;
+export type CreateMenuItemRequest = Schema<'CreateMenuItemDto'>;
+export type UpdateMenuItemRequest = Schema<'UpdateMenuItemDto'>;
 export type CategoryRequest = Schema<'CreateCategoryDto'>;
 export type ModifierGroupRequest = Schema<'CreateModifierGroupDto'>;
 

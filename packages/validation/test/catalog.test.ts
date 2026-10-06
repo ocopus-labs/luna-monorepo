@@ -48,6 +48,7 @@ describe('moneyString (CAT-FR-10, decimal-safe)', () => {
     ['-5', 'Enter an amount like 120 or 120.50.'],
     ['1,200', 'Enter an amount like 120 or 120.50.'],
     ['12.345', 'Use at most 2 decimal places.'],
+    ['10000000', 'That amount is too large.'],
   ])('refuses %j', (v, message) => {
     const r = inr.safeParse(v);
     expect(r.success).toBe(false);

@@ -11,7 +11,16 @@
     type PosTabType,
   } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
-  import { Badge, Button, ErrorState, Icon, IconButton, ReorderList, Skeleton, toast } from '@ocopus/ui';
+  import {
+    Badge,
+    Button,
+    ErrorState,
+    Icon,
+    IconButton,
+    ReorderList,
+    Skeleton,
+    toast,
+  } from '@ocopus/ui';
   import { catalogPage } from '$lib/catalog/access';
   import StateNotice from '$lib/section/StateNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
@@ -69,9 +78,7 @@
   });
   const isDefault = $derived(ready && (layout.data ?? []).length === 0);
   let entries = $derived(savedEntries);
-  const changed = $derived(
-    entries.map(ref).join() !== savedEntries.map(ref).join(),
-  );
+  const changed = $derived(entries.map(ref).join() !== savedEntries.map(ref).join());
   const hidden = $derived(
     ready
       ? [
@@ -97,7 +104,10 @@
         .filter((e) => names.has(ref(e)))
         .map((e) => ({ id: e.id, type: e.type, referenceId: e.referenceId }));
       const saved = await savePosLayout(client, businessId, tabs);
-      queryClient.setQueryData(catalogKeys.posLayout(businessId), saved.length ? saved : tabs.map((t, i) => ({ ...t, sortOrder: i })));
+      queryClient.setQueryData(
+        catalogKeys.posLayout(businessId),
+        saved.length ? saved : tabs.map((t, i) => ({ ...t, sortOrder: i })),
+      );
       await invalidateCatalog(queryClient, businessId);
       toast.success('POS tabs saved');
     } catch (failure) {
@@ -112,8 +122,8 @@
 
 <div class="flex min-w-0 flex-col gap-5">
   <p class="max-w-2xl text-sm text-muted-foreground">
-    The tabs across the top of the POS, left to right. Staff see these on every till; the same
-    order shows when you edit from the POS.
+    The tabs across the top of the POS, left to right. Staff see these on every till; the same order
+    shows when you edit from the POS.
   </p>
 
   {#if failed}
@@ -177,14 +187,19 @@
               {@const name = names.get(ref(entry))}
               <div class="flex min-h-14 items-center gap-3 py-1.5">
                 {#if access.editPosLayout}{@render handle()}{/if}
-                <span class="w-6 text-right text-sm text-muted-foreground tabular-nums">{index + 1}</span>
-                <span class="min-w-0 flex-1 truncate font-medium {name ? '' : 'text-muted-foreground line-through'}"
-                  >{name ?? 'Deleted'}</span
+                <span class="w-6 text-right text-sm text-muted-foreground tabular-nums"
+                  >{index + 1}</span
+                >
+                <span
+                  class="min-w-0 flex-1 truncate font-medium {name
+                    ? ''
+                    : 'text-muted-foreground line-through'}">{name ?? 'Deleted'}</span
                 >
                 {#if !name}
                   <Badge tone="warning">Removed on save</Badge>
                 {:else}
-                  <Badge tone="outline">{entry.type === 'group' ? 'Quick group' : 'Category'}</Badge>
+                  <Badge tone="outline">{entry.type === 'group' ? 'Quick group' : 'Category'}</Badge
+                  >
                 {/if}
                 {#if access.editPosLayout}
                   <IconButton
@@ -239,8 +254,11 @@
           {changed ? 'The tabs changed' : 'Save to keep this order even as categories change'}
         </p>
         {#if changed}
-          <Button variant="ghost" size="sm" disabled={saving} onclick={() => (entries = savedEntries)}
-            >Undo</Button
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={saving}
+            onclick={() => (entries = savedEntries)}>Undo</Button
           >
         {/if}
         <Button size="sm" loading={saving} disabled={entries.length === 0} onclick={save}

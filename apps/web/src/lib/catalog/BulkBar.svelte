@@ -11,16 +11,7 @@
   } from '@ocopus/client-core';
   import { useQueryClient } from '@ocopus/client-core/svelte';
   import { moneyString } from '@ocopus/validation';
-  import {
-    Button,
-    Dialog,
-    Field,
-    Input,
-    MoneyInput,
-    RadioGroup,
-    Table,
-    toast,
-  } from '@ocopus/ui';
+  import { Button, Dialog, Field, Input, MoneyInput, RadioGroup, Table, toast } from '@ocopus/ui';
   import FormAlert from '$lib/auth/FormAlert.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { CatalogPage } from './access';
@@ -92,9 +83,7 @@
         ? { kind: 'set', price: fixed.trim() }
         : null,
   );
-  const preview = $derived(
-    change ? bulkPriceUpdates(selected, change, catalog.currency) : [],
-  );
+  const preview = $derived(change ? bulkPriceUpdates(selected, change, catalog.currency) : []);
   const names = $derived(new Map(selected.map((i) => [i.id, i.name])));
 
   function openPrice() {
@@ -168,8 +157,7 @@
     <Dialog.Header>
       <Dialog.Title>Change {count} {count === 1 ? 'price' : 'prices'}</Dialog.Title>
       <Dialog.Description>
-        Prices round to the paisa and never go below zero. Only items whose price changes are
-        saved.
+        Prices round to the paisa and never go below zero. Only items whose price changes are saved.
       </Dialog.Description>
     </Dialog.Header>
 
@@ -187,7 +175,11 @@
         onValueChange={(v) => (mode = v === 'set' ? 'set' : 'percent')}
         options={[
           { value: 'percent', label: 'By a percentage', description: 'Raise or lower each price' },
-          { value: 'set', label: 'To one price', description: 'Every selected item costs the same' },
+          {
+            value: 'set',
+            label: 'To one price',
+            description: 'Every selected item costs the same',
+          },
         ]}
       />
       {#if mode === 'percent'}

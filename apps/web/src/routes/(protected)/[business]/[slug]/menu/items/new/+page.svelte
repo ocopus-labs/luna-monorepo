@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { browser } from '$app/environment';
   import {
     catalogKeys,
     duplicateDraft,
@@ -35,23 +36,23 @@
   const categories = createQuery(() => ({
     queryKey: catalogKeys.categories(businessId),
     queryFn: () => fetchCatalogCategories(client, businessId),
-    enabled: catalog.access.editItems,
+    enabled: browser && catalog.access.editItems,
   }));
   const source = createQuery(() => ({
     queryKey: catalogKeys.item(businessId, fromId ?? ''),
     queryFn: () => fetchCatalogItem(client, businessId, fromId ?? ''),
-    enabled: !!fromId && catalog.access.editItems,
+    enabled: browser && !!fromId && catalog.access.editItems,
     refetchOnWindowFocus: false,
   }));
   const groups = createQuery(() => ({
     queryKey: catalogKeys.modifierGroups(businessId),
     queryFn: () => fetchModifierGroups(client, businessId),
-    enabled: catalog.access.linkModifierGroups,
+    enabled: browser && catalog.access.linkModifierGroups,
   }));
   const tax = createQuery(() => ({
     queryKey: ['biz', businessId, 'tax-settings'] as const,
     queryFn: () => fetchTaxSettings(client, businessId),
-    enabled: catalog.access.editItems,
+    enabled: browser && catalog.access.editItems,
     retry: false,
   }));
 
@@ -107,7 +108,7 @@
     item={null}
     categories={categories.data}
     modifierGroups={catalog.access.linkModifierGroups ? (groups.data ?? []) : null}
-    defaultTaxRate={tax.data?.defaultTaxRate ?? null}
+    defaultTaxRate={tax.data?.enabled ? tax.data.defaultTaxRate : null}
   />
 {:else}
   <EditorSkeleton />

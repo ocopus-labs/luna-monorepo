@@ -22,15 +22,22 @@ export async function apiSession(email: string, password = PASSWORD): Promise<Ca
     .map((c) => c.split(';')[0])
     .join('; ');
   return async <T>(method: string, path: string, body?: unknown): Promise<T> => {
-    const r = await fetch(`${API_URL}${path}`, {
-      method,
-      headers: {
-        origin: BASE_URL,
-        cookie,
-        ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
-      },
-      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-    });
+    let r: Response;
+    // Seeding many rows trips the dev API's per-second limit; wait it out.
+    for (let attempt = 0; ; attempt++) {
+      r = await fetch(`${API_URL}${path}`, {
+        method,
+        headers: {
+          origin: BASE_URL,
+          cookie,
+          ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
+        },
+        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+      });
+      if (r.status !== 429 || attempt >= 8) break;
+      const wait = Number(r.headers.get('retry-after') ?? 1);
+      await new Promise((resolve) => setTimeout(resolve, (wait + 0.2) * 1000));
+    }
     if (!r.ok) throw new Error(`${method} ${path}: ${r.status} ${await r.text()}`);
     return (await r.json().catch(() => null)) as T;
   };

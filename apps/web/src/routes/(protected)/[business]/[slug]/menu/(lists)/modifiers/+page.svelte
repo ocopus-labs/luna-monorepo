@@ -48,10 +48,14 @@
     return g.minSelections > 0 ? `Pick ${g.minSelections}–${max}` : `Pick up to ${max}`;
   }
   function optionsLine(g: ModifierGroup): string {
-    const names = g.options.slice(0, 4).map((o) =>
-      Number(o.price) > 0 ? `${o.name} +${formatMoney(o.price, catalog.currency)}` : o.name,
-    );
-    return g.options.length > 4 ? `${names.join(', ')} and ${g.options.length - 4} more` : names.join(', ');
+    const names = g.options
+      .slice(0, 4)
+      .map((o) =>
+        Number(o.price) > 0 ? `${o.name} +${formatMoney(o.price, catalog.currency)}` : o.name,
+      );
+    return g.options.length > 4
+      ? `${names.join(', ')} and ${g.options.length - 4} more`
+      : names.join(', ');
   }
   function edit(g: ModifierGroup | null) {
     editing = g;
@@ -64,8 +68,7 @@
 <div class="flex min-w-0 flex-col gap-5">
   <div class="flex flex-wrap items-center justify-between gap-3">
     <p class="max-w-xl text-sm text-muted-foreground">
-      Build a choice once, such as breads or sauces, and attach it to any item from the item's
-      page.
+      Build a choice once, such as breads or sauces, and attach it to any item from the item's page.
     </p>
     {#if access.editModifierGroups && groups.isSuccess && groups.data.length > 0}
       <Button onclick={() => edit(null)}><Icon name="plus" /> Add group</Button>
@@ -103,7 +106,11 @@
           {/snippet}
         </StateNotice>
       {:else}
-        <StateNotice icon="layers" title="No modifier groups yet" body="A manager or owner adds them." />
+        <StateNotice
+          icon="layers"
+          title="No modifier groups yet"
+          body="A manager or owner adds them."
+        />
       {/if}
     {/snippet}
     {#snippet data(list: ModifierGroup[])}
@@ -128,7 +135,9 @@
               </span>
               <span class="truncate text-sm text-muted-foreground">{optionsLine(g)}</span>
             </div>
-            <span class="text-sm whitespace-nowrap text-muted-foreground tabular-nums">{rule(g)}</span>
+            <span class="text-sm whitespace-nowrap text-muted-foreground tabular-nums"
+              >{rule(g)}</span
+            >
             {#if access.editModifierGroups}
               <DropdownMenu.Root>
                 <DropdownMenu.Trigger>
@@ -137,7 +146,9 @@
                   {/snippet}
                 </DropdownMenu.Trigger>
                 <DropdownMenu.Content align="end">
-                  <DropdownMenu.Item onSelect={() => edit(g)}><Icon name="edit" /> Edit</DropdownMenu.Item>
+                  <DropdownMenu.Item onSelect={() => edit(g)}
+                    ><Icon name="edit" /> Edit</DropdownMenu.Item
+                  >
                   <DropdownMenu.Separator />
                   <DropdownMenu.Item
                     variant="destructive"

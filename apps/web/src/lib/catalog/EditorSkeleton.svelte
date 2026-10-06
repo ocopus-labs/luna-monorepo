@@ -7,7 +7,9 @@
 <div aria-busy="true">
   <span class="sr-only">Loading the item…</span>
   {#each [3, 1, 2] as rows, s (s)}
-    <div class="grid gap-x-12 gap-y-5 border-t py-8 first:border-t-0 first:pt-0 lg:grid-cols-[13.5rem_minmax(0,1fr)]">
+    <div
+      class="grid gap-x-12 gap-y-5 border-t py-8 first:border-t-0 first:pt-0 lg:grid-cols-[13.5rem_minmax(0,1fr)]"
+    >
       <div class="flex flex-col gap-2">
         <Skeleton class="h-4 w-24" />
         <Skeleton class="h-3 w-40" />

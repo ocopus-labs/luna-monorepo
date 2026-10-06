@@ -41,28 +41,30 @@
   let formRef = $state<HTMLFormElement | null>(null);
 
   async function save() {
-    if (!form || !form.validate(formRef)) return;
-    form.busy = true;
-    form.formError = null;
+    // The sheet closes on success and drops its form; keep this one.
+    const f = form;
+    if (!f || !f.validate(formRef)) return;
+    f.busy = true;
+    f.formError = null;
     try {
-      const draft = form.snapshot();
+      const draft = f.snapshot();
       const saved = category
         ? await updateCatalogCategory(
             client,
             catalog.businessId,
             category.id,
-            categoryPatch(form.original, draft),
+            categoryPatch(f.original, draft),
           )
         : await createCatalogCategory(client, catalog.businessId, categoryBody(draft));
       await invalidateCatalog(queryClient, catalog.businessId);
       toast.success(category ? `${saved.name} saved` : `${saved.name} added`);
-      form.rebase(draft);
+      f.rebase(draft);
       open = false;
       onSaved?.(saved);
     } catch (failure) {
-      form.formError = toPresentedError(failure).message;
+      f.formError = toPresentedError(failure).message;
     } finally {
-      form.busy = false;
+      f.busy = false;
     }
   }
 </script>

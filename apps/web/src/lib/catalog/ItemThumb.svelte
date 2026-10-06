@@ -24,7 +24,13 @@
   aria-hidden="true"
 >
   {#if src && !failed}
-    <img {src} alt="" class="size-full object-cover" loading="lazy" onerror={() => (failed = true)} />
+    <img
+      {src}
+      alt=""
+      class="size-full object-cover"
+      loading="lazy"
+      onerror={() => (failed = true)}
+    />
   {:else}
     {initial}
   {/if}

@@ -40,8 +40,7 @@ export function catalogAccess(context: BusinessContext): CatalogAccess {
     editCategories: allowed(menu('POST', '/categories')),
     reorderCategories: allowed(menu('POST', '/categories/reorder')),
     modifierLibrary: CATALOG_API.itemModifierGroups && allowed(menu('GET', '/modifier-groups')),
-    editModifierGroups:
-      CATALOG_API.itemModifierGroups && allowed(menu('POST', '/modifier-groups')),
+    editModifierGroups: CATALOG_API.itemModifierGroups && allowed(menu('POST', '/modifier-groups')),
     linkModifierGroups,
     posLayout: allowed(menu('GET', '/pos-layout')),
     editPosLayout: allowed(menu('PUT', '/pos-layout')),

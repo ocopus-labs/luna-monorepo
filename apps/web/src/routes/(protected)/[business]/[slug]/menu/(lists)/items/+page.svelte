@@ -268,6 +268,7 @@
       {@const pageSelected = rows.length > 0 && rows.every((r) => selected.has(r.id))}
       {@const somePageSelected = rows.some((r) => selected.has(r.id))}
       {@const shown = range(result)}
+      {@const photos = rows.some((r) => r.image)}
       <div class="flex min-w-0 flex-col gap-4" aria-busy={items.isFetching}>
         <Table.Root
           label="Menu items"
@@ -308,7 +309,7 @@
                 {/if}
                 <Table.Cell class="max-w-0 min-w-56 md:w-[45%]">
                   <div class="flex min-w-0 items-center gap-3">
-                    <ItemThumb name={item.name} src={item.image} />
+                    {#if photos}<ItemThumb name={item.name} src={item.image} />{/if}
                     <div class="flex min-w-0 flex-col">
                       <span class="flex min-w-0 items-center gap-1.5">
                         <VegMark veg={item.isVegetarian} />
@@ -343,9 +344,9 @@
                 <Table.Cell class="text-right">
                   {#if access.toggleAvailability}
                     <span class="inline-flex items-center gap-2">
-                      <span class="sr-only md:not-sr-only md:text-xs md:text-muted-foreground"
-                        >{item.isAvailable ? 'On' : 'Sold out'}</span
-                      >
+                      {#if !item.isAvailable}
+                        <span class="hidden text-xs text-muted-foreground md:inline">Sold out</span>
+                      {/if}
                       <Switch
                         aria-label="{item.name} available"
                         checked={item.isAvailable}
@@ -354,9 +355,11 @@
                       />
                     </span>
                   {:else}
-                    <Badge tone={item.isAvailable ? 'success' : 'neutral'}>
-                      {item.isAvailable ? 'Available' : 'Sold out'}
-                    </Badge>
+                    {#if item.isAvailable}
+                      <span class="text-sm text-muted-foreground">Available</span>
+                    {:else}
+                      <Badge tone="warning">Sold out</Badge>
+                    {/if}
                   {/if}
                 </Table.Cell>
               </Table.Row>
@@ -364,7 +367,9 @@
           </Table.Body>
         </Table.Root>
 
-        <div class="flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
+        <div
+          class="flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground"
+        >
           <p class="tabular-nums" aria-live="polite">
             {shown.start}–{shown.end} of {shown.total}
             {shown.total === 1 ? 'item' : 'items'}
@@ -376,7 +381,8 @@
                 label="Previous page"
                 variant="outline"
                 disabled={pageNumber <= 1}
-                onclick={() => setParams({ page: pageNumber - 1 > 1 ? String(pageNumber - 1) : null })}
+                onclick={() =>
+                  setParams({ page: pageNumber - 1 > 1 ? String(pageNumber - 1) : null })}
               />
               <IconButton
                 icon="arrow-right"

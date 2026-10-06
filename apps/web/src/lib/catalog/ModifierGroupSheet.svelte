@@ -33,13 +33,16 @@
   const client = browserStaffClient();
   const queryClient = useQueryClient();
   const form = $derived(
-    open ? new DraftForm<ModifierGroupDraft>(modifierGroupDraft(group), modifierGroupDraftSchema) : null,
+    open
+      ? new DraftForm<ModifierGroupDraft>(modifierGroupDraft(group), modifierGroupDraftSchema)
+      : null,
   );
   let formRef = $state<HTMLFormElement | null>(null);
 
   function summary(d: ModifierGroupDraft): string {
     const n = d.options.length;
-    if (!d.multiSelect) return d.required ? 'Guests must pick exactly one.' : 'Guests may pick one.';
+    if (!d.multiSelect)
+      return d.required ? 'Guests must pick exactly one.' : 'Guests may pick one.';
     const max = d.maxSelections.trim() === '' ? n : Number(d.maxSelections);
     const min = d.minSelections.trim() === '' ? 0 : Number(d.minSelections);
     if (min > 0) return `Guests pick between ${min} and ${max}.`;
@@ -47,11 +50,13 @@
   }
 
   async function save() {
-    if (!form || !form.validate(formRef)) return;
-    form.busy = true;
-    form.formError = null;
+    // The sheet closes on success and drops its form; keep this one.
+    const f = form;
+    if (!f || !f.validate(formRef)) return;
+    f.busy = true;
+    f.formError = null;
     try {
-      const body = modifierGroupBody(form.snapshot());
+      const body = modifierGroupBody(f.snapshot());
       const saved = group
         ? await updateModifierGroup(client, catalog.businessId, group.id, body)
         : await createModifierGroup(client, catalog.businessId, body);
@@ -59,9 +64,9 @@
       toast.success(group ? `${saved.name} saved` : `${saved.name} added`);
       open = false;
     } catch (failure) {
-      form.formError = toPresentedError(failure).message;
+      f.formError = toPresentedError(failure).message;
     } finally {
-      form.busy = false;
+      f.busy = false;
     }
   }
 </script>

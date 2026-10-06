@@ -13,19 +13,16 @@
 </script>
 
 {#if catalog}
-  <PageHeader title="Menu" class="pb-6 sm:pb-8">
-    {#snippet actions()}
-      {#if readOnly}
-        <p
-          class="flex max-w-sm items-start gap-2 text-sm leading-5 text-muted-foreground"
-          data-read-only
-        >
-          <Icon name="eye" class="mt-0.5 shrink-0" />
-          <span>{readOnly}</span>
-        </p>
-      {/if}
-    {/snippet}
-  </PageHeader>
+  <PageHeader title="Menu" class="pb-6 sm:pb-8" />
+  {#if readOnly}
+    <p
+      class="-mt-3 mb-6 flex max-w-xl items-start gap-2 text-sm leading-5 text-muted-foreground sm:-mt-5"
+      data-read-only
+    >
+      <Icon name="eye" class="mt-0.5 shrink-0" />
+      <span>{readOnly}</span>
+    </p>
+  {/if}
   <CatalogTabs {catalog} />
   <div class="flex min-w-0 flex-1 flex-col pt-6">
     {@render children()}

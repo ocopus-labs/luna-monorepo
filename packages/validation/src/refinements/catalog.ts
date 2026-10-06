@@ -25,8 +25,12 @@ export const CATALOG_LIMITS = {
   barcode: 100,
   /** Minutes; the kitchen never needs a whole day for one dish. */
   preparationTime: 1440,
-  /** Options per modifier list or group. */
-  options: 50,
+  /** Options per modifier list or group (the API allows 100). */
+  options: 100,
+  /** Linked modifier groups per item. */
+  linkedGroups: 50,
+  /** The largest price the API stores. */
+  maxPrice: '9999999.99',
 } as const;
 
 const DECIMAL = /^\d+(?:\.\d+)?$/;
@@ -54,6 +58,10 @@ export function moneyString(
           code: 'custom',
           message: digits > 0 ? 'Enter an amount like 120 or 120.50.' : 'Enter a whole amount.',
         });
+        return;
+      }
+      if (Number(value.split('.')[0]) > 9_999_999) {
+        ctx.addIssue({ code: 'custom', message: 'That amount is too large.' });
         return;
       }
       const fraction = value.split('.')[1] ?? '';
@@ -183,7 +191,9 @@ export function menuItemDraftSchema(options: { minorDigits?: number; itemId?: st
       isCombo: z.boolean(),
       comboComponents: z.array(comboComponentDraftSchema),
       modifiers: itemModifiersDraftSchema,
-      modifierGroupIds: z.array(z.string().min(1)),
+      modifierGroupIds: z
+        .array(z.string().min(1))
+        .max(CATALOG_LIMITS.linkedGroups, 'Link at most 50 groups.'),
     })
     .superRefine((item, ctx) => {
       if (!item.isCombo) return;

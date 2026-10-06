@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { browser } from '$app/environment';
   import {
     catalogKeys,
     deriveSteps,
@@ -26,16 +27,14 @@
   const business = $derived(data.outcome === 'ok' ? (data.context?.business ?? null) : null);
   const home = $derived(data.home);
   const base = $derived(business ? tenantBase(business.type, business.slug) : '');
-  const today = $derived(
-    business ? formatDate(new Date(), { timeZone: business.timezone }) : '',
-  );
+  const today = $derived(business ? formatDate(new Date(), { timeZone: business.timezone }) : '');
   const client = browserStaffClient();
   const businessId = $derived(business?.id ?? '');
 
   const onboarding = createQuery(() => ({
     queryKey: ['biz', businessId, 'onboarding'] as const,
     queryFn: () => fetchOnboarding(client, businessId),
-    enabled: !!business && !!home?.setup,
+    enabled: browser && !!business && !!home?.setup,
   }));
   const steps = $derived.by(() => {
     const status = onboarding.data;
@@ -51,12 +50,12 @@
   const items = createQuery(() => ({
     queryKey: catalogKeys.items(businessId, { limit: 1, offset: 0 }),
     queryFn: () => fetchCatalogItems(client, businessId, { limit: 1, offset: 0 }),
-    enabled: !!business && !!home?.menu,
+    enabled: browser && !!business && !!home?.menu,
   }));
   const categories = createQuery(() => ({
     queryKey: catalogKeys.categories(businessId),
     queryFn: () => fetchCatalogCategories(client, businessId),
-    enabled: !!business && !!home?.menu,
+    enabled: browser && !!business && !!home?.menu,
   }));
   const menuLine = $derived.by(() => {
     if (!items.isSuccess || !categories.isSuccess) return null;
@@ -83,7 +82,9 @@
             Setup
           </h2>
           <p class="text-[2.5rem] leading-none font-semibold tracking-[-0.04em] tabular-nums">
-            {progress.done}<span class="text-accent-panel-foreground/55"> of {progress.total}</span>
+            {progress.done}<span class="text-accent-panel-foreground/55"
+              >&nbsp;of {progress.total}</span
+            >
           </p>
           <p class="max-w-sm text-sm leading-6 text-accent-panel-foreground/80">
             {remaining.length > 0
@@ -147,8 +148,8 @@
       <div class="flex flex-col gap-1.5">
         <h2 id="today-title" class="text-base font-semibold">Today</h2>
         <p class="max-w-prose text-sm leading-6 text-muted-foreground">
-          Sales, orders and the average bill for the day appear here once orders come in. Until
-          then there is nothing to count, so we don't show zeros.
+          Sales, orders and the average bill for the day appear here once orders come in. Until then
+          there is nothing to count, so we don't show zeros.
         </p>
       </div>
       <dl class="grid divide-y border-y sm:grid-cols-3 sm:divide-x sm:divide-y-0">
@@ -156,7 +157,8 @@
           <div class="flex flex-col gap-2 py-5 sm:px-6 sm:first:pl-0">
             <dt class="text-xs font-medium text-muted-foreground">{label}</dt>
             <dd class="flex items-center gap-3">
-              <span class="hatch h-2 w-16 rounded-full text-foreground/15" aria-hidden="true"></span>
+              <span class="h-2 w-16 rounded-full hatch text-foreground/15" aria-hidden="true"
+              ></span>
               <span class="text-sm text-muted-foreground">No orders yet</span>
             </dd>
           </div>

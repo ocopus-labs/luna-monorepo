@@ -19,8 +19,7 @@ export function applyItems(
   const byId = new Map(items.map((i) => [i.id, i]));
   client.setQueriesData<CatalogItemPage>(
     { queryKey: [...catalogKeys.all(businessId), 'items'] },
-    (page) =>
-      page ? { ...page, items: page.items.map((i) => byId.get(i.id) ?? i) } : page,
+    (page) => (page ? { ...page, items: page.items.map((i) => byId.get(i.id) ?? i) } : page),
   );
   for (const item of items) client.setQueryData(catalogKeys.item(businessId, item.id), item);
 }
