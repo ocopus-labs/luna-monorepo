@@ -51,6 +51,8 @@ describe('BusinessService — settings merge', () => {
   let service: BusinessService;
   let prisma: {
     restaurant: { findUnique: jest.Mock; update: jest.Mock };
+    $queryRawUnsafe: jest.Mock;
+    $transaction: jest.Mock;
   };
   let auditLogService: { create: jest.Mock };
 
@@ -69,6 +71,9 @@ describe('BusinessService — settings merge', () => {
             Promise.resolve({ id: 'biz-1', slug: 'acme', ...data }),
           ),
       },
+      // Settings writes lock the row inside a transaction.
+      $queryRawUnsafe: jest.fn().mockResolvedValue([]),
+      $transaction: jest.fn((cb: (tx: unknown) => unknown) => cb(prisma)),
     };
     auditLogService = { create: jest.fn().mockResolvedValue(undefined) };
 

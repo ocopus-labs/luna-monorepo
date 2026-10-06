@@ -8,6 +8,7 @@ import {
   ConflictException,
   BadRequestException,
 } from '@nestjs/common';
+import { readSettingsForUpdate } from 'src/lib/common/utils/business-settings.util';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import type { Cache } from 'cache-manager';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
@@ -895,9 +896,20 @@ export class FranchiseService {
 
     let synced = 0;
     for (const biz of businesses) {
-      await this.prisma.restaurant.update({
-        where: { id: biz.id },
-        data: { settings: franchise.settings },
+      // Franchise keys win, but the location keeps its own (payment
+      // credentials, tax registration, loyalty): the old full replace wiped
+      // them. Merged under the row lock (business-settings.util).
+      await this.prisma.$transaction(async (tx) => {
+        const current = await readSettingsForUpdate(tx, biz.id);
+        await tx.restaurant.update({
+          where: { id: biz.id },
+          data: {
+            settings: {
+              ...current,
+              ...((franchise.settings ?? {}) as Record<string, unknown>),
+            } as Prisma.InputJsonValue,
+          },
+        });
       });
       synced++;
     }

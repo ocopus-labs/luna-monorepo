@@ -4,6 +4,7 @@ import {
   NotFoundException,
   BadRequestException,
 } from '@nestjs/common';
+import { readSettingsForUpdate } from 'src/lib/common/utils/business-settings.util';
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import type { TaxSettings, TaxRegime, TaxBreakdown } from './interfaces';
@@ -84,40 +85,32 @@ export class TaxService {
     updates: Partial<TaxSettings>,
     userId: string,
   ): Promise<TaxSettings> {
-    const restaurant = await this.prisma.restaurant.findUnique({
-      where: { id: businessId },
-      select: { settings: true },
-    });
+    // Read-modify-write under the business row lock (business-settings.util).
+    return this.prisma.$transaction(async (tx) => {
+      const existingSettings = await readSettingsForUpdate(tx, businessId);
+      const currentTax = {
+        ...DEFAULT_TAX_SETTINGS,
+        ...(existingSettings?.tax as Partial<TaxSettings>),
+      };
 
-    if (!restaurant) {
-      throw new NotFoundException('Business not found');
-    }
+      const newTax: TaxSettings = {
+        ...currentTax,
+        ...updates,
+        // Merge nested configs rather than replacing
+        ...(updates.gstConfig && {
+          gstConfig: { ...currentTax.gstConfig, ...updates.gstConfig },
+        }),
+        ...(updates.vatConfig && {
+          vatConfig: { ...currentTax.vatConfig, ...updates.vatConfig },
+        }),
+        ...(updates.salesTaxConfig && {
+          salesTaxConfig: {
+            ...currentTax.salesTaxConfig,
+            ...updates.salesTaxConfig,
+          },
+        }),
+      };
 
-    const existingSettings = restaurant.settings as Record<string, unknown>;
-    const currentTax = {
-      ...DEFAULT_TAX_SETTINGS,
-      ...(existingSettings?.tax as Partial<TaxSettings>),
-    };
-
-    const newTax: TaxSettings = {
-      ...currentTax,
-      ...updates,
-      // Merge nested configs rather than replacing
-      ...(updates.gstConfig && {
-        gstConfig: { ...currentTax.gstConfig, ...updates.gstConfig },
-      }),
-      ...(updates.vatConfig && {
-        vatConfig: { ...currentTax.vatConfig, ...updates.vatConfig },
-      }),
-      ...(updates.salesTaxConfig && {
-        salesTaxConfig: {
-          ...currentTax.salesTaxConfig,
-          ...updates.salesTaxConfig,
-        },
-      }),
-    };
-
-    await this.prisma.$transaction(async (tx) => {
       await tx.restaurant.update({
         where: { id: businessId },
         data: {
@@ -137,9 +130,8 @@ export class TaxService {
           details: { changes: updates } as object,
         },
       });
+      return newTax;
     });
-
-    return newTax;
   }
 
   async validateRegistration(regime: TaxRegime, registrationNumber: string) {
