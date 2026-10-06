@@ -13,7 +13,24 @@ import {
 import { Session, AllowAnonymous } from '@thallesp/nestjs-better-auth';
 import { SubscriptionService } from './subscription.service';
 import { PlanService } from './plan.service';
-import { CreateCheckoutDto, ChangePlanDto } from './dto';
+import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
+import {
+  CreateCheckoutDto,
+  ChangePlanDto,
+  BillingPortalResponseDto,
+  BusinessOwnerSubscriptionResponseDto,
+  ChangePlanResponseDto,
+  CheckoutResponseDto,
+  MySubscriptionResponseDto,
+  SubscriptionActionResponseDto,
+  SubscriptionPlansResponseDto,
+  UsageResponseDto,
+} from './dto';
+import {
+  toPlanDto,
+  toSubscriptionDto,
+  toUsageDto,
+} from './subscription.mapper';
 import {
   AllowInactiveBusiness,
   HttpCacheTTL,
@@ -31,21 +48,27 @@ export class SubscriptionController {
   ) {}
 
   /**
-   * Get all available subscription plans
+   * Public, active plans in display order (plan cards, BIL-FR-17).
    */
   @Get('plans')
   @AllowAnonymous()
   @HttpCacheTTL(300) // Cache plans for 5 minutes
-  async getPlans() {
-    const plans = await this.planService.getAllPublicPlans();
-    return { plans };
+  @ApiOkResponse({ type: SubscriptionPlansResponseDto })
+  async getPlans(): Promise<SubscriptionPlansResponseDto> {
+    const plans = (await this.planService.getAllPublicPlans()) as Parameters<
+      typeof toPlanDto
+    >[0][];
+    return { plans: plans.map(toPlanDto) };
   }
 
   /**
-   * Get current user's subscription
+   * The caller's own subscription (FREE is created on first read).
    */
   @Get('me')
-  async getMySubscription(@Session() session: UserSession) {
+  @ApiOkResponse({ type: MySubscriptionResponseDto })
+  async getMySubscription(
+    @Session() session: UserSession,
+  ): Promise<MySubscriptionResponseDto> {
     const subscription = await this.subscriptionService.ensureSubscription(
       session.user.id,
     );
@@ -56,23 +79,7 @@ export class SubscriptionController {
 
     return {
       subscription: {
-        id: subscription.id,
-        status: subscription.status,
-        plan: {
-          id: subscription.plan.id,
-          name: subscription.plan.name,
-          slug: subscription.plan.slug,
-          displayName: subscription.plan.displayName,
-          priceMonthly: subscription.plan.priceMonthly,
-          features: subscription.plan.features,
-          maxLocations: subscription.plan.maxLocations,
-          maxTeamMembers: subscription.plan.maxTeamMembers,
-          maxOrdersPerMonth: subscription.plan.maxOrdersPerMonth,
-          sortOrder: subscription.plan.sortOrder,
-        },
-        currentPeriodStart: subscription.currentPeriodStart,
-        currentPeriodEnd: subscription.currentPeriodEnd,
-        cancelAtPeriodEnd: subscription.cancelAtPeriodEnd,
+        ...toSubscriptionDto(subscription),
         hasBillingAccount: !!subscription.dodoCustomerId,
       },
     };
@@ -85,45 +92,28 @@ export class SubscriptionController {
   @Get('business/:businessId')
   @AllowInactiveBusiness()
   @HttpCacheTTL(60)
-  async getBusinessSubscription(@Param('businessId') businessId: string) {
+  @ApiOkResponse({ type: BusinessOwnerSubscriptionResponseDto })
+  async getBusinessSubscription(
+    @Param('businessId') businessId: string,
+  ): Promise<BusinessOwnerSubscriptionResponseDto> {
     const subscription =
       await this.subscriptionService.getBusinessSubscription(businessId);
 
-    if (!subscription) {
-      return { subscription: null };
-    }
-
     return {
-      subscription: {
-        id: subscription.id,
-        status: subscription.status,
-        plan: {
-          id: subscription.plan.id,
-          name: subscription.plan.name,
-          slug: subscription.plan.slug,
-          displayName: subscription.plan.displayName,
-          priceMonthly: subscription.plan.priceMonthly,
-          features: subscription.plan.features,
-          maxLocations: subscription.plan.maxLocations,
-          maxTeamMembers: subscription.plan.maxTeamMembers,
-          maxOrdersPerMonth: subscription.plan.maxOrdersPerMonth,
-          sortOrder: subscription.plan.sortOrder,
-        },
-        currentPeriodStart: subscription.currentPeriodStart,
-        currentPeriodEnd: subscription.currentPeriodEnd,
-        cancelAtPeriodEnd: subscription.cancelAtPeriodEnd,
-      },
+      subscription: subscription ? toSubscriptionDto(subscription) : null,
     };
   }
 
   /**
-   * Create checkout session for upgrading
+   * Create checkout session for upgrading. `returnUrl` must be on a frontend
+   * origin (BE-39).
    */
   @Post('checkout')
+  @ApiCreatedResponse({ type: CheckoutResponseDto })
   async createCheckout(
     @Body() dto: CreateCheckoutDto,
     @Session() session: UserSession,
-  ) {
+  ): Promise<CheckoutResponseDto> {
     const checkout = await this.subscriptionService.createCheckoutSession(
       session.user as any,
       dto.planSlug,
@@ -139,10 +129,11 @@ export class SubscriptionController {
    * Change subscription plan
    */
   @Post('change-plan')
+  @ApiCreatedResponse({ type: ChangePlanResponseDto })
   async changePlan(
     @Body() dto: ChangePlanDto,
     @Session() session: UserSession,
-  ) {
+  ): Promise<ChangePlanResponseDto> {
     const result = await this.subscriptionService.changePlan(
       session.user as any,
       dto.planSlug,
@@ -159,11 +150,14 @@ export class SubscriptionController {
   }
 
   /**
-   * Cancel subscription
+   * Cancel at the end of the billing period (IDT-06).
    */
   @Post('cancel')
   @HttpCode(HttpStatus.OK)
-  async cancel(@Session() session: UserSession) {
+  @ApiOkResponse({ type: SubscriptionActionResponseDto })
+  async cancel(
+    @Session() session: UserSession,
+  ): Promise<SubscriptionActionResponseDto> {
     const result = await this.subscriptionService.cancelSubscription(
       session.user.id,
     );
@@ -181,7 +175,10 @@ export class SubscriptionController {
    */
   @Post('resume')
   @HttpCode(HttpStatus.OK)
-  async resume(@Session() session: UserSession) {
+  @ApiOkResponse({ type: SubscriptionActionResponseDto })
+  async resume(
+    @Session() session: UserSession,
+  ): Promise<SubscriptionActionResponseDto> {
     const result = await this.subscriptionService.resumeSubscription(
       session.user.id,
     );
@@ -189,21 +186,26 @@ export class SubscriptionController {
   }
 
   /**
-   * Get current usage stats
+   * Usage against the plan for the calendar month. Limits: `null` =
+   * unlimited, `0` = not included.
    */
   @Get('usage')
-  async getUsage(@Session() session: UserSession) {
+  @ApiOkResponse({ type: UsageResponseDto })
+  async getUsage(@Session() session: UserSession): Promise<UsageResponseDto> {
     const usage = await this.subscriptionService.getCurrentUsage(
       session.user.id,
     );
-    return { usage };
+    return { usage: toUsageDto(usage) };
   }
 
   /**
    * Get customer portal URL for managing billing
    */
   @Post('portal')
-  async getPortalUrl(@Session() session: UserSession) {
+  @ApiCreatedResponse({ type: BillingPortalResponseDto })
+  async getPortalUrl(
+    @Session() session: UserSession,
+  ): Promise<BillingPortalResponseDto> {
     const url = await this.subscriptionService.getCustomerPortalUrl(
       session.user.id,
     );
