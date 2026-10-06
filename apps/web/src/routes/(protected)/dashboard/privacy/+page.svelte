@@ -47,7 +47,7 @@
 
 <svelte:head><title>Privacy and data · {env.PUBLIC_APP_NAME}</title></svelte:head>
 
-<div class="mx-auto w-full max-w-4xl">
+<div class="flex flex-col">
   <PageHeader
     title="Privacy and data"
     lead="What you’ve agreed to, a copy of everything we hold about you, and deleting your account."

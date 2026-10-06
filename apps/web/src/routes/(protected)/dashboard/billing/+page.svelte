@@ -232,7 +232,7 @@
   </div>
 {/snippet}
 
-<div class="mx-auto flex w-full max-w-5xl flex-col">
+<div class="flex flex-col">
   <PageHeader
     title="Plan and billing"
     lead="Your plan covers every business you own. Prices are in Indian rupees."
@@ -286,7 +286,7 @@
       />
     {:else if me.data}
       {@const current = me.data}
-      <PlanSummary me={current}>
+      <PlanSummary me={current} plans={plans.data ?? null}>
         {#snippet actions()}
           {#if current.status === 'past_due'}
             <Button class={raised} loading={openingPortal} onclick={openPortal}>

@@ -48,8 +48,9 @@
             label={METRIC_COPY[metric].label}
             valueText="{view.used} of {view.bar.max}"
           />
-          <span class="w-16 shrink-0 text-right text-sm font-medium text-foreground tabular-nums"
-            >{view.used}<span class="text-muted-foreground"> / {view.bar.max}</span></span
+          <span
+            class="w-16 shrink-0 text-right text-sm font-medium whitespace-nowrap text-foreground tabular-nums"
+            >{view.used}<span class="text-muted-foreground">&nbsp;/&nbsp;{view.bar.max}</span></span
           >
         </div>
       {:else if view.kind === 'unlimited'}

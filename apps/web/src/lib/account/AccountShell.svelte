@@ -170,7 +170,11 @@
       tabindex="-1"
       class="flex w-full min-w-0 flex-1 flex-col px-4 pt-8 pb-32 outline-none sm:px-8 md:pb-14 lg:px-12 lg:pt-12"
     >
-      {@render children()}
+      <!-- The one content column for every account page: titles and content
+           line up across tabs (pages don't set their own width). -->
+      <div class="mx-auto flex w-full max-w-4xl min-w-0 flex-1 flex-col">
+        {@render children()}
+      </div>
     </main>
   </div>
 </div>

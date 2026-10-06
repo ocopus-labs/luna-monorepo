@@ -61,6 +61,11 @@
     },
   };
 
+  // Required first, then the optional ones, in the order people think of them.
+  const ORDER: readonly ConsentType[] = (
+    ['essential', 'data_processing', 'analytics', 'marketing'] as const
+  ).filter((t) => (CONSENT_TYPES as readonly string[]).includes(t));
+
   let pending = $state<ConsentType | null>(null);
   let withdrawType = $state<ConsentType | null>(null);
   let withdrawOpen = $state(false);
@@ -122,7 +127,7 @@
   />
 {:else if effective.data}
   <ul class="flex flex-col divide-y border-y">
-    {#each CONSENT_TYPES as type (type)}
+    {#each ORDER as type (type)}
       <li class="py-4">
         {#if type === 'essential'}
           <div class="flex items-start justify-between gap-6">

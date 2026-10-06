@@ -98,7 +98,7 @@
 
 <svelte:head><title>Security · {env.PUBLIC_APP_NAME}</title></svelte:head>
 
-<div class="mx-auto w-full max-w-4xl">
+<div class="flex flex-col">
   <PageHeader
     title="Security"
     lead="Your password, two-step verification and the devices signed in to your account."
@@ -202,7 +202,7 @@
           {/if}
         </div>
       </div>
-      <p class="max-w-prose border-t pt-4 text-sm leading-6 text-muted-foreground">
+      <p class="border-t pt-4 text-sm leading-6 text-pretty text-muted-foreground">
         Lost your phone? Sign in with one of your backup codes. If you have none left, email
         <a
           class="font-medium text-primary underline-offset-4 hover:underline"

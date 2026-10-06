@@ -32,7 +32,7 @@
     {/each}
   </ol>
   <div class="flex flex-wrap gap-2">
-    <CopyButton value={codes.join('\n')} label="Copy codes" aria-label="Copy all backup codes" />
+    <CopyButton value={codes.join('\n')} label="Copy all" aria-label="Copy all backup codes" />
     <Button variant="outline" size="sm" onclick={download}>
       <Icon name="download" size={16} /> Download .txt
     </Button>

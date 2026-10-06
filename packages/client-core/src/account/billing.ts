@@ -156,8 +156,7 @@ export function subscriptionStatusView(
   if (me.status === 'canceled') return { label: 'Canceled', tone: 'neutral' };
   if (me.cancelAtPeriodEnd) return { label: 'Cancellation scheduled', tone: 'warning' };
   if (me.status === 'trialing') return { label: 'Trial', tone: 'info' };
-  if (me.status === 'active')
-    return { label: isFreePlan(me.plan) ? 'Free' : 'Active', tone: 'success' };
+  if (me.status === 'active') return { label: 'Active', tone: 'success' };
   return { label: me.status.replace(/_/g, ' '), tone: 'neutral' };
 }
 

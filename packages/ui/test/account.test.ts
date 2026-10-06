@@ -11,7 +11,7 @@ describe('QrCode, CopyButton, Avatar', () => {
     await tick();
     const qr = screen.getByRole('img', { name: 'Authenticator QR code' });
     expect(qr.querySelector('path')?.getAttribute('d')).toMatch(/^M\d+ \d+h1v1h-1z/);
-    expect(screen.getByRole('button', { name: 'Copy setup key' })).toHaveTextContent('Copy key');
+    expect(screen.getByRole('button', { name: 'Copy key for setup' })).toHaveTextContent('Copy key');
     expect(screen.getByRole('img', { name: 'Bina' })).toHaveTextContent('B');
     await expectAccessible();
   });
@@ -28,7 +28,7 @@ describe('QrCode, CopyButton, Avatar', () => {
     const user = userEvent.setup();
     const writeText = vi.spyOn(navigator.clipboard, 'writeText');
     render(AccountHarness);
-    await user.click(screen.getByRole('button', { name: 'Copy setup key' }));
+    await user.click(screen.getByRole('button', { name: 'Copy key for setup' }));
     expect(writeText).toHaveBeenCalledWith('JBSWY3DPEHPK3PXP');
     expect(await screen.findByText('Copied')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('Copied to clipboard');
@@ -38,7 +38,7 @@ describe('QrCode, CopyButton, Avatar', () => {
     const user = userEvent.setup();
     vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValueOnce(new Error('denied'));
     render(AccountHarness);
-    await user.click(screen.getByRole('button', { name: 'Copy setup key' }));
+    await user.click(screen.getByRole('button', { name: 'Copy key for setup' }));
     expect(await screen.findByText("Couldn't copy")).toBeInTheDocument();
   });
 

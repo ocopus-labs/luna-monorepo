@@ -11,7 +11,7 @@
   } from '@ocopus/client-core';
   import { createQuery, sectionState, useQueryClient } from '@ocopus/client-core/svelte';
   import { USER_DATE_FORMATS, USER_TIME_FORMATS } from '@ocopus/domain';
-  import { Button, Combobox, ErrorState, Field, RadioGroup, Skeleton, toast } from '@ocopus/ui';
+  import { Button, Combobox, ErrorState, Field, Select, Skeleton, toast } from '@ocopus/ui';
   import FormAlert from '$lib/auth/FormAlert.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import { setAccountDateStyle } from './time.svelte';
@@ -34,19 +34,11 @@
     () => ({ isEmpty: () => false }),
   );
 
-  let timezone = $state('');
-  let dateFormat = $state<string>('DD/MM/YYYY');
-  let timeFormat = $state<string>('12h');
-  let seeded = $state<unknown>(null);
-  $effect(() => {
-    const display = prefs.data?.display;
-    if (display && display !== seeded) {
-      seeded = display;
-      timezone = display.timezone;
-      dateFormat = display.dateFormat;
-      timeFormat = display.timeFormat;
-    }
-  });
+  // The form follows the saved values; edits override them until the next save.
+  const display = $derived(prefs.data?.display ?? null);
+  let timezone = $derived(display?.timezone ?? '');
+  let dateFormat = $derived<string>(display?.dateFormat ?? 'DD/MM/YYYY');
+  let timeFormat = $derived<string>(display?.timeFormat ?? '12h');
 
   const zones = supportedTimeZones().map((z) => ({
     value: z,
@@ -57,18 +49,15 @@
   const dateOptions = $derived(
     USER_DATE_FORMATS.map((f) => ({
       value: f,
-      label: formatUserDate(sample, { ...style, dateFormat: f }),
-      description: f,
+      label: `${formatUserDate(sample, { ...style, dateFormat: f })}  (${f})`,
     })),
   );
   const timeOptions = $derived(
     USER_TIME_FORMATS.map((f) => ({
       value: f,
-      label: formatUserTime(sample, { ...style, timeFormat: f }),
-      description: f === '12h' ? '12-hour clock' : '24-hour clock',
+      label: `${formatUserTime(sample, { ...style, timeFormat: f })}  (${f === '12h' ? '12-hour' : '24-hour'})`,
     })),
   );
-  const display = $derived(prefs.data?.display ?? null);
   const dirty = $derived(
     !!display &&
       (display.timezone !== timezone ||
@@ -127,21 +116,21 @@
       <Field.Label>Time zone</Field.Label>
       <Combobox
         options={zones}
-        bind:value={timezone}
+        bind:value={() => timezone, (v) => (timezone = v)}
         placeholder="Search time zones…"
         limit={60}
         class="max-w-md"
       />
       <Field.Description>Business screens use the business’s own time zone.</Field.Description>
     </Field.Root>
-    <div class="grid gap-6 sm:grid-cols-2">
+    <div class="grid max-w-md gap-5 sm:grid-cols-2">
       <Field.Root>
         <Field.Label>Date format</Field.Label>
-        <RadioGroup options={dateOptions} bind:value={dateFormat} />
+        <Select options={dateOptions} bind:value={() => dateFormat, (v) => (dateFormat = v)} />
       </Field.Root>
       <Field.Root>
         <Field.Label>Time format</Field.Label>
-        <RadioGroup options={timeOptions} bind:value={timeFormat} />
+        <Select options={timeOptions} bind:value={() => timeFormat, (v) => (timeFormat = v)} />
       </Field.Root>
     </div>
     <div class="flex items-center gap-3">

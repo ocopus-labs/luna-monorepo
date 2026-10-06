@@ -12,7 +12,7 @@
     label="Authenticator QR code"
   />
   <p>JBSW Y3DP EHPK 3PXP</p>
-  <CopyButton value="JBSWY3DPEHPK3PXP" label="Copy key" aria-label="Copy setup key" />
+  <CopyButton value="JBSWY3DPEHPK3PXP" label="Copy key" aria-label="Copy key for setup" />
   <Avatar name="asha rao" {src} />
   <Avatar name="Bina" alt="Bina" size="lg" />
 </main>

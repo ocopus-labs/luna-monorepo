@@ -232,7 +232,7 @@
     </header>
 
     <!-- The step scrolls inside the frame from lg up; the footer sits below it, never over a row. -->
-    <div bind:this={scroller} class="flex min-h-0 flex-1 flex-col lg:overflow-y-auto">
+    <div bind:this={scroller} class="relative flex min-h-0 flex-1 flex-col lg:overflow-y-auto">
       <div
         class="mx-auto flex w-full max-w-3xl min-w-0 flex-1 flex-col px-4 pt-8 pb-10 sm:px-8 lg:px-12 lg:pt-14"
       >

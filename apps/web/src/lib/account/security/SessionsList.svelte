@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { accountDateTime } from '$lib/account/time.svelte';
+  import { accountDate, accountDateTime } from '$lib/account/time.svelte';
   import {
     describeUserAgent,
     formatRelative,
@@ -24,6 +24,16 @@
 
   let { sessions, current, onSignOutHere, onRevoke, signingOut = false }: Props = $props();
   const rows = $derived(orderDeviceSessions(sessions, current));
+
+  /** "Active 2 hours ago · Signed in 06/10/2026, 9:16 pm · Expires 13/10/2026". */
+  function meta(s: StaffDeviceSession, isCurrent: boolean): string {
+    const parts: string[] = [];
+    if (isCurrent) parts.push('Active now');
+    else if (s.updatedAt) parts.push(`Active ${formatRelative(s.updatedAt)}`);
+    if (s.createdAt) parts.push(`Signed in ${accountDateTime(s.createdAt)}`);
+    if (s.expiresAt) parts.push(`Expires ${accountDate(s.expiresAt)}`);
+    return parts.join(' · ');
+  }
 
   const ICONS: Record<string, IconName> = {
     desktop: 'device-desktop',
@@ -52,17 +62,7 @@
           {#if row.session.impersonatedBy}<Badge tone="warning">Support access</Badge>{/if}
         </p>
         <p class="text-sm text-muted-foreground">
-          {#if row.session.createdAt}
-            <span title={accountDateTime(row.session.createdAt)}
-              >Signed in {accountDateTime(row.session.createdAt)}</span
-            >
-          {/if}
-          {#if !row.current && row.session.updatedAt}
-            <span aria-hidden="true"> · </span>Active {formatRelative(row.session.updatedAt)}
-          {/if}
-          {#if row.session.expiresAt}
-            <span aria-hidden="true"> · </span>Expires {accountDateTime(row.session.expiresAt)}
-          {/if}
+          {meta(row.session, row.current)}
         </p>
       </div>
       {#if row.current}

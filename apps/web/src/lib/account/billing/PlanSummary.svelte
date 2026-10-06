@@ -1,57 +1,109 @@
 <script lang="ts">
-  import { accountDate } from '$lib/account/time.svelte';
   import type { Snippet } from 'svelte';
   import {
+    USAGE_METRICS,
+    USAGE_METRIC_LIMIT,
     formatMoney,
     isFreePlan,
     subscriptionStatusView,
+    type Plan,
     type Subscription,
   } from '@ocopus/client-core';
+  import { planFeatureLabel } from '@ocopus/domain';
+  import { accountDate } from '$lib/account/time.svelte';
+  import { METRIC_COPY } from './copy';
 
   /**
    * The plan summary (PRD 18 BIL-FR-01), the billing page's one filled accent
-   * panel (design brief §5b): plan, price as the API sent it, status, and
-   * the date that matters for this state (renews, ends, or payment failed).
+   * panel (design brief §5b): the plan, its price exactly as the API sent it,
+   * the status, and beside it the facts that matter in this state (renews,
+   * ends, payment failed; for Free, what it includes and the next plan up).
    */
   interface Props {
     me: Subscription;
+    plans?: readonly Plan[] | null;
     actions?: Snippet;
   }
 
-  let { me, actions }: Props = $props();
+  let { me, plans = null, actions }: Props = $props();
   const free = $derived(isFreePlan(me.plan));
   const status = $derived(subscriptionStatusView(me));
   const end = $derived(me.currentPeriodEnd ? accountDate(me.currentPeriodEnd) : null);
   const start = $derived(me.currentPeriodStart ? accountDate(me.currentPeriodStart) : null);
+  const next = $derived(
+    (plans ?? []).find((p) => p.sortOrder > me.plan.sortOrder && !isFreePlan(p)) ?? null,
+  );
+
+  function includes(plan: Plan): string {
+    return USAGE_METRICS.map((m) => {
+      const limit = plan.limits[USAGE_METRIC_LIMIT[m]];
+      return limit.kind === 'not-included'
+        ? null
+        : METRIC_COPY[m].limit(limit.kind === 'unlimited' ? null : limit.max);
+    })
+      .filter(Boolean)
+      .join(', ');
+  }
+
+  function adds(plan: Plan, over: Plan): string {
+    const labels = Object.entries(plan.features)
+      .filter(([key, value]) => value && !over.features[key])
+      .map(([key, value]) => planFeatureLabel(key, value))
+      .filter((l): l is string => !!l);
+    return labels.length ? labels.join(', ') : includes(plan);
+  }
 
   const facts = $derived.by(() => {
     const list: { label: string; value: string }[] = [];
-    if (me.status === 'past_due') list.push({ label: 'Payment', value: 'Last charge failed' });
-    else if (me.cancelAtPeriodEnd && end) list.push({ label: 'Ends on', value: end });
-    else if (!free && end) list.push({ label: 'Renews on', value: end });
-    if (!free && start && end) list.push({ label: 'This period', value: `${start} – ${end}` });
-    list.push({
-      label: 'Billed by',
-      value: me.hasBillingAccount
-        ? 'Dodo Payments'
-        : free
-          ? 'No payment method needed'
-          : 'Dodo Payments',
-    });
+    if (me.status === 'past_due') {
+      list.push({ label: 'Payment', value: 'Your last charge failed' });
+      if (end) list.push({ label: 'Period ends', value: end });
+    } else if (me.cancelAtPeriodEnd && end) {
+      list.push({ label: 'Ends on', value: end });
+      list.push({ label: 'Then', value: 'Free, unless you keep your plan' });
+    } else if (!free) {
+      if (end) list.push({ label: 'Renews on', value: end });
+      if (start && end) list.push({ label: 'This period', value: `${start} – ${end}` });
+    }
+    if (free) {
+      list.push({ label: 'Includes', value: includes(me.plan) });
+      if (next) {
+        list.push({
+          label: `${next.name} adds`,
+          value: `${adds(next, me.plan)}, for ${formatMoney(next.priceMonthly, next.currency)} a month`,
+        });
+      }
+    } else {
+      list.push({ label: 'Billed by', value: 'Dodo Payments' });
+    }
     return list;
   });
 </script>
 
 <section
   aria-labelledby="plan-summary-title"
-  class="flex flex-col gap-6 rounded-2xl bg-accent-panel p-6 text-accent-panel-foreground sm:p-8"
+  class="grid gap-8 rounded-2xl bg-accent-panel p-6 text-accent-panel-foreground sm:p-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] lg:gap-12"
 >
-  <div class="flex flex-wrap items-start justify-between gap-4">
-    <div class="flex flex-col gap-1">
-      <h2 id="plan-summary-title" class="text-xs font-medium text-accent-panel-foreground/75">
-        Current plan
-      </h2>
-      <p class="text-[2.5rem] leading-none font-semibold tracking-[-0.04em]">{me.plan.name}</p>
+  <div class="flex flex-col gap-6">
+    <div class="flex flex-col gap-1.5">
+      <div class="flex flex-wrap items-center gap-2.5">
+        <h2 id="plan-summary-title" class="text-xs font-medium text-accent-panel-foreground/75">
+          Current plan
+        </h2>
+        <span
+          class="inline-flex h-6 items-center gap-1.5 rounded-full bg-accent-panel-foreground/15 px-2.5 text-xs font-medium"
+          data-tone={status.tone}
+        >
+          <span
+            class="size-1.5 rounded-full {status.tone === 'destructive' || status.tone === 'warning'
+              ? 'bg-warning'
+              : 'bg-current'}"
+            aria-hidden="true"
+          ></span>
+          {status.label}
+        </span>
+      </div>
+      <p class="text-[2.75rem] leading-none font-semibold tracking-[-0.04em]">{me.plan.name}</p>
       <p class="pt-1 text-base text-accent-panel-foreground/80 tabular-nums">
         {#if free}
           No charge
@@ -62,28 +114,19 @@
         {/if}
       </p>
     </div>
-    <span
-      class="inline-flex h-7 items-center gap-1.5 rounded-full bg-accent-panel-foreground/15 px-3 text-xs font-medium"
-      data-tone={status.tone}
-    >
-      <span
-        class="size-1.5 rounded-full {status.tone === 'destructive' || status.tone === 'warning'
-          ? 'bg-warning'
-          : 'bg-current'}"
-        aria-hidden="true"
-      ></span>
-      {status.label}
-    </span>
+    {#if actions}<div class="mt-auto flex flex-wrap items-center gap-2">
+        {@render actions()}
+      </div>{/if}
   </div>
 
-  <dl class="grid gap-x-8 gap-y-4 border-t border-accent-panel-foreground/20 pt-5 sm:grid-cols-3">
+  <dl
+    class="flex flex-col divide-y divide-accent-panel-foreground/15 border-y border-accent-panel-foreground/15 lg:self-start"
+  >
     {#each facts as fact (fact.label)}
-      <div class="flex flex-col gap-0.5">
-        <dt class="text-xs text-accent-panel-foreground/70">{fact.label}</dt>
-        <dd class="text-sm font-medium tabular-nums">{fact.value}</dd>
+      <div class="grid gap-1 py-3 sm:grid-cols-[8.5rem_minmax(0,1fr)] sm:gap-4">
+        <dt class="text-sm text-accent-panel-foreground/70">{fact.label}</dt>
+        <dd class="text-sm font-medium text-pretty tabular-nums">{fact.value}</dd>
       </div>
     {/each}
   </dl>
-
-  {#if actions}<div class="flex flex-wrap gap-2">{@render actions()}</div>{/if}
 </section>

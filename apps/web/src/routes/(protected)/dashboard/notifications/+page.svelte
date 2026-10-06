@@ -76,26 +76,19 @@
     },
   ];
 
-  // The draft is reseeded from the server whenever the server state changes.
-  let draft = $state<Record<Alerts, boolean> | null>(null);
-  let marketing = $state<boolean | null>(null);
-  let seed = $state<NotificationPreferences | null>(null);
-  let seedMarketing = $state<boolean | null>(null);
-  $effect(() => {
-    const loaded = prefs.data?.notifications;
-    if (loaded && loaded !== seed) {
-      seed = loaded;
-      const { marketingEmails: _ignored, ...alerts } = loaded;
-      draft = { ...alerts };
-    }
-  });
-  $effect(() => {
-    const loaded = consent.data?.marketing;
-    if (loaded !== undefined && loaded !== seedMarketing) {
-      seedMarketing = loaded;
-      marketing = loaded;
-    }
-  });
+  // The draft follows the server state: it resets whenever a load or a save
+  // returns new values, and edits override it until then.
+  const seed = $derived(prefs.data?.notifications ?? null);
+  const seedMarketing = $derived(consent.data?.marketing ?? null);
+  function alertsOf(n: NotificationPreferences): Record<Alerts, boolean> {
+    const { marketingEmails: _ignored, ...alerts } = n;
+    return { ...alerts };
+  }
+  let draft = $derived<Record<Alerts, boolean> | null>(seed ? alertsOf(seed) : null);
+  let marketing = $derived<boolean | null>(seedMarketing);
+  function setAlert(key: Alerts, value: boolean) {
+    if (draft) draft = { ...draft, [key]: value };
+  }
 
   const alertsDirty = $derived(
     !!draft && !!seed && (Object.keys(draft) as Alerts[]).some((k) => draft![k] !== seed![k]),
@@ -143,10 +136,7 @@
   }
 
   function discard() {
-    if (seed) {
-      const { marketingEmails: _ignored, ...alerts } = seed;
-      draft = { ...alerts };
-    }
+    draft = seed ? alertsOf(seed) : null;
     marketing = seedMarketing;
     failure = null;
   }
@@ -196,7 +186,7 @@
   </li>
 {/snippet}
 
-<form class="mx-auto flex w-full max-w-4xl flex-col" novalidate onsubmit={save}>
+<form class="flex flex-col" novalidate onsubmit={save}>
   <PageHeader
     title="Notifications"
     lead="Email we send to {data.user.email}. Push notifications aren’t available yet."
@@ -229,7 +219,7 @@
             ? 'On. Choose which alerts below.'
             : 'Off. Nothing below is sent; your choices are kept.',
           draft.emailNotifications,
-          (v) => (draft!.emailNotifications = v),
+          (v) => setAlert('emailNotifications', v),
         )}
       </ul>
       <ul class="-mt-5 flex flex-col divide-y border-b pl-0 sm:pl-6" aria-label="Alerts">
@@ -238,7 +228,7 @@
             alert.label,
             alert.description,
             draft[alert.key],
-            (v) => (draft![alert.key] = v),
+            (v) => setAlert(alert.key, v),
             !draft.emailNotifications,
           )}
         {/each}

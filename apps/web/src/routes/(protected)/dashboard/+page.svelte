@@ -87,7 +87,7 @@
   >
 {/snippet}
 
-<div class="mx-auto flex w-full max-w-4xl flex-col gap-8">
+<div class="flex flex-col gap-8">
   <PageHeader
     class="pb-0 sm:pb-0"
     title="Businesses"

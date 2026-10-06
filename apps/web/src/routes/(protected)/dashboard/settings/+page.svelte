@@ -74,7 +74,7 @@
 
 <svelte:head><title>Profile · {env.PUBLIC_APP_NAME}</title></svelte:head>
 
-<div class="mx-auto w-full max-w-4xl">
+<div class="flex flex-col">
   <PageHeader title="Profile" lead="How you appear to your team, and how this app looks to you." />
 
   <SettingsSection

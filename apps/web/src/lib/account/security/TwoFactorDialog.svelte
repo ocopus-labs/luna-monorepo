@@ -257,7 +257,7 @@
               {key ? groupSecret(key.secret) : ''}
             </p>
             <div>
-              <CopyButton value={key?.secret ?? ''} label="Copy key" aria-label="Copy setup key" />
+              <CopyButton value={key?.secret ?? ''} label="Copy key" />
             </div>
             <p class="text-xs leading-5 text-muted-foreground">
               Pick “time-based” if the app asks. Account: {key?.account ?? email}.
