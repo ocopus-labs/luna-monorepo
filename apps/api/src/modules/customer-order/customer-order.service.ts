@@ -5,6 +5,7 @@ import {
   BadRequestException,
   ConflictException,
 } from '@nestjs/common';
+import { readSettingsForUpdate } from 'src/lib/common/utils/business-settings.util';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import {
   assertModifiersMatchMenu,
@@ -120,27 +121,20 @@ export class CustomerOrderService {
     dto: UpdateOrderingSettingsDto,
     userId: string,
   ): Promise<OrderingSettings> {
-    const restaurant = await this.prisma.restaurant.findUnique({
-      where: { id: businessId },
-      select: { settings: true },
-    });
+    // Read-modify-write under the business row lock (business-settings.util):
+    // the online-ordering screen writes the same `ordering` key.
+    return this.prisma.$transaction(async (tx) => {
+      const existingSettings = await readSettingsForUpdate(tx, businessId);
+      const currentOrdering = {
+        ...DEFAULT_ORDERING_SETTINGS,
+        ...(existingSettings?.ordering as Partial<OrderingSettings>),
+      };
 
-    if (!restaurant) {
-      throw new NotFoundException('Business not found');
-    }
+      const newOrdering: OrderingSettings = {
+        ...currentOrdering,
+        ...dto,
+      };
 
-    const existingSettings = restaurant.settings as Record<string, unknown>;
-    const currentOrdering = {
-      ...DEFAULT_ORDERING_SETTINGS,
-      ...(existingSettings?.ordering as Partial<OrderingSettings>),
-    };
-
-    const newOrdering: OrderingSettings = {
-      ...currentOrdering,
-      ...dto,
-    };
-
-    await this.prisma.$transaction(async (tx) => {
       await tx.restaurant.update({
         where: { id: businessId },
         data: {
@@ -160,9 +154,8 @@ export class CustomerOrderService {
           details: { changes: dto } as object,
         },
       });
+      return newOrdering;
     });
-
-    return newOrdering;
   }
 
   async getPublicBusinessInfo(slug: string) {

@@ -108,6 +108,8 @@ const makeService = (opts: {
       findMany: jest.fn().mockResolvedValue([]),
     },
     subscription: { findFirst: jest.fn().mockResolvedValue(null) },
+    $queryRawUnsafe: jest.fn().mockResolvedValue([]),
+    $transaction: jest.fn((cb: (tx: unknown) => unknown) => cb(prisma)),
   };
   const service = new BusinessService(
     prisma as never,

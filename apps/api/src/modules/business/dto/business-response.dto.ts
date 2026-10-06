@@ -5,6 +5,24 @@
  * serialise as strings ("499.00").
  */
 
+import { ApiProperty } from '@nestjs/swagger';
+import { BUSINESS_PALETTES, type BusinessPalette } from '@ocopus/domain';
+
+/**
+ * The business settings JSON. Typed fields are the ones the web shell reads;
+ * the blob carries others (payment methods, hours, tax config) as well.
+ */
+export class BusinessSettingsDto {
+  /** Web app colour palette; `ledger` when the owner hasn't chosen one. */
+  @ApiProperty({ enum: BUSINESS_PALETTES, default: 'ledger' })
+  palette: BusinessPalette;
+  timezone?: string;
+  currency?: string;
+  taxRate?: string;
+  /** Service charge percent; absent or 0 = none. */
+  serviceCharge?: number | null;
+}
+
 export class BusinessDto {
   id: string;
   name: string;
@@ -17,7 +35,7 @@ export class BusinessDto {
   contact: Record<string, unknown>;
   ownerId: string;
   businessInfo: Record<string, unknown>;
-  settings: Record<string, unknown>;
+  settings: BusinessSettingsDto;
   /** ISO 4217; authoritative over `settings.currency`. */
   currency: string;
   /** IANA zone; authoritative over `settings.timezone`. */

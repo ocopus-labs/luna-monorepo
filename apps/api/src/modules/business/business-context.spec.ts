@@ -107,8 +107,7 @@ function makeWorld(opts: {
       findUnique: jest.fn(
         ({ where }: { where: { id?: string; slug?: string } }) =>
           Promise.resolve(
-            all.find((b) => b.id === where.id || b.slug === where.slug) ??
-              null,
+            all.find((b) => b.id === where.id || b.slug === where.slug) ?? null,
           ),
       ),
       findMany: jest.fn().mockResolvedValue(opts.franchiseBusinesses ?? []),
@@ -181,6 +180,10 @@ describe('GET /business — caller role per business (BE-34)', () => {
     });
 
     const list = await service.getUserBusinesses('u-1');
+    // settings.palette defaults to ledger on every row.
+    expect(
+      list.map((b) => (b.settings as { palette: string }).palette),
+    ).toEqual(['ledger', 'ledger']);
     expect(list.map((b) => [b.id, b.role, b.franchiseAccess])).toEqual([
       ['a', 'restaurant_owner', false],
       ['b', 'staff', false],
@@ -314,6 +317,7 @@ describe('BusinessController.getContext — response and 403 codes', () => {
       franchiseAccess: false,
       impersonation: null,
     });
+    expect(res.business.settings.palette).toBe('ledger');
     expect(res.effectivePermissions).toEqual(
       getRolePermissions('restaurant_owner'),
     );

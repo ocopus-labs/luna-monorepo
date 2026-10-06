@@ -146,9 +146,9 @@ describe('OnboardingService', () => {
     it('leaves the timestamp alone when complete is not set', async () => {
       await service.updateState('biz-1', { currentStepId: 'tables' }, 'user-1');
 
-      expect(
-        prisma.restaurant.update.mock.calls[0][0].data,
-      ).not.toHaveProperty('onboardingCompletedAt');
+      expect(prisma.restaurant.update.mock.calls[0][0].data).not.toHaveProperty(
+        'onboardingCompletedAt',
+      );
     });
 
     it('never re-stamps an already-completed business', async () => {
@@ -161,9 +161,9 @@ describe('OnboardingService', () => {
       await service.updateState('biz-1', { complete: true }, 'user-1');
 
       // Re-running the wizard on a live business must not move the timestamp.
-      expect(
-        prisma.restaurant.update.mock.calls[0][0].data,
-      ).not.toHaveProperty('onboardingCompletedAt');
+      expect(prisma.restaurant.update.mock.calls[0][0].data).not.toHaveProperty(
+        'onboardingCompletedAt',
+      );
     });
   });
 

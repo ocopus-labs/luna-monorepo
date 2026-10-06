@@ -6,6 +6,7 @@ import {
   ConflictException,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { readSettingsForUpdate } from 'src/lib/common/utils/business-settings.util';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { createPendingDelivery } from 'src/modules/delivery/delivery-record';
 import { resolveDeliveryCharge } from 'src/modules/delivery/delivery-zone-charge';
@@ -1195,33 +1196,26 @@ export class OnlineOrderService {
     dto: UpdateOnlineOrderingSettingsDto,
     userId: string,
   ): Promise<OnlineOrderingConfig> {
-    const restaurant = await this.prisma.restaurant.findUnique({
-      where: { id: businessId },
-      select: { settings: true },
-    });
+    // Read-modify-write under the business row lock (business-settings.util):
+    // the QR ordering screen writes the same `ordering` key.
+    return this.prisma.$transaction(async (tx) => {
+      const existingSettings = await readSettingsForUpdate(tx, businessId);
+      const existingOrdering = {
+        ...DEFAULT_ORDERING_SETTINGS,
+        ...(existingSettings?.ordering as Partial<OrderingSettings>),
+      };
 
-    if (!restaurant) {
-      throw new NotFoundException('Business not found');
-    }
+      const newOnlineConfig: OnlineOrderingConfig = {
+        ...DEFAULT_ONLINE_ORDERING_CONFIG,
+        ...(existingOrdering.onlineOrdering || {}),
+        ...dto,
+      };
 
-    const existingSettings = restaurant.settings as Record<string, unknown>;
-    const existingOrdering = {
-      ...DEFAULT_ORDERING_SETTINGS,
-      ...(existingSettings?.ordering as Partial<OrderingSettings>),
-    };
+      const newOrdering = {
+        ...existingOrdering,
+        onlineOrdering: newOnlineConfig,
+      };
 
-    const newOnlineConfig: OnlineOrderingConfig = {
-      ...DEFAULT_ONLINE_ORDERING_CONFIG,
-      ...(existingOrdering.onlineOrdering || {}),
-      ...dto,
-    };
-
-    const newOrdering = {
-      ...existingOrdering,
-      onlineOrdering: newOnlineConfig,
-    };
-
-    await this.prisma.$transaction(async (tx) => {
       await tx.restaurant.update({
         where: { id: businessId },
         data: {
@@ -1241,8 +1235,7 @@ export class OnlineOrderService {
           details: { changes: dto } as object,
         },
       });
+      return newOnlineConfig;
     });
-
-    return newOnlineConfig;
   }
 }

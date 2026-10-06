@@ -12,9 +12,11 @@ import {
   IsUrl,
   IsNumber,
   IsArray,
+  IsIn,
   Max,
   Min,
 } from 'class-validator';
+import { BUSINESS_PALETTES, type BusinessPalette } from '@ocopus/domain';
 import { Type } from 'class-transformer';
 import { IsTimeZone } from 'src/lib/common/decorators/is-time-zone.decorator';
 import { BUSINESS_TYPES, BusinessType } from '../config/business-types.config';
@@ -114,6 +116,14 @@ export class CreateBusinessSettingsDto {
   @Min(0)
   @Max(100)
   serviceCharge?: number | null;
+
+  /**
+   * Web app colour palette for this business (owners only; a manager sending
+   * it gets 403 ROLE_REQUIRED). Unset reads as `ledger`.
+   */
+  @IsOptional()
+  @IsIn(BUSINESS_PALETTES)
+  palette?: BusinessPalette;
 }
 
 export class CreateBusinessDto {

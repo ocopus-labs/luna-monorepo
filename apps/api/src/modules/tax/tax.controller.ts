@@ -11,6 +11,7 @@ import {
   ValidationPipe,
 } from '@nestjs/common';
 import { Response } from 'express';
+import { ApiParam } from '@nestjs/swagger';
 import { Session } from '@thallesp/nestjs-better-auth';
 import { TaxService } from './tax.service';
 import { TaxExportService } from './tax-export.service';
@@ -60,6 +61,7 @@ export class TaxController {
   }
 
   @Post('validate')
+  @ApiParam({ name: 'businessId', type: String })
   @BusinessRoles(
     USER_ROLES.SUPER_ADMIN,
     USER_ROLES.FRANCHISE_OWNER,
@@ -75,6 +77,7 @@ export class TaxController {
   }
 
   @Get('regimes')
+  @ApiParam({ name: 'businessId', type: String })
   @BusinessRoles(
     USER_ROLES.SUPER_ADMIN,
     USER_ROLES.FRANCHISE_OWNER,

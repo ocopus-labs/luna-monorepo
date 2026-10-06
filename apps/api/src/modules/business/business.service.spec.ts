@@ -51,6 +51,8 @@ describe('BusinessService — settings merge', () => {
   let service: BusinessService;
   let prisma: {
     restaurant: { findUnique: jest.Mock; update: jest.Mock };
+    $queryRawUnsafe: jest.Mock;
+    $transaction: jest.Mock;
   };
   let auditLogService: { create: jest.Mock };
 
@@ -69,6 +71,9 @@ describe('BusinessService — settings merge', () => {
             Promise.resolve({ id: 'biz-1', slug: 'acme', ...data }),
           ),
       },
+      // Settings writes lock the row inside a transaction.
+      $queryRawUnsafe: jest.fn().mockResolvedValue([]),
+      $transaction: jest.fn((cb: (tx: unknown) => unknown) => cb(prisma)),
     };
     auditLogService = { create: jest.fn().mockResolvedValue(undefined) };
 
@@ -265,6 +270,47 @@ describe('BusinessService — create persists onboarding settings', () => {
     const written = settingsWritten();
     expect(written).not.toHaveProperty('businessHours');
     expect(written).not.toHaveProperty('paymentMethods');
+  });
+  it('initialises onboarding state server-side: essentials done, resume at features', async () => {
+    await service.create(BASE_DTO as never, 'user-1');
+
+    const data = restaurantCreate.mock.calls[0][0].data;
+    expect(data.onboardingState).toEqual({
+      currentStepId: 'features',
+      furthestStepId: 'features',
+      skippedStepIds: [],
+      completed: { essentials: true },
+      summaries: {},
+      selectedFeatures: data.enabledFeatures,
+    });
+    expect(data.enabledFeatures.length).toBeGreaterThan(0);
+    expect(data).not.toHaveProperty('onboardingCompletedAt');
+  });
+});
+
+describe('BusinessService.create: location limit', () => {
+  it('refuses with LOCATION_LIMIT_REACHED and the limit/current', async () => {
+    const tx = jest.fn();
+    const service = new BusinessService(
+      { restaurant: { findUnique: jest.fn() }, $transaction: tx } as never,
+      {} as never,
+      {
+        checkLocationLimit: jest
+          .fn()
+          .mockResolvedValue({ allowed: false, current: 1, limit: 1 }),
+      } as never,
+      { create: jest.fn() } as never,
+      { get: jest.fn(), set: jest.fn(), del: jest.fn() } as never,
+    );
+    const err = await service
+      .create({ name: 'Second' } as never, 'user-1')
+      .catch((e: unknown) => e);
+    expect((err as { getStatus(): number }).getStatus()).toBe(403);
+    expect((err as { getResponse(): unknown }).getResponse()).toMatchObject({
+      code: 'LOCATION_LIMIT_REACHED',
+      details: { limit: 1, current: 1 },
+    });
+    expect(tx).not.toHaveBeenCalled();
   });
 });
 

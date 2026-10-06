@@ -9,7 +9,12 @@ import {
 } from '@nestjs/common';
 import { Session } from '@thallesp/nestjs-better-auth';
 import { OnboardingService } from './onboarding.service';
-import { UpdateOnboardingStateDto } from './dto';
+import { ApiOkResponse } from '@nestjs/swagger';
+import {
+  IncompleteOnboardingListDto,
+  OnboardingStatusDto,
+  UpdateOnboardingStateDto,
+} from './dto';
 import { BusinessRoles, UserSession } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 
@@ -25,6 +30,7 @@ export class OnboardingController {
   constructor(private readonly onboardingService: OnboardingService) {}
 
   @Get()
+  @ApiOkResponse({ type: OnboardingStatusDto })
   @BusinessRoles(
     USER_ROLES.SUPER_ADMIN,
     USER_ROLES.FRANCHISE_OWNER,
@@ -36,6 +42,7 @@ export class OnboardingController {
   }
 
   @Patch()
+  @ApiOkResponse({ type: OnboardingStatusDto })
   @BusinessRoles(
     USER_ROLES.SUPER_ADMIN,
     USER_ROLES.FRANCHISE_OWNER,
@@ -63,6 +70,7 @@ export class OnboardingSummaryController {
   constructor(private readonly onboardingService: OnboardingService) {}
 
   @Get('incomplete')
+  @ApiOkResponse({ type: IncompleteOnboardingListDto })
   async listIncomplete(@Session() session: UserSession) {
     const businesses = await this.onboardingService.listIncompleteForOwner(
       session.user.id,

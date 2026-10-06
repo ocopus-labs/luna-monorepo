@@ -121,6 +121,8 @@ model User {
   banReason              String?                 @map("ban_reason")
   banExpires             DateTime?               @map("ban_expires")
   twoFactorEnabled       Boolean?                @default(false) @map("two_factor_enabled")
+  /// @dodopayments/better-auth: Dodo customer id written on sign-up.
+  dodoCustomerId         String?                 @map("dodo_customer_id")
   preferences            Json?
   createdAt              DateTime                @default(now()) @map("created_at")
   updatedAt              DateTime                @updatedAt @map("updated_at")
@@ -658,6 +660,7 @@ model Order {
   appointment             Appointment?
   staffCommissions        StaffCommission[]
 
+  @@unique([restaurantId, idempotencyKey])
   @@index([restaurantId, createdAt(sort: Desc)])
   @@index([orderNumber])
   @@index([customerId])
@@ -671,7 +674,6 @@ model Order {
   @@index([restaurantId, paymentStatus, createdAt(sort: Desc)])
   @@index([restaurantId, status, paymentStatus])
   @@index([restaurantId, deletedAt, createdAt(sort: Desc)])
-  @@unique([restaurantId, idempotencyKey])
   @@map("orders")
 }
 
@@ -755,44 +757,44 @@ model Payment {
 }
 
 model Refund {
-  id              String     @id @default(uuid())
-  paymentId       String     @map("payment_id")
-  restaurantId    String     @map("restaurant_id")
-  amount          Decimal    @db.Decimal(10, 2)
-  reason          String
-  method          String // original, cash, store_credit, etc.
-  refundedBy      String     @map("refunded_by")
-  refundedAt      DateTime   @default(now()) @map("refunded_at")
-  createdAt       DateTime   @default(now()) @map("created_at")
+  id               String     @id @default(uuid())
+  paymentId        String     @map("payment_id")
+  restaurantId     String     @map("restaurant_id")
+  amount           Decimal    @db.Decimal(10, 2)
+  reason           String
+  method           String // original, cash, store_credit, etc.
+  refundedBy       String     @map("refunded_by")
+  refundedAt       DateTime   @default(now()) @map("refunded_at")
+  createdAt        DateTime   @default(now()) @map("created_at")
   /// pending | completed | failed. A gateway refund (Razorpay / Stripe) is
   /// written `pending` BEFORE the gateway call and finalised after it, so a
   /// crash in between leaves a row to resume instead of an unrecorded refund.
-  status          String     @default("completed")
+  status           String     @default("completed")
   /// razorpay | stripe for refunds sent back through the gateway; null = local.
-  gateway         String?
-  gatewayRefundId String?    @map("gateway_refund_id")
+  gateway          String?
+  gatewayRefundId  String?    @map("gateway_refund_id")
   /// Deterministic per attempt (`refund:<paymentId>:<n>`); sent to the gateway
   /// (Stripe Idempotency-Key, Razorpay notes.refund_key) so a retry or resume
   /// never refunds twice.
-  idempotencyKey  String?    @map("idempotency_key")
-  failureReason   String?    @map("failure_reason")
+  idempotencyKey   String?    @map("idempotency_key")
+  failureReason    String?    @map("failure_reason")
   /// Lease on a pending gateway refund: only the request (or reconciler run)
   /// that set it past now() may call the gateway for this row.
-  resumeLeaseUntil DateTime? @map("resume_lease_until")
+  resumeLeaseUntil DateTime?  @map("resume_lease_until")
   /// The part of this refund that is a credit note against the invoice (GST):
   /// excludes surplus/over-payment returned to the customer. Null on rows
   /// written before this column = the full amount.
-  creditNoteAmount Decimal?  @map("credit_note_amount") @db.Decimal(10, 2)
+  creditNoteAmount Decimal?   @map("credit_note_amount") @db.Decimal(10, 2)
   /// Bumped on every write (e.g. pending -> completed). Cursor for the loyalty
   /// refund-reversal reconciler.
-  updatedAt       DateTime   @default(now()) @updatedAt @map("updated_at")
+  updatedAt        DateTime   @default(now()) @updatedAt @map("updated_at")
   /// The client's idempotency key for the refund request (BE-ORD-06); a retry
   /// with it returns this refund instead of recording another. The hash
   /// fingerprints the request so a reused key with another body is refused.
-  clientKey       String?    @map("client_key")
-  clientKeyHash   String?    @map("client_key_hash")
-  payment         Payment    @relation(fields: [paymentId], references: [id], onDelete: Cascade)
-  restaurant      Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  clientKey        String?    @map("client_key")
+  clientKeyHash    String?    @map("client_key_hash")
+  payment          Payment    @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  restaurant       Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
 
   @@unique([restaurantId, idempotencyKey])
   @@unique([restaurantId, clientKey])
@@ -1244,15 +1246,17 @@ model AuditLog {
 }
 
 model Session {
-  id        String   @id
-  expiresAt DateTime
-  token     String   @unique
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  ipAddress String?
-  userAgent String?
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id             String   @id
+  expiresAt      DateTime
+  token          String   @unique
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  ipAddress      String?
+  userAgent      String?
+  userId         String
+  /// Better Auth admin plugin: the admin impersonating on this session.
+  impersonatedBy String?
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
   @@index([expiresAt])
@@ -1260,11 +1264,15 @@ model Session {
 }
 
 model TwoFactor {
-  id          String @id @default(uuid())
-  secret      String
-  backupCodes String @map("backup_codes")
-  userId      String @map("user_id")
-  user        User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id                      String    @id @default(uuid())
+  secret                  String
+  backupCodes             String    @map("backup_codes")
+  userId                  String    @map("user_id")
+  /// Better Auth 1.7 twoFactor plugin fields.
+  verified                Boolean?  @default(true)
+  failedVerificationCount Int?      @default(0) @map("failed_verification_count")
+  lockedUntil             DateTime? @map("locked_until")
+  user                    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([secret])
   @@index([userId])
