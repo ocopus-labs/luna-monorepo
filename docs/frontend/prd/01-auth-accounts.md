@@ -208,10 +208,10 @@ Backend: Better Auth routes are mounted outside Nest (`/api/auth/*`, not in `rou
 | BE | Needed for | Status |
 |---|---|---|
 | BE-06 email-OTP reset (decided) | AUTH-FR-12 | queued; the OTP plugin is already configured, so the frontend can ship against it |
-| BE-12 `deletionRequestedAt` on profile, owned-business rule with a code (incl. founding owner of an active franchise), business create cancels a pending deletion, accurate 202 copy | AUTH-FR-25..27, AUTH-FR-36 | queued (rules decided, Q69) |
-| BE-CAT-02 image upload endpoint returning a URL (Cloudinary, 5 MB) | AUTH-FR-23 photo upload | not queued (decided, Q18/Q70) |
+| BE-12 `deletionRequestedAt` on profile, owned-business rule with a code (incl. founding owner of an active franchise), business create cancels a pending deletion, accurate 202 copy | AUTH-FR-25..27, AUTH-FR-36 | fixed (account-area batch) |
+| BE-CAT-02 image upload endpoint returning a URL (Cloudinary, 5 MB) | AUTH-FR-23 photo upload | fixed (account-area batch): `POST /uploads/images` |
 | BE-34 caller role per business in `GET /business` | AUTH-FR-25 pre-check | not queued |
-| BE-36 preferences fields | AUTH-FR-24 (section stays hidden until then) | queued |
+| BE-36 preferences fields | AUTH-FR-24 (section stays hidden until then) | fixed (account-area batch) |
 
 **Open questions:** none; all resolved (see [OPEN-QUESTIONS.md](OPEN-QUESTIONS.md)).
 - Resolved: Q70 → profile photo is uploaded via the catalog image endpoint (BE-CAT-02; Cloudinary, 5 MB, 1600 px WebP per Q18); AUTH-FR-23.

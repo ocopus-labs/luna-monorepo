@@ -206,11 +206,11 @@ Status: **queued** = in FIX-LOG (Phase 2 batch or the "Found by the frontend doc
 | BE-33 | P1 | GAPS-12; `FRANCHISE-FRANCHISESLUG-SA-01` | Slug lookup lets the founding owner read a suspended franchise and returns `FRANCHISE_INACTIVE` (M1 regression) | queued |
 | BE-34 | P1 | GAPS-35; `DASHBOARD-BUSINESSES-MF-01` | Caller's role per business in `GET /business` | not queued |
 | BE-35 | P1 | GAPS-35; `GLOBAL-BUSINESS-CONTEXT-MF-01`, `-SA-01` | Context returns effective permissions and `franchiseAccess` | not queued |
-| BE-36 | P1 | GAPS-40; `DASHBOARD-SETTINGS-MF-02` | Preferences DTO stores language, timezone, date format | queued |
+| BE-36 | P1 | GAPS-40; `DASHBOARD-SETTINGS-MF-02` | Preferences DTO stores language, timezone, date format | fixed (account-area batch) |
 | BE-37 | P1 | GAPS-39; `ADMIN-USERS-ID-MF-03` | Admin role endpoint accepts platform role `user` | queued |
 | BE-38 | P1 | GAPS-40; `ADMIN-SETTINGS-MF-01` | Enforce or drop the 6 unenforced platform settings | **needs decision** |
-| BE-39 | P1 | GAPS-02 (acct `dashboard/billing`) | Allowlist `CreateCheckoutDto.returnUrl` to frontend origins | queued |
-| BE-40 | P1 | GAPS-44; `SETTINGS-TAX-MF-04` | Validate tax regime and currency against known ids | queued |
+| BE-39 | P1 | GAPS-02 (acct `dashboard/billing`) | Allowlist `CreateCheckoutDto.returnUrl` to frontend origins | fixed (account-area batch) |
+| BE-40 | P1 | GAPS-44; `SETTINGS-TAX-MF-04` | Validate tax regime and currency against known ids | fixed (account-area batch) |
 | BE-41 | P1 | `SETTINGS-ACCOUNTING-MF-02` | Serve accounting exports already `downloaded` (`accounting.service.ts:166`) | not queued |
 | BE-42 | P1 | `TEAM-COMMISSIONS-MF-03` | Reverse commission on refund/cancel (SCH-08) | queued |
 | BE-43 | P1 | `MENU-MODIFIERS-SA-01`, `MENU-ITEMS-SA-04` | Item ↔ modifier-group link (CAT-32) | queued |

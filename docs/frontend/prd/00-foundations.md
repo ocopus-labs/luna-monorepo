@@ -648,11 +648,11 @@ Dependency direction: `domain` ← `validation` ← `contract` ← `client-core`
 | BE-31 reachable `API_KEY_ROLE_REQUIRED` · BE-32 codes on guard 403s | §7 | queued / not queued |
 | BE-33 founding owner reads suspended franchise | §3 | queued |
 | BE-34 role per business in `GET /business` · BE-35 effective permissions + `franchiseAccess` in context | §2, §3 | not queued |
-| BE-39 checkout `returnUrl` allowlist | §17 | queued |
+| BE-39 checkout `returnUrl` allowlist | §17 | fixed (account-area batch) |
 | BE-46 bust HTTP cache on writes | §6 | not queued |
 | BE-51/52/53/54/55 | §7, §8, §9 | done |
 | **Route manifest with role lists**: Nest-exported route metadata at build time (`@BusinessRoles`, `validateBusinessAccess` lists, feature and plan decorators) | §4 `FND-FR-12` | **not in GAPS; new**; source decided in the monorepo plan (Q64) |
-| BE-40 validate tax regime and currency ids (GST/INR at launch) | §12 `FND-FR-113` | queued |
+| BE-40 validate tax regime and currency ids (GST/INR at launch) | §12 `FND-FR-113` | fixed (account-area batch) |
 | BE-DR-07 nav-counts endpoint (orders pending approval, active deliveries, waitlist), capability-filtered | §4 `FND-FR-117` | queued (FIX-LOG) |
 
 **Open questions:** none; all resolved (see [OPEN-QUESTIONS.md](OPEN-QUESTIONS.md)).
