@@ -77,11 +77,37 @@ const axeSource = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 export async function expectNoA11yViolations(page: Page): Promise<void> {
   await page.addScriptTag({ content: axeSource });
   const violations = await page.evaluate(async () => {
-    const axe = (window as unknown as { axe: { run: (ctx?: unknown) => Promise<{ violations: { id: string; impact: string; nodes: { target: string[] }[] }[] }> } }).axe;
+    const axe = (
+      window as unknown as {
+        axe: {
+          run: (
+            ctx?: unknown,
+          ) => Promise<{
+            violations: { id: string; impact: string; nodes: { target: string[] }[] }[];
+          }>;
+        };
+      }
+    ).axe;
     const result = await axe.run(document);
     return result.violations
       .filter((v) => v.impact === 'serious' || v.impact === 'critical')
       .map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`);
   });
   expect(violations).toEqual([]);
+}
+
+/**
+ * The dev API rate-limits by IP (15/s, 100/10 s), and a whole suite from one
+ * machine can trip it. If the page shows the rate-limited state, wait out
+ * `Retry-After` and reload; the state itself is what users see (00 §7).
+ */
+export async function settle(page: Page): Promise<void> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const limited = page.getByText(/Too many requests\. Try again in (\d+)s/).first();
+    if (!(await limited.isVisible().catch(() => false))) return;
+    const seconds = Number((await limited.textContent())?.match(/(\d+)s/)?.[1] ?? 30);
+    await page.waitForTimeout((seconds + 1) * 1000);
+    await page.reload();
+    await page.waitForLoadState('networkidle');
+  }
 }

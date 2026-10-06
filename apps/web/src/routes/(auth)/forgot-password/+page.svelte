@@ -16,6 +16,7 @@
   import FormAlert from '$lib/auth/FormAlert.svelte';
   import ResendCode from '$lib/auth/ResendCode.svelte';
   import { publicEnv } from '$lib/env';
+  import { alertText } from '$lib/forms/alert-text';
   import { FormField, validateFields } from '$lib/forms/field.svelte';
   import { RetryCountdown } from '$lib/session/retry-countdown.svelte';
   import { browserStaffAuth } from '$lib/session/staff';
@@ -127,9 +128,7 @@
 
   {#if failure}
     <FormAlert message={failure.message}>
-      {failure.message}
-      {#if countdown.active}<span class="tabular-nums">Try again in {countdown.remaining} s.</span
-        >{/if}
+      {alertText(failure, countdown.remaining)}
     </FormAlert>
   {:else if legacyLink}
     <FormAlert tone="info" message="Reset links are no longer used. Request a code instead." />
@@ -166,9 +165,7 @@
 
   {#if failure}
     <FormAlert message={failure.message}>
-      {failure.message}
-      {#if countdown.active}<span class="tabular-nums">Try again in {countdown.remaining} s.</span
-        >{/if}
+      {alertText(failure, countdown.remaining)}
     </FormAlert>
   {:else if notice}
     <FormAlert tone="success" message={notice} />

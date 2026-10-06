@@ -19,6 +19,7 @@
   import OrDivider from '$lib/auth/OrDivider.svelte';
   import ResendCode from '$lib/auth/ResendCode.svelte';
   import { publicEnv } from '$lib/env';
+  import { alertText } from '$lib/forms/alert-text';
   import { FormField, validateFields } from '$lib/forms/field.svelte';
   import { RetryCountdown } from '$lib/session/retry-countdown.svelte';
   import { afterSignIn, browserStaffAuth } from '$lib/session/staff';
@@ -254,9 +255,7 @@
     </FormAlert>
   {:else if failure}
     <FormAlert message={failure.message}>
-      {failure.message}
-      {#if countdown.active}<span class="tabular-nums">Try again in {countdown.remaining} s.</span
-        >{/if}
+      {alertText(failure, countdown.remaining)}
     </FormAlert>
   {:else if googleError}
     <FormAlert message={googleError} />
@@ -380,12 +379,10 @@
 
   {#if failure}
     <FormAlert message={failure.message}>
-      {failure.message}
+      {alertText(failure, countdown.remaining)}
       {#if step === 'backup' && isAuthCode(failure, 'INVALID_BACKUP_CODE') && support}
         No codes left? Write to <a href="mailto:{support}">{support}</a> to reset two-step verification.
       {/if}
-      {#if countdown.active}<span class="tabular-nums">Try again in {countdown.remaining} s.</span
-        >{/if}
     </FormAlert>
   {/if}
 

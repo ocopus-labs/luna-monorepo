@@ -21,6 +21,7 @@
   import FormAlert from '$lib/auth/FormAlert.svelte';
   import OrDivider from '$lib/auth/OrDivider.svelte';
   import { publicEnv } from '$lib/env';
+  import { alertText } from '$lib/forms/alert-text';
   import { withQuery } from '$lib/url';
   import { FormField, validateFields } from '$lib/forms/field.svelte';
   import { RetryCountdown } from '$lib/session/retry-countdown.svelte';
@@ -131,9 +132,7 @@
 
 {#if failure}
   <FormAlert message={failure.message}>
-    {failure.message}
-    {#if countdown.active}<span class="tabular-nums">Try again in {countdown.remaining} s.</span
-      >{/if}
+    {alertText(failure, countdown.remaining)}
   </FormAlert>
 {/if}
 

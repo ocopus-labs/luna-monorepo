@@ -199,9 +199,11 @@
     busy = true;
     // UPI on means UPI is a payment method (Q66).
     const finalMethods = upiEnabled ? [...new Set([...methods, 'upi'])] : methods;
-    const saves: Promise<void>[] = [];
+    // One at a time: all three write the business's `settings` JSON on the
+    // server, and parallel writes overwrite each other (backend gap, see PR notes).
+    const saves: (() => Promise<void>)[] = [];
     if (can.savePaymentMethods) {
-      saves.push(
+      saves.push(() =>
         updateBusinessSettings(client, business.id, { paymentMethods: finalMethods })
           .then((b) => {
             wizard.business = b;
@@ -214,7 +216,7 @@
       );
     }
     if (isInr && can.saveUpi) {
-      saves.push(
+      saves.push(() =>
         saveUpiSettings(client, business.id, {
           enabled: upiEnabled,
           ...(vpa.value.trim() ? { vpa: vpa.value.trim() } : {}),
@@ -229,7 +231,7 @@
     }
     if (can.saveTax && regime) {
       const state = INDIAN_STATES.find((s) => s.gstCode === placeOfSupply);
-      saves.push(
+      saves.push(() =>
         saveTaxSettings(
           client,
           business.id,
@@ -257,7 +259,7 @@
           }),
       );
     }
-    await Promise.all(saves);
+    for (const save of saves) await save();
     busy = false;
     if (Object.values(errors).some(Boolean)) return;
     const tender = finalMethods
