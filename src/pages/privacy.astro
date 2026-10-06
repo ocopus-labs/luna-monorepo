@@ -1,0 +1,110 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { SITE } from '../data/site';
+
+/**
+ * ⚠️ NOT LEGAL ADVICE AND NOT LAWYER-REVIEWED.
+ *
+ * This is an honest, plain-English description of what the site and platform
+ * actually do today. It is deliberately narrow — it does not promise anything
+ * that is not built. Before taking payment from anyone, have a lawyer review
+ * this against DPDPA 2023 and add the operator/grievance-officer details the
+ * Act requires.
+ */
+const updated = '22 July 2026';
+---
+
+<Layout
+	title="Privacy"
+	description="What data ocopus collects on this website and in the platform, why, and how to get rid of it."
+>
+	<section class="wrap py-14 lg:py-20">
+		<div class="max-w-[46rem]">
+			<h1 class="text-[clamp(2rem,4.6vw,3.25rem)]">Privacy</h1>
+			<p class="mt-4 text-sm text-ink-soft">Last updated {updated}</p>
+
+			<p class="measure mt-8 text-lg text-ink-soft">
+				Short version: this website collects nothing unless you fill in the application form. The
+				platform holds your business data because it has to, encrypts the personal parts, and gives
+				it back whenever you ask.
+			</p>
+
+			<hr class="tear my-10" />
+
+			<div class="measure space-y-10">
+				<section>
+					<h2 class="text-xl">This website</h2>
+					<p class="mt-3 text-ink-soft">
+						No analytics, no advertising pixels, no third-party trackers, no cookie banner,
+						because there are no cookies to consent to. The only external request the site makes
+						is to an image CDN for the photographs on the vertical pages.
+					</p>
+					<p class="mt-3 text-ink-soft">
+						If you submit the design-partner form, we receive what you typed: your name, business
+						name, business type, city, outlet count, contact details, what you use today, and your
+						optional note. We use it to decide whether to reply and to reply. It is not sold,
+						shared, or added to a marketing list.
+					</p>
+				</section>
+
+				<section>
+					<h2 class="text-xl">The platform</h2>
+					<p class="mt-3 text-ink-soft">
+						If you become a design partner, ocopus stores the data your business creates: your
+						catalogue, orders, invoices, stock, staff accounts and customer records. You are the
+						owner of that data. We are processing it so the software can work.
+					</p>
+					<ul class="mt-4 space-y-3 text-ink-soft">
+						<li class="border-t border-rule pt-3">
+							<span class="font-bold text-ink">Isolation.</span> Every query is scoped to your business
+							at the data layer. Another business on the platform cannot read your records.
+						</li>
+						<li class="border-t border-rule pt-3">
+							<span class="font-bold text-ink">Encryption.</span> Customer personal data (phone
+							numbers, addresses) is encrypted at field level with AES-256-GCM, with a blind index
+							so it stays searchable without being readable at rest.
+						</li>
+						<li class="border-t border-rule pt-3">
+							<span class="font-bold text-ink">Erasure and export.</span> You can export your data in
+							standard formats at any time, and request deletion of a customer record or of your
+							entire business. Deletion is real, not a hidden flag.
+						</li>
+						<li class="border-t border-rule pt-3">
+							<span class="font-bold text-ink">Consent.</span> Consent is recorded for both staff and
+							customers, and withdrawal is honoured.
+						</li>
+					</ul>
+				</section>
+
+				<section>
+					<h2 class="text-xl">Who else touches it</h2>
+					<p class="mt-3 text-ink-soft">
+						Only the services needed to run the product: a hosting provider, a database, and the
+						payment gateway you choose to connect (Stripe, Razorpay or a UPI provider). Payment
+						credentials you enter are stored encrypted. We never see your customers’ card numbers;
+						those go directly to the gateway.
+					</p>
+				</section>
+
+				<section>
+					<h2 class="text-xl">Your rights</h2>
+					<p class="mt-3 text-ink-soft">
+						Under India’s Digital Personal Data Protection Act you can ask what we hold about you,
+						ask for it to be corrected, ask for it to be deleted, and withdraw consent. Email
+						<a class="link" href={`mailto:${SITE.email}`}>{SITE.email}</a> and you will get a real
+						answer from a real person, because right now there is only one of us.
+					</p>
+				</section>
+
+				<section>
+					<h2 class="text-xl">Changes</h2>
+					<p class="mt-3 text-ink-soft">
+						We are pre-launch, so this will get longer and more precise as the company grows up,
+						particularly before we take any money. Material changes will be dated here, and design
+						partners will be told directly rather than by a silent edit.
+					</p>
+				</section>
+			</div>
+		</div>
+	</section>
+</Layout>

@@ -1,0 +1,161 @@
+---
+import Layout from '../layouts/Layout.astro';
+import ApplyForm from '../components/ApplyForm.astro';
+import FaqList from '../components/FaqList.astro';
+import ProofDocket from '../components/ProofDocket.astro';
+import { FAQ } from '../data/faq';
+
+const steps = [
+	{
+		when: 'Week 0',
+		title: 'A conversation, not a demo',
+		body: 'Thirty minutes on how your shop actually runs: where the day leaks time, what your current setup gets wrong. If ocopus is wrong for your shop I will tell you, and you get your afternoon back.',
+	},
+	{
+		when: 'Week 1',
+		title: 'Set up with you, not by you',
+		body: 'Menu, stock, staff, printers, tax settings, configured together from your existing data. You do not spend your evenings typing in a catalogue.',
+	},
+	{
+		when: 'Weeks 2–4',
+		title: 'Run it beside what you have',
+		body: 'One counter, or one shift, in parallel with your current till until the numbers agree. Switching a live kitchen over in one afternoon is how people lose a weekend of takings.',
+	},
+	{
+		when: 'Ongoing',
+		title: 'Twenty minutes a week',
+		body: 'You tell me what broke, what annoyed you, and what you worked around. Blocking bugs get fixed that week. That is the entire price.',
+	},
+];
+
+const fit = {
+	yes: [
+		'One to five outlets you own and run yourself',
+		'Enough daily volume that a bad system genuinely costs you',
+		'Willing to say the blunt version out loud',
+		'Somebody on the floor who is comfortable with a phone or tablet',
+	],
+	no: [
+		'Looking for finished, polished software today',
+		'Need a signed enterprise SLA before you can start',
+		'Want someone to run the business for you',
+		'Not able to spare twenty minutes a week (that is the whole deal)',
+	],
+};
+---
+
+<Layout
+	title="Design partners"
+	description="I am looking for ten shops to finish ocopus with. Free while the programme runs, set up with you, and my phone number when something breaks."
+>
+	<section class="wrap pb-14 pt-14 lg:pt-20">
+		<div class="grid gap-12 lg:grid-cols-[6fr_5fr] lg:gap-16">
+			<div>
+				<p
+					class="inline-flex items-center gap-2 rounded-full border border-brand-edge bg-brand-wash px-3.5 py-1.5 text-xs font-bold text-brand-ink"
+				>
+					Ten places · applications open
+				</p>
+
+				<h1 class="mt-6 text-[clamp(2.25rem,5.2vw,3.75rem)]">
+					Ten shops. Free. Help me finish it.
+				</h1>
+
+				<p class="measure mt-6 text-lg text-ink-soft sm:text-xl">
+					The platform is built. What it has never had is a real Saturday night: a full till, a
+					jammed printer, a delivery rider waiting, and someone who needs the bill right now. That is
+					what I am asking for, and I am not charging you for it.
+				</p>
+
+				<div class="mt-8 flex flex-wrap gap-3">
+					<a href="#apply" class="btn btn-primary">Apply now</a>
+					<a href="/product" class="btn btn-secondary">See what is built first</a>
+				</div>
+			</div>
+
+			<ProofDocket />
+		</div>
+	</section>
+
+	<!-- How it goes -->
+	<section class="border-y border-rule bg-sunk">
+		<div class="wrap py-[var(--section-y)]">
+			<div class="max-w-[44rem]">
+				<h2 class="text-[clamp(1.85rem,3.6vw,2.8rem)]">How it actually goes</h2>
+				<p class="measure mt-5 text-lg text-ink-soft">
+					No trial that expires, no onboarding queue, no account manager. Four steps, and you can
+					stop at any one of them.
+				</p>
+			</div>
+
+			<ol class="mt-10 grid gap-x-10 md:grid-cols-2">
+				{
+					steps.map((s) => (
+						<li class="border-t border-rule-strong py-6">
+							<span class="field-label">{s.when}</span>
+							<h3 class="mt-2 text-lg">{s.title}</h3>
+							<p class="measure mt-2 text-ink-soft">{s.body}</p>
+						</li>
+					))
+				}
+			</ol>
+		</div>
+	</section>
+
+	<!-- Fit -->
+	<section class="wrap py-[var(--section-y)]">
+		<div class="max-w-[44rem]">
+			<h2 class="text-[clamp(1.85rem,3.6vw,2.8rem)]">This is a bad idea for some shops</h2>
+			<p class="measure mt-5 text-lg text-ink-soft">
+				There are ten places and the wrong ten would cost us both a year, so here is the honest filter.
+			</p>
+		</div>
+
+		<div class="mt-10 grid gap-6 md:grid-cols-2 md:gap-10">
+			<div class="docket border-brand-edge bg-brand-wash p-6">
+				<h3 class="text-lg text-brand-ink">A good fit if</h3>
+				<ul class="mt-4 space-y-3">
+					{
+						fit.yes.map((f) => (
+							<li class="flex items-baseline gap-3 border-t border-brand-edge pt-3 text-sm">
+								<span aria-hidden="true" class="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-brand" />
+								<span>{f}</span>
+							</li>
+						))
+					}
+				</ul>
+			</div>
+
+			<div class="docket p-6">
+				<h3 class="text-lg">Probably not, if</h3>
+				<ul class="mt-4 space-y-3">
+					{
+						fit.no.map((f) => (
+							<li class="flex items-baseline gap-3 border-t border-rule pt-3 text-sm text-ink-soft">
+								<span aria-hidden="true" class="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-rule-strong" />
+								<span>{f}</span>
+							</li>
+						))
+					}
+				</ul>
+			</div>
+		</div>
+	</section>
+
+	<!-- Form -->
+	<section id="apply" class="border-t border-rule bg-sunk scroll-mt-20">
+		<div class="wrap py-[var(--section-y)]">
+			<div class="mx-auto max-w-[46rem]">
+				<ApplyForm />
+			</div>
+		</div>
+	</section>
+
+	<!-- FAQ -->
+	<section class="wrap py-[var(--section-y)]">
+		<div class="grid gap-10 lg:grid-cols-[4fr_8fr] lg:gap-16">
+			<h2 class="text-[clamp(1.85rem,3.6vw,2.8rem)]">Everything else</h2>
+			<FaqList items={FAQ} />
+		</div>
+	</section>
+</Layout>

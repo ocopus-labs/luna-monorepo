@@ -1,0 +1,75 @@
+---
+import Wordmark from './Wordmark.astro';
+import { NAV, CTA } from '../data/site';
+
+const path = Astro.url.pathname;
+const isCurrent = (href: string) =>
+	href === '/' ? path === '/' : path === href || path.startsWith(href.replace(/\/[^/]+$/, '/'));
+---
+
+<header class="chrome chrome-edge sticky top-0 z-[var(--z-sticky)]">
+	<div class="wrap flex h-[4.5rem] items-center justify-between gap-6">
+		<Wordmark />
+
+		<nav aria-label="Primary" class="hidden items-center gap-7 md:flex">
+			{
+				NAV.map((item) => (
+					<a
+						href={item.href}
+						aria-current={isCurrent(item.href) ? 'page' : undefined}
+						class:list={[
+							'text-sm font-semibold no-underline transition-colors hover:text-ink',
+							isCurrent(item.href) ? 'text-ink' : 'text-ink-soft',
+						]}
+					>
+						{item.label}
+					</a>
+				))
+			}
+		</nav>
+
+		<div class="hidden md:block">
+			<a href={CTA.primary.href} class="btn btn-primary">{CTA.primaryShort.label}</a>
+		</div>
+
+		<!-- No-JS disclosure menu. Works with scripting off; closes on navigation. -->
+		<details class="group relative md:hidden">
+			<summary
+				class="flex h-11 w-11 items-center justify-center rounded-control border border-rule-strong bg-surface transition-transform duration-150 active:scale-95"
+				aria-label="Menu"
+			>
+				<svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+					<path
+						d="M2 4.5h14M2 9h14M2 13.5h14"
+						stroke="currentColor"
+						stroke-width="1.7"
+						stroke-linecap="round"
+						class="group-open:hidden"></path>
+					<path
+						d="M3.5 3.5l11 11M14.5 3.5l-11 11"
+						stroke="currentColor"
+						stroke-width="1.7"
+						stroke-linecap="round"
+						class="hidden group-open:block"></path>
+				</svg>
+			</summary>
+
+			<div
+				class="absolute right-0 top-[calc(100%+0.75rem)] w-[min(20rem,calc(100vw-2.5rem))] rounded-panel border border-rule bg-surface p-2 shadow-[var(--lift-lg)]"
+			>
+				{
+					NAV.map((item) => (
+						<a
+							href={item.href}
+							class="block rounded-[var(--radius-inner)] px-3 py-3 text-base font-semibold no-underline hover:bg-sunk"
+						>
+							{item.label}
+						</a>
+					))
+				}
+				<hr class="tear-soft my-2" />
+				<a href={CTA.primary.href} class="btn btn-primary w-full">{CTA.primary.label}</a>
+			</div>
+		</details>
+	</div>
+</header>
