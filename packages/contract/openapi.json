@@ -1280,6 +1280,13 @@
             },
             "type": "array"
           },
+          "serviceCharge": {
+            "description": "Service charge, percent of the discounted subtotal (0–100, two decimals;\n0 or null = none). Taxed like the food it is charged on (decision\n2026-10-05/06). Applies to staff (POS) orders and quotes; orders already\nplaced keep the rate they were priced with (BE-05).",
+            "maximum": 100,
+            "minimum": 0,
+            "nullable": true,
+            "type": "number"
+          },
           "taxRate": {
             "maxLength": 10,
             "type": "string"
@@ -5104,6 +5111,13 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "serviceCharge": {
+            "description": "Service charge, percent of the discounted subtotal (0–100, two decimals;\n0 or null = none). Taxed like the food it is charged on (decision\n2026-10-05/06). Applies to staff (POS) orders and quotes; orders already\nplaced keep the rate they were priced with (BE-05).",
+            "maximum": 100,
+            "minimum": 0,
+            "nullable": true,
+            "type": "number"
           },
           "taxRate": {
             "type": "string"

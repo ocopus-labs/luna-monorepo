@@ -317,6 +317,7 @@ export const zCreateBusinessSettingsDto = z.object({
     businessHours: z.record(z.string(), z.unknown()).optional(),
     currency: z.string().max(10),
     paymentMethods: z.array(z.string()).optional(),
+    serviceCharge: z.number().gte(0).lte(100).nullish(),
     taxRate: z.string().max(10).optional(),
     timezone: z.string().max(50)
 });
@@ -1563,6 +1564,7 @@ export const zUpdateBusinessSettingsDto = z.object({
     businessHours: z.record(z.string(), z.unknown()).optional(),
     currency: z.string().optional(),
     paymentMethods: z.array(z.string()).optional(),
+    serviceCharge: z.number().gte(0).lte(100).nullish(),
     taxRate: z.string().optional(),
     timezone: z.string().optional()
 });

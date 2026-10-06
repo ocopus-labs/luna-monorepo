@@ -7103,6 +7103,13 @@ export interface components {
             };
             currency: string;
             paymentMethods?: string[];
+            /**
+             * @description Service charge, percent of the discounted subtotal (0–100, two decimals;
+             *     0 or null = none). Taxed like the food it is charged on (decision
+             *     2026-10-05/06). Applies to staff (POS) orders and quotes; orders already
+             *     placed keep the rate they were priced with (BE-05).
+             */
+            serviceCharge?: number | null;
             taxRate?: string;
             timezone: string;
         };
@@ -8193,6 +8200,13 @@ export interface components {
             };
             currency?: string;
             paymentMethods?: string[];
+            /**
+             * @description Service charge, percent of the discounted subtotal (0–100, two decimals;
+             *     0 or null = none). Taxed like the food it is charged on (decision
+             *     2026-10-05/06). Applies to staff (POS) orders and quotes; orders already
+             *     placed keep the rate they were priced with (BE-05).
+             */
+            serviceCharge?: number | null;
             taxRate?: string;
             timezone?: string;
         };

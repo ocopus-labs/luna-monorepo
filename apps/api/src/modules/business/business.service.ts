@@ -151,6 +151,9 @@ export class BusinessService {
             ...(dto.settings.businessHours
               ? { businessHours: dto.settings.businessHours }
               : {}),
+            ...(dto.settings.serviceCharge != null
+              ? { serviceCharge: dto.settings.serviceCharge }
+              : {}),
             ...(dto.settings.paymentMethods
               ? { paymentMethods: dto.settings.paymentMethods }
               : {}),

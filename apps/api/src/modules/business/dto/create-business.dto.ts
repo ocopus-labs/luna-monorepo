@@ -12,6 +12,8 @@ import {
   IsUrl,
   IsNumber,
   IsArray,
+  Max,
+  Min,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { IsTimeZone } from 'src/lib/common/decorators/is-time-zone.decorator';
@@ -99,6 +101,19 @@ export class CreateBusinessSettingsDto {
   @IsString({ each: true })
   @IsOptional()
   paymentMethods?: string[];
+
+  /**
+   * Service charge, percent of the discounted subtotal (0–100, two decimals;
+   * 0 or null = none). Taxed like the food it is charged on (decision
+   * 2026-10-05/06). Applies to staff (POS) orders and quotes; orders already
+   * placed keep the rate they were priced with (BE-05).
+   */
+  @IsOptional()
+  @ValidateIf((_o, v) => v !== null)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(100)
+  serviceCharge?: number | null;
 }
 
 export class CreateBusinessDto {
