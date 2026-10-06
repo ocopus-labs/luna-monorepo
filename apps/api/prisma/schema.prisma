@@ -2152,6 +2152,9 @@ model Delivery {
   customerAddress  String    @map("customer_address")
   customerPhone    String    @map("customer_phone")
   customerName     String?   @map("customer_name")
+  /// The customer's map pin (BE-24); null when the order had none.
+  latitude         Float?
+  longitude        Float?
   deliveryFee      Decimal   @map("delivery_fee") @db.Decimal(10, 2)
   estimatedMinutes Int?      @map("estimated_minutes")
   trackingToken    String    @unique @map("tracking_token")

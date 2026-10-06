@@ -7212,6 +7212,11 @@ export interface components {
         CreateOrderDto: {
             customerId?: string;
             customerInfo?: components["schemas"]["OrderCustomerInfoDto"];
+            /**
+             * @description Delivery orders: the customer's map pin. With delivery zones set up it is
+             *     required, must fall in a zone, and the zone's fee is charged (BE-24).
+             */
+            deliveryLocation?: components["schemas"]["DeliveryLocationDto"];
             discount?: components["schemas"]["DiscountDto"];
             estimatedMinutes?: number;
             /**
@@ -7442,6 +7447,10 @@ export interface components {
             specialInstructions?: string;
             tableNumber: string;
         };
+        DeliveryLocationDto: {
+            lat: number;
+            lng: number;
+        };
         DiscountDto: {
             code?: string;
             reason?: string;
@@ -7563,6 +7572,11 @@ export interface components {
             customerName: string;
             customerPhone: string;
             deliveryAddress?: string;
+            /**
+             * @description Delivery orders: the customer's map pin. With delivery zones set up it is
+             *     required, must fall in a zone, and the zone's fee is charged (BE-24).
+             */
+            deliveryLocation?: components["schemas"]["DeliveryLocationDto"];
             deliveryNotes?: string;
             /**
              * @description Client-minted key (a UUID) for this checkout, resent unchanged on every
@@ -7654,6 +7668,8 @@ export interface components {
             price: number;
         };
         OrderPricingDto: {
+            /** @description Delivery fee from the matched delivery zone (BE-24); added after tax. */
+            deliveryFee?: number;
             discountAmount: number;
             /** @enum {string} */
             discountType?: "fixed" | "percentage";
@@ -7668,9 +7684,17 @@ export interface components {
             taxRate: number;
             total: number;
         };
+        OrderQuoteDeliveryZoneDto: {
+            estimatedMinutes?: number | null;
+            minOrderAmount?: number | null;
+            zoneId: string;
+            zoneName: string;
+        };
         OrderQuoteResponseDto: {
             /** @description ISO 4217 code of the business currency. */
             currency: string;
+            /** @description The delivery zone the pin matched (delivery orders with zones). */
+            deliveryZone?: components["schemas"]["OrderQuoteDeliveryZoneDto"] | null;
             /** @description Server-side price of the cart; the client never supplies amounts. */
             pricing: components["schemas"]["OrderPricingDto"];
         };
@@ -7753,6 +7777,11 @@ export interface components {
         };
         QuoteOrderDto: {
             customerId?: string;
+            /**
+             * @description Delivery orders: the customer's map pin. With delivery zones set up it is
+             *     required, must fall in a zone, and the zone's fee is added (BE-24).
+             */
+            deliveryLocation?: components["schemas"]["DeliveryLocationDto"];
             discount?: components["schemas"]["DiscountDto"];
             items: components["schemas"]["OrderItemDto"][];
             /** @enum {string} */

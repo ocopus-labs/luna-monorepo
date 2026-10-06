@@ -676,6 +676,11 @@ export const zCustomerPlaceOrderDto = z.object({
     tableNumber: z.string().max(20)
 });
 
+export const zDeliveryLocationDto = z.object({
+    lat: z.number(),
+    lng: z.number()
+});
+
 export const zDiscountDto = z.object({
     code: z.string().max(50).optional(),
     reason: z.string().max(255).optional(),
@@ -853,6 +858,7 @@ export const zOnlineOrderCheckoutDto = z.object({
     customerName: z.string().max(255),
     customerPhone: z.string().max(20),
     deliveryAddress: z.string().max(1000).optional(),
+    deliveryLocation: zDeliveryLocationDto.optional(),
     deliveryNotes: z.string().max(500).optional(),
     idempotencyKey: z.string().min(8).max(100).regex(/^[A-Za-z0-9_.:-]+$/).optional(),
     items: z.array(zOnlineOrderItemDto).min(1).max(50),
@@ -915,6 +921,7 @@ export const zAddItemsToOrderDto = z.object({
 export const zCreateOrderDto = z.object({
     customerId: z.string().optional(),
     customerInfo: zOrderCustomerInfoDto.optional(),
+    deliveryLocation: zDeliveryLocationDto.optional(),
     discount: zDiscountDto.optional(),
     estimatedMinutes: z.number().optional(),
     idempotencyKey: z.string().min(8).max(100).regex(/^[A-Za-z0-9_.:-]+$/).optional(),
@@ -937,6 +944,13 @@ export const zCreateOrderDto = z.object({
     taxRate: z.number().gte(0).optional()
 });
 
+export const zOrderQuoteDeliveryZoneDto = z.object({
+    estimatedMinutes: z.number().nullish(),
+    minOrderAmount: z.number().nullish(),
+    zoneId: z.string(),
+    zoneName: z.string()
+});
+
 export const zOrderTaxBreakdownDto = z.object({
     componentTotals: z.record(z.string(), z.number()),
     regime: z.string(),
@@ -944,6 +958,7 @@ export const zOrderTaxBreakdownDto = z.object({
 });
 
 export const zOrderPricingDto = z.object({
+    deliveryFee: z.number().optional(),
     discountAmount: z.number(),
     discountType: z.enum(['fixed', 'percentage']).optional(),
     discountValue: z.number().optional(),
@@ -1018,6 +1033,7 @@ export const zCreateOrderResponseDto = z.object({
 
 export const zOrderQuoteResponseDto = z.object({
     currency: z.string(),
+    deliveryZone: zOrderQuoteDeliveryZoneDto.nullish(),
     pricing: zOrderPricingDto
 });
 
@@ -1146,6 +1162,7 @@ export const zProcessRefundDto = z.object({
 
 export const zQuoteOrderDto = z.object({
     customerId: z.string().optional(),
+    deliveryLocation: zDeliveryLocationDto.optional(),
     discount: zDiscountDto.optional(),
     items: z.array(zOrderItemDto).min(1).max(200),
     orderType: z.enum([

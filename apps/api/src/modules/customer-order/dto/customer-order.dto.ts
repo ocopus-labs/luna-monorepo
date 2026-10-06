@@ -17,6 +17,7 @@ import { Type } from 'class-transformer';
 // See address.dto.ts: imported from the file rather than the `src/lib/common`
 // barrel, which pulls in an ESM-only package that Jest cannot parse.
 import { IsPhoneNumber } from 'src/lib/common/decorators/is-phone-number.decorator';
+import { DeliveryLocationDto } from 'src/modules/delivery/dto/delivery-location.dto';
 
 export class CustomerOrderItemModifierDto {
   @IsString()
@@ -240,6 +241,15 @@ export class OnlineOrderCheckoutDto {
   @IsString()
   @MaxLength(500)
   deliveryNotes?: string;
+
+  /**
+   * Delivery orders: the customer's map pin. With delivery zones set up it is
+   * required, must fall in a zone, and the zone's fee is charged (BE-24).
+   */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => DeliveryLocationDto)
+  deliveryLocation?: DeliveryLocationDto;
 
   @IsString()
   @MaxLength(50)

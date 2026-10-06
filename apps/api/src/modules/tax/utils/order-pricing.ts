@@ -16,6 +16,8 @@ import { calculateTaxForOrder } from './tax-calculator';
  *                              of the taxable value (discount and service
  *                              charge allocated pro-rata to line amounts)
  *   7. total                 = taxable value + tax  (never below 0)
+ *                              + delivery fee (from the matched delivery zone,
+ *                              BE-24; outside the taxable value)
  *
  * Every line carries its own `taxRate` / `taxCode`, and the pricing carries a
  * `taxContext` (regime, region, place of supply), so a re-price rebuilds the
@@ -51,6 +53,8 @@ export interface PricingInput {
   /** Percent of the discounted subtotal; wins over `flatServiceCharge`. */
   serviceChargeRate?: number;
   flatServiceCharge?: number;
+  /** Delivery fee from the matched zone (BE-24), added after tax. */
+  deliveryFee?: number;
   tax: TaxContext;
 }
 
@@ -142,7 +146,8 @@ export function priceOrder(input: PricingInput): PricedOrder {
     );
   }
 
-  const total = round2(Math.max(0, taxableTotal + taxAmount));
+  const deliveryFee = round2(Math.max(0, Number(input.deliveryFee) || 0));
+  const total = round2(Math.max(0, taxableTotal + taxAmount) + deliveryFee);
   const taxRate =
     taxableTotal > 0 ? Math.round((taxAmount / taxableTotal) * 10000) / 100 : 0;
 
@@ -159,6 +164,7 @@ export function priceOrder(input: PricingInput): PricedOrder {
     }),
     taxRate,
     taxAmount,
+    ...(deliveryFee > 0 && { deliveryFee }),
     total,
     ...(taxBreakdown && { taxBreakdown }),
     taxContext: input.tax,

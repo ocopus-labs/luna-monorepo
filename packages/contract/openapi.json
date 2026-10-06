@@ -1970,6 +1970,14 @@
           "customerInfo": {
             "$ref": "#/components/schemas/OrderCustomerInfoDto"
           },
+          "deliveryLocation": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DeliveryLocationDto"
+              }
+            ],
+            "description": "Delivery orders: the customer's map pin. With delivery zones set up it is\nrequired, must fall in a zone, and the zone's fee is charged (BE-24)."
+          },
           "discount": {
             "$ref": "#/components/schemas/DiscountDto"
           },
@@ -2808,6 +2816,21 @@
         ],
         "type": "object"
       },
+      "DeliveryLocationDto": {
+        "properties": {
+          "lat": {
+            "type": "number"
+          },
+          "lng": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "lat",
+          "lng"
+        ],
+        "type": "object"
+      },
       "DiscountDto": {
         "properties": {
           "code": {
@@ -3225,6 +3248,14 @@
             "maxLength": 1000,
             "type": "string"
           },
+          "deliveryLocation": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DeliveryLocationDto"
+              }
+            ],
+            "description": "Delivery orders: the customer's map pin. With delivery zones set up it is\nrequired, must fall in a zone, and the zone's fee is charged (BE-24)."
+          },
           "deliveryNotes": {
             "maxLength": 500,
             "type": "string"
@@ -3557,6 +3588,10 @@
       },
       "OrderPricingDto": {
         "properties": {
+          "deliveryFee": {
+            "description": "Delivery fee from the matched delivery zone (BE-24); added after tax.",
+            "type": "number"
+          },
           "discountAmount": {
             "type": "number"
           },
@@ -3603,11 +3638,44 @@
         ],
         "type": "object"
       },
+      "OrderQuoteDeliveryZoneDto": {
+        "properties": {
+          "estimatedMinutes": {
+            "nullable": true,
+            "type": "number"
+          },
+          "minOrderAmount": {
+            "nullable": true,
+            "type": "number"
+          },
+          "zoneId": {
+            "type": "string"
+          },
+          "zoneName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "zoneId",
+          "zoneName"
+        ],
+        "type": "object"
+      },
       "OrderQuoteResponseDto": {
         "properties": {
           "currency": {
             "description": "ISO 4217 code of the business currency.",
             "type": "string"
+          },
+          "deliveryZone": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrderQuoteDeliveryZoneDto"
+              }
+            ],
+            "description": "The delivery zone the pin matched (delivery orders with zones).",
+            "nullable": true,
+            "type": "object"
           },
           "pricing": {
             "allOf": [
@@ -3883,6 +3951,14 @@
         "properties": {
           "customerId": {
             "type": "string"
+          },
+          "deliveryLocation": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DeliveryLocationDto"
+              }
+            ],
+            "description": "Delivery orders: the customer's map pin. With delivery zones set up it is\nrequired, must fall in a zone, and the zone's fee is added (BE-24)."
           },
           "discount": {
             "$ref": "#/components/schemas/DiscountDto"

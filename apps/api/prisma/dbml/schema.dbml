@@ -1609,6 +1609,8 @@ Table deliveries {
   customerAddress String [not null]
   customerPhone String [not null]
   customerName String
+  latitude Float [note: 'The customer\'s map pin (BE-24); null when the order had none.']
+  longitude Float
   deliveryFee Decimal [not null]
   estimatedMinutes Int
   trackingToken String [unique, not null]

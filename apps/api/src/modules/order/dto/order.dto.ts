@@ -25,6 +25,7 @@ import {
   SETTABLE_ORDER_ITEM_STATUSES,
   SETTABLE_ORDER_STATUSES,
 } from '@ocopus/domain';
+import { DeliveryLocationDto } from 'src/modules/delivery/dto/delivery-location.dto';
 
 export class OrderCustomerAddressDto {
   @IsOptional()
@@ -180,6 +181,15 @@ export class QuoteOrderDto {
   @ValidateNested()
   @Type(() => DiscountDto)
   discount?: DiscountDto;
+
+  /**
+   * Delivery orders: the customer's map pin. With delivery zones set up it is
+   * required, must fall in a zone, and the zone's fee is added (BE-24).
+   */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => DeliveryLocationDto)
+  deliveryLocation?: DeliveryLocationDto;
 }
 
 export class CreateOrderDto {
@@ -235,6 +245,15 @@ export class CreateOrderDto {
   @IsOptional()
   @IsNumber()
   estimatedMinutes?: number;
+
+  /**
+   * Delivery orders: the customer's map pin. With delivery zones set up it is
+   * required, must fall in a zone, and the zone's fee is charged (BE-24).
+   */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => DeliveryLocationDto)
+  deliveryLocation?: DeliveryLocationDto;
 
   /**
    * Client-minted key (a UUID) for this one order, resent unchanged on every

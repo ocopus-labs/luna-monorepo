@@ -254,3 +254,79 @@ describe('POS createOrder: a delivery order gets its pending delivery (BE-DLV-01
     expect(store.sideEffects.some((e) => e.table === 'delivery')).toBe(false);
   });
 });
+
+describe('POS delivery fee from the zone (BE-24)', () => {
+  const ZONE = {
+    id: 'z-1',
+    name: 'Kothrud',
+    polygon: [
+      [18.0, 73.8],
+      [19.0, 73.8],
+      [19.0, 73.9],
+      [18.0, 73.9],
+    ],
+    deliveryFee: '40.00',
+    minOrderAmount: '0',
+    estimatedMinutes: 35,
+  };
+  const deliveryDto = (location?: { lat: number; lng: number }) =>
+    ({
+      orderType: 'delivery',
+      customerInfo: { name: 'Asha', phone: '+919800000001' },
+      items: [
+        { menuItemId: 'm-1', name: 'Burger', quantity: 1, basePrice: 100 },
+      ],
+      ...(location && { deliveryLocation: location }),
+    }) as never;
+
+  it('quote and create charge the zone fee after tax, and the delivery row carries it', async () => {
+    const { service, store } = setup();
+    store.client.deliveryZone.findMany.mockResolvedValue([ZONE]);
+    const pin = { lat: 18.5, lng: 73.85 };
+
+    const quote = await service.quoteOrder('r-1', deliveryDto(pin));
+    // 100 + 5% tax on the food only + 40 delivery.
+    expect(quote.pricing).toMatchObject({
+      subtotal: 100,
+      taxAmount: 5,
+      deliveryFee: 40,
+      total: 145,
+    });
+    expect(quote.deliveryZone).toMatchObject({
+      zoneId: 'z-1',
+      zoneName: 'Kothrud',
+    });
+
+    const { order } = await create(service, deliveryDto(pin));
+    expect((order.pricing as { total: number }).total).toBe(145);
+    expect(Number(order.balanceDue)).toBe(145);
+    const row = store.sideEffects.find((e) => e.table === 'delivery')!.data;
+    expect(row).toMatchObject({
+      deliveryFee: 40,
+      zoneId: 'z-1',
+      estimatedMinutes: 35,
+      latitude: 18.5,
+      longitude: 73.85,
+    });
+  });
+
+  it('refuses a pin outside every zone, and a missing pin, writing nothing', async () => {
+    const { service, store } = setup();
+    store.client.deliveryZone.findMany.mockResolvedValue([ZONE]);
+    await expect(
+      create(service, deliveryDto({ lat: 73.85, lng: 18.5 })),
+    ).rejects.toMatchObject({ response: { code: 'DELIVERY_OUT_OF_ZONE' } });
+    await expect(create(service, deliveryDto())).rejects.toMatchObject({
+      response: { code: 'DELIVERY_LOCATION_REQUIRED' },
+    });
+    expect(store.orders).toHaveLength(0);
+  });
+
+  it('a takeaway quote never adds a fee', async () => {
+    const { service, store } = setup();
+    store.client.deliveryZone.findMany.mockResolvedValue([ZONE]);
+    const quote = await service.quoteOrder('r-1', cart() as never);
+    expect(quote.pricing.deliveryFee).toBeUndefined();
+    expect(store.client.deliveryZone.findMany).not.toHaveBeenCalled();
+  });
+});

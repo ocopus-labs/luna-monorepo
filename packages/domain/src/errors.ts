@@ -233,6 +233,23 @@ export const ERROR_CODES = {
       'The idempotency key was already used for a different request (order create, refund). Mint a new key for a new action; resend the original body to retry.',
   },
 
+  DELIVERY_LOCATION_REQUIRED: {
+    httpStatus: 400,
+    area: 'orders',
+    description:
+      'A delivery order needs a map pin (deliveryLocation) because the business uses delivery zones.',
+  },
+  DELIVERY_OUT_OF_ZONE: {
+    httpStatus: 400,
+    area: 'orders',
+    description: 'The delivery pin is outside every active delivery zone.',
+  },
+  DELIVERY_BELOW_MINIMUM: {
+    httpStatus: 400,
+    area: 'orders',
+    description:
+      'The order subtotal is below the matched zone minimum. `details.minOrderAmount` and `details.zoneName`.',
+  },
   DELIVERY_ALREADY_ASSIGNED: {
     httpStatus: 409,
     area: 'orders',

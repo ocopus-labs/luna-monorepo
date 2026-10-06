@@ -34,6 +34,10 @@ import {
   formatDeliveryAddress,
 } from 'src/modules/delivery/delivery-record';
 import {
+  resolveDeliveryCharge,
+  type DeliveryCharge,
+} from 'src/modules/delivery/delivery-zone-charge';
+import {
   assertModifiersMatchMenu,
   groupOptionPrices,
 } from './order-modifier-validation';
@@ -359,6 +363,9 @@ export class OrderService {
       ...(existing.serviceChargeRate != null
         ? { serviceChargeRate: existing.serviceChargeRate }
         : { flatServiceCharge: Number(existing.serviceCharge) || 0 }),
+      ...(Number(existing.deliveryFee) > 0 && {
+        deliveryFee: Number(existing.deliveryFee),
+      }),
       tax: existing.taxContext,
     });
   }
@@ -620,7 +627,16 @@ export class OrderService {
     businessId: string,
     dto: QuoteOrderDto,
     actor?: OrderActor,
-  ): Promise<{ pricing: OrderPricing; currency: string }> {
+  ): Promise<{
+    pricing: OrderPricing;
+    currency: string;
+    deliveryZone?: {
+      zoneId: string;
+      zoneName: string;
+      estimatedMinutes: number | null;
+      minOrderAmount: number | null;
+    } | null;
+  }> {
     await this.validateItemPrices(businessId, dto.items);
 
     const outlet = await this.prisma.restaurant.findUnique({
@@ -653,6 +669,15 @@ export class OrderService {
       );
     }
 
+    const delivery =
+      dto.orderType === 'delivery'
+        ? await this.deliveryChargeFor(
+            businessId,
+            dto.deliveryLocation,
+            lines.reduce((sum, l) => sum + l.totalPrice, 0),
+          )
+        : null;
+
     const pricing: OrderPricing = priceOrder({
       lines: toPricingLines(lines),
       ...(dto.discount && {
@@ -661,9 +686,37 @@ export class OrderService {
       ...(rates.serviceChargeRate != null && {
         serviceChargeRate: rates.serviceChargeRate,
       }),
+      ...(delivery && { deliveryFee: delivery.fee }),
       tax: tax.context,
     });
-    return { pricing, currency: outlet?.currency ?? 'INR' };
+    return {
+      pricing,
+      currency: outlet?.currency ?? 'INR',
+      ...(delivery && {
+        deliveryZone: delivery.zoneId
+          ? {
+              zoneId: delivery.zoneId,
+              zoneName: delivery.zoneName!,
+              estimatedMinutes: delivery.estimatedMinutes,
+              minOrderAmount: delivery.minOrderAmount,
+            }
+          : null,
+      }),
+    };
+  }
+
+  /** The zone fee for a delivery pin (BE-24); see resolveDeliveryCharge. */
+  private deliveryChargeFor(
+    businessId: string,
+    location: { lat: number; lng: number } | undefined,
+    subtotal: number,
+  ): Promise<DeliveryCharge> {
+    return resolveDeliveryCharge(
+      this.prisma,
+      businessId,
+      location,
+      roundMoney(subtotal),
+    );
   }
 
   async createOrder(
@@ -808,7 +861,18 @@ export class OrderService {
       );
     }
 
-    // Discount → service charge on the discounted subtotal → tax per line.
+    // Delivery orders: the zone fee for the pin, server-side (BE-24).
+    const delivery =
+      dto.orderType === 'delivery'
+        ? await this.deliveryChargeFor(
+            businessId,
+            dto.deliveryLocation,
+            orderItems.reduce((sum, i) => sum + i.totalPrice, 0),
+          )
+        : null;
+
+    // Discount → service charge on the discounted subtotal → tax per line →
+    // delivery fee.
     const pricing: OrderPricing = priceOrder({
       lines: toPricingLines(orderItems),
       ...(dto.discount && {
@@ -817,6 +881,7 @@ export class OrderService {
       ...(rates.serviceChargeRate != null && {
         serviceChargeRate: rates.serviceChargeRate,
       }),
+      ...(delivery && { deliveryFee: delivery.fee }),
       tax: tax.context,
     });
 
@@ -885,6 +950,12 @@ export class OrderService {
         earnings,
         idempotencyKey: idempotencyKey ?? null,
         idempotencyHash: fingerprint,
+        ...(delivery?.zoneId && {
+          deliveryZone: {
+            zoneId: delivery.zoneId,
+            estimatedMinutes: delivery.estimatedMinutes,
+          },
+        }),
       });
     } catch (error) {
       // Lost a race with a concurrent send of the same key: everything above
@@ -1054,6 +1125,7 @@ export class OrderService {
           deliveryFee: pricing.deliveryFee ?? 0,
           zoneId: p.deliveryZone?.zoneId,
           estimatedMinutes: p.deliveryZone?.estimatedMinutes,
+          location: dto.deliveryLocation,
         });
       }
 
@@ -2601,6 +2673,8 @@ export class OrderService {
             ...(existingPricing.serviceChargeRate == null && {
               serviceCharge: 0,
             }),
+            // So does the delivery fee: one delivery, on the source order.
+            deliveryFee: undefined,
           },
           itemsToMove.filter((i) => i.status !== 'cancelled'),
         );

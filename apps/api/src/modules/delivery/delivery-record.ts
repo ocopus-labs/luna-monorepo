@@ -24,6 +24,8 @@ export interface PendingDeliveryInput {
   zoneId?: string | null;
   estimatedMinutes?: number | null;
   notes?: string | null;
+  /** The customer's map pin (BE-24). */
+  location?: { lat: number; lng: number } | null;
 }
 
 export function newDeliveryTrackingToken(): string {
@@ -46,6 +48,8 @@ export function createPendingDelivery(
       zoneId: input.zoneId ?? null,
       estimatedMinutes: input.estimatedMinutes ?? null,
       notes: input.notes?.trim() || null,
+      latitude: input.location?.lat ?? null,
+      longitude: input.location?.lng ?? null,
       trackingToken: newDeliveryTrackingToken(),
     },
   });

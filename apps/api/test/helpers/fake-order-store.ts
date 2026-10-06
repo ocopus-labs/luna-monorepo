@@ -95,6 +95,8 @@ export function createFakeOrderStore(extra: Record<string, any> = {}) {
     orderItem: record('orderItem'),
     staffCommission: record('staffCommission'),
     delivery: record('delivery'),
+    // No delivery zones unless a test sets some (`client.deliveryZone.findMany`).
+    deliveryZone: { findMany: jest.fn().mockResolvedValue([]) },
     // Rolls back only what this transaction wrote: a row another request
     // committed meanwhile (`beforeNextCreate`) survives, as it would.
     $transaction: jest.fn(async (cb: (tx: any) => Promise<unknown>) => {

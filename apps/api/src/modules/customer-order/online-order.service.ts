@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { createPendingDelivery } from 'src/modules/delivery/delivery-record';
+import { resolveDeliveryCharge } from 'src/modules/delivery/delivery-zone-charge';
 import {
   assertModifiersMatchMenu,
   groupOptionPrices,
@@ -735,6 +736,18 @@ export class OnlineOrderService {
 
     // Validate minimum order amount
     const subtotal = orderItems.reduce((sum, item) => sum + item.totalPrice, 0);
+
+    // Delivery: the zone fee for the pin, server-side (BE-24). Checked before
+    // the customer record is touched, so an out-of-zone order writes nothing.
+    const delivery =
+      dto.orderType === 'delivery'
+        ? await resolveDeliveryCharge(
+            this.prisma,
+            restaurant.id,
+            dto.deliveryLocation,
+            Math.round(subtotal * 100) / 100,
+          )
+        : null;
     if (
       onlineConfig.minOrderAmount > 0 &&
       subtotal < onlineConfig.minOrderAmount
@@ -847,6 +860,11 @@ export class OnlineOrderService {
       if (info.taxCode) item.taxCode = info.taxCode;
     }
 
+    // A free-delivery coupon waives the zone fee; the fee is a pricing line
+    // computed here, never settled out of band (BE-24).
+    const deliveryFeeWaived = couponResult?.freeDelivery === true;
+    const deliveryFee = delivery && !deliveryFeeWaived ? delivery.fee : 0;
+
     const pricing: OrderPricing = priceOrder({
       lines: toPricingLines(orderItems),
       ...(couponResult?.discountAmount
@@ -857,13 +875,9 @@ export class OnlineOrderService {
             },
           }
         : {}),
+      ...(deliveryFee > 0 && { deliveryFee }),
       tax: taxContext,
     });
-
-    // Delivery-fee coupons don't touch the subtotal — the online order settles
-    // the delivery fee out of band after placement, so we carry a flag the
-    // operator honours when confirming the fee.
-    const deliveryFeeWaived = couponResult?.freeDelivery === true;
 
     const discountsApplied = couponResult
       ? [
@@ -953,6 +967,9 @@ export class OnlineOrderService {
             customerAddress: dto.deliveryAddress ?? '',
             deliveryFee: pricing.deliveryFee ?? 0,
             notes: dto.deliveryNotes,
+            zoneId: delivery?.zoneId,
+            estimatedMinutes: delivery?.estimatedMinutes,
+            location: dto.deliveryLocation,
           });
         }
 

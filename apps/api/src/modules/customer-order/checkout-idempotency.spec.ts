@@ -330,3 +330,54 @@ describe('online delivery checkout creates the pending delivery (BE-DLV-01)', ()
     });
   });
 });
+
+describe('online delivery fee from the zone (BE-24)', () => {
+  const ZONE = {
+    id: 'z-1',
+    name: 'Kothrud',
+    polygon: [
+      [18.0, 73.8],
+      [19.0, 73.8],
+      [19.0, 73.9],
+      [18.0, 73.9],
+    ],
+    deliveryFee: '40.00',
+    minOrderAmount: '0',
+    estimatedMinutes: 35,
+  };
+  const body = (location?: { lat: number; lng: number }) =>
+    ({
+      ...(onlineBody() as object),
+      idempotencyKey: undefined,
+      orderType: 'delivery',
+      deliveryAddress: '12 MG Road, Pune 411001',
+      ...(location && { deliveryLocation: location }),
+    }) as never;
+
+  it('charges the zone fee in pricing and stores it on the delivery', async () => {
+    const { online, store } = world();
+    store.client.deliveryZone.findMany.mockResolvedValue([ZONE]);
+
+    const res = await online.checkout('shop', body({ lat: 18.5, lng: 73.85 }));
+
+    expect(res.order.pricing).toMatchObject({
+      subtotal: 100,
+      taxAmount: 5,
+      deliveryFee: 40,
+      total: 145,
+    });
+    expect(Number(store.orders[0].balanceDue)).toBe(145);
+    expect(
+      store.sideEffects.find((e) => e.table === 'delivery')!.data,
+    ).toMatchObject({ deliveryFee: 40, zoneId: 'z-1', latitude: 18.5 });
+  });
+
+  it('refuses an out-of-zone pin before writing anything', async () => {
+    const { online, store } = world();
+    store.client.deliveryZone.findMany.mockResolvedValue([ZONE]);
+    await expect(
+      online.checkout('shop', body({ lat: 18.5, lng: 80 })),
+    ).rejects.toMatchObject({ response: { code: 'DELIVERY_OUT_OF_ZONE' } });
+    expect(store.orders).toHaveLength(0);
+  });
+});

@@ -1183,3 +1183,47 @@ describe('orders with modifiers priced by real option ids (launch blocker)', () 
     ).rejects.toThrow('Price mismatch');
   });
 });
+
+describe('BE-24: re-pricing keeps the delivery fee', () => {
+  it('adding an item re-prices the food and keeps the fee once', async () => {
+    const { service, order } = setup({
+      orders: [
+        seedOrder({
+          orderType: 'delivery',
+          balanceDue: 140,
+          items: [
+            { ...item('i-1'), taxRate: 0 },
+            { ...item('i-2'), taxRate: 0 },
+          ],
+          pricing: {
+            subtotal: 100,
+            taxRate: 0,
+            taxAmount: 0,
+            discountAmount: 0,
+            serviceCharge: 0,
+            deliveryFee: 40,
+            total: 140,
+            taxContext: { mode: 'flat' },
+          },
+        }),
+      ],
+    });
+
+    await addOne(service, MANAGER);
+
+    expect(order().pricing).toMatchObject({
+      deliveryFee: 40,
+      total: expect.any(Number),
+    });
+    const p = order().pricing as {
+      subtotal: number;
+      taxAmount: number;
+      serviceCharge: number;
+      total: number;
+    };
+    expect(p.total).toBeCloseTo(
+      p.subtotal + p.serviceCharge + p.taxAmount + 40,
+      2,
+    );
+  });
+});
