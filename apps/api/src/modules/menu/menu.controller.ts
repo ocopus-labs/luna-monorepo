@@ -29,6 +29,8 @@ import {
   CreateGroupDto,
   UpdateGroupDto,
   SavePOSLayoutDto,
+  MenuImportDto,
+  SeedMenuTemplateDto,
 } from './dto';
 import {
   BusinessRoles,
@@ -688,7 +690,7 @@ export class MenuController {
   )
   async seedTemplate(
     @Param('businessId') businessId: string,
-    @Body() body: { template: string },
+    @Body() body: SeedMenuTemplateDto,
     @Session() session: UserSession,
   ) {
     const result = await this.menuService.seedTemplate(
@@ -712,15 +714,7 @@ export class MenuController {
   )
   async bulkImport(
     @Param('businessId') businessId: string,
-    @Body()
-    body: {
-      items: {
-        name: string;
-        price: number;
-        category: string;
-        description?: string;
-      }[];
-    },
+    @Body() body: MenuImportDto,
     @Session() session: UserSession,
   ) {
     const result = await this.menuService.bulkImportItems(

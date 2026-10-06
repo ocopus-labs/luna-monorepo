@@ -6819,6 +6819,12 @@ export interface components {
         BulkCreateShiftsDto: {
             shifts: components["schemas"]["CreateShiftDto"][];
         };
+        BulkCreateTablesDto: {
+            /** @description How many tables to add (1–50). */
+            count: number;
+            /** @description Seats per table (1–50, default 4). */
+            defaultCapacity?: number;
+        };
         BulkPriceUpdateItemDto: {
             itemId: string;
             newPrice: number;
@@ -7619,6 +7625,16 @@ export interface components {
             /** @description Null when the current session is not an impersonation session. */
             impersonation?: components["schemas"]["ImpersonationStateDto"] | null;
         };
+        IncompleteOnboardingBusinessDto: {
+            id: string;
+            name: string;
+            slug: string;
+            state: components["schemas"]["OnboardingStateDto"];
+            type: string;
+        };
+        IncompleteOnboardingListDto: {
+            businesses: components["schemas"]["IncompleteOnboardingBusinessDto"][];
+        };
         InviteFranchiseUserDto: {
             /** Format: email */
             email: string;
@@ -7674,6 +7690,16 @@ export interface components {
         MarkAsPaidDto: {
             notes?: string;
         };
+        MenuImportDto: {
+            items: components["schemas"]["MenuImportItemDto"][];
+        };
+        MenuImportItemDto: {
+            /** @description Category name; created when it doesn't exist (case-insensitive match). */
+            category: string;
+            description?: string;
+            name: string;
+            price: number;
+        };
         MenuItemIngredientDto: {
             inventoryItemId: string;
             quantityUsed: number;
@@ -7717,6 +7743,27 @@ export interface components {
             name: string;
             price: number;
             sortOrder?: number;
+        };
+        OnboardingStateDto: {
+            /** @description Per-step completion flags, keyed by step id. */
+            completed?: {
+                [key: string]: boolean;
+            };
+            /** @description Step id the user was last on (`essentials`, `features`, …). */
+            currentStepId?: string;
+            furthestStepId?: string;
+            selectedFeatures?: string[];
+            skippedStepIds?: string[];
+            /** @description Per-step summaries for the review screen, keyed by step id. */
+            summaries?: {
+                [key: string]: string;
+            };
+        };
+        OnboardingStatusDto: {
+            /** Format: date-time */
+            completedAt?: string | null;
+            isComplete: boolean;
+            state: components["schemas"]["OnboardingStateDto"];
         };
         OnlineOrderCheckoutDto: {
             couponCode?: string;
@@ -8059,6 +8106,9 @@ export interface components {
         ScanReceiveItemDto: {
             barcode: string;
             quantity: number;
+        };
+        SeedMenuTemplateDto: {
+            template: string;
         };
         SegmentRulesDto: {
             lastVisitDays?: number;
@@ -13578,7 +13628,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MenuImportDto"];
+            };
+        };
         responses: {
             200: {
                 headers: {
@@ -13975,7 +14029,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SeedMenuTemplateDto"];
+            };
+        };
         responses: {
             200: {
                 headers: {
@@ -14069,7 +14127,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": components["schemas"]["OnboardingStatusDto"];
                 };
             };
         };
@@ -14094,7 +14152,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": components["schemas"]["OnboardingStatusDto"];
                 };
             };
         };
@@ -16312,7 +16370,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkCreateTablesDto"];
+            };
+        };
         responses: {
             201: {
                 headers: {
@@ -16632,7 +16694,9 @@ export interface operations {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                businessId: string;
+            };
             cookie?: never;
         };
         requestBody?: never;
@@ -16691,7 +16755,9 @@ export interface operations {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                businessId: string;
+            };
             cookie?: never;
         };
         requestBody: {
@@ -18240,7 +18306,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["IncompleteOnboardingListDto"];
+                };
             };
         };
     };

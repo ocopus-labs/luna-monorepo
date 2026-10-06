@@ -340,6 +340,26 @@
         ],
         "type": "object"
       },
+      "BulkCreateTablesDto": {
+        "properties": {
+          "count": {
+            "description": "How many tables to add (1–50).",
+            "maximum": 50,
+            "minimum": 1,
+            "type": "number"
+          },
+          "defaultCapacity": {
+            "description": "Seats per table (1–50, default 4).",
+            "maximum": 50,
+            "minimum": 1,
+            "type": "number"
+          }
+        },
+        "required": [
+          "count"
+        ],
+        "type": "object"
+      },
       "BulkPriceUpdateItemDto": {
         "properties": {
           "itemId": {
@@ -3046,6 +3066,47 @@
         },
         "type": "object"
       },
+      "IncompleteOnboardingBusinessDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/OnboardingStateDto"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "type",
+          "state"
+        ],
+        "type": "object"
+      },
+      "IncompleteOnboardingListDto": {
+        "properties": {
+          "businesses": {
+            "items": {
+              "$ref": "#/components/schemas/IncompleteOnboardingBusinessDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "businesses"
+        ],
+        "type": "object"
+      },
       "InviteFranchiseUserDto": {
         "properties": {
           "email": {
@@ -3248,6 +3309,50 @@
         },
         "type": "object"
       },
+      "MenuImportDto": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MenuImportItemDto"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "MenuImportItemDto": {
+        "properties": {
+          "category": {
+            "description": "Category name; created when it doesn't exist (case-insensitive match).",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "description": {
+            "maxLength": 1000,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 200,
+            "type": "string"
+          },
+          "price": {
+            "maximum": 999999.99,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "price",
+          "category"
+        ],
+        "type": "object"
+      },
       "MenuItemIngredientDto": {
         "properties": {
           "inventoryItemId": {
@@ -3386,6 +3491,64 @@
         "required": [
           "name",
           "price"
+        ],
+        "type": "object"
+      },
+      "OnboardingStateDto": {
+        "properties": {
+          "completed": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "description": "Per-step completion flags, keyed by step id.",
+            "type": "object"
+          },
+          "currentStepId": {
+            "description": "Step id the user was last on (`essentials`, `features`, …).",
+            "type": "string"
+          },
+          "furthestStepId": {
+            "type": "string"
+          },
+          "selectedFeatures": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "skippedStepIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "summaries": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Per-step summaries for the review screen, keyed by step id.",
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "OnboardingStatusDto": {
+        "properties": {
+          "completedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "isComplete": {
+            "type": "boolean"
+          },
+          "state": {
+            "$ref": "#/components/schemas/OnboardingStateDto"
+          }
+        },
+        "required": [
+          "state",
+          "isComplete"
         ],
         "type": "object"
       },
@@ -4561,6 +4724,17 @@
         "required": [
           "barcode",
           "quantity"
+        ],
+        "type": "object"
+      },
+      "SeedMenuTemplateDto": {
+        "properties": {
+          "template": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "template"
         ],
         "type": "object"
       },
@@ -13929,6 +14103,16 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MenuImportDto"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": ""
@@ -14492,6 +14676,16 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SeedMenuTemplateDto"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": ""
@@ -14630,7 +14824,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/OnboardingStatusDto"
                 }
               }
             },
@@ -14668,7 +14862,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/OnboardingStatusDto"
                 }
               }
             },
@@ -18278,6 +18472,16 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkCreateTablesDto"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "201": {
             "description": ""
@@ -18797,7 +19001,16 @@
     "/api/v1/business/{businessId}/tax/regimes": {
       "get": {
         "operationId": "TaxController_getRegimes",
-        "parameters": [],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": ""
@@ -18865,7 +19078,16 @@
     "/api/v1/business/{businessId}/tax/validate": {
       "post": {
         "operationId": "TaxController_validateRegistration",
-        "parameters": [],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -20927,6 +21149,13 @@
         "parameters": [],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncompleteOnboardingListDto"
+                }
+              }
+            },
             "description": ""
           }
         },

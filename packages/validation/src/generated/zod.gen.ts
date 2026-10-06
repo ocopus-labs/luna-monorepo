@@ -95,6 +95,11 @@ export const zBulkBusinessActionDto = z.object({
     ids: z.array(z.uuid()).max(50)
 });
 
+export const zBulkCreateTablesDto = z.object({
+    count: z.number().gte(1).lte(50),
+    defaultCapacity: z.number().gte(1).lte(50).optional()
+});
+
 export const zBulkPriceUpdateItemDto = z.object({
     itemId: z.string(),
     newPrice: z.number().gte(0)
@@ -811,6 +816,17 @@ export const zMarkAsPaidDto = z.object({
     notes: z.string().optional()
 });
 
+export const zMenuImportItemDto = z.object({
+    category: z.string().max(100),
+    description: z.string().max(1000).optional(),
+    name: z.string().max(200),
+    price: z.number().gte(0).lte(999999.99)
+});
+
+export const zMenuImportDto = z.object({
+    items: z.array(zMenuImportItemDto).min(1).max(500)
+});
+
 export const zMenuItemIngredientDto = z.object({
     inventoryItemId: z.string(),
     quantityUsed: z.number().gte(0.001),
@@ -892,6 +908,33 @@ export const zCreateModifierGroupDto = z.object({
     options: z.array(zModifierGroupOptionDto).min(1),
     required: z.boolean().optional(),
     sortOrder: z.number().optional()
+});
+
+export const zOnboardingStateDto = z.object({
+    completed: z.record(z.string(), z.boolean()).optional(),
+    currentStepId: z.string().optional(),
+    furthestStepId: z.string().optional(),
+    selectedFeatures: z.array(z.string()).optional(),
+    skippedStepIds: z.array(z.string()).optional(),
+    summaries: z.record(z.string(), z.string()).optional()
+});
+
+export const zIncompleteOnboardingBusinessDto = z.object({
+    id: z.string(),
+    name: z.string(),
+    slug: z.string(),
+    state: zOnboardingStateDto,
+    type: z.string()
+});
+
+export const zIncompleteOnboardingListDto = z.object({
+    businesses: z.array(zIncompleteOnboardingBusinessDto)
+});
+
+export const zOnboardingStatusDto = z.object({
+    completedAt: z.iso.datetime().nullish(),
+    isComplete: z.boolean(),
+    state: zOnboardingStateDto
 });
 
 export const zOnlineOrderItemDto = z.object({
@@ -1346,6 +1389,10 @@ export const zScanReceiveItemDto = z.object({
 
 export const zScanReceiveDto = z.object({
     items: z.array(zScanReceiveItemDto)
+});
+
+export const zSeedMenuTemplateDto = z.object({
+    template: z.string()
 });
 
 export const zSegmentRulesDto = z.object({
@@ -3426,6 +3473,8 @@ export const zMenuControllerUpdateGroupPath = z.object({
     groupId: z.string()
 });
 
+export const zMenuControllerBulkImportBody = zMenuImportDto;
+
 export const zMenuControllerBulkImportPath = z.object({
     businessId: z.string()
 });
@@ -3530,6 +3579,8 @@ export const zMenuControllerSeedDefaultCategoriesPath = z.object({
     businessId: z.string()
 });
 
+export const zMenuControllerSeedTemplateBody = zSeedMenuTemplateDto;
+
 export const zMenuControllerSeedTemplatePath = z.object({
     businessId: z.string()
 });
@@ -3557,7 +3608,7 @@ export const zOnboardingControllerGetStatusPath = z.object({
     businessId: z.string()
 });
 
-export const zOnboardingControllerGetStatusResponse = z.record(z.string(), z.unknown());
+export const zOnboardingControllerGetStatusResponse = zOnboardingStatusDto;
 
 export const zOnboardingControllerUpdateStateBody = zUpdateOnboardingStateDto;
 
@@ -3565,7 +3616,7 @@ export const zOnboardingControllerUpdateStatePath = z.object({
     businessId: z.string()
 });
 
-export const zOnboardingControllerUpdateStateResponse = z.record(z.string(), z.unknown());
+export const zOnboardingControllerUpdateStateResponse = zOnboardingStatusDto;
 
 export const zOnlineOrderControllerGetOnlineOrderingSettingsPath = z.object({
     businessId: z.string()
@@ -4229,6 +4280,8 @@ export const zTableControllerCreatePath = z.object({
     businessId: z.string()
 });
 
+export const zTableControllerBulkCreateBody = zBulkCreateTablesDto;
+
 export const zTableControllerBulkCreatePath = z.object({
     businessId: z.string()
 });
@@ -4323,6 +4376,10 @@ export const zTaxControllerGetGstSummaryQuery = z.object({
     endDate: z.string()
 });
 
+export const zTaxControllerGetRegimesPath = z.object({
+    businessId: z.string()
+});
+
 export const zTaxControllerGetSettingsPath = z.object({
     businessId: z.string()
 });
@@ -4334,6 +4391,10 @@ export const zTaxControllerUpdateSettingsPath = z.object({
 });
 
 export const zTaxControllerValidateRegistrationBody = zValidateRegistrationDto;
+
+export const zTaxControllerValidateRegistrationPath = z.object({
+    businessId: z.string()
+});
 
 export const zTaxControllerValidateRegistrationResponse = z.record(z.string(), z.unknown());
 
@@ -4662,6 +4723,8 @@ export const zMailControllerSendResponse = z.record(z.string(), z.unknown());
 export const zMailControllerSendVerificationResponse = z.record(z.string(), z.unknown());
 
 export const zMailControllerSendWelcomeResponse = z.record(z.string(), z.unknown());
+
+export const zOnboardingSummaryControllerListIncompleteResponse = zIncompleteOnboardingListDto;
 
 export const zOnlineOrderControllerCheckoutBody = zOnlineOrderCheckoutDto;
 

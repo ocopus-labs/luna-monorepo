@@ -6,3 +6,4 @@ export {
   EndTableSessionDto,
   AddMaintenanceLogDto,
 } from './table-operations.dto';
+export { BulkCreateTablesDto } from './bulk-create-tables.dto';
