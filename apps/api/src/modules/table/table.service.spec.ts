@@ -36,6 +36,9 @@ const makePrismaMock = () => ({
   order: {
     findMany: jest.fn(),
   },
+  restaurant: {
+    findUnique: jest.fn().mockResolvedValue({ timezone: 'Asia/Kolkata' }),
+  },
 });
 
 function table(overrides: Record<string, unknown> = {}) {
@@ -194,7 +197,10 @@ describe('TableService — live session totals', () => {
 
   it('preserves the snapshot fields it did not compute', async () => {
     prisma.table.findMany.mockResolvedValue([
-      table({ status: 'occupied', currentSession: session({ staffName: 'Ana' }) }),
+      table({
+        status: 'occupied',
+        currentSession: session({ staffName: 'Ana' }),
+      }),
     ]);
     prisma.order.findMany.mockResolvedValue([
       { id: 'o-1', pricing: { total: 10 }, items: [] },
@@ -220,5 +226,58 @@ describe('TableService — live session totals', () => {
     const [result] = await service.findByStatus('r-1', 'occupied');
 
     expect(sessionOf(result).currentTotal).toBe(42);
+  });
+});
+
+describe('businessToday (BE-DR-08)', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { businessToday } = require('src/lib/common/utils/business-today.util');
+  const prismaWith = (timezone: string | null) => ({
+    restaurant: { findUnique: jest.fn().mockResolvedValue({ timezone }) },
+  });
+
+  it('is the business calendar day, not the server UTC day', async () => {
+    // 20:00 UTC on the 5th is 01:30 on the 6th in India.
+    const late = new Date('2026-10-05T20:00:00.000Z');
+    expect(await businessToday(prismaWith('Asia/Kolkata'), 'r-1', late)).toBe(
+      '2026-10-06',
+    );
+    expect(await businessToday(prismaWith('UTC'), 'r-1', late)).toBe(
+      '2026-10-05',
+    );
+  });
+
+  it('falls back to UTC for a missing or unknown zone', async () => {
+    const t = new Date('2026-10-05T20:00:00.000Z');
+    expect(await businessToday(prismaWith(null), 'r-1', t)).toBe('2026-10-05');
+    expect(await businessToday(prismaWith('Mars/Base'), 'r-1', t)).toBe(
+      '2026-10-05',
+    );
+  });
+
+  it('GET /tables filters reservations by that day, inside the tenant', async () => {
+    const prisma = makePrismaMock();
+    prisma.table.findMany.mockResolvedValue([]);
+    const service = new TableService(
+      prisma as unknown as PrismaService,
+      {} as ReservationService,
+      { create: jest.fn() } as unknown as AuditLogService,
+    );
+    jest.useFakeTimers().setSystemTime(new Date('2026-10-05T20:00:00.000Z'));
+    try {
+      await service.findAll('r-1');
+    } finally {
+      jest.useRealTimers();
+    }
+    const where =
+      prisma.table.findMany.mock.calls[0][0].include.reservations.where;
+    expect(where).toMatchObject({
+      restaurantId: 'r-1',
+      reservationDate: '2026-10-06',
+    });
+    expect(prisma.restaurant.findUnique).toHaveBeenCalledWith({
+      where: { id: 'r-1' },
+      select: { timezone: true },
+    });
   });
 });

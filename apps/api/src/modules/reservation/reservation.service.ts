@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { CreateReservationDto, UpdateReservationDto } from './dto';
-import { AuditLogService } from 'src/lib/common';
+import { AuditLogService, businessToday } from 'src/lib/common';
 import {
   encryptField,
   decryptField,
@@ -474,7 +474,7 @@ export class ReservationService {
   }
 
   async getStats(restaurantId: string) {
-    const today = new Date().toISOString().split('T')[0];
+    const today = await businessToday(this.prisma, restaurantId);
 
     const [total, todayCount, pending, confirmed, cancelled, upcoming] =
       await Promise.all([
@@ -531,9 +531,10 @@ export class ReservationService {
       return;
     }
 
-    const today = new Date().toISOString().split('T')[0];
+    const today = await businessToday(this.prisma, restaurantId);
     const activeReservations = await this.prisma.reservation.count({
       where: {
+        restaurantId,
         tableId,
         reservationDate: today,
         status: { in: ['pending', 'confirmed'] },
@@ -561,7 +562,7 @@ export class ReservationService {
     tableId: string,
     restaurantId: string,
   ): Promise<void> {
-    const today = new Date().toISOString().split('T')[0];
+    const today = await businessToday(this.prisma, restaurantId);
 
     const reservation = await this.prisma.reservation.findFirst({
       where: {
