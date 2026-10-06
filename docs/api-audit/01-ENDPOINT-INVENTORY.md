@@ -549,34 +549,34 @@
 | Method | Path | Handler | Access / feature | Cache / throttle | Source |
 |---|---|---|---|---|---|
 | GET | `/display/:slug/queue` | getDisplayQueue | PUBLIC | throttle { short: { ttl: 2000, limit: 5 }, medium: { ttl: 60000, limit: 60 }, } | `order/display.controller.ts:17` |
-| POST | `/business/:businessId/orders` | createOrder | roles:  SUPER_ADMIN, FRANCHISE_OWNER, RESTAURANT_OWNER, MANAGER, STAFF,  |  | `order/order.controller.ts:66` |
-| POST | `/business/:businessId/orders/quote` | quoteOrder | roles:  SUPER_ADMIN, FRANCHISE_OWNER, RESTAURANT_OWNER, MANAGER, STAFF,  |  | `order/order.controller.ts:94` |
-| GET | `/business/:businessId/orders` | getOrders | _auth only_ |  | `order/order.controller.ts:111` |
-| GET | `/business/:businessId/orders/active` | getActiveOrders | _auth only_ |  | `order/order.controller.ts:135` |
-| GET | `/business/:businessId/orders/stats` | getOrderStats | _auth only_ | cache 15s | `order/order.controller.ts:144` |
-| GET | `/business/:businessId/orders/analytics/top-items` | getTopSellingItems | _auth only_ | cache 300s | `order/order.controller.ts:159` |
-| GET | `/business/:businessId/orders/analytics/peak-hours` | getPeakHours | _auth only_ | cache 300s | `order/order.controller.ts:174` |
-| GET | `/business/:businessId/orders/analytics/revenue-trends` | getRevenueTrends | _auth only_ | cache 300s | `order/order.controller.ts:184` |
-| GET | `/business/:businessId/orders/export` | exportOrders | roles:  SUPER_ADMIN, FRANCHISE_OWNER, RESTAURANT_OWNER, MANAGER,  |  | `order/order.controller.ts:194` |
-| GET | `/business/:businessId/orders/by-number/:orderNumber` | getOrderByNumber | _auth only_ |  | `order/order.controller.ts:251` |
-| GET | `/business/:businessId/orders/by-table/:tableId` | getOrdersByTable | _auth only_ |  | `order/order.controller.ts:260` |
-| GET | `/business/:businessId/orders/:orderId/thermal-receipt` | getThermalReceipt | roles:  SUPER_ADMIN, FRANCHISE_OWNER, RESTAURANT_OWNER, MANAGER, STAFF,  |  | `order/order.controller.ts:269` |
-| GET | `/business/:businessId/orders/:orderId` | getOrderById | _auth only_ |  | `order/order.controller.ts:294` |
-| PATCH | `/business/:businessId/orders/:orderId/status` | updateOrderStatus | roles:  SUPER_ADMIN, FRANCHISE_OWNER, RESTAURANT_OWNER, MANAGER, STAFF,  |  | `order/order.controller.ts:303` |
-| POST | `/business/:businessId/orders/:orderId/items` | addItemsToOrder | roles:  SUPER_ADMIN, FRANCHISE_OWNER, RESTAURANT_OWNER, MANAGER, STAFF,  |  | `order/order.controller.ts:326` |
-| PATCH | `/business/:businessId/orders/:orderId/items/quantity` | updateItemQuantity | roles:  SUPER_ADMIN, FRANCHISE_OWNER, RESTAURANT_OWNER, MANAGER, STAFF,  |  | `order/order.controller.ts:350` |
-| PATCH | `/business/:businessId/orders/:orderId/items/bulk-status` | bulkUpdateItemStatuses | roles:  SUPER_ADMIN, FRANCHISE_OWNER, RESTAURANT_OWNER, MANAGER, STAFF,  |  | `order/order.controller.ts:374` |
-| PATCH | `/business/:businessId/orders/:orderId/items/:itemId/status` | updateItemStatus | roles:  SUPER_ADMIN, FRANCHISE_OWNER, RESTAURANT_OWNER, MANAGER, STAFF,  |  | `order/order.controller.ts:397` |
-| DELETE | `/business/:businessId/orders/:orderId/items/:itemId` | removeItemFromOrder | roles:  SUPER_ADMIN, FRANCHISE_OWNER, RESTAURANT_OWNER, MANAGER, STAFF,  |  | `order/order.controller.ts:421` |
-| PATCH | `/business/:businessId/orders/:orderId/items/:itemId/cancel` | cancelItem | roles:  SUPER_ADMIN, FRANCHISE_OWNER, RESTAURANT_OWNER, MANAGER, STAFF,  |  | `order/order.controller.ts:446` |
-| POST | `/business/:businessId/orders/:orderId/transfer` | transferOrder | roles:  SUPER_ADMIN, FRANCHISE_OWNER, RESTAURANT_OWNER, MANAGER, STAFF,  |  | `order/order.controller.ts:472` |
-| POST | `/business/:businessId/orders/:orderId/merge` | mergeOrders | roles:  SUPER_ADMIN, FRANCHISE_OWNER, RESTAURANT_OWNER, MANAGER,  |  | `order/order.controller.ts:494` |
-| POST | `/business/:businessId/orders/:orderId/split` | splitOrder | roles:  SUPER_ADMIN, FRANCHISE_OWNER, RESTAURANT_OWNER, MANAGER, STAFF,  |  | `order/order.controller.ts:515` |
-| POST | `/business/:businessId/orders/:orderId/reprint-kot` | reprintKot | roles:  SUPER_ADMIN, FRANCHISE_OWNER, RESTAURANT_OWNER, MANAGER, STAFF,  |  | `order/order.controller.ts:538` |
-| POST | `/business/:businessId/orders/:orderId/accept` | acceptQrOrder | roles:  SUPER_ADMIN, FRANCHISE_OWNER, RESTAURANT_OWNER, MANAGER,  |  | `order/order.controller.ts:554` |
-| POST | `/business/:businessId/orders/:orderId/reject` | rejectQrOrder | roles:  SUPER_ADMIN, FRANCHISE_OWNER, RESTAURANT_OWNER, MANAGER,  |  | `order/order.controller.ts:573` |
-| POST | `/business/:businessId/orders/:orderId/discount` | applyDiscount | roles:  SUPER_ADMIN, FRANCHISE_OWNER, RESTAURANT_OWNER, MANAGER, STAFF,  |  | `order/order.controller.ts:594` |
-| DELETE | `/business/:businessId/orders/:orderId` | softDeleteOrder | roles:  SUPER_ADMIN, FRANCHISE_OWNER, RESTAURANT_OWNER, MANAGER,  |  | `order/order.controller.ts:618` |
+| POST | `/business/:businessId/orders` | createOrder | roles:  SUPER_ADMIN, FRANCHISE_OWNER, RESTAURANT_OWNER, MANAGER, STAFF,  |  | `order/order.controller.ts:67` |
+| POST | `/business/:businessId/orders/quote` | quoteOrder | roles:  SUPER_ADMIN, FRANCHISE_OWNER, RESTAURANT_OWNER, MANAGER, STAFF,  | throttle { short: { ttl: 1000, limit: 20 }, medium: { ttl: 10000, limit: 150 }, } | `order/order.controller.ts:98` |
+| GET | `/business/:businessId/orders` | getOrders | _auth only_ |  | `order/order.controller.ts:119` |
+| GET | `/business/:businessId/orders/active` | getActiveOrders | _auth only_ |  | `order/order.controller.ts:143` |
+| GET | `/business/:businessId/orders/stats` | getOrderStats | _auth only_ | cache 15s | `order/order.controller.ts:152` |
+| GET | `/business/:businessId/orders/analytics/top-items` | getTopSellingItems | _auth only_ | cache 300s | `order/order.controller.ts:167` |
+| GET | `/business/:businessId/orders/analytics/peak-hours` | getPeakHours | _auth only_ | cache 300s | `order/order.controller.ts:182` |
+| GET | `/business/:businessId/orders/analytics/revenue-trends` | getRevenueTrends | _auth only_ | cache 300s | `order/order.controller.ts:192` |
+| GET | `/business/:businessId/orders/export` | exportOrders | roles:  SUPER_ADMIN, FRANCHISE_OWNER, RESTAURANT_OWNER, MANAGER,  |  | `order/order.controller.ts:202` |
+| GET | `/business/:businessId/orders/by-number/:orderNumber` | getOrderByNumber | _auth only_ |  | `order/order.controller.ts:259` |
+| GET | `/business/:businessId/orders/by-table/:tableId` | getOrdersByTable | _auth only_ |  | `order/order.controller.ts:268` |
+| GET | `/business/:businessId/orders/:orderId/thermal-receipt` | getThermalReceipt | roles:  SUPER_ADMIN, FRANCHISE_OWNER, RESTAURANT_OWNER, MANAGER, STAFF,  |  | `order/order.controller.ts:277` |
+| GET | `/business/:businessId/orders/:orderId` | getOrderById | _auth only_ |  | `order/order.controller.ts:302` |
+| PATCH | `/business/:businessId/orders/:orderId/status` | updateOrderStatus | roles:  SUPER_ADMIN, FRANCHISE_OWNER, RESTAURANT_OWNER, MANAGER, STAFF,  |  | `order/order.controller.ts:311` |
+| POST | `/business/:businessId/orders/:orderId/items` | addItemsToOrder | roles:  SUPER_ADMIN, FRANCHISE_OWNER, RESTAURANT_OWNER, MANAGER, STAFF,  |  | `order/order.controller.ts:334` |
+| PATCH | `/business/:businessId/orders/:orderId/items/quantity` | updateItemQuantity | roles:  SUPER_ADMIN, FRANCHISE_OWNER, RESTAURANT_OWNER, MANAGER, STAFF,  |  | `order/order.controller.ts:358` |
+| PATCH | `/business/:businessId/orders/:orderId/items/bulk-status` | bulkUpdateItemStatuses | roles:  SUPER_ADMIN, FRANCHISE_OWNER, RESTAURANT_OWNER, MANAGER, STAFF,  |  | `order/order.controller.ts:382` |
+| PATCH | `/business/:businessId/orders/:orderId/items/:itemId/status` | updateItemStatus | roles:  SUPER_ADMIN, FRANCHISE_OWNER, RESTAURANT_OWNER, MANAGER, STAFF,  |  | `order/order.controller.ts:405` |
+| DELETE | `/business/:businessId/orders/:orderId/items/:itemId` | removeItemFromOrder | roles:  SUPER_ADMIN, FRANCHISE_OWNER, RESTAURANT_OWNER, MANAGER, STAFF,  |  | `order/order.controller.ts:429` |
+| PATCH | `/business/:businessId/orders/:orderId/items/:itemId/cancel` | cancelItem | roles:  SUPER_ADMIN, FRANCHISE_OWNER, RESTAURANT_OWNER, MANAGER, STAFF,  |  | `order/order.controller.ts:454` |
+| POST | `/business/:businessId/orders/:orderId/transfer` | transferOrder | roles:  SUPER_ADMIN, FRANCHISE_OWNER, RESTAURANT_OWNER, MANAGER, STAFF,  |  | `order/order.controller.ts:480` |
+| POST | `/business/:businessId/orders/:orderId/merge` | mergeOrders | roles:  SUPER_ADMIN, FRANCHISE_OWNER, RESTAURANT_OWNER, MANAGER,  |  | `order/order.controller.ts:502` |
+| POST | `/business/:businessId/orders/:orderId/split` | splitOrder | roles:  SUPER_ADMIN, FRANCHISE_OWNER, RESTAURANT_OWNER, MANAGER, STAFF,  |  | `order/order.controller.ts:523` |
+| POST | `/business/:businessId/orders/:orderId/reprint-kot` | reprintKot | roles:  SUPER_ADMIN, FRANCHISE_OWNER, RESTAURANT_OWNER, MANAGER, STAFF,  |  | `order/order.controller.ts:546` |
+| POST | `/business/:businessId/orders/:orderId/accept` | acceptQrOrder | roles:  SUPER_ADMIN, FRANCHISE_OWNER, RESTAURANT_OWNER, MANAGER,  |  | `order/order.controller.ts:562` |
+| POST | `/business/:businessId/orders/:orderId/reject` | rejectQrOrder | roles:  SUPER_ADMIN, FRANCHISE_OWNER, RESTAURANT_OWNER, MANAGER,  |  | `order/order.controller.ts:581` |
+| POST | `/business/:businessId/orders/:orderId/discount` | applyDiscount | roles:  SUPER_ADMIN, FRANCHISE_OWNER, RESTAURANT_OWNER, MANAGER, STAFF,  |  | `order/order.controller.ts:602` |
+| DELETE | `/business/:businessId/orders/:orderId` | softDeleteOrder | roles:  SUPER_ADMIN, FRANCHISE_OWNER, RESTAURANT_OWNER, MANAGER,  |  | `order/order.controller.ts:626` |
 
 ## payment
 
