@@ -36,13 +36,14 @@ describe('AuthController — legacy admin routes removed (H1)', () => {
   const routes = Object.getOwnPropertyNames(AuthController.prototype)
     // The constructor carries the controller's own prefix (`users`).
     .filter((name) => name !== 'constructor')
-    .map((name) => {
+    // A handler can serve several paths (`@Get(['me', 'profile'])`).
+    .flatMap((name) => {
       const handler = (
         AuthController.prototype as unknown as Record<string, unknown>
       )[name];
       return typeof handler === 'function'
-        ? (Reflect.getMetadata(PATH_METADATA, handler) as string | undefined)
-        : undefined;
+        ? ([] as unknown[]).concat(Reflect.getMetadata(PATH_METADATA, handler))
+        : [];
     })
     .filter((p): p is string => typeof p === 'string');
 
