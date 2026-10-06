@@ -1,4 +1,4 @@
-// backend/src/modules/notification/providers/firebase-push.provider.ts
+// apps/api/src/modules/notification/providers/firebase-push.provider.ts
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import {
   NotificationProvider,

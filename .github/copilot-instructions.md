@@ -1,5 +1,8 @@
 # Copilot Instructions for Backend Codebase
 
+> **Monorepo:** the backend lives in `apps/api/`. Paths below (`src/…`, `prisma/…`) are relative to it; use `pnpm`, not npm.
+
+
 ## 🏗️ Architecture Overview
 
 This is a **multi-tenant, multi-business-type billing platform** built with NestJS. The core design principle separates **NestJS modules** (`src/modules/`) from **shared utilities** (`src/lib/`).

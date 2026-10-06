@@ -28,7 +28,7 @@ REST API server for the multi-tenant POS & billing platform. Built with NestJS 1
 
 ### Prerequisites
 
-- Node.js 20+
+- Node.js 24 (see the repo-root `.nvmrc`) and pnpm 10 (`corepack enable`)
 - PostgreSQL 15+
 - Redis (optional but recommended — falls back to in-memory)
 - A [Resend](https://resend.com) API key (optional — emails fall back gracefully)
@@ -36,8 +36,9 @@ REST API server for the multi-tenant POS & billing platform. Built with NestJS 1
 ### Setup
 
 ```bash
-cd backend
-npm install
+# From the repository root: installs every workspace package
+pnpm install
+cd apps/api
 
 # Copy env and fill in your values
 cp .env.example .env
@@ -46,35 +47,38 @@ cp .env.example .env
 node -e "console.log('FIELD_ENCRYPTION_KEY=' + require('crypto').randomBytes(32).toString('hex'))" >> .env
 node -e "console.log('BLIND_INDEX_KEY=' + require('crypto').randomBytes(32).toString('hex'))" >> .env
 
-# Generate Prisma client
-npx prisma generate
+# Generate Prisma client (no longer a postinstall step)
+pnpm db:generate
 
 # Apply all migrations (34+ migrations)
-npx prisma migrate deploy
+pnpm exec prisma migrate deploy
 
 # Seed the database (creates super admin from env vars)
-npm run seed
+pnpm seed
 
 # Start dev server (port 3000)
-npm run start:dev
+pnpm start:dev
 ```
 
 ### Scripts
 
 | Command | Description |
 |---------|-------------|
-| `npm run start:dev` | Hot-reload development server |
-| `npm run build` | Compile TypeScript to `dist/` |
-| `npm run start:prod` | Production server (requires prior `build`) |
-| `npm run lint` | ESLint with auto-fix |
-| `npm run format` | Prettier formatting |
-| `npm run test` | Jest unit tests |
+| `pnpm start:dev` | Hot-reload development server |
+| `pnpm build` | Compile TypeScript to `dist/` |
+| `pnpm start:prod` | Production server (requires prior `build`) |
+| `pnpm lint` | ESLint, check only |
+| `pnpm lint:fix` | ESLint with auto-fix |
+| `pnpm typecheck` | `tsc --noEmit` over src, test and prisma |
+| `pnpm db:generate` | Generate the Prisma client |
+| `pnpm format` | Prettier formatting |
+| `pnpm test` | Jest unit tests |
 | `npm run test:e2e` | End-to-end tests |
-| `npm run test:cov` | Test coverage report |
-| `npm run seed` | Seed database with super admin |
-| `npx prisma migrate dev --name <name>` | Create a new migration |
-| `npx prisma migrate deploy` | Apply pending migrations (production) |
-| `npx prisma studio` | Open Prisma Studio GUI |
+| `pnpm test:cov` | Test coverage report |
+| `pnpm seed` | Seed database with super admin |
+| `pnpm exec prisma migrate dev --name <name>` | Create a new migration |
+| `pnpm exec prisma migrate deploy` | Apply pending migrations (production) |
+| `pnpm exec prisma studio` | Open Prisma Studio GUI |
 
 ## Environment Variables
 
@@ -482,25 +486,25 @@ npx prisma generate
 npx prisma studio
 ```
 
-**Note on npm overrides**: `package.json` has `overrides` for `@nestjs/core` and `@nestjs/common` to prevent duplicate copies that break the `Reflector` DI injection when multiple `@nestjs/*` packages are installed. Do not remove these overrides.
+**Note on overrides**: the repo-root `pnpm-workspace.yaml` has `overrides` for `@nestjs/core` and `@nestjs/common` to prevent duplicate copies that break the `Reflector` DI injection when multiple `@nestjs/*` packages are installed. Do not remove these overrides.
 
 ## Testing
 
 ```bash
 # Unit tests
-npm run test
+pnpm test
 
 # Watch mode
-npm run test:watch
+pnpm test:watch
 
 # Single file
-npx jest path/to/file.spec.ts
+pnpm exec jest path/to/file.spec.ts
 
 # E2E tests
-npm run test:e2e
+pnpm test:e2e
 
 # Coverage
-npm run test:cov
+pnpm test:cov
 ```
 
 ## Deployment
@@ -508,27 +512,30 @@ npm run test:cov
 ### Build
 
 ```bash
-npm run build
-node dist/src/main.js
+pnpm build
+node dist/main
 ```
 
-The output is at `dist/src/main.js` (not `dist/main.js`) due to how NestJS CLI handles the nested `src/` structure.
+The SWC build writes `dist/main.js`.
 
 ### Docker
 
 ```bash
-docker-compose up --build
+# From the repository root
+docker compose up --build
+# or just the image
+docker build -f apps/api/Dockerfile .
 ```
 
-See `docker-compose.yml` for the full stack (backend + PostgreSQL + Redis).
+The image builds from the repository root (`turbo prune api --docker`). See the root `docker-compose.yml` for the local stack (API + PostgreSQL + Redis).
 
 ### Production Checklist
 
 - [ ] Generate fresh `FIELD_ENCRYPTION_KEY` and `BLIND_INDEX_KEY` (64-char hex each)
 - [ ] Set `NODE_ENV=production`
 - [ ] Configure `FRONTEND_URL` for CORS
-- [ ] Run `npx prisma migrate deploy`
-- [ ] Run `npm run seed` (first time only)
+- [ ] Run `pnpm exec prisma migrate deploy`
+- [ ] Run `pnpm seed` (first time only)
 - [ ] Set up Redis (BullMQ requires it for production)
 - [ ] Configure webhook URLs in Stripe/Razorpay/Dodo dashboards
 - [ ] Test webhook signature verification with a real event
