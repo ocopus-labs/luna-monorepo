@@ -94,6 +94,7 @@ Table users {
   banReason String
   banExpires DateTime
   twoFactorEnabled Boolean [default: false]
+  dodoCustomerId String [note: '@dodopayments/better-auth: Dodo customer id written on sign-up.']
   preferences Json
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
@@ -1006,6 +1007,7 @@ Table session {
   ipAddress String
   userAgent String
   userId String [not null]
+  impersonatedBy String [note: 'Better Auth admin plugin: the admin impersonating on this session.']
   user users [not null]
 }
 
@@ -1014,6 +1016,9 @@ Table two_factor {
   secret String [not null]
   backupCodes String [not null]
   userId String [not null]
+  verified Boolean [default: true, note: 'Better Auth 1.7 twoFactor plugin fields.']
+  failedVerificationCount Int [default: 0]
+  lockedUntil DateTime
   user users [not null]
 }
 
