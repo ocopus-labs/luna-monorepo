@@ -3,6 +3,7 @@ import {
   IsNotEmpty,
   IsOptional,
   IsNumber,
+  IsInt,
   IsBoolean,
   IsArray,
   IsUrl,
@@ -11,8 +12,55 @@ import {
   Min,
   Max,
   MaxLength,
+  ArrayMaxSize,
+  ArrayMinSize,
+  ArrayUnique,
+  ValidateBy,
+  buildMessage,
+  type ValidationOptions,
 } from 'class-validator';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
+
+/**
+ * Money on the catalog: a finite number with at most two decimals (the INR
+ * minor unit), never NaN/Infinity, never negative. Prices are stored as JSON
+ * numbers in the menu blob, so the decimal limit is what keeps them exact.
+ */
+export const CATALOG_PRICE_RULES = {
+  allowNaN: false,
+  allowInfinity: false,
+} as const;
+export const CATALOG_MAX_PRICE = 9_999_999.99;
+
+/**
+ * At most two decimals. Not `IsNumber({ maxDecimalPlaces })`: that splits
+ * `toString()` on '.', so an exponent value like `1e-7` throws inside the
+ * validator and the request 500s instead of 400ing.
+ */
+export function IsMoneyPrecision(options?: ValidationOptions) {
+  return ValidateBy(
+    {
+      name: 'isMoneyPrecision',
+      validator: {
+        validate: (value: unknown) =>
+          typeof value === 'number' &&
+          Number.isFinite(value) &&
+          Math.abs(value * 100 - Math.round(value * 100)) < 1e-6,
+        defaultMessage: buildMessage(
+          (each) => `${each}$property must have at most two decimal places`,
+          options,
+        ),
+      },
+    },
+    options,
+  );
+}
+
+const trim = ({ value }: { value: unknown }) =>
+  typeof value === 'string' ? value.trim() : value;
+
+/** Present = validate (so `null` is refused); absent = skip. */
+const present = (_: object, value: unknown) => value !== undefined;
 
 export class MenuItemModifierDto {
   /**
@@ -26,12 +74,16 @@ export class MenuItemModifierDto {
   @MaxLength(100)
   id?: string;
 
+  @Transform(trim)
   @IsString()
   @IsNotEmpty()
+  @MaxLength(100)
   name: string;
 
-  @IsNumber()
+  @IsNumber(CATALOG_PRICE_RULES)
+  @IsMoneyPrecision()
   @Min(0)
+  @Max(CATALOG_MAX_PRICE)
   price: number;
 
   @IsBoolean()
@@ -46,28 +98,33 @@ export class MenuItemModifiersDto {
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => MenuItemModifierDto)
+  @ArrayMaxSize(50)
   @IsOptional()
   sizes?: MenuItemModifierDto[];
 
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => MenuItemModifierDto)
+  @ArrayMaxSize(50)
   @IsOptional()
   spiceLevels?: MenuItemModifierDto[];
 
   @IsArray()
   @IsString({ each: true })
+  @ArrayMaxSize(50)
   @IsOptional()
   preparation?: string[];
 
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => MenuItemModifierDto)
+  @ArrayMaxSize(100)
   @IsOptional()
   addOns?: MenuItemModifierDto[];
 
   @IsArray()
   @IsString({ each: true })
+  @ArrayMaxSize(50)
   @IsOptional()
   removals?: string[];
 }
@@ -77,7 +134,7 @@ export class MenuItemIngredientDto {
   @IsNotEmpty()
   inventoryItemId: string;
 
-  @IsNumber()
+  @IsNumber({ maxDecimalPlaces: 3, allowNaN: false, allowInfinity: false })
   @Min(0.001)
   quantityUsed: number;
 
@@ -86,129 +143,164 @@ export class MenuItemIngredientDto {
   unit: string;
 }
 
-export class CreateMenuItemDto {
+export class ComboComponentDto {
+  /** Another item of this business's menu; never the combo itself. */
   @IsString()
   @IsNotEmpty()
-  @MaxLength(100)
-  name: string;
+  menuItemId: string;
 
+  /** Ignored: the server stores the component item's current name. */
+  @IsString()
+  @IsOptional()
+  @MaxLength(100)
+  name?: string;
+
+  @IsInt()
+  @Min(1)
+  @Max(99)
+  quantity: number;
+}
+
+/**
+ * The optional item fields, shared by create and update. On update, `null`
+ * clears the field (it is removed from the item, so the response omits it);
+ * an absent key leaves it unchanged.
+ */
+export class MenuItemOptionalFieldsDto {
+  @Transform(trim)
   @IsString()
   @IsOptional()
   @MaxLength(500)
-  description?: string;
+  description?: string | null;
 
-  @IsNumber()
-  @Min(0)
-  price: number;
-
+  /**
+   * An https URL (or a `data:` image, uploaded server-side). `null` removes
+   * the image.
+   */
   @IsOptional()
   @ValidateIf((o) => o.image && !o.image.startsWith('data:'))
   @IsUrl({}, { message: 'image must be a valid URL' })
-  image?: string;
-
-  @IsString()
-  @IsNotEmpty()
-  categoryId: string;
+  image?: string | null;
 
   @IsBoolean()
   @IsOptional()
-  isAvailable?: boolean;
+  isVegetarian?: boolean | null;
 
   @IsBoolean()
   @IsOptional()
-  isVegetarian?: boolean;
+  isVegan?: boolean | null;
 
   @IsBoolean()
   @IsOptional()
-  isVegan?: boolean;
+  isGlutenFree?: boolean | null;
 
-  @IsBoolean()
-  @IsOptional()
-  isGlutenFree?: boolean;
-
+  /** `null`/absent = inherit the category's setting. */
   @IsBoolean()
   @IsOptional()
   requiresKitchen?: boolean | null;
 
   @IsBoolean()
   @IsOptional()
-  isCombo?: boolean;
+  isCombo?: boolean | null;
 
   @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ComboComponentDto)
+  @ArrayMaxSize(50)
   @IsOptional()
-  comboComponents?: { menuItemId: string; name: string; quantity: number }[];
+  comboComponents?: ComboComponentDto[] | null;
 
-  @IsNumber()
+  /** Minutes. */
+  @IsInt()
   @IsOptional()
   @Min(0)
-  preparationTime?: number;
-
-  @IsNumber()
-  @IsOptional()
-  sortOrder?: number;
+  @Max(1440)
+  preparationTime?: number | null;
 
   @ValidateNested()
   @Type(() => MenuItemModifiersDto)
   @IsOptional()
-  modifiers?: MenuItemModifiersDto;
+  modifiers?: MenuItemModifiersDto | null;
 
+  /**
+   * Library modifier groups attached to the item, in display order (BE-43).
+   * Replaces the whole list; every id must be one of this business's groups.
+   */
+  @IsArray()
+  @IsString({ each: true })
+  @ArrayUnique()
+  @ArrayMaxSize(50)
+  @IsOptional()
+  modifierGroupIds?: string[] | null;
+
+  /** HSN/SAC code at launch. */
+  @Transform(trim)
   @IsString()
   @IsOptional()
   @MaxLength(20)
-  taxCode?: string;
+  taxCode?: string | null;
 
   @IsString()
   @IsOptional()
   @MaxLength(50)
-  taxCategory?: string;
+  taxCategory?: string | null;
 
-  @IsNumber()
+  /** Percent, 0-100. */
+  @IsNumber(CATALOG_PRICE_RULES)
+  @IsMoneyPrecision()
   @IsOptional()
   @Min(0)
-  customTaxRate?: number;
+  @Max(100)
+  customTaxRate?: number | null;
 
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => MenuItemIngredientDto)
+  @ArrayMaxSize(100)
   @IsOptional()
-  ingredients?: MenuItemIngredientDto[];
+  ingredients?: MenuItemIngredientDto[] | null;
 
+  /** Unique within the business (409 on a duplicate). */
+  @Transform(trim)
   @IsString()
   @IsOptional()
   @MaxLength(100)
-  barcode?: string;
+  barcode?: string | null;
 
   @IsString()
   @IsOptional()
   @MaxLength(50)
-  barcodeFormat?: string;
+  barcodeFormat?: string | null;
 
-  // ── Service fields (salon, spa, clinic) ──────────────────────────────
+  // ── Service fields (salon, spa, clinic; deferred at launch) ──────────
   // Upper bounds are sanity limits, not policy: a single booking longer than a
   // 24h day, or an 8h changeover, is a typo rather than a business rule.
 
-  @IsNumber()
+  @IsInt()
   @IsOptional()
   @Min(0)
   @Max(1440)
-  durationMinutes?: number;
+  durationMinutes?: number | null;
 
-  @IsNumber()
+  @IsInt()
   @IsOptional()
   @Min(0)
   @Max(480)
-  bufferBeforeMinutes?: number;
+  bufferBeforeMinutes?: number | null;
 
-  @IsNumber()
+  @IsInt()
   @IsOptional()
   @Min(0)
   @Max(480)
-  bufferAfterMinutes?: number;
+  bufferAfterMinutes?: number | null;
 
+  /** Active members of this business; empty = anyone. */
   @IsArray()
   @IsString({ each: true })
+  @ArrayUnique()
+  @ArrayMaxSize(200)
   @IsOptional()
-  eligibleStaffIds?: string[];
+  eligibleStaffIds?: string[] | null;
 
   /**
    * Whether this service occupies a chair, room or machine. Explicit, because
@@ -218,13 +310,81 @@ export class CreateMenuItemDto {
    */
   @IsBoolean()
   @IsOptional()
-  requiresResource?: boolean;
+  requiresResource?: boolean | null;
 
-  /** Empty or absent means any active resource: the "any chair" case. */
+  /** This business's resources; empty or absent = any active resource. */
   @IsArray()
   @IsString({ each: true })
+  @ArrayUnique()
+  @ArrayMaxSize(200)
   @IsOptional()
-  eligibleResourceIds?: string[];
+  eligibleResourceIds?: string[] | null;
+
+  // `commissionType` / `commissionValue` are deliberately not accepted here:
+  // the global whitelist strips them, so only rate-setting roles can set them
+  // once SCH-06 adds a role-gated path.
+}
+
+export class CreateMenuItemDto extends MenuItemOptionalFieldsDto {
+  @Transform(trim)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(100)
+  name: string;
+
+  @IsNumber(CATALOG_PRICE_RULES)
+  @IsMoneyPrecision()
+  @Min(0)
+  @Max(CATALOG_MAX_PRICE)
+  price: number;
+
+  @IsString()
+  @IsNotEmpty()
+  categoryId: string;
+
+  /** Defaults to true. */
+  @IsBoolean()
+  @IsOptional()
+  isAvailable?: boolean;
+
+  /** Defaults to the end of the category. */
+  @IsNumber()
+  @IsOptional()
+  sortOrder?: number;
+}
+
+/**
+ * A diff: absent keys are unchanged. `name`, `price`, `categoryId`,
+ * `isAvailable` and `sortOrder` can't be cleared (`null` is a 400); the
+ * optional fields clear with `null`.
+ */
+export class UpdateMenuItemDto extends MenuItemOptionalFieldsDto {
+  @Transform(trim)
+  @ValidateIf(present)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(100)
+  name?: string;
+
+  @ValidateIf(present)
+  @IsNumber(CATALOG_PRICE_RULES)
+  @IsMoneyPrecision()
+  @Min(0)
+  @Max(CATALOG_MAX_PRICE)
+  price?: number;
+
+  @ValidateIf(present)
+  @IsString()
+  @IsNotEmpty()
+  categoryId?: string;
+
+  @ValidateIf(present)
+  @IsBoolean()
+  isAvailable?: boolean;
+
+  @ValidateIf(present)
+  @IsNumber()
+  sortOrder?: number;
 }
 
 export class BulkPriceUpdateItemDto {
@@ -232,154 +392,104 @@ export class BulkPriceUpdateItemDto {
   @IsNotEmpty()
   itemId: string;
 
-  @IsNumber()
+  @IsNumber(CATALOG_PRICE_RULES)
+  @IsMoneyPrecision()
   @Min(0)
+  @Max(CATALOG_MAX_PRICE)
   newPrice: number;
 }
 
+/** `PATCH …/menu/items/bulk-price`: only the rows that change. */
 export class BulkUpdatePricesDto {
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => BulkPriceUpdateItemDto)
+  @ArrayMinSize(1)
+  @ArrayMaxSize(500)
   updates: BulkPriceUpdateItemDto[];
 }
 
-export class UpdateMenuItemDto {
+/** `POST …/menu/items/bulk-availability`. */
+export class BulkAvailabilityDto {
+  @IsArray()
+  @IsString({ each: true })
+  @ArrayMinSize(1)
+  @ArrayMaxSize(500)
+  @ArrayUnique()
+  itemIds: string[];
+
+  @IsBoolean()
+  isAvailable: boolean;
+}
+
+/** `PUT …/menu/items/:itemId/modifier-groups`: the full ordered list. */
+export class SetItemModifierGroupsDto {
+  @IsArray()
+  @IsString({ each: true })
+  @ArrayUnique()
+  @ArrayMaxSize(50)
+  modifierGroupIds: string[];
+}
+
+/** `POST …/menu/items/:itemId/modifier-groups`: attach one group. */
+export class AttachItemModifierGroupDto {
+  @IsString()
+  @IsNotEmpty()
+  modifierGroupId: string;
+
+  /** 0-based position; absent or past the end = append. */
+  @IsInt()
+  @Min(0)
+  @IsOptional()
+  position?: number;
+}
+
+/** `GET …/menu/items` query. */
+export class ListMenuItemsQueryDto {
+  /** Case-insensitive match on name, description or barcode. */
+  @Transform(trim)
   @IsString()
   @IsOptional()
   @MaxLength(100)
-  name?: string;
-
-  @IsString()
-  @IsOptional()
-  @MaxLength(500)
-  description?: string;
-
-  @IsNumber()
-  @IsOptional()
-  @Min(0)
-  price?: number;
-
-  @IsOptional()
-  @ValidateIf((o) => o.image && !o.image.startsWith('data:'))
-  @IsUrl({}, { message: 'image must be a valid URL' })
-  image?: string;
+  q?: string;
 
   @IsString()
   @IsOptional()
   categoryId?: string;
 
+  /** `true` = available only, `false` = 86'd only, absent = both. */
+  @Transform(({ value }) =>
+    value === 'true' ? true : value === 'false' ? false : value,
+  )
   @IsBoolean()
   @IsOptional()
   isAvailable?: boolean;
 
-  @IsBoolean()
+  /** 1-based. Ignored when `offset` is sent. */
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
   @IsOptional()
-  isVegetarian?: boolean;
+  page?: number;
 
-  @IsBoolean()
+  /** Default 50, max 200. */
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(200)
   @IsOptional()
-  isVegan?: boolean;
+  limit?: number;
 
-  @IsBoolean()
-  @IsOptional()
-  isGlutenFree?: boolean;
-
-  @IsBoolean()
-  @IsOptional()
-  requiresKitchen?: boolean | null;
-
-  @IsBoolean()
-  @IsOptional()
-  isCombo?: boolean;
-
-  @IsArray()
-  @IsOptional()
-  comboComponents?: { menuItemId: string; name: string; quantity: number }[];
-
-  @IsNumber()
-  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
   @Min(0)
-  preparationTime?: number;
-
-  @IsNumber()
   @IsOptional()
-  sortOrder?: number;
+  offset?: number;
+}
 
-  @ValidateNested()
-  @Type(() => MenuItemModifiersDto)
-  @IsOptional()
-  modifiers?: MenuItemModifiersDto;
-
+/** `POST …/menu/favorites`. */
+export class AddFavoriteDto {
   @IsString()
-  @IsOptional()
-  @MaxLength(20)
-  taxCode?: string;
-
-  @IsString()
-  @IsOptional()
-  @MaxLength(50)
-  taxCategory?: string;
-
-  @IsNumber()
-  @IsOptional()
-  @Min(0)
-  customTaxRate?: number;
-
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => MenuItemIngredientDto)
-  @IsOptional()
-  ingredients?: MenuItemIngredientDto[];
-
-  @IsString()
-  @IsOptional()
-  @MaxLength(100)
-  barcode?: string;
-
-  @IsString()
-  @IsOptional()
-  @MaxLength(50)
-  barcodeFormat?: string;
-
-  // ── Service fields (salon, spa, clinic) — see CreateMenuItemDto ──────
-
-  @IsNumber()
-  @IsOptional()
-  @Min(0)
-  @Max(1440)
-  durationMinutes?: number;
-
-  @IsNumber()
-  @IsOptional()
-  @Min(0)
-  @Max(480)
-  bufferBeforeMinutes?: number;
-
-  @IsNumber()
-  @IsOptional()
-  @Min(0)
-  @Max(480)
-  bufferAfterMinutes?: number;
-
-  @IsArray()
-  @IsString({ each: true })
-  @IsOptional()
-  eligibleStaffIds?: string[];
-
-  /**
-   * Whether this service occupies a chair, room or machine. Explicit, because
-   * "empty means any" -- the convention `eligibleStaffIds` uses -- would make
-   * every service in the catalog start consuming a room the day a salon adds
-   * its first one.
-   */
-  @IsBoolean()
-  @IsOptional()
-  requiresResource?: boolean;
-
-  /** Empty or absent means any active resource: the "any chair" case. */
-  @IsArray()
-  @IsString({ each: true })
-  @IsOptional()
-  eligibleResourceIds?: string[];
+  @IsNotEmpty()
+  menuItemId: string;
 }

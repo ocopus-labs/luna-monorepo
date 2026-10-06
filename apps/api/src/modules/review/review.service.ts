@@ -216,6 +216,7 @@ export class ReviewService {
   ): Promise<Record<string, string>> {
     const menu = await this.prisma.menuItem.findFirst({
       where: { restaurantId },
+      orderBy: { createdAt: 'asc' },
       select: { categories: true },
     });
     const items =

@@ -260,6 +260,7 @@ export class CustomerMeService {
 
     const menuData = await this.prisma.menuItem.findFirst({
       where: { restaurantId: order.restaurantId },
+      orderBy: { createdAt: 'asc' },
       select: { categories: true },
     });
     const menuJson = menuData?.categories as { items?: MenuJsonItem[] } | null;

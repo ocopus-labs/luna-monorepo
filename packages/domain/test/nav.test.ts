@@ -68,6 +68,34 @@ describe('can() (PRD 00 §4.2)', () => {
     });
   });
 
+  it("treats a route's feature list as any-of, ignoring deferred slugs (catalog: menu | services)", () => {
+    const items = {
+      method: 'GET',
+      path: '/api/v1/business/:businessId/menu/items',
+    } as const;
+    expect(resolveRoute(items)?.features).toEqual(['menu', 'services']);
+    // `services` is deferred at launch: a restaurant is judged on `menu` alone.
+    expect(can(base, { route: items })).toEqual({ allowed: true });
+    expect(
+      can(
+        { ...base, enabledFeatures: ['pos', 'orders', 'customers'] },
+        { route: items },
+      ),
+    ).toEqual({ allowed: false, reason: 'feature_disabled', feature: 'menu' });
+    // Once undeferred, a salon opens it through `services`.
+    const salon: CapabilityContext = {
+      ...base,
+      businessType: 'salon',
+      enabledFeatures: ['pos', 'orders', 'customers', 'services'],
+      launch: { ...LAUNCH_CONFIG, deferredFeatures: [] },
+    };
+    expect(can(salon, { route: items })).toEqual({ allowed: true });
+    // At launch the salon's only offered slug is deferred.
+    expect(
+      can({ ...salon, launch: LAUNCH_CONFIG }, { route: items }),
+    ).toMatchObject({ allowed: false, reason: 'feature_unavailable_for_type' });
+  });
+
   it('treats empty enabledFeatures as none enabled', () => {
     const ctx = { ...base, enabledFeatures: [] };
     expect(can(ctx, { features: ['orders'] })).toMatchObject({

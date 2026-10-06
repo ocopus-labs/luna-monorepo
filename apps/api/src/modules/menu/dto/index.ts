@@ -1,11 +1,20 @@
 export {
   CreateMenuItemDto,
   UpdateMenuItemDto,
+  MenuItemOptionalFieldsDto,
+  ComboComponentDto,
   BulkUpdatePricesDto,
   BulkPriceUpdateItemDto,
+  BulkAvailabilityDto,
+  SetItemModifierGroupsDto,
+  AttachItemModifierGroupDto,
+  ListMenuItemsQueryDto,
+  AddFavoriteDto,
   MenuItemModifierDto,
   MenuItemModifiersDto,
   MenuItemIngredientDto,
+  CATALOG_PRICE_RULES,
+  CATALOG_MAX_PRICE,
 } from './menu-item.dto';
 export {
   CreateCategoryDto,
@@ -17,9 +26,15 @@ export {
   CreateModifierGroupDto,
   UpdateModifierGroupDto,
 } from './modifier-group.dto';
-export { CreateGroupDto, UpdateGroupDto, SavePOSLayoutDto } from './group.dto';
+export {
+  CreateGroupDto,
+  UpdateGroupDto,
+  PosTabDto,
+  SavePOSLayoutDto,
+} from './group.dto';
 export {
   SeedMenuTemplateDto,
   MenuImportDto,
   MenuImportItemDto,
 } from './menu-import.dto';
+export * from './menu-response.dto';

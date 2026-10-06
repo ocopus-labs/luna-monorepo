@@ -13,6 +13,11 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { MENU_TEMPLATES } from '../config/menu-templates';
+import {
+  CATALOG_MAX_PRICE,
+  CATALOG_PRICE_RULES,
+  IsMoneyPrecision,
+} from './menu-item.dto';
 
 /** `POST …/menu/seed-template`: a starter menu by template key. */
 export class SeedMenuTemplateDto {
@@ -27,9 +32,10 @@ export class MenuImportItemDto {
   @MaxLength(200)
   name: string;
 
-  @IsNumber({ maxDecimalPlaces: 2 })
+  @IsNumber(CATALOG_PRICE_RULES)
+  @IsMoneyPrecision()
   @Min(0)
-  @Max(999999.99)
+  @Max(CATALOG_MAX_PRICE)
   price: number;
 
   /** Category name; created when it doesn't exist (case-insensitive match). */
