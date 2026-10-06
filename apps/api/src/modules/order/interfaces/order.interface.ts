@@ -95,16 +95,10 @@ export interface OrderAuditEntry {
   details?: Record<string, unknown>;
 }
 
-export type OrderType = 'dine_in' | 'takeaway' | 'delivery' | 'online';
-export type OrderStatus =
-  | 'active'
-  | 'pending_approval'
-  | 'preparing'
-  | 'ready'
-  | 'serving'
-  | 'completed'
-  | 'cancelled'
-  | 'refunded';
-export type PaymentStatus =
-  'pending' | 'partial' | 'paid' | 'partially_refunded' | 'refunded';
-export type OrderPriority = 'low' | 'normal' | 'high' | 'urgent';
+// Order vocabularies live in @ocopus/domain (shared with the web app).
+export type {
+  OrderType,
+  OrderStatus,
+  OrderPaymentStatus as PaymentStatus,
+  OrderPriority,
+} from '@ocopus/domain';

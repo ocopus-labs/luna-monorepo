@@ -9,14 +9,8 @@ import {
 import { Type } from 'class-transformer';
 
 /** The consent categories the platform tracks (GDPR Art. 7 / ePrivacy). */
-export const CONSENT_TYPES = [
-  'essential',
-  'analytics',
-  'marketing',
-  'data_processing',
-] as const;
-
-export type ConsentType = (typeof CONSENT_TYPES)[number];
+import { CONSENT_TYPES, type ConsentType } from '@ocopus/domain';
+export { CONSENT_TYPES, type ConsentType };
 
 export class ConsentChoiceDto {
   @IsIn(CONSENT_TYPES)

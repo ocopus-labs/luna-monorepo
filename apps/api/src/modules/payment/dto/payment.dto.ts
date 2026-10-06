@@ -12,6 +12,10 @@ import {
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { PAYMENT_METHODS, type PaymentMethod } from '../interfaces';
+import {
+  SETTABLE_PAYMENT_STATUSES,
+  type SettablePaymentStatus,
+} from '@ocopus/domain';
 
 class CustomerInfoDto {
   @IsOptional()
@@ -155,9 +159,8 @@ export class ProcessRefundDto {
 }
 
 export class UpdatePaymentStatusDto {
-  @IsEnum(['pending', 'completed', 'failed', 'refunded', 'partially_refunded'])
-  status:
-    'pending' | 'completed' | 'failed' | 'refunded' | 'partially_refunded';
+  @IsEnum(SETTABLE_PAYMENT_STATUSES)
+  status: SettablePaymentStatus;
 
   @IsOptional()
   @IsString()

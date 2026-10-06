@@ -6,10 +6,7 @@ import type { Prisma } from '@prisma/client';
  */
 
 /** Payment statuses that represent money actually held (net of refunds). */
-export const SETTLED_PAYMENT_STATUSES = [
-  'completed',
-  'partially_refunded',
-] as const;
+export { SETTLED_PAYMENT_STATUSES } from '@ocopus/domain';
 
 /** Round to 2 dp to keep Decimal(10,2) arithmetic free of float dust. */
 export function roundMoney(value: number): number {

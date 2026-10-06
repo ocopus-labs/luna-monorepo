@@ -9,19 +9,14 @@ import { CronLock } from 'src/lib/locks';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { generatePurchaseOrderNumber } from 'src/lib/common/utils/number-generator.util';
 import { AuditLogService } from 'src/lib/common';
+import { PURCHASE_ORDER_STATUSES } from '@ocopus/domain';
 import {
   CreatePurchaseOrderDto,
   ReceiveItemsDto,
   CreateAutoReorderRuleDto,
 } from './dto';
 
-const PO_STATUSES = {
-  DRAFT: 'draft',
-  SENT: 'sent',
-  PARTIALLY_RECEIVED: 'partially_received',
-  RECEIVED: 'received',
-  CANCELLED: 'cancelled',
-} as const;
+const PO_STATUSES = PURCHASE_ORDER_STATUSES;
 
 @Injectable()
 export class PurchaseOrderService {

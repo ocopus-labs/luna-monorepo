@@ -4,6 +4,7 @@ import {
   getRoleRank,
   getRolePermissions,
 } from 'src/lib/auth/roles.constants';
+import { mapFranchiseRoleToBusinessRole } from '@ocopus/domain';
 
 /**
  * A resolved, active membership of a user in a business.
@@ -25,23 +26,8 @@ export type MembershipPrisma = Pick<
   'businessUser' | 'restaurant' | 'franchiseUser' | 'franchise' | 'user'
 >;
 
-/**
- * The business role a franchise membership confers at each of the franchise's
- * locations.
- *
- * `FranchiseUser.role` is a *franchise* vocabulary (`franchise_owner`,
- * `manager`, `viewer`), and franchise `manager`/`viewer` are documented as
- * read-only at the location level (`FRANCHISE_ROLES` in franchise.service.ts).
- * This used to pass the franchise role through verbatim, which made a
- * franchise `manager` a business MANAGER at every location — settings writes,
- * team invites, discounts. Only `franchise_owner` carries write access; every
- * other franchise role, and anything unrecognised, is a VIEWER.
- */
-export function mapFranchiseRoleToBusinessRole(franchiseRole: string): string {
-  return franchiseRole === USER_ROLES.FRANCHISE_OWNER
-    ? USER_ROLES.FRANCHISE_OWNER
-    : USER_ROLES.VIEWER;
-}
+// The franchise→business role mapping (PRD 00 R3) lives in @ocopus/domain.
+export { mapFranchiseRoleToBusinessRole };
 
 /**
  * A platform ban (`User.banned`) that is still in force. A ban with a past

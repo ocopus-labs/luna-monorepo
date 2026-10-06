@@ -14,6 +14,15 @@ import {
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import type { OrderType, OrderPriority } from '../interfaces';
+import {
+  ORDER_DISCOUNT_TYPES,
+  ORDER_ITEM_CANCEL_REASONS,
+  ORDER_ITEM_STATUSES,
+  ORDER_PRIORITIES,
+  ORDER_TYPES,
+  SETTABLE_ORDER_ITEM_STATUSES,
+  SETTABLE_ORDER_STATUSES,
+} from '@ocopus/domain';
 
 class CustomerAddressDto {
   @IsOptional()
@@ -131,7 +140,7 @@ class DiscountDto {
   @MaxLength(50)
   code?: string;
 
-  @IsEnum(['percentage', 'fixed'])
+  @IsEnum(ORDER_DISCOUNT_TYPES)
   type: 'percentage' | 'fixed';
 
   @IsNumber()
@@ -151,7 +160,7 @@ class DiscountDto {
  */
 export class QuoteOrderDto {
   @IsOptional()
-  @IsEnum(['dine_in', 'takeaway', 'delivery', 'online'])
+  @IsEnum(ORDER_TYPES)
   orderType?: OrderType;
 
   @IsOptional()
@@ -172,7 +181,7 @@ export class QuoteOrderDto {
 }
 
 export class CreateOrderDto {
-  @IsEnum(['dine_in', 'takeaway', 'delivery', 'online'])
+  @IsEnum(ORDER_TYPES)
   orderType: OrderType;
 
   @IsOptional()
@@ -218,7 +227,7 @@ export class CreateOrderDto {
   serviceCharge?: number;
 
   @IsOptional()
-  @IsEnum(['low', 'normal', 'high', 'urgent'])
+  @IsEnum(ORDER_PRIORITIES)
   priority?: OrderPriority;
 
   @IsOptional()
@@ -237,13 +246,13 @@ export class UpdateOrderItemStatusDto {
   @IsString()
   itemId: string;
 
-  @IsEnum(['pending', 'preparing', 'ready', 'served', 'cancelled'])
+  @IsEnum(ORDER_ITEM_STATUSES)
   status: 'pending' | 'preparing' | 'ready' | 'served' | 'cancelled';
 }
 
 /** PATCH …/items/:itemId/status. Cancelling goes through …/cancel. */
 export class SetItemStatusDto {
-  @IsEnum(['pending', 'preparing', 'ready', 'served'])
+  @IsEnum(SETTABLE_ORDER_ITEM_STATUSES)
   status: 'pending' | 'preparing' | 'ready' | 'served';
 }
 
@@ -255,20 +264,12 @@ export class BulkSetItemStatusDto {
   @IsString({ each: true })
   itemIds: string[];
 
-  @IsEnum(['pending', 'preparing', 'ready', 'served'])
+  @IsEnum(SETTABLE_ORDER_ITEM_STATUSES)
   status: 'pending' | 'preparing' | 'ready' | 'served';
 }
 
 export class UpdateOrderStatusDto {
-  @IsEnum([
-    'active',
-    'preparing',
-    'ready',
-    'serving',
-    'completed',
-    'cancelled',
-    'refunded',
-  ])
+  @IsEnum(SETTABLE_ORDER_STATUSES)
   status:
     | 'active'
     | 'preparing'
@@ -290,7 +291,7 @@ export class ApplyDiscountDto {
   @MaxLength(50)
   code?: string;
 
-  @IsEnum(['percentage', 'fixed'])
+  @IsEnum(ORDER_DISCOUNT_TYPES)
   type: 'percentage' | 'fixed';
 
   @IsNumber()
@@ -325,13 +326,7 @@ export class UpdateItemQuantityDto {
 }
 
 export class CancelItemDto {
-  @IsEnum([
-    'customer_changed_mind',
-    'out_of_stock',
-    'wrong_item',
-    'kitchen_error',
-    'other',
-  ])
+  @IsEnum(ORDER_ITEM_CANCEL_REASONS)
   reason:
     | 'customer_changed_mind'
     | 'out_of_stock'

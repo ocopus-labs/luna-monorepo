@@ -1,24 +1,14 @@
-export const PAYMENT_METHODS = [
-  'cash',
-  'card',
-  'upi',
-  'net_banking',
-  'wallet',
-  'razorpay',
-  'stripe',
-  'other',
-] as const;
+import type { OrderPaymentMethod, RefundGateway } from '@ocopus/domain';
 
-export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
-export type PaymentStatus =
-  | 'pending'
-  | 'completed'
-  | 'failed'
-  | 'refunded'
-  | 'partially_refunded'
-  // A customer self-report that staff rejected or that another payment
-  // superseded. Never counts as money held.
-  | 'cancelled';
+// Order payment methods and payment-row statuses live in @ocopus/domain, under
+// names distinct from the expense vocabulary (EXPENSE_PAYMENT_METHODS).
+export {
+  ORDER_PAYMENT_METHODS as PAYMENT_METHODS,
+  type OrderPaymentMethod as PaymentMethod,
+  type PaymentRowStatus as PaymentStatus,
+} from '@ocopus/domain';
+
+type PaymentMethod = OrderPaymentMethod;
 
 export interface CustomerInfo {
   name?: string;
@@ -54,7 +44,7 @@ export interface RefundEntry {
   refundedAt: string;
   method: PaymentMethod;
   /** Set when the refund went back through the gateway. */
-  gateway?: 'razorpay' | 'stripe';
+  gateway?: RefundGateway;
   gatewayRefundId?: string;
   /**
    * Part of this refund that returned an order-level overpayment (the order

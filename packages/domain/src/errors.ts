@@ -1,0 +1,319 @@
+/**
+ * Central error-code registry: every machine-readable `code` the API emits.
+ *
+ * HTTP errors carry it in the body (`AllExceptionsFilter` passes `code`
+ * through: `{ statusCode, message[], error, code }`); socket acks carry it as
+ * `{ ok: false, code, message }`; a few status endpoints return it in a 200
+ * body. Clients switch on `code`, never on `message`.
+ *
+ * `apps/api/src/lib/common/error-codes.spec.ts` greps the API source and fails
+ * when a thrown code is missing here, so adding a code means adding a row.
+ *
+ * `httpStatus` is the status the code is sent with; `null` means it is not an
+ * HTTP error (socket ack or a field in a successful response).
+ */
+
+export type ErrorArea =
+  | 'request'
+  | 'auth'
+  | 'business'
+  | 'team'
+  | 'franchise'
+  | 'access'
+  | 'rate-limit'
+  | 'orders'
+  | 'payments'
+  | 'refunds'
+  | 'customer'
+  | 'assistant'
+  | 'socket';
+
+export interface ErrorCodeInfo {
+  readonly httpStatus: number | null;
+  readonly area: ErrorArea;
+  readonly description: string;
+}
+
+export const ERROR_CODES = {
+  // ── Request / auth ───────────────────────────────────────────────────
+  BAD_REQUEST: {
+    httpStatus: 400,
+    area: 'request',
+    description: 'Generic invalid request (assistant tool-approval payloads).',
+  },
+  INVALID_BUSINESS_ID: {
+    httpStatus: 400,
+    area: 'request',
+    description: 'The businessId path parameter is not a valid id (also a socket ack).',
+  },
+  UNAUTHENTICATED: {
+    httpStatus: 401,
+    area: 'auth',
+    description: 'No valid session on a business-scoped route (also a socket ack).',
+  },
+  FORBIDDEN: {
+    httpStatus: 403,
+    area: 'auth',
+    description: 'Caller may not act on the resource (assistant session; socket room join).',
+  },
+
+  // ── Business context ─────────────────────────────────────────────────
+  BUSINESS_NOT_FOUND: {
+    httpStatus: 404,
+    area: 'business',
+    description: 'The business does not exist (or was hard-deleted).',
+  },
+  BUSINESS_SUSPENDED: {
+    httpStatus: 403,
+    area: 'business',
+    description: 'The business is suspended; only @AllowInactiveBusiness routes respond.',
+  },
+  BUSINESS_DELETED: {
+    httpStatus: 403,
+    area: 'business',
+    description: 'The business is soft-deleted.',
+  },
+
+  // ── Team ─────────────────────────────────────────────────────────────
+  TEAM_SELF_EDIT: {
+    httpStatus: 403,
+    area: 'team',
+    description: 'A member may not change their own role, status or permissions.',
+  },
+  TEAM_TARGET_SENIOR: {
+    httpStatus: 403,
+    area: 'team',
+    description: 'The target member ranks at or above the caller.',
+  },
+  TEAM_OWNER_REQUIRED: {
+    httpStatus: 403,
+    area: 'team',
+    description: 'Only an owner may change a manager or owner.',
+  },
+  TEAM_ROLE_ESCALATION: {
+    httpStatus: 403,
+    area: 'team',
+    description: 'The caller tried to assign a role above their own.',
+  },
+  TEAM_PERMISSION_ESCALATION: {
+    httpStatus: 403,
+    area: 'team',
+    description: 'Granted permissions exceed the caller\'s effective permissions.',
+  },
+  TEAM_FRANCHISE_OUTRANKS: {
+    httpStatus: 403,
+    area: 'team',
+    description: 'The member\'s franchise role outranks a location-level edit.',
+  },
+  LAST_OWNER: {
+    httpStatus: 403,
+    area: 'team',
+    description: 'The last active owner of a business cannot be demoted or removed.',
+  },
+
+  // ── Franchise ────────────────────────────────────────────────────────
+  LAST_FRANCHISE_OWNER: {
+    httpStatus: 403,
+    area: 'franchise',
+    description: 'The last active franchise owner cannot be demoted or removed.',
+  },
+  FOUNDING_OWNER_REQUIRED: {
+    httpStatus: 403,
+    area: 'franchise',
+    description: 'Only the founding owner (Franchise.ownerId) may do this.',
+  },
+  FOUNDING_OWNER_PROTECTED: {
+    httpStatus: 403,
+    area: 'franchise',
+    description: 'The founding owner cannot be removed or demoted.',
+  },
+  FRANCHISE_INACTIVE: {
+    httpStatus: 403,
+    area: 'franchise',
+    description: 'The franchise is not active.',
+  },
+
+  // ── Feature and plan access ──────────────────────────────────────────
+  FEATURE_DISABLED: {
+    httpStatus: 403,
+    area: 'access',
+    description: 'The route\'s business feature (@RequireBusinessFeature) is not enabled.',
+  },
+  FEATURE_GRACE_READONLY: {
+    httpStatus: 403,
+    area: 'access',
+    description: 'The feature is in its grace period: reads allowed, writes refused.',
+  },
+  PLAN_FEATURE_REQUIRED: {
+    httpStatus: 403,
+    area: 'access',
+    description: 'The business owner\'s plan lacks the feature (API keys).',
+  },
+  API_KEY_ROLE_REQUIRED: {
+    httpStatus: 403,
+    area: 'access',
+    description: 'The caller\'s role may not create or list API keys.',
+  },
+
+  // ── Rate limiting ────────────────────────────────────────────────────
+  RATE_LIMITED: {
+    httpStatus: 429,
+    area: 'rate-limit',
+    description: 'Throttled; honour Retry-After (HTTP throttler and MCP limiter).',
+  },
+  OTP_RATE_LIMITED: {
+    httpStatus: 429,
+    area: 'rate-limit',
+    description: 'Too many customer OTP requests for this phone or IP.',
+  },
+
+  // ── Orders ───────────────────────────────────────────────────────────
+  PAID_ORDER_EDIT_REQUIRES_MANAGER: {
+    httpStatus: 403,
+    area: 'orders',
+    description: 'Editing an order that has payments needs a manager or above.',
+  },
+  DISCOUNT_REQUIRES_MANAGER: {
+    httpStatus: 403,
+    area: 'orders',
+    description: 'Applying this discount needs a manager or above.',
+  },
+  ORDER_HAS_PAYMENTS: {
+    httpStatus: 400,
+    area: 'orders',
+    description: 'The order has payments; refund or void them first.',
+  },
+  REFUND_REQUIRED: {
+    httpStatus: 400,
+    area: 'orders',
+    description: 'The change would leave the order overpaid; refund the excess first.',
+  },
+
+  // ── Payments ─────────────────────────────────────────────────────────
+  PAYMENT_NOT_APPLIED: {
+    httpStatus: 409,
+    area: 'payments',
+    description: 'A gateway payment could not be applied to the order.',
+  },
+  PAYMENTS_UNAVAILABLE: {
+    httpStatus: 503,
+    area: 'payments',
+    description: 'Online payment is not available for this storefront.',
+  },
+  GATEWAY_METHOD_NOT_MANUAL: {
+    httpStatus: 400,
+    area: 'payments',
+    description: 'This method must be paid through its gateway, not recorded manually.',
+  },
+  GATEWAY_NOT_CONFIGURED: {
+    httpStatus: 400,
+    area: 'payments',
+    description: 'The business has no usable credentials for the gateway.',
+  },
+
+  // ── Refunds ──────────────────────────────────────────────────────────
+  REFUND_IN_PROGRESS: {
+    httpStatus: 409,
+    area: 'refunds',
+    description: 'Another refund on this payment is running.',
+  },
+  GATEWAY_REFUND_PENDING: {
+    httpStatus: 503,
+    area: 'refunds',
+    description: 'Gateway outcome unknown; the refund stays pending and is resumed, never re-submitted.',
+  },
+  GATEWAY_REFUND_FAILED: {
+    httpStatus: 422,
+    area: 'refunds',
+    description: 'The gateway refused the refund.',
+  },
+
+  // ── Customer storefront ──────────────────────────────────────────────
+  PHONE_VERIFICATION_REQUIRED: {
+    httpStatus: 403,
+    area: 'customer',
+    description: 'Checkout needs a verified phone (requirePhoneVerification).',
+  },
+  INVALID_ORIGIN: {
+    httpStatus: 403,
+    area: 'customer',
+    description: 'Customer-auth request from an origin that is not allowed.',
+  },
+
+  // ── Assistant ────────────────────────────────────────────────────────
+  NO_PROVIDER: {
+    httpStatus: 503,
+    area: 'assistant',
+    description: 'No AI provider is enabled (also a ready:false status field).',
+  },
+  NO_APPROVAL_SECRET: {
+    httpStatus: 503,
+    area: 'assistant',
+    description: 'AI_TOOL_APPROVAL_SECRET is not set (also a ready:false status field).',
+  },
+  NO_TOOLS: {
+    httpStatus: 403,
+    area: 'assistant',
+    description: 'The caller\'s role grants no assistant tools (also a ready:false status field).',
+  },
+  QUOTA_EXCEEDED: {
+    httpStatus: 429,
+    area: 'assistant',
+    description: 'Daily assistant message allowance used up.',
+  },
+  SESSION_NOT_FOUND: {
+    httpStatus: 404,
+    area: 'assistant',
+    description: 'Assistant session not found for this user and business.',
+  },
+  MESSAGE_NOT_FOUND: {
+    httpStatus: 404,
+    area: 'assistant',
+    description: 'Assistant message not found in the session.',
+  },
+  NOTHING_TO_RESUME: {
+    httpStatus: 409,
+    area: 'assistant',
+    description: 'There is no interrupted assistant turn to resume.',
+  },
+  NOTHING_TO_REGENERATE: {
+    httpStatus: 409,
+    area: 'assistant',
+    description: 'There is no assistant reply to regenerate.',
+  },
+  INVALID_CURSOR: {
+    httpStatus: 400,
+    area: 'assistant',
+    description: 'Malformed pagination cursor.',
+  },
+  INVALID_RANGE: {
+    httpStatus: 400,
+    area: 'assistant',
+    description: 'Invalid usage date range.',
+  },
+  INVALID_FEEDBACK_TARGET: {
+    httpStatus: 400,
+    area: 'assistant',
+    description: 'Feedback can only target an assistant message.',
+  },
+
+  // ── Socket acks only ─────────────────────────────────────────────────
+  INVALID_SLUG: {
+    httpStatus: null,
+    area: 'socket',
+    description: 'Display-board join with a malformed slug.',
+  },
+  NOT_FOUND: {
+    httpStatus: null,
+    area: 'socket',
+    description: 'Display-board join for a business that does not exist.',
+  },
+} as const satisfies Record<string, ErrorCodeInfo>;
+
+export type ErrorCode = keyof typeof ERROR_CODES;
+
+export const ERROR_CODE_LIST = Object.keys(ERROR_CODES) as ErrorCode[];
+
+export function isErrorCode(value: unknown): value is ErrorCode {
+  return typeof value === 'string' && Object.hasOwn(ERROR_CODES, value);
+}

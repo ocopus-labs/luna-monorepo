@@ -8,6 +8,7 @@ import {
   Max,
   Matches,
 } from 'class-validator';
+import { RESERVATION_STATUSES } from '@ocopus/domain';
 
 export class UpdateReservationDto {
   @IsString()
@@ -52,7 +53,7 @@ export class UpdateReservationDto {
   @IsOptional()
   duration?: number;
 
-  @IsIn(['pending', 'confirmed', 'seated', 'completed', 'cancelled', 'no_show'])
+  @IsIn(RESERVATION_STATUSES)
   @IsOptional()
   status?: string;
 

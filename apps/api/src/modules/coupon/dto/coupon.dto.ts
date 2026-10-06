@@ -12,7 +12,8 @@ import {
   Min,
 } from 'class-validator';
 
-export const DISCOUNT_TYPES = ['flat', 'percent', 'free_delivery'] as const;
+import { COUPON_DISCOUNT_TYPES as DISCOUNT_TYPES } from '@ocopus/domain';
+export { DISCOUNT_TYPES };
 
 export class CreateCouponDto {
   @IsString()

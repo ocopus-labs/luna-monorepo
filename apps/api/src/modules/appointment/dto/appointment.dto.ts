@@ -25,22 +25,8 @@ const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
  * `20260729000001_add_appointment_overlap_constraint`. Adding a status that
  * should also free one means a new forward migration, not just a change here.
  */
-export const APPOINTMENT_STATUSES = [
-  'scheduled',
-  'confirmed',
-  'checked_in',
-  'in_progress',
-  'completed',
-  'cancelled',
-  'no_show',
-] as const;
-
-export const APPOINTMENT_SOURCES = [
-  'pos',
-  'online',
-  'phone',
-  'walk_in',
-] as const;
+import { APPOINTMENT_STATUSES, APPOINTMENT_SOURCES } from '@ocopus/domain';
+export { APPOINTMENT_STATUSES, APPOINTMENT_SOURCES };
 
 export class AvailabilityQueryDto {
   @Matches(DATE_ONLY, { message: 'date must be YYYY-MM-DD' })

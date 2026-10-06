@@ -9,8 +9,8 @@ import {
 } from 'class-validator';
 
 /** Labels for grouping in the UI. Nothing in the scheduler branches on these. */
-export const RESOURCE_TYPES = ['chair', 'room', 'equipment', 'other'] as const;
-export const RESOURCE_STATUSES = ['active', 'inactive'] as const;
+import { RESOURCE_TYPES, RESOURCE_STATUSES } from '@ocopus/domain';
+export { RESOURCE_TYPES, RESOURCE_STATUSES };
 
 export class CreateResourceDto {
   @IsString()

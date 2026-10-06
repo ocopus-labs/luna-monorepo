@@ -2,26 +2,21 @@ import { InventoryItem as PrismaInventoryItem } from '@prisma/client';
 
 export type InventoryItem = PrismaInventoryItem;
 
-export type InventoryStatus =
-  'in_stock' | 'low_stock' | 'out_of_stock' | 'discontinued';
+import type { StockTransactionType } from '@ocopus/domain';
 
-export const INVENTORY_STATUSES: Record<string, InventoryStatus> = {
-  IN_STOCK: 'in_stock',
-  LOW_STOCK: 'low_stock',
-  OUT_OF_STOCK: 'out_of_stock',
-  DISCONTINUED: 'discontinued',
-};
+// Inventory vocabularies live in @ocopus/domain.
+export {
+  INVENTORY_STATUSES,
+  STOCK_TRANSACTION_TYPES as TRANSACTION_TYPES,
+  INVENTORY_UNITS,
+  INVENTORY_CATEGORIES,
+  type InventoryStatus,
+  type StockTransactionType as TransactionType,
+  type InventoryUnit,
+  type InventoryCategory,
+} from '@ocopus/domain';
 
-export type TransactionType =
-  'add' | 'remove' | 'adjust' | 'waste' | 'transfer';
-
-export const TRANSACTION_TYPES: Record<string, TransactionType> = {
-  ADD: 'add',
-  REMOVE: 'remove',
-  ADJUST: 'adjust',
-  WASTE: 'waste',
-  TRANSFER: 'transfer',
-};
+type TransactionType = StockTransactionType;
 
 export interface InventoryTransaction {
   id: string;
@@ -50,38 +45,3 @@ export interface InventoryAlert {
   acknowledgedBy?: string;
   acknowledgedAt?: string;
 }
-
-export const INVENTORY_UNITS = [
-  'kg',
-  'g',
-  'mg',
-  'l',
-  'ml',
-  'piece',
-  'dozen',
-  'box',
-  'pack',
-  'bottle',
-  'can',
-  'bag',
-] as const;
-
-export type InventoryUnit = (typeof INVENTORY_UNITS)[number];
-
-export const INVENTORY_CATEGORIES = [
-  'raw_materials',
-  'beverages',
-  'dairy',
-  'meat',
-  'seafood',
-  'vegetables',
-  'fruits',
-  'spices',
-  'condiments',
-  'packaging',
-  'cleaning',
-  'equipment',
-  'other',
-] as const;
-
-export type InventoryCategory = (typeof INVENTORY_CATEGORIES)[number];

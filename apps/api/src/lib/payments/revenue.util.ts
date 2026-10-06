@@ -14,14 +14,13 @@ import { roundMoney } from './order-payment.util';
  *    total already reflects those. Rows written before `creditNoteAmount`
  *    existed count in full.
  */
-export const REVENUE_PAYMENT_STATUSES = ['paid', 'partially_refunded'] as const;
-
-/** Statuses whose orders were invoiced (GST): refunded ones get credit notes. */
-export const INVOICED_PAYMENT_STATUSES = [
-  'paid',
-  'partially_refunded',
-  'refunded',
-] as const;
+// Statuses whose orders were invoiced (GST) — refunded ones get credit notes —
+// and those that count as revenue, from @ocopus/domain.
+import {
+  REVENUE_PAYMENT_STATUSES,
+  INVOICED_PAYMENT_STATUSES,
+} from '@ocopus/domain';
+export { REVENUE_PAYMENT_STATUSES, INVOICED_PAYMENT_STATUSES };
 
 export interface RefundForReporting {
   amount: unknown;

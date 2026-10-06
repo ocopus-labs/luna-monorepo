@@ -6,6 +6,7 @@ import {
   IsObject,
   IsIn,
 } from 'class-validator';
+import { FRANCHISE_STATUSES } from '@ocopus/domain';
 
 export class UpdateFranchiseDto {
   @IsString()
@@ -25,7 +26,7 @@ export class UpdateFranchiseDto {
 
   @IsString()
   @IsOptional()
-  @IsIn(['active', 'suspended'])
+  @IsIn(FRANCHISE_STATUSES)
   status?: string;
 
   @IsObject()

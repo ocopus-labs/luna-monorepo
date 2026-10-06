@@ -29,15 +29,12 @@ import { roundMoney } from './order-payment.util';
 /** Amounts closer than this are equal (Decimal(10,2) plus float dust). */
 export const MONEY_EPSILON = 0.005;
 
-/** Payment rows whose amount was money we received (before refunds). */
-export const RECEIVED_PAYMENT_STATUSES = [
-  'completed',
-  'partially_refunded',
-  'refunded',
-] as const;
-
-export type OrderPaymentStatus =
-  'pending' | 'partial' | 'paid' | 'partially_refunded' | 'refunded';
+// Payment/order-payment status vocabularies live in @ocopus/domain.
+import {
+  RECEIVED_PAYMENT_STATUSES,
+  type OrderPaymentStatus,
+} from '@ocopus/domain';
+export { RECEIVED_PAYMENT_STATUSES, type OrderPaymentStatus };
 
 export interface PaymentLike {
   status: string;

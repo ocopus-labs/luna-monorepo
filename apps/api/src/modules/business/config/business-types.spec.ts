@@ -23,9 +23,10 @@ import { BUSINESS_TYPE_CONFIGS, getFeatureTypeConfig } from './feature-registry'
  *                                              redirected their owner to `/` from
  *                                              every page of their own tenant
  *
- * The frontend list lives in a separate repo and cannot be imported, so it is
- * checked by `frontend/scripts/check-business-types.mjs` during lint instead.
- * These tests cover the three backend lists.
+ * All of these now live in `@ocopus/domain`, which the web app imports too, so
+ * the old frontend copy (and its `check-business-types.mjs`) is gone. The same
+ * checks run in `packages/domain/test/parity.test.ts`; these keep proving the
+ * API's re-export shims expose the shared lists.
  *
  * Sibling of `feature-registry.spec.ts`, which asserts the *feature* lists
  * agree. Same failure mode, one layer up.

@@ -2,6 +2,7 @@ import {
   BusinessUser as PrismaBusinessUser,
   User as PrismaUser,
 } from '@prisma/client';
+import type { TeamInvitationStatus } from '@ocopus/domain';
 
 export type BusinessUser = PrismaBusinessUser;
 export type User = PrismaUser;
@@ -26,20 +27,14 @@ export interface TeamInvitation {
   id: string;
   email: string;
   role: string;
-  status: 'pending' | 'accepted' | 'expired' | 'cancelled';
+  status: TeamInvitationStatus;
   invitedBy: string;
   invitedAt: Date;
   expiresAt: Date;
   token: string;
 }
 
-export type TeamMemberStatus = 'active' | 'inactive' | 'suspended';
-
-export const TEAM_MEMBER_STATUSES: Record<string, TeamMemberStatus> = {
-  ACTIVE: 'active',
-  INACTIVE: 'inactive',
-  SUSPENDED: 'suspended',
-};
+export { TEAM_MEMBER_STATUSES, type TeamMemberStatus } from '@ocopus/domain';
 
 export interface RoleInfo {
   role: string;
@@ -49,11 +44,4 @@ export interface RoleInfo {
   canAssign: string[]; // Which roles can assign this role
 }
 
-export const ASSIGNABLE_ROLES = [
-  'manager',
-  'staff',
-  'viewer',
-  'accountant',
-] as const;
-
-export type AssignableRole = (typeof ASSIGNABLE_ROLES)[number];
+export { ASSIGNABLE_ROLES, type AssignableRole } from '@ocopus/domain';

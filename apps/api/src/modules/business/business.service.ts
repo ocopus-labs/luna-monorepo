@@ -26,6 +26,7 @@ import {
   isValidFeature,
   getDependents,
   getDependencies,
+  planSlugToTier,
 } from './config/feature-registry';
 import { UsageTrackingService } from 'src/modules/subscription/usage-tracking.service';
 import {
@@ -764,12 +765,8 @@ export class BusinessService {
       include: { plan: true },
     });
     const planSlug = subscription?.plan?.slug || 'free';
-    const tierMap: Record<string, string> = {
-      free: 'FREE',
-      pro: 'PRO',
-      enterprise: 'ENTERPRISE',
-    };
-    return { planSlug, tier: tierMap[planSlug] || 'FREE' };
+    // Unknown slug → FREE (fail closed), per the shared PLAN_SLUG_TIERS map.
+    return { planSlug, tier: planSlugToTier(planSlug) as string };
   }
 
   async getFeatures(businessId: string) {

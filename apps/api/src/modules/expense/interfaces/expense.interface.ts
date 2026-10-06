@@ -6,34 +6,16 @@ import {
 export type Expense = PrismaExpense;
 export type ExpenseCategory = PrismaExpenseCategory;
 
-export type ExpenseStatus = 'pending' | 'approved' | 'rejected' | 'paid';
-
-export const EXPENSE_STATUSES: Record<string, ExpenseStatus> = {
-  PENDING: 'pending',
-  APPROVED: 'approved',
-  REJECTED: 'rejected',
-  PAID: 'paid',
-};
-
-export type RecurringFrequency = 'daily' | 'weekly' | 'monthly' | 'yearly';
-
-export const RECURRING_FREQUENCIES: Record<string, RecurringFrequency> = {
-  DAILY: 'daily',
-  WEEKLY: 'weekly',
-  MONTHLY: 'monthly',
-  YEARLY: 'yearly',
-};
-
-export const PAYMENT_METHODS = [
-  'cash',
-  'upi',
-  'card',
-  'bank_transfer',
-  'cheque',
-  'other',
-] as const;
-
-export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+// Expense vocabularies live in @ocopus/domain. The expense payment methods are
+// EXPENSE_PAYMENT_METHODS there, distinct from the order ones.
+export {
+  EXPENSE_STATUSES,
+  RECURRING_FREQUENCIES,
+  EXPENSE_PAYMENT_METHODS as PAYMENT_METHODS,
+  type ExpenseStatus,
+  type RecurringFrequency,
+  type ExpensePaymentMethod as PaymentMethod,
+} from '@ocopus/domain';
 
 export interface ExpenseSummary {
   totalAmount: number;

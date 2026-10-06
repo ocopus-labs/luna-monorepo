@@ -1,7 +1,8 @@
 import { IsString, IsIn } from 'class-validator';
+import { BUSINESS_STATUSES } from '@ocopus/domain';
 
 export class UpdateBusinessStatusDto {
   @IsString()
-  @IsIn(['active', 'suspended', 'inactive', 'deleted'])
+  @IsIn(BUSINESS_STATUSES)
   status: string;
 }

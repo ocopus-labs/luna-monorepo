@@ -69,16 +69,9 @@ export interface TableSettings {
   notes?: string;
 }
 
-export type TableStatus =
-  'available' | 'occupied' | 'reserved' | 'maintenance' | 'out_of_service';
-
-export const TABLE_STATUSES: Record<string, TableStatus> = {
-  AVAILABLE: 'available',
-  OCCUPIED: 'occupied',
-  RESERVED: 'reserved',
-  MAINTENANCE: 'maintenance',
-  OUT_OF_SERVICE: 'out_of_service',
-};
-
-export const TABLE_SHAPES = ['square', 'round', 'rectangle', 'oval'] as const;
-export type TableShape = (typeof TABLE_SHAPES)[number];
+export {
+  TABLE_STATUSES,
+  TABLE_SHAPES,
+  type TableStatus,
+  type TableShape,
+} from '@ocopus/domain';

@@ -1,7 +1,8 @@
 import { IsString, IsIn } from 'class-validator';
+import { SETTABLE_DELIVERY_STATUSES } from '@ocopus/domain';
 
 export class UpdateDeliveryStatusDto {
   @IsString()
-  @IsIn(['assigned', 'picked_up', 'in_transit', 'delivered', 'failed'])
+  @IsIn(SETTABLE_DELIVERY_STATUSES)
   status: string;
 }

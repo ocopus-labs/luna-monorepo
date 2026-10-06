@@ -46,6 +46,7 @@
     "@nestjs/terminus": "^11.1.1",
     "@nestjs/throttler": "^6.5.0",
     "@nestjs/websockets": "^11.1.28",
+    "@ocopus/domain": "workspace:*",
     "@point-of-sale/receipt-printer-encoder": "^3.0.3",
     "@prisma/client": "6.19.3",
     "@prisma/extension-accelerate": "^2.0.2",
