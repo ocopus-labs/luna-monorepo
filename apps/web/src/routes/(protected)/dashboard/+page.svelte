@@ -11,9 +11,7 @@
   import { Badge, Button, ErrorState, Progress } from '@ocopus/ui';
   import { invalidate } from '$app/navigation';
   import { publicEnv } from '$lib/env';
-  import AppFrame from '$lib/shell/AppFrame.svelte';
-  import Brand from '$lib/shell/Brand.svelte';
-  import UserMenu from '$lib/shell/UserMenu.svelte';
+  import PageHeader from '$lib/account/PageHeader.svelte';
   import { tenantBase } from '$lib/tenant/paths';
   import type { PageProps } from './$types';
 
@@ -89,34 +87,20 @@
   >
 {/snippet}
 
-<AppFrame>
-  <header class="border-b">
-    <div class="mx-auto flex h-16 max-w-5xl items-center justify-between px-4 sm:px-6">
-      <a href="/dashboard" class="-m-1 rounded-lg p-1" aria-label="{appName}, all businesses">
-        <Brand name={appName} />
-      </a>
-      <UserMenu user={data.user} />
-    </div>
-  </header>
-
-  <main class="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-8 sm:px-6 sm:py-10">
-    <div class="flex flex-wrap items-end justify-between gap-4">
-      <div class="flex flex-col gap-1">
-        <h1 class="text-[2rem] leading-tight font-semibold tracking-[-0.03em] text-foreground">
-          Businesses
-        </h1>
-        <p class="text-sm text-muted-foreground">
-          {#if isEmpty}
-            You don't have a business yet.
-          {:else}
-            Open a business, or pick up a setup where you left it.
-          {/if}
-        </p>
-      </div>
+<div class="mx-auto flex w-full max-w-4xl flex-col gap-8">
+  <PageHeader
+    class="pb-0 sm:pb-0"
+    title="Businesses"
+    lead={isEmpty
+      ? "You don't have a business yet."
+      : 'Open a business, or pick up a setup where you left it.'}
+  >
+    {#snippet actions()}
       {#if !isEmpty && businesses}
         <Button href="/business/setup" variant="outline"><Icon name="plus" /> New business</Button>
       {/if}
-    </div>
+    {/snippet}
+  </PageHeader>
 
     {#if isEmpty}
       <section
@@ -259,5 +243,4 @@
         </ul>
       </section>
     {/if}
-  </main>
-</AppFrame>
+</div>

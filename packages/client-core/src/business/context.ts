@@ -34,6 +34,8 @@ export interface BusinessSummary {
   readonly franchiseAccess?: boolean;
   /** The owner's palette choice (`settings.palette`); `ledger` when unset. */
   readonly palette?: BusinessPalette;
+  /** Extras are read-only until this instant after a downgrade (grace). */
+  readonly featureGraceExpiresAt?: string | null;
 }
 
 export interface BusinessView extends BusinessSummary {
@@ -133,6 +135,7 @@ export function parseBusinessList(raw: BusinessListResponse): BusinessSummary[] 
         palette,
         role: b.role,
         franchiseAccess: b.franchiseAccess,
+        featureGraceExpiresAt: b.featureGraceExpiresAt ?? null,
       };
     });
 }

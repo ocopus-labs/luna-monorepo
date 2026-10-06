@@ -1,0 +1,39 @@
+<script lang="ts">
+  import type { Snippet } from 'svelte';
+
+  /**
+   * A settings section (design brief §5a, minimal cards): the title and one
+   * line of description in a left column from `lg` up, the content beside
+   * it; sections are separated by hairlines, never boxed.
+   */
+  interface Props {
+    id: string;
+    title: string;
+    description?: string;
+    /** Status or action beside the title, e.g. an "On" badge. */
+    aside?: Snippet;
+    children: Snippet;
+  }
+
+  let { id, title, description, aside, children }: Props = $props();
+</script>
+
+<section
+  aria-labelledby="{id}-title"
+  class="grid scroll-mt-6 gap-x-12 gap-y-5 border-t py-8 first:border-t-0 first:pt-0 lg:grid-cols-[13.5rem_minmax(0,1fr)]"
+  {id}
+  data-section
+>
+  <div class="flex flex-col gap-1.5">
+    <div class="flex items-center gap-2.5">
+      <h2 id="{id}-title" class="text-base font-semibold text-foreground">{title}</h2>
+      {#if aside}{@render aside()}{/if}
+    </div>
+    {#if description}
+      <p class="max-w-prose text-sm leading-6 text-pretty text-muted-foreground">{description}</p>
+    {/if}
+  </div>
+  <div class="flex min-w-0 flex-col gap-5">
+    {@render children()}
+  </div>
+</section>

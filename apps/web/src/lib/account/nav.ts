@@ -1,0 +1,69 @@
+import type { IconName } from '@ocopus/ui';
+
+/**
+ * The account area's nav (`/dashboard/*`). The sidebar, the bottom nav and
+ * the More sheet all read this one list, so they can't disagree
+ * (PRD 00 FND-FR-118/119 applied to the account shell).
+ */
+export interface AccountNavItem {
+  readonly href: string;
+  readonly label: string;
+  /** Shorter label for the bottom nav. */
+  readonly short?: string;
+  readonly icon: IconName;
+}
+
+export interface AccountNavGroup {
+  readonly id: string;
+  readonly label: string | null;
+  readonly items: readonly AccountNavItem[];
+}
+
+export const ACCOUNT_NAV: readonly AccountNavGroup[] = [
+  {
+    id: 'businesses',
+    label: null,
+    items: [{ href: '/dashboard', label: 'Businesses', icon: 'businesses' }],
+  },
+  {
+    id: 'account',
+    label: 'Account',
+    items: [
+      { href: '/dashboard/settings', label: 'Profile', icon: 'profile' },
+      { href: '/dashboard/security', label: 'Security', icon: 'security' },
+      { href: '/dashboard/notifications', label: 'Notifications', icon: 'bell' },
+      { href: '/dashboard/privacy', label: 'Privacy and data', short: 'Privacy', icon: 'privacy' },
+    ],
+  },
+  {
+    id: 'billing',
+    label: 'Billing',
+    items: [
+      { href: '/dashboard/billing', label: 'Plan and billing', short: 'Billing', icon: 'billing' },
+    ],
+  },
+];
+
+/** The three bottom-nav slots before More, most used first. */
+export const ACCOUNT_BOTTOM_NAV: readonly string[] = [
+  '/dashboard',
+  '/dashboard/billing',
+  '/dashboard/settings',
+];
+
+const ALL = ACCOUNT_NAV.flatMap((g) => g.items);
+
+/** Which nav item a path belongs to; the subscription result page sits under billing. */
+export function activeAccountHref(pathname: string): string | null {
+  const path = pathname.replace(/\/+$/, '') || '/';
+  if (path === '/dashboard') return '/dashboard';
+  if (path.startsWith('/dashboard/subscriptions')) return '/dashboard/billing';
+  const match = ALL.filter(
+    (i) => i.href !== '/dashboard' && (path === i.href || path.startsWith(`${i.href}/`)),
+  );
+  return match[0]?.href ?? null;
+}
+
+export function bottomNavItems(): AccountNavItem[] {
+  return ACCOUNT_BOTTOM_NAV.flatMap((href) => ALL.filter((i) => i.href === href));
+}
