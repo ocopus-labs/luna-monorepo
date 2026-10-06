@@ -11,3 +11,17 @@ onlyBuiltDependencies:
   - better-sqlite3
   - prisma
   - unrs-resolver
+
+# Translated from the backend's npm `overrides` ("$@nestjs/core" pinned every
+# transitive copy to the app's own version): keep a single Nest core/common in
+# the graph so DI tokens and decorators are shared by every Nest plugin.
+overrides:
+  '@nestjs/core': ^11.1.28
+  '@nestjs/common': ^11.1.28
+
+# Install scripts deliberately not run: @firebase/util and protobufjs only print
+# notices, and msgpackr-extract falls back to its prebuilt/JS path.
+ignoredBuiltDependencies:
+  - '@firebase/util'
+  - msgpackr-extract
+  - protobufjs

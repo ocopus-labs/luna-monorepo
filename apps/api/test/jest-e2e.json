@@ -1,6 +1,8 @@
 {
   "moduleFileExtensions": [
     "js",
+    "mjs",
+    "cjs",
     "json",
     "ts"
   ],
@@ -8,12 +10,10 @@
   "testEnvironment": "node",
   "testRegex": ".e2e-spec.ts$",
   "transform": {
-    "^.+\\.(t|j)s$": "ts-jest"
+    "^.+\\.[cm]?[tj]sx?$": "<rootDir>/esm-transformer.cjs"
   },
   "modulePaths": [
     "<rootDir>/.."
   ],
-  "transformIgnorePatterns": [
-    "node_modules/(?!(@workflow/[^/]+|ai|@ai-sdk/[^/]+|better-auth|better-call|@better-auth|@dodopayments/better-auth|@thallesp/nestjs-better-auth)/)"
-  ]
+  "transformIgnorePatterns": []
 }
