@@ -45,11 +45,14 @@ One family: **Inter Variable**, self-hosted through `@fontsource-variable/inter`
 
 - **4 px base, 8 px rhythm.** Component internals use 4/8/12; stacks between fields use 20 (`gap-5`); between sections 32 (`gap-8`); page padding 24 mobile / 40 desktop.
 - **Controls are 44 px tall** (`h-11`), buttons 44 px, the OTP cells 52 px. Every hit target ≥ 44 × 44.
-- **Radii:** controls `rounded-lg` (10 px), cards `rounded-xl` (14 px), panels `rounded-2xl`. Nothing pill-shaped except badges.
-- **Elevation:** borders first. `shadow-xs` on controls and cards; no glow, no coloured shadows.
+- **Radii:** controls `rounded-lg` (8 px), the few framed objects `rounded-xl` (12 px). Nothing pill-shaped except badges.
+- **Elevation:** hairlines first. `shadow-xs` is a 1 px, 2.5% line on controls; popovers and sheets get the only real shadow. No glow, no coloured shadows.
 - **Widths:** auth form column 400 px; wizard form card 640 px with the step nav at 256 px; dashboard 960 px.
 
 ## 5. Colour (tokens only)
+
+The palette is **Ledger** (warm neutral ramp in OKLCH, deep green accent), chosen from three options in [theme-options.md](theme-options.md); Graphite and Stone stay switchable with `data-palette`. Every text pair is ≥ 4.5:1 and every control boundary ≥ 3:1 in both modes (checked programmatically).
+
 
 | Role | Token | Notes |
 |---|---|---|

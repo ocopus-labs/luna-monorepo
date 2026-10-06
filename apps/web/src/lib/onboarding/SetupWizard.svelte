@@ -314,7 +314,7 @@
         </div>
 
         <div
-          class="sticky bottom-0 -mx-4 flex flex-wrap items-center gap-3 border-t bg-background/95 px-4 py-4 backdrop-blur-sm sm:mx-0 sm:px-0"
+          class="sticky bottom-0 -mx-4 flex flex-wrap items-center gap-3 border-t bg-background px-4 py-4 sm:mx-0 sm:px-0"
         >
           {#if wizard.previous && wizard.business}
             <Button

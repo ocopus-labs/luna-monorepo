@@ -8,7 +8,8 @@
     <!--
       Theme bootstrap: the one inline script (to be CSP-hashed, FND-FR-107).
       Applies the device-scoped theme ("ocopus:theme", FND-FR-78) or the OS
-      preference before first paint, so dark mode never flashes light.
+      preference, and the palette option ("ocopus:palette"), before first
+      paint, so neither flashes.
     -->
     <script>
       (function () {
@@ -18,6 +19,13 @@
             stored === 'dark' ||
             (stored !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
           document.documentElement.classList.toggle('dark', dark);
+          // Palette option (device-scoped, "ocopus:palette"); ?palette= sets it.
+          var asked = new URLSearchParams(location.search).get('palette');
+          if (asked === 'ledger' || asked === 'graphite' || asked === 'stone') {
+            localStorage.setItem('ocopus:palette', asked);
+          }
+          var palette = localStorage.getItem('ocopus:palette');
+          if (palette) document.documentElement.setAttribute('data-palette', palette);
         } catch (e) {}
       })();
     </script>
