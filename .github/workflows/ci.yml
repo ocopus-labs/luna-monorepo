@@ -45,6 +45,16 @@ jobs:
       - name: Typecheck, test and build
         run: pnpm turbo run typecheck test build --cache-dir=.turbo/cache
 
+      # Regenerate everything derived from the API (OpenAPI document ->
+      # @ocopus/contract types -> @ocopus/validation zod schemas -> capability
+      # manifest, plus the route-coverage check) and fail if the committed
+      # copies are stale. Fix locally with `pnpm contract:generate` and commit.
+      - name: Contract drift check
+        run: |
+          pnpm turbo run contract:generate --cache-dir=.turbo/cache
+          git add --intent-to-add packages/contract packages/validation/src/generated packages/domain/generated
+          git diff --exit-code -- packages/contract packages/validation/src/generated packages/domain/generated
+
       # apps/api carries ~1970 pre-existing ESLint errors (mostly no-unsafe-*
       # and no-unnecessary-type-assertion on Prisma casts). Report them without
       # failing the build until that debt is paid down, then drop

@@ -13,7 +13,8 @@
     "lint:fix": "turbo run lint:fix",
     "test": "turbo run test",
     "db:generate": "turbo run db:generate",
-    "capabilities:generate": "turbo run capabilities:generate"
+    "capabilities:generate": "turbo run capabilities:generate",
+    "contract:generate": "turbo run contract:generate"
   },
   "devDependencies": {
     "turbo": "^2.11.7"

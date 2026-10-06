@@ -28,7 +28,7 @@
     "openapi.json"
   ],
   "scripts": {
-    "contract:types": "openapi-typescript openapi.json -o src/schema.d.ts",
+    "contract:generate": "openapi-typescript openapi.json -o src/schema.d.ts",
     "build": "tsup",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run"

@@ -16,6 +16,30 @@
       "cache": false,
       "outputs": []
     },
+    "contract:generate": {
+      "cache": false,
+      "outputs": []
+    },
+    "api#contract:generate": {
+      "dependsOn": ["^build", "db:generate"],
+      "cache": false,
+      "outputs": []
+    },
+    "@ocopus/contract#contract:generate": {
+      "dependsOn": ["api#contract:generate"],
+      "cache": false,
+      "outputs": []
+    },
+    "@ocopus/validation#contract:generate": {
+      "dependsOn": ["@ocopus/contract#contract:generate"],
+      "cache": false,
+      "outputs": []
+    },
+    "@ocopus/tool-capabilities#contract:generate": {
+      "dependsOn": ["^build", "@ocopus/validation#contract:generate"],
+      "cache": false,
+      "outputs": []
+    },
     "build": {
       "dependsOn": ["^build", "db:generate"],
       "inputs": ["$TURBO_DEFAULT$", "!**/*.spec.ts", "!test/**", "!.env*", ".env.example"],

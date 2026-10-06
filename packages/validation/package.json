@@ -26,7 +26,7 @@
     "dist"
   ],
   "scripts": {
-    "validation:generate": "openapi-ts",
+    "contract:generate": "openapi-ts",
     "build": "tsup",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run"
