@@ -14,6 +14,11 @@ jobs:
     name: Typecheck, lint, test
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      # prisma.config.ts reads DATABASE_URL through env(), which throws when it
+      # is unset, so `prisma generate` (turbo's db:generate) needs a value even
+      # though nothing connects. Same placeholder as apps/api/Dockerfile.
+      DATABASE_URL: postgresql://build:build@localhost:5432/build
     steps:
       - uses: actions/checkout@v4
         with:

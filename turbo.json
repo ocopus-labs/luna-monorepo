@@ -8,7 +8,8 @@
     "db:generate": {
       "inputs": ["prisma/schema.prisma"],
       "outputs": [],
-      "cache": false
+      "cache": false,
+      "passThroughEnv": ["DATABASE_URL"]
     },
     "build": {
       "dependsOn": ["^build", "db:generate"],
