@@ -1,0 +1,98 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "ui": "stream",
+  "globalDependencies": [".nvmrc", "pnpm-workspace.yaml"],
+  "globalPassThroughEnv": ["CI", "FORCE_COLOR"],
+  "tasks": {
+    "db:generate": {
+      "inputs": ["prisma/schema.prisma"],
+      "outputs": [],
+      "cache": false
+    },
+    "build": {
+      "dependsOn": ["^build", "db:generate"],
+      "inputs": ["$TURBO_DEFAULT$", "!**/*.spec.ts", "!test/**", "!.env*", ".env.example"],
+      "outputs": ["dist/**"]
+    },
+    "typecheck": {
+      "dependsOn": ["^build", "db:generate"],
+      "inputs": ["$TURBO_DEFAULT$", "!.env*"],
+      "outputs": []
+    },
+    "lint": {
+      "dependsOn": ["^build", "db:generate"],
+      "inputs": ["$TURBO_DEFAULT$", "!.env*"],
+      "outputs": []
+    },
+    "lint:fix": {
+      "dependsOn": ["^build", "db:generate"],
+      "cache": false
+    },
+    "test": {
+      "dependsOn": ["^build", "db:generate"],
+      "inputs": ["$TURBO_DEFAULT$", "!.env*"],
+      "outputs": [],
+      "passThroughEnv": [
+        "NODE_ENV",
+        "DATABASE_URL",
+        "REDIS_URL",
+        "FIELD_ENCRYPTION_KEY",
+        "BLIND_INDEX_KEY",
+        "BETTER_AUTH_SECRET",
+        "AUTH_BASE_URL",
+        "CUSTOMER_AUTH_*",
+        "TENANT_ISOLATION_ENFORCE"
+      ]
+    },
+    "test:e2e": {
+      "dependsOn": ["^build", "db:generate"],
+      "cache": false,
+      "passThroughEnv": ["*"]
+    },
+    "dev": {
+      "dependsOn": ["^build", "db:generate"],
+      "cache": false,
+      "persistent": true,
+      "passThroughEnv": [
+        "NODE_ENV",
+        "PORT",
+        "DATABASE_URL",
+        "REDIS_URL",
+        "FRONTEND_URL",
+        "COOKIE_DOMAIN",
+        "TRUST_PROXY",
+        "TRUST_CF_CONNECTING_IP",
+        "APP_NAME",
+        "SUPPORT_EMAIL",
+        "DEFAULT_PHONE_REGION",
+        "CONSENT_POLICY_VERSION",
+        "TENANT_ISOLATION_ENFORCE",
+        "FIELD_ENCRYPTION_KEY",
+        "BLIND_INDEX_KEY",
+        "BETTER_AUTH_SECRET",
+        "AUTH_BASE_URL",
+        "SESSION_*",
+        "CUSTOMER_AUTH_*",
+        "GOOGLE_*",
+        "SUPER_ADMIN_*",
+        "MAIL_FROM",
+        "EMAIL_*",
+        "RESEND_*",
+        "SMS_SENDER",
+        "TWILIO_*",
+        "FIREBASE_*",
+        "CLOUDINARY_*",
+        "DODO_*",
+        "RAZORPAY_*",
+        "EINVOICE_*",
+        "CF_AI_GATEWAY_*",
+        "CF_AIG_TOKEN",
+        "GROQ_API_KEY",
+        "CEREBRAS_API_KEY",
+        "OPENROUTER_API_KEY",
+        "AGENT_*",
+        "AI_TOOL_APPROVAL_SECRET"
+      ]
+    }
+  }
+}
