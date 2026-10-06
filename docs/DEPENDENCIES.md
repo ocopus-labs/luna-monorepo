@@ -1,0 +1,83 @@
+# Dependencies
+
+How the workspace's dependencies are kept current and free of known
+vulnerabilities, and the exceptions to "latest everything". Measure with
+`pnpm audit` and `pnpm audit --prod` from the repo root. This repo's
+`pnpm-lock.yaml` is what counts; Dependabot alerts on `main` came from the
+old npm lockfiles.
+
+Last full upgrade: October 2026 (`chore/deps-upgrade`, including the `apps/web`, `packages/ui` and `packages/client-core` workspaces from `dev`). Result:
+`pnpm audit` 0 critical, 1 high, 1 moderate (both without any patched
+release, see below); `pnpm audit --prod` clean.
+
+## Security overrides
+
+Pinned in `pnpm-workspace.yaml` under `overrides`. Each one exists only
+because no direct upgrade fixes the advisory: the parent is already on its
+latest version and still pulls the vulnerable release. Drop an override once
+its parent ships the fix.
+
+| Override | Pulled in by | Advisories |
+|---|---|---|
+| `@hey-api/json-schema-ref-parser>js-yaml` → 4.3.2 | `@hey-api/openapi-ts` 0.99 (packages/validation, dev) | GHSA-52cp-r559-cp3m, GHSA-5p4m-2wfm-xmqj, GHSA-2883-xcg3-v3hh (high, YAML CPU DoS) |
+| `@prisma/config>deepmerge-ts` → 8.0.2 | `prisma` 7.10 | GHSA-ggr8-5vv4-36mx (high, stack exhaustion on recursive graphs) |
+| `prisma>mysql2` → 3.24.5 | `prisma` 7.10 (exact pin 3.15.3; we use PostgreSQL) | GHSA-3f6p-5ww8-9rcr (high), GHSA-rgwj-5xj2-c3m3 (moderate) |
+| `@prisma/generator-helper>cross-spawn` → 7.0.6 | `prisma-dbml-generator` 0.12 (dev, unmaintained) | GHSA-3xgq-45jj-v275 (high, ReDoS) |
+| `@prisma/internals>tmp` → 0.2.7 | `prisma-dbml-generator` 0.12 | GHSA-ph9p-34f9-6g65 (high), GHSA-52f5-9888-hmc6 (low) |
+| `uuid@<11.1.1` → 11.1.1 | `exceljs` 4.4 (uuid 8), `gaxios` 6 via `firebase-admin` 14 (uuid 9), `prisma-dbml-generator` (uuid 3/9) | GHSA-w5hq-g745-h8pq (moderate, v3/v5/v6 buffer bounds) |
+| `@sveltejs/kit>cookie` → 0.7.2 | `@sveltejs/kit` 2.x (apps/web; also an optional peer of `better-auth`), which still ranges `cookie@^0.6` | GHSA-pxg6-pf52-xh8x (low, out-of-bounds characters in cookie name/path/domain) |
+| `tsup>esbuild` → 0.28.2 | `tsup` 8.5 (packages, dev) | GHSA-g7r4-m6w7-qqqr (low, Windows dev-server file read) |
+
+The other entries under `overrides` are not security fixes: the
+`@nestjs/core`/`@nestjs/common` pins keep one Nest core in the graph, and
+`socket.io` keeps the exact copy `@nestjs/platform-socket.io` pins in step
+with the app's.
+
+## Known advisories with no fix
+
+| Package | Advisory | Path | Why it stays |
+|---|---|---|---|
+| `braces` 3.0.3 | GHSA-vfj7-8cjw-p6xm (high) | `prisma-dbml-generator` → `@prisma/internals` → globby → micromatch | No patched release exists. Dev-only (runs during `prisma generate`), never on untrusted input. |
+| `sprintf-js` 1.0.3 | GHSA-hp3w-g68c-fv3c (moderate) | `jest` → babel-plugin-istanbul → js-yaml 3 → argparse | No patched release exists. Test-only. |
+
+`prisma-dbml-generator` is unmaintained (last release February 2024, pinned
+to Prisma 5 internals) but still generates `prisma/dbml/schema.dbml` on
+Prisma 7. Removing it would clear the `braces` path; it was kept because the
+DBML schema is used as documentation.
+
+## Held back on purpose
+
+| Package | On | Latest | Why |
+|---|---|---|---|
+| `typescript` | 6.0 | 7.0 | TypeScript 7 (native) ships no compiler API (`require('typescript')` only exposes the version). The Nest CLI type-checker and swagger plugin, tsup's declaration build, typescript-eslint (`<6.1`), ts-morph and `astro check` all need it. |
+| `@swc/core` | 1.15 (`~1.15.47`) | 1.16 | 1.16's compressed native-addon carrier refuses to load when its cache directory's ACL grants other principals write access, the default on Windows data drives, and every Jest run fails with "Failed to load native binding". Revisit when SWC relaxes that check. |
+| `@types/node` | 24 | 26 | Matches the Node 24 runtime (`.nvmrc`, `engines`), so newer-Node APIs don't type-check. |
+| `graphql` | 16 | 17 | Only present for `@thallesp/nestjs-better-auth`, whose peer range is `graphql@^16`. |
+| `@sveltejs/kit` / `@sveltejs/adapter-node` | 2.x / 5.x | 3.x / 6.x | Staying on SvelteKit 2 by decision for the web rebuild; adapter-node 6 targets Kit 3. |
+| `prisma` | 7.10 | 8.0.0-rc | The `latest` tag on the CLI points at a release candidate; `@prisma/client` latest is 7.10. |
+
+## Configuration that the upgrades required
+
+- **Prisma 7** connects through `@prisma/adapter-pg`. Pool size and wait
+  time are pg pool options in `PrismaService` (`max`, `connectionTimeoutMillis`),
+  not URL parameters. pg validates TLS certificates: a `DATABASE_URL` with
+  `sslmode=require` against a self-signed certificate fails where Prisma 6
+  connected. Prisma no longer loads `.env`; the seed scripts call
+  `dotenv.config()`. The generator is still `prisma-client-js`; moving to
+  `prisma-client` (generated source in the repo) is a separate change.
+- **Nest CLI 12** passes `tsconfig.build.json`'s `exclude` to SWC as its
+  ignore list. That would drop `src/metadata.ts` (excluded from type-checking
+  on purpose) from `dist` and break `openapi:export`, so `nest-cli.json`
+  gives SWC its own ignore list (`builder.options.ignore`, spec files only).
+- **TypeScript 6** changed defaults, so `apps/api/tsconfig.json` states what
+  it relied on: `strict: false`, `types: ["node", "jest"]`,
+  `moduleResolution: "node10"` (deprecated, hence `ignoreDeprecations: "6.0"`)
+  and `paths` instead of `baseUrl`. `bundler`/`node16` resolution reads the
+  ESM typings of dual packages and splits `dodopayments` and `keyv` into two
+  incompatible types; fix those before moving off `node10` (TypeScript 7
+  removes it). tsup's declaration build injects `baseUrl`, so the packages'
+  tsup configs pass `ignoreDeprecations: "6.0"` to it.
+- **@nestjs/terminus 12** reports unhealthy indicators by returning `down()`
+  rather than throwing; see `modules/health`.
+- **ioredis 6** speaks RESP3 by default (BullMQ, the Socket.IO Redis
+  adapter, the locks and the throttler storage were smoke-tested on it).

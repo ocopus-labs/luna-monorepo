@@ -20941,7 +20941,16 @@
                       "additionalProperties": {
                         "additionalProperties": true,
                         "properties": {
+                          "responseTime": {
+                            "description": "Time the health indicator took to respond, in ms",
+                            "type": "number"
+                          },
                           "status": {
+                            "enum": [
+                              "up",
+                              "degraded",
+                              "down"
+                            ],
                             "type": "string"
                           }
                         },
@@ -20952,6 +20961,7 @@
                       },
                       "example": {
                         "database": {
+                          "responseTime": 12,
                           "status": "up"
                         }
                       },
@@ -20961,7 +20971,16 @@
                       "additionalProperties": {
                         "additionalProperties": true,
                         "properties": {
+                          "responseTime": {
+                            "description": "Time the health indicator took to respond, in ms",
+                            "type": "number"
+                          },
                           "status": {
+                            "enum": [
+                              "up",
+                              "degraded",
+                              "down"
+                            ],
                             "type": "string"
                           }
                         },
@@ -20978,7 +20997,16 @@
                       "additionalProperties": {
                         "additionalProperties": true,
                         "properties": {
+                          "responseTime": {
+                            "description": "Time the health indicator took to respond, in ms",
+                            "type": "number"
+                          },
                           "status": {
+                            "enum": [
+                              "up",
+                              "degraded",
+                              "down"
+                            ],
                             "type": "string"
                           }
                         },
@@ -20989,6 +21017,7 @@
                       },
                       "example": {
                         "database": {
+                          "responseTime": 12,
                           "status": "up"
                         }
                       },
@@ -20996,6 +21025,10 @@
                       "type": "object"
                     },
                     "status": {
+                      "enum": [
+                        "ok",
+                        "degraded"
+                      ],
                       "example": "ok",
                       "type": "string"
                     }
@@ -21015,7 +21048,16 @@
                       "additionalProperties": {
                         "additionalProperties": true,
                         "properties": {
+                          "responseTime": {
+                            "description": "Time the health indicator took to respond, in ms",
+                            "type": "number"
+                          },
                           "status": {
+                            "enum": [
+                              "up",
+                              "degraded",
+                              "down"
+                            ],
                             "type": "string"
                           }
                         },
@@ -21026,10 +21068,12 @@
                       },
                       "example": {
                         "database": {
+                          "responseTime": 12,
                           "status": "up"
                         },
                         "redis": {
                           "message": "Could not connect",
+                          "responseTime": 3005,
                           "status": "down"
                         }
                       },
@@ -21039,7 +21083,16 @@
                       "additionalProperties": {
                         "additionalProperties": true,
                         "properties": {
+                          "responseTime": {
+                            "description": "Time the health indicator took to respond, in ms",
+                            "type": "number"
+                          },
                           "status": {
+                            "enum": [
+                              "up",
+                              "degraded",
+                              "down"
+                            ],
                             "type": "string"
                           }
                         },
@@ -21051,6 +21104,7 @@
                       "example": {
                         "redis": {
                           "message": "Could not connect",
+                          "responseTime": 3005,
                           "status": "down"
                         }
                       },
@@ -21061,7 +21115,16 @@
                       "additionalProperties": {
                         "additionalProperties": true,
                         "properties": {
+                          "responseTime": {
+                            "description": "Time the health indicator took to respond, in ms",
+                            "type": "number"
+                          },
                           "status": {
+                            "enum": [
+                              "up",
+                              "degraded",
+                              "down"
+                            ],
                             "type": "string"
                           }
                         },
@@ -21072,6 +21135,7 @@
                       },
                       "example": {
                         "database": {
+                          "responseTime": 12,
                           "status": "up"
                         }
                       },
@@ -21079,6 +21143,10 @@
                       "type": "object"
                     },
                     "status": {
+                      "enum": [
+                        "error",
+                        "shutting_down"
+                      ],
                       "example": "error",
                       "type": "string"
                     }
@@ -21123,7 +21191,16 @@
                       "additionalProperties": {
                         "additionalProperties": true,
                         "properties": {
+                          "responseTime": {
+                            "description": "Time the health indicator took to respond, in ms",
+                            "type": "number"
+                          },
                           "status": {
+                            "enum": [
+                              "up",
+                              "degraded",
+                              "down"
+                            ],
                             "type": "string"
                           }
                         },
@@ -21134,6 +21211,7 @@
                       },
                       "example": {
                         "database": {
+                          "responseTime": 12,
                           "status": "up"
                         }
                       },
@@ -21143,7 +21221,16 @@
                       "additionalProperties": {
                         "additionalProperties": true,
                         "properties": {
+                          "responseTime": {
+                            "description": "Time the health indicator took to respond, in ms",
+                            "type": "number"
+                          },
                           "status": {
+                            "enum": [
+                              "up",
+                              "degraded",
+                              "down"
+                            ],
                             "type": "string"
                           }
                         },
@@ -21160,7 +21247,16 @@
                       "additionalProperties": {
                         "additionalProperties": true,
                         "properties": {
+                          "responseTime": {
+                            "description": "Time the health indicator took to respond, in ms",
+                            "type": "number"
+                          },
                           "status": {
+                            "enum": [
+                              "up",
+                              "degraded",
+                              "down"
+                            ],
                             "type": "string"
                           }
                         },
@@ -21171,6 +21267,7 @@
                       },
                       "example": {
                         "database": {
+                          "responseTime": 12,
                           "status": "up"
                         }
                       },
@@ -21178,6 +21275,10 @@
                       "type": "object"
                     },
                     "status": {
+                      "enum": [
+                        "ok",
+                        "degraded"
+                      ],
                       "example": "ok",
                       "type": "string"
                     }
@@ -21197,7 +21298,16 @@
                       "additionalProperties": {
                         "additionalProperties": true,
                         "properties": {
+                          "responseTime": {
+                            "description": "Time the health indicator took to respond, in ms",
+                            "type": "number"
+                          },
                           "status": {
+                            "enum": [
+                              "up",
+                              "degraded",
+                              "down"
+                            ],
                             "type": "string"
                           }
                         },
@@ -21208,10 +21318,12 @@
                       },
                       "example": {
                         "database": {
+                          "responseTime": 12,
                           "status": "up"
                         },
                         "redis": {
                           "message": "Could not connect",
+                          "responseTime": 3005,
                           "status": "down"
                         }
                       },
@@ -21221,7 +21333,16 @@
                       "additionalProperties": {
                         "additionalProperties": true,
                         "properties": {
+                          "responseTime": {
+                            "description": "Time the health indicator took to respond, in ms",
+                            "type": "number"
+                          },
                           "status": {
+                            "enum": [
+                              "up",
+                              "degraded",
+                              "down"
+                            ],
                             "type": "string"
                           }
                         },
@@ -21233,6 +21354,7 @@
                       "example": {
                         "redis": {
                           "message": "Could not connect",
+                          "responseTime": 3005,
                           "status": "down"
                         }
                       },
@@ -21243,7 +21365,16 @@
                       "additionalProperties": {
                         "additionalProperties": true,
                         "properties": {
+                          "responseTime": {
+                            "description": "Time the health indicator took to respond, in ms",
+                            "type": "number"
+                          },
                           "status": {
+                            "enum": [
+                              "up",
+                              "degraded",
+                              "down"
+                            ],
                             "type": "string"
                           }
                         },
@@ -21254,6 +21385,7 @@
                       },
                       "example": {
                         "database": {
+                          "responseTime": 12,
                           "status": "up"
                         }
                       },
@@ -21261,6 +21393,10 @@
                       "type": "object"
                     },
                     "status": {
+                      "enum": [
+                        "error",
+                        "shutting_down"
+                      ],
                       "example": "error",
                       "type": "string"
                     }

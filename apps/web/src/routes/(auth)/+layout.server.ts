@@ -10,12 +10,9 @@ import type { LayoutServerLoad } from './$types';
  */
 export const load: LayoutServerLoad = async (event) => {
   event.depends('app:session');
-  let session = null;
-  try {
-    session = await serverApi(event).auth.getSession();
-  } catch {
-    session = null;
-  }
+  const session = await serverApi(event)
+    .auth.getSession()
+    .catch(() => null);
   if (session) redirect(303, postSignInPath(session.user, event.url.searchParams.get('returnTo')));
   return {};
 };

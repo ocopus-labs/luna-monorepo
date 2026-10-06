@@ -4570,15 +4570,30 @@ export const zWaitlistTrackingControllerTrackPositionPath = z.object({
  */
 export const zHealthControllerCheckResponse = z.object({
     details: z.record(z.string(), z.object({
-        status: z.string()
+        responseTime: z.number().optional(),
+        status: z.enum([
+            'up',
+            'degraded',
+            'down'
+        ])
     })).optional(),
     error: z.record(z.string(), z.object({
-        status: z.string()
+        responseTime: z.number().optional(),
+        status: z.enum([
+            'up',
+            'degraded',
+            'down'
+        ])
     })).nullish(),
     info: z.record(z.string(), z.object({
-        status: z.string()
+        responseTime: z.number().optional(),
+        status: z.enum([
+            'up',
+            'degraded',
+            'down'
+        ])
     })).nullish(),
-    status: z.string().optional()
+    status: z.enum(['ok', 'degraded']).optional()
 });
 
 /**
@@ -4586,15 +4601,30 @@ export const zHealthControllerCheckResponse = z.object({
  */
 export const zHealthControllerReadyResponse = z.object({
     details: z.record(z.string(), z.object({
-        status: z.string()
+        responseTime: z.number().optional(),
+        status: z.enum([
+            'up',
+            'degraded',
+            'down'
+        ])
     })).optional(),
     error: z.record(z.string(), z.object({
-        status: z.string()
+        responseTime: z.number().optional(),
+        status: z.enum([
+            'up',
+            'degraded',
+            'down'
+        ])
     })).nullish(),
     info: z.record(z.string(), z.object({
-        status: z.string()
+        responseTime: z.number().optional(),
+        status: z.enum([
+            'up',
+            'degraded',
+            'down'
+        ])
     })).nullish(),
-    status: z.string().optional()
+    status: z.enum(['ok', 'degraded']).optional()
 });
 
 export const zDodoWebhookControllerHandleWebhookHeaders = z.object({

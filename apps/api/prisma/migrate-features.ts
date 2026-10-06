@@ -13,6 +13,8 @@
  * Run: npx tsx prisma/migrate-features.ts
  */
 
+import dotenv from 'dotenv';
+import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '@prisma/client';
 
 const BUSINESS_TYPE_CONFIGS: Record<string, { coreFeatures: string[]; availableFeatures: string[]; defaultExtras: string[]; freeExtraSlots: number }> = {
@@ -28,7 +30,10 @@ const BUSINESS_TYPE_CONFIGS: Record<string, { coreFeatures: string[]; availableF
 const DEFAULT_CONFIG = { coreFeatures: ['pos', 'orders', 'customers'], availableFeatures: ['inventory', 'expenses', 'team', 'analytics'], defaultExtras: [], freeExtraSlots: 2 };
 
 async function main() {
-  const prisma = new PrismaClient();
+  dotenv.config();
+  const prisma = new PrismaClient({
+    adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
+  });
 
   try {
     const businesses = await prisma.restaurant.findMany({

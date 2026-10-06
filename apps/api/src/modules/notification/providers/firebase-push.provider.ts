@@ -6,7 +6,10 @@ import {
   SendResult,
 } from './notification-provider.interface';
 import { NotificationConfigService } from '../config/notification.config';
-import * as admin from 'firebase-admin';
+// firebase-admin 14 removed the namespaced `admin.*` API; use the modular
+// entry points.
+import { App, cert, initializeApp } from 'firebase-admin/app';
+import { getMessaging } from 'firebase-admin/messaging';
 
 @Injectable()
 export class FirebasePushProvider
@@ -14,14 +17,14 @@ export class FirebasePushProvider
 {
   private readonly logger = new Logger(FirebasePushProvider.name);
   readonly type = 'push' as const;
-  private app: admin.app.App | null = null;
+  private app: App | null = null;
 
   constructor(private readonly config: NotificationConfigService) {}
 
   onModuleInit() {
     if (this.config.firebaseProjectId) {
-      this.app = admin.initializeApp({
-        credential: admin.credential.cert({
+      this.app = initializeApp({
+        credential: cert({
           projectId: this.config.firebaseProjectId,
           privateKey: this.config.firebasePrivateKey?.replace(/\\n/g, '\n'),
           clientEmail: this.config.firebaseClientEmail,
@@ -38,7 +41,7 @@ export class FirebasePushProvider
       return { success: false, error: 'Firebase not configured' };
     }
     try {
-      const messageId = await admin.messaging(this.app).send({
+      const messageId = await getMessaging(this.app).send({
         token: payload.token,
         notification: {
           title: payload.title,

@@ -8,7 +8,7 @@ Multi-tenant SaaS POS & billing platform. One pnpm + Turborepo monorepo holds th
 
 | Path | What |
 |---|---|
-| `apps/api` | NestJS 11 API (Prisma, PostgreSQL, Redis, BullMQ, Socket.IO). Package name `api`. |
+| `apps/api` | NestJS 12 API (Prisma 7, PostgreSQL, Redis, BullMQ, Socket.IO). Package name `api`. |
 | `apps/web` | **New** SvelteKit 2 + Svelte 5 app (adapter-node, Vite, Tailwind v4), built from the PRDs in `docs/frontend/prd/`. P6 foundations are in: route groups, staff auth and sign-in, the tenant shell (sidebar, bottom nav, More sheet, switcher), error pages, env schema. Feature pages are P7. Package name `web`. |
 | `apps/marketing` | Astro 7 + Tailwind v4 static marketing site. Package name `marketing`. |
 | `packages/config` | Shared tsconfig, ESLint flat config, Prettier. |
@@ -35,7 +35,7 @@ Node 24 (`.nvmrc`), pnpm 10 (`packageManager`). Run from the repo root unless no
 | Regenerate the Prisma client | `pnpm turbo run db:generate` |
 | Regenerate the API contract (OpenAPI → contract types → zod → capability manifest) | `pnpm contract:generate` — commit the result; CI fails on a stale copy |
 
-Turbo tasks: `build`, `typecheck`, `lint`, `lint:fix`, `test`, `test:e2e`, `db:generate`, `dev`, `contract:generate`, `capabilities:generate`. Workspace packages build with tsup to `dist/`; `build`/`typecheck`/`test` depend on `^build`, so running a single API spec directly (`pnpm --filter api exec jest …`) needs `@ocopus/domain` built once first (`pnpm --filter @ocopus/domain build`). `build`/`typecheck`/`lint`/`test` depend on `db:generate`, so they run `prisma generate` first (see the Windows DLL note under Migrations).
+Turbo tasks: `build`, `typecheck`, `lint`, `lint:fix`, `test`, `test:e2e`, `db:generate`, `dev`, `contract:generate`, `capabilities:generate`. Workspace packages build with tsup to `dist/`; `build`/`typecheck`/`test` depend on `^build`, so running a single API spec directly (`pnpm --filter api exec jest …`) needs `@ocopus/domain` built once first (`pnpm --filter @ocopus/domain build`). `build`/`typecheck`/`lint`/`test` depend on `db:generate`, so they run `prisma generate` first.
 
 ### API (`apps/api`, `pnpm --filter api <script>`)
 
@@ -48,7 +48,7 @@ Turbo tasks: `build`, `typecheck`, `lint`, `lint:fix`, `test`, `test:e2e`, `db:g
 | Lint (check only, no `--fix`) | `pnpm --filter api lint` — reports ~2000 pre-existing errors; lint the files you touched: `pnpm --filter api exec eslint src/modules/<f>/<file>.ts` |
 | Autofix lint | **Don't** run `lint:fix` across the API: `--fix` strips Prisma-required `as object` assertions and breaks `tsc`. Fix single files only. |
 | Format (Prettier) | `pnpm --filter api format` |
-| Unit tests | `pnpm --filter api test` (baseline: 124 suites / 2022 tests) |
+| Unit tests | `pnpm --filter api test` (baseline: 126 suites / 2029 tests) |
 | Single test file | `pnpm --filter api exec jest src/modules/<f>/<file>.spec.ts` |
 | Watch / coverage / e2e | `pnpm --filter api test:watch` · `test:cov` · `test:e2e` |
 | Generate Prisma client | `pnpm --filter api db:generate` |
@@ -93,7 +93,7 @@ Both packages are source-only (no build step): Vite/SvelteKit compile them, and 
 
 ## Architecture
 
-### API — NestJS 11 + Prisma + PostgreSQL (`apps/api`)
+### API — NestJS 12 + Prisma 7 + PostgreSQL (`apps/api`)
 
 - **`src/modules/`** — Feature modules, each with `module.ts`, `controller.ts`, `service.ts`, `index.ts` barrel export
 - **`src/lib/`** — Shared utilities (constants, decorators, guards, adapters). No `@Module` or `@Injectable` here
@@ -151,12 +151,12 @@ Paths below are relative to `apps/api` unless stated.
 - **Feature gating**: To gate a business-scoped endpoint behind a toggleable feature, use `@RequireBusinessFeature('<slug>')` (from `src/lib/common`) with a slug that exists in `src/modules/business/config/feature-registry.ts`. Enforcement is **live** — the global `FeatureAccessGuard` 403s (`FEATURE_DISABLED`) when the business hasn't enabled it. A slug not in the registry is a permanent 403. Plan-tier gating (`@RequireFeature` + `SubscriptionGuard`) is a separate, older path.
 - **Money-path changes** (order/payment/pricing/inventory): must ship with unit tests; re-validate prices server-side (never trust client amounts); record side-effects inside the order-creation transaction.
 - **End-customer PII**: the `EndCustomer` identity domain stores PII (phone, addresses) in plaintext today; the per-restaurant `Customer` model uses field-level AES-256-GCM + a blind index. Match the domain you're in; don't introduce plaintext PII into the encrypted `Customer` path. **Anything that copies `Customer` data elsewhere must encrypt it too** — the assistant transcript does this in `agent/agent-message-parts.ts`, which encrypts tool `input`/`output` in `agent_messages.parts` while leaving text parts readable because message search matches on them.
-- **Migrations under dev-DB drift**: `prisma migrate dev` wants to **reset** the local DB (drift). Do NOT reset. Hand-author `apps/api/prisma/migrations/<ts>_<name>/migration.sql`, then from `apps/api`: `pnpm exec prisma generate` (types), `pnpm exec prisma db execute --file …` (apply), and `pnpm exec prisma migrate resolve --applied <name>` (record). Migrations are authored but **not** applied to staging/prod here — call that out in the PR. On Windows `prisma generate` fails while the API dev server holds the query-engine DLL; don't kill the server — ask the user.
+- **Migrations under dev-DB drift**: `prisma migrate dev` wants to **reset** the local DB (drift). Do NOT reset. Hand-author `apps/api/prisma/migrations/<ts>_<name>/migration.sql`, then from `apps/api`: `pnpm exec prisma generate` (types), `pnpm exec prisma db execute --file …` (apply), and `pnpm exec prisma migrate resolve --applied <name>` (record). Migrations are authored but **not** applied to staging/prod here — call that out in the PR.
 - **One lockfile**: `pnpm-lock.yaml` only. Don't add `package-lock.json` or `bun.lock` anywhere.
 
 ## How to contribute
 
-See **`docs/CODEBASE-GUIDE.md`** for the end-to-end guide and **`docs/MONOREPO-PLAN.md`** for the repo layout and phases. Branch flow is feature → `dev` → `main`, one PR per change across apps and packages (no submodules). Every PR passes `pnpm install --frozen-lockfile` and `pnpm turbo run typecheck test build`, with per-file lint on what you touched.
+See **`docs/CODEBASE-GUIDE.md`** for the end-to-end guide and **`docs/MONOREPO-PLAN.md`** for the repo layout and phases. Branch flow is feature → `dev` → `main`, one PR per change across apps and packages (no submodules). Every PR passes `pnpm install --frozen-lockfile` and `pnpm turbo run typecheck test build`, with per-file lint on what you touched. Dependency policy, security overrides and the packages held back on purpose are in **`docs/DEPENDENCIES.md`**.
 
 ## Claude Code tooling
 

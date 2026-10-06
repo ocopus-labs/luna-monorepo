@@ -18,12 +18,28 @@ onlyBuiltDependencies:
 # transitive copy to the app's own version): keep a single Nest core/common in
 # the graph so DI tokens and decorators are shared by every Nest plugin.
 overrides:
-  '@nestjs/core': ^11.1.28
-  '@nestjs/common': ^11.1.28
+  '@nestjs/core': ^12.1.2
+  '@nestjs/common': ^12.1.2
+  # @nestjs/platform-socket.io pins an exact socket.io; keep one copy so the
+  # IoAdapter's Server/ServerOptions types and the app's are the same.
+  socket.io: 4.8.4
+  # Security overrides: each is listed with its advisory ids in
+  # docs/DEPENDENCIES.md.
+  '@hey-api/json-schema-ref-parser>js-yaml': 4.3.2
+  '@prisma/config>deepmerge-ts': 8.0.2
+  '@prisma/generator-helper>cross-spawn': 7.0.6
+  '@prisma/internals>tmp': 0.2.7
+  '@sveltejs/kit>cookie': 0.7.2
+  prisma>mysql2: 3.24.5
+  tsup>esbuild: 0.28.2
+  'uuid@<11.1.1': 11.1.1
 
 # Install scripts deliberately not run: @firebase/util and protobufjs only print
-# notices, and msgpackr-extract falls back to its prebuilt/JS path.
+# notices, msgpackr-extract falls back to its prebuilt/JS path, and
+# @parcel/watcher (Jest 30.5's haste map) uses its per-platform prebuilt
+# package; its script only compiles from source when none matches.
 ignoredBuiltDependencies:
   - '@firebase/util'
+  - '@parcel/watcher'
   - msgpackr-extract
   - protobufjs
