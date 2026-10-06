@@ -15,13 +15,13 @@
 ## Task 1: Add categoryId to OrderItem + stamp on creation
 
 **Files:**
-- Modify: `backend/src/modules/order/interfaces/order.interface.ts`
-- Modify: `backend/src/modules/order/order.service.ts` (createOrder, ~line 284)
+- Modify: `apps/api/src/modules/order/interfaces/order.interface.ts`
+- Modify: `apps/api/src/modules/order/order.service.ts` (createOrder, ~line 284)
 - Modify: `frontend/src/lib/api/order.ts` (OrderItem interface)
 
 **Step 1: Add `categoryId` to OrderItem interface**
 
-In `backend/src/modules/order/interfaces/order.interface.ts`, add to `OrderItem`:
+In `apps/api/src/modules/order/interfaces/order.interface.ts`, add to `OrderItem`:
 ```typescript
   categoryId?: string;
 ```
@@ -30,7 +30,7 @@ In `frontend/src/lib/api/order.ts`, add the same to the `OrderItem` interface.
 
 **Step 2: Stamp categoryId during order creation**
 
-In `backend/src/modules/order/order.service.ts`, the `validateItemPrices` method (around line 83-183) already loads the menu and builds a `menuItemMap`. The `createOrder` method calls it at line 278.
+In `apps/api/src/modules/order/order.service.ts`, the `validateItemPrices` method (around line 83-183) already loads the menu and builds a `menuItemMap`. The `createOrder` method calls it at line 278.
 
 Change the approach: make `validateItemPrices` return the menu item map so `createOrder` can use it. OR simpler: load the menu once before building orderItems and look up categoryId.
 
@@ -56,7 +56,7 @@ Do the same in the customer-order service (`src/modules/customer-order/customer-
 
 **Step 3: Commit**
 ```bash
-git add backend/src/modules/order/ backend/src/modules/customer-order/ frontend/src/lib/api/order.ts
+git add apps/api/src/modules/order/ apps/api/src/modules/customer-order/ frontend/src/lib/api/order.ts
 git commit -m "feat: stamp categoryId on order items for station routing"
 ```
 
@@ -65,7 +65,7 @@ git commit -m "feat: stamp categoryId on order items for station routing"
 ## Task 2: KitchenStation Prisma model + migration
 
 **Files:**
-- Modify: `backend/prisma/schema.prisma`
+- Modify: `apps/api/prisma/schema.prisma`
 
 **Step 1: Add KitchenStation model**
 
@@ -93,12 +93,12 @@ Add `kitchenStations KitchenStation[]` to the Restaurant model.
 
 **Step 2: Generate Prisma client**
 ```bash
-cd backend && npx prisma generate
+cd apps/api && npx prisma generate
 ```
 
 **Step 3: Commit**
 ```bash
-git add backend/prisma/
+git add apps/api/prisma/
 git commit -m "feat: add KitchenStation schema"
 ```
 
@@ -107,15 +107,15 @@ git commit -m "feat: add KitchenStation schema"
 ## Task 3: Kitchen Station backend module — CRUD
 
 **Files:**
-- Create: `backend/src/modules/kitchen-station/interfaces/kitchen-station.interface.ts`
-- Create: `backend/src/modules/kitchen-station/dto/create-station.dto.ts`
-- Create: `backend/src/modules/kitchen-station/dto/update-station.dto.ts`
-- Create: `backend/src/modules/kitchen-station/dto/index.ts`
-- Create: `backend/src/modules/kitchen-station/kitchen-station.service.ts`
-- Create: `backend/src/modules/kitchen-station/kitchen-station.controller.ts`
-- Create: `backend/src/modules/kitchen-station/kitchen-station.module.ts`
-- Create: `backend/src/modules/kitchen-station/index.ts`
-- Modify: `backend/src/app.module.ts`
+- Create: `apps/api/src/modules/kitchen-station/interfaces/kitchen-station.interface.ts`
+- Create: `apps/api/src/modules/kitchen-station/dto/create-station.dto.ts`
+- Create: `apps/api/src/modules/kitchen-station/dto/update-station.dto.ts`
+- Create: `apps/api/src/modules/kitchen-station/dto/index.ts`
+- Create: `apps/api/src/modules/kitchen-station/kitchen-station.service.ts`
+- Create: `apps/api/src/modules/kitchen-station/kitchen-station.controller.ts`
+- Create: `apps/api/src/modules/kitchen-station/kitchen-station.module.ts`
+- Create: `apps/api/src/modules/kitchen-station/index.ts`
+- Modify: `apps/api/src/app.module.ts`
 
 **Step 1: Create interfaces**
 
@@ -243,7 +243,7 @@ Check if `@RequireFeature` decorator exists — search for it. If it does, use i
 
 **Step 6: Commit**
 ```bash
-git add backend/src/modules/kitchen-station/ backend/src/app.module.ts
+git add apps/api/src/modules/kitchen-station/ apps/api/src/app.module.ts
 git commit -m "feat: add kitchen station module with CRUD and exclusive category validation"
 ```
 
@@ -252,9 +252,9 @@ git commit -m "feat: add kitchen station module with CRUD and exclusive category
 ## Task 4: Modify getActiveOrders for station filtering
 
 **Files:**
-- Modify: `backend/src/modules/order/order.service.ts` (getActiveOrders)
-- Modify: `backend/src/modules/order/order.controller.ts` (add stationId query param)
-- Modify: `backend/src/modules/order/order.module.ts` (import KitchenStationModule if needed)
+- Modify: `apps/api/src/modules/order/order.service.ts` (getActiveOrders)
+- Modify: `apps/api/src/modules/order/order.controller.ts` (add stationId query param)
+- Modify: `apps/api/src/modules/order/order.module.ts` (import KitchenStationModule if needed)
 
 **Step 1: Add stationId parameter to getActiveOrders**
 
@@ -324,7 +324,7 @@ In the `getActiveOrders` controller method, add `@Query('stationId') stationId?:
 
 **Step 3: Commit**
 ```bash
-git add backend/src/modules/order/
+git add apps/api/src/modules/order/
 git commit -m "feat: add station filtering to getActiveOrders"
 ```
 

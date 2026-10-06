@@ -13,7 +13,7 @@ e-invoice/IRN scaffolding, GSTR export, split payments, inventory, purchase orde
 loyalty, KOT/KDS, tables, reservations, appointments, analytics, an MCP AI-tool surface,
 and accounting handoff (Tally/Zoho/Xero/QuickBooks). The plugin/toggle-per-business-type
 architecture the checklist recommends already exists in
-`backend/src/modules/business/config/feature-registry.ts`.
+`apps/api/src/modules/business/config/feature-registry.ts`.
 
 Reading the checklist as a **gap analysis** instead of a to-do list surfaced three areas
 worth auditing in depth. Each was audited independently; results and a build-size-vs-payoff

@@ -57,7 +57,7 @@
 ### Task 1: Notification Module — Prisma Schema
 
 **Files:**
-- Modify: `backend/prisma/schema.prisma`
+- Modify: `apps/api/prisma/schema.prisma`
 
 **Step 1: Add notification models to Prisma schema**
 
@@ -112,12 +112,12 @@ Also add `deviceTokens DeviceToken[]` and `notificationLogs NotificationLog[]` t
 
 **Step 2: Generate migration**
 
-Run: `cd backend && npx prisma migrate dev --name add-notification-models`
+Run: `cd apps/api && npx prisma migrate dev --name add-notification-models`
 
 **Step 3: Commit**
 
 ```bash
-git add backend/prisma/
+git add apps/api/prisma/
 git commit -m "feat(notification): add DeviceToken and NotificationLog prisma models"
 ```
 
@@ -126,14 +126,14 @@ git commit -m "feat(notification): add DeviceToken and NotificationLog prisma mo
 ### Task 2: Notification Module — Provider Interface & Twilio SMS
 
 **Files:**
-- Create: `backend/src/modules/notification/providers/notification-provider.interface.ts`
-- Create: `backend/src/modules/notification/providers/twilio-sms.provider.ts`
-- Create: `backend/src/modules/notification/config/notification.config.ts`
+- Create: `apps/api/src/modules/notification/providers/notification-provider.interface.ts`
+- Create: `apps/api/src/modules/notification/providers/twilio-sms.provider.ts`
+- Create: `apps/api/src/modules/notification/config/notification.config.ts`
 
 **Step 1: Write provider interface**
 
 ```typescript
-// backend/src/modules/notification/providers/notification-provider.interface.ts
+// apps/api/src/modules/notification/providers/notification-provider.interface.ts
 export interface SendResult {
   success: boolean;
   providerMessageId?: string;
@@ -163,7 +163,7 @@ export interface NotificationProvider {
 **Step 2: Write notification config**
 
 ```typescript
-// backend/src/modules/notification/config/notification.config.ts
+// apps/api/src/modules/notification/config/notification.config.ts
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
@@ -198,7 +198,7 @@ export class NotificationConfigService {
 **Step 3: Write Twilio SMS provider**
 
 ```typescript
-// backend/src/modules/notification/providers/twilio-sms.provider.ts
+// apps/api/src/modules/notification/providers/twilio-sms.provider.ts
 import { Injectable, Logger } from '@nestjs/common';
 import { NotificationProvider, SendResult, SmsPayload } from './notification-provider.interface';
 import { NotificationConfigService } from '../config/notification.config';
@@ -233,12 +233,12 @@ export class TwilioSmsProvider implements NotificationProvider {
 
 **Step 4: Install Twilio SDK**
 
-Run: `cd backend && npm install twilio`
+Run: `cd apps/api && npm install twilio`
 
 **Step 5: Commit**
 
 ```bash
-git add backend/src/modules/notification/ backend/package.json backend/package-lock.json
+git add apps/api/src/modules/notification/ apps/api/package.json backend/package-lock.json
 git commit -m "feat(notification): add provider interface, config, and Twilio SMS provider"
 ```
 
@@ -247,12 +247,12 @@ git commit -m "feat(notification): add provider interface, config, and Twilio SM
 ### Task 3: Notification Module — Firebase Push Provider
 
 **Files:**
-- Create: `backend/src/modules/notification/providers/firebase-push.provider.ts`
+- Create: `apps/api/src/modules/notification/providers/firebase-push.provider.ts`
 
 **Step 1: Write Firebase push provider**
 
 ```typescript
-// backend/src/modules/notification/providers/firebase-push.provider.ts
+// apps/api/src/modules/notification/providers/firebase-push.provider.ts
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { NotificationProvider, PushPayload, SendResult } from './notification-provider.interface';
 import { NotificationConfigService } from '../config/notification.config';
@@ -303,12 +303,12 @@ export class FirebasePushProvider implements NotificationProvider, OnModuleInit 
 
 **Step 2: Install Firebase Admin**
 
-Run: `cd backend && npm install firebase-admin`
+Run: `cd apps/api && npm install firebase-admin`
 
 **Step 3: Commit**
 
 ```bash
-git add backend/src/modules/notification/providers/firebase-push.provider.ts backend/package.json backend/package-lock.json
+git add apps/api/src/modules/notification/providers/firebase-push.provider.ts apps/api/package.json backend/package-lock.json
 git commit -m "feat(notification): add Firebase push notification provider"
 ```
 
@@ -317,14 +317,14 @@ git commit -m "feat(notification): add Firebase push notification provider"
 ### Task 4: Notification Module — Queue Processors
 
 **Files:**
-- Create: `backend/src/lib/queues/sms.processor.ts`
-- Create: `backend/src/lib/queues/push.processor.ts`
-- Modify: `backend/src/lib/queues/queues.module.ts` — register new processors and queues
+- Create: `apps/api/src/lib/queues/sms.processor.ts`
+- Create: `apps/api/src/lib/queues/push.processor.ts`
+- Modify: `apps/api/src/lib/queues/queues.module.ts` — register new processors and queues
 
 **Step 1: Write SMS processor**
 
 ```typescript
-// backend/src/lib/queues/sms.processor.ts
+// apps/api/src/lib/queues/sms.processor.ts
 import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Logger } from '@nestjs/common';
 import { Job } from 'bullmq';
@@ -376,7 +376,7 @@ export class SmsProcessor extends WorkerHost {
 **Step 2: Write Push processor** (same pattern — uses `FirebasePushProvider`)
 
 ```typescript
-// backend/src/lib/queues/push.processor.ts
+// apps/api/src/lib/queues/push.processor.ts
 import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Logger } from '@nestjs/common';
 import { Job } from 'bullmq';
@@ -426,7 +426,7 @@ export class PushProcessor extends WorkerHost {
 
 **Step 3: Register in queues module**
 
-Add to `backend/src/lib/queues/queues.module.ts`:
+Add to `apps/api/src/lib/queues/queues.module.ts`:
 - `BullModule.registerQueue({ name: 'sms' })`, `BullModule.registerQueue({ name: 'push' })`
 - Add `SmsProcessor`, `PushProcessor` to providers
 - Import `NotificationConfigService`, `TwilioSmsProvider`, `FirebasePushProvider`
@@ -434,7 +434,7 @@ Add to `backend/src/lib/queues/queues.module.ts`:
 **Step 4: Commit**
 
 ```bash
-git add backend/src/lib/queues/
+git add apps/api/src/lib/queues/
 git commit -m "feat(notification): add SMS and push BullMQ queue processors"
 ```
 
@@ -443,12 +443,12 @@ git commit -m "feat(notification): add SMS and push BullMQ queue processors"
 ### Task 5: Notification Module — Service, Controller, Module
 
 **Files:**
-- Create: `backend/src/modules/notification/notification.service.ts`
-- Create: `backend/src/modules/notification/notification.controller.ts`
-- Create: `backend/src/modules/notification/notification.module.ts`
-- Create: `backend/src/modules/notification/dto/index.ts`
-- Create: `backend/src/modules/notification/index.ts`
-- Modify: `backend/src/app.module.ts` — import NotificationModule
+- Create: `apps/api/src/modules/notification/notification.service.ts`
+- Create: `apps/api/src/modules/notification/notification.controller.ts`
+- Create: `apps/api/src/modules/notification/notification.module.ts`
+- Create: `apps/api/src/modules/notification/dto/index.ts`
+- Create: `apps/api/src/modules/notification/index.ts`
+- Modify: `apps/api/src/app.module.ts` — import NotificationModule
 
 **Step 1: Write NotificationService**
 
@@ -480,7 +480,7 @@ Roles: Device token endpoints for all authenticated users. History for MANAGER+.
 **Step 3: Wire module**
 
 ```typescript
-// backend/src/modules/notification/notification.module.ts
+// apps/api/src/modules/notification/notification.module.ts
 @Module({
   imports: [PrismaModule, BullModule.registerQueue({ name: 'sms' }), BullModule.registerQueue({ name: 'push' })],
   controllers: [NotificationController],
@@ -495,7 +495,7 @@ export class NotificationModule {}
 **Step 5: Commit**
 
 ```bash
-git add backend/src/modules/notification/ backend/src/app.module.ts
+git add apps/api/src/modules/notification/ apps/api/src/app.module.ts
 git commit -m "feat(notification): add notification service, controller, and module"
 ```
 
@@ -577,7 +577,7 @@ git commit -m "feat(notification): add frontend notification API client and pref
 ### Task 7: Stripe Integration — Prisma Schema Changes
 
 **Files:**
-- Modify: `backend/prisma/schema.prisma`
+- Modify: `apps/api/prisma/schema.prisma`
 
 **Step 1: Add gateway fields**
 
@@ -597,12 +597,12 @@ Add to `Restaurant` model `settings` JSON (no schema change needed — handled i
 
 **Step 2: Generate migration**
 
-Run: `cd backend && npx prisma migrate dev --name add-payment-gateway-fields`
+Run: `cd apps/api && npx prisma migrate dev --name add-payment-gateway-fields`
 
 **Step 3: Commit**
 
 ```bash
-git add backend/prisma/
+git add apps/api/prisma/
 git commit -m "feat(payment): add gateway type and stripe customer fields to schema"
 ```
 
@@ -611,14 +611,14 @@ git commit -m "feat(payment): add gateway type and stripe customer fields to sch
 ### Task 8: Stripe Integration — Gateway Interface & Implementation
 
 **Files:**
-- Create: `backend/src/modules/payment/gateways/payment-gateway.interface.ts`
-- Create: `backend/src/modules/payment/gateways/stripe.gateway.ts`
-- Create: `backend/src/modules/payment/gateways/razorpay.gateway.ts`
+- Create: `apps/api/src/modules/payment/gateways/payment-gateway.interface.ts`
+- Create: `apps/api/src/modules/payment/gateways/stripe.gateway.ts`
+- Create: `apps/api/src/modules/payment/gateways/razorpay.gateway.ts`
 
 **Step 1: Write gateway interface**
 
 ```typescript
-// backend/src/modules/payment/gateways/payment-gateway.interface.ts
+// apps/api/src/modules/payment/gateways/payment-gateway.interface.ts
 export interface CreatePaymentIntentInput {
   amount: number;        // in smallest currency unit (paise/cents)
   currency: string;      // INR, USD, etc.
@@ -668,12 +668,12 @@ Wraps existing `RazorpayService` to implement `PaymentGateway` interface. Minima
 
 **Step 4: Install Stripe**
 
-Run: `cd backend && npm install stripe`
+Run: `cd apps/api && npm install stripe`
 
 **Step 5: Commit**
 
 ```bash
-git add backend/src/modules/payment/gateways/ backend/package.json backend/package-lock.json
+git add apps/api/src/modules/payment/gateways/ apps/api/package.json backend/package-lock.json
 git commit -m "feat(payment): add payment gateway interface with Stripe and Razorpay implementations"
 ```
 
@@ -682,10 +682,10 @@ git commit -m "feat(payment): add payment gateway interface with Stripe and Razo
 ### Task 9: Stripe Integration — Controller & Webhook
 
 **Files:**
-- Create: `backend/src/modules/payment/stripe/stripe.controller.ts`
-- Create: `backend/src/modules/payment/stripe/stripe-webhook.controller.ts`
-- Modify: `backend/src/modules/payment/payment.module.ts` — register new controllers/providers
-- Modify: `backend/src/main.ts` — add raw body for `/webhook/stripe` (same pattern as dodo)
+- Create: `apps/api/src/modules/payment/stripe/stripe.controller.ts`
+- Create: `apps/api/src/modules/payment/stripe/stripe-webhook.controller.ts`
+- Modify: `apps/api/src/modules/payment/payment.module.ts` — register new controllers/providers
+- Modify: `apps/api/src/main.ts` — add raw body for `/webhook/stripe` (same pattern as dodo)
 
 **Step 1: Write Stripe controller**
 
@@ -707,7 +707,7 @@ Endpoints:
 **Step 5: Commit**
 
 ```bash
-git add backend/src/modules/payment/ backend/src/main.ts
+git add apps/api/src/modules/payment/ apps/api/src/main.ts
 git commit -m "feat(payment): add Stripe controller and webhook handler"
 ```
 
@@ -769,12 +769,12 @@ git commit -m "feat(payment): add Stripe payment flow and Apple Pay/Google Pay s
 ### Task 11: Receipt Delivery — Prisma & Backend
 
 **Files:**
-- Modify: `backend/prisma/schema.prisma` — add ReceiptDelivery model
-- Create: `backend/src/modules/receipt/receipt-delivery.service.ts`
-- Create: `backend/src/modules/receipt/receipt-delivery.controller.ts`
-- Create: `backend/src/modules/receipt/receipt-delivery.module.ts`
-- Create: `backend/src/modules/receipt/whatsapp/whatsapp.provider.ts`
-- Create: `backend/src/modules/receipt/index.ts`
+- Modify: `apps/api/prisma/schema.prisma` — add ReceiptDelivery model
+- Create: `apps/api/src/modules/receipt/receipt-delivery.service.ts`
+- Create: `apps/api/src/modules/receipt/receipt-delivery.controller.ts`
+- Create: `apps/api/src/modules/receipt/receipt-delivery.module.ts`
+- Create: `apps/api/src/modules/receipt/whatsapp/whatsapp.provider.ts`
+- Create: `apps/api/src/modules/receipt/index.ts`
 
 **Step 1: Add Prisma model**
 
@@ -803,14 +803,14 @@ model ReceiptDelivery {
 
 **Step 2: Run migration**
 
-Run: `cd backend && npx prisma migrate dev --name add-receipt-delivery`
+Run: `cd apps/api && npx prisma migrate dev --name add-receipt-delivery`
 
 **Step 3: Write WhatsApp provider**
 
 Uses Twilio WhatsApp API (same Twilio client as SMS, different `from` number with `whatsapp:` prefix):
 
 ```typescript
-// backend/src/modules/receipt/whatsapp/whatsapp.provider.ts
+// apps/api/src/modules/receipt/whatsapp/whatsapp.provider.ts
 @Injectable()
 export class WhatsappProvider {
   private client: Twilio.Twilio;
@@ -853,7 +853,7 @@ Flow:
 **Step 7: Commit**
 
 ```bash
-git add backend/prisma/ backend/src/modules/receipt/ backend/src/app.module.ts
+git add apps/api/prisma/ apps/api/src/modules/receipt/ apps/api/src/app.module.ts
 git commit -m "feat(receipt): add receipt delivery service with email and WhatsApp channels"
 ```
 
@@ -903,7 +903,7 @@ git commit -m "feat(receipt): add send receipt UI with email and WhatsApp option
 ### Task 13: Print Flow Polish
 
 **Files:**
-- Modify: `backend/src/modules/order/order.controller.ts` — add thermal print endpoint
+- Modify: `apps/api/src/modules/order/order.controller.ts` — add thermal print endpoint
 - Modify: `frontend/src/lib/components/pos/ReceiptDialog.svelte` — improve print flow
 
 **Step 1: Add thermal print endpoint**
@@ -923,7 +923,7 @@ In ReceiptDialog.svelte:
 **Step 3: Commit**
 
 ```bash
-git add backend/src/modules/order/ frontend/src/lib/components/pos/ReceiptDialog.svelte
+git add apps/api/src/modules/order/ frontend/src/lib/components/pos/ReceiptDialog.svelte
 git commit -m "feat(receipt): polish print flow with thermal printer support and WebUSB"
 ```
 
@@ -936,7 +936,7 @@ git commit -m "feat(receipt): polish print flow with thermal printer support and
 ### Task 14: Staff Scheduling — Prisma Schema
 
 **Files:**
-- Modify: `backend/prisma/schema.prisma`
+- Modify: `apps/api/prisma/schema.prisma`
 
 **Step 1: Add scheduling models**
 
@@ -1032,12 +1032,12 @@ model OvertimeLog {
 
 **Step 3: Run migration**
 
-Run: `cd backend && npx prisma migrate dev --name add-scheduling-models`
+Run: `cd apps/api && npx prisma migrate dev --name add-scheduling-models`
 
 **Step 4: Commit**
 
 ```bash
-git add backend/prisma/
+git add apps/api/prisma/
 git commit -m "feat(schedule): add Shift, ShiftTemplate, LeaveRequest, OvertimeLog prisma models"
 ```
 
@@ -1046,12 +1046,12 @@ git commit -m "feat(schedule): add Shift, ShiftTemplate, LeaveRequest, OvertimeL
 ### Task 15: Staff Scheduling — Backend Module
 
 **Files:**
-- Create: `backend/src/modules/schedule/schedule.module.ts`
-- Create: `backend/src/modules/schedule/schedule.service.ts`
-- Create: `backend/src/modules/schedule/schedule.controller.ts`
-- Create: `backend/src/modules/schedule/dto/` — CreateShiftDto, CreateShiftTemplateDto, CreateLeaveRequestDto, etc.
-- Create: `backend/src/modules/schedule/index.ts`
-- Modify: `backend/src/app.module.ts`
+- Create: `apps/api/src/modules/schedule/schedule.module.ts`
+- Create: `apps/api/src/modules/schedule/schedule.service.ts`
+- Create: `apps/api/src/modules/schedule/schedule.controller.ts`
+- Create: `apps/api/src/modules/schedule/dto/` — CreateShiftDto, CreateShiftTemplateDto, CreateLeaveRequestDto, etc.
+- Create: `apps/api/src/modules/schedule/index.ts`
+- Modify: `apps/api/src/app.module.ts`
 
 **Step 1: Write ScheduleService**
 
@@ -1087,7 +1087,7 @@ Endpoints:
 **Step 4: Commit**
 
 ```bash
-git add backend/src/modules/schedule/ backend/src/app.module.ts
+git add apps/api/src/modules/schedule/ apps/api/src/app.module.ts
 git commit -m "feat(schedule): add staff scheduling backend module with roster, leaves, and overtime"
 ```
 
@@ -1135,7 +1135,7 @@ git commit -m "feat(schedule): add staff scheduling frontend with roster grid an
 ### Task 17: Delivery Management — Prisma Schema
 
 **Files:**
-- Modify: `backend/prisma/schema.prisma`
+- Modify: `apps/api/prisma/schema.prisma`
 
 **Step 1: Add delivery models**
 
@@ -1212,12 +1212,12 @@ model Delivery {
 
 **Step 2: Run migration**
 
-Run: `cd backend && npx prisma migrate dev --name add-delivery-models`
+Run: `cd apps/api && npx prisma migrate dev --name add-delivery-models`
 
 **Step 3: Commit**
 
 ```bash
-git add backend/prisma/
+git add apps/api/prisma/
 git commit -m "feat(delivery): add DeliveryDriver, DeliveryZone, and Delivery prisma models"
 ```
 
@@ -1226,13 +1226,13 @@ git commit -m "feat(delivery): add DeliveryDriver, DeliveryZone, and Delivery pr
 ### Task 18: Delivery Management — Backend Module
 
 **Files:**
-- Create: `backend/src/modules/delivery/delivery.module.ts`
-- Create: `backend/src/modules/delivery/delivery.service.ts`
-- Create: `backend/src/modules/delivery/delivery.controller.ts`
-- Create: `backend/src/modules/delivery/delivery-zone.service.ts`
-- Create: `backend/src/modules/delivery/dto/`
-- Create: `backend/src/modules/delivery/index.ts`
-- Modify: `backend/src/app.module.ts`
+- Create: `apps/api/src/modules/delivery/delivery.module.ts`
+- Create: `apps/api/src/modules/delivery/delivery.service.ts`
+- Create: `apps/api/src/modules/delivery/delivery.controller.ts`
+- Create: `apps/api/src/modules/delivery/delivery-zone.service.ts`
+- Create: `apps/api/src/modules/delivery/dto/`
+- Create: `apps/api/src/modules/delivery/index.ts`
+- Modify: `apps/api/src/app.module.ts`
 
 Key service methods:
 - Driver CRUD with status management
@@ -1270,7 +1270,7 @@ Public tracking page: shows delivery status steps, driver name/phone, estimated 
 ### Task 20: Purchase Orders — Prisma Schema
 
 **Files:**
-- Modify: `backend/prisma/schema.prisma`
+- Modify: `apps/api/prisma/schema.prisma`
 
 **Step 1: Add PO models** (check if Supplier model exists first — extend if so, create if not)
 
@@ -1339,8 +1339,8 @@ model AutoReorderRule {
 ### Task 21: Purchase Orders — Backend Module
 
 **Files:**
-- Create: `backend/src/modules/purchase-order/` — full module
-- Modify: `backend/src/app.module.ts`
+- Create: `apps/api/src/modules/purchase-order/` — full module
+- Modify: `apps/api/src/app.module.ts`
 
 Key service methods:
 - PO CRUD with status lifecycle
@@ -1371,7 +1371,7 @@ Pages:
 ### Task 23: Waitlist — Prisma Schema
 
 **Files:**
-- Modify: `backend/prisma/schema.prisma`
+- Modify: `apps/api/prisma/schema.prisma`
 
 ```prisma
 model WaitlistEntry {
@@ -1407,8 +1407,8 @@ model WaitlistEntry {
 ### Task 24: Waitlist — Backend Module
 
 **Files:**
-- Create: `backend/src/modules/waitlist/` — full module with WebSocket gateway
-- Modify: `backend/src/app.module.ts`
+- Create: `apps/api/src/modules/waitlist/` — full module with WebSocket gateway
+- Modify: `apps/api/src/app.module.ts`
 
 Key service methods:
 - `addToWaitlist(businessId, dto)` — creates entry, calculates position + estimated wait
@@ -1456,8 +1456,8 @@ Public tracking page:
 ### Task 26: Accounting Integration — Prisma & Backend
 
 **Files:**
-- Modify: `backend/prisma/schema.prisma` — add AccountingExport model
-- Create: `backend/src/modules/accounting/` — full module with provider interface
+- Modify: `apps/api/prisma/schema.prisma` — add AccountingExport model
+- Create: `apps/api/src/modules/accounting/` — full module with provider interface
 
 **Prisma model:**
 
@@ -1520,8 +1520,8 @@ Export wizard page:
 ### Task 28: Customer Segmentation & Campaigns — Prisma & Backend
 
 **Files:**
-- Modify: `backend/prisma/schema.prisma` — add segment/campaign models
-- Create: `backend/src/modules/customer/segmentation/` and `campaigns/` subdirectories
+- Modify: `apps/api/prisma/schema.prisma` — add segment/campaign models
+- Create: `apps/api/src/modules/customer/segmentation/` and `campaigns/` subdirectories
 
 **Prisma models:** CustomerSegment, Campaign, CampaignRecipient (as per design doc)
 
@@ -1567,9 +1567,9 @@ Campaigns page:
 ### Task 30: Advanced Loyalty — Backend
 
 **Files:**
-- Modify: `backend/prisma/schema.prisma` — add LoyaltyTier, LoyaltyReferral, LoyaltyPromotion
-- Modify: `backend/src/modules/loyalty/loyalty.service.ts` — add tier logic, point expiry, referrals
-- Modify: `backend/src/modules/loyalty/loyalty.controller.ts` — add new endpoints
+- Modify: `apps/api/prisma/schema.prisma` — add LoyaltyTier, LoyaltyReferral, LoyaltyPromotion
+- Modify: `apps/api/src/modules/loyalty/loyalty.service.ts` — add tier logic, point expiry, referrals
+- Modify: `apps/api/src/modules/loyalty/loyalty.controller.ts` — add new endpoints
 
 **Prisma models:** As per design doc.
 
@@ -1607,8 +1607,8 @@ Promotions: list + create dialog in loyalty settings
 ### Task 32: Online Ordering Website — Backend
 
 **Files:**
-- Modify: `backend/prisma/schema.prisma` — add `orderChannel` and delivery fields to Order
-- Modify: `backend/src/modules/customer-order/` — extend for takeaway/delivery channels
+- Modify: `apps/api/prisma/schema.prisma` — add `orderChannel` and delivery fields to Order
+- Modify: `apps/api/src/modules/customer-order/` — extend for takeaway/delivery channels
 
 **Prisma changes:** Add to Order model:
 ```prisma

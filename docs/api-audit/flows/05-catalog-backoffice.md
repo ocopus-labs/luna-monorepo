@@ -1,6 +1,6 @@
 # 05 — Catalog & Back-office flows (menu, inventory, purchase-order, expense, accounting, analytics, customer/CRM)
 
-> Scope: `backend/src/modules/{menu,inventory,purchase-order,expense,accounting,analytics,customer}` plus the cross-module hooks they depend on (`order.service.ts` completion → inventory deduction, `order.gateway.ts` `menu.published`, `lib/queues/order-events.processor.ts` → daily analytics, `lib/common/interceptors/http-cache.interceptor.ts`).
+> Scope: `apps/api/src/modules/{menu,inventory,purchase-order,expense,accounting,analytics,customer}` plus the cross-module hooks they depend on (`order.service.ts` completion → inventory deduction, `order.gateway.ts` `menu.published`, `lib/queues/order-events.processor.ts` → daily analytics, `lib/common/interceptors/http-cache.interceptor.ts`).
 > Endpoint list: `docs/api-audit/01-ENDPOINT-INVENTORY.md` (menu 34, inventory 14, purchase-order 8, expense 16, accounting 3, analytics 19, customer 22 = **116 routes**).
 > Audit date: 2026-10-05, branch `feat/customer-auth`. Static read of the code only; nothing was executed. "CONFIRMED" means the code path was read end-to-end; "SUSPECTED" means it depends on runtime/deploy conditions that were not verified.
 

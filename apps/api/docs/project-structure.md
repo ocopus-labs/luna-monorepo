@@ -9,7 +9,7 @@ This is a NestJS backend project with a clean, modular architecture that separat
 ## Directory Structure
 
 ```
-backend/
+apps/api/
 ├── src/
 │   ├── modules/                    # NestJS Modules (each module is self-contained)
 │   │   ├── auth/                  # Authentication module

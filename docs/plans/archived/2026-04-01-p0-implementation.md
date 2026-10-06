@@ -15,12 +15,12 @@
 ## Task 1: Order State Machine — Fix Item-Level Guard
 
 **Files:**
-- Modify: `backend/src/modules/order/order.service.ts:887-889` (updateItemStatus)
-- Modify: `backend/src/modules/order/order.service.ts:950-952` (bulkUpdateItemStatuses)
+- Modify: `apps/api/src/modules/order/order.service.ts:887-889` (updateItemStatus)
+- Modify: `apps/api/src/modules/order/order.service.ts:950-952` (bulkUpdateItemStatuses)
 
 **Step 1: Fix the item-level guard in `updateItemStatus`**
 
-In `backend/src/modules/order/order.service.ts`, replace line 887-889:
+In `apps/api/src/modules/order/order.service.ts`, replace line 887-889:
 
 ```typescript
 // OLD:
@@ -43,13 +43,13 @@ Same change at line 950-952.
 
 **Step 3: Run existing tests**
 
-Run: `cd backend && npx jest --testPathPattern=order --passWithNoTests`
+Run: `cd apps/api && npx jest --testPathPattern=order --passWithNoTests`
 Expected: All existing tests pass.
 
 **Step 4: Commit**
 
 ```bash
-git add backend/src/modules/order/order.service.ts
+git add apps/api/src/modules/order/order.service.ts
 git commit -m "fix: allow item status changes on preparing/ready orders"
 ```
 
@@ -58,8 +58,8 @@ git commit -m "fix: allow item status changes on preparing/ready orders"
 ## Task 2: Order State Machine — Auto-Advance Order Status
 
 **Files:**
-- Modify: `backend/src/modules/order/order.service.ts` — add `deriveOrderStatus()` private method
-- Modify: `backend/src/modules/order/order.service.ts` — call it from `updateItemStatus` and `bulkUpdateItemStatuses`
+- Modify: `apps/api/src/modules/order/order.service.ts` — add `deriveOrderStatus()` private method
+- Modify: `apps/api/src/modules/order/order.service.ts` — call it from `updateItemStatus` and `bulkUpdateItemStatuses`
 
 **Step 1: Add the `deriveOrderStatus` helper method**
 
@@ -164,13 +164,13 @@ status: { in: ['active', 'preparing', 'ready', 'serving'] },
 
 **Step 5: Run tests**
 
-Run: `cd backend && npx jest --testPathPattern=order --passWithNoTests`
+Run: `cd apps/api && npx jest --testPathPattern=order --passWithNoTests`
 Expected: PASS
 
 **Step 6: Commit**
 
 ```bash
-git add backend/src/modules/order/order.service.ts
+git add apps/api/src/modules/order/order.service.ts
 git commit -m "feat: auto-advance order status based on item statuses"
 ```
 
@@ -179,13 +179,13 @@ git commit -m "feat: auto-advance order status based on item statuses"
 ## Task 3: Cancel Item with Reason — Interface + DTO
 
 **Files:**
-- Modify: `backend/src/modules/order/interfaces/order.interface.ts` — extend OrderItem
-- Create: `backend/src/modules/order/dto/cancel-item.dto.ts`
-- Modify: `backend/src/modules/order/dto/index.ts` — re-export new DTO
+- Modify: `apps/api/src/modules/order/interfaces/order.interface.ts` — extend OrderItem
+- Create: `apps/api/src/modules/order/dto/cancel-item.dto.ts`
+- Modify: `apps/api/src/modules/order/dto/index.ts` — re-export new DTO
 
 **Step 1: Extend `OrderItem` interface**
 
-In `backend/src/modules/order/interfaces/order.interface.ts`, add cancellation fields to `OrderItem`:
+In `apps/api/src/modules/order/interfaces/order.interface.ts`, add cancellation fields to `OrderItem`:
 
 ```typescript
 export type CancellationReason =
@@ -223,7 +223,7 @@ export interface OrderItem {
 
 **Step 2: Create `CancelItemDto`**
 
-Create `backend/src/modules/order/dto/cancel-item.dto.ts`:
+Create `apps/api/src/modules/order/dto/cancel-item.dto.ts`:
 
 ```typescript
 import { IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
@@ -248,7 +248,7 @@ export class CancelItemDto {
 
 **Step 3: Export from DTO barrel**
 
-Check existing DTO barrel at `backend/src/modules/order/dto/index.ts`. If it exists, add:
+Check existing DTO barrel at `apps/api/src/modules/order/dto/index.ts`. If it exists, add:
 
 ```typescript
 export { CancelItemDto } from './cancel-item.dto';
@@ -259,7 +259,7 @@ If DTOs are all in `order.dto.ts`, add the `CancelItemDto` class to that file in
 **Step 4: Commit**
 
 ```bash
-git add backend/src/modules/order/interfaces/order.interface.ts backend/src/modules/order/dto/
+git add apps/api/src/modules/order/interfaces/order.interface.ts apps/api/src/modules/order/dto/
 git commit -m "feat: add CancelItemDto and extend OrderItem with cancellation fields"
 ```
 
@@ -268,8 +268,8 @@ git commit -m "feat: add CancelItemDto and extend OrderItem with cancellation fi
 ## Task 4: Cancel Item with Reason — Service + Controller
 
 **Files:**
-- Modify: `backend/src/modules/order/order.service.ts` — add `cancelItem()` method
-- Modify: `backend/src/modules/order/order.controller.ts` — add endpoint
+- Modify: `apps/api/src/modules/order/order.service.ts` — add `cancelItem()` method
+- Modify: `apps/api/src/modules/order/order.controller.ts` — add endpoint
 
 **Step 1: Add `cancelItem` method to `OrderService`**
 
@@ -457,13 +457,13 @@ Add `CancelItemDto` to the controller's DTO imports.
 
 **Step 4: Run tests**
 
-Run: `cd backend && npx jest --testPathPattern=order --passWithNoTests`
+Run: `cd apps/api && npx jest --testPathPattern=order --passWithNoTests`
 Expected: PASS
 
 **Step 5: Commit**
 
 ```bash
-git add backend/src/modules/order/
+git add apps/api/src/modules/order/
 git commit -m "feat: add cancel item with reason endpoint"
 ```
 
@@ -472,13 +472,13 @@ git commit -m "feat: add cancel item with reason endpoint"
 ## Task 5: Table Transfer
 
 **Files:**
-- Create: `backend/src/modules/order/dto/transfer-order.dto.ts`
-- Modify: `backend/src/modules/order/order.service.ts` — add `transferOrder()`
-- Modify: `backend/src/modules/order/order.controller.ts` — add endpoint
+- Create: `apps/api/src/modules/order/dto/transfer-order.dto.ts`
+- Modify: `apps/api/src/modules/order/order.service.ts` — add `transferOrder()`
+- Modify: `apps/api/src/modules/order/order.controller.ts` — add endpoint
 
 **Step 1: Create `TransferOrderDto`**
 
-Create `backend/src/modules/order/dto/transfer-order.dto.ts`:
+Create `apps/api/src/modules/order/dto/transfer-order.dto.ts`:
 
 ```typescript
 import { IsString } from 'class-validator';
@@ -617,8 +617,8 @@ async transferOrder(
 **Step 4: Run tests and commit**
 
 ```bash
-cd backend && npx jest --testPathPattern=order --passWithNoTests
-git add backend/src/modules/order/
+cd apps/api && npx jest --testPathPattern=order --passWithNoTests
+git add apps/api/src/modules/order/
 git commit -m "feat: add table transfer endpoint"
 ```
 
@@ -627,13 +627,13 @@ git commit -m "feat: add table transfer endpoint"
 ## Task 6: Table Merge
 
 **Files:**
-- Create: `backend/src/modules/order/dto/merge-order.dto.ts`
-- Modify: `backend/src/modules/order/order.service.ts` — add `mergeOrders()`
-- Modify: `backend/src/modules/order/order.controller.ts` — add endpoint
+- Create: `apps/api/src/modules/order/dto/merge-order.dto.ts`
+- Modify: `apps/api/src/modules/order/order.service.ts` — add `mergeOrders()`
+- Modify: `apps/api/src/modules/order/order.controller.ts` — add endpoint
 
 **Step 1: Create `MergeOrderDto`**
 
-Create `backend/src/modules/order/dto/merge-order.dto.ts`:
+Create `apps/api/src/modules/order/dto/merge-order.dto.ts`:
 
 ```typescript
 import { IsString } from 'class-validator';
@@ -836,8 +836,8 @@ Note: Merge restricted to Manager+ (not Staff) — merging is a higher-impact op
 **Step 4: Run tests and commit**
 
 ```bash
-cd backend && npx jest --testPathPattern=order --passWithNoTests
-git add backend/src/modules/order/
+cd apps/api && npx jest --testPathPattern=order --passWithNoTests
+git add apps/api/src/modules/order/
 git commit -m "feat: add table merge endpoint"
 ```
 
@@ -846,13 +846,13 @@ git commit -m "feat: add table merge endpoint"
 ## Task 7: Table Split
 
 **Files:**
-- Create: `backend/src/modules/order/dto/split-order.dto.ts`
-- Modify: `backend/src/modules/order/order.service.ts` — add `splitOrder()`
-- Modify: `backend/src/modules/order/order.controller.ts` — add endpoint
+- Create: `apps/api/src/modules/order/dto/split-order.dto.ts`
+- Modify: `apps/api/src/modules/order/order.service.ts` — add `splitOrder()`
+- Modify: `apps/api/src/modules/order/order.controller.ts` — add endpoint
 
 **Step 1: Create `SplitOrderDto`**
 
-Create `backend/src/modules/order/dto/split-order.dto.ts`:
+Create `apps/api/src/modules/order/dto/split-order.dto.ts`:
 
 ```typescript
 import { IsString, IsArray, ArrayMinSize } from 'class-validator';
@@ -1088,7 +1088,7 @@ async splitOrder(
 
 **Step 4: Export all new DTOs from barrel**
 
-Ensure `backend/src/modules/order/dto/index.ts` (or wherever DTOs are exported) includes:
+Ensure `apps/api/src/modules/order/dto/index.ts` (or wherever DTOs are exported) includes:
 
 ```typescript
 export { CancelItemDto } from './cancel-item.dto';
@@ -1100,8 +1100,8 @@ export { SplitOrderDto } from './split-order.dto';
 **Step 5: Run tests and commit**
 
 ```bash
-cd backend && npx jest --testPathPattern=order --passWithNoTests
-git add backend/src/modules/order/
+cd apps/api && npx jest --testPathPattern=order --passWithNoTests
+git add apps/api/src/modules/order/
 git commit -m "feat: add table split endpoint"
 ```
 
@@ -1110,12 +1110,12 @@ git commit -m "feat: add table split endpoint"
 ## Task 8: Cash Drawer — Prisma Schema + Migration
 
 **Files:**
-- Modify: `backend/prisma/schema.prisma` — add CashDrawerSession model
+- Modify: `apps/api/prisma/schema.prisma` — add CashDrawerSession model
 - Run migration
 
 **Step 1: Add model to schema**
 
-Add to `backend/prisma/schema.prisma` (after the Table model):
+Add to `apps/api/prisma/schema.prisma` (after the Table model):
 
 ```prisma
 model CashDrawerSession {
@@ -1162,16 +1162,16 @@ cashDrawersClosed  CashDrawerSession[] @relation("DrawerClosedBy")
 
 **Step 2: Generate migration**
 
-Run: `cd backend && npx prisma migrate dev --name add_cash_drawer_session`
+Run: `cd apps/api && npx prisma migrate dev --name add_cash_drawer_session`
 
 **Step 3: Generate Prisma client**
 
-Run: `cd backend && npx prisma generate`
+Run: `cd apps/api && npx prisma generate`
 
 **Step 4: Commit**
 
 ```bash
-git add backend/prisma/
+git add apps/api/prisma/
 git commit -m "feat: add CashDrawerSession schema and migration"
 ```
 
@@ -1180,18 +1180,18 @@ git commit -m "feat: add CashDrawerSession schema and migration"
 ## Task 9: Cash Drawer — Module Scaffolding
 
 **Files:**
-- Create: `backend/src/modules/cash-drawer/interfaces/cash-drawer.interface.ts`
-- Create: `backend/src/modules/cash-drawer/dto/open-drawer.dto.ts`
-- Create: `backend/src/modules/cash-drawer/dto/close-drawer.dto.ts`
-- Create: `backend/src/modules/cash-drawer/dto/index.ts`
-- Create: `backend/src/modules/cash-drawer/cash-drawer.service.ts`
-- Create: `backend/src/modules/cash-drawer/cash-drawer.controller.ts`
-- Create: `backend/src/modules/cash-drawer/cash-drawer.module.ts`
-- Create: `backend/src/modules/cash-drawer/index.ts`
+- Create: `apps/api/src/modules/cash-drawer/interfaces/cash-drawer.interface.ts`
+- Create: `apps/api/src/modules/cash-drawer/dto/open-drawer.dto.ts`
+- Create: `apps/api/src/modules/cash-drawer/dto/close-drawer.dto.ts`
+- Create: `apps/api/src/modules/cash-drawer/dto/index.ts`
+- Create: `apps/api/src/modules/cash-drawer/cash-drawer.service.ts`
+- Create: `apps/api/src/modules/cash-drawer/cash-drawer.controller.ts`
+- Create: `apps/api/src/modules/cash-drawer/cash-drawer.module.ts`
+- Create: `apps/api/src/modules/cash-drawer/index.ts`
 
 **Step 1: Create interfaces**
 
-Create `backend/src/modules/cash-drawer/interfaces/cash-drawer.interface.ts`:
+Create `apps/api/src/modules/cash-drawer/interfaces/cash-drawer.interface.ts`:
 
 ```typescript
 export interface CashTransaction {
@@ -1213,7 +1213,7 @@ export interface Denominations {
 
 **Step 2: Create DTOs**
 
-Create `backend/src/modules/cash-drawer/dto/open-drawer.dto.ts`:
+Create `apps/api/src/modules/cash-drawer/dto/open-drawer.dto.ts`:
 
 ```typescript
 import { IsNumber, Min } from 'class-validator';
@@ -1225,7 +1225,7 @@ export class OpenDrawerDto {
 }
 ```
 
-Create `backend/src/modules/cash-drawer/dto/close-drawer.dto.ts`:
+Create `apps/api/src/modules/cash-drawer/dto/close-drawer.dto.ts`:
 
 ```typescript
 import { IsNumber, IsOptional, IsObject, IsString, Min, MaxLength } from 'class-validator';
@@ -1246,7 +1246,7 @@ export class CloseDrawerDto {
 }
 ```
 
-Create `backend/src/modules/cash-drawer/dto/index.ts`:
+Create `apps/api/src/modules/cash-drawer/dto/index.ts`:
 
 ```typescript
 export { OpenDrawerDto } from './open-drawer.dto';
@@ -1255,7 +1255,7 @@ export { CloseDrawerDto } from './close-drawer.dto';
 
 **Step 3: Create service**
 
-Create `backend/src/modules/cash-drawer/cash-drawer.service.ts`:
+Create `apps/api/src/modules/cash-drawer/cash-drawer.service.ts`:
 
 ```typescript
 import {
@@ -1475,7 +1475,7 @@ export class CashDrawerService {
 
 **Step 4: Create controller**
 
-Create `backend/src/modules/cash-drawer/cash-drawer.controller.ts`:
+Create `apps/api/src/modules/cash-drawer/cash-drawer.controller.ts`:
 
 ```typescript
 import {
@@ -1588,7 +1588,7 @@ export class CashDrawerController {
 
 **Step 5: Create module**
 
-Create `backend/src/modules/cash-drawer/cash-drawer.module.ts`:
+Create `apps/api/src/modules/cash-drawer/cash-drawer.module.ts`:
 
 ```typescript
 import { Module } from '@nestjs/common';
@@ -1608,7 +1608,7 @@ export class CashDrawerModule {}
 
 **Step 6: Create barrel export**
 
-Create `backend/src/modules/cash-drawer/index.ts`:
+Create `apps/api/src/modules/cash-drawer/index.ts`:
 
 ```typescript
 export { CashDrawerModule } from './cash-drawer.module';
@@ -1620,7 +1620,7 @@ export * from './interfaces/cash-drawer.interface';
 **Step 7: Commit**
 
 ```bash
-git add backend/src/modules/cash-drawer/
+git add apps/api/src/modules/cash-drawer/
 git commit -m "feat: add cash drawer module with open/close/history endpoints"
 ```
 
@@ -1629,13 +1629,13 @@ git commit -m "feat: add cash drawer module with open/close/history endpoints"
 ## Task 10: Cash Drawer — Register Module + Payment Integration
 
 **Files:**
-- Modify: `backend/src/app.module.ts` — import CashDrawerModule
-- Modify: `backend/src/modules/payment/payment.module.ts` — import CashDrawerModule
-- Modify: `backend/src/modules/payment/payment.service.ts` — record cash transactions
+- Modify: `apps/api/src/app.module.ts` — import CashDrawerModule
+- Modify: `apps/api/src/modules/payment/payment.module.ts` — import CashDrawerModule
+- Modify: `apps/api/src/modules/payment/payment.service.ts` — record cash transactions
 
 **Step 1: Register in AppModule**
 
-In `backend/src/app.module.ts`, add import and register:
+In `apps/api/src/app.module.ts`, add import and register:
 
 ```typescript
 import { CashDrawerModule } from './modules/cash-drawer';
@@ -1645,11 +1645,11 @@ Add `CashDrawerModule` to the `imports` array.
 
 **Step 2: Import CashDrawerModule into PaymentModule**
 
-In `backend/src/modules/payment/payment.module.ts`, add `CashDrawerModule` to imports.
+In `apps/api/src/modules/payment/payment.module.ts`, add `CashDrawerModule` to imports.
 
 **Step 3: Inject and use in PaymentService**
 
-In `backend/src/modules/payment/payment.service.ts`:
+In `apps/api/src/modules/payment/payment.service.ts`:
 
 1. Import the service:
 ```typescript
@@ -1688,16 +1688,16 @@ if (dto.method === 'cash') {
 
 **Step 4: Build and test**
 
-Run: `cd backend && npm run build`
+Run: `cd apps/api && npm run build`
 Expected: Compilation succeeds with no errors.
 
-Run: `cd backend && npx jest --passWithNoTests`
+Run: `cd apps/api && npx jest --passWithNoTests`
 Expected: All tests pass.
 
 **Step 5: Commit**
 
 ```bash
-git add backend/src/app.module.ts backend/src/modules/payment/ backend/src/modules/cash-drawer/
+git add apps/api/src/app.module.ts apps/api/src/modules/payment/ apps/api/src/modules/cash-drawer/
 git commit -m "feat: register cash drawer module and integrate with payments"
 ```
 

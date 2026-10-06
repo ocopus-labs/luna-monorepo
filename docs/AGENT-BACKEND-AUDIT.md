@@ -1,6 +1,6 @@
 # Assistant Backend Audit
 
-**Date:** 2026-07-28 · **Scope:** `backend/src/modules/ai/` (~1,100 LOC), `backend/src/modules/mcp/` (~8,500 LOC)
+**Date:** 2026-07-28 · **Scope:** `apps/api/src/modules/ai/` (~1,100 LOC), `apps/api/src/modules/mcp/` (~8,500 LOC)
 **Companion docs:** [`AGENT-REDESIGN-PLAN.md`](./AGENT-REDESIGN-PLAN.md) · [`AGENT-UI-UX-AUDIT.md`](./AGENT-UI-UX-AUDIT.md)
 
 Every finding below was verified against the code. Counts come from enumerating all

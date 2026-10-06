@@ -1,6 +1,6 @@
 # 06 — Scheduling & Bookings (appointment · resource · commission · schedule · reservation · waitlist)
 
-> Audit date 2026-10-05, branch `feat/customer-auth`. Code read, not executed. Paths are relative to `backend/src/modules/` unless they say otherwise.
+> Audit date 2026-10-05, branch `feat/customer-auth`. Code read, not executed. Paths are relative to `apps/api/src/modules/` unless they say otherwise.
 > **CONFIRMED** means the code path was read end to end and the failure follows from it directly. **SUSPECTED** means it depends on runtime behaviour or on intent that was not verified.
 > Endpoint list taken from `docs/api-audit/01-ENDPOINT-INVENTORY.md`. One inventory error: the waitlist tracking route is **`GET /api/v1/waitlist/track/:token`** (`WaitlistTrackingController`, `waitlist.controller.ts:115`), not `/business/:businessId/waitlist/track/:token`.
 

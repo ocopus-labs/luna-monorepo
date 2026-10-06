@@ -2,7 +2,7 @@
 
 **Status:** Structure shipped, add-on billing NOT built · **Date:** 2026-07-19
 **Source of truth for copy:** `frontend/src/lib/config/pricing.ts`
-**Source of truth for prices/limits:** `GET /subscription/plans` (seeded in `backend/prisma/seed.ts`)
+**Source of truth for prices/limits:** `GET /subscription/plans` (seeded in `apps/api/prisma/seed.ts`)
 
 ---
 
@@ -78,7 +78,7 @@ They disagreed with each other and with the seeded plan. Rule going forward: **p
 
 That rule is enforced structurally, not just by convention: the outlets / team / orders rows of the comparison table are **derived from plan data at render time** and prepended to `COMPARISON_ROWS`, and the tier bullets no longer repeat the numbers the cards already show. So the table cannot contradict the cards, and a seed change moves both.
 
-If you add a feature slug to `backend/.../feature-registry.ts`, add it to `MODULE_CATALOGUE` too — that's what the pricing page and the billing modules tab render.
+If you add a feature slug to `apps/api/.../feature-registry.ts`, add it to `MODULE_CATALOGUE` too — that's what the pricing page and the billing modules tab render.
 
 ---
 

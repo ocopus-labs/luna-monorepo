@@ -12,8 +12,7 @@ docs/
     ├── auth-setup.md                      # Authentication setup (Better Auth)
     ├── multi-business-architecture.md     # Multi-business type system
     ├── business-unification.md            # Business model unification strategy
-    ├── mail-setup.md                      # Mail service setup (Resend)
-    └── dodo-payments-setup.md             # Subscription & payments (Dodo)
+    └── mail-setup.md                      # Mail service setup (Resend)
 ```
 
 ## Quick Links
@@ -28,7 +27,6 @@ docs/
 ### Feature Guides
 - **[Authentication Setup](./guides/auth-setup.md)** - Better Auth integration, JWT, email verification, OTP
 - **[Mail Service Setup](./guides/mail-setup.md)** - Resend email service configuration
-- **[Dodo Payments Setup](./guides/dodo-payments-setup.md)** - Subscription billing with Dodo Payments
 
 ## Key Concepts
 

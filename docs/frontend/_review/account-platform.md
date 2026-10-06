@@ -1,6 +1,6 @@
 # Review notes: account, billing, setup, franchise and admin pages
 
-Scope: the 34 page docs under `current/pages/(protected)/` for `dashboard/**`, `business/setup`, `franchise/**` and `admin/**`. Checked against `backend/src` on `fix/pre-launch-audit`, `docs/api-audit/routes.json` and `FIX-LOG.md` on 2026-10-06.
+Scope: the 34 page docs under `current/pages/(protected)/` for `dashboard/**`, `business/setup`, `franchise/**` and `admin/**`. Checked against `apps/api/src` on `fix/pre-launch-audit`, `docs/api-audit/routes.json` and `FIX-LOG.md` on 2026-10-06.
 
 ## Corrections made to the docs
 

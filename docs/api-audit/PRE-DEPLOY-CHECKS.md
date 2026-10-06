@@ -82,7 +82,7 @@ SELECT restaurant_id, referred_customer_id, count(*) FROM loyalty_referrals
 GROUP BY restaurant_id, referred_customer_id HAVING count(*) > 1;
 ```
 
-Resolve any rows before running the migration. Duplicate *earn* rows don't block it. For the full per-account report use `backend/prisma/scripts/loyalty-duplicate-earns.sql` in psql (read-only); correct balances through the audited loyalty adjust endpoint. (the backfill keys only the oldest per order), but they are past double-awards still sitting in customer balances. Review them, and adjust balances where appropriate:
+Resolve any rows before running the migration. Duplicate *earn* rows don't block it. For the full per-account report use `apps/api/prisma/scripts/loyalty-duplicate-earns.sql` in psql (read-only); correct balances through the audited loyalty adjust endpoint. (the backfill keys only the oldest per order), but they are past double-awards still sitting in customer balances. Review them, and adjust balances where appropriate:
 
 ```sql
 SELECT order_id, count(*) FROM loyalty_transactions

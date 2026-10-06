@@ -7,6 +7,8 @@ This is the functional inventory of the current SvelteKit app (`frontend/`). It 
 
 Snapshot of `ocopus-labs/frontend@dev` (`eb5d791`) plus the audit fix branch, 2026-10-06. API paths are relative to `/api/v1` unless noted.
 
+**Paths to the old app.** The old frontend is archived and is not in this monorepo. Every `frontend/...` path in `current/`, `_review/` and `GAPS.md` means `ocopus-labs/frontend@b6504fd:<path>` (for example `frontend/src/lib/api/order.ts` is `ocopus-labs/frontend@b6504fd:src/lib/api/order.ts`). Backend paths in these docs point into this repo (`apps/api/...`). `_coverage.js` needs a checkout of that commit: `FRONTEND_DIR=<checkout> node docs/frontend/_coverage.js`.
+
 **Decision (2026-10-06):** the current frontend will not ship, and launch waits for the rebuild. The current app gets no more fixes. Every bug and gap recorded here is a requirement for the rebuild, captured in `prd/`.
 
 ## Two layers

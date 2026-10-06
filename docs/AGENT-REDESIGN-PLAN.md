@@ -18,7 +18,7 @@ module and a purpose-built frontend surface.
 
 ## 1. What exists today
 
-### Backend — `backend/src/modules/ai/` (~1,100 LOC)
+### Backend — `apps/api/src/modules/ai/` (~1,100 LOC)
 
 | File | Role |
 |------|------|
@@ -32,7 +32,7 @@ module and a purpose-built frontend surface.
 | `system-prompt.ts` | Context-aware prompt + `isDestructiveTool` |
 | `ai-admin.controller.ts` | Platform-admin provider/model management |
 
-### Backend — `backend/src/modules/mcp/` (~8,500 LOC)
+### Backend — `apps/api/src/modules/mcp/` (~8,500 LOC)
 
 ~40 tool files covering orders, menu, inventory, customers, loyalty, franchise,
 reservations, staff schedule, analytics, accounting, tax, cash drawer, delivery, and
@@ -143,7 +143,7 @@ navigates away mid-stream may leave the transport open.
 ## 3. Target architecture
 
 ```
-backend/src/modules/agent/          ← new: conversation, persistence, execution
+apps/api/src/modules/agent/          ← new: conversation, persistence, execution
   agent.module.ts
   agent.controller.ts              sessions CRUD + streaming chat
   agent-session.service.ts         sessions, titles, pin/archive/search
@@ -154,8 +154,8 @@ backend/src/modules/agent/          ← new: conversation, persistence, executio
   tool-router*.ts, tool-selection.ts   moved from ai/
   dto/, interfaces/, index.ts
 
-backend/src/modules/ai/            ← keeps provider/model/gateway admin only
-backend/src/modules/mcp/           ← unchanged; stays the external MCP surface
+apps/api/src/modules/ai/            ← keeps provider/model/gateway admin only
+apps/api/src/modules/mcp/           ← unchanged; stays the external MCP surface
 ```
 
 Split rationale: `ai/` is about *which model runs*; `agent/` is about *what the assistant

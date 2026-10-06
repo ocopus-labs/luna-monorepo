@@ -10,7 +10,7 @@ Snapshot: branch `feat/customer-auth` @ `b028f64`, 2026-10-05. Base path `/api/v
 |---|---|
 | [01-ENDPOINT-INVENTORY.md](01-ENDPOINT-INVENTORY.md) | **Generated.** Every HTTP route (500 across 59 controllers, incl. never-mounted ones flagged) with handler, access decorators, feature gate, cache TTL, throttle, and source line. |
 | [routes.json](routes.json) | Same inventory, machine-readable. |
-| [extract-routes.js](extract-routes.js) | Regenerates the two above. Run from `backend/`: `node ../docs/api-audit/extract-routes.js`. Rerun before launch so the inventory matches what ships. |
+| [extract-routes.js](extract-routes.js) | Regenerates the two above. Run from the API app: `cd apps/api && node ../../docs/api-audit/extract-routes.js`. Rerun before launch so the inventory matches what ships. |
 | [flows/02-orders-payments.md](flows/02-orders-payments.md) | POS orders, KOT/kitchen, tables, QR, payments (Stripe/Razorpay), coupons, tax/e-invoice, receipts, cash drawer. |
 | [flows/03-online-ordering-customers.md](flows/03-online-ordering-customers.md) | Storefront, customer OTP auth, online orders, delivery + tracking, loyalty, reviews, order notifications. |
 | [flows/04-identity-tenancy-platform.md](flows/04-identity-tenancy-platform.md) | Staff auth, businesses, onboarding, team, franchise, subscriptions + Dodo webhook, super-admin, announcements. |

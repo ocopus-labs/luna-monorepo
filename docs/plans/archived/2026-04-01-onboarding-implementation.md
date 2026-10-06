@@ -13,9 +13,9 @@
 ## Task 1: Backend — Menu template seeding endpoint
 
 **Files:**
-- Create: `backend/src/modules/menu/config/menu-templates.ts`
-- Modify: `backend/src/modules/menu/menu.service.ts`
-- Modify: `backend/src/modules/menu/menu.controller.ts`
+- Create: `apps/api/src/modules/menu/config/menu-templates.ts`
+- Modify: `apps/api/src/modules/menu/menu.service.ts`
+- Modify: `apps/api/src/modules/menu/menu.controller.ts`
 
 **What to build:**
 
@@ -51,8 +51,8 @@
 ## Task 2: Backend — Bulk table creation endpoint
 
 **Files:**
-- Modify: `backend/src/modules/table/table.service.ts`
-- Modify: `backend/src/modules/table/table.controller.ts`
+- Modify: `apps/api/src/modules/table/table.service.ts`
+- Modify: `apps/api/src/modules/table/table.controller.ts`
 
 **What to build:**
 

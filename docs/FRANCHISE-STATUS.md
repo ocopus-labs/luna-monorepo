@@ -1,6 +1,6 @@
 # Franchise — Status & Known Gaps
 
-**Audited:** 2026-07-19 · **Scope:** `backend/src/modules/franchise/`, `backend/src/lib/common/guards/`, `frontend/src/routes/(protected)/franchise/`
+**Audited:** 2026-07-19 · **Scope:** `apps/api/src/modules/franchise/`, `apps/api/src/lib/common/guards/`, `frontend/src/routes/(protected)/franchise/`
 
 The franchise feature reads as finished because nothing in the code says otherwise — there are **zero TODO/FIXME markers** across the whole surface. The gaps below were all unmarked. This file is the marker.
 

@@ -46,10 +46,10 @@ Key issues:
 ## Task 1: Add unified business context endpoint (backend)
 
 **Files:**
-- Modify: `backend/src/modules/business/business.controller.ts` (add new route)
-- Modify: `backend/src/modules/business/business.service.ts` (add new method)
-- Modify: `backend/src/modules/business/business.module.ts` (ensure SubscriptionService is available)
-- Test: `backend/src/modules/business/business.controller.spec.ts` (or existing test file)
+- Modify: `apps/api/src/modules/business/business.controller.ts` (add new route)
+- Modify: `apps/api/src/modules/business/business.service.ts` (add new method)
+- Modify: `apps/api/src/modules/business/business.module.ts` (ensure SubscriptionService is available)
+- Test: `apps/api/src/modules/business/business.controller.spec.ts` (or existing test file)
 
 **Step 1: Write the failing test**
 
@@ -69,14 +69,14 @@ describe('getBusinessContext', () => {
 
 **Step 2: Run test to verify it fails**
 
-Run: `cd backend && npx jest --testPathPattern business --no-coverage -t "getBusinessContext" 2>&1 | head -20`
+Run: `cd apps/api && npx jest --testPathPattern business --no-coverage -t "getBusinessContext" 2>&1 | head -20`
 Expected: FAIL — method does not exist
 
 **Step 3: Add `getBusinessContext` method to `BusinessService`**
 
 This method combines `findBySlugWithAccess` + `getBusinessSubscription` into one flow, hitting the DB once for business+role and once for subscription (in parallel where possible).
 
-Add to `backend/src/modules/business/business.service.ts`:
+Add to `apps/api/src/modules/business/business.service.ts`:
 
 ```typescript
 /**
@@ -149,7 +149,7 @@ async getBusinessContext(
 
 **Step 4: Add controller route**
 
-Add to `backend/src/modules/business/business.controller.ts`:
+Add to `apps/api/src/modules/business/business.controller.ts`:
 
 ```typescript
 /**
@@ -187,12 +187,12 @@ Check `business.module.ts` — the service already has `PrismaService` injected,
 
 **Step 6: Run test to verify it passes**
 
-Run: `cd backend && npx jest --testPathPattern business --no-coverage -t "getBusinessContext" 2>&1 | head -20`
+Run: `cd apps/api && npx jest --testPathPattern business --no-coverage -t "getBusinessContext" 2>&1 | head -20`
 Expected: PASS
 
 **Step 7: Manually verify the endpoint**
 
-Run: `cd backend && npm run start:dev` and test with:
+Run: `cd apps/api && npm run start:dev` and test with:
 ```bash
 curl -b cookies.txt http://localhost:3000/api/business/slug/<your-slug>/context
 ```
@@ -201,7 +201,7 @@ Expected: JSON with `{ business, userRole, subscription }`
 **Step 8: Commit**
 
 ```bash
-cd backend
+cd apps/api
 git add src/modules/business/business.controller.ts src/modules/business/business.service.ts
 git commit -m "feat(business): add unified /slug/:slug/context endpoint
 
@@ -214,7 +214,7 @@ Eliminates 3-call waterfall in frontend layouts."
 ## Task 2: Add Redis caching to the context endpoint (backend)
 
 **Files:**
-- Modify: `backend/src/modules/business/business.service.ts` (add cache layer)
+- Modify: `apps/api/src/modules/business/business.service.ts` (add cache layer)
 
 **Step 1: Inject CACHE_MANAGER into BusinessService**
 
@@ -282,13 +282,13 @@ Note: For V1, the 5-minute TTL expiry is acceptable. Business name/settings chan
 
 **Step 4: Run lint and tests**
 
-Run: `cd backend && npm run lint && npm run test -- --no-coverage 2>&1 | tail -20`
+Run: `cd apps/api && npm run lint && npm run test -- --no-coverage 2>&1 | tail -20`
 Expected: All pass
 
 **Step 5: Commit**
 
 ```bash
-cd backend
+cd apps/api
 git add src/modules/business/business.service.ts
 git commit -m "feat(business): add Redis caching to context endpoint
 
@@ -473,7 +473,7 @@ The `BullModule` config (line 83-95) also uses `REDIS_URL`. Check that backgroun
 ## Task 6: Add `getUserBusinesses` caching on backend
 
 **Files:**
-- Modify: `backend/src/modules/business/business.service.ts`
+- Modify: `apps/api/src/modules/business/business.service.ts`
 
 The `getUserBusinesses` call in `[business]/+layout.server.ts` runs on every navigation. Business list rarely changes — cache it.
 
@@ -504,13 +504,13 @@ await this.cacheManager.del(`user-businesses:${userId}`);
 
 **Step 3: Run tests and lint**
 
-Run: `cd backend && npm run lint && npm run test -- --no-coverage 2>&1 | tail -10`
+Run: `cd apps/api && npm run lint && npm run test -- --no-coverage 2>&1 | tail -10`
 Expected: PASS
 
 **Step 4: Commit**
 
 ```bash
-cd backend
+cd apps/api
 git add src/modules/business/business.service.ts
 git commit -m "feat(business): cache getUserBusinesses in Redis (5min TTL)"
 ```

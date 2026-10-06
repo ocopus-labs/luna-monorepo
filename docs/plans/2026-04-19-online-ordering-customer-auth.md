@@ -30,7 +30,7 @@
 ### Task 0.1: Create worktree and add env-var scaffolding
 
 **Files:**
-- Modify: `backend/.env.example`
+- Modify: `apps/api/.env.example`
 - Modify: `frontend/.env.example` (create if missing)
 
 **Step 1:** Create a working branch off `feat/pending-features`:
@@ -39,7 +39,7 @@
 git checkout -b feat/customer-auth
 ```
 
-**Step 2:** Append to `backend/.env.example`:
+**Step 2:** Append to `apps/api/.env.example`:
 
 ```
 # Customer auth (end-customer online-ordering)
@@ -60,7 +60,7 @@ PUBLIC_CUSTOMER_AUTH_BASE=http://localhost:3000/api/customer-auth
 **Step 4:** Commit.
 
 ```bash
-git add backend/.env.example frontend/.env.example
+git add apps/api/.env.example frontend/.env.example
 git commit -m "chore: scaffold env vars for customer auth"
 ```
 
@@ -71,15 +71,15 @@ git commit -m "chore: scaffold env vars for customer auth"
 ### Task 1.1: Add EndCustomer models and Customer.endCustomerId column
 
 **Files:**
-- Modify: `backend/prisma/schema.prisma`
-- Create (auto): `backend/prisma/migrations/<ts>_add_end_customer/migration.sql`
+- Modify: `apps/api/prisma/schema.prisma`
+- Create (auto): `apps/api/prisma/migrations/<ts>_add_end_customer/migration.sql`
 
 **Step 1:** Add the four new models and the `Customer.endCustomerId` column exactly as specified in the design doc's Schema section (verbatim — copy the four `model` blocks and the `Customer` addition).
 
 **Step 2:** Generate client + migration:
 
 ```bash
-cd backend
+cd apps/api
 npx prisma generate
 npx prisma migrate dev --name add_end_customer
 ```
@@ -89,7 +89,7 @@ Expected: migration applied, `EndCustomer`, `EndCustomerSession`, `EndCustomerAc
 **Step 3:** Commit.
 
 ```bash
-git add backend/prisma/schema.prisma backend/prisma/migrations/
+git add apps/api/prisma/schema.prisma apps/api/prisma/migrations/
 git commit -m "feat(db): add EndCustomer auth tables and Customer.endCustomerId"
 ```
 
@@ -100,10 +100,10 @@ git commit -m "feat(db): add EndCustomer auth tables and Customer.endCustomerId"
 ### Task 2.1: Write failing test for ConsoleSmsSender
 
 **Files:**
-- Create: `backend/src/lib/sms/sms-sender.interface.ts`
-- Create: `backend/src/lib/sms/console-sms-sender.ts`
-- Create: `backend/src/lib/sms/console-sms-sender.spec.ts`
-- Create: `backend/src/lib/sms/index.ts`
+- Create: `apps/api/src/lib/sms/sms-sender.interface.ts`
+- Create: `apps/api/src/lib/sms/console-sms-sender.ts`
+- Create: `apps/api/src/lib/sms/console-sms-sender.spec.ts`
+- Create: `apps/api/src/lib/sms/index.ts`
 
 **Step 1:** Write `console-sms-sender.spec.ts`:
 
@@ -124,7 +124,7 @@ describe('ConsoleSmsSender', () => {
 });
 ```
 
-**Step 2:** Run: `cd backend && npx jest src/lib/sms/console-sms-sender.spec.ts` — expect FAIL (module not found).
+**Step 2:** Run: `cd apps/api && npx jest src/lib/sms/console-sms-sender.spec.ts` — expect FAIL (module not found).
 
 **Step 3:** Implement `sms-sender.interface.ts`:
 
@@ -159,15 +159,15 @@ Barrel export both from `index.ts`.
 **Step 5:** Commit.
 
 ```bash
-git add backend/src/lib/sms/
+git add apps/api/src/lib/sms/
 git commit -m "feat(sms): add SmsSender port with ConsoleSmsSender"
 ```
 
 ### Task 2.2: Provider factory + module
 
 **Files:**
-- Create: `backend/src/lib/sms/sms.module.ts`
-- Create: `backend/src/lib/sms/sms.module.spec.ts`
+- Create: `apps/api/src/lib/sms/sms.module.ts`
+- Create: `apps/api/src/lib/sms/sms.module.spec.ts`
 
 **Step 1:** Failing test — module selects `ConsoleSmsSender` when `SMS_SENDER=console`:
 
@@ -214,7 +214,7 @@ export class SmsModule {}
 **Step 5:** Commit.
 
 ```bash
-git add backend/src/lib/sms/sms.module.ts backend/src/lib/sms/sms.module.spec.ts backend/src/lib/sms/index.ts
+git add apps/api/src/lib/sms/sms.module.ts apps/api/src/lib/sms/sms.module.spec.ts apps/api/src/lib/sms/index.ts
 git commit -m "feat(sms): add SmsModule provider factory"
 ```
 
@@ -225,8 +225,8 @@ git commit -m "feat(sms): add SmsModule provider factory"
 ### Task 3.1: Write customer-auth.config.ts
 
 **Files:**
-- Create: `backend/src/lib/auth/customer-auth.config.ts`
-- Create: `backend/src/lib/auth/customer-auth.config.spec.ts`
+- Create: `apps/api/src/lib/auth/customer-auth.config.ts`
+- Create: `apps/api/src/lib/auth/customer-auth.config.spec.ts`
 
 **Step 1:** Failing test — config sets basePath, uses end_customer tables, has google + phoneNumber plugins, validates env vars:
 
@@ -308,21 +308,21 @@ export const createCustomerAuthConfig = (prisma: PrismaClient, smsSender: SmsSen
 **Step 5:** Commit.
 
 ```bash
-git add backend/src/lib/auth/customer-auth.config.ts backend/src/lib/auth/customer-auth.config.spec.ts
+git add apps/api/src/lib/auth/customer-auth.config.ts apps/api/src/lib/auth/customer-auth.config.spec.ts
 git commit -m "feat(auth): customer Better Auth config with Google + phone OTP"
 ```
 
 ### Task 3.2: Rate-limiting OTP sends
 
 **Files:**
-- Create: `backend/src/lib/auth/customer-otp-rate-limiter.ts`
-- Create: `backend/src/lib/auth/customer-otp-rate-limiter.spec.ts`
+- Create: `apps/api/src/lib/auth/customer-otp-rate-limiter.ts`
+- Create: `apps/api/src/lib/auth/customer-otp-rate-limiter.spec.ts`
 
 **Step 1:** Write spec covering: allows first 3 within 1hr/phone, rejects 4th with 429; allows after window expires; rejects when >10 in 24hr; rejects when >5 per IP/hr.
 
 **Step 2:** Run, expect FAIL.
 
-**Step 3:** Implement with in-memory LRU or Redis (check if a Redis client already exists in `backend/src/lib/`; fall back to in-memory with a comment that prod should swap to Redis). Throw `ThrottlerException` or `TooManyRequestsException`.
+**Step 3:** Implement with in-memory LRU or Redis (check if a Redis client already exists in `apps/api/src/lib/`; fall back to in-memory with a comment that prod should swap to Redis). Throw `ThrottlerException` or `TooManyRequestsException`.
 
 **Step 4:** Re-run. Expect PASS.
 
@@ -341,10 +341,10 @@ git commit -m "feat(auth): rate-limit customer OTP sends per phone + IP"
 ### Task 4.1: Mount customer auth on the NestJS app
 
 **Files:**
-- Create: `backend/src/modules/customer-auth/customer-auth.module.ts`
-- Create: `backend/src/modules/customer-auth/index.ts`
-- Modify: `backend/src/app.module.ts` (add `CustomerAuthModule` to imports)
-- Modify: `backend/src/main.ts` (mount Better Auth customer handler on the raw Express app at `/api/customer-auth/*`, similar to staff `/api/auth`)
+- Create: `apps/api/src/modules/customer-auth/customer-auth.module.ts`
+- Create: `apps/api/src/modules/customer-auth/index.ts`
+- Modify: `apps/api/src/app.module.ts` (add `CustomerAuthModule` to imports)
+- Modify: `apps/api/src/main.ts` (mount Better Auth customer handler on the raw Express app at `/api/customer-auth/*`, similar to staff `/api/auth`)
 
 **Step 1:** Study how `main.ts` mounts the staff Better Auth handler. Replicate the pattern for customer auth with the customer config.
 
@@ -377,9 +377,9 @@ git commit -m "feat(auth): mount customer Better Auth at /api/customer-auth"
 ### Task 5.1: Guard that resolves customer session and rejects staff sessions
 
 **Files:**
-- Create: `backend/src/lib/common/guards/customer-auth.guard.ts`
-- Create: `backend/src/lib/common/guards/customer-auth.guard.spec.ts`
-- Create: `backend/src/lib/common/decorators/end-customer.decorator.ts`
+- Create: `apps/api/src/lib/common/guards/customer-auth.guard.ts`
+- Create: `apps/api/src/lib/common/guards/customer-auth.guard.spec.ts`
+- Create: `apps/api/src/lib/common/decorators/end-customer.decorator.ts`
 
 **Step 1:** Failing tests covering:
 - 401 if no cookie.
@@ -407,8 +407,8 @@ git commit -m "feat(auth): CustomerAuthGuard + @EndCustomer decorator"
 ### Task 6.1: Find-or-create-with-link service
 
 **Files:**
-- Create: `backend/src/modules/customer-auth/customer-linker.service.ts`
-- Create: `backend/src/modules/customer-auth/customer-linker.service.spec.ts`
+- Create: `apps/api/src/modules/customer-auth/customer-linker.service.ts`
+- Create: `apps/api/src/modules/customer-auth/customer-linker.service.spec.ts`
 
 **Step 1:** Integration tests (real test DB) covering the three branches of the design's Flow 4 step 2:
 - No existing `Customer` → creates with `endCustomerId` set.
@@ -447,7 +447,7 @@ git commit -m "feat(auth): phone-collision guard for Google→phone verification
 ### Task 7.1: Add rollout flag to online-ordering settings
 
 **Files:**
-- Modify: `backend/prisma/schema.prisma` — add `onlineOrderingAuthEnabled Boolean @default(false)` to wherever the online-ordering settings live (inspect first; grep for `UpdateOnlineOrderingSettingsDto`).
+- Modify: `apps/api/prisma/schema.prisma` — add `onlineOrderingAuthEnabled Boolean @default(false)` to wherever the online-ordering settings live (inspect first; grep for `UpdateOnlineOrderingSettingsDto`).
 - Modify: DTO + service.
 - Create: migration.
 
@@ -462,8 +462,8 @@ git commit -m "feat(online-ordering): add onlineOrderingAuthEnabled rollout flag
 ### Task 7.2: Conditionally require CustomerAuthGuard on checkout
 
 **Files:**
-- Modify: `backend/src/modules/customer-order/online-order.controller.ts` (checkout + payment-intent endpoints)
-- Modify: `backend/src/modules/customer-order/online-order.service.ts`
+- Modify: `apps/api/src/modules/customer-order/online-order.controller.ts` (checkout + payment-intent endpoints)
+- Modify: `apps/api/src/modules/customer-order/online-order.service.ts`
 
 **Step 1:** E2E tests:
 - Flag OFF → existing guest checkout still 200s.
@@ -490,9 +490,9 @@ git commit -m "feat(checkout): gate online checkout behind customer auth when fl
 ### Task 8.1: CustomerMeController scaffold + /me
 
 **Files:**
-- Create: `backend/src/modules/customer-auth/customer-me.controller.ts`
-- Create: `backend/src/modules/customer-auth/customer-me.controller.spec.ts`
-- Create: `backend/src/modules/customer-auth/customer-me.service.ts`
+- Create: `apps/api/src/modules/customer-auth/customer-me.controller.ts`
+- Create: `apps/api/src/modules/customer-auth/customer-me.controller.spec.ts`
+- Create: `apps/api/src/modules/customer-auth/customer-me.service.ts`
 
 **Step 1:** E2E: `GET /api/customer-auth/me` returns `{ id, email, name, phone, phoneVerified }` for authed customer; 401 without session.
 
@@ -674,7 +674,7 @@ git commit -m "feat(frontend): real-time pending-order updates + notification ba
 ### Task 13.1: Structured logs + metrics
 
 **Files:**
-- Modify: `backend/src/modules/customer-auth/*.ts` — add `Logger` calls for OTP send, auth success/fail, phone-collision, walk-in auto-link.
+- Modify: `apps/api/src/modules/customer-auth/*.ts` — add `Logger` calls for OTP send, auth success/fail, phone-collision, walk-in auto-link.
 - If a metrics registry already exists (grep for `prom-client`, `opentelemetry`, or existing `counter` usage), wire the four metrics from the design. If not, add TODO with a tracking issue and ship logs only.
 
 **Step 1:** Unit tests — spy on `Logger` and the metric counter (if present) for one representative flow in each category.
@@ -691,7 +691,7 @@ git commit -m "feat(observability): structured logs + metrics for customer auth"
 
 ### Task 14.1: Enable flag for one pilot restaurant via seed/admin
 
-**Files:** `backend/prisma/seed.ts` or admin endpoint.
+**Files:** `apps/api/prisma/seed.ts` or admin endpoint.
 
 **Step 1:** Document in `docs/plans/2026-04-19-online-ordering-customer-auth-design.md` an addendum or in a short `ROLLOUT.md`: how to flip the flag per business via admin dashboard.
 
@@ -706,7 +706,7 @@ git commit -m "docs: customer-auth rollout instructions"
 Run full Playwright suite + backend integration tests. Fix any regressions before opening PR.
 
 ```bash
-cd backend && npm run test && npm run test:e2e
+cd apps/api && npm run test && npm run test:e2e
 cd ../frontend && npm run check && npm run test:e2e
 ```
 

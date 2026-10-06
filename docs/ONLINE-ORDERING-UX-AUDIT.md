@@ -18,7 +18,7 @@ verify:[500] {"message":"Failed to update user","code":"FAILED_TO_UPDATE_USER"}
 
 The same call for a phone that *does* have a row returns `200` with a session token. So OTP login only works for customers who already exist — i.e. those who signed up with Google first.
 
-**Root cause:** `backend/src/lib/auth/customer-auth.config.ts:94-138` configures the Better Auth `phoneNumber()` plugin **without `signUpOnVerification`**. In `node_modules/better-auth/dist/plugins/phone-number/routes.mjs:313-330`, when no user matches the phone and `signUpOnVerification` is absent, `user` stays `null` and execution falls to `if (!user) throw FAILED_TO_UPDATE_USER` — a 500.
+**Root cause:** `apps/api/src/lib/auth/customer-auth.config.ts:94-138` configures the Better Auth `phoneNumber()` plugin **without `signUpOnVerification`**. In `node_modules/better-auth/dist/plugins/phone-number/routes.mjs:313-330`, when no user matches the phone and `signUpOnVerification` is absent, `user` stays `null` and execution falls to `if (!user) throw FAILED_TO_UPDATE_USER` — a 500.
 
 **Impact:** phone-first signup is *the* primary journey for Indian food ordering. Every brand-new customer hits an opaque "something went wrong" at the login step.
 
@@ -36,7 +36,7 @@ set-cookie: __Secure-customer.session_token=...; Domain=rohitk06.in; Path=/; Htt
 
 Three separate reasons a browser on `http://localhost:5173` discards this: the `__Secure-` prefix requires HTTPS, the `Secure` attribute requires HTTPS, and `Domain=rohitk06.in` does not match `localhost`.
 
-**Root cause:** `backend/.env` is configured for staging, not local dev:
+**Root cause:** `apps/api/.env` is configured for staging, not local dev:
 
 ```
 NODE_ENV=production          # drives useSecureCookies + secure:true
@@ -67,7 +67,7 @@ GET /apla-adda  ->  307  ->  /login?returnTo=%2Fapla-adda
 
 ### 4. No SMS provider is wired — no OTP is ever delivered **[VERIFIED LIVE]**
 
-`backend/src/lib/sms/sms.module.ts:5-14` resolves to `ConsoleSmsSender` for every value of `SMS_SENDER`, including the `default:` branch — the switch has exactly one case. Observed in the server log:
+`apps/api/src/lib/sms/sms.module.ts:5-14` resolves to `ConsoleSmsSender` for every value of `SMS_SENDER`, including the `default:` branch — the switch has exactly one case. Observed in the server log:
 
 ```
 [ConsoleSmsSender] [SMS→+919876543210] Your verification code is 867871
@@ -81,9 +81,9 @@ Every OTP is written to logs in plaintext, next to the phone number it belongs t
 
 ### 5. No phone normalization anywhere — one person becomes many customers
 
-There is no canonical phone form in the codebase. The only function named `normalizePhone` (`backend/src/modules/notification/order-notification.listener.ts:65`) counts digits and returns the **original** string.
+There is no canonical phone form in the codebase. The only function named `normalizePhone` (`apps/api/src/modules/notification/order-notification.listener.ts:65`) counts digits and returns the **original** string.
 
-The dedup key is a blind index that applies an *email* normalizer to phones (`backend/src/lib/crypto/field-encryption.ts:104-109`):
+The dedup key is a blind index that applies an *email* normalizer to phones (`apps/api/src/lib/crypto/field-encryption.ts:104-109`):
 
 ```js
 .update(value.toLowerCase().trim())   // lowercase + trim only; interior spaces survive

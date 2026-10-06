@@ -1,6 +1,6 @@
 # Review notes: operations pages (dashboard, reports, orders, POS, KDS, tables, delivery, cash drawer, coupons, reviews)
 
-Scope: the 25 page docs under `current/pages/(protected)/[business]/[slug]/` for `dashboard/**`, `orders/**`, `pos/**`, `kitchen-display/**`, `tables/**`, `delivery/**`, `cash-drawer`, `coupons` and `reviews`. Checked against frontend commit `b6504fd` (committed code; the uncommitted POS edits in the working tree are ignored), `backend/src` on `fix/pre-launch-audit`, `docs/api-audit/routes.json` and `FIX-LOG.md` on 2026-10-06.
+Scope: the 25 page docs under `current/pages/(protected)/[business]/[slug]/` for `dashboard/**`, `orders/**`, `pos/**`, `kitchen-display/**`, `tables/**`, `delivery/**`, `cash-drawer`, `coupons` and `reviews`. Checked against frontend commit `b6504fd` (committed code; the uncommitted POS edits in the working tree are ignored), `apps/api/src` on `fix/pre-launch-audit`, `docs/api-audit/routes.json` and `FIX-LOG.md` on 2026-10-06.
 
 Rows added: **MF 199** (P0 16, P1 127, P2 56) · **SA 57** (P0 1, P1 14, P2 42).
 

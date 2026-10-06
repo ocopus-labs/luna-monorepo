@@ -20,7 +20,7 @@ When **on**: `/order-online/:slug/checkout` requires a customer Better Auth sess
    - Authorized redirect URI on the Google OAuth client: `<CUSTOMER_AUTH_BASE_URL>/api/customer-auth/callback/google`.
 3. **SMS provider** (for phone OTP tab):
    - `SMS_SENDER=console` in dev (logs OTP to server stdout).
-   - For production, a real provider implementation must be added alongside `ConsoleSmsSender` in `backend/src/lib/sms/`. v1 does not ship one — phone OTP will only work in dev until this is done.
+   - For production, a real provider implementation must be added alongside `ConsoleSmsSender` in `apps/api/src/lib/sms/`. v1 does not ship one — phone OTP will only work in dev until this is done.
 4. **Frontend env var**:
    - `PUBLIC_CUSTOMER_AUTH_BASE=https://api.yourdomain.com/api/customer-auth`.
 

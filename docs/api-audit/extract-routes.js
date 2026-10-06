@@ -1,9 +1,12 @@
 #!/usr/bin/env node
 // Regenerates the raw route inventory used by docs/api-audit/.
-// Run from backend/:  node ../docs/api-audit/extract-routes.js
-// Writes ../docs/api-audit/routes.json and ../docs/api-audit/01-ENDPOINT-INVENTORY.md
+// Run from the API app:  cd apps/api && node ../../docs/api-audit/extract-routes.js
+// (it chdirs to apps/api itself, so running it from anywhere also works).
+// Writes docs/api-audit/routes.json and docs/api-audit/01-ENDPOINT-INVENTORY.md
 const fs = require("fs");
 const path = require("path");
+
+process.chdir(path.resolve(__dirname, "../../apps/api"));
 
 // Every controller under src/, tracked or not (src/app.controller.ts and
 // src/email/ live outside src/modules).

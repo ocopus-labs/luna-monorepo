@@ -1,6 +1,6 @@
 # 07 — AI & Machine Access (agent · ai · mcp)
 
-**Audit date:** 2026-10-05 · **Branch:** `feat/customer-auth` · **Scope:** `backend/src/modules/agent/`, `backend/src/modules/ai/`, `backend/src/modules/mcp/`
+**Audit date:** 2026-10-05 · **Branch:** `feat/customer-auth` · **Scope:** `apps/api/src/modules/agent/`, `apps/api/src/modules/ai/`, `apps/api/src/modules/mcp/`
 **Inputs:** `docs/api-audit/01-ENDPOINT-INVENTORY.md`, `docs/MCP-TOOL-SURFACE.md`, `docs/AGENT-BACKEND-AUDIT.md` (2026-07-28)
 **Method:** I read the code directly. Line numbers point at the current working tree. **CONFIRMED** means the code path was traced end to end. **SUSPECTED** means it depends on runtime, SDK or frontend behaviour I did not execute.
 

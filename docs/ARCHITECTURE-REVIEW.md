@@ -34,7 +34,7 @@
 ### Backend Architecture Overview
 
 ```
-backend/src/
+apps/api/src/
 ├── main.ts                 # Bootstrap (custom body parser, guards, CORS)
 ├── app.module.ts           # Root module (27 feature imports)
 ├── modules/                # Feature modules

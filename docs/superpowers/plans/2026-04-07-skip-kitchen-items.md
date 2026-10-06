@@ -13,16 +13,16 @@
 ### Task 1: Backend — Add `requiresKitchen` to menu interfaces and DTOs
 
 **Files:**
-- Modify: `backend/src/modules/menu/interfaces/menu.interface.ts:48-57` (MenuCategory)
-- Modify: `backend/src/modules/menu/interfaces/menu.interface.ts:25-46` (MenuItem)
-- Modify: `backend/src/modules/menu/dto/category.dto.ts:12-35` (CreateCategoryDto)
-- Modify: `backend/src/modules/menu/dto/category.dto.ts:37-60` (UpdateCategoryDto)
-- Modify: `backend/src/modules/menu/dto/menu-item.dto.ts:81-155` (CreateMenuItemDto)
-- Modify: `backend/src/modules/menu/dto/menu-item.dto.ts:174-249` (UpdateMenuItemDto)
+- Modify: `apps/api/src/modules/menu/interfaces/menu.interface.ts:48-57` (MenuCategory)
+- Modify: `apps/api/src/modules/menu/interfaces/menu.interface.ts:25-46` (MenuItem)
+- Modify: `apps/api/src/modules/menu/dto/category.dto.ts:12-35` (CreateCategoryDto)
+- Modify: `apps/api/src/modules/menu/dto/category.dto.ts:37-60` (UpdateCategoryDto)
+- Modify: `apps/api/src/modules/menu/dto/menu-item.dto.ts:81-155` (CreateMenuItemDto)
+- Modify: `apps/api/src/modules/menu/dto/menu-item.dto.ts:174-249` (UpdateMenuItemDto)
 
 - [ ] **Step 1: Add `requiresKitchen` to `MenuCategory` interface**
 
-In `backend/src/modules/menu/interfaces/menu.interface.ts`, add after the `isActive` field:
+In `apps/api/src/modules/menu/interfaces/menu.interface.ts`, add after the `isActive` field:
 
 ```typescript
 export interface MenuCategory {
@@ -70,7 +70,7 @@ export interface MenuItem {
 
 - [ ] **Step 3: Add `requiresKitchen` to category DTOs**
 
-In `backend/src/modules/menu/dto/category.dto.ts`, add to both `CreateCategoryDto` and `UpdateCategoryDto`:
+In `apps/api/src/modules/menu/dto/category.dto.ts`, add to both `CreateCategoryDto` and `UpdateCategoryDto`:
 
 ```typescript
   @IsBoolean()
@@ -82,7 +82,7 @@ Add after the existing `isActive` field in each class.
 
 - [ ] **Step 4: Add `requiresKitchen` to menu item DTOs**
 
-In `backend/src/modules/menu/dto/menu-item.dto.ts`, add to both `CreateMenuItemDto` and `UpdateMenuItemDto`:
+In `apps/api/src/modules/menu/dto/menu-item.dto.ts`, add to both `CreateMenuItemDto` and `UpdateMenuItemDto`:
 
 ```typescript
   @IsBoolean()
@@ -95,7 +95,7 @@ Add after the existing `isGlutenFree` field in each class.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add backend/src/modules/menu/interfaces/menu.interface.ts backend/src/modules/menu/dto/category.dto.ts backend/src/modules/menu/dto/menu-item.dto.ts
+git add apps/api/src/modules/menu/interfaces/menu.interface.ts apps/api/src/modules/menu/dto/category.dto.ts apps/api/src/modules/menu/dto/menu-item.dto.ts
 git commit -m "feat: add requiresKitchen to menu interfaces and DTOs"
 ```
 
@@ -104,14 +104,14 @@ git commit -m "feat: add requiresKitchen to menu interfaces and DTOs"
 ### Task 2: Backend — Persist `requiresKitchen` in menu service
 
 **Files:**
-- Modify: `backend/src/modules/menu/menu.service.ts:324-333` (createCategory)
-- Modify: `backend/src/modules/menu/menu.service.ts:361-410` (updateCategory)
-- Modify: `backend/src/modules/menu/menu.service.ts:593-611` (createItem)
-- Modify: `backend/src/modules/menu/menu.service.ts:651+` (updateItem)
+- Modify: `apps/api/src/modules/menu/menu.service.ts:324-333` (createCategory)
+- Modify: `apps/api/src/modules/menu/menu.service.ts:361-410` (updateCategory)
+- Modify: `apps/api/src/modules/menu/menu.service.ts:593-611` (createItem)
+- Modify: `apps/api/src/modules/menu/menu.service.ts:651+` (updateItem)
 
 - [ ] **Step 1: Persist `requiresKitchen` in `createCategory`**
 
-In `backend/src/modules/menu/menu.service.ts`, in the `createCategory` method, add `requiresKitchen` to the `newCategory` object (around line 324-333):
+In `apps/api/src/modules/menu/menu.service.ts`, in the `createCategory` method, add `requiresKitchen` to the `newCategory` object (around line 324-333):
 
 Change:
 ```typescript
@@ -196,7 +196,7 @@ Same pattern as `updateCategory` — verify the merge handles it or add explicit
 - [ ] **Step 5: Commit**
 
 ```bash
-git add backend/src/modules/menu/menu.service.ts
+git add apps/api/src/modules/menu/menu.service.ts
 git commit -m "feat: persist requiresKitchen in menu CRUD operations"
 ```
 
@@ -205,11 +205,11 @@ git commit -m "feat: persist requiresKitchen in menu CRUD operations"
 ### Task 3: Backend — Auto-mark non-kitchen items as `ready` at order creation
 
 **Files:**
-- Modify: `backend/src/modules/order/order.service.ts:280-301` (createOrder item initialization)
+- Modify: `apps/api/src/modules/order/order.service.ts:280-301` (createOrder item initialization)
 
 - [ ] **Step 1: Build a category `requiresKitchen` lookup**
 
-In `backend/src/modules/order/order.service.ts`, inside `createOrder`, the menu is already fetched at line 281 for category routing. After the `itemCategoryMap` loop (line 283-285), add a lookup for `requiresKitchen`:
+In `apps/api/src/modules/order/order.service.ts`, inside `createOrder`, the menu is already fetched at line 281 for category routing. After the `itemCategoryMap` loop (line 283-285), add a lookup for `requiresKitchen`:
 
 ```typescript
     // Build category lookup for station routing (getMenu is cached, no extra DB hit)
@@ -282,7 +282,7 @@ This means for an all-non-kitchen order, the order will be `active` with all ite
 - [ ] **Step 4: Commit**
 
 ```bash
-git add backend/src/modules/order/order.service.ts
+git add apps/api/src/modules/order/order.service.ts
 git commit -m "feat: auto-mark non-kitchen items as ready at order creation"
 ```
 
@@ -682,7 +682,7 @@ git commit -m "feat: add requiresKitchen select to menu item form"
 - [ ] **Step 1: Start backend and frontend**
 
 ```bash
-cd backend && npm run start:dev &
+cd apps/api && npm run start:dev &
 cd frontend && npm run dev &
 ```
 

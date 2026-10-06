@@ -52,13 +52,13 @@ The current frontend disagrees with the backend on who may do what, discards err
 | **End customer** | Customer (Better Auth `/api/customer-auth`, `EndCustomer`) | n/a | `/order-online/[slug]/**` account, checkout, order history, GDPR | Phone | Signs in with Google (or checks out as a guest) without ever meeting the staff login; phone-OTP sign-in is hidden at launch (decision 2026-10-06 SMS deferred); recovers a paid order in any tab (PRD 06) |
 | **Guest** | none (anonymous) | n/a | Marketing pages, QR table ordering, guest checkout, order/delivery/waitlist trackers, public display board | Phone, TV | Works with no cookies; sees the same total the server charges |
 
-Sources: `GLOBAL-PERMISSIONS-AND-FEATURES-MF-02`, `GLOBAL-BUSINESS-CONTEXT-MF-01`, `current/global/business-context.md` §6, `backend/src/lib/common/utils/business-membership.util.ts`.
+Sources: `GLOBAL-PERMISSIONS-AND-FEATURES-MF-02`, `GLOBAL-BUSINESS-CONTEXT-MF-01`, `current/global/business-context.md` §6, `apps/api/src/lib/common/utils/business-membership.util.ts`.
 
 ---
 
 ## 2. Roles and permissions model
 
-`packages/domain` generates every value below from `backend/src/lib/auth/roles.constants.ts` and `business-membership.util.ts`. The rebuild never hand-writes a role string (GAPS-35).
+`packages/domain` generates every value below from `apps/api/src/lib/auth/roles.constants.ts` and `business-membership.util.ts`. The rebuild never hand-writes a role string (GAPS-35).
 
 ### 2.1 Roles
 | Role | Scope | Rank | Owner role? | Assignable through Team? |
@@ -338,7 +338,7 @@ Area PRDs own code families that only they emit (assistant `NO_PROVIDER`, `QUOTA
 ### 7.3 Requirements
 | ID | Requirement | Acceptance criteria (testable) | Traces to |
 |---|---|---|---|
-| `FND-FR-40` | `ApiError` and the generated `ErrorCode` enum per §7.1. | Contract test: every `code:` literal in `backend/src` exists in the enum. | GAPS-19, `GLOBAL-API-CLIENT-SA-03`, `GLOBAL-ERRORS-MF-01` |
+| `FND-FR-40` | `ApiError` and the generated `ErrorCode` enum per §7.1. | Contract test: every `code:` literal in `apps/api/src` exists in the enum. | GAPS-19, `GLOBAL-API-CLIENT-SA-03`, `GLOBAL-ERRORS-MF-01` |
 | `FND-FR-41` | A per-code handler map in `client-core` implements §7.2; precedence per §7.1. | Test: every code in README "Rebuild requirements", errors.md §2 and §7.2 has a handler; a 400 with `message` shows that message verbatim. | GAPS-19, `GLOBAL-ERRORS-MF-01`, `-SA-02`, `GLOBAL-README-MF-05` |
 | `FND-FR-42` | Retry timing for 429/`RATE_LIMITED`/`OTP_RATE_LIMITED` per §7.2. | Mock 429 with `Retry-After: 12`: the control is disabled for 12 s with a countdown. | GAPS-21, `GLOBAL-ERRORS-MF-04`, `LOGIN-MF-07` |
 | `FND-FR-43` | Validation 400s map `details` field paths onto form fields; anything unmapped shows above the form. | A 400 for `name` marks the name field. | GAPS-41 |

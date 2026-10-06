@@ -34,14 +34,14 @@ follow the same route. Full detail lives in the code.
 
 Account-level portfolio rollup across every business the caller belongs to.
 
-- Backend: `backend/src/modules/account/` (`account.service.ts` does the aggregation, `account.util.ts` the windowing/bucketing, both covered by specs).
+- Backend: `apps/api/src/modules/account/` (`account.service.ts` does the aggregation, `account.util.ts` the windowing/bucketing, both covered by specs).
 - Frontend: `frontend/src/lib/api/account-dashboard.ts`; `period` now lives in a `?period=` search param driven by `dashboard/+page.ts`.
 - Mock `frontend/src/lib/mock/account-dashboard.ts` deleted.
 
 Two contract changes were made during cutover, both deliberate:
 
-- **`currency` + `mixedCurrency` were added to the response.** The original contract had a bare `revenue: number`, but businesses each bill in their own currency and the platform deliberately does no FX conversion (`backend/src/lib/common/utils/money.util.ts`; `Order.fxRate` is always NULL). The endpoint therefore reports the **dominant** currency — the one carrying the most orders in the window — and **excludes** businesses billing in anything else rather than summing across them. `mixedCurrency` tells the UI to say so, which the dashboard renders as a note under the hero.
-- **The path is `/api/v1/...`, not `/api/...`.** The global prefix is `api/v1` (`backend/src/main.ts`), which the original entry and `CLAUDE.md` both got wrong.
+- **`currency` + `mixedCurrency` were added to the response.** The original contract had a bare `revenue: number`, but businesses each bill in their own currency and the platform deliberately does no FX conversion (`apps/api/src/lib/common/utils/money.util.ts`; `Order.fxRate` is always NULL). The endpoint therefore reports the **dominant** currency — the one carrying the most orders in the window — and **excludes** businesses billing in anything else rather than summing across them. `mixedCurrency` tells the UI to say so, which the dashboard renders as a note under the hero.
+- **The path is `/api/v1/...`, not `/api/...`.** The global prefix is `api/v1` (`apps/api/src/main.ts`), which the original entry and `CLAUDE.md` both got wrong.
 
 Known limits, deliberate:
 

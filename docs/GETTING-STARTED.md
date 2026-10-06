@@ -576,7 +576,7 @@ If you're in India and need GST-compliant e-invoices:
 
 - **Documentation**: See the `docs/` folder in the parent repo
 - **Technical Reference**:
-  - [Backend Setup](../backend/README.md) — for administrators and developers
+  - [Backend Setup](../apps/api/README.md) — for administrators and developers
   - [Frontend Setup](../frontend/README.md) — for developers
 - **Parent Repo README**: [../README.md](../README.md) — full feature matrix and architecture
 

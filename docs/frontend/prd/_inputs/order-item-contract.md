@@ -1,6 +1,6 @@
 # Order item contract (POS, online, QR): PRD input
 
-Pinned by `backend/src/modules/order/order-money.spec.ts` (commit `391c1fd`). Applies to `POST /business/:businessId/orders` and `POST /business/:businessId/orders/quote`. The online and QR checkouts price through the same engine.
+Pinned by `apps/api/src/modules/order/order-money.spec.ts` (commit `391c1fd`). Applies to `POST /business/:businessId/orders` and `POST /business/:businessId/orders/quote`. The online and QR checkouts price through the same engine.
 
 ## Item shape
 

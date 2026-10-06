@@ -2,7 +2,7 @@
 
 > Scope: `auth` (Better Auth staff instance + `/users/*` controller + 3 AM crons), `account`, `business` (incl. features + business types), `onboarding`, `team`, `franchise`, `subscription` (plans, checkout, Dodo webhook, retry cron, 4 AM / 5 AM crons), `admin`, `announcement`, `health`, `mail`, `search`, `notification.controller`.
 > Source of route list: `docs/api-audit/01-ENDPOINT-INVENTORY.md` (regenerated). Paths below are relative to `/api/v1` unless they start with `/api/auth`, `/webhook` or `/health`.
-> All file refs are relative to `backend/src/`. Read from code on branch `feat/customer-auth`, 2026-10-05.
+> All file refs are relative to `apps/api/src/`. Read from code on branch `feat/customer-auth`, 2026-10-05.
 > **CONFIRMED** = traced end to end in code. **SUSPECTED** = depends on runtime/provider behaviour I could not run (needs a test to settle).
 
 ---

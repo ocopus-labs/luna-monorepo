@@ -1,6 +1,6 @@
 # Review notes: settings pages
 
-Scope: the 15 pages under `current/pages/(protected)/[business]/[slug]/settings/**`, checked against `backend/src` on `fix/pre-launch-audit`, `docs/api-audit/routes.json` and FIX-LOG (including the Decisions table).
+Scope: the 15 pages under `current/pages/(protected)/[business]/[slug]/settings/**`, checked against `apps/api/src` on `fix/pre-launch-audit`, `docs/api-audit/routes.json` and FIX-LOG (including the Decisions table).
 
 ## Cross-cutting problems (3+ pages)
 

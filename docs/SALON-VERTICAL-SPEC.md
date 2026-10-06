@@ -29,11 +29,11 @@ is roughly three layers deep and then stops.
 `appointments`, `services`, `memberships`, `classes` exist **only** as entries in
 `FEATURE_REGISTRY`. There is:
 
-- no backend module (`backend/src/modules/` has no `appointment/`, `service/`, `membership/`, `class/`)
+- no backend module (`apps/api/src/modules/` has no `appointment/`, `service/`, `membership/`, `class/`)
 - no Prisma model (`grep -E "^model (Appointment|Service|Membership|Class)"` → empty)
 - no frontend route (`(protected)/[business]/[slug]/` has no `appointments/`, `services/`)
 
-`grep -ril appointment backend/src` returns four files, all of them config or label tables.
+`grep -ril appointment apps/api/src` returns four files, all of them config or label tables.
 
 And those four slugs are the **`defaultExtras`** for exactly the verticals that need them —
 `feature-registry.ts:344` (salon), `:360` (spa), `:376` (gym), `:391` (clinic). So the
@@ -141,7 +141,7 @@ restaurant, cafe, bar, food_truck, salon, spa, gym, retail, clinic, other.
   covering all ten types (`bar` and `retail` had been falling back to raw resource names).
 - Dropped the second `BusinessType` union in `lib/auth`; the frontend's two unions collapsed
   into one derived from `VALID_BUSINESS_TYPES`.
-- Guards: `backend/.../business-types.spec.ts` asserts the three backend lists agree;
+- Guards: `apps/api/.../business-types.spec.ts` asserts the three backend lists agree;
   `frontend/scripts/check-business-types.mjs` (wired into `npm run lint`) diffs the frontend
   copy against the backend across the repo boundary.
 
@@ -460,7 +460,7 @@ Original plan follows, for the record.
 
 ---
 
-The one genuinely new module. `backend/src/modules/appointment/` per the standard layout.
+The one genuinely new module. `apps/api/src/modules/appointment/` per the standard layout.
 
 **New model:**
 

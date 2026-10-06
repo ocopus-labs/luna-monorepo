@@ -22,7 +22,7 @@ Four critical operational features missing from the UX spec implementation.
 **No schema changes needed** — Order model already stores status as string, timestamps as JSON.
 
 **Files to modify**:
-- `backend/src/modules/order/order.service.ts` — `updateItemStatus()`, `updateOrderStatus()`
+- `apps/api/src/modules/order/order.service.ts` — `updateItemStatus()`, `updateOrderStatus()`
 
 ---
 
@@ -46,10 +46,10 @@ Four critical operational features missing from the UX spec implementation.
 **No schema changes needed** — items stored as JSON.
 
 **Files to modify**:
-- `backend/src/modules/order/interfaces/order.interface.ts` — extend `OrderItem`
-- `backend/src/modules/order/order.service.ts` — new `cancelItem()` method
-- `backend/src/modules/order/order.controller.ts` — new endpoint
-- `backend/src/modules/order/dto/` — new `CancelItemDto`
+- `apps/api/src/modules/order/interfaces/order.interface.ts` — extend `OrderItem`
+- `apps/api/src/modules/order/order.service.ts` — new `cancelItem()` method
+- `apps/api/src/modules/order/order.controller.ts` — new endpoint
+- `apps/api/src/modules/order/dto/` — new `CancelItemDto`
 
 ---
 
@@ -87,9 +87,9 @@ Four critical operational features missing from the UX spec implementation.
 **No schema changes needed** — merge metadata stored in audit trail JSON.
 
 **Files to modify**:
-- `backend/src/modules/order/order.service.ts` — `transferOrder()`, `mergeOrders()`, `splitOrder()`
-- `backend/src/modules/order/order.controller.ts` — 3 new endpoints
-- `backend/src/modules/order/dto/` — `TransferOrderDto`, `MergeOrderDto`, `SplitOrderDto`
+- `apps/api/src/modules/order/order.service.ts` — `transferOrder()`, `mergeOrders()`, `splitOrder()`
+- `apps/api/src/modules/order/order.controller.ts` — 3 new endpoints
+- `apps/api/src/modules/order/dto/` — `TransferOrderDto`, `MergeOrderDto`, `SplitOrderDto`
 
 ---
 

@@ -1,6 +1,6 @@
 # MCP Tool Surface
 
-The MCP server (`backend/src/modules/mcp/`) exposes the platform to AI assistants
+The MCP server (`apps/api/src/modules/mcp/`) exposes the platform to AI assistants
 over Streamable HTTP, authenticated by a `pos_k_…` API key. This document covers
 the security model and — importantly — what is deliberately **not** exposed.
 
