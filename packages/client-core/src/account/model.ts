@@ -1,4 +1,3 @@
-import type { Schema } from '@ocopus/contract';
 import {
   CONSENT_TYPES,
   SUBSCRIPTION_STATUSES,
