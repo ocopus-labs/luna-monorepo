@@ -1,5 +1,5 @@
 import { toApiError } from '@ocopus/contract';
-import { apiUrl } from '../http/clients';
+import { DEFAULT_TIMEOUT_MS, apiUrl } from '../http/clients';
 
 /**
  * Staff authentication against Better Auth at `/api/auth` (PRD 00 §5,
@@ -67,6 +67,25 @@ export interface StaffAuth {
   }): Promise<{ url: string }>;
   /** Second factor after `two-factor` (Better Auth `twoFactor` plugin, TOTP). */
   verifyTotp(input: { code: string; trustDevice?: boolean }): Promise<{ user: StaffUser }>;
+  /** Second factor with a single-use backup code (`AUTH-FR-02`). */
+  verifyBackupCode(input: { code: string; trustDevice?: boolean }): Promise<{ user: StaffUser }>;
+  /**
+   * Create an account (`AUTH-FR-08`). Email verification is required, so no
+   * session is created; the API also answers a duplicate email the same way
+   * (no enumeration) unless it reports `USER_ALREADY_EXISTS*`.
+   */
+  signUpEmail(input: { name: string; email: string; password: string }): Promise<void>;
+  /** Email a 6-digit code (`type` per Better Auth emailOTP). */
+  sendVerificationOtp(input: {
+    email: string;
+    type: 'email-verification' | 'forget-password';
+  }): Promise<void>;
+  /** Verify an email address with its code (`AUTH-FR-05`, `-11`). */
+  verifyEmailOtp(input: { email: string; otp: string }): Promise<void>;
+  /** Step 1 of the email-OTP reset (`AUTH-FR-12`). */
+  requestPasswordReset(input: { email: string }): Promise<void>;
+  /** Step 2 of the email-OTP reset (`AUTH-FR-12`). */
+  resetPassword(input: { email: string; otp: string; password: string }): Promise<void>;
   signOut(): Promise<void>;
 }
 
@@ -79,6 +98,7 @@ export function createStaffAuth(options: StaffAuthOptions): StaffAuth {
       method,
       credentials: 'include',
       cache: 'no-store',
+      signal: AbortSignal.timeout(DEFAULT_TIMEOUT_MS),
       headers: {
         accept: 'application/json',
         ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
@@ -123,6 +143,30 @@ export function createStaffAuth(options: StaffAuthOptions): StaffAuth {
       const result = await call<{ user?: StaffUser }>('POST', '/two-factor/verify-totp', input);
       if (!result?.user) throw new Error('Verification returned no user');
       return { user: result.user };
+    },
+    async verifyBackupCode(input) {
+      const result = await call<{ user?: StaffUser }>(
+        'POST',
+        '/two-factor/verify-backup-code',
+        input,
+      );
+      if (!result?.user) throw new Error('Verification returned no user');
+      return { user: result.user };
+    },
+    async signUpEmail(input) {
+      await call('POST', '/sign-up/email', input);
+    },
+    async sendVerificationOtp(input) {
+      await call('POST', '/email-otp/send-verification-otp', input);
+    },
+    async verifyEmailOtp(input) {
+      await call('POST', '/email-otp/verify-email', input);
+    },
+    async requestPasswordReset(input) {
+      await call('POST', '/forget-password/email-otp', input);
+    },
+    async resetPassword(input) {
+      await call('POST', '/email-otp/reset-password', input);
     },
     async signOut() {
       await call('POST', '/sign-out', {});

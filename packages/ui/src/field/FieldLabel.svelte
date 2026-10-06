@@ -16,6 +16,7 @@
 </script>
 
 <Label.Root
+  id={field?.labelId}
   for={htmlFor ?? field?.controlId}
   class={cn(
     'text-sm leading-5 font-medium text-foreground select-none',

@@ -32,6 +32,7 @@
   let descriptions = $state(0);
   let errors = $state(0);
 
+  const labelId = `${uid}-label`;
   const descriptionId = `${uid}-description`;
   const errorId = `${uid}-error`;
 
@@ -39,6 +40,7 @@
     get controlId() {
       return controlId ?? `${uid}-control`;
     },
+    labelId,
     descriptionId,
     errorId,
     get invalid() {

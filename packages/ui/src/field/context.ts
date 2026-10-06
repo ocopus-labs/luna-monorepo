@@ -7,6 +7,8 @@ import { getContext, setContext } from 'svelte';
  */
 export interface FieldContext {
   readonly controlId: string;
+  /** Id of the `Field.Label`, for controls a `<label for>` can't name (radio groups, switches in cards). */
+  readonly labelId: string;
   readonly descriptionId: string;
   readonly errorId: string;
   readonly invalid: boolean;

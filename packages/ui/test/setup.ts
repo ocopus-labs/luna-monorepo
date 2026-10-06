@@ -22,3 +22,4 @@ if (!('ResizeObserver' in window)) {
   };
 }
 if (!Element.prototype.scrollIntoView) Element.prototype.scrollIntoView = () => {};
+if (!document.elementFromPoint) document.elementFromPoint = () => null;

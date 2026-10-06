@@ -12,3 +12,4 @@ export * from './errors';
 export * from './capabilities';
 export * from './can';
 export * from './nav';
+export * from './onboarding';

@@ -76,3 +76,25 @@ export {
   type SubscriptionView,
 } from './business/context';
 export { ApiError } from '@ocopus/contract';
+export {
+  AUTH_ERROR_HANDLERS,
+  BETTER_AUTH_ERROR_CODES,
+  NAME_MAX,
+  PASSWORD_MAX,
+  PASSWORD_MIN,
+  isAuthCode,
+  normaliseBackupCode,
+  toPresentedAuthError,
+  validateEmail,
+  validateName,
+  validateOtp,
+  validatePassword,
+  validatePasswordConfirm,
+  type BetterAuthErrorCode,
+} from './auth/auth-errors';
+export * from './onboarding/model';
+export * from './onboarding/api';
+export * from './onboarding/steps';
+export * from './onboarding/readiness';
+export * from './onboarding/csv';
+export * from './storage/registry';
