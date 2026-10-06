@@ -233,6 +233,13 @@ export const ERROR_CODES = {
       'The idempotency key was already used for a different request (order create, refund). Mint a new key for a new action; resend the original body to retry.',
   },
 
+  DELIVERY_ALREADY_ASSIGNED: {
+    httpStatus: 409,
+    area: 'orders',
+    description:
+      'The delivery for this order already has a driver (or has moved past pending); refresh the board.',
+  },
+
   // ── Payments ─────────────────────────────────────────────────────────
   PAYMENT_NOT_APPLIED: {
     httpStatus: 409,

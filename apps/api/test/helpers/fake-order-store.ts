@@ -94,6 +94,7 @@ export function createFakeOrderStore(extra: Record<string, any> = {}) {
     outboxEvent: record('outboxEvent'),
     orderItem: record('orderItem'),
     staffCommission: record('staffCommission'),
+    delivery: record('delivery'),
     // Rolls back only what this transaction wrote: a row another request
     // committed meanwhile (`beforeNextCreate`) survives, as it would.
     $transaction: jest.fn(async (cb: (tx: any) => Promise<unknown>) => {

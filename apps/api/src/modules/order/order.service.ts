@@ -30,6 +30,10 @@ import type {
 } from './interfaces';
 import { OrderGateway } from './order.gateway';
 import {
+  createPendingDelivery,
+  formatDeliveryAddress,
+} from 'src/modules/delivery/delivery-record';
+import {
   assertModifiersMatchMenu,
   groupOptionPrices,
 } from './order-modifier-validation';
@@ -962,6 +966,7 @@ export class OrderService {
     earnings: Awaited<ReturnType<OrderService['resolveCommissions']>>;
     idempotencyKey: string | null;
     idempotencyHash: string | null;
+    deliveryZone?: { zoneId: string; estimatedMinutes?: number | null };
   }) {
     const {
       businessId,
@@ -1034,6 +1039,21 @@ export class OrderService {
             notes: item.notes || null,
             status: item.status || 'pending',
           })),
+        });
+      }
+
+      // A delivery order gets its one delivery row now, in this transaction
+      // (BE-DLV-01, BE-14): pending, with the customer and the fee charged.
+      if (dto.orderType === 'delivery') {
+        await createPendingDelivery(tx, {
+          restaurantId: businessId,
+          orderId: created.id,
+          customerName: dto.customerInfo?.name,
+          customerPhone: dto.customerInfo?.phone,
+          customerAddress: formatDeliveryAddress(dto.customerInfo?.address),
+          deliveryFee: pricing.deliveryFee ?? 0,
+          zoneId: p.deliveryZone?.zoneId,
+          estimatedMinutes: p.deliveryZone?.estimatedMinutes,
         });
       }
 

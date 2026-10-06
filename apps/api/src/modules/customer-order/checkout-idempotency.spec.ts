@@ -305,3 +305,28 @@ describe('online and QR modifier validation (CUS-17)', () => {
     expect(store.orders).toHaveLength(0);
   });
 });
+
+describe('online delivery checkout creates the pending delivery (BE-DLV-01)', () => {
+  it('one row with the customer, address and notes, in the order transaction', async () => {
+    const { online, store } = world();
+    const body = {
+      ...(onlineBody() as object),
+      orderType: 'delivery',
+      deliveryAddress: '12 MG Road, Pune 411001',
+      deliveryNotes: 'Ring twice',
+    } as never;
+    const first = await online.checkout('shop', body);
+    await online.checkout('shop', body);
+
+    const deliveries = store.sideEffects.filter((e) => e.table === 'delivery');
+    expect(deliveries).toHaveLength(1);
+    expect(deliveries[0].data).toMatchObject({
+      orderId: first.order.id,
+      status: 'pending',
+      customerName: 'Asha',
+      customerPhone: '+919800000001',
+      customerAddress: '12 MG Road, Pune 411001',
+      notes: 'Ring twice',
+    });
+  });
+});

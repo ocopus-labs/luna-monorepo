@@ -607,7 +607,7 @@ model Order {
   payments                Payment[]
   orderItems              OrderItem[]
   receiptDeliveries       ReceiptDelivery[]
-  deliveries              Delivery[]
+  delivery                Delivery?
   appointment             Appointment?
   staffCommissions        StaffCommission[]
 
@@ -2142,9 +2142,12 @@ model DeliveryZone {
 model Delivery {
   id               String    @id @default(uuid())
   restaurantId     String    @map("restaurant_id")
-  orderId          String    @map("order_id")
+  // One delivery per order (BE-14): created `pending` with the order
+  // (BE-DLV-01); assigning a driver updates that row.
+  orderId          String    @unique @map("order_id")
   driverId         String?   @map("driver_id")
   zoneId           String?   @map("zone_id")
+  // pending | assigned | picked_up | in_transit | delivered | failed | cancelled
   status           String    @default("pending")
   customerAddress  String    @map("customer_address")
   customerPhone    String    @map("customer_phone")
@@ -2167,7 +2170,6 @@ model Delivery {
   @@index([restaurantId, status])
   @@index([driverId, status])
   @@index([trackingToken])
-  @@index([orderId])
   @@map("deliveries")
 }
 

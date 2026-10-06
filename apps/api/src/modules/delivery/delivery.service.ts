@@ -1,12 +1,16 @@
-import * as crypto from 'crypto';
 import {
   Injectable,
   Logger,
   NotFoundException,
   BadRequestException,
+  ConflictException,
 } from '@nestjs/common';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { CreateDriverDto, UpdateDriverDto } from './dto';
+import {
+  createPendingDelivery,
+  formatDeliveryAddress,
+} from './delivery-record';
 
 const VALID_TRANSITIONS: Record<string, string[]> = {
   pending: ['assigned'],
@@ -15,7 +19,7 @@ const VALID_TRANSITIONS: Record<string, string[]> = {
   in_transit: ['delivered', 'failed'],
 };
 
-const TERMINAL_STATUSES = ['delivered', 'failed'];
+const TERMINAL_STATUSES = ['delivered', 'failed', 'cancelled'];
 
 @Injectable()
 export class DeliveryService {
@@ -76,6 +80,15 @@ export class DeliveryService {
     });
   }
 
+  /**
+   * Assign a driver to an order's delivery (BE-14).
+   *
+   * Updates the order's one delivery row (created `pending` with the order,
+   * BE-DLV-01) instead of inserting another. An order placed before that
+   * existed gets its row here, filled from the order. Only a `pending`
+   * delivery can be assigned; the conditional updates make two concurrent
+   * assigns of the same order, or of the same driver, resolve to one winner.
+   */
   async assignDelivery(businessId: string, orderId: string, driverId: string) {
     const order = await this.prisma.order.findFirst({
       where: { id: orderId, restaurantId: businessId },
@@ -83,6 +96,9 @@ export class DeliveryService {
 
     if (!order) {
       throw new NotFoundException('Order not found');
+    }
+    if (order.status === 'cancelled') {
+      throw new BadRequestException('This order is cancelled');
     }
 
     const driver = await this.prisma.deliveryDriver.findFirst({
@@ -97,43 +113,111 @@ export class DeliveryService {
       throw new BadRequestException('Driver is currently busy');
     }
 
-    const trackingToken = crypto.randomBytes(16).toString('hex');
+    const delivery = await this.prisma.$transaction(async (tx) => {
+      // Claim the driver first: only one assign can flip them to busy.
+      const claimed = await tx.deliveryDriver.updateMany({
+        where: {
+          id: driverId,
+          restaurantId: businessId,
+          isActive: true,
+          status: { not: 'busy' },
+        },
+        data: { status: 'busy' },
+      });
+      if (claimed.count !== 1) {
+        throw new BadRequestException('Driver is currently busy');
+      }
 
-    const [delivery] = await this.prisma.$transaction([
-      this.prisma.delivery.create({
-        data: {
+      const existing = await tx.delivery.findFirst({
+        where: { orderId, restaurantId: businessId },
+        select: { id: true, status: true },
+      });
+
+      let deliveryId: string;
+      if (!existing) {
+        // An order from before deliveries were created with the order.
+        const info = (order.customerInfo ?? {}) as {
+          name?: string;
+          phone?: string;
+          address?: Parameters<typeof formatDeliveryAddress>[0];
+        };
+        const pricing = (order.pricing ?? {}) as { deliveryFee?: number };
+        const row = await createPendingDelivery(tx, {
           restaurantId: businessId,
           orderId,
-          driverId,
-          status: 'assigned',
+          customerName: info.name,
+          customerPhone: info.phone,
           customerAddress:
-            ((order as Record<string, unknown>).deliveryAddress as string) ||
-            '',
-          customerPhone:
-            ((order as Record<string, unknown>).customerPhone as string) || '',
-          customerName:
-            ((order as Record<string, unknown>).customerName as string) || null,
-          deliveryFee:
-            ((order as Record<string, unknown>).deliveryFee as number) || 0,
-          trackingToken,
-          assignedAt: new Date(),
-        },
-        include: {
-          driver: true,
-          order: true,
-        },
-      }),
-      this.prisma.deliveryDriver.update({
-        where: { id: driverId },
-        data: { status: 'busy' },
-      }),
-    ]);
+            order.deliveryAddress || formatDeliveryAddress(info.address),
+          deliveryFee: Number(pricing.deliveryFee ?? 0),
+          notes: order.deliveryNotes,
+        });
+        deliveryId = row.id;
+      } else {
+        deliveryId = existing.id;
+      }
+
+      const assigned = await tx.delivery.updateMany({
+        where: { id: deliveryId, restaurantId: businessId, status: 'pending' },
+        data: { driverId, status: 'assigned', assignedAt: new Date() },
+      });
+      if (assigned.count !== 1) {
+        throw new ConflictException({
+          code: 'DELIVERY_ALREADY_ASSIGNED',
+          message:
+            'This delivery already has a driver. Refresh the board to see its current state.',
+        });
+      }
+
+      return tx.delivery.findFirst({
+        where: { id: deliveryId, restaurantId: businessId },
+        include: { driver: true, order: true },
+      });
+    });
 
     this.logger.log(
-      `Delivery assigned: order=${orderId} driver=${driverId} token=${trackingToken}`,
+      `Delivery assigned: order=${orderId} driver=${driverId} delivery=${delivery?.id}`,
     );
 
     return delivery;
+  }
+
+  /**
+   * Close an order's delivery when the order is cancelled (BE-DLV-01): it
+   * leaves the board, and its driver, if any, is free again. A delivery that
+   * already finished is left as it is.
+   */
+  async closeForCancelledOrder(businessId: string, orderId: string) {
+    const delivery = await this.prisma.delivery.findFirst({
+      where: {
+        orderId,
+        restaurantId: businessId,
+        status: { notIn: TERMINAL_STATUSES },
+      },
+      select: { id: true, driverId: true },
+    });
+    if (!delivery) return null;
+
+    await this.prisma.$transaction(async (tx) => {
+      const closed = await tx.delivery.updateMany({
+        where: {
+          id: delivery.id,
+          restaurantId: businessId,
+          status: { notIn: TERMINAL_STATUSES },
+        },
+        data: { status: 'cancelled' },
+      });
+      if (closed.count === 1 && delivery.driverId) {
+        await tx.deliveryDriver.updateMany({
+          where: { id: delivery.driverId, restaurantId: businessId },
+          data: { status: 'available' },
+        });
+      }
+    });
+    this.logger.log(
+      `Delivery ${delivery.id} closed: order ${orderId} cancelled`,
+    );
+    return delivery.id;
   }
 
   async updateDeliveryStatus(

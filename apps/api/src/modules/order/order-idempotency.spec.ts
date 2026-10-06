@@ -201,3 +201,56 @@ describe('POS createOrder — idempotency key (BE-01)', () => {
     }
   });
 });
+
+describe('POS createOrder: a delivery order gets its pending delivery (BE-DLV-01)', () => {
+  const deliveryCart = () =>
+    ({
+      orderType: 'delivery',
+      customerInfo: {
+        name: 'Asha',
+        phone: '+919800000001',
+        address: { street: '12 MG Road', city: 'Pune', postalCode: '411001' },
+      },
+      items: [
+        { menuItemId: 'm-1', name: 'Burger', quantity: 1, basePrice: 100 },
+      ],
+      idempotencyKey: 'dlv-key-01',
+    }) as never;
+
+  it('writes one pending delivery inside the order transaction', async () => {
+    const { service, store } = setup();
+    const { order } = await create(service, deliveryCart());
+
+    const deliveries = store.sideEffects.filter((e) => e.table === 'delivery');
+    expect(deliveries).toHaveLength(1);
+    expect(deliveries[0].data).toMatchObject({
+      restaurantId: 'r-1',
+      orderId: order.id,
+      status: 'pending',
+      customerName: 'Asha',
+      customerPhone: '+919800000001',
+      customerAddress: '12 MG Road, Pune, 411001',
+      trackingToken: expect.any(String),
+    });
+
+    // A retry replays the order and writes no second delivery.
+    await create(service, deliveryCart());
+    expect(
+      store.sideEffects.filter((e) => e.table === 'delivery'),
+    ).toHaveLength(1);
+  });
+
+  it('rolls the delivery back with the order', async () => {
+    const { service, store } = setup();
+    store.client.outboxEvent.create.mockRejectedValueOnce(new Error('boom'));
+    await expect(create(service, deliveryCart())).rejects.toThrow('boom');
+    expect(store.orders).toHaveLength(0);
+    expect(store.sideEffects).toHaveLength(0);
+  });
+
+  it('takeaway orders get no delivery row', async () => {
+    const { service, store } = setup();
+    await create(service, cart());
+    expect(store.sideEffects.some((e) => e.table === 'delivery')).toBe(false);
+  });
+});

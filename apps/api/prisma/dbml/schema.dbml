@@ -501,7 +501,7 @@ Table orders {
   payments payments [not null]
   orderItems order_items_rel [not null]
   receiptDeliveries receipt_deliveries [not null]
-  deliveries deliveries [not null]
+  delivery deliveries
   appointment appointments
   staffCommissions staff_commissions [not null]
 
@@ -1602,7 +1602,7 @@ Table delivery_zones {
 Table deliveries {
   id String [pk]
   restaurantId String [not null]
-  orderId String [not null]
+  orderId String [unique, not null]
   driverId String
   zoneId String
   status String [not null, default: 'pending']
@@ -2045,7 +2045,7 @@ Ref: delivery_zones.restaurantId > restaurants.id [delete: Cascade]
 
 Ref: deliveries.restaurantId > restaurants.id [delete: Cascade]
 
-Ref: deliveries.orderId > orders.id
+Ref: deliveries.orderId - orders.id
 
 Ref: deliveries.driverId > delivery_drivers.id
 

@@ -7,6 +7,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { createPendingDelivery } from 'src/modules/delivery/delivery-record';
 import {
   assertModifiersMatchMenu,
   groupOptionPrices,
@@ -940,6 +941,20 @@ export class OnlineOrderService {
             auditTrail: auditTrail as unknown as object[],
           },
         });
+
+        // The order's one delivery row, pending, in this transaction
+        // (BE-DLV-01, BE-14), with the customer and the fee charged (CUS-16).
+        if (dto.orderType === 'delivery') {
+          await createPendingDelivery(tx, {
+            restaurantId: restaurant.id,
+            orderId: created.id,
+            customerName: dto.customerName,
+            customerPhone: dto.customerPhone,
+            customerAddress: dto.deliveryAddress ?? '',
+            deliveryFee: pricing.deliveryFee ?? 0,
+            notes: dto.deliveryNotes,
+          });
+        }
 
         // Record the redemption inside the same transaction so the usage counter
         // and the order commit atomically (money-path invariant).
