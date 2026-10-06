@@ -12,7 +12,7 @@
     "api/auth/(.*)",
     "api/customer-auth/(.*)"
   ],
-  "routeCount": 504,
+  "routeCount": 506,
   "routes": [
     {
       "method": "GET",
@@ -11704,6 +11704,31 @@
     },
     {
       "method": "POST",
+      "path": "/api/v1/uploads/images",
+      "routePath": "/uploads/images",
+      "controller": "MediaController",
+      "handler": "uploadImage",
+      "file": "src/modules/media/media.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "throttle": {
+        "long": {
+          "ttl": 60000,
+          "limit": 10
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
       "path": "/api/v1/users/consent",
       "routePath": "/users/consent",
       "controller": "AuthController",
@@ -11748,6 +11773,26 @@
       "routePath": "/users/me",
       "controller": "AuthController",
       "handler": "requestDeletion",
+      "file": "src/modules/auth/auth.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/users/me",
+      "routePath": "/users/me",
+      "controller": "AuthController",
+      "handler": "getProfile",
       "file": "src/modules/auth/auth.controller.ts",
       "mounted": true,
       "public": false,

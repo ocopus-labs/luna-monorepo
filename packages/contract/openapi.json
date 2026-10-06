@@ -1,6 +1,186 @@
 {
   "components": {
     "schemas": {
+      "AccountDashboardDto": {
+        "properties": {
+          "activity": {
+            "items": {
+              "$ref": "#/components/schemas/ActivityEventDto"
+            },
+            "type": "array"
+          },
+          "byBusiness": {
+            "items": {
+              "$ref": "#/components/schemas/BusinessPerformanceDto"
+            },
+            "type": "array"
+          },
+          "currency": {
+            "description": "ISO 4217 code every money figure here is in.",
+            "type": "string"
+          },
+          "mixedCurrency": {
+            "description": "True when some outlets bill in another currency; they are omitted.",
+            "type": "boolean"
+          },
+          "peakHours": {
+            "items": {
+              "$ref": "#/components/schemas/PeakHourPointDto"
+            },
+            "type": "array"
+          },
+          "period": {
+            "enum": [
+              "today",
+              "7d",
+              "30d",
+              "month",
+              "year"
+            ],
+            "type": "string"
+          },
+          "revenueSeries": {
+            "items": {
+              "$ref": "#/components/schemas/RevenuePointDto"
+            },
+            "type": "array"
+          },
+          "topItems": {
+            "items": {
+              "$ref": "#/components/schemas/TopItemDto"
+            },
+            "type": "array"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/AccountTotalsDto"
+          }
+        },
+        "required": [
+          "period",
+          "currency",
+          "mixedCurrency",
+          "totals",
+          "revenueSeries",
+          "byBusiness",
+          "peakHours",
+          "topItems",
+          "activity"
+        ],
+        "type": "object"
+      },
+      "AccountDashboardResponseDto": {
+        "properties": {
+          "dashboard": {
+            "$ref": "#/components/schemas/AccountDashboardDto"
+          }
+        },
+        "required": [
+          "dashboard"
+        ],
+        "type": "object"
+      },
+      "AccountOwnsBusinessesErrorDto": {
+        "properties": {
+          "code": {
+            "enum": [
+              "ACCOUNT_OWNS_BUSINESSES"
+            ],
+            "type": "string"
+          },
+          "details": {
+            "$ref": "#/components/schemas/DeletionBlockersDto"
+          },
+          "message": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "statusCode": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "code",
+          "statusCode",
+          "message",
+          "details"
+        ],
+        "type": "object"
+      },
+      "AccountTotalsDto": {
+        "properties": {
+          "avgOrderValue": {
+            "$ref": "#/components/schemas/MetricValueDto"
+          },
+          "newCustomers": {
+            "$ref": "#/components/schemas/MetricValueDto"
+          },
+          "orders": {
+            "$ref": "#/components/schemas/MetricValueDto"
+          },
+          "refunds": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MetricValueDto"
+              }
+            ],
+            "description": "Down is good."
+          },
+          "revenue": {
+            "$ref": "#/components/schemas/MetricValueDto"
+          }
+        },
+        "required": [
+          "revenue",
+          "orders",
+          "avgOrderValue",
+          "newCustomers",
+          "refunds"
+        ],
+        "type": "object"
+      },
+      "ActivityEventDto": {
+        "properties": {
+          "amount": {
+            "type": "number"
+          },
+          "businessName": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "order",
+              "refund",
+              "staff",
+              "stock",
+              "payout"
+            ],
+            "type": "string"
+          },
+          "minutesAgo": {
+            "type": "number"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "title",
+          "description",
+          "businessName",
+          "minutesAgo"
+        ],
+        "type": "object"
+      },
       "AddBusinessToFranchiseDto": {
         "properties": {
           "businessId": {
@@ -286,6 +466,18 @@
         },
         "type": "object"
       },
+      "BillingPortalResponseDto": {
+        "properties": {
+          "url": {
+            "description": "Provider customer portal (invoices, payment method).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "type": "object"
+      },
       "BranchSessionDto": {
         "properties": {
           "messageId": {
@@ -457,6 +649,35 @@
         "required": [
           "ids",
           "action"
+        ],
+        "type": "object"
+      },
+      "BusinessAlertDto": {
+        "properties": {
+          "kind": {
+            "enum": [
+              "stock",
+              "payment",
+              "sync",
+              "subscription"
+            ],
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "severity": {
+            "enum": [
+              "warning",
+              "destructive"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "severity",
+          "message"
         ],
         "type": "object"
       },
@@ -747,6 +968,75 @@
         ],
         "type": "object"
       },
+      "BusinessOwnerSubscriptionResponseDto": {
+        "properties": {
+          "subscription": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SubscriptionDto"
+              }
+            ],
+            "description": "null = the owner has no active subscription (FREE rules apply).",
+            "nullable": true,
+            "type": "object"
+          }
+        },
+        "required": [
+          "subscription"
+        ],
+        "type": "object"
+      },
+      "BusinessPerformanceDto": {
+        "properties": {
+          "avgOrderValue": {
+            "type": "number"
+          },
+          "businessId": {
+            "type": "string"
+          },
+          "orders": {
+            "type": "number"
+          },
+          "revenue": {
+            "type": "number"
+          },
+          "revenueChange": {
+            "type": "number"
+          },
+          "share": {
+            "description": "Fraction of portfolio revenue, 0-1.",
+            "type": "number"
+          },
+          "sparkline": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "open",
+              "closed",
+              "attention"
+            ],
+            "type": "string"
+          },
+          "statusNote": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "businessId",
+          "revenue",
+          "revenueChange",
+          "share",
+          "orders",
+          "avgOrderValue",
+          "sparkline"
+        ],
+        "type": "object"
+      },
       "BusinessSettingsDto": {
         "properties": {
           "currency": {
@@ -869,6 +1159,84 @@
         ],
         "type": "object"
       },
+      "BusinessSummariesResponseDto": {
+        "properties": {
+          "summaries": {
+            "items": {
+              "$ref": "#/components/schemas/BusinessSummaryDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "summaries"
+        ],
+        "type": "object"
+      },
+      "BusinessSummaryDto": {
+        "properties": {
+          "activeStaffNow": {
+            "type": "number"
+          },
+          "alerts": {
+            "items": {
+              "$ref": "#/components/schemas/BusinessAlertDto"
+            },
+            "type": "array"
+          },
+          "businessId": {
+            "type": "string"
+          },
+          "currency": {
+            "description": "This outlet's own currency.",
+            "type": "string"
+          },
+          "isOpenNow": {
+            "type": "boolean"
+          },
+          "lastActivityMinutesAgo": {
+            "nullable": true,
+            "type": "number"
+          },
+          "pendingOrders": {
+            "type": "number"
+          },
+          "revenueChange": {
+            "type": "number"
+          },
+          "sparkline": {
+            "description": "Last 7 days of revenue, oldest to newest.",
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "staffCount": {
+            "type": "number"
+          },
+          "todayOrders": {
+            "type": "number"
+          },
+          "todayRevenue": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "businessId",
+          "isOpenNow",
+          "todayRevenue",
+          "todayOrders",
+          "revenueChange",
+          "sparkline",
+          "staffCount",
+          "activeStaffNow",
+          "pendingOrders",
+          "alerts",
+          "lastActivityMinutesAgo",
+          "currency"
+        ],
+        "type": "object"
+      },
       "CancelItemDto": {
         "properties": {
           "note": {
@@ -902,6 +1270,21 @@
         ],
         "type": "object"
       },
+      "ChangePlanResponseDto": {
+        "properties": {
+          "checkoutUrl": {
+            "description": "Present when the change needs a checkout (no paid subscription yet).",
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "type": "object"
+      },
       "ChatMessageDto": {
         "properties": {
           "id": {
@@ -926,6 +1309,18 @@
         "required": [
           "role",
           "parts"
+        ],
+        "type": "object"
+      },
+      "CheckoutResponseDto": {
+        "properties": {
+          "checkoutUrl": {
+            "description": "Hosted checkout page; send the browser there.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "checkoutUrl"
         ],
         "type": "object"
       },
@@ -1321,7 +1716,7 @@
             "type": "object"
           },
           "currency": {
-            "maxLength": 10,
+            "description": "ISO 4217, upper case (`INR`).",
             "type": "string"
           },
           "palette": {
@@ -1583,6 +1978,7 @@
             "type": "string"
           },
           "currency": {
+            "description": "ISO 4217, upper case (`INR`).",
             "type": "string"
           },
           "description": {
@@ -2238,7 +2634,7 @@
         "properties": {
           "currency": {
             "default": "INR",
-            "maxLength": 10,
+            "description": "ISO 4217, upper case.",
             "type": "string"
           },
           "description": {
@@ -2892,6 +3288,88 @@
         ],
         "type": "object"
       },
+      "DataExportResponseDto": {
+        "properties": {
+          "data": {
+            "additionalProperties": true,
+            "description": "The export document; save it as JSON.",
+            "type": "object"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "data"
+        ],
+        "type": "object"
+      },
+      "DeletionBlockerDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "slug"
+        ],
+        "type": "object"
+      },
+      "DeletionBlockersDto": {
+        "properties": {
+          "businesses": {
+            "items": {
+              "$ref": "#/components/schemas/DeletionBlockerDto"
+            },
+            "type": "array"
+          },
+          "franchises": {
+            "items": {
+              "$ref": "#/components/schemas/DeletionBlockerDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "businesses",
+          "franchises"
+        ],
+        "type": "object"
+      },
+      "DeletionStatusResponseDto": {
+        "properties": {
+          "deletionRequestedAt": {
+            "description": "Null after a cancel.",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "deletionScheduledFor": {
+            "description": "When the account is anonymised; null after a cancel.",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "deletionRequestedAt",
+          "deletionScheduledFor"
+        ],
+        "type": "object"
+      },
       "DeliveryLocationDto": {
         "properties": {
           "lat": {
@@ -3466,6 +3944,30 @@
         ],
         "type": "object"
       },
+      "MetricValueDto": {
+        "properties": {
+          "change": {
+            "description": "Signed percentage vs the comparison window; 0 with no prior data.",
+            "type": "number"
+          },
+          "sparkline": {
+            "description": "Oldest to newest.",
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "value": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "value",
+          "change",
+          "sparkline"
+        ],
+        "type": "object"
+      },
       "ModifierGroupOptionDto": {
         "properties": {
           "id": {
@@ -3491,6 +3993,76 @@
         "required": [
           "name",
           "price"
+        ],
+        "type": "object"
+      },
+      "MySubscriptionDto": {
+        "properties": {
+          "cancelAtPeriodEnd": {
+            "description": "True when the plan ends at `currentPeriodEnd` (`POST /resume` undoes it).",
+            "type": "boolean"
+          },
+          "canceledAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "currentPeriodEnd": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "currentPeriodStart": {
+            "description": "Billing period (the provider's anniversary dates).",
+            "format": "date-time",
+            "type": "string"
+          },
+          "hasBillingAccount": {
+            "description": "True once a billing account exists, so `POST /portal` can open.",
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/SubscriptionPlanDto"
+          },
+          "status": {
+            "description": "`active` | `trialing` | `past_due` (payment failed, still on the plan).",
+            "type": "string"
+          },
+          "trialEnd": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "trialStart": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "hasBillingAccount",
+          "id",
+          "status",
+          "plan",
+          "currentPeriodStart",
+          "currentPeriodEnd",
+          "cancelAtPeriodEnd",
+          "canceledAt",
+          "trialStart",
+          "trialEnd"
+        ],
+        "type": "object"
+      },
+      "MySubscriptionResponseDto": {
+        "properties": {
+          "subscription": {
+            "$ref": "#/components/schemas/MySubscriptionDto"
+          }
+        },
+        "required": [
+          "subscription"
         ],
         "type": "object"
       },
@@ -4155,6 +4727,56 @@
         ],
         "type": "object"
       },
+      "PeakHourPointDto": {
+        "properties": {
+          "hour": {
+            "type": "string"
+          },
+          "orders": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "hour",
+          "orders"
+        ],
+        "type": "object"
+      },
+      "PlanFeaturesDto": {
+        "properties": {
+          "analytics": {
+            "enum": [
+              "basic",
+              "advanced"
+            ],
+            "type": "string"
+          },
+          "api": {
+            "type": "boolean"
+          },
+          "expenses": {
+            "type": "boolean"
+          },
+          "inventory": {
+            "type": "boolean"
+          },
+          "kitchenDisplay": {
+            "type": "boolean"
+          },
+          "whiteLabel": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "analytics",
+          "kitchenDisplay",
+          "inventory",
+          "expenses",
+          "api",
+          "whiteLabel"
+        ],
+        "type": "object"
+      },
       "PosRazorpayCreateOrderDto": {
         "properties": {
           "amount": {
@@ -4627,6 +5249,26 @@
         ],
         "type": "object"
       },
+      "RevenuePointDto": {
+        "properties": {
+          "date": {
+            "description": "Pre-formatted axis label (`Mon`, `Jan`, `9a`, `13`), not a date.",
+            "type": "string"
+          },
+          "orders": {
+            "type": "number"
+          },
+          "revenue": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "date",
+          "revenue",
+          "orders"
+        ],
+        "type": "object"
+      },
       "SalesTaxConfigDto": {
         "properties": {
           "nexusStates": {
@@ -4958,6 +5600,171 @@
         ],
         "type": "object"
       },
+      "SubscriptionActionResponseDto": {
+        "properties": {
+          "cancelAtPeriodEnd": {
+            "description": "The state after the action.",
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "message",
+          "success",
+          "cancelAtPeriodEnd"
+        ],
+        "type": "object"
+      },
+      "SubscriptionDto": {
+        "properties": {
+          "cancelAtPeriodEnd": {
+            "description": "True when the plan ends at `currentPeriodEnd` (`POST /resume` undoes it).",
+            "type": "boolean"
+          },
+          "canceledAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "currentPeriodEnd": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "currentPeriodStart": {
+            "description": "Billing period (the provider's anniversary dates).",
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/SubscriptionPlanDto"
+          },
+          "status": {
+            "description": "`active` | `trialing` | `past_due` (payment failed, still on the plan).",
+            "type": "string"
+          },
+          "trialEnd": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "trialStart": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "plan",
+          "currentPeriodStart",
+          "currentPeriodEnd",
+          "cancelAtPeriodEnd",
+          "canceledAt",
+          "trialStart",
+          "trialEnd"
+        ],
+        "type": "object"
+      },
+      "SubscriptionPlanDto": {
+        "properties": {
+          "currency": {
+            "description": "ISO 4217.",
+            "type": "string"
+          },
+          "description": {
+            "nullable": true,
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "features": {
+            "$ref": "#/components/schemas/PlanFeaturesDto"
+          },
+          "id": {
+            "type": "string"
+          },
+          "maxLocations": {
+            "description": "null = unlimited, 0 = not included.",
+            "nullable": true,
+            "type": "number"
+          },
+          "maxOrdersPerMonth": {
+            "description": "Per calendar month, across the owner's businesses. null = unlimited.",
+            "nullable": true,
+            "type": "number"
+          },
+          "maxTeamMembers": {
+            "description": "Per business. null = unlimited, 0 = not included.",
+            "nullable": true,
+            "type": "number"
+          },
+          "name": {
+            "description": "`FREE` | `PRO` | `ENTERPRISE`.",
+            "type": "string"
+          },
+          "priceMonthly": {
+            "description": "Decimal as a string with two places (`\"2499.00\"`), in `currency`.",
+            "type": "string"
+          },
+          "priceYearly": {
+            "description": "Decimal as a string; null when there is no yearly price.",
+            "nullable": true,
+            "type": "string"
+          },
+          "purchasable": {
+            "description": "True when checkout can sell this plan (it has a payment product).",
+            "type": "boolean"
+          },
+          "slug": {
+            "description": "`free` | `pro` | `enterprise`.",
+            "type": "string"
+          },
+          "sortOrder": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "displayName",
+          "description",
+          "priceMonthly",
+          "priceYearly",
+          "currency",
+          "purchasable",
+          "maxLocations",
+          "maxTeamMembers",
+          "maxOrdersPerMonth",
+          "features",
+          "sortOrder"
+        ],
+        "type": "object"
+      },
+      "SubscriptionPlansResponseDto": {
+        "properties": {
+          "plans": {
+            "items": {
+              "$ref": "#/components/schemas/SubscriptionPlanDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "plans"
+        ],
+        "type": "object"
+      },
       "SuspendMemberDto": {
         "properties": {
           "reason": {
@@ -5129,6 +5936,29 @@
           "silver",
           "gold",
           "platinum"
+        ],
+        "type": "object"
+      },
+      "TopItemDto": {
+        "properties": {
+          "businessName": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "revenue": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "businessName",
+          "quantity",
+          "revenue"
         ],
         "type": "object"
       },
@@ -5317,6 +6147,7 @@
             "type": "object"
           },
           "currency": {
+            "description": "ISO 4217, upper case (`INR`).",
             "type": "string"
           },
           "palette": {
@@ -6165,7 +6996,7 @@
         "properties": {
           "currency": {
             "default": "INR",
-            "maxLength": 10,
+            "description": "ISO 4217, upper case.",
             "type": "string"
           },
           "description": {
@@ -6225,8 +7056,27 @@
       },
       "UpdatePreferencesDto": {
         "properties": {
+          "dateFormat": {
+            "enum": [
+              "DD/MM/YYYY",
+              "MM/DD/YYYY",
+              "YYYY-MM-DD"
+            ],
+            "type": "string"
+          },
+          "defaultBusinessId": {
+            "description": "Business to open after sign-in. Must be one the user can open (direct or\nfranchise membership); `null` clears it.",
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
           "emailNotifications": {
             "type": "boolean"
+          },
+          "language": {
+            "description": "BCP 47 language tag, e.g. `en-IN`.",
+            "maxLength": 35,
+            "type": "string"
           },
           "marketingEmails": {
             "type": "boolean"
@@ -6242,6 +7092,18 @@
           },
           "securityAlerts": {
             "type": "boolean"
+          },
+          "timeFormat": {
+            "enum": [
+              "12h",
+              "24h"
+            ],
+            "type": "string"
+          },
+          "timezone": {
+            "description": "IANA timezone, e.g. `Asia/Kolkata`.",
+            "maxLength": 50,
+            "type": "string"
           },
           "weeklyDigest": {
             "type": "boolean"
@@ -6603,6 +7465,255 @@
         ],
         "type": "object"
       },
+      "UploadImageDto": {
+        "properties": {
+          "file": {
+            "description": "JPEG, PNG or WebP, at most 5 MB.",
+            "format": "binary",
+            "type": "string"
+          },
+          "purpose": {
+            "default": "avatar",
+            "description": "What the image is for; sets the stored size. `avatar` (default) is fitted\nwithin 512 px, `catalog` within 1600 px.",
+            "enum": [
+              "avatar",
+              "catalog"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "UploadedImageResponseDto": {
+        "properties": {
+          "height": {
+            "type": "number"
+          },
+          "url": {
+            "description": "HTTPS URL of the stored image; save it (e.g. Better Auth `update-user` `image`).",
+            "type": "string"
+          },
+          "width": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "type": "object"
+      },
+      "UsageResponseDto": {
+        "properties": {
+          "usage": {
+            "$ref": "#/components/schemas/UsageStatsDto"
+          }
+        },
+        "required": [
+          "usage"
+        ],
+        "type": "object"
+      },
+      "UsageStatsDto": {
+        "properties": {
+          "largestTeamSize": {
+            "description": "Members in the user's largest business. Compare this, not\n`teamMembersCount`, with `teamMemberLimit`: the limit is per business.",
+            "type": "number"
+          },
+          "locationLimit": {
+            "description": "null = unlimited, 0 = not included.",
+            "nullable": true,
+            "type": "number"
+          },
+          "locationsCount": {
+            "description": "Businesses the user owns.",
+            "type": "number"
+          },
+          "orderLimit": {
+            "description": "null = unlimited, 0 = not included.",
+            "nullable": true,
+            "type": "number"
+          },
+          "ordersThisMonth": {
+            "type": "number"
+          },
+          "periodEnd": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "periodStart": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "teamMemberLimit": {
+            "description": "Per business. null = unlimited, 0 = not included.",
+            "nullable": true,
+            "type": "number"
+          },
+          "teamMembersCount": {
+            "description": "Members across every business the user owns.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "ordersThisMonth",
+          "orderLimit",
+          "locationsCount",
+          "locationLimit",
+          "teamMembersCount",
+          "largestTeamSize",
+          "teamMemberLimit",
+          "periodStart",
+          "periodEnd"
+        ],
+        "type": "object"
+      },
+      "UserPreferencesDto": {
+        "properties": {
+          "dateFormat": {
+            "enum": [
+              "DD/MM/YYYY",
+              "MM/DD/YYYY",
+              "YYYY-MM-DD"
+            ],
+            "type": "string"
+          },
+          "defaultBusinessId": {
+            "description": "Business to open after sign-in; null = the business list.",
+            "nullable": true,
+            "type": "string"
+          },
+          "emailNotifications": {
+            "description": "Master switch: off disables every email below.",
+            "type": "boolean"
+          },
+          "language": {
+            "description": "BCP 47 tag; default `en-IN`.",
+            "type": "string"
+          },
+          "marketingEmails": {
+            "description": "Mirror of the `marketing` consent; the consent record is authoritative.",
+            "type": "boolean"
+          },
+          "orderAlerts": {
+            "type": "boolean"
+          },
+          "paymentAlerts": {
+            "type": "boolean"
+          },
+          "pushNotifications": {
+            "description": "Not used at launch (push is out of scope).",
+            "type": "boolean"
+          },
+          "securityAlerts": {
+            "type": "boolean"
+          },
+          "timeFormat": {
+            "enum": [
+              "12h",
+              "24h"
+            ],
+            "type": "string"
+          },
+          "timezone": {
+            "description": "IANA zone; default `Asia/Kolkata`.",
+            "type": "string"
+          },
+          "weeklyDigest": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "dateFormat",
+          "timeFormat",
+          "emailNotifications",
+          "orderAlerts",
+          "paymentAlerts",
+          "securityAlerts",
+          "weeklyDigest",
+          "marketingEmails",
+          "pushNotifications",
+          "language",
+          "timezone",
+          "defaultBusinessId"
+        ],
+        "type": "object"
+      },
+      "UserPreferencesResponseDto": {
+        "properties": {
+          "preferences": {
+            "$ref": "#/components/schemas/UserPreferencesDto"
+          }
+        },
+        "required": [
+          "preferences"
+        ],
+        "type": "object"
+      },
+      "UserProfileDto": {
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "deletionRequestedAt": {
+            "description": "Set while an account deletion is pending (BE-12); null otherwise.",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "deletionScheduledFor": {
+            "description": "`deletionRequestedAt` + 30 days: when the account is anonymised.",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "emailVerified": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "image": {
+            "description": "Avatar URL (`POST /uploads/images` then Better Auth `update-user`).",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "description": "Role in the user's most recently joined business, `staff` when none.\nKept for older clients; use `GET /business` for per-business roles.",
+            "type": "string"
+          },
+          "twoFactorEnabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "emailVerified",
+          "twoFactorEnabled",
+          "role",
+          "createdAt",
+          "deletionRequestedAt",
+          "deletionScheduledFor"
+        ],
+        "type": "object"
+      },
+      "UserProfileResponseDto": {
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/UserProfileDto"
+          }
+        },
+        "required": [
+          "user"
+        ],
+        "type": "object"
+      },
       "ValidateRegistrationDto": {
         "properties": {
           "regime": {
@@ -6681,6 +7792,13 @@
         "parameters": [],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusinessSummariesResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -6711,6 +7829,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountDashboardResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -21786,6 +22911,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusinessOwnerSubscriptionResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -21801,10 +22933,17 @@
         "parameters": [],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionActionResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
-        "summary": "Cancel subscription",
+        "summary": "Cancel at the end of the billing period (IDT-06).",
         "tags": [
           "Subscription"
         ]
@@ -21829,7 +22968,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/ChangePlanResponseDto"
                 }
               }
             },
@@ -21858,10 +22997,17 @@
         },
         "responses": {
           "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckoutResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
-        "summary": "Create checkout session for upgrading",
+        "summary": "Create checkout session for upgrading. `returnUrl` must be on a frontend\norigin (BE-39).",
         "tags": [
           "Subscription"
         ]
@@ -21873,10 +23019,17 @@
         "parameters": [],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MySubscriptionResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
-        "summary": "Get current user's subscription",
+        "summary": "The caller's own subscription (FREE is created on first read).",
         "tags": [
           "Subscription"
         ]
@@ -21888,10 +23041,17 @@
         "parameters": [],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionPlansResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
-        "summary": "Get all available subscription plans",
+        "summary": "Public, active plans in display order (plan cards, BIL-FR-17).",
         "tags": [
           "Subscription"
         ]
@@ -21903,6 +23063,13 @@
         "parameters": [],
         "responses": {
           "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingPortalResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -21918,6 +23085,13 @@
         "parameters": [],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionActionResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -21933,12 +23107,56 @@
         "parameters": [],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
-        "summary": "Get current usage stats",
+        "summary": "Usage against the plan for the calendar month. Limits: `null` =\nunlimited, `0` = not included.",
         "tags": [
           "Subscription"
+        ]
+      }
+    },
+    "/api/v1/uploads/images": {
+      "post": {
+        "operationId": "MediaController_uploadImage",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadImageDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadedImageResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "413": {
+            "description": "IMAGE_TOO_LARGE (over 5 MB)"
+          },
+          "415": {
+            "description": "IMAGE_TYPE_NOT_ALLOWED (not JPEG, PNG or WebP)"
+          }
+        },
+        "tags": [
+          "Media"
         ]
       }
     },
@@ -21997,10 +23215,47 @@
         "parameters": [],
         "responses": {
           "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletionStatusResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountOwnsBusinessesErrorDto"
+                }
+              }
+            },
             "description": ""
           }
         },
-        "summary": "Request account deletion (30-day grace period)",
+        "summary": "Request account deletion (30-day grace period). Refused with 409\n`ACCOUNT_OWNS_BUSINESSES` while the user owns a business or founded an\nactive franchise; `details` lists them.",
+        "tags": [
+          "Auth"
+        ]
+      },
+      "get": {
+        "operationId": "AuthController_getProfile[0]",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserProfileResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The signed-in user's profile, including a pending deletion (BE-12).\n`GET /users/profile` is the older path for the same response.",
         "tags": [
           "Auth"
         ]
@@ -22012,6 +23267,13 @@
         "parameters": [],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletionStatusResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -22057,6 +23319,13 @@
         "parameters": [],
         "responses": {
           "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataExportResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -22072,10 +23341,17 @@
         "parameters": [],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserPreferencesResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
-        "summary": "Get current user's notification preferences",
+        "summary": "The user's notification and display preferences, defaults filled in.",
         "tags": [
           "Auth"
         ]
@@ -22095,10 +23371,17 @@
         },
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserPreferencesResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
-        "summary": "Update current user's notification preferences",
+        "summary": "Update preferences; only the fields sent change. Returns all of them.",
         "tags": [
           "Auth"
         ]
@@ -22106,14 +23389,21 @@
     },
     "/api/v1/users/profile": {
       "get": {
-        "operationId": "AuthController_getProfile",
+        "operationId": "AuthController_getProfile[1]",
         "parameters": [],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserProfileResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
-        "summary": "Get current user profile",
+        "summary": "The signed-in user's profile, including a pending deletion (BE-12).\n`GET /users/profile` is the older path for the same response.",
         "tags": [
           "Auth"
         ]
