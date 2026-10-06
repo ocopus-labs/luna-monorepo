@@ -43,9 +43,12 @@ import {
   type ApprovalGrant,
 } from 'src/modules/manager-approval/manager-approval.tokens';
 import {
-  assertModifiersMatchMenu,
-  groupOptionPrices,
-} from './order-modifier-validation';
+  inventoryDeductionsFor,
+  priceSubmittedLines,
+  type PricedLine,
+} from './order-line-pricing';
+import { buildOrderReceipt } from './order-receipt';
+import { seatOrderAtTable, type TableSeatOutcome } from './order-table-session';
 import { UsageTrackingService } from 'src/modules/subscription/usage-tracking.service';
 import { TableService } from 'src/modules/table/table.service';
 import { LoyaltyService } from 'src/modules/loyalty/loyalty.service';
@@ -69,7 +72,7 @@ import {
   requestFingerprint,
 } from 'src/lib/common';
 import type { ReceiptData } from 'src/lib/common';
-import type { MenuItemIngredient } from 'src/modules/menu/interfaces';
+import type { MenuResponse } from 'src/modules/menu/interfaces';
 import {
   calculateCommissions,
   type CommissionEarning,
@@ -147,6 +150,18 @@ export interface CreateOrderOptions {
   allowUnavailableItems?: boolean;
 }
 
+/** One line of a quote, as the server priced it (`POST /orders/quote`). */
+export interface QuoteLine {
+  lineIndex: number;
+  menuItemId: string;
+  name: string;
+  quantity: number;
+  basePrice: number;
+  modifierUnitPrice: number;
+  totalPrice: number;
+  taxRate: number;
+}
+
 /** Who is acting, for checks that depend on the member's role. */
 export interface OrderActor {
   role?: string | null;
@@ -204,66 +219,24 @@ export class OrderService {
     private readonly printService: PrintService,
   ) {}
 
-  private calculateItemTotal(item: CreateOrderDto['items'][0]): number {
-    let total = item.basePrice * item.quantity;
-
-    if (item.modifiers) {
-      if (item.modifiers.size) {
-        total += item.modifiers.size.price * item.quantity;
-      }
-      if (item.modifiers.spiceLevel) {
-        total += item.modifiers.spiceLevel.price * item.quantity;
-      }
-      if (item.modifiers.addOns) {
-        for (const addOn of item.modifiers.addOns) {
-          total += addOn.price * item.quantity;
-        }
-      }
-    }
-
-    return total;
-  }
-
   /**
-   * Validate order item prices against the menu database.
-   * Prevents client-side price manipulation.
+   * Price submitted lines from this business's own menu (order-line-pricing):
+   * item and option prices and names come from the menu, never the request;
+   * unknown or unavailable items and options, combos with a missing
+   * component, stale prices and broken modifier-group rules are a 400
+   * `ORDER_ITEM_INVALID`. Returns the menu too, so callers don't re-read it.
    */
-  private async validateItemPrices(
+  private async priceLines(
     businessId: string,
     items: CreateOrderDto['items'],
     allowUnavailable = false,
-  ): Promise<void> {
+  ): Promise<{ menu: MenuResponse; lines: PricedLine[] }> {
     const menu = await this.menuService.getMenu(businessId);
-    const menuItemMap = new Map(menu.items.map((mi) => [mi.id, mi]));
-    const groupPrices = groupOptionPrices(menu.modifierGroups);
-
-    for (const item of items) {
-      const menuItem = menuItemMap.get(item.menuItemId);
-      if (!menuItem) {
-        throw new BadRequestException(
-          `Menu item "${item.name}" (${item.menuItemId}) not found`,
-        );
-      }
-
-      // See `CreateOrderOptions.allowUnavailableItems`: an appointment
-      // checkout invoices work already performed, so availability — which
-      // governs whether something may be *ordered* — does not apply to it.
-      if (!menuItem.isAvailable && !allowUnavailable) {
-        throw new BadRequestException(
-          `Menu item "${menuItem.name}" is currently unavailable`,
-        );
-      }
-
-      if (item.basePrice !== menuItem.price) {
-        throw new BadRequestException(
-          `Price mismatch for "${menuItem.name}": submitted ${item.basePrice}, actual ${menuItem.price}`,
-        );
-      }
-
-      // Each option id must be one of THIS item's options (or a modifier
-      // group's) at its current price — the contract every channel shares.
-      assertModifiersMatchMenu(menuItem, groupPrices, item.modifiers);
-    }
+    // See `CreateOrderOptions.allowUnavailableItems`: an appointment
+    // checkout invoices work already performed, so availability — which
+    // governs whether something may be *ordered* — does not apply to it.
+    const lines = priceSubmittedLines(menu, items, { allowUnavailable });
+    return { menu, lines };
   }
 
   /**
@@ -447,11 +420,21 @@ export class OrderService {
    * The tax context for a business right now, and how to rate a line under
    * it: the item's own rate under a tax regime (customTaxRate, else the
    * regime default), or the business's flat `settings.taxRate`.
+   *
+   * `menuItems` is the menu the lines were priced from. The tax codes and
+   * own rates are read from it; the old raw read treated the menu blob as an
+   * array of categories, threw, and silently dropped every regime business
+   * to the flat rate.
    */
   private async resolveTax(
     businessId: string,
     customerId: string | null | undefined,
     flatRate: number,
+    menuItems: ReadonlyArray<{
+      id: string;
+      taxCode?: string;
+      customTaxRate?: number;
+    }>,
   ): Promise<{
     context: TaxContext;
     rateFor: (menuItemId: string) => { taxRate: number; taxCode?: string };
@@ -465,22 +448,7 @@ export class OrderService {
     try {
       const taxSettings = await this.taxService.getSettings(businessId);
       if (taxSettings.enabled) {
-        // Look up menu items to get their tax codes / own rates
-        const menuData = await this.prisma.menuItem.findFirst({
-          where: { restaurantId: businessId },
-          orderBy: { createdAt: 'asc' },
-          select: { categories: true },
-        });
-        const allMenuItems: Array<{
-          id: string;
-          taxCode?: string;
-          customTaxRate?: number;
-        }> = menuData
-          ? ((menuData.categories as any[]) || []).flatMap(
-              (cat: any) => cat.items || [],
-            )
-          : [];
-        menuTax = new Map(allMenuItems.map((mi) => [mi.id, mi]));
+        menuTax = new Map(menuItems.map((mi) => [mi.id, mi]));
 
         // Resolve place of supply. For service businesses this is always the
         // business's own state; for goods businesses (retail/wholesale) an
@@ -654,8 +622,9 @@ export class OrderService {
    * Price a cart exactly as createOrder would — server menu prices, the
    * business's tax and service charge, the shared pricing engine — without
    * writing anything. Every menu item id is checked against this business's
-   * own menu (validateItemPrices), so a quote can't read another tenant's
-   * items or prices.
+   * own menu (priceLines), so a quote can't read another tenant's items or
+   * prices. `lines` echoes each line as the server priced it, in request
+   * order, so the till can show per-line amounts without doing maths.
    */
   async quoteOrder(
     businessId: string,
@@ -664,6 +633,7 @@ export class OrderService {
   ): Promise<{
     pricing: OrderPricing;
     currency: string;
+    lines: QuoteLine[];
     deliveryZone?: {
       zoneId: string;
       zoneName: string;
@@ -671,7 +641,10 @@ export class OrderService {
       minOrderAmount: number | null;
     } | null;
   }> {
-    await this.validateItemPrices(businessId, dto.items);
+    const { menu, lines: priced } = await this.priceLines(
+      businessId,
+      dto.items,
+    );
 
     const outlet = await this.prisma.restaurant.findUnique({
       where: { id: businessId },
@@ -682,18 +655,29 @@ export class OrderService {
       businessId,
       dto.customerId,
       rates.taxRate,
+      menu.items,
     );
 
-    const lines = dto.items.map((item, i) => {
-      const info = tax.rateFor(item.menuItemId);
+    const lines = priced.map((line, i) => {
+      const info = tax.rateFor(line.menuItem.id);
       return {
         id: `line-${i}`,
-        name: item.name,
-        totalPrice: this.calculateItemTotal(item),
+        name: line.name,
+        totalPrice: line.totalPrice,
         taxRate: info.taxRate,
         ...(info.taxCode && { taxCode: info.taxCode }),
       };
     });
+    const quoteLines: QuoteLine[] = priced.map((line, i) => ({
+      lineIndex: i,
+      menuItemId: line.menuItem.id,
+      name: line.name,
+      quantity: line.quantity,
+      basePrice: line.basePrice,
+      modifierUnitPrice: line.modifierUnitPrice,
+      totalPrice: line.totalPrice,
+      taxRate: lines[i].taxRate,
+    }));
 
     if (dto.discount) {
       const needsApproval = OrderService.assertDiscountAllowed(
@@ -735,6 +719,7 @@ export class OrderService {
     return {
       pricing,
       currency: outlet?.currency ?? 'INR',
+      lines: quoteLines,
       ...(delivery && {
         deliveryZone: delivery.zoneId
           ? {
@@ -800,8 +785,9 @@ export class OrderService {
       );
     }
 
-    // Validate all item prices and availability against menu database
-    await this.validateItemPrices(
+    // Price every line from the menu (prices, names, options, combos,
+    // modifier-group rules); nothing priced comes from the request.
+    const { menu: menuForCategories, lines: priced } = await this.priceLines(
       businessId,
       dto.items,
       options?.allowUnavailableItems,
@@ -825,13 +811,6 @@ export class OrderService {
       if (!customer) throw new NotFoundException('Customer not found');
     }
 
-    // Build category lookup for station routing (getMenu is cached, no extra DB hit)
-    const menuForCategories = await this.menuService.getMenu(businessId);
-    const itemCategoryMap = new Map<string, string>();
-    for (const mi of menuForCategories.items) {
-      itemCategoryMap.set(mi.id, mi.categoryId);
-    }
-
     // Build kitchen-requirement lookups for auto-ready logic
     const categoryRequiresKitchenMap = new Map<string, boolean>();
     for (const cat of menuForCategories.categories) {
@@ -848,12 +827,11 @@ export class OrderService {
     const orderNumber = generateOrderNumber();
     const now = new Date().toISOString();
 
-    // Transform items with calculated totals
-    const orderItems: OrderItem[] = dto.items.map((item) => {
-      const categoryId = itemCategoryMap.get(item.menuItemId);
-      const itemRequiresKitchen = menuItemRequiresKitchenMap.get(
-        item.menuItemId,
-      );
+    // Order lines carry the server's prices, names and options.
+    const orderItems: OrderItem[] = priced.map((line) => {
+      const menuItem = line.menuItem;
+      const categoryId = menuItem.categoryId;
+      const itemRequiresKitchen = menuItemRequiresKitchenMap.get(menuItem.id);
       const categoryRequiresKitchen = categoryId
         ? categoryRequiresKitchenMap.get(categoryId)
         : true;
@@ -862,12 +840,12 @@ export class OrderService {
 
       return {
         id: uuidv4(),
-        menuItemId: item.menuItemId,
-        name: item.name,
-        quantity: item.quantity,
-        basePrice: item.basePrice,
-        totalPrice: this.calculateItemTotal(item),
-        modifiers: item.modifiers,
+        menuItemId: menuItem.id,
+        name: line.name,
+        quantity: line.quantity,
+        basePrice: line.basePrice,
+        totalPrice: line.totalPrice,
+        ...(line.modifiers && { modifiers: line.modifiers }),
         status: requiresKitchen ? 'pending' : 'ready',
         categoryId,
       };
@@ -878,9 +856,13 @@ export class OrderService {
     // from the request body (ORD-07).
     const outlet = await this.prisma.restaurant.findUnique({
       where: { id: businessId },
-      select: { currency: true, settings: true },
+      select: { currency: true, settings: true, enabledFeatures: true },
     });
     const currency = outlet?.currency ?? 'INR';
+    // Table state is only touched when the business uses tables: with the
+    // `tables` feature off, a stray tableId is stored on the order but no
+    // table is seated (same gate as the table routes).
+    const seatTable = (outlet?.enabledFeatures ?? []).includes('tables');
     const rates = OrderService.pricingSettings(outlet?.settings);
 
     // Each line keeps its own tax rate / code, so later re-prices rebuild
@@ -889,6 +871,7 @@ export class OrderService {
       businessId,
       dto.customerId,
       rates.taxRate,
+      menuForCategories.items,
     );
     for (const item of orderItems) {
       const info = tax.rateFor(item.menuItemId);
@@ -992,8 +975,11 @@ export class OrderService {
     );
 
     let order: Awaited<ReturnType<typeof this.createOrderTx>>;
+    const tableSeat: { outcome?: TableSeatOutcome } = {};
     try {
       order = await this.createOrderTx({
+        tableSeat,
+        seatTable,
         businessId,
         staffId,
         staffName,
@@ -1037,6 +1023,18 @@ export class OrderService {
         }
       }
       throw error;
+    }
+
+    // A reserved table was seated by this order: mark today's reservation
+    // seated, best effort, as the manual session start does.
+    if (tableSeat.outcome === 'started_from_reservation' && dto.tableId) {
+      await this.tableService
+        .seatReservationForTable(businessId, dto.tableId)
+        .catch((err: unknown) =>
+          this.logger.warn(
+            `Failed to auto-seat the reservation for table ${dto.tableId}: ${err instanceof Error ? err.message : 'unknown error'}`,
+          ),
+        );
     }
 
     // Emit event — listeners handle WebSocket, usage tracking, notifications asynchronously
@@ -1101,6 +1099,10 @@ export class OrderService {
     idempotencyHash: string | null;
     deliveryZone?: { zoneId: string; estimatedMinutes?: number | null };
     managerApprovalToken?: string;
+    /** Filled in with what happened to the dine-in table (BE-POS-02). */
+    tableSeat?: { outcome?: TableSeatOutcome };
+    /** The business has the `tables` feature on. */
+    seatTable?: boolean;
   }) {
     const {
       businessId,
@@ -1174,6 +1176,34 @@ export class OrderService {
             status: item.status || 'pending',
           })),
         });
+      }
+
+      // A dine-in order takes its table in the same transaction (BE-POS-02):
+      // the order and the table session commit or roll back together.
+      if (p.seatTable && dto.orderType === 'dine_in' && dto.tableId) {
+        const outcome = await seatOrderAtTable(tx, {
+          restaurantId: businessId,
+          tableId: dto.tableId,
+          orderId: created.id,
+          orderNumber,
+          staffId,
+          staffName,
+        });
+        if (p.tableSeat) p.tableSeat.outcome = outcome;
+        if (outcome !== 'already_occupied') {
+          await tx.auditLog.create({
+            data: {
+              restaurantId: businessId,
+              userId: staffId || null,
+              action: 'START_SESSION',
+              resource: 'table',
+              resourceId: dto.tableId,
+              details: { orderId: created.id, orderNumber, outcome },
+              ipAddress: context?.ipAddress,
+              userAgent: context?.userAgent,
+            },
+          });
+        }
       }
 
       // The manager approval is used here, once: a rolled-back order leaves
@@ -1751,26 +1781,9 @@ export class OrderService {
 
         // Deduct inventory on completion, inside the transaction.
         if (dto.status === 'completed') {
+          // A combo without its own recipe deducts its components' recipes.
           const menu = await this.menuService.getMenu(businessId);
-          const deductions: {
-            inventoryItemId: string;
-            quantity: number;
-            unit: string;
-          }[] = [];
-          for (const orderItem of items) {
-            if (orderItem.status === 'cancelled') continue;
-            const menuItem = menu.items.find(
-              (mi) => mi.id === orderItem.menuItemId,
-            );
-            if (!menuItem?.ingredients?.length) continue;
-            for (const ingredient of menuItem.ingredients) {
-              deductions.push({
-                inventoryItemId: ingredient.inventoryItemId,
-                quantity: ingredient.quantityUsed * orderItem.quantity,
-                unit: ingredient.unit,
-              });
-            }
-          }
+          const deductions = inventoryDeductionsFor(items, menu.items);
           if (deductions.length > 0) {
             await this.inventoryService.deductForOrder(
               businessId,
@@ -1829,15 +1842,11 @@ export class OrderService {
     dto: AddItemsToOrderDto,
     actor?: OrderActor,
   ) {
-    // Validate prices and availability against menu database
-    await this.validateItemPrices(businessId, dto.items);
-
-    // Build category lookup for station routing (getMenu is cached, no extra DB hit)
-    const menuForCategories = await this.menuService.getMenu(businessId);
-    const itemCategoryMap = new Map<string, string>();
-    for (const mi of menuForCategories.items) {
-      itemCategoryMap.set(mi.id, mi.categoryId);
-    }
+    // Price the new lines from the menu, exactly as createOrder does.
+    const { menu, lines: priced } = await this.priceLines(
+      businessId,
+      dto.items,
+    );
 
     const result = await this.withLockedOrder(
       businessId,
@@ -1855,16 +1864,16 @@ export class OrderService {
         const existingItems = existing.items as unknown as OrderItem[];
         const auditTrail = existing.auditTrail as unknown as OrderAuditEntry[];
 
-        const newItems: OrderItem[] = dto.items.map((item) => ({
+        const newItems: OrderItem[] = priced.map((line) => ({
           id: uuidv4(),
-          menuItemId: item.menuItemId,
-          name: item.name,
-          quantity: item.quantity,
-          basePrice: item.basePrice,
-          totalPrice: this.calculateItemTotal(item),
-          modifiers: item.modifiers,
+          menuItemId: line.menuItem.id,
+          name: line.name,
+          quantity: line.quantity,
+          basePrice: line.basePrice,
+          totalPrice: line.totalPrice,
+          ...(line.modifiers && { modifiers: line.modifiers }),
           status: 'pending' as const,
-          categoryId: itemCategoryMap.get(item.menuItemId),
+          categoryId: line.menuItem.categoryId,
         }));
         // New lines are rated under the order's own tax context (legacy
         // orders re-price at their blended rate regardless).
@@ -1881,6 +1890,7 @@ export class OrderService {
                 })
               )?.settings,
             ).taxRate,
+            menu.items,
           );
           for (const item of newItems) {
             const info =
@@ -3240,52 +3250,105 @@ export class OrderService {
     return { message: 'Order deleted successfully', order };
   }
 
+  /**
+   * The first KOT print for an order (BE-POS-04). Audited as
+   * `order.kot_printed`. If a KOT was already printed (another device, a
+   * retry) this is recorded and answered as a reprint, so two tills can't
+   * both claim the first print.
+   */
+  async printKot(businessId: string, orderId: string, staffId: string) {
+    return this.recordKotPrint(businessId, orderId, staffId, false);
+  }
+
+  /** A KOT reprint, audited as `order.kot_reprinted`. */
   async reprintKot(businessId: string, orderId: string, staffId: string) {
-    const existing = await this.prisma.order.findFirst({
-      where: { id: orderId, restaurantId: businessId, deletedAt: null },
-      include: {
-        table: true,
-        staff: { select: { id: true, name: true, email: true } },
-      },
-    });
+    return this.recordKotPrint(businessId, orderId, staffId, true);
+  }
 
-    if (!existing) {
-      throw new NotFoundException('Order not found');
-    }
-
+  /**
+   * Audit a KOT print under the order row lock (the audit trail is JSON
+   * read-modify-write) and return the server's KOT payload: the order's own
+   * non-cancelled lines, never the client cart.
+   */
+  private async recordKotPrint(
+    businessId: string,
+    orderId: string,
+    staffId: string,
+    reprintRequested: boolean,
+  ) {
     const now = new Date().toISOString();
-    const auditTrail = existing.auditTrail as unknown as OrderAuditEntry[];
-
-    auditTrail.push({
-      action: 'order.kot_reprinted',
-      performedBy: staffId,
-      performedAt: now,
-      details: {},
-    });
-
-    await this.prisma.order.update({
-      where: { id: orderId },
-      data: {
-        auditTrail: auditTrail as unknown as object[],
+    const { order, isReprint } = await this.withLockedOrder(
+      businessId,
+      orderId,
+      async (tx, existing) => {
+        const auditTrail = (existing.auditTrail ??
+          []) as unknown as OrderAuditEntry[];
+        const printedBefore = auditTrail.some(
+          (e) =>
+            e.action === 'order.kot_printed' ||
+            e.action === 'order.kot_reprinted',
+        );
+        const reprint = reprintRequested || printedBefore;
+        auditTrail.push({
+          action: reprint ? 'order.kot_reprinted' : 'order.kot_printed',
+          performedBy: staffId,
+          performedAt: now,
+          details: {},
+        });
+        await tx.order.updateMany({
+          where: { id: orderId, restaurantId: businessId },
+          data: {
+            auditTrail: auditTrail as unknown as Prisma.InputJsonValue[],
+          },
+        });
+        return { order: existing, isReprint: reprint };
       },
-    });
+    );
 
-    // Return the order data formatted for KOT printing
     return {
-      message: 'KOT reprint logged',
+      message: isReprint ? 'KOT reprint logged' : 'KOT print logged',
       kot: {
-        orderNumber: existing.orderNumber,
-        tableNumber: existing.tableNumber,
-        staffName: existing.staffName,
-        orderType: existing.orderType,
-        items: (existing.items as unknown as any[]).filter(
-          (item: any) => item.status !== 'cancelled',
+        orderNumber: order.orderNumber,
+        tableNumber: order.tableNumber,
+        staffName: order.staffName,
+        orderType: order.orderType,
+        items: (order.items as unknown as OrderItem[]).filter(
+          (item) => item.status !== 'cancelled',
         ),
-        createdAt: existing.createdAt,
-        reprintedAt: now,
-        isReprint: true,
+        createdAt: order.createdAt,
+        printedAt: now,
+        ...(isReprint && { reprintedAt: now }),
+        isReprint,
       },
     };
+  }
+
+  /**
+   * The per-order receipt (BE-POS-07): the whole bill and every payment on
+   * it, from stored server figures. No customer data.
+   */
+  async getOrderReceipt(businessId: string, orderId: string) {
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, restaurantId: businessId, deletedAt: null },
+      include: {
+        table: { select: { displayName: true, tableNumber: true } },
+        staff: { select: { name: true } },
+        restaurant: {
+          select: {
+            name: true,
+            address: true,
+            contact: true,
+            businessInfo: true,
+          },
+        },
+      },
+    });
+    if (!order) throw new NotFoundException('Order not found');
+    const payments = await this.prisma.payment.findMany({
+      where: { orderId, restaurantId: businessId, deletedAt: null },
+      orderBy: { createdAt: 'asc' },
+    });
+    return { receipt: buildOrderReceipt(order, payments, order.restaurant) };
   }
 
   async acceptQrOrder(businessId: string, orderId: string, staffId: string) {
@@ -3317,9 +3380,8 @@ export class OrderService {
         table: true,
         staff: { select: { id: true, name: true } },
         payments: {
-          where: { deletedAt: null },
-          orderBy: { createdAt: 'desc' },
-          take: 1,
+          where: { deletedAt: null, restaurantId: businessId },
+          orderBy: { createdAt: 'asc' },
         },
         restaurant: {
           select: {
@@ -3350,12 +3412,15 @@ export class OrderService {
       taxId?: string;
     } | null;
 
-    const latestPayment = order.payments[0];
-    const paymentMethod = latestPayment?.method || 'cash';
-    const amountPaid = latestPayment
-      ? Number(latestPayment.amount)
+    // Every payment on the order (a split prints "cash + card" and the sum),
+    // from the same builder as the per-order receipt (BE-POS-07).
+    const summary = buildOrderReceipt(order, order.payments, order.restaurant);
+    const methods = [...new Set(summary.payments.map((p) => p.method))];
+    const paymentMethod = methods.length ? methods.join(' + ') : 'cash';
+    const amountPaid = summary.payments.length
+      ? summary.totals.netPaid
       : pricing.total;
-    const paymentReceipt = latestPayment?.receipt as { change?: number } | null;
+    const change = summary.payments.reduce((s, p) => s + (p.change ?? 0), 0);
 
     const receiptData: ReceiptData = {
       businessName: order.restaurant.name,
@@ -3398,7 +3463,7 @@ export class OrderService {
       total: pricing.total,
       paymentMethod,
       amountPaid,
-      change: paymentReceipt?.change,
+      ...(change > 0 && { change: roundMoney(change) }),
       timestamp: order.createdAt,
     };
 

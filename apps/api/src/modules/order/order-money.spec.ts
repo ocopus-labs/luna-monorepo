@@ -135,6 +135,7 @@ function setup(
         id: 'r-1',
         currency: 'INR',
         settings: { taxRate: '5', serviceCharge: 10 },
+        enabledFeatures: ['tables'],
       },
     ],
   });
@@ -195,6 +196,7 @@ function setup(
     })),
     startSession: jest.fn(),
     endSession: jest.fn(),
+    seatReservationForTable: jest.fn().mockResolvedValue(undefined),
   };
   const service = new OrderService(
     db.client,
@@ -1092,13 +1094,62 @@ describe('orders with modifiers priced by real option ids (launch blocker)', () 
           spiceLevels: [{ id: 'sp-hot', name: 'Hot', price: 5 }],
           addOns: [{ id: 'ao-cheese', name: 'Cheese', price: 10 }],
         },
+        // BE-43: only groups attached to the item are its options.
+        modifierGroupIds: ['g-1'],
+      },
+      {
+        id: 'm-2',
+        name: 'Fries',
+        price: 60,
+        isAvailable: true,
+        categoryId: 'c-1',
+      },
+      {
+        id: 'm-meal',
+        name: 'Meal',
+        price: 200,
+        isAvailable: true,
+        categoryId: 'c-1',
+        modifierGroupIds: ['g-drink'],
+      },
+      {
+        id: 'm-combo',
+        name: 'Burger combo',
+        price: 150,
+        isAvailable: true,
+        categoryId: 'c-1',
+        isCombo: true,
+        comboComponents: [
+          { menuItemId: 'm-1', name: 'Burger', quantity: 1 },
+          { menuItemId: 'm-off', name: 'Shake', quantity: 1 },
+        ],
+      },
+      {
+        id: 'm-off',
+        name: 'Shake',
+        price: 90,
+        isAvailable: false,
+        categoryId: 'c-1',
       },
     ],
     categories: [],
     modifierGroups: [
       {
         id: 'g-1',
-        options: [{ id: 'grp-extra-sauce', name: 'Extra sauce', price: 3 }],
+        name: 'Sauce',
+        multiSelect: true,
+        maxSelections: 2,
+        options: [
+          { id: 'grp-extra-sauce', name: 'Extra sauce', price: 3 },
+          { id: 'grp-mayo', name: 'Mayo', price: 2 },
+          { id: 'grp-chilli', name: 'Chilli', price: 4 },
+        ],
+      },
+      {
+        id: 'g-drink',
+        name: 'Drink',
+        required: true,
+        options: [{ id: 'grp-cola', name: 'Cola', price: 40 }],
       },
     ],
   };
@@ -1181,6 +1232,204 @@ describe('orders with modifiers priced by real option ids (launch blocker)', () 
         STAFF,
       ),
     ).rejects.toThrow('Price mismatch');
+  });
+
+  const line = (menuItemId: string, extra: Record<string, unknown> = {}) => {
+    const mi = menuWithModifiers.items.find((i) => i.id === menuItemId)!;
+    return {
+      menuItemId,
+      name: mi.name,
+      quantity: 1,
+      basePrice: mi.price,
+      ...extra,
+    };
+  };
+  const order = (items: unknown[], extra: Record<string, unknown> = {}) =>
+    ({ orderType: 'takeaway', items, ...extra }) as never;
+  const invalid = (reason: string) => ({
+    response: expect.objectContaining({
+      code: 'ORDER_ITEM_INVALID',
+      details: expect.objectContaining({ reason }),
+    }),
+  });
+
+  it('stores the menu names and prices, never the client ones', async () => {
+    const { service, db } = withModifierMenu();
+    await service.createOrder(
+      'r-1',
+      'u-1',
+      'Staff',
+      order([
+        line('m-1', {
+          name: 'FREE burger',
+          modifiers: {
+            addOns: [{ id: 'grp-extra-sauce', name: 'Gold leaf', price: 3 }],
+          },
+        }),
+      ]),
+      { actorRole: 'staff' },
+    );
+    expect(db.orders[0].items[0]).toMatchObject({
+      name: 'Burger',
+      basePrice: 100,
+      totalPrice: 103,
+      modifiers: {
+        addOns: [{ id: 'grp-extra-sauce', name: 'Extra sauce', price: 3 }],
+      },
+    });
+  });
+
+  it('rejects an option of a modifier group the item does not carry', async () => {
+    const { service, db } = withModifierMenu();
+    const body = order([
+      line('m-2', {
+        modifiers: {
+          addOns: [{ id: 'grp-extra-sauce', name: 'Extra sauce', price: 3 }],
+        },
+      }),
+    ]);
+    await expect(service.quoteOrder('r-1', body, STAFF)).rejects.toMatchObject(
+      invalid('option_unknown'),
+    );
+    await expect(
+      service.createOrder('r-1', 'u-1', 'Staff', body, {}),
+    ).rejects.toMatchObject(invalid('option_unknown'));
+    expect(db.orders).toHaveLength(0);
+  });
+
+  it('enforces the group maximum and a required group, on quote and create', async () => {
+    const { service, db } = withModifierMenu();
+    const tooMany = order([
+      line('m-1', {
+        modifiers: {
+          addOns: [
+            { id: 'grp-extra-sauce', name: 'Extra sauce', price: 3 },
+            { id: 'grp-mayo', name: 'Mayo', price: 2 },
+            { id: 'grp-chilli', name: 'Chilli', price: 4 },
+          ],
+        },
+      }),
+    ]);
+    await expect(
+      service.quoteOrder('r-1', tooMany, STAFF),
+    ).rejects.toMatchObject(invalid('group_max_selections'));
+    const noDrink = order([line('m-meal')]);
+    await expect(
+      service.createOrder('r-1', 'u-1', 'Staff', noDrink, {}),
+    ).rejects.toMatchObject(invalid('group_min_selections'));
+    expect(db.orders).toHaveLength(0);
+
+    const withDrink = order([
+      line('m-meal', {
+        modifiers: { addOns: [{ id: 'grp-cola', name: 'Cola', price: 40 }] },
+      }),
+    ]);
+    const quote = await service.quoteOrder('r-1', withDrink, STAFF);
+    expect(quote.lines).toEqual([
+      expect.objectContaining({
+        lineIndex: 0,
+        menuItemId: 'm-meal',
+        basePrice: 200,
+        modifierUnitPrice: 40,
+        totalPrice: 240,
+      }),
+    ]);
+  });
+
+  it('refuses a combo whose component is unavailable, a stale item price and an 86d item', async () => {
+    const { service, db } = withModifierMenu();
+    await expect(
+      service.createOrder('r-1', 'u-1', 'Staff', order([line('m-combo')]), {}),
+    ).rejects.toMatchObject(invalid('combo_component_unavailable'));
+    await expect(
+      service.quoteOrder('r-1', order([line('m-2', { basePrice: 1 })]), STAFF),
+    ).rejects.toMatchObject(invalid('item_price_changed'));
+    await expect(
+      service.quoteOrder('r-1', order([line('m-off')]), STAFF),
+    ).rejects.toMatchObject(invalid('item_unavailable'));
+    expect(db.orders).toHaveLength(0);
+  });
+
+  it('adding items to an open order goes through the same pricing', async () => {
+    const { service, db } = withModifierMenu();
+    db.orders.push(seedOrder());
+    await expect(
+      service.addItemsToOrder(
+        'r-1',
+        'o-1',
+        'u-1',
+        {
+          items: [
+            line('m-2', {
+              modifiers: {
+                addOns: [{ id: 'grp-mayo', name: 'Mayo', price: 2 }],
+              },
+            }),
+          ],
+        } as never,
+        STAFF,
+      ),
+    ).rejects.toMatchObject(invalid('option_unknown'));
+    await service.addItemsToOrder(
+      'r-1',
+      'o-1',
+      'u-1',
+      { items: [line('m-2', { name: 'cheap fries' })] } as never,
+      STAFF,
+    );
+    expect(db.orders.find((o) => o.id === 'o-1').items.at(-1)).toMatchObject({
+      name: 'Fries',
+      basePrice: 60,
+      totalPrice: 60,
+    });
+  });
+});
+
+describe('GST: POS orders use the tax regime and each item own rate', () => {
+  it('rates each line from the menu under the regime, with the CGST/SGST split', async () => {
+    const ctx = setup({ orders: [] });
+    const svc = ctx.service as any;
+    svc.menuService.getMenu.mockResolvedValue({
+      items: [
+        {
+          id: 'm-5',
+          name: 'Bread',
+          price: 100,
+          isAvailable: true,
+          customTaxRate: 5,
+        },
+        { id: 'm-18', name: 'Soda', price: 100, isAvailable: true },
+      ],
+      categories: [],
+      modifierGroups: [],
+    });
+    svc.taxService.getSettings.mockResolvedValue({
+      enabled: true,
+      regime: 'gst_india',
+      regionCode: '29',
+      defaultTaxRate: 18,
+    });
+    ctx.db.restaurants[0].settings = { taxRate: '5' };
+    const body = {
+      orderType: 'takeaway',
+      items: [
+        { menuItemId: 'm-5', name: 'Bread', quantity: 1, basePrice: 100 },
+        { menuItemId: 'm-18', name: 'Soda', quantity: 1, basePrice: 100 },
+      ],
+    } as never;
+
+    const quote = await ctx.service.quoteOrder('r-1', body, STAFF);
+    await ctx.service.createOrder('r-1', 'u-1', 'Staff', body, {});
+
+    // 5 + 18, not the flat 5% on both (10).
+    expect(quote.pricing).toMatchObject({ taxAmount: 23, total: 223 });
+    expect(quote.pricing.taxBreakdown?.componentTotals).toEqual({
+      CGST: 11.5,
+      SGST: 11.5,
+    });
+    expect(quote.lines.map((l) => l.taxRate)).toEqual([5, 18]);
+    expect(ctx.db.orders[0].pricing.total).toBe(223);
+    expect(ctx.db.orders[0].items.map((i: any) => i.taxRate)).toEqual([5, 18]);
   });
 });
 
@@ -1341,5 +1590,166 @@ describe('BE-POS-03: apply-discount with a manager approval', () => {
         { role: 'staff', userId: 'u-1' },
       ),
     ).rejects.toMatchObject({ response: { code: 'MANAGER_APPROVAL_EXPIRED' } });
+  });
+});
+
+describe('BE-POS-02: a dine-in order takes its table in the order transaction', () => {
+  const dineIn = (tableId: string, extra: Record<string, unknown> = {}) =>
+    ({
+      orderType: 'dine_in',
+      tableId,
+      items: [{ menuItemId: 'm-1', name: 'Item', quantity: 1, basePrice: 50 }],
+      ...extra,
+    }) as never;
+  const table = (status: string, extra: Record<string, unknown> = {}) => ({
+    id: 't-1',
+    restaurantId: 'r-1',
+    status,
+    currentSession: null,
+    ...extra,
+  });
+
+  it('seats a free table with a session naming the order', async () => {
+    const { service, db } = setup({ orders: [], tables: [table('available')] });
+    const { order } = await service.createOrder(
+      'r-1',
+      'u-1',
+      'Asha',
+      dineIn('t-1'),
+      {},
+    );
+    expect(db.tables[0]).toMatchObject({
+      status: 'occupied',
+      currentSession: {
+        orderId: order.id,
+        orderNumber: order.orderNumber,
+        staffId: 'u-1',
+        staffName: 'Asha',
+      },
+    });
+    expect(db.auditLogs.map((a) => a.action)).toContain('START_SESSION');
+  });
+
+  it('seats a reserved table and marks the reservation seated after commit', async () => {
+    const { service, db } = setup({ orders: [], tables: [table('reserved')] });
+    await service.createOrder('r-1', 'u-1', 'Asha', dineIn('t-1'), {});
+    expect(db.tables[0].status).toBe('occupied');
+    expect(
+      (service as any).tableService.seatReservationForTable,
+    ).toHaveBeenCalledWith('r-1', 't-1');
+  });
+
+  it('attaches the order to a session seated without one, and leaves another order’s session alone', async () => {
+    const seated = setup({
+      orders: [],
+      tables: [
+        table('occupied', {
+          currentSession: { startedAt: 'x', customerCount: 4 },
+        }),
+      ],
+    });
+    const { order } = await seated.service.createOrder(
+      'r-1',
+      'u-1',
+      'Asha',
+      dineIn('t-1'),
+      {},
+    );
+    expect(seated.db.tables[0].currentSession).toEqual({
+      startedAt: 'x',
+      customerCount: 4,
+      orderId: order.id,
+      orderNumber: order.orderNumber,
+    });
+
+    const busy = setup({
+      orders: [],
+      tables: [
+        table('occupied', {
+          currentSession: { orderId: 'o-first', orderNumber: 'ORD-1' },
+        }),
+      ],
+    });
+    await busy.service.createOrder('r-1', 'u-1', 'Asha', dineIn('t-1'), {});
+    expect(busy.db.tables[0].currentSession).toEqual({
+      orderId: 'o-first',
+      orderNumber: 'ORD-1',
+    });
+    expect(busy.db.orders).toHaveLength(1);
+  });
+
+  it('refuses a table out of service, writing no order', async () => {
+    const { service, db } = setup({
+      orders: [],
+      tables: [table('out_of_service')],
+    });
+    await expect(
+      service.createOrder('r-1', 'u-1', 'Asha', dineIn('t-1'), {}),
+    ).rejects.toThrow('Table is out of service');
+    expect(db.orders).toHaveLength(0);
+  });
+
+  it('a later failure in the transaction rolls the table back too', async () => {
+    const { service, db } = setup({ orders: [], tables: [table('available')] });
+    db.client.outboxEvent.create.mockRejectedValueOnce(new Error('boom'));
+    await expect(
+      service.createOrder('r-1', 'u-1', 'Asha', dineIn('t-1'), {}),
+    ).rejects.toThrow('boom');
+    expect(db.tables[0]).toMatchObject({
+      status: 'available',
+      currentSession: null,
+    });
+  });
+
+  it('with the tables feature off, no table is touched', async () => {
+    const { service, db } = setup({ orders: [], tables: [table('available')] });
+    db.restaurants[0].enabledFeatures = [];
+    await service.createOrder('r-1', 'u-1', 'Asha', dineIn('t-1'), {});
+    expect(db.tables[0].status).toBe('available');
+    expect(db.orders).toHaveLength(1);
+  });
+
+  it('takeaway with a tableId does not touch the table', async () => {
+    const { service, db } = setup({ orders: [], tables: [table('available')] });
+    await service.createOrder(
+      'r-1',
+      'u-1',
+      'Asha',
+      dineIn('t-1', { orderType: 'takeaway' }),
+      {},
+    );
+    expect(db.tables[0].status).toBe('available');
+  });
+});
+
+describe('BE-POS-04: first KOT print, then reprints', () => {
+  it('print-kot is audited as the first print, the next one as a reprint', async () => {
+    const { service, order } = setup({
+      orders: [
+        seedOrder({
+          items: [item('i-1'), { ...item('i-2'), status: 'cancelled' }],
+        }),
+      ],
+    });
+    const first = await service.printKot('r-1', 'o-1', 'u-1');
+    expect(first.kot).toMatchObject({ isReprint: false, orderNumber: 'ORD-1' });
+    expect(first.kot.items.map((i) => i.id)).toEqual(['i-1']);
+    // A second "first print" (another till) is a reprint.
+    const again = await service.printKot('r-1', 'o-1', 'u-2');
+    expect(again.kot.isReprint).toBe(true);
+    const reprint = await service.reprintKot('r-1', 'o-1', 'u-1');
+    expect(reprint.kot).toMatchObject({ isReprint: true });
+    expect(order().auditTrail.map((e: any) => e.action)).toEqual([
+      'order.kot_printed',
+      'order.kot_reprinted',
+      'order.kot_reprinted',
+    ]);
+  });
+
+  it('another tenant’s order is not found', async () => {
+    const { service } = setup();
+    await expect(service.printKot('r-2', 'o-1', 'u-1')).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
   });
 });

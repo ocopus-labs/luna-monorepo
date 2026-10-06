@@ -290,6 +290,12 @@ export const ERROR_CODES = {
     area: 'orders',
     description: 'The change would leave the order overpaid; refund the excess first.',
   },
+  ORDER_ITEM_INVALID: {
+    httpStatus: 400,
+    area: 'orders',
+    description:
+      'A cart line breaks the order-item contract (unknown/unavailable item or option, stale price, combo component unavailable, modifier-group min/max). `details` = {reason, lineIndex, menuItemId, optionId?, groupId?}; re-resolve that line against the current menu.',
+  },
 
   IDEMPOTENCY_KEY_REUSED: {
     httpStatus: 409,

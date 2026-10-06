@@ -2,6 +2,7 @@ import {
   IsString,
   IsOptional,
   IsNumber,
+  IsInt,
   IsArray,
   IsBoolean,
   ValidateNested,
@@ -77,7 +78,7 @@ export class CustomerOrderItemDto {
   @MaxLength(255)
   name: string;
 
-  @IsNumber()
+  @IsInt()
   @Min(1)
   @Max(50)
   quantity: number;
@@ -188,7 +189,7 @@ export class OnlineOrderItemDto {
   @MaxLength(255)
   name: string;
 
-  @IsNumber()
+  @IsInt()
   @Min(1)
   @Max(50)
   quantity: number;

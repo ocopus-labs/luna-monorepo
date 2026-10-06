@@ -45,11 +45,31 @@ export class OrderQuoteDeliveryZoneDto {
   minOrderAmount?: number | null;
 }
 
+/** One cart line as the server priced it, in request order. */
+export class OrderQuoteLineDto {
+  /** Index of the line in the request's `items`. */
+  lineIndex: number;
+  menuItemId: string;
+  /** The menu's name for the item. */
+  name: string;
+  quantity: number;
+  /** The item's menu price, per unit. */
+  basePrice: number;
+  /** Menu price of the chosen options, per unit. */
+  modifierUnitPrice: number;
+  /** (basePrice + modifierUnitPrice) × quantity. */
+  totalPrice: number;
+  /** Tax rate applied to the line, percent. */
+  taxRate: number;
+}
+
 export class OrderQuoteResponseDto {
   /** Server-side price of the cart; the client never supplies amounts. */
   pricing: OrderPricingDto;
   /** ISO 4217 code of the business currency. */
   currency: string;
+  /** Each line as priced from the menu. */
+  lines: OrderQuoteLineDto[];
   /** The delivery zone the pin matched (delivery orders with zones). */
   deliveryZone?: OrderQuoteDeliveryZoneDto | null;
 }
@@ -85,4 +105,148 @@ export class CreateOrderResponseDto {
   order: OrderDto;
   /** True when an `idempotencyKey` retry returned the existing order. */
   idempotentReplay?: boolean;
+}
+
+/** Body of a 400 `ORDER_ITEM_INVALID`: which line broke the cart contract. */
+export class OrderItemInvalidDetailsDto {
+  reason:
+    | 'item_not_found'
+    | 'item_unavailable'
+    | 'item_price_changed'
+    | 'combo_component_unavailable'
+    | 'option_unknown'
+    | 'option_unavailable'
+    | 'option_price_changed'
+    | 'option_duplicate'
+    | 'group_min_selections'
+    | 'group_max_selections';
+  lineIndex?: number;
+  menuItemId?: string;
+  optionId?: string;
+  groupId?: string;
+}
+
+export class KotItemDto {
+  id: string;
+  menuItemId: string;
+  name: string;
+  quantity: number;
+  status: string;
+  /** Options as stored on the order line. */
+  modifiers?: Record<string, unknown>;
+}
+
+export class KotPayloadDto {
+  orderNumber: string;
+  tableNumber?: string | null;
+  staffName?: string | null;
+  orderType: string;
+  /** The order's non-cancelled lines. */
+  items: KotItemDto[];
+  createdAt: Date;
+  printedAt: string;
+  /** Set on a reprint. */
+  reprintedAt?: string;
+  isReprint: boolean;
+}
+
+export class KotPrintResponseDto {
+  message: string;
+  kot: KotPayloadDto;
+}
+
+export class OrderReceiptBusinessDto {
+  name: string;
+  address?: string;
+  phone?: string;
+  gstin?: string;
+}
+
+export class OrderReceiptOrderDto {
+  id: string;
+  orderNumber: string;
+  invoiceNumber: string | null;
+  orderType: string;
+  status: string;
+  paymentStatus: string;
+  tableNumber: string | null;
+  staffName: string | null;
+  currency: string;
+  createdAt: Date;
+}
+
+export class OrderReceiptLineDto {
+  name: string;
+  quantity: number;
+  unitPrice: number;
+  totalPrice: number;
+  /** Chosen option names: size, spice level, add-ons. */
+  modifiers: string[];
+  removals: string[];
+  specialInstructions?: string;
+}
+
+export class OrderReceiptDiscountDto {
+  type: OrderDiscountType;
+  value: number;
+  amount: number;
+  code?: string;
+  reason?: string;
+}
+
+export class OrderReceiptTaxLineDto {
+  /** CGST, SGST, IGST, VAT, … */
+  name: string;
+  amount: number;
+}
+
+export class OrderReceiptPricingDto {
+  subtotal: number;
+  discountAmount: number;
+  serviceCharge: number;
+  deliveryFee: number;
+  taxAmount: number;
+  /** The server's GST lines; empty when tax is a flat rate. */
+  taxLines: OrderReceiptTaxLineDto[];
+  total: number;
+}
+
+export class OrderReceiptPaymentDto {
+  id: string;
+  paymentNumber: string;
+  method: string;
+  status: string;
+  amount: number;
+  refundedAmount: number;
+  tipAmount?: number;
+  cashReceived?: number;
+  change?: number;
+  transactionReference?: string;
+  receiptNumber?: string;
+  createdAt: Date;
+}
+
+export class OrderReceiptTotalsDto {
+  /** Paid towards the order before refunds. */
+  paid: number;
+  refunded: number;
+  /** Money held now (paid minus refunds). */
+  netPaid: number;
+  tips: number;
+  balanceDue: number;
+}
+
+/** The whole bill and every payment on it (BE-POS-07). No customer data. */
+export class OrderReceiptDto {
+  business: OrderReceiptBusinessDto;
+  order: OrderReceiptOrderDto;
+  lines: OrderReceiptLineDto[];
+  discounts: OrderReceiptDiscountDto[];
+  pricing: OrderReceiptPricingDto;
+  payments: OrderReceiptPaymentDto[];
+  totals: OrderReceiptTotalsDto;
+}
+
+export class OrderReceiptResponseDto {
+  receipt: OrderReceiptDto;
 }
