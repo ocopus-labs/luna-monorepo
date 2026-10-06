@@ -12,7 +12,11 @@ Multi-tenant SaaS POS & billing platform. One pnpm + Turborepo monorepo holds th
 | `apps/web` | **New** SvelteKit 2 + Svelte 5 app, being built from the PRDs in `docs/frontend/prd/` (phases P6/P7). Not scaffolded yet. Package name `web`. |
 | `apps/marketing` | Astro 7 + Tailwind v4 static marketing site. Package name `marketing`. |
 | `packages/config` | Shared tsconfig, ESLint flat config, Prettier. |
-| `packages/domain`, `contract`, `validation`, `client-core`, `ui` | Planned (phase P4): shared constants, the generated API contract and zod schemas, framework-agnostic client state, and our own UI components. |
+| `packages/domain` | `@ocopus/domain`: roles/permissions, business types, feature registry, statuses, payment methods, launch config, error-code registry (`ERROR_CODES`), and the generated capability manifest (`generated/capabilities.json`). The API imports these; its old files are re-export shims. |
+| `packages/contract` | `@ocopus/contract`: `openapi.json` exported from the API, `openapi-typescript` types and a typed `openapi-fetch` client (`createApiClient`, `unwrap`, `ApiError`). Generated; don't hand-edit. |
+| `packages/validation` | `@ocopus/validation`: zod v4 schemas generated from `openapi.json` (`src/generated/`), plus hand-written `src/refinements/`. |
+| `packages/client-core`, `ui` | Planned (P4b): framework-agnostic client state and our own UI components. |
+| `tools/capabilities` | ts-morph generator for the capability manifest, plus the route-inventory and contract-coverage checks. |
 | `docs/` | Audits, plans, PRDs, API audit. `docs/frontend/current/` documents the **archived** old frontend (`ocopus-labs/frontend@b6504fd`); it is not in this repo. |
 
 ## Commands
@@ -28,8 +32,9 @@ Node 24 (`.nvmrc`), pnpm 10 (`packageManager`). Run from the repo root unless no
 | One workspace (and its deps) | `pnpm turbo run build --filter=marketing` |
 | Lint (check only) | `pnpm turbo run lint` |
 | Regenerate the Prisma client | `pnpm turbo run db:generate` |
+| Regenerate the API contract (OpenAPI → contract types → zod → capability manifest) | `pnpm contract:generate` — commit the result; CI fails on a stale copy |
 
-Turbo tasks: `build`, `typecheck`, `lint`, `lint:fix`, `test`, `test:e2e`, `db:generate`, `dev`. `build`/`typecheck`/`lint`/`test` depend on `db:generate`, so they run `prisma generate` first (see the Windows DLL note under Migrations).
+Turbo tasks: `build`, `typecheck`, `lint`, `lint:fix`, `test`, `test:e2e`, `db:generate`, `dev`, `contract:generate`, `capabilities:generate`. Workspace packages build with tsup to `dist/`; `build`/`typecheck`/`test` depend on `^build`, so running a single API spec directly (`pnpm --filter api exec jest …`) needs `@ocopus/domain` built once first (`pnpm --filter @ocopus/domain build`). `build`/`typecheck`/`lint`/`test` depend on `db:generate`, so they run `prisma generate` first (see the Windows DLL note under Migrations).
 
 ### API (`apps/api`, `pnpm --filter api <script>`)
 
@@ -85,7 +90,9 @@ Key architectural decisions:
 - **Role hierarchy**: `SUPER_ADMIN > FRANCHISE_OWNER > BUSINESS_OWNER > MANAGER > STAFF > VIEWER`
 - **Rate limiting**: 3-tier throttling — 15/1s, 100/10s, 300/60s (`app.module.ts`; Redis-backed storage when `REDIS_URL` is set). Individual routes override with `@Throttle`.
 - **Multi-business generalization**: Permissions in `roles.constants.ts` are already vertical-neutral (`operations:*`, `catalog:*`, `scheduling:*`, `staff:*`, `billing:*`), so nothing needs translating at the permission layer — a salon and a restaurant both check `operations:create`. `business-adapter.ts` only supplies the *display labels* for those generic resources ("operations" → Orders for a restaurant, Appointments for a salon), used on the team permissions screen.
-- **Business types**: the canonical list is `BUSINESS_TYPES` in `modules/business/config/business-types.config.ts`. Two places in the API must agree with it: `feature-registry.ts` (`BUSINESS_TYPE_CONFIGS`) and `business-adapter.ts` (`RESOURCE_LABELS`); `business-types.spec.ts` asserts all three. Adding a type means touching all three (and the web app's copy, until P4 moves these constants into `packages/domain` and the web app imports them instead).
+- **Shared constants live in `@ocopus/domain`** (`packages/domain/src`): roles and permissions, `BUSINESS_TYPES`, the feature registry and `BUSINESS_TYPE_CONFIGS`, `RESOURCE_LABELS`, order/payment/refund/operational statuses, payment methods (`ORDER_PAYMENT_METHODS` vs `EXPENSE_PAYMENT_METHODS`), MCP scopes, the launch config and `ERROR_CODES`. The API's old paths (`lib/auth/roles.constants.ts`, `business-types.config.ts`, `feature-registry.ts`, `business-adapter.ts`, `mcp/scopes.ts`, the module interfaces) re-export them, so existing imports still work, but **change values in the package**. `packages/domain/test/parity.test.ts` asserts the tables agree (business types vs feature registry vs `RESOURCE_LABELS`, registry slugs, roles, MCP permissions, launch config). The dead UPPERCASE Prisma enums (`UserRole`, `OrderStatus`, …) are not the source of truth; they stay only because dropping them needs a migration.
+- **Error codes**: every `code: '…'` the API emits (thrown bodies, guards, `wsError` socket acks, status fields) must be in `ERROR_CODES` (`packages/domain/src/errors.ts`); `src/lib/common/error-codes.spec.ts` fails otherwise.
+- **API contract**: `@nestjs/swagger`'s CLI plugin documents DTOs from their class-validator decorators and TS types. `nest build` regenerates `src/metadata.ts` (gitignored, not type-checked). Nested DTO classes must be **exported** and uniquely named, because OpenAPI keys schemas by class name. Use `PartialType` from `@nestjs/swagger`, not `@nestjs/mapped-types`. A `@Body()` typed as an inline object is invisible to the spec: use a DTO class (or `@ApiBody` when changing validation isn't wanted).
 
 ### Web — SvelteKit 2 + Svelte 5 (runes) + Tailwind CSS v4 (`apps/web`, being built)
 
