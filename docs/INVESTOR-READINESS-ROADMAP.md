@@ -87,6 +87,35 @@ The #1 engineering red flag: ~11 specs for 65 services; `order.service.ts` (2,48
 
 ---
 
+---
+
+## Phase 5 — Pre-raise close-out (added 2026-07-19)
+
+Added after the vertical gap audit (`docs/POS-VERTICAL-GAP-AUDIT.md`, which audited the
+retail path, GST/compliance, and offline-first). Phases 0–4 are largely ✅; these are the
+items that remain genuinely *pre-investment*.
+
+**Deliberately out of scope before the raise:** the three bets from the gap audit — retail
+(~2–3 mo), GSP e-invoice integration (3–5 wks), offline-first (~4–5 mo). They are the
+**use-of-funds narrative**, not pre-raise work. An audited, scoped gap analysis is a stronger
+diligence artifact than one of the three half-built.
+
+| # | Task | Effort | Why |
+|---|---|---|---|
+| 5.1 🔴⚖️ | ~~**Neutralize the simulated e-invoice / e-way-bill path.**~~ **DONE 2026-07-19.** No IRP/GSP integration exists, but `generateIrn`/`generateEwayBill` were emitting values stored as `'generated'` and indistinguishable downstream from real ones (the e-way bill number `EWB${ts}` was wholly invented). Added `assertSimulationAllowed()` — **fails closed in production unconditionally**, and outside production requires `EINVOICE_ALLOW_SIMULATION=true`; mirrors the fail-closed convention in `lib/crypto/field-encryption.ts` (Phase 2.4). IRN now stored as new status **`simulated`** (never `generated`/`registered`); e-way bill prefixed `SIMULATED-`; operator-facing badge renders "Simulated — Not Valid" (destructive). Corrected the misleading docstrings on `irn-generator.ts` (the SHA-256 derivation *is* spec-correct — the invalidity comes from never being IRP-registered, which the old comment obscured). 6 unit tests; backend tsc clean; no regressions (226 tests pass). | ✅ done | The one item here that was a genuine diligence landmine: legally invalid government artifacts sitting in a live, role-gated code path. |
+| 5.2 🔴 | **Apply the pending payment-idempotency migration.** Phase 2.1a is marked done but notes *"migration not yet applied to any DB"* — so the Bug-2 double-charge fix is **not actually live**. Run `npx prisma migrate deploy`. | minutes | The fix is only real once the unique constraint exists in the DB. |
+| 5.3 🔴 | **Flip tenant isolation from shadow → enforce.** Phase 2.2 ships with `TENANT_ISOLATION_ENFORCE` unset — violations are logged, args never changed. Needs a clean full-boot staging run, then the flip. Blocked on the noted follow-ups (result-level assertion for by-id ops; audit `runCrossTenant` opt-out sites). | 1–2d | "We built isolation but it's off" is a weak diligence answer. |
+| 5.4 ⚖️ | **Start DPAs (Phase 3.6).** Pure lead time — start now, finishes itself. | 0.5d + legal | Only remaining Phase-3 item; unsigned subprocessor DPAs block production. |
+| 5.5 🔴 | ~~**Inter-state GST (IGST) — wire buyer state through.**~~ **DONE 2026-07-19.** Turned out to need more than a wire-through: naively passing buyer state at all three call sites would have introduced a **new** bug, because GST place of supply for *restaurant service* is where the service is performed (the supplier's location) — so dine-in/takeaway/delivery are correctly intra-state even for an out-of-state registered customer, and only **goods** follow the buyer. Added `tax/utils/place-of-supply.ts`: `getSupplyType()` (goods = retail/wholesale/grocery, everything else service), `deriveStateCodeFromGstin()` (GSTIN chars 0–1, validated 01–38, returns `undefined` rather than guessing), and `resolvePlaceOfSupply()`. Wired into the **POS path** (`order.service.ts`) — the one retail will use — resolving from `Restaurant.type` + `Customer.taxId`. The two food-ordering paths (`customer-order.service.ts`, `online-order.service.ts`) now carry explicit comments documenting *why* they intentionally stay intra-state, converting accidental correctness into documented correctness. 14 unit tests incl. CGST/SGST-vs-IGST integration against `calculateTaxForOrder`; `metadata.placeOfSupply` now records the resolved state, not always the business's own. tsc clean; 240 tests pass, no regressions. | ✅ done | Closes the "money path is fully fixed and tested" claim honestly, and makes the retail vertical's tax correct before retail is built. |
+
+**Known-and-scoped (documented, not pre-raise):** the remaining compliance gaps — HSN/SAC
+master lookup, GSTN-schema GSTR-1/3B filing JSON, composition-scheme handling, amount-in-words
++ place-of-supply on the invoice document, and gapless-numbering hardening — are catalogued
+with effort estimates in `docs/POS-VERTICAL-GAP-AUDIT.md`. Documenting them beats being
+surprised by them in diligence.
+
+---
+
 ## Suggested sequencing (the "before-investment" sprint plan)
 
 Assuming one engineer, ~6 weeks to a strong position:

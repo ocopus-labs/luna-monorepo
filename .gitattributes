@@ -1,0 +1,32 @@
+# Normalise line endings to LF in the repository.
+#
+# Without this, editing on Windows writes CRLF, git stores CRLF, and a later
+# tool that writes LF (Prettier, which has no CRLF mode short of `endOfLine`)
+# rewrites the whole file — so a one-line change lands as a 400-line diff and
+# review becomes impossible. That had already happened here.
+#
+# `text=auto` lets git decide what is text; `eol=lf` fixes what goes into the
+# repository. Working copies on Windows still check out however core.autocrlf
+# says, so nothing about local editing changes.
+* text=auto eol=lf
+
+# Binary — never touch these.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.webp binary
+*.avif binary
+*.pdf binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.eot binary
+*.mp3 binary
+*.mp4 binary
+*.zip binary
+
+# Generated; keep them out of diffs and language stats.
+package-lock.json linguist-generated=true -diff
+bun.lockb binary
