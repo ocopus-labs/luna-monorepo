@@ -139,11 +139,12 @@
     };
     if (event.key in moves) {
       event.preventDefault();
-      cursor = moves[event.key]();
+      cursor = moves[event.key]!();
       if (scroller) scroller.scrollLeft = Math.max(0, x(cursor.minute) - 160);
     } else if (event.key === 'Enter' && cursor) {
       event.preventDefault();
-      oncell(laneRows[cursor.row].id, cursor.minute);
+      const row = laneRows[cursor.row];
+      if (row) oncell(row.id, cursor.minute);
     } else if (event.key === 'Escape') {
       cursor = null;
     }
