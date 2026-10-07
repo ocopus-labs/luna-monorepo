@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  createReservation,
   createStaffClient,
   findFreePosition,
   formatSeated,
@@ -176,6 +177,35 @@ describe('waitlist seat keeps the floor in step', () => {
     const client = createStaffClient({ baseUrl: 'https://api.test', fetch });
     await seatWaitlistEntry(client, 'b1', 'w1', 't1');
     expect(calls).toEqual(['PATCH /api/v1/business/b1/waitlist/w1/seat']);
+  });
+});
+
+describe('createReservation', () => {
+  it('reads the reservation out of the `{ message, reservation }` envelope, so Confirm now can run', async () => {
+    const fetch = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            message: 'Reservation created successfully',
+            reservation: { id: 'r9', customerName: 'Kabir Rao', partySize: 2, reservationDate: '2026-10-07', reservationTime: '20:00', status: 'pending' },
+          }),
+          { status: 201, headers: { 'content-type': 'application/json' } },
+        ),
+    );
+    const client = createStaffClient({ baseUrl: 'https://api.test', fetch });
+    const created = await createReservation(client, 'b1', {
+      customerName: 'Kabir Rao',
+      customerPhone: null,
+      customerEmail: null,
+      reservationDate: '2026-10-07',
+      reservationTime: '20:00',
+      partySize: 2,
+      duration: 90,
+      tableId: null,
+      notes: '',
+    });
+    expect(created?.id).toBe('r9');
+    expect(created?.name).toBe('Kabir Rao');
   });
 });
 

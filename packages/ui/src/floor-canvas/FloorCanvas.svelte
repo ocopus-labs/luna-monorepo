@@ -26,7 +26,6 @@
     readonly height?: number;
     readonly rotation?: number;
   }
-
 </script>
 
 <script lang="ts">
@@ -42,6 +41,7 @@
     type Placed,
     type Rect,
   } from '@ocopus/domain';
+  import { untrack } from 'svelte';
   import IconButton from '../icon-button/IconButton.svelte';
   import { cn } from '../utils';
   import AlignmentGuides from './AlignmentGuides.svelte';
@@ -81,6 +81,9 @@
     ontransform?: (patches: CanvasPatch[]) => void;
     /** Fit-zoom scale changed (the caller falls back to cards when tables get too small). */
     onscale?: (pxPerUnit: number) => void;
+    /** Pan so this object stays clear of a drawer covering the right `reserveRight` px. */
+    reveal?: string | null;
+    reserveRight?: number;
     class?: string;
   }
 
@@ -96,6 +99,8 @@
     onselect,
     ontransform,
     onscale,
+    reveal = null,
+    reserveRight = 0,
     class: className,
   }: Props = $props();
 
@@ -104,15 +109,60 @@
   let boxH = $state(0);
   let zoom = $state(1);
   let centre = $state<{ x: number; y: number } | null>(null);
+  /** Fit to what's drawn (tables, fixtures, a photo), not the empty canvas, so the room fills the screen. */
+  const content = $derived.by(() => {
+    const rects = [...tables, ...fixtures].map(bounds);
+    if (area.background) {
+      const b = area.background;
+      rects.push({ left: b.x, top: b.y, right: b.x + b.width, bottom: b.y + b.height });
+    }
+    const u = unionBounds(rects);
+    if (!u || mode === 'edit') return { left: 0, top: 0, right: area.width, bottom: area.height };
+    return {
+      left: Math.max(0, u.left - PAD),
+      top: Math.max(0, u.top - PAD),
+      right: Math.min(area.width, u.right + PAD),
+      bottom: Math.min(area.height, u.bottom + PAD),
+    };
+  });
+  const contentW = $derived(content.right - content.left);
+  const contentH = $derived(content.bottom - content.top);
   const fit = $derived(
-    fixedScale ?? (boxW && boxH ? Math.min(boxW / (area.width + PAD * 2), boxH / (area.height + PAD * 2)) : 0),
+    fixedScale ?? (boxW && boxH ? Math.min(boxW / (contentW + PAD), boxH / (contentH + PAD)) : 0),
   );
   const scale = $derived(fit * (fixedScale ? 1 : zoom));
   const px = $derived(scale ? 1 / scale : 1);
   const viewW = $derived(fixedScale ? (area.width + PAD * 2) * fixedScale : boxW);
   const viewH = $derived(fixedScale ? (area.height + PAD * 2) * fixedScale : boxH);
-  const c = $derived(centre ?? { x: area.width / 2, y: area.height / 2 });
-  const vb = $derived({ x: c.x - viewW / scale / 2, y: c.y - viewH / scale / 2, w: viewW / scale, h: viewH / scale });
+  const c = $derived(
+    centre ??
+      (fixedScale
+        ? { x: area.width / 2, y: area.height / 2 }
+        : { x: (content.left + content.right) / 2, y: (content.top + content.bottom) / 2 }),
+  );
+
+  // Keep the revealed object clear of a drawer covering the right `reserveRight` px.
+  $effect(() => {
+    if (!reveal || !scale || fixedScale) return;
+    const o = [...tables, ...fixtures].find((x) => x.id === reveal);
+    if (!o) return;
+    untrack(() => {
+      const cx = c.x;
+      const visibleW = viewW - reserveRight;
+      const sx = (o.x - (cx - viewW / scale / 2)) * scale;
+      if (sx > visibleW - 60 || sx < 60)
+        centre = { x: o.x + (viewW / 2 - visibleW / 2) / scale, y: c.y };
+    });
+  });
+  $effect(() => {
+    if (!reveal && reserveRight === 0) untrack(() => (centre = zoom === 1 ? null : centre));
+  });
+  const vb = $derived({
+    x: c.x - viewW / scale / 2,
+    y: c.y - viewH / scale / 2,
+    w: viewW / scale,
+    h: viewH / scale,
+  });
   $effect(() => {
     if (fit) onscale?.(fit);
   });
@@ -124,8 +174,11 @@
   let announcement = $state('');
   let picked = $state<string | null>(null);
 
-  const apply = <T extends { id: string; x: number; y: number; width: number; height: number; rotation: number }>(o: T): T =>
-    preview[o.id] ? { ...o, ...preview[o.id] } : o;
+  const apply = <
+    T extends { id: string; x: number; y: number; width: number; height: number; rotation: number },
+  >(
+    o: T,
+  ): T => (preview[o.id] ? { ...o, ...preview[o.id] } : o);
   const shownTables = $derived(tables.map(apply));
   const shownFixtures = $derived(fixtures.map(apply));
   const zones = $derived(shownFixtures.filter((f) => f.kind === 'zone'));
@@ -141,16 +194,32 @@
   let svg = $state<SVGSVGElement | null>(null);
   function toLayout(event: { clientX: number; clientY: number }) {
     const r = svg!.getBoundingClientRect();
-    return { x: vb.x + (event.clientX - r.left) / scale, y: vb.y + (event.clientY - r.top) / scale };
+    return {
+      x: vb.x + (event.clientX - r.left) / scale,
+      y: vb.y + (event.clientY - r.top) / scale,
+    };
   }
 
   // ── Gestures ─────────────────────────────────────────────────────────
   type Drag =
-    | { type: 'move'; ids: string[]; start: { x: number; y: number }; origin: Map<string, Placed>; moved: boolean; additive: boolean; hit: string }
+    | {
+        type: 'move';
+        ids: string[];
+        start: { x: number; y: number };
+        origin: Map<string, Placed>;
+        moved: boolean;
+        additive: boolean;
+        hit: string;
+      }
     | { type: 'resize'; id: string; handle: Handle; origin: Placed }
     | { type: 'rotate'; id: string; origin: Placed }
     | { type: 'marquee'; start: { x: number; y: number }; additive: boolean }
-    | { type: 'pan'; start: { x: number; y: number }; centre: { x: number; y: number }; moved: boolean };
+    | {
+        type: 'pan';
+        start: { x: number; y: number };
+        centre: { x: number; y: number };
+        moved: boolean;
+      };
   let drag: Drag | null = null;
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- pointer bookkeeping, not state
   const pointers = new Map<number, { x: number; y: number }>();
@@ -191,12 +260,18 @@
       drag = { type: 'marquee', start: toLayout(event), additive: event.shiftKey };
       if (!event.shiftKey) onselect?.([]);
     } else {
-      drag = { type: 'pan', start: { x: event.clientX, y: event.clientY }, centre: c, moved: false };
+      drag = {
+        type: 'pan',
+        start: { x: event.clientX, y: event.clientY },
+        centre: c,
+        moved: false,
+      };
     }
   }
 
   function onCanvasMove(event: PointerEvent) {
-    if (pointers.has(event.pointerId)) pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (pointers.has(event.pointerId))
+      pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     if (pinch && pointers.size === 2) {
       const [a, b] = [...pointers.values()];
       zoom = clampZoom(pinch.zoom * (Math.hypot(a!.x - b!.x, a!.y - b!.y) / pinch.dist));
@@ -217,7 +292,8 @@
         : snapMove(box, rest, { x: dx, y: dy }, { threshold: 6 / scale, grid: area.grid });
       guides = snapped.guides;
       const next: Record<string, CanvasPatch> = {};
-      for (const [id, o] of drag.origin) next[id] = { id, x: o.x + snapped.dx, y: o.y + snapped.dy };
+      for (const [id, o] of drag.origin)
+        next[id] = { id, x: o.x + snapped.dx, y: o.y + snapped.dy };
       preview = next;
     } else if (drag.type === 'resize') {
       const o = drag.origin;
@@ -233,7 +309,15 @@
       if (hd.sy === -1) top = Math.min(bottom - 10, snapToGrid(local.y, g));
       if (hd.sy === 1) bottom = Math.max(top + 10, snapToGrid(local.y, g));
       const mid = rotatePoint({ x: (left + right) / 2, y: (top + bottom) / 2 }, o.rotation);
-      preview = { [o.id]: { id: o.id, x: o.x + mid.x, y: o.y + mid.y, width: right - left, height: bottom - top } };
+      preview = {
+        [o.id]: {
+          id: o.id,
+          x: o.x + mid.x,
+          y: o.y + mid.y,
+          width: right - left,
+          height: bottom - top,
+        },
+      };
     } else if (drag.type === 'rotate') {
       const o = drag.origin;
       const deg = (Math.atan2(p.y - o.y, p.x - o.x) * 180) / Math.PI + 90;
@@ -347,8 +431,14 @@
     return best;
   }
 
-  const DIRS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
-  const cellOf = (o: Placed) => `row ${Math.round(o.y / (area.grid || 20))}, column ${Math.round(o.x / (area.grid || 20))}`;
+  const DIRS: Record<string, [number, number]> = {
+    ArrowLeft: [-1, 0],
+    ArrowRight: [1, 0],
+    ArrowUp: [0, -1],
+    ArrowDown: [0, 1],
+  };
+  const cellOf = (o: Placed) =>
+    `row ${Math.round(o.y / (area.grid || 20))}, column ${Math.round(o.x / (area.grid || 20))}`;
 
   function onItemKey(event: KeyboardEvent, o: Placed, isTable: boolean) {
     const dir = DIRS[event.key];
@@ -406,7 +496,11 @@
   }
 </script>
 
-<div class={cn('relative h-full w-full min-h-0 overflow-hidden', className)} bind:clientWidth={boxW} bind:clientHeight={boxH}>
+<div
+  class={cn('relative h-full min-h-0 w-full overflow-hidden', className)}
+  bind:clientWidth={boxW}
+  bind:clientHeight={boxH}
+>
   {#if scale > 0}
     <svg
       bind:this={svg}
@@ -416,7 +510,10 @@
       width={viewW}
       height={viewH}
       viewBox="{vb.x} {vb.y} {vb.w} {vb.h}"
-      class={cn('block touch-none select-none', mode === 'edit' ? 'cursor-default' : zoom > 1 ? 'cursor-grab' : '')}
+      class={cn(
+        'block touch-none select-none',
+        mode === 'edit' ? 'cursor-default' : zoom > 1 ? 'cursor-grab' : '',
+      )}
       onpointerdown={onCanvasDown}
       onpointermove={onCanvasMove}
       onpointerup={onCanvasUp}
@@ -424,12 +521,24 @@
       onwheel={onWheel}
     >
       <defs>
-        <pattern id="floor-grid" width={area.grid || 20} height={area.grid || 20} patternUnits="userSpaceOnUse">
+        <pattern
+          id="floor-grid"
+          width={area.grid || 20}
+          height={area.grid || 20}
+          patternUnits="userSpaceOnUse"
+        >
           <circle cx="0" cy="0" r={1.1 * px} class="fill-border" />
         </pattern>
       </defs>
       <!-- The room -->
-      <rect x="0" y="0" width={area.width} height={area.height} rx={12} class="fill-[color-mix(in_oklab,var(--color-muted)_55%,var(--color-card))]" />
+      <rect
+        x="0"
+        y="0"
+        width={area.width}
+        height={area.height}
+        rx={12}
+        class="fill-[color-mix(in_oklab,var(--color-muted)_55%,var(--color-card))]"
+      />
       {#if area.background}
         <image
           href={area.background.url}
@@ -437,15 +546,34 @@
           y={area.background.y}
           width={area.background.width}
           height={area.background.height}
-          opacity={mode === 'edit' ? area.background.opacity : Math.min(0.35, area.background.opacity * 0.6)}
+          opacity={mode === 'edit'
+            ? area.background.opacity
+            : Math.min(0.35, area.background.opacity * 0.6)}
           preserveAspectRatio="xMidYMid meet"
           pointer-events="none"
         />
       {/if}
       {#if mode === 'edit'}
-        <rect x="0" y="0" width={area.width} height={area.height} fill="url(#floor-grid)" pointer-events="none" />
+        <rect
+          x="0"
+          y="0"
+          width={area.width}
+          height={area.height}
+          fill="url(#floor-grid)"
+          pointer-events="none"
+        />
       {/if}
-      <rect x="0" y="0" width={area.width} height={area.height} rx={12} class="fill-none stroke-border" stroke-width="1" vector-effect="non-scaling-stroke" pointer-events="none" />
+      <rect
+        x="0"
+        y="0"
+        width={area.width}
+        height={area.height}
+        rx={12}
+        class="fill-none stroke-border"
+        stroke-width="1"
+        vector-effect="non-scaling-stroke"
+        pointer-events="none"
+      />
 
       {#each [...zones, ...others] as f (f.id)}
         {#if mode === 'edit'}
@@ -459,7 +587,11 @@
             onpointerdown={(e) => startMove(e, f.id)}
             onkeydown={(e) => onItemKey(e, f, false)}
           >
-            <FixtureShape fixture={f} {px} selected={selectedSet.has(f.id) && selection.length > 1} />
+            <FixtureShape
+              fixture={f}
+              {px}
+              selected={selectedSet.has(f.id) && selection.length > 1}
+            />
           </g>
         {:else}
           <g pointer-events="none" aria-hidden="true"><FixtureShape fixture={f} {px} /></g>
@@ -478,7 +610,14 @@
           aria-pressed={selectedSet.has(t.id)}
           aria-disabled={!selectable(t) ? 'true' : undefined}
           aria-roledescription={mode === 'edit' ? 'movable table' : undefined}
-          class={cn('group outline-none', mode === 'edit' ? 'cursor-move' : selectable(t) ? 'cursor-pointer' : 'cursor-not-allowed')}
+          class={cn(
+            'group outline-none',
+            mode === 'edit'
+              ? 'cursor-move'
+              : selectable(t)
+                ? 'cursor-pointer'
+                : 'cursor-not-allowed',
+          )}
           onpointerdown={(e) => startMove(e, t.id)}
           onclick={() => mode !== 'edit' && selectable(t) && onactivate?.(t.id)}
           onkeydown={(e) => onItemKey(e, t, true)}
@@ -489,13 +628,20 @@
             }
           }}
         >
-          <rect x={t.x - hit / 2} y={t.y - hit / 2} width={hit} height={hit} class="fill-transparent" />
+          <rect
+            x={t.x - hit / 2}
+            y={t.y - hit / 2}
+            width={hit}
+            height={hit}
+            class="fill-transparent"
+          />
           <TableShape
             table={t}
             {px}
             neutral={mode === 'edit'}
             selected={mode !== 'edit' && selectedSet.has(t.id)}
             seating={mode === 'seat'}
+            part="body"
           />
           <rect
             x={t.x - hit / 2 - 6 * px}
@@ -509,10 +655,31 @@
           />
         </g>
       {/each}
+      <!-- Numbers and info above every table, outside the buttons (their names say it in words). -->
+      <g pointer-events="none" aria-hidden="true">
+        {#each shownTables as t (t.id)}
+          <TableShape
+            table={t}
+            {px}
+            neutral={mode === 'edit'}
+            seating={mode === 'seat'}
+            part="text"
+          />
+        {/each}
+      </g>
 
       {#if mode === 'edit'}
         {#if single}
-          <SelectionHandles x={single.x} y={single.y} width={single.width} height={single.height} rotation={single.rotation} {px} onresize={startResize} onrotate={startRotate} />
+          <SelectionHandles
+            x={single.x}
+            y={single.y}
+            width={single.width}
+            height={single.height}
+            rotation={single.rotation}
+            {px}
+            onresize={startResize}
+            onrotate={startRotate}
+          />
         {:else if frame}
           <SelectionHandles
             x={(frame.left + frame.right) / 2}
@@ -542,11 +709,33 @@
     </svg>
 
     {#if !fixedScale}
-      <div class="absolute right-3 bottom-3 flex items-center gap-1 rounded-xl border bg-card/95 p-1 shadow-sm">
-        <IconButton label="Zoom out" icon="minus" size="sm" onclick={() => zoomBy(1 / 1.25)} disabled={zoom <= 0.5} />
-        <span class="min-w-11 text-center text-[0.75rem] text-muted-foreground tabular-nums">{Math.round(zoom * 100)}%</span>
-        <IconButton label="Zoom in" icon="plus" size="sm" onclick={() => zoomBy(1.25)} disabled={zoom >= 4} />
-        <IconButton label="Fit the room" icon="fullscreen" size="sm" onclick={fitView} disabled={zoom === 1 && centre === null} />
+      <div
+        class="absolute right-3 bottom-3 flex items-center gap-1 rounded-xl border bg-card/95 p-1 shadow-sm"
+      >
+        <IconButton
+          label="Zoom out"
+          icon="minus"
+          size="sm"
+          onclick={() => zoomBy(1 / 1.25)}
+          disabled={zoom <= 0.5}
+        />
+        <span class="min-w-11 text-center text-[0.75rem] text-muted-foreground tabular-nums"
+          >{Math.round(zoom * 100)}%</span
+        >
+        <IconButton
+          label="Zoom in"
+          icon="plus"
+          size="sm"
+          onclick={() => zoomBy(1.25)}
+          disabled={zoom >= 4}
+        />
+        <IconButton
+          label="Fit the room"
+          icon="fullscreen"
+          size="sm"
+          onclick={fitView}
+          disabled={zoom === 1 && centre === null}
+        />
       </div>
     {/if}
   {/if}

@@ -15,14 +15,13 @@
 
 <script lang="ts">
   import { FIXTURE_LABELS, type FloorFixtureKind } from '@ocopus/domain';
-  import { cn } from '../utils';
 
   /**
-   * A room fixture drawn as a quiet architectural shape (tables-brief §4.1):
-   * walls as thick lines, door swings, windows as double lines, counters and
-   * the kitchen pass as filled bands, pillars, plants, stairs, restrooms,
-   * the entrance, free labels and dashed zones. Semantic tokens only, so the
-   * room stays calm in light and dark and the tables stand out.
+   * A room fixture drawn as a quiet architectural shape (tables-brief §4.2):
+   * walls as solid 6-unit strokes, door swings, windows, and counters, the
+   * pass, pillars, plants, stairs and restrooms with a muted fill and a
+   * hairline at most. Labels are sized to fit inside their fixture and hide
+   * rather than clip or collide when the zoom makes them too small.
    */
   interface Props {
     fixture: CanvasFixture;
@@ -33,58 +32,84 @@
 
   const hw = $derived(f.width / 2);
   const hh = $derived(f.height / 2);
-  const text = $derived(f.label ?? (['bar_counter', 'service_counter', 'kitchen_pass', 'cashier', 'restroom', 'entrance', 'stairs'].includes(f.kind) ? FIXTURE_LABELS[f.kind as FloorFixtureKind] : null));
-  const fs = (n: number) => n * px;
+  const LABELLED = ['bar_counter', 'service_counter', 'kitchen_pass', 'cashier', 'restroom', 'entrance', 'stairs', 'zone', 'label'];
+  const text = $derived(f.label ?? (LABELLED.includes(f.kind) ? FIXTURE_LABELS[f.kind as FloorFixtureKind] : null));
+  /** The longer side is the text's run; vertical fixtures read along their length. */
+  const vertical = $derived(f.kind !== 'zone' && f.height > f.width * 1.4);
+  const run = $derived(vertical ? f.height : f.width);
+  const depth = $derived(vertical ? f.width : f.height);
+  /** Font size in layout units that fits the run and the depth (with padding); null = hide. */
+  const fontUnits = $derived.by(() => {
+    if (!text) return null;
+    if (f.kind === 'zone') {
+      const size = Math.min(12 * px, 22);
+      return size / px >= 9 ? size : null;
+    }
+    const byRun = (run - 12) / (text.length * 0.62);
+    const byDepth = depth * 0.62;
+    const want = 12 * px;
+    const size = Math.min(want, byRun, byDepth);
+    return size / px >= 9 ? size : null;
+  });
+  const wallW = 6;
   const stroke = { 'vector-effect': 'non-scaling-stroke' } as const;
 </script>
 
-<g transform="translate({f.x} {f.y}) rotate({f.rotation})" class="text-muted-foreground">
+<g transform="translate({f.x} {f.y}) rotate({f.rotation})">
   {#if f.kind === 'wall'}
-    <rect x={-hw} y={-hh} width={f.width} height={f.height} rx={Math.min(3, hh)} class="fill-foreground/55" />
+    {#if f.width >= f.height}
+      <line x1={-hw} y1="0" x2={hw} y2="0" class="stroke-foreground/60" stroke-width={wallW} stroke-linecap="square" />
+    {:else}
+      <line x1="0" y1={-hh} x2="0" y2={hh} class="stroke-foreground/60" stroke-width={wallW} stroke-linecap="square" />
+    {/if}
   {:else if f.kind === 'window'}
-    <rect x={-hw} y={-hh} width={f.width} height={f.height} class="fill-card stroke-foreground/45" stroke-width="1.5" {...stroke} />
-    <line x1={-hw} y1="0" x2={hw} y2="0" class="stroke-foreground/35" stroke-width="1" {...stroke} />
+    <line x1={-hw} y1={-2} x2={hw} y2={-2} class="stroke-foreground/45" stroke-width="1.25" {...stroke} />
+    <line x1={-hw} y1={2} x2={hw} y2={2} class="stroke-foreground/45" stroke-width="1.25" {...stroke} />
   {:else if f.kind === 'door'}
     <!-- Hinge at the bottom-left; the leaf swings up and right. -->
-    <line x1={-hw} y1={hh} x2={-hw} y2={-hh} class="stroke-foreground/60" stroke-width="2" {...stroke} />
-    <path d="M {-hw} {-hh} A {f.width} {f.height} 0 0 1 {hw} {hh}" class="fill-none stroke-foreground/35" stroke-width="1" stroke-dasharray="4 4" {...stroke} />
-    <line x1={-hw} y1={hh} x2={hw} y2={hh} class="stroke-foreground/20" stroke-width="1" {...stroke} />
+    <line x1={-hw} y1={hh} x2={-hw} y2={-hh} class="stroke-foreground/55" stroke-width="2" {...stroke} />
+    <path d="M {-hw} {-hh} A {f.width} {f.height} 0 0 1 {hw} {hh}" class="fill-none stroke-foreground/30" stroke-width="1" stroke-dasharray="4 4" {...stroke} />
   {:else if f.kind === 'pillar'}
-    <rect x={-hw} y={-hh} width={f.width} height={f.height} rx={2} class="fill-foreground/35" />
+    <rect x={-hw} y={-hh} width={f.width} height={f.height} rx={3} class="fill-muted-foreground/35" />
   {:else if f.kind === 'plant'}
-    <circle r={Math.min(hw, hh)} class="fill-success-soft stroke-success/40" stroke-width="1" {...stroke} />
-    <circle r={Math.min(hw, hh) * 0.45} class="fill-success/25" />
+    <circle r={Math.min(hw, hh)} class="fill-success-soft" />
+    <circle r={Math.min(hw, hh) * 0.45} class="fill-success/30" />
   {:else if f.kind === 'stairs'}
-    <rect x={-hw} y={-hh} width={f.width} height={f.height} rx={4} class="fill-muted stroke-border" stroke-width="1" {...stroke} />
+    <rect x={-hw} y={-hh} width={f.width} height={f.height} rx={4} class="fill-muted" />
     {#each Array.from({ length: Math.max(2, Math.floor(f.height / 22)) }, (_, i) => i) as i (i)}
-      <line x1={-hw} y1={-hh + (i + 1) * (f.height / (Math.max(2, Math.floor(f.height / 22)) + 1))} x2={hw} y2={-hh + (i + 1) * (f.height / (Math.max(2, Math.floor(f.height / 22)) + 1))} class="stroke-border" stroke-width="1" {...stroke} />
+      {@const n = Math.max(2, Math.floor(f.height / 22))}
+      <line x1={-hw + 6} y1={-hh + ((i + 1) * f.height) / (n + 1)} x2={hw - 6} y2={-hh + ((i + 1) * f.height) / (n + 1)} class="stroke-border" stroke-width="1" {...stroke} />
     {/each}
   {:else if f.kind === 'zone'}
-    <rect x={-hw} y={-hh} width={f.width} height={f.height} rx={14} class="fill-foreground/[0.025] stroke-foreground/25" stroke-width="1.25" stroke-dasharray="8 6" {...stroke} />
+    <rect x={-hw} y={-hh} width={f.width} height={f.height} rx={16} class="fill-foreground/[0.025] stroke-foreground/20" stroke-width="1" stroke-dasharray="8 6" {...stroke} />
   {:else if f.kind === 'label'}
     <!-- text only -->
-  {:else if f.kind === 'entrance'}
-    <rect x={-hw} y={-hh} width={f.width} height={f.height} rx={hh} class="fill-muted stroke-border" stroke-width="1" {...stroke} />
   {:else if f.kind === 'restroom'}
-    <rect x={-hw} y={-hh} width={f.width} height={f.height} rx={6} class="fill-muted/70 stroke-border" stroke-width="1" stroke-dasharray="5 4" {...stroke} />
+    <rect x={-hw} y={-hh} width={f.width} height={f.height} rx={8} class="fill-muted/80 stroke-border/70" stroke-width="1" stroke-dasharray="5 4" {...stroke} />
+  {:else if f.kind === 'entrance'}
+    <rect x={-hw} y={-hh} width={f.width} height={f.height} rx={hh} class="fill-muted" />
   {:else}
-    <!-- Counters, the kitchen pass, the cashier -->
-    <rect x={-hw} y={-hh} width={f.width} height={f.height} rx={6} class="fill-muted stroke-foreground/25" stroke-width="1.25" {...stroke} />
+    <!-- Bar and service counters, the kitchen pass, the cashier -->
+    <rect x={-hw} y={-hh} width={f.width} height={f.height} rx={8} class="fill-muted stroke-border/70" stroke-width="1" {...stroke} />
   {/if}
   {#if selected}
-    <rect x={-hw - fs(4)} y={-hh - fs(4)} width={f.width + fs(8)} height={f.height + fs(8)} rx={6} class="fill-none stroke-ring" stroke-width="2" {...stroke} />
+    <rect x={-hw - 4 * px} y={-hh - 4 * px} width={f.width + 8 * px} height={f.height + 8 * px} rx={6} class="fill-none stroke-ring" stroke-width="2" {...stroke} />
   {/if}
-  {#if text}
-    <g transform="rotate({-f.rotation})">
+  {#if text && fontUnits}
+    {#if f.kind === 'zone'}
       <text
-        y={f.kind === 'zone' ? -hh + fs(18) : fs(4)}
-        x={f.kind === 'zone' ? -hw + fs(12) : 0}
-        text-anchor={f.kind === 'zone' ? 'start' : 'middle'}
-        font-size={fs(f.kind === 'label' || f.kind === 'zone' ? 13 : 11.5)}
-        font-weight={f.kind === 'label' || f.kind === 'zone' ? 600 : 500}
-        class={cn(f.kind === 'label' || f.kind === 'zone' ? 'fill-muted-foreground' : 'fill-muted-foreground')}
-        letter-spacing={f.kind === 'zone' ? fs(0.6) : 0}
+        x={-hw + 12}
+        y={-hh + fontUnits + 8}
+        font-size={fontUnits}
+        font-weight="600"
+        letter-spacing={fontUnits * 0.08}
+        class="fill-muted-foreground/80"
+        transform={f.rotation ? `rotate(${-f.rotation} ${-hw + 12} ${-hh + fontUnits + 8})` : undefined}
       >{text}</text>
-    </g>
+    {:else}
+      <g transform="rotate({vertical ? -90 : 0})">
+        <text y={fontUnits * 0.36} text-anchor="middle" font-size={fontUnits} font-weight={f.kind === 'label' ? 600 : 500} class="fill-muted-foreground">{text}</text>
+      </g>
+    {/if}
   {/if}
 </g>

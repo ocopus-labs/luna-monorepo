@@ -29,6 +29,8 @@
     size?: 'md' | 'touch';
     /** Stretch the segments to fill the width. */
     block?: boolean;
+    /** Classes for each segment's text, e.g. a container query that hides it (`@max-[40rem]:sr-only`) so an icon segment stays named. */
+    labelClass?: string;
     disabled?: boolean;
     'aria-label'?: string;
     'aria-labelledby'?: string;
@@ -41,6 +43,7 @@
     onValueChange,
     size = 'md',
     block = false,
+    labelClass,
     disabled,
     'aria-label': ariaLabel,
     'aria-labelledby': labelledBy,
@@ -77,7 +80,7 @@
       )}
     >
       {#if option.icon}<Icon name={option.icon} class="size-4" />{/if}
-      {option.label}
+      {#if labelClass}<span class={labelClass}>{option.label}</span>{:else}{option.label}{/if}
       {#if option.count !== undefined && option.count !== null}
         <span
           class="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-foreground/8 px-1.5 text-xs font-semibold tabular-nums"

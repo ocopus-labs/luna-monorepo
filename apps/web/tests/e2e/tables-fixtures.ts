@@ -2,17 +2,24 @@ import type { Browser, Page } from '@playwright/test';
 import { setFeature, type Owner } from './catalog-fixtures';
 import { createOrder, restaurantOwner } from './orders-fixtures';
 import { seedPosMenu } from './pos-fixtures';
-import { passConsent, signIn } from './support';
+import { grantFeatures, passConsent, signIn } from './support';
 
 /**
  * Tables, reservations and waitlist setup through the real API (PRD 05 §12).
- * Features are switched on the way Settings does; nothing touches the
- * database directly. Times are business-time (Asia/Kolkata) relative to now.
+ * Tables and reservations are switched on the way Settings does; QR ordering
+ * and team are granted directly (`grantFeatures`) because the free plan has
+ * no slots left for them. Times are business-time (Asia/Kolkata) relative to now.
  */
 
 const base = (host: Owner) => `/api/v1/business/${host.business.id}`;
-type Created = { table?: { id: string }; reservation?: { id: string }; entry?: { id: string }; id?: string };
-const idOf = (r: Created | null, key: 'table' | 'reservation' | 'entry') => (r?.[key] as { id: string } | undefined)?.id ?? (r?.id as string);
+type Created = {
+  table?: { id: string };
+  reservation?: { id: string };
+  entry?: { id: string };
+  id?: string;
+};
+const idOf = (r: Created | null, key: 'table' | 'reservation' | 'entry') =>
+  (r?.[key] as { id: string } | undefined)?.id ?? (r?.id as string);
 
 /** `YYYY-MM-DD` and `HH:mm` in IST, `minutes` from now (clamped inside today). */
 export function istClock(minutes = 0): { date: string; time: string } {
@@ -21,7 +28,10 @@ export function istClock(minutes = 0): { date: string; time: string } {
   const today = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
   if (date !== today) return { date: today, time: minutes > 0 ? '23:45' : '00:15' };
   const m = Math.floor(now.getUTCMinutes() / 15) * 15;
-  return { date, time: `${String(now.getUTCHours()).padStart(2, '0')}:${String(m).padStart(2, '0')}` };
+  return {
+    date,
+    time: `${String(now.getUTCHours()).padStart(2, '0')}:${String(m).padStart(2, '0')}`,
+  };
 }
 
 export interface TablesScenario {
@@ -35,7 +45,8 @@ export async function tablesOwner(tag: string, name = 'Masala Junction'): Promis
   const host = await restaurantOwner(tag, name);
   await setFeature(host, 'tables', true);
   await setFeature(host, 'reservations', true);
-  await setFeature(host, 'qr-ordering', true).catch(() => {});
+  // QR ordering and team don't fit the free plan's three extra slots next to tables, menu and reservations.
+  await grantFeatures(host.business.id, ['qr-ordering', 'team']);
   return host;
 }
 
@@ -97,14 +108,30 @@ export async function seedFloor(host: Owner): Promise<Record<string, string>> {
   }
   // The room itself, in one layout save.
   const fresh = (await floorAreas(host)).find((a) => a.id === ground.id)!;
-  const live = await host.call<{ areas: { id: string; tables: { id: string; position: { x: number; y: number }; dimensions: { width: number; height: number }; rotation: number; shape: string }[] }[] }>(
-    'GET',
-    `${base(host)}/floor-areas`,
-  );
+  const live = await host.call<{
+    areas: {
+      id: string;
+      tables: {
+        id: string;
+        position: { x: number; y: number };
+        dimensions: { width: number; height: number };
+        rotation: number;
+        shape: string;
+      }[];
+    }[];
+  }>('GET', `${base(host)}/floor-areas`);
   const tablesHere = live.areas.find((a) => a.id === ground.id)!.tables;
   await host.call('PUT', `${base(host)}/floor-areas/${ground.id}/layout`, {
     expectedVersion: fresh.layoutVersion,
-    tables: tablesHere.map((t) => ({ id: t.id, x: t.position.x, y: t.position.y, width: t.dimensions.width, height: t.dimensions.height, rotation: t.rotation ?? 0, shape: t.shape })),
+    tables: tablesHere.map((t) => ({
+      id: t.id,
+      x: t.position.x,
+      y: t.position.y,
+      width: t.dimensions.width,
+      height: t.dimensions.height,
+      rotation: t.rotation ?? 0,
+      shape: t.shape,
+    })),
     fixtures: [
       { kind: 'zone', x: 20, y: 30, width: 280, height: 760, rotation: 0, label: 'BOOTHS' },
       { kind: 'wall', x: 0, y: 0, width: 1400, height: 10, rotation: 0 },
@@ -122,24 +149,46 @@ export async function seedFloor(host: Owner): Promise<Record<string, string>> {
       { kind: 'pillar', x: 600, y: 500, width: 36, height: 36, rotation: 0 },
       { kind: 'plant', x: 330, y: 820, width: 44, height: 44, rotation: 0 },
       { kind: 'plant', x: 1300, y: 820, width: 44, height: 44, rotation: 0 },
-      { kind: 'restroom', x: 880, y: 780, width: 160, height: 100, rotation: 0, label: 'Restrooms' },
+      {
+        kind: 'restroom',
+        x: 880,
+        y: 780,
+        width: 160,
+        height: 100,
+        rotation: 0,
+        label: 'Restrooms',
+      },
     ],
   });
   return out;
 }
 
 /** Upload a room photo (PNG bytes) from a signed-in page, the way the editor does, and set it on an area. */
-export async function setAreaPhoto(page: Page, host: Owner, areaId: string, png: Buffer, opacity = 0.5): Promise<void> {
+export async function setAreaPhoto(
+  page: Page,
+  host: Owner,
+  areaId: string,
+  png: Buffer,
+  opacity = 0.5,
+): Promise<void> {
   const url = await page.evaluate(async (b64) => {
     const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
     const form = new FormData();
     form.append('file', new Blob([bytes], { type: 'image/png' }), 'room.png');
     form.append('purpose', 'floor_plan');
-    const r = await fetch('/api/v1/uploads/images', { method: 'POST', body: form, credentials: 'include' });
+    const r = await fetch('/api/v1/uploads/images', {
+      method: 'POST',
+      body: form,
+      credentials: 'include',
+    });
     if (!r.ok) throw new Error(`upload ${r.status} ${await r.text()}`);
     return ((await r.json()) as { url: string }).url;
   }, png.toString('base64'));
-  await host.call('PATCH', `${base(host)}/floor-areas/${areaId}`, { backgroundImageUrl: url, backgroundOpacity: opacity, backgroundLocked: true });
+  await host.call('PATCH', `${base(host)}/floor-areas/${areaId}`, {
+    backgroundImageUrl: url,
+    backgroundOpacity: opacity,
+    backgroundLocked: true,
+  });
 }
 
 export async function seedTablesScenario(host: Owner): Promise<TablesScenario> {
@@ -155,7 +204,9 @@ export async function seedTablesScenario(host: Owner): Promise<TablesScenario> {
   });
   void order;
   await host.call('POST', `${base(host)}/tables/${tables.T4}/session/start`, { customerCount: 5 });
-  await host.call('PATCH', `${base(host)}/tables/${tables.T7}/status`, { status: 'out_of_service' });
+  await host.call('PATCH', `${base(host)}/tables/${tables.T7}/status`, {
+    status: 'out_of_service',
+  });
 
   const reservations: Record<string, string> = {};
   const book = async (key: string, body: Record<string, unknown>, confirm = true) => {
@@ -167,11 +218,40 @@ export async function seedTablesScenario(host: Owner): Promise<TablesScenario> {
   const soon = istClock(40);
   const later = istClock(120);
   const late = istClock(-20);
-  await book('priya', { customerName: 'Priya Sharma', customerPhone: '+919876543210', partySize: 4, reservationDate: soon.date, reservationTime: soon.time, tableId: tables.T6, notes: 'Window seat, birthday' });
-  await book('arjun', { customerName: 'Arjun Kapoor', partySize: 2, reservationDate: late.date, reservationTime: late.time });
-  await book('neha', { customerName: 'Neha Gupta', customerPhone: '+919812345678', partySize: 6, reservationDate: later.date, reservationTime: later.time, tableId: tables.T4 }, false);
+  await book('priya', {
+    customerName: 'Priya Sharma',
+    customerPhone: '+919876543210',
+    partySize: 4,
+    reservationDate: soon.date,
+    reservationTime: soon.time,
+    tableId: tables.T6,
+    notes: 'Window seat, birthday',
+  });
+  await book('arjun', {
+    customerName: 'Arjun Kapoor',
+    partySize: 2,
+    reservationDate: late.date,
+    reservationTime: late.time,
+  });
+  await book(
+    'neha',
+    {
+      customerName: 'Neha Gupta',
+      customerPhone: '+919812345678',
+      partySize: 6,
+      reservationDate: later.date,
+      reservationTime: later.time,
+      tableId: tables.T4,
+    },
+    false,
+  );
   const tomorrow = new Date(Date.now() + 330 * 60_000 + 86_400_000).toISOString().slice(0, 10);
-  await book('rohan', { customerName: 'Rohan Mehta', partySize: 2, reservationDate: tomorrow, reservationTime: '20:00' });
+  await book('rohan', {
+    customerName: 'Rohan Mehta',
+    partySize: 2,
+    reservationDate: tomorrow,
+    reservationTime: '20:00',
+  });
 
   const waitlist: Record<string, string> = {};
   for (const [key, name, party, phone, notes] of [
@@ -179,7 +259,12 @@ export async function seedTablesScenario(host: Owner): Promise<TablesScenario> {
     ['ravi', 'Ravi', 2, null, null],
     ['sana', 'Sana K.', 3, '+919800033344', null],
   ] as const) {
-    const r = await host.call<Created>('POST', `${base(host)}/waitlist`, { customerName: name, partySize: party, ...(phone ? { customerPhone: phone } : {}), ...(notes ? { notes } : {}) });
+    const r = await host.call<Created>('POST', `${base(host)}/waitlist`, {
+      customerName: name,
+      partySize: party,
+      ...(phone ? { customerPhone: phone } : {}),
+      ...(notes ? { notes } : {}),
+    });
     waitlist[key] = idOf(r, 'entry');
   }
   await host.call('PATCH', `${base(host)}/waitlist/${waitlist.sana}/notify`);

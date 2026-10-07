@@ -125,14 +125,12 @@
   {@render children()}
 {:else}
   <div class="flex min-h-0 flex-col">
-    <header class="flex flex-col gap-4 pb-2">
-      <div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-        <div class="flex min-w-0 flex-col gap-1">
-          <h1 class="text-[1.75rem] leading-[1.15] font-semibold tracking-[-0.03em] text-foreground sm:text-[2rem]">Tables</h1>
-          <p class="text-[0.8125rem] leading-5 text-muted-foreground">{today} · {timeZoneLabel(t.timezone)}</p>
-        </div>
+    <header class="flex flex-col gap-2">
+      <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <h1 class="text-[1.5rem] leading-8 font-semibold tracking-[-0.02em] text-foreground">Tables</h1>
+        <p class="text-[0.8125rem] leading-5 text-muted-foreground">{today} · {timeZoneLabel(t.timezone)}</p>
         {#if !onReservations}
-          <ConnectionIndicator state={indicator} pollSeconds={onWaitlist ? 15 : 30} />
+          <ConnectionIndicator state={indicator} pollSeconds={onWaitlist ? 15 : 30} class="ml-auto self-center" />
         {/if}
       </div>
       {#if tabs.length > 1}
@@ -141,7 +139,7 @@
         </div>
       {/if}
     </header>
-    <div class="min-h-0 pt-5">
+    <div class="min-h-0 pt-3">
       {@render children()}
     </div>
   </div>

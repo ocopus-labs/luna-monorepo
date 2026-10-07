@@ -1,6 +1,6 @@
 import {
   formatDayKey,
-  formatSeated,
+  reservationStartMs,
   formatTime,
   layoutTableFrom,
   minutesSince,
@@ -9,7 +9,7 @@ import {
   type FloorAreaView,
   type TableView,
 } from '@ocopus/client-core';
-import { isTableOut, statusLabel, TABLE_STATUS_META } from '@ocopus/domain';
+import { isTableOut, lateMinutes, statusLabel, TABLE_STATUS_META } from '@ocopus/domain';
 import type { CanvasArea, CanvasTable, CanvasTone } from '@ocopus/ui';
 import { money } from '$lib/pos/money';
 
@@ -59,22 +59,27 @@ export function floorTable(
   extra: Partial<CanvasTable> = {},
 ): CanvasTable {
   const f = tileFacts(t, now, timeZone);
-  const tone = tableTone(t);
+  let tone = tableTone(t);
   let lines: string[];
   let description: string;
+  const guests = t.session?.guests ?? null;
   if (tone === 'seated') {
-    const time = f.minutes !== null ? formatSeated(f.minutes) : 'Seated';
-    const second = f.noOrder ? 'No order' : tileMoney(t.session?.totalMinor ?? null, currency);
-    lines = [time, second];
-    description = `${t.name}, seated${f.minutes !== null ? ` ${f.minutes} minutes` : ''}${f.noOrder ? ', no order yet' : `, ${second} running`}${f.over ? ', past its turn time' : ''}`;
+    const time = f.minutes !== null ? compactMinutes(f.minutes) : 'Seated';
+    const bill = f.noOrder ? 'no order yet' : `${tileMoney(t.session?.totalMinor ?? null, currency)} running`;
+    lines = [guests ? `${time} · ${guests}/${t.capacity}` : time];
+    // Well past the turn: needs attention (brief §4.2).
+    if (f.turn !== null && f.turn >= 1.5) tone = 'attention';
+    description = `${t.name}, seated${f.minutes !== null ? ` ${f.minutes} minutes` : ''}${guests ? `, ${guests} of ${t.capacity} seats` : ''}, ${bill}${f.over ? ', past its turn time' : ''}`;
   } else if (tone === 'booked') {
-    lines = [f.next ? f.next.time : 'Booked', f.next ? `${f.next.name.split(' ')[0]} · ${f.next.partySize}` : ''].filter(Boolean);
-    description = `${t.name}, booked${f.next ? ` ${f.next.time} for ${f.next.partySize}` : ''}`;
+    const late = f.next ? lateMinutes(f.next.status, reservationStartMs(f.next, timeZone), now) : null;
+    if (late !== null) tone = 'attention';
+    lines = [f.next ? (late !== null ? `${f.next.time} · late` : f.next.time) : 'Booked'];
+    description = `${t.name}, booked${f.next ? ` ${f.next.time} for ${f.next.partySize}` : ''}${late !== null ? `, ${late} minutes late` : ''}`;
   } else if (tone === 'out') {
     lines = ['Out'];
     description = `${t.name}, ${statusWord(t.status).toLowerCase()}`;
   } else {
-    lines = f.next ? ['Free', `Booked ${f.next.time}`] : ['Free'];
+    lines = f.next ? [`Next ${f.next.time}`] : [];
     description = `${t.name}, free, ${t.capacity} seats${f.next ? `, booked ${f.next.time}` : ''}`;
   }
   const geo = layoutTableFrom(t);
@@ -92,11 +97,15 @@ export function floorTable(
     seatLayout: geo.seatLayout,
     tone,
     lines,
+    guests,
     turn: f.turn,
     over: f.over,
     ...extra,
   };
 }
+
+/** "42m", "1h 12". */
+export const compactMinutes = (m: number): string => (m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}`);
 
 /**
  * A floor area as the canvas draws it. The room photo is laid over the

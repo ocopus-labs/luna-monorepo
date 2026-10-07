@@ -7,7 +7,7 @@
    * `otpauth://` key never leaves the browser to be rendered). Always dark
    * modules on a light quiet zone (`scan-ink` on `scan-paper`) in both themes,
    * because scanners read inverted codes poorly. `label` is the accessible
-   * name; give the same data as text nearby for people who can't scan.
+   * name (empty: decorative, hidden from assistive tech); give the same data as text nearby for people who can't scan.
    */
   interface Props {
     value: string;
@@ -33,9 +33,11 @@
   });
 </script>
 
+<!-- An empty label makes it decorative (e.g. a thumbnail inside a named button). -->
 <svg
-  role="img"
-  aria-label={label}
+  role={label ? 'img' : undefined}
+  aria-label={label || undefined}
+  aria-hidden={label ? undefined : 'true'}
   viewBox="0 0 {span} {span}"
   width={size}
   height={size}

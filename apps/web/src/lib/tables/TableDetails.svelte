@@ -266,7 +266,7 @@
         {#if due !== null && due > 0n && a.takePayment}
           <Button variant="outline" size="touch" class="flex-1" onclick={() => onOpenOrder(orderId)}>Open order</Button>
           <Button size="touch" class="flex-1 tabular-nums" disabled={!writes} onclick={() => onPay(orderId)}>
-            Take payment {money(due, w.page.currency)}
+            <span class="sr-only">Take payment</span><span aria-hidden="true">Pay</span> {money(due, w.page.currency)}
           </Button>
         {:else}
           <Button variant="outline" size="touch" class="flex-1" onclick={() => onOpenOrder(orderId)}>Open order</Button>

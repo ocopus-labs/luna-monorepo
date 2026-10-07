@@ -66,18 +66,21 @@
     'transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
     status === 'free' && 'bg-card hover:bg-muted/50',
     status === 'occupied' && 'border-transparent bg-muted hover:bg-muted/70',
-    status === 'reserved' && 'border-info/50 bg-info-soft text-info-soft-foreground hover:brightness-[0.98]',
+    status === 'reserved' &&
+      'border-info/50 bg-info-soft text-info-soft-foreground hover:brightness-[0.98]',
     status === 'unavailable' && 'bg-card opacity-50',
     status === 'unavailable' && !selectable && 'cursor-not-allowed',
-    fits && !selected && 'outline-2 outline-offset-2 outline-dashed outline-primary/70',
+    fits && !selected && 'outline-2 outline-offset-2 outline-primary/70 outline-dashed',
     selected && 'border-transparent bg-accent ring-2 ring-primary/40',
     className,
   )}
   {...rest}
 >
   <span class="flex w-full min-w-0 items-baseline justify-between gap-2">
+    <!-- One sr-only run so the name reads "T1, Free, …": a hidden span beside visible text gets a space before its comma. -->
     <span class="truncate text-[1.0625rem] leading-6 font-semibold text-foreground"
-      >{name}<span class="sr-only">, {statusText},</span></span
+      ><span aria-hidden="true">{name}</span><span class="sr-only">{name}, {statusText},</span
+      ></span
     >
     {#if status === 'occupied' && elapsed && turn != null}
       <span
@@ -100,7 +103,9 @@
       )}>{detail}</span
     >
     {#if note}
-      <span class="truncate text-[0.8125rem] leading-[1.125rem] text-muted-foreground tabular-nums">{note}</span>
+      <span class="truncate text-[0.8125rem] leading-[1.125rem] text-muted-foreground tabular-nums"
+        >{note}</span
+      >
     {:else if status === 'occupied' && !turn}
       <span
         class={cn(
@@ -111,7 +116,10 @@
     {/if}
   </span>
   {#if status === 'occupied' && turn != null}
-    <span aria-hidden="true" class="absolute inset-x-3 bottom-2 h-[3px] overflow-hidden rounded-full bg-primary/15">
+    <span
+      aria-hidden="true"
+      class="absolute inset-x-3 bottom-2 h-[3px] overflow-hidden rounded-full bg-primary/15"
+    >
       <span
         class={cn('block h-full rounded-full', warn ? 'bg-warning' : 'bg-primary')}
         style:width="{Math.min(1, Math.max(0, turn)) * 100}%"

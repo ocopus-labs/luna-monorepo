@@ -39,6 +39,8 @@
     Field,
     FileButton,
     FloorCanvas,
+    FixtureShape,
+    TableShape,
     Icon,
     IconButton,
     Input,
@@ -97,6 +99,7 @@
   let canUndo = $state(false);
   let canRedo = $state(false);
   let selection = $state<string[]>([]);
+  let inspector = $state(true);
   let status = $state<'idle' | 'saving' | 'saved' | 'failed' | 'conflict'>('idle');
   let failure = $state<string | null>(null);
   let pendingRoom = $state(false);
@@ -405,16 +408,21 @@
 <svelte:window onkeydown={onKey} />
 
 <div class="flex min-h-0 flex-1 flex-col" role="region" aria-label="Floor plan editor">
-  <!-- Toolbar -->
-  <div class="flex flex-wrap items-center gap-2 border-b px-3 py-2">
+  <!-- Slim bar -->
+  <div class="flex h-14 shrink-0 items-center gap-1.5 border-b px-3">
+    <span class="flex items-center gap-2 pr-2 pl-1">
+      <Icon name="layout-edit" size={20} class="text-muted-foreground" />
+      <span class="text-[0.9375rem] font-semibold text-foreground">Edit layout</span>
+      <span class="text-[0.875rem] text-muted-foreground max-lg:hidden">· {draft.area.name}</span>
+    </span>
+    <span class="mx-1 h-6 w-px bg-border" aria-hidden="true"></span>
     <IconButton label="Undo (Ctrl+Z)" icon="undo" onclick={undo} disabled={!canUndo} />
     <IconButton label="Redo (Ctrl+Shift+Z)" icon="refresh" onclick={redo} disabled={!canRedo} />
-    <span class="mx-1 h-6 w-px bg-border" aria-hidden="true"></span>
-    <Button variant="ghost" size="sm" onclick={duplicate} disabled={!selection.length}><Icon name="copy" size={16} /> Duplicate</Button>
+    <Button variant="ghost" size="sm" onclick={duplicate} disabled={!selection.length}><Icon name="copy" size={16} /><span class="max-lg:sr-only">Duplicate</span></Button>
     <DropdownMenu.Root>
       <DropdownMenu.Trigger>
         {#snippet child({ props })}
-          <Button {...props} variant="ghost" size="sm" disabled={selection.length < 2}><Icon name="columns" size={16} /> Align</Button>
+          <Button {...props} variant="ghost" size="sm" disabled={selection.length < 2}><Icon name="columns" size={16} /><span class="max-lg:sr-only">Align</span></Button>
         {/snippet}
       </DropdownMenu.Trigger>
       <DropdownMenu.Content>
@@ -430,7 +438,7 @@
         <DropdownMenu.Item disabled={selection.length < 3} onSelect={() => doAlign('v')}>Space evenly down</DropdownMenu.Item>
       </DropdownMenu.Content>
     </DropdownMenu.Root>
-    <Button variant="ghost" size="sm" class="text-destructive" onclick={remove} disabled={!selection.length}><Icon name="trash" size={16} /> Delete</Button>
+    <Button variant="ghost" size="sm" class="text-destructive" onclick={remove} disabled={!selection.length}><Icon name="trash" size={16} /><span class="max-lg:sr-only">Delete</span></Button>
     <span class="flex-1"></span>
     <span
       role="status"
@@ -448,6 +456,12 @@
     {/if}
     <Button variant="outline" onclick={save} disabled={!dirty || status === 'saving'}>Save</Button>
     <Button onclick={done}>Done</Button>
+    <IconButton
+      label={inspector ? 'Hide properties' : 'Show properties'}
+      icon="rail-fold"
+      aria-pressed={inspector}
+      onclick={() => (inspector = !inspector)}
+    />
   </div>
   {#if failure}<p role="alert" class="border-b bg-destructive-soft px-4 py-2 text-[0.8125rem] text-destructive-soft-foreground">{failure}</p>{/if}
   {#if pendingRoom && !FLOOR_API.layout}
@@ -457,41 +471,57 @@
   {/if}
 
   <div class="flex min-h-0 flex-1">
-    <!-- Palette -->
-    <aside class="flex w-52 shrink-0 flex-col gap-4 overflow-y-auto border-r p-3" aria-label="Add to the plan">
-      <div class="flex flex-col gap-1">
-        <h3 class="px-2 text-[0.75rem] font-semibold tracking-wide text-muted-foreground uppercase">Tables</h3>
-        {#each presets as p (p.label)}
-          <Button variant="ghost" class="h-11 justify-start gap-3 px-2 font-normal" onclick={() => addTable(p)}>
-            <svg viewBox="-60 -60 120 120" class="size-7 shrink-0 text-muted-foreground" aria-hidden="true">
-              {#if p.shape === 'round' || p.shape === 'oval'}
-                <ellipse rx={p.shape === 'oval' ? 46 : 30} ry={30} class="fill-card stroke-current" stroke-width="6" />
-              {:else if p.shape === 'high_top'}
-                <circle r="22" class="fill-card stroke-current" stroke-width="6" />
-                {#each [0, 90, 180, 270] as a (a)}<circle cx={Math.cos((a * Math.PI) / 180) * 42} cy={Math.sin((a * Math.PI) / 180) * 42} r="8" class="fill-current" />{/each}
-              {:else if p.shape === 'booth'}
-                <rect x="-40" y="-20" width="80" height="40" rx="6" class="fill-card stroke-current" stroke-width="6" />
-                <rect x="-44" y="-50" width="88" height="16" rx="6" class="fill-current" />
-                <rect x="-44" y="34" width="88" height="16" rx="6" class="fill-current" />
-              {:else}
-                <rect x={p.seats >= 6 ? -48 : -30} y="-30" width={p.seats >= 6 ? 96 : 60} height="60" rx="8" class="fill-card stroke-current" stroke-width="6" />
-              {/if}
-            </svg>
-            {p.label}
-          </Button>
-        {/each}
-        <Button variant="ghost" class="h-11 justify-start gap-3 px-2 text-primary" onclick={() => (gridOpen = true)}><Icon name="columns" size={20} /> Add a grid of tables</Button>
+    <!-- Palette: visual thumbnails, Tables then Room -->
+    <aside class="flex w-56 shrink-0 flex-col gap-5 overflow-y-auto border-r p-3" aria-label="Add to the plan">
+      <div class="flex flex-col gap-2">
+        <h3 class="px-1 text-[0.75rem] font-semibold tracking-wide text-muted-foreground uppercase">Tables</h3>
+        <div class="grid grid-cols-2 gap-2">
+          {#each presets as p (p.label)}
+            {@const s = defaultTableSize(p.shape, p.seats)}
+            {@const span = Math.max(s.width, s.height) + 90}
+            <Button
+              variant="ghost"
+              class="h-auto flex-col gap-1 rounded-xl border border-transparent px-1 py-2 font-normal hover:border-border hover:bg-muted/60"
+              onclick={() => addTable(p)}
+              aria-label="Add a {p.label}"
+            >
+              <svg viewBox="{-span / 2} {-span / 2} {span} {span}" class="size-14" aria-hidden="true">
+                <TableShape
+                  table={{ id: `pal-${p.label}`, label: '', description: '', shape: p.shape, capacity: p.seats, x: 0, y: 0, width: s.width, height: s.height, rotation: 0, tone: 'free' }}
+                  px={span / 56}
+                  neutral
+                />
+              </svg>
+              <span class="text-center text-[0.75rem] leading-4 text-foreground">{p.label}</span>
+            </Button>
+          {/each}
+        </div>
+        <Button variant="ghost" class="h-11 justify-start gap-2 px-2 text-primary" onclick={() => (gridOpen = true)}><Icon name="columns" size={20} /> Add a grid of tables</Button>
       </div>
-      <div class="flex flex-col gap-1">
-        <h3 class="px-2 text-[0.75rem] font-semibold tracking-wide text-muted-foreground uppercase">Room</h3>
-        {#each FLOOR_FIXTURE_KINDS as k (k)}
-          <Button variant="ghost" class="h-10 justify-start px-2 font-normal" onclick={() => addFixture(k)}>{FIXTURE_LABELS[k]}</Button>
-        {/each}
+      <div class="flex flex-col gap-2">
+        <h3 class="px-1 text-[0.75rem] font-semibold tracking-wide text-muted-foreground uppercase">Room</h3>
+        <div class="grid grid-cols-2 gap-2">
+          {#each FLOOR_FIXTURE_KINDS as k (k)}
+            {@const s = DEFAULT_FIXTURE_SIZES[k]}
+            {@const span = Math.max(s.width, s.height) * 1.15 + 20}
+            <Button
+              variant="ghost"
+              class="h-auto flex-col gap-1 rounded-xl border border-transparent px-1 py-2 font-normal hover:border-border hover:bg-muted/60"
+              onclick={() => addFixture(k)}
+              aria-label="Add a {FIXTURE_LABELS[k].toLowerCase()}"
+            >
+              <svg viewBox="{-span / 2} {-span / 2} {span} {span}" class="size-10" aria-hidden="true">
+                <FixtureShape fixture={{ id: `pal-${k}`, kind: k, x: 0, y: 0, width: s.width, height: Math.max(s.height, k === 'wall' || k === 'window' ? s.height : 0), rotation: 0, label: '' }} px={span / 40} />
+              </svg>
+              <span class="text-center text-[0.75rem] leading-4 text-foreground">{FIXTURE_LABELS[k]}</span>
+            </Button>
+          {/each}
+        </div>
       </div>
     </aside>
 
     <!-- Canvas -->
-    <div class="relative min-h-0 min-w-0 flex-1 p-3">
+    <div class="relative min-h-0 min-w-0 flex-1 bg-muted/30">
       <FloorCanvas
         area={canvasArea}
         tables={canvasTables}
@@ -505,7 +535,8 @@
     </div>
 
     <!-- Properties -->
-    <aside class="flex w-72 shrink-0 flex-col gap-5 overflow-y-auto border-l p-4" aria-label="Properties">
+    {#if inspector}
+    <aside class="flex w-[19rem] shrink-0 flex-col gap-5 overflow-y-auto border-l p-4" aria-label="Properties">
       {#if one && one.kind === 'table'}
         <h3 class="text-[0.9375rem] font-semibold text-foreground">Table {one.name}</h3>
         <div class="grid grid-cols-2 gap-3">
@@ -586,7 +617,7 @@
               <SegmentedControl
                 aria-label="Photo opacity"
                 block
-                value={String(Math.round(bg.opacity * 100))}
+                value={String([20, 35, 50, 75, 100].reduce((a, b) => (Math.abs(b - bg.opacity * 100) < Math.abs(a - bg.opacity * 100) ? b : a)))}
                 onValueChange={(v) => setBackground({ opacity: Number(v) / 100 })}
                 options={['20', '35', '50', '75', '100'].map((v) => ({ value: v, label: `${v}%` }))}
               />
@@ -638,6 +669,7 @@
         </div>
       {/if}
     </aside>
+    {/if}
   </div>
 </div>
 

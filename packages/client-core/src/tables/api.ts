@@ -526,14 +526,15 @@ export async function createReservation(
   businessId: string,
   input: ReservationInput,
 ): Promise<ReservationView | null> {
-  return parseReservation(
-    await unwrap(
-      client.api.POST('/api/v1/business/{businessId}/reservations', {
-        ...biz(businessId),
-        body: reservationBody(input, false) as never,
-      }),
-    ),
-  );
+  const raw = (await unwrap(
+    client.api.POST('/api/v1/business/{businessId}/reservations', {
+      ...biz(businessId),
+      body: reservationBody(input, false) as never,
+    }),
+  )) as unknown;
+  // The API answers `{ message, reservation }`; accept a bare reservation too.
+  const body = raw as { reservation?: unknown } | null;
+  return parseReservation(body && typeof body === 'object' && 'reservation' in body ? body.reservation : raw);
 }
 
 export async function updateReservation(

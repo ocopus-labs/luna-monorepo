@@ -43,7 +43,7 @@ test('selecting a seated table opens its order with server totals', async ({ bro
   await page.getByRole('button', { name: /^T2, seated/ }).click();
   const panel = page.getByRole('complementary', { name: 'Table details' });
   await expect(panel.getByText('Paneer tikka')).toBeVisible();
-  await expect(panel.getByText('Total')).toBeVisible();
+  await expect(panel.getByText('Total', { exact: true })).toBeVisible();
   await expect(panel.getByRole('button', { name: /^Take payment ₹/ })).toBeVisible();
 });
 
@@ -108,8 +108,12 @@ test('QR: Create missing twice keeps every URL', async ({ browser }) => {
   const page = await s.page(browser, scenario.host.email);
   await page.goto(`${scenario.host.business.base}/tables/qr`);
   const create = page.getByRole('button', { name: /^Create missing/ });
+  await settle(page);
+  // The button reads "Creating…" while the request runs, so wait for the response, not the button.
+  const done = page.waitForResponse((r) => r.url().endsWith('/qr/tables/all') && r.request().method() === 'POST');
   await create.click();
-  await expect(create).toHaveCount(0, { timeout: 15_000 });
+  expect((await done).ok()).toBe(true);
+  await expect(page.getByRole('button', { name: /^(Create missing|Creating)/ })).toHaveCount(0, { timeout: 15_000 });
   const before = await scenario.host.call<{ tables?: { id: string; qrCode?: { url: string } }[] }>('GET', `/api/v1/business/${scenario.host.business.id}/tables`);
   await scenario.host.call('POST', `/api/v1/business/${scenario.host.business.id}/qr/tables/all`);
   const after = await scenario.host.call<{ tables?: { id: string; qrCode?: { url: string } }[] }>('GET', `/api/v1/business/${scenario.host.business.id}/tables`);

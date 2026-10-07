@@ -1,11 +1,12 @@
 <script lang="ts" module>
   import type { TableSeatLayout } from '@ocopus/domain';
 
-  export type CanvasTone = 'free' | 'seated' | 'booked' | 'out';
+  /** free · seated · booked · paying (bill due) · attention (overdue / late) · out. */
+  export type CanvasTone = 'free' | 'seated' | 'booked' | 'paying' | 'attention' | 'out';
 
   export interface CanvasTable {
     readonly id: string;
-    /** Short label drawn on the table ("T4"). */
+    /** The table number drawn on the table ("T4"). */
     readonly label: string;
     /** Full accessible name with status ("T4, seated 42 minutes, ₹540 running"). */
     readonly description: string;
@@ -19,9 +20,12 @@
     readonly rotation: number;
     readonly seatLayout?: TableSeatLayout | null;
     readonly tone: CanvasTone;
-    /** Up to two short lines under the label ("42 m", "₹540"). */
+    /** One short line of live info ("42m", "3/4", "19:15", "₹540"); the first line is used. */
     readonly lines?: readonly string[];
+    /** Guests seated (fills that many chairs); null with a seated tone fills them all. */
+    readonly guests?: number | null;
     readonly turn?: number | null;
+    /** Past the turn time: the info chip turns to the warning tone. */
     readonly over?: boolean;
     readonly fits?: boolean;
     readonly dimmed?: boolean;
@@ -30,160 +34,269 @@
 
 <script lang="ts">
   import { CHAIR, chairPositions } from '@ocopus/domain';
+  import type { IconName } from '../icons/registry';
   import { cn } from '../utils';
+  import SvgGlyph from './SvgGlyph.svelte';
 
   /**
-   * One table drawn in SVG layout units (tables-brief §4.2): the top with
-   * one seat per cover around it (chairs, stools or benches by shape),
-   * rotated about its centre. The label and status lines stay upright and a
-   * constant screen size (`px` = layout units per screen pixel); when the
-   * table is too small on screen the lines drop and the details move to the
-   * panel. Colour follows the tone; the words carry the meaning.
+   * One table in SVG layout units (tables-brief §4.2): a body filled with
+   * its status colour (soft tokens, so light and dark both hold), one seat
+   * per cover drawn filled when taken and outlined when free, the number
+   * large and upright, one line of live info in a chip when there's room,
+   * and a status icon so the plan reads in grayscale too. `px` is layout
+   * units per screen pixel: text and strokes stay a constant screen size.
    */
   interface Props {
     table: CanvasTable;
-    /** Layout units per screen pixel at the current zoom. */
     px: number;
-    /** Edit mode draws every table neutral, with its seat count. */
+    /** The editor draws every table neutral, with its seat count. */
     neutral?: boolean;
     selected?: boolean;
     seating?: boolean;
+    /**
+     * Draw the body (table, seats, rings), the text (number, info chip, icon) or both.
+     * The canvas draws text in its own layer above every table, outside the table's
+     * button, so the button's name is its label alone (WCAG 2.5.3).
+     */
+    part?: 'all' | 'body' | 'text';
   }
 
-  let { table: t, px, neutral = false, selected = false, seating = false }: Props = $props();
+  let {
+    table: t,
+    px,
+    neutral = false,
+    selected = false,
+    seating = false,
+    part = 'all',
+  }: Props = $props();
 
-  const tone = $derived(neutral ? 'free' : t.tone);
-  const chairs = $derived(chairPositions(t.shape, t.capacity, { width: t.width, height: t.height }, t.seatLayout));
-  const round = $derived(t.shape === 'round' || t.shape === 'oval');
-  const screenW = $derived(t.width / px);
-  const screenH = $derived(t.height / px);
-  const minSide = $derived(Math.min(screenW, screenH));
-  /** How much text fits: 0 = label only, 1 = label + one line, 2 = both lines. */
-  const detail = $derived(minSide < 54 ? 0 : minSide < 76 ? 1 : 2);
+  const tone = $derived<CanvasTone>(neutral ? 'free' : t.tone);
+  const chairs = $derived(
+    chairPositions(t.shape, t.capacity, { width: t.width, height: t.height }, t.seatLayout),
+  );
+  const taken = $derived(
+    neutral
+      ? 0
+      : tone === 'seated' || tone === 'paying' || tone === 'attention'
+        ? (t.guests ?? t.capacity)
+        : 0,
+  );
+  const round = $derived(t.shape === 'round' || t.shape === 'oval' || t.shape === 'high_top');
+  const minSide = $derived(Math.min(t.width, t.height) / px);
+  /** Room for the info chip under the number. */
+  const roomy = $derived(minSide >= 44);
+  const iconRoom = $derived(minSide >= 84 && !neutral);
   const fs = (n: number) => n * px;
-  const lines = $derived(neutral ? [`${t.capacity} seats`] : (t.lines ?? []).slice(0, detail));
+  const info = $derived(
+    neutral ? (roomy ? `${t.capacity} seats` : null) : roomy ? (t.lines?.[0] ?? null) : null,
+  );
 
-  const topClass: Record<CanvasTone, string> = {
-    free: 'fill-card stroke-border',
-    seated: 'fill-[color-mix(in_oklab,var(--color-primary)_14%,var(--color-card))] stroke-primary',
+  const body: Record<CanvasTone, string> = {
+    free: 'fill-card stroke-foreground/30 dark:fill-muted',
+    seated: 'fill-accent stroke-primary',
     booked: 'fill-info-soft stroke-info',
+    paying: 'fill-warning-soft stroke-warning',
+    attention: 'fill-destructive-soft stroke-destructive',
     out: 'fill-muted stroke-border',
   };
-  const seatClass: Record<CanvasTone, string> = {
-    free: 'fill-muted stroke-border',
-    seated: 'fill-[color-mix(in_oklab,var(--color-primary)_28%,var(--color-card))] stroke-primary/50',
-    booked: 'fill-[color-mix(in_oklab,var(--color-info)_22%,var(--color-card))] stroke-info/50',
+  const seatOn: Record<CanvasTone, string> = {
+    free: 'fill-muted-foreground/40 stroke-muted-foreground/40',
+    seated: 'fill-primary stroke-primary',
+    booked: 'fill-info stroke-info',
+    paying: 'fill-warning stroke-warning',
+    attention: 'fill-destructive stroke-destructive',
+    out: 'fill-muted-foreground/30 stroke-muted-foreground/30',
+  };
+  const seatOff: Record<CanvasTone, string> = {
+    free: 'fill-card stroke-muted-foreground/45',
+    seated: 'fill-card stroke-primary/60',
+    booked: 'fill-card stroke-info/60',
+    paying: 'fill-card stroke-warning/60',
+    attention: 'fill-card stroke-destructive/60',
     out: 'fill-muted stroke-border',
   };
-  const textClass: Record<CanvasTone, string> = {
+  const ink: Record<CanvasTone, string> = {
     free: 'fill-foreground',
-    seated: 'fill-foreground',
+    seated: 'fill-accent-foreground',
     booked: 'fill-info-soft-foreground',
+    paying: 'fill-warning-soft-foreground',
+    attention: 'fill-destructive-soft-foreground',
     out: 'fill-muted-foreground',
   };
+  const icon: Record<CanvasTone, IconName> = {
+    free: 'check-circle',
+    seated: 'party',
+    booked: 'reservations',
+    paying: 'cash',
+    attention: 'late',
+    out: 'forbidden',
+  };
+  const chipW = $derived(info ? Math.max(30, info.length * 7.2 + 14) : 0);
 </script>
 
 <g
   transform="translate({t.x} {t.y})"
-  class={cn('transition-opacity', (t.dimmed || (seating && !t.fits)) && 'opacity-35')}
+  class={cn('transition-opacity', (t.dimmed || (seating && !t.fits)) && 'opacity-30')}
 >
-  <g transform="rotate({t.rotation})">
-    {#each chairs as c, i (i)}
-      <g transform="translate({c.x} {c.y}) rotate({c.angle})">
-        {#if c.kind === 'bench'}
-          <rect
-            x={-(c.length ?? t.width) / 2}
-            y={-CHAIR.depth / 2}
-            width={c.length ?? t.width}
-            height={CHAIR.depth}
-            rx={8}
-            class={cn(seatClass[tone], 'stroke-[1.5]')}
-            vector-effect="non-scaling-stroke"
-          />
-        {:else if c.kind === 'stool'}
-          <circle r={CHAIR.stool / 2} class={cn(seatClass[tone])} stroke-width="1" vector-effect="non-scaling-stroke" />
-        {:else}
-          <rect x={-CHAIR.width / 2} y={-CHAIR.depth / 2} width={CHAIR.width} height={CHAIR.depth} rx={7} class={cn(seatClass[tone])} stroke-width="1" vector-effect="non-scaling-stroke" />
-        {/if}
-      </g>
-    {/each}
-    {#if round}
-      <ellipse
-        rx={t.width / 2}
-        ry={t.height / 2}
-        class={cn(topClass[tone], tone === 'seated' ? 'stroke-[2]' : 'stroke-[1.25]', tone === 'out' && 'floor-hatch-fill')}
-        vector-effect="non-scaling-stroke"
-      />
-    {:else}
+  {#if part !== 'text'}
+    <g transform="rotate({t.rotation})" class={cn(selected && 'drop-shadow-lg')}>
+      {#each chairs as c, i (i)}
+        {@const on = i < taken}
+        <g transform="translate({c.x} {c.y}) rotate({c.angle})">
+          {#if c.kind === 'bench'}
+            <rect
+              x={-(c.length ?? t.width) / 2}
+              y={-CHAIR.depth / 2}
+              width={c.length ?? t.width}
+              height={CHAIR.depth}
+              rx={8}
+              class={on ? seatOn[tone] : seatOff[tone]}
+              stroke-width="1.5"
+              vector-effect="non-scaling-stroke"
+            />
+          {:else if c.kind === 'stool'}
+            <circle
+              r={CHAIR.stool / 2}
+              class={on ? seatOn[tone] : seatOff[tone]}
+              stroke-width="1.5"
+              vector-effect="non-scaling-stroke"
+            />
+          {:else}
+            <rect
+              x={-CHAIR.width / 2}
+              y={-CHAIR.depth / 2}
+              width={CHAIR.width}
+              height={CHAIR.depth}
+              rx={7}
+              class={on ? seatOn[tone] : seatOff[tone]}
+              stroke-width="1.5"
+              vector-effect="non-scaling-stroke"
+            />
+          {/if}
+        </g>
+      {/each}
+      {#if round}
+        <ellipse
+          rx={t.width / 2}
+          ry={t.height / 2}
+          class={body[tone]}
+          stroke-width={tone === 'free' ? 1.5 : 2}
+          vector-effect="non-scaling-stroke"
+        />
+      {:else}
+        <rect
+          x={-t.width / 2}
+          y={-t.height / 2}
+          width={t.width}
+          height={t.height}
+          rx={t.shape === 'booth' ? 8 : 12}
+          class={body[tone]}
+          stroke-width={tone === 'free' ? 1.5 : 2}
+          vector-effect="non-scaling-stroke"
+        />
+      {/if}
+      {#if tone === 'out'}
+        <clipPath id="clip-{t.id}">
+          {#if round}<ellipse rx={t.width / 2} ry={t.height / 2} />{:else}<rect
+              x={-t.width / 2}
+              y={-t.height / 2}
+              width={t.width}
+              height={t.height}
+              rx={12}
+            />{/if}
+        </clipPath>
+        <g
+          clip-path="url(#clip-{t.id})"
+          class="stroke-muted-foreground/25"
+          stroke-width="1"
+          vector-effect="non-scaling-stroke"
+        >
+          {#each Array.from({ length: Math.ceil((t.width + t.height) / 12) }, (_, i) => i) as i (i)}
+            <line
+              x1={-t.width / 2 + i * 12 - t.height}
+              y1={t.height / 2}
+              x2={-t.width / 2 + i * 12}
+              y2={-t.height / 2}
+              vector-effect="non-scaling-stroke"
+            />
+          {/each}
+        </g>
+      {/if}
+    </g>
+    {#if selected}
+      {#if round}
+        <ellipse
+          rx={t.width / 2 + fs(7)}
+          ry={t.height / 2 + fs(7)}
+          transform="rotate({t.rotation})"
+          class="fill-none stroke-ring"
+          stroke-width="3"
+          vector-effect="non-scaling-stroke"
+        />
+      {:else}
+        <rect
+          x={-t.width / 2 - fs(7)}
+          y={-t.height / 2 - fs(7)}
+          width={t.width + fs(14)}
+          height={t.height + fs(14)}
+          rx={16}
+          transform="rotate({t.rotation})"
+          class="fill-none stroke-ring"
+          stroke-width="3"
+          vector-effect="non-scaling-stroke"
+        />
+      {/if}
+    {/if}
+    {#if seating && t.fits}
       <rect
-        x={-t.width / 2}
-        y={-t.height / 2}
-        width={t.width}
-        height={t.height}
-        rx={t.shape === 'booth' ? 6 : t.shape === 'bar' ? 4 : 10}
-        class={cn(topClass[tone], tone === 'seated' ? 'stroke-[2]' : 'stroke-[1.25]')}
-        vector-effect="non-scaling-stroke"
-      />
-    {/if}
-    {#if tone === 'out'}
-      <clipPath id="clip-{t.id}">
-        {#if round}<ellipse rx={t.width / 2} ry={t.height / 2} />{:else}<rect x={-t.width / 2} y={-t.height / 2} width={t.width} height={t.height} rx={10} />{/if}
-      </clipPath>
-      <g clip-path="url(#clip-{t.id})" class="stroke-border" stroke-width="1" vector-effect="non-scaling-stroke">
-        {#each Array.from({ length: Math.ceil((t.width + t.height) / 14) }, (_, i) => i) as i (i)}
-          <line x1={-t.width / 2 + i * 14 - t.height} y1={t.height / 2} x2={-t.width / 2 + i * 14} y2={-t.height / 2} vector-effect="non-scaling-stroke" />
-        {/each}
-      </g>
-    {/if}
-    {#if t.turn != null && !neutral && screenW >= 44}
-      {@const w = t.width * (round ? 0.6 : 0.8)}
-      {@const y = t.height / 2 - fs(round ? 10 : 7)}
-      <rect x={-w / 2} {y} width={w} height={fs(3)} rx={fs(1.5)} class="fill-primary/15" />
-      <rect x={-w / 2} {y} width={w * Math.min(1, Math.max(0, t.turn))} height={fs(3)} rx={fs(1.5)} class={t.over ? 'fill-warning' : 'fill-primary'} />
-    {/if}
-  </g>
-  {#if selected}
-    {#if round}
-      <ellipse rx={t.width / 2 + fs(6)} ry={t.height / 2 + fs(6)} transform="rotate({t.rotation})" class="fill-none stroke-ring" stroke-width="3" vector-effect="non-scaling-stroke" />
-    {:else}
-      <rect
-        x={-t.width / 2 - fs(6)}
-        y={-t.height / 2 - fs(6)}
-        width={t.width + fs(12)}
-        height={t.height + fs(12)}
-        rx={14}
+        x={-t.width / 2 - fs(11)}
+        y={-t.height / 2 - fs(11)}
+        width={t.width + fs(22)}
+        height={t.height + fs(22)}
+        rx={18}
         transform="rotate({t.rotation})"
-        class="fill-none stroke-ring"
-        stroke-width="3"
+        class="fill-none stroke-primary"
+        stroke-width="2"
+        stroke-dasharray="6 5"
         vector-effect="non-scaling-stroke"
       />
     {/if}
   {/if}
-  {#if seating && t.fits}
-    <rect
-      x={-t.width / 2 - fs(10)}
-      y={-t.height / 2 - fs(10)}
-      width={t.width + fs(20)}
-      height={t.height + fs(20)}
-      rx={16}
-      transform="rotate({t.rotation})"
-      class="fill-none stroke-primary"
-      stroke-width="2"
-      stroke-dasharray="6 5"
-      vector-effect="non-scaling-stroke"
-    />
+  {#if part !== 'body'}
+    <!-- Upright, constant-size text: the number, then one chip of live info. Hidden from
+       assistive tech: the table's own label says all of it in words ("seated 42 minutes"). -->
+    <g text-anchor="middle" style="font-variant-numeric: tabular-nums" aria-hidden="true">
+      {#if iconRoom}
+        <SvgGlyph
+          name={icon[tone]}
+          x={-fs(7)}
+          y={-fs(info ? 31 : 25)}
+          size={fs(14)}
+          class={cn(ink[tone], 'opacity-70')}
+        />
+      {/if}
+      <text
+        y={info ? fs(iconRoom ? 2 : -1) : fs(iconRoom ? 9 : 6)}
+        font-size={fs(minSide < 40 ? 13 : minSide < 64 ? 15 : 17)}
+        font-weight="700"
+        class={ink[tone]}>{t.label}</text
+      >
+      {#if info}
+        <rect
+          x={-fs(chipW) / 2}
+          y={fs(iconRoom ? 8 : 5)}
+          width={fs(chipW)}
+          height={fs(18)}
+          rx={fs(9)}
+          class={t.over && !neutral ? 'fill-warning' : 'fill-background/70'}
+        />
+        <text
+          y={fs(iconRoom ? 21 : 18)}
+          font-size={fs(11.5)}
+          font-weight="600"
+          class={t.over && !neutral ? 'fill-warning-foreground' : ink[tone]}>{info}</text
+        >
+      {/if}
+    </g>
   {/if}
-  <!-- Upright text, constant screen size -->
-  <g class={textClass[tone]} text-anchor="middle" font-family="inherit" style="font-variant-numeric: tabular-nums">
-    {#if lines.length === 0}
-      <text y={fs(5)} font-size={fs(detail === 0 && minSide < 36 ? 12 : 14)} font-weight="600">{t.label}</text>
-    {:else if lines.length === 1}
-      <text y={fs(-2)} font-size={fs(14)} font-weight="600">{t.label}</text>
-      <text y={fs(13)} font-size={fs(11.5)} font-weight="500" class={t.over && !neutral ? 'fill-warning-soft-foreground' : ''}>{lines[0]}</text>
-    {:else}
-      <text y={fs(-9)} font-size={fs(14)} font-weight="600">{t.label}</text>
-      <text y={fs(6)} font-size={fs(11.5)} font-weight="500" class={t.over ? 'fill-warning-soft-foreground' : ''}>{lines[0]}</text>
-      <text y={fs(20)} font-size={fs(11)} opacity="0.8">{lines[1]}</text>
-    {/if}
-  </g>
 </g>

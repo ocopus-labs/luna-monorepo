@@ -70,8 +70,13 @@ test('no-show and cancel with a reason', async ({ browser }) => {
 test('a new booking is confirmed on save; a 409 lands on the table field', async ({ browser }) => {
   const page = await s.page(browser, scenario.host.email);
   await page.goto(book(scenario));
-  await page.getByRole('button', { name: 'New booking' }).first().click();
+  await settle(page);
   const sheet = page.getByRole('dialog', { name: 'New booking' });
+  // A click on the server-rendered button before the page hydrates does nothing: retry until the sheet opens.
+  await expect(async () => {
+    await page.getByRole('button', { name: 'New booking' }).first().click();
+    await expect(sheet).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 20_000 });
   await sheet.getByLabel('Guest name').fill('Kabir Rao');
   await sheet.getByLabel('Time').fill(istClock(180).time);
   await sheet.getByRole('button', { name: 'Save booking' }).click();
