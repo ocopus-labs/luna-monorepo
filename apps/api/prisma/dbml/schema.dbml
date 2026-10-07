@@ -30,6 +30,7 @@ Table restaurants {
   businessUsers business_users [not null]
   managerPins manager_pins [not null]
   managerApprovals manager_approvals [not null]
+  gatewayAttempts pending_gateway_attempts [not null]
   customers customers [not null]
   expenseCategories expense_categories [not null]
   expenses expenses [not null]
@@ -546,10 +547,38 @@ Table orders {
   delivery deliveries
   appointment appointments
   staffCommissions staff_commissions [not null]
+  gatewayAttempt pending_gateway_attempts
 
   indexes {
     (restaurantId, idempotencyKey) [unique]
   }
+}
+
+Table pending_gateway_attempts {
+  id String [pk]
+  restaurantId String [not null]
+  orderId String [unique, not null]
+  gateway String [not null]
+  reference String [not null, note: 'Stripe PaymentIntent id, or the Razorpay order id.']
+  gatewayPaymentId String [note: 'Razorpay payment id and checkout signature, once the handler fired.']
+  gatewaySignature String
+  amount Decimal [not null]
+  currency String [not null, default: 'INR']
+  state String [not null, default: 'created']
+  startedBy String
+  startedAt DateTime [default: `now()`, not null]
+  armedAt DateTime
+  updatedAt DateTime [default: `now()`, not null]
+  restaurant restaurants [not null]
+  order orders [not null]
+
+  Note: 'BE-POS-06 (Q43): the gateway charge a POS device started on an order, kept
+on the server so every device sees the "don\'t charge again" guard. One row
+per order. Written `created` when our server makes the Stripe intent or
+Razorpay order (exact amount and reference); `armed` once the gateway may
+have taken money (confirm/verify reached us, or the client reported it).
+Only an armed row guards. Cleared automatically on settlement, a definitive
+failure, full payment or cancellation; a MANAGER+ clear is audited.'
 }
 
 Table order_items_rel {
@@ -1934,6 +1963,10 @@ Ref: orders.restaurantId > restaurants.id [delete: Cascade]
 Ref: orders.staffId > users.id [delete: Restrict]
 
 Ref: orders.tableId > tables.id
+
+Ref: pending_gateway_attempts.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: pending_gateway_attempts.orderId - orders.id [delete: Cascade]
 
 Ref: order_items_rel.orderId > orders.id [delete: Cascade]
 

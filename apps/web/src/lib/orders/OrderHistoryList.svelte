@@ -339,7 +339,7 @@
       <Button variant="link" size="sm" class="h-auto px-0" onclick={() => summary.refetch()}>Retry</Button>
     {:else if s}
       <span><span class="font-semibold text-foreground tabular-nums">{s.count.toLocaleString('en-IN')}</span> orders</span>
-      {#if o.access.revenue && s.grossMinor !== null}
+      {#if s.grossMinor !== null}
         <span>Gross <span class="font-medium text-foreground tabular-nums">{money(s.grossMinor, o.currency)}</span></span>
         {#if s.refundsMinor !== null && s.refundsMinor > 0n}
           <span>Refunds <span class="font-medium text-foreground tabular-nums">−{money(s.refundsMinor, o.currency)}</span></span>

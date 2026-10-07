@@ -89,6 +89,8 @@ import {
 import {
   MONEY_EPSILON,
   RECEIVED_PAYMENT_STATUSES,
+  assertNoArmedGatewayAttempt,
+  clearGatewayAttempts,
   deriveOrderPaymentState,
   loadOrderPayments,
   lockOrderForPayment,
@@ -1877,6 +1879,20 @@ export class OrderService {
         if (existing.status === dto.status) {
           throw new ConflictException(`Order is already ${dto.status}`);
         }
+        // BE-44: a manager is rejecting this order and its money is on the
+        // way back through the gateway; it can't be accepted meanwhile.
+        if (
+          existing.status === 'pending_approval' &&
+          dto.status === 'active' &&
+          (existing.timestamps as { rejectingAt?: unknown } | null)?.rejectingAt
+        ) {
+          throw new ConflictException({
+            code: 'ORDER_ALREADY_DECIDED',
+            message:
+              'This order is being rejected and its payment refunded. It can no longer be accepted.',
+            details: { status: existing.status, rejecting: true },
+          });
+        }
         if (
           existing.status === 'pending_approval' &&
           getRoleRank(actor?.role ?? '') < getRoleRank(USER_ROLES.MANAGER)
@@ -1907,6 +1923,9 @@ export class OrderService {
               message: `This order has ${state.netPaid} paid on it. Refund the payment(s) before cancelling it.`,
             });
           }
+          // A card/online charge that may have taken money: a manager checks
+          // and clears it (audited) first (BE-POS-06).
+          await assertNoArmedGatewayAttempt(tx, businessId, orderId);
         }
 
         const now = new Date().toISOString();
@@ -1993,6 +2012,13 @@ export class OrderService {
             where: { id: existing.tableId, restaurantId: businessId },
             data: { status: 'available', currentSession: Prisma.DbNull },
           });
+        }
+
+        // A cancelled order has nothing left to charge: its gateway guard
+        // goes (BE-POS-06). Money a gateway still settles later is flagged
+        // for refund by the settlement (order_cancelled).
+        if (dto.status === 'cancelled') {
+          await clearGatewayAttempts(tx, businessId, orderId);
         }
 
         // Deduct inventory on completion, inside the transaction.
@@ -2576,6 +2602,7 @@ export class OrderService {
               message: `This is the last item and the order has ${held.netPaid} paid on it. Refund the payment(s) before cancelling it.`,
             });
           }
+          await assertNoArmedGatewayAttempt(tx, businessId, orderId);
           const timestamps = existing.timestamps as unknown as OrderTimestamps;
           timestamps.cancelledAt = now;
           auditTrail.push({
@@ -2600,6 +2627,7 @@ export class OrderService {
               data: { status: 'available', currentSession: Prisma.DbNull },
             });
           }
+          await clearGatewayAttempts(tx, businessId, orderId);
           return {
             ...written,
             orderCancelled: true,
@@ -2806,6 +2834,10 @@ export class OrderService {
           `Order ${sourceOrder.orderNumber} already has payments. Merge the other way round, or refund it first.`,
         );
       }
+      // Nor a card/online charge that may have taken money (BE-POS-06); an
+      // unarmed one goes with the cancelled source.
+      await assertNoArmedGatewayAttempt(tx, businessId, sourceOrder.id);
+      await clearGatewayAttempts(tx, businessId, sourceOrder.id);
 
       const now = new Date().toISOString();
       const sourceItems = sourceOrder.items as unknown as OrderItem[];

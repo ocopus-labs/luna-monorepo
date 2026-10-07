@@ -13,6 +13,8 @@ import { LoyaltyModule } from 'src/modules/loyalty/loyalty.module';
 import { TaxModule } from 'src/modules/tax/tax.module';
 import { InventoryModule } from 'src/modules/inventory/inventory.module';
 import { MenuModule } from 'src/modules/menu/menu.module';
+import { PaymentModule } from 'src/modules/payment/payment.module';
+import { OrderRejectionService } from './order-rejection.service';
 import { OrderEventListener } from 'src/lib/events/order.listener';
 import { PrintService } from 'src/lib/common';
 
@@ -26,11 +28,13 @@ import { PrintService } from 'src/lib/common';
     TaxModule,
     InventoryModule,
     MenuModule,
+    PaymentModule,
     BullModule.registerQueue({ name: 'order-events' }),
   ],
   controllers: [OrderController, DisplayController],
   providers: [
     OrderService,
+    OrderRejectionService,
     DisplayService,
     OrderGateway,
     OrderEventListener,

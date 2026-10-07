@@ -5,6 +5,7 @@ import {
   roundMoney,
   supersedePendingSelfReport,
 } from './order-payment.util';
+import { clearGatewayAttempts } from './gateway-attempt.util';
 
 /**
  * Apply money a payment gateway has actually captured (Razorpay, Stripe, Dodo)
@@ -51,6 +52,13 @@ export interface GatewaySettlementParams {
   /** Extra keys for the order audit-trail entry. */
   auditDetails?: Record<string, unknown>;
   paymentNumber: string;
+  /**
+   * Gateway references of this charge (Stripe intent id; Razorpay order and
+   * payment ids). The order's pending gateway attempt (BE-POS-06) for one of
+   * them is cleared in this transaction; any attempt is cleared when the
+   * order becomes fully paid.
+   */
+  attemptRefs?: readonly string[];
   /**
    * Assign an invoice number inside this transaction when the order becomes
    * fully paid. Return null when invoicing is off for the business.
@@ -252,6 +260,14 @@ export async function settleGatewayPayment(
       if (becamePaid) {
         await supersedePendingSelfReport(tx, restaurantId, fresh.id);
       }
+      // This charge has settled: it no longer guards the order (BE-POS-06).
+      // A fully paid order has nothing left to charge, so any attempt goes.
+      await clearGatewayAttempts(
+        tx,
+        restaurantId,
+        fresh.id,
+        becamePaid ? undefined : (params.attemptRefs ?? []),
+      );
 
       return {
         kind: 'applied' as const,

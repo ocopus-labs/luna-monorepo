@@ -35,6 +35,8 @@ import {
 } from 'src/lib/common';
 import {
   SETTLED_PAYMENT_STATUSES,
+  assertNoArmedGatewayAttempt,
+  clearGatewayAttempts,
   closedSelfReportIdempotencyKey,
   deriveOrderPaymentState,
   GatewayCredentialsMissingException,
@@ -230,6 +232,9 @@ export class PaymentService {
       outcome = await this.prisma.$transaction(async (tx) => {
         const order = await this.lockAndReadOrder(tx, dto.orderId, businessId);
         const balanceDue = PaymentService.assertPayable(order, dto.amount);
+        // A gateway charge that may have taken money guards the order
+        // (BE-POS-06): don't let a second payment land on top of it.
+        await assertNoArmedGatewayAttempt(tx, businessId, dto.orderId);
         const newBalance = roundMoney(balanceDue - dto.amount);
         const newPaymentStatus = newBalance <= 0 ? 'paid' : 'partial';
         const taxDetails = PaymentService.taxDetailsFor(order.pricing);
@@ -301,9 +306,11 @@ export class PaymentService {
           },
         });
 
-        // A paid order can't also have an open "I paid" self-report.
+        // A paid order can't also have an open "I paid" self-report, or an
+        // unarmed gateway attempt left from a charge that never ran.
         if (newPaymentStatus === 'paid') {
           await supersedePendingSelfReport(tx, businessId, dto.orderId);
+          await clearGatewayAttempts(tx, businessId, dto.orderId);
         }
 
         await tx.auditLog.create({
@@ -507,6 +514,7 @@ export class PaymentService {
           order,
           totalPaymentAmount,
         );
+        await assertNoArmedGatewayAttempt(tx, businessId, dto.orderId);
         const newBalance = roundMoney(balanceDue - totalPaymentAmount);
         const newPaymentStatus = newBalance <= 0 ? 'paid' : 'partial';
         const taxDetails = PaymentService.taxDetailsFor(order.pricing);
@@ -609,6 +617,7 @@ export class PaymentService {
 
         if (newPaymentStatus === 'paid') {
           await supersedePendingSelfReport(tx, businessId, dto.orderId);
+          await clearGatewayAttempts(tx, businessId, dto.orderId);
         }
 
         await tx.auditLog.create({

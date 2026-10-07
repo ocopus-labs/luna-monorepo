@@ -31,7 +31,10 @@ export interface OrdersAccess {
   readonly sendReceipt: boolean;
   readonly export: boolean;
   readonly tables: boolean;
+  /** ORD-FR-72: clear a stuck gateway guard (MANAGER+). */
   readonly clearGuard: boolean;
+  /** ORD-FR-23: read the server's pending gateway attempt (BE-POS-06). */
+  readonly gatewayAttempt: boolean;
   /** The way to the kitchen display from Orders (null = show nothing). */
   readonly kitchen: { readonly state: 'on' | 'off' | 'off-can-enable' | 'plan' } | null;
 }

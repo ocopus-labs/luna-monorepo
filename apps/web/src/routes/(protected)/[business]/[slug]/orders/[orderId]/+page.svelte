@@ -5,7 +5,9 @@
     applyOrderDiscount,
     deleteOrder,
     fetchEinvoice,
+    fetchGatewayAttempt,
     fetchOrder,
+    gatewayAttemptKey,
     fetchOrderPayments,
     fetchPosOrder,
     generateEinvoice,
@@ -69,6 +71,7 @@
   } from '$lib/orders/format';
   import { useOrdersLive } from '$lib/orders/live.svelte';
   import ReasonField from '$lib/orders/ReasonField.svelte';
+  import GatewayGuard from '$lib/payment/GatewayGuard.svelte';
   import PaymentPanel from '$lib/payment/PaymentPanel.svelte';
   import ApprovalDialog from '$lib/pos/ApprovalDialog.svelte';
   import DiscountDialog from '$lib/pos/DiscountDialog.svelte';
@@ -98,6 +101,7 @@
     void queryClient.invalidateQueries({ queryKey: ordersKeys.payments(o.businessId, orderId) });
     void queryClient.invalidateQueries({ queryKey: ['biz', o.businessId, 'orders', 'refunds'] });
     void queryClient.invalidateQueries({ queryKey: ordersKeys.active(o.businessId) });
+    void queryClient.invalidateQueries({ queryKey: gatewayAttemptKey(o.businessId, orderId) });
   };
   const live = useOrdersLive(
     () => o.businessId,
@@ -121,6 +125,20 @@
     enabled: access.einvoiceRead && !!orderQ.data?.invoiceNumber,
   }));
 
+  // ORD-FR-23: the pending gateway charge is the server's, so every device
+  // that opens this order shows the same guard (BE-POS-06).
+  const attemptQ = createQuery(() => ({
+    queryKey: gatewayAttemptKey(o.businessId, orderId),
+    queryFn: () => fetchGatewayAttempt(client, o.businessId, orderId),
+    enabled:
+      access.gatewayAttempt &&
+      !!orderQ.data &&
+      orderQ.data.status !== 'cancelled' &&
+      orderQ.data.balanceDueMinor > 0n,
+    refetchInterval: poll,
+  }));
+  const guard = $derived(attemptQ.data ?? null);
+
   const order = $derived(orderQ.data ?? null);
   const payments = $derived(paymentsQ.data?.payments ?? []);
   const report = $derived(order && paymentsQ.data ? openSelfReport(payments, order.id) : null);
@@ -131,7 +149,10 @@
   const settled = $derived(!!order && SETTLED_ORDER_PAYMENT_STATUSES.includes(order.paymentStatus as OrderPaymentStatus));
   const lockedForStaff = $derived(settled && access.role === 'staff');
   const closed = $derived(!!order && ['completed', 'cancelled', 'refunded', 'pending_approval'].includes(order.status));
-  const canPay = $derived(!!order && access.pay && order.balanceDueMinor > 0n && order.status !== 'cancelled' && order.status !== 'pending_approval');
+  const payable = $derived(!!order && access.pay && order.balanceDueMinor > 0n && order.status !== 'cancelled' && order.status !== 'pending_approval');
+  // While the guard holds, nothing offers payment (POS-FR-44); an unread
+  // attempt (loading) also holds it, so a stale page can't charge twice.
+  const canPay = $derived(payable && !guard && (!access.gatewayAttempt || attemptQ.isSuccess || attemptQ.isError));
   const verb = $derived(order && access.changeStatus ? nextOrderVerb({ status: order.status, orderType: order.orderType, items: order.lines }) : null);
   const name = $derived(order ? order.customerName : null);
   const source = $derived(order ? sourceLabel(order) : null);
@@ -179,6 +200,8 @@
   let payParamUsed = false;
   $effect(() => {
     if (payParamUsed || !order || page.url.searchParams.get('pay') !== '1') return;
+    // Wait for the guard read: a pending card charge must not be paid over.
+    if (payable && access.gatewayAttempt && attemptQ.isPending) return;
     payParamUsed = true;
     void goto(page.url.pathname, { replaceState: true, keepFocus: true, noScroll: true });
     if (canPay) takePayment();
@@ -444,6 +467,14 @@
         <Button {size} onclick={() => document.querySelector('[data-self-report]')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>
           Review customer's payment
         </Button>
+      {:else if guard && payable}
+        <Button
+          {size}
+          variant="outline"
+          onclick={() => document.querySelector('[data-gateway-guard]')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+        >
+          <Icon name="warning" />{size === 'touch' ? 'Check payment' : 'Payment not confirmed'}
+        </Button>
       {:else if canPay}
         <Button {size} disabled={payLoading} aria-busy={payLoading} onclick={takePayment}>
           Take payment {money(order!.balanceDueMinor, order!.currency)}
@@ -570,7 +601,18 @@
                 <span class="flex items-center gap-1.5 font-medium text-success"><Icon name="check-circle" class="size-4" />Paid in full</span>
               {/if}
             </p>
-            {#if canPay}
+            {#if guard && payable}
+              <div data-gateway-guard>
+                <GatewayGuard
+                  attempt={guard}
+                  businessId={o.businessId}
+                  {client}
+                  timezone={o.timezone}
+                  canClear={access.clearGuard}
+                  onChanged={refresh}
+                />
+              </div>
+            {:else if canPay}
               {#if report}
                 <div class="flex flex-col gap-1.5 text-[0.8125rem] text-muted-foreground">
                   <p>Confirm or reject the customer's report first.</p>
@@ -773,6 +815,7 @@
               businessName={o.businessName}
               quotedTotalMinor={null}
               tenant={o.tenant}
+              timezone={o.timezone}
               showKeys={false}
               onUpdate={(next) => (posOrder = next)}
               onPaid={(_, change) => {

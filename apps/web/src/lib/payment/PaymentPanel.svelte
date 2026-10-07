@@ -1,8 +1,11 @@
 <script lang="ts">
   import {
     ApiError,
+    ORDERS_API,
     changeDue,
+    fetchGatewayAttempt,
     fetchPosOrder,
+    gatewayAttemptKey,
     fromMinorUnits,
     generateUpiQr,
     keypadEntry,
@@ -36,8 +39,10 @@
     cn,
     type KeypadKeyValue,
   } from '@ocopus/ui';
+  import { createQuery } from '@ocopus/client-core/svelte';
   import { cardReferenceSchema, firstIssue, upiReferenceSchema } from '@ocopus/validation';
   import { untrack } from 'svelte';
+  import GatewayGuard from './GatewayGuard.svelte';
   import { ORDER_TYPE_LABELS } from '$lib/pos/access';
   import { RetryCountdown } from '$lib/session/retry-countdown.svelte';
   import { browserStaffClient } from '$lib/session/staff';
@@ -63,6 +68,8 @@
     quotedTotalMinor: bigint | null;
     tenant: string;
     showKeys: boolean;
+    /** Business timezone, for the guard's start time. */
+    timezone?: string;
     onUpdate: (order: PosOrder) => void;
     onPaid: (order: PosOrder, changeMinor: bigint | null) => void;
     onPayLater: (order: PosOrder) => void;
@@ -78,6 +85,7 @@
     quotedTotalMinor,
     tenant,
     showKeys,
+    timezone = 'Asia/Kolkata',
     onUpdate,
     onPaid,
     onPayLater,
@@ -115,6 +123,22 @@
   );
   const quick = $derived(quickCashAmounts(amountMinor, currency));
   const selfReport = $derived(order.payments.find((p) => p.status === 'pending') ?? null);
+
+  // The server's "don't charge again" guard for this order (BE-POS-06,
+  // POS-FR-44/45): while a card/online charge may have taken the money, no
+  // tender is offered on any device. Cleared by a manager from the order page.
+  const attemptQ = createQuery(() => ({
+    queryKey: gatewayAttemptKey(businessId, order.id),
+    queryFn: () => fetchGatewayAttempt(client, businessId, order.id),
+    enabled: ORDERS_API.gatewayAttempt,
+  }));
+  const guard = $derived(attemptQ.data ?? null);
+  const blocked = $derived(!!selfReport || !!guard);
+  async function guardChanged() {
+    void attemptQ.refetch();
+    const fresh = await fetchPosOrder(client, businessId, order.id).catch(() => null);
+    if (fresh) finish(fresh, null);
+  }
   const totalChanged = $derived(
     quotedTotalMinor !== null &&
       order.payments.length === 0 &&
@@ -246,7 +270,13 @@
         error =
           failure instanceof ApiError && failure.code === 'GATEWAY_METHOD_NOT_MANUAL'
             ? 'Use the gateway option for this method.'
-            : p.message;
+            : failure instanceof ApiError && failure.code === 'GATEWAY_ATTEMPT_PENDING'
+              ? null
+              : p.message;
+        // Another device's card/online charge is pending: show its guard.
+        if (failure instanceof ApiError && failure.code === 'GATEWAY_ATTEMPT_PENDING') {
+          void attemptQ.refetch();
+        }
         // Already paid, more than the balance: the order moved on; refetch it.
         if (failure instanceof ApiError && failure.status === 400) {
           const fresh = await fetchPosOrder(client, businessId, order.id).catch(() => null);
@@ -268,7 +298,7 @@
   }
 
   async function pay() {
-    if (busy || countdown.active || selfReport) return;
+    if (busy || countdown.active || blocked) return;
     if (method === 'split') {
       if (problems.length > 0) {
         error = problems.some((p) => p.kind === 'sum' || p.kind === 'too-few')
@@ -463,6 +493,22 @@
               >
             {/snippet}
           </Alert>
+        {:else if guard}
+          <GatewayGuard
+            attempt={guard}
+            {businessId}
+            {client}
+            {timezone}
+            canClear={false}
+            size="touch"
+            onChanged={guardChanged}
+          />
+          <p class="text-[0.8125rem] text-muted-foreground">
+            A manager can clear it from the <a
+              class="font-medium text-foreground underline underline-offset-2"
+              href="{tenant}/orders/{order.id}">order page</a
+            > once the gateway shows no charge.
+          </p>
         {:else if tenders.length === 0}
           <Alert tone="warning" role="status"
             >No payment methods are turned on. An owner can choose them in Settings.</Alert
@@ -767,7 +813,7 @@
         {/if}
       </div>
 
-      {#if !selfReport && tenders.length > 0 && (method === 'cash' || keypadTarget === 'amount')}
+      {#if !blocked && tenders.length > 0 && (method === 'cash' || keypadTarget === 'amount')}
         <div
           class="flex flex-col gap-3 @[42rem]:self-start @[42rem]:rounded-3xl @[42rem]:bg-muted/50 @[42rem]:p-4"
         >
@@ -786,13 +832,20 @@
     {#if error}
       <Alert tone={unknown ? 'warning' : 'destructive'} role="alert">{error}</Alert>
     {/if}
+    {#if guard}
+      <!-- POS-FR-44: no Pay button while the charge may have gone through; the
+           order stays open and the guard shows wherever it is opened. -->
+      <Button variant="outline" class="h-14 w-full rounded-2xl text-base" onclick={payLater}
+        >Leave for now</Button
+      >
+    {:else}
     <div class="flex flex-col-reverse gap-2 @[30rem]:flex-row">
       <Button variant="ghost" class="h-14 @[30rem]:w-36" onclick={payLater} disabled={busy}
         >Pay later</Button
       >
       <Button
         class="h-14 w-full min-w-0 justify-between rounded-2xl px-5 text-base font-semibold shadow-sm @[30rem]:w-auto @[30rem]:flex-1"
-        disabled={busy || countdown.active || !!selfReport || tenders.length === 0}
+        disabled={busy || countdown.active || blocked || tenders.length === 0}
         onclick={pay}
         aria-keyshortcuts="Enter"
       >
@@ -808,5 +861,6 @@
           >{/if}
       </Button>
     </div>
+    {/if}
   </footer>
 </div>

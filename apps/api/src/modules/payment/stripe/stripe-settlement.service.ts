@@ -18,6 +18,7 @@ import { generatePaymentNumber } from 'src/lib/common';
 import {
   CONTACT_RESTAURANT_MESSAGE,
   findRecordedPayment,
+  GatewayChargeNotTakenException,
   recordUnappliedCaptureAlert,
   roundMoney,
   settleGatewayPayment,
@@ -138,9 +139,19 @@ export class StripeSettlementService {
         "We're still confirming your payment. Please wait a moment.",
       );
     }
+    if (intent.status === 'canceled') {
+      // The only definitive "no money": a canceled intent can never be
+      // charged again (BE-POS-06 clears the guard).
+      throw new GatewayChargeNotTakenException(
+        'Payment was cancelled (status: canceled). No money was taken.',
+      );
+    }
     if (intent.status !== 'succeeded') {
+      // requires_payment_method / _confirmation / _action / _capture: nothing
+      // charged yet, but the same intent can still be paid (a retry after a
+      // decline, 3-D Secure, an uncaptured hold). The guard stays.
       throw new BadRequestException(
-        `Payment has not succeeded (status: ${intent.status}). No money was taken.`,
+        `Payment has not completed (status: ${intent.status}). Nothing has been charged yet, but it can still go through.`,
       );
     }
 
@@ -190,6 +201,7 @@ export class StripeSettlementService {
         },
         settlementInfo: { gatewayMethod },
         auditDetails: { stripePaymentIntentId: intent.id },
+        attemptRefs: [intent.id],
         assignInvoiceNumber: this.invoiceAssigner(),
       });
     } catch (error) {

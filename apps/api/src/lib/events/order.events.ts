@@ -54,7 +54,12 @@ export class PaymentReceivedEvent {
 export const ORDER_MONEY_CHANGED_EVENT = 'order.money_changed';
 
 export type OrderMoneyChangeCause =
-  'payment' | 'refund' | 'self_report' | 'settlement' | 'payment_void';
+  | 'payment'
+  | 'refund'
+  | 'self_report'
+  | 'settlement'
+  | 'payment_void'
+  | 'gateway_attempt';
 
 export class OrderMoneyChangedEvent {
   constructor(

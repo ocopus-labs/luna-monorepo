@@ -1,5 +1,6 @@
 <script lang="ts">
   import {
+    ApiError,
     allDayCounts,
     autoKdsTextSize,
     browserStorage,
@@ -115,6 +116,11 @@
     queryFn: () => fetchStations(client, businessId),
     staleTime: 60_000,
   }));
+  // BE-15: the server checks the business owner's plan; a plan change since
+  // this page loaded answers PLAN_FEATURE_REQUIRED, shown as the upgrade state.
+  const planRequired = $derived(
+    stations.error instanceof ApiError && stations.error.code === 'PLAN_FEATURE_REQUIRED',
+  );
   const station = $derived((stations.data ?? []).find((s) => s.id === stationId) ?? null);
   const stationGone = $derived(!!stationId && stations.isSuccess && !station);
   function chooseStation(id: string) {
@@ -450,11 +456,12 @@
         <Field.Label class="sr-only">Station</Field.Label>
         <Select value={stationId ?? 'all'} options={stationOptions} onValueChange={chooseStation} class="h-12" />
       </Field.Root>
-    {:else if stations.isError}
+    {:else if stations.isError && !planRequired}
       <span class="text-[0.8125rem] text-muted-foreground">Stations: {toPresentedError(stations.error).message}</span>
     {:else}
       <span class="hidden text-base font-semibold sm:inline">Kitchen</span>
     {/if}
+    {#if !planRequired}
     <SegmentedControl
       aria-label="Show"
       size="touch"
@@ -467,16 +474,19 @@
         { value: 'ready', label: 'Ready', count: counts.ready },
       ]}
     />
+    {/if}
     <span class="ml-auto flex items-center gap-1">
       <ConnectionIndicator state={live.indicator} pollSeconds={10} compact class="max-sm:hidden" />
       <span class="px-2 text-xl font-semibold tabular-nums max-sm:hidden">{clock}</span>
-      <SoundGate state={sounds.state} {muted} onEnable={() => sounds.unlock()} onToggleMute={toggleMute} />
-      <Button variant={allDayOpen ? 'secondary' : 'ghost'} size="touch" aria-pressed={allDayOpen} class="max-lg:hidden" onclick={toggleAllDay}>
-        <Icon name="all-day" class="size-5" />All day
-      </Button>
-      <Button variant="ghost" size="touch" class="max-lg:hidden" onclick={() => (recentOpen = true)}>
-        <Icon name="history" class="size-5" />Recent
-      </Button>
+      {#if !planRequired}
+        <SoundGate state={sounds.state} {muted} onEnable={() => sounds.unlock()} onToggleMute={toggleMute} />
+        <Button variant={allDayOpen ? 'secondary' : 'ghost'} size="touch" aria-pressed={allDayOpen} class="max-lg:hidden" onclick={toggleAllDay}>
+          <Icon name="all-day" class="size-5" />All day
+        </Button>
+        <Button variant="ghost" size="touch" class="max-lg:hidden" onclick={() => (recentOpen = true)}>
+          <Icon name="history" class="size-5" />Recent
+        </Button>
+      {/if}
       <DropdownMenu.Root>
         <DropdownMenu.Trigger>
           {#snippet child({ props })}
@@ -528,6 +538,17 @@
     <main class="relative min-w-0 flex-1 max-md:overflow-y-auto" aria-label="Tickets">
       {#if refusal === 'BUSINESS_SUSPENDED' || refusal === 'BUSINESS_DELETED'}
         <div class="p-8"><EmptyState icon="forbidden" title="This business is suspended" description="The kitchen display is off until an owner sorts it out." align="start" /></div>
+      {:else if planRequired}
+        <div class="p-8">
+          <EmptyState
+            icon="kitchen"
+            title="The kitchen display isn't on your plan"
+            description="Tickets, timers, stations and sounds come with the Pro plan. An owner can upgrade."
+            align="start"
+          >
+            {#snippet actions()}<Button size="touch" href="/dashboard/billing">See plans</Button>{/snippet}
+          </EmptyState>
+        </div>
       {:else if refusal === 'FORBIDDEN'}
         <div class="p-8"><EmptyState icon="forbidden" title="You don't have access to this kitchen" description="Ask an owner to check your role." align="start" /></div>
       {:else if stationGone}
@@ -620,7 +641,7 @@
       {/if}
     </main>
 
-    {#if allDayOpen}
+    {#if allDayOpen && !planRequired}
       <aside aria-label="All-day counts" class="flex w-80 shrink-0 flex-col border-l max-lg:hidden">
         <h2 class="flex h-14 items-center border-b px-5 text-lg font-semibold">All day</h2>
         <div class="min-h-0 flex-1 overflow-y-auto px-5 py-4">

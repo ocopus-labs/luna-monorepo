@@ -12,7 +12,7 @@
     "api/auth/(.*)",
     "api/customer-auth/(.*)"
   ],
-  "routeCount": 515,
+  "routeCount": 519,
   "routes": [
     {
       "method": "GET",
@@ -6565,6 +6565,112 @@
       "cacheTtlSeconds": null
     },
     {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/orders/:orderId/gateway-attempt",
+      "routePath": "/business/:businessId/orders/:orderId/gateway-attempt",
+      "controller": "GatewayAttemptController",
+      "handler": "get",
+      "file": "src/modules/payment/gateway-attempt.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/orders/:orderId/gateway-attempt/arm",
+      "routePath": "/business/:businessId/orders/:orderId/gateway-attempt/arm",
+      "controller": "GatewayAttemptController",
+      "handler": "arm",
+      "file": "src/modules/payment/gateway-attempt.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "staff"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/orders/:orderId/gateway-attempt/check",
+      "routePath": "/business/:businessId/orders/:orderId/gateway-attempt/check",
+      "controller": "GatewayAttemptController",
+      "handler": "check",
+      "file": "src/modules/payment/gateway-attempt.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "staff"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "throttle": {
+        "short": {
+          "ttl": 2000,
+          "limit": 1
+        },
+        "medium": {
+          "ttl": 10000,
+          "limit": 5
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/orders/:orderId/gateway-attempt/clear",
+      "routePath": "/business/:businessId/orders/:orderId/gateway-attempt/clear",
+      "controller": "GatewayAttemptController",
+      "handler": "clear",
+      "file": "src/modules/payment/gateway-attempt.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
       "method": "POST",
       "path": "/api/v1/business/:businessId/orders/:orderId/items",
       "routePath": "/business/:businessId/orders/:orderId/items",
@@ -7052,7 +7158,13 @@
       "mounted": true,
       "public": false,
       "optionalAuth": false,
-      "roles": null,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "accountant"
+      ],
       "platformRoles": null,
       "permissions": null,
       "features": [],

@@ -2,7 +2,14 @@ import { mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { test, type Page } from '@playwright/test';
 import { type Owner } from '../e2e/catalog-fixtures';
-import { restaurantOwner, seedOrdersScenario, type OrdersScenario } from '../e2e/orders-fixtures';
+import {
+  armGatewayAttempt,
+  createOrder,
+  orderTotal,
+  restaurantOwner,
+  seedOrdersScenario,
+  type OrdersScenario,
+} from '../e2e/orders-fixtures';
 import { seedPosMenu } from '../e2e/pos-fixtures';
 import { passConsent, settle, signIn } from '../e2e/support';
 
@@ -47,6 +54,16 @@ test('orders screens', async ({ browser }) => {
   const nokds = await restaurantOwner('shots-orders-nokds', 'Masala Junction HSR');
   await seedPosMenu(nokds);
   const hosts: Record<'main' | 'nokds', Owner> = { main, nokds };
+  const chaiLine = { menuItemId: s.menu.chai, name: 'Masala chai', quantity: 2, basePrice: 40 };
+  const guarded = await createOrder(main, { orderType: 'takeaway', items: [chaiLine, { ...chaiLine, menuItemId: s.menu.paneer, name: 'Paneer tikka', quantity: 1, basePrice: 260 }] });
+  await armGatewayAttempt(main, guarded.id, await orderTotal(main, guarded.id));
+  // Each panel shot needs an unguarded order that a charge then guards.
+  let guardedLater = await createOrder(main, { orderType: 'takeaway', items: [chaiLine] });
+  let guardedLaterTotal = await orderTotal(main, guardedLater.id);
+  const nextGuarded = async () => {
+    guardedLater = await createOrder(main, { orderType: 'takeaway', items: [chaiLine] });
+    guardedLaterTotal = await orderTotal(main, guardedLater.id);
+  };
 
   const pages = new Map<string, Page>();
   async function as(who: 'main' | 'nokds'): Promise<Page> {
@@ -142,6 +159,48 @@ test('orders screens', async ({ browser }) => {
       setup: (p) => p.route('**/orders/active**', (r) => r.fulfill({ status: 500, body: '{"message":"Server error"}' })),
     },
     { name: 'o15-kitchen-off', dir: 'orders', host: 'nokds', path: () => '/orders', widths: [1280] },
+    // BE-POS-06: a card charge that may have gone through guards the order.
+    { name: 'o16-detail-gateway-guard', dir: 'orders', path: () => `/orders/${guarded.id}`, widths: D },
+    {
+      name: 'o17-clear-guard-dialog',
+      dir: 'orders',
+      path: () => `/orders/${guarded.id}`,
+      widths: D,
+      act: async (p) => {
+        await p.getByRole('button', { name: 'Clear payment guard' }).click();
+        await p.getByRole('alertdialog').getByRole('button', { name: /^Not charged in/ }).click();
+      },
+    },
+    {
+      name: 'o18-payment-panel-guard',
+      dir: 'orders',
+      path: () => `/orders/${guardedLater.id}?pay=1`,
+      widths: D,
+      // A fresh unguarded order per shot (and per retry); a charge then
+      // starts on "another device" while the panel is open.
+      setup: () => nextGuarded(),
+      act: async (p) => {
+        await p.getByRole('dialog').waitFor();
+        await armGatewayAttempt(main, guardedLater.id, guardedLaterTotal);
+        await p.getByRole('button', { name: /^Record .* cash$/ }).click();
+        await p.getByText("Don't charge the customer again").last().waitFor();
+      },
+    },
+    {
+      name: 'k06-plan-required',
+      dir: 'kds',
+      path: () => '/kitchen-display/orders',
+      widths: [1280],
+      kdsTheme: true,
+      setup: (p) =>
+        p.route('**/kitchen-stations', (r) =>
+          r.fulfill({
+            status: 403,
+            contentType: 'application/json',
+            body: JSON.stringify({ statusCode: 403, code: 'PLAN_FEATURE_REQUIRED', message: 'Not on the plan', details: { feature: 'kitchenDisplay' } }),
+          }),
+        ),
+    },
     { name: 'k01-queue', dir: 'kds', path: () => '/kitchen-display/orders', widths: K, kdsTheme: true },
     {
       name: 'k02-all-day',
@@ -187,7 +246,6 @@ test('orders screens', async ({ browser }) => {
         await page.unrouteAll({ behavior: 'ignoreErrors' });
         await page.setViewportSize({ width, height: HEIGHT[width] ?? 900 });
         await page.emulateMedia({ colorScheme: theme });
-        const url = `${host.business.base}${state.path(s)}`;
         for (let attempt = 0; ; attempt++) {
           try {
             await page.goto(`${host.business.base}/dashboard`);
@@ -196,7 +254,7 @@ test('orders screens', async ({ browser }) => {
               if (t === 'light') localStorage.setItem('device:kds-theme', JSON.stringify({ v: 'light', at: Date.now() }));
             }, state.kdsTheme ? theme : 'dark');
             await state.setup?.(page);
-            await page.goto(url);
+            await page.goto(`${host.business.base}${state.path(s)}`);
             await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
             await settle(page);
             await state.act?.(page, width);

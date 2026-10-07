@@ -49,6 +49,7 @@ model Restaurant {
   businessUsers         BusinessUser[]
   managerPins           ManagerPin[]
   managerApprovals      ManagerApproval[]
+  gatewayAttempts       PendingGatewayAttempt[]
   customers             Customer[]
   expenseCategories     ExpenseCategory[]
   expenses              Expense[]
@@ -659,6 +660,7 @@ model Order {
   delivery                Delivery?
   appointment             Appointment?
   staffCommissions        StaffCommission[]
+  gatewayAttempt          PendingGatewayAttempt?
 
   @@unique([restaurantId, idempotencyKey])
   @@index([restaurantId, createdAt(sort: Desc)])
@@ -676,6 +678,38 @@ model Order {
   @@index([restaurantId, deletedAt, createdAt(sort: Desc)])
   @@index([restaurantId, actualCompletionTime(sort: Desc)])
   @@map("orders")
+}
+
+/// BE-POS-06 (Q43): the gateway charge a POS device started on an order, kept
+/// on the server so every device sees the "don't charge again" guard. One row
+/// per order. Written `created` when our server makes the Stripe intent or
+/// Razorpay order (exact amount and reference); `armed` once the gateway may
+/// have taken money (confirm/verify reached us, or the client reported it).
+/// Only an armed row guards. Cleared automatically on settlement, a definitive
+/// failure, full payment or cancellation; a MANAGER+ clear is audited.
+model PendingGatewayAttempt {
+  id               String    @id @default(uuid())
+  restaurantId     String    @map("restaurant_id")
+  orderId          String    @unique @map("order_id")
+  gateway          String // stripe | razorpay
+  /// Stripe PaymentIntent id, or the Razorpay order id.
+  reference        String
+  /// Razorpay payment id and checkout signature, once the handler fired.
+  gatewayPaymentId String?   @map("gateway_payment_id")
+  gatewaySignature String?   @map("gateway_signature")
+  amount           Decimal   @db.Decimal(10, 2)
+  currency         String    @default("INR")
+  state            String    @default("created") // created | armed
+  startedBy        String?   @map("started_by")
+  startedAt        DateTime  @default(now()) @map("started_at")
+  armedAt          DateTime? @map("armed_at")
+  updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at")
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  order      Order      @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([restaurantId, reference])
+  @@map("pending_gateway_attempts")
 }
 
 model OrderItem {

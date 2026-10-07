@@ -10,6 +10,9 @@ jest.mock('src/lib/common', () => ({
   clampPagination: jest.fn(),
 }));
 jest.mock('./order.service', () => ({ OrderService: class OrderService {} }));
+jest.mock('./order-rejection.service', () => ({
+  OrderRejectionService: class OrderRejectionService {},
+}));
 
 import 'reflect-metadata';
 import { RequestMethod } from '@nestjs/common';

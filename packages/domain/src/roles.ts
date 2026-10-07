@@ -406,6 +406,19 @@ export function getRoleRank(role: string): number {
 }
 
 /**
+ * Revenue figures (Q33, BE-ORD-09): MANAGER and above, and ACCOUNTANT. Every
+ * other role (STAFF, or an unknown/missing role) gets operational counts
+ * only; the API leaves the revenue fields out of its responses for them.
+ */
+export function canSeeRevenue(role: string | null | undefined): boolean {
+  if (!role) return false;
+  return (
+    role === USER_ROLES.ACCOUNTANT ||
+    getRoleRank(role) >= getRoleRank(USER_ROLES.MANAGER)
+  );
+}
+
+/**
  * What a member can actually do: their role's defaults, minus anything an owner
  * revoked from them.
  *

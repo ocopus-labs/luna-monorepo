@@ -90,12 +90,22 @@ export class SubscriptionService {
       },
       select: { userId: true },
     });
+    // The owner membership is the source (as the business context reads it);
+    // a business created before memberships existed falls back to ownerId.
+    const ownerId =
+      owner?.userId ??
+      (
+        await this.prisma.restaurant.findFirst({
+          where: { id: businessId },
+          select: { ownerId: true },
+        })
+      )?.ownerId;
 
-    if (!owner) {
+    if (!ownerId) {
       return null;
     }
 
-    return this.getActiveSubscription(owner.userId);
+    return this.getActiveSubscription(ownerId);
   }
 
   /**

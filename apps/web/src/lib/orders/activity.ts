@@ -76,6 +76,14 @@ export function describeActivity(e: OrderAuditEntry, order: OrderView, currencyF
       };
     case 'payment_received':
       return { actor, text: `recorded a payment${d.amount !== undefined ? ` of ${currencyFmt(d.amount)}` : ''}`, detail: null, money: true };
+    case 'gateway_guard_cleared':
+      // ORD-FR-72: the audited manual clear, with its reason.
+      return {
+        actor,
+        text: `cleared the ${d.gateway === 'stripe' ? 'Stripe' : 'Razorpay'} payment guard${d.amount !== undefined ? ` for ${currencyFmt(d.amount)}` : ''}`,
+        detail: reason,
+        money: true,
+      };
     case 'refund_required':
       return { actor: null, text: `A refund of ${currencyFmt(d.refundDue)} is due`, detail: null, money: true };
     case 'transferred':

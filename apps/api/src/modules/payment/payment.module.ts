@@ -18,6 +18,8 @@ import {
 } from './stripe';
 import { StripeGateway } from './gateways/stripe.gateway';
 import { PaymentCredentialsModule } from 'src/modules/payment-credentials';
+import { GatewayAttemptService } from './gateway-attempt.service';
+import { GatewayAttemptController } from './gateway-attempt.controller';
 
 @Module({
   imports: [
@@ -33,6 +35,7 @@ import { PaymentCredentialsModule } from 'src/modules/payment-credentials';
     RazorpayWebhookController,
     StripeController,
     StripeWebhookController,
+    GatewayAttemptController,
   ],
   providers: [
     PaymentService,
@@ -40,9 +43,11 @@ import { PaymentCredentialsModule } from 'src/modules/payment-credentials';
     RazorpaySettlementService,
     StripeGateway,
     StripeSettlementService,
+    GatewayAttemptService,
   ],
   exports: [
     PaymentService,
+    GatewayAttemptService,
     RazorpayService,
     RazorpaySettlementService,
     StripeGateway,

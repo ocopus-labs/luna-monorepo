@@ -49,10 +49,10 @@ export const ORDERS_API = {
   actorNames: true,
   /** BE-ORD-03: `order:updated` on payment, refund and self-report writes (PR #54). */
   paymentEvents: true,
-  /** BE-POS-06: the server-side pending gateway attempt per order (not built; the device copy is used). */
-  gatewayAttempt: false,
-  /** BE-44: refund automation when a prepaid order is rejected (not built). */
-  rejectRefund: false,
+  /** BE-POS-06: the server-side pending gateway attempt per order (this PR). */
+  gatewayAttempt: true,
+  /** BE-44: rejecting a prepaid order refunds it through its gateway (this PR). */
+  rejectRefund: true,
   /** BE-ORD-06: `idempotencyKey` on refunds (in the contract). */
   refundKey: true,
 } as const;
@@ -434,13 +434,17 @@ export async function rejectOrder(
   businessId: string,
   orderId: string,
   reason?: string,
-): Promise<void> {
-  await unwrap(
+): Promise<{ refunded: number }> {
+  // BE-44: a prepaid order is refunded through its gateway before it is
+  // cancelled; `refunds` lists those refunds.
+  const raw = await unwrap(
     client.api.POST('/api/v1/business/{businessId}/orders/{orderId}/reject', {
       params: { path: { businessId, orderId } },
       body: reason ? { reason } : {},
     }),
   );
+  const refunds = (raw as { refunds?: unknown } | undefined)?.refunds;
+  return { refunded: Array.isArray(refunds) ? refunds.length : 0 };
 }
 
 export async function transferOrder(

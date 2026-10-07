@@ -62,6 +62,8 @@ function matchesValue(actual: unknown, expected: any): boolean {
             return toCmp(actual) > toCmp(v);
           case 'gte':
             return toCmp(actual) >= toCmp(v);
+          case 'startsWith':
+            return typeof actual === 'string' && actual.startsWith(String(v));
           default:
             return false;
         }
@@ -95,6 +97,8 @@ export interface FakeMoneyDb {
   restaurants: Row[];
   invoiceCounters: Row[];
   tables: Row[];
+  /** BE-POS-06 pending gateway attempts (one per order). */
+  gatewayAttempts: Row[];
   /**
    * Register a one-shot hook fired when a lock on `table` is requested. It
    * models a concurrent transaction that commits before we get the lock, so
@@ -115,6 +119,7 @@ export function createFakeMoneyDb(seed: {
   cashDrawerSessions?: Row[];
   restaurants?: Row[];
   tables?: Row[];
+  gatewayAttempts?: Row[];
 }): FakeMoneyDb {
   const lockHooks: Record<LockTable, Array<(id: string) => void>> = {
     orders: [],
@@ -150,6 +155,16 @@ export function createFakeMoneyDb(seed: {
     restaurants: seed.restaurants ?? [],
     invoiceCounters: [],
     tables: seed.tables ?? [],
+    gatewayAttempts: (seed.gatewayAttempts ?? []).map((a) => ({
+      state: 'armed',
+      armedAt: null,
+      gatewayPaymentId: null,
+      gatewaySignature: null,
+      currency: 'INR',
+      startedBy: null,
+      startedAt: tick(),
+      ...a,
+    })),
     onLock: (table, hook) => {
       lockHooks[table].push(hook);
     },
@@ -188,6 +203,7 @@ export function createFakeMoneyDb(seed: {
     'cashDrawerSessions',
     'invoiceCounters',
     'tables',
+    'gatewayAttempts',
   ] as const;
   const liveTables = () =>
     Object.fromEntries(TXN_TABLES.map((t) => [t, db[t]])) as Record<
@@ -515,6 +531,69 @@ export function createFakeMoneyDb(seed: {
         const rows = db.tables.filter((t) => matches(t, where));
         rows.forEach((t) => Object.assign(t, data));
         return Promise.resolve({ count: rows.length });
+      },
+    },
+    // BE-POS-06: one pending gateway attempt per order (unique orderId).
+    pendingGatewayAttempt: {
+      findFirst: ({
+        where,
+        select,
+      }: {
+        where: Where;
+        select?: Record<string, boolean>;
+      }) =>
+        Promise.resolve(
+          clone(
+            pick(
+              db.gatewayAttempts.find((a) => matches(a, where)) ?? null,
+              select,
+            ),
+          ),
+        ),
+      findMany: ({
+        where,
+        select,
+      }: {
+        where: Where;
+        select?: Record<string, boolean>;
+      }) =>
+        Promise.resolve(
+          clone(
+            db.gatewayAttempts
+              .filter((a) => matches(a, where))
+              .map((a) => pick(a, select)),
+          ),
+        ),
+      create: ({ data }: { data: Row }) => {
+        if (db.gatewayAttempts.some((a) => a.orderId === data.orderId)) {
+          throw new Prisma.PrismaClientKnownRequestError(
+            'Unique constraint failed on (order_id)',
+            { code: 'P2002', clientVersion: 'fake' },
+          );
+        }
+        const row = {
+          id: `ga-${db.gatewayAttempts.length + 1}`,
+          state: 'created',
+          armedAt: null,
+          gatewayPaymentId: null,
+          gatewaySignature: null,
+          startedAt: tick(),
+          ...data,
+        };
+        db.gatewayAttempts.push(row);
+        return Promise.resolve(clone(row));
+      },
+      updateMany: ({ where, data }: { where: Where; data: Row }) => {
+        const rows = db.gatewayAttempts.filter((a) => matches(a, where));
+        rows.forEach((a) => Object.assign(a, data));
+        return Promise.resolve({ count: rows.length });
+      },
+      deleteMany: ({ where }: { where: Where }) => {
+        const before = db.gatewayAttempts.length;
+        db.gatewayAttempts = db.gatewayAttempts.filter(
+          (a) => !matches(a, where),
+        );
+        return Promise.resolve({ count: before - db.gatewayAttempts.length });
       },
     },
   };

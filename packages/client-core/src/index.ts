@@ -128,6 +128,7 @@ export * from './pos/till';
 export * from './pos/api';
 export * from './orders/model';
 export * from './orders/api';
+export * from './orders/gateway-attempt';
 export * from './orders/refund-attempts';
 export * from './orders/prefs';
 export * from './realtime/socket-manager';

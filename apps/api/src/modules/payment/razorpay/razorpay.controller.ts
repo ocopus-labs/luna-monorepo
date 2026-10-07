@@ -13,6 +13,7 @@ import {
   NotFoundException,
   UnauthorizedException,
   HttpException,
+  Optional,
   UsePipes,
   ValidationPipe,
 } from '@nestjs/common';
@@ -23,9 +24,15 @@ import { Prisma } from '@prisma/client';
 import { RazorpayService } from './razorpay.service';
 import { RazorpaySettlementService } from './razorpay-settlement.service';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
-import { BusinessRoles } from 'src/lib/common';
+import { Session } from '@thallesp/nestjs-better-auth';
+import { BusinessRoles, UserSession } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
-import { gatewayErrorStatus, roundMoney } from 'src/lib/payments';
+import {
+  GatewayChargeNotTakenException,
+  gatewayErrorStatus,
+  roundMoney,
+} from 'src/lib/payments';
+import { GatewayAttemptService } from '../gateway-attempt.service';
 import { PosRazorpayCreateOrderDto, PosRazorpayVerifyDto } from './dto';
 
 /**
@@ -47,6 +54,7 @@ export class RazorpayController {
     private razorpayService: RazorpayService,
     private prisma: PrismaService,
     private settlement: RazorpaySettlementService,
+    private attempts: GatewayAttemptService,
   ) {}
 
   @Post('create-order')
@@ -61,6 +69,7 @@ export class RazorpayController {
   async createOrder(
     @Param('businessId') businessId: string,
     @Body() body: PosRazorpayCreateOrderDto,
+    @Session() session?: UserSession,
   ) {
     const order = await this.prisma.order.findFirst({
       where: { id: body.orderId, restaurantId: businessId, deletedAt: null },
@@ -83,6 +92,8 @@ export class RazorpayController {
         `Payment amount (${amount}) exceeds balance due (${balanceDue})`,
       );
     }
+    // Another charge on this order may already have taken money (BE-POS-06).
+    await this.attempts.assertCanStart(businessId, order.id);
 
     // Per-business credentials only (no platform fallback, ORD-15).
     // createOrderForBusiness converts to paise.
@@ -99,6 +110,14 @@ export class RazorpayController {
         },
       },
     );
+    await this.attempts.start(businessId, {
+      orderId: order.id,
+      gateway: 'razorpay',
+      reference: razorpayOrder.id,
+      amount,
+      currency: order.currency || 'INR',
+      startedBy: session?.user?.id ?? null,
+    });
 
     return {
       razorpayOrderId: razorpayOrder.id,
@@ -135,12 +154,35 @@ export class RazorpayController {
       throw new BadRequestException('Payment signature verification failed');
     }
 
-    const result = await this.settlement.settle(businessId, {
-      razorpayOrderId: body.razorpay_order_id,
-      razorpayPaymentId: body.razorpay_payment_id,
-      expectedOrderId: body.orderId,
-      source: 'verify',
-    });
+    // The handler fired, so the customer may have paid: every device shows
+    // the guard until this settles or definitively fails (BE-POS-06).
+    await this.attempts.arm(
+      businessId,
+      body.orderId,
+      {
+        gateway: 'razorpay',
+        reference: body.razorpay_order_id,
+        razorpayPaymentId: body.razorpay_payment_id,
+        razorpaySignature: body.razorpay_signature,
+      },
+      { strict: false },
+    );
+    let result: Awaited<ReturnType<RazorpaySettlementService['settle']>>;
+    try {
+      result = await this.settlement.settle(businessId, {
+        razorpayOrderId: body.razorpay_order_id,
+        razorpayPaymentId: body.razorpay_payment_id,
+        expectedOrderId: body.orderId,
+        source: 'verify',
+      });
+    } catch (error) {
+      if (error instanceof GatewayChargeNotTakenException) {
+        await this.attempts.clearNotTaken(businessId, body.orderId, {
+          razorpayPaymentId: body.razorpay_payment_id,
+        });
+      }
+      throw error;
+    }
     return { ...result, recorded: true };
   }
 }
@@ -158,6 +200,7 @@ export class RazorpayWebhookController {
     private razorpayService: RazorpayService,
     private prisma: PrismaService,
     private settlement: RazorpaySettlementService,
+    @Optional() private attempts?: GatewayAttemptService,
   ) {}
 
   @Post('razorpay')
@@ -291,6 +334,17 @@ export class RazorpayWebhookController {
           throw error;
         }
       }
+    }
+
+    // A failed payment took no money: the order's guard for it goes
+    // (BE-POS-06). Per-business endpoint only, like settlement.
+    if (businessId && eventType === 'payment.failed' && paymentEntity) {
+      // Only the row armed with this payment: the customer may have retried
+      // the same Razorpay order with another payment that succeeded.
+      await this.attempts?.clearNotTaken(businessId, null, {
+        razorpayPaymentId:
+          typeof paymentEntity.id === 'string' ? paymentEntity.id : undefined,
+      });
     }
 
     await this.prisma.webhookEvent.upsert({
