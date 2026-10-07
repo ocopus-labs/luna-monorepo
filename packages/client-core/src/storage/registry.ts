@@ -97,6 +97,18 @@ export const STORAGE_KEYS = {
   /** Hall board sound (off by default) and theme. */
   hallSound: { name: 'hall-sound', storage: 'local', scope: 'device', pii: false, clearOn: 'never' },
   hallTheme: { name: 'hall-theme', storage: 'local', scope: 'device', pii: false, clearOn: 'never' },
+  /** Floor view: `plan` | `cards` (TBL-FR-41; unset = by screen width). */
+  tablesView: { name: 'tables-view', storage: 'local', scope: 'device', pii: false, clearOn: 'never' },
+  /** Last floor section shown on this device. */
+  tablesSection: { name: 'tables-section', storage: 'local', scope: 'device', pii: false, clearOn: 'never' },
+  /** Host rail folded on this device (`true` = folded). */
+  tablesRailFolded: { name: 'tables-rail-folded', storage: 'local', scope: 'device', pii: false, clearOn: 'never' },
+  /** Host view (full-screen floor) chosen on this device (D1). */
+  tablesHostView: { name: 'tables-host-view', storage: 'local', scope: 'device', pii: false, clearOn: 'never' },
+  /** Cards sort: `number` | `seated` | `bill`. */
+  tablesSort: { name: 'tables-sort', storage: 'local', scope: 'device', pii: false, clearOn: 'never' },
+  /** Reservations view: `list` | `timeline`. */
+  reservationsView: { name: 'reservations-view', storage: 'local', scope: 'device', pii: false, clearOn: 'never' },
   /** Open orders layout: `table` | `by-table` (ORD-FR-07). */
   ordersPendingView: { name: 'orders-pending-view', storage: 'local', scope: 'device', pii: false, clearOn: 'never' },
   /** Approval alerts muted on this device (ORD-FR-49). */

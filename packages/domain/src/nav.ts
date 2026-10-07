@@ -140,7 +140,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     id: 'waitlist',
     group: 'operations',
     label: 'Waitlist',
-    path: '/waitlist',
+    path: '/tables/waitlist',
     icon: 'Hourglass',
     feature: 'reservations',
     route: biz('waitlist/active'),
