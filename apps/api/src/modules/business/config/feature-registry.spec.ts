@@ -214,3 +214,19 @@ describe('catalog reachability', () => {
     );
   });
 });
+
+describe('kitchen display reachability', () => {
+  // Every food vertical sends tickets to a kitchen or a bar; leaving one out
+  // made `/kitchen-display` unreachable there (decision 2026-10-07).
+  it.each(['restaurant', 'cafe', 'bar', 'food_truck'])(
+    'is offered to %s on PRO',
+    (type) => {
+      expect(getAvailableFeatures('PRO', type).map((f) => f.slug)).toContain(
+        'kds',
+      );
+      expect(
+        getAvailableFeatures('FREE', type).map((f) => f.slug),
+      ).not.toContain('kds');
+    },
+  );
+});
