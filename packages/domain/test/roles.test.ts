@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ASSIGNABLE_ROLES,
   INDIAN_PINCODE_PATTERN,
   LAUNCH_CONFIG,
   PERMISSIONS,
@@ -47,10 +48,17 @@ describe('getEffectivePermissions (PRD 00 §2.3 R6, R7)', () => {
 describe('role helpers', () => {
   it('ranks per PRD 00 §2.1', () => {
     expect(
-      ['super_admin', 'franchise_owner', 'restaurant_owner', 'manager', 'accountant', 'staff', 'viewer'].map(
+      ['super_admin', 'franchise_owner', 'restaurant_owner', 'manager', 'accountant', 'staff'].map(
         getRoleRank,
       ),
-    ).toEqual([6, 5, 4, 3, 2, 2, 1]);
+    ).toEqual([6, 5, 4, 3, 2, 2]);
+  });
+
+  it('has no business viewer role (removed 2026-10-07)', () => {
+    expect(Object.values(USER_ROLES)).not.toContain('viewer');
+    expect(ASSIGNABLE_ROLES).not.toContain('viewer');
+    expect(getRoleRank('viewer')).toBe(0);
+    expect(getEffectivePermissions('viewer')).toEqual([]);
   });
 
   it('owner roles', () => {
@@ -60,8 +68,10 @@ describe('role helpers', () => {
 
   it('maps franchise roles to business roles (R3)', () => {
     expect(mapFranchiseRoleToBusinessRole('franchise_owner')).toBe('franchise_owner');
-    expect(mapFranchiseRoleToBusinessRole('manager')).toBe('viewer');
-    expect(mapFranchiseRoleToBusinessRole('anything')).toBe('viewer');
+    // Non-owner franchise roles get no implicit location access.
+    expect(mapFranchiseRoleToBusinessRole('viewer')).toBeNull();
+    expect(mapFranchiseRoleToBusinessRole('manager')).toBeNull();
+    expect(mapFranchiseRoleToBusinessRole('anything')).toBeNull();
   });
 });
 

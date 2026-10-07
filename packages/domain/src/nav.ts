@@ -303,7 +303,6 @@ export const BOTTOM_NAV_PREFERENCES: Readonly<
   franchise_owner: ['dashboard', 'orders', 'pos', 'menu'],
   super_admin: ['dashboard', 'orders', 'pos', 'menu'],
   accountant: ['dashboard', 'payments', 'expenses', 'reports'],
-  viewer: ['dashboard', 'orders', 'menu', 'analytics'],
 };
 
 /** At most four slots, the last always "More" (`FND-FR-118`). */

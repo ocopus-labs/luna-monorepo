@@ -12,7 +12,7 @@
 | 04 - Business Owner | ~80% | Some analytics gaps |
 | 05 - Franchise Owner | ~50% | Frontend incomplete |
 | 06 - Super Admin | ~98% | — |
-| 07 - Viewer | ~70% | More pages need enforcement |
+| 07 - Viewer | n/a | Role removed (decision 2026-10-07) |
 | 08 - Cross-Cutting | ~75% | Offline still missing |
 | 09 - General Flows | ~90% | — |
 | 10 - Backend Optimization | ~80% | — |

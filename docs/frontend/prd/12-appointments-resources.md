@@ -21,11 +21,13 @@ The diary is the front desk of a salon, spa or clinic: book against real availab
 
 ## 2. Personas and roles
 
+> **VIEWER role removed (decision 2026-10-07).** The business `viewer` role no longer exists (existing members were migrated to `staff`). VIEWER columns, rows and criteria below are void; where a read-only rule also names ACCOUNTANT it still applies to ACCOUNTANT.
+
 Personas per F§2 (front desk = STAFF; manager; owner). Feature gate: `appointments` (backend `@RequireBusinessFeature('appointments')` on appointment and resource controllers).
 
 | Capability | Backend | Rebuild UI |
 |---|---|---|
-| List, availability, get, create, reschedule, status, checkout | `BOOKING_ROLES`: SUPER_ADMIN, FRANCHISE_OWNER, BUSINESS_OWNER, MANAGER, STAFF | same; VIEWER/ACCOUNTANT get the forbidden state and no nav |
+| List, availability, get, create, reschedule, status, checkout | `BOOKING_ROLES`: SUPER_ADMIN, FRANCHISE_OWNER, BUSINESS_OWNER, MANAGER, STAFF | same; ACCOUNTANT get the forbidden state and no nav |
 | Reschedule a `checked_in`/`in_progress`/`completed` booking, or one with `orderId` | allowed today (SCH-04) | **not offered** to anyone (UI policy until SCH-04 lands server-side), except: a `checked_in` booking may move to another chair or room **at the same time** (Q27; BE-APT-02) |
 | Resources list/get | `READ_ROLES`: incl. STAFF | same |
 | Resources create/update/delete | `MANAGE_ROLES`: SUPER_ADMIN, FRANCHISE_OWNER, BUSINESS_OWNER, MANAGER | same; STAFF read-only |
@@ -63,7 +65,7 @@ Sources: [appointments](../current/pages/(protected)/[business]/[slug]/appointme
 
 | ID | Requirement | Acceptance criteria (testable) | Traces to |
 |---|---|---|---|
-| `APT-FR-01` | **Deferred (decision 2026-10-06: restaurant-only launch).** Gated on `appointments` and `BOOKING_ROLES`; VIEWER/ACCOUNTANT get the forbidden state, not a load error. | At launch: none (the whole PRD is deferred; see the note at the top). Post-launch: VIEWER opening the diary sees "You don't have access"; no list request. | `APPOINTMENTS-MF-03`; GAPS-35; FIX-LOG 2026-10-06 (restaurant-only launch) |
+| `APT-FR-01` | **Deferred (decision 2026-10-06: restaurant-only launch).** Gated on `appointments` and `BOOKING_ROLES`; ACCOUNTANT get the forbidden state, not a load error. | At launch: none (the whole PRD is deferred; see the note at the top). Post-launch: VIEWER opening the diary sees "You don't have access"; no list request. | `APPOINTMENTS-MF-03`; GAPS-35; FIX-LOG 2026-10-06 (restaurant-only launch) |
 | `APT-FR-02` | **Deferred (decision 2026-10-06: restaurant-only launch).** URL state `?date=YYYY-MM-DD&view=day\|week&by=stylist\|room` (business tz); default date = `todayInZone(businessTz)`; `by=room` only in day view with ≥ 1 resource; back/forward works. | At launch: none (the whole PRD is deferred; see the note at the top). Post-launch: Browser in UTC-8, business Asia/Kolkata at 07:00 IST: default date is the IST date. `by=room` with 0 resources falls back to stylist. | appointments "Inputs"; F§12; FIX-LOG 2026-10-06 (restaurant-only launch) |
 | `APT-FR-03` | **Deferred (decision 2026-10-06: restaurant-only launch).** Settled independent loads (F§6): appointments, every active team member (paged through), bookable services (`durationMinutes > 0`), resources. A failing secondary call shows a partial-data warning; the diary still renders bookings. | At launch: none (the whole PRD is deferred; see the note at the top). Post-launch: Team 500: bookings render in an "Unassigned/unknown stylist" layout with a warning; services 500: New appointment disabled with the error. 130 active staff → 130 columns available. | `APPOINTMENTS-MF-04`, `-MF-07`; GAPS-13; FIX-LOG 2026-10-06 (restaurant-only launch) |
 | `APT-FR-04` | **Deferred (decision 2026-10-06: restaurant-only launch).** Day by stylist: one column per active staff member, plus "Unassigned" when needed. Day by room: one column per active resource; retired/unknown rooms that still hold bookings appear but aren't drop targets; the list query passes `resourceId` when filtering. Week: 7 day columns, team merged. | At launch: none (the whole PRD is deferred; see the note at the top). Post-launch: Retired room with a booking shows a non-droppable column. | appointments "Drag-to-move and grid rules"; `APPOINTMENTS-MF-08`; FIX-LOG 2026-10-06 (restaurant-only launch) |
@@ -159,7 +161,7 @@ Sources: [appointments](../current/pages/(protected)/[business]/[slug]/appointme
 
 | Screen | loading | empty | error (retry) | forbidden | feature-disabled | grace read-only | offline |
 |---|---|---|---|---|---|---|---|
-| Diary | grid skeleton | "No bookings today" + New (if bookable services) | bookings error; partial warnings for team/services/resources | VIEWER/ACCOUNTANT | `appointments` | booking, move, status, checkout disabled with billing link | read-only last data, writes disabled |
+| Diary | grid skeleton | "No bookings today" + New (if bookable services) | bookings error; partial warnings for team/services/resources | ACCOUNTANT | `appointments` | booking, move, status, checkout disabled with billing link | read-only last data, writes disabled |
 | Booking dialog | slot skeleton | no slots: roster explanation + link | inline | — | — | not openable | not openable |
 | Resources | yes | "No chairs or rooms yet" + Add (MGR+) | yes | — | `appointments` | writes disabled | read-only |
 
@@ -248,7 +250,7 @@ At launch the only criterion is the launch check in the note at the top (no nav,
 - [ ] Cancel and no-show with reason → reason visible in detail and released list.
 - [ ] Resource auto-assignment e2e with a `requiresResource` service (BE-18 deployed).
 - [ ] Timezone/DST suite: browser tz ≠ business tz; spring-forward and fall-back days.
-- [ ] Role matrix: STAFF books/moves/checks out; VIEWER/ACCOUNTANT forbidden; STAFF read-only on resources.
+- [ ] Role matrix: STAFF books/moves/checks out; ACCOUNTANT forbidden; STAFF read-only on resources.
 - [ ] Drag a completed booking: not possible; drop on unavailable target: refused without a request; `checked_in` booking moves room at the same time only.
 - [ ] Two devices: a booking appears via socket event within 2 s; with websockets blocked, within 60 s.
 - [ ] a11y: keyboard move flow; axe clean on diary, dialogs and resources.

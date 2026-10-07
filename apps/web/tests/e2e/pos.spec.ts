@@ -51,7 +51,7 @@ function watchWrites(page: Page) {
 let host: Owner;
 let menu: PosMenuSeed;
 let staff: { email: string };
-let viewer: { email: string };
+let accountant: { email: string };
 let other: Owner;
 let viewing: Owner;
 
@@ -63,12 +63,12 @@ test.beforeAll(async () => {
   await seedTables(host);
   // The free plan has room for tables or a team, and two members: the till
   // with tables is the owner's; a counter cafe (no tables) has a cashier;
-  // a third business has a viewer.
+  // a third business has an accountant (who can't sell).
   other = await owner('pos-e2e-counter', 'QA Counter Cafe');
   await seedPosMenu(other);
   staff = await member(other, 'pos-e2e-staff', 'staff');
-  viewing = await owner('pos-e2e-viewing', 'QA Viewing Cafe');
-  viewer = await member(viewing, 'pos-e2e-viewer', 'viewer');
+  viewing = await owner('pos-e2e-books', 'QA Books Cafe');
+  accountant = await member(viewing, 'pos-e2e-accountant', 'accountant');
 });
 
 test.beforeEach(async ({ page }) => {
@@ -552,13 +552,13 @@ test('phone: rows with the thumb control, a bottom bar, the order sheet with Don
   await expect(page.getByText(/saved unpaid/)).toBeVisible();
 });
 
-test('viewer: the forbidden state, and no menu or quote request', async ({ browser }) => {
+test('accountant: the forbidden state, and no menu or quote request', async ({ browser }) => {
   const page = await browser.newPage();
   const calls: string[] = [];
   page.on('request', (r) => {
     if (/\/(menu|orders\/quote)$/.test(new URL(r.url()).pathname)) calls.push(r.url());
   });
-  await signedIn(page, viewer.email);
+  await signedIn(page, accountant.email);
   await page.goto(`${viewing.business.base}/pos`);
   await page.waitForLoadState('networkidle');
   await expect(page.locator('h1')).toHaveText('POS');

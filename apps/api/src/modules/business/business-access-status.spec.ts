@@ -179,15 +179,18 @@ describe('BusinessService.update — type change busts the guard feature cache (
 describe('BusinessService — franchise fallback on /business/:id (IDT-13)', () => {
   const franchised = { franchiseId: 'f-1', businessUsers: [] };
 
-  it('maps a franchise manager to viewer', async () => {
-    const { service } = makeService({
-      business: franchised,
-      franchiseRole: 'manager',
-    });
+  // Business VIEWER was removed (2026-10-07): a non-owner franchise member
+  // has no location access without a direct membership.
+  it.each(['manager', 'viewer'])(
+    'gives a franchise %s no location access',
+    async (franchiseRole) => {
+      const { service } = makeService({ business: franchised, franchiseRole });
 
-    const result = await service.findByIdWithAccess('u-1', 'b-1');
-    expect(result?.role).toBe('viewer');
-  });
+      await expect(
+        service.findByIdWithAccess('u-1', 'b-1'),
+      ).resolves.toBeNull();
+    },
+  );
 
   it('keeps a franchise owner', async () => {
     const { service } = makeService({
@@ -197,16 +200,6 @@ describe('BusinessService — franchise fallback on /business/:id (IDT-13)', () 
 
     const result = await service.findByIdWithAccess('u-1', 'b-1');
     expect(result?.role).toBe('franchise_owner');
-  });
-
-  it('a suspended direct member gets nothing through franchise viewer access', async () => {
-    const { service } = makeService({
-      business: franchised,
-      franchiseRole: 'manager',
-      inactiveDirectRow: true,
-    });
-
-    await expect(service.findByIdWithAccess('u-1', 'b-1')).resolves.toBeNull();
   });
 
   it('a franchise owner with a suspended direct row keeps owner access (H2)', async () => {
@@ -269,8 +262,8 @@ describe('BusinessController — /business/:id mutations respect status (IDT-03)
     expect(businessService.update).toHaveBeenCalled();
   });
 
-  it('a franchise manager (now viewer) cannot PATCH settings', async () => {
-    const { controller } = makeController('active', 'viewer');
+  it('a staff member cannot PATCH settings', async () => {
+    const { controller } = makeController('active', 'staff');
 
     await expect(controller.updateSettings('b-1', {}, session)).rejects.toThrow(
       'You do not have permission to perform this action',

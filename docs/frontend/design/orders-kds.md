@@ -56,6 +56,6 @@
 
 ## Known gaps
 
-- Revenue figures and VIEWER name masking are enforced in the UI only. Server enforcement is BE-ORD-09 and BE-ORD-10.
+- Revenue figures are enforced in the UI only; server enforcement is BE-ORD-09. (VIEWER name masking and BE-ORD-10 dropped: VIEWER role removed (decision 2026-10-07).)
 - The order-page Print menu offers Reprint KOT only. Receipt print and send stay on the till's success screen for now.
 - The KDS needs a restaurant on the Pro plan. The screenshot and e2e fixtures upgrade through the platform admin's plan change.

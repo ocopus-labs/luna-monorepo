@@ -44,8 +44,8 @@ serves `/api/v1/orders` — do not repeat the prefix.
 **Guards are global** and run `AuthGuard` → `RolesGuard` → `BusinessAccessGuard`. You
 opt into them, you do not register them:
 - `@BusinessRoles(...)` sets the role floor. Hierarchy:
-  `SUPER_ADMIN > FRANCHISE_OWNER > BUSINESS_OWNER > MANAGER > STAFF > VIEWER`.
-  Reads → `VIEWER`/`STAFF`; writes → `MANAGER`+; destructive or config → `BUSINESS_OWNER`+.
+  `SUPER_ADMIN > FRANCHISE_OWNER > BUSINESS_OWNER > MANAGER > STAFF` (ACCOUNTANT sits beside STAFF; there is no VIEWER, removed 2026-10-07).
+  Reads → `STAFF` (plus `ACCOUNTANT` for finance); writes → `MANAGER`+; destructive or config → `BUSINESS_OWNER`+.
 - `BusinessAccessGuard` sets `req.businessUser` after verifying membership via the
   `BusinessUser` table. **Take `restaurantId` from there** — never from the body,
   query, or route params, which the client controls.

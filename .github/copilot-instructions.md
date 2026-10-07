@@ -54,7 +54,6 @@ FRANCHISE_OWNER   → Manage restaurants in franchise, franchise staff/billing
 BUSINESS_OWNER    → Manage their restaurant, staff, inventory
 MANAGER           → Day-to-day operations (orders, payments)
 STAFF             → Basic operations (create/read orders)
-VIEWER            → Read-only access
 ACCOUNTANT        → Financial operations only
 ```
 

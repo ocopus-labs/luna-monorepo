@@ -7,7 +7,7 @@ import type { KdsAccess, OrdersAccess } from '$lib/orders/access';
  * What the caller may do in Orders and on the KDS (PRD 04 §2), worked out on
  * the server from the generated capability map so the manifest never reaches
  * the browser. A control renders only when its route allows the caller; a
- * read-only role (VIEWER, ACCOUNTANT) gets the same pages with no actions.
+ * read-only role (ACCOUNTANT) gets the same pages with no actions.
  */
 const MANAGER_PLUS = new Set(['super_admin', 'franchise_owner', 'restaurant_owner', 'business_owner', 'manager']);
 
@@ -26,8 +26,6 @@ export function ordersAccess(context: BusinessContext): OrdersAccess {
     role,
     // Revenue figures: MANAGER+ and ACCOUNTANT (Q33).
     revenue: MANAGER_PLUS.has(role) || role === 'accountant',
-    // VIEWER sees names masked (Q46).
-    maskNames: role === 'viewer',
     changeStatus: allowed(order('PATCH', '/status')),
     approve: allowed(order('POST', '/accept')) && MANAGER_PLUS.has(role),
     editItems: allowed(order('POST', '/items')),

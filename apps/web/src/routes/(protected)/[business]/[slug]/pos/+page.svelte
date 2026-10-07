@@ -9,8 +9,8 @@
 
   /**
    * The till (PRD 03, `/[business]/[slug]/pos`). A caller who can't sell gets
-   * one state in place, with no quote or menu request (POS-FR-01): VIEWER
-   * and ACCOUNTANT see the forbidden state, a business over its plan sees
+   * one state in place, with no quote or menu request (POS-FR-01):
+   * ACCOUNTANT sees the forbidden state, a business over its plan sees
    * the read-only state, and a business with POS off sees how to turn it on.
    */
   let { data }: PageProps = $props();

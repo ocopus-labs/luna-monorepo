@@ -1805,7 +1805,6 @@ Enum UserRole {
   OWNER
   MANAGER
   STAFF
-  VIEWER
   ACCOUNTANT
 }
 

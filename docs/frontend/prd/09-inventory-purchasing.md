@@ -18,6 +18,8 @@ Inventory tracks stock of ingredients and goods, the movements that change it, a
 
 ## 2. Personas and roles
 
+> **VIEWER role removed (decision 2026-10-07).** The business `viewer` role no longer exists (existing members were migrated to `staff`). VIEWER columns, rows and criteria below are void; where a read-only rule also names ACCOUNTANT it still applies to ACCOUNTANT.
+
 Personas per F§2. All routes require feature `inventory` (`@RequireBusinessFeature('inventory')` on inventory and purchase-order controllers; the new suppliers controller must carry it too).
 
 | Capability | Backend `@BusinessRoles` | Rebuild UI |

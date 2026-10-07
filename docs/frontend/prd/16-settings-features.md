@@ -18,6 +18,8 @@ The settings area configures how a business identifies itself, charges (tender, 
 
 ## 2. Personas and roles
 
+> **VIEWER role removed (decision 2026-10-07).** The business `viewer` role no longer exists (existing members were migrated to `staff`). VIEWER columns, rows and criteria below are void; where a read-only rule also names ACCOUNTANT it still applies to ACCOUNTANT.
+
 Personas: owner, franchise owner, manager, accountant, staff (assistant usage only), super admin (via impersonation). Viewers have no settings access. Role lists below are the backend's exact lists (`@BusinessRoles` / `validateBusinessAccess`, no hierarchy, 00 §2.3 R8); `SA` = `super_admin`, `FO` = `franchise_owner`, `RO` = `restaurant_owner`, `MGR` = `manager`, `ACC` = `accountant`, `STF` = `staff`.
 
 | Section | Read | Write | Feature / plan gate | Source |
@@ -187,7 +189,7 @@ Each row becomes one or more capabilities in the 00 §4 map (e.g. `settings.gene
 ### 5.14 API keys
 | ID | Requirement | Acceptance criteria (testable) | Traces to |
 |---|---|---|---|
-| `SET-FR-59` | Page capability: SA, FO, RO, MGR. STAFF, VIEWER and ACCOUNTANT get no list, not even read-only (Q36); they (and a codeless 403 or `API_KEY_ROLE_REQUIRED`) see "API keys are for owners and managers". | Staff or accountant by URL → role-required state and no `GET …/api-keys` request. | `SETTINGS-API-KEYS-MF-02`, GAPS-35, BE-31 |
+| `SET-FR-59` | Page capability: SA, FO, RO, MGR. STAFF and ACCOUNTANT get no list, not even read-only (Q36); they (and a codeless 403 or `API_KEY_ROLE_REQUIRED`) see "API keys are for owners and managers". | Staff or accountant by URL → role-required state and no `GET …/api-keys` request. | `SETTINGS-API-KEYS-MF-02`, GAPS-35, BE-31 |
 | `SET-FR-60` | Without plan `api` (ENTERPRISE): existing keys stay listed and revocable; Create and Rotate are replaced by the upgrade state ("API access requires ENTERPRISE"); `PLAN_FEATURE_REQUIRED` (`feature:'api'`) from a race renders the same. | PRO business with an old key: list + revoke work, create shows upgrade. | `SETTINGS-API-KEYS-MF-03`, GAPS-38 |
 | `SET-FR-61` | Create dialog driven only by `GET …/api-keys/grantable` → `{role, permissions[], scopes[]}`: scopes picker shows exactly `scopes` (so `destructive` appears only for owners and is never part of "Select all"); permissions picker shows exactly `permissions`, filtered and grouped by the selected scopes with labels from the server labels endpoint (Q74; 15-ai-assistant-api-keys `AI-FR-40`), falling back to grouping by resource prefix with `packages/domain` labels (`RESOURCE_LABELS` for the business type) until that endpoint deploys; name required (≤ 100); expiry never/7/30/90/365 days (ISO computed at submit); at least one scope and one permission. If `grantable` fails, the dialog shows an error instead of a fallback catalogue. Server 400s for permission/scope ceilings and "Maximum of 5 active API keys" show inline. | Manager: no `destructive`; "Select all" never includes it; grantable 500 → create disabled with retry. | `SETTINGS-API-KEYS-MF-01`, `-SA-01`, `-SA-03`, GAPS-39 |
 | `SET-FR-62` | One-time reveal: the raw key shown once (masked by default, reveal and copy), held only in memory until the dialog closes (00 `FND-FR-108`). MCP setup guide shows `${PUBLIC_API_BASE}/mcp` and client snippets. | Closing the dialog removes the key from the DOM. | `current/pages/.../api-keys` |
@@ -319,7 +321,7 @@ Each row becomes one or more capabilities in the 00 §4 map (e.g. `settings.gene
 - Resolved: Q6 → custom tiers via `/loyalty/tiers` are the model; the built-in thresholds become seeded defaults (SET-FR-50, -53; PRD 10).
 - Resolved: Q74 → the server exposes labels and grouping for permissions and scopes (SET-FR-61).
 - Resolved: Q75 → platform collect counts as ready only when `PAYMENTS_ALLOW_PLATFORM_COLLECT=true` and the platform keys are configured (SET-FR-41).
-- Also applied: Q63 (franchise owners change features, SET-FR-54/57), Q36 (API keys hidden for STAFF/VIEWER/ACCOUNTANT, SET-FR-59), Q32 (single-day accounting export, SET-FR-35), Q71/Q73 and the India-only decision (SET-FR-04, -06, -12, -25), SMS deferred (SET-FR-40).
+- Also applied: Q63 (franchise owners change features, SET-FR-54/57), Q36 (API keys hidden for STAFF/ACCOUNTANT, SET-FR-59), Q32 (single-day accounting export, SET-FR-35), Q71/Q73 and the India-only decision (SET-FR-04, -06, -12, -25), SMS deferred (SET-FR-40).
 
 ## 12. Release criteria
 

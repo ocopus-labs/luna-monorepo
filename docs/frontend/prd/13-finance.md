@@ -21,7 +21,9 @@ Finance screens today sum money on the client over capped pages, hard-code INR, 
 
 ## 2. Personas and roles
 
-Roles per backend `@BusinessRoles` and feature gates, as cited in the current docs. "SA" = SUPER_ADMIN, "FO" = FRANCHISE_OWNER, "OWN" = business owner (`restaurant_owner`). Franchise managers/viewers act as business VIEWER at locations (FRN PRD). The capability map (00 §4) must encode exactly this table.
+> **VIEWER role removed (decision 2026-10-07).** The business `viewer` role no longer exists (existing members were migrated to `staff`). VIEWER columns, rows and criteria below are void; where a read-only rule also names ACCOUNTANT it still applies to ACCOUNTANT.
+
+Roles per backend `@BusinessRoles` and feature gates, as cited in the current docs. "SA" = SUPER_ADMIN, "FO" = FRANCHISE_OWNER, "OWN" = business owner (`restaurant_owner`). Franchise managers/viewers have no location access since business VIEWER was removed (2026-10-07; FRN PRD). The capability map (00 §4) must encode exactly this table.
 
 | Capability | Endpoint(s) | SA | FO | OWN | MGR | STAFF | ACCT | VIEWER | Feature |
 |---|---|---|---|---|---|---|---|---|---|
@@ -66,7 +68,7 @@ Sources: [pos/transactions](../current/pages/(protected)/[business]/[slug]/pos/t
   - Editing a recurring template's schedule after creation beyond the DTO fields (no extra backend).
   - Dashboard and analytics revenue (ANL PRD).
   - **Non-GST tax regimes** (`vat_eu`, `vat_uk`, `sales_tax_us`, `custom`), US sales-tax nexus states, and currencies other than INR: hidden at launch; the code stays generic (FIX-LOG decision 2026-10-06, India-only launch; Q71).
-  - The full payments list and summary for STAFF and VIEWER (Q30, Q46): VIEWER gets the forbidden state; STAFF get only the own-shift view owned by PRD 03 (POS-FR-74; decision 2026-10-06), with masked customer data and no totals; aggregate KPIs follow PRD 14 (Q33).
+  - The full payments list and summary for STAFF (Q30, Q46): VIEWER gets the forbidden state; STAFF get only the own-shift view owned by PRD 03 (POS-FR-74; decision 2026-10-06), with masked customer data and no totals; aggregate KPIs follow PRD 14 (Q33).
 
 ## 4. User stories
 

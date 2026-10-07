@@ -8,7 +8,7 @@ import { USER_ROLES } from 'src/lib/auth/roles.constants';
  *
  * Six endpoints here carried no `@BusinessRoles` at all, and
  * `BusinessAccessGuard` treats absent metadata as "no restriction" — so any
- * member of the business, VIEWER included, could list every customer, look one
+ * member of the business, read-only roles included, could list every customer, look one
  * up by phone, and read the insights panel. All three return PII decrypted from
  * AES-256-GCM on the way out.
  *
@@ -63,8 +63,8 @@ describe('CustomerController — role metadata', () => {
     expect(roles?.length).toBeGreaterThan(0);
   });
 
-  it.each(PII_ROUTES)('%s is closed to a viewer', (method) => {
-    expect(rolesFor(method)).not.toContain(USER_ROLES.VIEWER);
+  it.each(ALL_ROUTES)('%s names no removed viewer role', (method) => {
+    expect(rolesFor(method)).not.toContain('viewer');
   });
 
   it.each(PII_ROUTES)('%s is closed to an accountant', (method) => {
@@ -103,19 +103,16 @@ describe('CustomerController — role metadata', () => {
   });
 
   describe('stats', () => {
-    // Four counts, no personal data. The one endpoint the analytics roles keep,
-    // because both hold `analytics:view` and a dashboard tile showing a
+    // Four counts, no personal data. The one endpoint the accountant keeps,
+    // because it holds `analytics:view` and a dashboard tile showing a
     // customer count should not require permission to read the customers.
-    it.each([USER_ROLES.VIEWER, USER_ROLES.ACCOUNTANT])(
-      'stays open to %s',
-      (role) => {
-        expect(rolesFor('getStats')).toContain(role);
-      },
-    );
+    it('stays open to accountant', () => {
+      expect(rolesFor('getStats')).toContain(USER_ROLES.ACCOUNTANT);
+    });
 
-    it('is the only route those roles can reach', () => {
+    it('is the only route the accountant can reach', () => {
       const reachable = ALL_ROUTES.filter((method) =>
-        rolesFor(method)?.includes(USER_ROLES.VIEWER),
+        rolesFor(method)?.includes(USER_ROLES.ACCOUNTANT),
       );
       expect(reachable).toEqual(['getStats']);
     });

@@ -1,5 +1,7 @@
 # Viewer — UX Specification
 
+> **Superseded (decision 2026-10-07):** the business VIEWER role was removed; existing viewers became staff. Kept for history; the accountant parts are covered by PRD 13/14.
+
 **Role:** Viewer / Accountant / Auditor
 **Primary device:** Desktop
 **Session duration:** Standard (7 days)

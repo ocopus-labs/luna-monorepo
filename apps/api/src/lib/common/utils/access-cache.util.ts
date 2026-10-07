@@ -13,7 +13,7 @@ import {
  *
  * | Key                                   | Read by                          |
  * |---------------------------------------|----------------------------------|
- * | `biz-access:v3:{userId}:{businessId}` | BusinessAccessGuard, API keys    |
+ * | `biz-access:v4:{userId}:{businessId}` | BusinessAccessGuard, API keys    |
  * | `biz-features:{businessId}`           | BusinessAccessGuard (features +  |
  * |                                       | status), API keys                |
  * | `user-businesses:v2:{userId}`         | business switcher list           |
@@ -41,15 +41,18 @@ export const accessCacheKeys = {
    * `v3`: the cached semantics changed (franchise mapping, banned users,
    * franchise status, direct-vs-franchise ranking), so `v2` entries written by
    * the previous release must not be served after deploy.
+   * `v4`: business VIEWER removed (2026-10-07); franchise viewers no longer
+   * get location access, so cached `viewer` grants must not be served.
    */
   membership: (userId: string, businessId: string) =>
-    `biz-access:v3:${userId}:${businessId}`,
+    `biz-access:v4:${userId}:${businessId}`,
   /** Plan-feature answer used by API-key validation (60 s). */
   planFeature: (feature: string, businessId: string) =>
     `biz-plan:${feature}:${businessId}`,
   businessFeatures: (businessId: string) => `biz-features:${businessId}`,
   // v2: rows carry the caller's `role` and `franchiseAccess` (BE-34).
-  userBusinesses: (userId: string) => `user-businesses:v2:${userId}`,
+  // v3: business VIEWER removed; franchise viewers' locations are not listed.
+  userBusinesses: (userId: string) => `user-businesses:v3:${userId}`,
   contextVersion: (slug: string) => `biz-ctx-ver:${slug}`,
 };
 
@@ -430,7 +433,7 @@ export async function loadBusinessAccessState(
 }
 
 /**
- * `resolveBusinessMembership` behind the `biz-access:v3` cache. Only a granted
+ * `resolveBusinessMembership` behind the `biz-access:v4` cache. Only a granted
  * membership is cached; a refusal is re-checked every time.
  */
 export async function loadCachedMembership(

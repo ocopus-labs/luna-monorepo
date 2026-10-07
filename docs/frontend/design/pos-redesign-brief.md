@@ -508,7 +508,7 @@ Every state needs a screen in `apps/web/tests/screens/pos.shots.ts` at 375 / 768
 
 | Area | States |
 |---|---|
-| Till | loading (skeleton mirroring rail, top bar, chips, tiles, ticket); menu error with Retry; empty menu (managers: "Add an item"); forbidden (VIEWER/ACCOUNTANT); grace read-only (actions disabled + billing link); POS off |
+| Till | loading (skeleton mirroring rail, top bar, chips, tiles, ticket); menu error with Retry; empty menu (managers: "Add an item"); forbidden (ACCOUNTANT); grace read-only (actions disabled + billing link); POS off |
 | Tiles | photo; no-photo fallback; compact; in ticket (count); options; combo; sold out; last N left (BE-DR-01); expanding (simple item); focus-visible |
 | Ticket | empty ("Tap an item or scan to start", no cart icon); 1 line; 30 lines (scroll with sticky totals); selected line; flagged line (choose again / contract 400 / price changed); quoting; quote failed; discount applied; discount over cap with PIN choices; approval granted; table needed; unknown-outcome lock |
 | Order type | takeaway only; dine-in + takeaway; dine-in without table on Send |

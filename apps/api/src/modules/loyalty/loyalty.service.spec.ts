@@ -631,7 +631,6 @@ describe('referrals (CUS-23)', () => {
       );
       expect(roles).toEqual(managerUp);
       expect(roles).not.toContain(USER_ROLES.STAFF);
-      expect(roles).not.toContain(USER_ROLES.VIEWER);
     },
   );
 

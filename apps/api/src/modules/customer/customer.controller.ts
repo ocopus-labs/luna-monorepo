@@ -35,11 +35,10 @@ import { USER_ROLES } from 'src/lib/auth/roles.constants';
  * picker looks a customer up by phone at the till, and STAFF can already create
  * and update them. A till that cannot find a regular is a till nobody uses.
  *
- * VIEWER and ACCOUNTANT are excluded just as deliberately. Neither holds any
- * customer permission in `roles.constants.ts` — VIEWER's list is
- * business/operations/catalog/inventory/scheduling reads plus `analytics:view`,
- * and ACCOUNTANT's is billing and expenses. Their read-only remit is the shape
- * of the business, not the names and phone numbers of the people in it.
+ * ACCOUNTANT is excluded just as deliberately. It holds no customer
+ * permission in `roles.constants.ts` (its list is billing and expenses): its
+ * read-only remit is the shape of the business, not the names and phone
+ * numbers of the people in it.
  */
 const CUSTOMER_PII_ROLES = [
   USER_ROLES.SUPER_ADMIN,
@@ -53,7 +52,7 @@ const CUSTOMER_PII_ROLES = [
  * Every endpoint on this controller requires a role, because the guard treats
  * an absent `@BusinessRoles` as "no restriction" and six reads here had none.
  *
- * That is what let a VIEWER — the role that exists to be harmless — list every
+ * That is what let a read-only member (the since-removed VIEWER role) list every
  * customer, look one up by phone, and read the insights panel, each of which
  * returns PII decrypted from AES-256-GCM on the way out. Any member of the
  * business could pull the whole customer book.
@@ -107,16 +106,12 @@ export class CustomerController {
   /**
    * Four counts and nothing else — total, active, inactive, new this month.
    * The only endpoint here with no personal data in its response, so it keeps
-   * the analytics roles that could already reach it. Both hold
+   * the analytics role that could already reach it: ACCOUNTANT holds
    * `analytics:view`, and a dashboard tile showing a customer count should not
    * need permission to read the customers.
    */
   @Get('stats')
-  @BusinessRoles(
-    ...CUSTOMER_PII_ROLES,
-    USER_ROLES.VIEWER,
-    USER_ROLES.ACCOUNTANT,
-  )
+  @BusinessRoles(...CUSTOMER_PII_ROLES, USER_ROLES.ACCOUNTANT)
   async getStats(@Param('businessId') businessId: string) {
     return this.customerService.getStats(businessId);
   }

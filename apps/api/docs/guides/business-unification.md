@@ -103,9 +103,9 @@ MANAGER
 STAFF / TEAM_MEMBER
 └── Basic operations in business
 
-VIEWER / CLIENT (Business-specific)
-└── Read-only access
 ```
+
+(The VIEWER role was removed, decision 2026-10-07.)
 
 ---
 

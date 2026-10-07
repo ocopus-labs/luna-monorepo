@@ -36,7 +36,9 @@ import { CloudinaryService } from 'src/lib/common/upload';
  *
  * `MEMBER` = anyone with an active membership; used to gate *reads*.
  * `OWNER`  = mutating operations. Franchise `manager`/`viewer` are accepted at
- * the invite boundary but currently grant read access only.
+ * the invite boundary but grant franchise-console read access only: they get
+ * no access at the franchise's locations (business VIEWER, which they used to
+ * map to, was removed on 2026-10-07).
  */
 export const FRANCHISE_ROLES = {
   OWNER: ['franchise_owner'],

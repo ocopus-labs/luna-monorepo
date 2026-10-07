@@ -19,9 +19,11 @@ Hosts and floor staff manage tables, bookings and the walk-in queue. Today the f
 
 ## 2. Personas and roles
 
-Personas per 00 §1 (roles §2): host / floor staff (STAFF), manager (MANAGER), owner (BUSINESS_OWNER, FRANCHISE_OWNER), read-only (VIEWER, ACCOUNTANT). Roles below are copied from the controllers; note that several table routes exclude SUPER_ADMIN.
+> **VIEWER role removed (decision 2026-10-07).** The business `viewer` role no longer exists (existing members were migrated to `staff`). VIEWER columns, rows and criteria below are void; where a read-only rule also names ACCOUNTANT it still applies to ACCOUNTANT.
 
-| Capability | STAFF | MANAGER | BUSINESS_OWNER / FRANCHISE_OWNER | VIEWER / ACCOUNTANT | Backend source |
+Personas per 00 §1 (roles §2): host / floor staff (STAFF), manager (MANAGER), owner (BUSINESS_OWNER, FRANCHISE_OWNER), read-only (ACCOUNTANT). Roles below are copied from the controllers; note that several table routes exclude SUPER_ADMIN.
+
+| Capability | STAFF | MANAGER | BUSINESS_OWNER / FRANCHISE_OWNER | ACCOUNTANT | Backend source |
 |---|---|---|---|---|---|
 | View tables, stats | yes | yes | yes | yes | `GET /tables`, `/tables/stats` |
 | Create / edit table, move tables on the floor plan | no | yes | yes | no | `POST /tables`, `PATCH /tables/:id` (incl. `position`) |
@@ -179,7 +181,7 @@ Feature gates (from `feature-registry.ts`): `tables` (FREE); `reservations` requ
 |---|---|---|---|---|---|---|---|
 | Layout (cards / floor plan) | skeleton cards or plan | "No tables yet" + Add (MANAGER+) | retry | — | `tables` off | actions and edit layout disabled | stale marker, actions and edit layout disabled |
 | Reservations | skeleton rows | none vs no matches | retry | — | `reservations` off | actions disabled | as above |
-| Waitlist | skeleton rows | "No one waiting" + Add | retry | VIEWER/ACCOUNTANT | `reservations` off | actions disabled | poll fallback, then error |
+| Waitlist | skeleton rows | "No one waiting" + Add | retry | ACCOUNTANT | `reservations` off | actions disabled | poll fallback, then error |
 
 | Code / response | Behaviour |
 |---|---|

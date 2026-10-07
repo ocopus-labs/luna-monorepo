@@ -14,9 +14,11 @@ A franchise groups locations under one brand. Today a suspended franchise can't 
 | G2 | Every ownership rule (`FOUNDING_OWNER_REQUIRED`, `FOUNDING_OWNER_PROTECTED`, `LAST_FRANCHISE_OWNER`, `FRANCHISE_INACTIVE`) has a dedicated UI state; actions that would be refused are not offered (`FRANCHISE-FRANCHISESLUG-TEAM-MF-01/02`). |
 | G3 | No money is summed, shared or charted across currencies (GAPS-47). At launch every location is INR (India-only launch), so one `en-IN` figure is shown; the per-currency code path stays generic and unit-tested. |
 | G4 | No franchise action can write a menu template into item categories (BE-13). |
-| G5 | Franchise read-only members are one role, `viewer` (`manager` merged into it, Q38), matching their business `VIEWER` access at locations. |
+| G5 | Franchise read-only members are one role, `viewer` (`manager` merged into it, Q38), (they no longer get location access: business `VIEWER` removed 2026-10-07). |
 
 ## 2. Personas and roles
+
+> **Business VIEWER removed (decision 2026-10-07).** Franchise `viewer` (and legacy `manager`) stays as the read-only *franchise console* role, but it no longer maps to a business role at locations: a franchise viewer has **no location access** unless they also hold a direct membership there. Rows below that say "business `VIEWER`" at locations (§2 "Access at locations", FRN-FR-32, edge case 5, the location e2e) are void.
 
 Franchise roles: `franchise_owner` (founding owner = `Franchise.ownerId`, plus co-owners) and `viewer`. Franchise `manager` is **merged into `viewer`** (Q38, BE-new-FRN-02): it was already read-only and resolved to business `VIEWER` at locations; existing `manager` rows are shown and treated as Viewer, and `manager` is never offered. Backend: reads any active member; **every mutation `franchise_owner` only**. Franchise owners may enable/disable features and preview type changes at their locations (Q63, FRN-FR-35).
 
@@ -34,7 +36,7 @@ Franchise roles: `franchise_owner` (founding owner = `Franchise.ownerId`, plus c
 | Invite / change role / remove members | `POST /:id/staff`, `PATCH|DELETE /:id/staff/:userId` | ✓ (incl. co-owners) | ✓ (non-owners only) | — |
 | Demote / deactivate / remove a co-owner | as above | ✓ | — (`FOUNDING_OWNER_REQUIRED`) | — |
 | Demote / remove the founding owner | — | never (`FOUNDING_OWNER_PROTECTED`) | | |
-| Access at locations | business guard fallback | business `FRANCHISE_OWNER` | `FRANCHISE_OWNER` | business `VIEWER` |
+| Access at locations | business guard fallback | business `FRANCHISE_OWNER` | `FRANCHISE_OWNER` | none (VIEWER removed 2026-10-07) |
 
 Ownership transfer is support-only (FIX-LOG Decision 2026-10-05). Sources: [franchise README](../current/pages/(protected)/franchise/README.md) (backend role model), [team](../current/pages/(protected)/franchise/[franchiseSlug]/team/page.md#access).
 
@@ -129,7 +131,7 @@ Ownership transfer is support-only (FIX-LOG Decision 2026-10-05). Sources: [fran
 | FRN-FR-29 | Invite (existing accounts only; copy says so and that no email is sent) with role `franchise_owner` (founding owner only) or `viewer` (read-only, same as business viewer at locations). `manager` is not offered (merged into `viewer`, Q38); existing `manager` members are listed as Viewer. | The co-owner's role picker has only `viewer`; the founding owner's has `franchise_owner` and `viewer`; no picker contains `manager`. A seeded `manager` member renders as "Viewer". Copy present. | `-TEAM-MF-03`, `-MF-04`, `-SA-01`, Q38, BE-new-FRN-02 |
 | FRN-FR-30 | Activate/deactivate a member (`PATCH …/staff/:userId {status}`) for owners, subject to the same rules. | Deactivate a viewer: status shows Inactive after invalidation. | `-TEAM-SA-02` |
 | FRN-FR-31 | Code handlers: `FOUNDING_OWNER_REQUIRED` → "Only the founding owner can do this"; `FOUNDING_OWNER_PROTECTED` → "The founding owner can't be demoted or removed"; `LAST_FRANCHISE_OWNER` → "A franchise needs at least one active owner"; `FRANCHISE_INACTIVE` → FRN-FR-11. Each re-reads the list. | One test per code via mocked responses. | `-TEAM-MF-02`, GAPS-19 |
-| FRN-FR-32 | Franchise viewers (incl. legacy managers) reaching a location see it as business VIEWER: read-only banner, no write actions (capability map from the effective business role, BE-35 when available). | Franchise viewer opens a location's menu: no edit controls; no 403 toasts. | team Role semantics, IDT-13 (fixed), BE-35 |
+| FRN-FR-32 | **Void (VIEWER removed 2026-10-07):** franchise viewers have no location access. Was: franchise viewers (incl. legacy managers) reaching a location see it as business VIEWER: read-only banner, no write actions (capability map from the effective business role, BE-35 when available). | Franchise viewer opens a location's menu: no edit controls; no 403 toasts. | team Role semantics, IDT-13 (fixed), BE-35 |
 
 ### 5.7 Audit trail
 
@@ -240,7 +242,7 @@ Ownership transfer is support-only (FIX-LOG Decision 2026-10-05). Sources: [fran
 - [ ] E2E: founding owner suspends, sees the badge, reactivates from `/franchise` and by URL (with BE-33).
 - [ ] E2E: founding owner promotes, demotes and removes a co-owner; co-owner can't act on owners; founding owner row has no actions.
 - [ ] E2E: each ownership code renders its message (mocked).
-- [ ] E2E: franchise viewer opens a location — read-only, no 403s in the network log.
+- [ ] E2E: franchise viewer opens a location — no access state (business VIEWER removed 2026-10-07).
 - [ ] E2E: INR franchise shows `en-IN` figures; compare makes two adjacent-range calls. Unit: multi-currency input never sums across currencies.
 - [ ] E2E: setup reload and second-device resume (server `incomplete` draft); one franchise created; first location has GST, INR and Asia/Kolkata; no country/currency/regime picker.
 - [ ] E2E: co-owner toggles a feature at a location (with BE-new-FRN-04); invite pickers never offer `manager`.

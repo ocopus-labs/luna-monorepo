@@ -20,7 +20,7 @@ const WIDTHS = (process.env.WIDTHS?.split(',').map(Number) ?? [375, 768, 1024, 1
 const THEMES = (process.env.THEMES?.split(',') ?? ['light', 'dark']) as ('light' | 'dark')[];
 const HEIGHT: Record<number, number> = { 375: 812, 768: 1024, 1024: 768, 1280: 800 };
 
-type Who = 'owner' | 'staff' | 'viewer';
+type Who = 'owner' | 'staff' | 'accountant';
 interface State {
   name: string;
   user: Who;
@@ -86,7 +86,7 @@ test('pos screens', async ({ browser }) => {
   }
 
   // The free plan has room for tables or a team: the main till has tables
-  // and photos; a counter (no tables) has a cashier; a third has a viewer.
+  // and photos; a counter (no tables) has a cashier; a third has an accountant.
   const main = await owner('shots-pos', 'Chai Point Indiranagar');
   const ids = await seedPosMenu(main);
   const tables = await seedTables(main);
@@ -114,10 +114,10 @@ test('pos screens', async ({ browser }) => {
   await seedPosMenu(counter);
   await setFeature(counter, 'tables', false).catch(() => {});
   const staff = await member(counter, 'shots-pos-staff', 'staff');
-  const viewing = await owner('shots-pos-viewing', 'Chai Point HSR');
-  const viewer = await member(viewing, 'shots-pos-viewer', 'viewer');
-  const home: Record<Who, Owner> = { owner: main, staff: counter, viewer: viewing };
-  const emails: Record<Who, string> = { owner: main.email, staff: staff.email, viewer: viewer.email };
+  const books = await owner('shots-pos-books', 'Chai Point HSR');
+  const accountant = await member(books, 'shots-pos-accountant', 'accountant');
+  const home: Record<Who, Owner> = { owner: main, staff: counter, accountant: books };
+  const emails: Record<Who, string> = { owner: main.email, staff: staff.email, accountant: accountant.email };
 
   const sessions = new Map<Who, Page>();
   async function as(who: Who): Promise<Page> {
@@ -286,7 +286,7 @@ test('pos screens', async ({ browser }) => {
       user: 'owner',
       setup: (p) => p.route('**/business/*/menu', (r) => r.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"x"}' })),
     },
-    { name: '18-viewer', user: 'viewer' },
+    { name: '18-accountant', user: 'accountant' },
     {
       name: '19-new-round',
       user: 'owner',

@@ -12,11 +12,13 @@ The assistant can run an approved destructive tool twice (AI-06), lets the clien
 |---|---|
 | G1 | An approval is answered **exactly once**: one approval POST per tool call, across double clicks, devices and dropped streams (AI-06, GAPS-23). |
 | G2 | Every assistant failure maps to a code-specific state with the right action; no generic "Something went wrong" for a known code (`ASSISTANT-SESSIONID-MF-03`). |
-| G3 | VIEWER and ACCOUNTANT never see an assistant entry point; STAFF, VIEWER and ACCOUNTANT never see the API-keys page at all (GAPS-35, GAPS-39, Q36). |
+| G3 | VIEWER and ACCOUNTANT never see an assistant entry point; STAFF and ACCOUNTANT never see the API-keys page at all (GAPS-35, GAPS-39, Q36). |
 | G4 | The key-creation form offers exactly `grantable.scopes` and `grantable.permissions`; a manager can never submit `destructive` (`SETTINGS-API-KEYS-MF-01`). |
 | G5 | The client never posts transcript history and never persists transcript content to client storage. |
 
 ## 2. Personas and roles
+
+> **VIEWER role removed (decision 2026-10-07).** The business `viewer` role no longer exists (existing members were migrated to `staff`). VIEWER columns, rows and criteria below are void; where a read-only rule also names ACCOUNTANT it still applies to ACCOUNTANT.
 
 `AGENT_ROLES` = SUPER_ADMIN, FRANCHISE_OWNER, BUSINESS_OWNER, MANAGER, STAFF. `API_KEY_ROLES` = SUPER_ADMIN, FRANCHISE_OWNER, BUSINESS_OWNER, MANAGER.
 
@@ -131,7 +133,7 @@ Sources: [assistant](../current/pages/(protected)/[business]/[slug]/assistant/pa
 
 | ID | Requirement | Acceptance criteria (testable) | Traces to |
 |---|---|---|---|
-| AI-FR-31 | Page and nav entry for SA/FO/OWN/MGR only; STAFF, VIEWER and ACCOUNTANT get no read-only list (Q36). Others get the role-required state; both a codeless 403 and `API_KEY_ROLE_REQUIRED` map to it. The backend adds `API_KEY_ROLES` to `GET /api-keys` (BE-new-AI-02). | Given STAFF, VIEWER or ACCOUNTANT, by URL: role state; no `GET …/api-keys` or `grantable` call; no settings nav entry. With BE-new-AI-02 deployed, a STAFF `GET …/api-keys` returns 403. | `SETTINGS-API-KEYS-MF-02`, BE-31, GAPS-20, Q36 |
+| AI-FR-31 | Page and nav entry for SA/FO/OWN/MGR only; STAFF and ACCOUNTANT get no read-only list (Q36). Others get the role-required state; both a codeless 403 and `API_KEY_ROLE_REQUIRED` map to it. The backend adds `API_KEY_ROLES` to `GET /api-keys` (BE-new-AI-02). | Given STAFF, VIEWER or ACCOUNTANT, by URL: role state; no `GET …/api-keys` or `grantable` call; no settings nav entry. With BE-new-AI-02 deployed, a STAFF `GET …/api-keys` returns 403. | `SETTINGS-API-KEYS-MF-02`, BE-31, GAPS-20, Q36 |
 | AI-FR-32 | **Plan gate:** create and rotate require the Enterprise `api` feature (business owner's plan). Without it: an upgrade panel naming Enterprise; existing keys remain listable and revocable. `PLAN_FEATURE_REQUIRED` (`feature:'api'`) from any mint renders the same panel. | Pro business: no Create; existing key revocable. | `SETTINGS-API-KEYS-MF-03`, GAPS-38, AI-04 |
 | AI-FR-33 | **Scopes from `grantable.scopes`, permissions from `grantable.permissions`** (effective permissions, revocations excluded), permissions filtered to selected scopes. `destructive` appears only if `grantable.scopes` includes it (owners) and is never part of "Select all". If `grantable` fails to load, Create is disabled (no hardcoded fallback catalogue). | Manager form: no `destructive`. Owner "Select all": `destructive` unchecked. Grantable 500: Create disabled with retry. | `SETTINGS-API-KEYS-MF-01`, `-SA-01`, GAPS-39, AI-01, AI-03 |
 | AI-FR-34 | Create: name, ≥ 1 scope, ≥ 1 permission, optional expiry (future date, business timezone). The raw key is shown **once**, masked with reveal and copy, plus MCP config and CLI snippets built from the public API base; leaving the dialog warns that the key can't be shown again. | After closing, the key is not retrievable anywhere in the UI or client storage. | api-keys User actions |
@@ -211,7 +213,7 @@ Sources: [assistant](../current/pages/(protected)/[business]/[slug]/assistant/pa
 | Codes scraped from text (`-MF-03`) | Own transport, code enum | Correct states |
 | Permanent spinner on hydrate failure (`-MF-02`) | Error/SESSION_NOT_FOUND states | Recoverable |
 | 30 s cache on sessions/status (`ASSISTANT-MF-03`, `-SESSIONID-MF-05`) | Uncached | Fresh quota, lists |
-| Visible to VIEWER/ACCOUNTANT (`ASSISTANT-MF-01`) | Capability map | No dead ends |
+| Visible to ACCOUNTANT (`ASSISTANT-MF-01`) | Capability map | No dead ends |
 | Draft lost on create failure (`ASSISTANT-MF-02`) | Kept | UX |
 | Store defaults INR/UTC | Locale from status | Correct and still generic |
 | Disclosure not recorded | Server consent record per user per business | Q37 |
@@ -240,7 +242,7 @@ Sources: [assistant](../current/pages/(protected)/[business]/[slug]/assistant/pa
 | BE-new-AI-05 | Permission/scope labels and mapping endpoint | decided (Q74); not queued — AI-FR-40 (domain fallback until then) |
 
 **Open questions:** none; all resolved (see [OPEN-QUESTIONS.md](OPEN-QUESTIONS.md)).
-- Resolved: Q36 → no read-only API-keys list; the page is hidden for STAFF, VIEWER and ACCOUNTANT (AI-FR-31).
+- Resolved: Q36 → no read-only API-keys list; the page is hidden for STAFF and ACCOUNTANT (AI-FR-31).
 - Resolved: Q37 → the disclosure acknowledgement is a server-side consent record per user per business (AI-FR-28).
 - Resolved: Q37 → `GET /api-keys` returns `inactiveReason` (`revoked` / `minter_removed` / `plan` / `business_status`), mapped to copy (AI-FR-39).
 - Also applied: Q74 (server labels endpoint for permissions and scopes, AI-FR-40).
@@ -251,7 +253,7 @@ Sources: [assistant](../current/pages/(protected)/[business]/[slug]/assistant/pa
 - [ ] E2E: drop the connection after approving → thread re-reads; no resend.
 - [ ] E2E: each agent error code renders its state (mocked server).
 - [ ] E2E: floating panel and full page share one stream for the same session.
-- [ ] E2E: VIEWER/ACCOUNTANT see no assistant; STAFF, VIEWER and ACCOUNTANT see no API-keys page and make no `api-keys` request.
+- [ ] E2E: ACCOUNTANT see no assistant; STAFF and ACCOUNTANT see no API-keys page and make no `api-keys` request.
 - [ ] E2E: disclosure acknowledged on one device is not asked again on another (server consent record).
 - [ ] E2E: manager key form lacks `destructive`; owner "select all" excludes it; Pro plan shows upgrade panel; owner revokes a manager's key.
 - [ ] Contract test: chat and approval request bodies contain no transcript or tool parts.

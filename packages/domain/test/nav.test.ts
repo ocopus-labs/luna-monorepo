@@ -195,7 +195,6 @@ describe('bottom nav (FND-FR-118)', () => {
       'staff',
       'manager',
       'restaurant_owner',
-      'viewer',
       'accountant',
     ]) {
       for (const enabledFeatures of [

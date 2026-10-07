@@ -1,9 +1,5 @@
 import type { PrismaService } from 'src/modules/prisma/prisma.service';
-import {
-  USER_ROLES,
-  getRoleRank,
-  getRolePermissions,
-} from 'src/lib/auth/roles.constants';
+import { getRoleRank } from 'src/lib/auth/roles.constants';
 import { mapFranchiseRoleToBusinessRole } from '@ocopus/domain';
 
 /**
@@ -45,28 +41,14 @@ export function isUserBanned(
 }
 
 /**
- * True when the user has a direct membership row in the business that is not
- * active (suspended / inactive).
- */
-export async function hasInactiveDirectMembership(
-  prisma: Pick<PrismaService, 'businessUser'>,
-  userId: string,
-  businessId: string,
-): Promise<boolean> {
-  const row = await prisma.businessUser.findFirst({
-    where: { userId, restaurantId: businessId, status: { not: 'active' } },
-    select: { id: true },
-  });
-  return !!row;
-}
-
-/**
  * The franchise membership a user holds over a business, mapped to a business
  * role — or null.
  *
  * Null when the business is in no franchise, the franchise is not `active`
- * (suspended or deleted franchises grant nothing — M1), or the user has no
- * active membership in it.
+ * (suspended or deleted franchises grant nothing — M1), the user has no
+ * active membership in it, or their franchise role confers no location access.
+ * Only franchise owners do: franchise `viewer`/`manager` used to resolve to
+ * business VIEWER, which was removed (decision 2026-10-07).
  */
 export async function resolveFranchiseAccess(
   prisma: Pick<MembershipPrisma, 'franchise' | 'franchiseUser'>,
@@ -87,15 +69,9 @@ export async function resolveFranchiseAccess(
   if (!franchiseUser) return null;
 
   const role = mapFranchiseRoleToBusinessRole(franchiseUser.role);
-  return {
-    role,
-    // A franchise owner keeps their franchise-level list; a mapped viewer gets
-    // exactly the viewer defaults, whatever the franchise row says.
-    permissions:
-      role === USER_ROLES.FRANCHISE_OWNER
-        ? franchiseUser.permissions
-        : getRolePermissions(USER_ROLES.VIEWER),
-  };
+  if (!role) return null;
+  // A franchise owner keeps their franchise-level permission list.
+  return { role, permissions: franchiseUser.permissions };
 }
 
 /** The franchise-mapped role a user holds over a business, or null. */
@@ -124,14 +100,15 @@ export async function franchiseRoleForBusiness(
  *
  *  1. A banned user (`User.banned`, unexpired) gets nothing.
  *  2. A restaurant that does not exist grants nothing.
- *  3. Franchise access counts only through an `active` franchise, and maps to
- *     `franchise_owner` or `viewer` (IDT-13).
+ *  3. Franchise access counts only through an `active` franchise, and only
+ *     for franchise owners, as `franchise_owner` (IDT-13). Other franchise
+ *     roles grant no location access.
  *  4. An active direct row and franchise access: the higher-ranked role wins.
  *     Without this a location manager could add the franchise owner as
  *     `staff` and so demote them at that location (H2).
- *  5. A suspended/inactive direct row blocks franchise *viewer* access, but
- *     not franchise *owner* access — otherwise suspending that row locked the
- *     franchise owner out of their own location (H2).
+ *  5. A suspended/inactive direct row does not block franchise *owner*
+ *     access — otherwise suspending that row locked the franchise owner out of
+ *     their own location (H2).
  *
  * Returns `null` when nothing grants access, so non-HTTP callers can decide
  * how to refuse.
@@ -188,13 +165,6 @@ export async function resolveBusinessMembership(
   }
 
   if (!franchise) return null;
-
-  if (
-    franchise.role !== USER_ROLES.FRANCHISE_OWNER &&
-    (await hasInactiveDirectMembership(prisma, userId, businessId))
-  ) {
-    return null;
-  }
 
   return {
     role: franchise.role,

@@ -28,7 +28,6 @@ export const zAddExistingUserDto = z.object({
     role: z.enum([
         'staff',
         'manager',
-        'viewer',
         'accountant'
     ]),
     userId: z.string()
@@ -1065,7 +1064,6 @@ export const zInviteTeamMemberDto = z.object({
     role: z.enum([
         'staff',
         'manager',
-        'viewer',
         'accountant'
     ])
 });
@@ -2575,7 +2573,6 @@ export const zUpdateMemberRoleDto = z.object({
     role: z.enum([
         'staff',
         'manager',
-        'viewer',
         'accountant'
     ])
 });
@@ -2795,7 +2792,6 @@ export const zUpdateTeamMemberDto = z.object({
     role: z.enum([
         'staff',
         'manager',
-        'viewer',
         'accountant'
     ]).optional(),
     status: z.enum([

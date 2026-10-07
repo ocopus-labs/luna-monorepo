@@ -18,12 +18,14 @@ The catalog is the one list of everything a business sells: menu items for a res
 
 ## 2. Personas and roles
 
+> **VIEWER role removed (decision 2026-10-07).** The business `viewer` role no longer exists (existing members were migrated to `staff`). VIEWER columns, rows and criteria below are void; where a read-only rule also names ACCOUNTANT it still applies to ACCOUNTANT.
+
 Personas per F§2. Backend roles (all routes under `business/:businessId/menu`; feature gate per CAT-FR-01):
 
 | Capability | Backend `@BusinessRoles` | Rebuild UI |
 |---|---|---|
 | Read menu, items, categories, modifier groups, groups, POS layout, lookup | any member | every member with catalog access |
-| Create/edit/delete items, categories, modifier groups, groups; reorder; seed; import; seed-template | SUPER_ADMIN, FRANCHISE_OWNER, BUSINESS_OWNER (`RESTAURANT_OWNER`), MANAGER (**MGR+**) | MGR+ only; read-only for STAFF, VIEWER, ACCOUNTANT |
+| Create/edit/delete items, categories, modifier groups, groups; reorder; seed; import; seed-template | SUPER_ADMIN, FRANCHISE_OWNER, BUSINESS_OWNER (`RESTAURANT_OWNER`), MANAGER (**MGR+**) | MGR+ only; read-only for STAFF, ACCOUNTANT |
 | Toggle availability (86) of a single item | MGR+ today; STAFF+ via an availability-only permission (Q19, BE-CAT-03) | STAFF+ (MANAGER+ until BE-CAT-03 is deployed) |
 | Bulk availability, bulk price | MGR+ | MGR+ |
 | Publish | MGR+ | MGR+ |
@@ -82,7 +84,7 @@ Sources: [items](../current/pages/(protected)/[business]/[slug]/menu/items/page.
 |---|---|---|---|
 | `CAT-FR-06` | Settled per-section loads (F§6): items, categories and inventory each render loading / error (retry) / forbidden / feature-disabled / empty / data independently. Seed prompts appear only after a **successful** load with zero categories. | Force `GET /menu/items` 500: error with retry, no "Use default categories". Force categories 500: items still render. | `MENU-ITEMS-MF-06`, `MENU-CATEGORIES-MF-01`; GAPS-13 |
 | `CAT-FR-07` | Search, category filter and pagination run on the server and live in the URL (`?q=&categoryId=&page=&limit=`). | A matching item on page 2 is found by search; reload preserves filters; back/forward restores them. Name search needs BE-CAT-01 until then search is category + paging only, and the search box is hidden. | `MENU-ITEMS-MF-07`; GAPS-17; cat X-05 |
-| `CAT-FR-08` | Write controls render only for MGR+ (§2), except the single-item availability toggle, which STAFF also get (CAT-FR-24, Q19). A 403 on any write is handled per F§7, not as a generic toast. | As STAFF: only the availability toggle; no add/edit/delete/bulk/import/publish controls. As VIEWER/ACCOUNTANT: no write controls; cards are read-only. As MANAGER: all shown. | `MENU-ITEMS-MF-05`, `MENU-CATEGORIES-MF-02`, `MENU-MODIFIERS-MF-05`, `MENU-GROUPS-MF-05`; GAPS-35 |
+| `CAT-FR-08` | Write controls render only for MGR+ (§2), except the single-item availability toggle, which STAFF also get (CAT-FR-24, Q19). A 403 on any write is handled per F§7, not as a generic toast. | As STAFF: only the availability toggle; no add/edit/delete/bulk/import/publish controls. As ACCOUNTANT: no write controls; cards are read-only. As MANAGER: all shown. | `MENU-ITEMS-MF-05`, `MENU-CATEGORIES-MF-02`, `MENU-MODIFIERS-MF-05`, `MENU-GROUPS-MF-05`; GAPS-35 |
 | `CAT-FR-09` | Card shows price (business currency, F§12: INR with `en-IN` grouping at launch), availability, category, and margin when food cost > 0. Currency never defaults to USD. The formatter stays currency-generic; other currencies are hidden at launch. | An INR business renders `₹1,23,456.50`; missing currency renders an error, not `$`. Unit test: the same formatter given a 0-decimal currency renders no decimals. | GAPS-45; items "Client state"; FIX-LOG 2026-10-06 (India-only launch) |
 
 ### 5.3 Item create and edit

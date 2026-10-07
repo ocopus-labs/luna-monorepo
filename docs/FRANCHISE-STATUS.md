@@ -82,6 +82,6 @@ There were none. Added:
 
 1. **Revenue aggregation → SQL `groupBy` over a real money column**, not a JSON field. Prerequisite for anything financial.
 2. `findById`/`findBySlug` deleted-filter, and cache invalidation on franchise membership change. Both small, both correctness.
-3. Decide whether franchise `manager`/`viewer` are real roles. If yes, build the mapping layer and honor `permissions`; if no, drop them from `InviteFranchiseUserDto` so the UI stops offering them.
+3. (2026-10-07: business VIEWER removed; franchise `manager`/`viewer` now grant franchise-console reads only, no location access.) Decide whether franchise `manager`/`viewer` are real roles. If yes, build the mapping layer and honor `permissions`; if no, drop them from `InviteFranchiseUserDto` so the UI stops offering them.
 4. Pin down the `menuTemplate` schema, then rewrite menu sync as an upsert.
 5. Revenue share — greenfield, scoped separately in its own spec.

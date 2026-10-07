@@ -52,15 +52,6 @@ const DESTRUCTIVE_ROLES: ReadonlySet<string> = new Set([
   USER_ROLES.MANAGER,
 ]);
 
-/**
- * Roles the assistant refuses outright.
- *
- * VIEWER mirrors the controller's `AGENT_ROLES`; it is repeated here so a
- * future caller that skips the guard still gets an empty tool set rather than a
- * read-only user driving live tools.
- */
-const EXCLUDED_ROLES: ReadonlySet<string> = new Set([USER_ROLES.VIEWER]);
-
 export interface AgentAccess {
   scopes: string[];
   permissions: string[];
@@ -96,7 +87,7 @@ export function deriveAgentAccess(
   enabledFeatures?: readonly string[],
   featureGraceExpiresAt?: Date | string | null,
 ): AgentAccess {
-  if (EXCLUDED_ROLES.has(role) || !isKnownRole(role)) {
+  if (!isKnownRole(role)) {
     return { scopes: [], permissions: [] };
   }
 

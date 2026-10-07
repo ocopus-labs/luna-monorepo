@@ -290,7 +290,7 @@ model FranchiseUser {
   id          String   @id @default(uuid())
   franchiseId String   @map("franchise_id")
   userId      String   @map("user_id")
-  role        String // franchise_owner, manager, viewer
+  role        String // franchise_owner, manager, viewer (franchise-level only; no location access for non-owners)
   status      String   @default("active")
   permissions String[] @default([])
   joinedAt    DateTime @default(now()) @map("joined_at")
@@ -1456,7 +1456,6 @@ enum UserRole {
   OWNER
   MANAGER
   STAFF
-  VIEWER
   ACCOUNTANT
 }
 

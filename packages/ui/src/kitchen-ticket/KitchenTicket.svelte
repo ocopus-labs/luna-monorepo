@@ -34,7 +34,8 @@
    *
    * Items are full-width rows (≥ 56 px): a tap steps the item forward
    * (`onstep`), a long press or the row's ⋯ opens `onmenu` (Back, Served).
-   * `viewOnly` renders the same ticket with nothing to press (VIEWER).
+   * `viewOnly` renders the same ticket with nothing to press (a role that
+   * cannot move items, e.g. ACCOUNTANT).
    */
   interface Props {
     number: string;

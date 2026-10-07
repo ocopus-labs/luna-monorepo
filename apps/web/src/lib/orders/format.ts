@@ -2,7 +2,6 @@ import {
   dateKey,
   formatDateTime,
   formatTime,
-  maskName,
   shortOrderNumber,
   type OrderView,
 } from '@ocopus/client-core';
@@ -51,9 +50,6 @@ export function elapsedClock(fromIso: string, now: number): string {
   if (s < 3600) return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   return `${Math.floor(s / 3600)} h ${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}`;
 }
-
-/** The customer's name as this role may see it (Q46). */
-export const customerLabel = (name: string | null, mask: boolean): string | null => (mask ? maskName(name) : name);
 
 export function timeLabel(iso: string | null | undefined, timeZone: string): string {
   if (!iso) return '—';

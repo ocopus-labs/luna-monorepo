@@ -3515,7 +3515,6 @@
         "restaurant_owner",
         "manager",
         "staff",
-        "viewer",
         "accountant"
       ],
       "platformRoles": null,

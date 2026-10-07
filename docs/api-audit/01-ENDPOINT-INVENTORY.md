@@ -279,7 +279,7 @@
 | DELETE | `/business/:businessId/campaigns/:id` | remove | roles:  SUPER_ADMIN, FRANCHISE_OWNER, RESTAURANT_OWNER, MANAGER,  |  | `customer/campaigns/campaign.controller.ts:92` |
 | POST | `/business/:businessId/customers` | create | [class] roles: ...CUSTOMER_PII_ROLES |  | `customer/customer.controller.ts:73` |
 | GET | `/business/:businessId/customers` | findAll | [class] roles: ...CUSTOMER_PII_ROLES |  | `customer/customer.controller.ts:86` |
-| GET | `/business/:businessId/customers/stats` | getStats | [class] roles: ...CUSTOMER_PII_ROLES<br>roles:  ...CUSTOMER_PII_ROLES, VIEWER, ACCOUNTANT,  |  | `customer/customer.controller.ts:114` |
+| GET | `/business/:businessId/customers/stats` | getStats | [class] roles: ...CUSTOMER_PII_ROLES<br>roles:  ...CUSTOMER_PII_ROLES, ACCOUNTANT  |  | `customer/customer.controller.ts:114` |
 | GET | `/business/:businessId/customers/insights` | getInsights | [class] roles: ...CUSTOMER_PII_ROLES | cache 60s | `customer/customer.controller.ts:130` |
 | GET | `/business/:businessId/customers/export` | exportCsv | [class] roles: ...CUSTOMER_PII_ROLES<br>roles:  SUPER_ADMIN, FRANCHISE_OWNER, RESTAURANT_OWNER, MANAGER,  |  | `customer/customer.controller.ts:141` |
 | GET | `/business/:businessId/customers/search/phone/:phone` | findByPhone | [class] roles: ...CUSTOMER_PII_ROLES |  | `customer/customer.controller.ts:186` |

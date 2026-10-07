@@ -444,7 +444,7 @@ export function parseDisplayQueue(raw: unknown): DisplayQueue {
   };
 }
 
-/** "Priya S." → "P•••• S." for VIEWER (Q46). */
+/** "Priya Sharma" → "P•••• S.": a masked customer name for read-limited views. */
 export function maskName(name: string | null): string | null {
   if (!name) return null;
   return name

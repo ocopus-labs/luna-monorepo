@@ -27,7 +27,13 @@ jest.mock('better-auth/node', () => ({
 import { ForbiddenException } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
-import { UpdateMemberPermissionsDto, UpdateTeamMemberDto } from './dto';
+import {
+  AddExistingUserDto,
+  InviteTeamMemberDto,
+  UpdateMemberPermissionsDto,
+  UpdateMemberRoleDto,
+  UpdateTeamMemberDto,
+} from './dto';
 import { TeamService, type TeamActor } from './team.service';
 import { USER_ROLES, getRolePermissions } from 'src/lib/auth/roles.constants';
 import { accessCacheKeys } from 'src/lib/common/utils/access-cache.util';
@@ -407,7 +413,7 @@ describe('TeamService — access-cache invalidation (IDT-10)', () => {
     [
       'role change',
       (s: TeamService) =>
-        s.updateRole('b-1', 'bu-s', { role: 'viewer' }, OWNER),
+        s.updateRole('b-1', 'bu-s', { role: 'accountant' }, OWNER),
     ],
     [
       'permission change',
@@ -611,5 +617,31 @@ describe('Empty permission lists are refused (R2-M1)', () => {
         MANAGER,
       ),
     ).rejects.toThrow(ForbiddenException);
+  });
+});
+
+describe('Team role DTOs reject the removed viewer role (2026-10-07)', () => {
+  const errorsFor = async (cls: new () => object, body: object) =>
+    (await validate(plainToInstance(cls, body))).map((e) => e.property);
+
+  it.each([
+    ['InviteTeamMemberDto', InviteTeamMemberDto, { email: 'a@b.co' }],
+    ['AddExistingUserDto', AddExistingUserDto, { userId: 'u-1' }],
+    ['UpdateMemberRoleDto', UpdateMemberRoleDto, {}],
+    ['UpdateTeamMemberDto', UpdateTeamMemberDto, {}],
+  ] as const)('%s refuses role "viewer"', async (_name, cls, base) => {
+    expect(await errorsFor(cls, { ...base, role: 'viewer' })).toContain('role');
+    expect(await errorsFor(cls, { ...base, role: 'staff' })).not.toContain(
+      'role',
+    );
+  });
+
+  it('the service refuses viewer even if validation is bypassed', async () => {
+    const { service, prisma } = makeService([row('bu-s', 'u-s', 'staff')]);
+
+    await expect(
+      service.updateRole('b-1', 'bu-s', { role: 'viewer' } as never, OWNER),
+    ).rejects.toThrow();
+    expect(prisma.businessUser.update).not.toHaveBeenCalled();
   });
 });

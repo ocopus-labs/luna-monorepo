@@ -1051,7 +1051,6 @@ export class TeamService {
         'Day-to-day operations, staff management (limited), order & payment processing',
       staff:
         'Basic operational access - create orders, view menu, manage tables',
-      viewer: 'Read-only access to business data and analytics',
       accountant:
         'Financial operations - invoices, payments, expenses, reports',
     };
