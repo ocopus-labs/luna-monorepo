@@ -6,6 +6,8 @@
     count?: number | null;
     /** `attention` draws the count as a warning chip (e.g. approvals waiting). */
     attention?: boolean;
+    /** A word after the count ("6 free", "12 today"). */
+    countLabel?: string;
     current?: boolean;
   }
 </script>
@@ -58,8 +60,8 @@
                   class="size-1.5 rounded-full bg-current"
                   aria-hidden="true"
                 ></span>{/if}
-              {tab.count}<span class="sr-only"
-                >{tab.attention && tab.count > 0 ? ' waiting' : ''}</span
+              {tab.count}{#if tab.countLabel}<span class="font-normal">&nbsp;{tab.countLabel}</span>{/if}<span
+                class="sr-only">{tab.attention && tab.count > 0 ? ' waiting' : ''}</span
               >
             </span>
           {/if}

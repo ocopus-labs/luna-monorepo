@@ -1,0 +1,65 @@
+import type { BusinessContext } from '@ocopus/client-core';
+import type { CapabilityReason, DineInCapabilities } from '@ocopus/domain';
+import { tenantBase } from '$lib/tenant/paths';
+
+/** What the caller may do in Tables (PRD 05 §2), from `$lib/server/tables-access`, as plain flags. */
+export interface TablesAccess {
+  readonly read: boolean;
+  readonly reason: CapabilityReason | null;
+  readonly role: string;
+  /** Feature grace: writes visible but disabled, with the billing link. */
+  readonly graceReadOnly: boolean;
+  readonly features: DineInCapabilities;
+  /** Add / edit tables (MANAGER+). */
+  readonly manage: boolean;
+  /** Drag tables on the floor plan (MANAGER+). */
+  readonly editLayout: boolean;
+  /** Delete a table (owners). */
+  readonly remove: boolean;
+  readonly setStatus: boolean;
+  readonly endSession: boolean;
+  readonly maintenance: boolean;
+  readonly startOrder: boolean;
+  readonly takePayment: boolean;
+  readonly transfer: boolean;
+  readonly maskNames: boolean;
+  readonly qrView: boolean;
+  readonly qrManage: boolean;
+  readonly qrRotate: boolean;
+  readonly reservations: {
+    readonly read: boolean;
+    readonly reason: CapabilityReason | null;
+    readonly write: boolean;
+    readonly remove: boolean;
+  };
+  readonly waitlist: { readonly read: boolean; readonly reason: CapabilityReason | null; readonly write: boolean };
+}
+
+export interface TablesPage {
+  readonly businessId: string;
+  readonly businessName: string;
+  readonly slug: string;
+  /** `/{type}/{slug}` */
+  readonly tenant: string;
+  readonly currency: string;
+  readonly timezone: string;
+  readonly access: TablesAccess;
+}
+
+export function tablesPage(data: {
+  outcome: string;
+  context?: BusinessContext;
+  tables?: TablesAccess | null;
+}): TablesPage | null {
+  if (data.outcome !== 'ok' || !data.context || !data.tables) return null;
+  const b = data.context.business;
+  return {
+    businessId: b.id,
+    businessName: b.name,
+    slug: b.slug,
+    tenant: tenantBase(b.type, b.slug),
+    currency: b.currency,
+    timezone: b.timezone,
+    access: data.tables,
+  };
+}
