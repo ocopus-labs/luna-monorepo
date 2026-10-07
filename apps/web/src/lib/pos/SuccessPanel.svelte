@@ -96,7 +96,7 @@
 </script>
 
 <div
-  class="flex h-full min-h-0 animate-panel-in flex-col bg-background"
+  class="flex h-full min-h-0 animate-panel-in flex-col bg-canvas"
   role="region"
   aria-label="Paid"
 >

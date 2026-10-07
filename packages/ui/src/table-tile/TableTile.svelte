@@ -47,7 +47,7 @@
     status === 'free' && 'bg-card hover:bg-muted/50',
     status === 'occupied' && 'border-transparent bg-muted hover:bg-muted/70',
     status === 'unavailable' && 'cursor-not-allowed bg-card opacity-50',
-    selected && 'border-primary bg-primary/10 ring-1 ring-primary',
+    selected && 'border-transparent bg-accent ring-2 ring-primary/40',
     className,
   )}
   {...rest}

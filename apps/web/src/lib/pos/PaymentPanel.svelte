@@ -496,7 +496,7 @@
                     class={cn(
                       'h-16 rounded-2xl border-transparent bg-card text-base font-semibold tabular-nums shadow-xs ring-1 ring-border/60',
                       tenderedMinor === q &&
-                        'bg-primary/10 text-primary shadow-none ring-primary/30',
+                        'bg-accent text-accent-foreground shadow-none ring-primary/30',
                     )}
                     aria-pressed={tenderedMinor === q}
                     onclick={() => {
@@ -744,7 +744,10 @@
                 {#each [2000n, 5000n, 10000n] as t (t)}
                   <Button
                     variant="outline"
-                    class={cn('h-12 shadow-none', tipMinor === t && 'border-primary bg-primary/10')}
+                    class={cn(
+                      'h-12 shadow-none',
+                      tipMinor === t && 'border-transparent bg-accent text-accent-foreground',
+                    )}
                     aria-pressed={tipMinor === t}
                     onclick={() => (tipMinor = tipMinor === t ? 0n : t)}
                   >

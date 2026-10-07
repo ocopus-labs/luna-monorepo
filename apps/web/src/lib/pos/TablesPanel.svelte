@@ -102,7 +102,7 @@
           variant="outline"
           class={cn(
             'h-12 rounded-full px-4 shadow-none',
-            section === null && 'border-primary bg-primary/10',
+            section === null && 'border-transparent bg-accent text-accent-foreground',
           )}
           aria-pressed={section === null}
           onclick={() => (section = null)}
@@ -114,7 +114,7 @@
             variant="outline"
             class={cn(
               'h-12 rounded-full px-4 shadow-none',
-              section === s && 'border-primary bg-primary/10',
+              section === s && 'border-transparent bg-accent text-accent-foreground',
             )}
             aria-pressed={section === s}
             onclick={() => (section = s)}

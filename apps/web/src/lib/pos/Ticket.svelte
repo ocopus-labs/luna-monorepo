@@ -60,6 +60,8 @@
     payingLabel: string | null;
     /** The order is settled: the ticket shows a Paid stamp. */
     paid?: boolean;
+    /** The placed order's number, once it exists (paying or paid). */
+    orderNumber?: string | null;
     busy: boolean;
     /** Offline, grace read-only…: why Send and Charge are off. */
     blockedReason: string | null;
@@ -106,6 +108,7 @@
     locked,
     payingLabel,
     paid = false,
+    orderNumber = null,
     busy,
     blockedReason,
     tenders,
@@ -280,13 +283,17 @@
         {#if round}
           Order {shortOrderNumber(round.orderNumber)}
           <span class="font-normal text-muted-foreground"> · new round</span>
+        {:else if orderNumber}
+          Order {shortOrderNumber(orderNumber)}
         {:else}
           New order
         {/if}
         {#if count > 0}<span class="sr-only">, {count} {count === 1 ? 'item' : 'items'}</span>{/if}
       </h2>
       <div class="flex shrink-0 items-center gap-1">
-        {#if round}
+        {#if paid}
+          <Badge tone="success">Paid</Badge>
+        {:else if round}
           <Badge tone="primary" class="font-mono">#{shortOrderNumber(round.orderNumber)}</Badge>
         {:else if count > 0}
           <Badge class="tabular-nums">{count} {count === 1 ? 'item' : 'items'}</Badge>

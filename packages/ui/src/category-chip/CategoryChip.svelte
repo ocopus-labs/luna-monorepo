@@ -41,7 +41,7 @@
       ? 'h-[5.75rem] w-[6.5rem] flex-col justify-center gap-1 rounded-[1.125rem] px-2'
       : 'h-12 gap-2 rounded-full px-4',
     selected
-      ? 'bg-primary/10 text-primary ring-1 ring-primary/25'
+      ? 'bg-accent text-accent-foreground ring-1 ring-primary/30'
       : 'bg-card text-foreground shadow-xs ring-1 ring-border/60 hover:shadow-sm',
     className,
   )}
@@ -52,19 +52,25 @@
       name={icon}
       variant="duotone"
       size={24}
-      class={selected ? 'text-primary' : 'text-muted-foreground'}
+      class={selected ? 'text-accent-foreground' : 'text-muted-foreground'}
     />
     <span class="max-w-full truncate text-sm leading-5 font-semibold">{label}</span>
     <span
-      class={cn('text-xs tabular-nums', selected ? 'text-primary/80' : 'text-muted-foreground')}
+      class={cn(
+        'text-xs tabular-nums',
+        selected ? 'text-accent-foreground' : 'text-muted-foreground',
+      )}
     >
       {count}
       {count === 1 ? 'item' : 'items'}
     </span>
   {:else}
     <span class="text-sm font-semibold">{label}</span>
-    <span class={cn('text-xs tabular-nums', selected ? 'text-primary/80' : 'text-muted-foreground')}
-      >{count}</span
+    <span
+      class={cn(
+        'text-xs tabular-nums',
+        selected ? 'text-accent-foreground' : 'text-muted-foreground',
+      )}>{count}</span
     >
   {/if}
 </button>

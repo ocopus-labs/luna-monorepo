@@ -160,7 +160,7 @@ test('pos screens', async ({ browser }) => {
       only: [768, 1024, 1280],
       act: async (p, w) => {
         await build(p, w, 'dine_in');
-        await p.getByRole('button', { name: /^1\s*Masala dosa/ }).filter({ visible: true }).first().click();
+        await p.getByRole('button', { name: /^1×\s*Masala dosa/ }).filter({ visible: true }).first().click();
       },
     },
     {

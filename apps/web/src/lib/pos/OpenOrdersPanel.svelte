@@ -91,7 +91,7 @@
           variant="outline"
           class={cn(
             'h-12 rounded-full px-4 shadow-none',
-            filter === key && 'border-primary bg-primary/10',
+            filter === key && 'border-transparent bg-accent text-accent-foreground',
           )}
           aria-pressed={filter === key}
           onclick={() => (filter = key)}

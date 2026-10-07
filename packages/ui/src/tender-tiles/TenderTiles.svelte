@@ -55,7 +55,7 @@
         'flex h-16 min-w-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl bg-card px-1 shadow-xs ring-1 ring-border/60',
         'text-[0.8125rem] font-medium text-muted-foreground transition-[background-color,box-shadow,color] outline-none',
         'hover:shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
-        'data-[state=checked]:bg-primary/10 data-[state=checked]:font-semibold data-[state=checked]:text-primary data-[state=checked]:shadow-none data-[state=checked]:ring-primary/30',
+        'data-[state=checked]:bg-accent data-[state=checked]:font-semibold data-[state=checked]:text-accent-foreground data-[state=checked]:shadow-none data-[state=checked]:ring-primary/30',
         'data-disabled:cursor-not-allowed data-disabled:opacity-50',
       )}
     >

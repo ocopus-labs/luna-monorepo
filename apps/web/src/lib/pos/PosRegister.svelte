@@ -1134,6 +1134,7 @@
       locked={register.locked}
       {payingLabel}
       paid={panel === 'success' && !!paying}
+      orderNumber={paying?.orderNumber ?? null}
       busy={creating}
       {blockedReason}
       tenders={tenderTiles}
@@ -1299,7 +1300,7 @@
       autocomplete="off"
       enterkeyhint="go"
       class={cn(
-        'h-12 rounded-full border-transparent bg-card pl-11 text-base shadow-xs ring-1 ring-border/60 focus-visible:border-transparent',
+        'h-12 rounded-full border-transparent bg-card pl-11 text-base shadow-xs ring-1 ring-border/60 focus-visible:border-transparent focus-visible:ring-2 focus-visible:ring-primary/30 focus-visible:outline-0',
         showKeys ? 'pr-14' : 'pr-3',
         pendingQty && 'pl-20',
       )}

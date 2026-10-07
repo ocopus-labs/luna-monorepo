@@ -21,7 +21,8 @@ function watchConsole(page: Page): string[] {
   const problems: string[] = [];
   page.on('console', (m) => {
     const text = m.text();
-    if (/Failed to load resource: the server responded with a status of (4\d\d|500)/.test(text)) return;
+    if (/Failed to load resource: the server responded with a status of (4\d\d|500)/.test(text))
+      return;
     if (m.type() === 'error' || /\[svelte\]/.test(text)) problems.push(`${m.type()}: ${text}`);
   });
   page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`));
@@ -91,7 +92,9 @@ async function signedIn(page: Page, email: string) {
     try {
       await Promise.race([
         signIn(page, email),
-        new Promise((_, reject) => setTimeout(() => reject(new Error('sign-in timed out')), 20_000)),
+        new Promise((_, reject) =>
+          setTimeout(() => reject(new Error('sign-in timed out')), 20_000),
+        ),
       ]);
       break;
     } catch (error) {
@@ -126,11 +129,15 @@ const payment = (page: Page) => page.getByRole('region', { name: 'Take payment' 
 const paid = (page: Page) => page.getByRole('region', { name: 'Paid' });
 
 async function takeaway(page: Page) {
-  await ticket(page).getByRole('button', { name: /^Order type/ }).click();
+  await ticket(page)
+    .getByRole('button', { name: /^Order type/ })
+    .click();
   await page.getByRole('menuitem', { name: 'Takeaway' }).click();
 }
 
-test('till mode at 375, 768, 1024 and 1280: axe clean, h1, no overflow, quiet console', async ({ page }) => {
+test('till mode at 375, 768, 1024 and 1280: axe clean, h1, no overflow, quiet console', async ({
+  page,
+}) => {
   const problems = watchConsole(page);
   await signedIn(page, host.email);
   for (const width of [1280, 1024, 768, 375]) {
@@ -205,7 +212,9 @@ test('choices: the rule is enforced after Add; the order carries the menu ids; p
   const created = page.waitForResponse(
     (r) => r.request().method() === 'POST' && /\/orders$/.test(new URL(r.url()).pathname),
   );
-  await ticket(page).getByRole('button', { name: /^Charge/ }).click();
+  await ticket(page)
+    .getByRole('button', { name: /^Charge/ })
+    .click();
   const orderNumber = ((await (await created).json()) as { order: { orderNumber: string } }).order
     .orderNumber;
   await expect(payment(page)).toBeVisible();
@@ -215,13 +224,18 @@ test('choices: the rule is enforced after Add; the order carries the menu ids; p
   await expect(payment(page).locator('[data-balance-due]')).toHaveText(quoted);
   await expectNoA11yViolations(page);
   await payment(page).getByRole('button', { name: 'Exact' }).click();
-  await payment(page).getByRole('button', { name: /^Record .* cash/ }).click();
+  await payment(page)
+    .getByRole('button', { name: /^Record .* cash/ })
+    .click();
 
   await expect(paid(page)).toBeVisible();
   const order = writes.find((w) => w.path === '/orders')!;
   expect(order.body.idempotencyKey).toMatch(/^pos-/);
   expect(writes.filter((w) => w.path === '/orders')).toHaveLength(1);
-  await expect(paid(page).getByLabel(/^Order /)).toHaveAttribute('aria-label', `Order ${orderNumber.split('-').at(-1)}`);
+  await expect(
+    paid(page).getByRole('heading', { name: `Order ${orderNumber.split('-').at(-1)}` }),
+  ).toBeVisible();
+  await expect(paid(page).getByText(`Order number ${orderNumber}`)).toBeVisible();
   const payWrite = writes.find((w) => w.path === '/payments')!;
   expect(payWrite.body).toMatchObject({ method: 'cash', cashReceived: payWrite.body.amount });
   expect(rupees(quoted)).toBe(payWrite.body.amount);
@@ -249,11 +263,11 @@ test('keyboard only on a takeaway counter: search, add, change qty, F10, Enter (
   await page.keyboard.press('Enter');
   await page.keyboard.type('chai');
   await page.keyboard.press('Enter');
-  const line = ticket(page).getByRole('button', { name: /^2\s*Masala chai/ });
+  const line = ticket(page).getByRole('button', { name: /^2×\s*Masala chai/ });
   await expect(line).toBeVisible();
   await line.focus();
   await page.keyboard.press('+');
-  await expect(ticket(page).getByRole('button', { name: /^3\s*Masala chai/ })).toBeVisible();
+  await expect(ticket(page).getByRole('button', { name: /^3×\s*Masala chai/ })).toBeVisible();
   await page.keyboard.press('-');
   await expect(total(page)).toBeVisible();
 
@@ -272,14 +286,18 @@ test('keyboard only on a takeaway counter: search, add, change qty, F10, Enter (
   expect(problems).toEqual([]);
 });
 
-test('payment keypad: register-style cash, change as the hero figure; split by amount with one key', async ({ page }) => {
+test('payment keypad: register-style cash, change as the hero figure; split by amount with one key', async ({
+  page,
+}) => {
   const writes = watchWrites(page);
   await signedIn(page, other.email);
   await page.setViewportSize({ width: 1280, height: 800 });
   await openTill(page, other);
   await tile(page, 'Paneer tikka').click();
   await expect(total(page)).toBeVisible();
-  await ticket(page).getByRole('button', { name: /^Charge/ }).click();
+  await ticket(page)
+    .getByRole('button', { name: /^Charge/ })
+    .click();
   // 5, 00, 00 → ₹500.00 on the keypad.
   const pad = payment(page).getByRole('group', { name: 'Cash received keypad' });
   await pad.getByRole('button', { name: '5', exact: true }).click();
@@ -290,9 +308,14 @@ test('payment keypad: register-style cash, change as the hero figure; split by a
   await expect(payment(page).locator('[data-change]')).toHaveText(`₹${(500 - due).toFixed(2)}`);
 
   await payment(page).getByRole('radio', { name: 'Split' }).click();
-  await payment(page).getByRole('radiogroup', { name: 'Part 2 method' }).getByRole('radio', { name: 'UPI' }).click();
+  await payment(page)
+    .getByRole('radiogroup', { name: 'Part 2 method' })
+    .getByRole('radio', { name: 'UPI' })
+    .click();
   await expect(payment(page).getByText('₹0.00 left')).toBeVisible();
-  await payment(page).getByRole('button', { name: /^Record .* split/ }).click();
+  await payment(page)
+    .getByRole('button', { name: /^Record .* split/ })
+    .click();
   await expect(paid(page)).toBeVisible();
   const splits = writes.filter((w) => w.path === '/payments/split');
   expect(splits).toHaveLength(1);
@@ -312,14 +335,18 @@ test('dine-in: Send to kitchen needs a table, seats it on create and prints the 
   await tile(page, 'Masala chai').click();
   await expect(total(page)).toBeVisible();
   // No table: Send opens the table picker instead.
-  await ticket(page).getByRole('button', { name: /^Send to kitchen/ }).click();
+  await ticket(page)
+    .getByRole('button', { name: /^Send to kitchen/ })
+    .click();
   const tables = page.getByRole('region', { name: 'Tables' });
   await expect(tables).toBeVisible();
   await expectNoA11yViolations(page);
   await tables.getByRole('button', { name: /^Table T2\W+Free/ }).click();
   await expect(ticket(page).getByRole('button', { name: 'Table: Table T2' })).toBeVisible();
   await expect(total(page)).toBeVisible();
-  await ticket(page).getByRole('button', { name: /^Send to kitchen/ }).click();
+  await ticket(page)
+    .getByRole('button', { name: /^Send to kitchen/ })
+    .click();
   await expect(page.getByText(/^Order .* sent · Table T2$/)).toBeVisible();
   await expect(ticket(page).getByText('Tap an item or scan to start')).toBeVisible();
   const create = writes.find((w) => w.path === '/orders')!;
@@ -338,7 +365,11 @@ test('dine-in: Send to kitchen needs a table, seats it on create and prints the 
   const open = page.getByRole('region', { name: 'Open orders' });
   await expect(open.getByRole('list', { name: 'Unpaid orders' })).toContainText('Dine-in · T2');
   await expectNoA11yViolations(page);
-  await open.getByRole('listitem').filter({ hasText: 'Dine-in · T2' }).getByRole('button', { name: 'Pay' }).click();
+  await open
+    .getByRole('listitem')
+    .filter({ hasText: 'Dine-in · T2' })
+    .getByRole('button', { name: 'Pay' })
+    .click();
   await expect(payment(page)).toBeVisible();
   await page.keyboard.press('Enter');
   await expect(paid(page)).toBeVisible();
@@ -362,7 +393,9 @@ test('a later round goes to the open order with POST …/orders/:id/items', asyn
   await expect(ticket(page).getByRole('heading', { name: /· new round/ })).toBeVisible();
   await tile(page, 'Lime soda').click();
   await expect(total(page)).toBeVisible();
-  await ticket(page).getByRole('button', { name: /^Send round/ }).click();
+  await ticket(page)
+    .getByRole('button', { name: /^Send round/ })
+    .click();
   await expect(page.getByText(/^Added to order /)).toBeVisible();
   const round = writes.find((w) => /\/orders\/[^/]+\/items$/.test(w.path))!;
   expect(round.body.items).toEqual([
@@ -381,10 +414,14 @@ test('a simple item is chosen on the tile itself', async ({ page }) => {
   await inline.getByRole('radio', { name: 'Iced' }).click();
   await expectNoA11yViolations(page);
   await inline.getByRole('button', { name: /^Add · ₹130.00/ }).click();
-  await expect(ticket(page).getByRole('listitem').filter({ hasText: 'Cold coffee' })).toContainText('M · Iced');
+  await expect(ticket(page).getByRole('listitem').filter({ hasText: 'Cold coffee' })).toContainText(
+    'M · Iced',
+  );
 });
 
-test('a refused line is flagged by its lineIndex and fixed in place; server line totals', async ({ page }) => {
+test('a refused line is flagged by its lineIndex and fixed in place; server line totals', async ({
+  page,
+}) => {
   await signedIn(page, host.email);
   await page.setViewportSize({ width: 1280, height: 800 });
   await openTill(page);
@@ -410,11 +447,16 @@ test('a refused line is flagged by its lineIndex and fixed in place; server line
   await tile(page, 'Lime soda').click();
   const soda = ticket(page).getByRole('listitem').filter({ hasText: 'Lime soda' });
   await expect(soda).toContainText('An option on this line is off right now. Choose again.');
-  await expect(ticket(page).getByRole('listitem').filter({ hasText: 'Masala chai' })).not.toContainText('Choose again');
+  await expect(
+    ticket(page).getByRole('listitem').filter({ hasText: 'Masala chai' }),
+  ).not.toContainText('Choose again');
   await expect(ticket(page).getByRole('button', { name: /^Charge/ })).toBeDisabled();
-  await soda.getByRole('button', { name: /Lime soda/ }).click();
+  await soda.locator('[data-line-button]').click();
   await soda.getByRole('button', { name: 'Choose again', exact: true }).click();
-  await page.getByRole('region', { name: 'Choices for Lime soda' }).getByRole('button', { name: /^Update line/ }).click();
+  await page
+    .getByRole('region', { name: 'Choices for Lime soda' })
+    .getByRole('button', { name: /^Update line/ })
+    .click();
   await expect(total(page)).toBeVisible();
   await expect(ticket(page).locator('[data-line-total="server"]')).toHaveCount(2);
   await expect(ticket(page).getByRole('button', { name: /^Charge/ })).toBeEnabled();
@@ -431,7 +473,9 @@ test('a failed quote: no total, Charge disabled, Retry recovers', async ({ page 
   );
   await openTill(page, other);
   await tile(page, 'Masala chai').click();
-  await expect(ticket(page).getByRole('alert').getByText('Total unavailable')).toBeVisible({ timeout: 20_000 });
+  await expect(ticket(page).getByRole('alert').getByText('Total unavailable')).toBeVisible({
+    timeout: 20_000,
+  });
   await expect(ticket(page).getByRole('button', { name: /^Charge/ })).toBeDisabled();
   await expect(total(page)).toHaveCount(0);
   fail = false;
@@ -440,7 +484,9 @@ test('a failed quote: no total, Charge disabled, Retry recovers', async ({ page 
   await expect(ticket(page).getByRole('button', { name: /^Charge/ })).toBeEnabled();
 });
 
-test('staff over 20 %: the manager choices; Set to 20 % re-quotes; no manager controls', async ({ browser }) => {
+test('staff over 20 %: the manager choices; Set to 20 % re-quotes; no manager controls', async ({
+  browser,
+}) => {
   const page = await browser.newPage();
   await signedIn(page, staff.email);
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -479,7 +525,9 @@ test('reload keeps the open order and stores no PII', async ({ page }) => {
   expect(stored).not.toContain('pos-held');
 });
 
-test('phone: rows with the thumb control, a bottom bar, the order sheet with Done; payment fits', async ({ page }) => {
+test('phone: rows with the thumb control, a bottom bar, the order sheet with Done; payment fits', async ({
+  page,
+}) => {
   await signedIn(page, other.email);
   await page.setViewportSize({ width: 375, height: 812 });
   await openTill(page, other);
@@ -528,7 +576,9 @@ test('tables off: takeaway only, Charge is the primary, and the order places', a
   await expect(ticket(page).getByRole('button', { name: /^Send to kitchen/ })).toHaveCount(0);
   await tile(page, 'Masala chai').click();
   await expect(total(page)).toBeVisible();
-  await ticket(page).getByRole('button', { name: /^Charge/ }).click();
+  await ticket(page)
+    .getByRole('button', { name: /^Charge/ })
+    .click();
   await expect(payment(page)).toBeVisible();
   await expectNoOverflow(page);
 });

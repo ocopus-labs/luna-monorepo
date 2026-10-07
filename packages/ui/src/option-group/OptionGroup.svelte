@@ -60,7 +60,7 @@
         ? 'size-12 rounded-full text-sm font-medium'
         : 'min-h-14 min-w-28 flex-col items-start justify-center gap-0.5 rounded-2xl px-3.5 py-2 pr-9 text-left',
       on
-        ? 'border-primary/40 bg-primary/10 text-foreground'
+        ? 'border-transparent bg-accent text-accent-foreground ring-1 ring-primary/30'
         : 'border-transparent bg-card shadow-xs ring-1 ring-border/60 hover:shadow-sm',
     );
 </script>
@@ -79,8 +79,11 @@
       </span>
     {/if}
     {#if option.detail}
-      <span class="text-[0.8125rem] leading-[1.125rem] text-muted-foreground tabular-nums"
-        >{option.detail}</span
+      <span
+        class={cn(
+          'text-[0.8125rem] leading-[1.125rem] tabular-nums',
+          on ? 'text-accent-foreground' : 'text-muted-foreground',
+        )}>{option.detail}</span
       >
     {/if}
   {/if}

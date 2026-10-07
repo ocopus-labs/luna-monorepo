@@ -17,11 +17,11 @@ describe('till primitives', () => {
     const all = screen.getByRole('tab', { name: /^All\s*58 items$/ });
     const mains = screen.getByRole('tab', { name: /^Mains\s*1 item$/ });
     expect(all).toHaveAttribute('aria-selected', 'true');
-    expect(all.className).toContain('bg-primary/10');
+    expect(all.className).toContain('bg-accent');
     expect(mains.className).toContain('bg-card');
     await userEvent.click(mains);
     expect(mains).toHaveAttribute('aria-selected', 'true');
-    expect(mains.className).toContain('bg-primary/10');
+    expect(mains.className).toContain('bg-accent');
     expect(screen.getByRole('tab', { name: /^Drinks\s*16$/ }).className).toContain('rounded-full');
   });
 
