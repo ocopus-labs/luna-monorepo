@@ -20,7 +20,7 @@
   import CartLines from '$lib/store/CartLines.svelte';
   import StoreHeader from '$lib/store/StoreHeader.svelte';
   import { tableStore } from '$lib/store/context.svelte';
-  import { money, storeClient } from '$lib/store/customer.svelte';
+  import { afterRateLimit, money, storeClient } from '$lib/store/customer.svelte';
 
   /**
    * QR checkout (PRD 06 §5.8): name and phone, Place (one key per attempt),
@@ -99,11 +99,11 @@
     attempts.write(attempt);
     placing = true;
     try {
-      const result = await placeTableOrder(storeClient(), slug, {
+      const result = await afterRateLimit(() => placeTableOrder(storeClient(), slug, {
         ...body,
         idempotencyKey: attempt.key,
         ...(askPin && { tablePin: pin }),
-      } as never);
+      } as never));
       const bound: CheckoutAttempt = {
         ...attempt,
         orderId: result.orderId,
@@ -122,7 +122,7 @@
   }
 
   function handleError(err: unknown) {
-    if (!(err instanceof ApiError)) {
+    if (!(err instanceof ApiError) || err.status === 0 || err.status >= 500) {
       placeError = { title: 'We couldn’t reach the restaurant', body: 'Check your connection and try again. You won’t order twice.' };
       return;
     }

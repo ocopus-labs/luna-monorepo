@@ -2,7 +2,7 @@
   import { Button, Icon, QuantityStepper, cn } from '@ocopus/ui';
   import type { MenuItem } from '@ocopus/client-core';
   import VegMark from '$lib/catalog/VegMark.svelte';
-  import { money } from './customer.svelte';
+  import { menuMoney as money } from './customer.svelte';
 
   /**
    * One menu row (brief §3.1): text on the left, a 1:1 photo on the right with
@@ -31,7 +31,7 @@
 </script>
 
 <article
-  class={cn('flex gap-4 py-5', !item.isAvailable && 'opacity-55')}
+  class="flex gap-4 py-5"
   aria-labelledby={headingId}
 >
   <div class="min-w-0 flex-1">
@@ -68,7 +68,7 @@
         decoding="async"
         width="112"
         height="112"
-        class="size-28 rounded-xl bg-muted object-cover"
+        class={cn('size-28 rounded-xl bg-muted object-cover', !item.isAvailable && 'opacity-50 grayscale')}
       />
     {/if}
     <div class={cn('relative z-10 w-24', item.image && '-mt-5')}>

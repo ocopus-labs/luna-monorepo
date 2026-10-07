@@ -37,7 +37,7 @@
   import SignInSheet from '$lib/store/SignInSheet.svelte';
   import StoreHeader from '$lib/store/StoreHeader.svelte';
   import { onlineStore, storeStatus } from '$lib/store/context.svelte';
-  import { customer, money, storeClient } from '$lib/store/customer.svelte';
+  import { afterRateLimit, customer, money, storeClient } from '$lib/store/customer.svelte';
   import { payWithRazorpay, verifyWithRetry } from '$lib/store/razorpay';
 
   /**
@@ -46,8 +46,10 @@
    * (ONL-FR-26); once the order exists, payment retries stay on it
    * (ONL-FR-27); a stored attempt is recovered by its order id (ONL-FR-28).
    */
-  const { config, cart, slug } = onlineStore();
-  const currency = config.business.currency;
+  const store = onlineStore();
+  const config = $derived(store.config);
+  const { cart, slug } = store;
+  const currency = $derived(config.business.currency);
   const menuHref = `/order-online/${slug}`;
   const attempts = attemptStore(browserStorage(), `online:${slug}`);
 
@@ -266,7 +268,9 @@
           lng: draft.pin.lng,
         }).catch(() => undefined);
       }
-      const placed = await checkoutOnline(storeClient(), slug, { ...body, idempotencyKey: attempt.key });
+      const placed = await afterRateLimit(() =>
+        checkoutOnline(storeClient(), slug, { ...body, idempotencyKey: attempt.key }),
+      );
       const bound: CheckoutAttempt = {
         ...attempt,
         orderId: placed.orderId,
@@ -379,7 +383,7 @@
   }
 
   function handlePlaceError(err: unknown) {
-    if (!(err instanceof ApiError)) {
+    if (!(err instanceof ApiError) || err.status === 0 || err.status >= 500) {
       placeError = { title: 'We couldn’t reach the restaurant', body: 'Check your connection and try again. You won’t be charged twice.' };
       return;
     }
@@ -578,7 +582,7 @@
               <Field.Root class="mt-3" invalid={cart.quote?.coupon?.applied === false}>
                 <Field.Label class="sr-only">Coupon code</Field.Label>
                 <div class="flex gap-2">
-                  <Input bind:value={couponInput} placeholder="Coupon code" autocapitalize="characters" class="h-12 flex-1 text-base uppercase" />
+                  <Input bind:value={couponInput} placeholder="Enter a coupon code" autocapitalize="characters" class="h-12 flex-1 text-base uppercase placeholder:normal-case" />
                   <Button variant="outline" size="touch" onclick={applyCoupon} disabled={!couponInput.trim()}>Apply</Button>
                 </div>
                 {#if cart.quote?.coupon && !cart.quote.coupon.applied}

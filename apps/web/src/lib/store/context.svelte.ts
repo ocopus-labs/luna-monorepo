@@ -18,7 +18,8 @@ const KEY = Symbol('store');
 export interface OnlineStore {
   readonly mode: 'online';
   readonly slug: string;
-  readonly config: StoreConfig;
+  /** Re-read in the browser (open / closed stays current on a long-open tab). */
+  config: StoreConfig;
   readonly menu: StoreMenu;
   readonly cart: CartState;
 }
@@ -40,7 +41,19 @@ export function provideOnlineStore(slug: string, config: StoreConfig, menu: Stor
     store: onlineCartStore(browserStorage(), slug),
     defaultOrderType: config.orderTypes[0] ?? 'takeaway',
   });
-  const store: OnlineStore = { mode: 'online', slug, config, menu, cart };
+  const holder = $state({ config });
+  const store: OnlineStore = {
+    mode: 'online',
+    slug,
+    get config() {
+      return holder.config;
+    },
+    set config(next: StoreConfig) {
+      holder.config = next;
+    },
+    menu,
+    cart,
+  };
   setContext(KEY, store);
   return store;
 }

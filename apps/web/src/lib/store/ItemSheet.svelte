@@ -23,7 +23,7 @@
     type StoreCartLine,
   } from '@ocopus/client-core';
   import VegMark from '$lib/catalog/VegMark.svelte';
-  import { money } from './customer.svelte';
+  import { menuMoney as money } from './customer.svelte';
 
   /**
    * The item sheet (brief §3.1): options by group with their rule, removals,

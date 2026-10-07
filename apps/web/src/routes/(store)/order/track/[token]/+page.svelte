@@ -315,7 +315,7 @@
             {/each}
           </ol>
           <div class="mt-2 flex justify-between text-xs text-background/60 dark:text-muted-foreground" aria-hidden="true">
-            {#each steps as s (s.id)}<span class="w-11 text-center">{s.label}</span>{/each}
+            {#each steps as s (s.id)}<span class="flex w-11 justify-center whitespace-nowrap">{s.label}</span>{/each}
           </div>
         {/if}
       </section>

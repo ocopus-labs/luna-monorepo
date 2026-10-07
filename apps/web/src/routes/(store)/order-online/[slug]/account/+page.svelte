@@ -46,7 +46,9 @@
    * signed-in devices, data export and deletion. One page, sections divided
    * by hairlines; each section loads and fails on its own.
    */
-  const { config, menu, cart, slug } = onlineStore();
+  const store = onlineStore();
+  const config = $derived(store.config);
+  const { menu, cart, slug } = store;
   const storeHref = `/order-online/${slug}`;
 
   type Load<T> = { state: 'loading' } | { state: 'ready'; value: T } | { state: 'error' };

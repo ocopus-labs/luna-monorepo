@@ -1,4 +1,5 @@
 import {
+  ApiError,
   browserStorage,
   clearCustomerAttempts,
   createCustomerClient,
@@ -79,4 +80,36 @@ export async function signOutCustomer(): Promise<void> {
 /** Money in the business currency, `en-IN` grouping (₹1,23,456.00). */
 export function money(amount: number, currency: string): string {
   return formatMoney(amount, currency);
+}
+
+/**
+ * A menu price: whole rupees when there are no paise (₹320, not ₹320.00), as
+ * Indian menus print them. Bills and totals keep `money` (GST has paise).
+ */
+export function menuMoney(amount: number, currency: string): string {
+  if (!Number.isInteger(amount)) return money(amount, currency);
+  try {
+    return new Intl.NumberFormat('en-IN', {
+      style: 'currency',
+      currency,
+      maximumFractionDigits: 0,
+    }).format(amount);
+  } catch {
+    return money(amount, currency);
+  }
+}
+
+/**
+ * Place with the same idempotency key again after a 429, once, after the
+ * server's delay (PRD 06 §7: "place: same key after delay"; capped at 10 s).
+ */
+export async function afterRateLimit<T>(call: () => Promise<T>): Promise<T> {
+  try {
+    return await call();
+  } catch (err) {
+    if (!(err instanceof ApiError) || err.status !== 429) throw err;
+    const wait = Math.min(10, Math.max(1, err.retryAfterSeconds ?? 5));
+    await new Promise((r) => setTimeout(r, wait * 1000));
+    return call();
+  }
 }

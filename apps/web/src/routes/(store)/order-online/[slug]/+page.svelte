@@ -15,7 +15,8 @@
   import { applyReorder } from '$lib/store/reorder';
 
   const store = onlineStore();
-  const { config, menu, cart, slug } = store;
+  const config = $derived(store.config);
+  const { menu, cart, slug } = store;
 
   const status = $derived(storeStatus(config.store, config.business.timezone, config.estimatedPrepTime));
   const closed = $derived(!config.store.isOpen);

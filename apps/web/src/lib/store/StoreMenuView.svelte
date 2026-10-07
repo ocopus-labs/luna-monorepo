@@ -17,7 +17,7 @@
   import MenuItemRow from './MenuItemRow.svelte';
   import StoreHeader from './StoreHeader.svelte';
   import type { CartState } from './cart-state.svelte';
-  import { money } from './customer.svelte';
+  import { menuMoney, money } from './customer.svelte';
 
   /**
    * The menu surface (brief §3, U01) for the storefront and the QR table:
@@ -276,7 +276,7 @@
                   </div>
                   <p class="mt-3 line-clamp-2 min-h-10 text-sm leading-5 font-medium">{item.name}</p>
                   <div class="mt-2 flex items-center justify-between gap-2">
-                    <p class="text-[0.9375rem] font-semibold tabular-nums">{money(item.price, currency)}</p>
+                    <p class="text-[0.9375rem] font-semibold tabular-nums">{menuMoney(item.price, currency)}</p>
                     <IconButton
                       label={`Add ${item.name}`}
                       icon="plus"
