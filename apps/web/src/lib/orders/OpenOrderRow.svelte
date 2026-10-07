@@ -28,32 +28,29 @@
   const source = $derived(sourceLabel(order));
 </script>
 
-<div class="flex flex-col gap-1.5 py-3">
-  <div class="flex items-baseline justify-between gap-3">
-    <a
-      {href}
-      class="flex min-w-0 items-baseline gap-2 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+<!-- Phone: three rows. From md: who and what on the left, kitchen and age on the right. -->
+<div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5 py-3">
+  <a
+    {href}
+    class="flex min-w-0 items-baseline gap-2 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+  >
+    <span class="text-[1.0625rem] leading-6 font-semibold tracking-tight text-foreground tabular-nums hover:underline"
+      >{shortNumber(order)}</span
     >
-      <span class="text-[1.0625rem] leading-6 font-semibold tracking-tight text-foreground tabular-nums hover:underline"
-        >{shortNumber(order)}</span
-      >
-      <span class="truncate text-sm text-muted-foreground">{placeLabel(order)}</span>
-      {#if source}<Badge tone="info" class="h-5 px-1.5">{source}</Badge>{/if}
-    </a>
-    <AgeText from={order.createdAt} target={order.targetAt} {now} />
-  </div>
-  <div class="flex items-center justify-between gap-3">
-    <span class="min-w-0 truncate text-[0.8125rem] text-muted-foreground">{itemsSummary(order)}</span>
-    <Readiness {order} />
-  </div>
-  <div class="flex min-h-11 items-center justify-between gap-3">
-    <span class="text-[0.8125rem] text-muted-foreground">
-      {pay.label}{#if order.balanceDueMinor > 0n}<span class="mx-1" aria-hidden="true">·</span><span class="font-medium text-foreground tabular-nums"
-          >{money(order.balanceDueMinor, order.currency)} due</span
-        >{/if}
-    </span>
+    <span class="truncate text-sm text-muted-foreground">{placeLabel(order)}</span>
+    {#if source}<Badge tone="info" class="h-5 px-1.5">{source}</Badge>{/if}
+  </a>
+  <AgeText from={order.createdAt} target={order.targetAt} {now} class="justify-self-end" />
+  <span class="min-w-0 truncate text-[0.8125rem] text-muted-foreground">{itemsSummary(order)}</span>
+  <Readiness {order} class="justify-self-end" />
+  <span class="text-[0.8125rem] text-muted-foreground">
+    {pay.label}{#if order.balanceDueMinor > 0n}<span class="mx-1" aria-hidden="true">·</span><span
+        class="font-medium text-foreground tabular-nums">{money(order.balanceDueMinor, order.currency)} due</span
+      >{/if}
+  </span>
+  <span class="flex min-h-11 items-center justify-self-end">
     {#if canAct}
       <OrderVerb {order} {businessId} {client} {onChanged} {onTakePayment} size="md" />
     {/if}
-  </div>
+  </span>
 </div>

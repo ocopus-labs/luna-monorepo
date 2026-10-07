@@ -24,8 +24,8 @@ const HEIGHT: Record<number, number> = { 375: 812, 768: 1024, 1024: 768, 1280: 8
 interface State {
   name: string;
   dir: 'orders' | 'kds';
-  /** Path under the business, e.g. `/orders/pending`. */
-  path: (s: OrdersScenario) => string;
+  /** Path under the business, e.g. `/orders/pending`; null skips the state (missing seed data). */
+  path: (s: OrdersScenario) => string | null;
   host?: 'main' | 'nokds';
   widths: readonly number[];
   setup?: (page: Page) => Promise<unknown>;
@@ -105,7 +105,7 @@ test('orders screens', async ({ browser }) => {
         await p.getByRole('button', { name: /Paneer tikka/ }).first().click();
       },
     },
-    { name: 'o09-detail-self-report', dir: 'orders', path: (x) => `/orders/${x.reported.id}`, widths: D },
+    { name: 'o09-detail-self-report', dir: 'orders', path: (x) => (x.reported ? `/orders/${x.reported.id}` : null), widths: D },
     { name: 'o10-detail-refunded', dir: 'orders', path: (x) => `/orders/${x.completed.id}`, widths: D },
     {
       name: 'o11-refund-dialog',
@@ -178,6 +178,7 @@ test('orders screens', async ({ browser }) => {
   for (const state of states) {
     if (only && !only.some((prefix) => state.name.startsWith(prefix))) continue;
     const who = state.host ?? 'main';
+    if (state.path(s) === null) continue;
     const page = await as(who);
     const host = hosts[who];
     for (const width of state.widths) {

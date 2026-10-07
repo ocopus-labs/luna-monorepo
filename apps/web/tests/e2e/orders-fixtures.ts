@@ -131,6 +131,13 @@ export async function orderTotal(host: Owner, orderId: string): Promise<number> 
   return Number((r.order ?? r).pricing!.total);
 }
 
+/** The public QR routes' hourly per-IP limit is spent (20 orders an hour). */
+export class QrLimitError extends Error {
+  constructor(readonly retryAfterSeconds: number) {
+    super(`QR ordering is rate-limited for ${retryAfterSeconds} s`);
+  }
+}
+
 /** Let customers order from a QR at the table (the approval queue's main source). */
 export async function enableQrOrdering(host: Owner): Promise<void> {
   await host.call('PUT', `${base(host)}/ordering/settings`, { selfOrderEnabled: true, requirePrepayment: false });
@@ -151,7 +158,9 @@ export async function qrOrder(
       body: JSON.stringify({ tableNumber, customerName, customerPhone: phone, items, idempotencyKey: key() }),
     });
     if (res.status === 429 && attempt < 8) {
-      await sleep((Number(res.headers.get('retry-after') ?? 5) + 0.5) * 1000);
+      const wait = Number(res.headers.get('retry-after') ?? 5);
+      if (wait > 30) throw new QrLimitError(wait);
+      await sleep((wait + 0.5) * 1000);
       continue;
     }
     if (!res.ok) throw new Error(`QR place: ${res.status} ${await res.text()}`);
@@ -174,7 +183,9 @@ export async function selfReport(trackingToken: string, amount: number, referenc
       body: JSON.stringify({ amount, method: 'upi', transactionReference: reference }),
     });
     if (res.status === 429 && attempt < 8) {
-      await sleep((Number(res.headers.get('retry-after') ?? 5) + 0.5) * 1000);
+      const wait = Number(res.headers.get('retry-after') ?? 5);
+      if (wait > 30) throw new QrLimitError(wait);
+      await sleep((wait + 0.5) * 1000);
       continue;
     }
     if (!res.ok) throw new Error(`self-report: ${res.status} ${await res.text()}`);
@@ -194,8 +205,9 @@ export interface OrdersScenario {
   urgent: SeededOrder;
   ready: SeededOrder;
   completed: SeededOrder;
-  waiting: { id: string; orderNumber: string };
-  reported: { id: string; orderNumber: string };
+  /** Null when the QR routes' hourly limit was spent; QR-dependent tests skip. */
+  waiting: { id: string; orderNumber: string } | null;
+  reported: { id: string; orderNumber: string } | null;
   kdsOn: boolean;
 }
 
@@ -241,13 +253,23 @@ export async function seedOrdersScenario(host: Owner): Promise<OrdersScenario> {
   await allItems(host, ready, 'ready');
 
   const qr = { menuItemId: menu.paneer, name: 'Paneer tikka', quantity: 1, basePrice: 260 };
-  const reportedOrder = await qrOrder(host, 'P1', 'Arjun Kapoor', '9876500011', [qr, { ...qr, menuItemId: menu.chai, name: 'Masala chai', basePrice: 40, quantity: 2 }]);
-  await accept(host, reportedOrder.id);
-  await selfReport(reportedOrder.trackingToken, await orderTotal(host, reportedOrder.id));
-  const waiting = await qrOrder(host, 'T1', 'Priya Sharma', '9876500022', [
+  let reportedOrder: { id: string; orderNumber: string } | null = null;
+  let waiting: { id: string; orderNumber: string } | null = null;
+  try {
+    const placed = await qrOrder(host, 'P1', 'Arjun Kapoor', '9876500011', [
+      qr,
+      { ...qr, menuItemId: menu.chai, name: 'Masala chai', basePrice: 40, quantity: 2 },
+    ]);
+    await accept(host, placed.id);
+    await selfReport(placed.trackingToken, await orderTotal(host, placed.id));
+    reportedOrder = placed;
+    waiting = await qrOrder(host, 'T1', 'Priya Sharma', '9876500022', [
     { ...qr, quantity: 2 },
     { menuItemId: menu.soda, name: 'Lime soda', quantity: 2, basePrice: 90, modifiers: { specialInstructions: 'No ice' } },
   ]);
 
+  } catch (error) {
+    if (!(error instanceof QrLimitError)) throw error;
+  }
   return { menu, tables, dineIn, takeaway, urgent, ready, completed, waiting, reported: reportedOrder, kdsOn };
 }

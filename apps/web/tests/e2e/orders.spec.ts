@@ -120,14 +120,16 @@ test('a list that fails shows an error with Retry, not the empty state (ORD-FR-1
 });
 
 test('a QR order arrives in Approval live; STAFF see it read-only', async ({ browser }) => {
+  test.skip(!s.waiting || !s.reported, 'QR ordering is rate-limited (20 an hour per IP); run again later.');
   const page = await open(browser, staff.email, '/orders/pending-approval');
-  const waitingShort = s.waiting.orderNumber.split('-').at(-1)!;
+  const waitingShort = s.waiting!.orderNumber.split('-').at(-1)!;
   await expect(page.getByText(waitingShort, { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Accept' })).toHaveCount(0);
   await expect(page.getByText('Waiting for a manager').first()).toBeVisible();
 });
 
 test('a manager accepts; a second decision says it was already handled (ORD-FR-48)', async ({ browser }) => {
+  test.skip(!s.waiting || !s.reported, 'QR ordering is rate-limited (20 an hour per IP); run again later.');
   const fresh = await qrOrder(host, 'T2', 'Kabir Rao', '9876500033', [
     { menuItemId: s.menu.chai, name: 'Masala chai', quantity: 1, basePrice: 40 },
   ]);
@@ -153,7 +155,8 @@ test('a manager accepts; a second decision says it was already handled (ORD-FR-4
 });
 
 test('an open self-report blocks a second collection until decided (ORD-FR-29)', async ({ browser }) => {
-  const page = await open(browser, host.email, `/orders/${s.reported.id}`);
+  test.skip(!s.waiting || !s.reported, 'QR ordering is rate-limited (20 an hour per IP); run again later.');
+  const page = await open(browser, host.email, `/orders/${s.reported!.id}`);
   await expect(page.getByText('Payment reported by the customer')).toBeVisible();
   await expect(page.getByRole('button', { name: /^Take payment/ })).toHaveCount(0);
   await expect(page.getByText("Confirm or reject the customer's report first.")).toBeVisible();
@@ -165,8 +168,9 @@ test('an open self-report blocks a second collection until decided (ORD-FR-29)',
 });
 
 test('confirming the report sends the loaded updatedAt and settles the bill (ORD-FR-27)', async ({ browser }) => {
+  test.skip(!s.waiting || !s.reported, 'QR ordering is rate-limited (20 an hour per IP); run again later.');
   const bodies: Record<string, unknown>[] = [];
-  const page = await open(browser, host.email, `/orders/${s.reported.id}`, (p) =>
+  const page = await open(browser, host.email, `/orders/${s.reported!.id}`, (p) =>
     p.on('request', (r: Request) => {
     if (r.method() === 'POST' && r.url().includes('/self-reports/')) bodies.push(r.postDataJSON() ?? {});
     }),
