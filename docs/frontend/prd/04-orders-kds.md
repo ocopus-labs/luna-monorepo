@@ -240,7 +240,7 @@ Order status derived from items (`deriveOrderStatus`, cancelled items ignored): 
 
 | Method + path | Use |
 |---|---|
-| `GET /orders/stats`, `GET /orders/active[?stationId]`, `GET /orders?status&orderType&fromDate&toDate&limit&offset`, `GET /orders/by-number/:n`, `GET /orders/:id`, `GET /orders/export` | Lists, detail, export |
+| `GET /orders/stats`, `GET /orders/active[?stationId&excludePendingApproval]`, `GET /orders?status&paymentStatus&orderType&fromDate&toDate&completedFrom&completedTo&limit&offset`, `GET /orders/summary` (same filters), `GET /orders/by-number/:n`, `GET /orders/:id`, `GET /orders/export` | Lists, aggregate, detail, export |
 | `PATCH /orders/:id/status {status, reason?}` | Status (not for approval, BE-29) |
 | `POST /orders/:id/accept`, `POST /orders/:id/reject {reason?}` | Approval (MANAGER+) |
 | `POST /orders/:id/items`, `PATCH /orders/:id/items/quantity`, `DELETE /orders/:id/items/:itemId`, `PATCH /orders/:id/items/:itemId/cancel {reason}`, `PATCH /orders/:id/items/:itemId/status {status}`, `PATCH /orders/:id/items/bulk-status {itemIds, status}` | Items; responses may carry `refundDue` |
@@ -351,23 +351,23 @@ Order status derived from items (`deriveOrderStatus`, cancelled items ignored): 
 |---|---|---|
 | BE-15 Plan from the business owner + `PLAN_FEATURE_REQUIRED` | queued | ORD-FR-50 |
 | BE-28 STAFF masked gateway read | decided, not queued | ORD-FR-22 |
-| BE-29 One MANAGER+ approval policy (restrict `PATCH /status` from `pending_approval`) | decided | ORD-FR-47 |
+| BE-29 One MANAGER+ approval policy (restrict `PATCH /status` from `pending_approval`) | **done** (`feat/orders-api`): `ORDER_APPROVAL_REQUIRES_MANAGER` 403, `ORDER_ALREADY_DECIDED` 409 | ORD-FR-47 |
 | BE-44 Refund automation on reject of prepaid orders | queued | ORD-FR-48 |
-| BE-46 Bust `@HttpCacheTTL` on writes | not queued | ORD-FR-06 |
-| BE-47 `paymentStatus` filter on `GET /orders` | not queued | ORD-FR-11 |
+| BE-46 Bust `@HttpCacheTTL` on writes | **done** (`feat/orders-api`): `orders/stats` uncached | ORD-FR-06 |
+| BE-47 `paymentStatus` filter on `GET /orders` | **done** (`feat/orders-api`) | ORD-FR-11 |
 | BE-52 Settlement, refunds, self-report | done (`f8599ec`) | §5.5, §5.6 |
 | BE-53 Authenticated sockets, display channel | done | ORD-FR-17, -59, -63 |
-| **BE-ORD-01** (new) Server aggregate (count, gross, refunds, net) for an order filter (status, type, date range) | not queued | ORD-FR-10, -13 |
-| **BE-ORD-02** (new) Filter `GET /orders` by completion time (`completedFrom/To`) | not queued | ORD-FR-13 |
-| **BE-ORD-03** (new) Emit `order:updated` on every payment, refund, self-report and settlement write | not queued | ORD-FR-19 (polling until then) |
-| **BE-ORD-04** (new) Actor names in `auditTrail` responses | not queued | ORD-FR-24 |
+| **BE-ORD-01** (new) Server aggregate (count, gross, refunds, net) for an order filter (status, type, date range) | **done** (`feat/orders-api`): `GET /orders/summary` | ORD-FR-10, -13 |
+| **BE-ORD-02** (new) Filter `GET /orders` by completion time (`completedFrom/To`) | **done** (`feat/orders-api`): from inclusive, to exclusive, ISO instants | ORD-FR-13 |
+| **BE-ORD-03** (new) Emit `order:updated` on every payment, refund, self-report and settlement write | **done** (`feat/orders-api`) | ORD-FR-19 (polling until then) |
+| **BE-ORD-04** (new) Actor names in `auditTrail` responses | **done** (`feat/orders-api`): `performedByName` | ORD-FR-24 |
 | C1 follow-up: re-check membership on open sockets | open (FIX-LOG) | ORD-FR-59 forced leave |
-| **BE-ORD-05** (new) KDS query excludes `pending_approval` orders | decided (Q53), not queued | ORD-FR-51 |
-| **BE-ORD-06** (new) `idempotencyKey` on `ProcessRefundDto`, one refund per key | decided (Q51, **P0, release blocker**), not queued | ORD-FR-36 |
+| **BE-ORD-05** (new) KDS query excludes `pending_approval` orders | **done** (`feat/orders-api`): `GET /orders/active?excludePendingApproval=true` (implied by `stationId`) | ORD-FR-51 |
+| **BE-ORD-06** (new) `idempotencyKey` on `ProcessRefundDto`, one refund per key | **done** (release-blocker batch; re-verified in `feat/orders-api`) | ORD-FR-36 |
 | BE-POS-03 Manager PIN approval (PRD 03) | decided (2026-10-06), not queued | ORD-FR-71 |
 | BE-POS-06 Pending gateway attempt per order + audited clear (PRD 03) | decided (Q43), not queued | ORD-FR-23, -72 |
 | Q33 revenue fields on `orders/stats` restricted to MANAGER+ and ACCOUNTANT (PRD 14) | decided, not queued | ORD-FR-05 |
-| **BE-DR-05** Default order target time: item `preparationTime` copied onto the order, or a business prep-time setting | queued (FIX-LOG) | ORD-FR-55 (Late flag for orders created without `estimatedMinutes`) |
+| **BE-DR-05** Default order target time: item `preparationTime` copied onto the order, or a business prep-time setting | **done** (`feat/orders-api`): longest line `preparationTime`, else 15 min | ORD-FR-55 (Late flag for orders created without `estimatedMinutes`) |
 
 **Open questions:** none; all resolved (see [OPEN-QUESTIONS.md](OPEN-QUESTIONS.md)).
 

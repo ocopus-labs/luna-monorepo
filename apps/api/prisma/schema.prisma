@@ -674,6 +674,7 @@ model Order {
   @@index([restaurantId, paymentStatus, createdAt(sort: Desc)])
   @@index([restaurantId, status, paymentStatus])
   @@index([restaurantId, deletedAt, createdAt(sort: Desc)])
+  @@index([restaurantId, actualCompletionTime(sort: Desc)])
   @@map("orders")
 }
 

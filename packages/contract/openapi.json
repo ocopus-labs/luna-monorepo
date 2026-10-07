@@ -3121,6 +3121,9 @@
             "$ref": "#/components/schemas/DiscountDto"
           },
           "estimatedMinutes": {
+            "description": "Target prep time in minutes; sets `estimatedCompletionTime`. When absent\n(or 0) the server defaults it from the lines' menu `preparationTime`\n(the longest), else 15 minutes (BE-DR-05).",
+            "maximum": 1440,
+            "minimum": 0,
             "type": "number"
           },
           "idempotencyKey": {
@@ -5330,6 +5333,36 @@
         ],
         "type": "object"
       },
+      "OrderAuditEntryDto": {
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "details": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "performedAt": {
+            "type": "string"
+          },
+          "performedBy": {
+            "description": "A user id, or `customer` / `system` / a gateway name for non-staff.",
+            "type": "string"
+          },
+          "performedByName": {
+            "description": "Display name for `performedBy`: the user's name, \"Customer\", \"System\",\nthe gateway (\"Razorpay\"), or null for a user that no longer exists.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "performedBy",
+          "performedByName",
+          "performedAt"
+        ],
+        "type": "object"
+      },
       "OrderCustomerAddressDto": {
         "properties": {
           "city": {
@@ -5371,8 +5404,20 @@
         },
         "type": "object"
       },
-      "OrderDto": {
+      "OrderDetailDto": {
         "properties": {
+          "actualCompletionTime": {
+            "description": "When the order was completed; the BE-ORD-02 filter reads this.",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "auditTrail": {
+            "items": {
+              "$ref": "#/components/schemas/OrderAuditEntryDto"
+            },
+            "type": "array"
+          },
           "balanceDue": {
             "description": "Decimal as a string, e.g. \"120.00\".",
             "type": "string"
@@ -5391,6 +5436,208 @@
           "customerInfo": {
             "additionalProperties": true,
             "type": "object"
+          },
+          "estimatedCompletionTime": {
+            "description": "Target time for the kitchen (BE-DR-05): from `estimatedMinutes`, else the\nlongest line `preparationTime`, else 15 minutes after creation. Null on\norders created before the default existed and on QR/online orders.",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "invoiceNumber": {
+            "nullable": true,
+            "type": "string"
+          },
+          "items": {
+            "description": "Line items as stored on the order (JSON).",
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "orderSource": {
+            "enum": [
+              "pos",
+              "appointment",
+              "customer_qr",
+              "online"
+            ],
+            "type": "string"
+          },
+          "orderType": {
+            "enum": [
+              "delivery",
+              "online",
+              "dine_in",
+              "takeaway"
+            ],
+            "type": "string"
+          },
+          "paymentStatus": {
+            "enum": [
+              "pending",
+              "partially_refunded",
+              "refunded",
+              "partial",
+              "paid"
+            ],
+            "type": "string"
+          },
+          "payments": {
+            "description": "Payment rows on the order (Prisma rows; Decimals as strings).",
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "pricing": {
+            "$ref": "#/components/schemas/OrderPricingDto"
+          },
+          "priority": {
+            "enum": [
+              "normal",
+              "low",
+              "high",
+              "urgent"
+            ],
+            "type": "string"
+          },
+          "restaurantId": {
+            "type": "string"
+          },
+          "staff": {
+            "properties": {
+              "email": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "nullable": true,
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "email"
+            ],
+            "type": "object"
+          },
+          "staffId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "staffName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "ready",
+              "cancelled",
+              "completed",
+              "refunded",
+              "pending_approval",
+              "preparing",
+              "serving"
+            ],
+            "type": "string"
+          },
+          "table": {
+            "additionalProperties": true,
+            "nullable": true,
+            "type": "object"
+          },
+          "tableId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "tableNumber": {
+            "nullable": true,
+            "type": "string"
+          },
+          "timestamps": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "orderNumber",
+          "restaurantId",
+          "orderSource",
+          "orderType",
+          "status",
+          "priority",
+          "paymentStatus",
+          "balanceDue",
+          "currency",
+          "items",
+          "pricing",
+          "customerInfo",
+          "createdAt",
+          "updatedAt",
+          "auditTrail",
+          "timestamps",
+          "payments"
+        ],
+        "type": "object"
+      },
+      "OrderDetailResponseDto": {
+        "properties": {
+          "order": {
+            "$ref": "#/components/schemas/OrderDetailDto"
+          }
+        },
+        "required": [
+          "order"
+        ],
+        "type": "object"
+      },
+      "OrderDto": {
+        "properties": {
+          "actualCompletionTime": {
+            "description": "When the order was completed; the BE-ORD-02 filter reads this.",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "balanceDue": {
+            "description": "Decimal as a string, e.g. \"120.00\".",
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "customerId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "customerInfo": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "estimatedCompletionTime": {
+            "description": "Target time for the kitchen (BE-DR-05): from `estimatedMinutes`, else the\nlongest line `preparationTime`, else 15 minutes after creation. Null on\norders created before the default existed and on QR/online orders.",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
           },
           "id": {
             "type": "string"
@@ -5554,6 +5801,25 @@
           "id",
           "name",
           "price"
+        ],
+        "type": "object"
+      },
+      "OrderListResponseDto": {
+        "properties": {
+          "orders": {
+            "items": {
+              "$ref": "#/components/schemas/OrderDto"
+            },
+            "type": "array"
+          },
+          "total": {
+            "description": "Matching orders across all pages.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "orders",
+          "total"
         ],
         "type": "object"
       },
@@ -6044,6 +6310,49 @@
           "netPaid",
           "tips",
           "balanceDue"
+        ],
+        "type": "object"
+      },
+      "OrderSummaryDto": {
+        "properties": {
+          "count": {
+            "description": "Matching orders, any status (equals the list `total`).",
+            "type": "number"
+          },
+          "gross": {
+            "description": "Sum of `pricing.total` over the revenue orders.",
+            "type": "number"
+          },
+          "net": {
+            "description": "`gross − refunds`. Equals the stats \"net revenue\" for the same orders\n(a fully refunded order nets to 0).",
+            "type": "number"
+          },
+          "refunds": {
+            "description": "Credit-note value of their COMPLETED refunds (pending/failed gateway\nrefunds don't count), capped per order at its total.",
+            "type": "number"
+          },
+          "revenueOrders": {
+            "description": "Matching orders that were invoiced: `completed` with payment status\n`paid`, `partially_refunded` or `refunded`. Gross, refunds and net are\nover these.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "count",
+          "revenueOrders",
+          "gross",
+          "refunds",
+          "net"
+        ],
+        "type": "object"
+      },
+      "OrderSummaryResponseDto": {
+        "properties": {
+          "summary": {
+            "$ref": "#/components/schemas/OrderSummaryDto"
+          }
+        },
+        "required": [
+          "summary"
         ],
         "type": "object"
       },
@@ -6629,6 +6938,15 @@
         ],
         "type": "object"
       },
+      "RejectOrderDto": {
+        "properties": {
+          "reason": {
+            "maxLength": 500,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "RejectSelfReportDto": {
         "properties": {
           "expectedUpdatedAt": {
@@ -6932,7 +7250,24 @@
         "type": "object"
       },
       "SendReceiptDto": {
-        "properties": {},
+        "properties": {
+          "channel": {
+            "enum": [
+              "email",
+              "whatsapp"
+            ],
+            "type": "string"
+          },
+          "recipient": {
+            "description": "An email address (`email`) or a phone number with country code (`whatsapp`).",
+            "maxLength": 320,
+            "type": "string"
+          }
+        },
+        "required": [
+          "channel",
+          "recipient"
+        ],
         "type": "object"
       },
       "SetEnabledDto": {
@@ -18179,57 +18514,104 @@
             }
           },
           {
+            "description": "Default 20; values above 100 are clamped to 100.",
             "in": "query",
-            "name": "status",
-            "required": true,
+            "name": "limit",
+            "required": false,
             "schema": {
-              "type": "string"
+              "minimum": 1,
+              "type": "number"
             }
           },
           {
             "in": "query",
-            "name": "paymentStatus",
-            "required": true,
+            "name": "offset",
+            "required": false,
             "schema": {
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "active",
+                "ready",
+                "cancelled",
+                "completed",
+                "refunded",
+                "pending_approval",
+                "preparing",
+                "serving"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "BE-47: `pending`, `partial`, `paid`, `partially_refunded`, `refunded`.",
+            "in": "query",
+            "name": "paymentStatus",
+            "required": false,
+            "schema": {
+              "enum": [
+                "pending",
+                "partially_refunded",
+                "refunded",
+                "partial",
+                "paid"
+              ],
               "type": "string"
             }
           },
           {
             "in": "query",
             "name": "orderType",
-            "required": true,
+            "required": false,
             "schema": {
+              "enum": [
+                "delivery",
+                "online",
+                "dine_in",
+                "takeaway"
+              ],
               "type": "string"
             }
           },
           {
+            "description": "Created at or after this instant (inclusive).",
             "in": "query",
             "name": "fromDate",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
           },
           {
+            "description": "Created at or before this instant (inclusive).",
             "in": "query",
             "name": "toDate",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
           },
           {
+            "description": "BE-ORD-02: completed (`actualCompletionTime`) at or after this instant\n(inclusive). Only completed orders have a completion time, so either\ncompletion bound limits the result to completed orders.",
             "in": "query",
-            "name": "limit",
-            "required": true,
+            "name": "completedFrom",
+            "required": false,
             "schema": {
               "type": "string"
             }
           },
           {
+            "description": "BE-ORD-02: completed strictly before this instant (exclusive end).",
             "in": "query",
-            "name": "offset",
-            "required": true,
+            "name": "completedTo",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -18237,9 +18619,17 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderListResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "summary": "Orders, newest first (newest-completed first when a completion window is\ngiven). Filters: status, paymentStatus (BE-47), orderType, created\n`fromDate`/`toDate` (inclusive), completed `completedFrom` (inclusive)\n/ `completedTo` (exclusive) (BE-ORD-02). ISO instants; the caller turns\nbusiness-timezone days into instants.",
         "tags": [
           "Order"
         ]
@@ -18296,11 +18686,22 @@
             }
           },
           {
+            "description": "KDS station view: only this station's not-yet-ready items, plus\n`_stationMeta`. Implies `excludePendingApproval`.",
             "in": "query",
             "name": "stationId",
-            "required": true,
+            "required": false,
             "schema": {
+              "maxLength": 100,
               "type": "string"
+            }
+          },
+          {
+            "description": "`true` for kitchen screens (BE-ORD-05): leave out `pending_approval`\norders, which the kitchen must not start before a manager accepts them.\nDefault `false`, so POS open orders and the overview's approval prompt\nstill see them.",
+            "in": "query",
+            "name": "excludePendingApproval",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -18309,6 +18710,7 @@
             "description": ""
           }
         },
+        "summary": "Open orders. Kitchen screens pass `excludePendingApproval=true` (or a\n`stationId`, which implies it) so unaccepted orders never reach the\nkitchen (BE-ORD-05); the POS and approval prompt omit it.",
         "tags": [
           "Order"
         ]
@@ -18438,6 +18840,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderDetailResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -18578,9 +18987,10 @@
             }
           },
           {
+            "description": "A day (its server-local calendar day); wins over `period`.",
             "in": "query",
             "name": "date",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -18588,8 +18998,16 @@
           {
             "in": "query",
             "name": "period",
-            "required": true,
+            "required": false,
             "schema": {
+              "enum": [
+                "today",
+                "yesterday",
+                "week",
+                "month",
+                "quarter",
+                "year"
+              ],
               "type": "string"
             }
           }
@@ -18599,6 +19017,122 @@
             "description": ""
           }
         },
+        "summary": "Uncached (BE-46): the overview refetches it right after an order or\npayment write and must see that write.",
+        "tags": [
+          "Order"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/orders/summary": {
+      "get": {
+        "operationId": "OrderController_getOrdersSummary",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "active",
+                "ready",
+                "cancelled",
+                "completed",
+                "refunded",
+                "pending_approval",
+                "preparing",
+                "serving"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "BE-47: `pending`, `partial`, `paid`, `partially_refunded`, `refunded`.",
+            "in": "query",
+            "name": "paymentStatus",
+            "required": false,
+            "schema": {
+              "enum": [
+                "pending",
+                "partially_refunded",
+                "refunded",
+                "partial",
+                "paid"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "orderType",
+            "required": false,
+            "schema": {
+              "enum": [
+                "delivery",
+                "online",
+                "dine_in",
+                "takeaway"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Created at or after this instant (inclusive).",
+            "in": "query",
+            "name": "fromDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Created at or before this instant (inclusive).",
+            "in": "query",
+            "name": "toDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "BE-ORD-02: completed (`actualCompletionTime`) at or after this instant\n(inclusive). Only completed orders have a completion time, so either\ncompletion bound limits the result to completed orders.",
+            "in": "query",
+            "name": "completedFrom",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "BE-ORD-02: completed strictly before this instant (exclusive end).",
+            "in": "query",
+            "name": "completedTo",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderSummaryResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "BE-ORD-01: count, gross, refunds and net over every order matching the\nsame filters as `GET …/orders` (not one page). Uncached.",
         "tags": [
           "Order"
         ]
@@ -18656,6 +19190,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderDetailResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -18690,6 +19231,7 @@
             "description": ""
           }
         },
+        "summary": "Accept a `pending_approval` order (MANAGER+, BE-29). 409\n`ORDER_ALREADY_DECIDED` when it was already accepted or rejected.",
         "tags": [
           "Order"
         ]
@@ -19171,12 +19713,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "properties": {
-                  "reason": {
-                    "type": "string"
-                  }
-                },
-                "type": "object"
+                "$ref": "#/components/schemas/RejectOrderDto"
               }
             }
           },
@@ -19187,6 +19724,7 @@
             "description": ""
           }
         },
+        "summary": "Reject a `pending_approval` order (MANAGER+, BE-29). 409\n`ORDER_ALREADY_DECIDED` when another manager got there first; a prepaid\norder answers 400 `REFUND_REQUIRED`.",
         "tags": [
           "Order"
         ]

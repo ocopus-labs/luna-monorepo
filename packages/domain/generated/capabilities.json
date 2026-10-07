@@ -12,7 +12,7 @@
     "api/auth/(.*)",
     "api/customer-auth/(.*)"
   ],
-  "routeCount": 512,
+  "routeCount": 513,
   "routes": [
     {
       "method": "GET",
@@ -7201,7 +7201,27 @@
       "allowInactiveBusiness": false,
       "throttle": null,
       "skipThrottle": false,
-      "cacheTtlSeconds": 15
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/orders/summary",
+      "routePath": "/business/:businessId/orders/summary",
+      "controller": "OrderController",
+      "handler": "getOrdersSummary",
+      "file": "src/modules/order/order.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
     },
     {
       "method": "GET",

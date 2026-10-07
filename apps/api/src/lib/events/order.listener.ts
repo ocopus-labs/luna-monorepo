@@ -6,9 +6,12 @@ import {
   OrderCreatedEvent,
   OrderCompletedEvent,
   OrderStatusChangedEvent,
+  ORDER_MONEY_CHANGED_EVENT,
+  OrderMoneyChangedEvent,
 } from './order.events';
 import { SubscriptionPlanChangedEvent } from './subscription.events';
 import { OrderGateway } from 'src/modules/order/order.gateway';
+import { PrismaService } from 'src/modules/prisma/prisma.service';
 
 @Injectable()
 export class OrderEventListener {
@@ -17,7 +20,39 @@ export class OrderEventListener {
   constructor(
     private readonly orderGateway: OrderGateway,
     @InjectQueue('order-events') private readonly orderEventsQueue: Queue,
+    private readonly prisma: PrismaService,
   ) {}
+
+  /**
+   * BE-ORD-03: a payment, refund, self-report, settlement or void committed.
+   * Re-read the order (tenant-scoped; resolving it from the payment when the
+   * writer only had the payment id) and push the same `order:updated` the
+   * order writers send, so every open screen refetches its money state.
+   */
+  @OnEvent(ORDER_MONEY_CHANGED_EVENT)
+  async handleOrderMoneyChanged(event: OrderMoneyChangedEvent) {
+    try {
+      let orderId = event.orderId;
+      if (!orderId && event.paymentId) {
+        const payment = await this.prisma.payment.findFirst({
+          where: { id: event.paymentId, restaurantId: event.businessId },
+          select: { orderId: true },
+        });
+        orderId = payment?.orderId ?? null;
+      }
+      if (!orderId) return;
+      const order = await this.prisma.order.findFirst({
+        where: { id: orderId, restaurantId: event.businessId },
+        include: { table: true },
+      });
+      if (!order) return;
+      this.orderGateway.emitOrderUpdated(event.businessId, order);
+    } catch (err) {
+      this.logger.warn(
+        `WebSocket emit failed for ${event.cause} change on order ${event.orderId ?? event.paymentId}: ${err}`,
+      );
+    }
+  }
 
   @OnEvent('order.created')
   async handleOrderCreated(event: OrderCreatedEvent) {

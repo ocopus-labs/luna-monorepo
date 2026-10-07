@@ -22,6 +22,9 @@ import { ApiBody, ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
 import {
   CreateOrderResponseDto,
   KotPrintResponseDto,
+  OrderDetailResponseDto,
+  OrderListResponseDto,
+  OrderSummaryResponseDto,
   OrderQuoteResponseDto,
   OrderReceiptResponseDto,
 } from './dto/order-response.dto';
@@ -39,6 +42,11 @@ import {
   SetItemStatusDto,
   BulkSetItemStatusDto,
   QuoteOrderDto,
+  RejectOrderDto,
+  ListOrdersQueryDto,
+  OrderFiltersQueryDto,
+  ActiveOrdersQueryDto,
+  OrderStatsQueryDto,
 } from './dto';
 import {
   BusinessRoles,
@@ -60,6 +68,20 @@ const parseDays = (raw: string | undefined, fallback: number): number => {
   }
   return days;
 };
+
+/** ISO query value → Date (already validated as ISO 8601 by the DTO). */
+const toDate = (raw?: string): Date | undefined =>
+  raw ? new Date(raw) : undefined;
+
+const filtersOf = (q: OrderFiltersQueryDto) => ({
+  status: q.status,
+  paymentStatus: q.paymentStatus,
+  orderType: q.orderType,
+  fromDate: toDate(q.fromDate),
+  toDate: toDate(q.toDate),
+  completedFrom: toDate(q.completedFrom),
+  completedTo: toDate(q.completedTo),
+});
 
 const actorOf = (req: {
   businessUser?: { role?: string };
@@ -129,51 +151,68 @@ export class OrderController {
     return this.orderService.quoteOrder(businessId, dto, actorOf(req));
   }
 
+  /**
+   * Orders, newest first (newest-completed first when a completion window is
+   * given). Filters: status, paymentStatus (BE-47), orderType, created
+   * `fromDate`/`toDate` (inclusive), completed `completedFrom` (inclusive)
+   * / `completedTo` (exclusive) (BE-ORD-02). ISO instants; the caller turns
+   * business-timezone days into instants.
+   */
   @Get()
+  @ApiOkResponse({ type: OrderListResponseDto })
   async getOrders(
     @Param('businessId') businessId: string,
-    @Session() session: UserSession,
-    @Query('status') status?: string,
-    @Query('paymentStatus') paymentStatus?: string,
-    @Query('orderType') orderType?: string,
-    @Query('fromDate') fromDate?: string,
-    @Query('toDate') toDate?: string,
-    @Query('limit') limit?: string,
-    @Query('offset') offset?: string,
+    @Query() query: ListOrdersQueryDto,
   ) {
-    const pagination = clampPagination(limit, offset);
+    const pagination = clampPagination(query.limit, query.offset);
     return this.orderService.getOrders(businessId, {
-      status,
-      paymentStatus,
-      orderType,
-      fromDate: fromDate ? new Date(fromDate) : undefined,
-      toDate: toDate ? new Date(toDate) : undefined,
+      ...filtersOf(query),
       limit: pagination.limit,
       offset: pagination.offset,
     });
   }
 
+  /**
+   * BE-ORD-01: count, gross, refunds and net over every order matching the
+   * same filters as `GET …/orders` (not one page). Uncached.
+   */
+  @Get('summary')
+  @ApiOkResponse({ type: OrderSummaryResponseDto })
+  async getOrdersSummary(
+    @Param('businessId') businessId: string,
+    @Query() query: OrderFiltersQueryDto,
+  ) {
+    return this.orderService.getOrdersSummary(businessId, filtersOf(query));
+  }
+
+  /**
+   * Open orders. Kitchen screens pass `excludePendingApproval=true` (or a
+   * `stationId`, which implies it) so unaccepted orders never reach the
+   * kitchen (BE-ORD-05); the POS and approval prompt omit it.
+   */
   @Get('active')
   async getActiveOrders(
     @Param('businessId') businessId: string,
-    @Session() session: UserSession,
-    @Query('stationId') stationId?: string,
+    @Query() query: ActiveOrdersQueryDto,
   ) {
-    return this.orderService.getActiveOrders(businessId, stationId);
+    return this.orderService.getActiveOrders(businessId, query.stationId, {
+      excludePendingApproval: query.excludePendingApproval,
+    });
   }
 
+  /**
+   * Uncached (BE-46): the overview refetches it right after an order or
+   * payment write and must see that write.
+   */
   @Get('stats')
-  @HttpCacheTTL(15)
   async getOrderStats(
     @Param('businessId') businessId: string,
-    @Session() session: UserSession,
-    @Query('date') date?: string,
-    @Query('period') period?: string,
+    @Query() query: OrderStatsQueryDto,
   ) {
     return this.orderService.getOrderStats(
       businessId,
-      date ? new Date(date) : undefined,
-      period,
+      query.date ? new Date(query.date) : undefined,
+      query.period,
     );
   }
 
@@ -270,6 +309,7 @@ export class OrderController {
   }
 
   @Get('by-number/:orderNumber')
+  @ApiOkResponse({ type: OrderDetailResponseDto })
   async getOrderByNumber(
     @Param('businessId') businessId: string,
     @Param('orderNumber') orderNumber: string,
@@ -333,6 +373,7 @@ export class OrderController {
   }
 
   @Get(':orderId')
+  @ApiOkResponse({ type: OrderDetailResponseDto })
   async getOrderById(
     @Param('businessId') businessId: string,
     @Param('orderId') orderId: string,
@@ -361,6 +402,7 @@ export class OrderController {
       orderId,
       session.user.id,
       dto,
+      actorOf(req),
     );
   }
 
@@ -615,6 +657,10 @@ export class OrderController {
     return this.orderService.reprintKot(businessId, orderId, session.user.id);
   }
 
+  /**
+   * Accept a `pending_approval` order (MANAGER+, BE-29). 409
+   * `ORDER_ALREADY_DECIDED` when it was already accepted or rejected.
+   */
   @Post(':orderId/accept')
   @BusinessRoles(
     USER_ROLES.SUPER_ADMIN,
@@ -626,22 +672,23 @@ export class OrderController {
     @Param('businessId') businessId: string,
     @Param('orderId') orderId: string,
     @Session() session: UserSession,
+    @Req() req: any,
   ) {
     return this.orderService.acceptQrOrder(
       businessId,
       orderId,
       session.user.id,
+      actorOf(req),
     );
   }
 
+  /**
+   * Reject a `pending_approval` order (MANAGER+, BE-29). 409
+   * `ORDER_ALREADY_DECIDED` when another manager got there first; a prepaid
+   * order answers 400 `REFUND_REQUIRED`.
+   */
   @Post(':orderId/reject')
-  @ApiBody({
-    required: false,
-    schema: {
-      type: 'object',
-      properties: { reason: { type: 'string' } },
-    },
-  })
+  @ApiBody({ type: RejectOrderDto, required: false })
   @BusinessRoles(
     USER_ROLES.SUPER_ADMIN,
     USER_ROLES.FRANCHISE_OWNER,
@@ -651,14 +698,16 @@ export class OrderController {
   async rejectQrOrder(
     @Param('businessId') businessId: string,
     @Param('orderId') orderId: string,
-    @Body('reason') reason: string,
+    @Body() dto: RejectOrderDto,
     @Session() session: UserSession,
+    @Req() req: any,
   ) {
     return this.orderService.rejectQrOrder(
       businessId,
       orderId,
       session.user.id,
-      reason,
+      dto?.reason,
+      actorOf(req),
     );
   }
 

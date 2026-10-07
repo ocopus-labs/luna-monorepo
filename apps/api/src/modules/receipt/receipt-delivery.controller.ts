@@ -12,18 +12,7 @@ import { Session } from '@thallesp/nestjs-better-auth';
 import { ReceiptDeliveryService } from './receipt-delivery.service';
 import { BusinessRoles, Sanitize, UserSession } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
-import { IsIn, IsNotEmpty, IsString } from 'class-validator';
-
-export class SendReceiptDto {
-  @IsString()
-  @IsNotEmpty()
-  @IsIn(['email', 'whatsapp'])
-  channel: string;
-
-  @IsString()
-  @IsNotEmpty()
-  recipient: string;
-}
+import { SendReceiptDto } from './dto/send-receipt.dto';
 
 @Controller('business/:businessId/orders/:orderId')
 @UsePipes(new ValidationPipe({ transform: true }))

@@ -13,11 +13,16 @@ import {
   ArrayMaxSize,
   Length,
   Matches,
+  IsIn,
+  IsBoolean,
+  IsISO8601,
 } from 'class-validator';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import type { OrderType, OrderPriority } from '../interfaces';
 import {
   ORDER_DISCOUNT_TYPES,
+  ORDER_PAYMENT_STATUSES,
+  ORDER_STATUSES,
   ORDER_ITEM_CANCEL_REASONS,
   ORDER_ITEM_STATUSES,
   ORDER_PRIORITIES,
@@ -270,8 +275,15 @@ export class CreateOrderDto {
   @IsEnum(ORDER_PRIORITIES)
   priority?: OrderPriority;
 
+  /**
+   * Target prep time in minutes; sets `estimatedCompletionTime`. When absent
+   * (or 0) the server defaults it from the lines' menu `preparationTime`
+   * (the longest), else 15 minutes (BE-DR-05).
+   */
   @IsOptional()
   @IsNumber()
+  @Min(0)
+  @Max(1440)
   estimatedMinutes?: number;
 
   /**
@@ -444,4 +456,113 @@ export class SplitOrderDto {
 
   @IsString()
   targetTableId: string;
+}
+
+/** `POST …/orders/:orderId/reject`. */
+export class RejectOrderDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  reason?: string;
+}
+
+/**
+ * Filters shared by `GET …/orders` and `GET …/orders/summary`. Dates are ISO
+ * 8601 instants: the caller converts its business-timezone day boundaries
+ * (e.g. `2026-10-01T00:00:00+05:30`) before sending them.
+ */
+export class OrderFiltersQueryDto {
+  @IsOptional()
+  @IsIn(ORDER_STATUSES)
+  status?: (typeof ORDER_STATUSES)[number];
+
+  /** BE-47: `pending`, `partial`, `paid`, `partially_refunded`, `refunded`. */
+  @IsOptional()
+  @IsIn(ORDER_PAYMENT_STATUSES)
+  paymentStatus?: (typeof ORDER_PAYMENT_STATUSES)[number];
+
+  @IsOptional()
+  @IsIn(ORDER_TYPES)
+  orderType?: OrderType;
+
+  /** Created at or after this instant (inclusive). */
+  @IsOptional()
+  @IsISO8601()
+  fromDate?: string;
+
+  /** Created at or before this instant (inclusive). */
+  @IsOptional()
+  @IsISO8601()
+  toDate?: string;
+
+  /**
+   * BE-ORD-02: completed (`actualCompletionTime`) at or after this instant
+   * (inclusive). Only completed orders have a completion time, so either
+   * completion bound limits the result to completed orders.
+   */
+  @IsOptional()
+  @IsISO8601()
+  completedFrom?: string;
+
+  /** BE-ORD-02: completed strictly before this instant (exclusive end). */
+  @IsOptional()
+  @IsISO8601()
+  completedTo?: string;
+}
+
+/** `GET …/orders`: the filters plus paging. */
+export class ListOrdersQueryDto extends OrderFiltersQueryDto {
+  /** Default 20; values above 100 are clamped to 100. */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  limit?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  offset?: number;
+}
+
+/** `GET …/orders/active`. */
+export class ActiveOrdersQueryDto {
+  /**
+   * KDS station view: only this station's not-yet-ready items, plus
+   * `_stationMeta`. Implies `excludePendingApproval`.
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  stationId?: string;
+
+  /**
+   * `true` for kitchen screens (BE-ORD-05): leave out `pending_approval`
+   * orders, which the kitchen must not start before a manager accepts them.
+   * Default `false`, so POS open orders and the overview's approval prompt
+   * still see them.
+   */
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    value === 'true' || value === true
+      ? true
+      : value === 'false' || value === false
+        ? false
+        : value,
+  )
+  @IsBoolean()
+  excludePendingApproval?: boolean;
+}
+
+/** `GET …/orders/stats`. */
+export class OrderStatsQueryDto {
+  /** A day (its server-local calendar day); wins over `period`. */
+  @IsOptional()
+  @IsISO8601()
+  date?: string;
+
+  @IsOptional()
+  @IsIn(['today', 'yesterday', 'week', 'month', 'quarter', 'year'])
+  period?: 'today' | 'yesterday' | 'week' | 'month' | 'quarter' | 'year';
 }
