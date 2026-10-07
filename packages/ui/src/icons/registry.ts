@@ -175,6 +175,14 @@ export const ICON_REGISTRY = {
   'calendar-add': 'calendar-add',
   phone: 'phone',
   seat: 'chair',
+  // Online ordering (PRD 06)
+  'map-point': 'map-point',
+  locate: 'gps',
+  surprise: 'magic-stick',
+  cooking: 'chef-hat',
+  'on-the-way': 'bicycling',
+  'order-placed': 'bill-list',
+  home: 'home-2',
 } as const;
 
 export type IconName = keyof typeof ICON_REGISTRY;

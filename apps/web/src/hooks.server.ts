@@ -23,7 +23,17 @@ export const handle: Handle = async ({ event, resolve }) => {
       html.replace('%ocopus.palette%', event.locals.palette ?? DEFAULT_BUSINESS_PALETTE),
   });
   response.headers.set('x-content-type-options', 'nosniff');
-  response.headers.set('referrer-policy', 'strict-origin-when-cross-origin');
+  const path = event.url.pathname;
+  // Tracking tokens are bearer secrets (PRD 06 §8, PRD 19 PUB-FR-03): no
+  // referrer leaves the tracker, and no store page is indexed.
+  const isTracker = path.startsWith('/order/track/');
+  response.headers.set(
+    'referrer-policy',
+    isTracker ? 'no-referrer' : 'strict-origin-when-cross-origin',
+  );
+  if (path.startsWith('/order/') || path.startsWith('/order-online/')) {
+    response.headers.set('x-robots-tag', 'noindex');
+  }
   response.headers.set('x-frame-options', 'DENY');
   return response;
 };

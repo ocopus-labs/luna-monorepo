@@ -1,0 +1,195 @@
+import { describe, expect, it } from 'vitest';
+import {
+  addLine,
+  attemptFor,
+  cartCount,
+  defaultSelection,
+  EMPTY_CART,
+  lineFromSelection,
+  lineOptionsText,
+  reconcileCart,
+  selectionProblems,
+  setQuantity,
+  toggleChoice,
+  toOrderItems,
+} from '../src/storefront/cart';
+import { parseStoreMenu, parseTrackedOrder } from '../src/storefront/model';
+import { paymentLine, pollIntervalMs, statusHeadline, trackerSteps } from '../src/storefront/tracker';
+
+const MENU = parseStoreMenu({
+  categories: [
+    {
+      id: 'c-1',
+      name: 'Mains',
+      items: [
+        {
+          id: 'm-b',
+          name: 'Burger',
+          price: 150,
+          isVeg: false,
+          modifiers: {
+            sizes: [
+              { id: 's-r', name: 'Regular', price: 0, isDefault: true },
+              { id: 's-l', name: 'Large', price: 40 },
+            ],
+            addOns: [{ id: 'a-c', name: 'Cheese', price: 20 }],
+            removals: ['onion'],
+          },
+          modifierGroups: [
+            {
+              id: 'g-sauce',
+              name: 'Sauces',
+              required: true,
+              multiSelect: true,
+              minSelections: 1,
+              maxSelections: 2,
+              options: [
+                { id: 'o-m', name: 'Mint', price: 0 },
+                { id: 'o-t', name: 'Tamarind', price: 10 },
+                { id: 'o-g', name: 'Garlic', price: 15 },
+              ],
+            },
+          ],
+        },
+        { id: 'm-t', name: 'Tea', price: 45, isVeg: true },
+      ],
+    },
+  ],
+});
+const burger = MENU.categories[0].items[0];
+
+describe('menu parsing', () => {
+  it('turns own options and library groups into ordered groups with rules', () => {
+    expect(burger.groups.map((g) => [g.id, g.slot, g.min, g.max])).toEqual([
+      ['size', 'size', 1, 1],
+      ['addons', 'addOns', 0, 1],
+      ['g-sauce', 'addOns', 1, 2],
+    ]);
+    expect(burger.removals).toEqual(['onion']);
+    expect(burger.veg).toBe(false);
+  });
+});
+
+describe('item sheet selection', () => {
+  it('defaults pick-one groups and reports unmet required groups', () => {
+    const sel = defaultSelection(burger);
+    expect(sel.size).toEqual(['s-r']);
+    expect(selectionProblems(burger, sel)).toEqual({ 'g-sauce': 'Choose one' });
+  });
+
+  it('caps a multi group at its maximum', () => {
+    const g = burger.groups[2];
+    let sel = toggleChoice(g, {}, 'o-m');
+    sel = toggleChoice(g, sel, 'o-t');
+    sel = toggleChoice(g, sel, 'o-g');
+    expect(sel['g-sauce']).toEqual(['o-m', 'o-t']);
+  });
+
+  it('builds a contract-shaped line: group options go to addOns', () => {
+    let sel = defaultSelection(burger);
+    sel = toggleChoice(burger.groups[0], sel, 's-l');
+    sel = toggleChoice(burger.groups[1], sel, 'a-c');
+    sel = toggleChoice(burger.groups[2], sel, 'o-t');
+    const line = lineFromSelection(burger, sel, { quantity: 2, removals: ['onion'], note: ' well done ' });
+    const cart = addLine(EMPTY_CART, line);
+    expect(toOrderItems(cart)).toEqual([
+      {
+        menuItemId: 'm-b',
+        name: 'Burger',
+        quantity: 2,
+        basePrice: 150,
+        modifiers: {
+          size: { id: 's-l', name: 'Large', price: 40 },
+          addOns: [
+            { id: 'a-c', name: 'Cheese', price: 20 },
+            { id: 'o-t', name: 'Tamarind', price: 10 },
+          ],
+          removals: ['onion'],
+          specialInstructions: 'well done',
+        },
+      },
+    ]);
+    expect(lineOptionsText(cart.lines[0])).toBe('Large · Cheese · Tamarind · no onion');
+  });
+});
+
+describe('cart', () => {
+  const tea = lineFromSelection(MENU.categories[0].items[1], {}, { quantity: 1 });
+
+  it('merges identical lines and removes at zero', () => {
+    let cart = addLine(EMPTY_CART, tea);
+    cart = addLine(cart, tea);
+    expect(cart.lines).toHaveLength(1);
+    expect(cartCount(cart)).toBe(2);
+    cart = setQuantity(cart, cart.lines[0].key, 0);
+    expect(cart.lines).toHaveLength(0);
+  });
+
+  it('flags lines whose item went away, sold out, or changed price', () => {
+    let cart = addLine(EMPTY_CART, tea);
+    cart = addLine(cart, { ...tea, menuItemId: 'm-gone', name: 'Gone' });
+    const repriced = parseStoreMenu({
+      categories: [{ id: 'c', items: [{ id: 'm-t', name: 'Tea', price: 50 }] }],
+    });
+    const { cart: next, issues } = reconcileCart(cart, repriced);
+    expect(Object.values(issues).map((i) => i.kind).sort()).toEqual(['price-changed', 'removed']);
+    expect(next.lines.find((l) => l.menuItemId === 'm-t')?.basePrice).toBe(50);
+  });
+});
+
+describe('checkout attempt', () => {
+  it('reuses the key for the same payload and mints a new one for a change', () => {
+    const a = attemptFor(null, 'p1', () => 'k1');
+    expect(attemptFor(a, 'p1', () => 'k2').key).toBe('k1');
+    expect(attemptFor(a, 'p2', () => 'k2').key).toBe('k2');
+    // Once an order exists the attempt is bound to it; a new payload is a new attempt.
+    expect(attemptFor({ ...a, orderId: 'o-1' }, 'p1', () => 'k3').key).toBe('k3');
+  });
+});
+
+describe('tracker', () => {
+  const order = (o: Record<string, unknown>) =>
+    parseTrackedOrder({
+      order: {
+        id: 'o',
+        orderNumber: 'ORD-1',
+        status: 'pending_approval',
+        paymentStatus: 'pending',
+        orderType: 'takeaway',
+        balanceDue: 210,
+        pricing: { total: 210 },
+        ...o,
+      },
+    });
+  const money = (n: number) => `₹${n}`;
+
+  it('steps follow the status; takeaway has no serving step', () => {
+    const steps = trackerSteps(order({ status: 'preparing' }));
+    expect(steps.map((s) => s.state)).toEqual(['done', 'done', 'current', 'upcoming', 'upcoming']);
+    expect(trackerSteps(order({ orderType: 'delivery' })).map((s) => s.label)).toContain('Out for delivery');
+  });
+
+  it('says what happened to a cancelled order', () => {
+    expect(statusHeadline(order({ status: 'cancelled', cancelledBy: 'customer' }))).toBe(
+      'You cancelled this order',
+    );
+    expect(statusHeadline(order({ status: 'cancelled', expired: true, cancelledBy: 'system' }))).toBe(
+      'This order expired',
+    );
+  });
+
+  it('payment line: awaiting, partial, cash', () => {
+    expect(paymentLine(order({ paymentAwaitingVerification: true }), money).tone).toBe('warning');
+    expect(paymentLine(order({ paymentStatus: 'partial', balanceDue: 60 }), money).label).toBe(
+      '₹150 paid · ₹60 due',
+    );
+    expect(paymentLine(order({ paymentMethod: 'cash' }), money).label).toBe('Pay at pickup');
+  });
+
+  it('polls every 10 s, faster right after a gateway return, never once terminal', () => {
+    const now = 1_000_000;
+    expect(pollIntervalMs(order({}), null, now)).toBe(10_000);
+    expect(pollIntervalMs(order({}), now - 30_000, now)).toBe(3_000);
+    expect(pollIntervalMs(order({ isTerminal: true }), null, now)).toBeNull();
+  });
+});

@@ -1,0 +1,73 @@
+import { getContext, setContext } from 'svelte';
+import {
+  browserStorage,
+  onlineCartStore,
+  tableCartStore,
+  type StoreConfig,
+  type StoreMenu,
+  type TableInfo,
+} from '@ocopus/client-core';
+import { CartState } from './cart-state.svelte';
+
+/**
+ * One cart per store page tree: the layout creates it, the menu, checkout and
+ * account pages share it (so the cart survives moving between them).
+ */
+const KEY = Symbol('store');
+
+export interface OnlineStore {
+  readonly mode: 'online';
+  readonly slug: string;
+  readonly config: StoreConfig;
+  readonly menu: StoreMenu;
+  readonly cart: CartState;
+}
+
+export interface TableStore {
+  readonly mode: 'table';
+  readonly slug: string;
+  readonly table: string;
+  readonly tableToken: string | null;
+  readonly info: TableInfo;
+  readonly menu: StoreMenu;
+  readonly cart: CartState;
+}
+
+export function provideOnlineStore(slug: string, config: StoreConfig, menu: StoreMenu): OnlineStore {
+  const cart = new CartState({
+    mode: 'online',
+    slug,
+    store: onlineCartStore(browserStorage(), slug),
+    defaultOrderType: config.orderTypes[0] ?? 'takeaway',
+  });
+  const store: OnlineStore = { mode: 'online', slug, config, menu, cart };
+  setContext(KEY, store);
+  return store;
+}
+
+export function provideTableStore(
+  slug: string,
+  table: string,
+  tableToken: string | null,
+  info: TableInfo,
+  menu: StoreMenu,
+): TableStore {
+  const cart = new CartState({
+    mode: 'table',
+    slug,
+    store: tableCartStore(browserStorage(), slug, table),
+  });
+  const store: TableStore = { mode: 'table', slug, table, tableToken, info, menu, cart };
+  setContext(KEY, store);
+  return store;
+}
+
+export function onlineStore(): OnlineStore {
+  return getContext<OnlineStore>(KEY);
+}
+
+export function tableStore(): TableStore {
+  return getContext<TableStore>(KEY);
+}
+
+export { openingTime, storeStatus } from './hours';
