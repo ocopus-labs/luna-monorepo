@@ -1,0 +1,77 @@
+import {
+  formatDateTime,
+  formatTime,
+  maskName,
+  shortOrderNumber,
+  type OrderView,
+} from '@ocopus/client-core';
+import {
+  ITEM_STATUS_META,
+  ORDER_PAYMENT_STATUS_META,
+  ORDER_SOURCE_LABELS,
+  ORDER_STATUS_META,
+  statusLabel,
+  statusTone,
+} from '@ocopus/domain';
+import { ORDER_TYPE_LABELS } from '$lib/pos/access';
+
+/** "C2D4": the readable part of `ORD-MUX6YM3N-C2D4`, as on the till and the receipt. */
+export const shortNumber = (o: Pick<OrderView, 'orderNumber' | 'id'>): string =>
+  shortOrderNumber(o.orderNumber || o.id);
+
+/** "T4 · Dine-in", "Takeaway", "Delivery". */
+export function placeLabel(o: Pick<OrderView, 'orderType' | 'tableNumber'>): string {
+  const type = ORDER_TYPE_LABELS[o.orderType as keyof typeof ORDER_TYPE_LABELS] ?? 'Order';
+  return o.orderType === 'dine_in' && o.tableNumber ? `${o.tableNumber} · ${type}` : type;
+}
+
+/** "QR" / "Online" for customer orders; null for the POS. */
+export function sourceLabel(o: Pick<OrderView, 'orderSource'>): string | null {
+  return o.orderSource && o.orderSource !== 'pos' ? (ORDER_SOURCE_LABELS[o.orderSource] ?? null) : null;
+}
+
+export const orderStatus = (s: string) => ({ label: statusLabel(ORDER_STATUS_META, s), tone: statusTone(ORDER_STATUS_META, s) });
+export const paymentStatus = (s: string) => ({
+  label: statusLabel(ORDER_PAYMENT_STATUS_META, s),
+  tone: statusTone(ORDER_PAYMENT_STATUS_META, s),
+});
+export const itemStatus = (s: string) => ({ label: statusLabel(ITEM_STATUS_META, s), tone: statusTone(ITEM_STATUS_META, s) });
+
+/** "18 min", "1 h 04 min". */
+export function ageText(fromIso: string, now: number): string {
+  const min = Math.max(0, Math.floor((now - Date.parse(fromIso)) / 60_000));
+  if (min < 60) return `${min} min`;
+  return `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')} min`;
+}
+
+/** KDS clock: "4:07" under an hour, then "1 h 04". */
+export function elapsedClock(fromIso: string, now: number): string {
+  const s = Math.max(0, Math.floor((now - Date.parse(fromIso)) / 1000));
+  if (s < 3600) return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  return `${Math.floor(s / 3600)} h ${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}`;
+}
+
+/** The customer's name as this role may see it (Q46). */
+export const customerLabel = (name: string | null, mask: boolean): string | null => (mask ? maskName(name) : name);
+
+export function timeLabel(iso: string | null | undefined, timeZone: string): string {
+  if (!iso) return '—';
+  return formatTime(iso, { timeZone }).toLowerCase();
+}
+
+export function dateTimeLabel(iso: string | null | undefined, timeZone: string): string {
+  if (!iso) return '—';
+  return formatDateTime(iso, { timeZone });
+}
+
+/** First item names for a compact row ("Masala dosa ×2, Chai ×2"). */
+export function itemsSummary(o: Pick<OrderView, 'lines'>, max = 2): string {
+  const live = o.lines.filter((l) => l.status !== 'cancelled');
+  const head = live.slice(0, max).map((l) => (l.quantity > 1 ? `${l.name} ×${l.quantity}` : l.name));
+  const more = live.length - head.length;
+  return more > 0 ? `${head.join(', ')} +${more}` : head.join(', ') || 'No items';
+}
+
+/** Live item count (cancelled lines excluded). */
+export const itemCount = (o: Pick<OrderView, 'lines'>): number =>
+  o.lines.filter((l) => l.status !== 'cancelled').reduce((n, l) => n + l.quantity, 0);

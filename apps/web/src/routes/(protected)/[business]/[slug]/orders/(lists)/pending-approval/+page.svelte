@@ -1,0 +1,125 @@
+<script lang="ts">
+  import { toSectionState, toPresentedError } from '@ocopus/client-core';
+  import { createQuery, useNow, useQueryClient } from '@ocopus/client-core/svelte';
+  import { Button, ErrorState, Icon, Skeleton } from '@ocopus/ui';
+  import { SvelteSet } from 'svelte/reactivity';
+  import { goto } from '$app/navigation';
+  import { page } from '$app/state';
+  import ApprovalRow from '$lib/orders/ApprovalRow.svelte';
+  import { approvalsQuery, getWorkspace, refreshLive } from '$lib/orders/workspace';
+  import StateNotice from '$lib/section/StateNotice.svelte';
+
+  /**
+   * The approval queue (orders-kds-brief §6; ORD-FR-46..49). Every
+   * `pending_approval` order from any source, paged on the server with
+   * `total`, live through the workspace room. The first row opens so the
+   * manager sees the items before deciding. A decided row leaves at once
+   * (optimistic) and comes back if the call failed for another reason. The
+   * alert sound and the reminder run app-wide for managers (`ApprovalAlerts`).
+   */
+  const w = getWorkspace();
+  const o = $derived(w.page);
+  const queryClient = useQueryClient();
+  const now = useNow(15_000);
+  const refresh = () => refreshLive(queryClient, o.businessId);
+  const SIZE = 50;
+  const pageIndex = $derived(Math.max(0, Number(page.url.searchParams.get('page') ?? '1') - 1) || 0);
+  const list = createQuery(() => approvalsQuery(w, pageIndex, SIZE));
+  const decided = new SvelteSet<string>();
+  const rows = $derived((list.data?.orders ?? []).filter((x) => !decided.has(x.id)));
+  const total = $derived(list.data?.total ?? 0);
+  const pages = $derived(Math.max(1, Math.ceil(total / SIZE)));
+  const section = $derived(toSectionState(list, { isEmpty: () => rows.length === 0 }));
+
+  let opened = $state<string | null>(null);
+  let touched = $state(false);
+  const expandedId = $derived(touched ? opened : (rows[0]?.id ?? null));
+
+  // A decided row stays hidden until the refetch no longer has it.
+  $effect(() => {
+    const ids = new Set((list.data?.orders ?? []).map((x) => x.id));
+    for (const id of decided) if (!ids.has(id)) decided.delete(id);
+  });
+</script>
+
+<svelte:head><title>Approval · Orders · {o.businessName}</title></svelte:head>
+
+<div class="flex flex-col gap-4">
+  <div class="flex flex-wrap items-baseline justify-between gap-3">
+    <p class="text-sm text-muted-foreground">
+      {#if o.access.approve}
+        QR and online orders wait here until you accept them. Accepted orders go straight to the kitchen.
+      {:else}
+        QR and online orders wait here until a manager accepts them.
+      {/if}
+    </p>
+    {#if list.data && total > SIZE}
+      <p class="text-sm text-muted-foreground tabular-nums">
+        {Math.min(total, pageIndex * SIZE + 1)}–{Math.min(total, (pageIndex + 1) * SIZE)} of {total}
+      </p>
+    {/if}
+  </div>
+
+  {#if section.status === 'loading'}
+    <div class="flex flex-col divide-y border-t" aria-busy="true">
+      <span class="sr-only">Loading orders waiting for approval…</span>
+      {#each [0, 1, 2] as i (i)}
+        <div class="flex items-center gap-4 py-4">
+          <Skeleton class="size-11 rounded-lg" />
+          <div class="flex flex-1 flex-col gap-2"><Skeleton class="h-5 w-44" /><Skeleton class="h-4 w-72" /></div>
+          <Skeleton class="h-11 w-48" />
+        </div>
+      {/each}
+    </div>
+  {:else if section.status === 'error'}
+    <ErrorState
+      level={3}
+      title="Couldn't load the approval queue"
+      message={toPresentedError(list.error).message}
+      onRetry={() => list.refetch()}
+      class="items-start text-left"
+    />
+  {:else if section.status === 'forbidden'}
+    <StateNotice icon="forbidden" title="You can't see the approval queue" body="Your role doesn't include it." />
+  {:else if section.status === 'empty'}
+    <StateNotice
+      icon="approval"
+      title="No orders waiting"
+      body="QR and online orders that need a manager show up here, with a chime."
+    />
+  {:else}
+    <ul class="flex flex-col divide-y border-t">
+      {#each rows as order (order.id)}
+        <li>
+          <ApprovalRow
+            {order}
+            href="{o.tenant}/orders/{order.id}"
+            now={now.current}
+            businessId={o.businessId}
+            client={w.client}
+            canDecide={o.access.approve}
+            maskNames={o.access.maskNames}
+            expanded={expandedId === order.id}
+            onToggle={() => {
+              touched = true;
+              opened = expandedId === order.id ? null : order.id;
+            }}
+            onDecided={(id) => decided.add(id)}
+            onChanged={refresh}
+          />
+        </li>
+      {/each}
+    </ul>
+    {#if pages > 1}
+      <nav aria-label="Pages" class="flex items-center justify-end gap-2">
+        <Button variant="outline" size="md" disabled={pageIndex === 0} onclick={() => goto(`?page=${pageIndex}`)}>
+          <Icon name="chevron-left" />Previous
+        </Button>
+        <span class="text-sm text-muted-foreground tabular-nums">Page {pageIndex + 1} of {pages}</span>
+        <Button variant="outline" size="md" disabled={pageIndex + 1 >= pages} onclick={() => goto(`?page=${pageIndex + 2}`)}>
+          Next<Icon name="chevron-right" />
+        </Button>
+      </nav>
+    {/if}
+  {/if}
+</div>

@@ -1,0 +1,75 @@
+import { ORDERS_API, POS_API, type BusinessContext } from '@ocopus/client-core';
+import { businessRoute, can, type RouteRef } from '@ocopus/domain';
+import { capabilityContext } from '$lib/nav/tenant-nav';
+import type { KdsAccess, OrdersAccess } from '$lib/orders/access';
+
+/**
+ * What the caller may do in Orders and on the KDS (PRD 04 §2), worked out on
+ * the server from the generated capability map so the manifest never reaches
+ * the browser. A control renders only when its route allows the caller; a
+ * read-only role (VIEWER, ACCOUNTANT) gets the same pages with no actions.
+ */
+const MANAGER_PLUS = new Set(['super_admin', 'franchise_owner', 'restaurant_owner', 'business_owner', 'manager']);
+
+export function ordersAccess(context: BusinessContext): OrdersAccess {
+  const ctx = capabilityContext(context);
+  const check = (route: RouteRef, features: string[] = ['orders']) =>
+    can(ctx, { route, features, write: route.method !== 'GET' });
+  const allowed = (route: RouteRef, features?: string[]) => check(route, features).allowed;
+  const order = (method: RouteRef['method'], rest: string) => businessRoute(`orders/:orderId${rest}`, method);
+  const read = check(businessRoute('orders'));
+  const role = context.role;
+
+  return {
+    read: read.allowed,
+    reason: read.allowed ? null : read.reason,
+    role,
+    // Revenue figures: MANAGER+ and ACCOUNTANT (Q33).
+    revenue: MANAGER_PLUS.has(role) || role === 'accountant',
+    // VIEWER sees names masked (Q46).
+    maskNames: role === 'viewer',
+    changeStatus: allowed(order('PATCH', '/status')),
+    approve: allowed(order('POST', '/accept')) && MANAGER_PLUS.has(role),
+    editItems: allowed(order('POST', '/items')),
+    itemStatus: allowed(order('PATCH', '/items/:itemId/status')),
+    cancelItem: allowed(order('PATCH', '/items/:itemId/cancel')),
+    discount: allowed(order('POST', '/discount')),
+    managerApproval: POS_API.managerApproval && role === 'staff' && allowed(businessRoute('manager-approvals', 'POST'), []),
+    staffDiscountCap: role === 'staff',
+    transfer: allowed(order('POST', '/transfer'), ['orders', 'tables']),
+    split: allowed(order('POST', '/split'), ['orders', 'tables']),
+    merge: allowed(order('POST', '/merge')),
+    remove: allowed(businessRoute('orders/:orderId', 'DELETE')),
+    pay: allowed(businessRoute('payments', 'POST'), []),
+    upiQr: allowed(businessRoute('qr/payment', 'POST'), []),
+    selfReport: allowed(businessRoute('payments/self-reports/:paymentId/confirm', 'POST'), []),
+    refund: allowed(businessRoute('payments/:paymentId/refund', 'POST'), []),
+    voidPayment: allowed(businessRoute('payments/:paymentId', 'DELETE'), []),
+    einvoiceRead: allowed(businessRoute('tax/einvoice/status/:orderId'), []),
+    einvoiceWrite: allowed(businessRoute('tax/einvoice/generate/:orderId', 'POST'), []),
+    reprintKot: allowed(order('POST', '/reprint-kot')),
+    sendReceipt: allowed(order('POST', '/send-receipt')),
+    export: allowed(businessRoute('orders/export')),
+    tables: allowed(businessRoute('tables'), ['tables']),
+    clearGuard: ORDERS_API.gatewayAttempt && MANAGER_PLUS.has(role),
+  };
+}
+
+export function kdsAccess(context: BusinessContext): KdsAccess {
+  const ctx = capabilityContext(context);
+  const view = can(ctx, { route: businessRoute('kitchen-stations'), features: ['kds'] });
+  const act = can(ctx, {
+    route: businessRoute('orders/:orderId/items/:itemId/status', 'PATCH'),
+    features: ['kds'],
+    write: true,
+  });
+  return {
+    view: view.allowed,
+    reason: view.allowed ? null : view.reason,
+    act: act.allowed,
+    complete: can(ctx, { route: businessRoute('orders/:orderId/status', 'PATCH'), features: ['kds'], write: true })
+      .allowed,
+    reprintKot: can(ctx, { route: businessRoute('orders/:orderId/reprint-kot', 'POST'), write: true }).allowed,
+    canEnableFeature: can(ctx, { route: businessRoute('features/enable', 'POST') }).allowed,
+  };
+}

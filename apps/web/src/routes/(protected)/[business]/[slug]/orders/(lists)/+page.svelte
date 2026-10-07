@@ -1,0 +1,229 @@
+<script lang="ts">
+  import {
+    dateKey,
+    fetchOrderSummary,
+    ordersKeys,
+    toPresentedError,
+    type OrderSummary,
+    type OrderView,
+  } from '@ocopus/client-core';
+  import { createQuery, useNow, useQueryClient } from '@ocopus/client-core/svelte';
+  import { ErrorState, Icon, Skeleton, StatStrip, type Stat } from '@ocopus/ui';
+  import { goto } from '$app/navigation';
+  import ApprovalRow from '$lib/orders/ApprovalRow.svelte';
+  import OpenOrderRow from '$lib/orders/OpenOrderRow.svelte';
+  import { activeQuery, approvalsQuery, getWorkspace, openOrders, refreshLive } from '$lib/orders/workspace';
+  import { money } from '$lib/pos/money';
+
+  /**
+   * Orders overview (orders-kds-brief §4; ORD-FR-05, -06, -73). A plain KPI
+   * strip, the live queue (oldest first), and the approval rail. Each figure
+   * loads on its own: a failed one shows "—" with Retry and the rest render.
+   * Counts and money come from the server aggregate for the business day
+   * (BE-ORD-01), never a sum over a loaded list; revenue renders only for
+   * MANAGER+ and ACCOUNTANT (Q33), and yesterday's delta only when
+   * yesterday's own read succeeded.
+   */
+  const w = getWorkspace();
+  const o = $derived(w.page);
+  const queryClient = useQueryClient();
+  const now = useNow(30_000);
+  const refresh = () => refreshLive(queryClient, o.businessId);
+
+  const today = $derived(dateKey(now.current, { timeZone: o.timezone }));
+  const yesterday = $derived.by(() => {
+    const d = new Date(`${today}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() - 1);
+    return d.toISOString().slice(0, 10);
+  });
+
+  const dayFilter = (key: string) => ({ from: key, to: key, limit: 1, offset: 0 });
+  const todaySummary = createQuery(() => ({
+    queryKey: [...ordersKeys.summary(o.businessId, dayFilter(today)), 'day'],
+    queryFn: () => fetchOrderSummary(w.client, o.businessId, dayFilter(today), o.timezone, o.currency),
+    refetchInterval: () => w.live.poll(15_000),
+  }));
+  const yesterdaySummary = createQuery(() => ({
+    queryKey: [...ordersKeys.summary(o.businessId, dayFilter(yesterday)), 'day'],
+    queryFn: () => fetchOrderSummary(w.client, o.businessId, dayFilter(yesterday), o.timezone, o.currency),
+    staleTime: 5 * 60_000,
+  }));
+  const active = createQuery(() => activeQuery(w));
+  const approvals = createQuery(() => approvalsQuery(w, 0, 5));
+
+  const open = $derived(openOrders(active.data).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)));
+  const inKitchen = $derived(open.filter((x) => x.status === 'active' || x.status === 'preparing').length);
+
+  function countDelta(t: OrderSummary | null | undefined, y: OrderSummary | null | undefined): Stat['delta'] {
+    if (!t || !y) return null;
+    const d = t.count - y.count;
+    return {
+      text: `${d > 0 ? '+' : d < 0 ? '−' : '±'}${Math.abs(d)} vs yesterday`,
+      tone: 'neutral',
+      direction: d > 0 ? 'up' : d < 0 ? 'down' : 'flat',
+    };
+  }
+  function moneyDelta(t: OrderSummary | null | undefined, y: OrderSummary | null | undefined): Stat['delta'] {
+    if (!t?.netMinor || y?.netMinor === null || y?.netMinor === undefined) return null;
+    const d = t.netMinor - y.netMinor;
+    const abs = d < 0n ? -d : d;
+    return {
+      text: `${d > 0n ? '+' : d < 0n ? '−' : '±'}${money(abs, o.currency)} vs yesterday`,
+      tone: d > 0n ? 'success' : d < 0n ? 'destructive' : 'neutral',
+      direction: d > 0n ? 'up' : d < 0n ? 'down' : 'flat',
+    };
+  }
+
+  const stats = $derived.by((): Stat[] => {
+    const t = todaySummary.data;
+    const y = yesterdaySummary.isSuccess ? yesterdaySummary.data : null;
+    const list: Stat[] = [
+      {
+        id: 'orders',
+        label: 'Orders today',
+        loading: todaySummary.isPending,
+        value: todaySummary.isError || !t ? null : String(t.count),
+        delta: countDelta(t, y),
+        onRetry: () => void todaySummary.refetch(),
+      },
+      {
+        id: 'kitchen',
+        label: 'In the kitchen',
+        loading: active.isPending,
+        value: active.isError ? null : String(inKitchen),
+        onRetry: () => void active.refetch(),
+      },
+      {
+        id: 'approval',
+        label: 'Waiting approval',
+        loading: approvals.isPending,
+        value: approvals.isError ? null : String(approvals.data?.total ?? 0),
+        href: (approvals.data?.total ?? 0) > 0 ? `${o.tenant}/orders/pending-approval` : null,
+        hrefLabel: 'Review',
+        onRetry: () => void approvals.refetch(),
+      },
+    ];
+    if (o.access.revenue) {
+      list.push({
+        id: 'revenue',
+        label: 'Net revenue · completed orders',
+        loading: todaySummary.isPending,
+        value: todaySummary.isError || !t || t.netMinor === null ? null : money(t.netMinor, o.currency),
+        delta: moneyDelta(t, y),
+        onRetry: () => void todaySummary.refetch(),
+      });
+    }
+    return list;
+  });
+
+  let expanded = $state<string | null>(null);
+  const takePayment = (order: OrderView) => goto(`${o.tenant}/orders/${order.id}?pay=1`);
+</script>
+
+<svelte:head><title>Orders · {o.businessName}</title></svelte:head>
+
+<div class="flex flex-col gap-10">
+  <StatStrip {stats} />
+
+  <div class="grid gap-10 xl:grid-cols-[minmax(0,1fr)_22.5rem]">
+    <section aria-labelledby="live-queue" class="flex min-w-0 flex-col">
+      <div class="flex items-baseline justify-between gap-4 border-b pb-3">
+        <h2 id="live-queue" class="text-base font-semibold text-foreground">Live queue</h2>
+        {#if open.length > 0}
+          <a
+            href="{o.tenant}/orders/pending"
+            class="inline-flex items-center gap-0.5 text-sm font-medium text-primary underline-offset-4 hover:underline"
+            >Open all {open.length}<Icon name="chevron-right" class="size-4" /></a
+          >
+        {/if}
+      </div>
+      {#if active.isPending}
+        <div class="flex flex-col divide-y" aria-busy="true">
+          <span class="sr-only">Loading open orders…</span>
+          {#each [0, 1, 2, 3] as i (i)}
+            <div class="flex flex-col gap-2 py-3">
+              <Skeleton class="h-5 w-40" /><Skeleton class="h-4 w-64" /><Skeleton class="h-9 w-full max-w-md" />
+            </div>
+          {/each}
+        </div>
+      {:else if active.isError}
+        <ErrorState
+          level={3}
+          title="Couldn't load open orders"
+          message={toPresentedError(active.error).message}
+          onRetry={() => active.refetch()}
+          class="items-start py-6 text-left"
+        />
+      {:else if open.length === 0}
+        <p class="py-6 text-sm text-muted-foreground">Nothing in the kitchen right now. New orders appear here as they're sent.</p>
+      {:else}
+        <ul class="flex flex-col divide-y">
+          {#each open.slice(0, 8) as order (order.id)}
+            <li>
+              <OpenOrderRow
+                {order}
+                href="{o.tenant}/orders/{order.id}"
+                now={now.current}
+                businessId={o.businessId}
+                client={w.client}
+                canAct={o.access.changeStatus}
+                onChanged={refresh}
+                onTakePayment={o.access.pay ? takePayment : undefined}
+              />
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    </section>
+
+    {#if approvals.isError || (approvals.data?.total ?? 0) > 0}
+      <section aria-labelledby="needs-approval" class="flex min-w-0 flex-col">
+        <div class="flex items-baseline justify-between gap-4 border-b pb-3">
+          <h2 id="needs-approval" class="flex items-center gap-2 text-base font-semibold text-foreground">
+            Needs approval
+            {#if approvals.data}<span
+                class="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-warning-soft px-1.5 text-xs font-semibold text-warning-soft-foreground tabular-nums"
+                >{approvals.data.total}</span
+              >{/if}
+          </h2>
+          <a
+            href="{o.tenant}/orders/pending-approval"
+            class="inline-flex items-center gap-0.5 text-sm font-medium text-primary underline-offset-4 hover:underline"
+            >View all<Icon name="chevron-right" class="size-4" /></a
+          >
+        </div>
+        {#if approvals.isError}
+          <ErrorState
+            level={3}
+            title="Couldn't load approvals"
+            message={toPresentedError(approvals.error).message}
+            onRetry={() => approvals.refetch()}
+            class="items-start py-6 text-left"
+          />
+        {:else}
+          <ul class="flex flex-col divide-y">
+            {#each approvals.data?.orders ?? [] as order (order.id)}
+              <li>
+                <ApprovalRow
+                  {order}
+                  compact
+                  href="{o.tenant}/orders/{order.id}"
+                  now={now.current}
+                  businessId={o.businessId}
+                  client={w.client}
+                  canDecide={o.access.approve}
+                  maskNames={o.access.maskNames}
+                  expanded={expanded === order.id}
+                  onToggle={() => (expanded = expanded === order.id ? null : order.id)}
+                  onDecided={() => {}}
+                  onChanged={refresh}
+                />
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      </section>
+    {/if}
+  </div>
+</div>
+

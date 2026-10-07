@@ -1,0 +1,80 @@
+import type { BusinessContext } from '@ocopus/client-core';
+import type { CapabilityReason } from '@ocopus/domain';
+import { tenantBase } from '$lib/tenant/paths';
+
+/** What the caller may do in Orders (PRD 04 §2), from `$lib/server/orders-access`, as plain flags. */
+export interface OrdersAccess {
+  readonly read: boolean;
+  readonly reason: CapabilityReason | null;
+  readonly role: string;
+  readonly revenue: boolean;
+  readonly maskNames: boolean;
+  readonly changeStatus: boolean;
+  readonly approve: boolean;
+  readonly editItems: boolean;
+  readonly itemStatus: boolean;
+  readonly cancelItem: boolean;
+  readonly discount: boolean;
+  readonly managerApproval: boolean;
+  readonly staffDiscountCap: boolean;
+  readonly transfer: boolean;
+  readonly split: boolean;
+  readonly merge: boolean;
+  readonly remove: boolean;
+  readonly pay: boolean;
+  readonly upiQr: boolean;
+  readonly selfReport: boolean;
+  readonly refund: boolean;
+  readonly voidPayment: boolean;
+  readonly einvoiceRead: boolean;
+  readonly einvoiceWrite: boolean;
+  readonly reprintKot: boolean;
+  readonly sendReceipt: boolean;
+  readonly export: boolean;
+  readonly tables: boolean;
+  readonly clearGuard: boolean;
+}
+
+export interface KdsAccess {
+  readonly view: boolean;
+  readonly reason: CapabilityReason | null;
+  /** Item moves (Start, Done, Back, Served). VIEWER: false → view-only KDS (ORD-FR-56). */
+  readonly act: boolean;
+  readonly complete: boolean;
+  readonly reprintKot: boolean;
+  readonly canEnableFeature: boolean;
+}
+
+export interface OrdersPage {
+  readonly businessId: string;
+  readonly businessName: string;
+  readonly slug: string;
+  readonly userId: string;
+  readonly staffName: string;
+  /** `/{type}/{slug}` */
+  readonly tenant: string;
+  readonly currency: string;
+  readonly timezone: string;
+  readonly access: OrdersAccess;
+}
+
+export function ordersPage(data: {
+  outcome: string;
+  context?: BusinessContext;
+  orders?: OrdersAccess | null;
+  user: { id: string; name: string };
+}): OrdersPage | null {
+  if (data.outcome !== 'ok' || !data.context || !data.orders) return null;
+  const b = data.context.business;
+  return {
+    businessId: b.id,
+    businessName: b.name,
+    slug: b.slug,
+    userId: data.user.id,
+    staffName: data.user.name,
+    tenant: tenantBase(b.type, b.slug),
+    currency: b.currency,
+    timezone: b.timezone,
+    access: data.orders,
+  };
+}

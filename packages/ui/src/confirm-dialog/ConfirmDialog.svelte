@@ -23,6 +23,9 @@
     confirmDisabled?: boolean;
     onConfirm: () => void;
     onCancel?: () => void;
+    /** A second way out ("Take payment"): an outline button between Cancel and confirm. */
+    secondaryLabel?: string;
+    onSecondary?: () => void;
     /** Extra body (a reason field, the amount due). */
     children?: Snippet;
     class?: string;
@@ -39,6 +42,8 @@
     confirmDisabled = false,
     onConfirm,
     onCancel,
+    secondaryLabel,
+    onSecondary,
     children,
     class: className,
   }: Props = $props();
@@ -77,9 +82,22 @@
       <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <AlertDialogPrimitive.Cancel disabled={busy}>
           {#snippet child({ props })}
-            <Button {...props} variant="outline" size="touch" disabled={busy}>{cancelLabel}</Button>
+            <Button {...props} variant={onSecondary ? 'ghost' : 'outline'} size="touch" disabled={busy}
+              >{cancelLabel}</Button
+            >
           {/snippet}
         </AlertDialogPrimitive.Cancel>
+        {#if onSecondary && secondaryLabel}
+          <Button
+            variant="outline"
+            size="touch"
+            disabled={busy}
+            onclick={() => {
+              open = false;
+              onSecondary?.();
+            }}>{secondaryLabel}</Button
+          >
+        {/if}
         <Button
           variant={tone === 'destructive' ? 'destructive' : 'primary'}
           size="touch"

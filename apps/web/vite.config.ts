@@ -18,6 +18,8 @@ export default defineConfig({
     allowedHosts,
     proxy: {
       '/api': { target: apiTarget, changeOrigin: false, ws: true },
+      // Realtime (`/orders` namespace, PRD 00 §9): the socket connects same-origin too.
+      '/socket.io': { target: apiTarget, changeOrigin: false, ws: true },
     },
   },
   test: {
