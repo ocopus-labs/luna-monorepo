@@ -1,5 +1,7 @@
 import type { StatusMeta } from './order-flow';
+import { RESERVATION_STATUSES, WAITLIST_STATUSES } from './statuses';
 import type { ReservationStatus, TableShape, TableStatus, WaitlistStatus } from './statuses';
+import { reservationActions, waitlistActions, type ReservationAction, type WaitlistAction } from './table-flow';
 
 /**
  * Tables, reservations and the waitlist (PRD 05; tables-brief §12). Status
@@ -39,35 +41,15 @@ export const WAITLIST_STATUS_META: Readonly<Record<WaitlistStatus, StatusMeta>> 
 export const isTableOut = (status: string): boolean => status === 'maintenance' || status === 'out_of_service';
 
 // ── Actions per status ─────────────────────────────────────────────────
+// The state machines live in `table-flow.ts` (shared with the API); these
+// are the per-status views the screens read.
 
-export type ReservationAction = 'confirm' | 'seat' | 'complete' | 'cancel' | 'no_show';
-
-/**
- * TBL-FR-24, mirrored by BE-TBL-01's transition table: pending → Confirm,
- * Seat, Cancel, No-show; confirmed → Seat, Complete, Cancel, No-show;
- * seated → Complete; terminal statuses → none.
- */
-export const RESERVATION_ACTIONS: Readonly<Record<ReservationStatus, readonly ReservationAction[]>> = {
-  pending: ['confirm', 'seat', 'cancel', 'no_show'],
-  confirmed: ['seat', 'complete', 'cancel', 'no_show'],
-  seated: ['complete'],
-  completed: [],
-  cancelled: [],
-  no_show: [],
-};
-
-/** The status each action moves a reservation to. */
-export const RESERVATION_ACTION_TARGET: Readonly<Record<ReservationAction, ReservationStatus>> = {
-  confirm: 'confirmed',
-  seat: 'seated',
-  complete: 'completed',
-  cancel: 'cancelled',
-  no_show: 'no_show',
-};
-
-export function reservationActions(status: string): readonly ReservationAction[] {
-  return RESERVATION_ACTIONS[status as ReservationStatus] ?? [];
-}
+/** TBL-FR-24 as a table: the actions each reservation status offers. */
+export const RESERVATION_ACTIONS: Readonly<Record<ReservationStatus, readonly ReservationAction[]>> =
+  Object.fromEntries(RESERVATION_STATUSES.map((s) => [s, reservationActions(s)])) as unknown as Record<
+    ReservationStatus,
+    readonly ReservationAction[]
+  >;
 
 /** The one verb a list row shows (brief §5.1): confirm a pending booking, seat a confirmed one, complete a seated one. */
 export function primaryReservationAction(status: string): ReservationAction | null {
@@ -80,20 +62,10 @@ export function primaryReservationAction(status: string): ReservationAction | nu
 /** Still expected today: shown in Next up, the host rail and Late (TBL-FR-46). */
 export const isReservationUpcoming = (status: string): boolean => status === 'pending' || status === 'confirmed';
 
-export type WaitlistAction = 'notify' | 'seat' | 'cancel' | 'no_show';
-
-/** TBL-FR-35: waiting → Notify, Seat, Cancel, No-show; notified → Seat, Cancel, No-show. */
-export const WAITLIST_ACTIONS: Readonly<Record<WaitlistStatus, readonly WaitlistAction[]>> = {
-  waiting: ['notify', 'seat', 'cancel', 'no_show'],
-  notified: ['seat', 'cancel', 'no_show'],
-  seated: [],
-  cancelled: [],
-  no_show: [],
-};
-
-export function waitlistActions(status: string): readonly WaitlistAction[] {
-  return WAITLIST_ACTIONS[status as WaitlistStatus] ?? [];
-}
+/** TBL-FR-35 as a table: the actions each waitlist status offers. */
+export const WAITLIST_ACTIONS: Readonly<Record<WaitlistStatus, readonly WaitlistAction[]>> = Object.fromEntries(
+  WAITLIST_STATUSES.map((s) => [s, waitlistActions(s)]),
+) as unknown as Record<WaitlistStatus, readonly WaitlistAction[]>;
 
 /** Table card / panel actions by status (TBL-FR-07; brief §4.3). */
 export type TableAction =
@@ -165,11 +137,6 @@ export function tableFootprint(shape: string, capacity: number): { width: number
   return { width: side, height: side };
 }
 
-/** Size label from capacity (TBL-FR-06). */
-export function tableSizeLabel(capacity: number): 'Small' | 'Medium' | 'Large' {
-  return capacity <= 4 ? 'Small' : capacity <= 6 ? 'Medium' : 'Large';
-}
-
 /** Snap to the grid and keep a table's centre inside the canvas. */
 export function clampToCanvas(x: number, y: number): { x: number; y: number } {
   const { width, height, step, margin } = TABLE_CANVAS;
@@ -195,16 +162,8 @@ export const TABLE_THRESHOLDS = {
   reservationDurationMin: 90,
 } as const;
 
-/** Q56 / BE-TBL-04. */
-export const TABLE_LIMITS = {
-  capacityMin: 1,
-  capacityMax: 50,
-  partyMin: 1,
-  partyMax: 50,
-  notesMax: 500,
-  durationMin: 15,
-  durationMax: 480,
-} as const;
+/** Reservation length bounds (the DTO's 15–480 min); the rest of the limits are `TABLE_LIMITS`. */
+export const RESERVATION_DURATION_LIMITS = { min: 15, max: 480 } as const;
 
 export const TABLES_POLL = {
   floor: 30_000,

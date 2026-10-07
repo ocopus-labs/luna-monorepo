@@ -36,6 +36,9 @@ export interface TableSessionView {
   readonly orderNumber: string | null;
   readonly startedAt: string | null;
   readonly guests: number | null;
+  /** How the party was seated: `reservation`, `waitlist`, `walk_in`, `order` (PR #58). */
+  readonly source: string | null;
+  readonly reservationId: string | null;
   /** The server's running total; null when it couldn't be resolved ("—", never 0). */
   readonly totalMinor: bigint | null;
   readonly itemCount: number;
@@ -107,6 +110,8 @@ export function parseTable(t: unknown, currency = 'INR'): TableView | null {
           orderNumber: sn(session.orderNumber),
           startedAt: sn(session.startedAt),
           guests: nn(session.customerCount),
+          source: sn(session.source),
+          reservationId: sn(session.reservationId),
           totalMinor: typeof session.currentTotal === 'number' ? minorFromApi(session.currentTotal, currency) : null,
           itemCount: n(session.itemCount, 0),
         }

@@ -154,10 +154,10 @@ describe('stats and pages', () => {
 describe('reservation queries (TBL-FR-21)', () => {
   const base = { date: '2026-10-07', status: null, search: null, limit: 20, offset: 40 };
   it('maps presets to server filters in the business date', () => {
-    expect(reservationQuery({ ...base, preset: 'day' }, '2026-10-07')).toEqual({ limit: 20, offset: 40, date: '2026-10-07' });
+    expect(reservationQuery({ ...base, preset: 'day' }, '2026-10-07')).toEqual({ limit: 20, offset: 40, date: '2026-10-07', sort: 'asc' });
     expect(reservationQuery({ ...base, preset: 'upcoming' }, '2026-10-07')).toMatchObject({ startDate: '2026-10-07' });
-    expect(reservationQuery({ ...base, preset: 'past' }, '2026-10-01')).toMatchObject({ endDate: '2026-09-30' });
-    expect(reservationQuery({ ...base, preset: 'all', status: 'no_show' }, '2026-10-07')).toEqual({ limit: 20, offset: 40, status: 'no_show' });
+    expect(reservationQuery({ ...base, preset: 'past' }, '2026-10-01')).toMatchObject({ endDate: '2026-09-30', sort: 'desc' });
+    expect(reservationQuery({ ...base, preset: 'all', status: 'no_show' }, '2026-10-07')).toEqual({ limit: 20, offset: 40, status: 'no_show', sort: 'asc' });
   });
   it('starts a booking in the business timezone', () => {
     expect(new Date(reservationStartMs({ date: '2026-10-07', time: '19:30' }, 'Asia/Kolkata')).toISOString()).toBe(
@@ -167,7 +167,7 @@ describe('reservation queries (TBL-FR-21)', () => {
 });
 
 describe('waitlist seat keeps the floor in step', () => {
-  it('marks the table occupied after the seat until BE-TBL-06', async () => {
+  it('seats at a table in one call (BE-TBL-06 starts the session)', async () => {
     const calls: string[] = [];
     const fetch = vi.fn(async (req: Request) => {
       calls.push(`${req.method} ${new URL(req.url).pathname}`);
@@ -175,10 +175,7 @@ describe('waitlist seat keeps the floor in step', () => {
     });
     const client = createStaffClient({ baseUrl: 'https://api.test', fetch });
     await seatWaitlistEntry(client, 'b1', 'w1', 't1');
-    expect(calls).toEqual([
-      'PATCH /api/v1/business/b1/waitlist/w1/seat',
-      'PATCH /api/v1/business/b1/tables/t1/status',
-    ]);
+    expect(calls).toEqual(['PATCH /api/v1/business/b1/waitlist/w1/seat']);
   });
 });
 

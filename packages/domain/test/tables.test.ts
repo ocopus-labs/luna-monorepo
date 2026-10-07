@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  reservationActionTarget,
   RESERVATION_ACTIONS,
-  RESERVATION_ACTION_TARGET,
   RESERVATION_STATUSES,
   RESERVATION_STATUS_META,
   TABLE_CANVAS,
@@ -41,7 +41,9 @@ describe('reservation actions (TBL-FR-24)', () => {
   });
   it('covers every status and targets a real status', () => {
     for (const s of RESERVATION_STATUSES) expect(RESERVATION_ACTIONS[s]).toBeDefined();
-    for (const t of Object.values(RESERVATION_ACTION_TARGET)) expect(RESERVATION_STATUSES).toContain(t);
+    for (const a of ['confirm', 'seat', 'complete', 'cancel', 'no_show'] as const) {
+      expect(RESERVATION_STATUSES).toContain(reservationActionTarget(a));
+    }
   });
   it('picks one verb per row, always one the status allows', () => {
     expect(primaryReservationAction('pending')).toBe('confirm');

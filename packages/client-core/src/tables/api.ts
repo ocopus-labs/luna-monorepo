@@ -30,16 +30,16 @@ import {
  * body field it drops.
  */
 export const TABLES_API = {
-  /** BE-TBL-02: `sortOrder=desc` on `GET …/reservations` (past newest first). */
-  reservationSort: false,
-  /** BE-TBL-02: `search` (name / phone) on `GET …/reservations`. */
+  /** BE-TBL-02: `sort=asc|desc` on `GET …/reservations` (past newest first; PR #58). */
+  reservationSort: true,
+  /** Name / phone search on `GET …/reservations` (not built: an API follow-up). */
   reservationSearch: false,
-  /** BE-TBL-05: `POST …/qr/table/:id/rotate`. */
-  rotateQr: false,
-  /** BE-TBL-06: `session/start` without an order, and `waitlist/:id/seat {tableId}` starts it. */
-  sessionWithoutOrder: false,
-  /** BE-TBL-03: `table:updated` on the business room. */
-  tableEvents: false,
+  /** BE-TBL-05: `POST …/qr/table/:id/rotate` (PR #58). */
+  rotateQr: true,
+  /** BE-TBL-06: `session/start` without an order, and `waitlist/:id/seat {tableId}` starts it (PR #58). */
+  sessionWithoutOrder: true,
+  /** BE-TBL-03: `table:updated` on the business room (PR #58). */
+  tableEvents: true,
 } as const;
 
 export const tablesKeys = {
@@ -56,14 +56,6 @@ export const tablesKeys = {
 
 const biz = (businessId: string) => ({ params: { path: { businessId } } });
 const byId = (businessId: string, id: string) => ({ params: { path: { businessId, id } } });
-
-/** For routes the generated contract doesn't type yet (landing with `feat/tables-api`). */
-type Loose = {
-  GET(path: string, init?: unknown): Promise<{ data?: unknown; error?: unknown; response: Response }>;
-  POST(path: string, init?: unknown): Promise<{ data?: unknown; error?: unknown; response: Response }>;
-  PATCH(path: string, init?: unknown): Promise<{ data?: unknown; error?: unknown; response: Response }>;
-};
-const loose = (client: PolicyClient) => client.api as unknown as Loose;
 
 // ── Tables ─────────────────────────────────────────────────────────────
 
@@ -192,10 +184,10 @@ export async function seatWalkIn(
 ): Promise<void> {
   if (TABLES_API.sessionWithoutOrder) {
     await unwrap(
-      loose(client).POST('/api/v1/business/{businessId}/tables/{id}/session/start', {
+      client.api.POST('/api/v1/business/{businessId}/tables/{id}/session/start', {
         ...byId(businessId, id),
         body: guests ? { customerCount: guests } : {},
-      }) as never,
+      }),
     );
     return;
   }
@@ -245,9 +237,9 @@ export async function generateMissingQrs(client: PolicyClient, businessId: strin
 /** BE-TBL-05: a new URL for one table, on explicit request. */
 export async function rotateTableQr(client: PolicyClient, businessId: string, tableId: string): Promise<void> {
   await unwrap(
-    loose(client).POST('/api/v1/business/{businessId}/qr/table/{tableId}/rotate', {
+    client.api.POST('/api/v1/business/{businessId}/qr/table/{tableId}/rotate', {
       params: { path: { businessId, tableId } },
-    }) as never,
+    }),
   );
 }
 
@@ -278,10 +270,11 @@ export function reservationQuery(f: ReservationFilters, today: string): Record<s
   if (f.preset === 'upcoming') q.startDate = today;
   if (f.preset === 'past') {
     q.endDate = prevDateKey(today);
-    if (TABLES_API.reservationSort) q.sortOrder = 'desc';
+    if (TABLES_API.reservationSort) q.sort = 'desc';
   }
   if (f.status) q.status = f.status;
   if (f.search && TABLES_API.reservationSearch) q.search = f.search;
+  if (f.preset !== 'past' && TABLES_API.reservationSort) q.sort = 'asc';
   return q;
 }
 
@@ -391,7 +384,7 @@ export async function seatReservation(
   await unwrap(
     client.api.POST('/api/v1/business/{businessId}/reservations/{id}/seat', {
       ...byId(businessId, id),
-      body: { tableId } as never,
+      body: { tableId },
     }),
   );
 }
@@ -409,19 +402,14 @@ export async function cancelReservation(
   await unwrap(
     client.api.POST('/api/v1/business/{businessId}/reservations/{id}/cancel', {
       ...byId(businessId, id),
-      body: (reason ? { reason } : {}) as never,
+      body: reason ? { reason } : {},
     }),
   );
 }
 
-/** TBL-FR-24: no-show is `PATCH {status: 'no_show'}`; the server checks the transition (BE-TBL-01). */
+/** TBL-FR-24: `POST …/no-show`; the server checks the transition (BE-TBL-01). */
 export async function markReservationNoShow(client: PolicyClient, businessId: string, id: string): Promise<void> {
-  await unwrap(
-    client.api.PATCH('/api/v1/business/{businessId}/reservations/{id}', {
-      ...byId(businessId, id),
-      body: { status: 'no_show' } as never,
-    }),
-  );
+  await unwrap(client.api.POST('/api/v1/business/{businessId}/reservations/{id}/no-show', byId(businessId, id)));
 }
 
 export async function deleteReservation(client: PolicyClient, businessId: string, id: string): Promise<void> {
@@ -470,10 +458,10 @@ export async function seatWaitlistEntry(
   tableId: string | null,
 ): Promise<void> {
   await unwrap(
-    loose(client).PATCH('/api/v1/business/{businessId}/waitlist/{id}/seat', {
+    client.api.PATCH('/api/v1/business/{businessId}/waitlist/{id}/seat', {
       ...byId(businessId, id),
-      ...(tableId && TABLES_API.sessionWithoutOrder ? { body: { tableId } } : {}),
-    }) as never,
+      body: (tableId && TABLES_API.sessionWithoutOrder ? { tableId } : {}) as never,
+    }),
   );
   if (tableId && !TABLES_API.sessionWithoutOrder) await setTableStatus(client, businessId, tableId, 'occupied');
 }
