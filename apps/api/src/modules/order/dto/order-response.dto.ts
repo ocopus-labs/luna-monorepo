@@ -96,8 +96,83 @@ export class OrderDto {
   items: Record<string, unknown>[];
   pricing: OrderPricingDto;
   customerInfo: Record<string, unknown>;
+  /**
+   * Target time for the kitchen (BE-DR-05): from `estimatedMinutes`, else the
+   * longest line `preparationTime`, else 15 minutes after creation. Null on
+   * orders created before the default existed and on QR/online orders.
+   */
+  estimatedCompletionTime?: Date | null;
+  /** When the order was completed; the BE-ORD-02 filter reads this. */
+  actualCompletionTime?: Date | null;
   createdAt: Date;
   updatedAt: Date;
+}
+
+/** One `auditTrail` entry, with the actor's name resolved (BE-ORD-04). */
+export class OrderAuditEntryDto {
+  action: string;
+  /** A user id, or `customer` / `system` / a gateway name for non-staff. */
+  performedBy: string;
+  /**
+   * Display name for `performedBy`: the user's name, "Customer", "System",
+   * the gateway ("Razorpay"), or null for a user that no longer exists.
+   */
+  performedByName: string | null;
+  performedAt: string;
+  details?: Record<string, unknown>;
+}
+
+/** The order on `GET …/orders/:orderId` and `GET …/orders/by-number/:n`. */
+export class OrderDetailDto extends OrderDto {
+  auditTrail: OrderAuditEntryDto[];
+  timestamps: Record<string, unknown>;
+  /** Payment rows on the order (Prisma rows; Decimals as strings). */
+  payments: Record<string, unknown>[];
+  table?: Record<string, unknown> | null;
+  staff?: { id: string; name: string | null; email: string } | null;
+}
+
+export class OrderDetailResponseDto {
+  order: OrderDetailDto;
+}
+
+/** `GET …/orders`. */
+export class OrderListResponseDto {
+  orders: OrderDto[];
+  /** Matching orders across all pages. */
+  total: number;
+}
+
+/**
+ * BE-ORD-01: aggregate over every order matching the `GET …/orders` filters
+ * (not just one page). Money is a number rounded to 2 dp in the business
+ * currency.
+ */
+export class OrderSummaryDto {
+  /** Matching orders, any status (equals the list `total`). */
+  count: number;
+  /**
+   * Matching orders that were invoiced: `completed` with payment status
+   * `paid`, `partially_refunded` or `refunded`. Gross, refunds and net are
+   * over these.
+   */
+  revenueOrders: number;
+  /** Sum of `pricing.total` over the revenue orders. */
+  gross: number;
+  /**
+   * Credit-note value of their COMPLETED refunds (pending/failed gateway
+   * refunds don't count), capped per order at its total.
+   */
+  refunds: number;
+  /**
+   * `gross − refunds`. Equals the stats "net revenue" for the same orders
+   * (a fully refunded order nets to 0).
+   */
+  net: number;
+}
+
+export class OrderSummaryResponseDto {
+  summary: OrderSummaryDto;
 }
 
 export class CreateOrderResponseDto {

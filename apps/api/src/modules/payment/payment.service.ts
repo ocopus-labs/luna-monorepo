@@ -56,6 +56,12 @@ import { randomUUID } from 'crypto';
 import { CronLock } from 'src/lib/locks';
 import { RazorpayService } from './razorpay/razorpay.service';
 import { StripeGateway } from './gateways/stripe.gateway';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import {
+  emitOrderMoneyChanged,
+  OrderMoneyChangedEvent,
+  type OrderMoneyChangeCause,
+} from 'src/lib/events/order.events';
 
 /** Order payment statuses with nothing left to collect. */
 const SETTLED_ORDER_STATUSES = ['paid', 'partially_refunded', 'refunded'];
@@ -93,7 +99,25 @@ export class PaymentService {
     private readonly cashDrawerService: CashDrawerService,
     @Optional() private readonly razorpayService?: RazorpayService,
     @Optional() private readonly stripeGateway?: StripeGateway,
+    @Optional() private readonly eventEmitter?: EventEmitter2,
   ) {}
+
+  /** BE-ORD-03: tell open order screens, after the write committed. */
+  private notifyOrderChanged(
+    businessId: string,
+    ref: { orderId?: string | null; paymentId?: string },
+    cause: OrderMoneyChangeCause,
+  ): void {
+    emitOrderMoneyChanged(
+      this.eventEmitter,
+      new OrderMoneyChangedEvent(
+        businessId,
+        ref.orderId ?? null,
+        cause,
+        ref.paymentId,
+      ),
+    );
+  }
 
   /**
    * Invoice number for an order that just became fully paid, assigned with
@@ -338,6 +362,7 @@ export class PaymentService {
     }
 
     const result = outcome.payment;
+    this.notifyOrderChanged(businessId, { orderId: dto.orderId }, 'payment');
 
     return {
       message: 'Payment processed successfully',
@@ -614,6 +639,7 @@ export class PaymentService {
       }
       throw error;
     }
+    this.notifyOrderChanged(businessId, { orderId: dto.orderId }, 'payment');
 
     return {
       message: 'Split payment processed successfully',
@@ -1023,6 +1049,7 @@ export class PaymentService {
       }
       throw error;
     }
+    this.notifyOrderChanged(businessId, { orderId: target.orderId }, 'refund');
 
     return {
       message: 'Refund processed successfully',
@@ -1341,7 +1368,38 @@ export class PaymentService {
    * caller holds the row's lease. On a resume, the gateway is always asked
    * for an existing refund with this key first.
    */
+  /**
+   * Every branch of a gateway refund (completed, refused, outcome unknown)
+   * changes what the order's refunds read shows, so the order is announced
+   * whichever way it ends (BE-ORD-03).
+   */
   private async completeGatewayRefund(
+    businessId: string,
+    refund: Refund,
+    gateway: GatewayName,
+    staffId: string,
+    context: { ipAddress?: string; userAgent?: string } | undefined,
+    opts: { resume: boolean },
+  ) {
+    try {
+      return await this.finishGatewayRefund(
+        businessId,
+        refund,
+        gateway,
+        staffId,
+        context,
+        opts,
+      );
+    } finally {
+      this.notifyOrderChanged(
+        businessId,
+        { paymentId: refund.paymentId },
+        'refund',
+      );
+    }
+  }
+
+  private async finishGatewayRefund(
     businessId: string,
     refund: Refund,
     gateway: GatewayName,
@@ -1712,6 +1770,12 @@ export class PaymentService {
       return { payment, newBalance, newPaymentStatus };
     });
 
+    this.notifyOrderChanged(
+      businessId,
+      { orderId: report.orderId },
+      'self_report',
+    );
+
     return {
       message: 'Payment confirmed',
       payment: outcome.payment,
@@ -1788,6 +1852,12 @@ export class PaymentService {
         where: { id: paymentId, restaurantId: businessId },
       });
     });
+
+    this.notifyOrderChanged(
+      businessId,
+      { orderId: report.orderId },
+      'self_report',
+    );
 
     return { message: 'Payment rejected', payment };
   }
@@ -2108,6 +2178,12 @@ export class PaymentService {
 
       return deleted;
     });
+
+    this.notifyOrderChanged(
+      businessId,
+      { orderId: payment.orderId },
+      'payment_void',
+    );
 
     return { message: 'Payment deleted successfully', payment: updated };
   }

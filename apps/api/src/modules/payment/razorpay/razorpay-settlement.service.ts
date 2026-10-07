@@ -4,6 +4,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
@@ -17,6 +18,11 @@ import {
   settleGatewayPayment,
 } from 'src/lib/payments';
 import { RazorpayService } from './razorpay.service';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import {
+  emitOrderMoneyChanged,
+  OrderMoneyChangedEvent,
+} from 'src/lib/events/order.events';
 import { normalizeRazorpayMethod } from './razorpay-method';
 
 /** The subset of Razorpay's order / payment entities we bind against. */
@@ -92,6 +98,7 @@ export class RazorpaySettlementService {
     private readonly prisma: PrismaService,
     private readonly razorpayService: RazorpayService,
     private readonly taxService?: TaxService,
+    @Optional() private readonly eventEmitter?: EventEmitter2,
   ) {}
 
   /** Invoice numbering inside the settlement transaction (when invoicing is on). */
@@ -319,6 +326,11 @@ export class RazorpaySettlementService {
     if (outcome.kind === 'replay') {
       return this.replayResult(outcome, input.expectedOrderId);
     }
+    // Committed: tell open order screens (BE-ORD-03).
+    emitOrderMoneyChanged(
+      this.eventEmitter,
+      new OrderMoneyChangedEvent(restaurantId, outcome.orderId, 'settlement'),
+    );
 
     if (outcome.excess > 0) {
       this.logger.error(

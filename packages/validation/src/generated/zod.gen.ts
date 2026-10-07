@@ -1370,6 +1370,14 @@ export const zOpenDrawerDto = z.object({
     openingAmount: z.number().gte(0)
 });
 
+export const zOrderAuditEntryDto = z.object({
+    action: z.string(),
+    details: z.record(z.string(), z.unknown()).optional(),
+    performedAt: z.string(),
+    performedBy: z.string(),
+    performedByName: z.string().nullable()
+});
+
 export const zOrderCustomerAddressDto = z.object({
     city: z.string().max(100).optional(),
     postalCode: z.string().max(20).optional(),
@@ -1416,7 +1424,7 @@ export const zCreateOrderDto = z.object({
     customerInfo: zOrderCustomerInfoDto.optional(),
     deliveryLocation: zDeliveryLocationDto.optional(),
     discount: zDiscountDto.optional(),
-    estimatedMinutes: z.number().optional(),
+    estimatedMinutes: z.number().gte(0).lte(1440).optional(),
     idempotencyKey: z.string().min(8).max(100).regex(/^[A-Za-z0-9_.:-]+$/).optional(),
     items: z.array(zOrderItemDto).min(1).max(200),
     managerApprovalToken: z.string().max(200).optional(),
@@ -1546,6 +1554,18 @@ export const zOrderReceiptResponseDto = z.object({
     receipt: zOrderReceiptDto
 });
 
+export const zOrderSummaryDto = z.object({
+    count: z.number(),
+    gross: z.number(),
+    net: z.number(),
+    refunds: z.number(),
+    revenueOrders: z.number()
+});
+
+export const zOrderSummaryResponseDto = z.object({
+    summary: zOrderSummaryDto
+});
+
 export const zOrderTaxBreakdownDto = z.object({
     componentTotals: z.record(z.string(), z.number()),
     regime: z.string(),
@@ -1566,12 +1586,83 @@ export const zOrderPricingDto = z.object({
     total: z.number()
 });
 
-export const zOrderDto = z.object({
+export const zOrderDetailDto = z.object({
+    actualCompletionTime: z.iso.datetime().nullish(),
+    auditTrail: z.array(zOrderAuditEntryDto),
     balanceDue: z.string(),
     createdAt: z.iso.datetime(),
     currency: z.string(),
     customerId: z.string().nullish(),
     customerInfo: z.record(z.string(), z.unknown()),
+    estimatedCompletionTime: z.iso.datetime().nullish(),
+    id: z.string(),
+    invoiceNumber: z.string().nullish(),
+    items: z.array(z.record(z.string(), z.unknown())),
+    orderNumber: z.string(),
+    orderSource: z.enum([
+        'pos',
+        'appointment',
+        'customer_qr',
+        'online'
+    ]),
+    orderType: z.enum([
+        'delivery',
+        'online',
+        'dine_in',
+        'takeaway'
+    ]),
+    paymentStatus: z.enum([
+        'pending',
+        'partially_refunded',
+        'refunded',
+        'partial',
+        'paid'
+    ]),
+    payments: z.array(z.record(z.string(), z.unknown())),
+    pricing: zOrderPricingDto,
+    priority: z.enum([
+        'normal',
+        'low',
+        'high',
+        'urgent'
+    ]),
+    restaurantId: z.string(),
+    staff: z.object({
+        email: z.string(),
+        id: z.string(),
+        name: z.string().nullable()
+    }).optional(),
+    staffId: z.string().nullish(),
+    staffName: z.string().nullish(),
+    status: z.enum([
+        'active',
+        'ready',
+        'cancelled',
+        'completed',
+        'refunded',
+        'pending_approval',
+        'preparing',
+        'serving'
+    ]),
+    table: z.record(z.string(), z.unknown()).nullish(),
+    tableId: z.string().nullish(),
+    tableNumber: z.string().nullish(),
+    timestamps: z.record(z.string(), z.unknown()),
+    updatedAt: z.iso.datetime()
+});
+
+export const zOrderDetailResponseDto = z.object({
+    order: zOrderDetailDto
+});
+
+export const zOrderDto = z.object({
+    actualCompletionTime: z.iso.datetime().nullish(),
+    balanceDue: z.string(),
+    createdAt: z.iso.datetime(),
+    currency: z.string(),
+    customerId: z.string().nullish(),
+    customerInfo: z.record(z.string(), z.unknown()),
+    estimatedCompletionTime: z.iso.datetime().nullish(),
     id: z.string(),
     invoiceNumber: z.string().nullish(),
     items: z.array(z.record(z.string(), z.unknown())),
@@ -1624,6 +1715,11 @@ export const zCreateOrderResponseDto = z.object({
     idempotentReplay: z.boolean().optional(),
     message: z.string(),
     order: zOrderDto
+});
+
+export const zOrderListResponseDto = z.object({
+    orders: z.array(zOrderDto),
+    total: z.number()
 });
 
 export const zOrderQuoteResponseDto = z.object({
@@ -1855,6 +1951,10 @@ export const zRejectExpenseDto = z.object({
     reason: z.string()
 });
 
+export const zRejectOrderDto = z.object({
+    reason: z.string().max(500).optional()
+});
+
 export const zRejectSelfReportDto = z.object({
     expectedUpdatedAt: z.string(),
     reason: z.string().max(500).optional()
@@ -1955,7 +2055,10 @@ export const zPreviewSegmentDto = z.object({
     rules: zSegmentRulesDto
 });
 
-export const zSendReceiptDto = z.record(z.string(), z.unknown());
+export const zSendReceiptDto = z.object({
+    channel: z.enum(['email', 'whatsapp']),
+    recipient: z.string().max(320)
+});
 
 export const zSetEnabledDto = z.object({
     enabled: z.boolean()
@@ -2815,8 +2918,6 @@ export const zUpdateTaxSettingsDto = z.object({
     salesTaxConfig: zSalesTaxConfigDto.optional(),
     vatConfig: zVatConfigDto.optional()
 });
-
-export const zSendReceiptDtoWritable = z.record(z.string(), z.unknown());
 
 export const zUpdateBusinessDtoWritable = z.object({
     address: zAddressDto.optional(),
@@ -4462,14 +4563,38 @@ export const zOrderControllerGetOrdersPath = z.object({
 });
 
 export const zOrderControllerGetOrdersQuery = z.object({
-    status: z.string(),
-    paymentStatus: z.string(),
-    orderType: z.string(),
-    fromDate: z.string(),
-    toDate: z.string(),
-    limit: z.string(),
-    offset: z.string()
+    limit: z.number().gte(1).optional(),
+    offset: z.number().gte(0).optional(),
+    status: z.enum([
+        'active',
+        'ready',
+        'cancelled',
+        'completed',
+        'refunded',
+        'pending_approval',
+        'preparing',
+        'serving'
+    ]).optional(),
+    paymentStatus: z.enum([
+        'pending',
+        'partially_refunded',
+        'refunded',
+        'partial',
+        'paid'
+    ]).optional(),
+    orderType: z.enum([
+        'delivery',
+        'online',
+        'dine_in',
+        'takeaway'
+    ]).optional(),
+    fromDate: z.string().optional(),
+    toDate: z.string().optional(),
+    completedFrom: z.string().optional(),
+    completedTo: z.string().optional()
 });
+
+export const zOrderControllerGetOrdersResponse = zOrderListResponseDto;
 
 export const zOrderControllerCreateOrderBody = zCreateOrderDto;
 
@@ -4484,7 +4609,8 @@ export const zOrderControllerGetActiveOrdersPath = z.object({
 });
 
 export const zOrderControllerGetActiveOrdersQuery = z.object({
-    stationId: z.string()
+    stationId: z.string().max(100).optional(),
+    excludePendingApproval: z.boolean().optional()
 });
 
 export const zOrderControllerGetPeakHoursPath = z.object({
@@ -4517,6 +4643,8 @@ export const zOrderControllerGetOrderByNumberPath = z.object({
     orderNumber: z.string()
 });
 
+export const zOrderControllerGetOrderByNumberResponse = zOrderDetailResponseDto;
+
 export const zOrderControllerGetOrdersByTablePath = z.object({
     businessId: z.string(),
     tableId: z.string()
@@ -4545,9 +4673,52 @@ export const zOrderControllerGetOrderStatsPath = z.object({
 });
 
 export const zOrderControllerGetOrderStatsQuery = z.object({
-    date: z.string(),
-    period: z.string()
+    date: z.string().optional(),
+    period: z.enum([
+        'today',
+        'yesterday',
+        'week',
+        'month',
+        'quarter',
+        'year'
+    ]).optional()
 });
+
+export const zOrderControllerGetOrdersSummaryPath = z.object({
+    businessId: z.string()
+});
+
+export const zOrderControllerGetOrdersSummaryQuery = z.object({
+    status: z.enum([
+        'active',
+        'ready',
+        'cancelled',
+        'completed',
+        'refunded',
+        'pending_approval',
+        'preparing',
+        'serving'
+    ]).optional(),
+    paymentStatus: z.enum([
+        'pending',
+        'partially_refunded',
+        'refunded',
+        'partial',
+        'paid'
+    ]).optional(),
+    orderType: z.enum([
+        'delivery',
+        'online',
+        'dine_in',
+        'takeaway'
+    ]).optional(),
+    fromDate: z.string().optional(),
+    toDate: z.string().optional(),
+    completedFrom: z.string().optional(),
+    completedTo: z.string().optional()
+});
+
+export const zOrderControllerGetOrdersSummaryResponse = zOrderSummaryResponseDto;
 
 export const zOrderControllerSoftDeleteOrderPath = z.object({
     businessId: z.string(),
@@ -4558,6 +4729,8 @@ export const zOrderControllerGetOrderByIdPath = z.object({
     businessId: z.string(),
     orderId: z.string()
 });
+
+export const zOrderControllerGetOrderByIdResponse = zOrderDetailResponseDto;
 
 export const zOrderControllerAcceptQrOrderPath = z.object({
     businessId: z.string(),
@@ -4640,9 +4813,7 @@ export const zReceiptDeliveryControllerGetDeliveriesPath = z.object({
     orderId: z.string()
 });
 
-export const zOrderControllerRejectQrOrderBody = z.object({
-    reason: z.string().optional()
-});
+export const zOrderControllerRejectQrOrderBody = zRejectOrderDto;
 
 export const zOrderControllerRejectQrOrderPath = z.object({
     businessId: z.string(),
@@ -4656,7 +4827,7 @@ export const zOrderControllerReprintKotPath = z.object({
 
 export const zOrderControllerReprintKotResponse = zKotPrintResponseDto;
 
-export const zReceiptDeliveryControllerSendReceiptBody = zSendReceiptDtoWritable;
+export const zReceiptDeliveryControllerSendReceiptBody = zSendReceiptDto;
 
 export const zReceiptDeliveryControllerSendReceiptPath = z.object({
     businessId: z.string(),

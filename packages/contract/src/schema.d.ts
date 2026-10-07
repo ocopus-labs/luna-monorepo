@@ -3418,6 +3418,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * Orders, newest first (newest-completed first when a completion window is
+         *     given). Filters: status, paymentStatus (BE-47), orderType, created
+         *     `fromDate`/`toDate` (inclusive), completed `completedFrom` (inclusive)
+         *     / `completedTo` (exclusive) (BE-ORD-02). ISO instants; the caller turns
+         *     business-timezone days into instants.
+         */
         get: operations["OrderController_getOrders"];
         put?: never;
         post: operations["OrderController_createOrder"];
@@ -3434,6 +3441,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * Open orders. Kitchen screens pass `excludePendingApproval=true` (or a
+         *     `stationId`, which implies it) so unaccepted orders never reach the
+         *     kitchen (BE-ORD-05); the POS and approval prompt omit it.
+         */
         get: operations["OrderController_getActiveOrders"];
         put?: never;
         post?: never;
@@ -3566,7 +3578,31 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * Uncached (BE-46): the overview refetches it right after an order or
+         *     payment write and must see that write.
+         */
         get: operations["OrderController_getOrderStats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/orders/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * BE-ORD-01: count, gross, refunds and net over every order matching the
+         *     same filters as `GET …/orders` (not one page). Uncached.
+         */
+        get: operations["OrderController_getOrdersSummary"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3600,6 +3636,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * Accept a `pending_approval` order (MANAGER+, BE-29). 409
+         *     `ORDER_ALREADY_DECIDED` when it was already accepted or rejected.
+         */
         post: operations["OrderController_acceptQrOrder"];
         delete?: never;
         options?: never;
@@ -3800,6 +3840,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * Reject a `pending_approval` order (MANAGER+, BE-29). 409
+         *     `ORDER_ALREADY_DECIDED` when another manager got there first; a prepaid
+         *     order answers 400 `REFUND_REQUIRED`.
+         */
         post: operations["OrderController_rejectQrOrder"];
         delete?: never;
         options?: never;
@@ -7727,6 +7772,11 @@ export interface components {
              */
             deliveryLocation?: components["schemas"]["DeliveryLocationDto"];
             discount?: components["schemas"]["DiscountDto"];
+            /**
+             * @description Target prep time in minutes; sets `estimatedCompletionTime`. When absent
+             *     (or 0) the server defaults it from the lines' menu `preparationTime`
+             *     (the longest), else 15 minutes (BE-DR-05).
+             */
             estimatedMinutes?: number;
             /**
              * @description Client-minted key (a UUID) for this one order, resent unchanged on every
@@ -8366,6 +8416,20 @@ export interface components {
         OpenDrawerDto: {
             openingAmount: number;
         };
+        OrderAuditEntryDto: {
+            action: string;
+            details?: {
+                [key: string]: unknown;
+            };
+            performedAt: string;
+            /** @description A user id, or `customer` / `system` / a gateway name for non-staff. */
+            performedBy: string;
+            /**
+             * @description Display name for `performedBy`: the user's name, "Customer", "System",
+             *     the gateway ("Razorpay"), or null for a user that no longer exists.
+             */
+            performedByName: string | null;
+        };
         OrderCustomerAddressDto: {
             city?: string;
             postalCode?: string;
@@ -8378,7 +8442,13 @@ export interface components {
             name?: string;
             phone?: string;
         };
-        OrderDto: {
+        OrderDetailDto: {
+            /**
+             * Format: date-time
+             * @description When the order was completed; the BE-ORD-02 filter reads this.
+             */
+            actualCompletionTime?: string | null;
+            auditTrail: components["schemas"]["OrderAuditEntryDto"][];
             /** @description Decimal as a string, e.g. "120.00". */
             balanceDue: string;
             /** Format: date-time */
@@ -8388,6 +8458,75 @@ export interface components {
             customerInfo: {
                 [key: string]: unknown;
             };
+            /**
+             * Format: date-time
+             * @description Target time for the kitchen (BE-DR-05): from `estimatedMinutes`, else the
+             *     longest line `preparationTime`, else 15 minutes after creation. Null on
+             *     orders created before the default existed and on QR/online orders.
+             */
+            estimatedCompletionTime?: string | null;
+            id: string;
+            invoiceNumber?: string | null;
+            /** @description Line items as stored on the order (JSON). */
+            items: Record<string, never>[];
+            orderNumber: string;
+            /** @enum {string} */
+            orderSource: "pos" | "appointment" | "customer_qr" | "online";
+            /** @enum {string} */
+            orderType: "delivery" | "online" | "dine_in" | "takeaway";
+            /** @enum {string} */
+            paymentStatus: "pending" | "partially_refunded" | "refunded" | "partial" | "paid";
+            /** @description Payment rows on the order (Prisma rows; Decimals as strings). */
+            payments: Record<string, never>[];
+            pricing: components["schemas"]["OrderPricingDto"];
+            /** @enum {string} */
+            priority: "normal" | "low" | "high" | "urgent";
+            restaurantId: string;
+            staff?: {
+                email: string;
+                id: string;
+                name: string | null;
+            };
+            staffId?: string | null;
+            staffName?: string | null;
+            /** @enum {string} */
+            status: "active" | "ready" | "cancelled" | "completed" | "refunded" | "pending_approval" | "preparing" | "serving";
+            table?: {
+                [key: string]: unknown;
+            } | null;
+            tableId?: string | null;
+            tableNumber?: string | null;
+            timestamps: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        OrderDetailResponseDto: {
+            order: components["schemas"]["OrderDetailDto"];
+        };
+        OrderDto: {
+            /**
+             * Format: date-time
+             * @description When the order was completed; the BE-ORD-02 filter reads this.
+             */
+            actualCompletionTime?: string | null;
+            /** @description Decimal as a string, e.g. "120.00". */
+            balanceDue: string;
+            /** Format: date-time */
+            createdAt: string;
+            currency: string;
+            customerId?: string | null;
+            customerInfo: {
+                [key: string]: unknown;
+            };
+            /**
+             * Format: date-time
+             * @description Target time for the kitchen (BE-DR-05): from `estimatedMinutes`, else the
+             *     longest line `preparationTime`, else 15 minutes after creation. Null on
+             *     orders created before the default existed and on QR/online orders.
+             */
+            estimatedCompletionTime?: string | null;
             id: string;
             invoiceNumber?: string | null;
             /** @description Line items as stored on the order (JSON). */
@@ -8423,6 +8562,11 @@ export interface components {
             id: string;
             name: string;
             price: number;
+        };
+        OrderListResponseDto: {
+            orders: components["schemas"]["OrderDto"][];
+            /** @description Matching orders across all pages. */
+            total: number;
         };
         OrderPricingDto: {
             /** @description Delivery fee from the matched delivery zone (BE-24); added after tax. */
@@ -8560,6 +8704,31 @@ export interface components {
             paid: number;
             refunded: number;
             tips: number;
+        };
+        OrderSummaryDto: {
+            /** @description Matching orders, any status (equals the list `total`). */
+            count: number;
+            /** @description Sum of `pricing.total` over the revenue orders. */
+            gross: number;
+            /**
+             * @description `gross − refunds`. Equals the stats "net revenue" for the same orders
+             *     (a fully refunded order nets to 0).
+             */
+            net: number;
+            /**
+             * @description Credit-note value of their COMPLETED refunds (pending/failed gateway
+             *     refunds don't count), capped per order at its total.
+             */
+            refunds: number;
+            /**
+             * @description Matching orders that were invoiced: `completed` with payment status
+             *     `paid`, `partially_refunded` or `refunded`. Gross, refunds and net are
+             *     over these.
+             */
+            revenueOrders: number;
+        };
+        OrderSummaryResponseDto: {
+            summary: components["schemas"]["OrderSummaryDto"];
         };
         OrderTaxBreakdownDto: {
             /** @description Tax per component (CGST, SGST, IGST, VAT…), keyed by component name. */
@@ -8736,6 +8905,9 @@ export interface components {
         RejectExpenseDto: {
             reason: string;
         };
+        RejectOrderDto: {
+            reason?: string;
+        };
         RejectSelfReportDto: {
             expectedUpdatedAt: string;
             reason?: string;
@@ -8817,7 +8989,12 @@ export interface components {
             status?: string;
             tags?: string[];
         };
-        SendReceiptDto: Record<string, never>;
+        SendReceiptDto: {
+            /** @enum {string} */
+            channel: "email" | "whatsapp";
+            /** @description An email address (`email`) or a phone number with country code (`whatsapp`). */
+            recipient: string;
+        };
         SetEnabledDto: {
             enabled: boolean;
         };
@@ -15319,14 +15496,26 @@ export interface operations {
     };
     OrderController_getOrders: {
         parameters: {
-            query: {
-                status: string;
-                paymentStatus: string;
-                orderType: string;
-                fromDate: string;
-                toDate: string;
-                limit: string;
-                offset: string;
+            query?: {
+                /** @description Default 20; values above 100 are clamped to 100. */
+                limit?: number;
+                offset?: number;
+                status?: "active" | "ready" | "cancelled" | "completed" | "refunded" | "pending_approval" | "preparing" | "serving";
+                /** @description BE-47: `pending`, `partial`, `paid`, `partially_refunded`, `refunded`. */
+                paymentStatus?: "pending" | "partially_refunded" | "refunded" | "partial" | "paid";
+                orderType?: "delivery" | "online" | "dine_in" | "takeaway";
+                /** @description Created at or after this instant (inclusive). */
+                fromDate?: string;
+                /** @description Created at or before this instant (inclusive). */
+                toDate?: string;
+                /**
+                 * @description BE-ORD-02: completed (`actualCompletionTime`) at or after this instant
+                 *     (inclusive). Only completed orders have a completion time, so either
+                 *     completion bound limits the result to completed orders.
+                 */
+                completedFrom?: string;
+                /** @description BE-ORD-02: completed strictly before this instant (exclusive end). */
+                completedTo?: string;
             };
             header?: never;
             path: {
@@ -15340,7 +15529,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["OrderListResponseDto"];
+                };
             };
         };
     };
@@ -15371,8 +15562,19 @@ export interface operations {
     };
     OrderController_getActiveOrders: {
         parameters: {
-            query: {
-                stationId: string;
+            query?: {
+                /**
+                 * @description KDS station view: only this station's not-yet-ready items, plus
+                 *     `_stationMeta`. Implies `excludePendingApproval`.
+                 */
+                stationId?: string;
+                /**
+                 * @description `true` for kitchen screens (BE-ORD-05): leave out `pending_approval`
+                 *     orders, which the kitchen must not start before a manager accepts them.
+                 *     Default `false`, so POS open orders and the overview's approval prompt
+                 *     still see them.
+                 */
+                excludePendingApproval?: boolean;
             };
             header?: never;
             path: {
@@ -15470,7 +15672,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["OrderDetailResponseDto"];
+                };
             };
         };
     };
@@ -15544,9 +15748,10 @@ export interface operations {
     };
     OrderController_getOrderStats: {
         parameters: {
-            query: {
-                date: string;
-                period: string;
+            query?: {
+                /** @description A day (its server-local calendar day); wins over `period`. */
+                date?: string;
+                period?: "today" | "yesterday" | "week" | "month" | "quarter" | "year";
             };
             header?: never;
             path: {
@@ -15561,6 +15766,44 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    OrderController_getOrdersSummary: {
+        parameters: {
+            query?: {
+                status?: "active" | "ready" | "cancelled" | "completed" | "refunded" | "pending_approval" | "preparing" | "serving";
+                /** @description BE-47: `pending`, `partial`, `paid`, `partially_refunded`, `refunded`. */
+                paymentStatus?: "pending" | "partially_refunded" | "refunded" | "partial" | "paid";
+                orderType?: "delivery" | "online" | "dine_in" | "takeaway";
+                /** @description Created at or after this instant (inclusive). */
+                fromDate?: string;
+                /** @description Created at or before this instant (inclusive). */
+                toDate?: string;
+                /**
+                 * @description BE-ORD-02: completed (`actualCompletionTime`) at or after this instant
+                 *     (inclusive). Only completed orders have a completion time, so either
+                 *     completion bound limits the result to completed orders.
+                 */
+                completedFrom?: string;
+                /** @description BE-ORD-02: completed strictly before this instant (exclusive end). */
+                completedTo?: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderSummaryResponseDto"];
+                };
             };
         };
     };
@@ -15580,7 +15823,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["OrderDetailResponseDto"];
+                };
             };
         };
     };
@@ -15891,9 +16136,7 @@ export interface operations {
         };
         requestBody?: {
             content: {
-                "application/json": {
-                    reason?: string;
-                };
+                "application/json": components["schemas"]["RejectOrderDto"];
             };
         };
         responses: {

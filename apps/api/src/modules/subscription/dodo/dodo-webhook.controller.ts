@@ -5,6 +5,7 @@ import {
   HttpCode,
   HttpStatus,
   Logger,
+  Optional,
   UnauthorizedException,
   Req,
   Res,
@@ -14,6 +15,11 @@ import { SkipThrottle } from '@nestjs/throttler';
 import { Request, Response } from 'express';
 import { PrismaService } from '../../prisma/prisma.service';
 import { DodoService } from './dodo.service';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import {
+  emitOrderMoneyChanged,
+  OrderMoneyChangedEvent,
+} from 'src/lib/events/order.events';
 import { SubscriptionService } from '../subscription.service';
 import {
   recordUnappliedCaptureAlert,
@@ -58,6 +64,7 @@ export class DodoWebhookController {
     private prisma: PrismaService,
     private dodoService: DodoService,
     private subscriptionService: SubscriptionService,
+    @Optional() private readonly eventEmitter?: EventEmitter2,
   ) {}
 
   /**
@@ -477,6 +484,11 @@ export class DodoWebhookController {
       this.logger.debug(`Dodo payment ${paymentId} already recorded`);
       return;
     }
+    // Committed: tell open order screens (BE-ORD-03).
+    emitOrderMoneyChanged(
+      this.eventEmitter,
+      new OrderMoneyChangedEvent(order.restaurantId, order.id, 'settlement'),
+    );
     if (outcome.excess > 0) {
       this.logger.error(
         `REFUND REQUIRED: Dodo payment ${paymentId} on order ${outcome.orderNumber} took ${captured} ${currency}, applied ${outcome.applied}, excess ${outcome.excess} (${outcome.excessReason}). Payment ${outcome.paymentId} flagged settlementInfo.refundRequired.`,

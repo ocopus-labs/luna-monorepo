@@ -280,6 +280,18 @@ export const ERROR_CODES = {
     description:
       'The managerApprovalToken is expired, already used, issued to another cashier, or for a different discount.',
   },
+  ORDER_APPROVAL_REQUIRES_MANAGER: {
+    httpStatus: 403,
+    area: 'orders',
+    description:
+      'Accepting or rejecting a pending_approval order (accept/reject, or PATCH …/status from pending_approval) needs a manager or above (BE-29).',
+  },
+  ORDER_ALREADY_DECIDED: {
+    httpStatus: 409,
+    area: 'orders',
+    description:
+      'Accept/reject on an order that is no longer pending_approval: another manager decided first. `details.status` is its current status; refetch and drop it from the queue.',
+  },
   ORDER_HAS_PAYMENTS: {
     httpStatus: 400,
     area: 'orders',

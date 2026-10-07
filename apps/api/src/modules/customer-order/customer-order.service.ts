@@ -848,6 +848,14 @@ export class CustomerOrderService {
       }
     }
 
+    // BE-ORD-03: the report is committed; staff screens showing this order
+    // refetch it (the order row itself is unchanged by a self-report).
+    try {
+      this.orderGateway.emitOrderUpdated(order.restaurantId, order);
+    } catch (err) {
+      this.logger.warn(`WebSocket emit failed for self-report: ${err}`);
+    }
+
     return {
       payment,
       status: 'pending_verification' as const,

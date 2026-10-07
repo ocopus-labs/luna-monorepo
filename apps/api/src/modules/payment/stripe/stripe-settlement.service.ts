@@ -4,9 +4,15 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import {
+  emitOrderMoneyChanged,
+  OrderMoneyChangedEvent,
+} from 'src/lib/events/order.events';
 import { TaxService } from 'src/modules/tax/tax.service';
 import { generatePaymentNumber } from 'src/lib/common';
 import {
@@ -75,6 +81,7 @@ export class StripeSettlementService {
     private readonly prisma: PrismaService,
     private readonly stripeGateway: StripeGateway,
     private readonly taxService?: TaxService,
+    @Optional() private readonly eventEmitter?: EventEmitter2,
   ) {}
 
   /** Invoice numbering inside the settlement transaction (when invoicing is on). */
@@ -202,6 +209,11 @@ export class StripeSettlementService {
         input.expectedOrderId,
       );
     }
+    // Committed: tell open order screens (BE-ORD-03).
+    emitOrderMoneyChanged(
+      this.eventEmitter,
+      new OrderMoneyChangedEvent(restaurantId, outcome.orderId, 'settlement'),
+    );
 
     if (outcome.excess > 0) {
       this.logger.error(

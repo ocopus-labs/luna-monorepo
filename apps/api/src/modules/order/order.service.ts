@@ -47,6 +47,7 @@ import {
   priceSubmittedLines,
   type PricedLine,
 } from './order-line-pricing';
+import { defaultTargetMinutes } from './order-target-time';
 import { buildOrderReceipt } from './order-receipt';
 import { seatOrderAtTable, type TableSeatOutcome } from './order-table-session';
 import { UsageTrackingService } from 'src/modules/subscription/usage-tracking.service';
@@ -90,6 +91,7 @@ import {
   deriveOrderPaymentState,
   loadOrderPayments,
   lockOrderForPayment,
+  INVOICED_PAYMENT_STATUSES,
   MAX_REVENUE_WINDOW_DAYS,
   netRevenueByDay,
   sumNetRevenue,
@@ -163,6 +165,27 @@ export interface QuoteLine {
 }
 
 /** Who is acting, for checks that depend on the member's role. */
+/** Filters on `GET …/orders` and `GET …/orders/summary`. */
+export interface OrderListFilters {
+  status?: string;
+  paymentStatus?: string;
+  orderType?: string;
+  fromDate?: Date;
+  toDate?: Date;
+  completedFrom?: Date;
+  completedTo?: Date;
+}
+
+/** `auditTrail.performedBy` values that are not user ids (BE-ORD-04). */
+const NON_USER_ACTORS: Record<string, string> = {
+  customer: 'Customer',
+  system: 'System',
+  staff: 'Staff member',
+  razorpay: 'Razorpay',
+  stripe: 'Stripe',
+  dodo: 'Dodo',
+};
+
 export interface OrderActor {
   role?: string | null;
   /** The signed-in user; manager approvals are bound to them. */
@@ -957,13 +980,21 @@ export class OrderService {
       },
     ];
 
-    // Calculate estimated completion time
-    let estimatedCompletionTime: Date | null = null;
-    if (dto.estimatedMinutes) {
-      estimatedCompletionTime = new Date(
-        Date.now() + dto.estimatedMinutes * 60000,
-      );
-    }
+    // Kitchen target time (BE-DR-05): the caller's estimate, else the longest
+    // line prep time, else a default. Appointment checkouts bill work already
+    // done, so they get none.
+    const targetMinutes =
+      options?.orderSource === 'appointment'
+        ? null
+        : defaultTargetMinutes(
+            dto.estimatedMinutes,
+            orderItems.map((i) => i.menuItemId),
+            menuForCategories.items,
+          );
+    const estimatedCompletionTime =
+      targetMinutes != null
+        ? new Date(Date.now() + targetMinutes * 60000)
+        : null;
 
     // Rates are resolved before the transaction opens. The arithmetic is pure
     // and lives in `commission.calculator`; all this does is feed it.
@@ -1319,46 +1350,76 @@ export class OrderService {
     });
   }
 
-  async getOrders(
+  /**
+   * Prisma `where` for the `GET …/orders` filters. Always tenant-scoped and
+   * excluding soft-deleted orders. Completion bounds (BE-ORD-02) read
+   * `actualCompletionTime`: `completedFrom` inclusive, `completedTo` exclusive.
+   */
+  private static orderFiltersWhere(
     businessId: string,
-    options?: {
-      status?: string;
-      paymentStatus?: string;
-      orderType?: string;
-      fromDate?: Date;
-      toDate?: Date;
-      limit?: number;
-      offset?: number;
-    },
-  ) {
-    const where: Record<string, unknown> = {
+    f?: OrderListFilters,
+  ): Prisma.OrderWhereInput {
+    const where: Prisma.OrderWhereInput = {
       restaurantId: businessId,
       deletedAt: null,
     };
+    if (f?.status) where.status = f.status;
+    if (f?.paymentStatus) where.paymentStatus = f.paymentStatus;
+    if (f?.orderType) where.orderType = f.orderType;
+    if (f?.fromDate || f?.toDate) {
+      where.createdAt = {
+        ...(f.fromDate && { gte: f.fromDate }),
+        ...(f.toDate && { lte: f.toDate }),
+      };
+    }
+    if (f?.completedFrom || f?.completedTo) {
+      where.actualCompletionTime = {
+        ...(f.completedFrom && { gte: f.completedFrom }),
+        ...(f.completedTo && { lt: f.completedTo }),
+      };
+    }
+    return where;
+  }
 
-    if (options?.status) {
-      where.status = options.status;
+  /** The same filters as {@link orderFiltersWhere}, as SQL over `orders o`. */
+  private static orderFiltersSql(
+    businessId: string,
+    f?: OrderListFilters,
+  ): Prisma.Sql {
+    const conds: Prisma.Sql[] = [
+      Prisma.sql`o.restaurant_id = ${businessId}`,
+      Prisma.sql`o.deleted_at IS NULL`,
+    ];
+    if (f?.status) conds.push(Prisma.sql`o.status = ${f.status}`);
+    if (f?.paymentStatus) {
+      conds.push(Prisma.sql`o.payment_status = ${f.paymentStatus}`);
     }
-    if (options?.paymentStatus) {
-      where.paymentStatus = options.paymentStatus;
+    if (f?.orderType) conds.push(Prisma.sql`o.order_type = ${f.orderType}`);
+    if (f?.fromDate) conds.push(Prisma.sql`o.created_at >= ${f.fromDate}`);
+    if (f?.toDate) conds.push(Prisma.sql`o.created_at <= ${f.toDate}`);
+    if (f?.completedFrom) {
+      conds.push(Prisma.sql`o.actual_completion_time >= ${f.completedFrom}`);
     }
-    if (options?.orderType) {
-      where.orderType = options.orderType;
+    if (f?.completedTo) {
+      conds.push(Prisma.sql`o.actual_completion_time < ${f.completedTo}`);
     }
-    if (options?.fromDate || options?.toDate) {
-      where.createdAt = {};
-      if (options?.fromDate) {
-        (where.createdAt as Record<string, Date>).gte = options.fromDate;
-      }
-      if (options?.toDate) {
-        (where.createdAt as Record<string, Date>).lte = options.toDate;
-      }
-    }
+    return Prisma.join(conds, ' AND ');
+  }
+
+  async getOrders(
+    businessId: string,
+    options?: OrderListFilters & { limit?: number; offset?: number },
+  ) {
+    const where = OrderService.orderFiltersWhere(businessId, options);
+    // A completion-time window lists newest-completed first.
+    const byCompletion = !!(options?.completedFrom || options?.completedTo);
 
     const [orders, total] = await Promise.all([
       this.prisma.order.findMany({
         where,
-        orderBy: { createdAt: 'desc' },
+        orderBy: byCompletion
+          ? [{ actualCompletionTime: 'desc' }, { createdAt: 'desc' }]
+          : { createdAt: 'desc' },
         take: options?.limit || 50,
         skip: options?.offset || 0,
         include: {
@@ -1382,6 +1443,103 @@ export class OrderService {
     return { orders, total };
   }
 
+  /**
+   * BE-ORD-01: count, gross, refunds and net over every order matching the
+   * `GET …/orders` filters, in one SQL aggregate (never a page sum).
+   *
+   * Money counts only for invoiced orders (`completed`, payment status
+   * `paid` / `partially_refunded` / `refunded`). Refunds are the credit-note
+   * value (`coalesce(credit_note_amount, amount)`) of COMPLETED refunds on
+   * the order's live payments, capped per order at its total, so `net` is the
+   * same figure `sumNetRevenue` gives the stats tile for those orders.
+   */
+  async getOrdersSummary(businessId: string, filters?: OrderListFilters) {
+    const rows = await this.prisma.$queryRaw<
+      Array<{
+        count: bigint | number;
+        revenue_orders: bigint | number;
+        gross: Prisma.Decimal | number | string | null;
+        refunds: Prisma.Decimal | number | string | null;
+      }>
+    >(Prisma.sql`
+      SELECT
+        COUNT(*) AS count,
+        COUNT(*) FILTER (WHERE t.invoiced) AS revenue_orders,
+        COALESCE(SUM(t.total) FILTER (WHERE t.invoiced), 0) AS gross,
+        COALESCE(SUM(LEAST(t.total, t.credited)) FILTER (WHERE t.invoiced), 0) AS refunds
+      FROM (
+        SELECT
+          GREATEST(0, COALESCE((o.pricing->>'total')::numeric, 0)) AS total,
+          (o.status = 'completed'
+            AND o.payment_status IN (${Prisma.join([...INVOICED_PAYMENT_STATUSES])})) AS invoiced,
+          COALESCE(r.credited, 0) AS credited
+        FROM orders o
+        LEFT JOIN LATERAL (
+          SELECT SUM(COALESCE(rf.credit_note_amount, rf.amount)) AS credited
+          FROM refunds rf
+          JOIN payments p ON p.id = rf.payment_id
+          WHERE p.order_id = o.id
+            AND p.restaurant_id = o.restaurant_id
+            AND p.deleted_at IS NULL
+            AND rf.restaurant_id = o.restaurant_id
+            AND rf.status = 'completed'
+        ) r ON TRUE
+        WHERE ${OrderService.orderFiltersSql(businessId, filters)}
+      ) t
+    `);
+    const row = rows[0];
+    const gross = roundMoney(Number(row?.gross ?? 0));
+    const refunds = roundMoney(Number(row?.refunds ?? 0));
+    return {
+      summary: {
+        count: Number(row?.count ?? 0),
+        revenueOrders: Number(row?.revenue_orders ?? 0),
+        gross,
+        refunds,
+        net: roundMoney(gross - refunds),
+      },
+    };
+  }
+
+  /**
+   * BE-ORD-04: give every `auditTrail` entry a display name for its actor, so
+   * no client renders a raw user id. Users are looked up by the ids found in
+   * this (already tenant-scoped) order only.
+   */
+  private async withAuditActorNames<
+    T extends { auditTrail: Prisma.JsonValue[] },
+  >(order: T): Promise<T> {
+    const entries = (order.auditTrail ?? []) as unknown as Array<
+      Record<string, unknown>
+    >;
+    const ids = [
+      ...new Set(
+        entries
+          .map((e) => e?.performedBy)
+          .filter(
+            (v): v is string =>
+              typeof v === 'string' && !(v.toLowerCase() in NON_USER_ACTORS),
+          ),
+      ),
+    ];
+    const users = ids.length
+      ? await this.prisma.user.findMany({
+          where: { id: { in: ids } },
+          select: { id: true, name: true },
+        })
+      : [];
+    const names = new Map(users.map((u) => [u.id, u.name]));
+    const auditTrail = entries.map((e) => {
+      const by = typeof e?.performedBy === 'string' ? e.performedBy : '';
+      const fixed = NON_USER_ACTORS[by.toLowerCase()];
+      return {
+        ...e,
+        performedByName: fixed ?? (names.get(by) || null),
+      };
+    });
+    return { ...order, auditTrail: auditTrail as unknown as T['auditTrail'] };
+  }
+
   async getOrderById(businessId: string, orderId: string) {
     const order = await this.prisma.order.findFirst({
       where: { id: orderId, restaurantId: businessId, deletedAt: null },
@@ -1398,7 +1556,7 @@ export class OrderService {
       throw new NotFoundException('Order not found');
     }
 
-    return { order };
+    return { order: await this.withAuditActorNames(order) };
   }
 
   async getOrderByNumber(businessId: string, orderNumber: string) {
@@ -1417,15 +1575,27 @@ export class OrderService {
       throw new NotFoundException('Order not found');
     }
 
-    return { order };
+    return { order: await this.withAuditActorNames(order) };
   }
 
-  async getActiveOrders(businessId: string, stationId?: string) {
+  /**
+   * Open orders, newest first. `pending_approval` orders are included for the
+   * POS and the approval prompt, and left out for kitchen screens (BE-ORD-05):
+   * when `excludePendingApproval` is set or a `stationId` is given.
+   */
+  async getActiveOrders(
+    businessId: string,
+    stationId?: string,
+    opts?: { excludePendingApproval?: boolean },
+  ) {
+    const kitchenView = !!stationId || opts?.excludePendingApproval === true;
     const orders = await this.prisma.order.findMany({
       where: {
         restaurantId: businessId,
         status: {
-          in: ['active', 'preparing', 'ready', 'serving', 'pending_approval'],
+          in: kitchenView
+            ? ['active', 'preparing', 'ready', 'serving']
+            : ['active', 'preparing', 'ready', 'serving', 'pending_approval'],
         },
         deletedAt: null,
       },
@@ -1641,11 +1811,21 @@ export class OrderService {
     return { status: derivedStatus, timestamps };
   }
 
+  /**
+   * `actor` is the caller's business role. Deciding a `pending_approval`
+   * order (→ active / cancelled) needs MANAGER or above (BE-29): STAFF, and
+   * callers with no role (MCP / assistant tools), get 403
+   * `ORDER_APPROVAL_REQUIRES_MANAGER`. `opts.decision` is set by
+   * accept/reject: the order must still be `pending_approval` when its lock
+   * is taken, else 409 `ORDER_ALREADY_DECIDED` (a second manager lost).
+   */
   async updateOrderStatus(
     businessId: string,
     orderId: string,
     staffId: string,
     dto: UpdateOrderStatusDto,
+    actor?: OrderActor,
+    opts?: { decision?: 'accept' | 'reject' },
   ) {
     // Validate status transitions with full state machine
     const validTransitions: Record<string, string[]> = {
@@ -1667,8 +1847,27 @@ export class OrderService {
       businessId,
       orderId,
       async (tx, existing) => {
+        if (opts?.decision && existing.status !== 'pending_approval') {
+          throw new ConflictException({
+            code: 'ORDER_ALREADY_DECIDED',
+            message:
+              existing.status === 'cancelled'
+                ? 'This order was already rejected.'
+                : 'This order was already accepted.',
+            details: { status: existing.status },
+          });
+        }
         if (existing.status === dto.status) {
           throw new ConflictException(`Order is already ${dto.status}`);
+        }
+        if (
+          existing.status === 'pending_approval' &&
+          getRoleRank(actor?.role ?? '') < getRoleRank(USER_ROLES.MANAGER)
+        ) {
+          throw new ForbiddenException({
+            code: 'ORDER_APPROVAL_REQUIRES_MANAGER',
+            message: 'Only a manager can accept or reject this order.',
+          });
         }
         const allowed = validTransitions[existing.status];
         if (allowed && !allowed.includes(dto.status)) {
@@ -3351,23 +3550,42 @@ export class OrderService {
     return { receipt: buildOrderReceipt(order, payments, order.restaurant) };
   }
 
-  async acceptQrOrder(businessId: string, orderId: string, staffId: string) {
-    return this.updateOrderStatus(businessId, orderId, staffId, {
-      status: 'active',
-      reason: 'QR order accepted',
-    });
+  /** Accept a `pending_approval` order (QR or online). MANAGER+ (BE-29). */
+  async acceptQrOrder(
+    businessId: string,
+    orderId: string,
+    staffId: string,
+    actor?: OrderActor,
+  ) {
+    return this.updateOrderStatus(
+      businessId,
+      orderId,
+      staffId,
+      { status: 'active', reason: 'Order accepted' },
+      actor,
+      { decision: 'accept' },
+    );
   }
 
+  /**
+   * Reject a `pending_approval` order. MANAGER+ (BE-29). A prepaid order
+   * still answers `REFUND_REQUIRED` (refund first; BE-44 automation is open).
+   */
   async rejectQrOrder(
     businessId: string,
     orderId: string,
     staffId: string,
     reason?: string,
+    actor?: OrderActor,
   ) {
-    return this.updateOrderStatus(businessId, orderId, staffId, {
-      status: 'cancelled',
-      reason: reason || 'QR order rejected',
-    });
+    return this.updateOrderStatus(
+      businessId,
+      orderId,
+      staffId,
+      { status: 'cancelled', reason: reason || 'Order rejected' },
+      actor,
+      { decision: 'reject' },
+    );
   }
 
   async getThermalReceiptData(
