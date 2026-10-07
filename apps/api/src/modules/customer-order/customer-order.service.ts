@@ -305,7 +305,8 @@ export class CustomerOrderService {
         description: item.description,
         price: item.price,
         image: item.image,
-        isVeg: item.isVeg,
+        // The catalog writes `isVegetarian`; older menus carry `isVeg`.
+        isVeg: item.isVegetarian ?? item.isVeg ?? null,
         modifiers: item.modifiers || null,
         modifierGroups: resolveAttachedModifierGroups(
           item,

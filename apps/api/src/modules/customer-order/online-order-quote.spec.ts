@@ -90,7 +90,13 @@ const MENU = {
         ],
       },
     },
-    { id: 'm-tea', categoryId: 'c-1', name: 'Masala tea', price: 45 },
+    {
+      id: 'm-tea',
+      categoryId: 'c-1',
+      name: 'Masala tea',
+      price: 45,
+      isVegetarian: true,
+    },
     {
       id: 'm-cake',
       categoryId: 'c-1',
@@ -578,6 +584,8 @@ describe('BE-OO-16/17: storefront brand and sold-out items', () => {
     const items = menu.categories[0].items;
     expect(items.at(-1)).toMatchObject({ id: 'm-gone', isAvailable: false });
     expect(items.filter((i: any) => i.isAvailable)).toHaveLength(3);
+    // The catalog's `isVegetarian` reaches the storefront as `isVeg`.
+    expect(items.find((i: any) => i.id === 'm-tea')).toMatchObject({ isVeg: true });
   });
 });
 

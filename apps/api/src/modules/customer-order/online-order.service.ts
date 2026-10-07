@@ -243,7 +243,8 @@ export class OnlineOrderService {
             description: item.description,
             price: item.price,
             image: item.image,
-            isVeg: item.isVeg,
+            // The catalog writes `isVegetarian`; older menus carry `isVeg`.
+            isVeg: item.isVegetarian ?? item.isVeg ?? null,
             modifiers: item.modifiers || null,
             // Attached library groups, in the item's order (BE-43).
             modifierGroups: resolveAttachedModifierGroups(
