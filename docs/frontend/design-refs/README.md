@@ -287,8 +287,9 @@ Agents can open any image with the Read tool, using the repo path below. The ori
 | `[business]/[slug]/orders`, `orders/history`, `orders/completed`, `orders/pending`, `orders/pending-approval` | R01 |
 | `[business]/[slug]/orders/[orderId]` | R04 |
 | `[business]/[slug]/kitchen-display/orders`, `kitchen-display/status` | R04 |
-| `[business]/[slug]/tables/layout` | R04 |
-| `[business]/[slug]/tables/reservations` | R04, R12 |
+| `[business]/[slug]/tables/layout` | R04, [tables/T01–T06, T12](tables/) |
+| `[business]/[slug]/tables/reservations` | R04, R12, [tables/T07, T08](tables/) |
+| `[business]/[slug]/tables/waitlist` | [tables/T05, T09–T11](tables/) |
 | `[business]/[slug]/inventory/stock` | R08, R09 |
 | `[business]/[slug]/expenses/daily`, `expenses/monthly` | R01 |
 | `[business]/[slug]/expenses/reports`, `settings/tax/export` | R07 |
