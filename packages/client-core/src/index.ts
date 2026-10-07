@@ -57,6 +57,7 @@ export {
   timeZoneLabel,
   formatDate,
   formatDateKey,
+  zonedDayStart,
   formatDateTime,
   formatTime,
   type DateFormatOptions,

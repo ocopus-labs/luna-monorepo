@@ -1,5 +1,6 @@
 import { unwrap } from '@ocopus/contract';
 import type { OrderItemCancelReason, SettableOrderItemStatus, SettableOrderStatus } from '@ocopus/domain';
+import { zonedDayStart } from '../format/date';
 import type { PolicyClient } from '../http/clients';
 import { toApiAmount } from '../pos/cart';
 import {
@@ -34,16 +35,20 @@ import {
  * server didn't compute, no filter that is silently ignored.
  */
 export const ORDERS_API = {
-  /** BE-ORD-01: `GET …/orders/summary` aggregate for a filter. */
-  summary: false,
-  /** BE-ORD-02: `completedFrom` / `completedTo` on `GET …/orders`. */
-  completedRange: false,
-  /** BE-47: `paymentStatus` on `GET …/orders` (in the contract). */
+  /** BE-ORD-01: `GET …/orders/summary` aggregate for a filter (PR #54). */
+  summary: true,
+  /** BE-ORD-02: `completedFrom` / `completedTo` on `GET …/orders` (PR #54). */
+  completedRange: true,
+  /** BE-47: `paymentStatus` on `GET …/orders` (PR #54). */
   paymentStatusFilter: true,
-  /** BE-ORD-04: actor names on `auditTrail` entries. */
-  actorNames: false,
-  /** BE-ORD-03: `order:updated` on payment, refund and self-report writes. */
-  paymentEvents: false,
+  /** BE-ORD-04: `performedByName` on `auditTrail` entries (PR #54). */
+  actorNames: true,
+  /** BE-ORD-03: `order:updated` on payment, refund and self-report writes (PR #54). */
+  paymentEvents: true,
+  /** BE-POS-06: the server-side pending gateway attempt per order (not built; the device copy is used). */
+  gatewayAttempt: false,
+  /** BE-44: refund automation when a prepaid order is rejected (not built). */
+  rejectRefund: false,
   /** BE-ORD-06: `idempotencyKey` on refunds (in the contract). */
   refundKey: true,
 } as const;
@@ -96,67 +101,84 @@ export function nextDateKey(key: string): string {
   return d.toISOString().slice(0, 10);
 }
 
-/** Query for `GET …/orders`: only the filters that are set; `to` becomes the exclusive next day (ORD-FR-09). */
-export function listQuery(f: OrderListFilters): Record<string, string | number> {
+/**
+ * Query for `GET …/orders` and `…/summary`: only the filters that are set,
+ * with business-timezone day bounds sent as instants (ORD-FR-09, GAPS-46).
+ * Created range: `fromDate <= createdAt <= toDate` (inclusive), so `toDate`
+ * is the last millisecond of the end day. Completed range: `completedFrom`
+ * inclusive, `completedTo` exclusive (BE-ORD-02).
+ */
+export function listQuery(f: OrderListFilters, timeZone: string): Record<string, string | number> {
   const q: Record<string, string | number> = { limit: f.limit, offset: f.offset };
   if (f.status) q.status = f.status;
   if (f.orderType) q.orderType = f.orderType;
   if (f.paymentStatus && ORDERS_API.paymentStatusFilter) q.paymentStatus = f.paymentStatus;
   const completed = f.by === 'completed' && ORDERS_API.completedRange;
-  if (f.from) q[completed ? 'completedFrom' : 'fromDate'] = f.from;
-  if (f.to) q[completed ? 'completedTo' : 'toDate'] = nextDateKey(f.to);
+  if (f.from) q[completed ? 'completedFrom' : 'fromDate'] = zonedDayStart(f.from, timeZone);
+  if (f.to) {
+    const end = zonedDayStart(nextDateKey(f.to), timeZone);
+    q[completed ? 'completedTo' : 'toDate'] = completed ? end : new Date(Date.parse(end) - 1).toISOString();
+  }
   return q;
 }
 
+/**
+ * Open orders. The KDS sends `excludePendingApproval` (BE-ORD-05, Q53) so
+ * only accepted orders reach the kitchen; a station implies it.
+ */
 export async function fetchActiveOrders(
   client: PolicyClient,
   businessId: string,
-  stationId?: string | null,
+  options: { stationId?: string | null; kitchen?: boolean } = {},
 ): Promise<OrderView[]> {
-  return parseOrderList(
+  const query: { stationId?: string; excludePendingApproval?: boolean } = {};
+  if (options.stationId) query.stationId = options.stationId;
+  if (options.kitchen) query.excludePendingApproval = true;
+  const orders = parseOrderList(
     await unwrap(
       client.api.GET('/api/v1/business/{businessId}/orders/active', {
-        params: { path: path(businessId), query: (stationId ? { stationId } : {}) as { stationId: string } },
+        params: { path: path(businessId), query: query as never },
       }),
     ),
   );
+  // Belt and braces for Q53: never render an unapproved order as a ticket.
+  return options.kitchen ? orders.filter((o) => o.status !== 'pending_approval') : orders;
 }
 
 export async function fetchOrders(
   client: PolicyClient,
   businessId: string,
   filters: OrderListFilters,
+  timeZone: string,
 ): Promise<OrderPage> {
   return parseOrderPage(
     await unwrap(
       client.api.GET('/api/v1/business/{businessId}/orders', {
         params: {
           path: path(businessId),
-          query: listQuery(filters) as never,
+          query: listQuery(filters, timeZone) as never,
         },
       }),
     ),
   );
 }
 
-/** BE-ORD-01. Resolves null while the route isn't served, so the strip shows count only. */
+/** BE-ORD-01: the server aggregate for the same filter (never a page sum, ORD-FR-10). */
 export async function fetchOrderSummary(
   client: PolicyClient,
   businessId: string,
   filters: OrderListFilters,
+  timeZone: string,
   currency: string,
 ): Promise<OrderSummary | null> {
   if (!ORDERS_API.summary) return null;
-  const { limit: _l, offset: _o, ...rest } = filters;
+  const { limit: _l, offset: _o, ...q } = listQuery(filters, timeZone);
   void _l;
   void _o;
-  const api = client.api as unknown as {
-    GET: (p: string, o: unknown) => Promise<{ data?: unknown; error?: unknown; response: Response }>;
-  };
   return parseOrderSummary(
     await unwrap(
-      api.GET('/api/v1/business/{businessId}/orders/summary', {
-        params: { path: path(businessId), query: listQuery({ ...rest, limit: 1, offset: 0 }) },
+      client.api.GET('/api/v1/business/{businessId}/orders/summary', {
+        params: { path: path(businessId), query: q as never },
       }),
     ),
     currency,

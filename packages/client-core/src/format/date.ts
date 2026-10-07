@@ -184,3 +184,34 @@ export function supportedTimeZones(): string[] {
     return [LAUNCH_CONFIG.defaultTimezone];
   }
 }
+
+/** Offset of `timeZone` from UTC at instant `t`, in ms (wall clock − UTC). */
+function zoneOffsetMs(t: number, timeZone: string): number {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  }).formatToParts(new Date(t));
+  const get = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
+  const wall = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'), get('second'));
+  return wall - Math.floor(t / 1000) * 1000;
+}
+
+/**
+ * The instant a business day starts (`'2026-10-07'` in Asia/Kolkata →
+ * `2026-10-06T18:30:00.000Z`). Date filters send these bounds, so "today"
+ * means the business's day, not the device's or UTC's (GAPS-46).
+ */
+export function zonedDayStart(key: string, timeZone: string): string {
+  const match = DATE_KEY.exec(key);
+  if (!match) throw new RangeError(`Invalid date key: ${key}`);
+  const guess = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  let start = guess - zoneOffsetMs(guess, timeZone);
+  start = guess - zoneOffsetMs(start, timeZone);
+  return new Date(start).toISOString();
+}

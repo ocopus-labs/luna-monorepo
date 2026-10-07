@@ -218,6 +218,8 @@ export function parseOrderStats(raw: unknown, currency: string): OrderStats {
 
 export interface OrderSummary {
   readonly count: number;
+  /** Completed orders whose money counts (paid, part refunded, refunded). */
+  readonly revenueOrders: number;
   readonly grossMinor: bigint | null;
   readonly refundsMinor: bigint | null;
   readonly netMinor: bigint | null;
@@ -229,6 +231,7 @@ export function parseOrderSummary(raw: unknown, currency: string): OrderSummary 
   const m = (v: unknown) => (v === undefined || v === null ? null : minorFromApi(v, currency));
   return {
     count: n(r.count ?? r.totalOrders),
+    revenueOrders: n(r.revenueOrders),
     grossMinor: m(r.gross ?? r.grossRevenue),
     refundsMinor: m(r.refunds ?? r.refundTotal),
     netMinor: m(r.net ?? r.netRevenue),

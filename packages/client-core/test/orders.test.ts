@@ -357,10 +357,21 @@ describe('payments, refunds and self-reports', () => {
 
 describe('list query', () => {
   it('sends only set filters, with an exclusive next-day end (ORD-FR-09)', () => {
-    expect(listQuery({ status: 'cancelled', from: '2026-10-01', to: '2026-10-01', limit: 50, offset: 0 })).toEqual({
+    expect(
+      listQuery({ status: 'cancelled', from: '2026-10-01', to: '2026-10-01', limit: 50, offset: 0 }, 'Asia/Kolkata'),
+    ).toEqual({
       status: 'cancelled',
-      fromDate: '2026-10-01',
-      toDate: '2026-10-02',
+      fromDate: '2026-09-30T18:30:00.000Z',
+      toDate: '2026-10-01T18:29:59.999Z',
+      limit: 50,
+      offset: 0,
+    });
+    // Completed range: completedTo is exclusive (BE-ORD-02).
+    expect(
+      listQuery({ by: 'completed', from: '2026-10-07', to: '2026-10-07', limit: 50, offset: 0 }, 'Asia/Kolkata'),
+    ).toEqual({
+      completedFrom: '2026-10-06T18:30:00.000Z',
+      completedTo: '2026-10-07T18:30:00.000Z',
       limit: 50,
       offset: 0,
     });
