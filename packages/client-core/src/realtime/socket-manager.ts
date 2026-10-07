@@ -11,7 +11,8 @@
  * is unit-tested without a server. `ioSocketFactory` builds the real one.
  */
 
-export type ConnectionState = 'idle' | 'connecting' | 'live' | 'reconnecting' | 'offline' | 'refused';
+export type ConnectionState =
+  'idle' | 'connecting' | 'live' | 'reconnecting' | 'offline' | 'refused';
 
 /** Join ack codes (00 §9.1) that refuse a room. */
 export type RefusalCode =
@@ -24,7 +25,9 @@ export type RefusalCode =
   | 'INVALID_SLUG'
   | (string & {});
 
-export type RoomRef = { readonly kind: 'business'; readonly id: string } | { readonly kind: 'display'; readonly slug: string };
+export type RoomRef =
+  | { readonly kind: 'business'; readonly id: string }
+  | { readonly kind: 'display'; readonly slug: string };
 
 export interface RoomState {
   /** The connection is up AND this room's join was acknowledged. */
@@ -73,7 +76,8 @@ export interface SocketManagerOptions {
   clearTimer?: (handle: unknown) => void;
 }
 
-const roomKey = (room: RoomRef) => (room.kind === 'business' ? `business:${room.id}` : `display:${room.slug}`);
+const roomKey = (room: RoomRef) =>
+  room.kind === 'business' ? `business:${room.id}` : `display:${room.slug}`;
 const joinEvent = (room: RoomRef): [string, string] =>
   room.kind === 'business' ? ['join:business', room.id] : ['join:display', room.slug];
 const leaveEvent = (room: RoomRef): [string, string] =>
@@ -87,8 +91,13 @@ export function ackRefusal(ack: unknown): RefusalCode | null {
     const code = (a.data as { code?: unknown }).code;
     return typeof code === 'string' ? code : 'FORBIDDEN';
   }
-  if (typeof a.code === 'string' && a.event !== 'joined' && a.event !== 'joined:display') return a.code;
-  if (a.error && typeof a.error === 'object' && typeof (a.error as { code?: unknown }).code === 'string') {
+  if (typeof a.code === 'string' && a.event !== 'joined' && a.event !== 'joined:display')
+    return a.code;
+  if (
+    a.error &&
+    typeof a.error === 'object' &&
+    typeof (a.error as { code?: unknown }).code === 'string'
+  ) {
     return (a.error as { code: string }).code;
   }
   return null;
@@ -105,7 +114,8 @@ interface RoomEntry {
 export function createSocketManager(options: SocketManagerOptions): SocketManager {
   const idleMs = options.idleMs ?? 30_000;
   const setTimer = options.setTimer ?? ((fn, ms) => setTimeout(fn, ms));
-  const clearTimer = options.clearTimer ?? ((h) => clearTimeout(h as ReturnType<typeof setTimeout>));
+  const clearTimer =
+    options.clearTimer ?? ((h) => clearTimeout(h as ReturnType<typeof setTimeout>));
   const rooms = new Map<string, RoomEntry>();
   /** event name → the one dispatcher registered on the socket for it, and how many rooms use it. */
   const dispatchers = new Map<string, { fn: (...args: unknown[]) => void; uses: number }>();

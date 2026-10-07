@@ -23,7 +23,9 @@ class FakeSocket implements SocketLike {
   connected = false;
   readonly listeners = new Map<string, Set<(...args: unknown[]) => void>>();
   readonly emitted: { event: string; args: unknown[] }[] = [];
-  ackWith: (event: string, arg: unknown) => unknown = (event) => ({ event: event === 'join:display' ? 'joined:display' : 'joined' });
+  ackWith: (event: string, arg: unknown) => unknown = (event) => ({
+    event: event === 'join:display' ? 'joined:display' : 'joined',
+  });
   connectCalls = 0;
   disconnectCalls = 0;
 
@@ -178,7 +180,11 @@ describe('socket manager: ref-counted rooms (FND-FR-57)', () => {
     const handler = vi.fn();
     const sub = manager.acquire(biz, { 'order:created': handler });
     socket.open();
-    expect(sub.state).toMatchObject({ live: false, connection: 'refused', refusal: 'BUSINESS_SUSPENDED' });
+    expect(sub.state).toMatchObject({
+      live: false,
+      connection: 'refused',
+      refusal: 'BUSINESS_SUSPENDED',
+    });
     socket.fire('order:created', {});
     expect(handler).not.toHaveBeenCalled();
   });
@@ -278,14 +284,39 @@ describe('order parsing', () => {
       currency: 'INR',
       balanceDue: '491.4',
       customerInfo: { name: 'Priya Sharma' },
-      pricing: { subtotal: 520, discountAmount: 52, taxAmount: 23.4, total: 491.4, taxBreakdown: { componentTotals: { CGST: 11.7, SGST: 11.7 } } },
+      pricing: {
+        subtotal: 520,
+        discountAmount: 52,
+        taxAmount: 23.4,
+        total: 491.4,
+        taxBreakdown: { componentTotals: { CGST: 11.7, SGST: 11.7 } },
+      },
       items: [
-        { id: 'i1', name: 'Masala dosa', quantity: 2, totalPrice: 390, status: 'ready', modifiers: { size: { name: 'Large' }, specialInstructions: 'No onion' } },
-        { id: 'i2', name: 'Filter coffee', quantity: 1, totalPrice: 50, status: 'cancelled', cancellationReason: 'out_of_stock' },
+        {
+          id: 'i1',
+          name: 'Masala dosa',
+          quantity: 2,
+          totalPrice: 390,
+          status: 'ready',
+          modifiers: { size: { name: 'Large' }, specialInstructions: 'No onion' },
+        },
+        {
+          id: 'i2',
+          name: 'Filter coffee',
+          quantity: 1,
+          totalPrice: 50,
+          status: 'cancelled',
+          cancellationReason: 'out_of_stock',
+        },
       ],
       auditTrail: [
         { action: 'created', performedBy: 'u1', performedAt: '2026-10-07T07:10:00Z' },
-        { action: 'status_changed', performedBy: 'u1', performedByName: 'Ravi', performedAt: '2026-10-07T07:20:00Z' },
+        {
+          action: 'status_changed',
+          performedBy: 'u1',
+          performedByName: 'Ravi',
+          performedAt: '2026-10-07T07:20:00Z',
+        },
       ],
       estimatedCompletionTime: '2026-10-07T07:35:00Z',
       createdAt: '2026-10-07T07:10:00Z',
@@ -296,7 +327,12 @@ describe('order parsing', () => {
     const o = parseOrder(raw);
     expect(o.balanceDueMinor).toBe(49140n);
     expect(o.pricing.taxLines.map((t) => t.label)).toEqual(['CGST', 'SGST']);
-    expect(o.lines[0]).toMatchObject({ id: 'i1', options: ['Large'], notes: 'No onion', totalMinor: 39000n });
+    expect(o.lines[0]).toMatchObject({
+      id: 'i1',
+      options: ['Large'],
+      notes: 'No onion',
+      totalMinor: 39000n,
+    });
     expect(o.lines[1]!.cancellationReason).toBe('out_of_stock');
     expect(o.targetAt).toBe('2026-10-07T07:35:00Z');
   });
@@ -314,7 +350,19 @@ describe('order parsing', () => {
 
   it('counts all-day quantities from queued and cooking lines only', () => {
     const o = parseOrder(raw);
-    const o2 = parseOrder({ ...raw.order, id: 'o2', items: [{ id: 'x', name: 'Masala dosa', quantity: 3, status: 'pending', modifiers: { size: { name: 'Large' } } }] });
+    const o2 = parseOrder({
+      ...raw.order,
+      id: 'o2',
+      items: [
+        {
+          id: 'x',
+          name: 'Masala dosa',
+          quantity: 3,
+          status: 'pending',
+          modifiers: { size: { name: 'Large' } },
+        },
+      ],
+    });
     const counts = allDayCounts([o, o2]);
     expect(counts.queued).toEqual([['Masala dosa · Large', 3]]);
     expect(counts.cooking).toEqual([]);
@@ -325,8 +373,22 @@ describe('payments, refunds and self-reports', () => {
   const pays = parseOrderPayments(
     {
       payments: [
-        { id: 'p1', amount: '100', method: 'upi', status: 'partially_refunded', createdAt: '2026-10-07T07:00:00Z' },
-        { id: 'p2', amount: '50', method: 'upi', status: 'pending', idempotencyKey: 'self-report:o1', createdAt: '2026-10-07T07:05:00Z', updatedAt: '2026-10-07T07:06:00Z' },
+        {
+          id: 'p1',
+          amount: '100',
+          method: 'upi',
+          status: 'partially_refunded',
+          createdAt: '2026-10-07T07:00:00Z',
+        },
+        {
+          id: 'p2',
+          amount: '50',
+          method: 'upi',
+          status: 'pending',
+          idempotencyKey: 'self-report:o1',
+          createdAt: '2026-10-07T07:05:00Z',
+          updatedAt: '2026-10-07T07:06:00Z',
+        },
       ],
       totalPaid: '100',
     },
@@ -340,16 +402,43 @@ describe('payments, refunds and self-reports', () => {
 
   it('remaining = amount − completed − pending refunds (ORD-FR-31)', () => {
     const p1 = pays.payments[0]!;
-    const done = parseRefunds({ refunds: [{ id: 'r1', amount: '30', method: 'cash', status: 'completed', createdAt: 'x' }] }, 'INR');
-    expect(refundState(p1, done)).toMatchObject({ remainingMinor: 7000n, refundable: true, pending: false });
-    const pending = parseRefunds({ refunds: [...done.map((r) => ({ id: r.id, amount: '30', method: 'cash', status: 'completed' })), { id: 'r2', amount: '20', method: 'razorpay', status: 'pending' }] }, 'INR');
-    expect(refundState(p1, pending)).toMatchObject({ remainingMinor: 5000n, refundable: false, pending: true });
-    const failed = parseRefunds({ refunds: [{ id: 'r3', amount: '100', method: 'razorpay', status: 'failed' }] }, 'INR');
+    const done = parseRefunds(
+      {
+        refunds: [{ id: 'r1', amount: '30', method: 'cash', status: 'completed', createdAt: 'x' }],
+      },
+      'INR',
+    );
+    expect(refundState(p1, done)).toMatchObject({
+      remainingMinor: 7000n,
+      refundable: true,
+      pending: false,
+    });
+    const pending = parseRefunds(
+      {
+        refunds: [
+          ...done.map((r) => ({ id: r.id, amount: '30', method: 'cash', status: 'completed' })),
+          { id: 'r2', amount: '20', method: 'razorpay', status: 'pending' },
+        ],
+      },
+      'INR',
+    );
+    expect(refundState(p1, pending)).toMatchObject({
+      remainingMinor: 5000n,
+      refundable: false,
+      pending: true,
+    });
+    const failed = parseRefunds(
+      { refunds: [{ id: 'r3', amount: '100', method: 'razorpay', status: 'failed' }] },
+      'INR',
+    );
     expect(refundState(p1, failed)).toMatchObject({ remainingMinor: 10000n, refundable: true });
   });
 
   it('a fully refunded or unsettled payment offers no refund', () => {
-    const full = parseRefunds({ refunds: [{ id: 'r', amount: '100', method: 'cash', status: 'completed' }] }, 'INR');
+    const full = parseRefunds(
+      { refunds: [{ id: 'r', amount: '100', method: 'cash', status: 'completed' }] },
+      'INR',
+    );
     expect(refundState(pays.payments[0]!, full).refundable).toBe(false);
     expect(refundState(pays.payments[1]!, []).refundable).toBe(false);
   });
@@ -358,7 +447,10 @@ describe('payments, refunds and self-reports', () => {
 describe('list query', () => {
   it('sends only set filters, with an exclusive next-day end (ORD-FR-09)', () => {
     expect(
-      listQuery({ status: 'cancelled', from: '2026-10-01', to: '2026-10-01', limit: 50, offset: 0 }, 'Asia/Kolkata'),
+      listQuery(
+        { status: 'cancelled', from: '2026-10-01', to: '2026-10-01', limit: 50, offset: 0 },
+        'Asia/Kolkata',
+      ),
     ).toEqual({
       status: 'cancelled',
       fromDate: '2026-09-30T18:30:00.000Z',
@@ -368,7 +460,10 @@ describe('list query', () => {
     });
     // Completed range: completedTo is exclusive (BE-ORD-02).
     expect(
-      listQuery({ by: 'completed', from: '2026-10-07', to: '2026-10-07', limit: 50, offset: 0 }, 'Asia/Kolkata'),
+      listQuery(
+        { by: 'completed', from: '2026-10-07', to: '2026-10-07', limit: 50, offset: 0 },
+        'Asia/Kolkata',
+      ),
     ).toEqual({
       completedFrom: '2026-10-06T18:30:00.000Z',
       completedTo: '2026-10-07T18:30:00.000Z',

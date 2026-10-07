@@ -6,6 +6,8 @@
     label: string;
     icon?: IconName;
     disabled?: boolean;
+    /** A true count shown after the label in a chip ("New 5"). */
+    count?: number | null;
   }
 </script>
 
@@ -76,6 +78,12 @@
     >
       {#if option.icon}<Icon name={option.icon} class="size-4" />{/if}
       {option.label}
+      {#if option.count !== undefined && option.count !== null}
+        <span
+          class="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-foreground/8 px-1.5 text-xs font-semibold tabular-nums"
+          >{option.count}</span
+        >
+      {/if}
     </RadioGroupPrimitive.Item>
   {/each}
 </RadioGroupPrimitive.Root>

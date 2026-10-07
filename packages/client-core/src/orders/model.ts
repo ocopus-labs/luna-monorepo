@@ -62,14 +62,19 @@ export interface OrderView {
   readonly invoiceNumber: string | null;
   readonly audit: readonly OrderAuditEntry[];
   readonly station: StationMeta | null;
-  readonly einvoice: { readonly status: string | null; readonly irn: string | null; readonly ewayBill: string | null };
+  readonly einvoice: {
+    readonly status: string | null;
+    readonly irn: string | null;
+    readonly ewayBill: string | null;
+  };
   readonly notes: string | null;
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
-const s = (v: unknown): string => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '');
+const s = (v: unknown): string =>
+  typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '';
 const sn = (v: unknown): string | null => {
   const t = s(v).trim();
   return t === '' ? null : t;
@@ -101,7 +106,9 @@ function parseAudit(raw: unknown): OrderAuditEntry[] {
     .flatMap((e): OrderAuditEntry[] => {
       if (!isRecord(e)) return [];
       const name =
-        sn(e.performedByName) ?? (isRecord(e.performedBy) ? sn(e.performedBy.name) : null) ?? sn(e.actorName);
+        sn(e.performedByName) ??
+        (isRecord(e.performedBy) ? sn(e.performedBy.name) : null) ??
+        sn(e.actorName);
       return [
         {
           action: s(e.action),
@@ -120,7 +127,11 @@ export function parseOrder(raw: unknown): OrderView {
   if (!isRecord(r) || typeof r.id !== 'string') throw new TypeError('Order: missing id');
   const currency = s(r.currency) || 'INR';
   const items = Array.isArray(r.items) ? r.items : Array.isArray(r.orderItems) ? r.orderItems : [];
-  const customer = isRecord(r.customerInfo) ? r.customerInfo : isRecord(r.customer) ? r.customer : {};
+  const customer = isRecord(r.customerInfo)
+    ? r.customerInfo
+    : isRecord(r.customer)
+      ? r.customer
+      : {};
   const table = isRecord(r.table) ? r.table : {};
   const staff = isRecord(r.staff) ? r.staff : {};
   const ts = isRecord(r.timestamps) ? r.timestamps : {};
@@ -140,7 +151,9 @@ export function parseOrder(raw: unknown): OrderView {
     currency,
     pricing: parsePricing(r.pricing, currency),
     balanceDueMinor: minorFromApi(r.balanceDue, currency),
-    lines: items.map((li, i) => parseLine(li, i, currency)).filter((l): l is OrderLine => l !== null),
+    lines: items
+      .map((li, i) => parseLine(li, i, currency))
+      .filter((l): l is OrderLine => l !== null),
     createdAt: s(r.createdAt) || s(ts.placedAt),
     updatedAt: s(r.updatedAt),
     targetAt: sn(r.estimatedCompletionTime),
@@ -189,7 +202,8 @@ export function parseOrderPage(raw: unknown): OrderPage {
   const orders = parseOrderList(raw);
   const r = isRecord(raw) ? raw : {};
   const pg = isRecord(r.pagination) ? r.pagination : {};
-  const total = typeof r.total === 'number' ? r.total : typeof pg.total === 'number' ? pg.total : orders.length;
+  const total =
+    typeof r.total === 'number' ? r.total : typeof pg.total === 'number' ? pg.total : orders.length;
   return { orders, total };
 }
 
@@ -283,12 +297,17 @@ export function parsePayment(raw: unknown, fallbackCurrency = 'INR'): PaymentVie
     currency,
     status: s(raw.status),
     reference:
-      sn(raw.transactionReference) ?? sn(details.transactionReference) ?? sn(raw.gatewayPaymentId) ?? null,
+      sn(raw.transactionReference) ??
+      sn(details.transactionReference) ??
+      sn(raw.gatewayPaymentId) ??
+      null,
     createdAt: s(raw.createdAt),
     updatedAt: s(raw.updatedAt),
     idempotencyKey: sn(raw.idempotencyKey),
     refundDueMinor:
-      due === undefined || due === null || due === false ? null : minorFromApi(isRecord(due) ? due.amount : due, currency),
+      due === undefined || due === null || due === false
+        ? null
+        : minorFromApi(isRecord(due) ? due.amount : due, currency),
     actorName: sn(raw.processedByName) ?? sn(processor.name),
   };
 }
@@ -351,14 +370,19 @@ export function refundState(payment: PaymentView, refunds: readonly RefundView[]
   const settled = payment.status === 'completed' || payment.status === 'partially_refunded';
   return {
     remainingMinor: remaining > 0n ? remaining : 0n,
-    refundedMinor: refunds.filter((r) => r.status === 'completed').reduce((sum, r) => sum + r.amountMinor, 0n),
+    refundedMinor: refunds
+      .filter((r) => r.status === 'completed')
+      .reduce((sum, r) => sum + r.amountMinor, 0n),
     pending,
     refundable: settled && !pending && remaining > 0n,
   };
 }
 
 /** The open customer self-report on an order, if any (ORD-FR-26). */
-export function openSelfReport(payments: readonly PaymentView[], orderId: string): PaymentView | null {
+export function openSelfReport(
+  payments: readonly PaymentView[],
+  orderId: string,
+): PaymentView | null {
   return payments.find((p) => isOpenSelfReport(p, orderId)) ?? null;
 }
 
@@ -371,10 +395,23 @@ export interface KitchenStation {
 
 export function parseStations(raw: unknown): KitchenStation[] {
   const r = isRecord(raw) ? raw : {};
-  const list = Array.isArray(r.stations) ? r.stations : Array.isArray(raw) ? raw : Array.isArray(r.data) ? r.data : [];
+  const list = Array.isArray(r.stations)
+    ? r.stations
+    : Array.isArray(raw)
+      ? raw
+      : Array.isArray(r.data)
+        ? r.data
+        : [];
   return list.flatMap((x): KitchenStation[] =>
     isRecord(x) && typeof x.id === 'string'
-      ? [{ id: x.id, name: s(x.name) || 'Station', color: sn(x.color), isActive: x.isActive !== false }]
+      ? [
+          {
+            id: x.id,
+            name: s(x.name) || 'Station',
+            color: sn(x.color),
+            isActive: x.isActive !== false,
+          },
+        ]
       : [],
   );
 }
@@ -382,7 +419,11 @@ export function parseStations(raw: unknown): KitchenStation[] {
 export interface DisplayQueue {
   readonly businessName: string;
   readonly businessLogo: string | null;
-  readonly orders: readonly { readonly id: string; readonly orderNumber: string; readonly status: string }[];
+  readonly orders: readonly {
+    readonly id: string;
+    readonly orderNumber: string;
+    readonly status: string;
+  }[];
 }
 
 /** `GET /display/:slug/queue` → numbers and statuses only (ORD-FR-63). */
@@ -406,14 +447,19 @@ export function maskName(name: string | null): string | null {
   return name
     .trim()
     .split(/\s+/)
-    .map((part, i) => (i === 0 ? `${part[0] ?? ''}${'•'.repeat(Math.max(2, Math.min(5, part.length - 1)))}` : `${part[0] ?? ''}.`))
+    .map((part, i) =>
+      i === 0
+        ? `${part[0] ?? ''}${'•'.repeat(Math.max(2, Math.min(5, part.length - 1)))}`
+        : `${part[0] ?? ''}.`,
+    )
     .join(' ');
 }
 
 /** Kitchen-relevant view of the active list: all-day counts per item name (brief §9.3). */
-export function allDayCounts(
-  orders: readonly OrderView[],
-): { readonly queued: readonly [string, number][]; readonly cooking: readonly [string, number][] } {
+export function allDayCounts(orders: readonly OrderView[]): {
+  readonly queued: readonly [string, number][];
+  readonly cooking: readonly [string, number][];
+} {
   const queued = new Map<string, number>();
   const cooking = new Map<string, number>();
   for (const o of orders) {
@@ -423,6 +469,7 @@ export function allDayCounts(
       if (map) map.set(key, (map.get(key) ?? 0) + l.quantity);
     }
   }
-  const sort = (m: Map<string, number>) => [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const sort = (m: Map<string, number>) =>
+    [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   return { queued: sort(queued), cooking: sort(cooking) };
 }

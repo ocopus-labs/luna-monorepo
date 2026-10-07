@@ -1,5 +1,9 @@
 import { unwrap } from '@ocopus/contract';
-import type { OrderItemCancelReason, SettableOrderItemStatus, SettableOrderStatus } from '@ocopus/domain';
+import type {
+  OrderItemCancelReason,
+  SettableOrderItemStatus,
+  SettableOrderStatus,
+} from '@ocopus/domain';
 import { zonedDayStart } from '../format/date';
 import type { PolicyClient } from '../http/clients';
 import { toApiAmount } from '../pos/cart';
@@ -67,7 +71,8 @@ export const ordersKeys = {
   approvals: (businessId: string, page: number) =>
     ['biz', businessId, 'orders', 'approvals', page] as const,
   approvalCount: (businessId: string) => ['biz', businessId, 'orders', 'approval-count'] as const,
-  order: (businessId: string, orderId: string) => ['biz', businessId, 'orders', 'one', orderId] as const,
+  order: (businessId: string, orderId: string) =>
+    ['biz', businessId, 'orders', 'one', orderId] as const,
   payments: (businessId: string, orderId: string) =>
     ['biz', businessId, 'orders', 'payments', orderId] as const,
   refunds: (businessId: string, paymentId: string) =>
@@ -117,7 +122,9 @@ export function listQuery(f: OrderListFilters, timeZone: string): Record<string,
   if (f.from) q[completed ? 'completedFrom' : 'fromDate'] = zonedDayStart(f.from, timeZone);
   if (f.to) {
     const end = zonedDayStart(nextDateKey(f.to), timeZone);
-    q[completed ? 'completedTo' : 'toDate'] = completed ? end : new Date(Date.parse(end) - 1).toISOString();
+    q[completed ? 'completedTo' : 'toDate'] = completed
+      ? end
+      : new Date(Date.parse(end) - 1).toISOString();
   }
   return q;
 }
@@ -201,7 +208,11 @@ export async function fetchOrderStats(
   );
 }
 
-export async function fetchOrder(client: PolicyClient, businessId: string, orderId: string): Promise<OrderView> {
+export async function fetchOrder(
+  client: PolicyClient,
+  businessId: string,
+  orderId: string,
+): Promise<OrderView> {
   return parseOrder(
     await unwrap(
       client.api.GET('/api/v1/business/{businessId}/orders/{orderId}', {
@@ -257,10 +268,15 @@ export async function fetchRefunds(
   );
 }
 
-export async function fetchStations(client: PolicyClient, businessId: string): Promise<KitchenStation[]> {
+export async function fetchStations(
+  client: PolicyClient,
+  businessId: string,
+): Promise<KitchenStation[]> {
   return parseStations(
     await unwrap(
-      client.api.GET('/api/v1/business/{businessId}/kitchen-stations', { params: { path: path(businessId) } }),
+      client.api.GET('/api/v1/business/{businessId}/kitchen-stations', {
+        params: { path: path(businessId) },
+      }),
     ),
   );
 }
@@ -278,7 +294,11 @@ export interface EinvoiceState {
   readonly ewayBill: string | null;
 }
 
-export async function fetchEinvoice(client: PolicyClient, businessId: string, orderId: string): Promise<EinvoiceState> {
+export async function fetchEinvoice(
+  client: PolicyClient,
+  businessId: string,
+  orderId: string,
+): Promise<EinvoiceState> {
   const raw = (await unwrap(
     client.api.GET('/api/v1/business/{businessId}/tax/einvoice/status/{orderId}', {
       params: { path: { businessId, orderId } },
@@ -397,7 +417,11 @@ export async function removeItem(
   );
 }
 
-export async function acceptOrder(client: PolicyClient, businessId: string, orderId: string): Promise<void> {
+export async function acceptOrder(
+  client: PolicyClient,
+  businessId: string,
+  orderId: string,
+): Promise<void> {
   await unwrap(
     client.api.POST('/api/v1/business/{businessId}/orders/{orderId}/accept', {
       params: { path: { businessId, orderId } },
@@ -450,7 +474,9 @@ export async function splitOrder(
   )) as Record<string, unknown> | null;
   const r = raw ?? {};
   const pick = (v: unknown) =>
-    v && typeof v === 'object' && typeof (v as { id?: unknown }).id === 'string' ? (v as { id: string }).id : null;
+    v && typeof v === 'object' && typeof (v as { id?: unknown }).id === 'string'
+      ? (v as { id: string }).id
+      : null;
   return { newOrderId: pick(r.newOrder) ?? pick(r.splitOrder) ?? pick(r.order) };
 }
 
@@ -470,7 +496,11 @@ export async function mergeOrder(
   );
 }
 
-export async function deleteOrder(client: PolicyClient, businessId: string, orderId: string): Promise<void> {
+export async function deleteOrder(
+  client: PolicyClient,
+  businessId: string,
+  orderId: string,
+): Promise<void> {
   await unwrap(
     client.api.DELETE('/api/v1/business/{businessId}/orders/{orderId}', {
       params: { path: { businessId, orderId } },
@@ -478,7 +508,11 @@ export async function deleteOrder(client: PolicyClient, businessId: string, orde
   );
 }
 
-export async function reprintKot(client: PolicyClient, businessId: string, orderId: string): Promise<unknown> {
+export async function reprintKot(
+  client: PolicyClient,
+  businessId: string,
+  orderId: string,
+): Promise<unknown> {
   return unwrap(
     client.api.POST('/api/v1/business/{businessId}/orders/{orderId}/reprint-kot', {
       params: { path: { businessId, orderId } },
@@ -542,7 +576,11 @@ export function refundBody(input: RefundInput) {
   };
 }
 
-export async function refundPayment(client: PolicyClient, businessId: string, input: RefundInput): Promise<unknown> {
+export async function refundPayment(
+  client: PolicyClient,
+  businessId: string,
+  input: RefundInput,
+): Promise<unknown> {
   return unwrap(
     client.api.POST('/api/v1/business/{businessId}/payments/{paymentId}/refund', {
       params: { path: { businessId, paymentId: input.paymentId } },
@@ -551,7 +589,11 @@ export async function refundPayment(client: PolicyClient, businessId: string, in
   );
 }
 
-export async function voidPayment(client: PolicyClient, businessId: string, paymentId: string): Promise<void> {
+export async function voidPayment(
+  client: PolicyClient,
+  businessId: string,
+  paymentId: string,
+): Promise<void> {
   await unwrap(
     client.api.DELETE('/api/v1/business/{businessId}/payments/{paymentId}', {
       params: { path: { businessId, paymentId } },
@@ -559,7 +601,11 @@ export async function voidPayment(client: PolicyClient, businessId: string, paym
   );
 }
 
-export async function generateEinvoice(client: PolicyClient, businessId: string, orderId: string): Promise<void> {
+export async function generateEinvoice(
+  client: PolicyClient,
+  businessId: string,
+  orderId: string,
+): Promise<void> {
   await unwrap(
     client.api.POST('/api/v1/business/{businessId}/tax/einvoice/generate/{orderId}', {
       params: { path: { businessId, orderId } },
@@ -567,7 +613,11 @@ export async function generateEinvoice(client: PolicyClient, businessId: string,
   );
 }
 
-export async function generateEwayBill(client: PolicyClient, businessId: string, orderId: string): Promise<void> {
+export async function generateEwayBill(
+  client: PolicyClient,
+  businessId: string,
+  orderId: string,
+): Promise<void> {
   await unwrap(
     client.api.POST('/api/v1/business/{businessId}/tax/einvoice/eway-bill/{orderId}', {
       params: { path: { businessId, orderId } },

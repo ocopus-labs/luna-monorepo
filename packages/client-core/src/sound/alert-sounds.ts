@@ -8,7 +8,8 @@
  * tap to enable" meanwhile. Mute is a device preference the caller passes in.
  */
 
-export type AlertSound = 'newOrder' | 'urgentOrder' | 'itemCancelled' | 'allReady' | 'approval' | 'hallReady' | 'tick';
+export type AlertSound =
+  'newOrder' | 'urgentOrder' | 'itemCancelled' | 'allReady' | 'approval' | 'hallReady' | 'tick';
 export type SoundState = 'unsupported' | 'blocked' | 'ready';
 
 interface Note {
@@ -68,11 +69,16 @@ export interface AlertSounds {
 
 type AudioCtor = new () => AudioContext;
 
-export function createAlertSounds(options: { isMuted: () => boolean; maxGain?: number; context?: AudioCtor }): AlertSounds {
+export function createAlertSounds(options: {
+  isMuted: () => boolean;
+  maxGain?: number;
+  context?: AudioCtor;
+}): AlertSounds {
   const Ctor: AudioCtor | undefined =
     options.context ??
     (typeof window !== 'undefined'
-      ? ((window as unknown as { AudioContext?: AudioCtor; webkitAudioContext?: AudioCtor }).AudioContext ??
+      ? ((window as unknown as { AudioContext?: AudioCtor; webkitAudioContext?: AudioCtor })
+          .AudioContext ??
         (window as unknown as { webkitAudioContext?: AudioCtor }).webkitAudioContext)
       : undefined);
   const maxGain = Math.min(options.maxGain ?? 0.6, 0.6);
@@ -92,7 +98,12 @@ export function createAlertSounds(options: { isMuted: () => boolean; maxGain?: n
     if (!ctx) return;
     const start = ctx.currentTime + note.at / 1000;
     const end = start + note.len / 1000;
-    const voices = note.bell ? [[note.f, 1], [note.f * 2.76, 0.25]] : [[note.f, 1]];
+    const voices = note.bell
+      ? [
+          [note.f, 1],
+          [note.f * 2.76, 0.25],
+        ]
+      : [[note.f, 1]];
     for (const [f, g] of voices) {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();

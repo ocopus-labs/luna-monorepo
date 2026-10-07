@@ -33,7 +33,12 @@ export interface RefundAttemptStore {
    * matches (a retry); otherwise mints a new key, but only when no attempt is
    * stuck on an unknown outcome — that one must be resolved first.
    */
-  begin(input: { paymentId: string; amountMinor: bigint; method: string; reason: string }): RefundAttempt;
+  begin(input: {
+    paymentId: string;
+    amountMinor: bigint;
+    method: string;
+    reason: string;
+  }): RefundAttempt;
   /** The request ended without a definitive response (timeout, network, 5xx). */
   markUnknown(paymentId: string): void;
   /** A definitive response: forget the attempt, so the next refund gets a new key. */
@@ -56,7 +61,9 @@ export function createRefundAttemptStore(mint: () => string = newAttemptKey): Re
       const open = attempts.get(input.paymentId);
       if (open) {
         const same =
-          open.amountMinor === input.amountMinor && open.method === input.method && open.reason === input.reason;
+          open.amountMinor === input.amountMinor &&
+          open.method === input.method &&
+          open.reason === input.reason;
         if (same) return open;
         if (open.unknown) throw new RefundAttemptLockedError(open);
       }

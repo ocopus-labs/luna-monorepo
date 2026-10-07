@@ -1,4 +1,10 @@
-import { STORAGE_KEYS, readStored, removeStored, writeStored, type StorageAreas } from '../storage/registry';
+import {
+  STORAGE_KEYS,
+  readStored,
+  removeStored,
+  writeStored,
+  type StorageAreas,
+} from '../storage/registry';
 
 /** Device preferences for the orders area and the kitchen display (brief §9, §12). */
 

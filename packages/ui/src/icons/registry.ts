@@ -146,6 +146,21 @@ export const ICON_REGISTRY = {
   settings: 'settings',
   store: 'shop',
   dot: 'record',
+  // Orders and the kitchen display (PRD 04)
+  'sound-on': 'volume-loud',
+  'sound-off': 'volume-cross',
+  'all-day': 'list-check',
+  transfer: 'transfer-horizontal',
+  merge: 'branching-paths-up',
+  start: 'play',
+  late: 'alarm',
+  stopwatch: 'stopwatch',
+  'exit-fullscreen': 'minimize-square',
+  refund: 'reply',
+  light: 'sun-2',
+  'text-size': 'text-field',
+  served: 'plate',
+  approval: 'clipboard-check',
 } as const;
 
 export type IconName = keyof typeof ICON_REGISTRY;
