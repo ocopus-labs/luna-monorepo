@@ -4,6 +4,9 @@ jest.mock('@thallesp/nestjs-better-auth', () => ({
   AllowAnonymous: () => () => undefined,
   Session: () => () => undefined,
 }));
+jest.mock('../razorpay/razorpay.service', () => ({
+  RazorpayService: class RazorpayService {},
+}));
 jest.mock('../gateways/stripe.gateway', () => ({
   StripeGateway: class StripeGateway {},
 }));
@@ -22,6 +25,7 @@ import { BadRequestException, ConflictException, Logger } from '@nestjs/common';
 import { StripeWebhookController } from './stripe-webhook.controller';
 import { StripeController } from './stripe.controller';
 import { StripeSettlementService } from './stripe-settlement.service';
+import { GatewayAttemptService } from '../gateway-attempt.service';
 import { assignInvoiceNumberInTx } from 'src/modules/tax/utils/invoice-number';
 import {
   createFakeMoneyDb,
@@ -110,12 +114,23 @@ function setup(
         assignInvoiceNumberInTx(tx, id),
     } as never,
   );
+  const attempts = new GatewayAttemptService(
+    db.client,
+    settlement,
+    {} as never,
+  );
   const webhook = new StripeWebhookController(
     gateway as never,
     db.client,
     settlement,
+    attempts,
   );
-  const pos = new StripeController(gateway as never, db.client, settlement);
+  const pos = new StripeController(
+    gateway as never,
+    db.client,
+    settlement,
+    attempts,
+  );
   const order = () => db.orders.find((o) => o.id === ORDER_ID);
   const rows = () => db.payments.filter((p) => p.idempotencyKey === KEY);
   return { db, gateway, settlement, webhook, pos, order, rows };

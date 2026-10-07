@@ -431,6 +431,35 @@
         },
         "type": "object"
       },
+      "ArmGatewayAttemptDto": {
+        "properties": {
+          "gateway": {
+            "enum": [
+              "razorpay",
+              "stripe"
+            ],
+            "type": "string"
+          },
+          "razorpayPaymentId": {
+            "maxLength": 255,
+            "type": "string"
+          },
+          "razorpaySignature": {
+            "maxLength": 512,
+            "type": "string"
+          },
+          "reference": {
+            "description": "Stripe PaymentIntent id, or the Razorpay order id.",
+            "maxLength": 255,
+            "type": "string"
+          }
+        },
+        "required": [
+          "gateway",
+          "reference"
+        ],
+        "type": "object"
+      },
       "AssignDeliveryDto": {
         "properties": {
           "driverId": {
@@ -1940,6 +1969,19 @@
         },
         "required": [
           "checkoutUrl"
+        ],
+        "type": "object"
+      },
+      "ClearGatewayAttemptDto": {
+        "properties": {
+          "reason": {
+            "description": "Why it is safe to take another payment (required, ≤ 500).",
+            "maxLength": 500,
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
         ],
         "type": "object"
       },
@@ -4167,6 +4209,133 @@
         ],
         "type": "object"
       },
+      "GatewayAttemptCheckResponseDto": {
+        "properties": {
+          "alreadyRecorded": {
+            "type": "boolean"
+          },
+          "attempt": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GatewayAttemptDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "excessAmount": {
+            "type": "number"
+          },
+          "message": {
+            "type": "string"
+          },
+          "paymentId": {
+            "description": "Present when `settled`.",
+            "type": "string"
+          },
+          "refundRequired": {
+            "type": "boolean"
+          },
+          "state": {
+            "description": "`settled`: the charge is recorded (refetch the order). `failed`: no money\nwas taken; the guard is gone. `pending`: still unknown; keep the guard.\n`none`: nothing was guarding the order.",
+            "enum": [
+              "none",
+              "pending",
+              "failed",
+              "settled"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "message",
+          "attempt"
+        ],
+        "type": "object"
+      },
+      "GatewayAttemptClearResponseDto": {
+        "properties": {
+          "cleared": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "cleared",
+          "message"
+        ],
+        "type": "object"
+      },
+      "GatewayAttemptDto": {
+        "properties": {
+          "amount": {
+            "description": "Major units, in `currency`.",
+            "type": "number"
+          },
+          "armedAt": {
+            "description": "When the gateway may have taken the money.",
+            "nullable": true,
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "gateway": {
+            "enum": [
+              "razorpay",
+              "stripe"
+            ],
+            "type": "string"
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "reference": {
+            "description": "Stripe PaymentIntent id or Razorpay order id.",
+            "type": "string"
+          },
+          "startedAt": {
+            "type": "string"
+          },
+          "startedByName": {
+            "description": "Who started the charge; null when unknown.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "orderId",
+          "gateway",
+          "reference",
+          "amount",
+          "currency",
+          "startedAt",
+          "armedAt",
+          "startedByName"
+        ],
+        "type": "object"
+      },
+      "GatewayAttemptResponseDto": {
+        "properties": {
+          "attempt": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GatewayAttemptDto"
+              }
+            ],
+            "description": "The armed attempt guarding this order, or null (take payment freely).",
+            "nullable": true,
+            "type": "object"
+          }
+        },
+        "required": [
+          "attempt"
+        ],
+        "type": "object"
+      },
       "GenerateCustomerPaymentQrDto": {
         "properties": {
           "amount": {
@@ -6338,6 +6507,47 @@
         ],
         "type": "object"
       },
+      "OrderStatsDto": {
+        "properties": {
+          "activeOrders": {
+            "type": "number"
+          },
+          "averageOrderValue": {
+            "type": "number"
+          },
+          "cancelledOrders": {
+            "type": "number"
+          },
+          "completedOrders": {
+            "type": "number"
+          },
+          "totalOrders": {
+            "type": "number"
+          },
+          "totalRevenue": {
+            "description": "Net revenue of completed orders. Revenue fields are only sent to MANAGER+\nand ACCOUNTANT (Q33, BE-ORD-09); absent for STAFF.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "totalOrders",
+          "activeOrders",
+          "completedOrders",
+          "cancelledOrders"
+        ],
+        "type": "object"
+      },
+      "OrderStatsResponseDto": {
+        "properties": {
+          "stats": {
+            "$ref": "#/components/schemas/OrderStatsDto"
+          }
+        },
+        "required": [
+          "stats"
+        ],
+        "type": "object"
+      },
       "OrderSummaryDto": {
         "properties": {
           "count": {
@@ -6345,7 +6555,7 @@
             "type": "number"
           },
           "gross": {
-            "description": "Sum of `pricing.total` over the revenue orders.",
+            "description": "Sum of `pricing.total` over the revenue orders. Money fields are only\nsent to MANAGER+ and ACCOUNTANT (Q33, BE-ORD-09); absent for STAFF.",
             "type": "number"
           },
           "net": {
@@ -6363,10 +6573,7 @@
         },
         "required": [
           "count",
-          "revenueOrders",
-          "gross",
-          "refunds",
-          "net"
+          "revenueOrders"
         ],
         "type": "object"
       },
@@ -6972,6 +7179,28 @@
         },
         "type": "object"
       },
+      "RejectOrderResponseDto": {
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "order": {
+            "$ref": "#/components/schemas/OrderDto"
+          },
+          "refunds": {
+            "description": "Present when the order was prepaid and refunded before cancelling.",
+            "items": {
+              "$ref": "#/components/schemas/RejectionRefundDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "message",
+          "order"
+        ],
+        "type": "object"
+      },
       "RejectSelfReportDto": {
         "properties": {
           "expectedUpdatedAt": {
@@ -7004,6 +7233,35 @@
         "required": [
           "message",
           "payment"
+        ],
+        "type": "object"
+      },
+      "RejectionRefundDto": {
+        "properties": {
+          "amount": {
+            "description": "Major units, the payment's currency.",
+            "type": "number"
+          },
+          "gateway": {
+            "enum": [
+              "razorpay",
+              "stripe"
+            ],
+            "type": "string"
+          },
+          "paymentId": {
+            "type": "string"
+          },
+          "replay": {
+            "description": "Already recorded by an earlier reject of the same order.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "paymentId",
+          "amount",
+          "gateway",
+          "replay"
         ],
         "type": "object"
       },
@@ -18782,6 +19040,7 @@
             "description": ""
           }
         },
+        "summary": "Busiest hours; `revenue` per hour only for MANAGER+ and ACCOUNTANT.",
         "tags": [
           "Order"
         ]
@@ -18813,6 +19072,7 @@
             "description": ""
           }
         },
+        "summary": "Daily net revenue: MANAGER+ and ACCOUNTANT only (Q33, BE-ORD-09).",
         "tags": [
           "Order"
         ]
@@ -18852,6 +19112,7 @@
             "description": ""
           }
         },
+        "summary": "Top items. `revenue` per item only for MANAGER+ and ACCOUNTANT (Q33);\nthe cache key includes the role, so a stripped copy is never shared.",
         "tags": [
           "Order"
         ]
@@ -19054,6 +19315,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderStatsResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -19315,6 +19583,178 @@
         },
         "tags": [
           "Order"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/orders/{orderId}/gateway-attempt": {
+      "get": {
+        "operationId": "GatewayAttemptController_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "orderId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewayAttemptResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "GatewayAttempt"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/orders/{orderId}/gateway-attempt/arm": {
+      "post": {
+        "operationId": "GatewayAttemptController_arm",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "orderId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArmGatewayAttemptDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewayAttemptResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "GatewayAttempt"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/orders/{orderId}/gateway-attempt/check": {
+      "post": {
+        "operationId": "GatewayAttemptController_check",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "orderId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewayAttemptCheckResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "GatewayAttempt"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/orders/{orderId}/gateway-attempt/clear": {
+      "post": {
+        "operationId": "GatewayAttemptController_clear",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "orderId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClearGatewayAttemptDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewayAttemptClearResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "GatewayAttempt"
         ]
       }
     },
@@ -19760,11 +20200,18 @@
           "required": false
         },
         "responses": {
-          "201": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectOrderResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
-        "summary": "Reject a `pending_approval` order (MANAGER+, BE-29). 409\n`ORDER_ALREADY_DECIDED` when another manager got there first; a prepaid\norder answers 400 `REFUND_REQUIRED`.",
+        "summary": "Reject a `pending_approval` order (MANAGER+, BE-29). 409\n`ORDER_ALREADY_DECIDED` when another manager got there first. A prepaid\norder is refunded through its gateway first, idempotently (BE-44):\n`refunds` lists them. 503 `GATEWAY_REFUND_PENDING` = the gateway hasn't\nconfirmed yet (order stays waiting; reject again later), 422\n`GATEWAY_REFUND_FAILED` = nothing refunded, 400 `REFUND_REQUIRED` = money\nheld outside the gateway (`details.payments`) must be refunded by hand.",
         "tags": [
           "Order"
         ]

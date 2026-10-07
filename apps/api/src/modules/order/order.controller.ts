@@ -25,10 +25,13 @@ import {
   OrderDetailResponseDto,
   OrderListResponseDto,
   OrderSummaryResponseDto,
+  OrderStatsResponseDto,
+  RejectOrderResponseDto,
   OrderQuoteResponseDto,
   OrderReceiptResponseDto,
 } from './dto/order-response.dto';
 import { OrderService } from './order.service';
+import { OrderRejectionService } from './order-rejection.service';
 import {
   CreateOrderDto,
   UpdateOrderStatusDto,
@@ -56,7 +59,7 @@ import {
   clampPagination,
   UserSession,
 } from 'src/lib/common';
-import { USER_ROLES } from 'src/lib/auth/roles.constants';
+import { USER_ROLES, canSeeRevenue } from 'src/lib/auth/roles.constants';
 
 /** The acting member's role, set on the request by BusinessAccessGuard. */
 /** `?days=` → 1..366, else 400 (reporting windows are bounded). */
@@ -95,7 +98,10 @@ const actorOf = (req: {
 @UsePipes(new ValidationPipe({ transform: true }))
 @Sanitize()
 export class OrderController {
-  constructor(private readonly orderService: OrderService) {}
+  constructor(
+    private readonly orderService: OrderService,
+    private readonly rejection: OrderRejectionService,
+  ) {}
 
   @Post()
   @ApiCreatedResponse({ type: CreateOrderResponseDto })
@@ -181,8 +187,16 @@ export class OrderController {
   async getOrdersSummary(
     @Param('businessId') businessId: string,
     @Query() query: OrderFiltersQueryDto,
+    @Req() req: any,
   ) {
-    return this.orderService.getOrdersSummary(businessId, filtersOf(query));
+    const result = await this.orderService.getOrdersSummary(
+      businessId,
+      filtersOf(query),
+    );
+    // Q33 / BE-ORD-09: revenue only for MANAGER+ and ACCOUNTANT.
+    if (canSeeRevenue(actorOf(req).role)) return result;
+    const { gross: _g, refunds: _r, net: _n, ...counts } = result.summary;
+    return { summary: counts };
   }
 
   /**
@@ -205,44 +219,76 @@ export class OrderController {
    * payment write and must see that write.
    */
   @Get('stats')
+  @ApiOkResponse({ type: OrderStatsResponseDto })
   async getOrderStats(
     @Param('businessId') businessId: string,
     @Query() query: OrderStatsQueryDto,
+    @Req() req: any,
   ) {
-    return this.orderService.getOrderStats(
+    const result = await this.orderService.getOrderStats(
       businessId,
       query.date ? new Date(query.date) : undefined,
       query.period,
     );
+    // Q33 / BE-ORD-09: STAFF get operational counts only.
+    if (canSeeRevenue(actorOf(req).role)) return result;
+    const {
+      totalRevenue: _rev,
+      averageOrderValue: _aov,
+      ...counts
+    } = result.stats;
+    return { stats: counts };
   }
 
+  /**
+   * Top items. `revenue` per item only for MANAGER+ and ACCOUNTANT (Q33);
+   * the cache key includes the role, so a stripped copy is never shared.
+   */
   @Get('analytics/top-items')
   @HttpCacheTTL(300)
   async getTopSellingItems(
     @Param('businessId') businessId: string,
     @Session() session: UserSession,
+    @Req() req: any,
     @Query('limit') limit?: string,
     @Query('days') days?: string,
   ) {
-    return this.orderService.getTopSellingItems(
+    const result = await this.orderService.getTopSellingItems(
       businessId,
       limit ? parseInt(limit, 10) : 5,
       parseDays(days, 7),
     );
+    if (canSeeRevenue(actorOf(req).role)) return result;
+    return { items: result.items.map(({ revenue: _r, ...rest }) => rest) };
   }
 
+  /** Busiest hours; `revenue` per hour only for MANAGER+ and ACCOUNTANT. */
   @Get('analytics/peak-hours')
   @HttpCacheTTL(300)
   async getPeakHours(
     @Param('businessId') businessId: string,
     @Session() session: UserSession,
+    @Req() req: any,
     @Query('days') days?: string,
   ) {
-    return this.orderService.getPeakHours(businessId, parseDays(days, 7));
+    const result = await this.orderService.getPeakHours(
+      businessId,
+      parseDays(days, 7),
+    );
+    if (canSeeRevenue(actorOf(req).role)) return result;
+    return { hours: result.hours.map(({ revenue: _r, ...rest }) => rest) };
   }
 
+  /** Daily net revenue: MANAGER+ and ACCOUNTANT only (Q33, BE-ORD-09). */
   @Get('analytics/revenue-trends')
   @HttpCacheTTL(300)
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.MANAGER,
+    USER_ROLES.ACCOUNTANT,
+  )
   async getRevenueTrends(
     @Param('businessId') businessId: string,
     @Session() session: UserSession,
@@ -684,11 +730,16 @@ export class OrderController {
 
   /**
    * Reject a `pending_approval` order (MANAGER+, BE-29). 409
-   * `ORDER_ALREADY_DECIDED` when another manager got there first; a prepaid
-   * order answers 400 `REFUND_REQUIRED`.
+   * `ORDER_ALREADY_DECIDED` when another manager got there first. A prepaid
+   * order is refunded through its gateway first, idempotently (BE-44):
+   * `refunds` lists them. 503 `GATEWAY_REFUND_PENDING` = the gateway hasn't
+   * confirmed yet (order stays waiting; reject again later), 422
+   * `GATEWAY_REFUND_FAILED` = nothing refunded, 400 `REFUND_REQUIRED` = money
+   * held outside the gateway (`details.payments`) must be refunded by hand.
    */
   @Post(':orderId/reject')
   @ApiBody({ type: RejectOrderDto, required: false })
+  @ApiOkResponse({ type: RejectOrderResponseDto })
   @BusinessRoles(
     USER_ROLES.SUPER_ADMIN,
     USER_ROLES.FRANCHISE_OWNER,
@@ -702,7 +753,7 @@ export class OrderController {
     @Session() session: UserSession,
     @Req() req: any,
   ) {
-    return this.orderService.rejectQrOrder(
+    return this.rejection.reject(
       businessId,
       orderId,
       session.user.id,

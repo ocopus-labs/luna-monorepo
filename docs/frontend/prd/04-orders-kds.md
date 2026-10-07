@@ -349,10 +349,10 @@ Order status derived from items (`deriveOrderStatus`, cancelled items ignored): 
 
 | ID | Status | Needed for |
 |---|---|---|
-| BE-15 Plan from the business owner + `PLAN_FEATURE_REQUIRED` | queued | ORD-FR-50 |
+| BE-15 Plan from the business owner + `PLAN_FEATURE_REQUIRED` | **done** (`fix/orders-money-followups`): `SubscriptionGuard` honours class-level `@RequireFeature` and checks the owner's plan | ORD-FR-50 |
 | BE-28 STAFF masked gateway read | decided, not queued | ORD-FR-22 |
 | BE-29 One MANAGER+ approval policy (restrict `PATCH /status` from `pending_approval`) | **done** (`feat/orders-api`): `ORDER_APPROVAL_REQUIRES_MANAGER` 403, `ORDER_ALREADY_DECIDED` 409 | ORD-FR-47 |
-| BE-44 Refund automation on reject of prepaid orders | queued | ORD-FR-48 |
+| BE-44 Refund automation on reject of prepaid orders | **done** (`fix/orders-money-followups`): reject refunds each gateway payment, keyed `reject:<orderId>:<paymentId>`; `GATEWAY_REFUND_PENDING` / `GATEWAY_REFUND_FAILED` / `REFUND_REQUIRED` (held outside the gateway) | ORD-FR-48 |
 | BE-46 Bust `@HttpCacheTTL` on writes | **done** (`feat/orders-api`): `orders/stats` uncached | ORD-FR-06 |
 | BE-47 `paymentStatus` filter on `GET /orders` | **done** (`feat/orders-api`) | ORD-FR-11 |
 | BE-52 Settlement, refunds, self-report | done (`f8599ec`) | §5.5, §5.6 |
@@ -365,8 +365,8 @@ Order status derived from items (`deriveOrderStatus`, cancelled items ignored): 
 | **BE-ORD-05** (new) KDS query excludes `pending_approval` orders | **done** (`feat/orders-api`): `GET /orders/active?excludePendingApproval=true` (implied by `stationId`) | ORD-FR-51 |
 | **BE-ORD-06** (new) `idempotencyKey` on `ProcessRefundDto`, one refund per key | **done** (release-blocker batch; re-verified in `feat/orders-api`) | ORD-FR-36 |
 | BE-POS-03 Manager PIN approval (PRD 03) | decided (2026-10-06), not queued | ORD-FR-71 |
-| BE-POS-06 Pending gateway attempt per order + audited clear (PRD 03) | decided (Q43), not queued | ORD-FR-23, -72 |
-| Q33 revenue fields on `orders/stats` restricted to MANAGER+ and ACCOUNTANT (PRD 14) | decided, not queued | ORD-FR-05 |
+| BE-POS-06 Pending gateway attempt per order + audited clear (PRD 03) | **done** (`fix/orders-money-followups`): `GET/POST …/orders/:orderId/gateway-attempt{,/arm,/check,/clear}`, 409 `GATEWAY_ATTEMPT_PENDING` | ORD-FR-23, -72 |
+| Q33 revenue fields on `orders/stats` restricted to MANAGER+ and ACCOUNTANT (PRD 14) | **done** (BE-ORD-09, `fix/orders-money-followups`) | ORD-FR-05 |
 | **BE-DR-05** Default order target time: item `preparationTime` copied onto the order, or a business prep-time setting | **done** (`feat/orders-api`): longest line `preparationTime`, else 15 min | ORD-FR-55 (Late flag for orders created without `estimatedMinutes`) |
 
 **Open questions:** none; all resolved (see [OPEN-QUESTIONS.md](OPEN-QUESTIONS.md)).
@@ -433,6 +433,6 @@ From [orders-kds-research.md](../design/orders-kds-research.md) and [orders-kds-
 |---|---|
 | BE-ORD-07 | Display queue: include `active` orders as Preparing and recent completions by `actualCompletionTime`, for a "Picked up" column. |
 | BE-ORD-08 | Recall: allow `completed → ready` within 10 min (MANAGER+ or the KDS), audited. |
-| BE-ORD-09 | Revenue fields on `orders/stats` and `orders/summary` restricted to MANAGER+ and ACCOUNTANT on the server (Q33); the UI hides them today. Still applies: STAFF must not get revenue. |
+| BE-ORD-09 | Revenue fields on `orders/stats` and `orders/summary` restricted to MANAGER+ and ACCOUNTANT on the server (Q33). **Done** (`fix/orders-money-followups`): STAFF get counts only; the UI renders revenue only when the server sends it. |
 | BE-ORD-10 | ~~VIEWER customer names masked by the server (Q46).~~ **Dropped:** VIEWER role removed (decision 2026-10-07); the UI masking was removed too. |
 | BE-ORD-11 | A short daily order token (callable number) for the hall board, KOT and receipts. |

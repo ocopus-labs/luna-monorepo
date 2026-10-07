@@ -1,3 +1,4 @@
+import pg from 'pg';
 import { API_URL, BASE_URL, createVerifiedUser } from './support';
 import { apiSession, consent, setFeature, type Owner } from './catalog-fixtures';
 import { seedPosMenu, seedTables, type PosMenuSeed } from './pos-fixtures';
@@ -190,6 +191,30 @@ export async function selfReport(trackingToken: string, amount: number, referenc
     }
     if (!res.ok) throw new Error(`self-report: ${res.status} ${await res.text()}`);
     return;
+  }
+}
+
+/**
+ * A card charge that may have gone through (BE-POS-06): the row our server's
+ * Stripe create-intent + confirm leave behind when the outcome is unknown.
+ * No gateway runs locally, so this one row is written to the database
+ * directly; everything the test then does goes through the API and the UI.
+ */
+export async function armGatewayAttempt(host: Owner, orderId: string, amount: number): Promise<void> {
+  const utc = (agoMs: number) => new Date(Date.now() - agoMs).toISOString().replace('Z', '');
+  const db = new pg.Client({ connectionString: process.env.E2E_DATABASE_URL });
+  await db.connect();
+  try {
+    await db.query(
+      `insert into pending_gateway_attempts
+         (id, restaurant_id, order_id, gateway, reference, amount, currency, state, started_at, armed_at, updated_at)
+       values ($1, $2, $3, 'stripe', $4, $5, 'INR', 'armed', $6, $7, $7)
+       on conflict (order_id) do nothing`,
+      // Prisma stores UTC in tz-less columns: pass instants, not the DB's now().
+      [crypto.randomUUID(), host.business.id, orderId, `pi_e2e_${crypto.randomUUID().slice(0, 8)}`, amount, utc(120_000), utc(60_000)],
+    );
+  } finally {
+    await db.end();
   }
 }
 

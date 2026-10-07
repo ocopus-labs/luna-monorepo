@@ -3,6 +3,9 @@ jest.mock('@thallesp/nestjs-better-auth', () => ({
   AllowAnonymous: () => () => undefined,
   Session: () => () => undefined,
 }));
+jest.mock('../gateways/stripe.gateway', () => ({
+  StripeGateway: class StripeGateway {},
+}));
 jest.mock('./razorpay.service', () => ({
   RazorpayService: class RazorpayService {},
 }));

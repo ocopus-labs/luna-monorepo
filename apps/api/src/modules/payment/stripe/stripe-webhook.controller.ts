@@ -11,6 +11,7 @@ import {
   BadRequestException,
   UnauthorizedException,
   HttpException,
+  Optional,
 } from '@nestjs/common';
 import { AllowAnonymous } from '@thallesp/nestjs-better-auth';
 import { SkipThrottle } from '@nestjs/throttler';
@@ -24,6 +25,7 @@ import {
   isDefinitiveGatewayRejection,
 } from 'src/lib/payments';
 import { StripeSettlementService } from './stripe-settlement.service';
+import { GatewayAttemptService } from '../gateway-attempt.service';
 
 @Controller('webhook')
 @AllowAnonymous()
@@ -35,6 +37,7 @@ export class StripeWebhookController {
     private readonly stripeGateway: StripeGateway,
     private readonly prisma: PrismaService,
     private readonly settlement: StripeSettlementService,
+    @Optional() private readonly attempts?: GatewayAttemptService,
   ) {}
 
   @Post('stripe')
@@ -168,7 +171,19 @@ export class StripeWebhookController {
     } else {
       switch (eventType) {
         case 'payment_intent.payment_failed':
-          this.logger.log(`Payment failed: ${eventObject?.id}`);
+          // One attempt failed; the same intent can still be paid (a retry
+          // after a decline), so the order's guard stays (BE-POS-06).
+          this.logger.log(`Payment attempt failed: ${eventObject?.id}`);
+          break;
+        case 'payment_intent.canceled':
+          this.logger.log(`Payment cancelled: ${eventObject?.id}`);
+          // A canceled intent can never be charged: its guard goes.
+          // Per-business endpoint only, like settlement.
+          if (businessId && typeof eventObject?.id === 'string') {
+            await this.attempts?.clearNotTaken(businessId, null, {
+              stripeIntentId: eventObject.id,
+            });
+          }
           break;
         case 'charge.refunded':
           // Refunds are created by PaymentService.processRefund (which records

@@ -86,6 +86,13 @@ export const zApproveExpenseDto = z.object({
     notes: z.string().optional()
 });
 
+export const zArmGatewayAttemptDto = z.object({
+    gateway: z.enum(['razorpay', 'stripe']),
+    razorpayPaymentId: z.string().max(255).optional(),
+    razorpaySignature: z.string().max(512).optional(),
+    reference: z.string().max(255)
+});
+
 export const zAssignDeliveryDto = z.object({
     driverId: z.string(),
     orderId: z.string()
@@ -491,6 +498,10 @@ export const zAgentChatDto = z.object({
 
 export const zCheckoutResponseDto = z.object({
     checkoutUrl: z.string()
+});
+
+export const zClearGatewayAttemptDto = z.object({
+    reason: z.string().max(500)
 });
 
 export const zClockOutDto = z.object({
@@ -1011,6 +1022,41 @@ export const zFavoriteAddResponseDto = z.object({
 
 export const zFavoritesResponseDto = z.object({
     favorites: z.array(z.string())
+});
+
+export const zGatewayAttemptClearResponseDto = z.object({
+    cleared: z.boolean(),
+    message: z.string()
+});
+
+export const zGatewayAttemptDto = z.object({
+    amount: z.number(),
+    armedAt: z.string().nullable(),
+    currency: z.string(),
+    gateway: z.enum(['razorpay', 'stripe']),
+    orderId: z.string(),
+    reference: z.string(),
+    startedAt: z.string(),
+    startedByName: z.string().nullable()
+});
+
+export const zGatewayAttemptCheckResponseDto = z.object({
+    alreadyRecorded: z.boolean().optional(),
+    attempt: zGatewayAttemptDto.nullable(),
+    excessAmount: z.number().optional(),
+    message: z.string(),
+    paymentId: z.string().optional(),
+    refundRequired: z.boolean().optional(),
+    state: z.enum([
+        'none',
+        'pending',
+        'failed',
+        'settled'
+    ])
+});
+
+export const zGatewayAttemptResponseDto = z.object({
+    attempt: zGatewayAttemptDto.nullable()
 });
 
 export const zGenerateCustomerPaymentQrDto = z.object({
@@ -1557,11 +1603,24 @@ export const zOrderReceiptResponseDto = z.object({
     receipt: zOrderReceiptDto
 });
 
+export const zOrderStatsDto = z.object({
+    activeOrders: z.number(),
+    averageOrderValue: z.number().optional(),
+    cancelledOrders: z.number(),
+    completedOrders: z.number(),
+    totalOrders: z.number(),
+    totalRevenue: z.number().optional()
+});
+
+export const zOrderStatsResponseDto = z.object({
+    stats: zOrderStatsDto
+});
+
 export const zOrderSummaryDto = z.object({
     count: z.number(),
-    gross: z.number(),
-    net: z.number(),
-    refunds: z.number(),
+    gross: z.number().optional(),
+    net: z.number().optional(),
+    refunds: z.number().optional(),
     revenueOrders: z.number()
 });
 
@@ -1966,6 +2025,19 @@ export const zRejectSelfReportDto = z.object({
 export const zRejectSelfReportResponseDto = z.object({
     message: z.string(),
     payment: zPaymentDto
+});
+
+export const zRejectionRefundDto = z.object({
+    amount: z.number(),
+    gateway: z.enum(['razorpay', 'stripe']),
+    paymentId: z.string(),
+    replay: z.boolean()
+});
+
+export const zRejectOrderResponseDto = z.object({
+    message: z.string(),
+    order: zOrderDto,
+    refunds: z.array(zRejectionRefundDto).optional()
 });
 
 export const zRemoveDeviceTokenDto = z.object({
@@ -4686,6 +4758,8 @@ export const zOrderControllerGetOrderStatsQuery = z.object({
     ]).optional()
 });
 
+export const zOrderControllerGetOrderStatsResponse = zOrderStatsResponseDto;
+
 export const zOrderControllerGetOrdersSummaryPath = z.object({
     businessId: z.string()
 });
@@ -4745,6 +4819,38 @@ export const zOrderControllerApplyDiscountPath = z.object({
     businessId: z.string(),
     orderId: z.string()
 });
+
+export const zGatewayAttemptControllerGetPath = z.object({
+    businessId: z.string(),
+    orderId: z.string()
+});
+
+export const zGatewayAttemptControllerGetResponse = zGatewayAttemptResponseDto;
+
+export const zGatewayAttemptControllerArmBody = zArmGatewayAttemptDto;
+
+export const zGatewayAttemptControllerArmPath = z.object({
+    businessId: z.string(),
+    orderId: z.string()
+});
+
+export const zGatewayAttemptControllerArmResponse = zGatewayAttemptResponseDto;
+
+export const zGatewayAttemptControllerCheckPath = z.object({
+    businessId: z.string(),
+    orderId: z.string()
+});
+
+export const zGatewayAttemptControllerCheckResponse = zGatewayAttemptCheckResponseDto;
+
+export const zGatewayAttemptControllerClearBody = zClearGatewayAttemptDto;
+
+export const zGatewayAttemptControllerClearPath = z.object({
+    businessId: z.string(),
+    orderId: z.string()
+});
+
+export const zGatewayAttemptControllerClearResponse = zGatewayAttemptClearResponseDto;
 
 export const zOrderControllerAddItemsToOrderBody = zAddItemsToOrderDto;
 
@@ -4821,6 +4927,8 @@ export const zOrderControllerRejectQrOrderPath = z.object({
     businessId: z.string(),
     orderId: z.string()
 });
+
+export const zOrderControllerRejectQrOrderResponse = zRejectOrderResponseDto;
 
 export const zOrderControllerReprintKotPath = z.object({
     businessId: z.string(),

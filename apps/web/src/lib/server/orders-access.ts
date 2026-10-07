@@ -1,5 +1,5 @@
 import { ORDERS_API, POS_API, type BusinessContext } from '@ocopus/client-core';
-import { businessRoute, can, type RouteRef } from '@ocopus/domain';
+import { businessRoute, can, canSeeRevenue, type RouteRef } from '@ocopus/domain';
 import { capabilityContext } from '$lib/nav/tenant-nav';
 import type { KdsAccess, OrdersAccess } from '$lib/orders/access';
 
@@ -25,7 +25,9 @@ export function ordersAccess(context: BusinessContext): OrdersAccess {
     reason: read.allowed ? null : read.reason,
     role,
     // Revenue figures: MANAGER+ and ACCOUNTANT (Q33).
-    revenue: MANAGER_PLUS.has(role) || role === 'accountant',
+    // A hint for the skeleton only; the figures render when the server
+    // sends them (BE-ORD-09 strips them for STAFF).
+    revenue: canSeeRevenue(role),
     changeStatus: allowed(order('PATCH', '/status')),
     approve: allowed(order('POST', '/accept')) && MANAGER_PLUS.has(role),
     editItems: allowed(order('POST', '/items')),
@@ -49,7 +51,9 @@ export function ordersAccess(context: BusinessContext): OrdersAccess {
     sendReceipt: allowed(order('POST', '/send-receipt')),
     export: allowed(businessRoute('orders/export')),
     tables: allowed(businessRoute('tables'), ['tables']),
-    clearGuard: ORDERS_API.gatewayAttempt && MANAGER_PLUS.has(role),
+    // BE-POS-06 / ORD-FR-72: MANAGER+ (the route's roles) clear a stuck guard.
+    clearGuard: ORDERS_API.gatewayAttempt && allowed(order('POST', '/gateway-attempt/clear'), []),
+    gatewayAttempt: ORDERS_API.gatewayAttempt && allowed(order('GET', '/gateway-attempt'), []),
     kitchen: kitchenEntry(context),
   };
 }

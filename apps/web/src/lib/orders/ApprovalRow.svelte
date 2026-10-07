@@ -74,10 +74,12 @@
   async function reject() {
     busy = 'reject';
     try {
-      await rejectOrder(client, businessId, order.id, reason.trim() || undefined);
+      const { refunded } = await rejectOrder(client, businessId, order.id, reason.trim() || undefined);
       rejectOpen = false;
       onDecided(order.id);
-      toast.success(`Rejected ${shortNumber(order)}`);
+      toast.success(`Rejected ${shortNumber(order)}`, {
+        description: refunded > 0 ? `${money(order.pricing.totalMinor, order.currency)} is on its way back to the customer.` : undefined,
+      });
     } catch (failure) {
       const f = classifyWrite(failure);
       rejectOpen = false;
@@ -85,8 +87,20 @@
         onDecided(order.id);
         toast.info(f.message);
       } else if (f.kind === 'refund-required') {
+        // ORD-FR-48: money held outside the gateway (a confirmed UPI report,
+        // cash) is refunded by hand on the order page, then rejected.
         toast.warning(`Refund ${shortNumber(order)} first`, {
-          description: 'This order was paid online. Refund the payment, then reject it.',
+          description: f.message,
+          action: { label: 'Open order', onClick: () => void goto(href) },
+        });
+      } else if (f.kind === 'refund-pending') {
+        toast.warning(`Refund for ${shortNumber(order)} is still pending`, {
+          description: f.message,
+          action: { label: 'Open order', onClick: () => void goto(href) },
+        });
+      } else if (f.kind === 'refund-failed') {
+        toast.error(`Nothing was refunded for ${shortNumber(order)}`, {
+          description: f.message,
           action: { label: 'Open order', onClick: () => void goto(href) },
         });
       } else toast.error(`Couldn't reject ${shortNumber(order)}`, { description: f.message });
@@ -199,7 +213,7 @@
   bind:open={rejectOpen}
   title="Reject order {shortNumber(order)}?"
   description={prepaid
-    ? `${money(order.pricing.totalMinor, order.currency)} was paid online. Rejecting will need a refund.`
+    ? `${money(order.pricing.totalMinor, order.currency)} was paid online. Rejecting refunds it to the customer through the same gateway, then tells them the order wasn't accepted.`
     : 'The customer is told their order was not accepted.'}
   confirmLabel="Reject order"
   cancelLabel="Keep order"

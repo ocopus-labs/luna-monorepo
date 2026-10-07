@@ -395,6 +395,12 @@ export const ERROR_CODES = {
     area: 'payments',
     description: 'This method must be paid through its gateway, not recorded manually.',
   },
+  GATEWAY_ATTEMPT_PENDING: {
+    httpStatus: 409,
+    area: 'payments',
+    description:
+      'A gateway charge on this order may have taken money and is not settled yet (BE-POS-06). No other payment or gateway charge is taken until it settles, definitively fails, or a manager clears it; show the guard with "Check again".',
+  },
   GATEWAY_NOT_CONFIGURED: {
     httpStatus: 400,
     area: 'payments',

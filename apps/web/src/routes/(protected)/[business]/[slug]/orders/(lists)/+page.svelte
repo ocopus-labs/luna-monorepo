@@ -104,7 +104,10 @@
         onRetry: () => void approvals.refetch(),
       },
     ];
-    if (o.access.revenue) {
+    // Revenue renders only when the server sends it (BE-ORD-09: STAFF never
+    // receive it). The role hint just keeps the skeleton/error tile stable.
+    const serverRevenue = todaySummary.isSuccess && t?.netMinor != null;
+    if (serverRevenue || (o.access.revenue && !todaySummary.isSuccess)) {
       list.push({
         id: 'revenue',
         label: 'Net revenue · completed orders',

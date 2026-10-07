@@ -1196,6 +1196,7 @@
         businessName={page.businessName}
         quotedTotalMinor={quotedForPay}
         tenant={page.tenant}
+        timezone={page.timezone}
         {showKeys}
         onUpdate={(o) => (paying = o)}
         onPaid={paid}

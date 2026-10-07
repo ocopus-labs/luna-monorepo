@@ -57,6 +57,10 @@ const makeMocks = () => {
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
     },
     auditLog: { create: jest.fn().mockResolvedValue({}) },
+    pendingGatewayAttempt: {
+      findFirst: jest.fn().mockResolvedValue(null),
+      deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
   };
   const prisma = {
     payment: { findFirst: jest.fn() },

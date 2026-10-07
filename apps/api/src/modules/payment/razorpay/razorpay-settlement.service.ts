@@ -13,6 +13,7 @@ import { generatePaymentNumber } from 'src/lib/common';
 import {
   CONTACT_RESTAURANT_MESSAGE,
   findRecordedPayment,
+  GatewayChargeNotTakenException,
   recordUnappliedCaptureAlert,
   roundMoney,
   settleGatewayPayment,
@@ -214,7 +215,7 @@ export class RazorpaySettlementService {
     }
 
     if (rzpPayment.status === 'failed') {
-      throw new BadRequestException(
+      throw new GatewayChargeNotTakenException(
         'Your payment failed and no money was taken. Please try paying again.',
       );
     }
@@ -309,6 +310,7 @@ export class RazorpaySettlementService {
         },
         settlementInfo: { gatewayMethod },
         auditDetails: { razorpayPaymentId: input.razorpayPaymentId },
+        attemptRefs: [input.razorpayOrderId, input.razorpayPaymentId],
         assignInvoiceNumber: this.invoiceAssigner(),
       });
     } catch (error) {

@@ -3462,6 +3462,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** Busiest hours; `revenue` per hour only for MANAGER+ and ACCOUNTANT. */
         get: operations["OrderController_getPeakHours"];
         put?: never;
         post?: never;
@@ -3478,6 +3479,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** Daily net revenue: MANAGER+ and ACCOUNTANT only (Q33, BE-ORD-09). */
         get: operations["OrderController_getRevenueTrends"];
         put?: never;
         post?: never;
@@ -3494,6 +3496,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * Top items. `revenue` per item only for MANAGER+ and ACCOUNTANT (Q33);
+         *     the cache key includes the role, so a stripped copy is never shared.
+         */
         get: operations["OrderController_getTopSellingItems"];
         put?: never;
         post?: never;
@@ -3657,6 +3663,70 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["OrderController_applyDiscount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/orders/{orderId}/gateway-attempt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GatewayAttemptController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/orders/{orderId}/gateway-attempt/arm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["GatewayAttemptController_arm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/orders/{orderId}/gateway-attempt/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["GatewayAttemptController_check"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/orders/{orderId}/gateway-attempt/clear": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["GatewayAttemptController_clear"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3842,8 +3912,12 @@ export interface paths {
         put?: never;
         /**
          * Reject a `pending_approval` order (MANAGER+, BE-29). 409
-         *     `ORDER_ALREADY_DECIDED` when another manager got there first; a prepaid
-         *     order answers 400 `REFUND_REQUIRED`.
+         *     `ORDER_ALREADY_DECIDED` when another manager got there first. A prepaid
+         *     order is refunded through its gateway first, idempotently (BE-44):
+         *     `refunds` lists them. 503 `GATEWAY_REFUND_PENDING` = the gateway hasn't
+         *     confirmed yet (order stays waiting; reject again later), 422
+         *     `GATEWAY_REFUND_FAILED` = nothing refunded, 400 `REFUND_REQUIRED` = money
+         *     held outside the gateway (`details.payments`) must be refunded by hand.
          */
         post: operations["OrderController_rejectQrOrder"];
         delete?: never;
@@ -7046,6 +7120,14 @@ export interface components {
         ApproveExpenseDto: {
             notes?: string;
         };
+        ArmGatewayAttemptDto: {
+            /** @enum {string} */
+            gateway: "razorpay" | "stripe";
+            razorpayPaymentId?: string;
+            razorpaySignature?: string;
+            /** @description Stripe PaymentIntent id, or the Razorpay order id. */
+            reference: string;
+        };
         AssignDeliveryDto: {
             driverId: string;
             orderId: string;
@@ -7487,6 +7569,10 @@ export interface components {
         CheckoutResponseDto: {
             /** @description Hosted checkout page; send the browser there. */
             checkoutUrl: string;
+        };
+        ClearGatewayAttemptDto: {
+            /** @description Why it is safe to take another payment (required, ≤ 500). */
+            reason: string;
         };
         ClockOutDto: {
             notes?: string;
@@ -8145,6 +8231,45 @@ export interface components {
             /** @description Menu item ids, oldest first. */
             favorites: string[];
         };
+        GatewayAttemptCheckResponseDto: {
+            alreadyRecorded?: boolean;
+            attempt: components["schemas"]["GatewayAttemptDto"] | null;
+            excessAmount?: number;
+            message: string;
+            /** @description Present when `settled`. */
+            paymentId?: string;
+            refundRequired?: boolean;
+            /**
+             * @description `settled`: the charge is recorded (refetch the order). `failed`: no money
+             *     was taken; the guard is gone. `pending`: still unknown; keep the guard.
+             *     `none`: nothing was guarding the order.
+             * @enum {string}
+             */
+            state: "none" | "pending" | "failed" | "settled";
+        };
+        GatewayAttemptClearResponseDto: {
+            cleared: boolean;
+            message: string;
+        };
+        GatewayAttemptDto: {
+            /** @description Major units, in `currency`. */
+            amount: number;
+            /** @description When the gateway may have taken the money. */
+            armedAt: string | null;
+            currency: string;
+            /** @enum {string} */
+            gateway: "razorpay" | "stripe";
+            orderId: string;
+            /** @description Stripe PaymentIntent id or Razorpay order id. */
+            reference: string;
+            startedAt: string;
+            /** @description Who started the charge; null when unknown. */
+            startedByName: string | null;
+        };
+        GatewayAttemptResponseDto: {
+            /** @description The armed attempt guarding this order, or null (take payment freely). */
+            attempt: components["schemas"]["GatewayAttemptDto"] | null;
+        };
         GenerateCustomerPaymentQrDto: {
             amount: number;
             note?: string;
@@ -8781,21 +8906,39 @@ export interface components {
             refunded: number;
             tips: number;
         };
+        OrderStatsDto: {
+            activeOrders: number;
+            averageOrderValue?: number;
+            cancelledOrders: number;
+            completedOrders: number;
+            totalOrders: number;
+            /**
+             * @description Net revenue of completed orders. Revenue fields are only sent to MANAGER+
+             *     and ACCOUNTANT (Q33, BE-ORD-09); absent for STAFF.
+             */
+            totalRevenue?: number;
+        };
+        OrderStatsResponseDto: {
+            stats: components["schemas"]["OrderStatsDto"];
+        };
         OrderSummaryDto: {
             /** @description Matching orders, any status (equals the list `total`). */
             count: number;
-            /** @description Sum of `pricing.total` over the revenue orders. */
-            gross: number;
+            /**
+             * @description Sum of `pricing.total` over the revenue orders. Money fields are only
+             *     sent to MANAGER+ and ACCOUNTANT (Q33, BE-ORD-09); absent for STAFF.
+             */
+            gross?: number;
             /**
              * @description `gross − refunds`. Equals the stats "net revenue" for the same orders
              *     (a fully refunded order nets to 0).
              */
-            net: number;
+            net?: number;
             /**
              * @description Credit-note value of their COMPLETED refunds (pending/failed gateway
              *     refunds don't count), capped per order at its total.
              */
-            refunds: number;
+            refunds?: number;
             /**
              * @description Matching orders that were invoiced: `completed` with payment status
              *     `paid`, `partially_refunded` or `refunded`. Gross, refunds and net are
@@ -8984,6 +9127,12 @@ export interface components {
         RejectOrderDto: {
             reason?: string;
         };
+        RejectOrderResponseDto: {
+            message: string;
+            order: components["schemas"]["OrderDto"];
+            /** @description Present when the order was prepaid and refunded before cancelling. */
+            refunds?: components["schemas"]["RejectionRefundDto"][];
+        };
         RejectSelfReportDto: {
             expectedUpdatedAt: string;
             reason?: string;
@@ -8992,6 +9141,15 @@ export interface components {
             message: string;
             /** @description The self-report, now `cancelled`. The order is not touched. */
             payment: components["schemas"]["PaymentDto"];
+        };
+        RejectionRefundDto: {
+            /** @description Major units, the payment's currency. */
+            amount: number;
+            /** @enum {string} */
+            gateway: "razorpay" | "stripe";
+            paymentId: string;
+            /** @description Already recorded by an earlier reject of the same order. */
+            replay: boolean;
         };
         RemoveDeviceTokenDto: {
             token: string;
@@ -15865,7 +16023,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["OrderStatsResponseDto"];
+                };
             };
         };
     };
@@ -15990,6 +16150,102 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    GatewayAttemptController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatewayAttemptResponseDto"];
+                };
+            };
+        };
+    };
+    GatewayAttemptController_arm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArmGatewayAttemptDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatewayAttemptResponseDto"];
+                };
+            };
+        };
+    };
+    GatewayAttemptController_check: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatewayAttemptCheckResponseDto"];
+                };
+            };
+        };
+    };
+    GatewayAttemptController_clear: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClearGatewayAttemptDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatewayAttemptClearResponseDto"];
+                };
             };
         };
     };
@@ -16240,11 +16496,13 @@ export interface operations {
             };
         };
         responses: {
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["RejectOrderResponseDto"];
+                };
             };
         };
     };

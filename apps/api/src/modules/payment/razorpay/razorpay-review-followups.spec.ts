@@ -3,6 +3,9 @@ jest.mock('@thallesp/nestjs-better-auth', () => ({
   AllowAnonymous: () => () => undefined,
   Session: () => () => undefined,
 }));
+jest.mock('../gateways/stripe.gateway', () => ({
+  StripeGateway: class StripeGateway {},
+}));
 jest.mock('./razorpay.service', () => ({
   RazorpayService: class RazorpayService {},
 }));
@@ -23,6 +26,7 @@ import {
   RazorpayWebhookController,
 } from './razorpay.controller';
 import { RazorpaySettlementService } from './razorpay-settlement.service';
+import { GatewayAttemptService } from '../gateway-attempt.service';
 import { assignInvoiceNumberInTx } from 'src/modules/tax/utils/invoice-number';
 import {
   createFakeMoneyDb,
@@ -123,12 +127,23 @@ function setup(
         assignInvoiceNumberInTx(tx, id),
     } as never,
   );
+  const attempts = new GatewayAttemptService(
+    db.client,
+    {} as never,
+    settlement,
+  );
   const webhook = new RazorpayWebhookController(
     razorpay as never,
     db.client,
     settlement,
+    attempts,
   );
-  const pos = new RazorpayController(razorpay as never, db.client, settlement);
+  const pos = new RazorpayController(
+    razorpay as never,
+    db.client,
+    settlement,
+    attempts,
+  );
   const order = () => db.orders.find((o) => o.id === ORDER_ID);
   return { db, razorpay, webhook, pos, order };
 }

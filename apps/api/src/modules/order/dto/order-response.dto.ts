@@ -157,22 +157,60 @@ export class OrderSummaryDto {
    * over these.
    */
   revenueOrders: number;
-  /** Sum of `pricing.total` over the revenue orders. */
-  gross: number;
+  /**
+   * Sum of `pricing.total` over the revenue orders. Money fields are only
+   * sent to MANAGER+ and ACCOUNTANT (Q33, BE-ORD-09); absent for STAFF.
+   */
+  gross?: number;
   /**
    * Credit-note value of their COMPLETED refunds (pending/failed gateway
    * refunds don't count), capped per order at its total.
    */
-  refunds: number;
+  refunds?: number;
   /**
    * `gross − refunds`. Equals the stats "net revenue" for the same orders
    * (a fully refunded order nets to 0).
    */
-  net: number;
+  net?: number;
 }
 
 export class OrderSummaryResponseDto {
   summary: OrderSummaryDto;
+}
+
+/** `GET …/orders/stats` for a day or period (orders by created time). */
+export class OrderStatsDto {
+  totalOrders: number;
+  activeOrders: number;
+  completedOrders: number;
+  cancelledOrders: number;
+  /**
+   * Net revenue of completed orders. Revenue fields are only sent to MANAGER+
+   * and ACCOUNTANT (Q33, BE-ORD-09); absent for STAFF.
+   */
+  totalRevenue?: number;
+  averageOrderValue?: number;
+}
+
+export class OrderStatsResponseDto {
+  stats: OrderStatsDto;
+}
+
+/** BE-44: a refund made through the gateway while rejecting an order. */
+export class RejectionRefundDto {
+  paymentId: string;
+  /** Major units, the payment's currency. */
+  amount: number;
+  gateway: 'razorpay' | 'stripe';
+  /** Already recorded by an earlier reject of the same order. */
+  replay: boolean;
+}
+
+export class RejectOrderResponseDto {
+  message: string;
+  order: OrderDto;
+  /** Present when the order was prepaid and refunded before cancelling. */
+  refunds?: RejectionRefundDto[];
 }
 
 export class CreateOrderResponseDto {

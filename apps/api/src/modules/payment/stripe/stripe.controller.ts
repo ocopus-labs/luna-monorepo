@@ -13,9 +13,10 @@ import {
 import { Session } from '@thallesp/nestjs-better-auth';
 import { BusinessRoles, UserSession } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
-import { roundMoney } from 'src/lib/payments';
+import { GatewayChargeNotTakenException, roundMoney } from 'src/lib/payments';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { StripeGateway } from '../gateways/stripe.gateway';
+import { GatewayAttemptService } from '../gateway-attempt.service';
 import { StripeSettlementService } from './stripe-settlement.service';
 import { CreateStripeIntentDto, ConfirmStripePaymentDto } from './dto';
 
@@ -38,6 +39,7 @@ export class StripeController {
     private readonly stripeGateway: StripeGateway,
     private readonly prisma: PrismaService,
     private readonly settlement: StripeSettlementService,
+    private readonly attempts: GatewayAttemptService,
   ) {}
 
   @Post('create-intent')
@@ -52,6 +54,7 @@ export class StripeController {
   async createPaymentIntent(
     @Param('businessId') businessId: string,
     @Body() dto: CreateStripeIntentDto,
+    @Session() session?: UserSession,
   ) {
     const order = await this.prisma.order.findFirst({
       where: { id: dto.orderId, restaurantId: businessId, deletedAt: null },
@@ -74,6 +77,8 @@ export class StripeController {
         `Payment amount (${amount}) exceeds balance due (${balanceDue})`,
       );
     }
+    // Another charge on this order may already have taken money (BE-POS-06).
+    await this.attempts.assertCanStart(businessId, order.id);
 
     const result = await this.stripeGateway.createPaymentIntentForBusiness(
       businessId,
@@ -85,6 +90,14 @@ export class StripeController {
         metadata: { source: 'pos', orderNumber: order.orderNumber },
       },
     );
+    await this.attempts.start(businessId, {
+      orderId: order.id,
+      gateway: 'stripe',
+      reference: result.intentId,
+      amount,
+      currency: order.currency || 'INR',
+      startedBy: session?.user?.id ?? null,
+    });
 
     return {
       clientSecret: result.clientSecret,
@@ -108,12 +121,32 @@ export class StripeController {
     @Body() dto: ConfirmStripePaymentDto,
     @Session() session: UserSession,
   ) {
-    const result = await this.settlement.settle(businessId, {
-      paymentIntentId: dto.intentId,
-      expectedOrderId: dto.orderId,
-      source: 'confirm',
-      processedBy: session?.user?.id ?? null,
-    });
+    // The card may have been charged: every device now shows the guard until
+    // this settles or definitively fails (BE-POS-06).
+    if (dto.orderId) {
+      await this.attempts.arm(
+        businessId,
+        dto.orderId,
+        { gateway: 'stripe', reference: dto.intentId },
+        { strict: false },
+      );
+    }
+    let result: Awaited<ReturnType<StripeSettlementService['settle']>>;
+    try {
+      result = await this.settlement.settle(businessId, {
+        paymentIntentId: dto.intentId,
+        expectedOrderId: dto.orderId,
+        source: 'confirm',
+        processedBy: session?.user?.id ?? null,
+      });
+    } catch (error) {
+      if (error instanceof GatewayChargeNotTakenException) {
+        await this.attempts.clearNotTaken(businessId, dto.orderId ?? null, {
+          stripeIntentId: dto.intentId,
+        });
+      }
+      throw error;
+    }
     return { status: 'succeeded', ...result, recorded: true };
   }
 }
