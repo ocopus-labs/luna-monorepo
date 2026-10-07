@@ -64,6 +64,15 @@ export interface TableView {
   readonly bookings: readonly TableBooking[];
   readonly qr: { readonly url: string; readonly generatedAt: string | null } | null;
   readonly lastMaintenance: { readonly action: string; readonly notes: string | null; readonly at: string | null } | null;
+  /** Stored size (`dimensions`), when set; else the plan uses the shared default. */
+  readonly width: number | null;
+  readonly height: number | null;
+  /** Degrees clockwise (floor API: `rotation`). */
+  readonly rotation: number;
+  /** Seats per side (floor API: `seatLayout`). */
+  readonly seatLayout: { top: number; right: number; bottom: number; left: number } | null;
+  /** Floor area (floor API: `areaId`); null before it. */
+  readonly areaId: string | null;
   /** The raw position, so a PATCH keeps fields the UI doesn't edit. */
   readonly position: Readonly<Record<string, unknown>>;
 }
@@ -122,6 +131,13 @@ export function parseTable(t: unknown, currency = 'INR'): TableView | null {
       .sort((a, b) => a.time.localeCompare(b.time)),
     qr: qr ? { url: s(qr.url), generatedAt: sn(qr.generatedAt) } : null,
     lastMaintenance: last ? { action: s(last.action), notes: sn(last.notes), at: sn(last.performedAt) } : null,
+    width: isRecord(t.dimensions) ? nn(t.dimensions.width) : null,
+    height: isRecord(t.dimensions) ? nn(t.dimensions.height) : null,
+    rotation: n(t.rotation, n(position.rotation, 0)),
+    seatLayout: isRecord(t.seatLayout)
+      ? { top: n(t.seatLayout.top), right: n(t.seatLayout.right), bottom: n(t.seatLayout.bottom), left: n(t.seatLayout.left) }
+      : null,
+    areaId: sn(t.areaId),
     position,
   };
 }
