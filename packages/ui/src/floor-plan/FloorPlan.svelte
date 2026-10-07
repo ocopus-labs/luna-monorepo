@@ -165,7 +165,7 @@
       counts.bottom = Math.min(4, Math.floor(rest / 2));
     } else {
       const order = ['top', 'bottom', 'left', 'right'] as const;
-      for (let i = 0; i < Math.min(c, 8); i++) counts[order[i % 4]]++;
+      for (let i = 0; i < Math.min(c, 8); i++) counts[order[i % 4]!]++;
     }
     const sides = (Object.keys(counts) as ('top' | 'bottom' | 'left' | 'right')[]).map((side) => ({
       side,
@@ -218,7 +218,7 @@
       if (moving && moving.id === t.id && moving.via === 'key') {
         if (event.key in dir) {
           event.preventDefault();
-          const [dx, dy] = dir[event.key];
+          const [dx, dy] = dir[event.key]!;
           const n = event.shiftKey ? 5 : 1;
           const next = clamp(t, moving.x + dx * n * canvas.step, moving.y + dy * n * canvas.step);
           const hit = overlaps(t, next.x, next.y);
@@ -245,7 +245,7 @@
     }
     if (event.key in dir) {
       event.preventDefault();
-      const [dx, dy] = dir[event.key];
+      const [dx, dy] = dir[event.key]!;
       const next = nearest(t, dx, dy);
       if (next) buttons[next.id]?.focus();
     }
