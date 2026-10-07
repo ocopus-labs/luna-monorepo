@@ -17,3 +17,4 @@ export * from './nav';
 export * from './onboarding';
 export * from './palettes';
 export * from './preferences';
+export * from './tables';

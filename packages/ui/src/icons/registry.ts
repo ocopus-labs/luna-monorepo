@@ -162,6 +162,19 @@ export const ICON_REGISTRY = {
   served: 'plate',
   approval: 'clipboard-check',
   'nav-menu': 'hamburger-menu',
+  // Tables, reservations and waitlist (tables-brief §12)
+  'floor-plan': 'map',
+  'layout-edit': 'ruler-pen',
+  'walk-in': 'user-check-rounded',
+  rotate: 'restart',
+  party: 'users-group-rounded',
+  list: 'list',
+  timeline: 'sort-by-time',
+  link: 'link',
+  'rail-fold': 'sidebar-minimalistic',
+  'calendar-add': 'calendar-add',
+  phone: 'phone',
+  seat: 'chair',
 } as const;
 
 export type IconName = keyof typeof ICON_REGISTRY;
