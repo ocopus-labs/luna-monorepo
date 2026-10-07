@@ -8,6 +8,8 @@
     readonly height: number;
     readonly rotation: number;
     readonly label?: string | null;
+    /** A semantic colour key (`FLOOR_FIXTURE_COLORS`); null = the kind's default. */
+    readonly color?: string | null;
   }
 </script>
 

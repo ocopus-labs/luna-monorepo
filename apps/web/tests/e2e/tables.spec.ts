@@ -94,7 +94,7 @@ test('the layout editor saves a keyboard move in one save', async ({ browser }) 
     'GET',
     `/api/v1/business/${scenario.host.business.id}/tables/${scenario.tables.T1}`,
   );
-  expect((table.table ?? table).position!.x).toBe(200);
+  expect((table.table ?? table).position!.x).toBe(420);
 });
 
 test('STAFF see the floor but no Edit layout', async ({ browser }) => {

@@ -22,7 +22,7 @@ describe('legacy layouts', () => {
     expect(layouts.map((l) => l.area.name).sort()).toEqual(['Ground floor', 'Terrace']);
     const ground = layouts.find((l) => l.area.name === 'Ground floor')!;
     const [t1, t2] = ground.items;
-    expect(t1).toMatchObject({ width: 70, height: 70 });
+    expect(t1).toMatchObject({ width: 80, height: 80, x: 140, y: 140 });
     expect(t2).toMatchObject({ width: 210, height: 80 });
     expect(layouts.find((l) => l.area.name === 'Terrace')!.items[0]).toMatchObject({ rotation: 45 });
   });
@@ -31,13 +31,13 @@ describe('legacy layouts', () => {
 describe('editing', () => {
   const base = legacyLayouts(tables).find((l) => l.area.name === 'Ground floor')!;
   it('diffs moves, creations and deletions', () => {
-    const moved = updateItems(base, new Set(['a']), () => ({ x: 140 }));
+    const moved = updateItems(base, new Set(['a']), () => ({ x: 160 }));
     const dup = duplicateItems(moved, new Set(['b']), (taken) => `T${taken.length + 1}`);
     const removed = removeItems(dup.layout, new Set(['a']));
     const d = diffLayout(base, removed);
     expect(d.deleted).toEqual(['a']);
     expect(d.created).toHaveLength(1);
-    expect(d.created[0]).toMatchObject({ number: 'T3', tableId: null, x: 440 });
+    expect(d.created[0]).toMatchObject({ number: 'T3', tableId: null, x: 545 });
     expect(layoutDirty(base, base)).toBe(false);
     expect(layoutDirty(base, moved)).toBe(true);
   });

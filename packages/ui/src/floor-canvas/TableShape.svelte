@@ -1,4 +1,6 @@
 <script lang="ts" module>
+  import type { TableSeatLayout } from '@ocopus/domain';
+
   export type CanvasTone = 'free' | 'seated' | 'booked' | 'out';
 
   export interface CanvasTable {
@@ -15,7 +17,7 @@
     readonly width: number;
     readonly height: number;
     readonly rotation: number;
-    readonly seatLayout?: { top: number; right: number; bottom: number; left: number } | null;
+    readonly seatLayout?: TableSeatLayout | null;
     readonly tone: CanvasTone;
     /** Up to two short lines under the label ("42 m", "₹540"). */
     readonly lines?: readonly string[];

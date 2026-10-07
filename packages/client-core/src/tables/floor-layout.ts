@@ -1,18 +1,25 @@
-import { defaultTableSize, type FloorFixtureKind, type SeatLayout } from '@ocopus/domain';
-import type { TableView } from './model';
+import {
+  centreOf,
+  defaultTableSize,
+  DEFAULT_FLOOR_AREA_NAME,
+  type FloorFixtureKind,
+  type TableSeatLayout,
+} from '@ocopus/domain';
+import { parseTable, type TableView } from './model';
 
 /**
- * The floor layout the plan and the editor work on (tables-brief §4.5; the
- * `feat/floor-plan-api` spec): areas with their own canvas, grid and room
- * photo, tables with size, rotation and seat layout, and fixtures. Until the
- * floor API lands (`FLOOR_API.layout`), a layout is derived from today's
- * table fields: one area per section on the legacy 1200 × 800 canvas, sizes
- * from `dimensions` or the shared default, no rotation, no fixtures.
+ * The floor layout the plan and the editor work on (tables-brief §4.2,
+ * §4.5; PR #60): areas with their own canvas, grid and room photo, tables
+ * with size, rotation and seat layout, and fixtures. The API stores the
+ * top-left of each unrotated box; this model works in **centres** (the
+ * canvas's frame) and converts at the edge. Without floor areas (an older
+ * API, or a failed read) a layout is derived from the tables: one area per
+ * section on a 1200 × 800 canvas.
  */
 
 export const FLOOR_API = {
-  /** `GET/PUT …/floor-areas/:id/layout` with `expectedVersion` (feat/floor-plan-api). */
-  layout: false,
+  /** `GET …/floor-areas` and the atomic `PUT …/floor-areas/:id/layout` (PR #60). */
+  layout: true,
 } as const;
 
 export interface FloorBackground {
@@ -33,8 +40,9 @@ export interface FloorAreaView {
   readonly height: number;
   readonly grid: number;
   readonly background: FloorBackground | null;
-  /** Optimistic-concurrency version for the atomic PUT (null before the API). */
+  /** Optimistic-concurrency version for the atomic PUT (null for a derived area). */
   readonly version: number | null;
+  readonly sortOrder: number;
 }
 
 export interface LayoutTable {
@@ -46,24 +54,27 @@ export interface LayoutTable {
   readonly name: string;
   readonly shape: string;
   readonly capacity: number;
+  /** Centre. */
   readonly x: number;
   readonly y: number;
   readonly width: number;
   readonly height: number;
   readonly rotation: number;
-  readonly seatLayout: SeatLayout | null;
+  readonly seatLayout: TableSeatLayout | null;
 }
 
 export interface LayoutFixture {
   readonly kind: 'fixture';
   readonly id: string;
   readonly fixture: FloorFixtureKind;
+  /** Centre. */
   readonly x: number;
   readonly y: number;
   readonly width: number;
   readonly height: number;
   readonly rotation: number;
   readonly label: string | null;
+  readonly color: string | null;
 }
 
 export type LayoutItem = LayoutTable | LayoutFixture;
@@ -73,9 +84,16 @@ export interface FloorLayout {
   readonly items: readonly LayoutItem[];
 }
 
-/** A table's layout item from its fields (stored size or the shared default). */
+const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+const n = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
+const sn = (v: unknown) => (typeof v === 'string' && v !== '' ? v : null);
+
+/** A table's layout item: stored size or the shared default; centre from the stored top-left. */
 export function layoutTableFrom(t: TableView): LayoutTable {
   const fallback = defaultTableSize(t.shape, t.capacity);
+  const width = t.width && t.width > 0 ? t.width : fallback.width;
+  const height = t.height && t.height > 0 ? t.height : fallback.height;
+  const c = centreOf({ x: t.x, y: t.y, width, height });
   return {
     kind: 'table',
     id: t.id,
@@ -84,20 +102,97 @@ export function layoutTableFrom(t: TableView): LayoutTable {
     name: t.name,
     shape: t.shape,
     capacity: t.capacity,
-    x: t.x,
-    y: t.y,
-    width: t.width && t.width > 0 ? t.width : fallback.width,
-    height: t.height && t.height > 0 ? t.height : fallback.height,
+    x: c.x,
+    y: c.y,
+    width,
+    height,
     rotation: t.rotation,
     seatLayout: t.seatLayout,
   };
 }
 
-/** Areas and layouts derived from the tables (pre-API): one area per section. */
+export function parseFixture(f: unknown): LayoutFixture | null {
+  if (!isRecord(f) || typeof f.id !== 'string') return null;
+  const width = n(f.width, 40);
+  const height = n(f.height, 40);
+  const c = centreOf({ x: n(f.x, 0), y: n(f.y, 0), width, height });
+  return {
+    kind: 'fixture',
+    id: f.id,
+    fixture: (sn(f.kind) ?? 'label') as FloorFixtureKind,
+    x: c.x,
+    y: c.y,
+    width,
+    height,
+    rotation: n(f.rotation, 0),
+    label: sn(f.label),
+    color: sn(f.color),
+  };
+}
+
+export function parseArea(a: Record<string, unknown>): FloorAreaView {
+  const url = sn(a.backgroundImageUrl);
+  return {
+    id: String(a.id),
+    name: sn(a.name) ?? DEFAULT_FLOOR_AREA_NAME,
+    width: n(a.width, 1200),
+    height: n(a.height, 800),
+    grid: n(a.gridSize, 20),
+    background: url
+      ? {
+          url,
+          opacity: n(a.backgroundOpacity, 0.5),
+          scale: n(a.backgroundScale, 1),
+          offsetX: n(a.backgroundOffsetX, 0),
+          offsetY: n(a.backgroundOffsetY, 0),
+          locked: a.backgroundLocked !== false,
+        }
+      : null,
+    version: n(a.layoutVersion, 0),
+    sortOrder: n(a.sortOrder, 0),
+  };
+}
+
+export interface FloorAreasView {
+  readonly layouts: readonly FloorLayout[];
+  /** The tables of every area (and unassigned ones), parsed as on the floor. */
+  readonly tables: readonly TableView[];
+  /** Area id per table id. */
+  readonly areaOf: ReadonlyMap<string, string>;
+}
+
+/** `GET …/floor-areas` → `{areas: [{…area, tables, fixtures}], unassignedTables}`. */
+export function parseFloorAreas(raw: unknown, currency = 'INR'): FloorAreasView {
+  const r = isRecord(raw) ? raw : {};
+  const areas = (Array.isArray(r.areas) ? r.areas : []).filter(isRecord);
+  const tables: TableView[] = [];
+  const areaOf = new Map<string, string>();
+  const layouts = areas
+    .map((a) => {
+      const area = parseArea(a);
+      const own = (Array.isArray(a.tables) ? a.tables : [])
+        .map((t) => parseTable(t, currency))
+        .filter((t): t is TableView => t !== null)
+        .sort((x, y) => x.number.localeCompare(y.number, undefined, { numeric: true }));
+      for (const t of own) {
+        tables.push(t);
+        areaOf.set(t.id, area.id);
+      }
+      const fixtures = (Array.isArray(a.fixtures) ? a.fixtures : []).map(parseFixture).filter((f): f is LayoutFixture => f !== null);
+      return { area, items: [...fixtures, ...own.map(layoutTableFrom)] };
+    })
+    .sort((x, y) => x.area.sortOrder - y.area.sortOrder);
+  for (const t of (Array.isArray(r.unassignedTables) ? r.unassignedTables : []).map((t) => parseTable(t, currency))) {
+    if (t) tables.push(t);
+  }
+  return { layouts, tables, areaOf };
+}
+
+/** Areas and layouts derived from the tables (no floor areas): one area per section. */
 export function legacyLayouts(tables: readonly TableView[]): FloorLayout[] {
   const sections = [...new Set(tables.map((t) => t.section))];
-  return sections.map((name) => ({
-    area: { id: `section:${name}`, name, width: 1200, height: 800, grid: 20, background: null, version: null },
+  return sections.map((name, i) => ({
+    area: { id: `section:${name}`, name, width: 1200, height: 800, grid: 20, background: null, version: null, sortOrder: i },
     items: tables.filter((t) => t.section === name).map((t) => layoutTableFrom(t)),
   }));
 }

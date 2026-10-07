@@ -8,6 +8,8 @@
     newLayoutId,
     removeItems,
     saveFloorLayout,
+    createFloorArea,
+    uploadFloorImage,
     updateItems,
     type FloorLayout,
     type LayoutItem,
@@ -20,7 +22,7 @@
     TABLE_SHAPE_LABELS,
     align,
     clampInside,
-    defaultFixtureSize,
+    DEFAULT_FIXTURE_SIZES,
     defaultTableSize,
     distribute,
     gridPlacement,
@@ -52,6 +54,7 @@
   } from '@ocopus/ui';
   import { ApiError } from '@ocopus/client-core';
   import { untrack } from 'svelte';
+  import { canvasAreaOf } from './format';
   import { writeMessage } from './errors';
   import { inField } from './media.svelte';
   import type { TablesWorkspace } from './workspace';
@@ -148,7 +151,7 @@
     { label: '8-top oval', shape: 'oval', seats: 8 },
     { label: 'Booth for 4', shape: 'booth', seats: 4, needsApi: true },
     { label: 'High-top for 2', shape: 'high_top', seats: 2, needsApi: true },
-    { label: 'Bar, 6 stools', shape: 'bar', seats: 6, needsApi: true },
+    { label: 'High-top for 4', shape: 'high_top', seats: 4, needsApi: true },
   ];
   const presets = $derived(PRESETS.filter((p) => FLOOR_API.layout || !p.needsApi));
   const takenNumbers = () => [...numbers, ...draft.items.filter((i): i is LayoutTable => i.kind === 'table').map((t) => t.number)];
@@ -176,11 +179,11 @@
     selection = [item.id];
   }
   function addFixture(kind: FloorFixtureKind) {
-    const s = defaultFixtureSize(kind);
+    const s = DEFAULT_FIXTURE_SIZES[kind];
     const id = newLayoutId('fx');
     change(
       addItems(draft, [
-        { kind: 'fixture', id, fixture: kind, x: centre.x, y: centre.y, width: s.width, height: s.height, rotation: 0, label: kind === 'label' ? 'Label' : kind === 'zone' ? 'Zone' : null },
+        { kind: 'fixture', id, fixture: kind, x: centre.x, y: centre.y, width: s.width, height: s.height, rotation: 0, label: kind === 'label' ? 'Label' : kind === 'zone' ? 'Zone' : null, color: null },
       ]),
     );
     selection = [id];
@@ -248,43 +251,44 @@
     if (!bg) return;
     setArea({ background: { ...bg, ...patch } });
   }
-  let imageSize = $state<{ w: number; h: number } | null>(null);
-  function pickPhoto(files: File[]) {
+  let uploading = $state(false);
+  async function pickPhoto(files: File[]) {
     const file = files[0];
     if (!file) return;
     if (!/^image\/(png|jpe?g|webp)$/.test(file.type)) {
       toast.error('Use a PNG, JPG or WebP photo of the room or its plan.');
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const url = String(reader.result);
-      const img = new Image();
-      img.onload = () => {
-        imageSize = { w: img.naturalWidth, h: img.naturalHeight };
-        const scale = Math.min(draft.area.width / img.naturalWidth, draft.area.height / img.naturalHeight);
-        setArea({ background: { url, opacity: 0.5, scale, offsetX: 0, offsetY: 0, locked: false } });
-      };
-      img.src = url;
-    };
-    reader.readAsDataURL(file);
+    uploading = true;
+    try {
+      const url = await uploadFloorImage(w.client, file);
+      setArea({ background: { url, opacity: 0.5, scale: 1, offsetX: 0, offsetY: 0, locked: false } });
+    } catch (e) {
+      toast.error("Couldn't upload the photo", { description: writeMessage(e) });
+    } finally {
+      uploading = false;
+    }
   }
   const bg = $derived(draft.area.background);
-  const canvasArea = $derived({
-    width: draft.area.width,
-    height: draft.area.height,
-    grid: draft.area.grid,
-    background: bg
-      ? {
-          url: bg.url,
-          opacity: bg.opacity,
-          x: bg.offsetX,
-          y: bg.offsetY,
-          width: (imageSize?.w ?? draft.area.width / bg.scale) * bg.scale,
-          height: (imageSize?.h ?? draft.area.height / bg.scale) * bg.scale,
-        }
-      : null,
-  });
+  const canvasArea = $derived(canvasAreaOf(draft.area));
+
+  // ── Areas ───────────────────────────────────────────────────────────
+  let areaName = $state('');
+  let areaBusy = $state(false);
+  async function addArea() {
+    if (!areaName.trim()) return;
+    areaBusy = true;
+    try {
+      await createFloorArea(w.client, w.page.businessId, areaName);
+      toast.success(`${areaName.trim()} added`, { description: 'Switch to it with the area tabs once you leave the editor.' });
+      areaName = '';
+      onSaved();
+    } catch (e) {
+      toast.error("Couldn't add the area", { description: writeMessage(e) });
+    } finally {
+      areaBusy = false;
+    }
+  }
 
   // ── Canvas data ─────────────────────────────────────────────────────
   const canvasTables = $derived<CanvasTable[]>(
@@ -462,9 +466,13 @@
             <svg viewBox="-60 -60 120 120" class="size-7 shrink-0 text-muted-foreground" aria-hidden="true">
               {#if p.shape === 'round' || p.shape === 'oval'}
                 <ellipse rx={p.shape === 'oval' ? 46 : 30} ry={30} class="fill-card stroke-current" stroke-width="6" />
-              {:else if p.shape === 'bar'}
-                <rect x="-50" y="-14" width="100" height="22" rx="4" class="fill-card stroke-current" stroke-width="6" />
-                {#each [-36, -12, 12, 36] as cx (cx)}<circle {cx} cy="28" r="8" class="fill-current" />{/each}
+              {:else if p.shape === 'high_top'}
+                <circle r="22" class="fill-card stroke-current" stroke-width="6" />
+                {#each [0, 90, 180, 270] as a (a)}<circle cx={Math.cos((a * Math.PI) / 180) * 42} cy={Math.sin((a * Math.PI) / 180) * 42} r="8" class="fill-current" />{/each}
+              {:else if p.shape === 'booth'}
+                <rect x="-40" y="-20" width="80" height="40" rx="6" class="fill-card stroke-current" stroke-width="6" />
+                <rect x="-44" y="-50" width="88" height="16" rx="6" class="fill-current" />
+                <rect x="-44" y="34" width="88" height="16" rx="6" class="fill-current" />
               {:else}
                 <rect x={p.seats >= 6 ? -48 : -30} y="-30" width={p.seats >= 6 ? 96 : 60} height="60" rx="8" class="fill-card stroke-current" stroke-width="6" />
               {/if}
@@ -606,9 +614,24 @@
             <Button variant="ghost" class="-ml-3 self-start text-destructive" onclick={() => setArea({ background: null })}>Remove photo</Button>
           {:else}
             <p class="text-[0.8125rem] text-muted-foreground">Add a photo taken from above, or the architect's plan, and trace your tables over it.</p>
-            <FileButton accept="image/png,image/jpeg,image/webp" variant="outline" onSelect={pickPhoto}><Icon name="image" size={16} /> Add a photo</FileButton>
+            <FileButton accept="image/png,image/jpeg,image/webp" variant="outline" disabled={uploading} onSelect={pickPhoto}><Icon name="image" size={16} /> {uploading ? 'Uploading…' : 'Add a photo'}</FileButton>
           {/if}
         </div>
+        {#if FLOOR_API.layout}
+          <form
+            class="flex flex-col gap-2 border-t pt-4"
+            onsubmit={(e) => {
+              e.preventDefault();
+              void addArea();
+            }}
+          >
+            <Field.Root>
+              <Field.Label>Another floor or room</Field.Label>
+              <Input bind:value={areaName} maxlength={60} placeholder="Terrace, First floor…" />
+            </Field.Root>
+            <Button type="submit" variant="outline" disabled={!areaName.trim() || areaBusy} aria-busy={areaBusy}>Add area</Button>
+          </form>
+        {/if}
         <div class="flex flex-col gap-1.5 border-t pt-4 text-[0.8125rem] text-muted-foreground">
           <p class="font-medium text-foreground">Keys</p>
           <p>Shift-click or drag on the floor to select several. Arrows nudge (Shift ×10). Ctrl+D duplicates, Delete removes, Ctrl+Z undoes. Rotate snaps to 15°; hold Shift for free. Hold Alt to drag without snapping.</p>

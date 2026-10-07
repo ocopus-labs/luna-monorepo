@@ -47,7 +47,9 @@ export const DEMO_TABLES: CanvasTable[] = [
   t('T6', 'square', 2, 430, 620, { tone: 'out', lines: ['Out'], description: 'T6, out of service' }),
   t('T7', 'oval', 8, 640, 640),
   t('H1', 'high_top', 2, 1000, 630),
-  t('BAR', 'bar', 6, 1180, 300, { rotation: 90, label: 'Bar', description: 'Bar seats, 6 stools, free' }),
+  t('H2', 'high_top', 2, 1150, 180),
+  t('H3', 'high_top', 2, 1150, 300, { tone: 'seated', lines: ['25 m', '₹480'], turn: 0.3, description: 'H3, seated 25 minutes' }),
+  t('H4', 'high_top', 2, 1150, 420),
 ];
 
 export const DEMO_FIXTURES: CanvasFixture[] = [

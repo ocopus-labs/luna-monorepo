@@ -39,34 +39,107 @@ export async function tablesOwner(tag: string, name = 'Masala Junction'): Promis
   return host;
 }
 
-/** A small mixed floor in two areas, with a seated order, a walk-in, a booking and an out-of-service table. */
+type Area = { id: string; name: string; layoutVersion: number };
+
+/** The business's floor areas (created on demand). */
+export async function floorAreas(host: Owner): Promise<Area[]> {
+  const r = await host.call<{ areas: Area[] }>('GET', `${base(host)}/floor-areas`);
+  return r.areas;
+}
+
+async function ensureArea(host: Owner, name: string): Promise<Area> {
+  const existing = (await floorAreas(host)).find((a) => a.name === name);
+  if (existing) return existing;
+  await host.call('POST', `${base(host)}/floor-areas`, { name, width: 1400, height: 900 });
+  return (await floorAreas(host)).find((a) => a.name === name)!;
+}
+
+/**
+ * A realistic mixed room (research §7): booths along the wall, rounds and
+ * rectangles, high-tops by the bar, walls, door, windows, the bar counter,
+ * the kitchen pass, a pillar, plants and the restrooms; plus a terrace.
+ * Positions are the top-left of the unrotated box (PR #60).
+ */
 export async function seedFloor(host: Owner): Promise<Record<string, string>> {
-  const rows: [string, number, string, number, number, string, { width: number; height: number }?][] = [
-    ['T1', 2, 'round', 160, 160, 'Ground floor'],
-    ['T2', 4, 'round', 360, 170, 'Ground floor'],
-    ['T3', 4, 'square', 560, 170, 'Ground floor'],
-    ['T4', 6, 'rectangle', 820, 180, 'Ground floor', { width: 190, height: 75 }],
-    ['T5', 8, 'rectangle', 360, 460, 'Ground floor', { width: 250, height: 80 }],
-    ['T6', 4, 'square', 700, 470, 'Ground floor'],
-    ['T7', 2, 'square', 960, 470, 'Ground floor'],
-    ['T8', 8, 'oval', 600, 660, 'Ground floor'],
-    ['P1', 4, 'round', 220, 220, 'Terrace'],
-    ['P2', 4, 'round', 480, 220, 'Terrace'],
-    ['P3', 6, 'rectangle', 360, 480, 'Terrace', { width: 190, height: 75 }],
+  const ground = await ensureArea(host, 'Ground floor');
+  const terrace = await ensureArea(host, 'Terrace');
+  const rows: [string, number, string, number, number, Area, number?][] = [
+    ['B1', 4, 'booth', 60, 90, ground],
+    ['B2', 4, 'booth', 60, 300, ground],
+    ['B3', 6, 'booth', 60, 510, ground],
+    ['T1', 2, 'round', 380, 110, ground],
+    ['T2', 4, 'round', 540, 100, ground],
+    ['T3', 4, 'square', 720, 100, ground],
+    ['T4', 6, 'rectangle', 380, 350, ground],
+    ['T5', 8, 'rectangle', 640, 340, ground, 90],
+    ['T6', 4, 'square', 400, 600, ground],
+    ['T7', 2, 'square', 580, 620, ground],
+    ['T8', 8, 'oval', 740, 620, ground],
+    ['H1', 2, 'high_top', 1060, 130, ground],
+    ['H2', 2, 'high_top', 1060, 260, ground],
+    ['H3', 2, 'high_top', 1060, 390, ground],
+    ['P1', 4, 'round', 160, 160, terrace],
+    ['P2', 4, 'round', 420, 160, terrace],
+    ['P3', 6, 'rectangle', 260, 420, terrace],
   ];
   const out: Record<string, string> = {};
-  for (const [n, capacity, shape, x, y, section, dims] of rows) {
+  for (const [n, capacity, shape, x, y, area, rotation] of rows) {
     const r = await host.call<Created>('POST', `${base(host)}/tables`, {
       tableNumber: n,
       displayName: n,
       capacity,
       shape,
-      position: { x, y, section },
-      ...(dims ? { dimensions: dims } : {}),
+      areaId: area.id,
+      position: { x, y },
+      ...(rotation ? { rotation } : {}),
     });
     out[n] = idOf(r, 'table');
   }
+  // The room itself, in one layout save.
+  const fresh = (await floorAreas(host)).find((a) => a.id === ground.id)!;
+  const live = await host.call<{ areas: { id: string; tables: { id: string; position: { x: number; y: number }; dimensions: { width: number; height: number }; rotation: number; shape: string }[] }[] }>(
+    'GET',
+    `${base(host)}/floor-areas`,
+  );
+  const tablesHere = live.areas.find((a) => a.id === ground.id)!.tables;
+  await host.call('PUT', `${base(host)}/floor-areas/${ground.id}/layout`, {
+    expectedVersion: fresh.layoutVersion,
+    tables: tablesHere.map((t) => ({ id: t.id, x: t.position.x, y: t.position.y, width: t.dimensions.width, height: t.dimensions.height, rotation: t.rotation ?? 0, shape: t.shape })),
+    fixtures: [
+      { kind: 'zone', x: 20, y: 30, width: 280, height: 760, rotation: 0, label: 'BOOTHS' },
+      { kind: 'wall', x: 0, y: 0, width: 1400, height: 10, rotation: 0 },
+      { kind: 'wall', x: 0, y: 0, width: 10, height: 900, rotation: 0 },
+      { kind: 'wall', x: 1390, y: 0, width: 10, height: 900, rotation: 0 },
+      { kind: 'wall', x: 0, y: 890, width: 620, height: 10, rotation: 0 },
+      { kind: 'wall', x: 760, y: 890, width: 640, height: 10, rotation: 0 },
+      { kind: 'door', x: 620, y: 810, width: 90, height: 80, rotation: 0 },
+      { kind: 'entrance', x: 600, y: 860, width: 130, height: 24, rotation: 0, label: 'Entrance' },
+      { kind: 'window', x: 380, y: 2, width: 200, height: 6, rotation: 0 },
+      { kind: 'window', x: 700, y: 2, width: 200, height: 6, rotation: 0 },
+      { kind: 'bar_counter', x: 1200, y: 60, width: 60, height: 420, rotation: 0, label: 'Bar' },
+      { kind: 'kitchen_pass', x: 1080, y: 600, width: 260, height: 44, rotation: 0 },
+      { kind: 'cashier', x: 1120, y: 720, width: 140, height: 56, rotation: 0 },
+      { kind: 'pillar', x: 600, y: 500, width: 36, height: 36, rotation: 0 },
+      { kind: 'plant', x: 330, y: 820, width: 44, height: 44, rotation: 0 },
+      { kind: 'plant', x: 1300, y: 820, width: 44, height: 44, rotation: 0 },
+      { kind: 'restroom', x: 880, y: 780, width: 160, height: 100, rotation: 0, label: 'Restrooms' },
+    ],
+  });
   return out;
+}
+
+/** Upload a room photo (PNG bytes) from a signed-in page, the way the editor does, and set it on an area. */
+export async function setAreaPhoto(page: Page, host: Owner, areaId: string, png: Buffer, opacity = 0.5): Promise<void> {
+  const url = await page.evaluate(async (b64) => {
+    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    const form = new FormData();
+    form.append('file', new Blob([bytes], { type: 'image/png' }), 'room.png');
+    form.append('purpose', 'floor_plan');
+    const r = await fetch('/api/v1/uploads/images', { method: 'POST', body: form, credentials: 'include' });
+    if (!r.ok) throw new Error(`upload ${r.status} ${await r.text()}`);
+    return ((await r.json()) as { url: string }).url;
+  }, png.toString('base64'));
+  await host.call('PATCH', `${base(host)}/floor-areas/${areaId}`, { backgroundImageUrl: url, backgroundOpacity: opacity, backgroundLocked: true });
 }
 
 export async function seedTablesScenario(host: Owner): Promise<TablesScenario> {

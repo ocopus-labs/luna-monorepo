@@ -21,13 +21,13 @@ describe('default sizes follow seats and shape', () => {
     expect(area(defaultTableSize('round', 2))).toBeLessThan(area(defaultTableSize('round', 4)));
     expect(area(defaultTableSize('square', 4))).toBeLessThan(area(defaultTableSize('rectangle', 6)));
     expect(defaultTableSize('rectangle', 8).width).toBeGreaterThan(defaultTableSize('rectangle', 6).width);
-    expect(defaultTableSize('bar', 6).width).toBe(330);
+
   });
 });
 
 describe('seats', () => {
   it('one chair per seat for every shape', () => {
-    for (const shape of ['round', 'square', 'rectangle', 'oval', 'high_top', 'bar']) {
+    for (const shape of ['round', 'square', 'rectangle', 'oval', 'high_top']) {
       for (const c of [1, 2, 4, 6, 8]) {
         expect(chairPositions(shape, c, defaultTableSize(shape, c))).toHaveLength(c);
       }
@@ -40,13 +40,13 @@ describe('seats', () => {
     expect(chairs[0]!.y).toBeLessThan(0);
   });
   it('rectangles fill long sides first; seatLayout overrides', () => {
-    expect(defaultSeatLayout('rectangle', 6)).toEqual({ top: 3, bottom: 3, left: 0, right: 0 });
+    expect(defaultSeatLayout('rectangle', 6)).toEqual({ top: 2, right: 1, bottom: 2, left: 1 });
     const custom = chairPositions('rectangle', 6, { width: 190, height: 75 }, { top: 2, bottom: 2, left: 1, right: 1 });
     expect(custom.filter((c) => c.angle === 90 || c.angle === -90)).toHaveLength(2);
   });
-  it('booths draw benches; bars and high-tops draw stools', () => {
+  it('booths draw benches; high-tops draw stools', () => {
     expect(chairPositions('booth', 4, defaultTableSize('booth', 4)).map((c) => c.kind)).toEqual(['bench', 'bench']);
-    expect(chairPositions('bar', 5, defaultTableSize('bar', 5)).every((c) => c.kind === 'stool' && c.angle === 180)).toBe(true);
+    expect(chairPositions('high_top', 4, defaultTableSize('high_top', 4)).every((c) => c.kind === 'stool')).toBe(true);
   });
 });
 

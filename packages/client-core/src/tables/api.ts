@@ -1,6 +1,7 @@
 import { unwrap } from '@ocopus/contract';
 import type { PolicyClient } from '../http/clients';
-import { FLOOR_API, diffLayout, type FloorLayout, type LayoutFixture, type LayoutTable } from './floor-layout';
+import { topLeftOf } from '@ocopus/domain';
+import { FLOOR_API, diffLayout, parseFloorAreas, type FloorAreasView, type FloorLayout, type LayoutFixture, type LayoutTable } from './floor-layout';
 import {
   parseReservation,
   parseReservationPage,
@@ -141,14 +142,57 @@ export async function moveTable(
   );
 }
 
+// ── Floor areas and the layout (PR #60) ───────────────────────────────
+
+export const floorKeys = {
+  areas: (businessId: string) => ['biz', businessId, 'tables', 'floor-areas'] as const,
+};
+
+/** Every area with its tables and fixtures, centres for the canvas. */
+export async function fetchFloorAreas(client: PolicyClient, businessId: string, currency = 'INR'): Promise<FloorAreasView> {
+  return parseFloorAreas(
+    await unwrap(client.api.GET('/api/v1/business/{businessId}/floor-areas', biz(businessId))),
+    currency,
+  );
+}
+
+export async function createFloorArea(client: PolicyClient, businessId: string, name: string): Promise<string> {
+  const raw = (await unwrap(
+    client.api.POST('/api/v1/business/{businessId}/floor-areas', { ...biz(businessId), body: { name: name.trim() } }),
+  )) as { area?: { id: string }; id?: string } | null;
+  return raw?.area?.id ?? raw?.id ?? '';
+}
+
+/** Upload a room photo or plan (`purpose: floor_plan`, fitted to 2400 px); returns its URL. */
+export async function uploadFloorImage(client: PolicyClient, image: Blob): Promise<string> {
+  const form = new FormData();
+  form.append('file', image, 'floor-plan');
+  form.append('purpose', 'floor_plan');
+  const result = await unwrap(
+    client.api.POST('/api/v1/uploads/images', {
+      body: form as never,
+      bodySerializer: (body) => body as unknown as FormData,
+    }),
+  );
+  if (!result.url) throw new Error('The upload returned no URL');
+  return result.url;
+}
+
+const round = (v: number) => Math.round(v);
+const box = (o: { x: number; y: number; width: number; height: number; rotation: number }) => {
+  const tl = topLeftOf(o);
+  return { x: round(tl.x), y: round(tl.y), width: round(o.width), height: round(o.height), rotation: round(o.rotation) % 360 };
+};
+
 /**
- * Save an edited floor layout (tables-brief §4.5).
- * - With the floor-plan API (`FLOOR_API.layout`): one atomic
- *   `PUT …/floor-areas/:areaId/layout` with `expectedVersion`; a version
- *   mismatch is a 409 `FLOOR_LAYOUT_CONFLICT` the editor offers to reload.
- * - Before it: the table changes go table by table (create, PATCH position,
- *   size, seats and shape, delete); fixtures, rotation and the room photo
- *   stay in the draft and the editor says so.
+ * Save an edited floor layout (tables-brief §4.5; TBL-FR-42).
+ * - Floor areas: the area's own fields first (size, grid, photo) when they
+ *   changed, then one atomic `PUT …/layout` with `expectedVersion` for the
+ *   existing tables and the full fixture set (array order = draw order). A
+ *   version mismatch is 409 `FLOOR_LAYOUT_CONFLICT`. Then the table changes
+ *   the layout can't carry: new tables (created in the area), removed
+ *   tables, and number / name / seat changes.
+ * - A derived area (no floor areas): the table changes go table by table.
  */
 export async function saveFloorLayout(
   client: PolicyClient,
@@ -157,71 +201,114 @@ export async function saveFloorLayout(
   draft: FloorLayout,
   section: string,
 ): Promise<{ version: number | null; pendingRoom: boolean }> {
-  if (FLOOR_API.layout && !draft.area.id.startsWith('section:')) {
-    const raw = (await unwrap(
-      (client.api as unknown as { PUT: (p: string, i: unknown) => Promise<{ data?: unknown; error?: unknown; response: Response }> }).PUT(
-        '/api/v1/business/{businessId}/floor-areas/{areaId}/layout',
-        {
-          params: { path: { businessId, areaId: draft.area.id } },
-          body: {
-            expectedVersion: saved.area.version,
-            area: {
-              name: draft.area.name,
-              width: draft.area.width,
-              height: draft.area.height,
-              gridSize: draft.area.grid,
-              background: draft.area.background,
-            },
-            tables: draft.items
-              .filter((i): i is LayoutTable => i.kind === 'table')
-              .map((t) => ({
-                id: t.tableId ?? undefined,
-                tableNumber: t.number,
-                displayName: t.name,
-                capacity: t.capacity,
-                shape: t.shape,
-                x: Math.round(t.x),
-                y: Math.round(t.y),
-                width: Math.round(t.width),
-                height: Math.round(t.height),
-                rotation: Math.round(t.rotation),
-                seatLayout: t.seatLayout ?? undefined,
-              })),
-            fixtures: draft.items
-              .filter((i): i is LayoutFixture => i.kind === 'fixture')
-              .map((f) => ({
-                id: f.id.startsWith('fx:') ? undefined : f.id,
-                kind: f.fixture,
-                x: Math.round(f.x),
-                y: Math.round(f.y),
-                width: Math.round(f.width),
-                height: Math.round(f.height),
-                rotation: Math.round(f.rotation),
-                label: f.label ?? undefined,
-              })),
-          },
-        },
-      ),
-    )) as { version?: number } | null;
-    return { version: raw?.version ?? null, pendingRoom: false };
-  }
   const d = diffLayout(saved, draft);
-  const body = (t: LayoutTable, position: Readonly<Record<string, unknown>> = {}) => ({
-    tableNumber: t.number.trim(),
-    displayName: t.name.trim(),
-    capacity: t.capacity,
-    shape: t.shape,
-    position: { ...position, x: Math.round(t.x), y: Math.round(t.y), section: section === 'Floor' ? undefined : section },
-    dimensions: { width: Math.round(t.width), height: Math.round(t.height) },
-  });
+  const tables = draft.items.filter((i): i is LayoutTable => i.kind === 'table');
+  const before = new Map(saved.items.filter((i): i is LayoutTable => i.kind === 'table').map((t) => [t.id, t]));
+  const identityChanged = (t: LayoutTable) => {
+    const p = before.get(t.id);
+    return !!p && (p.number !== t.number || p.name !== t.name || p.capacity !== t.capacity);
+  };
+  const tableBody = (t: LayoutTable) => ({ tableNumber: t.number.trim(), displayName: t.name.trim(), capacity: t.capacity });
+
+  if (FLOOR_API.layout && saved.area.version !== null && !draft.area.id.startsWith('section:')) {
+    const areaId = draft.area.id;
+    let version = saved.area.version;
+    if (d.areaChanged) {
+      const bg = draft.area.background;
+      const raw = (await unwrap(
+        client.api.PATCH('/api/v1/business/{businessId}/floor-areas/{areaId}', {
+          params: { path: { businessId, areaId } },
+          body: {
+            name: draft.area.name,
+            width: round(draft.area.width),
+            height: round(draft.area.height),
+            gridSize: draft.area.grid,
+            backgroundImageUrl: bg?.url ?? null,
+            ...(bg
+              ? {
+                  backgroundOpacity: bg.opacity,
+                  backgroundScale: bg.scale,
+                  backgroundOffsetX: round(bg.offsetX),
+                  backgroundOffsetY: round(bg.offsetY),
+                  backgroundLocked: bg.locked,
+                }
+              : {}),
+          } as never,
+        }),
+      )) as { area?: { layoutVersion?: number }; layoutVersion?: number } | null;
+      version = raw?.area?.layoutVersion ?? raw?.layoutVersion ?? version;
+    }
+    // Number, name and seat changes first, so the layout's seat check sees the new capacity.
+    for (const t of tables) {
+      if (t.tableId && identityChanged(t)) {
+        await unwrap(
+          client.api.PATCH('/api/v1/business/{businessId}/tables/{id}', { ...byId(businessId, t.tableId), body: tableBody(t) as never }),
+        );
+      }
+    }
+    const raw = (await unwrap(
+      client.api.PUT('/api/v1/business/{businessId}/floor-areas/{areaId}/layout', {
+        params: { path: { businessId, areaId } },
+        body: {
+          expectedVersion: version,
+          tables: tables
+            .filter((t) => t.tableId)
+            .map((t) => ({
+              id: t.tableId!,
+              ...box(t),
+              shape: t.shape as never,
+              ...(t.seatLayout !== undefined ? { seatLayout: t.seatLayout as never } : {}),
+            })),
+          fixtures: draft.items
+            .filter((i): i is LayoutFixture => i.kind === 'fixture')
+            .map((f) => ({
+              ...(f.id.startsWith('fx:') ? {} : { id: f.id }),
+              kind: f.fixture,
+              ...box(f),
+              label: f.label,
+              ...(f.color ? { color: f.color as never } : {}),
+            })),
+        },
+      }),
+    )) as { area?: { layoutVersion?: number }; layoutVersion?: number } | null;
+    version = raw?.area?.layoutVersion ?? raw?.layoutVersion ?? version + 1;
+    for (const id of d.deleted) {
+      await unwrap(client.api.DELETE('/api/v1/business/{businessId}/tables/{id}', byId(businessId, id)));
+    }
+    for (const t of d.created) {
+      const tl = box(t);
+      await unwrap(
+        client.api.POST('/api/v1/business/{businessId}/tables', {
+          ...biz(businessId),
+          body: {
+            ...tableBody(t),
+            shape: t.shape,
+            areaId,
+            rotation: tl.rotation,
+            position: { x: tl.x, y: tl.y, section: section === 'Floor' ? undefined : section },
+            dimensions: { width: tl.width, height: tl.height },
+          } as never,
+        }),
+      );
+    }
+    return { version, pendingRoom: false };
+  }
+
+  const legacy = (t: LayoutTable, position: Readonly<Record<string, unknown>> = {}) => {
+    const tl = box(t);
+    return {
+      ...tableBody(t),
+      shape: t.shape,
+      position: { ...position, x: tl.x, y: tl.y, section: section === 'Floor' ? undefined : section },
+      dimensions: { width: tl.width, height: tl.height },
+    };
+  };
   for (const t of d.created) {
-    await unwrap(client.api.POST('/api/v1/business/{businessId}/tables', { ...biz(businessId), body: body(t) as never }));
+    await unwrap(client.api.POST('/api/v1/business/{businessId}/tables', { ...biz(businessId), body: legacy(t) as never }));
   }
   for (const t of d.updated) {
     if (!t.tableId) continue;
-    await unwrap(
-      client.api.PATCH('/api/v1/business/{businessId}/tables/{id}', { ...byId(businessId, t.tableId), body: body(t) as never }),
-    );
+    await unwrap(client.api.PATCH('/api/v1/business/{businessId}/tables/{id}', { ...byId(businessId, t.tableId), body: legacy(t) as never }));
   }
   for (const id of d.deleted) {
     await unwrap(client.api.DELETE('/api/v1/business/{businessId}/tables/{id}', byId(businessId, id)));

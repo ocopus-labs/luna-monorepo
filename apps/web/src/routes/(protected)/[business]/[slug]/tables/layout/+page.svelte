@@ -7,6 +7,8 @@
     fetchOrder,
     findFreePosition,
     legacyLayouts,
+    fetchFloorAreas,
+    floorKeys,
     readFlag,
     readFloorView,
     readTablesSection,
@@ -58,7 +60,7 @@
   import TableMoveSheet from '$lib/orders/detail/TableMoveSheet.svelte';
   import AddPartyForm from '$lib/tables/AddPartyForm.svelte';
   import { writeMessage } from '$lib/tables/errors';
-  import { floorTable, tileFacts, tileMoney } from '$lib/tables/format';
+  import { canvasAreaOf, floorTable, tileFacts, tileMoney } from '$lib/tables/format';
   import HostRail, { type RailParty } from '$lib/tables/HostRail.svelte';
   import { inField, useMedia } from '$lib/tables/media.svelte';
   import QrDialog from '$lib/tables/QrDialog.svelte';
@@ -105,8 +107,26 @@
   // ── View state ──────────────────────────────────────────────────────
   let view = $state<'plan' | 'cards'>(readFloorView(storage, typeof window === 'undefined' ? 1280 : window.innerWidth));
   let sort = $state<TablesSort>(readTablesSort(storage));
-  const all = $derived(tables.data ?? []);
-  const sections = $derived(tableSections(all));
+  // Floor areas (PR #60) give the rooms, geometry and fixtures; the tables
+  // query gives live status. A table's "section" on this page is its area.
+  const areas = createQuery(() => ({
+    queryKey: floorKeys.areas(t.businessId),
+    queryFn: () => fetchFloorAreas(w.client, t.businessId, t.currency),
+    refetchInterval: () => w.floor.poll(30_000),
+    refetchOnWindowFocus: true,
+    enabled: a.read,
+  }));
+  const areaNames = $derived(new Map((areas.data?.layouts ?? []).map((l) => [l.area.id, l.area.name])));
+  const all = $derived(
+    (tables.data ?? []).map((x) => {
+      const id = areas.data?.areaOf.get(x.id);
+      const name = id ? areaNames.get(id) : null;
+      return name ? { ...x, section: name } : x;
+    }),
+  );
+  const sections = $derived(
+    areas.data && areas.data.layouts.length ? areas.data.layouts.map((l) => l.area.name) : tableSections(all),
+  );
   let section = $state<string | null>(readTablesSection(storage));
   const currentSection = $derived(section && sections.includes(section) ? section : (sections[0] ?? null));
   const inSection = $derived(all.filter((x) => x.section === currentSection));
@@ -342,10 +362,13 @@
   }
 
   // ── Plan data ───────────────────────────────────────────────────────
-  const layouts = $derived(legacyLayouts(all));
+  const layouts = $derived(areas.data && areas.data.layouts.length ? areas.data.layouts : legacyLayouts(all));
   const currentLayout = $derived(layouts.find((l) => l.area.name === currentSection) ?? null);
-  const planArea = $derived(
-    currentLayout ? { width: currentLayout.area.width, height: currentLayout.area.height, grid: currentLayout.area.grid, background: null } : { width: 1200, height: 800, grid: 20, background: null },
+  const planArea = $derived(currentLayout ? canvasAreaOf(currentLayout.area) : { width: 1200, height: 800, grid: 20, background: null });
+  const planFixtures = $derived(
+    (currentLayout?.items ?? [])
+      .filter((i) => i.kind === 'fixture')
+      .map((f) => (f.kind === 'fixture' ? { id: f.id, kind: f.fixture, x: f.x, y: f.y, width: f.width, height: f.height, rotation: f.rotation, label: f.label, color: f.color } : (null as never))),
   );
   const planTables = $derived(
     inSection.map((x) => {
@@ -648,6 +671,7 @@
           <FloorCanvas
             area={planArea}
             tables={planTables}
+            fixtures={planFixtures}
             mode={planMode}
             selected={seating ? (seatTarget ? [seatTarget] : []) : selectedId ? [selectedId] : []}
             label="{currentSection ?? 'Floor'} floor plan"

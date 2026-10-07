@@ -1,31 +1,18 @@
+import {
+  defaultSeatLayout,
+  type FloorFixtureKind,
+  type TableSeatLayout,
+  type TableSide,
+} from './floor-plan';
+import type { TableShape } from './statuses';
+
 /**
- * Floor-plan geometry (tables-brief §4.2, §4.5; the `feat/floor-plan-api`
- * spec). Everything is in layout units (1 unit ≈ 1 cm on a real room), with
- * the origin at the area's top-left and rotation in degrees clockwise about
- * an object's centre. Shared by the API (default sizes), the editor (snap,
- * guides, align) and the plan renderer (chairs), so they never disagree.
+ * Floor-plan geometry for the canvas and the editor (tables-brief §4.2,
+ * §4.5), on top of the shared rules in `floor-plan.ts` (default sizes, seat
+ * layouts, limits). The canvas works in **centres**: `x, y` here are the
+ * centre of an object, rotation in degrees clockwise about it. The API
+ * stores the top-left of the unrotated box; client-core converts at the edge.
  */
-
-export const FLOOR_TABLE_SHAPES = ['round', 'square', 'rectangle', 'oval', 'booth', 'high_top', 'bar'] as const;
-export type FloorTableShape = (typeof FLOOR_TABLE_SHAPES)[number];
-
-export const FLOOR_FIXTURE_KINDS = [
-  'wall',
-  'door',
-  'window',
-  'bar_counter',
-  'service_counter',
-  'kitchen_pass',
-  'cashier',
-  'pillar',
-  'plant',
-  'stairs',
-  'restroom',
-  'entrance',
-  'label',
-  'zone',
-] as const;
-export type FloorFixtureKind = (typeof FLOOR_FIXTURE_KINDS)[number];
 
 export const FIXTURE_LABELS: Readonly<Record<FloorFixtureKind, string>> = {
   wall: 'Wall',
@@ -44,23 +31,14 @@ export const FIXTURE_LABELS: Readonly<Record<FloorFixtureKind, string>> = {
   zone: 'Zone',
 };
 
-export const TABLE_SHAPE_LABELS: Readonly<Record<FloorTableShape, string>> = {
+export const TABLE_SHAPE_LABELS: Readonly<Record<TableShape, string>> = {
   round: 'Round',
   square: 'Square',
   rectangle: 'Rectangle',
   oval: 'Oval',
   booth: 'Booth',
   high_top: 'High-top',
-  bar: 'Bar seats',
 };
-
-/** Seats per side, clockwise from the top (`seatLayout` on a table). */
-export interface SeatLayout {
-  readonly top: number;
-  readonly right: number;
-  readonly bottom: number;
-  readonly left: number;
-}
 
 export interface Size {
   readonly width: number;
@@ -89,114 +67,6 @@ export interface Rect {
   readonly bottom: number;
 }
 
-const SEAT = 60; // the width one diner takes along a table edge
-const DEPTH = 75; // table depth for two facing rows
-
-/**
- * Default table size from shape and seats: a 2-top is visibly smaller than a
- * 4-top, and a 4-top smaller than a 6–8 rectangle. Rounds grow with their
- * circumference; rectangles and booths with seats per long side.
- */
-export function defaultTableSize(shape: string, capacity: number): Size {
-  const c = Math.max(1, Math.round(capacity));
-  switch (shape as FloorTableShape) {
-    case 'round': {
-      const d = c <= 2 ? 70 : c <= 4 ? 90 : c <= 6 ? 120 : c <= 8 ? 150 : Math.min(240, 150 + (c - 8) * 15);
-      return { width: d, height: d };
-    }
-    case 'oval': {
-      const w = Math.max(120, Math.ceil(c / 2) * SEAT + 30);
-      return { width: Math.min(360, w), height: c <= 4 ? 80 : 100 };
-    }
-    case 'square': {
-      const s = c <= 2 ? 70 : c <= 4 ? 85 : c <= 8 ? 120 : 150;
-      return { width: s, height: s };
-    }
-    case 'booth':
-      return { width: Math.max(110, Math.ceil(c / 2) * SEAT), height: 120 };
-    case 'high_top':
-      return c <= 2 ? { width: 60, height: 60 } : { width: Math.max(70, Math.ceil(c / 2) * 50), height: 70 };
-    case 'bar':
-      return { width: Math.max(60, c * 55), height: 50 };
-    case 'rectangle':
-    default: {
-      if (c <= 2) return { width: 80, height: 70 };
-      return { width: Math.max(110, Math.ceil(c / 2) * SEAT + 10), height: DEPTH };
-    }
-  }
-}
-
-/** Default size for a fixture kind. */
-export function defaultFixtureSize(kind: FloorFixtureKind): Size {
-  switch (kind) {
-    case 'wall':
-      return { width: 300, height: 12 };
-    case 'door':
-      return { width: 90, height: 90 };
-    case 'window':
-      return { width: 160, height: 10 };
-    case 'bar_counter':
-      return { width: 360, height: 60 };
-    case 'service_counter':
-    case 'kitchen_pass':
-      return { width: 200, height: 50 };
-    case 'cashier':
-      return { width: 120, height: 60 };
-    case 'pillar':
-      return { width: 40, height: 40 };
-    case 'plant':
-      return { width: 50, height: 50 };
-    case 'stairs':
-      return { width: 120, height: 200 };
-    case 'restroom':
-      return { width: 160, height: 140 };
-    case 'entrance':
-      return { width: 120, height: 30 };
-    case 'zone':
-      return { width: 400, height: 300 };
-    case 'label':
-    default:
-      return { width: 140, height: 30 };
-  }
-}
-
-/**
- * Seats per side when the table has no `seatLayout`. Squares and
- * rectangles fill the long sides first (one per 60 units) and put the rest
- * on the ends; booths are two benches (or one, `top`, for a 1–2 booth);
- * high-tops and bars seat along the front edge.
- */
-export function defaultSeatLayout(shape: string, capacity: number, size?: Size): SeatLayout {
-  const c = Math.max(0, Math.round(capacity));
-  const s = size ?? defaultTableSize(shape, capacity);
-  const none = { top: 0, right: 0, bottom: 0, left: 0 };
-  switch (shape as FloorTableShape) {
-    case 'bar':
-      return { ...none, bottom: c };
-    case 'high_top':
-      return c <= 2 ? { ...none, top: Math.min(1, c), bottom: Math.max(0, c - 1) } : { ...none, top: Math.floor(c / 2), bottom: Math.ceil(c / 2) };
-    case 'booth':
-      return c <= 2 ? { ...none, top: c } : { ...none, top: Math.ceil(c / 2), bottom: Math.floor(c / 2) };
-    case 'square': {
-      const order: (keyof SeatLayout)[] = ['top', 'bottom', 'left', 'right'];
-      const out = { ...none };
-      for (let i = 0; i < c; i++) out[order[i % 4]!]++;
-      return out;
-    }
-    default: {
-      const perSide = Math.max(1, Math.floor(Math.max(s.width, s.height) / SEAT));
-      const long = Math.min(perSide * 2, c);
-      const ends = Math.max(0, c - long);
-      const horizontal = s.width >= s.height;
-      const a = Math.ceil(long / 2);
-      const b = Math.floor(long / 2);
-      const e1 = Math.ceil(ends / 2);
-      const e2 = Math.floor(ends / 2);
-      return horizontal ? { top: a, bottom: b, left: e1, right: e2 } : { left: a, right: b, top: e1, bottom: e2 };
-    }
-  }
-}
-
 export interface Chair {
   /** Centre in the table's own frame (origin at the table centre, unrotated). */
   readonly x: number;
@@ -210,38 +80,46 @@ export interface Chair {
 
 export const CHAIR = { width: 34, depth: 24, gap: 8, stool: 24 } as const;
 
-/** Where to draw each seat around a table (round/oval evenly, sides by layout, benches, stools). */
-export function chairPositions(shape: string, capacity: number, size: Size, layout?: SeatLayout | null): Chair[] {
+/**
+ * Where to draw each seat (TBL-FR-41): round, oval and high-top tables
+ * evenly round the edge (stools on high-tops); squares and rectangles per
+ * side from the stored `seatLayout` or `defaultSeatLayout`; booth sides in
+ * `benchSides` as one bench each, any other side as chairs.
+ */
+export function chairPositions(shape: string, capacity: number, size: Size, layout?: TableSeatLayout | null): Chair[] {
   const c = Math.max(0, Math.round(capacity));
   const hw = size.width / 2;
   const hh = size.height / 2;
   const off = CHAIR.gap + CHAIR.depth / 2;
   const out: Chair[] = [];
-  if (shape === 'round' || shape === 'oval') {
+  const l = layout ?? defaultSeatLayout(shape, c);
+  if (!l) {
+    const kind = shape === 'high_top' ? 'stool' : 'chair';
+    const extra = kind === 'stool' ? CHAIR.stool / 2 - CHAIR.depth / 2 : 0;
     for (let i = 0; i < c; i++) {
       const a = (i / c) * Math.PI * 2 - Math.PI / 2;
-      out.push({ x: Math.cos(a) * (hw + off), y: Math.sin(a) * (hh + off), angle: (a * 180) / Math.PI + 90, kind: 'chair' });
+      out.push({ x: Math.cos(a) * (hw + off + extra), y: Math.sin(a) * (hh + off + extra), angle: (a * 180) / Math.PI + 90, kind });
     }
     return out;
   }
-  const l = layout ?? defaultSeatLayout(shape, c, size);
-  if (shape === 'booth') {
-    const bench = (side: 'top' | 'bottom', n: number) => {
-      if (!n) return;
-      out.push({ x: 0, y: side === 'top' ? -(hh + off) : hh + off, angle: side === 'top' ? 0 : 180, kind: 'bench', length: size.width });
-    };
-    bench('top', l.top);
-    bench('bottom', l.bottom);
-    return out;
-  }
-  const kind = shape === 'high_top' || shape === 'bar' ? 'stool' : 'chair';
-  const place = (side: keyof SeatLayout, n: number) => {
+  const benches = new Set<TableSide>(shape === 'booth' ? (l.benchSides ?? []) : []);
+  const place = (side: TableSide, n: number) => {
+    if (!n) return;
+    if (benches.has(side)) {
+      const horizontal = side === 'top' || side === 'bottom';
+      const length = horizontal ? size.width : size.height;
+      if (side === 'top') out.push({ x: 0, y: -(hh + off), angle: 0, kind: 'bench', length });
+      if (side === 'bottom') out.push({ x: 0, y: hh + off, angle: 180, kind: 'bench', length });
+      if (side === 'left') out.push({ x: -(hw + off), y: 0, angle: -90, kind: 'bench', length });
+      if (side === 'right') out.push({ x: hw + off, y: 0, angle: 90, kind: 'bench', length });
+      return;
+    }
     for (let i = 0; i < n; i++) {
       const t = (i + 1) / (n + 1);
-      if (side === 'top') out.push({ x: -hw + t * size.width, y: -(hh + off), angle: 0, kind });
-      if (side === 'bottom') out.push({ x: -hw + t * size.width, y: hh + off, angle: 180, kind });
-      if (side === 'left') out.push({ x: -(hw + off), y: -hh + t * size.height, angle: -90, kind });
-      if (side === 'right') out.push({ x: hw + off, y: -hh + t * size.height, angle: 90, kind });
+      if (side === 'top') out.push({ x: -hw + t * size.width, y: -(hh + off), angle: 0, kind: 'chair' });
+      if (side === 'bottom') out.push({ x: -hw + t * size.width, y: hh + off, angle: 180, kind: 'chair' });
+      if (side === 'left') out.push({ x: -(hw + off), y: -hh + t * size.height, angle: -90, kind: 'chair' });
+      if (side === 'right') out.push({ x: hw + off, y: -hh + t * size.height, angle: 90, kind: 'chair' });
     }
   };
   place('top', l.top);
@@ -250,6 +128,16 @@ export function chairPositions(shape: string, capacity: number, size: Size, layo
   place('left', l.left);
   return out;
 }
+
+/** The API's top-left box ↔ the canvas's centre. */
+export const centreOf = (b: { x: number; y: number; width: number; height: number }): Point => ({
+  x: b.x + b.width / 2,
+  y: b.y + b.height / 2,
+});
+export const topLeftOf = (o: { x: number; y: number; width: number; height: number }): Point => ({
+  x: o.x - o.width / 2,
+  y: o.y - o.height / 2,
+});
 
 // ── Transforms ─────────────────────────────────────────────────────────
 
