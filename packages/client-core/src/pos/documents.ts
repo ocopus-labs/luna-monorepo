@@ -1,0 +1,270 @@
+import type { Schema } from '@ocopus/contract';
+import { minorFromApi, orderOptionNames, parsePricing, type PosPricing, type TaxLine } from './model';
+
+/**
+ * Server documents the till shows (POS API batch, PR #52): the quote's
+ * priced lines, the per-order receipt and the kitchen ticket. Money is minor
+ * units; nothing here adds anything up.
+ */
+
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  !!v && typeof v === 'object' && !Array.isArray(v);
+
+/** One priced line of a quote, in request order (`lineIndex` = cart line index). */
+export interface QuoteLine {
+  readonly lineIndex: number;
+  readonly menuItemId: string;
+  readonly name: string;
+  readonly quantity: number;
+  /** Item plus options, per unit. */
+  readonly unitMinor: bigint;
+  readonly totalMinor: bigint;
+  readonly taxRate: number;
+}
+
+export interface PosQuote {
+  readonly pricing: PosPricing;
+  readonly lines: readonly QuoteLine[];
+}
+
+export function parseQuote(raw: Schema<'OrderQuoteResponseDto'>): PosQuote {
+  const currency = raw.currency;
+  const m = (v: unknown) => minorFromApi(v, currency);
+  return {
+    pricing: parsePricing(raw.pricing, currency),
+    lines: (raw.lines ?? []).map((l) => ({
+      lineIndex: l.lineIndex,
+      menuItemId: l.menuItemId,
+      name: l.name,
+      quantity: l.quantity,
+      unitMinor: m(l.basePrice) + m(l.modifierUnitPrice),
+      totalMinor: m(l.totalPrice),
+      taxRate: l.taxRate,
+    })),
+  };
+}
+
+export interface ReceiptLine {
+  readonly name: string;
+  readonly quantity: number;
+  readonly unitMinor: bigint;
+  readonly totalMinor: bigint;
+  /** Option names, then "No …" removals. */
+  readonly details: readonly string[];
+  readonly note: string | null;
+}
+
+export interface ReceiptPayment {
+  readonly id: string;
+  readonly method: string;
+  readonly status: string;
+  readonly amountMinor: bigint;
+  readonly cashReceivedMinor: bigint | null;
+  readonly changeMinor: bigint | null;
+  readonly tipMinor: bigint | null;
+  readonly refundedMinor: bigint;
+  readonly reference: string | null;
+}
+
+/** `GET …/orders/:id/receipt` (BE-POS-07): the whole order, every payment, the GST lines. */
+export interface PosReceipt {
+  readonly currency: string;
+  readonly business: {
+    readonly name: string;
+    readonly address: string | null;
+    readonly phone: string | null;
+    readonly gstin: string | null;
+  };
+  readonly orderId: string;
+  readonly orderNumber: string;
+  readonly invoiceNumber: string | null;
+  readonly orderType: string;
+  readonly tableNumber: string | null;
+  readonly staffName: string | null;
+  readonly createdAt: string;
+  readonly paymentStatus: string;
+  readonly lines: readonly ReceiptLine[];
+  readonly discounts: readonly { readonly label: string; readonly amountMinor: bigint }[];
+  readonly subtotalMinor: bigint;
+  readonly discountMinor: bigint;
+  readonly serviceChargeMinor: bigint;
+  readonly deliveryFeeMinor: bigint;
+  readonly taxMinor: bigint;
+  readonly taxLines: readonly TaxLine[];
+  readonly totalMinor: bigint;
+  readonly payments: readonly ReceiptPayment[];
+  readonly paidMinor: bigint;
+  readonly balanceDueMinor: bigint;
+  readonly tipsMinor: bigint;
+}
+
+export function parseReceipt(raw: Schema<'OrderReceiptResponseDto'>): PosReceipt {
+  const r = raw.receipt;
+  const currency = r.order.currency || 'INR';
+  const m = (v: unknown) => minorFromApi(v, currency);
+  const opt = (v: unknown) => (v === undefined || v === null ? null : m(v));
+  const taxMinor = m(r.pricing.taxAmount);
+  const taxLines = r.pricing.taxLines.map((t) => ({ label: t.name, amountMinor: m(t.amount) }));
+  return {
+    currency,
+    business: {
+      name: r.business.name,
+      address: r.business.address || null,
+      phone: r.business.phone || null,
+      gstin: r.business.gstin || null,
+    },
+    orderId: r.order.id,
+    orderNumber: r.order.orderNumber,
+    invoiceNumber: r.order.invoiceNumber ?? null,
+    orderType: r.order.orderType,
+    tableNumber: r.order.tableNumber ?? null,
+    staffName: r.order.staffName ?? null,
+    createdAt: r.order.createdAt,
+    paymentStatus: r.order.paymentStatus,
+    lines: r.lines.map((l) => ({
+      name: l.name,
+      quantity: l.quantity,
+      unitMinor: m(l.unitPrice),
+      totalMinor: m(l.totalPrice),
+      details: [...l.modifiers, ...l.removals.map((x) => `No ${x}`)],
+      note: l.specialInstructions || null,
+    })),
+    discounts: r.discounts.map((d) => ({
+      label: d.code
+        ? `Coupon ${d.code}`
+        : d.type === 'percentage'
+          ? `Discount (${d.value}%)`
+          : 'Discount',
+      amountMinor: m(d.amount),
+    })),
+    subtotalMinor: m(r.pricing.subtotal),
+    discountMinor: m(r.pricing.discountAmount),
+    serviceChargeMinor: m(r.pricing.serviceCharge),
+    deliveryFeeMinor: m(r.pricing.deliveryFee),
+    taxMinor,
+    taxLines: taxLines.length
+      ? taxLines
+      : taxMinor !== 0n
+        ? [{ label: 'GST', amountMinor: taxMinor }]
+        : [],
+    totalMinor: m(r.pricing.total),
+    payments: r.payments.map((p) => ({
+      id: p.id,
+      method: p.method,
+      status: p.status,
+      amountMinor: m(p.amount),
+      cashReceivedMinor: opt(p.cashReceived),
+      changeMinor: opt(p.change),
+      tipMinor: opt(p.tipAmount),
+      refundedMinor: m(p.refundedAmount),
+      reference: p.transactionReference || null,
+    })),
+    paidMinor: m(r.totals.netPaid),
+    balanceDueMinor: m(r.totals.balanceDue),
+    tipsMinor: m(r.totals.tips),
+  };
+}
+
+/** The kitchen ticket as the server printed it (`POST …/orders/:id/print-kot`). */
+export interface PosKot {
+  readonly orderNumber: string;
+  readonly orderType: string;
+  readonly tableNumber: string | null;
+  readonly staffName: string | null;
+  readonly printedAt: string;
+  readonly isReprint: boolean;
+  readonly items: readonly {
+    readonly name: string;
+    readonly quantity: number;
+    readonly details: readonly string[];
+    readonly note: string | null;
+  }[];
+}
+
+export function parseKot(raw: Schema<'KotPrintResponseDto'>): PosKot {
+  const k = raw.kot;
+  return {
+    orderNumber: k.orderNumber,
+    orderType: k.orderType,
+    tableNumber: k.tableNumber ?? null,
+    staffName: k.staffName ?? null,
+    printedAt: k.reprintedAt || k.printedAt,
+    isReprint: k.isReprint,
+    // The server already leaves cancelled lines out; never print one anyway.
+    items: k.items
+      .filter((i) => i.status !== 'cancelled')
+      .map((i) => {
+        const mods = isRecord(i.modifiers) ? i.modifiers : {};
+        const note = typeof mods.specialInstructions === 'string' ? mods.specialInstructions : '';
+        return { name: i.name, quantity: i.quantity, details: orderOptionNames(mods), note: note || null };
+      }),
+  };
+}
+
+// ── Line errors (`ORDER_ITEM_INVALID`) ──────────────────────────────────
+
+export type LineErrorReason =
+  | 'item_not_found'
+  | 'item_unavailable'
+  | 'item_price_changed'
+  | 'combo_component_unavailable'
+  | 'option_unknown'
+  | 'option_unavailable'
+  | 'option_price_changed'
+  | 'option_duplicate'
+  | 'group_min_selections'
+  | 'group_max_selections';
+
+export interface LineError {
+  readonly reason: LineErrorReason | string;
+  readonly lineIndex: number | null;
+  readonly menuItemId: string | null;
+  readonly optionId: string | null;
+  readonly groupId: string | null;
+}
+
+/** `details` of a 400 `ORDER_ITEM_INVALID`, or null when it isn't one. */
+export function lineErrorFrom(code: string | undefined, details: unknown): LineError | null {
+  if (code !== 'ORDER_ITEM_INVALID' || !isRecord(details)) return null;
+  const s = (v: unknown) => (typeof v === 'string' && v ? v : null);
+  return {
+    reason: s(details.reason) ?? 'unknown',
+    lineIndex: typeof details.lineIndex === 'number' ? details.lineIndex : null,
+    menuItemId: s(details.menuItemId),
+    optionId: s(details.optionId),
+    groupId: s(details.groupId),
+  };
+}
+
+/** A price moved on the menu: refetch it and re-quote, nothing for the cashier to fix. */
+export function isPriceChange(e: LineError): boolean {
+  return e.reason === 'item_price_changed' || e.reason === 'option_price_changed';
+}
+
+/** What to tell the cashier on the line, in words (no reason codes on screen). */
+export function lineErrorMessage(e: LineError, groupName?: string | null): string {
+  const group = groupName ? ` from ${groupName}` : '';
+  switch (e.reason) {
+    case 'item_not_found':
+      return 'This item is no longer on the menu.';
+    case 'item_unavailable':
+      return 'This item has just sold out.';
+    case 'combo_component_unavailable':
+      return 'Part of this combo has sold out.';
+    case 'item_price_changed':
+    case 'option_price_changed':
+      return 'The price changed on the menu. The bill now shows the new price.';
+    case 'option_unknown':
+      return 'An option on this line is no longer on the menu. Choose again.';
+    case 'option_unavailable':
+      return 'An option on this line is off right now. Choose again.';
+    case 'option_duplicate':
+      return 'An option was picked twice. Choose again.';
+    case 'group_min_selections':
+      return `Choose more${group}.`;
+    case 'group_max_selections':
+      return `Too many picked${group}. Choose again.`;
+    default:
+      return 'This line needs attention. Choose again.';
+  }
+}

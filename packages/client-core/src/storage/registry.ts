@@ -57,6 +57,35 @@ export const STORAGE_KEYS = {
     clearOn: 'logout',
     maxAgeMs: 24 * 60 * 60 * 1000,
   },
+  /**
+   * The open POS sale per user + business (PRD 03 POS-FR-14): line
+   * references, order type, table, `customerId`, discount and the create
+   * attempt key. No customer name, phone or email, and no prices.
+   */
+  posCart: {
+    name: 'pos-cart',
+    storage: 'local',
+    scope: 'user',
+    pii: false,
+    clearOn: 'logout',
+    maxAgeMs: 18 * 60 * 60 * 1000,
+  },
+  /** Till tile density on this device: `auto` (by the menu's photos), `photo` or `compact`. */
+  posTileDensity: {
+    name: 'pos-tile-density',
+    storage: 'local',
+    scope: 'device',
+    pii: false,
+    clearOn: 'never',
+  },
+  /** Print the KOT as soon as a takeaway order is created (device default until a business setting exists). */
+  posPrintKotOnCreate: {
+    name: 'pos-print-kot-on-create',
+    storage: 'local',
+    scope: 'device',
+    pii: false,
+    clearOn: 'never',
+  },
   /** The last signed-in user id, for the identity-switch purge (FND-FR-77). */
   lastUser: {
     name: 'last-user',
@@ -80,6 +109,15 @@ export function storageKey(def: StorageKeyDef, userId?: string): string {
     return `u:${userId}:${def.name}`;
   }
   return `${def.storage === 'session' ? 'session' : 'device'}:${def.name}`;
+}
+
+/**
+ * A user-scope key narrowed to one business (`u:<user>:pos-cart:<business>`),
+ * so switching business never shows another business's sale. Logout still
+ * clears it with every other `u:` key.
+ */
+export function businessScoped(def: StorageKeyDef, businessId: string): StorageKeyDef {
+  return { ...def, name: `${def.name}:${businessId}` };
 }
 
 function area(areas: StorageAreas, def: StorageKeyDef): Storage | null {

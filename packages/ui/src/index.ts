@@ -30,6 +30,11 @@ export { default as Combobox } from './combobox/Combobox.svelte';
 export { default as TimeInput } from './time-input/TimeInput.svelte';
 export { default as FileButton } from './file-button/FileButton.svelte';
 export { default as MoneyInput, type MoneyInputProps } from './money-input/MoneyInput.svelte';
+export { default as QuantityStepper } from './quantity-stepper/QuantityStepper.svelte';
+export {
+  default as SegmentedControl,
+  type SegmentOption,
+} from './segmented-control/SegmentedControl.svelte';
 export {
   finishMoneyInput,
   moneyMinorDigits,
@@ -82,6 +87,14 @@ export * from './data-table';
 export { default as ReorderList } from './reorder-list/ReorderList.svelte';
 export { default as Progress } from './progress/Progress.svelte';
 export { default as Badge } from './badge/Badge.svelte';
+export { default as Kbd } from './kbd/Kbd.svelte';
+export { default as ItemTile, TILE_TONES, type TileTone } from './item-tile/ItemTile.svelte';
+export { default as CategoryChip } from './category-chip/CategoryChip.svelte';
+export { default as TenderTiles, type TenderOption } from './tender-tiles/TenderTiles.svelte';
+export { default as Keypad, type KeypadKeyValue } from './keypad/Keypad.svelte';
+export { default as OptionGroup, type OptionChoice } from './option-group/OptionGroup.svelte';
+export { default as TableTile } from './table-tile/TableTile.svelte';
+export { default as TillRail, type TillRailItem } from './till-rail/TillRail.svelte';
 export { default as Avatar } from './avatar/Avatar.svelte';
 export { default as QrCode } from './qr-code/QrCode.svelte';
 export { default as StatusBadge } from './badge/StatusBadge.svelte';

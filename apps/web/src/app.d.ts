@@ -10,7 +10,10 @@ declare global {
       /** The palette for this response's <html data-palette> (the business's, else the default). */
       palette?: import('@ocopus/domain').BusinessPalette;
     }
-    // interface PageData {}
+    interface PageData {
+      /** A work surface (the POS) asks the tenant shell for the whole plane. */
+      shellFocus?: boolean;
+    }
     interface PageState {
       /** Shallow-routed overlays, so the back gesture closes them. */
       sheet?: 'more';

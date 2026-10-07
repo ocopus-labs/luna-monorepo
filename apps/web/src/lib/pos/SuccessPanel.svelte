@@ -1,0 +1,254 @@
+<script lang="ts">
+  import {
+    fetchOrderReceipt,
+    sendReceipt,
+    shortOrderNumber,
+    toPresentedError,
+    type PosCustomer,
+    type PosOrder,
+    type PosReceipt,
+    type ReceiptChannel,
+  } from '@ocopus/client-core';
+  import { Button, Field, Icon, Input, Kbd, Sheet, Skeleton, toast } from '@ocopus/ui';
+  import { onMount } from 'svelte';
+  import { browserStaffClient } from '$lib/session/staff';
+  import { money } from './money';
+  import { printElement } from './print';
+  import ReceiptDocument from './ReceiptDocument.svelte';
+
+  /**
+   * Paid, in the same place the payment was taken (pos-redesign-brief §9).
+   * The change to give stays the biggest thing on screen until the next
+   * order starts; nothing dismisses itself. Print, WhatsApp, email and the
+   * kitchen ticket sit in one row. Enter, a tap on any item, or the search
+   * starts the next order.
+   */
+  interface Props {
+    order: PosOrder;
+    businessId: string;
+    changeMinor: bigint | null;
+    customer: PosCustomer | null;
+    timezone: string;
+    canSend: boolean;
+    canPrintKot: boolean;
+    kotPrinted: boolean;
+    printingKot: boolean;
+    showKeys: boolean;
+    onPrintKot: () => void;
+    onNewOrder: () => void;
+  }
+
+  let {
+    order,
+    businessId,
+    changeMinor,
+    customer,
+    timezone,
+    canSend,
+    canPrintKot,
+    kotPrinted,
+    printingKot,
+    showKeys,
+    onPrintKot,
+    onNewOrder,
+  }: Props = $props();
+
+  const client = browserStaffClient();
+  const m = (minor: bigint) => money(minor, order.currency);
+  const number = $derived(order.orderNumber);
+  const short = $derived(shortOrderNumber(number));
+
+  let receipt = $state.raw<PosReceipt | null>(null);
+  let receiptError = $state<string | null>(null);
+  let viewOpen = $state(false);
+  let printRef = $state<HTMLElement | null>(null);
+  let newRef = $state<HTMLElement | null>(null);
+  let sendOpen = $state<ReceiptChannel | null>(null);
+  let recipient = $state('');
+  let sending = $state(false);
+
+  onMount(() => {
+    newRef?.focus();
+    fetchOrderReceipt(client, businessId, order.id)
+      .then((r) => (receipt = r))
+      .catch((e) => (receiptError = toPresentedError(e).message));
+  });
+
+  function openSend(channel: ReceiptChannel) {
+    sendOpen = sendOpen === channel ? null : channel;
+    recipient = channel === 'whatsapp' ? (customer?.phone ?? '') : '';
+  }
+
+  async function send(event: SubmitEvent) {
+    event.preventDefault();
+    if (!sendOpen || !recipient.trim()) return;
+    sending = true;
+    try {
+      await sendReceipt(client, businessId, order.id, sendOpen, recipient.trim());
+      toast.success(sendOpen === 'whatsapp' ? 'Receipt sent on WhatsApp' : 'Receipt emailed');
+      sendOpen = null;
+    } catch (e) {
+      toast.error("Couldn't send the receipt", { description: toPresentedError(e).message });
+    } finally {
+      sending = false;
+    }
+  }
+</script>
+
+<div
+  class="flex h-full min-h-0 animate-panel-in flex-col bg-canvas"
+  role="region"
+  aria-label="Paid"
+>
+  <div class="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-8 sm:px-8">
+    <div class="m-auto flex w-full max-w-xl flex-col gap-7">
+      <div class="flex animate-rise flex-col items-center gap-3 text-center">
+        <span
+          class="flex size-20 animate-scale-in items-center justify-center rounded-full bg-success-soft text-success ring-8 ring-success-soft/40"
+          aria-hidden="true"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            class="size-10"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.4"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M5 12.5l4.5 4.5L19 7.5" stroke-dasharray="24" class="animate-draw" />
+          </svg>
+        </span>
+        <p class="mt-2 text-base font-medium text-success">
+          Paid <span class="tabular-nums">{m(order.pricing.totalMinor)}</span>
+        </p>
+        <h2 class="text-[2rem] leading-10 font-bold tracking-tight text-foreground">
+          Order {short}
+        </h2>
+        <p class="text-sm text-muted-foreground">Order number {number}</p>
+      </div>
+
+      {#if changeMinor !== null}
+        <div
+          class="flex flex-col items-center gap-1 rounded-3xl bg-success-soft px-6 py-6 text-center text-success-soft-foreground"
+          aria-live="polite"
+        >
+          <span class="text-base font-medium">Change to give</span>
+          <span
+            class="text-[3rem] leading-[3.5rem] font-bold tracking-tight tabular-nums"
+            data-change>{m(changeMinor)}</span
+          >
+        </div>
+      {/if}
+
+      <div class="flex flex-col gap-3">
+        <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <Button
+            variant="secondary"
+            class="h-14 rounded-2xl"
+            disabled={!receipt}
+            onclick={() => printElement(printRef)}
+          >
+            <Icon name="printer" size={20} />Print
+          </Button>
+          {#if canSend}
+            <Button
+              variant="secondary"
+              class="h-14 rounded-2xl"
+              aria-expanded={sendOpen === 'whatsapp'}
+              onclick={() => openSend('whatsapp')}
+            >
+              <Icon name="chat" size={20} />WhatsApp
+            </Button>
+            <Button
+              variant="secondary"
+              class="h-14 rounded-2xl"
+              aria-expanded={sendOpen === 'email'}
+              onclick={() => openSend('email')}
+            >
+              <Icon name="mail" size={20} />Email
+            </Button>
+          {/if}
+          {#if canPrintKot}
+            <Button
+              variant="secondary"
+              class="h-14 rounded-2xl"
+              disabled={printingKot}
+              onclick={onPrintKot}
+            >
+              <Icon name="kitchen" size={20} />{kotPrinted ? 'Reprint KOT' : 'Print KOT'}
+            </Button>
+          {/if}
+        </div>
+        {#if sendOpen}
+          <form class="flex animate-rise items-end gap-2" onsubmit={send}>
+            <Field.Root class="flex-1" required>
+              <Field.Label
+                >{sendOpen === 'whatsapp' ? 'WhatsApp number' : 'Email address'}</Field.Label
+              >
+              <Input
+                bind:value={recipient}
+                type={sendOpen === 'email' ? 'email' : 'tel'}
+                inputmode={sendOpen === 'email' ? 'email' : 'tel'}
+                autocomplete="off"
+                class="h-12"
+              />
+            </Field.Root>
+            <Button type="submit" class="h-12" disabled={sending || !recipient.trim()}
+              >{sending ? 'Sending…' : 'Send'}</Button
+            >
+          </form>
+        {/if}
+        <Button
+          variant="link"
+          class="h-12 self-center px-0"
+          disabled={!receipt && !receiptError}
+          onclick={() => (viewOpen = true)}
+        >
+          View receipt
+        </Button>
+      </div>
+
+      <Button
+        bind:ref={newRef}
+        class="h-16 justify-between rounded-2xl px-5 text-lg font-semibold shadow-sm"
+        onclick={onNewOrder}
+      >
+        New order
+        {#if showKeys}<Kbd
+            class="border-primary-foreground/30 bg-primary-foreground/15 text-primary-foreground"
+            >Enter</Kbd
+          >{:else}<Icon name="arrow-right" size={20} />{/if}
+      </Button>
+      <p class="-mt-4 text-center text-sm text-muted-foreground">
+        Or tap the next item to start straight away.
+      </p>
+    </div>
+  </div>
+</div>
+
+<!-- Off screen: what Print sends to the printer. -->
+<div
+  aria-hidden="true"
+  class="pointer-events-none fixed top-0 left-[-200vw] w-[72mm] bg-background p-2"
+>
+  {#if receipt}<ReceiptDocument {receipt} {timezone} bind:ref={printRef} />{/if}
+</div>
+
+<Sheet.Root open={viewOpen} onOpenChange={(o) => (viewOpen = o)}>
+  <Sheet.Content side="right" class="w-[min(24rem,100%-2rem)]">
+    <Sheet.Header class="pr-12">
+      <Sheet.Title>Receipt</Sheet.Title>
+      <Sheet.Description>Order {short}</Sheet.Description>
+    </Sheet.Header>
+    {#if receipt}
+      <ReceiptDocument {receipt} {timezone} />
+    {:else if receiptError}
+      <p class="text-sm text-muted-foreground">{receiptError}</p>
+    {:else}
+      <div class="flex flex-col gap-2" aria-busy="true">
+        <Skeleton class="h-4 w-40" /><Skeleton class="h-32 w-full" />
+      </div>
+    {/if}
+  </Sheet.Content>
+</Sheet.Root>

@@ -1,0 +1,48 @@
+<script lang="ts">
+  import { formatDateTime, type PosKot } from '@ocopus/client-core';
+  import { ORDER_TYPE_LABELS } from './access';
+
+  /**
+   * The kitchen ticket as the server returned it (POS-FR-52): never the
+   * client cart. Kept off screen; `printElement` sends it to the printer.
+   */
+  let {
+    kot,
+    timezone,
+    ref = $bindable(null),
+  }: { kot: PosKot | null; timezone: string; ref?: HTMLElement | null } = $props();
+</script>
+
+<div
+  bind:this={ref}
+  aria-hidden="true"
+  class="pointer-events-none fixed top-0 left-[-200vw] w-[72mm] bg-background p-2 text-foreground"
+>
+  {#if kot}
+    <article class="flex flex-col gap-2 font-mono text-sm">
+      <header class="flex flex-col gap-0.5 border-b border-dashed pb-2">
+        <p class="text-base font-bold">
+          {kot.isReprint ? 'KOT · REPRINT' : 'KOT'} · {kot.orderNumber}
+        </p>
+        <p>
+          {ORDER_TYPE_LABELS[kot.orderType as keyof typeof ORDER_TYPE_LABELS] ??
+            kot.orderType}{kot.tableNumber ? ` · Table ${kot.tableNumber}` : ''}
+        </p>
+        <p>
+          {formatDateTime(kot.printedAt, { timeZone: timezone })}{kot.staffName
+            ? ` · ${kot.staffName}`
+            : ''}
+        </p>
+      </header>
+      <ul class="flex flex-col gap-1.5">
+        {#each kot.items as item, i (i)}
+          <li>
+            <p class="font-bold">{item.quantity} × {item.name}</p>
+            {#each item.details as d (d)}<p class="pl-4">- {d}</p>{/each}
+            {#if item.note}<p class="pl-4">Note: {item.note}</p>{/if}
+          </li>
+        {/each}
+      </ul>
+    </article>
+  {/if}
+</div>

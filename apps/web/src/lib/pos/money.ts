@@ -1,0 +1,21 @@
+import { formatMoney, fromMinorUnits, type PosPricing } from '@ocopus/client-core';
+
+/** Minor units → "₹1,23,456.50" (en-IN, the business currency). */
+export function money(minor: bigint, currency: string): string {
+  return formatMoney(fromMinorUnits(minor, currency), currency);
+}
+
+/** What the bill's total block shows (POS-FR-16..18). */
+export type QuoteView =
+  | { readonly status: 'empty' }
+  /** A quote for an older cart may still be shown dimmed while the new one loads. */
+  | { readonly status: 'updating'; readonly previous: PosPricing | null }
+  | { readonly status: 'ready'; readonly pricing: PosPricing }
+  | {
+      readonly status: 'error';
+      readonly message: string;
+      readonly code: string | null;
+      readonly retryAfter: number | null;
+    }
+  /** Lines that can't be priced until the cashier fixes them ("Choose again"). */
+  | { readonly status: 'blocked'; readonly message: string };
