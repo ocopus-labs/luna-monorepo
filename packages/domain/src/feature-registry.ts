@@ -305,6 +305,9 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
       // dependency reservations declares.
       'reservations',
       'menu',
+      // Every food vertical sends tickets to a kitchen or a bar, so the
+      // kitchen display is offered to all of them, not only restaurants.
+      'kds',
       'inventory',
       'expenses',
       'loyalty',
@@ -322,6 +325,7 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
     availableFeatures: [
       'tables',
       'menu',
+      'kds',
       'inventory',
       'expenses',
       'loyalty',
@@ -406,6 +410,7 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
     coreFeatures: ['pos', 'orders', 'customers'],
     availableFeatures: [
       'menu',
+      'kds',
       'inventory',
       'expenses',
       'analytics',
