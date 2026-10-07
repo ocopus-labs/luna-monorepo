@@ -118,6 +118,7 @@
   const station = $derived((stations.data ?? []).find((s) => s.id === stationId) ?? null);
   const stationGone = $derived(!!stationId && stations.isSuccess && !station);
   function chooseStation(id: string) {
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- local, not state
     const params = new URLSearchParams(appPage.url.searchParams);
     if (id === 'all') params.delete('stationId');
     else params.set('stationId', id);
@@ -181,6 +182,7 @@
   const allDay = $derived(allDayCounts(orders));
 
   // ── Arrivals, cancellations, all-ready: sound + flash (ORD-FR-58) ────
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- local, not state
   const seen = new Map<string, { lines: Map<string, string>; ready: boolean }>();
   let primed = false;
   const fresh = new SvelteSet<string>();
@@ -260,6 +262,7 @@
 
   // ── Complete with a 3 s undo (decision 2026-10-07) ───────────────────
   const completing = new SvelteMap<string, number>();
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- local, not state
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
   function complete(o: OrderView) {
     if (completing.has(o.id)) return;
@@ -465,7 +468,7 @@
       ]}
     />
     <span class="ml-auto flex items-center gap-1">
-      <ConnectionIndicator state={live.state.connection} pollSeconds={10} compact class="max-sm:hidden" />
+      <ConnectionIndicator state={live.indicator} pollSeconds={10} compact class="max-sm:hidden" />
       <span class="px-2 text-xl font-semibold tabular-nums max-sm:hidden">{clock}</span>
       <SoundGate state={sounds.state} {muted} onEnable={() => sounds.unlock()} onToggleMute={toggleMute} />
       <Button variant={allDayOpen ? 'secondary' : 'ghost'} size="touch" aria-pressed={allDayOpen} class="max-lg:hidden" onclick={toggleAllDay}>

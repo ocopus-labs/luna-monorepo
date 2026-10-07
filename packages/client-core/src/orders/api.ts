@@ -68,8 +68,8 @@ export const ordersKeys = {
     ['biz', businessId, 'orders', 'summary', filters] as const,
   stats: (businessId: string, date: string | null) =>
     ['biz', businessId, 'orders', 'stats', date ?? 'today'] as const,
-  approvals: (businessId: string, page: number) =>
-    ['biz', businessId, 'orders', 'approvals', page] as const,
+  approvals: (businessId: string, page: number, size: number) =>
+    ['biz', businessId, 'orders', 'approvals', page, size] as const,
   approvalCount: (businessId: string) => ['biz', businessId, 'orders', 'approval-count'] as const,
   order: (businessId: string, orderId: string) =>
     ['biz', businessId, 'orders', 'one', orderId] as const,

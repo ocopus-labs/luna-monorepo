@@ -39,7 +39,9 @@ class FakeSocket implements SocketLike {
   emit(event: string, ...args: unknown[]) {
     this.emitted.push({ event, args });
     const ack = args[1];
-    if (typeof ack === 'function') ack(this.ackWith(event, args[0]));
+    const answer = this.ackWith(event, args[0]);
+    // A NestJS handler that returns `{ event, data }` emits instead of acking.
+    if (typeof ack === 'function' && answer !== undefined) ack(answer);
   }
   connect() {
     this.connectCalls += 1;
@@ -197,6 +199,25 @@ describe('socket manager: ref-counted rooms (FND-FR-57)', () => {
     expect(socket.disconnectCalls).toBe(1);
     expect(socket.count()).toBe(0);
     expect(manager.rooms().size).toBe(0);
+  });
+
+  it('accepts a join answered by an event instead of the ack (NestJS WsResponse)', () => {
+    const { socket, manager } = setup();
+    socket.ackWith = () => undefined;
+    const sub = manager.acquire(biz, { 'order:created': () => {} });
+    const emit = socket.emit.bind(socket);
+    socket.emit = (event: string, ...args: unknown[]) => {
+      emit(event);
+      if (event === 'join:business') socket.fire('joined', { businessId: args[0] });
+    };
+    socket.open();
+    expect(sub.state.live).toBe(true);
+    const refused = setup();
+    refused.socket.ackWith = () => undefined;
+    const r = refused.manager.acquire(biz, {});
+    refused.socket.open();
+    refused.socket.fire('error', { code: 'FORBIDDEN', message: 'no' });
+    expect(r.state).toMatchObject({ live: false, refusal: 'FORBIDDEN' });
   });
 
   it('reads refusal codes from either ack shape', () => {

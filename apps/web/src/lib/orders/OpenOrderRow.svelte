@@ -48,7 +48,7 @@
   </div>
   <div class="flex min-h-11 items-center justify-between gap-3">
     <span class="text-[0.8125rem] text-muted-foreground">
-      {pay.label}{#if order.balanceDueMinor > 0n}{' · '}<span class="font-medium text-foreground tabular-nums"
+      {pay.label}{#if order.balanceDueMinor > 0n}<span class="mx-1" aria-hidden="true">·</span><span class="font-medium text-foreground tabular-nums"
           >{money(order.balanceDueMinor, order.currency)} due</span
         >{/if}
     </span>

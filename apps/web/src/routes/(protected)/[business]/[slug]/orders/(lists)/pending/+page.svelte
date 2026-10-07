@@ -59,6 +59,7 @@
   let view = $state<PendingView>(readPendingView(browserStorage()));
   const grouped = $derived.by(() => {
     if (view !== 'by-table') return null;
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- local, not state
     const tables = new Map<string, OrderView[]>();
     const rest: OrderView[] = [];
     for (const r of rows) {

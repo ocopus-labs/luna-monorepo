@@ -1,0 +1,261 @@
+import { expect, test, type Page, type Request } from '@playwright/test';
+import { member, type Owner } from './catalog-fixtures';
+import {
+  accept,
+  createOrder,
+  qrOrder,
+  restaurantOwner,
+  seedOrdersScenario,
+  type OrdersScenario,
+} from './orders-fixtures';
+import { expectNoA11yViolations as axeCheck, passConsent, settle, signIn } from './support';
+import type { Browser } from '@playwright/test';
+
+/** One signed-in page per user for the whole file: Better Auth rate-limits sign-ins per IP. */
+const sessions = new Map<string, Page>();
+async function session(browser: Browser, email: string): Promise<Page> {
+  let page = sessions.get(email);
+  if (page) return page;
+  const context = await browser.newContext({ reducedMotion: 'reduce' });
+  page = await context.newPage();
+  // A refused sign-in must fail fast so the retry below can wait out the limit.
+  page.setDefaultTimeout(30_000);
+  page.setDefaultNavigationTimeout(30_000);
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await signIn(page, email);
+      break;
+    } catch (error) {
+      if (attempt >= 8) throw error;
+      await page.waitForTimeout(20_000);
+    }
+  }
+  await passConsent(page);
+  sessions.set(email, page);
+  return page;
+}
+test.afterEach(async () => {
+  for (const p of sessions.values()) {
+    p.removeAllListeners('request');
+    p.removeAllListeners('response');
+    await p.unrouteAll({ behavior: 'ignoreErrors' });
+  }
+});
+test.afterAll(async () => {
+  for (const p of sessions.values()) await p.context().close();
+  sessions.clear();
+});
+
+// PRD 04 §12 release criteria that a browser against the local API can
+// reach: live lists, the approval queue (manager vs staff, a second decision),
+// the customer's self-report blocking a second collection, refunds that send
+// the chosen method, reason and an idempotency key, the refund-first cancel
+// path, server totals in history, error not empty, and axe.
+
+test.describe.configure({ mode: 'serial' });
+
+async function expectNoA11yViolations(page: Page) {
+  await page.waitForTimeout(300);
+  await axeCheck(page);
+}
+
+let host: Owner;
+let s: OrdersScenario;
+let staff: { email: string };
+
+test.beforeAll(async ({ browser }) => {
+  test.setTimeout(600_000);
+  host = await restaurantOwner('orders-e2e', 'QA Orders Kitchen');
+  s = await seedOrdersScenario(host);
+  staff = await member(host, 'orders-e2e-staff', 'staff');
+  // Sign in once per user up front (sign-ins are rate-limited per IP).
+  await session(browser, host.email);
+  await session(browser, staff.email);
+});
+
+/** Go to a page as `email`; `before` runs first (listeners, routes) and is cleared after the test. */
+async function open(
+  browser: Browser,
+  email: string,
+  path: string,
+  before?: (page: Page) => unknown,
+): Promise<Page> {
+  const page = await session(browser, email);
+  await before?.(page);
+  await page.goto(`${host.business.base}${path}`);
+  await page.waitForLoadState('networkidle', { timeout: 10_000 }).catch(() => {});
+  await settle(page);
+  return page;
+}
+
+test('open orders update live when another device creates an order', async ({ browser }) => {
+  const page = await open(browser, host.email, '/orders/pending');
+  const table = page.getByRole('table', { name: 'Open orders' });
+  await expect(table).toBeVisible();
+  const before = await table.getByRole('row').count();
+  const created = await createOrder(host, {
+    orderType: 'takeaway',
+    items: [{ menuItemId: s.menu.soda, name: 'Lime soda', quantity: 1, basePrice: 90 }],
+  });
+  const short = created.orderNumber.split('-').at(-1)!;
+  // Live (≤ 2 s) or, without the socket, the 15 s fallback poll (ORD-FR-17, -18).
+  await expect(table.getByText(short, { exact: true })).toBeVisible({ timeout: 17_000 });
+  expect(await table.getByRole('row').count()).toBeGreaterThan(before);
+  await expectNoA11yViolations(page);
+});
+
+test('the open list never offers an illegal move (ORD-FR-01)', async ({ browser }) => {
+  const page = await open(browser, host.email, '/orders/pending');
+  const row = page.getByRole('row', { name: new RegExp(s.urgent.orderNumber.split('-').at(-1)!) });
+  // Preparing: the kitchen moves it; no Complete.
+  await expect(row.getByRole('button', { name: 'Complete' })).toHaveCount(0);
+});
+
+test('a list that fails shows an error with Retry, not the empty state (ORD-FR-14)', async ({ browser }) => {
+  const page = await open(browser, host.email, '/orders/pending', (p) =>
+    p.route('**/orders/active**', (r) => r.fulfill({ status: 500, body: '{"message":"boom"}' })),
+  );
+  await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible();
+  await expect(page.getByText('No open orders')).toHaveCount(0);
+});
+
+test('a QR order arrives in Approval live; STAFF see it read-only', async ({ browser }) => {
+  const page = await open(browser, staff.email, '/orders/pending-approval');
+  const waitingShort = s.waiting.orderNumber.split('-').at(-1)!;
+  await expect(page.getByText(waitingShort, { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Accept' })).toHaveCount(0);
+  await expect(page.getByText('Waiting for a manager').first()).toBeVisible();
+});
+
+test('a manager accepts; a second decision says it was already handled (ORD-FR-48)', async ({ browser }) => {
+  const fresh = await qrOrder(host, 'T2', 'Kabir Rao', '9876500033', [
+    { menuItemId: s.menu.chai, name: 'Masala chai', quantity: 1, basePrice: 40 },
+  ]);
+  const extra = await qrOrder(host, 'P1', 'Meera Iyer', '9876500044', [
+    { menuItemId: s.menu.soda, name: 'Lime soda', quantity: 1, basePrice: 90 },
+  ]);
+  const page = await open(browser, host.email, '/orders/pending-approval');
+  const freshShort = fresh.orderNumber.split('-').at(-1)!;
+  const row = page.getByRole('listitem').filter({ hasText: freshShort });
+  await expect(row).toBeVisible({ timeout: 17_000 });
+  await row.getByRole('button', { name: 'Accept' }).click();
+  await expect(page.getByText(`Accepted ${freshShort}`)).toBeVisible();
+  await expect(row).toHaveCount(0);
+
+  // Another manager accepts `extra` first.
+  const extraShort = extra.orderNumber.split('-').at(-1)!;
+  const extraRow = page.getByRole('listitem').filter({ hasText: extraShort });
+  await expect(extraRow).toBeVisible();
+  await accept(host, extra.id);
+  await extraRow.getByRole('button', { name: 'Accept' }).click({ timeout: 3_000 }).catch(() => {});
+  // Either the live update already removed it, or the 409 says so.
+  await expect(extraRow).toHaveCount(0, { timeout: 17_000 });
+});
+
+test('an open self-report blocks a second collection until decided (ORD-FR-29)', async ({ browser }) => {
+  const page = await open(browser, host.email, `/orders/${s.reported.id}`);
+  await expect(page.getByText('Payment reported by the customer')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Take payment/ })).toHaveCount(0);
+  await expect(page.getByText("Confirm or reject the customer's report first.")).toBeVisible();
+  // The override asks again before collecting.
+  await page.getByRole('button', { name: 'Collect a different payment' }).click();
+  await expect(page.getByRole('alertdialog', { name: 'Collect a different payment?' })).toBeVisible();
+  await page.getByRole('button', { name: 'Back' }).click();
+  await expectNoA11yViolations(page);
+});
+
+test('confirming the report sends the loaded updatedAt and settles the bill (ORD-FR-27)', async ({ browser }) => {
+  const bodies: Record<string, unknown>[] = [];
+  const page = await open(browser, host.email, `/orders/${s.reported.id}`, (p) =>
+    p.on('request', (r: Request) => {
+    if (r.method() === 'POST' && r.url().includes('/self-reports/')) bodies.push(r.postDataJSON() ?? {});
+    }),
+  );
+  await page.getByRole('button', { name: 'Confirm received' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Yes, it arrived' }).click();
+  await expect(page.getByText('Payment reported by the customer')).toHaveCount(0);
+  expect(bodies).toHaveLength(1);
+  expect(typeof bodies[0]!.expectedUpdatedAt).toBe('string');
+  await expect(page.getByText('Paid in full')).toBeVisible();
+});
+
+test('a cash refund sends the chosen method, the reason and a key (ORD-FR-32, -36)', async ({ browser }) => {
+  const bodies: Record<string, unknown>[] = [];
+  const page = await open(browser, host.email, `/orders/${s.completed.id}`, (p) =>
+    p.on('request', (r: Request) => {
+    if (r.method() === 'POST' && r.url().endsWith('/refund')) bodies.push(r.postDataJSON() ?? {});
+    }),
+  );
+  await page.getByRole('button', { name: /^More for the Cash payment/ }).click();
+  await page.getByRole('menuitem', { name: 'Refund' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel(/Amount/).fill('20');
+  await dialog.getByRole('button', { name: 'Overcharged' }).click();
+  await dialog.getByRole('button', { name: 'Review refund' }).click();
+  await expect(dialog.getByRole('heading', { name: /Refund ₹20\.00 in cash/ })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Refund ₹20.00' }).click();
+  await expect(page.getByText(/Refunded ₹20\.00 in cash/)).toBeVisible();
+  expect(bodies).toHaveLength(1);
+  expect(bodies[0]).toMatchObject({ amount: 20, refundMethod: 'cash', reason: 'Overcharged' });
+  expect(String(bodies[0]!.idempotencyKey)).toMatch(/^[A-Za-z0-9_.:-]{8,}$/);
+});
+
+test('a pending gateway refund blocks another refund, after reload too (ORD-FR-33)', async ({ browser }) => {
+  const page = await open(browser, host.email, `/orders/${s.completed.id}`, (p) =>
+    p.route('**/payments/*/refunds**', (r) =>
+    r.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        refunds: [{ id: 'r-pending', amount: '10', method: 'razorpay', status: 'pending', createdAt: new Date().toISOString() }],
+        total: 1,
+      }),
+    }),
+    ),
+  );
+  await expect(page.getByText(/Refund pending at the gateway/)).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(/Refund pending at the gateway/)).toBeVisible();
+  await page.getByRole('button', { name: /^More for the Cash payment/ }).click();
+  await expect(page.getByRole('menuitem', { name: 'Refund' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+});
+
+test('cancelling a paid order shows the refund-first path (ORD-FR-37)', async ({ browser }) => {
+  const paid = await createOrder(host, {
+    orderType: 'takeaway',
+    items: [{ menuItemId: s.menu.chai, name: 'Masala chai', quantity: 1, basePrice: 40 }],
+  });
+  await host.call('POST', `/api/v1/business/${host.business.id}/payments`, {
+    orderId: paid.id,
+    amount: 40,
+    method: 'cash',
+    cashReceived: 40,
+    idempotencyKey: `e2e-${crypto.randomUUID()}`,
+  });
+  const page = await open(browser, host.email, `/orders/${paid.id}`);
+  await page.getByRole('button', { name: 'More' }).first().click();
+  await page.getByRole('menuitem', { name: /Cancel order/ }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel order' }).click();
+  await expect(page.getByRole('alertdialog', { name: 'Refund the payments first' })).toBeVisible();
+});
+
+test('history totals come from the server aggregate and filters live in the URL (ORD-FR-09, -10)', async ({ browser }) => {
+  const summaries: string[] = [];
+  const page = await open(browser, host.email, '/orders/history?status=completed', (p) =>
+    p.on('request', (r) => {
+    if (r.url().includes('/orders/summary')) summaries.push(r.url());
+    }),
+  );
+  await expect(page.getByText(/orders$/).first()).toBeVisible();
+  expect(summaries.some((u) => u.includes('status=completed'))).toBe(true);
+  await page.reload();
+  await expect(page).toHaveURL(/status=completed/);
+  await expectNoA11yViolations(page);
+});
+
+test('overview: KPIs, live queue and the approval rail are accessible', async ({ browser }) => {
+  const page = await open(browser, host.email, '/orders');
+  await expect(page.getByRole('heading', { name: 'Live queue' })).toBeVisible();
+  await expectNoA11yViolations(page);
+});

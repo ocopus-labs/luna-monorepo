@@ -32,6 +32,7 @@
 
   const today = $derived(dateKey(now.current, { timeZone: o.timezone }));
   const yesterday = $derived.by(() => {
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- local, not state
     const d = new Date(`${today}T00:00:00Z`);
     d.setUTCDate(d.getUTCDate() - 1);
     return d.toISOString().slice(0, 10);

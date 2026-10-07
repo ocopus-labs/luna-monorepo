@@ -3,6 +3,9 @@ import { useRoom } from '@ocopus/client-core/svelte';
 import { browser } from '$app/environment';
 import { publicEnv } from '$lib/env';
 
+/** Join refusals that stop the fallback poll: polling would only 403. */
+const BLOCKING: ReadonlySet<string> = new Set(['UNAUTHENTICATED', 'FORBIDDEN', 'BUSINESS_SUSPENDED', 'BUSINESS_DELETED']);
+
 export type OrderEventName = 'order:created' | 'order:updated' | 'order:completed' | 'item:status';
 export const ORDER_EVENTS: readonly OrderEventName[] = ['order:created', 'order:updated', 'order:completed', 'item:status'];
 
@@ -19,7 +22,12 @@ export function useOrdersLive(
   businessId: () => string | null,
   refresh: () => void,
   onEvent?: (name: OrderEventName, payload: unknown) => void,
-): { readonly state: RoomState; poll: (ms: number) => number | false } {
+): {
+  readonly state: RoomState;
+  /** For the Live indicator: live only once the join is acknowledged (FND-FR-59). */
+  readonly indicator: RoomState['connection'];
+  poll: (ms: number) => number | false;
+} {
   let timer: ReturnType<typeof setTimeout> | null = null;
   const schedule = () => {
     if (timer) clearTimeout(timer);
@@ -58,14 +66,17 @@ export function useOrdersLive(
     if (timer) clearTimeout(timer);
   });
 
-  const blocking = new Set(['UNAUTHENTICATED', 'FORBIDDEN', 'BUSINESS_SUSPENDED', 'BUSINESS_DELETED']);
   return {
     get state() {
       return room.state;
     },
+    get indicator() {
+      const s = room.state;
+      return s.live ? 'live' : s.connection === 'live' ? 'connecting' : s.connection;
+    },
     poll(ms: number) {
       if (room.state.live) return false;
-      if (room.state.refusal && blocking.has(room.state.refusal)) return false;
+      if (room.state.refusal && BLOCKING.has(room.state.refusal)) return false;
       return ms;
     },
   };

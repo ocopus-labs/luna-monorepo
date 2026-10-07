@@ -176,6 +176,35 @@ export function createSocketManager(options: SocketManagerOptions): SocketManage
       connection = everConnected ? 'reconnecting' : 'offline';
       notifyAll();
     });
+    // NestJS answers a join with an event (`joined`, `joined:display`, or
+    // `error {code}`) rather than the ack callback when the handler returns
+    // `{ event, data }`; accept both.
+    const confirm = (key: string) => {
+      const entry = rooms.get(key);
+      if (!entry) return;
+      entry.joined = true;
+      entry.refusal = null;
+      notify(entry);
+    };
+    on('joined', (data) => {
+      const id = (data as { businessId?: unknown } | undefined)?.businessId;
+      if (typeof id === 'string') confirm(`business:${id}`);
+    });
+    on('joined:display', (data) => {
+      const slug = (data as { slug?: unknown } | undefined)?.slug;
+      if (typeof slug === 'string') confirm(`display:${slug}`);
+    });
+    on('error', (data) => {
+      const code = ackRefusal({ event: 'error', data });
+      if (!code) return;
+      // The refusal belongs to a join still waiting for its answer.
+      for (const entry of rooms.values()) {
+        if (!entry.joined && entry.refusal === null) {
+          entry.refusal = code;
+          notify(entry);
+        }
+      }
+    });
     s.connect();
     return s;
   }

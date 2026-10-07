@@ -39,7 +39,7 @@ export function activeQuery(w: OrdersWorkspace) {
 /** Approval queue page (ORD-FR-46): every `pending_approval` order, any source, paged with `total`. */
 export function approvalsQuery(w: OrdersWorkspace, page: number, size = 50) {
   return {
-    queryKey: ordersKeys.approvals(w.page.businessId, page),
+    queryKey: ordersKeys.approvals(w.page.businessId, page, size),
     queryFn: () =>
       fetchOrders(w.client, w.page.businessId, { status: 'pending_approval', limit: size, offset: page * size }, w.page.timezone),
     refetchInterval: () => w.live.poll(POLL_INTERVALS.lists),

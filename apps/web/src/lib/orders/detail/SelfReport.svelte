@@ -7,7 +7,7 @@
     type PaymentView,
     type PolicyClient,
   } from '@ocopus/client-core';
-  import { Button, ConfirmDialog, Icon, toast } from '@ocopus/ui';
+  import { Button, ConfirmDialog, toast } from '@ocopus/ui';
   import { money } from '$lib/pos/money';
   import { tenderLabel } from '$lib/pos/tenders';
   import { timeLabel } from '../format';

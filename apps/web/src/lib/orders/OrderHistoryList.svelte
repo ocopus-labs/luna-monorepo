@@ -79,6 +79,7 @@
   const range = $derived((page.url.searchParams.get('range') as Range | null) ?? 'today');
   const todayKey = $derived(dateKey(Date.now(), { timeZone: o.timezone }));
   const yesterdayKey = $derived.by(() => {
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- local, not state
     const d = new Date(`${todayKey}T00:00:00Z`);
     d.setUTCDate(d.getUTCDate() - 1);
     return d.toISOString().slice(0, 10);
@@ -242,6 +243,7 @@
   });
 
   function setRange(next: string) {
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- local, not state
     const params = new URLSearchParams(page.url.searchParams);
     if (next === 'today') params.delete('range');
     else params.set('range', next);

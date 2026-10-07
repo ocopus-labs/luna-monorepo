@@ -20,7 +20,6 @@
     type Approval,
     type CartDiscount,
     type ManualTender,
-    type OrderView,
     type PaymentView,
     type PosOrder,
     type RefundState,

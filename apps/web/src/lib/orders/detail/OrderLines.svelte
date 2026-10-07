@@ -118,9 +118,9 @@
     <li class={cn('relative', isSel && 'bg-muted/50')}>
       {#if isSel}<span class="absolute inset-y-0 left-0 w-[3px] rounded-r bg-primary" aria-hidden="true"></span>{/if}
       <div class="flex items-start gap-3 py-3 pr-1 pl-3">
-        <button
-          type="button"
-          class="flex min-w-0 flex-1 cursor-pointer items-start gap-3 rounded-md text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-default"
+        <Button
+          variant="ghost"
+          class="h-auto min-w-0 flex-1 items-start justify-start gap-3 rounded-md px-0 py-0 text-left font-normal whitespace-normal hover:bg-transparent disabled:opacity-100"
           aria-expanded={isSel}
           disabled={cancelled}
           onclick={() => (selected = isSel ? null : line.id)}
@@ -136,7 +136,7 @@
               >
             {/if}
           </span>
-        </button>
+        </Button>
         <span class="flex shrink-0 flex-col items-end gap-1">
           <span class="text-[0.9375rem] tabular-nums {cancelled ? 'text-muted-foreground line-through' : 'text-foreground'}"
             >{money(line.totalMinor, order.currency)}</span

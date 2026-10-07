@@ -30,7 +30,6 @@
     () => orders?.businessId ?? null,
     () => orders && refreshLive(queryClient, orders.businessId),
   );
-  // svelte-ignore state_referenced_locally
   const workspace = {
     get page() {
       return orders;
@@ -96,7 +95,7 @@
             {today} · {timeZoneLabel(orders.timezone)}
           </p>
         </div>
-        <ConnectionIndicator state={live.state.connection} pollSeconds={15} class="mt-1 sm:hidden" />
+        <ConnectionIndicator state={live.indicator} pollSeconds={15} class="mt-1 sm:hidden" />
       </div>
       <div class="flex w-full flex-wrap items-start gap-2 sm:w-auto">
         {#if orders.access.kitchen}
@@ -104,7 +103,7 @@
             <KitchenEntry kitchen={orders.access.kitchen} businessId={orders.businessId} tenant={orders.tenant} />
           </span>
         {/if}
-        <ConnectionIndicator state={live.state.connection} pollSeconds={15} class="mt-2 max-sm:hidden" />
+        <ConnectionIndicator state={live.indicator} pollSeconds={15} class="mt-2 max-sm:hidden" />
         <form class="flex flex-1 flex-col gap-1 sm:flex-none" onsubmit={jump} role="search" aria-label="Jump to an order">
           <div class="relative">
             <Icon name="hash" class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
