@@ -132,12 +132,14 @@ export { default as SoundGate } from './sound-gate/SoundGate.svelte';
 
 // Tables, reservations and waitlist (tables-brief §12)
 export {
-  default as FloorPlan,
-  footprint as floorFootprint,
-  type FloorCanvas,
-  type FloorTable,
-  type FloorTone,
-} from './floor-plan/FloorPlan.svelte';
+  default as FloorCanvas,
+  type CanvasArea,
+  type CanvasPatch,
+} from './floor-canvas/FloorCanvas.svelte';
+export { default as TableShape, type CanvasTable, type CanvasTone } from './floor-canvas/TableShape.svelte';
+export { default as FixtureShape, type CanvasFixture } from './floor-canvas/FixtureShape.svelte';
+export { default as SelectionHandles, type Handle } from './floor-canvas/SelectionHandles.svelte';
+export { default as AlignmentGuides } from './floor-canvas/AlignmentGuides.svelte';
 export {
   default as Timeline,
   type TimelineBar,

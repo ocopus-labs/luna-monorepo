@@ -3,35 +3,38 @@
   import DateStepper from '../date-stepper/DateStepper.svelte';
   import TableTile from '../table-tile/TableTile.svelte';
   import Timeline from '../timeline/Timeline.svelte';
-  import FloorPlan, { type FloorTable } from './FloorPlan.svelte';
+  import FloorCanvas, { type CanvasPatch } from './FloorCanvas.svelte';
+  import { DEMO_AREA, DEMO_FIXTURES, DEMO_TABLES } from './demo-room';
 
   const { Story } = defineMeta({ title: 'Tables/Primitives', tags: ['autodocs'] });
-
-  const tables: FloorTable[] = [
-    { id: 't1', label: 'T1', description: 'T1, free, 4 seats', shape: 'square', capacity: 4, x: 180, y: 160, tone: 'free', lines: ['Free'] },
-    { id: 't2', label: 'T2', description: 'T2, seated 42 minutes', shape: 'square', capacity: 4, x: 360, y: 160, tone: 'seated', lines: ['42 m', '₹540'], turn: 0.46 },
-    { id: 't3', label: 'T3', description: 'T3, seated 1 h 40', shape: 'round', capacity: 4, x: 540, y: 160, tone: 'seated', lines: ['1 h 40', '₹1,860'], turn: 1, over: true },
-    { id: 't4', label: 'T4', description: 'T4, booked 19:30', shape: 'rectangle', capacity: 6, x: 780, y: 160, tone: 'booked', lines: ['19:30', 'Priya · 4'] },
-    { id: 't5', label: 'T5', description: 'T5, free, booked 20:00', shape: 'round', capacity: 2, x: 180, y: 380, tone: 'free', lines: ['Free', 'Booked 20:00'] },
-    { id: 't6', label: 'T6', description: 'T6, out of service', shape: 'square', capacity: 2, x: 360, y: 380, tone: 'out', lines: ['Out'] },
-    { id: 't7', label: 'T7', description: 'T7, seated, no order yet', shape: 'oval', capacity: 8, x: 640, y: 420, tone: 'seated', lines: ['8 m', 'No order'], turn: 0.1 },
-    { id: 't8', label: 'T8', description: 'T8, free, 10 seats', shape: 'rectangle', capacity: 10, x: 960, y: 600, tone: 'free', lines: ['Free'] },
-  ];
 </script>
 
-<Story name="Floor plan">
+<script lang="ts">
+  let selected = $state<string[]>(['T5']);
+  let tables = $state(DEMO_TABLES);
+  let fixtures = $state(DEMO_FIXTURES);
+  function apply(patches: CanvasPatch[]) {
+    const m = new Map(patches.map((p) => [p.id, p]));
+    tables = tables.map((t) => (m.has(t.id) ? { ...t, ...m.get(t.id) } : t));
+    fixtures = fixtures.map((f) => (m.has(f.id) ? { ...f, ...m.get(f.id) } : f));
+  }
+</script>
+
+<Story name="Floor canvas, service">
   {#snippet template()}
-    <div class="h-[540px] w-full max-w-5xl">
-      <FloorPlan tables={tables} selectedId="t2" label="Main hall floor plan" />
+    <div class="h-[560px] w-full max-w-6xl rounded-[20px] border bg-card">
+      <FloorCanvas area={DEMO_AREA} tables={DEMO_TABLES} fixtures={DEMO_FIXTURES} selected={['T2']} label="Ground floor" />
     </div>
   {/snippet}
 </Story>
 
-<Story name="Floor plan, seating mode">
+<Story name="Floor canvas, seating">
   {#snippet template()}
-    <div class="h-[540px] w-full max-w-5xl">
-      <FloorPlan
-        tables={tables.map((t) => ({ ...t, fits: t.tone === 'free' && t.capacity >= 4 }))}
+    <div class="h-[560px] w-full max-w-6xl rounded-[20px] border bg-card">
+      <FloorCanvas
+        area={DEMO_AREA}
+        tables={DEMO_TABLES.map((t) => ({ ...t, fits: t.tone === 'free' && t.capacity >= 4 }))}
+        fixtures={DEMO_FIXTURES}
         mode="seat"
         label="Pick a table for 4"
       />
@@ -39,14 +42,10 @@
   {/snippet}
 </Story>
 
-<Story name="Floor plan, edit layout">
+<Story name="Floor canvas, editor">
   {#snippet template()}
-    <div class="h-[540px] w-full max-w-5xl">
-      <FloorPlan
-        tables={tables.map((t) => (t.id === 't5' ? { ...t, save: 'failed' as const } : t))}
-        mode="edit"
-        label="Edit Main hall layout"
-      />
+    <div class="h-[560px] w-full max-w-6xl rounded-[20px] border bg-card">
+      <FloorCanvas area={DEMO_AREA} {tables} {fixtures} mode="edit" {selected} onselect={(ids) => (selected = ids)} ontransform={apply} label="Edit Ground floor" />
     </div>
   {/snippet}
 </Story>
@@ -66,14 +65,12 @@
           { id: 'main', label: 'Main hall', sub: '14 covers', header: true },
           { id: 't1', label: 'T1', sub: '4 seats' },
           { id: 't2', label: 'T2', sub: '4 seats' },
-          { id: 't4', label: 'T4', sub: '6 seats' },
         ]}
         bars={[
           { id: 'u1', rowId: 'none', start: 20 * 60, end: 21 * 60 + 30, label: 'Rohan · 2', tone: 'pending', description: 'Rohan, 2 guests, 20:00, pending' },
           { id: 'r1', rowId: 't1', start: 19 * 60, end: 20 * 60 + 30, label: 'Priya Sharma · 4', tone: 'confirmed', description: 'Priya Sharma, 4 guests, confirmed' },
           { id: 's2', rowId: 't2', start: 18 * 60 + 30, end: 20 * 60, label: 'Seated · 1 h 12', tone: 'session', description: 'Seated walk-in', passive: true, alert: true },
           { id: 'r2', rowId: 't2', start: 19 * 60 + 45, end: 21 * 60 + 15, label: 'Neha · 2', tone: 'confirmed', description: 'Neha, overlaps T2 still seated', alert: true },
-          { id: 'r3', rowId: 't4', start: 18 * 60, end: 19 * 60 + 30, label: 'Kapoor · 6', tone: 'seated', description: 'Kapoor, seated' },
         ]}
         oncell={() => {}}
         onbar={() => {}}

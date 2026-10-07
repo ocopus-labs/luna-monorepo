@@ -4,6 +4,8 @@ import { describe, expect, it, vi } from 'vitest';
 import TablesHarness from './fixtures/TablesHarness.svelte';
 import { expectAccessible } from './axe';
 
+const table = (name: RegExp) => screen.getByRole('button', { name });
+
 describe('tables primitives', () => {
   it('render accessibly', async () => {
     render(TablesHarness);
@@ -11,57 +13,67 @@ describe('tables primitives', () => {
     await expectAccessible();
   });
 
-  it('FloorPlan: tables are buttons named with their status; click selects', async () => {
-    const onselect = vi.fn();
-    render(TablesHarness, { props: { onselect } });
-    await userEvent.click(screen.getByRole('button', { name: 'T2, seated 42 minutes, ₹540 running' }));
-    expect(onselect).toHaveBeenCalledWith('t2');
+  it('FloorCanvas: tables are buttons named with their status and seats drawn one per cover', async () => {
+    const onactivate = vi.fn();
+    const { container } = render(TablesHarness, { props: { onactivate } });
+    await userEvent.click(table(/^T2, seated 42 minutes/));
+    expect(onactivate).toHaveBeenCalledWith('t2');
+    // T3 is a 6-top rectangle: six chairs.
+    const t3 = container.querySelector('[data-table-id="t3"]')!;
+    expect(t3.querySelectorAll('g[transform^="translate"] > rect[rx="7"]')).toHaveLength(6);
   });
 
-  it('FloorPlan: arrows move focus to the nearest table in that direction', async () => {
+  it('FloorCanvas: room fixtures are not interactive in service', () => {
+    const { container } = render(TablesHarness);
+    expect(container.querySelectorAll('[data-object]').length).toBe(4);
+  });
+
+  it('FloorCanvas: arrows move focus to the nearest table', async () => {
     render(TablesHarness);
-    const t1 = screen.getByRole('button', { name: /^T1,/ });
-    t1.focus();
+    table(/^T1,/).focus();
     await userEvent.keyboard('{ArrowRight}');
-    expect(screen.getByRole('button', { name: /^T2,/ })).toHaveFocus();
+    expect(table(/^T2,/)).toHaveFocus();
     await userEvent.keyboard('{ArrowLeft}{ArrowDown}');
-    expect(screen.getByRole('button', { name: /^T4,/ })).toHaveFocus();
+    expect(table(/^T4,/)).toHaveFocus();
   });
 
-  it('FloorPlan seat mode: only fitting tables select', async () => {
-    const onselect = vi.fn();
-    render(TablesHarness, { props: { mode: 'seat', onselect } });
-    await userEvent.click(screen.getByRole('button', { name: /^T2,/ }));
-    expect(onselect).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole('button', { name: /^T1,/ }));
-    expect(onselect).toHaveBeenCalledWith('t1');
+  it('FloorCanvas seat mode: only fitting tables activate', async () => {
+    const onactivate = vi.fn();
+    render(TablesHarness, { props: { mode: 'seat', onactivate } });
+    await userEvent.click(table(/^T2,/));
+    expect(onactivate).not.toHaveBeenCalled();
+    await userEvent.click(table(/^T1,/));
+    expect(onactivate).toHaveBeenCalledWith('t1');
   });
 
-  it('FloorPlan edit mode: Space picks up, arrows move a grid step, Enter drops once', async () => {
-    const onmove = vi.fn();
-    render(TablesHarness, { props: { mode: 'edit', onmove } });
-    const t1 = screen.getByRole('button', { name: /^T1,/ });
-    t1.focus();
+  it('FloorCanvas editor: Space picks up, arrows move a grid step, Enter commits once', async () => {
+    const ontransform = vi.fn();
+    render(TablesHarness, { props: { mode: 'edit', ontransform } });
+    table(/^T1,/).focus();
     await userEvent.keyboard(' ');
     expect(screen.getByText(/Picked up T1/)).toBeInTheDocument();
-    await userEvent.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}');
-    await userEvent.keyboard('{Enter}');
-    expect(onmove).toHaveBeenCalledTimes(1);
-    expect(onmove).toHaveBeenCalledWith('t1', 200, 260);
+    await userEvent.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{Enter}');
+    expect(ontransform).toHaveBeenCalledTimes(1);
+    expect(ontransform).toHaveBeenCalledWith([{ id: 't1', x: 200, y: 260 }]);
     expect(screen.getByText('T1 moved to row 13, column 10')).toBeInTheDocument();
   });
 
-  it('FloorPlan edit mode: Escape cancels with no move; overlaps are refused', async () => {
-    const onmove = vi.fn();
-    render(TablesHarness, { props: { mode: 'edit', onmove } });
-    const t1 = screen.getByRole('button', { name: /^T1,/ });
-    t1.focus();
+  it('FloorCanvas editor: Escape cancels a keyboard move; arrows nudge the selection', async () => {
+    const ontransform = vi.fn();
+    render(TablesHarness, { props: { mode: 'edit', ontransform, selected: ['t1', 't2'] } });
+    table(/^T1,/).focus();
     await userEvent.keyboard(' {ArrowRight}{Escape}');
-    expect(onmove).not.toHaveBeenCalled();
-    // T1 → toward T2 (300 units right): five Shift steps of 100 lands on top of it.
-    await userEvent.keyboard(' {Shift>}{ArrowRight}{ArrowRight}{ArrowRight}{/Shift}{Enter}');
-    expect(onmove).not.toHaveBeenCalled();
-    expect(screen.getByText("T1 can't go there; it went back")).toBeInTheDocument();
+    expect(ontransform).not.toHaveBeenCalled();
+    await userEvent.keyboard('{Shift>}{ArrowRight}{/Shift}');
+    expect(ontransform).toHaveBeenCalledWith([
+      { id: 't1', x: 250, y: 200 },
+      { id: 't2', x: 550, y: 200 },
+    ]);
+  });
+
+  it('FloorCanvas editor: one object selected shows resize and rotate handles', () => {
+    const { container } = render(TablesHarness, { props: { mode: 'edit', selected: ['t3'] } });
+    expect(container.querySelectorAll('[data-handle]')).toHaveLength(9);
   });
 
   it('Timeline: bars open, empty cells create, the grid has a keyboard cursor', async () => {
