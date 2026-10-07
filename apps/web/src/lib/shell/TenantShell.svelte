@@ -94,7 +94,9 @@
 
 {#snippet plan()}
   {#if planBadge}
-    <Badge tone="primary" aria-label="Plan: {planBadge}">{planBadge}</Badge>
+    <span data-rail-text
+      ><Badge tone="primary" aria-label="Plan: {planBadge}">{planBadge}</Badge></span
+    >
   {/if}
 {/snippet}
 
@@ -103,10 +105,14 @@
     {@render children()}
   </main>
 {:else}
-  <ShellPlanes contentClass="max-w-6xl" banner={pendingDeletion ? deletionBanner : undefined}>
+  <ShellPlanes
+    contentClass="max-w-6xl"
+    banner={pendingDeletion ? deletionBanner : undefined}
+    rail={page.data.shellRail === 'compact' ? 'compact' : 'full'}
+  >
     {#snippet railHeader()}
       <div class="flex flex-col gap-4">
-        <div class="flex items-center justify-between gap-2 px-3 pt-2">
+        <div class="flex items-center justify-between gap-2 px-3 pt-2" data-rail-item>
           <a href="/dashboard" class="-m-1 rounded-lg p-1" aria-label="{appName}, all businesses">
             <Brand name={appName} />
           </a>

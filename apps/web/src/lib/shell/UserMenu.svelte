@@ -36,11 +36,13 @@
     {#snippet child({ props })}
       <Button
         {...props}
+        data-rail-item={wide ? '' : undefined}
         variant="ghost"
         class={cn('gap-2 px-2', wide && 'h-auto w-full justify-start py-2 text-left')}
       >
         <Avatar name={displayName} src={user.image} size="sm" />
         <span
+          data-rail-hide
           class={cn(
             'max-w-40 truncate text-left',
             wide ? 'block min-w-0 flex-1' : compact ? 'hidden' : 'hidden sm:block',
@@ -57,10 +59,12 @@
           {/if}
         </span>
         <span class="sr-only">{displayName}{roleLabel ? `, ${roleLabel}` : ''}, account menu</span>
-        <Icon
-          name={wide ? 'chevrons-up-down' : 'chevron-down'}
-          class={cn('text-muted-foreground', !wide && 'hidden sm:block', compact && 'sm:hidden')}
-        />
+        <span data-rail-hide class="contents"
+          ><Icon
+            name={wide ? 'chevrons-up-down' : 'chevron-down'}
+            class={cn('text-muted-foreground', !wide && 'hidden sm:block', compact && 'sm:hidden')}
+          /></span
+        >
       </Button>
     {/snippet}
   </DropdownMenu.Trigger>

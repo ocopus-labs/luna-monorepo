@@ -591,12 +591,21 @@
               fixture={f}
               {px}
               selected={selectedSet.has(f.id) && selection.length > 1}
+              part="shape"
             />
           </g>
         {:else}
-          <g pointer-events="none" aria-hidden="true"><FixtureShape fixture={f} {px} /></g>
+          <g pointer-events="none" aria-hidden="true"
+            ><FixtureShape fixture={f} {px} part="shape" /></g
+          >
         {/if}
       {/each}
+      <!-- Fixture labels above every fixture (a door drawn over the entrance can't hide its tag). -->
+      <g pointer-events="none" aria-hidden="true">
+        {#each [...zones, ...others] as f (f.id)}
+          <FixtureShape fixture={f} {px} part="text" />
+        {/each}
+      </g>
 
       {#each shownTables as t (t.id)}
         {@const hit = Math.max(t.width, t.height, 48 * px)}
@@ -719,8 +728,11 @@
           onclick={() => zoomBy(1 / 1.25)}
           disabled={zoom <= 0.5}
         />
-        <span class="min-w-11 text-center text-[0.75rem] text-muted-foreground tabular-nums"
-          >{Math.round(zoom * 100)}%</span
+        <!-- The real zoom: screen pixels per layout unit (a centimetre), so a fitted room reads e.g. 46%. -->
+        <span
+          class="min-w-11 text-center text-[0.75rem] text-muted-foreground tabular-nums"
+          title={zoom === 1 ? 'Fitted to the room' : undefined}
+          ><span class="sr-only">Zoom </span>{Math.round(scale * 100)}%</span
         >
         <IconButton
           label="Zoom in"

@@ -140,7 +140,8 @@
   let highlight = $state<'free' | 'seated' | 'booked' | 'out' | null>(null);
   /** The toolbar's width: below 44rem the Plan/Cards switch moves into ⋯ so the bar stays one row. */
   let barWidth = $state(0);
-  const compactBar = $derived(barWidth > 0 && barWidth < 704);
+  const compactBar = $derived(barWidth > 0 && barWidth < 832);
+  let findFocused = $state(false);
   let selectedId = $state<string | null>(page.url.searchParams.get('table'));
   const selected = $derived(all.find((x) => x.id === selectedId) ?? null);
   // Collapsed by default below 1440 px so the plan is never squeezed (user feedback 2026-10-07).
@@ -495,6 +496,7 @@
   // ── Find a table (`/`) ──────────────────────────────────────────────
   let findEl = $state<HTMLInputElement | null>(null);
   let findError = $state<string | null>(null);
+  const findOpen = $derived(findFocused || find !== '' || findError !== null);
   function jump(event: SubmitEvent) {
     event.preventDefault();
     const q = find.trim().toLowerCase();
@@ -625,13 +627,13 @@
             <Button
               variant="ghost"
               size="sm"
-              class={cn('h-11 gap-1.5 px-1.5 font-normal', highlight === l.key && 'bg-muted')}
+              class={cn('h-11 gap-1 px-1.5 font-normal', highlight === l.key && 'bg-muted')}
               aria-pressed={highlight === l.key}
               aria-label="{l.label}: {stats.isError ? 'unknown' : (l.count ?? '…')}"
               onclick={() => (highlight = highlight === l.key ? null : l.key)}
             >
               <span aria-hidden="true" class={cn('size-3.5 rounded-[4px]', l.swatch)}></span>
-              <span class="text-[0.8125rem] text-muted-foreground @max-[60rem]:hidden"
+              <span class="text-[0.8125rem] text-muted-foreground @max-[44rem]:hidden"
                 >{l.label}</span
               >
               <span class="text-[0.8125rem] font-semibold text-foreground tabular-nums"
@@ -643,24 +645,31 @@
       </ul>
     {/if}
     <span class="flex-1"></span>
+    <!-- Find: a 44 px icon field that opens to type on focus and stays open while it holds text. -->
     <form
-      class="relative w-28 min-w-16 shrink @min-[76rem]:w-40"
+      class={cn(
+        'relative shrink-0 transition-[width] duration-150 motion-reduce:transition-none',
+        findOpen ? 'w-40' : 'w-11',
+      )}
       role="search"
       aria-label="Find a table"
       onsubmit={jump}
+      onfocusin={() => (findFocused = true)}
+      onfocusout={() => (findFocused = false)}
     >
       <Icon
         name="hash"
-        class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+        class="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
       />
       <Input
         bind:ref={findEl}
         bind:value={find}
         aria-label="Find table"
         aria-invalid={findError ? 'true' : undefined}
-        placeholder={findError ?? 'Find table'}
+        placeholder={findOpen ? (findError ?? 'Find table') : ''}
+        title="Find table"
         autocomplete="off"
-        class="h-11 w-full pl-9"
+        class={cn('h-11 w-full', findOpen ? 'pl-9' : 'cursor-pointer pr-0 pl-11')}
         oninput={() => (findError = null)}
       />
     </form>

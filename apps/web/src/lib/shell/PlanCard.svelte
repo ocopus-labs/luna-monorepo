@@ -14,7 +14,7 @@
     : 'border-warning/50 bg-warning-soft text-warning-soft-foreground'}"
 >
   <Icon name="warning" class="mt-0.5 size-4 shrink-0" />
-  <span class="flex flex-col gap-0.5">
+  <span class="flex flex-col gap-0.5" data-rail-text>
     <span class="font-semibold">{notice.title}</span>
     <span>{notice.body}</span>
     <span class="font-medium underline underline-offset-4">Manage billing</span>

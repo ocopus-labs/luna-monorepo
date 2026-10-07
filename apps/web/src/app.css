@@ -25,6 +25,37 @@ html {
     scrollbar-gutter: stable;
   }
 }
+/*
+ * The icon-only app rail (ShellPlanes `rail="compact"`, asked for by the floor
+ * plan below 1280 px). Text marked `data-rail-text` stays for screen readers;
+ * `data-rail-hide` goes; `data-rail-item` rows centre their icon. Unlayered,
+ * so it wins over the utilities on those elements.
+ */
+@media (min-width: 48rem) and (max-width: 79.99rem) {
+  [data-rail='compact'] {
+    width: 4.5rem;
+    padding-inline: 0.5rem;
+  }
+  [data-rail='compact'] [data-rail-text] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border-width: 0;
+  }
+  [data-rail='compact'] [data-rail-hide] {
+    display: none;
+  }
+  [data-rail='compact'] [data-rail-item] {
+    justify-content: center;
+    padding-inline: 0;
+  }
+}
+
 /* Till mode fills the screen and scrolls inside its own areas. */
 html:has(main[data-till]) {
   overflow: hidden;

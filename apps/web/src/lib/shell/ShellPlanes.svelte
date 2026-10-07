@@ -28,6 +28,11 @@
     banner?: Snippet;
     /** Width of the one content column every page of this shell shares. */
     contentClass?: string;
+    /**
+     * `compact`: below 1280 px the rail folds to icons (labels stay for screen
+     * readers). Styled in app.css through `data-rail-*` hooks on the rail's parts.
+     */
+    rail?: 'full' | 'compact';
     children: Snippet;
   }
 
@@ -38,6 +43,7 @@
     mobileHeader,
     banner,
     contentClass = 'max-w-4xl',
+    rail = 'full',
     children,
   }: Props = $props();
 </script>
@@ -51,6 +57,7 @@
 
 <div class="min-h-dvh bg-canvas sm:p-3 md:flex md:items-start md:gap-3">
   <aside
+    data-rail={rail}
     class="sticky top-3 hidden h-[calc(100dvh-1.5rem)] w-60 shrink-0 flex-col gap-5 rounded-[1.25rem] bg-sidebar p-3 text-sidebar-foreground md:flex lg:w-64"
   >
     {@render railHeader()}

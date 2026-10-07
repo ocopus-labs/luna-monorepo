@@ -140,7 +140,8 @@ export async function seedFloor(host: Owner): Promise<Record<string, string>> {
       { kind: 'wall', x: 0, y: 890, width: 620, height: 10, rotation: 0 },
       { kind: 'wall', x: 760, y: 890, width: 640, height: 10, rotation: 0 },
       { kind: 'door', x: 620, y: 810, width: 90, height: 80, rotation: 0 },
-      { kind: 'entrance', x: 600, y: 860, width: 130, height: 24, rotation: 0, label: 'Entrance' },
+      // The threshold in the wall's gap, below the door's swing.
+      { kind: 'entrance', x: 620, y: 880, width: 140, height: 20, rotation: 0, label: 'Entrance' },
       { kind: 'window', x: 380, y: 2, width: 200, height: 6, rotation: 0 },
       { kind: 'window', x: 700, y: 2, width: 200, height: 6, rotation: 0 },
       { kind: 'bar_counter', x: 1200, y: 60, width: 60, height: 420, rotation: 0, label: 'Bar' },
