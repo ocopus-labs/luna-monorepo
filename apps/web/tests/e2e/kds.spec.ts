@@ -89,10 +89,9 @@ test('a tap steps an item forward with one request (ORD-FR-51)', async ({ browse
     }),
   );
   const ticket = page.getByRole('article', { name: new RegExp(`^Order ${short(s.takeaway.orderNumber)}`) });
-  const item = ticket.getByRole('button', { name: /^1 Paneer tikka, Queued$/ });
+  const item = ticket.getByRole('button', { name: /^1\s*Paneer tikka\b.*Queued$/ });
   await item.click();
-  await item.click({ trial: true }).catch(() => {});
-  await expect(ticket.getByRole('button', { name: /^1 Paneer tikka, Preparing$/ })).toBeVisible();
+  await expect(ticket.getByRole('button', { name: /^1\s*Paneer tikka\b.*Preparing$/ })).toBeVisible();
   expect(writes.filter((p) => p.endsWith('/status'))).toHaveLength(1);
 });
 

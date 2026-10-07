@@ -57,7 +57,7 @@ describe('orders and kitchen primitives', () => {
     const ticket = screen.getByRole('article', {
       name: /^Order C2D4, T4 · Dine-in, 12 min, late by 4 min$/,
     });
-    await userEvent.click(within(ticket).getByRole('button', { name: '2 Masala dosa, Queued' }));
+    await userEvent.click(within(ticket).getByRole('button', { name: /^2\s*Masala dosa\b.*Queued$/ }));
     expect(onStep).toHaveBeenCalledWith('a');
     await userEvent.click(within(ticket).getByRole('button', { name: 'More for Paneer tikka' }));
     expect(onMenu).toHaveBeenCalledWith('b');

@@ -247,9 +247,6 @@
               (item.actionable || item.hasMenu) &&
               'cursor-pointer transition-colors hover:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring active:bg-accent',
           )}
-          aria-label={viewOnly || (!item.actionable && !item.hasMenu)
-            ? undefined
-            : `${item.quantity} ${item.name}, ${item.statusLabel}${item.actionable ? '' : ''}`}
           aria-disabled={item.busy ? 'true' : undefined}
           onpointerdown={(e: PointerEvent) => down(item, e)}
           onpointerup={up}
