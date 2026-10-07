@@ -52,6 +52,8 @@ import {
 import { defaultTargetMinutes } from './order-target-time';
 import { buildOrderReceipt } from './order-receipt';
 import { seatOrderAtTable, type TableSeatOutcome } from './order-table-session';
+import { isSpamReason, recordQrSpamReject } from 'src/lib/qr-abuse';
+import { ensureTableQrPin } from 'src/lib/tables/table-qr-pin';
 import { UsageTrackingService } from 'src/modules/subscription/usage-tracking.service';
 import { TableService } from 'src/modules/table/table.service';
 import { LoyaltyService } from 'src/modules/loyalty/loyalty.service';
@@ -1913,7 +1915,9 @@ export class OrderService {
     // under its lock, and the write is conditional on the status we checked.
     // Two terminals completing at once: the second waits, sees `completed`
     // and is refused, so inventory is deducted once (ORD-14).
-    const { order, previousStatus, existing, tableFreed } =
+    // BE-OO-29: a staff reject with reason "spam".
+    const spamReject = opts?.decision === 'reject' && isSpamReason(dto.reason);
+    const { order, previousStatus, existing, tableFreed, qrPaused } =
       await this.withLockedOrder(
       businessId,
       orderId,
@@ -2004,6 +2008,22 @@ export class OrderService {
             message: 'Only a manager can accept or reject this order.',
           });
         }
+        // BE-OO-30: a QR order over the business's prepay threshold is
+        // accepted only once it is paid (a confirmed UPI self-report or a
+        // gateway payment settles it).
+        if (
+          existing.status === 'pending_approval' &&
+          dto.status === 'active' &&
+          existing.prepayRequired === true &&
+          existing.paymentStatus !== 'paid'
+        ) {
+          throw new ConflictException({
+            code: 'PREPAYMENT_PENDING',
+            message:
+              'This order must be paid before it can be accepted. Confirm the customer payment first.',
+            details: { paymentStatus: existing.paymentStatus },
+          });
+        }
         const allowed = validTransitions[existing.status];
         if (allowed && !allowed.includes(dto.status)) {
           throw new BadRequestException(
@@ -2059,6 +2079,15 @@ export class OrderService {
           timestamps.completedAt = now;
         } else if (dto.status === 'cancelled') {
           timestamps.cancelledAt = now;
+          // A staff reject (BE-OO-28 `repeatRejectedDevice`, BE-OO-29 spam).
+          if (opts?.decision === 'reject') {
+            const marks = timestamps as OrderTimestamps & {
+              rejectedAt?: string;
+              rejectedAsSpam?: boolean;
+            };
+            marks.rejectedAt = now;
+            if (spamReject) marks.rejectedAsSpam = true;
+          }
           if (publicCancel) {
             const marks = timestamps as OrderTimestamps & {
               cancelledBy?: string;
@@ -2165,6 +2194,40 @@ export class OrderService {
           await clearGatewayAttempts(tx, businessId, orderId);
         }
 
+        // BE-OO-29: reject as spam blocks the device and phone (hashed) and
+        // may pause QR ordering on the table, in this transaction.
+        let qrPaused = false;
+        if (spamReject) {
+          const info = (existing.customerInfo ?? {}) as { phone?: unknown };
+          const qrTableId =
+            existing.orderSource === 'customer_qr' ? existing.tableId : null;
+          qrPaused = (
+            await recordQrSpamReject(tx, {
+              restaurantId: businessId,
+              orderId,
+              tableId: qrTableId,
+              deviceHash: existing.qrDeviceHash ?? null,
+              phone: typeof info.phone === 'string' ? info.phone : null,
+              staffId: auditUserId,
+            })
+          ).paused;
+          if (qrPaused) {
+            await tx.auditLog.create({
+              data: {
+                restaurantId: businessId,
+                userId: auditUserId,
+                action: 'table.qr_paused',
+                resource: 'table',
+                resourceId: qrTableId,
+                details: {
+                  reason: 'spam_rejects',
+                  orderNumber: existing.orderNumber,
+                } as object,
+              },
+            });
+          }
+        }
+
         // Deduct inventory on completion, inside the transaction (once: not
         // again for a recalled order).
         if (dto.status === 'completed' && !recalledBefore) {
@@ -2193,6 +2256,7 @@ export class OrderService {
           previousStatus: existing.status,
           existing,
           tableFreed,
+          qrPaused,
         };
       },
     );
@@ -2233,8 +2297,21 @@ export class OrderService {
         'session_ended',
       );
     }
+    if (qrPaused && existing.tableId) {
+      emitTableUpdated(
+        this.eventEmitter,
+        businessId,
+        existing.tableId,
+        order?.table?.status ?? (tableFreed ? 'available' : 'occupied'),
+        'qr',
+      );
+    }
 
-    return { message: `Order ${dto.status}`, order };
+    return {
+      message: `Order ${dto.status}`,
+      order,
+      ...(qrPaused && { tableQrPaused: true }),
+    };
   }
 
   async addItemsToOrder(
@@ -3757,12 +3834,17 @@ export class OrderService {
       },
     );
 
+    // BE-OO-26: with table PINs on, the KOT carries the session PIN so the
+    // server can hand it to the diners at the table (staff route only).
+    const tableQrPin = await this.tableQrPinForKot(businessId, order);
+
     return {
       message: isReprint ? 'KOT reprint logged' : 'KOT print logged',
       kot: {
         orderNumber: order.orderNumber,
         dailyNumber: order.dailyNumber ?? null,
         tableNumber: order.tableNumber,
+        ...(tableQrPin && { tableQrPin }),
         staffName: order.staffName,
         orderType: order.orderType,
         items: (order.items as unknown as OrderItem[]).filter(
@@ -3774,6 +3856,23 @@ export class OrderService {
         isReprint,
       },
     };
+  }
+
+  /** The table session's QR PIN for a dine-in KOT, when PINs are on. */
+  private async tableQrPinForKot(
+    businessId: string,
+    order: { tableId: string | null; orderType: string },
+  ): Promise<string | null> {
+    if (!order.tableId || order.orderType !== 'dine_in') return null;
+    const business = await this.prisma.restaurant.findUnique({
+      where: { id: businessId },
+      select: { settings: true },
+    });
+    const settings = business?.settings as {
+      ordering?: { qrTablePin?: unknown };
+    } | null;
+    if (settings?.ordering?.qrTablePin !== true) return null;
+    return ensureTableQrPin(this.prisma, businessId, order.tableId);
   }
 
   /**

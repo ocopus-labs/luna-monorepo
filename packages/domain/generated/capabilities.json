@@ -12,7 +12,7 @@
     "api/auth/(.*)",
     "api/customer-auth/(.*)"
   ],
-  "routeCount": 532,
+  "routeCount": 534,
   "routes": [
     {
       "method": "GET",
@@ -9416,6 +9416,59 @@
       "routePath": "/business/:businessId/tables/:id/maintenance",
       "controller": "TableController",
       "handler": "addMaintenanceLog",
+      "file": "src/modules/table/table.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "restaurant_owner",
+        "franchise_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "tables"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/tables/:id/qr-pin",
+      "routePath": "/business/:businessId/tables/:id/qr-pin",
+      "controller": "TableController",
+      "handler": "getQrPin",
+      "file": "src/modules/table/table.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "restaurant_owner",
+        "franchise_owner",
+        "manager",
+        "staff"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "tables"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/tables/:id/qr/resume",
+      "routePath": "/business/:businessId/tables/:id/qr/resume",
+      "controller": "TableController",
+      "handler": "resumeQr",
       "file": "src/modules/table/table.controller.ts",
       "mounted": true,
       "public": false,

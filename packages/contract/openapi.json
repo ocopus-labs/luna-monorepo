@@ -4152,12 +4152,25 @@
             "minItems": 1,
             "type": "array"
           },
+          "location": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DeliveryLocationDto"
+              }
+            ],
+            "description": "BE-OO-28: the device's location, only if the diner allowed it. A hint\nfor staff (`farFromStore`), never a reason to refuse the order."
+          },
           "specialInstructions": {
             "maxLength": 500,
             "type": "string"
           },
           "tableNumber": {
             "maxLength": 20,
+            "type": "string"
+          },
+          "tablePin": {
+            "description": "BE-OO-26: the table session's 4-digit PIN (ask staff), when the business\nhas `qrTablePin` on. Needed once per device per table session: 400\n`TABLE_PIN_REQUIRED` without it, 400 `TABLE_PIN_INVALID` when wrong, 429\n`TABLE_PIN_LOCKED` after 5 wrong tries in 10 minutes.",
+            "pattern": "^\\d{4}$",
             "type": "string"
           },
           "tableToken": {
@@ -5239,6 +5252,10 @@
           "tableNumber": {
             "nullable": true,
             "type": "string"
+          },
+          "tableQrPin": {
+            "description": "BE-OO-26: the table session's 4-digit QR PIN, on dine-in KOTs when the\nbusiness has `ordering.qrTablePin` on. Print it for the diners.",
+            "type": "string"
           }
         },
         "required": [
@@ -6292,6 +6309,10 @@
             },
             "type": "array"
           },
+          "prepayRequired": {
+            "description": "BE-OO-30: the QR order crossed the prepay threshold: accept is refused\n(409 `PREPAYMENT_PENDING`) until `paymentStatus` is `paid`.",
+            "type": "boolean"
+          },
           "pricing": {
             "$ref": "#/components/schemas/OrderPricingDto"
           },
@@ -6306,6 +6327,13 @@
           },
           "restaurantId": {
             "type": "string"
+          },
+          "riskFlags": {
+            "description": "BE-OO-28: staff hints on a QR order (`firstOrderOnTable`, `newDevice`,\n`farFromStore`, `repeatRejectedDevice`). Hints only; [] on other orders.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "staff": {
             "properties": {
@@ -6384,6 +6412,8 @@
           "items",
           "pricing",
           "customerInfo",
+          "riskFlags",
+          "prepayRequired",
           "createdAt",
           "updatedAt",
           "auditTrail",
@@ -6491,6 +6521,10 @@
             ],
             "type": "string"
           },
+          "prepayRequired": {
+            "description": "BE-OO-30: the QR order crossed the prepay threshold: accept is refused\n(409 `PREPAYMENT_PENDING`) until `paymentStatus` is `paid`.",
+            "type": "boolean"
+          },
           "pricing": {
             "$ref": "#/components/schemas/OrderPricingDto"
           },
@@ -6505,6 +6539,13 @@
           },
           "restaurantId": {
             "type": "string"
+          },
+          "riskFlags": {
+            "description": "BE-OO-28: staff hints on a QR order (`firstOrderOnTable`, `newDevice`,\n`farFromStore`, `repeatRejectedDevice`). Hints only; [] on other orders.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "staffId": {
             "nullable": true,
@@ -6554,6 +6595,8 @@
           "items",
           "pricing",
           "customerInfo",
+          "riskFlags",
+          "prepayRequired",
           "createdAt",
           "updatedAt"
         ],
@@ -7826,6 +7869,7 @@
       "RejectOrderDto": {
         "properties": {
           "reason": {
+            "description": "Free text for the customer and the audit. `spam` (BE-OO-29) also blocks\nthe order's device and phone from QR ordering here for 30 days, and the\nthird spam reject on one table within an hour pauses QR ordering on it.",
             "maxLength": 500,
             "type": "string"
           }
@@ -7846,6 +7890,10 @@
               "$ref": "#/components/schemas/RejectionRefundDto"
             },
             "type": "array"
+          },
+          "tableQrPaused": {
+            "description": "BE-OO-29: this spam reject was the third on the table within an hour, so\nQR ordering on the table is now paused (`table.qrPausedAt`).",
+            "type": "boolean"
           }
         },
         "required": [
@@ -10043,6 +10091,21 @@
       },
       "UpdateOrderingSettingsDto": {
         "properties": {
+          "qrPrepayAbove": {
+            "description": "BE-OO-30: QR orders above this total must be paid before staff accept\nthem; `null` turns it off, `0` means every QR order. Default null.",
+            "maximum": 1000000,
+            "minimum": 0,
+            "nullable": true,
+            "type": "number"
+          },
+          "qrRequireSeated": {
+            "description": "BE-OO-25: QR place only while the table is seated. Default true.",
+            "type": "boolean"
+          },
+          "qrTablePin": {
+            "description": "BE-OO-26: QR place needs the table session PIN. Default false.",
+            "type": "boolean"
+          },
           "requirePrepayment": {
             "type": "boolean"
           },
@@ -24400,6 +24463,70 @@
         ]
       }
     },
+    "/api/v1/business/{businessId}/tables/{id}/qr-pin": {
+      "get": {
+        "operationId": "TableController_getQrPin",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "BE-OO-26: the 4-digit QR PIN of the table's current session, generated\nnow if the session has none. `pin` is null when the table isn't seated.\nStaff only; the PIN is never on a public route.",
+        "tags": [
+          "Table"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/tables/{id}/qr/resume": {
+      "post": {
+        "operationId": "TableController_resumeQr",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "BE-OO-29: resume QR ordering on a table that three spam rejects paused\n(`qrPausedAt`). MANAGER+, audited. Idempotent.",
+        "tags": [
+          "Table"
+        ]
+      }
+    },
     "/api/v1/business/{businessId}/tables/{id}/session/end": {
       "post": {
         "operationId": "TableController_endSession",
@@ -27574,6 +27701,7 @@
             "description": ""
           }
         },
+        "summary": "Place a QR table order. Device: the `qr_did` cookie (set here when\nabsent) or the `x-device-id` header. QR anti-abuse refusals: 409\n`TABLE_NOT_SEATED` (BE-OO-25), 400 `TABLE_PIN_REQUIRED` / 400\n`TABLE_PIN_INVALID` / 429 `TABLE_PIN_LOCKED` (BE-OO-26), 409\n`TABLE_PENDING_LIMIT`, 429 `QR_DEVICE_LIMIT` / `QR_PHONE_LIMIT`\n(BE-OO-27), 403 `QR_ORDERING_BLOCKED`, 409 `TABLE_QR_PAUSED` (BE-OO-29).\n`order.prepayRequired` (BE-OO-30): pay before the restaurant accepts.",
         "tags": [
           "CustomerOrder"
         ]

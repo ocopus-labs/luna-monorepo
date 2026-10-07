@@ -460,6 +460,11 @@ export class SplitOrderDto {
 
 /** `POST …/orders/:orderId/reject`. */
 export class RejectOrderDto {
+  /**
+   * Free text for the customer and the audit. `spam` (BE-OO-29) also blocks
+   * the order's device and phone from QR ordering here for 30 days, and the
+   * third spam reject on one table within an hour pauses QR ordering on it.
+   */
   @IsOptional()
   @IsString()
   @MaxLength(500)

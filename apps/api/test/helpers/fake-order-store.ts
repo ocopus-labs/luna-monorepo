@@ -89,7 +89,12 @@ export function createFakeOrderStore(extra: Record<string, any> = {}) {
         return Promise.resolve(row ? { ...row, table: null } : null);
       }),
       count: jest.fn().mockResolvedValue(0),
+      // QR anti-abuse reads (BE-OO-25..28): no other orders by default.
+      findFirst: jest.fn().mockResolvedValue(null),
+      findMany: jest.fn().mockResolvedValue([]),
     },
+    // No QR spam blocks unless a test sets some (BE-OO-29).
+    qrBlock: { findFirst: jest.fn().mockResolvedValue(null) },
     auditLog: record('auditLog'),
     outboxEvent: record('outboxEvent'),
     orderItem: record('orderItem'),

@@ -65,6 +65,7 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { resolveBusinessPalette } from '@ocopus/domain';
 import { OnlineOrderService } from './online-order.service';
 import { CustomerOrderService } from './customer-order.service';
 
@@ -430,12 +431,22 @@ describe('CUS-09: QR self-order writes encrypted Customer PII', () => {
       restaurant: {
         findUnique: jest.fn().mockResolvedValue(restaurantWith('active')),
       },
-      table: { findUnique: jest.fn().mockResolvedValue({ id: 't-1' }) },
+      table: {
+        findUnique: jest
+          .fn()
+          .mockResolvedValue({ id: 't-1', status: 'occupied' }),
+      },
       menuItem: {
         findFirst: jest.fn().mockResolvedValue({
           categories: { items: [{ id: 'm-1', name: 'Tea', price: 20 }] },
         }),
       },
+      order: {
+        count: jest.fn().mockResolvedValue(0),
+        findFirst: jest.fn().mockResolvedValue(null),
+        findMany: jest.fn().mockResolvedValue([]),
+      },
+      qrBlock: { findFirst: jest.fn().mockResolvedValue(null) },
       customer,
       $transaction: (cb: (t: typeof tx) => unknown) => cb(tx),
     };
@@ -763,7 +774,12 @@ describe('U01 tracker map: a delivery order shows its area and courier', () => {
           ]),
         },
         restaurant: {
-          findUnique: jest.fn().mockResolvedValue({ name: 'Cafe', slug: 'cafe', logo: null }),
+          findUnique: jest.fn().mockResolvedValue({
+            name: 'Cafe',
+            slug: 'cafe',
+            logo: null,
+            settings: { palette: 'graphite' },
+          }),
         },
         delivery: {
           findFirst: jest.fn().mockResolvedValue({
@@ -782,8 +798,12 @@ describe('U01 tracker map: a delivery order shows its area and courier', () => {
       { isOrderPaymentConfigured: () => false } as never,
       none,
     );
-    const { order } = await service.getOrderByToken('tok');
+    const { order, business } = await service.getOrderByToken('tok');
+    // The restaurant's accent paints the tracker page.
+    expect(business?.palette).toBe('graphite');
+    expect(business?.palette).toBe(resolveBusinessPalette('graphite'));
     expect(order).toMatchObject({
+      prepayRequired: false,
       deliveryArea: { lat: 12.972, lng: 77.595 },
       deliveryStatus: 'in_transit',
       deliveryEstimatedMinutes: 25,
@@ -954,7 +974,17 @@ describe('online and QR use the POS tax rate source (round 2, item 6)', () => {
         restaurant: {
           findUnique: jest.fn().mockResolvedValue(flatRateBusiness),
         },
-        table: { findUnique: jest.fn().mockResolvedValue({ id: 't-1' }) },
+        table: {
+          findUnique: jest
+            .fn()
+            .mockResolvedValue({ id: 't-1', status: 'occupied' }),
+        },
+        order: {
+          count: jest.fn().mockResolvedValue(0),
+          findFirst: jest.fn().mockResolvedValue(null),
+          findMany: jest.fn().mockResolvedValue([]),
+        },
+        qrBlock: { findFirst: jest.fn().mockResolvedValue(null) },
         menuItem: { findFirst: jest.fn().mockResolvedValue(menu) },
         customer: {
           findFirst: jest.fn().mockResolvedValue({ id: 'c-1' }),

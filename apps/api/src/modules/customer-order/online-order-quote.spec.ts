@@ -223,12 +223,22 @@ function harness(
     restaurant: { findUnique: jest.fn().mockResolvedValue(restaurant) },
     menuItem: { findFirst: jest.fn().mockResolvedValue({ categories: menu }) },
     deliveryZone: { findMany: jest.fn().mockResolvedValue(zones) },
-    table: { findUnique: jest.fn().mockResolvedValue({ id: 't-1' }) },
+    // Seated (BE-OO-25).
+    table: {
+      findUnique: jest
+        .fn()
+        .mockResolvedValue({ id: 't-1', status: 'occupied' }),
+    },
     customer: {
       findFirst: jest.fn().mockResolvedValue({ id: 'c-1' }),
       findUnique: jest.fn().mockResolvedValue({ id: 'c-1' }),
     },
-    order: { count: jest.fn().mockResolvedValue(0) },
+    order: {
+      count: jest.fn().mockResolvedValue(0),
+      findFirst: jest.fn().mockResolvedValue(null),
+      findMany: jest.fn().mockResolvedValue([]),
+    },
+    qrBlock: { findFirst: jest.fn().mockResolvedValue(null) },
     $transaction: transaction,
   };
   const coupons = {
@@ -594,18 +604,40 @@ describe('BE-OO-18: the QR page checks its table on load', () => {
     const { qr, prisma } = harness();
     prisma.table.findUnique = jest
       .fn()
-      .mockResolvedValueOnce({ qrToken: 'tok-1' })
+      .mockResolvedValueOnce({
+        id: 't-4',
+        qrToken: 'tok-1',
+        status: 'occupied',
+      })
       .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce({ qrToken: 'tok-2' });
+      .mockResolvedValueOnce({
+        id: 't-4',
+        qrToken: 'tok-2',
+        status: 'occupied',
+      });
     (qr as any).qrService = {
       getUpiSettings: jest.fn().mockResolvedValue({ enabled: false }),
     };
     const ok = await qr.getPublicBusinessInfo('cafe', '4', 'tok-1');
-    expect(ok.table).toEqual({ tableNumber: '4', status: 'ok' });
+    expect(ok.table).toEqual({
+      tableNumber: '4',
+      status: 'ok',
+      seated: true,
+      pinRequired: false,
+      paused: false,
+    });
     const missing = await qr.getPublicBusinessInfo('cafe', '99', 'tok-1');
-    expect(missing.table?.status).toBe('invalid');
     const rotated = await qr.getPublicBusinessInfo('cafe', '4', 'tok-1');
-    expect(rotated.table?.status).toBe('invalid');
+    // An invalid QR says nothing else about the table (BE-OO-25).
+    for (const r of [missing, rotated]) {
+      expect(r.table).toEqual({
+        tableNumber: r === missing ? '99' : '4',
+        status: 'invalid',
+        seated: false,
+        pinRequired: false,
+        paused: false,
+      });
+    }
   });
 });
 

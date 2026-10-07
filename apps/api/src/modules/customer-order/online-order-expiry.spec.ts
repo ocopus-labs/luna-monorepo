@@ -53,7 +53,9 @@ describe('BE-OO-06: which orders expire', () => {
   it('gateway-prepaid online orders waiting for the restaurant', () => {
     for (const method of ['razorpay', 'stripe', 'dodo']) {
       expect(
-        isExpirableOnlineOrder(row({ customerInfo: { paymentMethod: method } })),
+        isExpirableOnlineOrder(
+          row({ customerInfo: { paymentMethod: method } }),
+        ),
       ).toBe(true);
     }
   });
@@ -65,6 +67,11 @@ describe('BE-OO-06: which orders expire', () => {
     expect(isExpirableOnlineOrder(row({ orderSource: 'customer_qr' }))).toBe(
       false,
     );
+    expect(
+      isExpirableOnlineOrder(
+        row({ orderSource: 'customer_qr', prepayRequired: false }),
+      ),
+    ).toBe(false);
     expect(isExpirableOnlineOrder(row({ status: 'active' }))).toBe(false);
     expect(isExpirableOnlineOrder(row({ paymentStatus: 'partial' }))).toBe(
       false,
@@ -81,6 +88,17 @@ describe('BE-OO-06: which orders expire', () => {
     expect(
       unpaidOrderExpiresAt(row({ customerInfo: { paymentMethod: 'cash' } })),
     ).toBeNull();
+    // BE-OO-30: the tracker shows the deadline on a prepay QR order.
+    expect(
+      unpaidOrderExpiresAt(
+        row({
+          orderSource: 'customer_qr',
+          prepayRequired: true,
+          customerInfo: {},
+          updatedAt: new Date('2026-10-07T11:10:00Z'),
+        }),
+      )?.toISOString(),
+    ).toBe('2026-10-07T11:40:00.000Z');
   });
 });
 
@@ -90,7 +108,6 @@ describe('BE-OO-06: the sweep', () => {
     await service.expireUnpaidOrders(NOW);
     const where = findMany.mock.calls[0][0].where;
     expect(where).toMatchObject({
-      orderSource: 'online',
       status: 'pending_approval',
       paymentStatus: 'pending',
       deletedAt: null,
@@ -98,10 +115,37 @@ describe('BE-OO-06: the sweep', () => {
     });
     // The gateway filter is in the query, so stale cash orders that are never
     // accepted can't fill every batch ahead of the ones that expire.
-    expect(where.OR).toEqual(
-      ['razorpay', 'stripe', 'dodo'].map((method) => ({
+    expect(where.OR).toEqual([
+      ...['razorpay', 'stripe', 'dodo'].map((method) => ({
+        orderSource: 'online',
         customerInfo: { path: ['paymentMethod'], equals: method },
       })),
+      // BE-OO-30: QR orders that must be prepaid expire too.
+      { orderSource: 'customer_qr', prepayRequired: true },
+    ]);
+  });
+
+  it('BE-OO-30: expires an unpaid prepay-required QR order, never a plain QR one', async () => {
+    const { service, expire } = harness([
+      row({
+        id: 'o-qr-prepay',
+        orderSource: 'customer_qr',
+        prepayRequired: true,
+        customerInfo: {},
+      }),
+      row({
+        id: 'o-qr',
+        orderSource: 'customer_qr',
+        prepayRequired: false,
+        customerInfo: {},
+      }),
+    ]);
+    const done = await service.expireUnpaidOrders(NOW);
+    expect(done).toEqual(['o-qr-prepay']);
+    expect(expire).toHaveBeenCalledWith(
+      'r-1',
+      'o-qr-prepay',
+      new Date('2026-10-07T11:30:00Z'),
     );
   });
 
@@ -127,7 +171,10 @@ describe('BE-OO-06: the sweep', () => {
         new ConflictException({ code: 'ORDER_NOT_CANCELLABLE' }),
       )
       .mockResolvedValueOnce(undefined);
-    const { service } = harness([row({ id: 'o-1' }), row({ id: 'o-2' })], expire);
+    const { service } = harness(
+      [row({ id: 'o-1' }), row({ id: 'o-2' })],
+      expire,
+    );
     const done = await service.expireUnpaidOrders(NOW);
     expect(done).toEqual(['o-2']);
     expect(Logger.prototype.error).not.toHaveBeenCalled();

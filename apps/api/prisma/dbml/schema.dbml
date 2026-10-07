@@ -31,6 +31,7 @@ Table restaurants {
   managerPins manager_pins [not null]
   managerApprovals manager_approvals [not null]
   gatewayAttempts pending_gateway_attempts [not null]
+  qrBlocks qr_blocks [not null]
   customers customers [not null]
   expenseCategories expense_categories [not null]
   expenses expenses [not null]
@@ -542,6 +543,12 @@ Table orders {
 (1, 2, 3 …), restarting each business-timezone day. Null on orders
 created before it existed; clients fall back to the order number\'s last part.']
   businessDay String [note: 'The business-timezone date (YYYY-MM-DD) the daily number belongs to.']
+  qrDeviceHash String [note: 'BE-OO-27/29: HMAC of the QR device id (`qr_did` cookie / `x-device-id`)
+that placed a customer_qr order; never the raw id. Null on other orders.']
+  riskFlags String[] [not null, note: 'BE-OO-28: hints for staff computed at QR place (`firstOrderOnTable`,
+`newDevice`, `farFromStore`, `repeatRejectedDevice`). Never block.']
+  prepayRequired Boolean [not null, default: false, note: 'BE-OO-30: the QR order total crossed `ordering.qrPrepayAbove`; staff
+can\'t accept it until it is paid.']
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
   customer customers
@@ -560,6 +567,28 @@ created before it existed; clients fall back to the order number\'s last part.']
     (restaurantId, idempotencyKey) [unique]
     (restaurantId, businessDay, dailyNumber) [unique]
   }
+}
+
+Table qr_blocks {
+  id String [pk]
+  restaurantId String [not null]
+  kind String [not null, note: '`device` | `phone`']
+  valueHash String [not null]
+  orderId String [note: 'The order that was rejected as spam (the latest one, on a renewal).']
+  createdBy String
+  expiresAt DateTime [not null]
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  restaurant restaurants [not null]
+
+  indexes {
+    (restaurantId, kind, valueHash) [unique]
+  }
+
+  Note: 'BE-OO-29: a device or phone that staff rejected a QR order from as spam.
+QR place refuses it (403 `QR_ORDERING_BLOCKED`) until `expiresAt` (30
+days). `valueHash` is an HMAC (`qrAbuseHash`), never the device id or the
+phone number.'
 }
 
 Table pending_gateway_attempts {
@@ -705,6 +734,8 @@ outside the API; deleting an area with tables is refused (409).']
   seatLayout Json [note: 'Chairs per side `{top,right,bottom,left,benchSides?}`; null = the
 default from `defaultSeatLayout` in `@ocopus/domain`.']
   currentSession Json
+  qrPausedAt DateTime [note: 'BE-OO-29: QR ordering paused on this table (three spam rejects in an
+hour) until staff resume it (`POST …/tables/:id/qr/resume`).']
   settings Json [not null]
   maintenanceLog Json[] [not null]
   createdAt DateTime [default: `now()`, not null]
@@ -2045,6 +2076,8 @@ Ref: orders.restaurantId > restaurants.id [delete: Cascade]
 Ref: orders.staffId > users.id [delete: Restrict]
 
 Ref: orders.tableId > tables.id
+
+Ref: qr_blocks.restaurantId > restaurants.id [delete: Cascade]
 
 Ref: pending_gateway_attempts.restaurantId > restaurants.id [delete: Cascade]
 

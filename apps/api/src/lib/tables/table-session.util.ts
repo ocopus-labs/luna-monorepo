@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { TABLE_STATUSES, type TableStatus } from '@ocopus/domain';
+import { generateTablePin } from 'src/lib/qr-abuse/qr-abuse';
 
 /** Where a session came from; stored on `currentSession.source`. */
 export type TableSessionSource =
@@ -54,6 +55,9 @@ export function buildTableSession(
     source: seed.source,
     staffId: seed.staffId,
     staffName: seed.staffName,
+    // BE-OO-26: every session gets its QR PIN (used only when the business
+    // turns `ordering.qrTablePin` on; staff reads only).
+    qrPin: generateTablePin(),
   };
   if (seed.orderId) session.orderId = seed.orderId;
   if (seed.orderNumber) session.orderNumber = seed.orderNumber;

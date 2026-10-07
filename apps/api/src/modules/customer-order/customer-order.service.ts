@@ -16,7 +16,10 @@ import { QrService } from 'src/modules/qr/qr.service';
 import { UsageTrackingService } from 'src/modules/subscription/usage-tracking.service';
 import { DodoService } from 'src/modules/subscription/dodo/dodo.service';
 import { TaxService } from 'src/modules/tax/tax.service';
-import { priceOrder, toPricingLines } from 'src/modules/tax/utils/order-pricing';
+import {
+  priceOrder,
+  toPricingLines,
+} from 'src/modules/tax/utils/order-pricing';
 import type { Prisma } from '@prisma/client';
 import { assertTableQrToken } from 'src/lib/tables';
 import { v4 as uuidv4 } from 'uuid';
@@ -64,6 +67,43 @@ import {
 } from './customer-cart-pricing';
 import { selfOrderDisabled } from './online-order-rules';
 import { unpaidOrderExpiresAt } from './online-order-expiry.service';
+import {
+  getQrCounterStore,
+  qrAbuseHash,
+  qrPhoneHash,
+  resolveQrDevice,
+  type QrDevice,
+} from 'src/lib/qr-abuse';
+import {
+  assertNotBlockedOrPaused,
+  assertQrLimits,
+  assertTablePin,
+  computeQrRiskFlags,
+  countQrOrder,
+  isTableSeated,
+  pinStillRequired,
+  qrPrepayRequired,
+  tableNotSeated,
+} from './qr-order-guard';
+
+/** A device id for a request that brought none (tests, internal calls). */
+const mintDevice = (): QrDevice => resolveQrDevice(undefined, undefined);
+
+/**
+ * The QR table check on `GET /public/order/:slug?table=&t=` (BE-OO-18, -25,
+ * -26, -29). `seated`/`pinRequired`/`paused` are only ever true for a valid
+ * QR (`status: 'ok'`), so an invalid one reveals nothing.
+ */
+export interface PublicTableState {
+  tableNumber: string;
+  status: 'ok' | 'invalid';
+  /** The table has an open session: QR place is allowed (BE-OO-25). */
+  seated: boolean;
+  /** This device must enter the table PIN before placing (BE-OO-26). */
+  pinRequired: boolean;
+  /** QR ordering is paused on this table until staff resume it (BE-OO-29). */
+  paused: boolean;
+}
 
 /**
  * Methods a customer may self-report: UPI and bank transfer only (Q5). Cash is
@@ -180,6 +220,7 @@ export class CustomerOrderService {
     slug: string,
     tableNumber?: string,
     tableToken?: string,
+    device?: QrDevice,
   ) {
     const restaurant = await this.prisma.restaurant.findUnique({
       where: { slug },
@@ -216,13 +257,16 @@ export class CustomerOrderService {
       .getUpiSettings(restaurant.id)
       .catch(() => null);
 
-    let table: { tableNumber: string; status: 'ok' | 'invalid' } | undefined;
+    let table: PublicTableState | undefined;
     if (tableNumber) {
       const row = await this.prisma.table.findUnique({
         where: {
-          restaurantId_tableNumber: { restaurantId: restaurant.id, tableNumber },
+          restaurantId_tableNumber: {
+            restaurantId: restaurant.id,
+            tableNumber,
+          },
         },
-        select: { qrToken: true },
+        select: { id: true, qrToken: true, status: true, qrPausedAt: true },
       });
       // One "invalid" for a missing table and a stale token, so the check
       // doesn't tell an anonymous caller which table numbers exist.
@@ -234,7 +278,33 @@ export class CustomerOrderService {
           status = 'invalid';
         }
       }
-      table = { tableNumber, status };
+      table = {
+        tableNumber,
+        status,
+        seated: false,
+        pinRequired: false,
+        paused: false,
+      };
+      // BE-OO-25/26/29, only for a valid QR: so the page can say "ask staff
+      // to seat you" or ask for the PIN before the diner builds a cart.
+      if (row && status === 'ok') {
+        const seated = await isTableSeated(this.prisma, restaurant.id, row);
+        const deviceHash = qrAbuseHash('device', (device ?? mintDevice()).id);
+        table = {
+          tableNumber,
+          status,
+          seated,
+          pinRequired:
+            ordering.qrTablePin &&
+            (await pinStillRequired(
+              this.prisma,
+              restaurant.id,
+              row.id,
+              deviceHash,
+            )),
+          paused: !!row.qrPausedAt,
+        };
+      }
     }
 
     return {
@@ -250,6 +320,9 @@ export class CustomerOrderService {
         palette: resolveBusinessPalette(settings?.palette),
         ordering: {
           requirePrepayment: ordering.requirePrepayment,
+          // BE-OO-30: QR orders above this total are paid before staff
+          // accept them (null = never, 0 = always).
+          qrPrepayAbove: ordering.qrPrepayAbove ?? null,
         },
         paymentMethods: {
           dodo: this.dodoService.isOrderPaymentConfigured(),
@@ -408,7 +481,15 @@ export class CustomerOrderService {
     };
   }
 
-  async placeCustomerOrder(slug: string, dto: CustomerPlaceOrderDto) {
+  /**
+   * `device` is the caller's QR device (`qr_did` cookie, else `x-device-id`;
+   * minted when neither came). Only its HMAC is stored (BE-OO-27).
+   */
+  async placeCustomerOrder(
+    slug: string,
+    dto: CustomerPlaceOrderDto,
+    device: QrDevice = mintDevice(),
+  ) {
     const restaurant = await this.prisma.restaurant.findUnique({
       where: { slug },
       select: {
@@ -418,6 +499,7 @@ export class CustomerOrderService {
         settings: true,
         currency: true,
         enabledFeatures: true,
+        address: true,
       },
     });
 
@@ -464,6 +546,37 @@ export class CustomerOrderService {
 
     // A rotated (or stripped) QR code no longer opens the table (Q57).
     assertTableQrToken(table.qrToken, dto.tableToken);
+
+    // ── QR anti-abuse (BE-OO-25..29): the QR itself is not a secret ──
+    const qrStore = getQrCounterStore();
+    const deviceHash = qrAbuseHash('device', device.id);
+    const phoneHash = qrPhoneHash(dto.customerPhone);
+    await assertNotBlockedOrPaused(this.prisma, {
+      restaurantId: restaurant.id,
+      table,
+      deviceHash,
+      phoneHash,
+    });
+    if (
+      ordering.qrRequireSeated &&
+      !(await isTableSeated(this.prisma, restaurant.id, table))
+    ) {
+      throw tableNotSeated();
+    }
+    if (ordering.qrTablePin) {
+      await assertTablePin(this.prisma, qrStore, {
+        restaurantId: restaurant.id,
+        tableId: table.id,
+        deviceHash,
+        tablePin: dto.tablePin,
+      });
+    }
+    await assertQrLimits(this.prisma, qrStore, {
+      restaurantId: restaurant.id,
+      tableId: table.id,
+      deviceHash,
+      phoneHash,
+    });
 
     // Check subscription order limit
     const limitCheck = await this.usageTrackingService.checkOrderLimit(
@@ -532,6 +645,17 @@ export class CustomerOrderService {
       tax: taxContext,
     });
 
+    // BE-OO-28 hints for staff (never block) and BE-OO-30 prepay.
+    const riskFlags = await computeQrRiskFlags(this.prisma, {
+      restaurantId: restaurant.id,
+      table,
+      deviceHash,
+      deviceMinted: device.minted,
+      location: dto.location,
+      businessAddress: restaurant.address,
+    });
+    const prepayRequired = qrPrepayRequired(ordering, pricing.total);
+
     const timestamps: OrderTimestamps = { placedAt: now };
     const auditTrail: OrderAuditEntry[] = [
       {
@@ -581,6 +705,9 @@ export class CustomerOrderService {
             priority: 'normal',
             timestamps: timestamps as unknown as object,
             auditTrail: auditTrail as unknown as object[],
+            qrDeviceHash: deviceHash,
+            riskFlags,
+            prepayRequired,
           },
           include: { table: true },
         });
@@ -618,6 +745,12 @@ export class CustomerOrderService {
 
     // Increment order usage
     await this.usageTrackingService.incrementOrderUsage(restaurant.id);
+    // BE-OO-27: the order counts against its device and phone caps.
+    await countQrOrder(qrStore, {
+      restaurantId: restaurant.id,
+      deviceHash,
+      phoneHash,
+    });
 
     // Emit WebSocket event — POS sees the order immediately
     this.orderGateway.emitOrderCreated(restaurant.id, order);
@@ -633,6 +766,7 @@ export class CustomerOrderService {
         pricing: order.pricing,
         tableNumber: order.tableNumber,
         createdAt: order.createdAt,
+        prepayRequired: order.prepayRequired === true,
       },
       trackingToken,
     };
@@ -666,6 +800,7 @@ export class CustomerOrderService {
         pricing: order.pricing,
         tableNumber: order.tableNumber,
         createdAt: order.createdAt,
+        prepayRequired: order.prepayRequired === true,
       },
       trackingToken: info.trackingToken as string,
       idempotentReplay: true as const,
@@ -745,7 +880,7 @@ export class CustomerOrderService {
 
     const business = await this.prisma.restaurant.findUnique({
       where: { id: order.restaurantId },
-      select: { name: true, slug: true, logo: true },
+      select: { name: true, slug: true, logo: true, settings: true },
     });
 
     // Delivery orders link to the delivery tracker (BE-45).
@@ -791,6 +926,8 @@ export class CustomerOrderService {
         createdAt: order.createdAt,
         updatedAt: order.updatedAt,
         estimatedCompletionTime: order.estimatedCompletionTime,
+        // BE-OO-30: the restaurant accepts this order only once it is paid.
+        prepayRequired: order.prepayRequired === true,
         cancelledBy:
           order.status === 'cancelled'
             ? timestamps.cancelledBy === 'customer'
@@ -832,7 +969,15 @@ export class CustomerOrderService {
           : null,
       },
       business: business
-        ? { name: business.name, slug: business.slug, logo: business.logo }
+        ? {
+            name: business.name,
+            slug: business.slug,
+            logo: business.logo,
+            // The restaurant's accent for the tracker page.
+            palette: resolveBusinessPalette(
+              (business.settings as Record<string, unknown> | null)?.palette,
+            ),
+          }
         : null,
     };
   }
@@ -1069,7 +1214,9 @@ export class CustomerOrderService {
       qrNote = note ?? `Order ${order.dailyNumber ?? order.orderNumber}`;
     }
     if (!(Number(qrAmount) > 0)) {
-      throw new BadRequestException('An amount or a tracking token is required');
+      throw new BadRequestException(
+        'An amount or a tracking token is required',
+      );
     }
     return this.qrService.generatePaymentQr(
       restaurant.id,
@@ -1163,7 +1310,9 @@ export class CustomerOrderService {
       feedback.rating < 1 ||
       feedback.rating > 5
     ) {
-      throw new BadRequestException('Rating must be a whole number from 1 to 5');
+      throw new BadRequestException(
+        'Rating must be a whole number from 1 to 5',
+      );
     }
 
     const order = await this.orderForToken(trackingToken);

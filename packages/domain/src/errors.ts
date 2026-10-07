@@ -449,6 +449,67 @@ export const ERROR_CODES = {
     description:
       'The table QR code was rotated (or the link is incomplete): the `tableToken` does not match the table. Scan the code on the table again.',
   },
+  // ── QR anti-abuse (BE-OO-25..30) ──────────────────────────────────────
+  TABLE_NOT_SEATED: {
+    httpStatus: 409,
+    area: 'tables',
+    description:
+      'QR place refused: the table has no open session (nobody seated it and no order is open on it) while `ordering.qrRequireSeated` is on (BE-OO-25). Show "Ask a staff member to seat you".',
+  },
+  TABLE_PIN_REQUIRED: {
+    httpStatus: 400,
+    area: 'tables',
+    description:
+      'QR place needs the table PIN (`tablePin`): `ordering.qrTablePin` is on and this device has not entered it for the current table session (BE-OO-26).',
+  },
+  TABLE_PIN_INVALID: {
+    httpStatus: 400,
+    area: 'tables',
+    description:
+      'The table PIN is wrong (BE-OO-26). `details.attemptsLeft` is how many tries remain before `TABLE_PIN_LOCKED`.',
+  },
+  TABLE_PIN_LOCKED: {
+    httpStatus: 429,
+    area: 'rate-limit',
+    description:
+      'Too many wrong table PINs from this device for this table: 5 in 10 minutes (BE-OO-26). Ask staff, or try again later.',
+  },
+  TABLE_PENDING_LIMIT: {
+    httpStatus: 409,
+    area: 'orders',
+    description:
+      'The table already has 2 QR orders waiting for the restaurant to accept them (BE-OO-27). Wait for staff to accept one.',
+  },
+  QR_DEVICE_LIMIT: {
+    httpStatus: 429,
+    area: 'rate-limit',
+    description:
+      'This device has placed too many QR orders at this business in the last hour (BE-OO-27).',
+  },
+  QR_PHONE_LIMIT: {
+    httpStatus: 429,
+    area: 'rate-limit',
+    description:
+      'This phone number has placed too many QR orders at this business in the last hour (BE-OO-27).',
+  },
+  QR_ORDERING_BLOCKED: {
+    httpStatus: 403,
+    area: 'orders',
+    description:
+      'QR ordering is unavailable to this device or phone: staff rejected an order from it as spam in the last 30 days (BE-OO-29). Generic message; show "Ordering is unavailable, please ask staff".',
+  },
+  TABLE_QR_PAUSED: {
+    httpStatus: 409,
+    area: 'tables',
+    description:
+      'QR ordering is paused for this table (three spam rejects within an hour, BE-OO-29) until staff resume it. Generic message; ask staff.',
+  },
+  PREPAYMENT_PENDING: {
+    httpStatus: 409,
+    area: 'orders',
+    description:
+      'The QR order must be paid before it can be accepted (`ordering.qrPrepayAbove`, BE-OO-30). Confirm the customer payment first.',
+  },
 
   FLOOR_LAYOUT_CONFLICT: {
     httpStatus: 409,

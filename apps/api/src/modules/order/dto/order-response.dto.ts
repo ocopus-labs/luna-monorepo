@@ -108,6 +108,16 @@ export class OrderDto {
   estimatedCompletionTime?: Date | null;
   /** When the order was completed; the BE-ORD-02 filter reads this. */
   actualCompletionTime?: Date | null;
+  /**
+   * BE-OO-28: staff hints on a QR order (`firstOrderOnTable`, `newDevice`,
+   * `farFromStore`, `repeatRejectedDevice`). Hints only; [] on other orders.
+   */
+  riskFlags: string[];
+  /**
+   * BE-OO-30: the QR order crossed the prepay threshold: accept is refused
+   * (409 `PREPAYMENT_PENDING`) until `paymentStatus` is `paid`.
+   */
+  prepayRequired: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -215,6 +225,11 @@ export class RejectOrderResponseDto {
   order: OrderDto;
   /** Present when the order was prepaid and refunded before cancelling. */
   refunds?: RejectionRefundDto[];
+  /**
+   * BE-OO-29: this spam reject was the third on the table within an hour, so
+   * QR ordering on the table is now paused (`table.qrPausedAt`).
+   */
+  tableQrPaused?: boolean;
 }
 
 export class CreateOrderResponseDto {
@@ -258,6 +273,11 @@ export class KotPayloadDto {
   /** BE-ORD-11 call number; null on older orders. */
   dailyNumber?: number | null;
   tableNumber?: string | null;
+  /**
+   * BE-OO-26: the table session's 4-digit QR PIN, on dine-in KOTs when the
+   * business has `ordering.qrTablePin` on. Print it for the diners.
+   */
+  tableQrPin?: string;
   staffName?: string | null;
   orderType: string;
   /** The order's non-cancelled lines. */

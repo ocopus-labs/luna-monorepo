@@ -5082,6 +5082,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/tables/{id}/qr-pin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * BE-OO-26: the 4-digit QR PIN of the table's current session, generated
+         *     now if the session has none. `pin` is null when the table isn't seated.
+         *     Staff only; the PIN is never on a public route.
+         */
+        get: operations["TableController_getQrPin"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/tables/{id}/qr/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * BE-OO-29: resume QR ordering on a table that three spam rejects paused
+         *     (`qrPausedAt`). MANAGER+, audited. Idempotent.
+         */
+        post: operations["TableController_resumeQr"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/tables/{id}/session/end": {
         parameters: {
             query?: never;
@@ -6624,6 +6665,15 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * Place a QR table order. Device: the `qr_did` cookie (set here when
+         *     absent) or the `x-device-id` header. QR anti-abuse refusals: 409
+         *     `TABLE_NOT_SEATED` (BE-OO-25), 400 `TABLE_PIN_REQUIRED` / 400
+         *     `TABLE_PIN_INVALID` / 429 `TABLE_PIN_LOCKED` (BE-OO-26), 409
+         *     `TABLE_PENDING_LIMIT`, 429 `QR_DEVICE_LIMIT` / `QR_PHONE_LIMIT`
+         *     (BE-OO-27), 403 `QR_ORDERING_BLOCKED`, 409 `TABLE_QR_PAUSED` (BE-OO-29).
+         *     `order.prepayRequired` (BE-OO-30): pay before the restaurant accepts.
+         */
         post: operations["CustomerOrderController_placeCustomerOrder"];
         delete?: never;
         options?: never;
@@ -8386,8 +8436,20 @@ export interface components {
              */
             idempotencyKey?: string;
             items: components["schemas"]["CustomerOrderItemDto"][];
+            /**
+             * @description BE-OO-28: the device's location, only if the diner allowed it. A hint
+             *     for staff (`farFromStore`), never a reason to refuse the order.
+             */
+            location?: components["schemas"]["DeliveryLocationDto"];
             specialInstructions?: string;
             tableNumber: string;
+            /**
+             * @description BE-OO-26: the table session's 4-digit PIN (ask staff), when the business
+             *     has `qrTablePin` on. Needed once per device per table session: 400
+             *     `TABLE_PIN_REQUIRED` without it, 400 `TABLE_PIN_INVALID` when wrong, 429
+             *     `TABLE_PIN_LOCKED` after 5 wrong tries in 10 minutes.
+             */
+            tablePin?: string;
             /**
              * @description The `t` query param of the table's QR URL (BE-TBL-05). Required once the
              *     table has a tokenised code: a missing or rotated token is 403
@@ -8697,6 +8759,11 @@ export interface components {
             reprintedAt?: string;
             staffName?: string | null;
             tableNumber?: string | null;
+            /**
+             * @description BE-OO-26: the table session's 4-digit QR PIN, on dine-in KOTs when the
+             *     business has `ordering.qrTablePin` on. Print it for the diners.
+             */
+            tableQrPin?: string;
         };
         KotPrintResponseDto: {
             kot: components["schemas"]["KotPayloadDto"];
@@ -9018,10 +9085,20 @@ export interface components {
             paymentStatus: "pending" | "partially_refunded" | "refunded" | "partial" | "paid";
             /** @description Payment rows on the order (Prisma rows; Decimals as strings). */
             payments: Record<string, never>[];
+            /**
+             * @description BE-OO-30: the QR order crossed the prepay threshold: accept is refused
+             *     (409 `PREPAYMENT_PENDING`) until `paymentStatus` is `paid`.
+             */
+            prepayRequired: boolean;
             pricing: components["schemas"]["OrderPricingDto"];
             /** @enum {string} */
             priority: "normal" | "low" | "high" | "urgent";
             restaurantId: string;
+            /**
+             * @description BE-OO-28: staff hints on a QR order (`firstOrderOnTable`, `newDevice`,
+             *     `farFromStore`, `repeatRejectedDevice`). Hints only; [] on other orders.
+             */
+            riskFlags: string[];
             staff?: {
                 email: string;
                 id: string;
@@ -9082,10 +9159,20 @@ export interface components {
             orderType: "delivery" | "online" | "dine_in" | "takeaway";
             /** @enum {string} */
             paymentStatus: "pending" | "partially_refunded" | "refunded" | "partial" | "paid";
+            /**
+             * @description BE-OO-30: the QR order crossed the prepay threshold: accept is refused
+             *     (409 `PREPAYMENT_PENDING`) until `paymentStatus` is `paid`.
+             */
+            prepayRequired: boolean;
             pricing: components["schemas"]["OrderPricingDto"];
             /** @enum {string} */
             priority: "normal" | "low" | "high" | "urgent";
             restaurantId: string;
+            /**
+             * @description BE-OO-28: staff hints on a QR order (`firstOrderOnTable`, `newDevice`,
+             *     `farFromStore`, `repeatRejectedDevice`). Hints only; [] on other orders.
+             */
+            riskFlags: string[];
             staffId?: string | null;
             staffName?: string | null;
             /** @enum {string} */
@@ -9482,6 +9569,11 @@ export interface components {
             reason: string;
         };
         RejectOrderDto: {
+            /**
+             * @description Free text for the customer and the audit. `spam` (BE-OO-29) also blocks
+             *     the order's device and phone from QR ordering here for 30 days, and the
+             *     third spam reject on one table within an hour pauses QR ordering on it.
+             */
             reason?: string;
         };
         RejectOrderResponseDto: {
@@ -9489,6 +9581,11 @@ export interface components {
             order: components["schemas"]["OrderDto"];
             /** @description Present when the order was prepaid and refunded before cancelling. */
             refunds?: components["schemas"]["RejectionRefundDto"][];
+            /**
+             * @description BE-OO-29: this spam reject was the third on the table within an hour, so
+             *     QR ordering on the table is now paused (`table.qrPausedAt`).
+             */
+            tableQrPaused?: boolean;
         };
         RejectSelfReportDto: {
             expectedUpdatedAt: string;
@@ -10151,6 +10248,15 @@ export interface components {
             status: "active" | "ready" | "cancelled" | "completed" | "refunded" | "preparing" | "serving";
         };
         UpdateOrderingSettingsDto: {
+            /**
+             * @description BE-OO-30: QR orders above this total must be paid before staff accept
+             *     them; `null` turns it off, `0` means every QR order. Default null.
+             */
+            qrPrepayAbove?: number | null;
+            /** @description BE-OO-25: QR place only while the table is seated. Default true. */
+            qrRequireSeated?: boolean;
+            /** @description BE-OO-26: QR place needs the table session PIN. Default false. */
+            qrTablePin?: boolean;
             requirePrepayment?: boolean;
             selfOrderEnabled?: boolean;
         };
@@ -18963,6 +19069,46 @@ export interface operations {
         };
         responses: {
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    TableController_getQrPin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    TableController_resumeQr: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
