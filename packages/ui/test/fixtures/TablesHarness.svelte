@@ -1,43 +1,49 @@
 <script lang="ts">
-  import { DateStepper, FloorPlan, TableTile, Timeline, type FloorTable } from '../../src';
+  import { DateStepper, FloorCanvas, TableTile, Timeline, type CanvasPatch, type CanvasTable } from '../../src';
+  import { DEMO_FIXTURES } from '../../src/floor-canvas/demo-room';
 
   let {
     mode = 'view',
+    onactivate = () => {},
     onselect = () => {},
-    onmove = () => {},
+    ontransform = () => {},
     onbar = () => {},
     oncell = () => {},
     onday = () => {},
+    selected = [],
   }: {
     mode?: 'view' | 'seat' | 'edit';
-    onselect?: (id: string) => void;
-    onmove?: (id: string, x: number, y: number) => void;
+    onactivate?: (id: string) => void;
+    onselect?: (ids: string[]) => void;
+    ontransform?: (patches: CanvasPatch[]) => void;
     onbar?: (id: string) => void;
     oncell?: (row: string, minute: number) => void;
     onday?: (key: string) => void;
+    selected?: string[];
   } = $props();
 
-  const tables: FloorTable[] = [
-    { id: 't1', label: 'T1', description: 'T1, free, 4 seats', shape: 'square', capacity: 4, x: 200, y: 200, tone: 'free', lines: ['Free'], fits: true },
-    {
-      id: 't2',
-      label: 'T2',
-      description: 'T2, seated 42 minutes, ₹540 running',
-      shape: 'round',
-      capacity: 4,
-      x: 500,
-      y: 200,
-      tone: 'seated',
-      lines: ['42 m', '₹540'],
-      turn: 0.5,
-    },
-    { id: 't3', label: 'T3', description: 'T3, booked 19:30', shape: 'rectangle', capacity: 6, x: 800, y: 200, tone: 'booked', lines: ['19:30'] },
-    { id: 't4', label: 'T4', description: 'T4, out of service', shape: 'square', capacity: 2, x: 200, y: 500, tone: 'out', lines: ['Out'] },
+  const base = { rotation: 0, width: 90, height: 90 };
+  const tables: CanvasTable[] = [
+    { ...base, id: 't1', label: 'T1', description: 'T1, free, 4 seats', shape: 'square', capacity: 4, x: 200, y: 200, tone: 'free', lines: ['Free'], fits: true },
+    { ...base, id: 't2', label: 'T2', description: 'T2, seated 42 minutes, ₹540 running', shape: 'round', capacity: 4, x: 500, y: 200, tone: 'seated', lines: ['42 m', '₹540'], turn: 0.5 },
+    { ...base, id: 't3', label: 'T3', description: 'T3, booked 19:30', shape: 'rectangle', capacity: 6, x: 800, y: 200, width: 190, height: 75, tone: 'booked', lines: ['19:30'] },
+    { ...base, id: 't4', label: 'T4', description: 'T4, out of service', shape: 'square', capacity: 2, x: 200, y: 500, width: 70, height: 70, tone: 'out', lines: ['Out'] },
   ];
 </script>
 
-<div style="width: 1200px; height: 800px">
-  <FloorPlan {tables} {mode} label="Main hall floor plan" fixedScale={1} {onselect} {onmove} />
+<div style="width: 1280px; height: 880px">
+  <FloorCanvas
+    area={{ width: 1200, height: 800, grid: 20 }}
+    {tables}
+    fixtures={DEMO_FIXTURES.slice(0, 3)}
+    {mode}
+    {selected}
+    fixedScale={1}
+    label="Main hall floor plan"
+    {onactivate}
+    {onselect}
+    {ontransform}
+  />
 </div>
 
 <Timeline
