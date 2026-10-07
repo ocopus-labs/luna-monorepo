@@ -1,7 +1,9 @@
 <script lang="ts">
   import { releaseBusiness } from '@ocopus/client-core';
   import { useQueryClient } from '@ocopus/client-core/svelte';
+  import ApprovalAlerts from '$lib/orders/ApprovalAlerts.svelte';
   import ContextOutcome from '$lib/shell/ContextOutcome.svelte';
+  import { tenantBase } from '$lib/tenant/paths';
   import TenantShell from '$lib/shell/TenantShell.svelte';
   import type { LayoutProps } from './$types';
 
@@ -21,6 +23,15 @@
 </script>
 
 {#if data.outcome === 'ok'}
+  {#if data.approvalAlerts}
+    {#key data.context.business.id}
+      <ApprovalAlerts
+        businessId={data.context.business.id}
+        timezone={data.context.business.timezone}
+        tenant={tenantBase(data.context.business.type, data.context.business.slug)}
+      />
+    {/key}
+  {/if}
   <TenantShell
     context={data.context}
     businesses={data.businesses}

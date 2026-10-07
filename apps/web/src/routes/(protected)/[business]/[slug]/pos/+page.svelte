@@ -18,6 +18,7 @@
   const business = $derived(data.outcome === 'ok' ? (data.context?.business ?? null) : null);
   const label = $derived(business ? getFeatureLabel('pos', business.type) : 'POS');
   const tableParam = $derived(appPage.url.searchParams.get('table'));
+  const addToParam = $derived(appPage.url.searchParams.get('addTo'));
 </script>
 
 <svelte:head>
@@ -31,6 +32,7 @@
       page={pos}
       tenders={data.tenders}
       initialTableId={tableParam}
+      initialRoundOrderId={addToParam}
       nav={data.outcome === 'ok' && data.nav ? data.nav : { groups: [], bottom: [] }}
       user={data.user}
       roleLabel={data.outcome === 'ok' ? (data.roleLabel ?? '') : ''}

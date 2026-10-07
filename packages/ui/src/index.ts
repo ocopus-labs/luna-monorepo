@@ -48,6 +48,7 @@ export { Sheet } from './sheet';
 export { Popover } from './popover';
 export { DropdownMenu } from './dropdown-menu';
 export { default as Tooltip } from './tooltip/Tooltip.svelte';
+export { default as ConfirmDialog } from './confirm-dialog/ConfirmDialog.svelte';
 
 // Layout and navigation
 export { Card } from './card';
@@ -114,3 +115,17 @@ export {
   type ToastOptions,
   type ToastTone,
 } from './toast/toast.svelte';
+
+// Orders and the kitchen display (PRD 04)
+export { default as PageTabs, type PageTab } from './page-tabs/PageTabs.svelte';
+export { default as StatStrip, type Stat } from './stat-strip/StatStrip.svelte';
+export { default as ActivityList, type ActivityEntry } from './activity-list/ActivityList.svelte';
+export { default as ConnectionIndicator } from './connection-indicator/ConnectionIndicator.svelte';
+export {
+  default as KitchenTicket,
+  type TicketItem,
+  type TicketSize,
+} from './kitchen-ticket/KitchenTicket.svelte';
+export { default as ItemStatusGlyph } from './kitchen-ticket/ItemStatusGlyph.svelte';
+export { default as NumberBoard, type BoardNumber } from './number-board/NumberBoard.svelte';
+export { default as SoundGate } from './sound-gate/SoundGate.svelte';

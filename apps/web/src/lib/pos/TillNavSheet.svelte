@@ -23,6 +23,9 @@
       badge?: number | null;
     }[];
     onOpenChange: (open: boolean) => void;
+    /** The work surface's name ("Till", "Kitchen display"). */
+    surfaceLabel?: string;
+    leaveLabel?: string;
   }
 
   let {
@@ -34,6 +37,8 @@
     unsent,
     destinations,
     onOpenChange,
+    surfaceLabel = 'Till',
+    leaveLabel = 'Leave till',
   }: Props = $props();
 </script>
 
@@ -41,7 +46,7 @@
   <Sheet.Content side="left" class="w-[min(20rem,100%-3rem)] gap-5">
     <Sheet.Header class="pr-12">
       <Sheet.Title>{businessName}</Sheet.Title>
-      <Sheet.Description>Till</Sheet.Description>
+      <Sheet.Description>{surfaceLabel}</Sheet.Description>
     </Sheet.Header>
 
     {#if destinations.length}
@@ -68,7 +73,7 @@
 
     <div class="flex flex-col gap-2 border-t pt-4">
       <Button variant="outline" href={homeHref} class="h-12 justify-start gap-3 px-3">
-        <Icon name="arrow-left" size={20} />Leave till
+        <Icon name="arrow-left" size={20} />{leaveLabel}
       </Button>
       {#if unsent}
         <p class="text-sm text-muted-foreground">

@@ -5,7 +5,7 @@ import { expect, type Page } from '@playwright/test';
 import pg from 'pg';
 
 export const API_URL = process.env.E2E_API_URL ?? 'http://localhost:3000';
-const BASE_URL = process.env.E2E_BASE_URL ?? 'http://localhost:5173';
+export const BASE_URL = process.env.E2E_BASE_URL ?? 'http://localhost:5173';
 export const PASSWORD = 'qa-e2e-pass-2026';
 
 export function uniqueEmail(tag: string): string {

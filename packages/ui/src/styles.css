@@ -510,6 +510,8 @@
   --animate-nudge: nudge 150ms ease-out;
   --animate-draw: draw 220ms ease-out forwards;
   --animate-scale-in: scale-in 320ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  --animate-ticket-in: ticket-in 600ms ease-out 2;
+  --animate-drain: drain 3s linear forwards;
 }
 
 @keyframes toast-in {
@@ -603,6 +605,25 @@
   }
   to {
     stroke-dashoffset: 0;
+  }
+}
+/* A new kitchen ticket: the ring pulses twice (KDS, brief §9.2). */
+@keyframes ticket-in {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+  40% {
+    box-shadow: 0 0 0 4px color-mix(in oklab, var(--color-primary) 55%, transparent);
+  }
+}
+/* The 3 s undo window on "Complete" drains left to right. */
+@keyframes drain {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
   }
 }
 @keyframes dialog-in {

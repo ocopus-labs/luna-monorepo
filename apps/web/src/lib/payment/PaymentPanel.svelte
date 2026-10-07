@@ -38,11 +38,11 @@
   } from '@ocopus/ui';
   import { cardReferenceSchema, firstIssue, upiReferenceSchema } from '@ocopus/validation';
   import { untrack } from 'svelte';
-  import { ORDER_TYPE_LABELS } from './access';
+  import { ORDER_TYPE_LABELS } from '$lib/pos/access';
   import { RetryCountdown } from '$lib/session/retry-countdown.svelte';
   import { browserStaffClient } from '$lib/session/staff';
-  import { money } from './money';
-  import { tenderLabel, tenderOptions, type TenderChoice } from './tenders';
+  import { money } from '$lib/pos/money';
+  import { tenderLabel, tenderOptions, type TenderChoice } from '$lib/pos/tenders';
 
   /**
    * Taking payment, in the menu's place (pos-redesign-brief §8). It always

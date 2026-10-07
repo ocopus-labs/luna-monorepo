@@ -8,6 +8,7 @@ import {
   clearUserStorage,
   createStaffAuth,
   createStaffClient,
+  disposeOrdersSockets,
   loginUrl,
   readStored,
   recordConsent,
@@ -92,6 +93,7 @@ export async function signOutEverywhere(queryClient: QueryClient): Promise<void>
     await browserStaffAuth().signOut();
   } finally {
     await clearAllQueries(queryClient);
+    disposeOrdersSockets();
     clearUserStorage(browserStorage());
     toast.clear();
     window.location.assign('/login');

@@ -2,6 +2,7 @@
   import { Sidebar } from '@ocopus/ui';
   import { navIcon } from '$lib/nav/icons';
   import type { ShellNavGroup } from '$lib/nav/tenant-nav';
+  import { approvals } from '$lib/orders/approvals.svelte';
 
   /**
    * The grouped, capability-filtered nav. The sidebar and the More sheet both
@@ -36,6 +37,8 @@
           icon={navIcon(item.icon)}
           active={item.href === activeHref}
           locked={item.visibility === 'locked'}
+          count={item.badge === 'pendingApprovals' ? approvals.count : null}
+          countLabel="waiting for approval"
           onclick={onNavigate}
         />
       {/each}

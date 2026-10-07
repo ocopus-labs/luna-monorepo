@@ -1,0 +1,296 @@
+import type { OrderItemStatus, OrderPaymentStatus, OrderPriority, OrderStatus } from './orders';
+
+/**
+ * Order and item state machines (PRD 04 §5.1, ORD-FR-01). These mirror the
+ * API (`apps/api/src/modules/order/order.service.ts`: `validTransitions` in
+ * `updateOrderStatus` and `ITEM_STATUS_TRANSITIONS`); `order-flow.test.ts`
+ * reads that file and fails when the two drift. The web app offers only the
+ * moves these tables allow, so a transition 400 is a bug, not a UX state.
+ */
+
+/** Order status → statuses `PATCH …/status` accepts from it. */
+export const ORDER_TRANSITIONS: Readonly<Record<OrderStatus, readonly OrderStatus[]>> = {
+  // Approval goes through `/accept` and `/reject` (MANAGER+, BE-29), not
+  // `PATCH …/status`; the table still records the server's move.
+  pending_approval: ['active', 'cancelled'],
+  active: ['preparing', 'completed', 'cancelled'],
+  preparing: ['ready', 'cancelled'],
+  ready: ['serving', 'completed', 'cancelled'],
+  serving: ['completed', 'cancelled'],
+  completed: [],
+  cancelled: [],
+  refunded: [],
+};
+
+/** Item status → statuses `PATCH …/items/:id/status` accepts from it. */
+export const ITEM_TRANSITIONS: Readonly<Record<OrderItemStatus, readonly OrderItemStatus[]>> = {
+  pending: ['preparing', 'ready', 'served'],
+  preparing: ['pending', 'ready', 'served'],
+  ready: ['preparing', 'served'],
+  served: [],
+  cancelled: [],
+};
+
+/** Item moves are allowed only while the order is in the kitchen. */
+export const ITEM_EDITABLE_ORDER_STATUSES: readonly OrderStatus[] = ['active', 'preparing', 'ready'];
+
+/** Orders still on the floor (Open orders, the KDS). */
+export const OPEN_ORDER_STATUSES: readonly OrderStatus[] = ['active', 'preparing', 'ready', 'serving'];
+
+export function canMoveOrder(from: string, to: string): boolean {
+  return (ORDER_TRANSITIONS[from as OrderStatus] ?? []).includes(to as OrderStatus);
+}
+
+export function canMoveItem(from: string, to: string, orderStatus?: string): boolean {
+  if (orderStatus !== undefined && !ITEM_EDITABLE_ORDER_STATUSES.includes(orderStatus as OrderStatus)) {
+    return false;
+  }
+  return (ITEM_TRANSITIONS[from as OrderItemStatus] ?? []).includes(to as OrderItemStatus);
+}
+
+/** The kitchen's next forward step for an item (KDS tap, ORD-FR-51); served is a separate action. */
+export function nextItemStep(status: string): 'preparing' | 'ready' | null {
+  if (status === 'pending') return 'preparing';
+  if (status === 'preparing') return 'ready';
+  return null;
+}
+
+/** The correction step back ("Back" on the KDS). */
+export function previousItemStep(status: string): 'pending' | 'preparing' | null {
+  if (status === 'preparing') return 'pending';
+  if (status === 'ready') return 'preparing';
+  return null;
+}
+
+export interface ReadinessItem {
+  readonly status: string;
+  readonly quantity?: number;
+}
+
+export interface Readiness {
+  /** Non-cancelled lines. */
+  readonly total: number;
+  readonly pending: number;
+  readonly preparing: number;
+  readonly ready: number;
+  readonly served: number;
+  /** Every non-cancelled line is ready or served (and there is at least one). */
+  readonly allReady: boolean;
+  readonly allServed: boolean;
+  readonly anyStarted: boolean;
+}
+
+/**
+ * Kitchen progress of an order, ignoring cancelled lines exactly as the
+ * server's `deriveOrderStatus` does (ORD-FR-53). An order with no live lines
+ * is never "ready".
+ */
+export function deriveReadiness(items: readonly ReadinessItem[]): Readiness {
+  const live = items.filter((i) => i.status !== 'cancelled');
+  const count = (s: string) => live.filter((i) => i.status === s).length;
+  const pending = count('pending');
+  const preparing = count('preparing');
+  const ready = count('ready');
+  const served = count('served');
+  const total = live.length;
+  return {
+    total,
+    pending,
+    preparing,
+    ready,
+    served,
+    allReady: total > 0 && ready + served === total,
+    allServed: total > 0 && served === total,
+    anyStarted: preparing + ready + served > 0,
+  };
+}
+
+/** The order status the server derives after an item move, or null for no change (mirror of `deriveOrderStatus`). */
+export function deriveOrderStatus(items: readonly ReadinessItem[], current: string): OrderStatus | null {
+  const r = deriveReadiness(items);
+  if (r.total === 0) return null;
+  if (r.allServed && current !== 'serving') return 'serving';
+  if (r.allReady && !r.allServed && current !== 'ready') return 'ready';
+  if (r.anyStarted && current === 'active') return 'preparing';
+  return null;
+}
+
+export type OrderVerb = 'start' | 'serve' | 'complete';
+
+export interface OrderVerbInput {
+  readonly status: string;
+  readonly orderType?: string | null;
+  readonly items: readonly ReadinessItem[];
+}
+
+/**
+ * The one forward action a list row or the order header offers (brief §1.2):
+ * - `active` with nothing started → Start (→ preparing);
+ * - kitchen done on a dine-in order → Serve (→ serving), otherwise Complete;
+ * - `ready` / `serving` → Complete (dine-in `ready` → Serve first).
+ * `preparing` has no forward verb: the kitchen moves it by finishing items.
+ * Every verb is a legal transition from the current status.
+ */
+export function nextOrderVerb(order: OrderVerbInput): { verb: OrderVerb; to: OrderStatus } | null {
+  const r = deriveReadiness(order.items);
+  const dineIn = order.orderType === 'dine_in';
+  const pick = (verb: OrderVerb, to: OrderStatus) =>
+    canMoveOrder(order.status, to) ? { verb, to } : null;
+  switch (order.status) {
+    case 'active':
+      if (r.allReady) return pick('complete', 'completed');
+      return r.anyStarted ? null : pick('start', 'preparing');
+    case 'ready':
+      return dineIn && !r.allServed ? pick('serve', 'serving') : pick('complete', 'completed');
+    case 'serving':
+      return pick('complete', 'completed');
+    default:
+      return null;
+  }
+}
+
+/** KDS sort weight (ORD-FR-55): higher first, then oldest. */
+export const PRIORITY_WEIGHTS: Readonly<Record<OrderPriority, number>> = {
+  urgent: 3,
+  high: 2,
+  normal: 1,
+  low: 0,
+};
+
+export function priorityWeight(priority: string | null | undefined): number {
+  return PRIORITY_WEIGHTS[(priority ?? 'normal') as OrderPriority] ?? 1;
+}
+
+/** Elapsed-time bands, in minutes. */
+export const KDS_THRESHOLDS = { warnMinutes: 10, criticalMinutes: 15 } as const;
+/** Approval waiting-time bands, in minutes (aggregator norms, research §3). */
+export const APPROVAL_THRESHOLDS = { warnMinutes: 2, criticalMinutes: 5 } as const;
+/** Approval reminder while any order waits (decision 2026-10-07). */
+export const APPROVAL_REMINDER_MS = 60_000;
+/** KDS "Complete" waits this long with Undo before it is sent (decision 2026-10-07). */
+export const KDS_COMPLETE_UNDO_MS = 3_000;
+/** "Recently done" window on the KDS. */
+export const KDS_RECENT_MINUTES = 30;
+
+/** Fallback polls while the socket isn't live (ORD-FR-18, -19, FND-FR-60). */
+export const POLL_INTERVALS = {
+  lists: 15_000,
+  kds: 10_000,
+  detail: 20_000,
+  hall: 10_000,
+  approvalCount: 30_000,
+} as const;
+
+export type AgeBand = 'normal' | 'warning' | 'critical';
+
+export function ageBand(
+  elapsedMs: number,
+  thresholds: { readonly warnMinutes: number; readonly criticalMinutes: number } = KDS_THRESHOLDS,
+): AgeBand {
+  const min = elapsedMs / 60_000;
+  if (min >= thresholds.criticalMinutes) return 'critical';
+  if (min >= thresholds.warnMinutes) return 'warning';
+  return 'normal';
+}
+
+/** Minutes an order is past its own target time, or null when on time / no target (ORD-FR-55). */
+export function lateByMinutes(target: string | null | undefined, now: number): number | null {
+  if (!target) return null;
+  const t = Date.parse(target);
+  if (!Number.isFinite(t) || now <= t) return null;
+  return Math.max(1, Math.floor((now - t) / 60_000));
+}
+
+/** A payment row as far as the self-report rule needs it. */
+export interface SelfReportCandidate {
+  readonly status: string;
+  readonly idempotencyKey?: string | null;
+}
+
+/** An open customer self-report (ORD-FR-26): `pending` and keyed `self-report:<orderId>`. */
+export function isOpenSelfReport(payment: SelfReportCandidate, orderId: string): boolean {
+  return payment.status === 'pending' && payment.idempotencyKey === `self-report:${orderId}`;
+}
+
+/** Order payment statuses meaning the bill is settled (paid edits need a manager, ORD-FR-39). */
+export const SETTLED_ORDER_PAYMENT_STATUSES: readonly OrderPaymentStatus[] = [
+  'paid',
+  'partially_refunded',
+  'refunded',
+];
+
+// ── Status presentation (ORD-FR-04): one label, tone and icon per value ──
+
+export type StatusTone = 'neutral' | 'primary' | 'success' | 'warning' | 'destructive' | 'info';
+
+export interface StatusMeta {
+  readonly label: string;
+  readonly tone: StatusTone;
+}
+
+export const ORDER_STATUS_META: Readonly<Record<OrderStatus, StatusMeta>> = {
+  pending_approval: { label: 'Needs approval', tone: 'warning' },
+  active: { label: 'Sent', tone: 'neutral' },
+  preparing: { label: 'Preparing', tone: 'info' },
+  ready: { label: 'Ready', tone: 'success' },
+  serving: { label: 'Served', tone: 'neutral' },
+  completed: { label: 'Completed', tone: 'neutral' },
+  cancelled: { label: 'Cancelled', tone: 'destructive' },
+  refunded: { label: 'Refunded', tone: 'neutral' },
+};
+
+export const ITEM_STATUS_META: Readonly<Record<OrderItemStatus, StatusMeta>> = {
+  pending: { label: 'Queued', tone: 'neutral' },
+  preparing: { label: 'Preparing', tone: 'info' },
+  ready: { label: 'Ready', tone: 'success' },
+  served: { label: 'Served', tone: 'neutral' },
+  cancelled: { label: 'Cancelled', tone: 'destructive' },
+};
+
+export const ORDER_PAYMENT_STATUS_META: Readonly<Record<OrderPaymentStatus, StatusMeta>> = {
+  pending: { label: 'Unpaid', tone: 'warning' },
+  partial: { label: 'Part paid', tone: 'warning' },
+  paid: { label: 'Paid', tone: 'success' },
+  partially_refunded: { label: 'Part refunded', tone: 'info' },
+  refunded: { label: 'Refunded', tone: 'neutral' },
+};
+
+export const PAYMENT_STATUS_META: Readonly<Record<string, StatusMeta>> = {
+  pending: { label: 'Awaiting confirmation', tone: 'warning' },
+  completed: { label: 'Paid', tone: 'success' },
+  failed: { label: 'Failed', tone: 'destructive' },
+  refunded: { label: 'Refunded', tone: 'neutral' },
+  partially_refunded: { label: 'Part refunded', tone: 'info' },
+  cancelled: { label: 'Rejected', tone: 'neutral' },
+};
+
+export const REFUND_STATUS_META: Readonly<Record<string, StatusMeta>> = {
+  pending: { label: 'Pending at the gateway', tone: 'warning' },
+  completed: { label: 'Refunded', tone: 'neutral' },
+  failed: { label: 'Failed, nothing refunded', tone: 'destructive' },
+};
+
+export const ORDER_SOURCE_LABELS: Readonly<Record<string, string>> = {
+  pos: 'POS',
+  customer_qr: 'QR',
+  online: 'Online',
+  appointment: 'Appointment',
+};
+
+export const ORDER_ITEM_CANCEL_REASON_LABELS: Readonly<Record<string, string>> = {
+  customer_changed_mind: 'Customer changed their mind',
+  out_of_stock: 'Out of stock',
+  wrong_item: 'Wrong item',
+  kitchen_error: 'Kitchen error',
+  other: 'Other',
+};
+
+/** Label for any status value; never renders raw snake_case (ORD-FR-04). */
+export function statusLabel(meta: Readonly<Record<string, StatusMeta>>, value: string | null | undefined): string {
+  if (!value) return '—';
+  return meta[value]?.label ?? value.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
+}
+
+export function statusTone(meta: Readonly<Record<string, StatusMeta>>, value: string | null | undefined): StatusTone {
+  return (value && meta[value]?.tone) || 'neutral';
+}

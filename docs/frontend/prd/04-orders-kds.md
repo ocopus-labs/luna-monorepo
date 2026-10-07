@@ -1,6 +1,6 @@
 # PRD 04 — Orders and kitchen display
 
-- **Status:** Draft · **Owner:** product · **Last updated:** 2026-10-06
+- **Status:** Draft · **Owner:** product · **Last updated:** 2026-10-07 (design amendments, §13)
 - **Scope:** parity with the current app plus every audit fix and launch decision. Planned features that don't exist yet are out of scope (see GAPS.md "Out of scope", including its 2026-10-06 update).
 - **Builds on:** [00-foundations.md](00-foundations.md) for personas, roles, tenancy, errors, data-fetching, design system and shared packages. Don't restate those here; reference them by section. Cited sections: §4 capability map, §6 data fetching, §7 errors, §8 money paths and idempotency, §9 realtime, §10 offline, §13 design system.
 - **Related PRDs:** [03-pos-checkout.md](03-pos-checkout.md) (shared payment component and gateway guard, order-item contract), [05-tables-reservations-waitlist.md](05-tables-reservations-waitlist.md) (tables for transfer/split), [PRD 06](06-online-ordering-customer-accounts.md) (customer self-report and order tracker).
@@ -195,7 +195,7 @@ Order status derived from items (`deriveOrderStatus`, cancelled items ignored): 
 | `ORD-FR-46` | The queue lists every `pending_approval` order regardless of source (`GET /orders?status=pending_approval`, paginated with `total`); live via ORD-FR-17 with no channel filter. A source badge says Online or QR. Rows open the order detail. | A QR order appears live with a QR badge; 60 orders show "50 of 60" with paging. | `ORDERS-PENDING-APPROVAL-MF-01`, `ORDERS-PENDING-APPROVAL-MF-05`, `ORDERS-PENDING-APPROVAL-MF-07`, GAPS-34 |
 | `ORD-FR-47` | Approve and reject are MANAGER+ only, through `POST /orders/:id/accept` and `/reject {reason?}` (Decision BE-29). Other roles see the queue read-only with "Waiting for a manager". The backend must refuse `pending_approval → active/cancelled` via `PATCH …/status` below MANAGER (BE-29). | As STAFF: no buttons. As MANAGER: approve moves the order to Pending live on other devices. | `ORDERS-PENDING-APPROVAL-MF-02`, `ORDERS-PENDING-APPROVAL-MF-03`, BE-29 |
 | `ORD-FR-48` | Optimistic removal with rollback; a 409 means another manager decided — remove the row and say so. Reject of a prepaid order returning `REFUND_REQUIRED` routes to the refund flow (ORD-FR-37). | Two managers approve together: the second sees "Already handled". | `ORDERS-PENDING-APPROVAL-MF-04`, BE-44 |
-| `ORD-FR-49` | New approval requests play an alert (sound unlocked on first gesture, ORD-FR-58) and raise a visual badge in the shell nav. | `order:created` with `pending_approval` plays the alert once. | `ORDERS-PENDING-APPROVAL-SA-01` |
+| `ORD-FR-49` | New approval requests play an alert (sound unlocked on first gesture, ORD-FR-58) and raise a visual badge in the shell nav (the server's `total`). **Amended 2026-10-07:** managers (MANAGER+) get the alert anywhere in the app, not only on the queue: one chime per new order, then a reminder every 60 s while any order waits; both follow the device mute. Off the Approval tab a toast offers View. The waiting age turns `warning` at 2 min and `destructive` at 5 min, in words. | `order:created` with `pending_approval` plays the alert once; with an order still waiting, the reminder plays after 60 s; muted, neither plays and the badge still shows. | `ORDERS-PENDING-APPROVAL-SA-01`, decision 2026-10-07 |
 
 ### 5.10 Kitchen display (queue)
 
@@ -220,7 +220,7 @@ Order status derived from items (`deriveOrderStatus`, cancelled items ignored): 
 | ID | Requirement | Acceptance criteria | Traces to |
 |---|---|---|---|
 | `ORD-FR-63` | The hall board shows order numbers and status only, from the same minimal source as the public display board (`join:display <slug>` → `display:changed {orderId, status}`); no customer data reaches the hall screen. | Network capture on the hall screen shows no customer name, phone or items. | `KITCHEN-DISPLAY-STATUS-MF-05`, README "Public order display" |
-| `ORD-FR-64` | Preparing = any non-cancelled item `pending`/`preparing`; Ready = all non-cancelled items `ready`/`served`; "Picked up" = completed within 30 min by completion time (`actualCompletionTime`), not `updatedAt`. | A completed order later refunded doesn't reappear as picked up. | `KITCHEN-DISPLAY-STATUS-MF-01`, `KITCHEN-DISPLAY-STATUS-MF-06` |
+| `ORD-FR-64` | Preparing = the display queue's `preparing` orders; Ready = its `ready` orders. **Amended 2026-10-07:** the "Picked up" column is dropped until the display queue returns `active` orders and recent completions by `actualCompletionTime` (API follow-up BE-ORD-07). Numbers are the order number's last four characters, as on the receipt. | The board shows Preparing and Ready only; no customer name, phone or item reaches it. | `KITCHEN-DISPLAY-STATUS-MF-01`, `KITCHEN-DISPLAY-STATUS-MF-06`, decision 2026-10-07 |
 | `ORD-FR-65` | Same socket rules, fallback poll and error state as the queue (ORD-FR-18, -59, -60); auto-scroll pauses 10 s on interaction; controls auto-hide after 5 s. Colours use design tokens only (00 §13). | Block the socket: the board keeps updating by poll. | `KITCHEN-DISPLAY-STATUS-MF-02`, `KITCHEN-DISPLAY-STATUS-MF-03`, `KITCHEN-DISPLAY-STATUS-MF-04`, `KITCHEN-DISPLAY-STATUS-MF-07` |
 
 ### 5.12 Receipts, KOT and invoices
@@ -395,3 +395,44 @@ Order status derived from items (`deriveOrderStatus`, cancelled items ignored): 
 - [ ] KDS 2 h soak: stable heap, no duplicate sounds.
 - [ ] axe scan: no serious violations on lists, detail and KDS.
 - [ ] `money-path-reviewer` sign-off on refund, self-report and edit flows.
+
+## 13. Amendments (2026-10-07, design)
+
+From [orders-kds-research.md](../design/orders-kds-research.md) and [orders-kds-brief.md](../design/orders-kds-brief.md). The decisions below were made by the main session on 2026-10-07 and are **defaults that can be changed**.
+
+**Decisions**
+
+| # | Decision | Effect |
+|---|---|---|
+| D1 | Recall: no reopening of a completed order at launch. The KDS ships a 3 s Undo before Complete is sent, and a view-only "Recently done" list (30 min). | ORD-FR-74. Real Recall (reopen within 10 min, MANAGER+ or the KDS, audited) is API follow-up **BE-ORD-08**. |
+| D2 | Approval alert: one chime per new order, then a reminder every 60 s while any order waits. Managers only; the device mute covers both. | ORD-FR-49 (amended). |
+| D3 | Hall board: Preparing and Ready only; "Picked up" dropped for now. | ORD-FR-64 (amended); API follow-up **BE-ORD-07**. |
+| D4 | Completed stays a separate tab next to History. | ORD-FR-13 unchanged. |
+| D5 | The KDS (and the hall board) are dark by default whatever the app theme, with a per-device toggle to light on the KDS. | ORD-FR-75. |
+
+**New and amended requirements**
+
+| ID | Requirement | Acceptance criteria | Traces to |
+|---|---|---|---|
+| `ORD-FR-74` | KDS Complete commits after 3 s: the button becomes "Completing · Undo (n)" with a draining bar; Undo (tap or `U`) cancels and nothing is sent. Item moves stay immediate; Back is explicit (long press, the item's ⋯, or `B`). "Recently done" lists orders completed in the last 30 min, view-only, with Reprint KOT. | Complete then Undo within 3 s: no `PATCH …/status` is sent and the ticket stays. | D1, brief §9.2 |
+| `ORD-FR-75` | KDS device preferences: theme (dark default), text size (automatic = Large at ≥ 1600 px, else Medium; or M / L / XL), all-day panel, mute. Stored per device in the storage registry. | A device set to Light keeps it after reload; the app's own theme is restored on leaving the KDS. | D5, brief §9 |
+| `ORD-FR-76` | All-day panel on the KDS: quantities of queued and cooking (non-cancelled, not ready) items by name and picks, over the full unpaginated `orders/active` result for the current station. | Two tickets with 2 + 3 Paneer tikka queued show "5 Paneer tikka" under New. | brief §9.3, research §7.4 |
+| `ORD-FR-77` | Keyboard and bump bars on the KDS: 1–9 / ← → select a ticket, ↑ ↓ an item, Enter / Space step it (or run the ticket's action), `B` back, `U` undo, `A` all-day, `F` full screen, `M` mute. Selection outlines show only after a key is used. | Keyboard only: start an item, mark it ready and complete the ticket. | brief §13, NFR accessibility |
+| `ORD-FR-78` | Open orders: "card layout" means stacked rows with hairlines (minimal cards), not cards; each row offers only the one legal forward verb (Start / Serve / Complete) from `nextOrderVerb`. A peek panel at ≥ 1280 is a follow-up. | No Complete on a preparing order; at 375 the verb sits at the row's right edge. | ORD-FR-01, -07 |
+| `ORD-FR-79` | Approval rows expand inline with every line, its picks and notes, and the server total before Accept; the first row opens by default. Reject takes an optional reason with quick chips (≤ 500). | The first waiting order shows its items without a click. | ORD-FR-46, research §3 |
+| `ORD-FR-80` | Refund reasons have quick chips; the confirm step names the method and what happens next ("Hand ₹70.00 in cash to the customer." / back through the gateway, 5–7 working days). | The confirm heading reads "Refund ₹70.00 in cash". | ORD-FR-32 |
+| `ORD-FR-81` | Station colours render as `chart-1..8` tokens by station order (the API stores a free colour); storing a token index instead is an API follow-up. | No raw station hex reaches the DOM. | ORD-FR-54, 00 §13 |
+| `ORD-FR-82` | The Orders nav item shows the server's count of orders waiting for approval for MANAGER+ (`NavItem.badge = 'pendingApprovals'`). | Accepting the last waiting order clears the badge on other devices. | ORD-FR-49, 00 §14 |
+| `ORD-FR-83` | The way to the KDS from Orders: a "Kitchen display" link when it's on; for owners with it off, a quiet "Kitchen display is off · Turn on" (the business features endpoint); for managers, "an owner can turn it on"; on a plan without it, "isn't on your plan · See plans". STAFF see nothing when it's off. The KDS is offered to restaurants (not cafes or bars) on the Pro plan. | An owner on Pro with the KDS off turns it on from Orders and the nav shows Kitchen display. | user feedback 2026-10-07 |
+
+**Out of scope, stated:** itemised refunds, bulk order-status changes, drag table moves on the order page, auto-accept, voice announcements, the order-page peek panel (follow-up).
+
+**API follow-ups**
+
+| ID | Need |
+|---|---|
+| BE-ORD-07 | Display queue: include `active` orders as Preparing and recent completions by `actualCompletionTime`, for a "Picked up" column. |
+| BE-ORD-08 | Recall: allow `completed → ready` within 10 min (MANAGER+ or the KDS), audited. |
+| BE-ORD-09 | Revenue fields on `orders/stats` and `orders/summary` restricted to MANAGER+ and ACCOUNTANT on the server (Q33); the UI hides them today. |
+| BE-ORD-10 | VIEWER customer names masked by the server (Q46); the UI masks them today. |
+| BE-ORD-11 | A short daily order token (callable number) for the hall board, KOT and receipts. |
