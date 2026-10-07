@@ -471,7 +471,7 @@
   <div class={cn('flex flex-wrap items-center gap-x-4 gap-y-3', editing && 'pointer-events-none opacity-60')} inert={editing}>
     {#if sections.length > 1}
       <SegmentedControl
-        aria-label="Section"
+        aria-label="Area"
         size="touch"
         value={currentSection ?? ''}
         onValueChange={setSection}
