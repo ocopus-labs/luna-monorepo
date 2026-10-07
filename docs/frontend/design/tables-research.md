@@ -179,5 +179,53 @@
 | Phone: list first | **Adopt:** at < 640 the floor defaults to **Cards** (2-column tiles by section); the plan is available with pinch-zoom; edit layout is not offered | A 1200-unit plan at 343 px makes a 4-seat table 30 px wide |
 | Phone actions at the thumb | **Adopt** the POS / orders pattern: sheets with a grabber and a sticky primary action | Consistency with the till |
 
-## 7. Summary of what's new for the PRD
+## 7. Realistic floor plans and the layout editor (added 2026-10-07)
+
+The user's feedback on the first plan: every table looked the same whatever its seats, and the plan didn't match the room. This round looks at how the leaders make the plan **seat-accurate** and **room-accurate**, and what their editors offer.
+
+### 7.1 What the leaders do
+- **Toast** (Toast Web → Front of house → Service areas & tables → Edit tables; [Create service areas and table setup](https://support.toasttab.com/en/article/Creating-Service-Areas-and-Table-Setup-1493049150430); T13):
+  - A palette of **table shapes** and of **Barriers & Labels**: thick walls, outlined zones and text labels, "to fully customize your dining rooms to match your exact layout". The help video traces a patio with barriers around each table and a label resized to the sidewalk.
+  - Selecting an element shows a bottom **properties bar**: number, size, width, height, revenue centre. "Drag a table off to delete."
+  - Toast warns that **small tables may not have room to show the table time**, and that decorative borders around tables can make them hard to tap. Handhelds rotate the layout to portrait.
+  - The host app (T01) draws tables at their true shape and relative size, with chairs.
+- **OpenTable** ([Create and manage floor plans](https://support.opentable.com/s/article/Adding-Copying-and-Adjusting-Floor-Plans-in-GuestCenter-1505261563862?language=en_US)):
+  - An **Elements** menu; drag a table onto the plan, or select one and **Duplicate**.
+  - **Drag-select a box** to multi-select, then set name, type and min/max party for all of them.
+  - A **rotate icon on top of each table**. Changes appear only after **Publish updates**: an explicit save.
+  - **Table combinations** are made by Shift/Ctrl-selecting tables in their own tab.
+- **Resy OS** ([Floor plan editor](https://helpdesk.resy.com/en_us/floor-plan-editor-SJ5M493VY), via search summary): **blue dots resize the shape and an orange dot rotates it**.
+- **SevenRooms**: an iPad editor that clones tables, rotates **to the exact degree**, **one-click aligns** several tables, adds rectangular tables and **structural elements**, changes dimensions and text, and has a **grid background** for lining tables up ([Mobile 4.0 blog](https://sevenrooms.com/blog/mobile-4-0/)). For new venues their design team **rebuilds the plan from an uploaded photo or file** ([upload your floorplan](https://go.sevenrooms.com/SendSafely-AE_LPSendSafely.html)). The photo is a reference for a person, not a layer in the editor.
+- **Eat App** ([Floor layout setup](https://restaurant.eatapp.co/knowledge/floor-layout-set-up-guide), [Resizing](https://restaurant.eatapp.co/knowledge/resizing-tables), [Rotating](https://restaurant.eatapp.co/knowledge/rotating-tables)):
+  - Rooms, a shape selector, and **click and drag on the floor to draw a custom size**.
+  - **Corner handles resize; sides stay equal unless you hold Shift**, which makes rectangles and ovals. A rotate icon turns the table.
+  - **Save room** is explicit. A newer "editor for shapes and images" is announced but not documented.
+- **Square**: the plan is edited in the Dashboard by dragging onto a grid, with sections of up to 100 tables ([Create a floor plan](https://squareup.com/help/us/en/article/6427-building-your-floor-plan)). There's no POS editing, and no background or fixtures are documented.
+- **Lightspeed K-Series** (T02): the service view is a calm light plan with seat dots under each number, so capacity is visible at a glance.
+- **Tracing over a plan** is standard in room planners, though not in restaurant tools ([RoomSketcher](https://www.roomsketcher.com/features/pro-features/draw-from-a-blueprint/), T15; [Floorplanner manual](https://cdn.floorplanner.com/static/brochures/FloorplannerManualEN.pdf)):
+  - Import a JPG, PNG or PDF of a blueprint or a sketch.
+  - **Set the scale from one known wall length**, then trace walls over it.
+  - Show or hide the blueprint while working.
+- **General canvas editors** (Excalidraw on Refero, T14): eight resize handles plus a rotate knob on the selection frame; a top toolbar; a properties panel beside the canvas; zoom, undo and redo bottom-left.
+
+### 7.2 What we adopt and reject
+
+| Pattern | Decision | Why |
+|---|---|---|
+| Table size from seats and shape (Toast, OpenTable, Eat App) | **Adopt** a shared `defaultTableSize(shape, seats)` in `@ocopus/domain`. A 2-top is 70, a 4-top 85–90 and a 6-top rectangle 190 × 75 (layout units ≈ cm). Stored `width`/`height` override it | Different tables have to look different, and the API and the editor must agree |
+| One chair per seat (T01, R04, Lightspeed seat dots) | **Adopt**: evenly around rounds and ovals; per side on squares and rectangles (or `seatLayout`); benches for booths; stools along one edge for high-tops and the bar | Capacity reads at a glance, and the plan reads as a room |
+| Barriers and labels (Toast), structural elements (SevenRooms) | **Adopt** fixtures: walls, doors with swing, windows, bar, service counter, kitchen pass, cashier, pillar, plant, stairs, restrooms, entrance, label and zone. Drawn as quiet architectural shapes in semantic tokens; not interactive in service | The room has to be recognisable, and the tables still have to be the focus |
+| Upload a room photo as a reference (SevenRooms) and trace over it (room planners) | **Adopt in the editor**: a photo or blueprint per area, with opacity, scale, offset and lock. Service shows it faint, at no more than 35 % | Owners can trace their real room themselves, with no wait for an onboarding team |
+| Scale from a known wall length (RoomSketcher, Floorplanner) | **Defer**: a numeric scale % at launch; "measure a wall" is a follow-up | The numeric control is enough to line a photo up with the room size |
+| Corner and side handles, a rotate knob, Shift for free shapes (Resy, Eat App, T14) | **Adopt**: eight handles and a rotate knob; rotation snaps to 15° with Shift for free; Alt drags without snapping | It's the vocabulary every editor shares |
+| Drag-select box and multi-select (OpenTable) | **Adopt** marquee and Shift-click. Align and distribute (SevenRooms one-click align) | Rows of tables need to line up |
+| Grid background (SevenRooms) | **Adopt** a dotted grid in edit mode, plus **smart guides** to other objects' edges and centres | Guides do the work a grid alone can't |
+| Duplicate (OpenTable, SevenRooms clone) | **Adopt** Ctrl+D, with copies taking the next table numbers | — |
+| Publish / Save room (OpenTable, Eat App) | **Adopt** an explicit Save with Saved / Saving… / Not saved — Retry, atomic with `expectedVersion`; on a 409, "Reload latest" keeps the draft until the user chooses. Replaces the per-drop PATCH | One layout is one decision; a half-saved room is worse than an unsaved one |
+| Drag a table off to delete (Toast) | **Reject**: Delete key and button | Accidental deletes in a busy service |
+| Draw a custom table size by dragging on the floor (Eat App) | **Reject at launch**: palette presets plus resize | Marquee owns drag-on-floor |
+| Small tables can't show the time (Toast) | **Adopt the lesson**: text is upright and a constant screen size; under about 54 px the lines drop to the label and the panel has the rest; below about 40 px at fit the plan suggests Cards | Readable at every size |
+| Table combinations (OpenTable, Square merge) | **Follow-up** with the floor-plan API, if it ships them | — |
+
+## 8. Summary of what's new for the PRD
 Proposed amendments are listed at the end of the brief (§14). The main ones: Seat walk-in; the host rail and Host view; phones default to cards; the reservations timeline; waitlist waited-vs-quote thresholds; undo instead of confirm for waitlist Cancel / No-show; the QR print layouts and the number-change warning; and the API gaps (host quote, bill-printed state, table combining, waitlist entry edit).

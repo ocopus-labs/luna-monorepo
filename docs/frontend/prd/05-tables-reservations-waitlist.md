@@ -1,6 +1,6 @@
 # PRD 05 — Tables, reservations and waitlist
 
-- **Status:** Draft · **Owner:** product · **Last updated:** 2026-10-06
+- **Status:** Draft · **Owner:** product · **Last updated:** 2026-10-07 (design amendments, §13)
 - **Scope:** parity with the current app plus every audit fix and launch decision. Planned features that don't exist yet are out of scope (see GAPS.md "Out of scope", including its 2026-10-06 update).
 - **Builds on:** [00-foundations.md](00-foundations.md) for personas, roles, tenancy, errors, data-fetching, design system and shared packages. Don't restate those here; reference them by section. Cited sections: §4 capability map, §6 data fetching, §7 errors, §9 realtime, §13 design system.
 - **Related PRDs:** [03-pos-checkout.md](03-pos-checkout.md) (dine-in order type, table picker, session start), [04-orders-kds.md](04-orders-kds.md) (transfer, split, merge).
@@ -279,3 +279,54 @@ Feature gates (from `feature-registry.ts`): `tables` (FREE); `reservations` requ
 - [ ] DTO limits (BE-TBL-04): out-of-range capacity, party size and notes return 400.
 - [ ] Storage audit: no guest PII persisted.
 - [ ] axe scan with no serious violations on all three pages.
+
+
+## 13. Amendments (2026-10-07, design)
+
+These come from [tables-research.md](../design/tables-research.md) and [tables-brief.md](../design/tables-brief.md). The main session made the decisions on 2026-10-07. They are **defaults and can be changed**. The tables API (#58) and the VIEWER removal (#57) are on dev. Where a row above names VIEWER, read ACCOUNTANT (the read-only role).
+
+**Decisions**
+
+| # | Decision | Effect |
+|---|---|---|
+| D1 | Host view: a full-screen floor in the focused shell, opt-in per device, from the floor's ⋯ menu or `H`. | TBL-FR-47 |
+| D2 | Host rail beside the plan at ≥ 1024 px, showing today's bookings and the live waitlist, with tap-to-seat. | TBL-FR-48 |
+| D3 | Below 640 px the floor opens on Cards; the plan is one tap away, with pinch-zoom. | TBL-FR-41 (amended) |
+| D4 | Seat walk-in on a free table: starts a session with no order and an optional guest count. | TBL-FR-07 (amended) |
+| D5 | Waitlist Cancel and No-show use a 5 s undo, and the request is sent only after it. No dialog. | TBL-FR-35 (amended) |
+| D6 | The reservations Timeline ships at launch: read and create only, no drag. | TBL-FR-49 |
+| D7 | New bookings are confirmed on save; a "Confirm now" checkbox is on by default. | TBL-FR-25 (amended) |
+| D8 | The floor plan matches the real room: areas with their own size and optional photo, tables sized by seats and shape with one chair per seat, room fixtures, and a real layout editor (user feedback 2026-10-07). | TBL-FR-41, -42 (amended), TBL-FR-50, -51 |
+
+**New and amended requirements**
+
+| ID | Requirement | Acceptance criteria | Traces to |
+|---|---|---|---|
+| `TBL-FR-07` (amended) | `available` offers Start order **and Seat walk-in**. Seat walk-in calls `session/start` with an optional `customerCount`. Freeing a table with no order, or with a paid order, gives a 5 s undo; freeing an unpaid one keeps the TBL-FR-09 confirm. | Seat walk-in on T1 makes it seated with "No order yet", and Start order opens the POS on T1. | D4 |
+| `TBL-FR-25` (amended) | The booking form has a duration (60–180 min in the picker; the API allows 15–480), suitable tables as chips, and "Confirm now", on by default for new bookings. | A new booking with Confirm now is `confirmed`; with it off, `pending`. | D7 |
+| `TBL-FR-35` (amended) | Cancel and No-show hide the row and send the request after 5 s unless Undo is pressed. Leaving the page during that window sends it. Share link uses the device share sheet; no copy mentions SMS. | Undo within 5 s sends no request and the party is back. | D5 |
+| `TBL-FR-37` (amended) | The waited time tracks the quote: `warning` within 5 min of it, `destructive` past it. A notified party warns after 10 min. On desktop, Add is an inline band with party chips. | A party waiting 16 min on a 15 min quote shows the waited time in the destructive tone. | brief §6 |
+| `TBL-FR-41` (amended) | The plan is an SVG in layout units, one tab per **area**. Until the floor-plan API lands, the areas are the sections on a 1200 × 800 canvas. Tables draw at their stored or default size (`defaultTableSize` in `@ocopus/domain`), rotated, with one chair, stool or bench per seat by shape and `seatLayout`. Tones: seated in the accent (the only saturated state), booked `info`, out hatched; status is always in words. Text stays upright and constant-size; small tables show only the label. Hit targets are ≥ 48 px at fit zoom. When tables would be too small, the plan suggests Cards. Phones default to Cards (D3). | A 2-top renders smaller than a 4-top, which renders smaller than a 6-top rectangle. A 6-top rectangle draws six chairs. | D3, D8 |
+| `TBL-FR-42` (amended) | **Layout editor** (MANAGER+, ≥ 768 px). It has: a palette of tables by shape and seats and of fixtures; a grid quick start; select, Shift-click and marquee; drag with smart guides and grid snap; resize handles and a 15° rotate knob (Shift for free); align, distribute, duplicate and delete; undo and redo; zoom and pan; a properties panel. **Save is explicit:** one atomic `PUT …/floor-areas/:areaId/layout` with `expectedVersion`. A 409 `FLOOR_LAYOUT_CONFLICT` offers "Reload latest" and keeps the draft. Leaving with unsaved changes asks first. Before the API lands, tables save one by one, and the editor says that rotation, fixtures and the photo aren't saved yet. This replaces the per-drop PATCH. | Move two tables and press Save: one save; reload shows both moved. A conflicting version shows "Changed elsewhere" and Reload latest. | D8, research §7 |
+| `TBL-FR-43` (amended) | Keyboard: the pick-up, move, drop and cancel stay (Space or Enter, arrows, Enter, Escape), with announcements. Arrows also nudge the selection 5 units (Shift ×10). Ctrl+Z / Ctrl+Shift+Z undo and redo, Ctrl+D duplicates, Delete removes, Ctrl+S saves. | Keyboard-only: pick up T2, move it three steps and drop it; Save sends one layout. | D8 |
+| `TBL-FR-44` (amended) | The panel also lists the table's other bookings today (up to 3). On a free table it warns when the next booking falls within the turn time. | T2 free with a 20:00 booking at 19:30 and a 90 min turn shows the overrun warning. | brief §4.3 |
+| `TBL-FR-47` | Host view (D1): the floor in the focused shell with its own top bar (leave, Live indicator), opt-in per device (`tables.hostView`). | `?host=1` hides the tenant sidebar; Leave restores it. | D1 |
+| `TBL-FR-48` | Host rail (D2): today's pending and confirmed bookings, plus the live waitlist with waited and quoted times. It folds to a strip with counts. Seat puts the plan in seating mode: tables that fit (TBL-FR-26) are outlined and the rest fade; tap a table, then confirm. "Show all tables" overrides the fit. | Seat Priya (4) from the rail: only free 4+ tables are pickable; confirm seats her and the table turns seated. | D2 |
+| `TBL-FR-49` | Timeline (D6): one day, tables by row, bars as long as the booking `duration` (default 90 min), and a now line. Seated sessions are drawn with their projected end. A booking that overlaps a party still seated is outlined, and its description says so. Clicking an empty cell creates a booking there; a keyboard cell cursor does the same. | A walk-in seated at 19:00 on T4 with a 90 min turn flags T4's 20:00 booking as an overlap. | D6 |
+| `TBL-FR-50` | **Areas and the room photo:** each area has a name, size, grid and optional background image. In the editor the image has opacity, scale, offset and lock; in service it shows at no more than 35 %. | An owner adds a photo, sets 50 %, locks it, and traces tables over it. | D8, research §7 |
+| `TBL-FR-51` | **Room fixtures:** wall, door (with swing), window, bar counter, service counter, kitchen pass, cashier, pillar, plant, stairs, restroom, entrance, label and zone. Semantic tokens only; not interactive in service. | Fixtures render in light and dark with no raw colours (token guard). | D8 |
+| `TBL-FR-52` | Late: a pending or confirmed booking 15 min past its time shows "Late N min" in the list, the rail and Next up. | A 19:00 booking at 19:16 reads "Late 16 min". | brief §5.1 |
+| `TBL-FR-53` | Reservations default to Today with a date stepper (`?date=`). The list groups by time slot with booking and guest counts. Reservation views poll every 60 s while a single day is shown, and refetch on `table:updated`. | Stepping to tomorrow puts `?date=` in the URL, and paging keeps it. | brief §5, §10 |
+| `TBL-FR-54` | QR codes: a `/tables/qr` page with "Create missing" (existing links never change), links as CSV, and Rotate behind the warning. A print route offers Table tents (A6, 4 per A4) and Stickers (60 mm, 12 per A4), by section or chosen tables, always dark on light. | Print 6 tables as tents: two A4 pages. | TBL-FR-15, brief §7 |
+
+**Routes:** Waitlist lives at `/tables/waitlist` (the nav path changed in `packages/domain/src/nav.ts`), and `/waitlist` redirects there.
+
+**API follow-ups** (not built here; `feat/tables-api` covered BE-DR-08, BE-TBL-01..06 and BE-46)
+
+| ID | Need |
+|---|---|
+| BE-TBL-07 | Host-set waitlist quote on create, editable later, plus an endpoint to edit a waitlist entry (party size, name, notes). |
+| BE-TBL-08 | A "bill printed" marker on the order or session, for the Indian billed-table state. |
+| BE-TBL-09 | Table combinations for large parties (seat one party across tables). This may ship with `feat/floor-plan-api`. |
+| BE-TBL-10 | Name and phone search on `GET …/reservations`. |
+| BE-TBL-11 | The floor-plan API (`feat/floor-plan-api`, in progress): areas with size, grid and photo; table `areaId`, `rotation`, `seatLayout` and the booth, high-top and bar shapes; fixtures; the atomic layout `PUT` with `expectedVersion` and `floor:updated`. The web side sits behind `FLOOR_API.layout`. |

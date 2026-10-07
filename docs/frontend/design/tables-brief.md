@@ -122,41 +122,52 @@ The capability map (`can()`) decides visibility in server loads. ✗ means **not
 - **Canvas:** a 3:2 surface (`muted/40` in light, `muted/30` in dark, radius 20, no border) that **fits the available width and height** (letterboxed, centred). Positions are the stored 1200 × 800 canvas units; tiles are HTML buttons absolutely positioned in percentages, so text stays crisp and accessible. No pan or zoom at ≥ 640.
 - **Panel:** 400 px docked on the right at ≥ 1280; the canvas re-fits. Closed by ✕, Esc or selecting the same table again. Below 1280 it is a right `Sheet` (§4.3).
 
-### 4.2 The table tile (plan)
+### 4.2 Tables and the room on the plan (revised 2026-10-07; research §7)
 
-```
- Free (4 seats, square)      Seated (occupied)           Booked (reserved)          Out of service
-  ▫  ▫                        ▪  ▪                        ▫  ▫                       ░  ░
-▫┌──────┐▫                 ▪┏━━━━━━┓▪                  ▫┌──────┐▫                ░┌──────┐░
- │ T1   │                   ┃ T4   ┃                    │ T10  │                   │▨T7 ▨▨│
- │ Free │                   ┃ 42 m ┃  ← time 15 tabular  │Booked│                   │ Out  │
- │      │                   ┃ ₹540 ┃  ← bill 13 tabular  │19:30 │                   │      │
-▫└──────┘▫                 ▪┗▬▬▬▬━━┛▪ ← turn bar 3 px   ▫└──────┘▫                ░└──────┘░
-  ▫  ▫                        ▪  ▪                        ▫  ▫                       ░  ░
-```
+The plan is one **SVG in layout units** (`FloorCanvas`). About 1 unit is 1 cm, so it stays crisp at any zoom and prints. Each **area** (Ground floor, Terrace, …) has its own canvas size, grid and optional room photo, and the area tabs replace the section tabs. Until the floor-plan API lands, the areas are the sections on a 1200 × 800 canvas.
 
-- **Footprint** (canvas units, then scaled): by shape × capacity band:
-  - square: ≤2 → 80 × 80, ≤4 → 100 × 100, ≤6 → 120 × 120;
-  - rectangle: ≤4 → 140 × 90, ≤6 → 180 × 90, ≤8 → 220 × 100, > 8 → 260 × 110;
-  - round: ≤2 → 80, ≤4 → 100, ≤6 → 120, > 6 → 140 diameter;
-  - oval: as rectangle with full radius.
-  - At 1280 with the panel open the canvas scale is about 0.62, so a 4-seat square is 62 px and its hit area is padded to ≥ 48. Min rendered tile 48 px; if the scale would go below, the plan shows "Zoomed out · Show cards" hint and the Cards view is suggested.
-- **Chairs:** 10 × 6 unit rounded marks around the tile, one per seat up to 2 per side on squares / rounds and 4 per long side on rectangles; beyond that the side shows one long bar. Chairs are `border` on free, `primary/35` on seated, `info/35` on booked, `muted-foreground/20` on out. Decorative (`aria-hidden`).
-- **Text inside** (only what fits; the panel has the rest):
-  - **Name** 15/20 semibold tabular (`displayName` if ≤ 4 characters else `tableNumber`), always.
-  - **Status word** 12/16: "Free", "Seated", "Booked", "Out", "Not saved" in edit mode. Seated tiles replace the word with the time: the time *is* the status there, and the accessible name says "T4, seated 42 minutes, ₹540 running".
-  - **Seated:** time since `currentSession.startedAt` ("42 m", "1 h 12"), then the bill `currentTotal` in ₹ without paise ("₹540"; "—" when `null`, never ₹0). "No order" for a session with no order (waitlist seat or walk-in). 2-seat tiles show only the time.
-  - **Booked:** the booking time ("19:30") for `reserved`; an available table with a later booking today shows "Booked 20:00" under "Free" (TBL-FR-45).
-  - **Out:** "Out" with a 6 px diagonal hatch (`repeating-linear-gradient` of `border` on `muted`).
-- **Surfaces:**
-  - Free: `card`, 1 px `border`.
-  - Seated: `primary-soft`-like fill (`primary/10`) with a 1.5 px `primary` border; text `foreground`. This is the only saturated state.
-  - Booked: `info-soft` fill, `info` 1 px border, `info-soft-foreground` text.
-  - Out: `muted`, hatch, `muted-foreground` text.
-  - Selected: 3 px `ring` outline offset 3 px plus a 4 % scale; others stay put.
-  - Legend highlight dims non-matching tiles to 35 % opacity.
-- **Turn bar:** 3 px along the inside bottom edge (inside the radius) on seated tiles: width = elapsed / turn time, capped at 100 %. Turn time = `settings.defaultTurnoverTime`, else 90 min (`TURN_DEFAULT_MIN` in `@ocopus/domain`). `primary` until the turn, then `warning`, and the time text turns `warning-soft-foreground` with a 12 px `late` icon. **[PRD]** The bar is decorative; the words carry it.
-- **Live change:** a tile whose status changed on refetch gets a 600 ms `primary/8` tint pulse (none under reduced motion). New tiles fade in.
+- **Tables reflect their seats** (`TableShape`):
+  - **Size:** the stored `width`/`height` when set, otherwise the shared `defaultTableSize(shape, seats)`:
+    - round: 70 for 2 seats, 90 for 4, 120 for 6, 150 for 8;
+    - square: 70, 85 or 120;
+    - rectangle: 80 × 70 for 2 seats, then 60 per pair of seats × 75 deep (a 6-top is 190 × 75);
+    - oval, **booth** (bench sides), **high-top** and **bar** (one stool per 55) have their own rules.
+    
+    So a 2-top is visibly smaller than a 4-top, and a 4-top is smaller than a 6–8 rectangle.
+  - **One seat per cover, by shape:**
+    - rounds and ovals: spaced evenly around the edge;
+    - squares and rectangles: per side, long sides first, then the ends (or the table's `seatLayout`);
+    - booths: a bench on one or two sides;
+    - high-tops and the bar: stools along the front edge.
+  - **Rotation** is about the table's centre.
+  - **Text** stays upright and the same size on screen. Below about 54 px the time and bill drop and only the label shows; the panel has the rest.
+  - **Turn bar:** sits inside the top's bottom edge on seated tables.
+  - **Hit targets** are ≥ 48 px at fit zoom. When a 4-top would render under about 40 px at fit, a chip suggests "Show cards".
+- **Tones** (unchanged; status is always in words):
+  - free: `card` with a `border`;
+  - seated: the accent, and the only saturated state;
+  - booked: `info-soft`;
+  - out: `muted` with a hatch.
+  
+  In seating mode, tables that fit get a dashed `primary` outline and the rest fade to 35 %.
+- **The room** (`FixtureShape`): quiet architectural shapes in semantic tokens.
+  - walls: thick `foreground/55` bars;
+  - doors: a leaf with a dashed swing arc;
+  - windows: double lines;
+  - counters, the kitchen pass and the cashier: `muted` bands with a small label;
+  - pillars: solid;
+  - plants: `success-soft` circles;
+  - stairs: treads;
+  - restrooms: a dashed box;
+  - entrance: a pill;
+  - labels;
+  - zones: a dashed outline with an upper-case label.
+  
+  Fixtures aren't interactive in service. The **room photo** shows at no more than 35 % there, so the tables stand out.
+- **Zoom and pan:**
+  - Ctrl/⌘ + wheel or pinch zooms around the pointer.
+  - The wheel, or a drag on the empty floor, pans when zoomed in.
+  - A corner control offers −, the zoom %, + and **Fit**.
 
 ### 4.3 Details panel (TBL-FR-44, -07, -08, -45)
 
@@ -207,30 +218,53 @@ Same component as a docked panel (≥ 1280) and a right `Sheet` 400 px (768–12
 - Fold state is device pref `tables.hostRail` (default open at ≥ 1280, folded at 1024–1279).
 - Without `reservations` the rail is absent; the plan takes the width.
 
-### 4.5 Edit layout (MANAGER+, ≥ 768 only; TBL-FR-42, -43)
+### 4.5 The layout editor (MANAGER+, ≥ 768 only; TBL-FR-42, -43; revised 2026-10-07)
 
 ```
-│ Editing layout · Main hall   Drag tables or use the arrow keys        [+ Add table]  [Done] │  banner 56, muted surface
-│ ┌ dotted 20-unit grid ──────────────────────────────────────────────┐ ┌ T4 ──────────────────┐ │
-│ │     ┌────┐                                                         │ │ Name     [Window 4 ] │ │
-│ │     │ T4 │ ← selected, 3 px ring, drag handle cursor               │ │ Number   [T4       ] │ │
-│ │     └────┘  ⚠ Not saved  [Retry] [Revert]                          │ │ Seats    [− 4 +]     │ │
-│ │                                                                    │ │ Shape    ▢ ◯ ▭ ⬭     │ │
-│ └────────────────────────────────────────────────────────────────────┘ │ Section  [Main hall▾]│ │
-│                                                                         │ [Delete]* [Cancel][Save]│
+│ ↶ ↷ │ Duplicate  Align ▾  Delete                         Unsaved changes  [Save]  [Done] │
+├──────────────┬─────────────────────────────────────────────────────┬────────────────────┤
+│ TABLES       │ · · · · · · · · dotted grid · · · · · · · · · · · ·  │ Table T5           │
+│ 2-top round  │  ▔▔▔ wall ▔▔ window ═══ ▔▔▔▔▔▔▔▔▔▔▔▔▔▔                │ Number   Name      │
+│ 4-top round  │  ┌ BOOTHS ┐   ◯   ◯   ▢       ║ bar counter         │ Seats [− 8 +]      │
+│ 6-top rect.  │  │▬▬▬▬▬▬│   ┏━━━━━━━━┓ ⟲     ║ ○ ○ ○ stools        │ Shape [Rectangle ▾]│
+│ 8-top oval   │  └──────┘   ┗━━━━━━━━┛ ┊ guide                       │ Width Depth Turn°  │
+│ Booth for 4* │                              door ◜     [− 100% + Fit] │ Reset size         │
+│ + Grid…      │                                                       │                    │
+│ ROOM fixtures│                                                       │                    │
 ```
+`*` booth, high-top and bar shapes once the floor-plan API is live.
 
-- **Entering:** the toolbar becomes a `muted` banner with the section name and the hint; status colours fade to neutral (every tile shows only its name and seats) so the room's shape reads; the canvas draws a dotted grid every 20 units (`border` dots, 1 px). The host rail folds.
-- **Dragging:** pointer or touch on a tile drags it (touch: after 150 ms hold, so scrolling the page still works on tablets); the tile follows at 60 fps (transform only), snaps to 20 units, stays inside the canvas and doesn't overlap another tile (the drop target shows `destructive` outline and "Overlaps T5" when it would; dropping there returns the tile). Drop → one `PATCH /tables/:id {position}`; the tile shows a 16 px spinner corner while in flight.
-- **Failed save:** the tile stays where dropped with a `warning-soft` chip "Not saved" and [Retry] [Revert] under it (TBL-FR-42). Done with unsaved moves → `ConfirmDialog` "2 moves didn't save. Leave anyway?" [Stay] [Discard moves].
-- **Keyboard (TBL-FR-43):** Tab order by table number; Space / Enter picks up (tile lifts: shadow-sm + ring), arrows move one grid step, Shift+arrow 5 steps, Enter drops and saves, Esc cancels with no request. A `LiveRegion` announces "Picked up T4", "T4 row 3, column 5", "T4 saved" / "T4 not saved".
-- **Inspector (the panel):** selecting a tile in edit mode turns the details panel into the table editor (deep copy; Save commits, Cancel discards; TBL-FR-10):
-  - `Field` Name (required), Number (required; server duplicate error on the field), Seats `QuantityStepper` 1–50, Shape (4 icon radio cards, 48 px), Section `Combobox` with "Create 'Rooftop'";
-  - Reservable `Switch` and Min / Max party (collapsed "Booking rules" disclosure), Turn time `Select` 45 / 60 / 75 / 90 / 120 / 150 min;
-  - **Number change warning** when the table has a QR code: "Printed QR codes for T4 point to its number. Changing it to T14 stops them working; reprint after saving." (`warning` Alert, shown until BE-TBL-05's stable URL ships, then removed) **[API]**;
-  - Delete (owners only, destructive ghost, disabled while occupied with "Free the table first"; `ConfirmDialog`).
-- **Add table:** a new tile appears at the free-slot position in the current section (TBL-FR-12) with the inspector open and the next number suggested ("T13"); nothing is created until Save.
-- **Below 768:** no Edit layout control; the ⋯ shows "Arrange tables on a tablet or computer" as disabled text. Add / edit via the inspector still works in Cards view (as a sheet).
+- **Entering:** "Edit layout" (or `E`) swaps the floor body for the editor. The rail, details panel and service toolbar step aside, and tables draw neutral with their seat counts.
+- **Palette** (left, 208 px):
+  - table presets by shape and seats: 2- and 4-top round, 2- and 4-top square, 6- and 8-top rectangle, 8-top oval, booth for 4, high-top for 2, bar with 6 stools. Each drops at the centre with the next table number;
+  - **Add a grid of tables** (preset, count, columns);
+  - every fixture kind.
+- **Canvas** (`FloorCanvas` in `edit` mode):
+  - click selects; Shift-click adds or removes; drag on the empty floor to **marquee**; Ctrl+A selects everything;
+  - dragging moves the selection. It snaps to **other objects' edges and centres** and shows dashed `primary` **alignment guides**; it snaps to the grid when nothing is near. Alt turns snapping off. Objects stay inside the area;
+  - with one object selected: eight **resize handles** (5-unit steps) and a **rotate knob** (15° steps, Shift for free);
+  - arrow keys **nudge** the selection 5 units, Shift ×10;
+  - the keyboard **pick-up** stays (TBL-FR-43): Space or Enter picks up, arrows move one grid step, Enter drops, Escape cancels. Each step is announced;
+  - zoom with the wheel or a pinch, plus Fit.
+- **Toolbar:**
+  - Undo and Redo (Ctrl+Z, Ctrl+Shift+Z / Ctrl+Y);
+  - Duplicate (Ctrl+D): copies get the next table numbers;
+  - Align: edges, centres or middles, and space evenly across or down;
+  - Delete;
+  - the save state in words: Saved ✓ / Unsaved changes / Saving… / Not saved + [Retry] / Changed elsewhere + [Reload latest];
+  - [Save] (Ctrl+S) and [Done].
+- **Properties** (right, 288 px):
+  - **table:** number, name, seats (changing seats resets the seat layout), shape, width, depth, rotation, and "Reset size to N seats";
+  - **fixture:** label, length, depth, rotation;
+  - **several selected:** a count and hints;
+  - **nothing selected:** the room's width and depth (≈ cm), and the **room photo**: add a PNG, JPG or WebP, set opacity (20–100 %), **lock** it, set scale %, left and top offsets, or remove it.
+- **Saving** (replaces the per-drop PATCH):
+  - **With the floor-plan API:** one atomic `PUT …/floor-areas/:areaId/layout` with `expectedVersion`. A 409 `FLOOR_LAYOUT_CONFLICT` shows "Changed elsewhere" with [Reload latest], and the draft is kept until the user chooses. `floor:updated` refreshes other viewers.
+  - **Before it:** tables save one at a time (create; update position, size, seats, shape, number and name; delete). Rotation, fixtures and the photo stay in the draft on this screen, and the editor says so.
+- **Leaving with unsaved changes:**
+  - Done asks "Leave without saving?" with [Keep editing], [Save and leave] and [Discard changes];
+  - closing the tab triggers the browser's warning.
+- **Below 768:** no editor. The ⋯ menu says "Arrange tables on a tablet or computer".
 
 ### 4.6 Cards view (and every phone by default)
 
@@ -498,7 +532,19 @@ Every gesture has a key or a visible control; focus is always visible (3 px `rin
 - **Toast:** a `countdown` option that renders "Undo (5)" and drains (used by waitlist and End & free).
 
 ### Add to `packages/ui` (each with a story, unit test and axe test)
-- **`FloorPlan`:** presentational canvas: `tables[]` (id, name, shape, capacity, x, y, tone, lines, turn, selected, fits, dimmed, pending/error state), `mode: 'view' | 'seat' | 'edit'`, `gridStep`, events `onselect`, `onmove(id, x, y)`, `oncancelmove`; owns fit-to-view scaling, chairs, drag with snapping / bounds / overlap, the keyboard model and the `LiveRegion` announcements; pinch-zoom only on coarse pointers below 640.
+- **`FloorCanvas`** (SVG in layout units):
+  - **Props:** `area` (size, grid, placed photo), `tables[]`, `fixtures[]`, `mode: 'view' | 'seat' | 'edit'`, `selected[]`.
+  - **Events:** `onactivate`, `onselect(ids)`, `ontransform(patches)` (one per gesture), `onscale`.
+  - **Owns:** fit, zoom and pan, the marquee, smart guides, resize and rotate, nudging, the keyboard pick-up and the live announcements.
+- **`TableShape`:** the top plus one chair, stool or bench per seat from `chairPositions()`. Upright text and the turn bar.
+- **`FixtureShape`:** walls, doors, windows, counters, pillars, plants, stairs, restrooms, the entrance, labels and zones.
+- **`SelectionHandles`:** eight resize handles and the rotate knob.
+- **`AlignmentGuides`.**
+- **Geometry in `@ocopus/domain` `floor-geometry.ts`:**
+  - `defaultTableSize`, `defaultSeatLayout`, `chairPositions`;
+  - `bounds`, `rotatePoint`, `snapRotation`, `snapMove` (guides);
+  - `align`, `distribute`, `gridPlacement`, `clampInside`.
+- **The editable layout in client-core `floor-layout.ts`:** `FloorLayout`, `LayoutHistory` (undo/redo), `duplicateItems`, `diffLayout`, `legacyLayouts`, and `saveFloorLayout`.
 - **`DateInput`** (00 §13.1; business date keys) and **`DateStepper`** (‹ label › + Today + calendar popover).
 - **`Timeline`:** sticky axis + row header grid with lanes, bars (`tone`, `dashed`, `outline`), hatched ranges, a now line, the cell cursor, `onbar`, `oncell(rowId, minutes)`.
 - **`LiveRegion`** (00 §13.1) if not present.
