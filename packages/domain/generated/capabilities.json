@@ -12,7 +12,7 @@
     "api/auth/(.*)",
     "api/customer-auth/(.*)"
   ],
-  "routeCount": 519,
+  "routeCount": 528,
   "routes": [
     {
       "method": "GET",
@@ -4254,6 +4254,232 @@
       "platformRoles": null,
       "permissions": null,
       "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/floor-areas",
+      "routePath": "/business/:businessId/floor-areas",
+      "controller": "FloorPlanController",
+      "handler": "list",
+      "file": "src/modules/floor-plan/floor-plan.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "tables"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/floor-areas",
+      "routePath": "/business/:businessId/floor-areas",
+      "controller": "FloorPlanController",
+      "handler": "create",
+      "file": "src/modules/floor-plan/floor-plan.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "restaurant_owner",
+        "franchise_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "tables"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/business/:businessId/floor-areas/:areaId",
+      "routePath": "/business/:businessId/floor-areas/:areaId",
+      "controller": "FloorPlanController",
+      "handler": "remove",
+      "file": "src/modules/floor-plan/floor-plan.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "restaurant_owner",
+        "franchise_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "tables"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/floor-areas/:areaId",
+      "routePath": "/business/:businessId/floor-areas/:areaId",
+      "controller": "FloorPlanController",
+      "handler": "get",
+      "file": "src/modules/floor-plan/floor-plan.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "tables"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/business/:businessId/floor-areas/:areaId",
+      "routePath": "/business/:businessId/floor-areas/:areaId",
+      "controller": "FloorPlanController",
+      "handler": "update",
+      "file": "src/modules/floor-plan/floor-plan.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "restaurant_owner",
+        "franchise_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "tables"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/floor-areas/:areaId/fixtures",
+      "routePath": "/business/:businessId/floor-areas/:areaId/fixtures",
+      "controller": "FloorPlanController",
+      "handler": "createFixture",
+      "file": "src/modules/floor-plan/floor-plan.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "restaurant_owner",
+        "franchise_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "tables"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/business/:businessId/floor-areas/:areaId/fixtures/:fixtureId",
+      "routePath": "/business/:businessId/floor-areas/:areaId/fixtures/:fixtureId",
+      "controller": "FloorPlanController",
+      "handler": "removeFixture",
+      "file": "src/modules/floor-plan/floor-plan.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "restaurant_owner",
+        "franchise_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "tables"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/business/:businessId/floor-areas/:areaId/fixtures/:fixtureId",
+      "routePath": "/business/:businessId/floor-areas/:areaId/fixtures/:fixtureId",
+      "controller": "FloorPlanController",
+      "handler": "updateFixture",
+      "file": "src/modules/floor-plan/floor-plan.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "restaurant_owner",
+        "franchise_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "tables"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/business/:businessId/floor-areas/:areaId/layout",
+      "routePath": "/business/:businessId/floor-areas/:areaId/layout",
+      "controller": "FloorPlanController",
+      "handler": "saveLayout",
+      "file": "src/modules/floor-plan/floor-plan.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "restaurant_owner",
+        "franchise_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "tables"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "throttle": null,

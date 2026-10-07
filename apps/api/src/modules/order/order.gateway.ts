@@ -21,10 +21,17 @@ import {
 } from 'src/lib/common/utils';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import {
+  FLOOR_UPDATED_SOCKET_EVENT,
   TABLE_UPDATED_SOCKET_EVENT,
+  type FloorUpdatedPayload,
   type TableUpdatedPayload,
 } from '@ocopus/domain';
-import { TABLE_UPDATED_EVENT, TableUpdatedEvent } from 'src/lib/events';
+import {
+  FLOOR_UPDATED_EVENT,
+  FloorUpdatedEvent,
+  TABLE_UPDATED_EVENT,
+  TableUpdatedEvent,
+} from 'src/lib/events';
 
 /** Error ack shape returned to the client when a join is refused. */
 type WsErrorAck = {
@@ -251,6 +258,27 @@ export class OrderGateway implements OnGatewayConnection, OnGatewayDisconnect {
     this.server
       ?.to(`business:${businessId}`)
       .emit(TABLE_UPDATED_SOCKET_EVENT, payload);
+  }
+
+  /**
+   * Floor-plan changes: `floor:updated {areaId, layoutVersion, reason}` on the
+   * business room after the write committed (layout save, area or fixture
+   * edit, a table moved or resized). No PII; the floor refetches
+   * `GET …/floor-areas` when the version is newer than its own.
+   */
+  @OnEvent(FLOOR_UPDATED_EVENT)
+  handleFloorUpdated(event: FloorUpdatedEvent) {
+    this.emitFloorUpdated(event.businessId, {
+      areaId: event.areaId,
+      layoutVersion: event.layoutVersion,
+      reason: event.reason,
+    });
+  }
+
+  emitFloorUpdated(businessId: string, payload: FloorUpdatedPayload) {
+    this.server
+      ?.to(`business:${businessId}`)
+      .emit(FLOOR_UPDATED_SOCKET_EVENT, payload);
   }
 
   @OnEvent('menu.published')

@@ -16,7 +16,8 @@ export class UploadImageDto {
 
   /**
    * What the image is for; sets the stored size. `avatar` (default) is fitted
-   * within 512 px, `catalog` within 1600 px.
+   * within 512 px, `catalog` within 1600 px, `floor_plan` (a floor area's
+   * background photo or blueprint) within 2400 px.
    */
   @ApiPropertyOptional({ enum: IMAGE_PURPOSES, default: 'avatar' })
   @IsOptional()

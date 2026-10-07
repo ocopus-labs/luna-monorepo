@@ -20,15 +20,46 @@ import {
   ACTIVE_RESERVATION_STATUSES,
   HOLDING_RESERVATION_STATUSES,
   SEATABLE_TABLE_STATUSES,
+  boxOutsideCanvas,
+  defaultTableSize,
+  seatLayoutError,
+  type TableSeatLayout,
   type TableUpdateReason,
 } from '@ocopus/domain';
 import { AuditLogService, businessToday } from 'src/lib/common';
-import { emitTableUpdated } from 'src/lib/events';
+import { emitFloorUpdated, emitTableUpdated } from 'src/lib/events';
 import {
+  assertSeatLayout,
+  bumpLayoutVersion,
+  defaultAreaId,
+  findAreaOrFail,
+  floorLayoutInvalid,
+  positionWithoutFloor,
+  resolveTableAreaId,
   seatTodaysReservation,
   startTableSession,
   tableNotAvailable,
 } from 'src/lib/tables';
+
+/** Table fields that change how the floor plan looks. */
+const GEOMETRY_FIELDS = [
+  'position',
+  'dimensions',
+  'shape',
+  'rotation',
+  'seatLayout',
+  'capacity',
+  'areaId',
+  'tableNumber',
+  'displayName',
+] as const;
+
+function sameSize(
+  a: { width?: unknown; height?: unknown } | null | undefined,
+  b: { width: number; height: number },
+): boolean {
+  return a?.width === b.width && a?.height === b.height;
+}
 
 @Injectable()
 export class TableService {
@@ -48,6 +79,37 @@ export class TableService {
     reason: TableUpdateReason,
   ): void {
     emitTableUpdated(this.eventEmitter, restaurantId, tableId, status, reason);
+  }
+
+  /** `floor:updated` per area whose layout version a table write bumped. */
+  private floorChanged(
+    restaurantId: string,
+    versions: Array<{ areaId: string; layoutVersion: number }>,
+  ): void {
+    for (const v of versions) {
+      emitFloorUpdated(
+        this.eventEmitter,
+        restaurantId,
+        v.areaId,
+        v.layoutVersion,
+        'table',
+      );
+    }
+  }
+
+  /** 400 when the table's unrotated box leaves its area's canvas. */
+  private assertFitsArea(
+    area: { width: number; height: number },
+    box: { x: number; y: number; width: number; height: number },
+    tableId?: string,
+  ): void {
+    const error = boxOutsideCanvas(box, area);
+    if (error) {
+      throw floorLayoutInvalid(
+        `The table does not fit the floor area: ${error}`,
+        tableId ? [tableId] : undefined,
+      );
+    }
   }
 
   async create(
@@ -71,25 +133,57 @@ export class TableService {
       );
     }
 
-    const table = await this.prisma.table.create({
-      data: {
-        restaurantId,
-        tableNumber: dto.tableNumber,
-        displayName: dto.displayName,
-        capacity: dto.capacity,
-        position: { ...dto.position },
-        shape: dto.shape || 'square',
-        dimensions: dto.dimensions ? { ...dto.dimensions } : null,
-        status: TABLE_STATUSES.AVAILABLE,
-        settings: dto.settings
-          ? { ...dto.settings }
-          : {
-              isReservable: true,
-              defaultTurnoverTime: 60,
-            },
-        maintenanceLog: [],
+    const shape = dto.shape || 'square';
+    assertSeatLayout(shape, dto.capacity, dto.seatLayout);
+    // Absent dimensions get the default footprint for the shape and seats,
+    // stored so the plan and the editor agree on it.
+    const dimensions = {
+      ...defaultTableSize(shape, dto.capacity),
+      ...(dto.dimensions ?? {}),
+    };
+
+    const { table, layoutVersion } = await this.prisma.$transaction(
+      async (tx) => {
+        const areaId = await resolveTableAreaId(tx, restaurantId, {
+          areaId: dto.areaId,
+          floor: dto.position.floor,
+        });
+        const area = await findAreaOrFail(tx, restaurantId, areaId);
+        this.assertFitsArea(area, {
+          x: dto.position.x,
+          y: dto.position.y,
+          ...dimensions,
+        });
+        const created = await tx.table.create({
+          data: {
+            restaurantId,
+            areaId,
+            tableNumber: dto.tableNumber,
+            displayName: dto.displayName,
+            capacity: dto.capacity,
+            position: positionWithoutFloor(dto.position) as object,
+            shape,
+            dimensions,
+            rotation: dto.rotation ?? 0,
+            seatLayout: dto.seatLayout
+              ? ({ ...dto.seatLayout } as object)
+              : Prisma.DbNull,
+            status: TABLE_STATUSES.AVAILABLE,
+            settings: dto.settings
+              ? { ...dto.settings }
+              : {
+                  isReservable: true,
+                  defaultTurnoverTime: 60,
+                },
+            maintenanceLog: [],
+          },
+        });
+        return {
+          table: created,
+          layoutVersion: await bumpLayoutVersion(tx, restaurantId, areaId),
+        };
       },
-    });
+    );
 
     await this.auditLogService.create(
       restaurantId,
@@ -106,6 +200,9 @@ export class TableService {
       `Table ${table.tableNumber} created for restaurant ${restaurantId}`,
     );
     this.changed(restaurantId, table.id, table.status, 'created');
+    this.floorChanged(restaurantId, [
+      { areaId: table.areaId as string, layoutVersion },
+    ]);
 
     return table;
   }
@@ -163,11 +260,15 @@ export class TableService {
     });
   }
 
-  async findAll(restaurantId: string) {
+  /** Every table with today's bookings and live session totals; `areaId` narrows to one floor area. */
+  async findAll(restaurantId: string, opts: { areaId?: string } = {}) {
     // "Today" is the business's calendar day, not the server's UTC one (BE-DR-08).
     const today = await businessToday(this.prisma, restaurantId);
     const tables = await this.prisma.table.findMany({
-      where: { restaurantId },
+      where: {
+        restaurantId,
+        ...(opts.areaId !== undefined && { areaId: opts.areaId }),
+      },
       orderBy: { tableNumber: 'asc' },
       include: {
         reservations: {
@@ -249,9 +350,8 @@ export class TableService {
     if (dto.tableNumber) updateData.tableNumber = dto.tableNumber;
     if (dto.displayName) updateData.displayName = dto.displayName;
     if (dto.capacity !== undefined) updateData.capacity = dto.capacity;
-    if (dto.position) updateData.position = dto.position;
     if (dto.shape) updateData.shape = dto.shape;
-    if (dto.dimensions !== undefined) updateData.dimensions = dto.dimensions;
+    if (dto.rotation !== undefined) updateData.rotation = dto.rotation;
     // Status is not editable here: it has its own action with the session
     // rules (`PATCH …/status`, TBL-FR-11).
     if (dto.settings) {
@@ -259,9 +359,112 @@ export class TableService {
       updateData.settings = { ...currentSettings, ...dto.settings };
     }
 
-    const table = await this.prisma.table.update({
-      where: { id, restaurantId },
-      data: updateData,
+    const shape = dto.shape ?? existing.shape;
+    const capacity = dto.capacity ?? existing.capacity;
+    const reshaped = shape !== existing.shape || capacity !== existing.capacity;
+
+    // Partial position: merge onto the stored one (`floor` now lives on the
+    // area, so it is never stored).
+    const position = {
+      ...positionWithoutFloor(existing.position),
+      ...positionWithoutFloor(dto.position ?? {}),
+    } as { x?: number; y?: number } & Record<string, unknown>;
+    if (dto.position) updateData.position = position;
+
+    // Dimensions: a partial update merges; a reshape with no new size
+    // re-derives the footprint unless the owner had resized it by hand.
+    const stored = existing.dimensions as {
+      width?: number;
+      height?: number;
+    } | null;
+    const oldDefault = defaultTableSize(existing.shape, existing.capacity);
+    let dimensions = { ...oldDefault, ...(stored ?? {}) } as {
+      width: number;
+      height: number;
+    };
+    if (dto.dimensions) {
+      dimensions = { ...dimensions, ...dto.dimensions };
+      updateData.dimensions = dimensions;
+    } else if (reshaped && (!stored || sameSize(stored, oldDefault))) {
+      dimensions = defaultTableSize(shape, capacity);
+      updateData.dimensions = dimensions;
+    }
+
+    // Seat layout: an explicit one must match; a reshape drops a stored one
+    // that no longer fits, so the default for the new shape applies.
+    if (dto.seatLayout !== undefined) {
+      assertSeatLayout(shape, capacity, dto.seatLayout, id);
+      updateData.seatLayout = dto.seatLayout
+        ? ({ ...dto.seatLayout } as object)
+        : Prisma.DbNull;
+    } else if (
+      reshaped &&
+      existing.seatLayout &&
+      seatLayoutError(
+        shape,
+        capacity,
+        existing.seatLayout as unknown as TableSeatLayout,
+      )
+    ) {
+      updateData.seatLayout = Prisma.DbNull;
+    }
+
+    const geometryChanged = GEOMETRY_FIELDS.some(
+      (field) => dto[field] !== undefined,
+    );
+
+    const { table, versions } = await this.prisma.$transaction(async (tx) => {
+      let areaId = existing.areaId;
+      if (dto.areaId !== undefined || dto.position?.floor) {
+        areaId = await resolveTableAreaId(tx, restaurantId, {
+          areaId: dto.areaId,
+          floor: dto.position?.floor,
+        });
+        updateData.areaId = areaId;
+      } else if (!areaId && geometryChanged) {
+        areaId = await defaultAreaId(tx, restaurantId);
+        updateData.areaId = areaId;
+      }
+
+      const moved =
+        dto.position !== undefined ||
+        updateData.dimensions !== undefined ||
+        updateData.areaId !== undefined;
+      if (moved && areaId) {
+        const area = await findAreaOrFail(tx, restaurantId, areaId);
+        this.assertFitsArea(
+          area,
+          {
+            x: Number(position.x ?? 0),
+            y: Number(position.y ?? 0),
+            ...dimensions,
+          },
+          id,
+        );
+      }
+
+      const updated = await tx.table.update({
+        where: { id, restaurantId },
+        data: updateData,
+      });
+
+      const bumped: Array<{ areaId: string; layoutVersion: number }> = [];
+      if (geometryChanged) {
+        const areaIds = new Set(
+          [existing.areaId, updated.areaId].filter((x): x is string => !!x),
+        );
+        for (const areaToBump of areaIds) {
+          bumped.push({
+            areaId: areaToBump,
+            layoutVersion: await bumpLayoutVersion(
+              tx,
+              restaurantId,
+              areaToBump,
+            ),
+          });
+        }
+      }
+      return { table: updated, versions: bumped };
     });
 
     await this.auditLogService.create(
@@ -275,6 +478,7 @@ export class TableService {
       },
     );
     this.changed(restaurantId, id, table.status, 'updated');
+    this.floorChanged(restaurantId, versions);
 
     return table;
   }
@@ -556,8 +760,19 @@ export class TableService {
       throw new BadRequestException('Cannot delete table with active orders');
     }
 
-    await this.prisma.table.delete({
-      where: { id, restaurantId },
+    const versions = await this.prisma.$transaction(async (tx) => {
+      await tx.table.delete({ where: { id, restaurantId } });
+      if (!table.areaId) return [];
+      return [
+        {
+          areaId: table.areaId,
+          layoutVersion: await bumpLayoutVersion(
+            tx,
+            restaurantId,
+            table.areaId,
+          ),
+        },
+      ];
     });
 
     await this.auditLogService.create(
@@ -575,6 +790,7 @@ export class TableService {
       `Table ${table.tableNumber} deleted from restaurant ${restaurantId}`,
     );
     this.changed(restaurantId, id, null, 'deleted');
+    this.floorChanged(restaurantId, versions);
   }
 
   async getTableStats(restaurantId: string): Promise<{
@@ -646,32 +862,61 @@ export class TableService {
     });
     const startNumber = existing + 1;
 
-    const tables: Table[] = [];
+    // A grid of default-size squares (4 columns) in the business's first
+    // area; the canvas grows to hold them.
     const columns = 4;
-
-    for (let i = 0; i < count; i++) {
-      const tableNumber = `T${startNumber + i}`;
-      const table = await this.prisma.table.create({
-        data: {
-          restaurantId,
-          tableNumber,
-          displayName: tableNumber,
-          capacity: defaultCapacity,
-          position: {
-            x: (i % columns) * 140 + 80,
-            y: Math.floor(i / columns) * 140 + 80,
-          },
-          shape: 'square',
-          status: TABLE_STATUSES.AVAILABLE,
-          settings: {
-            isReservable: true,
-            defaultTurnoverTime: 60,
-          },
-          maintenanceLog: [],
-        },
-      });
-      tables.push(table);
-    }
+    const size = defaultTableSize('square', defaultCapacity);
+    const pitch = size.width + 40;
+    const { tables, areaId, layoutVersion } = await this.prisma.$transaction(
+      async (tx) => {
+        const areaId = await defaultAreaId(tx, restaurantId);
+        const area = await findAreaOrFail(tx, restaurantId, areaId);
+        const created: Table[] = [];
+        let maxX = 0;
+        let maxY = 0;
+        for (let i = 0; i < count; i++) {
+          const tableNumber = `T${startNumber + i}`;
+          const x = (i % columns) * pitch + 80;
+          const y = Math.floor(i / columns) * pitch + 80;
+          maxX = Math.max(maxX, x + size.width);
+          maxY = Math.max(maxY, y + size.height);
+          created.push(
+            await tx.table.create({
+              data: {
+                restaurantId,
+                areaId,
+                tableNumber,
+                displayName: tableNumber,
+                capacity: defaultCapacity,
+                position: { x, y },
+                shape: 'square',
+                dimensions: size,
+                status: TABLE_STATUSES.AVAILABLE,
+                settings: {
+                  isReservable: true,
+                  defaultTurnoverTime: 60,
+                },
+                maintenanceLog: [],
+              },
+            }),
+          );
+        }
+        if (maxX + 40 > area.width || maxY + 40 > area.height) {
+          await tx.floorArea.update({
+            where: { id: areaId, restaurantId },
+            data: {
+              width: Math.max(area.width, maxX + 40),
+              height: Math.max(area.height, maxY + 40),
+            },
+          });
+        }
+        return {
+          tables: created,
+          areaId,
+          layoutVersion: await bumpLayoutVersion(tx, restaurantId, areaId),
+        };
+      },
+    );
     for (const t of tables) {
       this.changed(restaurantId, t.id, t.status, 'created');
     }
@@ -684,6 +929,7 @@ export class TableService {
       restaurantId,
       { count, startNumber },
     );
+    this.floorChanged(restaurantId, [{ areaId, layoutVersion }]);
 
     this.logger.log(
       `Bulk created ${count} tables (T${startNumber}-T${startNumber + count - 1}) for restaurant ${restaurantId}`,

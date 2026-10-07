@@ -62,7 +62,19 @@ export const TABLE_STATUSES = {
 } as const;
 export type TableStatus = (typeof TABLE_STATUSES)[keyof typeof TABLE_STATUSES];
 
-export const TABLE_SHAPES = ['square', 'round', 'rectangle', 'oval'] as const;
+/**
+ * Table shapes on the floor plan. `booth` has a bench on one or two sides
+ * (`seatLayout.benchSides`); `high_top` is a bar-height table, drawn round.
+ * Sizing and chair rules are in `floor-plan.ts`.
+ */
+export const TABLE_SHAPES = [
+  'square',
+  'round',
+  'rectangle',
+  'oval',
+  'booth',
+  'high_top',
+] as const;
 export type TableShape = (typeof TABLE_SHAPES)[number];
 
 // ── Inventory and purchasing ───────────────────────────────────────────

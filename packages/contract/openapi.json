@@ -2767,6 +2767,128 @@
         ],
         "type": "object"
       },
+      "CreateFloorAreaDto": {
+        "properties": {
+          "backgroundImageUrl": {
+            "description": "HTTPS URL from `POST /uploads/images`; null removes the background.",
+            "format": "uri",
+            "nullable": true,
+            "type": "string"
+          },
+          "backgroundLocked": {
+            "description": "When true the editor must not let the background be dragged. Default true.",
+            "type": "boolean"
+          },
+          "backgroundOpacity": {
+            "description": "0 (invisible) to 1. Default 0.5.",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "backgroundScale": {
+            "description": "Layout units per image pixel. Default 1.",
+            "type": "number"
+          },
+          "gridSize": {
+            "type": "number"
+          },
+          "height": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "sortOrder": {
+            "description": "Tab order; default the end of the list.",
+            "maximum": 1000,
+            "minimum": 0,
+            "type": "number"
+          },
+          "width": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "CreateFloorFixtureDto": {
+        "properties": {
+          "color": {
+            "description": "A semantic token key (`FLOOR_FIXTURE_COLORS`), never a hex; null = the kind's default.",
+            "enum": [
+              "info",
+              "muted",
+              "border",
+              "success",
+              "warning",
+              "foreground",
+              "primary",
+              "destructive",
+              "chart-1",
+              "chart-2",
+              "chart-3",
+              "chart-4",
+              "chart-5",
+              "chart-6",
+              "chart-7",
+              "chart-8"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "height": {
+            "type": "number"
+          },
+          "kind": {
+            "enum": [
+              "label",
+              "zone",
+              "wall",
+              "door",
+              "window",
+              "bar_counter",
+              "service_counter",
+              "kitchen_pass",
+              "cashier",
+              "pillar",
+              "plant",
+              "stairs",
+              "restroom",
+              "entrance"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "description": "Text drawn on it (\"Bar\", \"Kitchen\", \"Exit\").",
+            "nullable": true,
+            "type": "string"
+          },
+          "rotation": {
+            "description": "Degrees clockwise about the centre, 0–359.",
+            "type": "number"
+          },
+          "width": {
+            "description": "Default per kind (`DEFAULT_FIXTURE_SIZES`).",
+            "type": "number"
+          },
+          "x": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "y": {
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "kind",
+          "x",
+          "y"
+        ],
+        "type": "object"
+      },
       "CreateFranchiseDto": {
         "properties": {
           "branding": {
@@ -3781,6 +3903,10 @@
       },
       "CreateTableDto": {
         "properties": {
+          "areaId": {
+            "description": "The floor area (room) the table stands in. Omitted on create: the\nbusiness's first area (\"Main floor\" is created when there is none).",
+            "type": "string"
+          },
           "capacity": {
             "description": "Seats (1–50, Q56).",
             "maximum": 50,
@@ -3796,6 +3922,20 @@
           "position": {
             "$ref": "#/components/schemas/TablePositionDto"
           },
+          "rotation": {
+            "description": "Degrees clockwise about the centre, 0–359.",
+            "type": "number"
+          },
+          "seatLayout": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TableSeatLayoutDto"
+              }
+            ],
+            "description": "Chairs per side; null = the default for the shape and capacity\n(`defaultSeatLayout`). Must add up to the capacity.",
+            "nullable": true,
+            "type": "object"
+          },
           "settings": {
             "$ref": "#/components/schemas/TableSettingsDto"
           },
@@ -3804,7 +3944,9 @@
               "square",
               "round",
               "rectangle",
-              "oval"
+              "oval",
+              "booth",
+              "high_top"
             ],
             "type": "string"
           },
@@ -4206,6 +4348,396 @@
         },
         "required": [
           "favorites"
+        ],
+        "type": "object"
+      },
+      "FloorAreaEnvelopeDto": {
+        "properties": {
+          "area": {
+            "$ref": "#/components/schemas/FloorAreaResponseDto"
+          }
+        },
+        "required": [
+          "area"
+        ],
+        "type": "object"
+      },
+      "FloorAreaListResponseDto": {
+        "properties": {
+          "areas": {
+            "items": {
+              "$ref": "#/components/schemas/FloorAreaResponseDto"
+            },
+            "type": "array"
+          },
+          "unassignedTables": {
+            "description": "Tables with no area (only rows written outside the API).",
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "unassignedTables",
+          "areas"
+        ],
+        "type": "object"
+      },
+      "FloorAreaResponseDto": {
+        "properties": {
+          "backgroundImageUrl": {
+            "nullable": true,
+            "type": "string"
+          },
+          "backgroundLocked": {
+            "type": "boolean"
+          },
+          "backgroundOffsetX": {
+            "type": "number"
+          },
+          "backgroundOffsetY": {
+            "type": "number"
+          },
+          "backgroundOpacity": {
+            "type": "number"
+          },
+          "backgroundScale": {
+            "type": "number"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "fixtures": {
+            "items": {
+              "$ref": "#/components/schemas/FloorFixtureResponseDto"
+            },
+            "type": "array"
+          },
+          "gridSize": {
+            "type": "number"
+          },
+          "height": {
+            "type": "number"
+          },
+          "id": {
+            "type": "string"
+          },
+          "layoutVersion": {
+            "description": "Send this as `expectedVersion` on `PUT …/layout`.",
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "restaurantId": {
+            "type": "string"
+          },
+          "sortOrder": {
+            "type": "number"
+          },
+          "tables": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "width": {
+            "description": "Canvas size in layout units.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "tables",
+          "fixtures",
+          "id",
+          "restaurantId",
+          "name",
+          "sortOrder",
+          "width",
+          "height",
+          "gridSize",
+          "backgroundImageUrl",
+          "backgroundOpacity",
+          "backgroundScale",
+          "backgroundOffsetX",
+          "backgroundOffsetY",
+          "backgroundLocked",
+          "layoutVersion",
+          "createdAt",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "FloorFixtureEnvelopeDto": {
+        "properties": {
+          "fixture": {
+            "$ref": "#/components/schemas/FloorFixtureResponseDto"
+          }
+        },
+        "required": [
+          "fixture"
+        ],
+        "type": "object"
+      },
+      "FloorFixtureResponseDto": {
+        "properties": {
+          "areaId": {
+            "type": "string"
+          },
+          "color": {
+            "description": "Semantic token key; null = the kind's default.",
+            "enum": [
+              "info",
+              "muted",
+              "border",
+              "success",
+              "warning",
+              "foreground",
+              "primary",
+              "destructive",
+              "chart-1",
+              "chart-2",
+              "chart-3",
+              "chart-4",
+              "chart-5",
+              "chart-6",
+              "chart-7",
+              "chart-8"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "height": {
+            "type": "number"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "label",
+              "zone",
+              "wall",
+              "door",
+              "window",
+              "bar_counter",
+              "service_counter",
+              "kitchen_pass",
+              "cashier",
+              "pillar",
+              "plant",
+              "stairs",
+              "restroom",
+              "entrance"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "nullable": true,
+            "type": "string"
+          },
+          "restaurantId": {
+            "type": "string"
+          },
+          "rotation": {
+            "description": "Degrees clockwise about the centre, 0–359.",
+            "type": "number"
+          },
+          "sortOrder": {
+            "description": "Draw order within the area.",
+            "type": "number"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "width": {
+            "type": "number"
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "restaurantId",
+          "areaId",
+          "kind",
+          "x",
+          "y",
+          "width",
+          "height",
+          "rotation",
+          "label",
+          "color",
+          "sortOrder",
+          "createdAt",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "FloorLayoutFixtureDto": {
+        "properties": {
+          "color": {
+            "enum": [
+              "info",
+              "muted",
+              "border",
+              "success",
+              "warning",
+              "foreground",
+              "primary",
+              "destructive",
+              "chart-1",
+              "chart-2",
+              "chart-3",
+              "chart-4",
+              "chart-5",
+              "chart-6",
+              "chart-7",
+              "chart-8"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "height": {
+            "type": "number"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "label",
+              "zone",
+              "wall",
+              "door",
+              "window",
+              "bar_counter",
+              "service_counter",
+              "kitchen_pass",
+              "cashier",
+              "pillar",
+              "plant",
+              "stairs",
+              "restroom",
+              "entrance"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "nullable": true,
+            "type": "string"
+          },
+          "rotation": {
+            "type": "number"
+          },
+          "width": {
+            "type": "number"
+          },
+          "x": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "y": {
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "kind",
+          "x",
+          "y",
+          "width",
+          "height",
+          "rotation"
+        ],
+        "type": "object"
+      },
+      "FloorLayoutTableDto": {
+        "properties": {
+          "height": {
+            "type": "number"
+          },
+          "id": {
+            "description": "An existing table of this business; it moves into this area if elsewhere.",
+            "type": "string"
+          },
+          "rotation": {
+            "type": "number"
+          },
+          "seatLayout": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TableSeatLayoutDto"
+              }
+            ],
+            "description": "Omitted: keep the stored layout (dropped if it no longer fits the shape).\nNull: use the default. Otherwise it must add up to the table's capacity.",
+            "nullable": true,
+            "type": "object"
+          },
+          "section": {
+            "description": "Grouping within the area; omitted keeps the stored one, null clears it.",
+            "nullable": true,
+            "type": "string"
+          },
+          "shape": {
+            "enum": [
+              "square",
+              "round",
+              "rectangle",
+              "oval",
+              "booth",
+              "high_top"
+            ],
+            "type": "string"
+          },
+          "width": {
+            "type": "number"
+          },
+          "x": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "y": {
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "x",
+          "y",
+          "width",
+          "height",
+          "rotation",
+          "shape"
+        ],
+        "type": "object"
+      },
+      "FloorPlanMessageDto": {
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
         ],
         "type": "object"
       },
@@ -7435,6 +7967,32 @@
         },
         "type": "object"
       },
+      "SaveFloorLayoutDto": {
+        "properties": {
+          "expectedVersion": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "fixtures": {
+            "items": {
+              "$ref": "#/components/schemas/FloorLayoutFixtureDto"
+            },
+            "type": "array"
+          },
+          "tables": {
+            "items": {
+              "$ref": "#/components/schemas/FloorLayoutTableDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "expectedVersion",
+          "tables",
+          "fixtures"
+        ],
+        "type": "object"
+      },
       "SavePOSLayoutDto": {
         "properties": {
           "tabs": {
@@ -7967,11 +8525,9 @@
       "TableDimensionsDto": {
         "properties": {
           "height": {
-            "minimum": 1,
             "type": "number"
           },
           "width": {
-            "minimum": 1,
             "type": "number"
           }
         },
@@ -7984,9 +8540,11 @@
       "TablePositionDto": {
         "properties": {
           "floor": {
+            "description": "Deprecated: send `areaId` on the table instead. A name here files the\ntable under the area with that name (created if missing).",
             "type": "string"
           },
           "section": {
+            "description": "A grouping within the area (\"Window\", \"Patio\").",
             "type": "string"
           },
           "x": {
@@ -8001,6 +8559,46 @@
         "required": [
           "x",
           "y"
+        ],
+        "type": "object"
+      },
+      "TableSeatLayoutDto": {
+        "properties": {
+          "benchSides": {
+            "items": {
+              "enum": [
+                "left",
+                "right",
+                "top",
+                "bottom"
+              ],
+              "type": "string"
+            },
+            "maxItems": 2,
+            "type": "array"
+          },
+          "bottom": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "left": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "right": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "top": {
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "top",
+          "right",
+          "bottom",
+          "left"
         ],
         "type": "object"
       },
@@ -8651,6 +9249,120 @@
           "vendorName": {
             "maxLength": 100,
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "UpdateFloorAreaDto": {
+        "properties": {
+          "backgroundImageUrl": {
+            "description": "HTTPS URL from `POST /uploads/images`; null removes the background.",
+            "format": "uri",
+            "nullable": true,
+            "type": "string"
+          },
+          "backgroundLocked": {
+            "description": "When true the editor must not let the background be dragged. Default true.",
+            "type": "boolean"
+          },
+          "backgroundOpacity": {
+            "description": "0 (invisible) to 1. Default 0.5.",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "backgroundScale": {
+            "description": "Layout units per image pixel. Default 1.",
+            "type": "number"
+          },
+          "gridSize": {
+            "type": "number"
+          },
+          "height": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "sortOrder": {
+            "description": "Tab order; default the end of the list.",
+            "maximum": 1000,
+            "minimum": 0,
+            "type": "number"
+          },
+          "width": {
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "UpdateFloorFixtureDto": {
+        "properties": {
+          "color": {
+            "description": "A semantic token key (`FLOOR_FIXTURE_COLORS`), never a hex; null = the kind's default.",
+            "enum": [
+              "info",
+              "muted",
+              "border",
+              "success",
+              "warning",
+              "foreground",
+              "primary",
+              "destructive",
+              "chart-1",
+              "chart-2",
+              "chart-3",
+              "chart-4",
+              "chart-5",
+              "chart-6",
+              "chart-7",
+              "chart-8"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "height": {
+            "type": "number"
+          },
+          "kind": {
+            "enum": [
+              "label",
+              "zone",
+              "wall",
+              "door",
+              "window",
+              "bar_counter",
+              "service_counter",
+              "kitchen_pass",
+              "cashier",
+              "pillar",
+              "plant",
+              "stairs",
+              "restroom",
+              "entrance"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "description": "Text drawn on it (\"Bar\", \"Kitchen\", \"Exit\").",
+            "nullable": true,
+            "type": "string"
+          },
+          "rotation": {
+            "description": "Degrees clockwise about the centre, 0–359.",
+            "type": "number"
+          },
+          "width": {
+            "description": "Default per kind (`DEFAULT_FIXTURE_SIZES`).",
+            "type": "number"
+          },
+          "x": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "y": {
+            "minimum": 0,
+            "type": "number"
           }
         },
         "type": "object"
@@ -9464,11 +10176,9 @@
       "UpdateTableDimensionsDto": {
         "properties": {
           "height": {
-            "minimum": 1,
             "type": "number"
           },
           "width": {
-            "minimum": 1,
             "type": "number"
           }
         },
@@ -9476,6 +10186,10 @@
       },
       "UpdateTableDto": {
         "properties": {
+          "areaId": {
+            "description": "The floor area (room) the table stands in. Omitted on create: the\nbusiness's first area (\"Main floor\" is created when there is none).",
+            "type": "string"
+          },
           "capacity": {
             "description": "Seats (1–50, Q56).",
             "maximum": 50,
@@ -9491,6 +10205,20 @@
           "position": {
             "$ref": "#/components/schemas/UpdateTablePositionDto"
           },
+          "rotation": {
+            "description": "Degrees clockwise about the centre, 0–359.",
+            "type": "number"
+          },
+          "seatLayout": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TableSeatLayoutDto"
+              }
+            ],
+            "description": "Chairs per side; null = the default for the shape and capacity\n(`defaultSeatLayout`). Must add up to the capacity. Changing the capacity without sending this resets it to null.",
+            "nullable": true,
+            "type": "object"
+          },
           "settings": {
             "$ref": "#/components/schemas/UpdateTableSettingsDto"
           },
@@ -9499,7 +10227,9 @@
               "square",
               "round",
               "rectangle",
-              "oval"
+              "oval",
+              "booth",
+              "high_top"
             ],
             "type": "string"
           },
@@ -9512,9 +10242,11 @@
       "UpdateTablePositionDto": {
         "properties": {
           "floor": {
+            "description": "Deprecated: send `areaId` on the table instead. A name here files the\ntable under the area with that name (created if missing).",
             "type": "string"
           },
           "section": {
+            "description": "A grouping within the area (\"Window\", \"Patio\").",
             "type": "string"
           },
           "x": {
@@ -9698,10 +10430,11 @@
           },
           "purpose": {
             "default": "avatar",
-            "description": "What the image is for; sets the stored size. `avatar` (default) is fitted\nwithin 512 px, `catalog` within 1600 px.",
+            "description": "What the image is for; sets the stored size. `avatar` (default) is fitted\nwithin 512 px, `catalog` within 1600 px, `floor_plan` (a floor area's\nbackground photo or blueprint) within 2400 px.",
             "enum": [
               "avatar",
-              "catalog"
+              "catalog",
+              "floor_plan"
             ],
             "type": "string"
           }
@@ -15802,6 +16535,393 @@
         "summary": "Preview feature changes when switching business type",
         "tags": [
           "Business"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/floor-areas": {
+      "get": {
+        "operationId": "FloorPlanController_list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FloorAreaListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Every area with its tables (live status, as `GET /tables`) and fixtures.",
+        "tags": [
+          "FloorPlan"
+        ]
+      },
+      "post": {
+        "operationId": "FloorPlanController_create",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateFloorAreaDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FloorAreaEnvelopeDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "FloorPlan"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/floor-areas/{areaId}": {
+      "delete": {
+        "operationId": "FloorPlanController_remove",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "areaId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FloorPlanMessageDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "409 `FLOOR_AREA_NOT_EMPTY` while tables remain in the area.",
+        "tags": [
+          "FloorPlan"
+        ]
+      },
+      "get": {
+        "operationId": "FloorPlanController_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "areaId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FloorAreaEnvelopeDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "FloorPlan"
+        ]
+      },
+      "patch": {
+        "operationId": "FloorPlanController_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "areaId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateFloorAreaDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FloorAreaEnvelopeDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "FloorPlan"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/floor-areas/{areaId}/fixtures": {
+      "post": {
+        "operationId": "FloorPlanController_createFixture",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "areaId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateFloorFixtureDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FloorFixtureEnvelopeDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "FloorPlan"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/floor-areas/{areaId}/fixtures/{fixtureId}": {
+      "delete": {
+        "operationId": "FloorPlanController_removeFixture",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "areaId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "fixtureId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FloorPlanMessageDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "FloorPlan"
+        ]
+      },
+      "patch": {
+        "operationId": "FloorPlanController_updateFixture",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "areaId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "fixtureId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateFloorFixtureDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FloorFixtureEnvelopeDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "FloorPlan"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/floor-areas/{areaId}/layout": {
+      "put": {
+        "operationId": "FloorPlanController_saveLayout",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "areaId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveFloorLayoutDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FloorAreaEnvelopeDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Save the editor in one transaction. 409 `FLOOR_LAYOUT_CONFLICT` when\n`expectedVersion` is stale; 400 `FLOOR_LAYOUT_INVALID` for unknown or\nrepeated ids, items off the canvas or a seat layout that doesn't match.",
+        "tags": [
+          "FloorPlan"
         ]
       }
     },

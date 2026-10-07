@@ -2492,6 +2492,93 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/floor-areas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every area with its tables (live status, as `GET /tables`) and fixtures. */
+        get: operations["FloorPlanController_list"];
+        put?: never;
+        post: operations["FloorPlanController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/floor-areas/{areaId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FloorPlanController_get"];
+        put?: never;
+        post?: never;
+        /** 409 `FLOOR_AREA_NOT_EMPTY` while tables remain in the area. */
+        delete: operations["FloorPlanController_remove"];
+        options?: never;
+        head?: never;
+        patch: operations["FloorPlanController_update"];
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/floor-areas/{areaId}/fixtures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FloorPlanController_createFixture"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/floor-areas/{areaId}/fixtures/{fixtureId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["FloorPlanController_removeFixture"];
+        options?: never;
+        head?: never;
+        patch: operations["FloorPlanController_updateFixture"];
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/floor-areas/{areaId}/layout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save the editor in one transaction. 409 `FLOOR_LAYOUT_CONFLICT` when
+         *     `expectedVersion` is stale; 400 `FLOOR_LAYOUT_INVALID` for unknown or
+         *     repeated ids, items off the canvas or a seat layout that doesn't match.
+         */
+        put: operations["FloorPlanController_saveLayout"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/inventory": {
         parameters: {
             query?: never;
@@ -7805,6 +7892,43 @@ export interface components {
             provider: string;
             startDate: string;
         };
+        CreateFloorAreaDto: {
+            /**
+             * Format: uri
+             * @description HTTPS URL from `POST /uploads/images`; null removes the background.
+             */
+            backgroundImageUrl?: string | null;
+            /** @description When true the editor must not let the background be dragged. Default true. */
+            backgroundLocked?: boolean;
+            /** @description 0 (invisible) to 1. Default 0.5. */
+            backgroundOpacity?: number;
+            /** @description Layout units per image pixel. Default 1. */
+            backgroundScale?: number;
+            gridSize?: number;
+            height?: number;
+            name: string;
+            /** @description Tab order; default the end of the list. */
+            sortOrder?: number;
+            width?: number;
+        };
+        CreateFloorFixtureDto: {
+            /**
+             * @description A semantic token key (`FLOOR_FIXTURE_COLORS`), never a hex; null = the kind's default.
+             * @enum {string|null}
+             */
+            color?: "info" | "muted" | "border" | "success" | "warning" | "foreground" | "primary" | "destructive" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | "chart-8" | null;
+            height?: number;
+            /** @enum {string} */
+            kind: "label" | "zone" | "wall" | "door" | "window" | "bar_counter" | "service_counter" | "kitchen_pass" | "cashier" | "pillar" | "plant" | "stairs" | "restroom" | "entrance";
+            /** @description Text drawn on it ("Bar", "Kitchen", "Exit"). */
+            label?: string | null;
+            /** @description Degrees clockwise about the centre, 0–359. */
+            rotation?: number;
+            /** @description Default per kind (`DEFAULT_FIXTURE_SIZES`). */
+            width?: number;
+            x: number;
+            y: number;
+        };
         CreateFranchiseDto: {
             branding?: {
                 [key: string]: unknown;
@@ -8109,14 +8233,26 @@ export interface components {
             orderId: string;
         };
         CreateTableDto: {
+            /**
+             * @description The floor area (room) the table stands in. Omitted on create: the
+             *     business's first area ("Main floor" is created when there is none).
+             */
+            areaId?: string;
             /** @description Seats (1–50, Q56). */
             capacity: number;
             dimensions?: components["schemas"]["TableDimensionsDto"];
             displayName: string;
             position: components["schemas"]["TablePositionDto"];
+            /** @description Degrees clockwise about the centre, 0–359. */
+            rotation?: number;
+            /**
+             * @description Chairs per side; null = the default for the shape and capacity
+             *     (`defaultSeatLayout`). Must add up to the capacity.
+             */
+            seatLayout?: components["schemas"]["TableSeatLayoutDto"] | null;
             settings?: components["schemas"]["TableSettingsDto"];
             /** @enum {string} */
-            shape?: "square" | "round" | "rectangle" | "oval";
+            shape?: "square" | "round" | "rectangle" | "oval" | "booth" | "high_top";
             tableNumber: string;
         };
         CreateZoneDto: {
@@ -8230,6 +8366,104 @@ export interface components {
         FavoritesResponseDto: {
             /** @description Menu item ids, oldest first. */
             favorites: string[];
+        };
+        FloorAreaEnvelopeDto: {
+            area: components["schemas"]["FloorAreaResponseDto"];
+        };
+        FloorAreaListResponseDto: {
+            areas: components["schemas"]["FloorAreaResponseDto"][];
+            /** @description Tables with no area (only rows written outside the API). */
+            unassignedTables: {
+                [key: string]: unknown;
+            }[];
+        };
+        FloorAreaResponseDto: {
+            backgroundImageUrl: string | null;
+            backgroundLocked: boolean;
+            backgroundOffsetX: number;
+            backgroundOffsetY: number;
+            backgroundOpacity: number;
+            backgroundScale: number;
+            /** Format: date-time */
+            createdAt: string;
+            fixtures: components["schemas"]["FloorFixtureResponseDto"][];
+            gridSize: number;
+            height: number;
+            id: string;
+            /** @description Send this as `expectedVersion` on `PUT …/layout`. */
+            layoutVersion: number;
+            name: string;
+            restaurantId: string;
+            sortOrder: number;
+            tables: {
+                [key: string]: unknown;
+            }[];
+            /** Format: date-time */
+            updatedAt: string;
+            /** @description Canvas size in layout units. */
+            width: number;
+        };
+        FloorFixtureEnvelopeDto: {
+            fixture: components["schemas"]["FloorFixtureResponseDto"];
+        };
+        FloorFixtureResponseDto: {
+            areaId: string;
+            /**
+             * @description Semantic token key; null = the kind's default.
+             * @enum {string|null}
+             */
+            color: "info" | "muted" | "border" | "success" | "warning" | "foreground" | "primary" | "destructive" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | "chart-8" | null;
+            /** Format: date-time */
+            createdAt: string;
+            height: number;
+            id: string;
+            /** @enum {string} */
+            kind: "label" | "zone" | "wall" | "door" | "window" | "bar_counter" | "service_counter" | "kitchen_pass" | "cashier" | "pillar" | "plant" | "stairs" | "restroom" | "entrance";
+            label: string | null;
+            restaurantId: string;
+            /** @description Degrees clockwise about the centre, 0–359. */
+            rotation: number;
+            /** @description Draw order within the area. */
+            sortOrder: number;
+            /** Format: date-time */
+            updatedAt: string;
+            width: number;
+            x: number;
+            y: number;
+        };
+        FloorLayoutFixtureDto: {
+            /** @enum {string|null} */
+            color?: "info" | "muted" | "border" | "success" | "warning" | "foreground" | "primary" | "destructive" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | "chart-8" | null;
+            height: number;
+            id?: string;
+            /** @enum {string} */
+            kind: "label" | "zone" | "wall" | "door" | "window" | "bar_counter" | "service_counter" | "kitchen_pass" | "cashier" | "pillar" | "plant" | "stairs" | "restroom" | "entrance";
+            label?: string | null;
+            rotation: number;
+            width: number;
+            x: number;
+            y: number;
+        };
+        FloorLayoutTableDto: {
+            height: number;
+            /** @description An existing table of this business; it moves into this area if elsewhere. */
+            id: string;
+            rotation: number;
+            /**
+             * @description Omitted: keep the stored layout (dropped if it no longer fits the shape).
+             *     Null: use the default. Otherwise it must add up to the table's capacity.
+             */
+            seatLayout?: components["schemas"]["TableSeatLayoutDto"] | null;
+            /** @description Grouping within the area; omitted keeps the stored one, null clears it. */
+            section?: string | null;
+            /** @enum {string} */
+            shape: "square" | "round" | "rectangle" | "oval" | "booth" | "high_top";
+            width: number;
+            x: number;
+            y: number;
+        };
+        FloorPlanMessageDto: {
+            message: string;
         };
         GatewayAttemptCheckResponseDto: {
             alreadyRecorded?: boolean;
@@ -9198,6 +9432,11 @@ export interface components {
             nexusStates?: string[];
             taxExemptionId?: string;
         };
+        SaveFloorLayoutDto: {
+            expectedVersion: number;
+            fixtures: components["schemas"]["FloorLayoutFixtureDto"][];
+            tables: components["schemas"]["FloorLayoutTableDto"][];
+        };
         SavePOSLayoutDto: {
             tabs: components["schemas"]["PosTabDto"][];
         };
@@ -9378,10 +9617,22 @@ export interface components {
             width: number;
         };
         TablePositionDto: {
+            /**
+             * @description Deprecated: send `areaId` on the table instead. A name here files the
+             *     table under the area with that name (created if missing).
+             */
             floor?: string;
+            /** @description A grouping within the area ("Window", "Patio"). */
             section?: string;
             x: number;
             y: number;
+        };
+        TableSeatLayoutDto: {
+            benchSides?: ("left" | "right" | "top" | "bottom")[];
+            bottom: number;
+            left: number;
+            right: number;
+            top: number;
         };
         TableSettingsDto: {
             defaultTurnoverTime?: number;
@@ -9578,6 +9829,43 @@ export interface components {
             title?: string;
             vendorContact?: string;
             vendorName?: string;
+        };
+        UpdateFloorAreaDto: {
+            /**
+             * Format: uri
+             * @description HTTPS URL from `POST /uploads/images`; null removes the background.
+             */
+            backgroundImageUrl?: string | null;
+            /** @description When true the editor must not let the background be dragged. Default true. */
+            backgroundLocked?: boolean;
+            /** @description 0 (invisible) to 1. Default 0.5. */
+            backgroundOpacity?: number;
+            /** @description Layout units per image pixel. Default 1. */
+            backgroundScale?: number;
+            gridSize?: number;
+            height?: number;
+            name?: string;
+            /** @description Tab order; default the end of the list. */
+            sortOrder?: number;
+            width?: number;
+        };
+        UpdateFloorFixtureDto: {
+            /**
+             * @description A semantic token key (`FLOOR_FIXTURE_COLORS`), never a hex; null = the kind's default.
+             * @enum {string|null}
+             */
+            color?: "info" | "muted" | "border" | "success" | "warning" | "foreground" | "primary" | "destructive" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | "chart-8" | null;
+            height?: number;
+            /** @enum {string} */
+            kind?: "label" | "zone" | "wall" | "door" | "window" | "bar_counter" | "service_counter" | "kitchen_pass" | "cashier" | "pillar" | "plant" | "stairs" | "restroom" | "entrance";
+            /** @description Text drawn on it ("Bar", "Kitchen", "Exit"). */
+            label?: string | null;
+            /** @description Degrees clockwise about the centre, 0–359. */
+            rotation?: number;
+            /** @description Default per kind (`DEFAULT_FIXTURE_SIZES`). */
+            width?: number;
+            x?: number;
+            y?: number;
         };
         UpdateFranchiseDto: {
             branding?: {
@@ -9840,18 +10128,35 @@ export interface components {
             width?: number;
         };
         UpdateTableDto: {
+            /**
+             * @description The floor area (room) the table stands in. Omitted on create: the
+             *     business's first area ("Main floor" is created when there is none).
+             */
+            areaId?: string;
             /** @description Seats (1–50, Q56). */
             capacity?: number;
             dimensions?: components["schemas"]["UpdateTableDimensionsDto"];
             displayName?: string;
             position?: components["schemas"]["UpdateTablePositionDto"];
+            /** @description Degrees clockwise about the centre, 0–359. */
+            rotation?: number;
+            /**
+             * @description Chairs per side; null = the default for the shape and capacity
+             *     (`defaultSeatLayout`). Must add up to the capacity. Changing the capacity without sending this resets it to null.
+             */
+            seatLayout?: components["schemas"]["TableSeatLayoutDto"] | null;
             settings?: components["schemas"]["UpdateTableSettingsDto"];
             /** @enum {string} */
-            shape?: "square" | "round" | "rectangle" | "oval";
+            shape?: "square" | "round" | "rectangle" | "oval" | "booth" | "high_top";
             tableNumber?: string;
         };
         UpdateTablePositionDto: {
+            /**
+             * @description Deprecated: send `areaId` on the table instead. A name here files the
+             *     table under the area with that name (created if missing).
+             */
             floor?: string;
+            /** @description A grouping within the area ("Window", "Patio"). */
             section?: string;
             x?: number;
             y?: number;
@@ -9911,11 +10216,12 @@ export interface components {
             file?: string;
             /**
              * @description What the image is for; sets the stored size. `avatar` (default) is fitted
-             *     within 512 px, `catalog` within 1600 px.
+             *     within 512 px, `catalog` within 1600 px, `floor_plan` (a floor area's
+             *     background photo or blueprint) within 2400 px.
              * @default avatar
              * @enum {string}
              */
-            purpose: "avatar" | "catalog";
+            purpose: "avatar" | "catalog" | "floor_plan";
         };
         UploadedImageResponseDto: {
             height?: number;
@@ -13841,6 +14147,224 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    FloorPlanController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FloorAreaListResponseDto"];
+                };
+            };
+        };
+    };
+    FloorPlanController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateFloorAreaDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FloorAreaEnvelopeDto"];
+                };
+            };
+        };
+    };
+    FloorPlanController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                areaId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FloorAreaEnvelopeDto"];
+                };
+            };
+        };
+    };
+    FloorPlanController_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                areaId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FloorPlanMessageDto"];
+                };
+            };
+        };
+    };
+    FloorPlanController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                areaId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateFloorAreaDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FloorAreaEnvelopeDto"];
+                };
+            };
+        };
+    };
+    FloorPlanController_createFixture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                areaId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateFloorFixtureDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FloorFixtureEnvelopeDto"];
+                };
+            };
+        };
+    };
+    FloorPlanController_removeFixture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                areaId: string;
+                fixtureId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FloorPlanMessageDto"];
+                };
+            };
+        };
+    };
+    FloorPlanController_updateFixture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                areaId: string;
+                fixtureId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateFloorFixtureDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FloorFixtureEnvelopeDto"];
+                };
+            };
+        };
+    };
+    FloorPlanController_saveLayout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                areaId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveFloorLayoutDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FloorAreaEnvelopeDto"];
+                };
             };
         };
     };

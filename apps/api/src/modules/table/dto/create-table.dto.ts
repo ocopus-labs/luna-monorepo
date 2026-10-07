@@ -10,35 +10,49 @@ import {
   Max,
   MaxLength,
   ValidateNested,
+  ValidateIf,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+import { FLOOR_LIMITS } from '@ocopus/domain';
 import { TABLE_SHAPES, TableShape } from '../interfaces';
+import { TableSeatLayoutDto } from './table-geometry.dto';
 
 export class TablePositionDto {
   @IsInt()
   @Min(0)
+  @Max(FLOOR_LIMITS.canvasWidthMax)
   x: number;
 
   @IsInt()
   @Min(0)
+  @Max(FLOOR_LIMITS.canvasWidthMax)
   y: number;
 
+  /**
+   * Deprecated: send `areaId` on the table instead. A name here files the
+   * table under the area with that name (created if missing).
+   */
   @IsString()
   @IsOptional()
+  @MaxLength(FLOOR_LIMITS.areaNameMax)
   floor?: string;
 
+  /** A grouping within the area ("Window", "Patio"). */
   @IsString()
   @IsOptional()
+  @MaxLength(FLOOR_LIMITS.sectionMax)
   section?: string;
 }
 
 export class TableDimensionsDto {
   @IsInt()
-  @Min(1)
+  @Min(FLOOR_LIMITS.tableSizeMin)
+  @Max(FLOOR_LIMITS.tableSizeMax)
   width: number;
 
   @IsInt()
-  @Min(1)
+  @Min(FLOOR_LIMITS.tableSizeMin)
+  @Max(FLOOR_LIMITS.tableSizeMax)
   height: number;
 }
 
@@ -99,6 +113,32 @@ export class CreateTableDto {
   @Type(() => TableDimensionsDto)
   @IsOptional()
   dimensions?: TableDimensionsDto;
+
+  /**
+   * The floor area (room) the table stands in. Omitted on create: the
+   * business's first area ("Main floor" is created when there is none).
+   */
+  @IsString()
+  @IsOptional()
+  areaId?: string;
+
+  /** Degrees clockwise about the centre, 0–359. */
+  @IsInt()
+  @Min(FLOOR_LIMITS.rotationMin)
+  @Max(FLOOR_LIMITS.rotationMax)
+  @IsOptional()
+  rotation?: number;
+
+  /**
+   * Chairs per side; null = the default for the shape and capacity
+   * (`defaultSeatLayout`). Must add up to the capacity.
+   */
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => TableSeatLayoutDto)
+  seatLayout?: TableSeatLayoutDto | null;
 
   @IsObject()
   @ValidateNested()

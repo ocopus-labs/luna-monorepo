@@ -9,7 +9,7 @@ export const ALLOWED_IMAGE_TYPES = [
 ] as const;
 export type AllowedImageType = (typeof ALLOWED_IMAGE_TYPES)[number];
 
-export const IMAGE_PURPOSES = ['avatar', 'catalog'] as const;
+export const IMAGE_PURPOSES = ['avatar', 'catalog', 'floor_plan'] as const;
 export type ImagePurpose = (typeof IMAGE_PURPOSES)[number];
 
 /** Cloudinary folder and the longest side kept, per purpose. */
@@ -19,4 +19,6 @@ export const IMAGE_PURPOSE_CONFIG: Record<
 > = {
   avatar: { folder: 'avatars', maxDimension: 512 },
   catalog: { folder: 'catalog-images', maxDimension: 1600 },
+  // A room photo or blueprint traced over on the floor plan editor.
+  floor_plan: { folder: 'floor-plans', maxDimension: 2400 },
 };

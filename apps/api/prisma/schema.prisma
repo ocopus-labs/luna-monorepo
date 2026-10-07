@@ -65,6 +65,8 @@ model Restaurant {
   stockTransactions     StockTransaction[]
   reservations          Reservation[]
   tables                Table[]
+  floorAreas            FloorArea[]
+  floorFixtures         FloorFixture[]
   usageRecords          UsageRecord[]
   apiKeys               ApiKey[]
   loyaltyAccounts       LoyaltyAccount[]
@@ -842,33 +844,100 @@ model Refund {
 }
 
 model Table {
-  id             String        @id @default(uuid())
-  restaurantId   String        @map("restaurant_id")
-  tableNumber    String        @map("table_number")
-  displayName    String        @map("display_name")
-  capacity       Int
-  position       Json
-  shape          String        @default("square")
-  dimensions     Json?
-  status         String        @default("available") @map("status")
-  qrCode         Json?         @map("qr_code")
+  id              String          @id @default(uuid())
+  restaurantId    String          @map("restaurant_id")
+  tableNumber     String          @map("table_number")
+  displayName     String          @map("display_name")
+  capacity        Int
+  position        Json
+  shape           String          @default("square")
+  dimensions      Json?
+  status          String          @default("available") @map("status")
+  qrCode          Json?           @map("qr_code")
   /// Secret in the table's QR URL (`?t=`). Stable until an explicit rotate
   /// (BE-TBL-05, Q57); null on tables whose code predates it.
-  qrToken        String?       @unique @map("qr_token")
-  currentSession Json?         @map("current_session")
-  settings       Json
-  maintenanceLog Json[]        @default([]) @map("maintenance_log")
-  createdAt      DateTime      @default(now()) @map("created_at")
-  updatedAt      DateTime      @updatedAt @map("updated_at")
+  qrToken         String?         @unique @map("qr_token")
+  /// The room/floor the table stands in. Null only for tables created
+  /// outside the API; deleting an area with tables is refused (409).
+  areaId          String?         @map("area_id")
+  /// Degrees clockwise about the centre, 0–359.
+  rotation        Int             @default(0)
+  /// Chairs per side `{top,right,bottom,left,benchSides?}`; null = the
+  /// default from `defaultSeatLayout` in `@ocopus/domain`.
+  seatLayout      Json?           @map("seat_layout")
+  currentSession  Json?           @map("current_session")
+  settings        Json
+  maintenanceLog  Json[]          @default([]) @map("maintenance_log")
+  createdAt       DateTime        @default(now()) @map("created_at")
+  updatedAt       DateTime        @updatedAt @map("updated_at")
   orders          Order[]
   reservations    Reservation[]
   waitlistEntries WaitlistEntry[]
   restaurant      Restaurant      @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  area            FloorArea?      @relation(fields: [areaId], references: [id], onDelete: SetNull)
 
   @@unique([restaurantId, tableNumber])
   @@index([restaurantId])
+  @@index([restaurantId, areaId])
   @@index([status])
   @@map("tables")
+}
+
+/// A room or floor on the floor plan ("Ground floor", "Terrace"). Canvas in
+/// layout units; the background is an uploaded photo/blueprint to trace over.
+model FloorArea {
+  id                 String   @id @default(uuid())
+  restaurantId       String   @map("restaurant_id")
+  name               String
+  sortOrder          Int      @default(0) @map("sort_order")
+  width              Int      @default(1200)
+  height             Int      @default(800)
+  gridSize           Int      @default(20) @map("grid_size")
+  backgroundImageUrl String?  @map("background_image_url")
+  backgroundOpacity  Float    @default(0.5) @map("background_opacity")
+  backgroundScale    Float    @default(1) @map("background_scale")
+  backgroundOffsetX  Float    @default(0) @map("background_offset_x")
+  backgroundOffsetY  Float    @default(0) @map("background_offset_y")
+  backgroundLocked   Boolean  @default(true) @map("background_locked")
+  /// Bumped on every layout change; `PUT …/layout` must send the version it
+  /// loaded (409 FLOOR_LAYOUT_CONFLICT otherwise).
+  layoutVersion      Int      @default(0) @map("layout_version")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  restaurant Restaurant     @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  tables     Table[]
+  fixtures   FloorFixture[]
+
+  @@unique([restaurantId, name])
+  @@index([restaurantId, sortOrder])
+  @@map("floor_areas")
+}
+
+/// A non-seatable room object: wall, door, bar counter, pillar, label, zone…
+/// (`FLOOR_FIXTURE_KINDS`). `color` is a semantic token key, never a hex.
+model FloorFixture {
+  id           String   @id @default(uuid())
+  restaurantId String   @map("restaurant_id")
+  areaId       String   @map("area_id")
+  kind         String
+  x            Int
+  y            Int
+  width        Int
+  height       Int
+  rotation     Int      @default(0)
+  label        String?
+  color        String?
+  /// Draw order within the area (array index on the last layout save).
+  sortOrder    Int      @default(0) @map("sort_order")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  area       FloorArea  @relation(fields: [areaId], references: [id], onDelete: Cascade)
+
+  @@index([restaurantId, areaId])
+  @@map("floor_fixtures")
 }
 
 model CashDrawerSession {

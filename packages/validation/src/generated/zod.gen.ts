@@ -725,6 +725,61 @@ export const zCreateExportDto = z.object({
     startDate: z.string()
 });
 
+export const zCreateFloorAreaDto = z.object({
+    backgroundImageUrl: z.url().nullish(),
+    backgroundLocked: z.boolean().optional(),
+    backgroundOpacity: z.number().gte(0).lte(1).optional(),
+    backgroundScale: z.number().optional(),
+    gridSize: z.number().optional(),
+    height: z.number().optional(),
+    name: z.string(),
+    sortOrder: z.number().gte(0).lte(1000).optional(),
+    width: z.number().optional()
+});
+
+export const zCreateFloorFixtureDto = z.object({
+    color: z.enum([
+        'info',
+        'muted',
+        'border',
+        'success',
+        'warning',
+        'foreground',
+        'primary',
+        'destructive',
+        'chart-1',
+        'chart-2',
+        'chart-3',
+        'chart-4',
+        'chart-5',
+        'chart-6',
+        'chart-7',
+        'chart-8'
+    ]).optional(),
+    height: z.number().optional(),
+    kind: z.enum([
+        'label',
+        'zone',
+        'wall',
+        'door',
+        'window',
+        'bar_counter',
+        'service_counter',
+        'kitchen_pass',
+        'cashier',
+        'pillar',
+        'plant',
+        'stairs',
+        'restroom',
+        'entrance'
+    ]),
+    label: z.string().nullish(),
+    rotation: z.number().optional(),
+    width: z.number().optional(),
+    x: z.number().gte(0),
+    y: z.number().gte(0)
+});
+
 export const zCreateFranchiseDto = z.object({
     branding: z.record(z.string(), z.unknown()).optional(),
     description: z.string().max(500).optional(),
@@ -1022,6 +1077,137 @@ export const zFavoriteAddResponseDto = z.object({
 
 export const zFavoritesResponseDto = z.object({
     favorites: z.array(z.string())
+});
+
+export const zFloorFixtureResponseDto = z.object({
+    areaId: z.string(),
+    color: z.enum([
+        'info',
+        'muted',
+        'border',
+        'success',
+        'warning',
+        'foreground',
+        'primary',
+        'destructive',
+        'chart-1',
+        'chart-2',
+        'chart-3',
+        'chart-4',
+        'chart-5',
+        'chart-6',
+        'chart-7',
+        'chart-8'
+    ]),
+    createdAt: z.iso.datetime(),
+    height: z.number(),
+    id: z.string(),
+    kind: z.enum([
+        'label',
+        'zone',
+        'wall',
+        'door',
+        'window',
+        'bar_counter',
+        'service_counter',
+        'kitchen_pass',
+        'cashier',
+        'pillar',
+        'plant',
+        'stairs',
+        'restroom',
+        'entrance'
+    ]),
+    label: z.string().nullable(),
+    restaurantId: z.string(),
+    rotation: z.number(),
+    sortOrder: z.number(),
+    updatedAt: z.iso.datetime(),
+    width: z.number(),
+    x: z.number(),
+    y: z.number()
+});
+
+export const zFloorAreaResponseDto = z.object({
+    backgroundImageUrl: z.string().nullable(),
+    backgroundLocked: z.boolean(),
+    backgroundOffsetX: z.number(),
+    backgroundOffsetY: z.number(),
+    backgroundOpacity: z.number(),
+    backgroundScale: z.number(),
+    createdAt: z.iso.datetime(),
+    fixtures: z.array(zFloorFixtureResponseDto),
+    gridSize: z.number(),
+    height: z.number(),
+    id: z.string(),
+    layoutVersion: z.number(),
+    name: z.string(),
+    restaurantId: z.string(),
+    sortOrder: z.number(),
+    tables: z.array(z.record(z.string(), z.unknown())),
+    updatedAt: z.iso.datetime(),
+    width: z.number()
+});
+
+export const zFloorAreaEnvelopeDto = z.object({
+    area: zFloorAreaResponseDto
+});
+
+export const zFloorAreaListResponseDto = z.object({
+    areas: z.array(zFloorAreaResponseDto),
+    unassignedTables: z.array(z.record(z.string(), z.unknown()))
+});
+
+export const zFloorFixtureEnvelopeDto = z.object({
+    fixture: zFloorFixtureResponseDto
+});
+
+export const zFloorLayoutFixtureDto = z.object({
+    color: z.enum([
+        'info',
+        'muted',
+        'border',
+        'success',
+        'warning',
+        'foreground',
+        'primary',
+        'destructive',
+        'chart-1',
+        'chart-2',
+        'chart-3',
+        'chart-4',
+        'chart-5',
+        'chart-6',
+        'chart-7',
+        'chart-8'
+    ]).optional(),
+    height: z.number(),
+    id: z.string().optional(),
+    kind: z.enum([
+        'label',
+        'zone',
+        'wall',
+        'door',
+        'window',
+        'bar_counter',
+        'service_counter',
+        'kitchen_pass',
+        'cashier',
+        'pillar',
+        'plant',
+        'stairs',
+        'restroom',
+        'entrance'
+    ]),
+    label: z.string().nullish(),
+    rotation: z.number(),
+    width: z.number(),
+    x: z.number().gte(0),
+    y: z.number().gte(0)
+});
+
+export const zFloorPlanMessageDto = z.object({
+    message: z.string()
 });
 
 export const zGatewayAttemptClearResponseDto = z.object({
@@ -2293,8 +2479,8 @@ export const zSyncMenuDto = z.object({
 });
 
 export const zTableDimensionsDto = z.object({
-    height: z.number().gte(1),
-    width: z.number().gte(1)
+    height: z.number(),
+    width: z.number()
 });
 
 export const zTablePositionDto = z.object({
@@ -2302,6 +2488,44 @@ export const zTablePositionDto = z.object({
     section: z.string().optional(),
     x: z.number().gte(0),
     y: z.number().gte(0)
+});
+
+export const zTableSeatLayoutDto = z.object({
+    benchSides: z.array(z.enum([
+        'left',
+        'right',
+        'top',
+        'bottom'
+    ])).max(2).optional(),
+    bottom: z.number().gte(0),
+    left: z.number().gte(0),
+    right: z.number().gte(0),
+    top: z.number().gte(0)
+});
+
+export const zFloorLayoutTableDto = z.object({
+    height: z.number(),
+    id: z.string(),
+    rotation: z.number(),
+    seatLayout: zTableSeatLayoutDto.nullish(),
+    section: z.string().nullish(),
+    shape: z.enum([
+        'square',
+        'round',
+        'rectangle',
+        'oval',
+        'booth',
+        'high_top'
+    ]),
+    width: z.number(),
+    x: z.number().gte(0),
+    y: z.number().gte(0)
+});
+
+export const zSaveFloorLayoutDto = z.object({
+    expectedVersion: z.number().gte(0),
+    fixtures: z.array(zFloorLayoutFixtureDto),
+    tables: z.array(zFloorLayoutTableDto)
 });
 
 export const zTableSettingsDto = z.object({
@@ -2313,16 +2537,21 @@ export const zTableSettingsDto = z.object({
 });
 
 export const zCreateTableDto = z.object({
+    areaId: z.string().optional(),
     capacity: z.number().gte(1).lte(50),
     dimensions: zTableDimensionsDto.optional(),
     displayName: z.string(),
     position: zTablePositionDto,
+    rotation: z.number().optional(),
+    seatLayout: zTableSeatLayoutDto.nullish(),
     settings: zTableSettingsDto.optional(),
     shape: z.enum([
         'square',
         'round',
         'rectangle',
-        'oval'
+        'oval',
+        'booth',
+        'high_top'
     ]).optional(),
     tableNumber: z.string()
 });
@@ -2560,6 +2789,61 @@ export const zUpdateExpenseDto = z.object({
     title: z.string().max(100).optional(),
     vendorContact: z.string().max(50).optional(),
     vendorName: z.string().max(100).optional()
+});
+
+export const zUpdateFloorAreaDto = z.object({
+    backgroundImageUrl: z.url().nullish(),
+    backgroundLocked: z.boolean().optional(),
+    backgroundOpacity: z.number().gte(0).lte(1).optional(),
+    backgroundScale: z.number().optional(),
+    gridSize: z.number().optional(),
+    height: z.number().optional(),
+    name: z.string().optional(),
+    sortOrder: z.number().gte(0).lte(1000).optional(),
+    width: z.number().optional()
+});
+
+export const zUpdateFloorFixtureDto = z.object({
+    color: z.enum([
+        'info',
+        'muted',
+        'border',
+        'success',
+        'warning',
+        'foreground',
+        'primary',
+        'destructive',
+        'chart-1',
+        'chart-2',
+        'chart-3',
+        'chart-4',
+        'chart-5',
+        'chart-6',
+        'chart-7',
+        'chart-8'
+    ]).optional(),
+    height: z.number().optional(),
+    kind: z.enum([
+        'label',
+        'zone',
+        'wall',
+        'door',
+        'window',
+        'bar_counter',
+        'service_counter',
+        'kitchen_pass',
+        'cashier',
+        'pillar',
+        'plant',
+        'stairs',
+        'restroom',
+        'entrance'
+    ]).optional(),
+    label: z.string().nullish(),
+    rotation: z.number().optional(),
+    width: z.number().optional(),
+    x: z.number().gte(0).optional(),
+    y: z.number().gte(0).optional()
 });
 
 export const zUpdateFranchiseDto = z.object({
@@ -2820,8 +3104,8 @@ export const zUpdateStationDto = z.object({
 });
 
 export const zUpdateTableDimensionsDto = z.object({
-    height: z.number().gte(1).optional(),
-    width: z.number().gte(1).optional()
+    height: z.number().optional(),
+    width: z.number().optional()
 });
 
 export const zUpdateTablePositionDto = z.object({
@@ -2840,16 +3124,21 @@ export const zUpdateTableSettingsDto = z.object({
 });
 
 export const zUpdateTableDto = z.object({
+    areaId: z.string().optional(),
     capacity: z.number().gte(1).lte(50).optional(),
     dimensions: zUpdateTableDimensionsDto.optional(),
     displayName: z.string().optional(),
     position: zUpdateTablePositionDto.optional(),
+    rotation: z.number().optional(),
+    seatLayout: zTableSeatLayoutDto.nullish(),
     settings: zUpdateTableSettingsDto.optional(),
     shape: z.enum([
         'square',
         'round',
         'rectangle',
-        'oval'
+        'oval',
+        'booth',
+        'high_top'
     ]).optional(),
     tableNumber: z.string().optional()
 });
@@ -2891,7 +3180,11 @@ export const zUpdateUserRoleDto = z.object({
 
 export const zUploadImageDto = z.object({
     file: z.string().optional(),
-    purpose: z.enum(['avatar', 'catalog']).optional().default('avatar')
+    purpose: z.enum([
+        'avatar',
+        'catalog',
+        'floor_plan'
+    ]).optional().default('avatar')
 });
 
 export const zUploadedImageResponseDto = z.object({
@@ -4052,6 +4345,79 @@ export const zBusinessControllerPreviewTypeChangeBody = z.object({
 export const zBusinessControllerPreviewTypeChangePath = z.object({
     businessId: z.string()
 });
+
+export const zFloorPlanControllerListPath = z.object({
+    businessId: z.string()
+});
+
+export const zFloorPlanControllerListResponse = zFloorAreaListResponseDto;
+
+export const zFloorPlanControllerCreateBody = zCreateFloorAreaDto;
+
+export const zFloorPlanControllerCreatePath = z.object({
+    businessId: z.string()
+});
+
+export const zFloorPlanControllerCreateResponse = zFloorAreaEnvelopeDto;
+
+export const zFloorPlanControllerRemovePath = z.object({
+    businessId: z.string(),
+    areaId: z.string()
+});
+
+export const zFloorPlanControllerRemoveResponse = zFloorPlanMessageDto;
+
+export const zFloorPlanControllerGetPath = z.object({
+    businessId: z.string(),
+    areaId: z.string()
+});
+
+export const zFloorPlanControllerGetResponse = zFloorAreaEnvelopeDto;
+
+export const zFloorPlanControllerUpdateBody = zUpdateFloorAreaDto;
+
+export const zFloorPlanControllerUpdatePath = z.object({
+    businessId: z.string(),
+    areaId: z.string()
+});
+
+export const zFloorPlanControllerUpdateResponse = zFloorAreaEnvelopeDto;
+
+export const zFloorPlanControllerCreateFixtureBody = zCreateFloorFixtureDto;
+
+export const zFloorPlanControllerCreateFixturePath = z.object({
+    businessId: z.string(),
+    areaId: z.string()
+});
+
+export const zFloorPlanControllerCreateFixtureResponse = zFloorFixtureEnvelopeDto;
+
+export const zFloorPlanControllerRemoveFixturePath = z.object({
+    businessId: z.string(),
+    areaId: z.string(),
+    fixtureId: z.string()
+});
+
+export const zFloorPlanControllerRemoveFixtureResponse = zFloorPlanMessageDto;
+
+export const zFloorPlanControllerUpdateFixtureBody = zUpdateFloorFixtureDto;
+
+export const zFloorPlanControllerUpdateFixturePath = z.object({
+    businessId: z.string(),
+    areaId: z.string(),
+    fixtureId: z.string()
+});
+
+export const zFloorPlanControllerUpdateFixtureResponse = zFloorFixtureEnvelopeDto;
+
+export const zFloorPlanControllerSaveLayoutBody = zSaveFloorLayoutDto;
+
+export const zFloorPlanControllerSaveLayoutPath = z.object({
+    businessId: z.string(),
+    areaId: z.string()
+});
+
+export const zFloorPlanControllerSaveLayoutResponse = zFloorAreaEnvelopeDto;
 
 export const zInventoryControllerFindAllPath = z.object({
     businessId: z.string()

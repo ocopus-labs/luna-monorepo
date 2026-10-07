@@ -5,6 +5,7 @@ export * from './resource-labels';
 export * from './orders';
 export * from './order-flow';
 export * from './table-flow';
+export * from './floor-plan';
 export * from './payments';
 export * from './statuses';
 export * from './misc';
