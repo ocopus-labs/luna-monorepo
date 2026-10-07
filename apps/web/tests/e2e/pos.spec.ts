@@ -1,7 +1,7 @@
 import { expect, test, type BrowserContext, type Page, type Request } from '@playwright/test';
 import { member, owner, type Owner } from './catalog-fixtures';
 import { seedPosMenu, seedTables, serverOrder, type PosMenuSeed } from './pos-fixtures';
-import { expectNoA11yViolations as axeCheck, passConsent, settle, signIn } from './support';
+import { callOf, expectNoA11yViolations as axeCheck, passConsent, settle, signIn } from './support';
 
 // PRD 03 §12 release criteria and the till redesign (pos-redesign-brief),
 // against the real local API: axe on every till state, a keyboard-only
@@ -215,8 +215,9 @@ test('choices: the rule is enforced after Add; the order carries the menu ids; p
   await ticket(page)
     .getByRole('button', { name: /^Charge/ })
     .click();
-  const orderNumber = ((await (await created).json()) as { order: { orderNumber: string } }).order
-    .orderNumber;
+  const createdOrder = ((await (await created).json()) as { order: { orderNumber: string; dailyNumber?: number | null } })
+    .order;
+  const orderNumber = createdOrder.orderNumber;
   await expect(payment(page)).toBeVisible();
   // The ticket stays as the reference, read-only.
   await expect(ticket(page)).toContainText('Masala dosa');
@@ -233,7 +234,8 @@ test('choices: the rule is enforced after Add; the order carries the menu ids; p
   expect(order.body.idempotencyKey).toMatch(/^pos-/);
   expect(writes.filter((w) => w.path === '/orders')).toHaveLength(1);
   await expect(
-    paid(page).getByRole('heading', { name: `Order ${orderNumber.split('-').at(-1)}` }),
+    // The day's call number (BE-ORD-11), as the customer hears it.
+    paid(page).getByRole('heading', { name: `Order ${callOf(createdOrder)}`, exact: true }),
   ).toBeVisible();
   await expect(paid(page).getByText(`Order number ${orderNumber}`)).toBeVisible();
   const payWrite = writes.find((w) => w.path === '/payments')!;

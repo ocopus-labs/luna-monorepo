@@ -46,6 +46,7 @@ import {
   BulkSetItemStatusDto,
   QuoteOrderDto,
   RejectOrderDto,
+  RecallOrderDto,
   ListOrdersQueryDto,
   OrderFiltersQueryDto,
   ActiveOrdersQueryDto,
@@ -758,6 +759,39 @@ export class OrderController {
       orderId,
       session.user.id,
       dto?.reason,
+      actorOf(req),
+    );
+  }
+
+  /**
+   * BE-ORD-08 Recall: an order completed within the last 10 minutes back to
+   * `ready`. MANAGER+, or STAFF from the kitchen display (`source: 'kds'`, on
+   * a business with the KDS on). 409 `ORDER_RECALL_WINDOW_PASSED` /
+   * `ORDER_RECALL_NOT_ALLOWED`, or a plain 409 when it changed meanwhile.
+   */
+  @Post(':orderId/recall')
+  @HttpCode(HttpStatus.OK)
+  @ApiBody({ type: RecallOrderDto, required: false })
+  @ApiOkResponse({ type: OrderDetailResponseDto })
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.MANAGER,
+    USER_ROLES.STAFF,
+  )
+  async recallOrder(
+    @Param('businessId') businessId: string,
+    @Param('orderId') orderId: string,
+    @Body() dto: RecallOrderDto,
+    @Session() session: UserSession,
+    @Req() req: any,
+  ) {
+    return this.orderService.recallOrder(
+      businessId,
+      orderId,
+      session.user.id,
+      { source: dto?.source, reason: dto?.reason },
       actorOf(req),
     );
   }

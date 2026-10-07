@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { shortOrderNumber, toPresentedError, type PosOpenOrder } from '@ocopus/client-core';
+  import { callNumber, toPresentedError, type PosOpenOrder } from '@ocopus/client-core';
   import {
     Badge,
     Button,
@@ -141,7 +141,7 @@
           <li class="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-6">
             <span
               class="w-16 shrink-0 font-mono text-[1.0625rem] leading-6 font-semibold text-foreground"
-              >{shortOrderNumber(o.orderNumber)}</span
+              >{callNumber(o)}</span
             >
             <span class="flex min-w-0 flex-1 flex-col">
               <span class="truncate text-[0.9375rem] text-foreground">
@@ -165,7 +165,7 @@
                   variant="outline"
                   class="h-12"
                   onclick={() => onKot(o.id)}
-                  aria-label="Print KOT for {shortOrderNumber(o.orderNumber)}">KOT</Button
+                  aria-label="Print KOT for {callNumber(o)}">KOT</Button
                 >
               {/if}
               <DropdownMenu.Root>
@@ -173,7 +173,7 @@
                   {#snippet child({ props })}
                     <IconButton
                       {...props}
-                      label="More for order {shortOrderNumber(o.orderNumber)}"
+                      label="More for order {callNumber(o)}"
                       icon="more"
                     />
                   {/snippet}

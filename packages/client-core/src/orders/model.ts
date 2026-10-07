@@ -1,5 +1,6 @@
 import { isOpenSelfReport } from '@ocopus/domain';
 import { minorFromApi, orderOptionNames, parsePricing, type PosPricing } from '../pos/model';
+import { dailyOf } from '../pos/till';
 
 /**
  * Orders view models (PRD 04 §6). The order, payments and refunds routes
@@ -42,6 +43,8 @@ export interface StationMeta {
 export interface OrderView {
   readonly id: string;
   readonly orderNumber: string;
+  /** BE-ORD-11: the day's call number; null on older orders. */
+  readonly dailyNumber: number | null;
   readonly status: string;
   readonly paymentStatus: string;
   readonly orderType: string;
@@ -142,6 +145,7 @@ export function parseOrder(raw: unknown): OrderView {
   return {
     id: r.id,
     orderNumber: s(r.orderNumber),
+    dailyNumber: dailyOf(r.dailyNumber),
     status: s(r.status) || 'active',
     paymentStatus: s(r.paymentStatus) || 'pending',
     orderType: s(r.orderType),
@@ -425,7 +429,10 @@ export interface DisplayQueue {
   readonly orders: readonly {
     readonly id: string;
     readonly orderNumber: string;
+    readonly dailyNumber: number | null;
     readonly status: string;
+    /** When it was collected (`completed`, last 30 min: BE-ORD-07). */
+    readonly completedAt: string | null;
   }[];
 }
 
@@ -438,7 +445,15 @@ export function parseDisplayQueue(raw: unknown): DisplayQueue {
     businessLogo: sn(r.businessLogo),
     orders: list.flatMap((o) =>
       isRecord(o) && typeof o.id === 'string'
-        ? [{ id: o.id, orderNumber: s(o.orderNumber), status: s(o.status) }]
+        ? [
+            {
+              id: o.id,
+              orderNumber: s(o.orderNumber),
+              dailyNumber: dailyOf(o.dailyNumber),
+              status: s(o.status),
+              completedAt: sn(o.completedAt),
+            },
+          ]
         : [],
     ),
   };

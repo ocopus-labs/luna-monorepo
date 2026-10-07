@@ -12,7 +12,7 @@
     "api/auth/(.*)",
     "api/customer-auth/(.*)"
   ],
-  "routeCount": 528,
+  "routeCount": 529,
   "routes": [
     {
       "method": "GET",
@@ -7083,6 +7083,32 @@
       "routePath": "/business/:businessId/orders/:orderId/print-kot",
       "controller": "OrderController",
       "handler": "printKot",
+      "file": "src/modules/order/order.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "staff"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/orders/:orderId/recall",
+      "routePath": "/business/:businessId/orders/:orderId/recall",
+      "controller": "OrderController",
+      "handler": "recallOrder",
       "file": "src/modules/order/order.controller.ts",
       "mounted": true,
       "public": false,

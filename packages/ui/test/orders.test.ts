@@ -72,13 +72,16 @@ describe('orders and kitchen primitives', () => {
     expect(within(ticket).queryAllByRole('button')).toHaveLength(0);
   });
 
-  it('NumberBoard: two labelled columns of numbers only', () => {
+  it('NumberBoard: labelled columns of numbers only, with Picked up (BE-ORD-07)', () => {
     render(OrdersHarness);
     expect(
       within(screen.getByRole('region', { name: 'Ready' })).getByText('9F21'),
     ).toBeInTheDocument();
     expect(
       within(screen.getByRole('region', { name: 'Preparing' })).getByText('C2D4'),
+    ).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('region', { name: 'Picked up' })).getByText('12'),
     ).toBeInTheDocument();
   });
 

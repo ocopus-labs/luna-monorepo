@@ -24,6 +24,7 @@ export interface SeededOrder {
   id: string;
   orderNumber: string;
   items: { id: string; name: string; status: string }[];
+  dailyNumber?: number | null;
 }
 
 const base = (host: Owner) => `/api/v1/business/${host.business.id}`;
@@ -151,7 +152,7 @@ export async function qrOrder(
   customerName: string,
   phone: string,
   items: Line[],
-): Promise<{ id: string; orderNumber: string; trackingToken: string }> {
+): Promise<{ id: string; orderNumber: string; dailyNumber: number | null; trackingToken: string }> {
   for (let attempt = 0; ; attempt++) {
     const res = await fetch(`${API_URL}/api/v1/public/order/${host.business.slug}/place`, {
       method: 'POST',
@@ -166,10 +167,11 @@ export async function qrOrder(
     }
     if (!res.ok) throw new Error(`QR place: ${res.status} ${await res.text()}`);
     const body = (await res.json()) as Record<string, unknown>;
-    const order = (body.order ?? body) as { id: string; orderNumber: string; trackingToken?: string };
+    const order = (body.order ?? body) as { id: string; orderNumber: string; dailyNumber?: number | null; trackingToken?: string };
     return {
       id: order.id,
       orderNumber: order.orderNumber,
+      dailyNumber: order.dailyNumber ?? null,
       trackingToken: (order.trackingToken ?? body.trackingToken) as string,
     };
   }

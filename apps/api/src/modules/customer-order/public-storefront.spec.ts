@@ -1,6 +1,12 @@
 // Real OnlineOrderService / CustomerOrderService with plain mocks: M4 public
 // status checks, CUS-04 server-side Stripe amount, 7c credentials removed
 // mid-checkout, CUS-09 encrypted Customer PII on the QR self-order path.
+// The daily call number has its own spec (daily-number.util.spec).
+jest.mock('src/lib/common/utils/daily-number.util', () => ({
+  assignDailyNumber: jest
+    .fn()
+    .mockResolvedValue({ dailyNumber: 1, businessDay: '2026-10-07' }),
+}));
 jest.mock('src/modules/prisma/prisma.service', () => ({
   PrismaService: class PrismaService {},
 }));

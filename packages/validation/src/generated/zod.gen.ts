@@ -1327,6 +1327,7 @@ export const zKotItemDto = z.object({
 
 export const zKotPayloadDto = z.object({
     createdAt: z.iso.datetime(),
+    dailyNumber: z.number().nullish(),
     isReprint: z.boolean(),
     items: z.array(zKotItemDto),
     orderNumber: z.string(),
@@ -1727,6 +1728,7 @@ export const zOrderReceiptLineDto = z.object({
 export const zOrderReceiptOrderDto = z.object({
     createdAt: z.iso.datetime(),
     currency: z.string(),
+    dailyNumber: z.number().nullable(),
     id: z.string(),
     invoiceNumber: z.string().nullable(),
     orderNumber: z.string(),
@@ -1838,10 +1840,12 @@ export const zOrderDetailDto = z.object({
     actualCompletionTime: z.iso.datetime().nullish(),
     auditTrail: z.array(zOrderAuditEntryDto),
     balanceDue: z.string(),
+    businessDay: z.string().nullish(),
     createdAt: z.iso.datetime(),
     currency: z.string(),
     customerId: z.string().nullish(),
     customerInfo: z.record(z.string(), z.unknown()),
+    dailyNumber: z.number().nullish(),
     estimatedCompletionTime: z.iso.datetime().nullish(),
     id: z.string(),
     invoiceNumber: z.string().nullish(),
@@ -1906,10 +1910,12 @@ export const zOrderDetailResponseDto = z.object({
 export const zOrderDto = z.object({
     actualCompletionTime: z.iso.datetime().nullish(),
     balanceDue: z.string(),
+    businessDay: z.string().nullish(),
     createdAt: z.iso.datetime(),
     currency: z.string(),
     customerId: z.string().nullish(),
     customerInfo: z.record(z.string(), z.unknown()),
+    dailyNumber: z.number().nullish(),
     estimatedCompletionTime: z.iso.datetime().nullish(),
     id: z.string(),
     invoiceNumber: z.string().nullish(),
@@ -2151,6 +2157,11 @@ export const zQuoteOrderDto = z.object({
         'dine_in',
         'takeaway'
     ]).optional()
+});
+
+export const zRecallOrderDto = z.object({
+    reason: z.string().max(500).optional(),
+    source: z.enum(['orders', 'kds']).optional()
 });
 
 export const zReceiveItemDto = z.object({
@@ -5274,6 +5285,15 @@ export const zOrderControllerPrintKotPath = z.object({
 });
 
 export const zOrderControllerPrintKotResponse = zKotPrintResponseDto;
+
+export const zOrderControllerRecallOrderBody = zRecallOrderDto;
+
+export const zOrderControllerRecallOrderPath = z.object({
+    businessId: z.string(),
+    orderId: z.string()
+});
+
+export const zOrderControllerRecallOrderResponse = zOrderDetailResponseDto;
 
 export const zOrderControllerGetOrderReceiptPath = z.object({
     businessId: z.string(),

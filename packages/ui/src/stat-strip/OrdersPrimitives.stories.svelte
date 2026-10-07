@@ -83,6 +83,10 @@
           { id: '4', label: '9F21', fresh: true },
           { id: '5', label: '4C11' },
         ]}
+        pickedUp={[
+          { id: '6', label: '12' },
+          { id: '7', label: '9' },
+        ]}
       />
     </div>
   {/snippet}

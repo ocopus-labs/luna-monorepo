@@ -20,16 +20,28 @@
   interface Props {
     preparing: readonly BoardNumber[];
     ready: readonly BoardNumber[];
+    /**
+     * Orders collected in the last half hour (BE-ORD-07): a narrow, quiet
+     * third column so a customer who looks late sees theirs went. Omit for
+     * two columns.
+     */
+    pickedUp?: readonly BoardNumber[];
     /** `tv` for ≥ 1600 px screens. */
     scale?: 'screen' | 'tv';
     class?: string;
   }
 
-  let { preparing, ready, scale = 'screen', class: className }: Props = $props();
+  let { preparing, ready, pickedUp, scale = 'screen', class: className }: Props = $props();
   const big = $derived(scale === 'tv');
 </script>
 
-<div class={cn('grid min-h-0 flex-1 grid-cols-[2fr_3fr]', className)}>
+<div
+  class={cn(
+    'grid min-h-0 flex-1',
+    pickedUp !== undefined ? 'grid-cols-[2fr_3fr_minmax(11rem,1.1fr)]' : 'grid-cols-[2fr_3fr]',
+    className,
+  )}
+>
   <section aria-labelledby="board-preparing" class="flex min-h-0 flex-col gap-6 px-8 py-6 lg:px-12">
     <h2
       id="board-preparing"
@@ -95,4 +107,26 @@
       {/each}
     </ul>
   </section>
+  {#if pickedUp !== undefined}
+    <section aria-labelledby="board-picked-up" class="flex min-h-0 flex-col gap-5 border-l px-6 py-6 lg:px-8">
+      <h2
+        id="board-picked-up"
+        class={cn('font-semibold tracking-tight text-muted-foreground', big ? 'text-4xl' : 'text-2xl leading-8')}
+      >
+        Picked up
+      </h2>
+      <ul class="flex flex-col gap-3">
+        {#each pickedUp as n (n.id)}
+          <li
+            class={cn(
+              'font-semibold tracking-tight text-muted-foreground tabular-nums',
+              big ? 'text-5xl' : 'text-[2.25rem] leading-[2.75rem]',
+            )}
+          >
+            {n.label}
+          </li>
+        {/each}
+      </ul>
+    </section>
+  {/if}
 </div>

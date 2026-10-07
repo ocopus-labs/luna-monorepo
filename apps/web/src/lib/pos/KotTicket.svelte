@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { formatDateTime, type PosKot } from '@ocopus/client-core';
+  import { callNumber, formatDateTime, type PosKot } from '@ocopus/client-core';
   import { ORDER_TYPE_LABELS } from './access';
 
   /**
@@ -22,8 +22,9 @@
     <article class="flex flex-col gap-2 font-mono text-sm">
       <header class="flex flex-col gap-0.5 border-b border-dashed pb-2">
         <p class="text-base font-bold">
-          {kot.isReprint ? 'KOT · REPRINT' : 'KOT'} · {kot.orderNumber}
+          {kot.isReprint ? 'KOT · REPRINT' : 'KOT'} · Order {callNumber(kot)}
         </p>
+        <p class="text-xs">{kot.orderNumber}</p>
         <p>
           {ORDER_TYPE_LABELS[kot.orderType as keyof typeof ORDER_TYPE_LABELS] ??
             kot.orderType}{kot.tableNumber ? ` · Table ${kot.tableNumber}` : ''}

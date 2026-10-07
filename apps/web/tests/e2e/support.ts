@@ -165,3 +165,15 @@ export async function enableTwoFactor(
   if (!verified.ok) throw new Error(`verify-totp: ${verified.status}`);
   return { secret, backupCodes: enabled.backupCodes };
 }
+
+/**
+ * The number the UI shows for an order (BE-ORD-11): the day's call number,
+ * or the order number's last part for orders without one.
+ */
+export function callOf(o: { orderNumber: string; dailyNumber?: number | null }): string {
+  return o.dailyNumber ? String(o.dailyNumber) : (o.orderNumber.split('-').at(-1) ?? o.orderNumber);
+}
+
+/** A name that starts with "Order <n>" and doesn't run on into a longer number. */
+export const orderName = (o: { orderNumber: string; dailyNumber?: number | null }): RegExp =>
+  new RegExp(`^Order ${callOf(o)}(?![0-9A-Za-z])`);

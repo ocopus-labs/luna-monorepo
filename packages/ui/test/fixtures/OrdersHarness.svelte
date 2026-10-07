@@ -141,6 +141,7 @@
   <NumberBoard
     preparing={[{ id: '1', label: 'C2D4' }]}
     ready={[{ id: '2', label: '9F21', fresh: true }]}
+    pickedUp={[{ id: '3', label: '12' }]}
   />
   <SoundGate state="blocked" muted={false} {onEnable} onToggleMute={() => {}} />
   <ConfirmDialog

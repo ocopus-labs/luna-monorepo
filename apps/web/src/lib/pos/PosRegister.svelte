@@ -32,7 +32,7 @@
     readPrintKotOnCreate,
     readTileDensity,
     setFavorite,
-    shortOrderNumber,
+    callNumber,
     tileDensity,
     toPresentedError,
     toggleItemAvailability,
@@ -507,7 +507,7 @@
     register.reset();
     sheetOpen = false;
     toast.success(
-      `Order ${shortOrderNumber(order.orderNumber)} sent${tableName ? ` · ${tableName}` : ''}`,
+      `Order ${callNumber(order)} sent${tableName ? ` · ${tableName}` : ''}`,
       {
         description: access.printKot ? 'The kitchen ticket is printing.' : undefined,
         ...(access.pay ? { action: { label: 'Pay', onClick: () => void openPay(order.id) } } : {}),
@@ -536,7 +536,7 @@
       register.reset();
       sheetOpen = false;
       refreshRoom();
-      toast.success(`Added to order ${shortOrderNumber(order.orderNumber)}`, {
+      toast.success(`Added to order ${callNumber(order)}`, {
         description: `${money(order.balanceDueMinor, order.currency)} now due.`,
       });
       focusSearch();
@@ -579,7 +579,7 @@
     try {
       const fresh = await fetchPosOrder(client, businessId, orderId);
       if (fresh.balanceDueMinor <= 0n) {
-        toast.info(`Order ${shortOrderNumber(fresh.orderNumber)} is already paid`);
+        toast.info(`Order ${callNumber(fresh)} is already paid`);
         return;
       }
       quotedForPay = null;
@@ -600,7 +600,7 @@
     refreshRoom();
     if (order.balanceDueMinor > 0n) {
       lastUnpaid = order;
-      toast.info(`Order ${shortOrderNumber(order.orderNumber)} saved unpaid`, {
+      toast.info(`Order ${callNumber(order)} saved unpaid`, {
         description: `${money(order.balanceDueMinor, order.currency)} due. F8 takes payment.`,
         action: { label: 'Pay', onClick: () => void openPay(order.id) },
       });
@@ -934,8 +934,8 @@
   const payingLabel = $derived(
     paying
       ? panel === 'success'
-        ? `Paid · order ${shortOrderNumber(paying.orderNumber)}`
-        : `Paying order ${shortOrderNumber(paying.orderNumber)}`
+        ? `Paid · order ${callNumber(paying)}`
+        : `Paying order ${callNumber(paying)}`
       : null,
   );
   const dateLabel = $derived(

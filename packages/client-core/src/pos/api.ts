@@ -296,6 +296,52 @@ export async function sendReceipt(
   );
 }
 
+/** One receipt sent from an order (POS-FR-51, ORD-FR-68). */
+export interface ReceiptDeliveryView {
+  readonly id: string;
+  readonly channel: string;
+  readonly status: string;
+  /** Last few characters only: the list is for "did it go", not a contact book. */
+  readonly recipientHint: string;
+  readonly at: string;
+}
+
+const tailOf = (v: unknown) => {
+  const s = typeof v === 'string' ? v.trim() : '';
+  if (!s) return '';
+  const at = s.indexOf('@');
+  if (at > 0) return `${s[0]}•••${s.slice(at)}`;
+  return `•••${s.slice(-4)}`;
+};
+
+/** `GET …/orders/:id/receipt-deliveries`, newest first; uncached. */
+export async function fetchReceiptDeliveries(
+  client: PolicyClient,
+  businessId: string,
+  orderId: string,
+): Promise<ReceiptDeliveryView[]> {
+  const raw = (await unwrap(
+    client.api.GET('/api/v1/business/{businessId}/orders/{orderId}/receipt-deliveries', {
+      params: { path: { businessId, orderId } },
+    }),
+  )) as { deliveries?: unknown } | undefined;
+  const list = Array.isArray(raw?.deliveries) ? raw.deliveries : [];
+  return list.flatMap((d) => {
+    if (typeof d !== 'object' || d === null) return [];
+    const r = d as Record<string, unknown>;
+    if (typeof r.id !== 'string') return [];
+    return [
+      {
+        id: r.id,
+        channel: typeof r.channel === 'string' ? r.channel : '',
+        status: typeof r.status === 'string' ? r.status : '',
+        recipientHint: tailOf(r.recipient),
+        at: typeof r.createdAt === 'string' ? r.createdAt : '',
+      },
+    ];
+  });
+}
+
 // ── Tables ──────────────────────────────────────────────────────────────
 
 /** Every table, uncached on each open (POS-FR-28). */

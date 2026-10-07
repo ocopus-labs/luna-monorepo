@@ -58,6 +58,7 @@
   import RefundDialog from '$lib/orders/detail/RefundDialog.svelte';
   import SelfReport from '$lib/orders/detail/SelfReport.svelte';
   import TableMoveSheet from '$lib/orders/detail/TableMoveSheet.svelte';
+  import ReceiptSection from '$lib/orders/detail/ReceiptSection.svelte';
   import { describeActivity } from '$lib/orders/activity';
   import { classifyWrite } from '$lib/orders/errors';
   import {
@@ -196,6 +197,15 @@
     if (report) overrideOpen = true;
     else void openPayment();
   }
+  // ?print=true (e.g. from a list's Print) prints the receipt once, then
+  // leaves the URL (ORD-FR-67).
+  const printParam = $derived(page.url.searchParams.get('print') === 'true' && !!paymentsQ.data);
+  function consumePrintParam() {
+    const next = new URL(page.url);
+    next.searchParams.delete('print');
+    void goto(next.pathname + next.search, { replaceState: true, keepFocus: true, noScroll: true });
+  }
+
   // ?pay=1 from a list opens payment once.
   let payParamUsed = false;
   $effect(() => {
@@ -465,7 +475,7 @@
     {#snippet primary(size: 'md' | 'touch')}
       {#if report && access.selfReport}
         <Button {size} onclick={() => document.querySelector('[data-self-report]')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>
-          Review customer's payment
+          {size === 'touch' ? 'Review payment' : "Review customer's payment"}
         </Button>
       {:else if guard && payable}
         <Button
@@ -624,6 +634,17 @@
             {/if}
           {/if}
         </section>
+
+        <ReceiptSection
+          businessId={o.businessId}
+          orderId={order.id}
+          {client}
+          timezone={o.timezone}
+          hasPayment={payments.some((p) => p.status === 'completed' || p.status === 'partially_refunded' || p.status === 'refunded')}
+          canSend={access.sendReceipt}
+          autoPrint={printParam}
+          onAutoPrinted={consumePrintParam}
+        />
 
         {#if access.einvoiceRead && order.invoiceNumber}
           <section aria-labelledby="einvoice-h" class="flex flex-col gap-3 text-sm">

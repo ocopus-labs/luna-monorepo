@@ -5,7 +5,10 @@
     ordersKeys,
     ordersSocketManager,
     readFlag,
-    shortOrderNumber,
+    callNumber,
+    readHallTheme,
+    writeHallTheme,
+    type KdsTheme,
     toPresentedError,
     writeFlag,
   } from '@ocopus/client-core';
@@ -23,10 +26,10 @@
 
   /**
    * The hall board (orders-kds-brief §10; ORD-FR-63..65): order numbers in
-   * two columns, Preparing and Ready. Its data is the public display queue
+   * three columns: Preparing, Ready and Picked up. Its data is the public display queue
    * and the `display:<slug>` ping, which carry no customer data, so nothing
-   * personal can reach an unattended screen. "Picked up" waits for the API
-   * (decision 2026-10-07). Controls show on a tap or a mouse move and hide
+   * personal can reach an unattended screen. "Picked up" lists orders
+   * collected in the last 30 min (BE-ORD-07). Controls show on a tap or a mouse move and hide
    * after 5 s; the Ready list scrolls by itself and pauses 10 s after a touch.
    */
   interface Props {
@@ -42,7 +45,15 @@
   const now = useNow(15_000);
   const storage = browserStorage();
   const tv = new MediaQuery('min-width: 1600px', false);
-  useSurfaceTheme(() => 'dark');
+  // Dark by default like the KDS (D5); a bright dining room can switch this
+  // device to light (stored per device).
+  const PICKED_UP_MINUTES = 30;
+  let theme = $state<KdsTheme>(readHallTheme(storage));
+  useSurfaceTheme(() => theme);
+  function toggleTheme() {
+    theme = theme === 'dark' ? 'light' : 'dark';
+    writeHallTheme(storage, theme);
+  }
   let sound = $state(readFlag(storage, 'hallSound'));
   const sounds = useAlertSounds(() => !sound);
 
@@ -59,12 +70,25 @@
     refetchInterval: () => (room.state.live ? false : POLL_INTERVALS.hall),
   }));
 
+  // Preparing = accepted and cooking; Ready = ready or being served; Picked
+  // up = collected in the last 30 min (BE-ORD-07), dropping off by itself.
+  const isReady = (s: string) => s === 'ready' || s === 'serving';
   const preparing = $derived(
     (queue.data?.orders ?? [])
-      .filter((o) => o.status !== 'ready')
-      .map((o) => ({ id: o.id, label: shortOrderNumber(o.orderNumber) })),
+      .filter((o) => o.status === 'active' || o.status === 'preparing')
+      .map((o) => ({ id: o.id, label: callNumber(o) })),
   );
-  const readyIds = $derived((queue.data?.orders ?? []).filter((o) => o.status === 'ready').map((o) => o.id));
+  const pickedUp = $derived(
+    (queue.data?.orders ?? [])
+      .filter(
+        (o) =>
+          o.status === 'completed' &&
+          !!o.completedAt &&
+          now.current - Date.parse(o.completedAt) < PICKED_UP_MINUTES * 60_000,
+      )
+      .map((o) => ({ id: o.id, label: callNumber(o) })),
+  );
+  const readyIds = $derived((queue.data?.orders ?? []).filter((o) => isReady(o.status)).map((o) => o.id));
   const fresh = new SvelteSet<string>();
   let known: Set<string> | null = null;
   $effect(() => {
@@ -82,8 +106,8 @@
   });
   const ready = $derived(
     (queue.data?.orders ?? [])
-      .filter((o) => o.status === 'ready')
-      .map((o) => ({ id: o.id, label: shortOrderNumber(o.orderNumber), fresh: fresh.has(o.id) })),
+      .filter((o) => isReady(o.status))
+      .map((o) => ({ id: o.id, label: callNumber(o), fresh: fresh.has(o.id) })),
   );
 
   // Controls auto-hide (ORD-FR-65).
@@ -140,12 +164,12 @@
     <div class="p-12">
       <ErrorState title="Couldn't load the board" message="{toPresentedError(queue.error).message} Retrying every 10 s." onRetry={() => queue.refetch()} class="items-start text-left" />
     </div>
-  {:else if preparing.length === 0 && ready.length === 0}
+  {:else if preparing.length === 0 && ready.length === 0 && pickedUp.length === 0}
     <div class="flex flex-1 items-center justify-center">
       <p class={cn('font-medium text-muted-foreground', tv.current ? 'text-4xl' : 'text-[2rem]')}>No orders right now</p>
     </div>
   {:else}
-    <NumberBoard {preparing} {ready} scale={tv.current ? 'tv' : 'screen'} />
+    <NumberBoard {preparing} {ready} {pickedUp} scale={tv.current ? 'tv' : 'screen'} />
   {/if}
 
   <footer class={cn('shrink-0 px-8 py-4 text-muted-foreground lg:px-12', tv.current ? 'text-2xl' : 'text-lg')}>
@@ -169,6 +193,12 @@
         writeFlag(storage, 'hallSound', sound);
         if (sound) void sounds.unlock();
       }}
+    />
+    <IconButton
+      label={theme === 'dark' ? 'Light screen' : 'Dark screen'}
+      icon={theme === 'dark' ? 'light' : 'theme'}
+      size="touch"
+      onclick={toggleTheme}
     />
     <IconButton label="Full screen" icon="fullscreen" size="touch" onclick={fullscreen} />
     <Button variant="ghost" size="touch" onclick={() => goto(`${tenant}/kitchen-display/orders`)}>

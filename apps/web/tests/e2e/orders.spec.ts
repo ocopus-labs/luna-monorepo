@@ -8,7 +8,7 @@ import {
   seedOrdersScenario,
   type OrdersScenario,
 } from './orders-fixtures';
-import { expectNoA11yViolations as axeCheck, passConsent, settle, signIn } from './support';
+import { callOf, expectNoA11yViolations as axeCheck, passConsent, settle, signIn } from './support';
 import type { Browser } from '@playwright/test';
 
 /** One signed-in page per user for the whole file: Better Auth rate-limits sign-ins per IP. */
@@ -97,7 +97,7 @@ test('open orders update live when another device creates an order', async ({ br
     orderType: 'takeaway',
     items: [{ menuItemId: s.menu.soda, name: 'Lime soda', quantity: 1, basePrice: 90 }],
   });
-  const short = created.orderNumber.split('-').at(-1)!;
+  const short = callOf(created);
   // Live (≤ 2 s) or, without the socket, the 15 s fallback poll (ORD-FR-17, -18).
   await expect(table.getByText(short, { exact: true })).toBeVisible({ timeout: 17_000 });
   expect(await table.getByRole('row').count()).toBeGreaterThan(before);
@@ -106,7 +106,7 @@ test('open orders update live when another device creates an order', async ({ br
 
 test('the open list never offers an illegal move (ORD-FR-01)', async ({ browser }) => {
   const page = await open(browser, host.email, '/orders/pending');
-  const row = page.getByRole('row', { name: new RegExp(s.urgent.orderNumber.split('-').at(-1)!) });
+  const row = page.getByRole('row', { name: new RegExp(`Order ${callOf(s.urgent)}(?![0-9A-Za-z])`) });
   // Preparing: the kitchen moves it; no Complete.
   await expect(row.getByRole('button', { name: 'Complete' })).toHaveCount(0);
 });
@@ -122,7 +122,7 @@ test('a list that fails shows an error with Retry, not the empty state (ORD-FR-1
 test('a QR order arrives in Approval live; STAFF see it read-only', async ({ browser }) => {
   test.skip(!s.waiting || !s.reported, 'QR ordering is rate-limited (20 an hour per IP); run again later.');
   const page = await open(browser, staff.email, '/orders/pending-approval');
-  const waitingShort = s.waiting!.orderNumber.split('-').at(-1)!;
+  const waitingShort = callOf(s.waiting!);
   await expect(page.getByText(waitingShort, { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Accept' })).toHaveCount(0);
   await expect(page.getByText('Waiting for a manager').first()).toBeVisible();
@@ -137,16 +137,16 @@ test('a manager accepts; a second decision says it was already handled (ORD-FR-4
     { menuItemId: s.menu.soda, name: 'Lime soda', quantity: 1, basePrice: 90 },
   ]);
   const page = await open(browser, host.email, '/orders/pending-approval');
-  const freshShort = fresh.orderNumber.split('-').at(-1)!;
-  const row = page.getByRole('listitem').filter({ hasText: freshShort });
+  const freshShort = callOf(fresh);
+  const row = page.getByRole('main').getByRole('listitem').filter({ has: page.getByText(freshShort, { exact: true }) });
   await expect(row).toBeVisible({ timeout: 17_000 });
   await row.getByRole('button', { name: 'Accept' }).click();
   await expect(page.getByText(`Accepted ${freshShort}`)).toBeVisible();
   await expect(row).toHaveCount(0);
 
   // Another manager accepts `extra` first.
-  const extraShort = extra.orderNumber.split('-').at(-1)!;
-  const extraRow = page.getByRole('listitem').filter({ hasText: extraShort });
+  const extraShort = callOf(extra);
+  const extraRow = page.getByRole('main').getByRole('listitem').filter({ has: page.getByText(extraShort, { exact: true }) });
   await expect(extraRow).toBeVisible();
   await accept(host, extra.id);
   await extraRow.getByRole('button', { name: 'Accept' }).click({ timeout: 3_000 }).catch(() => {});

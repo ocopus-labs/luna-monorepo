@@ -76,6 +76,7 @@ model Restaurant {
   loyaltyReferrals      LoyaltyReferral[]
   loyaltyPromotions     LoyaltyPromotion[]
   invoiceCounters       InvoiceCounter[]
+  orderDayCounters      OrderDayCounter[]
   cashDrawerSessions    CashDrawerSession[]
   kitchenStations       KitchenStation[]
   staffFavorites        StaffFavorite[]
@@ -650,6 +651,12 @@ model Order {
   // refused instead of replayed.
   idempotencyKey          String?           @map("idempotency_key")
   idempotencyHash         String?           @map("idempotency_hash")
+  /// BE-ORD-11 / BE-POS-09: the short number staff and customers call out
+  /// (1, 2, 3 …), restarting each business-timezone day. Null on orders
+  /// created before it existed; clients fall back to the order number's last part.
+  dailyNumber             Int?              @map("daily_number")
+  /// The business-timezone date (YYYY-MM-DD) the daily number belongs to.
+  businessDay             String?           @map("business_day")
   createdAt               DateTime          @default(now()) @map("created_at")
   updatedAt               DateTime          @updatedAt @map("updated_at")
   customer                Customer?         @relation(fields: [customerId], references: [id])
@@ -665,6 +672,7 @@ model Order {
   gatewayAttempt          PendingGatewayAttempt?
 
   @@unique([restaurantId, idempotencyKey])
+  @@unique([restaurantId, businessDay, dailyNumber])
   @@index([restaurantId, createdAt(sort: Desc)])
   @@index([orderNumber])
   @@index([customerId])
@@ -1445,6 +1453,20 @@ model InvoiceCounter {
   @@unique([restaurantId, financialYear])
   @@index([restaurantId])
   @@map("invoice_counters")
+}
+
+/// BE-ORD-11: the last daily order number used per business and business day.
+/// Bumped inside each order-create transaction (INSERT … ON CONFLICT …
+/// RETURNING), so two orders can never get the same number.
+model OrderDayCounter {
+  restaurantId String     @map("restaurant_id")
+  day          String // YYYY-MM-DD in the business timezone
+  lastNumber   Int        @default(0) @map("last_number")
+  updatedAt    DateTime   @default(now()) @updatedAt @map("updated_at")
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@id([restaurantId, day])
+  @@map("order_day_counters")
 }
 
 // ==================== LOYALTY MODELS ====================

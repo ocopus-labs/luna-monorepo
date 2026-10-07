@@ -1,6 +1,12 @@
 // OrderService.createOrder with an idempotency key (BE-01), on an in-memory
 // orders table that enforces the (restaurantId, idempotencyKey) constraint and
 // rolls back side-effect rows with the transaction.
+// The daily call number has its own spec (daily-number.util.spec).
+jest.mock('src/lib/common/utils/daily-number.util', () => ({
+  assignDailyNumber: jest
+    .fn()
+    .mockResolvedValue({ dailyNumber: 1, businessDay: '2026-10-07' }),
+}));
 jest.mock('./order.gateway', () => ({ OrderGateway: class OrderGateway {} }));
 jest.mock('src/modules/subscription/usage-tracking.service', () => ({
   UsageTrackingService: class UsageTrackingService {},

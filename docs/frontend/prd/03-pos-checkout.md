@@ -399,7 +399,7 @@ Queue mechanics (keying, states, cross-tab lock, 401 pause, replay triggers) are
 | Q30 role check on `GET /payments` (MANAGER+ and ACCOUNTANT; PRD 13 **BE-new-FIN-03**), plus a STAFF `scope=own_shift` (server-forced window and recorder, masked customer fields; needs the recording user on each payment) | decided, not queued | POS-FR-61, POS-FR-74 |
 | **BE-DR-01** Menu read exposes a remaining-stock count for items linked to inventory | queued (FIX-LOG) | POS-FR-76 |
 | **BE-DR-10** Prior-period comparison on `GET /payments/summary` | queued (FIX-LOG) | POS-FR-78 |
-| **BE-POS-09** (new) Daily-reset short order number (call number) on create | not queued | POS-FR-83 (until then the last segment of the order number is shown) |
+| **BE-POS-09** (new) Daily-reset short order number (call number) on create | **done** (`feat/orders-kds-followups`, BE-ORD-11) | POS-FR-83 (until then the last segment of the order number is shown) |
 | **BE-POS-10** (new) `icon` (Solar registry name) on each `posLayout` tab | not queued | Category chips and the no-photo tile glyph (until then a default glyph from the tab's name) |
 | **BE-POS-11** (new) Bill split by item or by seat | not queued | Split beyond amounts (POS-FR-40 stays by amount) |
 | **BE-POS-12** (new) Business settings: "Print KOT on create" and a seated-time warning threshold | not queued | POS-FR-82 (per device until then); table picker warning (60 min device default) |

@@ -293,6 +293,24 @@ export const ERROR_CODES = {
     description:
       'Accept/reject on an order that is no longer pending_approval: another manager decided first. `details.status` is its current status; refetch and drop it from the queue.',
   },
+  ORDER_RECALL_REQUIRES_MANAGER: {
+    httpStatus: 403,
+    area: 'orders',
+    description:
+      'Recalling a completed order (BE-ORD-08) needs a manager, or STAFF on the kitchen display (`source: "kds"`) of a business with the KDS on.',
+  },
+  ORDER_RECALL_NOT_ALLOWED: {
+    httpStatus: 409,
+    area: 'orders',
+    description:
+      'Only a completed order (with a completion time) can be recalled; and a recalled order is completed again, never cancelled, item-cancelled or split. `details.status` is its current status; refetch.',
+  },
+  ORDER_RECALL_WINDOW_PASSED: {
+    httpStatus: 409,
+    area: 'orders',
+    description:
+      'The order was completed more than 10 minutes ago, so it can no longer be recalled. `details.completedAt`.',
+  },
   ORDER_HAS_PAYMENTS: {
     httpStatus: 400,
     area: 'orders',

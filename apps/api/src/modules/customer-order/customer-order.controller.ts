@@ -9,7 +9,12 @@ import {
   ValidationPipe,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { AllowAnonymous, Session, UserSession } from 'src/lib/common';
+import {
+  AllowAnonymous,
+  Session,
+  UserSession,
+  qrPlaceHourlyLimit,
+} from 'src/lib/common';
 import { BusinessRoles } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { CustomerOrderService } from './customer-order.service';
@@ -53,7 +58,9 @@ export class CustomerOrderController {
   @Throttle({
     short: { ttl: 5000, limit: 1 },
     medium: { ttl: 60000, limit: 5 },
-    long: { ttl: 3600000, limit: 20 },
+    // 20 an hour per IP; QR_PLACE_HOURLY_LIMIT raises it outside production
+    // only, for local e2e runs.
+    long: { ttl: 3600000, limit: qrPlaceHourlyLimit() },
   })
   async placeCustomerOrder(
     @Param('slug') slug: string,

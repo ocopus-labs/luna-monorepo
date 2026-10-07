@@ -60,6 +60,7 @@ export interface OrderReceipt {
   order: {
     id: string;
     orderNumber: string;
+    dailyNumber: number | null;
     invoiceNumber: string | null;
     orderType: string;
     status: string;
@@ -102,6 +103,7 @@ export interface OrderReceipt {
 interface ReceiptOrderRow {
   id: string;
   orderNumber: string;
+  dailyNumber?: number | null;
   invoiceNumber: string | null;
   orderType: string;
   status: string;
@@ -214,6 +216,7 @@ export function buildOrderReceipt(
     order: {
       id: order.id,
       orderNumber: order.orderNumber,
+      dailyNumber: order.dailyNumber ?? null,
       invoiceNumber: order.invoiceNumber,
       orderType: order.orderType,
       status: order.status,

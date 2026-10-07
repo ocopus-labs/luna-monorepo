@@ -2,7 +2,7 @@ import {
   dateKey,
   formatDateTime,
   formatTime,
-  shortOrderNumber,
+  callNumber,
   type OrderView,
 } from '@ocopus/client-core';
 import {
@@ -15,9 +15,9 @@ import {
 } from '@ocopus/domain';
 import { ORDER_TYPE_LABELS } from '$lib/pos/access';
 
-/** "C2D4": the readable part of `ORD-MUX6YM3N-C2D4`, as on the till and the receipt. */
-export const shortNumber = (o: Pick<OrderView, 'orderNumber' | 'id'>): string =>
-  shortOrderNumber(o.orderNumber || o.id);
+/** The number staff call out: the day's "27" (BE-ORD-11), or "C2D4" for older orders. */
+export const shortNumber = (o: Pick<OrderView, 'orderNumber' | 'id'> & { dailyNumber?: number | null }): string =>
+  callNumber({ orderNumber: o.orderNumber || o.id, dailyNumber: o.dailyNumber });
 
 /** "T4 · Dine-in", "Takeaway", "Delivery". */
 export function placeLabel(o: Pick<OrderView, 'orderType' | 'tableNumber'>): string {

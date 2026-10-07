@@ -20,6 +20,12 @@
     size?: 'md' | 'touch' | 'compact';
     disabled?: boolean;
     onValueChange?: (value: number) => void;
+    /**
+     * A mouse shortcut beside a control that already has a keyboard path (a
+     * bill line's hover −/+): the buttons leave the Tab order and the group is
+     * hidden from assistive tech, so each line stays one Tab stop.
+     */
+    pointerOnly?: boolean;
     /** Shown at `min`: the minus becomes "Remove". */
     onRemove?: () => void;
     class?: string;
@@ -32,6 +38,7 @@
     max = 999,
     size = 'md',
     disabled = false,
+    pointerOnly = false,
     onValueChange,
     onRemove,
     class: className,
@@ -60,6 +67,7 @@
 <div
   role="group"
   aria-label="Quantity of {label}"
+  aria-hidden={pointerOnly || undefined}
   class={cn(
     'inline-flex items-center',
     size === 'compact' ? 'gap-1.5' : 'rounded-lg border bg-card shadow-xs',
@@ -67,6 +75,7 @@
   )}
 >
   <button
+    tabindex={pointerOnly ? -1 : undefined}
     type="button"
     class={cn(
       'inline-flex cursor-pointer items-center justify-center rounded-l-lg text-foreground transition-colors',
@@ -88,6 +97,7 @@
     data-quantity>{value}</span
   >
   <button
+    tabindex={pointerOnly ? -1 : undefined}
     type="button"
     class={cn(
       'inline-flex cursor-pointer items-center justify-center rounded-r-lg text-foreground transition-colors',

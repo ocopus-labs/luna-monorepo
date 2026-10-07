@@ -3952,6 +3952,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/orders/{orderId}/recall": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * BE-ORD-08 Recall: an order completed within the last 10 minutes back to
+         *     `ready`. MANAGER+, or STAFF from the kitchen display (`source: 'kds'`, on
+         *     a business with the KDS on). 409 `ORDER_RECALL_WINDOW_PASSED` /
+         *     `ORDER_RECALL_NOT_ALLOWED`, or a plain 409 when it changed meanwhile.
+         */
+        post: operations["OrderController_recallOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/orders/{orderId}/receipt": {
         parameters: {
             query?: never;
@@ -8594,6 +8616,8 @@ export interface components {
         KotPayloadDto: {
             /** Format: date-time */
             createdAt: string;
+            /** @description BE-ORD-11 call number; null on older orders. */
+            dailyNumber?: number | null;
             isReprint: boolean;
             /** @description The order's non-cancelled lines. */
             items: components["schemas"]["KotItemDto"][];
@@ -8886,6 +8910,8 @@ export interface components {
             auditTrail: components["schemas"]["OrderAuditEntryDto"][];
             /** @description Decimal as a string, e.g. "120.00". */
             balanceDue: string;
+            /** @description Business-timezone date (YYYY-MM-DD) of the daily number. */
+            businessDay?: string | null;
             /** Format: date-time */
             createdAt: string;
             currency: string;
@@ -8893,6 +8919,8 @@ export interface components {
             customerInfo: {
                 [key: string]: unknown;
             };
+            /** @description BE-ORD-11: the day's call number (1, 2, 3 …); null on older orders. */
+            dailyNumber?: number | null;
             /**
              * Format: date-time
              * @description Target time for the kitchen (BE-DR-05): from `estimatedMinutes`, else the
@@ -8948,6 +8976,8 @@ export interface components {
             actualCompletionTime?: string | null;
             /** @description Decimal as a string, e.g. "120.00". */
             balanceDue: string;
+            /** @description Business-timezone date (YYYY-MM-DD) of the daily number. */
+            businessDay?: string | null;
             /** Format: date-time */
             createdAt: string;
             currency: string;
@@ -8955,6 +8985,8 @@ export interface components {
             customerInfo: {
                 [key: string]: unknown;
             };
+            /** @description BE-ORD-11: the day's call number (1, 2, 3 …); null on older orders. */
+            dailyNumber?: number | null;
             /**
              * Format: date-time
              * @description Target time for the kitchen (BE-DR-05): from `estimatedMinutes`, else the
@@ -9089,6 +9121,8 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             currency: string;
+            /** @description BE-ORD-11 call number; null on older orders. */
+            dailyNumber: number | null;
             id: string;
             invoiceNumber: string | null;
             orderNumber: string;
@@ -9313,6 +9347,14 @@ export interface components {
             managerApprovalToken?: string;
             /** @enum {string} */
             orderType?: "delivery" | "online" | "dine_in" | "takeaway";
+        };
+        RecallOrderDto: {
+            reason?: string;
+            /**
+             * @description `kds` when sent from the kitchen display (lets STAFF recall there).
+             * @enum {string}
+             */
+            source?: "orders" | "kds";
         };
         ReceiveItemDto: {
             purchaseOrderItemId: string;
@@ -16958,6 +17000,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["KotPrintResponseDto"];
+                };
+            };
+        };
+    };
+    OrderController_recallOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RecallOrderDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderDetailResponseDto"];
                 };
             };
         };
