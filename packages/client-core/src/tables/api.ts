@@ -1,5 +1,6 @@
 import { unwrap } from '@ocopus/contract';
 import type { PolicyClient } from '../http/clients';
+import { FLOOR_API, diffLayout, type FloorLayout, type LayoutFixture, type LayoutTable } from './floor-layout';
 import { nextDateKey } from '../orders/api';
 import {
   parseReservation,
@@ -71,7 +72,7 @@ export interface TableInput {
   readonly tableNumber: string;
   readonly displayName: string;
   readonly capacity: number;
-  readonly shape: 'square' | 'round' | 'rectangle' | 'oval';
+  readonly shape: string;
   readonly section: string;
   readonly x: number;
   readonly y: number;
@@ -79,6 +80,9 @@ export interface TableInput {
   readonly reservable?: boolean;
   readonly minParty?: number | null;
   readonly maxParty?: number | null;
+  /** Stored size (`dimensions`), in layout units. */
+  readonly width?: number | null;
+  readonly height?: number | null;
 }
 
 function tableBody(input: TableInput, position: Readonly<Record<string, unknown>> = {}) {
@@ -88,6 +92,7 @@ function tableBody(input: TableInput, position: Readonly<Record<string, unknown>
     capacity: input.capacity,
     shape: input.shape,
     position: { ...position, x: input.x, y: input.y, section: input.section.trim() || undefined },
+    ...(input.width && input.height ? { dimensions: { width: Math.round(input.width), height: Math.round(input.height) } } : {}),
     settings: {
       isReservable: input.reservable ?? true,
       ...(input.turnMin ? { defaultTurnoverTime: input.turnMin } : {}),
@@ -135,6 +140,95 @@ export async function moveTable(
       body: { position: { ...table.position, x, y } } as never,
     }),
   );
+}
+
+/**
+ * Save an edited floor layout (tables-brief §4.5).
+ * - With the floor-plan API (`FLOOR_API.layout`): one atomic
+ *   `PUT …/floor-areas/:areaId/layout` with `expectedVersion`; a version
+ *   mismatch is a 409 `FLOOR_LAYOUT_CONFLICT` the editor offers to reload.
+ * - Before it: the table changes go table by table (create, PATCH position,
+ *   size, seats and shape, delete); fixtures, rotation and the room photo
+ *   stay in the draft and the editor says so.
+ */
+export async function saveFloorLayout(
+  client: PolicyClient,
+  businessId: string,
+  saved: FloorLayout,
+  draft: FloorLayout,
+  section: string,
+): Promise<{ version: number | null; pendingRoom: boolean }> {
+  if (FLOOR_API.layout && !draft.area.id.startsWith('section:')) {
+    const raw = (await unwrap(
+      (client.api as unknown as { PUT: (p: string, i: unknown) => Promise<{ data?: unknown; error?: unknown; response: Response }> }).PUT(
+        '/api/v1/business/{businessId}/floor-areas/{areaId}/layout',
+        {
+          params: { path: { businessId, areaId: draft.area.id } },
+          body: {
+            expectedVersion: saved.area.version,
+            area: {
+              name: draft.area.name,
+              width: draft.area.width,
+              height: draft.area.height,
+              gridSize: draft.area.grid,
+              background: draft.area.background,
+            },
+            tables: draft.items
+              .filter((i): i is LayoutTable => i.kind === 'table')
+              .map((t) => ({
+                id: t.tableId ?? undefined,
+                tableNumber: t.number,
+                displayName: t.name,
+                capacity: t.capacity,
+                shape: t.shape,
+                x: Math.round(t.x),
+                y: Math.round(t.y),
+                width: Math.round(t.width),
+                height: Math.round(t.height),
+                rotation: Math.round(t.rotation),
+                seatLayout: t.seatLayout ?? undefined,
+              })),
+            fixtures: draft.items
+              .filter((i): i is LayoutFixture => i.kind === 'fixture')
+              .map((f) => ({
+                id: f.id.startsWith('fx:') ? undefined : f.id,
+                kind: f.fixture,
+                x: Math.round(f.x),
+                y: Math.round(f.y),
+                width: Math.round(f.width),
+                height: Math.round(f.height),
+                rotation: Math.round(f.rotation),
+                label: f.label ?? undefined,
+              })),
+          },
+        },
+      ),
+    )) as { version?: number } | null;
+    return { version: raw?.version ?? null, pendingRoom: false };
+  }
+  const d = diffLayout(saved, draft);
+  const body = (t: LayoutTable, position: Readonly<Record<string, unknown>> = {}) => ({
+    tableNumber: t.number.trim(),
+    displayName: t.name.trim(),
+    capacity: t.capacity,
+    shape: t.shape,
+    position: { ...position, x: Math.round(t.x), y: Math.round(t.y), section: section === 'Floor' ? undefined : section },
+    dimensions: { width: Math.round(t.width), height: Math.round(t.height) },
+  });
+  for (const t of d.created) {
+    await unwrap(client.api.POST('/api/v1/business/{businessId}/tables', { ...biz(businessId), body: body(t) as never }));
+  }
+  for (const t of d.updated) {
+    if (!t.tableId) continue;
+    await unwrap(
+      client.api.PATCH('/api/v1/business/{businessId}/tables/{id}', { ...byId(businessId, t.tableId), body: body(t) as never }),
+    );
+  }
+  for (const id of d.deleted) {
+    await unwrap(client.api.DELETE('/api/v1/business/{businessId}/tables/{id}', byId(businessId, id)));
+  }
+  const rotated = draft.items.some((i) => i.kind === 'table' && i.rotation !== 0);
+  return { version: null, pendingRoom: d.fixturesChanged || d.areaChanged || rotated };
 }
 
 export async function bulkCreateTables(

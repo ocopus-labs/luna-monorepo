@@ -2,13 +2,14 @@ import {
   formatDayKey,
   formatSeated,
   formatTime,
+  layoutTableFrom,
   minutesSince,
   nextBooking,
   seatedMinutes,
   type TableView,
 } from '@ocopus/client-core';
 import { isTableOut, statusLabel, TABLE_STATUS_META } from '@ocopus/domain';
-import type { FloorTable, FloorTone } from '@ocopus/ui';
+import type { CanvasTable, CanvasTone } from '@ocopus/ui';
 import { money } from '$lib/pos/money';
 
 /** "₹540" for tiles (no paise), "—" when the server couldn't resolve it (never ₹0). */
@@ -23,7 +24,7 @@ export const nowTime = (timeZone: string, now = Date.now()) => formatTime(now, {
 
 export const dayLabel = (key: string) => formatDayKey(key);
 
-export const tableTone = (t: TableView): FloorTone =>
+export const tableTone = (t: TableView): CanvasTone =>
   t.status === 'occupied' ? 'seated' : t.status === 'reserved' ? 'booked' : isTableOut(t.status) ? 'out' : 'free';
 
 export const statusWord = (status: string) => statusLabel(TABLE_STATUS_META, status);
@@ -54,8 +55,8 @@ export function floorTable(
   now: number,
   timeZone: string,
   currency: string,
-  extra: Partial<FloorTable> = {},
-): FloorTable {
+  extra: Partial<CanvasTable> = {},
+): CanvasTable {
   const f = tileFacts(t, now, timeZone);
   const tone = tableTone(t);
   let lines: string[];
@@ -75,14 +76,19 @@ export function floorTable(
     lines = f.next ? ['Free', `Booked ${f.next.time}`] : ['Free'];
     description = `${t.name}, free, ${t.capacity} seats${f.next ? `, booked ${f.next.time}` : ''}`;
   }
+  const geo = layoutTableFrom(t);
   return {
     id: t.id,
     label: t.name.length <= 4 ? t.name : t.number,
     description,
     shape: t.shape,
     capacity: t.capacity,
-    x: t.x,
-    y: t.y,
+    x: geo.x,
+    y: geo.y,
+    width: geo.width,
+    height: geo.height,
+    rotation: geo.rotation,
+    seatLayout: geo.seatLayout,
     tone,
     lines,
     turn: f.turn,
