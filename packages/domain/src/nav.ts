@@ -42,6 +42,12 @@ export interface NavItem {
   /** Feature slug whose per-type label names the item and which must be enabled. */
   readonly feature?: string;
   readonly route: RouteRef;
+  /**
+   * A live count the shell shows next to the item, from a server figure
+   * (never a count of a loaded page). `pendingApprovals` = the `total` of
+   * `GET …/orders?status=pending_approval`, for roles that may approve.
+   */
+  readonly badge?: 'pendingApprovals';
 }
 
 export const NAV_GROUPS: readonly NavGroup[] = [
@@ -101,6 +107,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     icon: 'ClipboardList',
     feature: 'orders',
     route: biz('orders'),
+    badge: 'pendingApprovals',
   },
   {
     id: 'kds',

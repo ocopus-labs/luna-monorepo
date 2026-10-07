@@ -29,7 +29,8 @@
     "@ocopus/contract": "workspace:*",
     "@ocopus/domain": "workspace:*",
     "@ocopus/validation": "workspace:*",
-    "@tanstack/query-core": "^5.104.1"
+    "@tanstack/query-core": "^5.104.1",
+    "socket.io-client": "^4.8.4"
   },
   "peerDependencies": {
     "@tanstack/svelte-query": "^6.3.1",

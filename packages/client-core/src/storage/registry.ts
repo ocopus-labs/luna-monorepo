@@ -86,6 +86,21 @@ export const STORAGE_KEYS = {
     pii: false,
     clearOn: 'never',
   },
+  /** Kitchen display sound on this device (ORD-FR-58): `true` = muted. */
+  kdsMuted: { name: 'kds-muted', storage: 'local', scope: 'device', pii: false, clearOn: 'never' },
+  /** Kitchen display theme: `dark` (default, decision 2026-10-07) or `light`. */
+  kdsTheme: { name: 'kds-theme', storage: 'local', scope: 'device', pii: false, clearOn: 'never' },
+  /** Kitchen display text size: `m` | `l` | `xl` (unset = by screen width). */
+  kdsTextSize: { name: 'kds-text-size', storage: 'local', scope: 'device', pii: false, clearOn: 'never' },
+  /** Kitchen display all-day panel open. */
+  kdsAllDay: { name: 'kds-all-day', storage: 'local', scope: 'device', pii: false, clearOn: 'never' },
+  /** Hall board sound (off by default) and theme. */
+  hallSound: { name: 'hall-sound', storage: 'local', scope: 'device', pii: false, clearOn: 'never' },
+  hallTheme: { name: 'hall-theme', storage: 'local', scope: 'device', pii: false, clearOn: 'never' },
+  /** Open orders layout: `table` | `by-table` (ORD-FR-07). */
+  ordersPendingView: { name: 'orders-pending-view', storage: 'local', scope: 'device', pii: false, clearOn: 'never' },
+  /** Approval alerts muted on this device (ORD-FR-49). */
+  approvalMuted: { name: 'approval-muted', storage: 'local', scope: 'device', pii: false, clearOn: 'never' },
   /** The last signed-in user id, for the identity-switch purge (FND-FR-77). */
   lastUser: {
     name: 'last-user',

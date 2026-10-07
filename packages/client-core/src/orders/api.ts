@@ -1,0 +1,571 @@
+import { unwrap } from '@ocopus/contract';
+import type { OrderItemCancelReason, SettableOrderItemStatus, SettableOrderStatus } from '@ocopus/domain';
+import type { PolicyClient } from '../http/clients';
+import { toApiAmount } from '../pos/cart';
+import {
+  parseDisplayQueue,
+  parseOrder,
+  parseOrderList,
+  parseOrderPage,
+  parseOrderPayments,
+  parseOrderStats,
+  parseOrderSummary,
+  parseRefunds,
+  parseStations,
+  type DisplayQueue,
+  type KitchenStation,
+  type OrderPage,
+  type OrderPayments,
+  type OrderStats,
+  type OrderSummary,
+  type OrderView,
+  type RefundView,
+} from './model';
+
+/**
+ * Orders and kitchen calls (PRD 04 §6; prefix `/business/:businessId`).
+ * Every read here is uncached (FND-FR-30): the staff client sends no-store,
+ * and realtime refetches go through the same functions.
+ */
+
+/**
+ * Orders API capabilities that land with `feat/orders-api`. Each one keeps
+ * its surface honest on an API that doesn't serve it yet: no figure the
+ * server didn't compute, no filter that is silently ignored.
+ */
+export const ORDERS_API = {
+  /** BE-ORD-01: `GET …/orders/summary` aggregate for a filter. */
+  summary: false,
+  /** BE-ORD-02: `completedFrom` / `completedTo` on `GET …/orders`. */
+  completedRange: false,
+  /** BE-47: `paymentStatus` on `GET …/orders` (in the contract). */
+  paymentStatusFilter: true,
+  /** BE-ORD-04: actor names on `auditTrail` entries. */
+  actorNames: false,
+  /** BE-ORD-03: `order:updated` on payment, refund and self-report writes. */
+  paymentEvents: false,
+  /** BE-ORD-06: `idempotencyKey` on refunds (in the contract). */
+  refundKey: true,
+} as const;
+
+/** Query keys; all under `['biz', id, 'orders']` so one invalidation refreshes every order view. */
+export const ordersKeys = {
+  all: (businessId: string) => ['biz', businessId, 'orders'] as const,
+  active: (businessId: string, stationId?: string | null) =>
+    ['biz', businessId, 'orders', 'active', stationId ?? 'all'] as const,
+  list: (businessId: string, filters: OrderListFilters) =>
+    ['biz', businessId, 'orders', 'list', filters] as const,
+  summary: (businessId: string, filters: OrderListFilters) =>
+    ['biz', businessId, 'orders', 'summary', filters] as const,
+  stats: (businessId: string, date: string | null) =>
+    ['biz', businessId, 'orders', 'stats', date ?? 'today'] as const,
+  approvals: (businessId: string, page: number) =>
+    ['biz', businessId, 'orders', 'approvals', page] as const,
+  approvalCount: (businessId: string) => ['biz', businessId, 'orders', 'approval-count'] as const,
+  order: (businessId: string, orderId: string) => ['biz', businessId, 'orders', 'one', orderId] as const,
+  payments: (businessId: string, orderId: string) =>
+    ['biz', businessId, 'orders', 'payments', orderId] as const,
+  refunds: (businessId: string, paymentId: string) =>
+    ['biz', businessId, 'orders', 'refunds', paymentId] as const,
+  einvoice: (businessId: string, orderId: string) =>
+    ['biz', businessId, 'orders', 'einvoice', orderId] as const,
+  stations: (businessId: string) => ['biz', businessId, 'kitchen-stations'] as const,
+  recent: (businessId: string) => ['biz', businessId, 'orders', 'recent'] as const,
+  display: (slug: string) => ['display', slug] as const,
+};
+
+export interface OrderListFilters {
+  readonly status?: string | null;
+  readonly orderType?: string | null;
+  readonly paymentStatus?: string | null;
+  /** Business-timezone date keys `YYYY-MM-DD`; `to` is inclusive in the UI and sent as the exclusive next day. */
+  readonly from?: string | null;
+  readonly to?: string | null;
+  /** Filter by completion time instead of creation (BE-ORD-02). */
+  readonly by?: 'created' | 'completed';
+  readonly limit: number;
+  readonly offset: number;
+}
+
+const path = (businessId: string) => ({ businessId });
+
+/** `2026-10-07` → `2026-10-08`. */
+export function nextDateKey(key: string): string {
+  const d = new Date(`${key}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Query for `GET …/orders`: only the filters that are set; `to` becomes the exclusive next day (ORD-FR-09). */
+export function listQuery(f: OrderListFilters): Record<string, string | number> {
+  const q: Record<string, string | number> = { limit: f.limit, offset: f.offset };
+  if (f.status) q.status = f.status;
+  if (f.orderType) q.orderType = f.orderType;
+  if (f.paymentStatus && ORDERS_API.paymentStatusFilter) q.paymentStatus = f.paymentStatus;
+  const completed = f.by === 'completed' && ORDERS_API.completedRange;
+  if (f.from) q[completed ? 'completedFrom' : 'fromDate'] = f.from;
+  if (f.to) q[completed ? 'completedTo' : 'toDate'] = nextDateKey(f.to);
+  return q;
+}
+
+export async function fetchActiveOrders(
+  client: PolicyClient,
+  businessId: string,
+  stationId?: string | null,
+): Promise<OrderView[]> {
+  return parseOrderList(
+    await unwrap(
+      client.api.GET('/api/v1/business/{businessId}/orders/active', {
+        params: { path: path(businessId), query: (stationId ? { stationId } : {}) as { stationId: string } },
+      }),
+    ),
+  );
+}
+
+export async function fetchOrders(
+  client: PolicyClient,
+  businessId: string,
+  filters: OrderListFilters,
+): Promise<OrderPage> {
+  return parseOrderPage(
+    await unwrap(
+      client.api.GET('/api/v1/business/{businessId}/orders', {
+        params: {
+          path: path(businessId),
+          query: listQuery(filters) as never,
+        },
+      }),
+    ),
+  );
+}
+
+/** BE-ORD-01. Resolves null while the route isn't served, so the strip shows count only. */
+export async function fetchOrderSummary(
+  client: PolicyClient,
+  businessId: string,
+  filters: OrderListFilters,
+  currency: string,
+): Promise<OrderSummary | null> {
+  if (!ORDERS_API.summary) return null;
+  const { limit: _l, offset: _o, ...rest } = filters;
+  void _l;
+  void _o;
+  const api = client.api as unknown as {
+    GET: (p: string, o: unknown) => Promise<{ data?: unknown; error?: unknown; response: Response }>;
+  };
+  return parseOrderSummary(
+    await unwrap(
+      api.GET('/api/v1/business/{businessId}/orders/summary', {
+        params: { path: path(businessId), query: listQuery({ ...rest, limit: 1, offset: 0 }) },
+      }),
+    ),
+    currency,
+  );
+}
+
+export async function fetchOrderStats(
+  client: PolicyClient,
+  businessId: string,
+  date: string | null,
+  currency: string,
+): Promise<OrderStats> {
+  return parseOrderStats(
+    await unwrap(
+      client.api.GET('/api/v1/business/{businessId}/orders/stats', {
+        params: { path: path(businessId), query: (date ? { date } : {}) as never },
+      }),
+    ),
+    currency,
+  );
+}
+
+export async function fetchOrder(client: PolicyClient, businessId: string, orderId: string): Promise<OrderView> {
+  return parseOrder(
+    await unwrap(
+      client.api.GET('/api/v1/business/{businessId}/orders/{orderId}', {
+        params: { path: { businessId, orderId } },
+      }),
+    ),
+  );
+}
+
+export async function fetchOrderByNumber(
+  client: PolicyClient,
+  businessId: string,
+  orderNumber: string,
+): Promise<OrderView> {
+  return parseOrder(
+    await unwrap(
+      client.api.GET('/api/v1/business/{businessId}/orders/by-number/{orderNumber}', {
+        params: { path: { businessId, orderNumber } },
+      }),
+    ),
+  );
+}
+
+export async function fetchOrderPayments(
+  client: PolicyClient,
+  businessId: string,
+  orderId: string,
+  currency: string,
+): Promise<OrderPayments> {
+  return parseOrderPayments(
+    await unwrap(
+      client.api.GET('/api/v1/business/{businessId}/payments/order/{orderId}', {
+        params: { path: { businessId, orderId } },
+      }),
+    ),
+    currency,
+  );
+}
+
+export async function fetchRefunds(
+  client: PolicyClient,
+  businessId: string,
+  paymentId: string,
+  currency: string,
+): Promise<RefundView[]> {
+  return parseRefunds(
+    await unwrap(
+      client.api.GET('/api/v1/business/{businessId}/payments/{paymentId}/refunds', {
+        params: { path: { businessId, paymentId }, query: { limit: 50, offset: 0 } as never },
+      }),
+    ),
+    currency,
+  );
+}
+
+export async function fetchStations(client: PolicyClient, businessId: string): Promise<KitchenStation[]> {
+  return parseStations(
+    await unwrap(
+      client.api.GET('/api/v1/business/{businessId}/kitchen-stations', { params: { path: path(businessId) } }),
+    ),
+  );
+}
+
+export async function fetchDisplayQueue(client: PolicyClient, slug: string): Promise<DisplayQueue> {
+  return parseDisplayQueue(
+    await unwrap(client.api.GET('/api/v1/display/{slug}/queue', { params: { path: { slug } } })),
+  );
+}
+
+export interface EinvoiceState {
+  readonly status: string | null;
+  readonly irn: string | null;
+  readonly generatedAt: string | null;
+  readonly ewayBill: string | null;
+}
+
+export async function fetchEinvoice(client: PolicyClient, businessId: string, orderId: string): Promise<EinvoiceState> {
+  const raw = (await unwrap(
+    client.api.GET('/api/v1/business/{businessId}/tax/einvoice/status/{orderId}', {
+      params: { path: { businessId, orderId } },
+    }),
+  )) as unknown as Record<string, unknown> | null;
+  const r = raw && typeof raw === 'object' ? raw : {};
+  const str = (v: unknown) => (typeof v === 'string' && v !== '' ? v : null);
+  return {
+    status: str(r.status) ?? str(r.einvoiceStatus),
+    irn: str(r.irn),
+    generatedAt: str(r.irnGeneratedAt) ?? str(r.generatedAt),
+    ewayBill: str(r.ewayBillNumber) ?? str(r.ewayBill),
+  };
+}
+
+// ── Writes ─────────────────────────────────────────────────────────────
+
+export async function setOrderStatus(
+  client: PolicyClient,
+  businessId: string,
+  orderId: string,
+  status: SettableOrderStatus,
+  reason?: string,
+): Promise<OrderView> {
+  return parseOrder(
+    await unwrap(
+      client.api.PATCH('/api/v1/business/{businessId}/orders/{orderId}/status', {
+        params: { path: { businessId, orderId } },
+        body: { status, ...(reason ? { reason } : {}) },
+      }),
+    ),
+  );
+}
+
+export async function setItemStatus(
+  client: PolicyClient,
+  businessId: string,
+  orderId: string,
+  itemId: string,
+  status: SettableOrderItemStatus,
+): Promise<OrderView> {
+  return parseOrder(
+    await unwrap(
+      client.api.PATCH('/api/v1/business/{businessId}/orders/{orderId}/items/{itemId}/status', {
+        params: { path: { businessId, orderId, itemId } },
+        body: { status },
+      }),
+    ),
+  );
+}
+
+export async function setItemsStatus(
+  client: PolicyClient,
+  businessId: string,
+  orderId: string,
+  itemIds: readonly string[],
+  status: SettableOrderItemStatus,
+): Promise<OrderView> {
+  return parseOrder(
+    await unwrap(
+      client.api.PATCH('/api/v1/business/{businessId}/orders/{orderId}/items/bulk-status', {
+        params: { path: { businessId, orderId } },
+        body: { itemIds: [...itemIds], status },
+      }),
+    ),
+  );
+}
+
+export async function cancelItem(
+  client: PolicyClient,
+  businessId: string,
+  orderId: string,
+  itemId: string,
+  reason: OrderItemCancelReason,
+  note?: string,
+): Promise<OrderView> {
+  return parseOrder(
+    await unwrap(
+      client.api.PATCH('/api/v1/business/{businessId}/orders/{orderId}/items/{itemId}/cancel', {
+        params: { path: { businessId, orderId, itemId } },
+        body: { reason, ...(note ? { note } : {}) },
+      }),
+    ),
+  );
+}
+
+export async function setItemQuantity(
+  client: PolicyClient,
+  businessId: string,
+  orderId: string,
+  itemId: string,
+  quantity: number,
+): Promise<OrderView> {
+  return parseOrder(
+    await unwrap(
+      client.api.PATCH('/api/v1/business/{businessId}/orders/{orderId}/items/quantity', {
+        params: { path: { businessId, orderId } },
+        body: { itemId, quantity },
+      }),
+    ),
+  );
+}
+
+export async function removeItem(
+  client: PolicyClient,
+  businessId: string,
+  orderId: string,
+  itemId: string,
+): Promise<OrderView> {
+  return parseOrder(
+    await unwrap(
+      client.api.DELETE('/api/v1/business/{businessId}/orders/{orderId}/items/{itemId}', {
+        params: { path: { businessId, orderId, itemId } },
+      }),
+    ),
+  );
+}
+
+export async function acceptOrder(client: PolicyClient, businessId: string, orderId: string): Promise<void> {
+  await unwrap(
+    client.api.POST('/api/v1/business/{businessId}/orders/{orderId}/accept', {
+      params: { path: { businessId, orderId } },
+    }),
+  );
+}
+
+export async function rejectOrder(
+  client: PolicyClient,
+  businessId: string,
+  orderId: string,
+  reason?: string,
+): Promise<void> {
+  await unwrap(
+    client.api.POST('/api/v1/business/{businessId}/orders/{orderId}/reject', {
+      params: { path: { businessId, orderId } },
+      body: reason ? { reason } : {},
+    }),
+  );
+}
+
+export async function transferOrder(
+  client: PolicyClient,
+  businessId: string,
+  orderId: string,
+  targetTableId: string,
+): Promise<OrderView> {
+  return parseOrder(
+    await unwrap(
+      client.api.POST('/api/v1/business/{businessId}/orders/{orderId}/transfer', {
+        params: { path: { businessId, orderId } },
+        body: { targetTableId },
+      }),
+    ),
+  );
+}
+
+export async function splitOrder(
+  client: PolicyClient,
+  businessId: string,
+  orderId: string,
+  itemIds: readonly string[],
+  targetTableId: string,
+): Promise<{ newOrderId: string | null }> {
+  const raw = (await unwrap(
+    client.api.POST('/api/v1/business/{businessId}/orders/{orderId}/split', {
+      params: { path: { businessId, orderId } },
+      body: { itemIds: [...itemIds], targetTableId },
+    }),
+  )) as Record<string, unknown> | null;
+  const r = raw ?? {};
+  const pick = (v: unknown) =>
+    v && typeof v === 'object' && typeof (v as { id?: unknown }).id === 'string' ? (v as { id: string }).id : null;
+  return { newOrderId: pick(r.newOrder) ?? pick(r.splitOrder) ?? pick(r.order) };
+}
+
+export async function mergeOrder(
+  client: PolicyClient,
+  businessId: string,
+  orderId: string,
+  sourceOrderId: string,
+): Promise<OrderView> {
+  return parseOrder(
+    await unwrap(
+      client.api.POST('/api/v1/business/{businessId}/orders/{orderId}/merge', {
+        params: { path: { businessId, orderId } },
+        body: { sourceOrderId },
+      }),
+    ),
+  );
+}
+
+export async function deleteOrder(client: PolicyClient, businessId: string, orderId: string): Promise<void> {
+  await unwrap(
+    client.api.DELETE('/api/v1/business/{businessId}/orders/{orderId}', {
+      params: { path: { businessId, orderId } },
+    }),
+  );
+}
+
+export async function reprintKot(client: PolicyClient, businessId: string, orderId: string): Promise<unknown> {
+  return unwrap(
+    client.api.POST('/api/v1/business/{businessId}/orders/{orderId}/reprint-kot', {
+      params: { path: { businessId, orderId } },
+    }),
+  );
+}
+
+export async function confirmSelfReport(
+  client: PolicyClient,
+  businessId: string,
+  paymentId: string,
+  expectedUpdatedAt: string,
+): Promise<void> {
+  await unwrap(
+    client.api.POST('/api/v1/business/{businessId}/payments/self-reports/{paymentId}/confirm', {
+      params: { path: { businessId, paymentId } },
+      body: { expectedUpdatedAt },
+    }),
+  );
+}
+
+export async function rejectSelfReport(
+  client: PolicyClient,
+  businessId: string,
+  paymentId: string,
+  expectedUpdatedAt: string,
+  reason?: string,
+): Promise<void> {
+  await unwrap(
+    client.api.POST('/api/v1/business/{businessId}/payments/self-reports/{paymentId}/reject', {
+      params: { path: { businessId, paymentId } },
+      body: { expectedUpdatedAt, ...(reason ? { reason } : {}) },
+    }),
+  );
+}
+
+export type RefundMethod = 'original' | 'cash' | 'card' | 'upi' | 'other';
+
+export interface RefundInput {
+  readonly paymentId: string;
+  readonly amountMinor: bigint;
+  readonly currency: string;
+  readonly method: RefundMethod;
+  /** The payment's gateway when refunding back through it. */
+  readonly gateway: string | null;
+  readonly reason: string;
+  readonly idempotencyKey: string;
+}
+
+/** Body for `POST …/payments/:id/refund` (ORD-FR-32, -36). "Original" means the gateway itself. */
+export function refundBody(input: RefundInput) {
+  const refundMethod =
+    input.method === 'original'
+      ? ((input.gateway === 'stripe' ? 'stripe' : 'razorpay') as 'stripe' | 'razorpay')
+      : input.method;
+  return {
+    amount: toApiAmount(input.amountMinor, input.currency),
+    refundMethod,
+    ...(input.reason.trim() ? { reason: input.reason.trim() } : {}),
+    idempotencyKey: input.idempotencyKey,
+  };
+}
+
+export async function refundPayment(client: PolicyClient, businessId: string, input: RefundInput): Promise<unknown> {
+  return unwrap(
+    client.api.POST('/api/v1/business/{businessId}/payments/{paymentId}/refund', {
+      params: { path: { businessId, paymentId: input.paymentId } },
+      body: refundBody(input),
+    }),
+  );
+}
+
+export async function voidPayment(client: PolicyClient, businessId: string, paymentId: string): Promise<void> {
+  await unwrap(
+    client.api.DELETE('/api/v1/business/{businessId}/payments/{paymentId}', {
+      params: { path: { businessId, paymentId } },
+    }),
+  );
+}
+
+export async function generateEinvoice(client: PolicyClient, businessId: string, orderId: string): Promise<void> {
+  await unwrap(
+    client.api.POST('/api/v1/business/{businessId}/tax/einvoice/generate/{orderId}', {
+      params: { path: { businessId, orderId } },
+    }),
+  );
+}
+
+export async function generateEwayBill(client: PolicyClient, businessId: string, orderId: string): Promise<void> {
+  await unwrap(
+    client.api.POST('/api/v1/business/{businessId}/tax/einvoice/eway-bill/{orderId}', {
+      params: { path: { businessId, orderId } },
+    }),
+  );
+}
+
+/** `GET …/orders/export` with the list filters, through the client so the API base is used (ORD-FR-12). */
+export async function exportOrders(
+  client: PolicyClient,
+  businessId: string,
+  filters: Pick<OrderListFilters, 'status' | 'from' | 'to'>,
+): Promise<Blob> {
+  const query: Record<string, string> = {};
+  if (filters.status) query.status = filters.status;
+  if (filters.from) query.startDate = filters.from;
+  if (filters.to) query.endDate = nextDateKey(filters.to);
+  const result = await client.api.GET('/api/v1/business/{businessId}/orders/export', {
+    params: { path: path(businessId), query: query as never },
+    parseAs: 'blob',
+  });
+  return (await unwrap(result as never)) as Blob;
+}
