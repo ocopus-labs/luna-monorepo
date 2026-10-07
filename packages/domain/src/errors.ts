@@ -303,7 +303,7 @@ export const ERROR_CODES = {
     httpStatus: 409,
     area: 'orders',
     description:
-      'Only a completed order (with a completion time) can be recalled. `details.status` is its current status; refetch.',
+      'Only a completed order (with a completion time) can be recalled; and a recalled order is completed again, never cancelled, item-cancelled or split. `details.status` is its current status; refetch.',
   },
   ORDER_RECALL_WINDOW_PASSED: {
     httpStatus: 409,

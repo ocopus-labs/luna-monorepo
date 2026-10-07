@@ -1921,6 +1921,19 @@ export class OrderService {
         // A settled order can't be cancelled with the money still held: the
         // refund has to be processed first (it goes back through the gateway
         // for online payments), then the order can be cancelled (ORD-16).
+        // A recalled order was already completed (stock used, loyalty earned):
+        // it goes back out by completing it again, never by a cancel.
+        if (
+          dto.status === 'cancelled' &&
+          (existing.timestamps as { recalledAt?: unknown } | null)?.recalledAt
+        ) {
+          throw new ConflictException({
+            code: 'ORDER_RECALL_NOT_ALLOWED',
+            message:
+              'This order was recalled after it was completed. Complete it again instead of cancelling it.',
+            details: { status: existing.status },
+          });
+        }
         if (dto.status === 'cancelled') {
           const state = deriveOrderPaymentState(
             Number((existing.pricing as { total?: unknown })?.total ?? 0),
@@ -2012,10 +2025,18 @@ export class OrderService {
           },
         });
 
-        // Free the table — only within this tenant (ORD-11).
+        // A recalled order (BE-ORD-08) already freed its table and deducted
+        // its stock on its first completion.
+        const recalledBefore = Boolean(
+          (existing.timestamps as { recalledAt?: unknown } | null)?.recalledAt,
+        );
+
+        // Free the table — only within this tenant (ORD-11). Not again for a
+        // recalled order: another party may be seated there by now.
         if (
           (dto.status === 'completed' || dto.status === 'cancelled') &&
-          existing.tableId
+          existing.tableId &&
+          !recalledBefore
         ) {
           await tx.table.updateMany({
             where: { id: existing.tableId, restaurantId: businessId },
@@ -2030,11 +2051,8 @@ export class OrderService {
           await clearGatewayAttempts(tx, businessId, orderId);
         }
 
-        // Deduct inventory on completion, inside the transaction. A recalled
-        // order (BE-ORD-08) was deducted on its first completion: once only.
-        const recalledBefore = Boolean(
-          (existing.timestamps as { recalledAt?: unknown } | null)?.recalledAt,
-        );
+        // Deduct inventory on completion, inside the transaction (once: not
+        // again for a recalled order).
         if (dto.status === 'completed' && !recalledBefore) {
           // A combo without its own recipe deducts its components' recipes.
           const menu = await this.menuService.getMenu(businessId);
@@ -2089,7 +2107,9 @@ export class OrderService {
 
     if (
       (dto.status === 'completed' || dto.status === 'cancelled') &&
-      existing.tableId
+      existing.tableId &&
+      // A recalled order's table wasn't touched (see above).
+      !(existing.timestamps as { recalledAt?: unknown } | null)?.recalledAt
     ) {
       emitTableUpdated(
         this.eventEmitter,
@@ -2558,6 +2578,16 @@ export class OrderService {
             `Cannot cancel items on an order with status '${existing.status}'`,
           );
         }
+        if (
+          (existing.timestamps as { recalledAt?: unknown } | null)?.recalledAt
+        ) {
+          throw new ConflictException({
+            code: 'ORDER_RECALL_NOT_ALLOWED',
+            message:
+              'This order was recalled after it was completed, so its items stay. Complete it again.',
+            details: { status: existing.status },
+          });
+        }
         const items = existing.items as unknown as OrderItem[];
         const item = items.find((i) => i.id === itemId);
         if (!item) throw new NotFoundException('Item not found in order');
@@ -2994,6 +3024,19 @@ export class OrderService {
           throw new BadRequestException(
             `Cannot split a ${sourceOrder.status} order`,
           );
+        }
+        // Its stock was deducted on the first completion; a split-off order
+        // would deduct the moved items again (BE-ORD-08).
+        if (
+          (sourceOrder.timestamps as { recalledAt?: unknown } | null)
+            ?.recalledAt
+        ) {
+          throw new ConflictException({
+            code: 'ORDER_RECALL_NOT_ALLOWED',
+            message:
+              'This order was recalled after it was completed, so it can’t be split. Complete it again.',
+            details: { status: sourceOrder.status },
+          });
         }
 
         const allItems = sourceOrder.items as unknown as OrderItem[];

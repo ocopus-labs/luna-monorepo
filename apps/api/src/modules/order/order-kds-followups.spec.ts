@@ -34,6 +34,7 @@ jest.mock('src/lib/events', () => ({
   OrderCreatedEvent: class OrderCreatedEvent {},
   OrderCompletedEvent: class OrderCompletedEvent {},
   OrderStatusChangedEvent: class OrderStatusChangedEvent {},
+  emitTableUpdated: jest.fn(),
 }));
 
 import { Logger } from '@nestjs/common';
@@ -319,6 +320,80 @@ describe('BE-ORD-08 recall', () => {
       MANAGER,
     );
     expect(inventory.deductForOrder).not.toHaveBeenCalled();
+  });
+});
+
+describe('BE-ORD-08 review: a recalled order only goes out by completing again', () => {
+  it('cancel (any role) is refused, so STAFF can’t void a completed order via recall', async () => {
+    for (const actor of [STAFF, MANAGER]) {
+      const { service, order } = setup();
+      await service.recallOrder('r-1', 'o-1', 's-1', { source: 'kds' }, STAFF);
+      const err = await service
+        .updateOrderStatus(
+          'r-1',
+          'o-1',
+          'u-1',
+          { status: 'cancelled' } as never,
+          actor,
+        )
+        .catch((e) => e);
+      expect(codeOf(err)).toBe('ORDER_RECALL_NOT_ALLOWED');
+      expect(order().status).toBe('ready');
+    }
+  });
+
+  it('cancelling an item of a recalled order is refused', async () => {
+    const { service, order } = setup();
+    await service.recallOrder('r-1', 'o-1', 'mgr-1', {}, MANAGER);
+    const err = await service
+      .cancelItem(
+        'r-1',
+        'o-1',
+        'u-1',
+        'i-1',
+        { reason: 'other' } as never,
+        MANAGER,
+      )
+      .catch((e) => e);
+    expect(codeOf(err)).toBe('ORDER_RECALL_NOT_ALLOWED');
+    expect(order().items[0].status).toBe('ready');
+  });
+
+  it('completing it again leaves its old table alone (a new party may sit there)', async () => {
+    const { service, db } = setup({
+      orders: [
+        completedOrder({
+          tableId: 't-5',
+          tableNumber: 'T5',
+          orderType: 'dine_in',
+        }),
+      ],
+    });
+    db.tables.push({
+      id: 't-5',
+      restaurantId: 'r-1',
+      status: 'occupied',
+      currentSession: { orderId: 'o-new' },
+    });
+    await service.recallOrder('r-1', 'o-1', 'mgr-1', {}, MANAGER);
+    await service.updateOrderStatus(
+      'r-1',
+      'o-1',
+      'mgr-1',
+      { status: 'completed' } as never,
+      MANAGER,
+    );
+    expect(db.tables[0]).toMatchObject({
+      status: 'occupied',
+      currentSession: { orderId: 'o-new' },
+    });
+  });
+
+  it('a split-off order (a new ticket) gets the next daily number', async () => {
+    const { db } = setup({ orders: [] });
+    const a = await assignDailyNumber(db.client, 'r-1');
+    const b = await assignDailyNumber(db.client, 'r-1');
+    expect(b.dailyNumber).toBe(a.dailyNumber + 1);
   });
 });
 
