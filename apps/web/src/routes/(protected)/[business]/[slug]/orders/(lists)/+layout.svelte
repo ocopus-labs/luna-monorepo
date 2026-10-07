@@ -7,6 +7,7 @@
   import { page } from '$app/state';
   import { ordersPage } from '$lib/orders/access';
   import { useOrdersLive } from '$lib/orders/live.svelte';
+  import KitchenEntry from '$lib/orders/KitchenEntry.svelte';
   import { activeQuery, approvalsQuery, openOrders, refreshLive, setWorkspace } from '$lib/orders/workspace';
   import { browserStaffClient } from '$lib/session/staff';
   import type { LayoutProps } from './$types';
@@ -95,6 +96,9 @@
         </p>
       </div>
       <div class="flex flex-wrap items-start gap-2">
+        {#if orders.access.kitchen}
+          <KitchenEntry kitchen={orders.access.kitchen} businessId={orders.businessId} tenant={orders.tenant} />
+        {/if}
         <ConnectionIndicator state={live.state.connection} pollSeconds={15} class="mt-2" />
         <form class="flex flex-col gap-1" onsubmit={jump} role="search" aria-label="Jump to an order">
           <div class="relative">

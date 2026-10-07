@@ -1,7 +1,8 @@
 <script lang="ts">
   import { toSectionState, toPresentedError } from '@ocopus/client-core';
   import { createQuery, useNow, useQueryClient } from '@ocopus/client-core/svelte';
-  import { Button, ErrorState, Icon, Skeleton } from '@ocopus/ui';
+  import { Button, ErrorState, Icon, Skeleton, SoundGate } from '@ocopus/ui';
+  import { approvals } from '$lib/orders/approvals.svelte';
   import { SvelteSet } from 'svelte/reactivity';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
@@ -53,6 +54,12 @@
         QR and online orders wait here until a manager accepts them.
       {/if}
     </p>
+    {#if o.access.approve}
+      <span class="flex items-center gap-2 text-[0.8125rem] text-muted-foreground">
+        {#if approvals.sound === 'ready'}<span>{approvals.muted ? 'Alerts muted on this device' : 'Chime, then a reminder every minute'}</span>{/if}
+        <SoundGate state={approvals.sound} muted={approvals.muted} onEnable={() => approvals.unlock()} onToggleMute={() => approvals.toggleMute()} />
+      </span>
+    {/if}
     {#if list.data && total > SIZE}
       <p class="text-sm text-muted-foreground tabular-nums">
         {Math.min(total, pageIndex * SIZE + 1)}–{Math.min(total, (pageIndex + 1) * SIZE)} of {total}

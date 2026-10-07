@@ -52,7 +52,23 @@ export function ordersAccess(context: BusinessContext): OrdersAccess {
     export: allowed(businessRoute('orders/export')),
     tables: allowed(businessRoute('tables'), ['tables']),
     clearGuard: ORDERS_API.gatewayAttempt && MANAGER_PLUS.has(role),
+    kitchen: kitchenEntry(context),
   };
+}
+
+/**
+ * How the Orders area points to the kitchen display: the screen itself when
+ * it's on; for owners and managers with it off, a quiet way to turn it on
+ * (or say who can). STAFF see nothing when it's off, as in the nav.
+ */
+function kitchenEntry(context: BusinessContext): OrdersAccess['kitchen'] {
+  const k = kdsAccess(context);
+  if (k.view) return { state: 'on' };
+  if (!MANAGER_PLUS.has(context.role)) return null;
+  if (k.reason === 'deferred' || k.reason === 'unbacked') return null;
+  if (k.reason === 'plan') return { state: 'plan' };
+  if (k.reason === 'feature_disabled') return { state: k.canEnableFeature ? 'off-can-enable' : 'off' };
+  return null;
 }
 
 export function kdsAccess(context: BusinessContext): KdsAccess {

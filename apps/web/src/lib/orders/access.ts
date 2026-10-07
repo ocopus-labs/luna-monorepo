@@ -33,6 +33,8 @@ export interface OrdersAccess {
   readonly export: boolean;
   readonly tables: boolean;
   readonly clearGuard: boolean;
+  /** The way to the kitchen display from Orders (null = show nothing). */
+  readonly kitchen: { readonly state: 'on' | 'off' | 'off-can-enable' | 'plan' } | null;
 }
 
 export interface KdsAccess {
