@@ -33,6 +33,8 @@
     onClose?: () => void;
     id?: string;
     'aria-describedby'?: string;
+    /** A name when there's no visible `Field.Label` (toolbar filters). */
+    'aria-label'?: string;
     class?: string;
   }
 
@@ -47,6 +49,7 @@
     onClose,
     id,
     'aria-describedby': describedBy,
+    'aria-label': ariaLabel,
     class: className,
   }: Props = $props();
 
@@ -74,6 +77,7 @@
   <SelectPrimitive.Trigger
     id={id ?? field?.controlId}
     aria-labelledby={field ? `${field.labelId} ${valueId}` : undefined}
+    aria-label={field ? undefined : ariaLabel}
     aria-describedby={mergeDescribedBy(field, describedBy)}
     aria-invalid={field?.invalid || undefined}
     class={cn(inputClass, 'cursor-pointer items-center justify-between gap-2 text-left', className)}

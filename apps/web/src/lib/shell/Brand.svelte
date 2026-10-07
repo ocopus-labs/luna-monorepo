@@ -20,5 +20,7 @@
       stroke-width="2.5"
     />
   </svg>
-  <span class="text-[1.0625rem] leading-none font-semibold tracking-tight">{name}</span>
+  <span class="text-[1.0625rem] leading-none font-semibold tracking-tight" data-rail-text
+    >{name}</span
+  >
 </span>

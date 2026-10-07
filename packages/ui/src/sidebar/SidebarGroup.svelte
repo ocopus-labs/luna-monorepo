@@ -17,6 +17,7 @@
   {#if label}
     <h2
       {id}
+      data-rail-text
       class="px-3 pt-1 pb-0.5 text-xs font-medium tracking-wide text-muted-foreground uppercase"
     >
       {label}

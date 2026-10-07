@@ -13,6 +13,8 @@ declare global {
     interface PageData {
       /** A work surface (the POS) asks the tenant shell for the whole plane. */
       shellFocus?: boolean;
+      /** A wide work surface (the floor plan) asks for the icon-only rail below 1280 px. */
+      shellRail?: 'compact';
     }
     interface PageState {
       /** Shallow-routed overlays, so the back gesture closes them. */

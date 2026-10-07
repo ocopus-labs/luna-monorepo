@@ -42,6 +42,8 @@
     {href}
     {onclick}
     aria-current={active ? 'page' : undefined}
+    title={label}
+    data-rail-item
     class={cn(
       'group/item flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors',
       'text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
@@ -56,12 +58,15 @@
         class="size-5 shrink-0 text-muted-foreground group-hover/item:text-sidebar-accent-foreground group-aria-[current=page]/item:text-primary"
       />
     {/if}
-    <span class="min-w-0 flex-1 truncate">{label}</span>
+    <span class="min-w-0 flex-1 truncate" data-rail-text>{label}</span>
     {#if locked}
-      <Icon name="lock" class="size-4 shrink-0 text-muted-foreground" />
+      <span class="contents" data-rail-hide
+        ><Icon name="lock" class="size-4 shrink-0 text-muted-foreground" /></span
+      >
       <span class="sr-only">({lockedLabel})</span>
     {:else if count && count > 0}
       <span
+        data-rail-text
         class="ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-semibold text-primary-foreground tabular-nums"
       >
         {count > 99 ? '99+' : count}

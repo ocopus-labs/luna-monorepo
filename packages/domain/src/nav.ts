@@ -41,6 +41,8 @@ export interface NavItem {
   readonly icon: string;
   /** Feature slug whose per-type label names the item and which must be enabled. */
   readonly feature?: string;
+  /** Keep `label` even though a feature gates the item (the waitlist rides on `reservations`). */
+  readonly ownLabel?: boolean;
   readonly route: RouteRef;
   /**
    * A live count the shell shows next to the item, from a server figure
@@ -140,7 +142,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
     id: 'waitlist',
     group: 'operations',
     label: 'Waitlist',
-    path: '/waitlist',
+    path: '/tables/waitlist',
+    ownLabel: true,
     icon: 'Hourglass',
     feature: 'reservations',
     route: biz('waitlist/active'),
@@ -345,7 +348,7 @@ export function navVisibility(
 }
 
 export function navItemLabel(item: NavItem, businessType: string): string {
-  return item.feature
+  return item.feature && !item.ownLabel
     ? getFeatureLabel(item.feature, businessType)
     : item.label;
 }

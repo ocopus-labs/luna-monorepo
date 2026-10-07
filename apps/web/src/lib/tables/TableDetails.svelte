@@ -1,0 +1,300 @@
+<script lang="ts">
+  import {
+    ApiError,
+    fetchOrder,
+    formatSeated,
+    minutesOfDay,
+    ordersKeys,
+    shortOrderNumber,
+    type TableView,
+  } from '@ocopus/client-core';
+  import { createQuery } from '@ocopus/client-core/svelte';
+  import { RESERVATION_STATUS_META, TABLE_STATUS_META, isTableOut, statusLabel, statusTone } from '@ocopus/domain';
+  import { Button, DropdownMenu, ErrorState, Icon, IconButton, ItemStatusGlyph, Skeleton, StatusBadge, cn } from '@ocopus/ui';
+  import { itemStatus, paymentStatus } from '$lib/orders/format';
+  import { money } from '$lib/pos/money';
+  import type { TablesWorkspace } from './workspace';
+  import { nowTime, tileFacts } from './format';
+
+  /**
+   * The table details panel (TBL-FR-44, -07, -08, -45; brief §4.3; R04):
+   * the open order with each line's kitchen state and the server's totals
+   * for a seated table, today's bookings at the table, and one primary
+   * action per status. Renders inside the docked panel at ≥ 1280 and inside
+   * a sheet below; the caller owns the frame.
+   */
+  interface Props {
+    w: TablesWorkspace;
+    table: TableView;
+    now: number;
+    busy: string | null;
+    onClose: () => void;
+    onStartOrder: (t: TableView) => void;
+    onWalkIn: (t: TableView) => void;
+    onSeatBooking: (t: TableView, reservationId: string) => void;
+    onEnd: (t: TableView, due: bigint | null, orderLabel: string | null) => void;
+    onSetAvailable: (t: TableView) => void;
+    onStatus: (t: TableView) => void;
+    onQr: (t: TableView) => void;
+    onEdit: ((t: TableView) => void) | null;
+    onMove: (orderId: string) => void;
+    onPay: (orderId: string) => void;
+    onAddItems: (orderId: string) => void;
+    onOpenOrder: (orderId: string) => void;
+  }
+
+  let {
+    w,
+    table,
+    now,
+    busy,
+    onClose,
+    onStartOrder,
+    onWalkIn,
+    onSeatBooking,
+    onEnd,
+    onSetAvailable,
+    onStatus,
+    onQr,
+    onEdit,
+    onMove,
+    onPay,
+    onAddItems,
+    onOpenOrder,
+  }: Props = $props();
+
+  const a = $derived(w.page.access);
+  const facts = $derived(tileFacts(table, now, w.page.timezone));
+  const orderId = $derived(table.session?.orderId ?? null);
+  const order = createQuery(() => ({
+    queryKey: ordersKeys.order(w.page.businessId, orderId ?? 'none'),
+    queryFn: () => fetchOrder(w.client, w.page.businessId, orderId!),
+    enabled: !!orderId,
+    refetchOnWindowFocus: true,
+  }));
+  const o = $derived(orderId ? order.data : undefined);
+  const missing = $derived(order.error instanceof ApiError && order.error.status === 404);
+  const lines = $derived(o ? o.lines : []);
+  const pay = $derived(o ? paymentStatus(o.paymentStatus) : null);
+  const due = $derived(o ? o.balanceDueMinor : null);
+  const todayBookings = $derived(table.bookings.slice(0, 3));
+  const holding = $derived(table.bookings.filter((b) => b.status === 'pending' || b.status === 'confirmed'));
+  const turnWarn = $derived.by(() => {
+    if (table.status !== 'available' || !facts.next) return null;
+    const gap = minutesOfDay(facts.next.time) - minutesOfDay(nowTime(w.page.timezone, now));
+    return gap >= 0 && gap < table.turnMin ? `Booked ${facts.next.time}. A party seated now may overrun it.` : null;
+  });
+  const masked = (name: string | null) =>
+    !name ? null : a.maskNames ? name.replace(/(\S)\S*/g, '$1•••') : name;
+
+  const headline = $derived(
+    table.status === 'occupied'
+      ? facts.minutes !== null
+        ? `Seated ${formatSeated(facts.minutes)}`
+        : 'Seated'
+      : statusLabel(TABLE_STATUS_META, table.status),
+  );
+  const writes = $derived(!a.graceReadOnly);
+</script>
+
+<div class="flex h-full min-h-0 flex-col">
+  <header class="flex items-start justify-between gap-3 border-b px-5 pt-5 pb-4">
+    <div class="flex min-w-0 flex-col gap-0.5">
+      <h2 class="flex items-baseline gap-2 text-[1.25rem] leading-7 font-semibold text-foreground">
+        {table.name}
+        <span class="truncate text-[0.8125rem] font-normal text-muted-foreground">{table.section}</span>
+      </h2>
+      <p class={cn('text-[0.8125rem] leading-5 tabular-nums', facts.over ? 'font-medium text-warning-soft-foreground' : 'text-muted-foreground')}>
+        {table.capacity} seats · {headline}{#if table.session?.guests} · {table.session.guests} guests{/if}{#if facts.over} · past its {table.turnMin} min turn{/if}
+      </p>
+    </div>
+    <div class="flex shrink-0 items-center gap-1">
+      {#if (a.setStatus && writes) || a.qrView || onEdit || (orderId && a.transfer)}
+        <DropdownMenu.Root>
+          <DropdownMenu.Trigger>
+            {#snippet child({ props })}
+              <IconButton {...props} label="More for {table.name}" icon="more" />
+            {/snippet}
+          </DropdownMenu.Trigger>
+          <DropdownMenu.Content align="end">
+            {#if orderId && a.transfer && writes}
+              <DropdownMenu.Item onSelect={() => onMove(orderId)}>
+                <Icon name="transfer" size={16} /> Move to another table
+              </DropdownMenu.Item>
+            {/if}
+            {#if a.setStatus && writes}
+              <DropdownMenu.Item onSelect={() => onStatus(table)}><Icon name="tune" size={16} /> Set status…</DropdownMenu.Item>
+            {/if}
+            {#if a.qrView}
+              <DropdownMenu.Item onSelect={() => onQr(table)}><Icon name="qr" size={16} /> QR code</DropdownMenu.Item>
+            {/if}
+            {#if onEdit}
+              <DropdownMenu.Item onSelect={() => onEdit?.(table)}><Icon name="edit" size={16} /> Edit table</DropdownMenu.Item>
+            {/if}
+            {#if orderId}
+              <DropdownMenu.Item onSelect={() => onOpenOrder(orderId)}><Icon name="open-orders" size={16} /> Open order</DropdownMenu.Item>
+            {/if}
+          </DropdownMenu.Content>
+        </DropdownMenu.Root>
+      {/if}
+      <IconButton label="Close" icon="close" onclick={onClose} />
+    </div>
+  </header>
+
+  <div class="flex min-h-0 flex-1 flex-col overflow-y-auto">
+    {#if orderId}
+      <section class="flex flex-col gap-3 border-b px-5 py-4" aria-label="Open order">
+        {#if order.isPending}
+          <div class="flex flex-col gap-3" aria-busy="true">
+            <Skeleton class="h-5 w-40" />
+            {#each [0, 1, 2] as i (i)}<Skeleton class="h-10 w-full" />{/each}
+            <Skeleton class="h-16 w-full" />
+          </div>
+        {:else if missing}
+          <p class="text-sm text-muted-foreground">This order moved or was closed.</p>
+        {:else if order.isError}
+          <ErrorState level={3} title="Couldn't load the order" message="The table's actions still work." onRetry={() => order.refetch()} class="items-start text-left" />
+        {:else if o}
+          <div class="flex flex-wrap items-center gap-2">
+            <Button variant="ghost" size="sm" class="-ml-2 px-2 text-[1rem] font-semibold" onclick={() => onOpenOrder(o.id)}>
+              Order <span class="tabular-nums">{shortOrderNumber(o.orderNumber)}</span>
+            </Button>
+            {#if pay}<StatusBadge tone={pay.tone} label={pay.label} />{/if}
+          </div>
+          {#if masked(o.customerName)}
+            <p class="text-[0.8125rem] text-muted-foreground">{masked(o.customerName)}</p>
+          {/if}
+          <ul class="flex flex-col divide-y">
+            {#each lines as line (line.id)}
+              {@const st = itemStatus(line.status)}
+              <li class={cn('flex min-h-12 items-start gap-3 py-2.5', line.status === 'cancelled' && 'text-muted-foreground line-through')}>
+                <span class="w-6 shrink-0 text-[0.9375rem] font-semibold tabular-nums">{line.quantity}</span>
+                <span class="flex min-w-0 flex-1 flex-col">
+                  <span class="truncate text-[0.9375rem] leading-5">{line.name}</span>
+                  {#if line.options.length}<span class="truncate text-[0.8125rem] text-muted-foreground">{line.options.join(' · ')}</span>{/if}
+                </span>
+                <span class="flex shrink-0 items-center gap-1.5 text-[0.8125rem] text-muted-foreground">
+                  <ItemStatusGlyph status={line.status} class="size-4" />{st.label}
+                </span>
+              </li>
+            {/each}
+          </ul>
+          {#if a.startOrder && writes && ['active', 'preparing', 'ready', 'serving'].includes(o.status)}
+            <Button variant="outline" class="self-start" onclick={() => onAddItems(o.id)}>
+              <Icon name="plus" size={16} /> Add items
+            </Button>
+          {/if}
+          <dl class="mt-1 flex flex-col gap-1.5 rounded-2xl bg-muted/50 px-4 py-3 text-[0.875rem]">
+            <div class="flex justify-between"><dt class="text-muted-foreground">Subtotal</dt><dd class="tabular-nums">{money(o.pricing.subtotalMinor, o.currency)}</dd></div>
+            {#if o.pricing.discountMinor > 0n}
+              <div class="flex justify-between"><dt class="text-muted-foreground">Discount</dt><dd class="tabular-nums">−{money(o.pricing.discountMinor, o.currency)}</dd></div>
+            {/if}
+            {#if o.pricing.serviceChargeMinor > 0n}
+              <div class="flex justify-between"><dt class="text-muted-foreground">Service charge</dt><dd class="tabular-nums">{money(o.pricing.serviceChargeMinor, o.currency)}</dd></div>
+            {/if}
+            {#each o.pricing.taxLines as tax (tax.label)}
+              <div class="flex justify-between"><dt class="text-muted-foreground">{tax.label}</dt><dd class="tabular-nums">{money(tax.amountMinor, o.currency)}</dd></div>
+            {/each}
+            <div class="mt-1 flex justify-between border-t border-dashed pt-2 font-semibold">
+              <dt>Total</dt><dd class="tabular-nums">{money(o.pricing.totalMinor, o.currency)}</dd>
+            </div>
+            {#if o.balanceDueMinor > 0n && o.balanceDueMinor !== o.pricing.totalMinor}
+              <div class="flex justify-between"><dt class="text-muted-foreground">Due</dt><dd class="font-medium tabular-nums">{money(o.balanceDueMinor, o.currency)}</dd></div>
+            {/if}
+          </dl>
+        {/if}
+      </section>
+    {:else if table.status === 'occupied'}
+      <section class="flex flex-col gap-1 border-b px-5 py-4">
+        <p class="text-[0.9375rem] font-medium text-foreground">No order yet</p>
+        <p class="text-[0.8125rem] text-muted-foreground">
+          {table.session?.source === 'waitlist' ? 'Seated from the waitlist.' : table.session?.source === 'reservation' ? 'Seated from a booking.' : 'Seated as a walk-in.'}
+          Start the order when they're ready.
+        </p>
+      </section>
+    {:else if isTableOut(table.status)}
+      <section class="flex flex-col gap-1 border-b px-5 py-4">
+        <p class="text-[0.9375rem] font-medium text-foreground">{headline}</p>
+        {#if table.lastMaintenance}
+          <p class="text-[0.8125rem] text-muted-foreground">
+            {table.lastMaintenance.action}{#if table.lastMaintenance.notes}: {table.lastMaintenance.notes}{/if}
+          </p>
+        {:else}
+          <p class="text-[0.8125rem] text-muted-foreground">Guests can't be seated here until it's set available.</p>
+        {/if}
+      </section>
+    {/if}
+
+    {#if turnWarn}
+      <p class="flex items-start gap-2 border-b px-5 py-3 text-[0.8125rem] font-medium text-warning-soft-foreground">
+        <Icon name="warning" size={16} class="mt-0.5 shrink-0" />{turnWarn}
+      </p>
+    {/if}
+
+    <section class="flex flex-col gap-2 px-5 py-4" aria-label="Today at {table.name}">
+      <h3 class="text-[0.8125rem] font-medium text-muted-foreground">Today at {table.name}</h3>
+      {#if todayBookings.length === 0}
+        <p class="text-[0.875rem] text-muted-foreground">No bookings.</p>
+      {:else}
+        <ul class="flex flex-col divide-y">
+          {#each todayBookings as b (b.id)}
+            <li class="flex min-h-12 items-center gap-3 py-2">
+              <span class="w-12 shrink-0 text-[0.9375rem] font-semibold tabular-nums">{b.time}</span>
+              <span class="flex min-w-0 flex-1 flex-col">
+                <span class="truncate text-[0.9375rem]">{masked(b.name)}</span>
+                <span class="text-[0.8125rem] text-muted-foreground">{b.partySize} guests{#if b.notes} · {b.notes}{/if}</span>
+              </span>
+              <StatusBadge tone={statusTone(RESERVATION_STATUS_META, b.status)} label={statusLabel(RESERVATION_STATUS_META, b.status)} />
+              {#if table.status === 'reserved' && (b.status === 'pending' || b.status === 'confirmed') && holding.length > 1 && a.reservations.write && writes}
+                <Button size="sm" variant="outline" disabled={busy !== null} onclick={() => onSeatBooking(table, b.id)}>Seat</Button>
+              {/if}
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    </section>
+  </div>
+
+  {#if !a.maskNames}
+    <footer class="flex gap-2 border-t px-5 py-4">
+      {#if table.status === 'available' && a.startOrder}
+        <Button variant="outline" size="touch" class="flex-1" disabled={!writes || busy !== null} onclick={() => onWalkIn(table)}>
+          <Icon name="walk-in" size={16} /> Seat walk-in
+        </Button>
+        <Button size="touch" class="flex-1" disabled={!writes} onclick={() => onStartOrder(table)}>Start order</Button>
+      {:else if table.status === 'occupied' && orderId}
+        {#if due !== null && due > 0n && a.takePayment}
+          <Button variant="outline" size="touch" class="flex-1" onclick={() => onOpenOrder(orderId)}>Open order</Button>
+          <Button size="touch" class="flex-1 tabular-nums" disabled={!writes} onclick={() => onPay(orderId)}>
+            <span class="sr-only">Take payment</span><span aria-hidden="true">Pay</span> {money(due, w.page.currency)}
+          </Button>
+        {:else}
+          <Button variant="outline" size="touch" class="flex-1" onclick={() => onOpenOrder(orderId)}>Open order</Button>
+          {#if a.endSession}
+            <Button size="touch" class="flex-1" disabled={!writes || busy !== null} aria-busy={busy === table.id} onclick={() => onEnd(table, due, o ? shortOrderNumber(o.orderNumber) : null)}>
+              Free table
+            </Button>
+          {/if}
+        {/if}
+      {:else if table.status === 'occupied'}
+        {#if a.endSession}
+          <Button variant="outline" size="touch" class="flex-1" disabled={!writes || busy !== null} onclick={() => onEnd(table, null, null)}>Free table</Button>
+        {/if}
+        {#if a.startOrder}
+          <Button size="touch" class="flex-1" disabled={!writes} onclick={() => onStartOrder(table)}>Start order</Button>
+        {/if}
+      {:else if table.status === 'reserved' && a.reservations.write}
+        {#if holding.length <= 1 && holding[0]}
+          {@const first = holding[0]}
+          <Button size="touch" class="flex-1" disabled={!writes || busy !== null} aria-busy={busy === table.id} onclick={() => onSeatBooking(table, first.id)}>
+            Seat {first.name.split(' ')[0]} · {first.partySize}
+          </Button>
+        {:else if holding.length === 0 && a.setStatus}
+          <Button size="touch" class="flex-1" disabled={!writes} onclick={() => onSetAvailable(table)}>Set free</Button>
+        {/if}
+      {:else if isTableOut(table.status) && a.setStatus}
+        <Button size="touch" class="flex-1" disabled={!writes || busy !== null} onclick={() => onSetAvailable(table)}>Set available</Button>
+      {/if}
+    </footer>
+  {/if}
+</div>

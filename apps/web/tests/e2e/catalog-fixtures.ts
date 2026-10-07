@@ -11,11 +11,17 @@ const BASE_URL = process.env.E2E_BASE_URL ?? 'http://localhost:5173';
 export type Call = <T = unknown>(method: string, path: string, body?: unknown) => Promise<T>;
 
 export async function apiSession(email: string, password = PASSWORD): Promise<Call> {
-  const res = await fetch(`${API_URL}/api/auth/sign-in/email`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', origin: BASE_URL },
-    body: JSON.stringify({ email, password }),
-  });
+  let res: Response;
+  // Better Auth limits sign-ins per IP; a suite that signs in many users waits out the window.
+  for (let attempt = 0; ; attempt++) {
+    res = await fetch(`${API_URL}/api/auth/sign-in/email`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: BASE_URL },
+      body: JSON.stringify({ email, password }),
+    });
+    if (res.status !== 429 || attempt >= 6) break;
+    await new Promise((r) => setTimeout(r, 10_000));
+  }
   if (!res.ok) throw new Error(`sign-in: ${res.status}`);
   const cookie = res.headers
     .getSetCookie()
@@ -119,7 +125,7 @@ export async function member(
   await consent(call);
   const me = await call<{ user?: { id: string }; id?: string }>('GET', '/api/v1/users/me');
   const userId = me.user?.id ?? me.id ?? '';
-  await setFeature(host, 'team', true).catch(() => {});
+  await setFeature(host, 'team', true).catch((e) => console.warn('enable team:', String(e)));
   await host.call('POST', `/api/v1/business/${host.business.id}/team/add`, { userId, role });
   return user;
 }

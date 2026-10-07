@@ -17,7 +17,9 @@ export async function readOtp(
   email: string,
   type: 'email-verification' | 'forget-password' = 'email-verification',
 ): Promise<string> {
-  const client = new pg.Client({ connectionString: process.env.E2E_DATABASE_URL });
+  const client = new pg.Client({
+    connectionString: process.env.E2E_DATABASE_URL ?? process.env.DATABASE_URL,
+  });
   await client.connect();
   try {
     for (let i = 0; i < 20; i++) {
@@ -30,6 +32,27 @@ export async function readOtp(
       await new Promise((r) => setTimeout(r, 250));
     }
     throw new Error(`No ${type} code for ${email}`);
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * Test-only: switch features on for a business directly, past the free
+ * plan's extra-feature slots (three for a restaurant). A dine-in suite needs
+ * tables, menu, reservations, QR ordering and team together, which only a
+ * paid plan allows through Settings.
+ */
+export async function grantFeatures(businessId: string, slugs: readonly string[]): Promise<void> {
+  const client = new pg.Client({
+    connectionString: process.env.E2E_DATABASE_URL ?? process.env.DATABASE_URL,
+  });
+  await client.connect();
+  try {
+    await client.query(
+      'update restaurants set enabled_features = array(select distinct unnest(enabled_features || $2::text[])) where id = $1',
+      [businessId, slugs],
+    );
   } finally {
     await client.end();
   }
@@ -92,7 +115,11 @@ export async function expectNoA11yViolations(page: Page): Promise<void> {
       window as unknown as {
         axe: {
           run: (ctx?: unknown) => Promise<{
-            violations: { id: string; impact: string; nodes: { target: string[] }[] }[];
+            violations: {
+              id: string;
+              impact: string;
+              nodes: { target: string[]; html: string }[];
+            }[];
           }>;
         };
       }
@@ -100,7 +127,10 @@ export async function expectNoA11yViolations(page: Page): Promise<void> {
     const result = await axe.run(document);
     return result.violations
       .filter((v) => v.impact === 'serious' || v.impact === 'critical')
-      .map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`);
+      .map(
+        (v) =>
+          `${v.id}: ${v.nodes.map((n) => `${n.target.join(' ')} ${n.html.slice(0, 160)}`).join(', ')}`,
+      );
   });
   expect(violations).toEqual([]);
 }

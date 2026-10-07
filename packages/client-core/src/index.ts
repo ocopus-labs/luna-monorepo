@@ -57,6 +57,7 @@ export {
   timeZoneLabel,
   formatDate,
   formatDateKey,
+  formatDayKey,
   zonedDayStart,
   formatDateTime,
   formatTime,
@@ -133,4 +134,10 @@ export * from './orders/refund-attempts';
 export * from './orders/prefs';
 export * from './realtime/socket-manager';
 export * from './realtime/orders-socket';
+export * from './realtime/waitlist-socket';
+export * from './tables/model';
+export * from './tables/api';
+export * from './tables/seating';
+export * from './tables/prefs';
+export * from './tables/floor-layout';
 export * from './sound/alert-sounds';

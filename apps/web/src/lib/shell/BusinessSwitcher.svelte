@@ -47,6 +47,7 @@
     {#snippet child({ props })}
       <Button
         {...props}
+        data-rail-item
         variant="ghost"
         block
         class="h-auto min-h-14 justify-start gap-3 bg-sidebar-accent/60 px-2 text-left hover:bg-sidebar-accent {className ??
@@ -57,11 +58,13 @@
           class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary text-sm font-semibold text-primary-foreground"
           aria-hidden="true">{current.name.charAt(0)}</span
         >
-        <span class="min-w-0 flex-1">
+        <span class="min-w-0 flex-1" data-rail-text>
           <span class="block truncate text-sm font-medium text-foreground">{current.name}</span>
           <span class="block truncate text-xs text-muted-foreground">{roleLabel}</span>
         </span>
-        <Icon name="chevrons-up-down" class="text-muted-foreground" />
+        <span data-rail-hide class="contents"
+          ><Icon name="chevrons-up-down" class="text-muted-foreground" /></span
+        >
       </Button>
     {/snippet}
   </DropdownMenu.Trigger>
