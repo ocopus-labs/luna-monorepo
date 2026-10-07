@@ -304,6 +304,7 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
       // screen no cafe could open. Cafes already get `tables`, which is the
       // dependency reservations declares.
       'reservations',
+      'qr-ordering',
       'menu',
       // Every food vertical sends tickets to a kitchen or a bar, so the
       // kitchen display is offered to all of them, not only restaurants.
@@ -324,6 +325,10 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
     coreFeatures: ['pos', 'orders', 'customers'],
     availableFeatures: [
       'tables',
+      // Dine-in follows the enabled features, not the type (PRD 05 TBL-FR-01):
+      // every food vertical may turn on bookings and QR ordering.
+      'reservations',
+      'qr-ordering',
       'menu',
       'kds',
       'inventory',
@@ -409,6 +414,11 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
   food_truck: {
     coreFeatures: ['pos', 'orders', 'customers'],
     availableFeatures: [
+      // Offered, not default: most trucks have no seating, but one with a
+      // few tables gets the whole dine-in surface (PRD 05 TBL-FR-01, Q55).
+      'tables',
+      'reservations',
+      'qr-ordering',
       'menu',
       'kds',
       'inventory',

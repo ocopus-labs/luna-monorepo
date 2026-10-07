@@ -7,15 +7,11 @@ import {
   IsBoolean,
   Min,
   Max,
+  MaxLength,
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import {
-  TABLE_SHAPES,
-  TableShape,
-  TableStatus,
-  TABLE_STATUSES,
-} from '../interfaces';
+import { TABLE_SHAPES, TableShape } from '../interfaces';
 
 export class UpdateTablePositionDto {
   @IsInt()
@@ -53,11 +49,13 @@ export class UpdateTableSettingsDto {
   @IsInt()
   @IsOptional()
   @Min(1)
+  @Max(50)
   minPartySize?: number;
 
   @IsInt()
   @IsOptional()
   @Min(1)
+  @Max(50)
   maxPartySize?: number;
 
   @IsBoolean()
@@ -71,6 +69,7 @@ export class UpdateTableSettingsDto {
 
   @IsString()
   @IsOptional()
+  @MaxLength(500)
   notes?: string;
 }
 
@@ -83,9 +82,10 @@ export class UpdateTableDto {
   @IsOptional()
   displayName?: string;
 
+  /** Seats (1–50, Q56). */
   @IsInt()
   @Min(1)
-  @Max(20)
+  @Max(50)
   @IsOptional()
   capacity?: number;
 
@@ -104,10 +104,6 @@ export class UpdateTableDto {
   @Type(() => UpdateTableDimensionsDto)
   @IsOptional()
   dimensions?: UpdateTableDimensionsDto;
-
-  @IsEnum(Object.values(TABLE_STATUSES))
-  @IsOptional()
-  status?: TableStatus;
 
   @IsObject()
   @ValidateNested()

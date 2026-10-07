@@ -9,14 +9,16 @@ import {
   ValidationPipe,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
+import { Session } from '@thallesp/nestjs-better-auth';
 import {
   BusinessRoles,
   AllowAnonymous,
   RequireBusinessFeature,
+  UserSession,
 } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { WaitlistService } from './waitlist.service';
-import { AddToWaitlistDto } from './dto';
+import { AddToWaitlistDto, SeatWaitlistEntryDto } from './dto';
 
 @Controller('business/:businessId/waitlist')
 @UsePipes(new ValidationPipe({ transform: true }))
@@ -76,8 +78,14 @@ export class WaitlistController {
   async seatCustomer(
     @Param('businessId') businessId: string,
     @Param('id') id: string,
+    @Body() body: SeatWaitlistEntryDto,
+    @Session() session: UserSession,
   ) {
-    const entry = await this.waitlistService.seatCustomer(businessId, id);
+    const entry = await this.waitlistService.seatCustomer(businessId, id, {
+      tableId: body?.tableId,
+      staffId: session.user.id,
+      staffName: session.user.name || null,
+    });
     return { message: 'Customer seated', entry };
   }
 

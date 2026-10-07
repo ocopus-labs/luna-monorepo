@@ -8,6 +8,7 @@ import {
   IsBoolean,
   Min,
   Max,
+  MaxLength,
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
@@ -45,11 +46,13 @@ export class TableSettingsDto {
   @IsInt()
   @IsOptional()
   @Min(1)
+  @Max(50)
   minPartySize?: number;
 
   @IsInt()
   @IsOptional()
   @Min(1)
+  @Max(50)
   maxPartySize?: number;
 
   @IsBoolean()
@@ -63,6 +66,7 @@ export class TableSettingsDto {
 
   @IsString()
   @IsOptional()
+  @MaxLength(500)
   notes?: string;
 }
 
@@ -75,9 +79,10 @@ export class CreateTableDto {
   @IsNotEmpty()
   displayName: string;
 
+  /** Seats (1–50, Q56). */
   @IsInt()
   @Min(1)
-  @Max(20)
+  @Max(50)
   capacity: number;
 
   @IsObject()

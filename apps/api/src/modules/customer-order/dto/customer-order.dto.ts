@@ -99,6 +99,16 @@ export class CustomerPlaceOrderDto {
   @MaxLength(20)
   tableNumber: string;
 
+  /**
+   * The `t` query param of the table's QR URL (BE-TBL-05). Required once the
+   * table has a tokenised code: a missing or rotated token is 403
+   * `TABLE_QR_INVALID`.
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  tableToken?: string;
+
   @IsString()
   @MaxLength(255)
   customerName: string;

@@ -26,7 +26,7 @@ jest.mock('better-auth/node', () => ({
 import { Test } from '@nestjs/testing';
 import { TableService } from './table.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { ReservationService } from '../reservation/reservation.service';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { AuditLogService } from 'src/lib/common';
 
 const makePrismaMock = () => ({
@@ -91,7 +91,7 @@ describe('TableService — live session totals', () => {
       providers: [
         TableService,
         { provide: PrismaService, useValue: prisma },
-        { provide: ReservationService, useValue: {} },
+        { provide: EventEmitter2, useValue: { emit: jest.fn() } },
         { provide: AuditLogService, useValue: { create: jest.fn() } },
       ],
     }).compile();
@@ -260,8 +260,8 @@ describe('businessToday (BE-DR-08)', () => {
     prisma.table.findMany.mockResolvedValue([]);
     const service = new TableService(
       prisma as unknown as PrismaService,
-      {} as ReservationService,
       { create: jest.fn() } as unknown as AuditLogService,
+      { emit: jest.fn() } as unknown as EventEmitter2,
     );
     jest.useFakeTimers().setSystemTime(new Date('2026-10-05T20:00:00.000Z'));
     try {
@@ -279,5 +279,185 @@ describe('businessToday (BE-DR-08)', () => {
       where: { id: 'r-1' },
       select: { timezone: true },
     });
+  });
+});
+
+describe('TableService — sessions (BE-TBL-06, BE-TBL-03)', () => {
+  type Row = Record<string, any>;
+  const setup = (seed: { tables?: Row[]; reservations?: Row[] } = {}) => {
+    const db = {
+      tables: (seed.tables ?? []).map((t) => ({ ...t })),
+      reservations: (seed.reservations ?? []).map((r) => ({ ...r })),
+    };
+    const matches = (row: Row, where: Row = {}) =>
+      Object.entries(where).every(([k, v]) =>
+        v && typeof v === 'object' && 'in' in v
+          ? (v.in as unknown[]).includes(row[k])
+          : row[k] === v,
+      );
+    const model = (key: 'tables' | 'reservations') => ({
+      findFirst: jest.fn(async ({ where }: any) => {
+        const row = db[key].find((r) => matches(r, where));
+        return row ? { ...row } : null;
+      }),
+      count: jest.fn(
+        async ({ where }: any) =>
+          db[key].filter((r) => matches(r, where)).length,
+      ),
+      updateMany: jest.fn(async ({ where, data }: any) => {
+        const rows = db[key].filter((r) => matches(r, where));
+        rows.forEach((r) => Object.assign(r, data));
+        return { count: rows.length };
+      }),
+      update: jest.fn(async ({ where, data }: any) => {
+        const row = db[key].find((r) => matches(r, where));
+        if (!row) throw new Error('not found');
+        Object.assign(row, data);
+        return { ...row };
+      }),
+    });
+    const prisma: any = {
+      table: model('tables'),
+      reservation: model('reservations'),
+      restaurant: {
+        findUnique: jest.fn().mockResolvedValue({ timezone: 'Asia/Kolkata' }),
+      },
+      $transaction: jest.fn(async (fn: (tx: unknown) => unknown) => {
+        const snapshot = JSON.parse(JSON.stringify(db));
+        try {
+          return await fn(prisma);
+        } catch (err) {
+          Object.assign(db, snapshot);
+          throw err;
+        }
+      }),
+    };
+    const events = { emit: jest.fn() };
+    const audit = { create: jest.fn() };
+    const service = new TableService(
+      prisma as unknown as PrismaService,
+      audit as unknown as AuditLogService,
+      events as unknown as EventEmitter2,
+    );
+    return { service, db, prisma, events, audit };
+  };
+
+  const t = (overrides: Row = {}): Row => ({
+    id: 't-1',
+    restaurantId: 'r-1',
+    tableNumber: 'T1',
+    status: 'available',
+    currentSession: null,
+    ...overrides,
+  });
+
+  it('starts a session with no order (the first order attaches later)', async () => {
+    const { service, db, events } = setup({ tables: [t()] });
+    await service.startSession(
+      'r-1',
+      't-1',
+      { customerCount: 2 },
+      'u-1',
+      'Asha',
+    );
+    expect(db.tables[0].status).toBe('occupied');
+    expect(db.tables[0].currentSession).toMatchObject({
+      source: 'manual',
+      customerCount: 2,
+      staffName: 'Asha',
+    });
+    expect(db.tables[0].currentSession.orderId).toBeUndefined();
+    expect(events.emit).toHaveBeenCalledWith(
+      'table.updated',
+      expect.objectContaining({
+        businessId: 'r-1',
+        tableId: 't-1',
+        status: 'occupied',
+        reason: 'session_started',
+      }),
+    );
+  });
+
+  it("a reserved table seats today's booking and links it on the session", async () => {
+    const today = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Kolkata',
+    }).format(new Date());
+    const { service, db } = setup({
+      tables: [t({ status: 'reserved' })],
+      reservations: [
+        {
+          id: 'res-1',
+          restaurantId: 'r-1',
+          tableId: 't-1',
+          reservationDate: today,
+          reservationTime: '19:00',
+          status: 'confirmed',
+        },
+      ],
+    });
+    await service.startSession('r-1', 't-1', {}, 'u-1', 'Asha');
+    expect(db.reservations[0].status).toBe('seated');
+    expect(db.tables[0].currentSession.reservationId).toBe('res-1');
+  });
+
+  it('an occupied table is 409 TABLE_NOT_AVAILABLE, never a second session', async () => {
+    const { service, db } = setup({
+      tables: [t({ status: 'occupied', currentSession: { orderId: 'o-1' } })],
+    });
+    await expect(
+      service.startSession('r-1', 't-1', {}, 'u-1', 'Asha'),
+    ).rejects.toMatchObject({
+      response: {
+        code: 'TABLE_NOT_AVAILABLE',
+        details: { status: 'occupied' },
+      },
+    });
+    expect(db.tables[0].currentSession).toEqual({ orderId: 'o-1' });
+  });
+
+  it('loses a race to another device with 409', async () => {
+    const { service, db, prisma } = setup({ tables: [t()] });
+    prisma.table.updateMany.mockImplementationOnce(async () => {
+      db.tables[0].status = 'occupied';
+      return { count: 0 };
+    });
+    await expect(
+      service.startSession('r-1', 't-1', {}, 'u-1', 'Asha'),
+    ).rejects.toMatchObject({ response: { code: 'TABLE_NOT_AVAILABLE' } });
+  });
+
+  it("another business's table is not found", async () => {
+    const { service } = setup({ tables: [t({ restaurantId: 'r-2' })] });
+    await expect(
+      service.startSession('r-1', 't-1', {}, 'u-1', 'Asha'),
+    ).rejects.toThrow('Table not found');
+  });
+
+  it('a status change away from occupied clears the session, conditionally', async () => {
+    const { service, db, prisma } = setup({
+      tables: [t({ status: 'occupied', currentSession: { startedAt: 'x' } })],
+    });
+    await service.updateStatus('r-1', 't-1', { status: 'maintenance' }, 'u-1');
+    expect(db.tables[0].status).toBe('maintenance');
+    expect(db.tables[0].currentSession).not.toEqual({ startedAt: 'x' });
+    expect(prisma.table.updateMany.mock.calls[0][0].where).toEqual({
+      id: 't-1',
+      restaurantId: 'r-1',
+      status: 'occupied',
+    });
+  });
+
+  it('ending a session emits the new status', async () => {
+    const { service, events } = setup({
+      tables: [t({ status: 'occupied', currentSession: { startedAt: 'x' } })],
+    });
+    await service.endSession('r-1', 't-1', 'u-1');
+    expect(events.emit).toHaveBeenCalledWith(
+      'table.updated',
+      expect.objectContaining({
+        status: 'available',
+        reason: 'session_ended',
+      }),
+    );
   });
 });

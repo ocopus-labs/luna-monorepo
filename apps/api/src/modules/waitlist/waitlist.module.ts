@@ -6,10 +6,9 @@ import {
 import { WaitlistService } from './waitlist.service';
 import { WaitlistGateway } from './waitlist.gateway';
 import { PrismaModule } from 'src/modules/prisma/prisma.module';
-import { NotificationModule } from 'src/modules/notification';
 
 @Module({
-  imports: [PrismaModule, NotificationModule],
+  imports: [PrismaModule],
   controllers: [WaitlistController, WaitlistTrackingController],
   providers: [WaitlistService, WaitlistGateway],
   exports: [WaitlistService],

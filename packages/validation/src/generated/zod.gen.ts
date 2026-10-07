@@ -38,15 +38,15 @@ export const zAddFavoriteDto = z.object({
 });
 
 export const zAddMaintenanceLogDto = z.object({
-    action: z.string(),
-    notes: z.string().optional()
+    action: z.string().max(200),
+    notes: z.string().max(500).optional()
 });
 
 export const zAddToWaitlistDto = z.object({
-    customerName: z.string(),
-    customerPhone: z.string().optional(),
+    customerName: z.string().max(120),
+    customerPhone: z.string().max(32).optional(),
     notes: z.string().optional(),
-    partySize: z.number().gte(1).lte(50)
+    partySize: z.number()
 });
 
 export const zAddressDto = z.object({
@@ -306,6 +306,10 @@ export const zCancelItemDto = z.object({
         'wrong_item',
         'kitchen_error'
     ])
+});
+
+export const zCancelReservationDto = z.object({
+    reason: z.string().optional()
 });
 
 export const zCatalogCategory = z.object({
@@ -823,14 +827,14 @@ export const zCreatePurchaseOrderDto = z.object({
 });
 
 export const zCreateReservationDto = z.object({
-    customerEmail: z.email().optional(),
-    customerName: z.string(),
-    customerPhone: z.string().optional(),
+    customerEmail: z.email().max(254).optional(),
+    customerName: z.string().max(120),
+    customerPhone: z.string().max(32).optional(),
     duration: z.number().gte(15).lte(480).optional(),
     notes: z.string().optional(),
-    partySize: z.number().gte(1).lte(50),
+    partySize: z.number(),
     reservationDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-    reservationTime: z.string().regex(/^\d{2}:\d{2}$/),
+    reservationTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
     specialRequests: z.string().optional(),
     tableId: z.string().optional()
 });
@@ -947,7 +951,8 @@ export const zCustomerPlaceOrderDto = z.object({
     idempotencyKey: z.string().min(8).max(100).regex(/^[A-Za-z0-9_.:-]+$/).optional(),
     items: z.array(zCustomerOrderItemDto).min(1).max(50),
     specialInstructions: z.string().max(500).optional(),
-    tableNumber: z.string().max(20)
+    tableNumber: z.string().max(20),
+    tableToken: z.string().max(64).optional()
 });
 
 export const zDataExportResponseDto = z.object({
@@ -992,7 +997,7 @@ export const zDiscountDto = z.object({
 });
 
 export const zEndTableSessionDto = z.object({
-    notes: z.string().optional()
+    notes: z.string().max(500).optional()
 });
 
 export const zExtendTrialDto = z.object({
@@ -2031,6 +2036,14 @@ export const zScanReceiveDto = z.object({
     items: z.array(zScanReceiveItemDto)
 });
 
+export const zSeatReservationDto = z.object({
+    tableId: z.string().optional()
+});
+
+export const zSeatWaitlistEntryDto = z.object({
+    tableId: z.string().optional()
+});
+
 export const zSeedMenuTemplateDto = z.object({
     template: z.string()
 });
@@ -2114,9 +2127,9 @@ export const zCreateSplitPaymentDto = z.object({
 });
 
 export const zStartTableSessionDto = z.object({
-    customerCount: z.number().gte(1).optional(),
-    orderId: z.string(),
-    orderNumber: z.string()
+    customerCount: z.number().gte(1).lte(50).optional(),
+    orderId: z.string().optional(),
+    orderNumber: z.string().optional()
 });
 
 export const zStockTransactionDto = z.object({
@@ -2222,13 +2235,13 @@ export const zTablePositionDto = z.object({
 export const zTableSettingsDto = z.object({
     defaultTurnoverTime: z.number().gte(15).optional(),
     isReservable: z.boolean().optional(),
-    maxPartySize: z.number().gte(1).optional(),
-    minPartySize: z.number().gte(1).optional(),
-    notes: z.string().optional()
+    maxPartySize: z.number().gte(1).lte(50).optional(),
+    minPartySize: z.number().gte(1).lte(50).optional(),
+    notes: z.string().max(500).optional()
 });
 
 export const zCreateTableDto = z.object({
-    capacity: z.number().gte(1).lte(20),
+    capacity: z.number().gte(1).lte(50),
     dimensions: zTableDimensionsDto.optional(),
     displayName: z.string(),
     position: zTablePositionDto,
@@ -2694,14 +2707,14 @@ export const zUpdatePreferencesDto = z.object({
 });
 
 export const zUpdateReservationDto = z.object({
-    customerEmail: z.email().optional(),
-    customerName: z.string().optional(),
-    customerPhone: z.string().optional(),
+    customerEmail: z.email().max(254).optional(),
+    customerName: z.string().max(120).optional(),
+    customerPhone: z.string().max(32).optional(),
     duration: z.number().gte(15).lte(480).optional(),
     notes: z.string().optional(),
-    partySize: z.number().gte(1).lte(50).optional(),
+    partySize: z.number().optional(),
     reservationDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-    reservationTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
+    reservationTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
     specialRequests: z.string().optional(),
     status: z.string().optional(),
     tableId: z.string().optional()
@@ -2749,13 +2762,13 @@ export const zUpdateTablePositionDto = z.object({
 export const zUpdateTableSettingsDto = z.object({
     defaultTurnoverTime: z.number().gte(15).optional(),
     isReservable: z.boolean().optional(),
-    maxPartySize: z.number().gte(1).optional(),
-    minPartySize: z.number().gte(1).optional(),
-    notes: z.string().optional()
+    maxPartySize: z.number().gte(1).lte(50).optional(),
+    minPartySize: z.number().gte(1).lte(50).optional(),
+    notes: z.string().max(500).optional()
 });
 
 export const zUpdateTableDto = z.object({
-    capacity: z.number().gte(1).lte(20).optional(),
+    capacity: z.number().gte(1).lte(50).optional(),
     dimensions: zUpdateTableDimensionsDto.optional(),
     displayName: z.string().optional(),
     position: zUpdateTablePositionDto.optional(),
@@ -2766,24 +2779,17 @@ export const zUpdateTableDto = z.object({
         'rectangle',
         'oval'
     ]).optional(),
-    status: z.enum([
-        'available',
-        'out_of_service',
-        'maintenance',
-        'occupied',
-        'reserved'
-    ]).optional(),
     tableNumber: z.string().optional()
 });
 
 export const zUpdateTableStatusDto = z.object({
-    notes: z.string().optional(),
+    notes: z.string().max(500).optional(),
     status: z.enum([
         'available',
-        'out_of_service',
-        'maintenance',
         'occupied',
-        'reserved'
+        'reserved',
+        'maintenance',
+        'out_of_service'
     ])
 });
 
@@ -5069,6 +5075,11 @@ export const zQrControllerGenerateTableQrPath = z.object({
     tableId: z.string()
 });
 
+export const zQrControllerRotateTableQrPath = z.object({
+    businessId: z.string(),
+    tableId: z.string()
+});
+
 export const zQrControllerGenerateAllTableQrsPath = z.object({
     businessId: z.string()
 });
@@ -5090,12 +5101,15 @@ export const zReservationControllerFindAllPath = z.object({
 });
 
 export const zReservationControllerFindAllQuery = z.object({
-    date: z.string(),
-    startDate: z.string(),
-    endDate: z.string(),
-    status: z.string(),
-    limit: z.string(),
-    offset: z.string()
+    date: z.string().optional(),
+    startDate: z.string().optional(),
+    endDate: z.string().optional(),
+    fromTime: z.string().optional(),
+    status: z.array(z.string()).optional(),
+    tableId: z.string().optional(),
+    sort: z.enum(['asc', 'desc']).optional(),
+    limit: z.number().gte(1).lte(100).optional(),
+    offset: z.number().gte(0).optional()
 });
 
 export const zReservationControllerCreateBody = zCreateReservationDto;
@@ -5125,6 +5139,8 @@ export const zReservationControllerUpdatePath = z.object({
     id: z.string()
 });
 
+export const zReservationControllerCancelBody = zCancelReservationDto;
+
 export const zReservationControllerCancelPath = z.object({
     businessId: z.string(),
     id: z.string()
@@ -5139,6 +5155,13 @@ export const zReservationControllerConfirmPath = z.object({
     businessId: z.string(),
     id: z.string()
 });
+
+export const zReservationControllerNoShowPath = z.object({
+    businessId: z.string(),
+    id: z.string()
+});
+
+export const zReservationControllerSeatBody = zSeatReservationDto;
 
 export const zReservationControllerSeatPath = z.object({
     businessId: z.string(),
@@ -5528,6 +5551,8 @@ export const zWaitlistControllerNotifyCustomerPath = z.object({
     businessId: z.string(),
     id: z.string()
 });
+
+export const zWaitlistControllerSeatCustomerBody = zSeatWaitlistEntryDto;
 
 export const zWaitlistControllerSeatCustomerPath = z.object({
     businessId: z.string(),

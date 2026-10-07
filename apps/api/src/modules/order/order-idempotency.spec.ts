@@ -30,6 +30,7 @@ jest.mock('src/lib/common', () => ({
   PrintService: class PrintService {},
 }));
 jest.mock('src/lib/events', () => ({
+  emitTableUpdated: jest.fn(),
   OrderCreatedEvent: class OrderCreatedEvent {},
   OrderCompletedEvent: class OrderCompletedEvent {},
   OrderStatusChangedEvent: class OrderStatusChangedEvent {},

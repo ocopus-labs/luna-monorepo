@@ -660,6 +660,8 @@ Table tables {
   dimensions Json
   status String [not null, default: 'available']
   qrCode Json
+  qrToken String [unique, note: 'Secret in the table\'s QR URL (`?t=`). Stable until an explicit rotate
+(BE-TBL-05, Q57); null on tables whose code predates it.']
   currentSession Json
   settings Json [not null]
   maintenanceLog Json[] [not null]
@@ -667,6 +669,7 @@ Table tables {
   updatedAt DateTime [not null]
   orders orders [not null]
   reservations reservations [not null]
+  waitlistEntries waitlist_entries [not null]
   restaurant restaurants [not null]
 
   indexes {
@@ -1608,12 +1611,14 @@ Table waitlist_entries {
   estimatedWaitMinutes Int
   trackingToken String [unique, not null]
   notes String
+  tableId String [note: 'The table the party was seated at (BE-TBL-06); null until seated.']
   notifiedAt DateTime
   seatedAt DateTime
   joinedAt DateTime [default: `now()`, not null]
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
   restaurant restaurants [not null]
+  table tables
 }
 
 Table delivery_drivers {
@@ -2091,6 +2096,8 @@ Ref: overtime_logs.businessUserId > business_users.id [delete: Cascade]
 Ref: overtime_logs.shiftId - shifts.id [delete: Cascade]
 
 Ref: waitlist_entries.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: waitlist_entries.tableId > tables.id [delete: Set Null]
 
 Ref: delivery_drivers.restaurantId > restaurants.id [delete: Cascade]
 

@@ -20,6 +20,11 @@ import {
   type SocketUser,
 } from 'src/lib/common/utils';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
+import {
+  TABLE_UPDATED_SOCKET_EVENT,
+  type TableUpdatedPayload,
+} from '@ocopus/domain';
+import { TABLE_UPDATED_EVENT, TableUpdatedEvent } from 'src/lib/events';
 
 /** Error ack shape returned to the client when a join is refused. */
 type WsErrorAck = {
@@ -225,6 +230,27 @@ export class OrderGateway implements OnGatewayConnection, OnGatewayDisconnect {
       .emit('order:completed', { orderId });
     this.emitDisplayChanged(businessId, orderId, 'completed');
     this.logger.log(`Emitted order:completed for order ${orderId}`);
+  }
+
+  /**
+   * Table changes (BE-TBL-03): `table:updated {tableId, status, reason}` on
+   * the business room, emitted after the write committed. No PII and no
+   * session detail; the floor view refetches `GET …/tables` on it instead of
+   * on every order event. Never sent to display rooms.
+   */
+  @OnEvent(TABLE_UPDATED_EVENT)
+  handleTableUpdated(event: TableUpdatedEvent) {
+    this.emitTableUpdated(event.businessId, {
+      tableId: event.tableId,
+      status: event.status,
+      reason: event.reason,
+    });
+  }
+
+  emitTableUpdated(businessId: string, payload: TableUpdatedPayload) {
+    this.server
+      ?.to(`business:${businessId}`)
+      .emit(TABLE_UPDATED_SOCKET_EVENT, payload);
   }
 
   @OnEvent('menu.published')

@@ -23,6 +23,7 @@ export type ErrorArea =
   | 'access'
   | 'rate-limit'
   | 'orders'
+  | 'tables'
   | 'payments'
   | 'refunds'
   | 'customer'
@@ -338,6 +339,44 @@ export const ERROR_CODES = {
     area: 'orders',
     description:
       'The delivery for this order already has a driver (or has moved past pending); refresh the board.',
+  },
+
+  // ── Tables, reservations and waitlist (PRD 05) ───────────────────────
+  RESERVATION_INVALID_TRANSITION: {
+    httpStatus: 400,
+    area: 'tables',
+    description:
+      'The reservation cannot move to that status from its current one (`RESERVATION_TRANSITIONS`). `details` = {from, to}; refetch and offer only the allowed actions.',
+  },
+  RESERVATION_STATUS_CONFLICT: {
+    httpStatus: 409,
+    area: 'tables',
+    description:
+      'Another device changed the reservation first (the conditional write found a different status). Refetch it.',
+  },
+  WAITLIST_INVALID_TRANSITION: {
+    httpStatus: 400,
+    area: 'tables',
+    description:
+      'The waitlist entry cannot move to that status from its current one (`WAITLIST_TRANSITIONS`). `details` = {from, to}.',
+  },
+  WAITLIST_STATUS_CONFLICT: {
+    httpStatus: 409,
+    area: 'tables',
+    description:
+      'Another device acted on the waitlist entry first. Refetch the queue.',
+  },
+  TABLE_NOT_AVAILABLE: {
+    httpStatus: 409,
+    area: 'tables',
+    description:
+      'The table cannot be seated: it is occupied, under maintenance, out of service, or another device seated it first. `details.status` is its current status; refetch the floor.',
+  },
+  TABLE_QR_INVALID: {
+    httpStatus: 403,
+    area: 'tables',
+    description:
+      'The table QR code was rotated (or the link is incomplete): the `tableToken` does not match the table. Scan the code on the table again.',
   },
 
   // ── Payments ─────────────────────────────────────────────────────────

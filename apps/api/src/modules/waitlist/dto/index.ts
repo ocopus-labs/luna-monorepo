@@ -1,1 +1,1 @@
-export { AddToWaitlistDto } from './add-to-waitlist.dto';
+export { AddToWaitlistDto, SeatWaitlistEntryDto } from './add-to-waitlist.dto';

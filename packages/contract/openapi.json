@@ -251,9 +251,11 @@
       "AddMaintenanceLogDto": {
         "properties": {
           "action": {
+            "maxLength": 200,
             "type": "string"
           },
           "notes": {
+            "maxLength": 500,
             "type": "string"
           }
         },
@@ -265,17 +267,20 @@
       "AddToWaitlistDto": {
         "properties": {
           "customerName": {
+            "description": "Guest name, trimmed (required).",
+            "maxLength": 120,
             "type": "string"
           },
           "customerPhone": {
+            "maxLength": 32,
             "type": "string"
           },
           "notes": {
+            "description": "≤ 500 characters (Q56).",
             "type": "string"
           },
           "partySize": {
-            "maximum": 50,
-            "minimum": 1,
+            "description": "Guests (1–50, Q56).",
             "type": "number"
           }
         },
@@ -1308,6 +1313,14 @@
         "required": [
           "reason"
         ],
+        "type": "object"
+      },
+      "CancelReservationDto": {
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "CatalogCategory": {
@@ -3473,12 +3486,16 @@
         "properties": {
           "customerEmail": {
             "format": "email",
+            "maxLength": 254,
             "type": "string"
           },
           "customerName": {
+            "description": "Guest name, trimmed (required).",
+            "maxLength": 120,
             "type": "string"
           },
           "customerPhone": {
+            "maxLength": 32,
             "type": "string"
           },
           "duration": {
@@ -3487,22 +3504,25 @@
             "type": "number"
           },
           "notes": {
+            "description": "Internal notes (≤ 500 characters, Q56).",
             "type": "string"
           },
           "partySize": {
-            "maximum": 50,
-            "minimum": 1,
+            "description": "Guests (1–50, Q56).",
             "type": "number"
           },
           "reservationDate": {
+            "description": "Calendar date in the business timezone.",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
             "type": "string"
           },
           "reservationTime": {
-            "pattern": "^\\d{2}:\\d{2}$",
+            "description": "Local time in the business timezone.",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
             "type": "string"
           },
           "specialRequests": {
+            "description": "Guest requests (≤ 500 characters).",
             "type": "string"
           },
           "tableId": {
@@ -3720,7 +3740,8 @@
       "CreateTableDto": {
         "properties": {
           "capacity": {
-            "maximum": 20,
+            "description": "Seats (1–50, Q56).",
+            "maximum": 50,
             "minimum": 1,
             "type": "number"
           },
@@ -3954,6 +3975,11 @@
           "tableNumber": {
             "maxLength": 20,
             "type": "string"
+          },
+          "tableToken": {
+            "description": "The `t` query param of the table's QR URL (BE-TBL-05). Required once the\ntable has a tokenised code: a missing or rotated token is 403\n`TABLE_QR_INVALID`.",
+            "maxLength": 64,
+            "type": "string"
           }
         },
         "required": [
@@ -4092,6 +4118,7 @@
       "EndTableSessionDto": {
         "properties": {
           "notes": {
+            "maxLength": 500,
             "type": "string"
           }
         },
@@ -7213,6 +7240,24 @@
         ],
         "type": "object"
       },
+      "SeatReservationDto": {
+        "properties": {
+          "tableId": {
+            "description": "Table to seat at; defaults to the booking's assigned table. The table\nmust be `available` or `reserved` (else 409 `TABLE_NOT_AVAILABLE`); it\nbecomes `occupied` with a session linked to the booking.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "SeatWaitlistEntryDto": {
+        "properties": {
+          "tableId": {
+            "description": "Seat at this `available` table (needs the `tables` feature). The table\nbecomes `occupied` with a session and no order; the first dine-in order\nfor it attaches to that session (BE-TBL-06). Omit to only mark the entry\nseated.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "SeedMenuTemplateDto": {
         "properties": {
           "template": {
@@ -7405,6 +7450,8 @@
       "StartTableSessionDto": {
         "properties": {
           "customerCount": {
+            "description": "Guests at the table (1–50).",
+            "maximum": 50,
             "minimum": 1,
             "type": "number"
           },
@@ -7415,10 +7462,6 @@
             "type": "string"
           }
         },
-        "required": [
-          "orderId",
-          "orderNumber"
-        ],
         "type": "object"
       },
       "StockTransactionDto": {
@@ -7713,14 +7756,17 @@
             "type": "boolean"
           },
           "maxPartySize": {
+            "maximum": 50,
             "minimum": 1,
             "type": "number"
           },
           "minPartySize": {
+            "maximum": 50,
             "minimum": 1,
             "type": "number"
           },
           "notes": {
+            "maxLength": 500,
             "type": "string"
           }
         },
@@ -9038,12 +9084,15 @@
         "properties": {
           "customerEmail": {
             "format": "email",
+            "maxLength": 254,
             "type": "string"
           },
           "customerName": {
+            "maxLength": 120,
             "type": "string"
           },
           "customerPhone": {
+            "maxLength": 32,
             "type": "string"
           },
           "duration": {
@@ -9055,8 +9104,6 @@
             "type": "string"
           },
           "partySize": {
-            "maximum": 50,
-            "minimum": 1,
             "type": "number"
           },
           "reservationDate": {
@@ -9064,16 +9111,18 @@
             "type": "string"
           },
           "reservationTime": {
-            "pattern": "^\\d{2}:\\d{2}$",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
             "type": "string"
           },
           "specialRequests": {
             "type": "string"
           },
           "status": {
+            "description": "Move the booking. Only the moves in `RESERVATION_TRANSITIONS`\n(`@ocopus/domain`) are accepted: anything else is 400\n`RESERVATION_INVALID_TRANSITION`. `seated` seats at `tableId` (or the\nassigned table) and starts its session, like `POST …/:id/seat`.",
             "type": "string"
           },
           "tableId": {
+            "description": "Table to assign; also the table a `status: 'seated'` change seats at.",
             "type": "string"
           }
         },
@@ -9170,7 +9219,8 @@
       "UpdateTableDto": {
         "properties": {
           "capacity": {
-            "maximum": 20,
+            "description": "Seats (1–50, Q56).",
+            "maximum": 50,
             "minimum": 1,
             "type": "number"
           },
@@ -9192,16 +9242,6 @@
               "round",
               "rectangle",
               "oval"
-            ],
-            "type": "string"
-          },
-          "status": {
-            "enum": [
-              "available",
-              "out_of_service",
-              "maintenance",
-              "occupied",
-              "reserved"
             ],
             "type": "string"
           },
@@ -9240,14 +9280,17 @@
             "type": "boolean"
           },
           "maxPartySize": {
+            "maximum": 50,
             "minimum": 1,
             "type": "number"
           },
           "minPartySize": {
+            "maximum": 50,
             "minimum": 1,
             "type": "number"
           },
           "notes": {
+            "maxLength": 500,
             "type": "string"
           }
         },
@@ -9256,15 +9299,16 @@
       "UpdateTableStatusDto": {
         "properties": {
           "notes": {
+            "maxLength": 500,
             "type": "string"
           },
           "status": {
             "enum": [
               "available",
-              "out_of_service",
-              "maintenance",
               "occupied",
-              "reserved"
+              "reserved",
+              "maintenance",
+              "out_of_service"
             ],
             "type": "string"
           }
@@ -21106,6 +21150,39 @@
             "description": ""
           }
         },
+        "summary": "The table's QR code; created only when it has none. An existing code is\nreturned unchanged (`created: false`), so printed codes keep working\n(BE-TBL-05, Q57).",
+        "tags": [
+          "Qr"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/qr/table/{tableId}/rotate": {
+      "post": {
+        "operationId": "QrController_rotateTableQr",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tableId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "New URL for one table (MANAGER+, audited `table.qr_rotated`). The old\nprinted code stops working: QR orders with its token get 403\n`TABLE_QR_INVALID`.",
         "tags": [
           "Qr"
         ]
@@ -21129,6 +21206,7 @@
             "description": ""
           }
         },
+        "summary": "Creates codes for tables without one; never changes an existing URL.",
         "tags": [
           "Qr"
         ]
@@ -21214,51 +21292,93 @@
             }
           },
           {
+            "description": "One day (wins over startDate/endDate).",
             "in": "query",
             "name": "date",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
           },
           {
+            "description": "Inclusive start day (\"Upcoming\" = business today).",
             "in": "query",
             "name": "startDate",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
           },
           {
+            "description": "Inclusive end day (\"Past\" = business yesterday).",
             "in": "query",
             "name": "endDate",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
           },
           {
+            "description": "HH:mm on the first day (`date`, else `startDate`): bookings that day\nbefore it are left out, later days are kept (BE-DR-13). \"Upcoming from\nnow\" = `startDate=<today>&fromTime=<now>`.",
+            "in": "query",
+            "name": "fromTime",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "One status, a comma-separated list, or the param repeated.",
             "in": "query",
             "name": "status",
-            "required": true,
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Bookings for one table (e.g. today's booking on a reserved table).",
+            "in": "query",
+            "name": "tableId",
+            "required": false,
             "schema": {
               "type": "string"
             }
           },
           {
+            "description": "By date then time. `desc` for past views. Default `asc`.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Page size, 1–100 (default 20).",
             "in": "query",
             "name": "limit",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": "string"
+              "maximum": 100,
+              "minimum": 1,
+              "type": "number"
             }
           },
           {
             "in": "query",
             "name": "offset",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": "string"
+              "minimum": 0,
+              "type": "number"
             }
           }
         ],
@@ -21267,6 +21387,7 @@
             "description": ""
           }
         },
+        "summary": "Filtered, sorted and paged on the server (BE-TBL-02): `total` counts every\nmatch, so the client pages without filtering one page itself.",
         "tags": [
           "Reservation"
         ]
@@ -21420,6 +21541,7 @@
             "description": ""
           }
         },
+        "summary": "Edit and/or move the status. A `status` outside `RESERVATION_TRANSITIONS`\nis 400 `RESERVATION_INVALID_TRANSITION`; a concurrent change is 409\n`RESERVATION_STATUS_CONFLICT`.",
         "tags": [
           "Reservation"
         ]
@@ -21446,8 +21568,18 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelReservationDto"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
-          "201": {
+          "200": {
             "description": ""
           }
         },
@@ -21478,7 +21610,7 @@
           }
         ],
         "responses": {
-          "201": {
+          "200": {
             "description": ""
           }
         },
@@ -21509,7 +21641,38 @@
           }
         ],
         "responses": {
-          "201": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Reservation"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/reservations/{id}/no-show": {
+      "post": {
+        "operationId": "ReservationController_noShow",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
             "description": ""
           }
         },
@@ -21539,11 +21702,22 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SeatReservationDto"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
-          "201": {
+          "200": {
             "description": ""
           }
         },
+        "summary": "Seat the party; with a table, the table becomes `occupied` with a session\nlinked to the booking (no order yet). 409 `TABLE_NOT_AVAILABLE` when the\ntable can't take them.",
         "tags": [
           "Reservation"
         ]
@@ -23664,6 +23838,16 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SeatWaitlistEntryDto"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": ""
