@@ -87,7 +87,7 @@ Scan → /order/cafe/12?t=… → Menu (table chip "Table 12") → cart → Deta
      → "Pay at the counter" → Tracker (unpaid)
 ```
 
-The table token is checked when the page loads (BE-OO-18), so a rotated or stale QR says so before the diner builds a cart.
+The table token is checked when the page loads (BE-OO-18), so a rotated or stale QR says so before the diner builds a cart. The same check says whether the table is seated, needs a PIN or is paused (BE-OO-25..29, §7.1), so "Ask a staff member to seat you" shows before the cart, not at Place.
 
 ### 2.3 Tracker
 
@@ -112,7 +112,7 @@ Google only at launch (SMS deferred). Guest checkout is the default when `authEn
 - **"Recommended for you"**: two-up photo cards (the photo on a soft round plate, name, price) for featured or popular items. The full menu below keeps rows (photo right, ADD) so a long Indian menu stays scannable.
 - A **floating, dark, centred cart pill** ("Check out · 2 items · ₹480") above the bottom edge, instead of a full-width bar.
 - **Item detail** as a full-height sheet with a grab handle: a large hero photo on a soft surface, title and portion, tag chips with icons (Veg / Non-veg, Spicy, …), optional nutrition (only when the data exists; it doesn't today), description, then the modifier groups separated by hairlines, and a sticky bar with a quantity stepper and one dark "Add to cart ₹price" pill.
-- **Tracking**: for delivery orders a Leaflet map on top (the drop area, BE-OO-25); a dark bottom sheet with the estimate, a one-line status and an **icon stepper with dotted connectors** (placed → cooking → on the way → done); a courier row with call when a rider is assigned. Pickup and dine-in get the same sheet without the map.
+- **Tracking**: for delivery orders a Leaflet map on top (the drop area, BE-OO-31); a dark bottom sheet with the estimate, a one-line status and an **icon stepper with dotted connectors** (placed → cooking → on the way → done); a courier row with call when a rider is assigned. Pickup and dine-in get the same sheet without the map.
 
 ### 3.1 375–430 px (the design target)
 
@@ -260,12 +260,49 @@ Compared PRD 06 with what `apps/api` serves on `dev` (customer-order, customer-a
 | BE-OO-21 | Online and QR orders carry no service charge (POS does). | ONL-FR-12 | — | **decided 2026-10-07: none** (D5) |
 | BE-OO-22 | Address pincode accepts any digits/spaces/dashes. India launch wants 6 digits; the client validates, the server stays tolerant of saved addresses. | ONL-FR-53, -65 | P2 | deferred |
 | BE-OO-23 | Phone OTP sign-in, binding and the verification gate. | ONL-FR-18, -19, -21, BE-23 | — | deferred by decision (SMS) |
-| BE-OO-25 | The tracker had no map data or courier. Added `deliveryArea` (the drop pin rounded to 3 dp), `deliveryStatus`, `deliveryEstimatedMinutes` and `courier {name, phone}` once a rider is assigned. | U01 tracking | P1 | **fixed** |
 | BE-OO-24 | Signed-in shopper's per-customer coupon limit for guests is only known at place (phone). The quote reports what it can; place is authoritative. | ONL-FR-32 | P2 | accepted |
+| BE-OO-25 | A QR order could be placed from anywhere the QR photo travelled. Setting `qrRequireSeated` (default **on**): QR place needs the table seated (occupied through the tables flow, or an open order staff took on it; a QR order still waiting for approval doesn't count) until the bill closes or the table is freed, else 409 `TABLE_NOT_SEATED`. `GET /public/order/:slug?table=&t=` now returns `table {tableNumber, status, seated, pinRequired, paused}`; the extra flags are only ever true for a valid QR, so an invalid one still reveals nothing. Menu and quote stay browsable. | QR anti-abuse | P1 | **fixed** |
+| BE-OO-26 | No proof the diner is at the table. Setting `qrTablePin` (default off): a 4-digit PIN per table session (every new session gets one; older sessions get one on first need), kept in `currentSession.qrPin`, **never on a public route**. Staff read it on the table rows the drawer uses (`currentSession.qrPin`), `GET …/tables/:id/qr-pin` (STAFF+, `{pin, required}`) and the KOT payload (`kot.tableQrPin`; the KOT and seat slip are printed client-side). Place takes `tablePin`, once per device per session (verified device hashes on the session): 400 `TABLE_PIN_REQUIRED`, 400 `TABLE_PIN_INVALID` (`details.attemptsLeft`), 429 `TABLE_PIN_LOCKED` after 5 wrong tries per device per table in 10 minutes. The PIN is never logged. | QR anti-abuse | P1 | **fixed** |
+| BE-OO-27 | No QR limits beyond the per-IP throttle. At most 2 `pending_approval` QR orders per table (409 `TABLE_PENDING_LIMIT`); hourly caps per device (6) and per phone (6) per business in Redis (429 `QR_DEVICE_LIMIT`, `QR_PHONE_LIMIT`), counted on placed orders, failing open when Redis is down; `QR_PLACE_HOURLY_LIMIT` raises them outside production like the IP limit. Device id: the API sets a first-party `qr_did` cookie (httpOnly, SameSite=Lax, 1 year) on the public QR routes when absent and also reads `x-device-id` (the web app's localStorage uuid), cookie first. Only an HMAC of it is stored (`orders.qr_device_hash`). | QR anti-abuse, ONL-FR-29 | P1 | **fixed** |
+| BE-OO-28 | Staff had nothing to judge a QR order by. `riskFlags: string[]` on the order (staff order detail, list, active orders and the socket payload): `firstOrderOnTable`, `newDevice`, `farFromStore` (only when the diner volunteered `location {lat,lng}` on place and the business has coordinates; over 1 km; the location is not stored), `repeatRejectedDevice` (a rejected order from this device here in the last 7 days). Hints only, never a refusal. `offStoreNetwork` skipped: there is no business IP setting. | QR anti-abuse | P1 | **fixed** |
+| BE-OO-29 | Staff couldn't stop a prankster. Reject takes `reason: "spam"`: the order's device hash and phone (HMAC, never plaintext) are blocked from QR ordering at this business for 30 days (`qr_blocks`), and the third spam reject on one table within an hour pauses QR ordering there (`tables.qr_paused_at`, `tableQrPaused: true` on the reject response). `POST …/tables/:id/qr/resume` (MANAGER+, audited) resumes. A blocked device or phone gets 403 `QR_ORDERING_BLOCKED`, a paused table 409 `TABLE_QR_PAUSED`, both with the generic "Ordering is unavailable, please ask staff". | QR anti-abuse | P1 | **fixed** |
+| BE-OO-30 | Big QR orders were cooked unpaid. Setting `qrPrepayAbove` (number or null; default null = off; 0 = every QR order): a QR order whose total exceeds it is placed with `prepayRequired: true` and can't be accepted until `paymentStatus` is `paid` (a staff-confirmed UPI self-report or a gateway payment): 409 `PREPAYMENT_PENDING`. `prepayRequired` is on the place response, the tracker and staff order payloads; `business.ordering.qrPrepayAbove` on the QR info. The unpaid sweep (BE-OO-06) also expires these after 30 minutes untouched (`expiresAt` on the tracker). | QR anti-abuse | P1 | **fixed** |
+| BE-OO-31 | The tracker had no map data or courier. Added `deliveryArea` (the drop pin rounded to 3 dp), `deliveryStatus`, `deliveryEstimatedMinutes` and `courier {name, phone}` once a rider is assigned. The tracker's `business` also carries `palette` for the accent. | U01 tracking | P1 | **fixed** |
 
 Audit follow-ups also in the API PR: the quote throttle is 6/2 s and 60/min (it checks coupon codes, so it can't be a faster oracle than `coupon/preview`); a tracker cancel refuses a suspended business like the other public paths.
 
-Unit tests: `online-order-quote.spec.ts` (quote = checkout pricing for six fixture carts incl. coupon, mixed tax and delivery; blockers; line errors; closed checkout writes nothing; QR quote = place; CUS-34), `order-customer-cancel.spec.ts` (Q3 rules under the lock), `store-hours.util.spec.ts`, `online-order-expiry.spec.ts` (BE-OO-06 sweep), PII regression tests on the tracker view and the account history, and updated self-report / storefront specs. No migrations are needed.
+Unit tests: `online-order-quote.spec.ts` (quote = checkout pricing for six fixture carts incl. coupon, mixed tax and delivery; blockers; line errors; closed checkout writes nothing; QR quote = place; CUS-34), `order-customer-cancel.spec.ts` (Q3 rules under the lock), `store-hours.util.spec.ts`, `online-order-expiry.spec.ts` (BE-OO-06 sweep), PII regression tests on the tracker view and the account history, and updated self-report / storefront specs. QR anti-abuse (§7.1): `qr-anti-abuse.spec.ts`, `qr-device-cookie.spec.ts`, `order-qr-antiabuse.spec.ts`, `table-qr.spec.ts`, `lib/qr-abuse/qr-abuse.spec.ts`; migration `20261009100000_qr_anti_abuse` (authored and applied locally, not to staging or prod).
+
+### 7.1 QR anti-abuse (BE-OO-25..30)
+
+**Threat model** (user-approved 2026-10-07): a photographed or shared table QR is not a secret, and a location can be faked. So the API gates on a seated table, adds limits, and gives staff hints. It never blocks on location.
+
+The six measures:
+
+1. **Seated table** (`qrRequireSeated`, default on): no order from a table nobody seated (BE-OO-25).
+2. **Table PIN** (`qrTablePin`, default off): a 4-digit PIN per table session, once per device, from staff (BE-OO-26).
+3. **Limits**: 2 waiting QR orders per table; hourly caps per device and per phone; on top of the IP throttle (BE-OO-27).
+4. **Risk flags** on the approval card: first order on the table, new device, far from the store, repeat rejected device (BE-OO-28).
+5. **Reject as spam**: blocks the device and phone for 30 days; three in an hour on one table pauses its QR until staff resume (BE-OO-29).
+6. **Prepay above a total** (`qrPrepayAbove`, default off): paid before staff can accept (BE-OO-30).
+
+New states the customer sees (QR page, from the info `table` flags on load and the place error codes):
+
+| State | When | Copy |
+|---|---|---|
+| Not seated | `table.seated === false` on load, or place 409 `TABLE_NOT_SEATED` | "Ask a staff member to seat you." Menu stays browsable; Place disabled. |
+| PIN entry | `table.pinRequired`, or place 400 `TABLE_PIN_REQUIRED` | A 4-digit PIN field before Place ("Ask a staff member for the table PIN"); sent as `tablePin`. Wrong: 400 `TABLE_PIN_INVALID`, show `details.attemptsLeft`. |
+| PIN locked | place 429 `TABLE_PIN_LOCKED` | "Too many tries. Ask a staff member." No field until the page is reloaded later. |
+| Blocked | place 403 `QR_ORDERING_BLOCKED` | "Ordering is unavailable, please ask staff." Nothing else (never says why). |
+| Paused table | `table.paused` on load, or place 409 `TABLE_QR_PAUSED` | Same generic "Ordering is unavailable, please ask staff." |
+| Busy table / caps | 409 `TABLE_PENDING_LIMIT`, 429 `QR_DEVICE_LIMIT` / `QR_PHONE_LIMIT` | "This table already has orders waiting" / "Too many orders, please ask staff." |
+| Prepay required | `order.prepayRequired` on the place response and tracker | Pay now (UPI or gateway) is the primary action; "The restaurant starts your order once it's paid"; `expiresAt` countdown (30 minutes untouched). |
+
+The web app sends `x-device-id` (a localStorage uuid) on the public QR calls and may send `location {lat,lng}` on place only after the diner allows it (never asked up front). The API's `qr_did` cookie works without either.
+
+**Staff settings.** There is no QR self-ordering settings page in `apps/web` yet; PRD 16 SET-FR-15 (QR self-ordering section) must add the three settings on `PUT …/ordering/settings`: `qrRequireSeated` (switch, default on), `qrTablePin` (switch, default off), `qrPrepayAbove` (money input, empty = off, 0 = always). The Orders approval card shows `riskFlags`, `prepayRequired` (accept disabled until paid) and a "Reject as spam" action (`reason: "spam"`); the table drawer shows `currentSession.qrPin` (or `GET …/tables/:id/qr-pin`) and, when `qrPausedAt` is set, a "Resume QR ordering" action for managers.
+
+**Still open.** Phone OTP (BE-OO-23) stays deferred by decision; it is the next lever for delivery and cash-on-delivery abuse, which none of the QR measures cover.
 
 ---
 
@@ -293,7 +330,7 @@ Unit tests: `online-order-quote.spec.ts` (quote = checkout pricing for six fixtu
 | D6 | Guest vs sign-in | Guest by default when `authEnabled=false`; Google offered after the order ("track orders and earn points"); with `authEnabled=true`, a gate at checkout only. |
 | D7 | Marketing consent | No checkbox until BE-20 can store it (never a checkbox that does nothing). |
 | D8 | Self-report methods | UPI and bank transfer. |
-| D9 | QR payment | Place first, always. Then "Pay now (UPI)" when UPI is configured, "Pay at the counter" otherwise or by choice; prepay required only when `requirePrepayment`. |
+| D9 | QR payment | Place first, always. Then "Pay now (UPI)" when UPI is configured, "Pay at the counter" otherwise or by choice; prepay required only when `requirePrepayment`, or when the order came back `prepayRequired` (over `qrPrepayAbove`, BE-OO-30). |
 | D10 | Accent and identity | U01: monochrome with the business palette as the one accent (cart pill, progress, active); the wordmark or logo leads; "Powered by" small in the footer. |
 | D11 | Item presentation | U01: "Recommended for you" as two-up photo cards on soft plates; the full menu keeps rows with a right-hand photo and the overlapping ADD so a long menu stays scannable. |
 | D12 | Item detail | U01: full-height sheet with a grab handle, hero on a soft surface, tag chips, groups divided by hairlines, sticky stepper + dark "Add to cart ₹price" pill; a centred sheet from 768 px. |
@@ -306,7 +343,7 @@ Unit tests: `online-order-quote.spec.ts` (quote = checkout pricing for six fixtu
 | D19 | Account layout | One page with divided sections, Orders with This restaurant / All tabs; no nested cards. |
 | D20 | Sign-out | Clears attempts, profile and customer caches; carts (no PII) stay. |
 | D21 | "Help me choose" quiz (U01 Question 1/8) | Deferred: noted, not built. Quick actions ship Repeat last order and Surprise me. |
-| D22 | Tracker map | Delivery orders only, centred on the drop **area** (rounded to ~110 m, BE-OO-25), never the exact pin; no live rider location (there is none). |
+| D22 | Tracker map | Delivery orders only, centred on the drop **area** (rounded to ~110 m, BE-OO-31), never the exact pin; no live rider location (there is none). |
 
 ---
 
