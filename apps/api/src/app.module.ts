@@ -34,6 +34,7 @@ import { MenuModule } from './modules/menu/menu.module';
 import { OrderModule } from './modules/order/order.module';
 import { PaymentModule } from './modules/payment/payment.module';
 import { TableModule } from './modules/table/table.module';
+import { FloorPlanModule } from './modules/floor-plan/floor-plan.module';
 import { InventoryModule } from './modules/inventory/inventory.module';
 import { ExpenseModule } from './modules/expense/expense.module';
 import { AnalyticsModule } from './modules/analytics/analytics.module';
@@ -130,6 +131,7 @@ import { MediaModule } from './modules/media';
     OrderModule,
     PaymentModule,
     TableModule,
+    FloorPlanModule,
     InventoryModule,
     ExpenseModule,
     AnalyticsModule,

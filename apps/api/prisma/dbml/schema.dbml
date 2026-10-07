@@ -46,6 +46,8 @@ Table restaurants {
   stockTransactions stock_transactions [not null]
   reservations reservations [not null]
   tables tables [not null]
+  floorAreas floor_areas [not null]
+  floorFixtures floor_fixtures [not null]
   usageRecords usage_records [not null]
   apiKeys api_keys [not null]
   loyaltyAccounts loyalty_accounts [not null]
@@ -691,6 +693,11 @@ Table tables {
   qrCode Json
   qrToken String [unique, note: 'Secret in the table\'s QR URL (`?t=`). Stable until an explicit rotate
 (BE-TBL-05, Q57); null on tables whose code predates it.']
+  areaId String [note: 'The room/floor the table stands in. Null only for tables created
+outside the API; deleting an area with tables is refused (409).']
+  rotation Int [not null, default: 0, note: 'Degrees clockwise about the centre, 0–359.']
+  seatLayout Json [note: 'Chairs per side `{top,right,bottom,left,benchSides?}`; null = the
+default from `defaultSeatLayout` in `@ocopus/domain`.']
   currentSession Json
   settings Json [not null]
   maintenanceLog Json[] [not null]
@@ -700,10 +707,63 @@ Table tables {
   reservations reservations [not null]
   waitlistEntries waitlist_entries [not null]
   restaurant restaurants [not null]
+  area floor_areas
 
   indexes {
     (restaurantId, tableNumber) [unique]
   }
+}
+
+Table floor_areas {
+  id String [pk]
+  restaurantId String [not null]
+  name String [not null]
+  sortOrder Int [not null, default: 0]
+  width Int [not null, default: 1200]
+  height Int [not null, default: 800]
+  gridSize Int [not null, default: 20]
+  backgroundImageUrl String
+  backgroundOpacity Float [not null, default: 0.5]
+  backgroundScale Float [not null, default: 1]
+  backgroundOffsetX Float [not null, default: 0]
+  backgroundOffsetY Float [not null, default: 0]
+  backgroundLocked Boolean [not null, default: true]
+  layoutVersion Int [not null, default: 0, note: 'Bumped on every layout change; `PUT …/layout` must send the version it
+loaded (409 FLOOR_LAYOUT_CONFLICT otherwise).']
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  restaurant restaurants [not null]
+  tables tables [not null]
+  fixtures floor_fixtures [not null]
+
+  indexes {
+    (restaurantId, name) [unique]
+  }
+
+  Note: 'A room or floor on the floor plan ("Ground floor", "Terrace"). Canvas in
+layout units; the background is an uploaded photo/blueprint to trace over.'
+}
+
+Table floor_fixtures {
+  id String [pk]
+  restaurantId String [not null]
+  areaId String [not null]
+  kind String [not null]
+  x Int [not null]
+  y Int [not null]
+  width Int [not null]
+  height Int [not null]
+  rotation Int [not null, default: 0]
+  label String
+  color String
+  sortOrder Int [not null, default: 0, note: 'Draw order within the area (array index on the last layout save).']
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  restaurant restaurants [not null]
+  area floor_areas [not null]
+
+  Note: 'A non-seatable room object: wall, door, bar counter, pillar, label, zone…
+(`FLOOR_FIXTURE_KINDS`). `color` is a semantic token key, never a hex.'
 }
 
 Table cash_drawer_sessions {
@@ -1981,6 +2041,14 @@ Ref: refunds.paymentId > payments.id [delete: Cascade]
 Ref: refunds.restaurantId > restaurants.id [delete: Cascade]
 
 Ref: tables.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: tables.areaId > floor_areas.id [delete: Set Null]
+
+Ref: floor_areas.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: floor_fixtures.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: floor_fixtures.areaId > floor_areas.id [delete: Cascade]
 
 Ref: cash_drawer_sessions.restaurantId > restaurants.id [delete: Cascade]
 

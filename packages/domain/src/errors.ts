@@ -379,6 +379,35 @@ export const ERROR_CODES = {
       'The table QR code was rotated (or the link is incomplete): the `tableToken` does not match the table. Scan the code on the table again.',
   },
 
+  FLOOR_LAYOUT_CONFLICT: {
+    httpStatus: 409,
+    area: 'tables',
+    description:
+      'The floor area layout changed since you loaded it (`expectedVersion` is stale). `details` = {areaId, currentVersion}. Refetch the area and reapply your changes.',
+  },
+  FLOOR_LAYOUT_INVALID: {
+    httpStatus: 400,
+    area: 'tables',
+    description:
+      'The layout cannot be saved: a table or fixture id is unknown or repeated, an item lies outside the canvas, or a seat layout does not match the table. `details` = {reason, ids?}.',
+  },
+  FLOOR_AREA_NOT_EMPTY: {
+    httpStatus: 409,
+    area: 'tables',
+    description:
+      'The floor area still has tables. Move them to another area first. `details.tableCount` is how many.',
+  },
+  FLOOR_AREA_LIMIT: {
+    httpStatus: 409,
+    area: 'tables',
+    description: 'The business already has the most floor areas allowed (`FLOOR_LIMITS.areasMax`).',
+  },
+  FLOOR_AREA_NAME_TAKEN: {
+    httpStatus: 409,
+    area: 'tables',
+    description: 'Another floor area of this business already has that name.',
+  },
+
   // ── Payments ─────────────────────────────────────────────────────────
   PAYMENT_NOT_APPLIED: {
     httpStatus: 409,

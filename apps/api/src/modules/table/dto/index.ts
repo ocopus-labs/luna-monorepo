@@ -7,3 +7,4 @@ export {
   AddMaintenanceLogDto,
 } from './table-operations.dto';
 export { BulkCreateTablesDto } from './bulk-create-tables.dto';
+export { TableSeatLayoutDto } from './table-geometry.dto';
