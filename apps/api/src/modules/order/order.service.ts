@@ -102,6 +102,8 @@ import {
   sumNetRevenue,
   recomputeOrderPaymentState,
   roundMoney,
+  gatewayPaymentInFlight,
+  selfReportIdempotencyKey,
 } from 'src/lib/payments';
 import { getRoleRank, USER_ROLES } from 'src/lib/auth/roles.constants';
 
@@ -1817,6 +1819,29 @@ export class OrderService {
     return { order: updated, state };
   }
 
+  /**
+   * Whether another order on this table is still open (a second round), in
+   * which case closing this one must not free the table.
+   */
+  private static async tableHasOtherOpenOrder(
+    tx: Prisma.TransactionClient,
+    businessId: string,
+    tableId: string,
+    orderId: string,
+  ): Promise<boolean> {
+    const other = await tx.order.findFirst({
+      where: {
+        restaurantId: businessId,
+        tableId,
+        deletedAt: null,
+        id: { not: orderId },
+        status: { notIn: ['completed', 'cancelled', 'refunded'] },
+      },
+      select: { id: true },
+    });
+    return other !== null;
+  }
+
   /** Move order status forward when item statuses say so (inside the tx). */
   private applyDerivedStatus(
     items: OrderItem[],
@@ -1853,8 +1878,25 @@ export class OrderService {
     staffId: string,
     dto: UpdateOrderStatusDto,
     actor?: OrderActor,
-    opts?: { decision?: 'accept' | 'reject' },
+    opts?: {
+      decision?: 'accept' | 'reject';
+      customerCancel?: boolean;
+      /** BE-OO-06: the unpaid-order sweep; the row must be untouched since. */
+      expireUnpaid?: { notTouchedSince: Date };
+    },
   ) {
+    const customerCancel = opts?.customerCancel === true;
+    const expireUnpaid = opts?.expireUnpaid ?? null;
+    // A cancel nobody on staff made: the customer from the tracker, or the
+    // sweep expiring an unpaid gateway order.
+    const publicCancel = customerCancel || expireUnpaid !== null;
+    // Who the audit row names: neither has a staff user.
+    const auditUserId = publicCancel ? null : staffId;
+    const performer = customerCancel
+      ? 'customer'
+      : expireUnpaid
+        ? 'system'
+        : staffId;
     // Validate status transitions with full state machine
     const validTransitions: Record<string, string[]> = {
       pending_approval: ['active', 'cancelled'],
@@ -1871,7 +1913,8 @@ export class OrderService {
     // under its lock, and the write is conditional on the status we checked.
     // Two terminals completing at once: the second waits, sees `completed`
     // and is refused, so inventory is deducted once (ORD-14).
-    const { order, previousStatus, existing } = await this.withLockedOrder(
+    const { order, previousStatus, existing, tableFreed } =
+      await this.withLockedOrder(
       businessId,
       orderId,
       async (tx, existing) => {
@@ -1884,6 +1927,55 @@ export class OrderService {
                 : 'This order was already accepted.',
             details: { status: existing.status },
           });
+        }
+        // The customer cancels their own order (Q3, CUS-13c): only while the
+        // restaurant hasn't decided it and nothing is paid or reported. The
+        // tracker's check is advisory; this one, under the lock, is the rule,
+        // so a restaurant accepting at the same moment wins or loses cleanly.
+        if (publicCancel) {
+          const reported = await tx.payment.findFirst({
+            where: {
+              restaurantId: businessId,
+              orderId,
+              idempotencyKey: selfReportIdempotencyKey(orderId),
+              status: 'pending',
+              deletedAt: null,
+            },
+            select: { id: true },
+          });
+          if (
+            dto.status !== 'cancelled' ||
+            existing.status !== 'pending_approval' ||
+            existing.paymentStatus !== 'pending' ||
+            reported ||
+            (existing.timestamps as { rejectingAt?: unknown } | null)
+              ?.rejectingAt ||
+            // A Stripe or Dodo payment the customer started may still
+            // capture; cancelling under it would charge a cancelled order.
+            gatewayPaymentInFlight(existing.timestamps) ||
+            // The sweep: anything that touched the order since the cutoff
+            // (a payment starting, a staff edit) or any gateway attempt
+            // still open keeps it alive.
+            (expireUnpaid &&
+              (existing.updatedAt.getTime() >=
+                expireUnpaid.notTouchedSince.getTime() ||
+                (await tx.pendingGatewayAttempt.findFirst({
+                  where: { restaurantId: businessId, orderId },
+                  select: { id: true },
+                }))))
+          ) {
+            throw new ConflictException({
+              code: 'ORDER_NOT_CANCELLABLE',
+              message:
+                existing.status === 'cancelled'
+                  ? 'This order is already cancelled.'
+                  : 'This order can no longer be cancelled. Contact the restaurant to change it.',
+              details: {
+                status: existing.status,
+                paymentStatus: existing.paymentStatus,
+              },
+            });
+          }
         }
         if (existing.status === dto.status) {
           throw new ConflictException(`Order is already ${dto.status}`);
@@ -1904,6 +1996,7 @@ export class OrderService {
         }
         if (
           existing.status === 'pending_approval' &&
+          !publicCancel &&
           getRoleRank(actor?.role ?? '') < getRoleRank(USER_ROLES.MANAGER)
         ) {
           throw new ForbiddenException({
@@ -1966,11 +2059,19 @@ export class OrderService {
           timestamps.completedAt = now;
         } else if (dto.status === 'cancelled') {
           timestamps.cancelledAt = now;
+          if (publicCancel) {
+            const marks = timestamps as OrderTimestamps & {
+              cancelledBy?: string;
+              expiredAt?: string;
+            };
+            marks.cancelledBy = customerCancel ? 'customer' : 'system';
+            if (expireUnpaid) marks.expiredAt = now;
+          }
         }
 
         auditTrail.push({
           action: `order.status_${dto.status}`,
-          performedBy: staffId,
+          performedBy: performer,
           performedAt: now,
           details: { reason: dto.reason, previousStatus: existing.status },
         });
@@ -2014,7 +2115,7 @@ export class OrderService {
         await tx.auditLog.create({
           data: {
             restaurantId: businessId,
-            userId: staffId,
+            userId: auditUserId,
             action: `order.${dto.status}`,
             resource: 'order',
             resourceId: orderId,
@@ -2032,16 +2133,29 @@ export class OrderService {
         );
 
         // Free the table — only within this tenant (ORD-11). Not again for a
-        // recalled order: another party may be seated there by now.
+        // recalled order: another party may be seated there by now. Not
+        // while another order on the table is still open either (a second
+        // round): the table is that order's too.
+        let tableFreed = false;
         if (
           (dto.status === 'completed' || dto.status === 'cancelled') &&
           existing.tableId &&
           !recalledBefore
         ) {
-          await tx.table.updateMany({
-            where: { id: existing.tableId, restaurantId: businessId },
-            data: { status: 'available', currentSession: Prisma.DbNull },
-          });
+          if (
+            !(await OrderService.tableHasOtherOpenOrder(
+              tx,
+              businessId,
+              existing.tableId,
+              orderId,
+            ))
+          ) {
+            await tx.table.updateMany({
+              where: { id: existing.tableId, restaurantId: businessId },
+              data: { status: 'available', currentSession: Prisma.DbNull },
+            });
+            tableFreed = true;
+          }
         }
 
         // A cancelled order has nothing left to charge: its gateway guard
@@ -2074,7 +2188,12 @@ export class OrderService {
           where: { id: orderId, restaurantId: businessId },
           include: { table: true },
         });
-        return { order: updated, previousStatus: existing.status, existing };
+        return {
+          order: updated,
+          previousStatus: existing.status,
+          existing,
+          tableFreed,
+        };
       },
     );
 
@@ -2105,12 +2224,7 @@ export class OrderService {
       );
     }
 
-    if (
-      (dto.status === 'completed' || dto.status === 'cancelled') &&
-      existing.tableId &&
-      // A recalled order's table wasn't touched (see above).
-      !(existing.timestamps as { recalledAt?: unknown } | null)?.recalledAt
-    ) {
+    if (tableFreed && existing.tableId) {
       emitTableUpdated(
         this.eventEmitter,
         businessId,
@@ -2664,7 +2778,15 @@ export class OrderService {
             status: 'cancelled',
             timestamps,
           });
-          if (existing.tableId) {
+          if (
+            existing.tableId &&
+            !(await OrderService.tableHasOtherOpenOrder(
+              tx,
+              businessId,
+              existing.tableId,
+              orderId,
+            ))
+          ) {
             await tx.table.updateMany({
               where: { id: existing.tableId, restaurantId: businessId },
               data: { status: 'available', currentSession: Prisma.DbNull },
@@ -3859,6 +3981,50 @@ export class OrderService {
       { status: 'cancelled', reason: reason || 'Order rejected' },
       actor,
       { decision: 'reject' },
+    );
+  }
+
+  /**
+   * The customer cancels their unpaid, not-yet-accepted order from the
+   * tracker (Q3, CUS-13c). Same transition and side effects as a staff cancel
+   * (coupon release, delivery row, table, gateway guard), audited as the
+   * customer. The caller has already resolved the tracking token to this
+   * business's order.
+   */
+  async cancelByCustomer(businessId: string, orderId: string) {
+    return this.updateOrderStatus(
+      businessId,
+      orderId,
+      'customer',
+      { status: 'cancelled', reason: 'Cancelled by the customer' },
+      undefined,
+      { customerCancel: true },
+    );
+  }
+
+  /**
+   * BE-OO-06: the sweep cancels an unpaid, gateway-prepaid online order that
+   * nobody has touched since `notTouchedSince` (30 minutes ago). Same cancel
+   * and side effects as a staff cancel (coupon release, delivery row, gateway
+   * guard), audited as `system`, with `timestamps.expiredAt` for the tracker.
+   * Re-checked under the order lock, so a payment that just started, a
+   * pending gateway attempt or a restaurant accept wins.
+   */
+  async expireUnpaidOrder(
+    businessId: string,
+    orderId: string,
+    notTouchedSince: Date,
+  ) {
+    return this.updateOrderStatus(
+      businessId,
+      orderId,
+      'system',
+      {
+        status: 'cancelled',
+        reason: 'Expired: not paid in time',
+      },
+      undefined,
+      { expireUnpaid: { notTouchedSince } },
     );
   }
 

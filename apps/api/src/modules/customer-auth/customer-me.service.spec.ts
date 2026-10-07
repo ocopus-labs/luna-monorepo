@@ -234,6 +234,73 @@ describe('CustomerMeService', () => {
         name: 'Res A',
       });
     });
+
+    describe('BE-DR-06 tracking token', () => {
+      const orderRow = (customerInfo: Record<string, unknown>, status = 'active') => ({
+        id: 'o-1',
+        orderNumber: 'ON-1',
+        status,
+        paymentStatus: 'pending',
+        orderChannel: 'online',
+        orderType: 'takeaway',
+        currency: 'INR',
+        balanceDue: 210,
+        items: [],
+        pricing: {},
+        createdAt: new Date(),
+        restaurantId: 'r-1',
+        customerId: 'c-1',
+        customerInfo: {
+          name: 'Asha',
+          phone: '+919876543210',
+          email: 'asha@example.test',
+          trackingToken: 'tok-1',
+          ...customerInfo,
+        },
+      });
+      beforeEach(() => {
+        prisma.customer.findMany.mockResolvedValue([
+          { id: 'c-1', restaurant: { slug: 'res-a', name: 'Res A' } },
+        ]);
+      });
+
+      it('is returned for an open order this account placed', async () => {
+        prisma.order.findMany.mockResolvedValue([
+          orderRow({ endCustomerId: 'ec-1' }),
+        ]);
+        const { orders } = await service.getOrders('ec-1', {});
+        expect(orders[0].trackingToken).toBe('tok-1');
+      });
+
+      it('is withheld for an order someone else placed on a shared Customer row', async () => {
+        prisma.order.findMany.mockResolvedValue([
+          orderRow({ endCustomerId: 'someone-else' }),
+          orderRow({}),
+        ]);
+        const { orders } = await service.getOrders('ec-1', {});
+        expect(orders.map((o) => o.trackingToken)).toEqual([null, null]);
+      });
+
+      it('is withheld once the order is closed', async () => {
+        prisma.order.findMany.mockResolvedValue([
+          orderRow({ endCustomerId: 'ec-1' }, 'completed'),
+        ]);
+        const { orders } = await service.getOrders('ec-1', {});
+        expect(orders[0].trackingToken).toBeNull();
+      });
+
+      it('never returns the order’s contact details', async () => {
+        prisma.order.findMany.mockResolvedValue([
+          orderRow({ endCustomerId: 'ec-1' }),
+        ]);
+        const { orders } = await service.getOrders('ec-1', {});
+        const text = JSON.stringify(orders);
+        expect(text).not.toContain('Asha');
+        expect(text).not.toContain('+919876543210');
+        expect(text).not.toContain('asha@example.test');
+        expect(orders[0]).not.toHaveProperty('customerInfo');
+      });
+    });
   });
 
   // --------------- listSessions ---------------
@@ -457,6 +524,81 @@ describe('CustomerMeService', () => {
         { name: 'Removed Item' },
         { name: 'Paused Item' },
       ]);
+    });
+
+    const burgerMenu = {
+      categories: {
+        items: [
+          {
+            id: 'm-b',
+            name: 'Burger',
+            price: 150,
+            modifiers: {
+              sizes: [{ id: 's-lg', name: 'Large', price: 50 }],
+              addOns: [{ id: 'a-ch', name: 'Cheese', price: 25 }],
+            },
+          },
+        ],
+        modifierGroups: [],
+      },
+    };
+    const burgerOrder = (modifiers: Record<string, unknown>) => ({
+      id: 'o-1',
+      items: [
+        { menuItemId: 'm-b', name: 'Burger', quantity: 2, modifiers },
+        // A line staff cancelled is not reordered.
+        { menuItemId: 'm-b', name: 'Burger', quantity: 1, status: 'cancelled' },
+      ],
+      customerId: 'c-1',
+      restaurantId: 'r-1',
+    });
+
+    it('ONL-FR-55: keeps the options (by id) at today’s prices', async () => {
+      prisma.order.findUnique.mockResolvedValue(
+        burgerOrder({
+          size: { id: 's-lg', name: 'Large', price: 40 },
+          addOns: [{ id: 'a-ch', name: 'Cheese', price: 20 }],
+          removals: ['Onion'],
+          specialInstructions: 'Well done',
+        }),
+      );
+      prisma.customer.findFirst.mockResolvedValue({
+        restaurant: { slug: 'res-a', name: 'Res A' },
+      });
+      prisma.menuItem.findFirst.mockResolvedValue(burgerMenu);
+
+      const result = await service.reorder('ec-1', 'o-1');
+      expect(result.items).toHaveLength(1);
+      expect(result.items[0]).toMatchObject({
+        menuItemId: 'm-b',
+        quantity: 2,
+        basePrice: 150,
+        unitPrice: 225,
+        modifiers: {
+          size: { id: 's-lg', name: 'Large', price: 50 },
+          addOns: [{ id: 'a-ch', name: 'Cheese', price: 25 }],
+          removals: ['Onion'],
+          specialInstructions: 'Well done',
+        },
+      });
+      expect(result.items[0].optionsChanged).toBeUndefined();
+    });
+
+    it('a line whose option was deleted comes back plain, flagged optionsChanged', async () => {
+      prisma.order.findUnique.mockResolvedValue(
+        burgerOrder({ addOns: [{ id: 'a-gone', name: 'Bacon', price: 30 }] }),
+      );
+      prisma.customer.findFirst.mockResolvedValue({
+        restaurant: { slug: 'res-a', name: 'Res A' },
+      });
+      prisma.menuItem.findFirst.mockResolvedValue(burgerMenu);
+
+      const result = await service.reorder('ec-1', 'o-1');
+      expect(result.items[0]).toMatchObject({
+        unitPrice: 150,
+        optionsChanged: true,
+      });
+      expect(result.items[0].modifiers).toBeUndefined();
     });
   });
 });

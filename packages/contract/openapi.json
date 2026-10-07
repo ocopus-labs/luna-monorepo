@@ -4174,6 +4174,22 @@
         ],
         "type": "object"
       },
+      "CustomerQuoteDto": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CustomerOrderItemDto"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "DataExportResponseDto": {
         "properties": {
           "data": {
@@ -4871,6 +4887,7 @@
       "GenerateCustomerPaymentQrDto": {
         "properties": {
           "amount": {
+            "description": "Only without `trackingToken`: with one, the amount is the order's balance\ndue and this is ignored (CUS-29).",
             "maximum": 500000,
             "minimum": 0.01,
             "type": "number"
@@ -4878,11 +4895,13 @@
           "note": {
             "maxLength": 255,
             "type": "string"
+          },
+          "trackingToken": {
+            "description": "The placed order to collect for; its balance due is the QR amount.",
+            "maxLength": 64,
+            "type": "string"
           }
         },
-        "required": [
-          "amount"
-        ],
         "type": "object"
       },
       "GenerateDailyReportDto": {
@@ -6029,6 +6048,43 @@
         ],
         "type": "object"
       },
+      "OnlineQuoteDto": {
+        "properties": {
+          "couponCode": {
+            "maxLength": 40,
+            "type": "string"
+          },
+          "deliveryLocation": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DeliveryLocationDto"
+              }
+            ],
+            "description": "Delivery: the map pin the zone and fee are resolved from (BE-24)."
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OnlineOrderItemDto"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "type": "array"
+          },
+          "orderType": {
+            "enum": [
+              "delivery",
+              "takeaway"
+            ],
+            "pattern": "^(takeaway|delivery)$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "items",
+          "orderType"
+        ],
+        "type": "object"
+      },
       "OnlineStripeIntentDto": {
         "properties": {
           "amount": {
@@ -6500,6 +6556,23 @@
           "customerInfo",
           "createdAt",
           "updatedAt"
+        ],
+        "type": "object"
+      },
+      "OrderFeedbackDto": {
+        "properties": {
+          "comment": {
+            "maxLength": 1000,
+            "type": "string"
+          },
+          "rating": {
+            "maximum": 5,
+            "minimum": 1,
+            "type": "number"
+          }
+        },
+        "required": [
+          "rating"
         ],
         "type": "object"
       },
@@ -27070,6 +27143,40 @@
         ]
       }
     },
+    "/api/v1/order-online/{slug}/quote": {
+      "post": {
+        "operationId": "OnlineOrderController_quote",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OnlineQuoteDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Price the cart before checkout (BE-02): lines, pricing (tax, discount,\ndelivery fee), coupon, delivery zone, store state and blockers. Writes\nnothing. Debounced by the client; the throttle allows one quote per\nkeystroke burst.",
+        "tags": [
+          "OnlineOrder"
+        ]
+      }
+    },
     "/api/v1/order-online/{slug}/reviews": {
       "post": {
         "operationId": "ReviewController_submit",
@@ -27240,6 +27347,30 @@
         ]
       }
     },
+    "/api/v1/public/order/track/{trackingToken}/cancel": {
+      "post": {
+        "operationId": "CustomerOrderController_cancelOrder",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "trackingToken",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "The customer cancels their own order while it is unpaid and the\nrestaurant hasn't accepted it (Q3, CUS-13c). 409 `ORDER_NOT_CANCELLABLE`\notherwise. Returns the updated tracking view.",
+        "tags": [
+          "CustomerOrder"
+        ]
+      }
+    },
     "/api/v1/public/order/track/{trackingToken}/feedback": {
       "post": {
         "operationId": "CustomerOrderController_submitFeedback",
@@ -27253,6 +27384,16 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderFeedbackDto"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "201": {
             "description": ""
@@ -27303,6 +27444,22 @@
           {
             "in": "path",
             "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "table",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "t",
             "required": true,
             "schema": {
               "type": "string"
@@ -27417,6 +27574,40 @@
             "description": ""
           }
         },
+        "tags": [
+          "CustomerOrder"
+        ]
+      }
+    },
+    "/api/v1/public/order/{slug}/quote": {
+      "post": {
+        "operationId": "CustomerOrderController_quoteCustomerOrder",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomerQuoteDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Price a QR cart exactly as place will (BE-02). Writes nothing.",
         "tags": [
           "CustomerOrder"
         ]

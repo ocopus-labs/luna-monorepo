@@ -172,10 +172,21 @@ export class UpdateOrderingSettingsDto {
 }
 
 export class GenerateCustomerPaymentQrDto {
+  /**
+   * Only without `trackingToken`: with one, the amount is the order's balance
+   * due and this is ignored (CUS-29).
+   */
+  @IsOptional()
   @IsNumber()
   @Min(0.01)
   @Max(500000)
-  amount: number;
+  amount?: number;
+
+  /** The placed order to collect for; its balance due is the QR amount. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  trackingToken?: string;
 
   @IsOptional()
   @IsString()
@@ -284,6 +295,59 @@ export class OnlineOrderCheckoutDto {
     message: 'idempotencyKey may contain letters, digits and _ . : - only',
   })
   idempotencyKey?: string;
+}
+
+/**
+ * The storefront cart to price (BE-02). Same line contract as checkout; no
+ * contact details, no idempotency key, nothing written.
+ */
+export class OnlineQuoteDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(50)
+  @ValidateNested({ each: true })
+  @Type(() => OnlineOrderItemDto)
+  items: OnlineOrderItemDto[];
+
+  @IsString()
+  @Matches(/^(takeaway|delivery)$/, {
+    message: 'orderType must be either takeaway or delivery',
+  })
+  orderType: 'takeaway' | 'delivery';
+
+  /** Delivery: the map pin the zone and fee are resolved from (BE-24). */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => DeliveryLocationDto)
+  deliveryLocation?: DeliveryLocationDto;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  couponCode?: string;
+}
+
+/** A QR table cart to price (BE-02). */
+export class CustomerQuoteDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(50)
+  @ValidateNested({ each: true })
+  @Type(() => CustomerOrderItemDto)
+  items: CustomerOrderItemDto[];
+}
+
+/** Tracker feedback (CUS-28): an integer rating and an optional comment. */
+export class OrderFeedbackDto {
+  @IsInt()
+  @Min(1)
+  @Max(5)
+  rating: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  comment?: string;
 }
 
 export class PreviewCouponDto {

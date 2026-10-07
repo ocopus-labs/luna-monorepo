@@ -20,6 +20,19 @@ export const ORDER_PAYMENT_METHODS = [
 ] as const;
 export type OrderPaymentMethod = (typeof ORDER_PAYMENT_METHODS)[number];
 
+/**
+ * What a customer may report as already paid from the QR checkout or the
+ * tracker (PRD 06 ONL-FR-44, Q5): UPI and bank transfer only; cards always go
+ * through a gateway. Bank transfer is the order method `net_banking`; the API
+ * also accepts `bank_transfer` as its alias.
+ */
+export const SELF_REPORT_PAYMENT_METHODS = [
+  'upi',
+  'net_banking',
+] as const satisfies readonly OrderPaymentMethod[];
+export type SelfReportPaymentMethod =
+  (typeof SELF_REPORT_PAYMENT_METHODS)[number];
+
 /** `Payment.status` (a payment row, not the order's derived status). */
 export const PAYMENT_STATUSES = [
   'pending',

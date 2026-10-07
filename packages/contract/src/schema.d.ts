@@ -6412,6 +6412,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/order-online/{slug}/quote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Price the cart before checkout (BE-02): lines, pricing (tax, discount,
+         *     delivery fee), coupon, delivery zone, store state and blockers. Writes
+         *     nothing. Debounced by the client; the throttle allows one quote per
+         *     keystroke burst.
+         */
+        post: operations["OnlineOrderController_quote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/order-online/{slug}/reviews": {
         parameters: {
             query?: never;
@@ -6486,6 +6508,27 @@ export interface paths {
         get: operations["CustomerOrderController_getOrderTracking"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/order/track/{trackingToken}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The customer cancels their own order while it is unpaid and the
+         *     restaurant hasn't accepted it (Q3, CUS-13c). 409 `ORDER_NOT_CANCELLABLE`
+         *     otherwise. Returns the updated tracking view.
+         */
+        post: operations["CustomerOrderController_cancelOrder"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6582,6 +6625,23 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["CustomerOrderController_placeCustomerOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/order/{slug}/quote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Price a QR cart exactly as place will (BE-02). Writes nothing. */
+        post: operations["CustomerOrderController_quoteCustomerOrder"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8335,6 +8395,9 @@ export interface components {
              */
             tableToken?: string;
         };
+        CustomerQuoteDto: {
+            items: components["schemas"]["CustomerOrderItemDto"][];
+        };
         DataExportResponseDto: {
             /** @description The export document; save it as JSON. */
             data: {
@@ -8527,8 +8590,14 @@ export interface components {
             attempt: components["schemas"]["GatewayAttemptDto"] | null;
         };
         GenerateCustomerPaymentQrDto: {
-            amount: number;
+            /**
+             * @description Only without `trackingToken`: with one, the amount is the order's balance
+             *     due and this is ignored (CUS-29).
+             */
+            amount?: number;
             note?: string;
+            /** @description The placed order to collect for; its balance due is the QR amount. */
+            trackingToken?: string;
         };
         GenerateDailyReportDto: {
             /** Format: date-time */
@@ -8863,6 +8932,14 @@ export interface components {
             name: string;
             quantity: number;
         };
+        OnlineQuoteDto: {
+            couponCode?: string;
+            /** @description Delivery: the map pin the zone and fee are resolved from (BE-24). */
+            deliveryLocation?: components["schemas"]["DeliveryLocationDto"];
+            items: components["schemas"]["OnlineOrderItemDto"][];
+            /** @enum {string} */
+            orderType: "delivery" | "takeaway";
+        };
         OnlineStripeIntentDto: {
             /** @description Ignored (server total is charged). Kept so existing clients validate. */
             amount?: number;
@@ -9017,6 +9094,10 @@ export interface components {
             tableNumber?: string | null;
             /** Format: date-time */
             updatedAt: string;
+        };
+        OrderFeedbackDto: {
+            comment?: string;
+            rating: number;
         };
         OrderItemDto: {
             basePrice: number;
@@ -20869,6 +20950,29 @@ export interface operations {
             };
         };
     };
+    OnlineOrderController_quote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OnlineQuoteDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     ReviewController_submit: {
         parameters: {
             query?: never;
@@ -20983,7 +21087,7 @@ export interface operations {
             };
         };
     };
-    CustomerOrderController_submitFeedback: {
+    CustomerOrderController_cancelOrder: {
         parameters: {
             query?: never;
             header?: never;
@@ -20993,6 +21097,29 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CustomerOrderController_submitFeedback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trackingToken: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderFeedbackDto"];
+            };
+        };
         responses: {
             201: {
                 headers: {
@@ -21027,7 +21154,10 @@ export interface operations {
     };
     CustomerOrderController_getPublicBusinessInfo: {
         parameters: {
-            query?: never;
+            query: {
+                table: string;
+                t: string;
+            };
             header?: never;
             path: {
                 slug: string;
@@ -21110,6 +21240,29 @@ export interface operations {
                 content: {
                     "application/json": Record<string, never>;
                 };
+            };
+        };
+    };
+    CustomerOrderController_quoteCustomerOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomerQuoteDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

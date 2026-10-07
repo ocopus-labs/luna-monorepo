@@ -1,10 +1,12 @@
 import {
   Controller,
   Get,
+  HttpCode,
   Post,
   Put,
   Body,
   Param,
+  Query,
   UsePipes,
   ValidationPipe,
 } from '@nestjs/common';
@@ -21,6 +23,8 @@ import { CustomerOrderService } from './customer-order.service';
 import {
   CustomerPlaceOrderDto,
   CustomerPaymentDto,
+  CustomerQuoteDto,
+  OrderFeedbackDto,
   UpdateOrderingSettingsDto,
   GenerateCustomerPaymentQrDto,
   CreatePaymentCheckoutDto,
@@ -39,8 +43,16 @@ export class CustomerOrderController {
     short: { ttl: 2000, limit: 5 },
     medium: { ttl: 60000, limit: 30 },
   })
-  async getPublicBusinessInfo(@Param('slug') slug: string) {
-    return this.customerOrderService.getPublicBusinessInfo(slug);
+  async getPublicBusinessInfo(
+    @Param('slug') slug: string,
+    @Query('table') table?: string,
+    @Query('t') tableToken?: string,
+  ) {
+    return this.customerOrderService.getPublicBusinessInfo(
+      slug,
+      table?.slice(0, 20),
+      tableToken?.slice(0, 64),
+    );
   }
 
   @Get('public/order/:slug/menu')
@@ -51,6 +63,21 @@ export class CustomerOrderController {
   })
   async getPublicMenu(@Param('slug') slug: string) {
     return this.customerOrderService.getPublicMenu(slug);
+  }
+
+  /** Price a QR cart exactly as place will (BE-02). Writes nothing. */
+  @Post('public/order/:slug/quote')
+  @HttpCode(200)
+  @AllowAnonymous()
+  @Throttle({
+    short: { ttl: 2000, limit: 6 },
+    medium: { ttl: 60000, limit: 60 },
+  })
+  async quoteCustomerOrder(
+    @Param('slug') slug: string,
+    @Body() dto: CustomerQuoteDto,
+  ) {
+    return this.customerOrderService.quoteCustomerOrder(slug, dto);
   }
 
   @Post('public/order/:slug/place')
@@ -77,6 +104,22 @@ export class CustomerOrderController {
   })
   async getOrderTracking(@Param('trackingToken') trackingToken: string) {
     return this.customerOrderService.getOrderByToken(trackingToken);
+  }
+
+  /**
+   * The customer cancels their own order while it is unpaid and the
+   * restaurant hasn't accepted it (Q3, CUS-13c). 409 `ORDER_NOT_CANCELLABLE`
+   * otherwise. Returns the updated tracking view.
+   */
+  @Post('public/order/track/:trackingToken/cancel')
+  @HttpCode(200)
+  @AllowAnonymous()
+  @Throttle({
+    short: { ttl: 5000, limit: 2 },
+    medium: { ttl: 60000, limit: 5 },
+  })
+  async cancelOrder(@Param('trackingToken') trackingToken: string) {
+    return this.customerOrderService.cancelByCustomer(trackingToken);
   }
 
   @Post('public/order/track/:trackingToken/payment')
@@ -106,6 +149,7 @@ export class CustomerOrderController {
       slug,
       dto.amount,
       dto.note,
+      dto.trackingToken,
     );
   }
 
@@ -142,7 +186,7 @@ export class CustomerOrderController {
   })
   async submitFeedback(
     @Param('trackingToken') trackingToken: string,
-    @Body() body: { rating: number; comment?: string },
+    @Body() body: OrderFeedbackDto,
   ) {
     return this.customerOrderService.submitFeedback(trackingToken, body);
   }

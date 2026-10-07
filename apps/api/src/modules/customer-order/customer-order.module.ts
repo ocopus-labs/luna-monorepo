@@ -3,6 +3,7 @@ import { CustomerOrderController } from './customer-order.controller';
 import { CustomerOrderService } from './customer-order.service';
 import { OnlineOrderController } from './online-order.controller';
 import { OnlineOrderService } from './online-order.service';
+import { OnlineOrderExpiryService } from './online-order-expiry.service';
 import { PrismaModule } from 'src/modules/prisma/prisma.module';
 import { OrderModule } from 'src/modules/order/order.module';
 import { QrModule } from 'src/modules/qr/qr.module';
@@ -28,7 +29,11 @@ import { CouponModule } from 'src/modules/coupon';
     CouponModule,
   ],
   controllers: [CustomerOrderController, OnlineOrderController],
-  providers: [CustomerOrderService, OnlineOrderService],
+  providers: [
+    CustomerOrderService,
+    OnlineOrderService,
+    OnlineOrderExpiryService,
+  ],
   exports: [CustomerOrderService, OnlineOrderService],
 })
 export class CustomerOrderModule {}

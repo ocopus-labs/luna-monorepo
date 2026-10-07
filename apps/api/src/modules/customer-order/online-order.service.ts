@@ -9,14 +9,12 @@ import {
 } from '@nestjs/common';
 import { readSettingsForUpdate } from 'src/lib/common/utils/business-settings.util';
 import { resolveAttachedModifierGroups } from 'src/lib/common/utils/item-modifier-groups.util';
-import { assertComboSellable } from 'src/modules/order/order-line-pricing';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { createPendingDelivery } from 'src/modules/delivery/delivery-record';
-import { resolveDeliveryCharge } from 'src/modules/delivery/delivery-zone-charge';
 import {
-  resolveLineModifiers,
-  type ModifierMenuGroup,
-} from 'src/modules/order/order-modifier-validation';
+  resolveDeliveryCharge,
+  type DeliveryCharge,
+} from 'src/modules/delivery/delivery-zone-charge';
 import { OrderGateway } from 'src/modules/order/order.gateway';
 import { UsageTrackingService } from 'src/modules/subscription/usage-tracking.service';
 import { DodoService } from 'src/modules/subscription/dodo/dodo.service';
@@ -28,19 +26,35 @@ import {
   RazorpayService,
   RazorpaySettlementService,
 } from 'src/modules/payment';
-import {
-  businessPricingSettings,
-  lineTaxInfo,
-  priceOrder,
-  toPricingLines,
-  type TaxContext,
-} from 'src/modules/tax/utils/order-pricing';
+import { priceOrder, toPricingLines } from 'src/modules/tax/utils/order-pricing';
 import {
   CONTACT_RESTAURANT_MESSAGE,
+  markPaymentStarted,
   recordUnappliedCaptureAlert,
-  roundMoney,
 } from 'src/lib/payments';
+import {
+  storeOpenState,
+  type StoreOpenState,
+} from 'src/lib/common/utils/store-hours.util';
+import type { BusinessHours } from 'src/lib/common/utils/business-hours.util';
+import {
+  applyCartTax,
+  loadCustomerMenu,
+  quoteLines,
+  resolveCartItems,
+} from './customer-cart-pricing';
+import {
+  belowMinimumBlocker,
+  deliveryBlockerFrom,
+  exceptionMessage,
+  onlineOrderingDisabled,
+  orderTypeBlocker,
+  storeClosed,
+  storeClosedBlocker,
+  type OrderBlocker,
+} from './online-order-rules';
 import { Prisma } from '@prisma/client';
+import { resolveBusinessPalette } from '@ocopus/domain';
 import { v4 as uuidv4 } from 'uuid';
 import {
   assertBusinessPubliclyUsable,
@@ -60,6 +74,7 @@ import {
 } from './interfaces';
 import type {
   OnlineOrderCheckoutDto,
+  OnlineQuoteDto,
   UpdateOnlineOrderingSettingsDto,
 } from './dto';
 import type {
@@ -95,6 +110,57 @@ export class OnlineOrderService {
 
   // ==================== Helpers ====================
 
+  /** Open / closed / opens-at, from the outlet's hours in its own zone. */
+  private storeState(restaurant: {
+    settings: unknown;
+    timezone?: string | null;
+  }): StoreOpenState {
+    const settings = (restaurant.settings ?? {}) as Record<string, unknown>;
+    return storeOpenState(
+      (settings.businessHours as BusinessHours | undefined) ?? null,
+      restaurant.timezone,
+    );
+  }
+
+  /**
+   * Tax and one pricing pass over resolved lines: discount, then tax on the
+   * discounted value, then the delivery fee (shared with POS,
+   * tax/utils/order-pricing.ts). The quote and the checkout both price here,
+   * so what the customer is shown is what they are charged (BE-02, G2).
+   */
+  private async priceOnlineCart(
+    restaurant: { id: string; settings: unknown },
+    orderItems: OrderItem[],
+    menuItemMap: Map<string, any>,
+    delivery: DeliveryCharge | null,
+    couponResult: CouponResult | null,
+  ): Promise<{ pricing: OrderPricing; deliveryFeeWaived: boolean }> {
+    const taxContext = await applyCartTax(
+      { taxService: this.taxService, logger: this.logger },
+      restaurant,
+      orderItems,
+      menuItemMap,
+    );
+    // A free-delivery coupon waives the zone fee; the fee is a pricing line
+    // computed here, never settled out of band (BE-24).
+    const deliveryFeeWaived = couponResult?.freeDelivery === true;
+    const deliveryFee = delivery && !deliveryFeeWaived ? delivery.fee : 0;
+    const pricing: OrderPricing = priceOrder({
+      lines: toPricingLines(orderItems),
+      ...(couponResult?.discountAmount
+        ? {
+            discount: {
+              type: 'fixed' as const,
+              value: couponResult.discountAmount,
+            },
+          }
+        : {}),
+      ...(deliveryFee > 0 && { deliveryFee }),
+      tax: taxContext,
+    });
+    return { pricing, deliveryFeeWaived };
+  }
+
   private getOnlineOrderingConfig(
     settings: Record<string, unknown>,
   ): OnlineOrderingConfig {
@@ -122,11 +188,7 @@ export class OnlineOrderService {
     const settings = restaurant.settings as Record<string, unknown>;
     const onlineConfig = this.getOnlineOrderingConfig(settings);
 
-    if (!onlineConfig.enabled) {
-      throw new BadRequestException(
-        'Online ordering is not enabled for this business',
-      );
-    }
+    if (!onlineConfig.enabled) throw onlineOrderingDisabled();
 
     const menuData = await this.prisma.menuItem.findFirst({
       where: { restaurantId: restaurant.id },
@@ -144,9 +206,9 @@ export class OnlineOrderService {
       modifierGroups?: any[];
     };
     const cats = data?.categories || [];
-    const items = (data?.items || []).filter(
-      (item: any) => item.isAvailable !== false,
-    );
+    // Sold-out items stay on the menu, flagged, so the storefront can show
+    // them as sold out (BE-OO-17); checkout still refuses them.
+    const items = data?.items || [];
 
     // Per-item rating aggregates (avg + count), keyed by menu-item id.
     const ratingRows = await this.prisma.menuItemReview.groupBy({
@@ -189,8 +251,13 @@ export class OnlineOrderService {
               data?.modifierGroups,
             ),
             tags: item.tags || [],
+            isAvailable: item.isAvailable !== false,
             ...(ratingMap.get(item.id) ?? { avgRating: null, reviewCount: 0 }),
-          })),
+          }))
+          // Available first, the menu's order kept within each group.
+          .sort(
+            (a: any, b: any) => Number(b.isAvailable) - Number(a.isAvailable),
+          ),
       }))
       .filter((cat: any) => cat.items.length > 0);
 
@@ -209,6 +276,8 @@ export class OnlineOrderService {
         logo: true,
         description: true,
         settings: true,
+        currency: true,
+        timezone: true,
       },
     });
 
@@ -218,11 +287,11 @@ export class OnlineOrderService {
     const settings = restaurant.settings as Record<string, unknown>;
     const onlineConfig = this.getOnlineOrderingConfig(settings);
 
-    if (!onlineConfig.enabled) {
-      throw new BadRequestException(
-        'Online ordering is not enabled for this business',
-      );
-    }
+    if (!onlineConfig.enabled) throw onlineOrderingDisabled();
+
+    // Server-computed open / closed / opens-at (BE-24, Q2): the storefront
+    // shows this and never evaluates `businessHours` itself.
+    const store = this.storeState(restaurant);
 
     // Get delivery zones if delivery is accepted
     let deliveryZones: any[] = [];
@@ -241,7 +310,9 @@ export class OnlineOrderService {
       }
     }
 
-    const currency = (settings?.currency as string) || 'INR';
+    // The column is the source of truth (checkout charges in it).
+    const currency =
+      restaurant.currency || (settings?.currency as string) || 'INR';
     const businessHours = (settings?.businessHours as any) || null;
 
     // Look up per-business payment gateway credentials. We only expose public
@@ -280,6 +351,15 @@ export class OnlineOrderService {
         logo: restaurant.logo,
         description: restaurant.description,
         currency,
+        timezone: store.timezone,
+        // The restaurant's accent on its own storefront (BE-OO-16).
+        palette: resolveBusinessPalette(settings?.palette),
+      },
+      store: {
+        isOpen: store.isOpen,
+        nextOpenAt: store.nextOpenAt,
+        closesAt: store.closesAt,
+        hoursConfigured: store.hoursConfigured,
       },
       onlineOrdering: {
         enabled: onlineConfig.enabled,
@@ -387,6 +467,9 @@ export class OnlineOrderService {
     }
     const currency = order.currency || 'INR';
     await this.assertGatewayAvailable(restaurant.id, 'stripe');
+    // A payment is starting: recorded under the order lock so neither a
+    // customer cancel nor the unpaid-order sweep can cancel under it.
+    await markPaymentStarted(this.prisma, restaurant.id, order.id, 'stripe');
 
     // Create payment intent via per-business Stripe credentials
     const result = await this.stripeGateway.createPaymentIntentForBusiness(
@@ -427,6 +510,9 @@ export class OnlineOrderService {
       },
     });
     if (!order) throw new NotFoundException('Order not found or already paid');
+    if (order.status === 'cancelled') {
+      throw new BadRequestException('This order was cancelled');
+    }
 
     // The server total is what gets charged. dto.amount is only checked so a
     // client showing a stale price gets an error instead of a surprise.
@@ -440,6 +526,8 @@ export class OnlineOrderService {
     }
 
     await this.assertGatewayAvailable(restaurant.id, 'razorpay');
+    // A payment is starting (see markPaymentStarted).
+    await markPaymentStarted(this.prisma, restaurant.id, order.id, 'razorpay');
 
     // Create Razorpay order via per-business credentials.
     // RazorpayService.createOrderForBusiness converts to paise internally
@@ -583,6 +671,7 @@ export class OnlineOrderService {
         name: true,
         settings: true,
         currency: true,
+        timezone: true,
       },
     });
 
@@ -592,11 +681,7 @@ export class OnlineOrderService {
     const settings = restaurant.settings as Record<string, unknown>;
     const onlineConfig = this.getOnlineOrderingConfig(settings);
 
-    if (!onlineConfig.enabled) {
-      throw new BadRequestException(
-        'Online ordering is not enabled for this business',
-      );
-    }
+    if (!onlineConfig.enabled) throw onlineOrderingDisabled();
 
     // Idempotent retry (BE-01), before the per-phone cooldown and the order
     // limit: a retry of a checkout that went through must return that order,
@@ -615,17 +700,14 @@ export class OnlineOrderService {
       if (replay) return replay;
     }
 
+    // Closed stores take no orders (BE-24, ONL-FR-09). Checked after the
+    // replay: a retry of an order placed just before closing returns it.
+    const store = this.storeState(restaurant);
+    if (!store.isOpen) throw storeClosed(store);
+
     // Validate order type
-    if (dto.orderType === 'delivery' && !onlineConfig.acceptsDelivery) {
-      throw new BadRequestException(
-        'Delivery orders are not accepted by this business',
-      );
-    }
-    if (dto.orderType === 'takeaway' && !onlineConfig.acceptsTakeaway) {
-      throw new BadRequestException(
-        'Takeaway orders are not accepted by this business',
-      );
-    }
+    const typeBlock = orderTypeBlocker(onlineConfig, dto.orderType);
+    if (typeBlock) throw new BadRequestException(typeBlock);
 
     // Delivery requires an address
     if (dto.orderType === 'delivery' && !dto.deliveryAddress) {
@@ -636,9 +718,11 @@ export class OnlineOrderService {
 
     // Validate payment method
     if (!onlineConfig.acceptedPaymentMethods.includes(dto.paymentMethod)) {
-      throw new BadRequestException(
-        `Payment method "${dto.paymentMethod}" is not accepted. Accepted: ${onlineConfig.acceptedPaymentMethods.join(', ')}`,
-      );
+      throw new BadRequestException({
+        code: 'PAYMENT_METHOD_NOT_ACCEPTED',
+        message: `Payment method "${dto.paymentMethod}" is not accepted. Accepted: ${onlineConfig.acceptedPaymentMethods.join(', ')}`,
+        details: { accepted: onlineConfig.acceptedPaymentMethods },
+      });
     }
 
     // Per-phone spam protection
@@ -654,83 +738,17 @@ export class OnlineOrderService {
       );
     }
 
-    // Server-side price validation
-    const menuData = await this.prisma.menuItem.findFirst({
-      where: { restaurantId: restaurant.id },
-      orderBy: { createdAt: 'asc' },
-      select: { categories: true },
-    });
-    const menuJson = menuData?.categories as unknown as {
-      categories: any[];
-      items: any[];
-      modifierGroups?: ModifierMenuGroup[];
-    } | null;
-    const allMenuItems: any[] = menuJson?.items || [];
-    // Each line's options as the menu has them (id, name, price), by index.
-    const resolvedModifiers: ReturnType<typeof resolveLineModifiers>[] = [];
+    // Server-side price validation: the same resolution the quote runs.
+    const menuJson = await loadCustomerMenu(this.prisma, restaurant.id);
+    const { orderItems, menuItemMap } = resolveCartItems(
+      menuJson,
+      dto.items,
+      this.logger,
+    );
 
-    const menuItemMap = new Map<string, any>();
-    for (const mi of allMenuItems) {
-      menuItemMap.set(mi.id, mi);
-    }
-
-    for (const dtoItem of dto.items) {
-      const menuItem = menuItemMap.get(dtoItem.menuItemId);
-      if (!menuItem) {
-        throw new BadRequestException(
-          `Menu item "${dtoItem.name}" is no longer available`,
-        );
-      }
-      if (menuItem.isAvailable === false) {
-        throw new BadRequestException(
-          `"${menuItem.name}" is currently unavailable`,
-        );
-      }
-      if (Math.abs(menuItem.price - dtoItem.basePrice) > 0.01) {
-        this.logger.warn(
-          `Price mismatch for ${dtoItem.menuItemId}: client=${dtoItem.basePrice}, actual=${menuItem.price}`,
-        );
-        throw new BadRequestException(
-          `Price for "${menuItem.name}" has changed. Please refresh and try again.`,
-        );
-      }
-      // Same contract as POS (CUS-17): a combo needs every component; each
-      // option is the item's own or on a group attached to it (BE-43),
-      // available, at its current price, within the group's rules.
-      assertComboSellable(menuItem, menuItemMap);
-      resolvedModifiers.push(
-        resolveLineModifiers(
-          menuItem,
-          menuJson?.modifierGroups,
-          dtoItem.modifiers,
-          resolvedModifiers.length,
-        ),
-      );
-    }
-
-    // Build order items using verified server-side prices
     const orderNumber = generateOrderNumber();
     const now = new Date().toISOString();
     const trackingToken = uuidv4();
-
-    const orderItems: OrderItem[] = dto.items.map((item, index) => {
-      const menuItem = menuItemMap.get(item.menuItemId)!;
-      const resolved = resolvedModifiers[index];
-      return {
-        id: uuidv4(),
-        menuItemId: item.menuItemId,
-        name: menuItem.name,
-        quantity: item.quantity,
-        basePrice: menuItem.price,
-        // Menu prices only: the item's and each resolved option's.
-        totalPrice: roundMoney(
-          (Number(menuItem.price) + resolved.unitPrice) * item.quantity,
-        ),
-        ...(resolved.modifiers && { modifiers: resolved.modifiers }),
-        status: 'pending' as const,
-        categoryId: menuItem.categoryId as string | undefined,
-      };
-    });
 
     // Validate minimum order amount
     const subtotal = orderItems.reduce((sum, item) => sum + item.totalPrice, 0);
@@ -746,14 +764,8 @@ export class OnlineOrderService {
             Math.round(subtotal * 100) / 100,
           )
         : null;
-    if (
-      onlineConfig.minOrderAmount > 0 &&
-      subtotal < onlineConfig.minOrderAmount
-    ) {
-      throw new BadRequestException(
-        `Minimum order amount is ${onlineConfig.minOrderAmount}. Your order total is ${subtotal}.`,
-      );
-    }
+    const minBlock = belowMinimumBlocker(onlineConfig.minOrderAmount, subtotal);
+    if (minBlock) throw new BadRequestException(minBlock);
 
     // Find or create customer by phone; if a verified end-customer session is
     // present, use the linker so loyalty/order history stitches together.
@@ -827,55 +839,14 @@ export class OnlineOrderService {
       );
     }
 
-    // Per-line tax rate (the item's own rate under a tax regime), then one
-    // pricing pass: discount → service charge → tax on the discounted value,
-    // shared with POS (tax/utils/order-pricing.ts). Prepared food is restaurant
-    // *service*, so the place of supply is the restaurant's own location
-    // (intra-state CGST+SGST) — no customer region is passed.
-    let taxContext: TaxContext = { mode: 'flat' };
-    let regimeDefaultRate = 0;
-    const flatRate = businessPricingSettings(restaurant.settings).taxRate;
-    try {
-      const taxSettings = await this.taxService.getSettings(restaurant.id);
-      if (taxSettings.enabled) {
-        taxContext = {
-          mode: 'regime',
-          regime: taxSettings.regime,
-          regionCode: taxSettings.regionCode,
-        };
-        regimeDefaultRate = taxSettings.defaultTaxRate;
-      }
-    } catch (err) {
-      this.logger.warn(`Tax calculation skipped: ${err}`);
-    }
-    for (const item of orderItems) {
-      // Same rate source as POS: the regime when set, else settings.taxRate.
-      const info = lineTaxInfo(taxContext, menuItemMap.get(item.menuItemId), {
-        regimeDefaultRate,
-        flatRate,
-      });
-      item.taxRate = info.taxRate;
-      if (info.taxCode) item.taxCode = info.taxCode;
-    }
-
-    // A free-delivery coupon waives the zone fee; the fee is a pricing line
-    // computed here, never settled out of band (BE-24).
-    const deliveryFeeWaived = couponResult?.freeDelivery === true;
-    const deliveryFee = delivery && !deliveryFeeWaived ? delivery.fee : 0;
-
-    const pricing: OrderPricing = priceOrder({
-      lines: toPricingLines(orderItems),
-      ...(couponResult?.discountAmount
-        ? {
-            discount: {
-              type: 'fixed' as const,
-              value: couponResult.discountAmount,
-            },
-          }
-        : {}),
-      ...(deliveryFee > 0 && { deliveryFee }),
-      tax: taxContext,
-    });
+    // Per-line tax rate, then one pricing pass shared with the quote and POS.
+    const { pricing, deliveryFeeWaived } = await this.priceOnlineCart(
+      restaurant,
+      orderItems,
+      menuItemMap,
+      delivery,
+      couponResult,
+    );
 
     const discountsApplied = couponResult
       ? [
@@ -944,6 +915,10 @@ export class OnlineOrderService {
               email: dto.customerEmail || null,
               trackingToken,
               paymentMethod: dto.paymentMethod,
+              // The account that placed it: only that account sees the
+              // tracking token in its history (the per-restaurant Customer
+              // may be shared through an unverified phone).
+              endCustomerId: (endCustomer?.id as string | undefined) ?? null,
             } as object,
             items: orderItems as unknown as object[],
             pricing: pricing as unknown as object,
@@ -1116,6 +1091,192 @@ export class OnlineOrderService {
     };
   }
 
+  // ==================== Public Quote ====================
+
+  /**
+   * The storefront's priced cart, before anything is written (BE-02, PRD 06
+   * ONL-FR-12). Same resolution and pricing pass as `checkout`, so the quoted
+   * `pricing.total` is the amount the order is created for, delivery fee and
+   * coupon included.
+   *
+   * Line-contract violations (unknown or unavailable item, changed price, bad
+   * option) are still a 400 `ORDER_ITEM_INVALID` with `details.lineIndex`, so
+   * the cart can flag the line. Everything that is about the *order* rather
+   * than a line (closed, order type off, below a minimum, pin missing or out
+   * of zone) comes back as a `blocker` with the rest of the quote, so the page
+   * can show the total and say why Place is disabled. A coupon that doesn't
+   * apply is reported on `coupon` and the rest is priced without it.
+   */
+  async quote(
+    slug: string,
+    dto: OnlineQuoteDto,
+    endCustomer?: Record<string, unknown>,
+  ) {
+    const restaurant = await this.prisma.restaurant.findUnique({
+      where: { slug },
+      select: {
+        status: true,
+        id: true,
+        settings: true,
+        currency: true,
+        timezone: true,
+      },
+    });
+    assertBusinessPubliclyUsable(restaurant?.status);
+
+    const settings = restaurant.settings as Record<string, unknown>;
+    const onlineConfig = this.getOnlineOrderingConfig(settings);
+    if (!onlineConfig.enabled) throw onlineOrderingDisabled();
+
+    const blockers: OrderBlocker[] = [];
+    const store = this.storeState(restaurant);
+    if (!store.isOpen) blockers.push(storeClosedBlocker(store));
+    const typeBlock = orderTypeBlocker(onlineConfig, dto.orderType);
+    if (typeBlock) blockers.push(typeBlock);
+
+    const menuJson = await loadCustomerMenu(this.prisma, restaurant.id);
+    const { orderItems, menuItemMap } = resolveCartItems(
+      menuJson,
+      dto.items,
+      this.logger,
+    );
+    const subtotal = orderItems.reduce((sum, item) => sum + item.totalPrice, 0);
+
+    let delivery: DeliveryCharge | null = null;
+    if (dto.orderType === 'delivery') {
+      try {
+        delivery = await resolveDeliveryCharge(
+          this.prisma,
+          restaurant.id,
+          dto.deliveryLocation,
+          Math.round(subtotal * 100) / 100,
+        );
+      } catch (error) {
+        const blocker = deliveryBlockerFrom(error);
+        if (!blocker) throw error;
+        blockers.push(blocker);
+        // Below the zone minimum: the pin is fine, so the fee is still known
+        // and belongs in the quote the customer sees.
+        if (blocker.code === 'DELIVERY_BELOW_MINIMUM') {
+          delivery = await resolveDeliveryCharge(
+            this.prisma,
+            restaurant.id,
+            dto.deliveryLocation,
+            null,
+          );
+        }
+      }
+    }
+    const minBlock = belowMinimumBlocker(onlineConfig.minOrderAmount, subtotal);
+    if (minBlock) blockers.push(minBlock);
+
+    let couponResult: CouponResult | null = null;
+    let coupon:
+      | {
+          code: string;
+          applied: true;
+          description: string | null;
+          discountAmount: number;
+          freeDelivery: boolean;
+          checkedAtPlace: boolean;
+        }
+      | { code: string; applied: false; reason: string }
+      | null = null;
+    if (dto.couponCode?.trim()) {
+      const endCustomerId = endCustomer?.id as string | undefined;
+      try {
+        couponResult = await this.couponService.validateAndCompute(
+          restaurant.id,
+          dto.couponCode,
+          {
+            subtotal,
+            orderType: dto.orderType,
+            endCustomerId,
+            isFirstOrder: await this.isFirstOrderFor(
+              restaurant.id,
+              endCustomerId,
+            ),
+          },
+        );
+        coupon = {
+          code: couponResult.coupon.code,
+          applied: true,
+          description: couponResult.coupon.description ?? null,
+          discountAmount: couponResult.discountAmount,
+          freeDelivery: couponResult.freeDelivery,
+          // A guest's first-order / per-customer limits are only known from
+          // the phone at checkout, which may still refuse the code.
+          checkedAtPlace:
+            !endCustomerId &&
+            (couponResult.coupon.firstOrderOnly === true ||
+              couponResult.coupon.perCustomerLimit != null),
+        };
+      } catch (error) {
+        if (!(error instanceof BadRequestException)) throw error;
+        coupon = {
+          code: dto.couponCode.trim().toUpperCase(),
+          applied: false,
+          reason: exceptionMessage(error),
+        };
+      }
+    }
+
+    const { pricing } = await this.priceOnlineCart(
+      restaurant,
+      orderItems,
+      menuItemMap,
+      delivery,
+      couponResult,
+    );
+
+    return {
+      currency: restaurant.currency || 'INR',
+      orderType: dto.orderType,
+      lines: quoteLines(orderItems),
+      pricing,
+      coupon,
+      delivery: delivery
+        ? {
+            zoneId: delivery.zoneId,
+            zoneName: delivery.zoneName,
+            fee: delivery.fee,
+            feeWaived: couponResult?.freeDelivery === true,
+            estimatedMinutes: delivery.estimatedMinutes,
+            minOrderAmount: delivery.minOrderAmount,
+          }
+        : null,
+      minOrderAmount: onlineConfig.minOrderAmount,
+      store: {
+        isOpen: store.isOpen,
+        nextOpenAt: store.nextOpenAt,
+        closesAt: store.closesAt,
+      },
+      blockers,
+      canPlace: blockers.length === 0,
+    };
+  }
+
+  /**
+   * First-order status for a signed-in customer (firstOrderOnly coupons),
+   * keyed on the per-restaurant Customer linked to the end customer; unknown
+   * (undefined) for guests, whose phone isn't known until checkout.
+   */
+  private async isFirstOrderFor(
+    restaurantId: string,
+    endCustomerId: string | undefined,
+  ): Promise<boolean | undefined> {
+    if (!endCustomerId) return undefined;
+    const linked = await this.prisma.customer.findFirst({
+      where: { restaurantId, endCustomerId },
+      select: { id: true },
+    });
+    if (!linked) return true;
+    const priorOrders = await this.prisma.order.count({
+      where: OnlineOrderService.priorOrdersWhere(restaurantId, linked.id),
+    });
+    return priorOrders === 0;
+  }
+
   // ==================== Coupon Preview ====================
 
   /**
@@ -1136,24 +1297,13 @@ export class OnlineOrderService {
     });
     assertBusinessPubliclyUsable(restaurant?.status);
 
-    let isFirstOrder: boolean | undefined;
     const endCustomerId = endCustomer?.id as string | undefined;
-    if (endCustomerId) {
-      // Prior orders are keyed on the per-restaurant Customer, linked from the
-      // end-customer's verified phone. Fall back to "unknown" if unlinked.
-      const linked = await this.prisma.customer.findFirst({
-        where: { restaurantId: restaurant.id, endCustomerId },
-        select: { id: true },
-      });
-      if (linked) {
-        const priorOrders = await this.prisma.order.count({
-          where: OnlineOrderService.priorOrdersWhere(restaurant.id, linked.id),
-        });
-        isFirstOrder = priorOrders === 0;
-      } else {
-        isFirstOrder = true;
-      }
-    }
+    // Prior orders are keyed on the per-restaurant Customer linked to the end
+    // customer; unlinked counts as a first order.
+    const isFirstOrder = await this.isFirstOrderFor(
+      restaurant.id,
+      endCustomerId,
+    );
 
     const result = await this.couponService.validateAndCompute(
       restaurant.id,
