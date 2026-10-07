@@ -129,3 +129,19 @@ export {
 export { default as ItemStatusGlyph } from './kitchen-ticket/ItemStatusGlyph.svelte';
 export { default as NumberBoard, type BoardNumber } from './number-board/NumberBoard.svelte';
 export { default as SoundGate } from './sound-gate/SoundGate.svelte';
+
+// Tables, reservations and waitlist (tables-brief §12)
+export {
+  default as FloorPlan,
+  footprint as floorFootprint,
+  type FloorCanvas,
+  type FloorTable,
+  type FloorTone,
+} from './floor-plan/FloorPlan.svelte';
+export {
+  default as Timeline,
+  type TimelineBar,
+  type TimelineRow,
+  type TimelineTone,
+} from './timeline/Timeline.svelte';
+export { default as DateStepper } from './date-stepper/DateStepper.svelte';

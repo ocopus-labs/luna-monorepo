@@ -1,0 +1,71 @@
+<script lang="ts">
+  import Button from '../button/Button.svelte';
+  import IconButton from '../icon-button/IconButton.svelte';
+  import Icon from '../icons/Icon.svelte';
+  import Input from '../input/Input.svelte';
+  import { Popover } from '../popover';
+  import { cn } from '../utils';
+
+  /**
+   * A day picker for day-first screens (tables-brief §5.1; T08):
+   * ‹ Tue 7 Oct › with a calendar popover and a "Today" link when off today.
+   * Values are business-timezone date keys (`YYYY-MM-DD`); the caller passes
+   * the label formatter, so the zone stays the business's, never the
+   * browser's (FND-FR-83).
+   */
+  interface Props {
+    value: string;
+    today: string;
+    /** "Tue 7 Oct" for a date key. */
+    format: (key: string) => string;
+    onchange: (key: string) => void;
+    min?: string;
+    class?: string;
+  }
+
+  let { value, today, format, onchange, min, class: className }: Props = $props();
+  let open = $state(false);
+
+  function shift(days: number) {
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- local arithmetic, not state
+    const d = new Date(`${value}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + days);
+    const next = d.toISOString().slice(0, 10);
+    if (min && next < min) return;
+    onchange(next);
+  }
+</script>
+
+<div class={cn('flex items-center gap-1', className)} role="group" aria-label="Day">
+  <IconButton label="Previous day" icon="chevron-left" variant="ghost" onclick={() => shift(-1)} disabled={!!min && value <= min} />
+  <Popover.Root bind:open>
+    <Popover.Trigger>
+      {#snippet child({ props })}
+        <Button {...props} variant="ghost" class="min-w-32 gap-2 px-3 tabular-nums">
+          <Icon name="date" size={16} class="text-muted-foreground" />
+          {value === today ? 'Today' : format(value)}
+          {#if value === today}<span class="text-muted-foreground">· {format(value)}</span>{/if}
+        </Button>
+      {/snippet}
+    </Popover.Trigger>
+    <Popover.Content aria-label="Pick a day" class="w-64">
+      <Input
+        type="date"
+        aria-label="Date"
+        value={value}
+        {min}
+        onchange={(e) => {
+          const v = (e.currentTarget as HTMLInputElement).value;
+          if (v) {
+            onchange(v);
+            open = false;
+          }
+        }}
+      />
+    </Popover.Content>
+  </Popover.Root>
+  <IconButton label="Next day" icon="chevron-right" variant="ghost" onclick={() => shift(1)} />
+  {#if value !== today}
+    <Button variant="ghost" size="sm" class="text-primary" onclick={() => onchange(today)}>Today</Button>
+  {/if}
+</div>
