@@ -1133,6 +1133,7 @@
       justAdded={register.justAdded}
       locked={register.locked}
       {payingLabel}
+      paid={panel === 'success' && !!paying}
       busy={creating}
       {blockedReason}
       tenders={tenderTiles}
@@ -1292,11 +1293,13 @@
       }}
       aria-label="Search the menu"
       aria-keyshortcuts="F2"
-      placeholder={desk.current || !wide.current ? 'Search items or scan a barcode' : 'Search or scan'}
+      placeholder={desk.current || !wide.current
+        ? 'Search items or scan a barcode'
+        : 'Search or scan'}
       autocomplete="off"
       enterkeyhint="go"
       class={cn(
-        'h-12 rounded-xl pl-11 text-base',
+        'h-12 rounded-full border-transparent bg-card pl-11 text-base shadow-xs ring-1 ring-border/60 focus-visible:border-transparent',
         showKeys ? 'pr-14' : 'pr-3',
         pendingQty && 'pl-20',
       )}
@@ -1313,7 +1316,7 @@
   </div>
 {/snippet}
 
-<div class="flex h-dvh min-h-0 w-full overflow-hidden bg-background">
+<div class="flex h-dvh min-h-0 w-full overflow-hidden bg-canvas">
   {#if desk.current}
     <TillRail items={railItems} footer={railFooter} label="Till">
       {#snippet brand()}
@@ -1326,11 +1329,11 @@
   {/if}
 
   <!-- Menu side: top bar, then the menu or the panel in its place. -->
-  <div class="flex min-h-0 min-w-0 flex-1 flex-col">
+  <div class="flex min-h-0 min-w-0 flex-1 flex-col bg-canvas">
     <header
       class={cn(
-        'flex shrink-0 items-center gap-3 px-4 md:h-16 md:px-5 lg:px-6',
-        wide.current ? 'border-b' : 'h-14',
+        'flex shrink-0 items-center gap-3 px-4 md:h-[4.5rem] md:px-6',
+        wide.current ? '' : 'h-14',
       )}
     >
       {#if !desk.current}
@@ -1350,19 +1353,30 @@
         >
       {/if}
       <div class="ml-auto flex shrink-0 items-center gap-3">
-        <span
-          class="flex items-center gap-1.5 text-[0.8125rem] text-muted-foreground"
-          title={online ? 'Online' : 'Offline'}
-        >
+        {#if desk.current || !online}
           <span
-            class={cn('size-2 rounded-full', online ? 'bg-success' : 'bg-warning')}
-            aria-hidden="true"
-          ></span>
-          <span class="sr-only lg:not-sr-only">{online ? '' : 'Offline'}</span>
-        </span>
-        {#if desk.current}<span class="text-[0.8125rem] text-muted-foreground">{dateLabel}</span
-          >{/if}
-        <UserMenu {user} {roleLabel} compact={!xl.current} />
+            class={cn(
+              'inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium',
+              online
+                ? 'bg-success-soft text-success-soft-foreground'
+                : 'bg-warning-soft text-warning-soft-foreground',
+            )}
+            role="status"
+          >
+            <span
+              class={cn('size-1.5 rounded-full', online ? 'bg-success' : 'bg-warning')}
+              aria-hidden="true"
+            ></span>
+            {online ? 'Online' : 'Offline'}
+          </span>
+        {/if}
+        {#if desk.current}
+          <span class="flex flex-col items-end leading-tight">
+            <span class="text-sm font-semibold text-foreground">{user.name}</span>
+            <span class="text-xs text-muted-foreground">{roleLabel} · {dateLabel}</span>
+          </span>
+        {/if}
+        <UserMenu {user} {roleLabel} compact={desk.current || !wide.current ? true : !xl.current} />
       </div>
     </header>
     {#if offlineLong}
@@ -1378,7 +1392,7 @@
     {#if wide.current && panel !== 'menu'}
       <div class="min-h-0 flex-1">{@render panelBody()}</div>
     {:else}
-      <div class="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-28 md:px-5 md:pt-4 md:pb-6 lg:px-6">
+      <div class="min-h-0 flex-1 overflow-y-auto px-4 pt-2 pb-28 md:px-6 md:pt-2 md:pb-8">
         {#if !wide.current}
           <div class="mb-3">{@render searchBox('w-full')}</div>
         {/if}
@@ -1450,7 +1464,10 @@
   </div>
 
   {#if wide.current}
-    <aside class="flex w-[21rem] shrink-0 flex-col lg:w-[22.5rem] xl:w-[25rem]" aria-label="Order">
+    <aside
+      class="relative z-10 flex w-[21rem] shrink-0 flex-col shadow-md lg:w-[22.5rem] xl:w-[25rem]"
+      aria-label="Order"
+    >
       {#if menu}
         {@render ticket('panel')}
       {:else}
@@ -1471,25 +1488,37 @@
 <!-- Phones: a bottom bar with the total and the action; the ticket and panels are full-height sheets. -->
 {#if !wide.current && menu}
   <div
-    class="fixed inset-x-0 bottom-0 z-30 flex items-center gap-2 border-t bg-card px-3 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-lg"
+    class="fixed inset-x-0 bottom-0 z-30 flex items-center gap-3 rounded-t-3xl bg-card px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-lg ring-1 ring-border/60"
   >
     <Button
       variant="ghost"
-      class="h-12 min-w-0 flex-1 flex-col items-start gap-0 px-2 text-left"
+      class="h-14 min-w-0 flex-1 justify-start gap-3 rounded-2xl px-2 text-left"
       onclick={() => (sheetOpen = true)}
       aria-haspopup="dialog"
     >
-      <span class="text-xs font-normal text-muted-foreground"
-        >{count === 0
-          ? 'No items yet'
-          : `${count} ${count === 1 ? 'item' : 'items'} · view order`}</span
+      <span
+        class="relative flex size-11 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary"
+        aria-hidden="true"
       >
-      <span class="text-base font-semibold text-foreground tabular-nums"
-        >{count === 0 ? '—' : quote.status === 'ready' ? total : 'Updating…'}</span
-      >
+        <Icon name="cart" variant="duotone" size={24} />
+        {#if count > 0}<span
+            class="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-[0.6875rem] font-bold text-primary-foreground tabular-nums ring-2 ring-card"
+            >{count}</span
+          >{/if}
+      </span>
+      <span class="flex min-w-0 flex-col">
+        <span class="text-xs font-normal text-muted-foreground"
+          >{count === 0
+            ? 'No items yet'
+            : `${count} ${count === 1 ? 'item' : 'items'} · view order`}</span
+        >
+        <span class="text-lg leading-6 font-bold text-foreground tabular-nums"
+          >{count === 0 ? '—' : quote.status === 'ready' ? total : 'Updating…'}</span
+        >
+      </span>
     </Button>
     <Button
-      class="h-12 shrink-0 px-5 text-base disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100"
+      class="h-14 shrink-0 rounded-2xl px-5 text-base font-semibold shadow-sm disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100"
       disabled={!ready() || !!paying}
       onclick={primary}
     >

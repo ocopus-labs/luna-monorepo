@@ -5,6 +5,7 @@
     lineView,
     needsChoices,
     shortOrderNumber,
+    tabGlyph,
     type CartLine,
     type PosCart,
     type PosCustomer,
@@ -23,6 +24,10 @@
     QuantityStepper,
     Spinner,
     TenderTiles,
+    TILE_TONES,
+    Badge,
+    type IconName,
+    type TileTone,
     cn,
     type TenderOption,
   } from '@ocopus/ui';
@@ -53,6 +58,8 @@
     locked: boolean;
     /** The order is being paid; the ticket is read-only ("Paying order C2D4"). */
     payingLabel: string | null;
+    /** The order is settled: the ticket shows a Paid stamp. */
+    paid?: boolean;
     busy: boolean;
     /** Offline, grace read-only…: why Send and Charge are off. */
     blockedReason: string | null;
@@ -98,6 +105,7 @@
     justAdded,
     locked,
     payingLabel,
+    paid = false,
     busy,
     blockedReason,
     tenders,
@@ -126,6 +134,14 @@
   }: Props = $props();
 
   const uid = $props.id();
+  const toneOf = $derived(
+    Object.fromEntries(menu.categories.map((c, i) => [c.id, ((i % 8) + 1) as TileTone])) as Record<
+      string,
+      TileTone
+    >,
+  );
+  const glyphOf = (item: PosItem | null) =>
+    tabGlyph(menu.categories.find((c) => c.id === item?.categoryId)?.name ?? '') as IconName;
   const views = $derived(cart.lines.map((l) => lineView(l, menu)));
   const count = $derived(cart.lines.reduce((n, l) => n + l.quantity, 0));
   const round = $derived(cart.appendTo ?? null);
@@ -230,14 +246,21 @@
     class={cn(
       'h-12 min-w-0 justify-start gap-1.5 rounded-xl px-2.5 text-sm shadow-none',
       !value && 'text-muted-foreground',
-      icon === 'customer' && !value && cart.orderType === 'dine_in' ? 'flex-1 @max-[24rem]:w-12 @max-[24rem]:flex-none @max-[24rem]:justify-center' : 'flex-1',
+      icon === 'customer' && !value && cart.orderType === 'dine_in'
+        ? 'flex-1 @max-[24rem]:w-12 @max-[24rem]:flex-none @max-[24rem]:justify-center'
+        : 'flex-1',
     )}
     disabled={readOnly || !!round}
     aria-label={aria}
     {onclick}
   >
     <Icon name={icon} size={20} class="shrink-0" />
-    <span class={cn('truncate', icon === 'customer' && !value && cart.orderType === 'dine_in' && '@max-[24rem]:sr-only')}>{value ?? label}</span>
+    <span
+      class={cn(
+        'truncate',
+        icon === 'customer' && !value && cart.orderType === 'dine_in' && '@max-[24rem]:sr-only',
+      )}>{value ?? label}</span
+    >
   </Button>
 {/snippet}
 
@@ -255,7 +278,7 @@
         class="min-w-0 truncate text-[1.0625rem] leading-6 font-semibold text-foreground"
       >
         {#if round}
-          Order <span class="font-mono">{shortOrderNumber(round.orderNumber)}</span>
+          Order {shortOrderNumber(round.orderNumber)}
           <span class="font-normal text-muted-foreground"> · new round</span>
         {:else}
           New order
@@ -263,6 +286,11 @@
         {#if count > 0}<span class="sr-only">, {count} {count === 1 ? 'item' : 'items'}</span>{/if}
       </h2>
       <div class="flex shrink-0 items-center gap-1">
+        {#if round}
+          <Badge tone="primary" class="font-mono">#{shortOrderNumber(round.orderNumber)}</Badge>
+        {:else if count > 0}
+          <Badge class="tabular-nums">{count} {count === 1 ? 'item' : 'items'}</Badge>
+        {/if}
         <DropdownMenu.Root>
           <DropdownMenu.Trigger>
             {#snippet child({ props })}
@@ -352,11 +380,19 @@
     </div>
   </header>
 
-  <div class="relative min-h-0 flex-1 overflow-y-auto border-t">
+  <div class="relative min-h-0 flex-1 overflow-y-auto">
     {#if cart.lines.length === 0}
-      <div class="flex h-full min-h-40 flex-col justify-center gap-1 px-5 py-8">
-        <p class="text-[0.9375rem] font-medium text-foreground">Tap an item or scan to start</p>
-        <p class="text-sm text-muted-foreground">
+      <div
+        class="flex h-full min-h-48 flex-col items-center justify-center gap-3 px-6 py-10 text-center"
+      >
+        <span
+          class="flex size-16 items-center justify-center rounded-full bg-primary/10 text-primary"
+          aria-hidden="true"
+        >
+          <Icon name="dish" variant="duotone" size={24} class="size-8" />
+        </span>
+        <p class="text-[0.9375rem] font-semibold text-foreground">Tap an item or scan to start</p>
+        <p class="max-w-64 text-sm text-muted-foreground">
           {#if round}The round goes to the kitchen and onto the open bill.{:else}Search with
             {#if showKeys}<Kbd>F2</Kbd>{:else}the box above{/if}.{/if}
         </p>
@@ -370,14 +406,14 @@
           {@const isSelected = selected === line.lineId}
           <li
             class={cn(
-              'relative',
-              isSelected && 'bg-muted/60',
+              'group/line relative',
+              isSelected && 'bg-primary/5',
               justAdded === line.lineId && 'animate-line-in',
             )}
           >
             {#if isSelected}<span
                 aria-hidden="true"
-                class="absolute inset-y-0 left-0 w-[3px] bg-primary"
+                class="absolute inset-y-2 left-0 w-[3px] rounded-r-full bg-primary"
               ></span>{/if}
             <Button
               variant="ghost"
@@ -392,30 +428,34 @@
               onpointerdown={swipeStart}
               onpointerup={(e: PointerEvent) => swipeEnd(e, line)}
             >
-              {#if thumbnails}
-                <span class="mt-0.5 size-10 shrink-0 overflow-hidden rounded-lg bg-muted">
-                  {#if v.item?.image}<img
-                      src={v.item.image}
-                      alt=""
-                      width="80"
-                      height="80"
-                      class="size-full object-cover"
-                    />{/if}
-                </span>
-              {/if}
               <span
-                class="w-6 shrink-0 text-[0.9375rem] leading-5 font-semibold text-foreground tabular-nums"
-                >{line.quantity}</span
+                class={cn(
+                  'flex shrink-0 items-center justify-center overflow-hidden rounded-xl',
+                  thumbnails ? 'size-11' : 'size-10',
+                  !v.item?.image && TILE_TONES[toneOf[v.item?.categoryId ?? ''] ?? 1],
+                )}
               >
+                {#if v.item?.image}<img
+                    src={v.item.image}
+                    alt=""
+                    width="88"
+                    height="88"
+                    class="size-full object-cover"
+                  />{:else}<Icon name={glyphOf(v.item)} variant="duotone" size={20} />{/if}
+              </span>
               <span class="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span class="flex items-baseline justify-between gap-3">
-                  <span class="truncate text-[0.9375rem] leading-5 text-foreground"
-                    >{line.name}</span
+                  <span class="truncate text-[0.9375rem] leading-5 font-medium text-foreground"
+                    ><span class="text-muted-foreground tabular-nums">{line.quantity}×</span>
+                    {line.name}</span
                   >
                   <span
                     class={cn(
-                      'shrink-0 text-[0.9375rem] leading-5 tabular-nums',
+                      'shrink-0 text-[0.9375rem] leading-5 font-semibold tabular-nums transition-opacity',
                       serverAmount !== null ? 'text-foreground' : 'text-muted-foreground',
+                      !isSelected &&
+                        !readOnly &&
+                        'group-focus-within/line:opacity-0 [@media(hover:hover)]:group-hover/line:opacity-0',
                     )}
                     data-line-total={serverAmount !== null ? 'server' : 'menu'}
                   >
@@ -451,11 +491,28 @@
                 {/if}
               </span>
             </Button>
+            {#if !isSelected && !readOnly}
+              <!-- A quick −/+ on hover or focus; touch selects the line instead. -->
+              <div
+                class="pointer-events-none absolute top-2 right-3 opacity-0 transition-opacity group-focus-within/line:pointer-events-auto group-focus-within/line:opacity-100 [@media(hover:hover)]:group-hover/line:pointer-events-auto [@media(hover:hover)]:group-hover/line:opacity-100"
+              >
+                <QuantityStepper
+                  value={line.quantity}
+                  label={line.name}
+                  size="compact"
+                  onValueChange={(q) => onQuantity(line.lineId, q)}
+                  onRemove={() => onRemove(line.lineId)}
+                  class="rounded-xl bg-card px-1 shadow-sm"
+                />
+              </div>
+            {/if}
             {#if isSelected && v.item}
               {@const rows = detailRows(v.item, line)}
-              <div class="flex flex-col gap-2 px-4 pb-3 pl-13">
+              <div class="flex flex-col gap-2 px-4 pb-3 pl-[4.25rem]">
                 {#if rows.length}
-                  <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[0.8125rem]">
+                  <dl
+                    class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-xl bg-muted/60 px-3 py-2 text-[0.8125rem]"
+                  >
                     {#each rows as [label, value] (label)}
                       <dt class="text-muted-foreground">{label}</dt>
                       <dd class="text-right text-foreground">{value}</dd>
@@ -505,14 +562,25 @@
         {/each}
       </ul>
     {/if}
-    {#if payingLabel}
+    {#if paid}
+      <!-- Settled: the ticket stays legible, with a stamp. -->
+      <div
+        class="pointer-events-none absolute inset-0 flex items-center justify-center"
+        aria-hidden="true"
+      >
+        <span
+          class="-rotate-12 rounded-2xl border-[3px] border-success/70 px-6 py-2 text-3xl font-black tracking-[0.2em] text-success/80 uppercase"
+          >Paid</span
+        >
+      </div>
+    {:else if payingLabel}
       <!-- The order exists now: the ticket is its read-only reference. -->
-      <div class="pointer-events-none absolute inset-0 bg-muted/40" aria-hidden="true"></div>
+      <div class="pointer-events-none absolute inset-0 bg-card/50" aria-hidden="true"></div>
     {/if}
   </div>
 
   <footer
-    class="flex flex-col gap-3 border-t px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))]"
+    class="flex flex-col gap-3 border-t border-border/70 px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))]"
   >
     {#if notice}{@render notice()}{/if}
 
@@ -570,7 +638,9 @@
                     {cart.discount ? 'Change' : 'Add'}
                   </Button>
                   {#if pricing.discountMinor > 0n}
-                    <span class="text-success tabular-nums">−{m(pricing.discountMinor)}</span>
+                    <span class="font-semibold text-success tabular-nums"
+                      >−{m(pricing.discountMinor)}</span
+                    >
                   {/if}
                 </dd>
               </div>
@@ -616,7 +686,9 @@
             {/if}
           </dl>
         {/if}
-        <div class="mt-1 flex items-baseline justify-between gap-3 border-t border-dashed pt-2.5">
+        <div
+          class="mt-1.5 flex items-baseline justify-between gap-3 border-t-2 border-dashed border-border pt-3"
+        >
           <span class="text-base font-semibold text-foreground">
             Total{#if quote.status === 'updating'}<span
                 class="ml-2 inline-flex items-center gap-1.5 text-sm font-normal text-muted-foreground"
@@ -625,12 +697,12 @@
           </span>
           {#if quote.status === 'ready'}
             <span
-              class="text-2xl leading-8 font-bold tracking-tight text-foreground tabular-nums"
+              class="text-[1.75rem] leading-9 font-bold tracking-tight text-foreground tabular-nums"
               data-quote-total>{total}</span
             >
           {:else if quote.status === 'updating' && pricing}
             <span
-              class="text-2xl leading-8 font-bold tracking-tight text-muted-foreground tabular-nums"
+              class="text-[1.75rem] leading-9 font-bold tracking-tight text-muted-foreground tabular-nums"
               >{m(pricing.totalMinor)}</span
             >
           {:else}
@@ -645,74 +717,76 @@
         <Icon name="lock" size={16} class="text-muted-foreground" />{payingLabel}
       </p>
     {:else}
-    {#if canPay && mode !== 'round' && tenders.length > 0 && cart.lines.length > 0}
-      <TenderTiles
-        value={tender}
-        options={tenders}
-        disabled={readOnly}
-        onValueChange={onTender}
-        aria-label="Pay by"
-      />
-    {/if}
+      {#if canPay && mode !== 'round' && tenders.length > 0 && cart.lines.length > 0}
+        <TenderTiles
+          value={tender}
+          options={tenders}
+          disabled={readOnly}
+          onValueChange={onTender}
+          aria-label="Pay by"
+        />
+      {/if}
 
-    <div class="flex gap-2 @max-[22.5rem]:gap-1.5" id="{uid}-actions">
-      {#if mode === 'dine_in' && canPay}
-        <Button
-          variant="outline"
-          class="h-14 min-w-0 flex-1 flex-col gap-0 px-2 text-sm leading-tight @[22.5rem]:flex-row @[22.5rem]:gap-1.5"
-          disabled={!ready || readOnly || cart.lines.length === 0 || dineInNeedsTable}
-          title={disabledWhy ?? undefined}
-          aria-describedby={disabledWhy ? `${uid}-why` : undefined}
-          aria-keyshortcuts="F7"
-          onclick={onCharge}
-        >
-          <span>Charge</span><span class="tabular-nums">{total ?? ''}</span>
-        </Button>
-      {/if}
-      {#if mode === 'takeaway'}
-        <Button
-          class="h-14 min-w-0 flex-1 justify-between px-4 text-base disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100"
-          disabled={(!ready && !locked) || !!payingLabel || cart.lines.length === 0}
-          title={disabledWhy ?? undefined}
-          aria-describedby={disabledWhy ? `${uid}-why` : undefined}
-          aria-keyshortcuts="F10"
-          onclick={onCharge}
-        >
-          <span class="flex items-center gap-2">
-            {busy ? 'Placing order…' : locked ? 'Retry order' : 'Charge'}
-            {#if showKeys && !busy}<Kbd
-                class="border-primary-foreground/30 bg-primary-foreground/15 text-primary-foreground"
-                >F10</Kbd
-              >{/if}
-          </span>
-          <span class="tabular-nums">{total ?? ''}</span>
-        </Button>
-      {:else}
-        <Button
-          class="h-14 min-w-0 flex-[1.6] gap-2 px-3 text-base disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100 @max-[22.5rem]:text-[0.9375rem]"
-          disabled={(!ready && !locked) || !!payingLabel || cart.lines.length === 0}
-          title={disabledWhy ?? undefined}
-          aria-describedby={disabledWhy ? `${uid}-why` : undefined}
-          aria-keyshortcuts="F10"
-          onclick={onSend}
-        >
-          <Icon name="kitchen" size={20} class="@max-[22.5rem]:hidden" />
-          <span class="whitespace-nowrap">
-            {busy
-              ? 'Sending…'
-              : locked
-                ? 'Retry'
-                : mode === 'round'
-                  ? 'Send round'
-                  : 'Send to kitchen'}
-          </span>
-          {#if showKeys && !busy}<Kbd
-              class="ml-auto hidden border-primary-foreground/30 bg-primary-foreground/15 text-primary-foreground @[30rem]:inline-flex"
-              >F10</Kbd
-            >{/if}
-        </Button>
-      {/if}
-    </div>
+      <div class="flex flex-col gap-1.5" id="{uid}-actions">
+        {#if mode === 'takeaway'}
+          <Button
+            class="h-14 w-full justify-between rounded-2xl px-4 text-base font-semibold shadow-sm disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100 disabled:shadow-none"
+            disabled={(!ready && !locked) || !!payingLabel || cart.lines.length === 0}
+            title={disabledWhy ?? undefined}
+            aria-describedby={disabledWhy ? `${uid}-why` : undefined}
+            aria-keyshortcuts="F10"
+            onclick={onCharge}
+          >
+            <span class="flex items-center gap-2">
+              {busy ? 'Placing order…' : locked ? 'Retry order' : 'Charge'}
+              {#if showKeys && !busy}<Kbd
+                  class="border-primary-foreground/30 bg-primary-foreground/15 text-primary-foreground"
+                  >F10</Kbd
+                >{/if}
+            </span>
+            <span class="tabular-nums">{total ?? ''}</span>
+          </Button>
+        {:else}
+          <Button
+            class="h-14 w-full justify-between gap-2 rounded-2xl px-4 text-base font-semibold shadow-sm disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100 disabled:shadow-none"
+            disabled={(!ready && !locked) || !!payingLabel || cart.lines.length === 0}
+            title={disabledWhy ?? undefined}
+            aria-describedby={disabledWhy ? `${uid}-why` : undefined}
+            aria-keyshortcuts="F10"
+            onclick={onSend}
+          >
+            <span class="flex items-center gap-2 whitespace-nowrap">
+              <Icon name="kitchen" size={20} />
+              {busy
+                ? 'Sending…'
+                : locked
+                  ? 'Retry'
+                  : mode === 'round'
+                    ? 'Send round'
+                    : 'Send to kitchen'}
+              {#if showKeys && !busy}<Kbd
+                  class="hidden border-primary-foreground/30 bg-primary-foreground/15 text-primary-foreground @[22.5rem]:inline-flex"
+                  >F10</Kbd
+                >{/if}
+            </span>
+            <span class="tabular-nums">{total ?? ''}</span>
+          </Button>
+        {/if}
+        {#if mode === 'dine_in' && canPay}
+          <Button
+            variant="ghost"
+            class="h-12 w-full justify-between px-4 text-[0.9375rem] font-semibold"
+            disabled={!ready || readOnly || cart.lines.length === 0 || dineInNeedsTable}
+            title={disabledWhy ?? undefined}
+            aria-describedby={disabledWhy ? `${uid}-why` : undefined}
+            aria-keyshortcuts="F7"
+            onclick={onCharge}
+          >
+            <span class="flex items-center gap-2"><Icon name="card" size={20} />Charge now</span
+            ><span class="text-muted-foreground tabular-nums">{total ?? ''}</span>
+          </Button>
+        {/if}
+      </div>
     {/if}
     {#if disabledWhy && cart.lines.length > 0 && quote.status !== 'updating'}
       <p class="sr-only" id="{uid}-why">{disabledWhy}</p>

@@ -15,11 +15,14 @@
   } from '@ocopus/client-core';
   import {
     Button,
+    CategoryChip,
     DropdownMenu,
     EmptyState,
     Icon,
     IconButton,
     ItemTile,
+    TILE_TONES,
+    type TileTone,
     QuantityStepper,
     cn,
     type IconName,
@@ -105,6 +108,14 @@
     if (key === 'favorites') return 'favourite';
     return tabGlyph(label) as IconName;
   }
+
+  /** Each category gets a steady tone (by its position) for photo-less items. */
+  const toneOf = $derived(
+    Object.fromEntries(menu.categories.map((c, i) => [c.id, ((i % 8) + 1) as TileTone])) as Record<
+      string,
+      TileTone
+    >,
+  );
 
   /** The glyph for an item without a photo: its category's. */
   const itemGlyph = (item: PosItem) => tabGlyph(categoryName[item.categoryId] ?? '') as IconName;
@@ -192,10 +203,10 @@
   const gridClass = $derived(
     {
       photo:
-        'grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-4 xl:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))]',
+        'grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-4 xl:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] xl:gap-5',
       compact: 'grid-cols-[repeat(auto-fill,minmax(8.25rem,1fr))] gap-3',
       row: 'grid-cols-2 gap-3',
-      list: 'grid-cols-1 gap-0 divide-y',
+      list: '-mx-1 grid-cols-1 gap-2',
     }[layout],
   );
 </script>
@@ -234,63 +245,61 @@
   {/if}
 {/snippet}
 
-<div class="flex min-w-0 flex-col gap-4">
+<div class="flex min-w-0 flex-col gap-5">
   {#if !searching}
-    <div class="flex items-center gap-2">
+    <section class="flex flex-col gap-3" aria-labelledby="pos-categories-title">
+      <div class="flex items-center justify-between gap-3">
+        <h2
+          id="pos-categories-title"
+          class="text-[1.0625rem] leading-6 font-semibold text-foreground"
+        >
+          Categories
+        </h2>
+        {#if viewMenu}{@render viewMenu()}{/if}
+      </div>
       <div
         role="tablist"
         aria-label="Menu sections"
         tabindex="-1"
-        class="pos-fade-edge -mx-1 flex min-w-0 flex-1 [scrollbar-width:none] gap-2 overflow-x-auto px-1 py-1"
+        class="pos-fade-edges -mx-6 flex min-w-0 [scrollbar-width:none] gap-3 overflow-x-auto px-6 py-1"
         onkeydown={tabKeys}
       >
         {#each tabs as t (t.key)}
           {@const selected = t.key === current.key}
-          <Button
+          <CategoryChip
             id="pos-tab-{t.key}"
             role="tab"
             aria-selected={selected}
             aria-controls="pos-grid"
             tabindex={selected ? 0 : -1}
-            variant="outline"
-            class={cn(
-              'shrink-0 shadow-none',
-              bigChips
-                ? 'h-20 w-24 flex-col gap-1 rounded-2xl px-2'
-                : 'h-12 gap-2 rounded-full px-4',
-              selected
-                ? 'border-primary bg-primary/10 text-foreground ring-1 ring-primary hover:bg-primary/10'
-                : 'bg-card text-foreground',
-            )}
+            label={t.label}
+            count={t.itemIds.length}
+            icon={chipIcon(t.key, t.label)}
+            {selected}
+            size={bigChips ? 'card' : 'pill'}
             onclick={() => onTab(t.key)}
-          >
-            {#if bigChips}
-              <Icon
-                name={chipIcon(t.key, t.label)}
-                variant="duotone"
-                size={24}
-                class={selected ? 'text-primary' : 'text-muted-foreground'}
-              />
-              <span class="max-w-full truncate text-sm font-semibold">{t.label}</span>
-              <span class="text-xs font-normal text-muted-foreground tabular-nums">
-                {t.itemIds.length}
-                {t.itemIds.length === 1 ? 'item' : 'items'}
-              </span>
-            {:else}
-              <span class="text-sm font-semibold">{t.label}</span>
-              <span class="text-xs text-muted-foreground tabular-nums">{t.itemIds.length}</span>
-            {/if}
-          </Button>
+          />
         {/each}
       </div>
-      {#if viewMenu}{@render viewMenu()}{/if}
+    </section>
+    <div class="flex items-baseline justify-between gap-3">
+      <h2 class="text-[1.0625rem] leading-6 font-semibold text-foreground">
+        {current.key === 'all' ? 'Menu' : current.label}
+      </h2>
+      <span class="text-sm text-muted-foreground tabular-nums">
+        {items.length}
+        {items.length === 1 ? 'item' : 'items'}
+      </span>
     </div>
   {:else}
-    <p class="text-sm text-muted-foreground" aria-live="polite">
-      {results.length === 0
-        ? `Nothing on the menu matches “${query.trim()}”.`
-        : `${results.length} ${results.length === 1 ? 'match' : 'matches'} across the menu · Enter adds the first`}
-    </p>
+    <div class="flex items-baseline justify-between gap-3">
+      <h2 class="text-[1.0625rem] leading-6 font-semibold text-foreground">Results</h2>
+      <span class="text-sm text-muted-foreground" aria-live="polite">
+        {results.length === 0
+          ? `Nothing matches “${query.trim()}”`
+          : `${results.length} ${results.length === 1 ? 'match' : 'matches'} · Enter adds the first`}
+      </span>
+    </div>
   {/if}
 
   {#if items.length === 0 && !searching}
@@ -331,10 +340,13 @@
         {:else if layout === 'list'}
           {@const count = inCart[item.id] ?? 0}
           {@const plain = !needsChoices(item)}
-          <div data-tile class="group/tile flex min-h-16 items-center gap-1">
+          <div
+            data-tile
+            class="group/tile flex min-h-16 items-center gap-1 rounded-2xl bg-card pr-2 shadow-xs ring-1 ring-border/60"
+          >
             <Button
               variant="ghost"
-              class="h-auto min-h-16 min-w-0 flex-1 justify-start gap-3 rounded-none px-1 py-2 text-left"
+              class="h-auto min-h-16 min-w-0 flex-1 justify-start gap-3 rounded-2xl px-2 py-2 text-left hover:bg-transparent"
               tabindex={index === rovingIndex ? 0 : -1}
               data-tile-button
               aria-disabled={!item.isAvailable || undefined}
@@ -342,7 +354,10 @@
               onclick={() => item.isAvailable && onPick(item)}
             >
               <span
-                class="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-muted text-muted-foreground/70"
+                class={cn(
+                  'flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-xl',
+                  !item.image && TILE_TONES[toneOf[item.categoryId] ?? 1],
+                )}
               >
                 {#if item.image}
                   <img
@@ -377,7 +392,7 @@
                 </span>
               </span>
               {#if item.isAvailable && !(plain && count > 0)}
-                <span class="text-[0.9375rem] font-medium text-foreground tabular-nums">
+                <span class="text-[0.9375rem] font-bold text-foreground tabular-nums">
                   {money(item.priceMinor, menu.currency)}
                 </span>
               {/if}
@@ -414,6 +429,7 @@
               qualifierIcon={q.icon}
               image={layout === 'photo' || layout === 'row' ? item.image : null}
               fallbackIcon={itemGlyph(item)}
+              tone={toneOf[item.categoryId] ?? 1}
               soldOut={!item.isAvailable}
               inCart={inCart[item.id] ?? 0}
               tabindex={index === rovingIndex ? 0 : -1}
@@ -443,7 +459,13 @@
 </div>
 
 <style>
-  .pos-fade-edge {
-    mask-image: linear-gradient(to right, black calc(100% - 2rem), transparent);
+  .pos-fade-edges {
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      black 1.5rem,
+      black calc(100% - 2.5rem),
+      transparent
+    );
   }
 </style>

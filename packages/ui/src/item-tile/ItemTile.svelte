@@ -1,3 +1,30 @@
+<script lang="ts" module>
+  /** A categorical tone (1–8) from the chart tokens, for the no-photo panel. */
+  export type TileTone = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+
+  // Literal classes so Tailwind sees them; the chart tokens carry their own dark values.
+  export const TILE_TONES: Readonly<Record<TileTone, string>> = {
+    1: 'bg-chart-1/12 text-chart-1',
+    2: 'bg-chart-2/14 text-chart-2',
+    3: 'bg-chart-3/12 text-chart-3',
+    4: 'bg-chart-4/12 text-chart-4',
+    5: 'bg-chart-5/14 text-chart-5',
+    6: 'bg-chart-6/12 text-chart-6',
+    7: 'bg-chart-7/16 text-chart-7',
+    8: 'bg-chart-8/12 text-chart-8',
+  };
+  const STRIPES: Readonly<Record<TileTone, string>> = {
+    1: 'bg-chart-1',
+    2: 'bg-chart-2',
+    3: 'bg-chart-3',
+    4: 'bg-chart-4',
+    5: 'bg-chart-5',
+    6: 'bg-chart-6',
+    7: 'bg-chart-7',
+    8: 'bg-chart-8',
+  };
+</script>
+
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import type { HTMLButtonAttributes } from 'svelte/elements';
@@ -6,31 +33,33 @@
   import { cn } from '../utils';
 
   /**
-   * A sellable item on the till (pos-redesign-brief §5). The whole tile is
-   * one button that adds the item; it is a discrete, tappable object, so it
-   * is one of the few cards on the till.
+   * A sellable item on the till (pos-redesign-brief §5, U02/U03). The whole
+   * tile is one button that adds the item: a raised card on the till's
+   * canvas, one of the few cards on the till.
    *
-   * - `variant="photo"`: a 4:3 photo in a soft inner frame, then name and
-   *   price (U02/U03). Without a photo the frame holds a Solar glyph
-   *   (`fallbackIcon`), never a letter.
+   * - `variant="photo"`: a 4:3 photo edge to edge at the top, then name and
+   *   price. Without a photo the area is a soft panel in the item's
+   *   category tone (`tone`) with its Solar glyph, never a letter or a grey box.
    * - `variant="row"`: a square thumbnail beside the name (tablet portrait).
-   * - `variant="compact"`: text only, 96 px tall (menus with few photos).
-   * - `inCart` shows the count on the bill as a pill inside the tile, with
-   *   a ring around it; the pill pulses when the count changes.
-   * - `soldOut` keeps the tile in place, greyed, with "Sold out" in text.
-   *   It stays focusable so a manager can open its menu (`actions`).
+   * - `variant="compact"`: text only (menus with few photos), with a tone
+   *   stripe so sections stay recognisable.
+   * - `inCart` is a count badge on the photo corner and a soft primary ring;
+   *   it pulses when the count changes.
+   * - `soldOut` keeps the tile in place: a desaturated photo and a centred
+   *   "Sold out" pill. It stays focusable for a manager's menu (`actions`).
    * - `price` is preformatted by the caller; the tile does no money maths.
    * - A long press (500 ms) calls `onlongpress` instead of adding.
    */
   interface Props extends Omit<HTMLButtonAttributes, 'children'> {
     name: string;
     price: string;
-    /** A muted word after the price ("from", "Options", "Combo"). */
+    /** A muted word around the price ("from", "Options", "Combo"). */
     qualifier?: string | null;
     qualifierIcon?: IconName | null;
     variant?: 'photo' | 'row' | 'compact';
     image?: string | null;
     fallbackIcon?: IconName;
+    tone?: TileTone;
     soldOut?: boolean;
     inCart?: number;
     /** Before the name (the veg / non-veg mark). */
@@ -51,6 +80,7 @@
     variant = 'photo',
     image = null,
     fallbackIcon = 'dish',
+    tone = 1,
     soldOut = false,
     inCart = 0,
     leading,
@@ -93,8 +123,12 @@
       <span
         aria-hidden="true"
         class={cn(
-          'pointer-events-none absolute z-10 flex h-7 min-w-7 animate-pop items-center justify-center rounded-full bg-primary px-2 text-sm font-semibold text-primary-foreground tabular-nums',
-          variant === 'photo' ? 'top-3.5 right-3.5' : variant === 'row' ? 'top-1.5 left-1.5' : 'top-2 right-2',
+          'pointer-events-none absolute z-10 flex h-7 min-w-7 animate-pop items-center justify-center rounded-full bg-primary px-2 text-sm font-semibold text-primary-foreground tabular-nums shadow-sm ring-2 ring-card',
+          variant === 'photo'
+            ? 'top-2.5 right-2.5'
+            : variant === 'row'
+              ? 'top-2 left-2'
+              : 'top-2.5 right-2.5',
         )}>{inCart}</span
       >
     {/key}
@@ -104,8 +138,9 @@
 {#snippet media(size: 'frame' | 'thumb')}
   <span
     class={cn(
-      'relative block shrink-0 overflow-hidden bg-muted',
-      size === 'frame' ? 'm-1.5 mb-0 aspect-[4/3] rounded-xl' : 'size-16 rounded-lg',
+      'relative block shrink-0 overflow-hidden',
+      size === 'frame' ? 'aspect-[4/3] w-full' : 'size-16 rounded-xl',
+      !image && TILE_TONES[tone],
     )}
   >
     {#if image}
@@ -115,24 +150,40 @@
         loading="lazy"
         width={size === 'frame' ? 360 : 128}
         height={size === 'frame' ? 270 : 128}
-        class={cn('size-full object-cover', soldOut && 'opacity-60 grayscale')}
+        class={cn('size-full object-cover', soldOut && 'opacity-55 grayscale')}
       />
     {:else}
-      <span class="flex size-full items-center justify-center text-muted-foreground/70">
+      <span
+        class={cn('flex size-full items-center justify-center', soldOut && 'opacity-40 grayscale')}
+      >
         <Icon
           name={fallbackIcon}
           variant="duotone"
           size={24}
-          class={size === 'frame' ? 'size-8' : ''}
+          class={size === 'frame' ? 'size-10' : 'size-7'}
         />
       </span>
     {/if}
     {#if soldOut && size === 'frame'}
-      <span
-        class="absolute bottom-2 left-2 rounded-full bg-background/90 px-2 py-0.5 text-xs font-medium text-foreground"
-        >Sold out</span
-      >
+      <span class="absolute inset-0 flex items-center justify-center">
+        <span
+          class="rounded-full bg-background/90 px-3 py-1 text-xs font-semibold text-foreground shadow-xs backdrop-blur-sm"
+          >Sold out</span
+        >
+      </span>
     {/if}
+  </span>
+{/snippet}
+
+{#snippet nameLine()}
+  <span class="flex items-start gap-1.5">
+    {#if leading}<span class="mt-[3px] shrink-0">{@render leading()}</span>{/if}
+    <span
+      class={cn(
+        'line-clamp-2 text-[0.9375rem] leading-5 font-semibold',
+        soldOut ? 'text-muted-foreground' : 'text-foreground',
+      )}>{name}</span
+    >
   </span>
 {/snippet}
 
@@ -144,7 +195,7 @@
       {#if qualifier === 'from'}<span class="text-xs text-muted-foreground">from</span>{/if}
       <span
         class={cn(
-          'text-base leading-5 font-semibold tabular-nums',
+          'text-[1.0625rem] leading-6 font-bold tracking-tight tabular-nums',
           soldOut ? 'text-muted-foreground' : 'text-foreground',
         )}>{price}</span
       >
@@ -168,15 +219,16 @@
     type="button"
     aria-disabled={soldOut || undefined}
     class={cn(
-      'flex h-full w-full cursor-pointer overflow-hidden border bg-card text-left select-none',
-      'transition-[transform,background-color,box-shadow] duration-100',
-      'hover:border-foreground/20 active:scale-[0.98] active:bg-accent motion-reduce:active:scale-100',
+      'flex h-full w-full cursor-pointer overflow-hidden bg-card text-left shadow-xs select-none',
+      'ring-1 ring-border/60 transition-[transform,box-shadow,background-color] duration-150',
+      'hover:shadow-sm active:scale-[0.98] motion-reduce:active:scale-100',
       'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
-      variant === 'photo' && 'flex-col rounded-2xl',
+      variant === 'photo' && 'flex-col rounded-[1.25rem]',
       variant === 'row' && 'min-h-22 items-center gap-3 rounded-2xl p-3',
-      variant === 'compact' && 'min-h-24 flex-col justify-between gap-2 rounded-[14px] p-3',
-      inCart > 0 && 'ring-2 ring-primary',
-      soldOut && 'cursor-not-allowed bg-muted/40 hover:border-border active:scale-100 active:bg-muted/40',
+      variant === 'compact' &&
+        'relative min-h-24 flex-col justify-between gap-2 rounded-2xl p-3.5 pl-4',
+      inCart > 0 && 'ring-2 ring-primary/25',
+      soldOut && 'cursor-not-allowed shadow-none hover:shadow-none active:scale-100',
     )}
     onpointerdown={down}
     onpointerup={up}
@@ -188,49 +240,31 @@
   >
     {#if variant === 'photo'}
       {@render media('frame')}
-      <span class="flex min-h-0 flex-1 flex-col gap-1.5 p-3">
-        <span class="flex items-start gap-1.5">
-          {#if leading}<span class="mt-[3px] shrink-0">{@render leading()}</span>{/if}
-          <span
-            class={cn(
-              'line-clamp-2 text-[0.9375rem] leading-5 font-semibold',
-              soldOut ? 'text-muted-foreground' : 'text-foreground',
-            )}>{name}</span
-          >
-        </span>
+      <span class="flex min-h-0 flex-1 flex-col gap-2 px-3.5 pt-3 pb-3.5">
+        {@render nameLine()}
         <span class="mt-auto">{@render priceLine()}</span>
       </span>
     {:else if variant === 'row'}
       {@render media('thumb')}
       <span class="flex min-w-0 flex-1 flex-col gap-1">
-        <span class="flex items-start gap-1.5">
-          {#if leading}<span class="mt-[3px] shrink-0">{@render leading()}</span>{/if}
-          <span
-            class={cn(
-              'line-clamp-2 text-[0.9375rem] leading-5 font-semibold',
-              soldOut ? 'text-muted-foreground' : 'text-foreground',
-            )}>{name}</span
-          >
-        </span>
+        {@render nameLine()}
         {@render priceLine()}
       </span>
     {:else}
-      <span class="flex items-start gap-1.5 pr-7">
-        {#if leading}<span class="mt-[3px] shrink-0">{@render leading()}</span>{/if}
-        <span
-          class={cn(
-            'line-clamp-2 text-[0.9375rem] leading-5 font-semibold',
-            soldOut ? 'text-muted-foreground' : 'text-foreground',
-          )}>{name}</span
-        >
-      </span>
+      <span
+        aria-hidden="true"
+        class={cn('absolute inset-y-3 left-0 w-1 rounded-r-full opacity-70', STRIPES[tone])}
+      ></span>
+      <span class="pr-8">{@render nameLine()}</span>
       {@render priceLine()}
     {/if}
     {#if inCart > 0}<span class="sr-only">({inCart} on the order)</span>{/if}
   </button>
   {@render pill()}
   {#if actions}
-    <div class={cn('absolute z-10', variant === 'photo' ? 'top-3 left-3' : 'right-1 bottom-1')}>
+    <div
+      class={cn('absolute z-10', variant === 'photo' ? 'top-2.5 left-2.5' : 'right-1.5 bottom-1.5')}
+    >
       {@render actions()}
     </div>
   {/if}

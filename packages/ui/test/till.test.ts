@@ -12,6 +12,19 @@ describe('till primitives', () => {
     await expectAccessible();
   });
 
+  it('CategoryChip: the name and count are its text; selection is a tint, not an outline', async () => {
+    render(TillHarness);
+    const all = screen.getByRole('tab', { name: /^All\s*58 items$/ });
+    const mains = screen.getByRole('tab', { name: /^Mains\s*1 item$/ });
+    expect(all).toHaveAttribute('aria-selected', 'true');
+    expect(all.className).toContain('bg-primary/10');
+    expect(mains.className).toContain('bg-card');
+    await userEvent.click(mains);
+    expect(mains).toHaveAttribute('aria-selected', 'true');
+    expect(mains.className).toContain('bg-primary/10');
+    expect(screen.getByRole('tab', { name: /^Drinks\s*16$/ }).className).toContain('rounded-full');
+  });
+
   it('TillRail: names the badge and runs the item', async () => {
     const onRail = vi.fn();
     render(TillHarness, { props: { onRail } });
@@ -35,7 +48,10 @@ describe('till primitives', () => {
     vi.useRealTimers();
     expect(onLong).toHaveBeenCalledOnce();
     expect(onAdd).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole('button', { name: 'Chicken 65 Sold out' })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('button', { name: 'Chicken 65 Sold out' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
   });
 
   it('TenderTiles: a radio group; arrows choose, disabled is skipped', async () => {
@@ -64,7 +80,11 @@ describe('till primitives', () => {
     await userEvent.click(screen.getByRole('button', { name: '00' }));
     await userEvent.click(screen.getByRole('button', { name: 'Delete last digit' }));
     expect(onKey.mock.calls.map((c) => c[0])).toEqual(['5', '00', 'back']);
-    expect(screen.getByRole('button', { name: /^T3\W+Occupied\W+₹1,240.00\s*Seated 18 min$/ })).toBeEnabled();
-    expect(screen.getByRole('button', { name: /^P2\W+Unavailable\W+Out of service$/ })).toBeDisabled();
+    expect(
+      screen.getByRole('button', { name: /^T3\W+Occupied\W+₹1,240.00\s*Seated 18 min$/ }),
+    ).toBeEnabled();
+    expect(
+      screen.getByRole('button', { name: /^P2\W+Unavailable\W+Out of service$/ }),
+    ).toBeDisabled();
   });
 });

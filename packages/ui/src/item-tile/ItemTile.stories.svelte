@@ -47,7 +47,13 @@
 <Story name="Row (tablet portrait)">
   {#snippet template()}
     <div class="grid max-w-md grid-cols-2 gap-3">
-      <ItemTile variant="row" name="Masala dosa" price="₹120.00" qualifier="Options" leading={veg} />
+      <ItemTile
+        variant="row"
+        name="Masala dosa"
+        price="₹120.00"
+        qualifier="Options"
+        leading={veg}
+      />
       <ItemTile variant="row" name="Lime soda" price="₹90.00" fallbackIcon="cup" inCart={3} />
     </div>
   {/snippet}

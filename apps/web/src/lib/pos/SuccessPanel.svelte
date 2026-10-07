@@ -57,9 +57,6 @@
   const m = (minor: bigint) => money(minor, order.currency);
   const number = $derived(order.orderNumber);
   const short = $derived(shortOrderNumber(number));
-  const head = $derived(
-    number.endsWith(short) ? number.slice(0, number.length - short.length) : '',
-  );
 
   let receipt = $state.raw<PosReceipt | null>(null);
   let receiptError = $state<string | null>(null);
@@ -103,16 +100,16 @@
   role="region"
   aria-label="Paid"
 >
-  <div class="min-h-0 flex-1 overflow-y-auto px-4 py-8 sm:px-8">
-    <div class="mx-auto flex max-w-xl flex-col gap-8">
-      <div class="flex animate-rise flex-col gap-3">
+  <div class="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-8 sm:px-8">
+    <div class="m-auto flex w-full max-w-xl flex-col gap-7">
+      <div class="flex animate-rise flex-col items-center gap-3 text-center">
         <span
-          class="flex size-12 items-center justify-center rounded-full bg-success-soft text-success"
+          class="flex size-20 animate-scale-in items-center justify-center rounded-full bg-success-soft text-success ring-8 ring-success-soft/40"
           aria-hidden="true"
         >
           <svg
             viewBox="0 0 24 24"
-            class="size-7"
+            class="size-10"
             fill="none"
             stroke="currentColor"
             stroke-width="2.4"
@@ -122,19 +119,23 @@
             <path d="M5 12.5l4.5 4.5L19 7.5" stroke-dasharray="24" class="animate-draw" />
           </svg>
         </span>
-        <h2 class="text-2xl font-semibold tracking-tight text-foreground">
+        <p class="mt-2 text-base font-medium text-success">
           Paid <span class="tabular-nums">{m(order.pricing.totalMinor)}</span>
-        </h2>
-        <p class="font-mono text-base text-muted-foreground" aria-label="Order {short}">
-          {head}<span class="text-2xl leading-8 font-semibold text-foreground">{short}</span>
         </p>
+        <h2 class="text-[2rem] leading-10 font-bold tracking-tight text-foreground">
+          Order {short}
+        </h2>
+        <p class="text-sm text-muted-foreground">Order number {number}</p>
       </div>
 
       {#if changeMinor !== null}
-        <div class="flex flex-col gap-1 border-y py-5" aria-live="polite">
-          <span class="text-base text-muted-foreground">Change to give</span>
+        <div
+          class="flex flex-col items-center gap-1 rounded-3xl bg-success-soft px-6 py-6 text-center text-success-soft-foreground"
+          aria-live="polite"
+        >
+          <span class="text-base font-medium">Change to give</span>
           <span
-            class="text-[2.5rem] leading-[3rem] font-bold text-foreground tabular-nums"
+            class="text-[3rem] leading-[3.5rem] font-bold tracking-tight tabular-nums"
             data-change>{m(changeMinor)}</span
           >
         </div>
@@ -142,21 +143,26 @@
 
       <div class="flex flex-col gap-3">
         <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <Button class="h-14" disabled={!receipt} onclick={() => printElement(printRef)}>
+          <Button
+            variant="secondary"
+            class="h-14 rounded-2xl"
+            disabled={!receipt}
+            onclick={() => printElement(printRef)}
+          >
             <Icon name="printer" size={20} />Print
           </Button>
           {#if canSend}
             <Button
-              variant="outline"
-              class="h-14"
+              variant="secondary"
+              class="h-14 rounded-2xl"
               aria-expanded={sendOpen === 'whatsapp'}
               onclick={() => openSend('whatsapp')}
             >
               <Icon name="chat" size={20} />WhatsApp
             </Button>
             <Button
-              variant="outline"
-              class="h-14"
+              variant="secondary"
+              class="h-14 rounded-2xl"
               aria-expanded={sendOpen === 'email'}
               onclick={() => openSend('email')}
             >
@@ -164,7 +170,12 @@
             </Button>
           {/if}
           {#if canPrintKot}
-            <Button variant="outline" class="h-14" disabled={printingKot} onclick={onPrintKot}>
+            <Button
+              variant="secondary"
+              class="h-14 rounded-2xl"
+              disabled={printingKot}
+              onclick={onPrintKot}
+            >
               <Icon name="kitchen" size={20} />{kotPrinted ? 'Reprint KOT' : 'Print KOT'}
             </Button>
           {/if}
@@ -190,7 +201,7 @@
         {/if}
         <Button
           variant="link"
-          class="h-12 self-start px-0"
+          class="h-12 self-center px-0"
           disabled={!receipt && !receiptError}
           onclick={() => (viewOpen = true)}
         >
@@ -199,15 +210,17 @@
       </div>
 
       <Button
-        variant="ghost"
         bind:ref={newRef}
-        class="h-16 justify-between rounded-2xl border px-5 text-lg"
+        class="h-16 justify-between rounded-2xl px-5 text-lg font-semibold shadow-sm"
         onclick={onNewOrder}
       >
         New order
-        {#if showKeys}<Kbd>Enter</Kbd>{:else}<Icon name="arrow-right" size={20} />{/if}
+        {#if showKeys}<Kbd
+            class="border-primary-foreground/30 bg-primary-foreground/15 text-primary-foreground"
+            >Enter</Kbd
+          >{:else}<Icon name="arrow-right" size={20} />{/if}
       </Button>
-      <p class="-mt-5 text-sm text-muted-foreground">
+      <p class="-mt-4 text-center text-sm text-muted-foreground">
         Or tap the next item to start straight away.
       </p>
     </div>

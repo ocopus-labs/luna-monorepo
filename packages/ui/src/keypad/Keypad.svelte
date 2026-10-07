@@ -1,17 +1,6 @@
 <script lang="ts" module>
   export type KeypadKeyValue =
-    | '0'
-    | '1'
-    | '2'
-    | '3'
-    | '4'
-    | '5'
-    | '6'
-    | '7'
-    | '8'
-    | '9'
-    | '00'
-    | 'back';
+    '0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9' | '00' | 'back';
 </script>
 
 <script lang="ts">
@@ -52,8 +41,8 @@
         {disabled}
         aria-label={key === 'back' ? 'Delete last digit' : undefined}
         class={cn(
-          'flex h-16 cursor-pointer items-center justify-center rounded-xl bg-muted text-2xl font-medium text-foreground tabular-nums',
-          'transition-[transform,background-color] duration-100 select-none hover:bg-muted/70 active:scale-[0.97] active:bg-accent',
+          'flex h-16 cursor-pointer items-center justify-center rounded-2xl bg-card text-2xl font-semibold text-foreground tabular-nums shadow-xs ring-1 ring-border/60',
+          'transition-[transform,background-color,box-shadow] duration-100 select-none hover:bg-muted/50 active:scale-[0.97] active:bg-muted',
           'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
           'disabled:pointer-events-none disabled:opacity-50 motion-reduce:active:scale-100',
         )}

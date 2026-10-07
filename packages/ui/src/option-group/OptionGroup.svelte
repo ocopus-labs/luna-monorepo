@@ -32,6 +32,8 @@
     'aria-labelledby'?: string;
     'aria-describedby'?: string;
     size?: 'regular' | 'round';
+    /** `grid`: equal-width tiles filling the row (2–4 columns by width). */
+    layout?: 'wrap' | 'grid';
     class?: string;
   }
 
@@ -44,6 +46,7 @@
     'aria-labelledby': labelledBy,
     'aria-describedby': describedBy,
     size = 'regular',
+    layout = 'wrap',
     class: className,
   }: Props = $props();
 
@@ -55,10 +58,10 @@
       'disabled:cursor-not-allowed disabled:opacity-50 data-disabled:cursor-not-allowed data-disabled:opacity-50',
       size === 'round'
         ? 'size-12 rounded-full text-sm font-medium'
-        : 'min-h-14 min-w-28 flex-col items-start gap-0.5 rounded-xl px-3.5 py-2 text-left',
+        : 'min-h-14 min-w-28 flex-col items-start justify-center gap-0.5 rounded-2xl px-3.5 py-2 pr-9 text-left',
       on
-        ? 'border-[1.5px] border-primary bg-primary/10'
-        : 'border-border bg-card hover:bg-muted/60',
+        ? 'border-primary/40 bg-primary/10 text-foreground'
+        : 'border-transparent bg-card shadow-xs ring-1 ring-border/60 hover:shadow-sm',
     );
 </script>
 
@@ -66,12 +69,19 @@
   {#if size === 'round'}
     {option.label}
   {:else}
-    <span class="flex items-center gap-1.5 text-[0.9375rem] leading-5 font-medium">
-      {#if mode === 'multi' && on}<Icon name="check" size={16} class="text-primary" />{/if}
-      {option.label}
-    </span>
+    <span class="text-[0.9375rem] leading-5 font-medium">{option.label}</span>
+    {#if on}
+      <span
+        class="absolute top-1/2 right-3 flex size-5 -translate-y-1/2 items-center justify-center rounded-full bg-primary text-primary-foreground"
+        aria-hidden="true"
+      >
+        <Icon name="check" size={16} class="size-3.5" />
+      </span>
+    {/if}
     {#if option.detail}
-      <span class="text-[0.8125rem] leading-[1.125rem] text-muted-foreground tabular-nums">{option.detail}</span>
+      <span class="text-[0.8125rem] leading-[1.125rem] text-muted-foreground tabular-nums"
+        >{option.detail}</span
+      >
     {/if}
   {/if}
 {/snippet}
@@ -84,7 +94,12 @@
     aria-label={ariaLabel}
     aria-labelledby={ariaLabel ? undefined : labelledBy}
     aria-describedby={describedBy}
-    class={cn('flex flex-wrap gap-2', className)}
+    class={cn(
+      layout === 'grid' && size !== 'round'
+        ? 'grid grid-cols-2 gap-2 @[26rem]:grid-cols-3 @[38rem]:grid-cols-4'
+        : 'flex flex-wrap gap-2',
+      className,
+    )}
   >
     {#each options as option (option.value)}
       <RadioGroupPrimitive.Item
@@ -103,7 +118,12 @@
     aria-label={ariaLabel}
     aria-labelledby={ariaLabel ? undefined : labelledBy}
     aria-describedby={describedBy}
-    class={cn('flex flex-wrap gap-2', className)}
+    class={cn(
+      layout === 'grid' && size !== 'round'
+        ? 'grid grid-cols-2 gap-2 @[26rem]:grid-cols-3 @[38rem]:grid-cols-4'
+        : 'flex flex-wrap gap-2',
+      className,
+    )}
   >
     {#each options as option (option.value)}
       {@const on = chosen(option.value)}

@@ -408,11 +408,11 @@
 <svelte:window onkeydown={keys} />
 
 <div
-  class="@container flex h-full min-h-0 animate-panel-in flex-col bg-background"
+  class="@container flex h-full min-h-0 animate-panel-in flex-col bg-canvas"
   role="region"
   aria-label="Take payment"
 >
-  <header class="flex shrink-0 items-center justify-between gap-3 border-b px-4 py-3 sm:px-6">
+  <header class="flex shrink-0 items-center justify-between gap-3 px-4 py-3 sm:px-6">
     <h2 class="text-[1.0625rem] leading-6 font-semibold text-foreground">
       Take payment
       <span class="font-normal text-muted-foreground">
@@ -426,7 +426,7 @@
   </header>
 
   <div class="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
-    <div class="grid gap-x-8 gap-y-5 @[42rem]:grid-cols-[minmax(0,1fr)_17rem]">
+    <div class="mx-auto grid max-w-5xl gap-x-6 gap-y-5 @[42rem]:grid-cols-2 @[64rem]:gap-x-8">
       <div class="flex min-w-0 flex-col gap-5">
         <div class="flex flex-col gap-1">
           <span class="text-sm text-muted-foreground"
@@ -494,8 +494,9 @@
                   <Button
                     variant="outline"
                     class={cn(
-                      'h-16 text-base tabular-nums shadow-none',
-                      tenderedMinor === q && 'border-primary bg-primary/10',
+                      'h-16 rounded-2xl border-transparent bg-card text-base font-semibold tabular-nums shadow-xs ring-1 ring-border/60',
+                      tenderedMinor === q &&
+                        'bg-primary/10 text-primary shadow-none ring-primary/30',
                     )}
                     aria-pressed={tenderedMinor === q}
                     onclick={() => {
@@ -516,14 +517,19 @@
                   ></span>{/each}
               </div>
               <div
-                class="flex items-baseline justify-between gap-3 border-t pt-3"
+                class={cn(
+                  'flex items-center justify-between gap-3 rounded-2xl px-5 py-4 transition-colors',
+                  change !== null && change > 0n
+                    ? 'bg-success-soft text-success-soft-foreground'
+                    : 'bg-card text-foreground shadow-xs ring-1 ring-border/60',
+                )}
                 aria-live="polite"
               >
-                <span class="text-base font-medium text-foreground">Change to give</span>
+                <span class="text-base font-semibold">Change to give</span>
                 <span
                   class={cn(
-                    'text-[2rem] leading-10 font-bold tabular-nums',
-                    change !== null && change > 0n ? 'text-success' : 'text-foreground',
+                    'text-[2.5rem] leading-[3rem] font-bold tracking-tight tabular-nums',
+                    tenderedMinor !== null && change === null && 'text-destructive',
                   )}
                   data-change
                 >
@@ -759,8 +765,10 @@
       </div>
 
       {#if !selfReport && tenders.length > 0 && (method === 'cash' || keypadTarget === 'amount')}
-        <div class="flex flex-col gap-2 @[42rem]:pt-[4.5rem]">
-          <span class="text-xs text-muted-foreground">
+        <div
+          class="flex flex-col gap-3 @[42rem]:self-start @[42rem]:rounded-3xl @[42rem]:bg-muted/50 @[42rem]:p-4"
+        >
+          <span class="text-sm text-muted-foreground">
             {keypadTarget === 'amount' ? 'Type the amount paying now' : 'Type what was handed over'}
           </span>
           <Keypad label={keypadTarget === 'amount' ? 'Amount' : 'Cash received'} onKey={press} />
@@ -770,7 +778,7 @@
   </div>
 
   <footer
-    class="flex shrink-0 flex-col gap-2 border-t bg-background px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:px-6"
+    class="flex shrink-0 flex-col gap-2 border-t border-border/70 bg-card px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:px-6"
   >
     {#if error}
       <Alert tone={unknown ? 'warning' : 'destructive'} role="alert">{error}</Alert>
@@ -780,7 +788,7 @@
         >Pay later</Button
       >
       <Button
-        class="h-14 w-full min-w-0 justify-between px-5 text-base @[30rem]:w-auto @[30rem]:flex-1"
+        class="h-14 w-full min-w-0 justify-between rounded-2xl px-5 text-base font-semibold shadow-sm @[30rem]:w-auto @[30rem]:flex-1"
         disabled={busy || countdown.active || !!selfReport || tenders.length === 0}
         onclick={pay}
         aria-keyshortcuts="Enter"
