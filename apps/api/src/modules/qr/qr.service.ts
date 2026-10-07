@@ -1,9 +1,14 @@
+import * as crypto from 'crypto';
 import {
   Injectable,
   Logger,
   NotFoundException,
   BadRequestException,
+  ConflictException,
+  Optional,
 } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { emitTableUpdated } from 'src/lib/events';
 import { readSettingsForUpdate } from 'src/lib/common/utils/business-settings.util';
 import * as QRCode from 'qrcode';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
@@ -14,7 +19,10 @@ import { DEFAULT_UPI_SETTINGS } from './interfaces';
 export class QrService {
   private readonly logger = new Logger(QrService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly eventEmitter?: EventEmitter2,
+  ) {}
 
   async getUpiSettings(businessId: string): Promise<UpiSettings> {
     const restaurant = await this.prisma.restaurant.findUnique({
@@ -104,37 +112,51 @@ export class QrService {
     return { dataUrl, upiString };
   }
 
-  async generateTableQr(
-    businessId: string,
-    tableId: string,
+  /** The QR target: `/order/<slug>/<tableNumber>?t=<qrToken>`. */
+  private tableQrUrl(
     baseUrl: string,
-  ): Promise<{ dataUrl: string; url: string }> {
+    slug: string,
+    tableNumber: string,
+    qrToken: string,
+  ): string {
+    return `${baseUrl}/order/${encodeURIComponent(slug)}/${encodeURIComponent(tableNumber)}?t=${qrToken}`;
+  }
+
+  private newQrToken(): string {
+    return crypto.randomBytes(16).toString('base64url');
+  }
+
+  private async businessSlug(businessId: string): Promise<string> {
     const restaurant = await this.prisma.restaurant.findUnique({
       where: { id: businessId },
       select: { slug: true },
     });
+    if (!restaurant) throw new NotFoundException('Business not found');
+    return restaurant.slug;
+  }
 
-    if (!restaurant) {
-      throw new NotFoundException('Business not found');
-    }
-
-    const table = await this.prisma.table.findFirst({
-      where: { id: tableId, restaurantId: businessId },
-    });
-
-    if (!table) {
-      throw new NotFoundException('Table not found');
-    }
-
-    const url = `${baseUrl}/order/${restaurant.slug}/${table.tableNumber}`;
-    const dataUrl = await QRCode.toDataURL(url, {
-      width: 300,
-      margin: 2,
-    });
-
-    await this.prisma.table.update({
-      where: { id: tableId },
+  /**
+   * Write a fresh code. Conditional on the token just read, so two managers
+   * generating at once can't leave the stored image and the token disagreeing.
+   * Returns false when another request wrote first.
+   */
+  private async writeTableQr(
+    businessId: string,
+    table: { id: string; tableNumber: string; qrToken: string | null },
+    slug: string,
+    baseUrl: string,
+  ): Promise<{ url: string; dataUrl: string; qrToken: string } | null> {
+    const qrToken = this.newQrToken();
+    const url = this.tableQrUrl(baseUrl, slug, table.tableNumber, qrToken);
+    const dataUrl = await QRCode.toDataURL(url, { width: 300, margin: 2 });
+    const written = await this.prisma.table.updateMany({
+      where: {
+        id: table.id,
+        restaurantId: businessId,
+        qrToken: table.qrToken,
+      },
       data: {
+        qrToken,
         qrCode: {
           url,
           dataUrl,
@@ -142,52 +164,142 @@ export class QrService {
         } as object,
       },
     });
-
-    return { dataUrl, url };
+    return written.count === 1 ? { url, dataUrl, qrToken } : null;
   }
 
+  /**
+   * The table's QR code, created when it has none. An existing code is
+   * returned unchanged: printed codes keep working (Q57, BE-TBL-05). A new
+   * URL only comes from {@link rotateTableQr}.
+   */
+  async generateTableQr(
+    businessId: string,
+    tableId: string,
+    baseUrl: string,
+  ): Promise<{ dataUrl: string; url: string; created: boolean }> {
+    const slug = await this.businessSlug(businessId);
+    const table = await this.prisma.table.findFirst({
+      where: { id: tableId, restaurantId: businessId },
+      select: {
+        id: true,
+        tableNumber: true,
+        status: true,
+        qrToken: true,
+        qrCode: true,
+      },
+    });
+    if (!table) throw new NotFoundException('Table not found');
+
+    const existing = table.qrCode as { url?: string; dataUrl?: string } | null;
+    if (existing?.url && existing.dataUrl) {
+      return { dataUrl: existing.dataUrl, url: existing.url, created: false };
+    }
+
+    const written = await this.writeTableQr(businessId, table, slug, baseUrl);
+    if (!written) {
+      // A concurrent generate won: return what it stored.
+      const { qrCode } = await this.getTableQr(businessId, tableId);
+      const stored = qrCode as { url: string; dataUrl: string };
+      return { dataUrl: stored.dataUrl, url: stored.url, created: false };
+    }
+    this.notifyTable(businessId, tableId, table.status);
+    return { dataUrl: written.dataUrl, url: written.url, created: true };
+  }
+
+  /**
+   * Create codes for the tables that have none; never touches an existing
+   * code, so running it twice changes nothing (Q57).
+   */
   async generateAllTableQrs(
     businessId: string,
     baseUrl: string,
-  ): Promise<{ count: number }> {
-    const restaurant = await this.prisma.restaurant.findUnique({
-      where: { id: businessId },
-      select: { slug: true },
-    });
-
-    if (!restaurant) {
-      throw new NotFoundException('Business not found');
-    }
-
+  ): Promise<{ count: number; created: number; total: number }> {
+    const slug = await this.businessSlug(businessId);
     const tables = await this.prisma.table.findMany({
       where: { restaurantId: businessId },
       orderBy: { tableNumber: 'asc' },
+      select: {
+        id: true,
+        tableNumber: true,
+        status: true,
+        qrToken: true,
+        qrCode: true,
+      },
     });
 
+    let created = 0;
     for (const table of tables) {
-      const url = `${baseUrl}/order/${restaurant.slug}/${table.tableNumber}`;
-      const dataUrl = await QRCode.toDataURL(url, {
-        width: 300,
-        margin: 2,
-      });
-
-      await this.prisma.table.update({
-        where: { id: table.id },
-        data: {
-          qrCode: {
-            url,
-            dataUrl,
-            generatedAt: new Date().toISOString(),
-          } as object,
-        },
-      });
+      const existing = table.qrCode as { url?: string } | null;
+      if (existing?.url) continue;
+      if (await this.writeTableQr(businessId, table, slug, baseUrl)) {
+        created += 1;
+        this.notifyTable(businessId, table.id, table.status);
+      }
     }
 
     this.logger.log(
-      `Generated QR codes for ${tables.length} tables in business ${businessId}`,
+      `Generated ${created} missing table QR codes (of ${tables.length}) in business ${businessId}`,
     );
 
-    return { count: tables.length };
+    // `count` kept for older clients; it is the number created.
+    return { count: created, created, total: tables.length };
+  }
+
+  /**
+   * Issue a new QR URL for one table (MANAGER+, audited). The old URL stops
+   * working: QR orders carry the token and are refused with
+   * `TABLE_QR_INVALID` once it no longer matches.
+   */
+  async rotateTableQr(
+    businessId: string,
+    tableId: string,
+    baseUrl: string,
+    userId: string,
+  ): Promise<{ dataUrl: string; url: string }> {
+    const slug = await this.businessSlug(businessId);
+    const table = await this.prisma.table.findFirst({
+      where: { id: tableId, restaurantId: businessId },
+      select: {
+        id: true,
+        tableNumber: true,
+        status: true,
+        qrToken: true,
+        qrCode: true,
+      },
+    });
+    if (!table) throw new NotFoundException('Table not found');
+
+    const written = await this.writeTableQr(businessId, table, slug, baseUrl);
+    if (!written) {
+      throw new ConflictException(
+        'This QR code was just changed on another device. Refresh and try again.',
+      );
+    }
+
+    await this.prisma.auditLog.create({
+      data: {
+        restaurantId: businessId,
+        userId,
+        action: 'table.qr_rotated',
+        resource: 'table',
+        resourceId: tableId,
+        details: {
+          tableNumber: table.tableNumber,
+          hadCode: Boolean(table.qrCode),
+        } as object,
+      },
+    });
+    this.notifyTable(businessId, tableId, table.status);
+
+    return { dataUrl: written.dataUrl, url: written.url };
+  }
+
+  private notifyTable(
+    businessId: string,
+    tableId: string,
+    status: string,
+  ): void {
+    emitTableUpdated(this.eventEmitter, businessId, tableId, status, 'qr');
   }
 
   async getTableQr(

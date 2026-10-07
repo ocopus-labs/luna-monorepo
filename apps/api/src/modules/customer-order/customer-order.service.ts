@@ -24,6 +24,7 @@ import {
   type TaxContext,
 } from 'src/modules/tax/utils/order-pricing';
 import type { Prisma } from '@prisma/client';
+import { assertTableQrToken } from 'src/lib/tables';
 import { v4 as uuidv4 } from 'uuid';
 import type { OrderingSettings } from './interfaces';
 import { DEFAULT_ORDERING_SETTINGS } from './interfaces';
@@ -335,6 +336,9 @@ export class CustomerOrderService {
     if (!table) {
       throw new NotFoundException(`Table ${dto.tableNumber} not found`);
     }
+
+    // A rotated (or stripped) QR code no longer opens the table (Q57).
+    assertTableQrToken(table.qrToken, dto.tableToken);
 
     // Check subscription order limit
     const limitCheck = await this.usageTrackingService.checkOrderLimit(

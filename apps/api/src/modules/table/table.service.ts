@@ -1,11 +1,9 @@
 import {
   Injectable,
-  Inject,
   Logger,
   NotFoundException,
   BadRequestException,
   ConflictException,
-  forwardRef,
 } from '@nestjs/common';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import {
@@ -15,15 +13,22 @@ import {
   StartTableSessionDto,
   AddMaintenanceLogDto,
 } from './dto';
+import { Table, TableStatus, TABLE_STATUSES, TableSession } from './interfaces';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { Prisma } from '@prisma/client';
 import {
-  Table,
-  TableStatus,
-  TABLE_STATUSES,
-  TableSession,
-  TableMaintenanceLog,
-} from './interfaces';
-import { ReservationService } from 'src/modules/reservation/reservation.service';
+  ACTIVE_RESERVATION_STATUSES,
+  HOLDING_RESERVATION_STATUSES,
+  SEATABLE_TABLE_STATUSES,
+  type TableUpdateReason,
+} from '@ocopus/domain';
 import { AuditLogService, businessToday } from 'src/lib/common';
+import { emitTableUpdated } from 'src/lib/events';
+import {
+  seatTodaysReservation,
+  startTableSession,
+  tableNotAvailable,
+} from 'src/lib/tables';
 
 @Injectable()
 export class TableService {
@@ -31,10 +36,19 @@ export class TableService {
 
   constructor(
     private prisma: PrismaService,
-    @Inject(forwardRef(() => ReservationService))
-    private reservationService: ReservationService,
     private readonly auditLogService: AuditLogService,
+    private readonly eventEmitter: EventEmitter2,
   ) {}
+
+  /** `table:updated` on the business room, after the write committed (BE-TBL-03). */
+  private changed(
+    restaurantId: string,
+    tableId: string,
+    status: string | null,
+    reason: TableUpdateReason,
+  ): void {
+    emitTableUpdated(this.eventEmitter, restaurantId, tableId, status, reason);
+  }
 
   async create(
     restaurantId: string,
@@ -91,6 +105,7 @@ export class TableService {
     this.logger.log(
       `Table ${table.tableNumber} created for restaurant ${restaurantId}`,
     );
+    this.changed(restaurantId, table.id, table.status, 'created');
 
     return table;
   }
@@ -159,7 +174,7 @@ export class TableService {
           where: {
             restaurantId,
             reservationDate: today,
-            status: { in: ['pending', 'confirmed', 'seated'] },
+            status: { in: [...ACTIVE_RESERVATION_STATUSES] },
           },
           orderBy: { reservationTime: 'asc' },
         },
@@ -237,14 +252,15 @@ export class TableService {
     if (dto.position) updateData.position = dto.position;
     if (dto.shape) updateData.shape = dto.shape;
     if (dto.dimensions !== undefined) updateData.dimensions = dto.dimensions;
-    if (dto.status) updateData.status = dto.status;
+    // Status is not editable here: it has its own action with the session
+    // rules (`PATCH …/status`, TBL-FR-11).
     if (dto.settings) {
       const currentSettings = existing.settings as Record<string, unknown>;
       updateData.settings = { ...currentSettings, ...dto.settings };
     }
 
     const table = await this.prisma.table.update({
-      where: { id },
+      where: { id, restaurantId },
       data: updateData,
     });
 
@@ -258,6 +274,7 @@ export class TableService {
         updatedFields: Object.keys(dto),
       },
     );
+    this.changed(restaurantId, id, table.status, 'updated');
 
     return table;
   }
@@ -270,36 +287,24 @@ export class TableService {
   ): Promise<Table> {
     const table = await this.findByIdOrFail(restaurantId, id);
 
-    // Validate status transitions
-    if (
+    // Leaving `occupied` ends the session; nothing else carries one.
+    const clearSession =
       table.status === TABLE_STATUSES.OCCUPIED &&
-      dto.status === TABLE_STATUSES.AVAILABLE
-    ) {
-      // Clear current session when marking as available
-      const updatedTable = await this.prisma.table.update({
-        where: { id },
-        data: {
-          status: dto.status,
-          currentSession: null,
-        },
-      });
+      dto.status !== TABLE_STATUSES.OCCUPIED;
 
-      await this.auditLogService.create(
-        restaurantId,
-        userId,
-        'UPDATE_STATUS',
-        'table',
-        id,
-        { previousStatus: table.status, newStatus: dto.status },
-      );
-
-      return updatedTable;
-    }
-
-    const updatedTable = await this.prisma.table.update({
-      where: { id },
-      data: { status: dto.status },
+    // Conditional on the status just read: a concurrent seat or free on
+    // another device wins and this one gets a 409 to refetch.
+    const written = await this.prisma.table.updateMany({
+      where: { id, restaurantId, status: table.status },
+      data: {
+        status: dto.status,
+        ...(clearSession && { currentSession: Prisma.DbNull }),
+      },
     });
+    if (written.count !== 1) {
+      const now = await this.findByIdOrFail(restaurantId, id);
+      throw tableNotAvailable(now.status);
+    }
 
     await this.auditLogService.create(
       restaurantId,
@@ -309,10 +314,18 @@ export class TableService {
       id,
       { previousStatus: table.status, newStatus: dto.status, notes: dto.notes },
     );
+    this.changed(restaurantId, id, dto.status, 'status');
 
-    return updatedTable;
+    return this.findByIdOrFail(restaurantId, id);
   }
 
+  /**
+   * `POST …/tables/:id/session/start`. The order is optional (BE-TBL-06): a
+   * party can be seated before anyone orders, and the first dine-in order
+   * created for the table then attaches to this session (`seatOrderAtTable`).
+   * A reserved table seats today's booking in the same transaction and links
+   * it on the session.
+   */
   async startSession(
     restaurantId: string,
     id: string,
@@ -320,47 +333,48 @@ export class TableService {
     userId: string,
     userName: string,
   ): Promise<Table> {
-    const table = await this.findByIdOrFail(restaurantId, id);
+    const today = await businessToday(this.prisma, restaurantId);
 
-    if (table.status === TABLE_STATUSES.OCCUPIED) {
-      throw new BadRequestException('Table is already occupied');
-    }
-
-    if (table.status === TABLE_STATUSES.OUT_OF_SERVICE) {
-      throw new BadRequestException('Table is out of service');
-    }
-
-    if (table.status === TABLE_STATUSES.MAINTENANCE) {
-      throw new BadRequestException('Table is under maintenance');
-    }
-
-    // If table is reserved, auto-seat the active reservation
-    if (table.status === TABLE_STATUSES.RESERVED) {
-      try {
-        await this.reservationService.seatActiveReservation(id, restaurantId);
-      } catch (err) {
-        this.logger.warn(
-          `Failed to auto-seat reservation for table ${table.tableNumber}: ${err}`,
-        );
-      }
-    }
-
-    const session = {
-      orderId: dto.orderId,
-      orderNumber: dto.orderNumber,
-      startedAt: new Date().toISOString(),
-      customerCount: dto.customerCount,
-      staffId: userId,
-      staffName: userName,
-    };
-
-    const updatedTable = await this.prisma.table.update({
-      where: { id },
-      data: {
-        status: TABLE_STATUSES.OCCUPIED,
-        currentSession: session,
+    const { previousStatus, reservationId } = await this.prisma.$transaction(
+      async (tx) => {
+        const started = await startTableSession(tx, {
+          restaurantId,
+          tableId: id,
+          allowed: SEATABLE_TABLE_STATUSES.reservation,
+          seed: {
+            source: 'manual',
+            staffId: userId,
+            staffName: userName,
+            orderId: dto.orderId,
+            orderNumber: dto.orderNumber,
+            customerCount: dto.customerCount,
+          },
+        });
+        let seatedReservation: string | null = null;
+        if (started.previousStatus === TABLE_STATUSES.RESERVED) {
+          seatedReservation = await seatTodaysReservation(tx, {
+            restaurantId,
+            tableId: id,
+            today,
+          });
+          if (seatedReservation) {
+            await tx.table.updateMany({
+              where: { id, restaurantId },
+              data: {
+                currentSession: {
+                  ...started.session,
+                  reservationId: seatedReservation,
+                } as Prisma.InputJsonValue,
+              },
+            });
+          }
+        }
+        return {
+          previousStatus: started.previousStatus,
+          reservationId: seatedReservation,
+        };
       },
-    });
+    );
 
     await this.auditLogService.create(
       restaurantId,
@@ -368,14 +382,16 @@ export class TableService {
       'START_SESSION',
       'table',
       id,
-      { orderId: dto.orderId, orderNumber: dto.orderNumber },
+      {
+        orderId: dto.orderId ?? null,
+        orderNumber: dto.orderNumber ?? null,
+        previousStatus,
+        reservationId,
+      },
     );
+    this.changed(restaurantId, id, TABLE_STATUSES.OCCUPIED, 'session_started');
 
-    this.logger.log(
-      `Session started on table ${table.tableNumber} for order ${dto.orderNumber}`,
-    );
-
-    return updatedTable;
+    return this.findByIdOrFail(restaurantId, id);
   }
 
   /**
@@ -386,7 +402,32 @@ export class TableService {
     restaurantId: string,
     tableId: string,
   ): Promise<void> {
-    await this.reservationService.seatActiveReservation(tableId, restaurantId);
+    const today = await businessToday(this.prisma, restaurantId);
+    await this.prisma.$transaction(async (tx) => {
+      const reservationId = await seatTodaysReservation(tx, {
+        restaurantId,
+        tableId,
+        today,
+      });
+      if (!reservationId) return;
+      // Link the booking on the session the order just started.
+      const table = await tx.table.findFirst({
+        where: { id: tableId, restaurantId },
+        select: { status: true, currentSession: true },
+      });
+      const session = table?.currentSession as Record<string, unknown> | null;
+      if (table?.status === TABLE_STATUSES.OCCUPIED && session) {
+        await tx.table.updateMany({
+          where: { id: tableId, restaurantId, status: TABLE_STATUSES.OCCUPIED },
+          data: {
+            currentSession: {
+              ...session,
+              reservationId,
+            } as Prisma.InputJsonValue,
+          },
+        });
+      }
+    });
   }
 
   async endSession(
@@ -416,7 +457,7 @@ export class TableService {
         restaurantId,
         tableId: id,
         reservationDate: today,
-        status: { in: ['pending', 'confirmed'] },
+        status: { in: [...HOLDING_RESERVATION_STATUSES] },
       },
     });
 
@@ -426,10 +467,10 @@ export class TableService {
         : TABLE_STATUSES.AVAILABLE;
 
     const updatedTable = await this.prisma.table.update({
-      where: { id },
+      where: { id, restaurantId },
       data: {
         status: newStatus,
-        currentSession: null,
+        currentSession: Prisma.DbNull,
       },
     });
 
@@ -445,6 +486,7 @@ export class TableService {
     this.logger.log(
       `Session ended on table ${table.tableNumber}, status set to ${newStatus}`,
     );
+    this.changed(restaurantId, id, newStatus, 'session_ended');
 
     return updatedTable;
   }
@@ -468,7 +510,7 @@ export class TableService {
     };
 
     const updatedTable = await this.prisma.table.update({
-      where: { id },
+      where: { id, restaurantId },
       data: {
         maintenanceLog: [...existingLog, newLog] as object[],
         status: TABLE_STATUSES.MAINTENANCE,
@@ -483,6 +525,7 @@ export class TableService {
       id,
       { action: dto.action },
     );
+    this.changed(restaurantId, id, TABLE_STATUSES.MAINTENANCE, 'maintenance');
 
     return updatedTable;
   }
@@ -503,6 +546,7 @@ export class TableService {
     // Check for active orders on this table
     const activeOrders = await this.prisma.order.count({
       where: {
+        restaurantId,
         tableId: id,
         status: { in: ['active', 'pending'] },
       },
@@ -513,7 +557,7 @@ export class TableService {
     }
 
     await this.prisma.table.delete({
-      where: { id },
+      where: { id, restaurantId },
     });
 
     await this.auditLogService.create(
@@ -530,6 +574,7 @@ export class TableService {
     this.logger.log(
       `Table ${table.tableNumber} deleted from restaurant ${restaurantId}`,
     );
+    this.changed(restaurantId, id, null, 'deleted');
   }
 
   async getTableStats(restaurantId: string): Promise<{
@@ -626,6 +671,9 @@ export class TableService {
         },
       });
       tables.push(table);
+    }
+    for (const t of tables) {
+      this.changed(restaurantId, t.id, t.status, 'created');
     }
 
     await this.auditLogService.create(

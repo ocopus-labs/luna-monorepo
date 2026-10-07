@@ -230,3 +230,18 @@ describe('kitchen display reachability', () => {
     },
   );
 });
+
+describe('dine-in follows enabled features, not the type (PRD 05 TBL-FR-01)', () => {
+  // Every food vertical may turn on the whole dine-in surface; the type only
+  // sets the defaults. A food truck with a few tables, or a bar taking
+  // bookings, must be able to enable them.
+  it.each(['restaurant', 'cafe', 'bar', 'food_truck'])(
+    'offers tables, reservations and qr-ordering to %s',
+    (type) => {
+      const offered = getAvailableFeatures('FREE', type).map((f) => f.slug);
+      expect(offered).toEqual(
+        expect.arrayContaining(['tables', 'reservations', 'qr-ordering']),
+      );
+    },
+  );
+});

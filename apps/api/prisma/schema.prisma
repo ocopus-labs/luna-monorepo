@@ -818,14 +818,18 @@ model Table {
   dimensions     Json?
   status         String        @default("available") @map("status")
   qrCode         Json?         @map("qr_code")
+  /// Secret in the table's QR URL (`?t=`). Stable until an explicit rotate
+  /// (BE-TBL-05, Q57); null on tables whose code predates it.
+  qrToken        String?       @unique @map("qr_token")
   currentSession Json?         @map("current_session")
   settings       Json
   maintenanceLog Json[]        @default([]) @map("maintenance_log")
   createdAt      DateTime      @default(now()) @map("created_at")
   updatedAt      DateTime      @updatedAt @map("updated_at")
-  orders         Order[]
-  reservations   Reservation[]
-  restaurant     Restaurant    @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  orders          Order[]
+  reservations    Reservation[]
+  waitlistEntries WaitlistEntry[]
+  restaurant      Restaurant      @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
 
   @@unique([restaurantId, tableNumber])
   @@index([restaurantId])
@@ -2141,6 +2145,8 @@ model WaitlistEntry {
   estimatedWaitMinutes Int?      @map("estimated_wait_minutes")
   trackingToken        String    @unique @map("tracking_token")
   notes                String?
+  /// The table the party was seated at (BE-TBL-06); null until seated.
+  tableId              String?   @map("table_id")
   notifiedAt           DateTime? @map("notified_at")
   seatedAt             DateTime? @map("seated_at")
   joinedAt             DateTime  @default(now()) @map("joined_at")
@@ -2148,8 +2154,10 @@ model WaitlistEntry {
   updatedAt            DateTime  @updatedAt @map("updated_at")
 
   restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  table      Table?     @relation(fields: [tableId], references: [id], onDelete: SetNull)
 
   @@index([restaurantId, status])
+  @@index([tableId])
   @@index([trackingToken])
   @@index([restaurantId, position])
   @@map("waitlist_entries")

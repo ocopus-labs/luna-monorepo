@@ -7,6 +7,7 @@ jest.mock('@thallesp/nestjs-better-auth', () => ({
 
 import type { Server, Socket } from 'socket.io';
 import { OrderGateway } from './order.gateway';
+import { TableUpdatedEvent } from 'src/lib/events';
 
 type GatewayArgs = ConstructorParameters<typeof OrderGateway>;
 const asSocket = (c: unknown) => c as Socket;
@@ -271,6 +272,22 @@ describe('OrderGateway', () => {
       expect(roomEmit).toHaveBeenCalledWith('display:changed', {
         orderId: 'o1',
         status: 'ready',
+      });
+    });
+  });
+
+  describe('table:updated (BE-TBL-03)', () => {
+    it('relays a table change to the business room only, without PII', () => {
+      const { gateway, to, roomEmit } = makeGateway();
+      gateway.handleTableUpdated(
+        new TableUpdatedEvent('biz-1', 't-4', 'occupied', 'session_started'),
+      );
+      expect(to).toHaveBeenCalledTimes(1);
+      expect(to).toHaveBeenCalledWith('business:biz-1');
+      expect(roomEmit).toHaveBeenCalledWith('table:updated', {
+        tableId: 't-4',
+        status: 'occupied',
+        reason: 'session_started',
       });
     });
   });

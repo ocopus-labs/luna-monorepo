@@ -13,7 +13,7 @@ import {
   Logger,
   UsePipes,
   ValidationPipe,
-  ForbiddenException,
+  NotFoundException,
 } from '@nestjs/common';
 import { Session } from '@thallesp/nestjs-better-auth';
 import { TableService } from './table.service';
@@ -28,7 +28,6 @@ import {
 } from './dto';
 import {
   BusinessRoles,
-  HttpCacheTTL,
   RequireBusinessFeature,
   UserSession,
 } from 'src/lib/common';
@@ -91,8 +90,8 @@ export class TableController {
     };
   }
 
+  // Not cached: a refetch straight after a write must see it (BE-46).
   @Get()
-  @HttpCacheTTL(10)
   async findAll(
     @Param('businessId') businessId: string,
     @Query('status') status: TableStatus | undefined,
@@ -108,7 +107,6 @@ export class TableController {
   }
 
   @Get('stats')
-  @HttpCacheTTL(15)
   async getStats(
     @Param('businessId') businessId: string,
     @Session() session: UserSession,
@@ -139,7 +137,7 @@ export class TableController {
     );
 
     if (!table) {
-      throw new ForbiddenException('Table not found');
+      throw new NotFoundException('Table not found');
     }
 
     return { table };

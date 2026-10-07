@@ -84,6 +84,7 @@ import {
   OrderCreatedEvent,
   OrderCompletedEvent,
   OrderStatusChangedEvent,
+  emitTableUpdated,
 } from 'src/lib/events';
 import {
   MONEY_EPSILON,
@@ -1054,6 +1055,22 @@ export class OrderService {
         }
       }
       throw error;
+    }
+
+    // The table changed inside the order transaction: tell the floor now that
+    // it committed (BE-TBL-03).
+    if (
+      dto.tableId &&
+      tableSeat.outcome &&
+      tableSeat.outcome !== 'already_occupied'
+    ) {
+      emitTableUpdated(
+        this.eventEmitter,
+        businessId,
+        dto.tableId,
+        'occupied',
+        tableSeat.outcome === 'attached' ? 'order_attached' : 'session_started',
+      );
     }
 
     // A reserved table was seated by this order: mark today's reservation
@@ -2031,6 +2048,19 @@ export class OrderService {
       );
     }
 
+    if (
+      (dto.status === 'completed' || dto.status === 'cancelled') &&
+      existing.tableId
+    ) {
+      emitTableUpdated(
+        this.eventEmitter,
+        businessId,
+        existing.tableId,
+        'available',
+        'session_ended',
+      );
+    }
+
     return { message: `Order ${dto.status}`, order };
   }
 
@@ -2618,6 +2648,15 @@ export class OrderService {
         ),
       );
       this.orderGateway.emitOrderUpdated(businessId, result.order);
+    }
+    if (result.orderCancelled && result.order?.tableId) {
+      emitTableUpdated(
+        this.eventEmitter,
+        businessId,
+        result.order.tableId,
+        'available',
+        'session_ended',
+      );
     }
 
     return {

@@ -159,10 +159,10 @@ Feature gates (from `feature-registry.ts`): `tables` (FREE); `reservations` requ
 | `POST /tables`, `POST /tables/bulk`, `PATCH /tables/:id`, `DELETE /tables/:id` | Manage |
 | `PATCH /tables/:id/status {status}`, `POST /tables/:id/session/start {orderId?, orderNumber?}` (order optional for a waitlist seat, **BE-TBL-06**), `POST /tables/:id/session/end` | Status, sessions |
 | `POST /tables/:id/maintenance` | Maintenance log |
-| `GET /qr/table/:id`, `POST /qr/table/:id`, `POST /qr/tables/all` (missing codes only), rotate (**BE-TBL-05**) | Table QR, stable URL per table (Q57) |
-| `GET /reservations?date&startDate&endDate&status&limit&offset`, `GET /reservations/stats`, `GET /reservations/:id` | Read |
-| `POST /reservations`, `PATCH /reservations/:id`, `POST /reservations/:id/{confirm,cancel,seat,complete}`, `DELETE /reservations/:id` | Lifecycle |
-| `GET /waitlist/active`, `POST /waitlist`, `PATCH /waitlist/:id/{notify,seat,cancel,no-show}` | Waitlist |
+| `GET /qr/table/:id`, `POST /qr/table/:id`, `POST /qr/tables/all` (missing codes only), `POST /qr/table/:id/rotate` (**BE-TBL-05**) | Table QR, stable URL per table (Q57); all need `qr-ordering` |
+| `GET /reservations?date&startDate&endDate&fromTime&status&tableId&sort&limit&offset` → `{reservations, total, limit, offset}`, `GET /reservations/stats`, `GET /reservations/:id` | Read |
+| `POST /reservations`, `PATCH /reservations/:id`, `POST /reservations/:id/{confirm,cancel,seat,complete,no-show}`, `DELETE /reservations/:id` | Lifecycle (`RESERVATION_TRANSITIONS`; 400 `RESERVATION_INVALID_TRANSITION`, 409 `RESERVATION_STATUS_CONFLICT` / `TABLE_NOT_AVAILABLE`) |
+| `GET /waitlist/active`, `POST /waitlist`, `PATCH /waitlist/:id/{notify,seat,cancel,no-show}` (`seat {tableId?}`) | Waitlist (`WAITLIST_TRANSITIONS`; 400 `WAITLIST_INVALID_TRANSITION`, 409 `WAITLIST_STATUS_CONFLICT` / `TABLE_NOT_AVAILABLE`) |
 | `GET /waitlist/track/:token` (anonymous, PRD 19 public tracker) | Guest link target |
 
 **Contract types:** `Table` (status, position, shape, settings, currentSession with nullable `currentTotal`), `TableStats`, `Reservation` (status incl. `no_show`, timestamps, `cancellationReason`), `ReservationStats`, `WaitlistEntry` (status, position, `estimatedWaitMinutes: number | null`, `trackingToken`).
@@ -173,7 +173,7 @@ Feature gates (from `feature-registry.ts`): `tables` (FREE); `reservations` requ
 
 **Client state:** queries `tables`, `tableStats`, `reservations(filters)`, `reservationStats`, `waitlist.active`; floor-plan pending moves (memory only, TBL-FR-42). No persistence beyond device view preferences (incl. `tables.layout.view`); no PII stored.
 
-**Realtime:** `/waitlist` namespace: `join:business` (ack) → `waitlist:updated` (full active queue). Table freshness piggybacks on `/orders` events (no table events exist; BE-TBL-03 would add them).
+**Realtime:** `/waitlist` namespace: `join:business` (ack) → `waitlist:updated` (full active queue). Tables: `table:updated {tableId, status, reason}` on the `/orders` business room after every committed table change (BE-TBL-03); the floor view can refetch on it instead of on order events.
 
 ## 7. States and errors
 
@@ -245,16 +245,16 @@ Feature gates (from `feature-registry.ts`): `tables` (FREE); `reservations` requ
 
 | ID | Status | Needed for |
 |---|---|---|
-| BE-46 Bust `@HttpCacheTTL` on table/reservation writes | not queued | TBL-FR-05, -28 |
+| BE-46 Bust `@HttpCacheTTL` on table/reservation writes | **done** (tables batch): the four reads are no longer cached | TBL-FR-05, -28 |
 | BE-53 Authenticated `/waitlist` socket with acks | done | TBL-FR-32 |
-| BE-POS-02 (PRD 03) Table session started in `createOrder` | not queued | TBL-FR-19 |
-| **BE-TBL-01** (new) `PATCH /reservations/:id` validates status transitions (today it writes any `status`, including `no_show` from `completed`) | not queued | TBL-FR-24 |
-| **BE-TBL-02** (new) Sort direction on `GET /reservations` (descending for past) | not queued | TBL-FR-22 |
-| **BE-TBL-03** (new, optional) Table status socket events, replacing the order-event refetch | not queued | TBL-FR-05 |
-| **BE-TBL-04** (new) DTO limits: table capacity 1–50, reservation and waitlist party 1–50, notes ≤ 500 | decided (Q56), not queued | TBL-FR-10, -25, -34 |
-| **BE-TBL-05** (new) Stable table QR URL; `qr/tables/all` creates missing codes only; explicit rotate endpoint (MANAGER+, audited) | decided (Q57), not queued | TBL-FR-15 |
-| **BE-TBL-06** (new) Waitlist seat starts a table session with no order; the first order created for the table attaches to it | decided (Q58), not queued | TBL-FR-36 |
-| **BE-DR-08** (P1, bug) `GET /tables` embeds "today's" reservations by the business timezone, not the server's UTC date | queued (FIX-LOG) | TBL-FR-45 |
+| BE-POS-02 (PRD 03) Table session started in `createOrder` | done (POS batch) | TBL-FR-19 |
+| **BE-TBL-01** (new) `PATCH /reservations/:id` validates status transitions (today it writes any `status`, including `no_show` from `completed`) | **done** (tables batch): `RESERVATION_TRANSITIONS` in `@ocopus/domain`; `POST …/:id/no-show` added; seat starts the linked table session | TBL-FR-24 |
+| **BE-TBL-02** (new) Sort direction on `GET /reservations` (descending for past) | **done** (tables batch): `sort`, multi-`status`, `tableId`, `fromTime`, `total`/`limit`/`offset` | TBL-FR-21, -22 |
+| **BE-TBL-03** (new, optional) Table status socket events, replacing the order-event refetch | **done** (tables batch): `table:updated {tableId, status, reason}` on the `/orders` business room | TBL-FR-05 |
+| **BE-TBL-04** (new) DTO limits: table capacity 1–50, reservation and waitlist party 1–50, notes ≤ 500 | **done** (tables batch) | TBL-FR-10, -25, -34 |
+| **BE-TBL-05** (new) Stable table QR URL; `qr/tables/all` creates missing codes only; explicit rotate endpoint (MANAGER+, audited) | **done** (tables batch): `POST /qr/table/:id/rotate`; QR orders carry `tableToken` | TBL-FR-15 |
+| **BE-TBL-06** (new) Waitlist seat starts a table session with no order; the first order created for the table attaches to it | **done** (tables batch): `PATCH /waitlist/:id/seat {tableId}` | TBL-FR-36 |
+| **BE-DR-08** (P1, bug) `GET /tables` embeds "today's" reservations by the business timezone, not the server's UTC date | done (release-blocker batch; re-verified in the tables batch) | TBL-FR-45 |
 
 **Open questions:** none; all resolved (see [OPEN-QUESTIONS.md](OPEN-QUESTIONS.md)).
 

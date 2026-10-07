@@ -12,7 +12,7 @@
     "api/auth/(.*)",
     "api/customer-auth/(.*)"
   ],
-  "routeCount": 513,
+  "routeCount": 515,
   "routes": [
     {
       "method": "GET",
@@ -8005,7 +8005,9 @@
       "roles": null,
       "platformRoles": null,
       "permissions": null,
-      "features": [],
+      "features": [
+        "qr-ordering"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "throttle": null,
@@ -8030,7 +8032,36 @@
       ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
+      "features": [
+        "qr-ordering"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/qr/table/:tableId/rotate",
+      "routePath": "/business/:businessId/qr/table/:tableId/rotate",
+      "controller": "QrController",
+      "handler": "rotateTableQr",
+      "file": "src/modules/qr/qr.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "qr-ordering"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "throttle": null,
@@ -8055,7 +8086,9 @@
       ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
+      "features": [
+        "qr-ordering"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "throttle": null,
@@ -8134,7 +8167,7 @@
       "allowInactiveBusiness": false,
       "throttle": null,
       "skipThrottle": false,
-      "cacheTtlSeconds": 10
+      "cacheTtlSeconds": null
     },
     {
       "method": "POST",
@@ -8321,6 +8354,33 @@
     },
     {
       "method": "POST",
+      "path": "/api/v1/business/:businessId/reservations/:id/no-show",
+      "routePath": "/business/:businessId/reservations/:id/no-show",
+      "controller": "ReservationController",
+      "handler": "noShow",
+      "file": "src/modules/reservation/reservation.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "restaurant_owner",
+        "franchise_owner",
+        "manager",
+        "staff"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "reservations"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
       "path": "/api/v1/business/:businessId/reservations/:id/seat",
       "routePath": "/business/:businessId/reservations/:id/seat",
       "controller": "ReservationController",
@@ -8366,7 +8426,7 @@
       "allowInactiveBusiness": false,
       "throttle": null,
       "skipThrottle": false,
-      "cacheTtlSeconds": 15
+      "cacheTtlSeconds": null
     },
     {
       "method": "GET",
@@ -8885,7 +8945,7 @@
       "allowInactiveBusiness": false,
       "throttle": null,
       "skipThrottle": false,
-      "cacheTtlSeconds": 10
+      "cacheTtlSeconds": null
     },
     {
       "method": "POST",
@@ -9161,7 +9221,7 @@
       "allowInactiveBusiness": false,
       "throttle": null,
       "skipThrottle": false,
-      "cacheTtlSeconds": 15
+      "cacheTtlSeconds": null
     },
     {
       "method": "POST",

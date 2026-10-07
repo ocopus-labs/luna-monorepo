@@ -4,6 +4,7 @@ export * from './feature-registry';
 export * from './resource-labels';
 export * from './orders';
 export * from './order-flow';
+export * from './table-flow';
 export * from './payments';
 export * from './statuses';
 export * from './misc';

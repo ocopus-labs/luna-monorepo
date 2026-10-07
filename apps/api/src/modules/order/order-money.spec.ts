@@ -39,6 +39,7 @@ jest.mock('src/lib/common', () => ({
   PrintService: class PrintService {},
 }));
 jest.mock('src/lib/events', () => ({
+  emitTableUpdated: jest.fn(),
   OrderCreatedEvent: class OrderCreatedEvent {},
   OrderCompletedEvent: class OrderCompletedEvent {},
   OrderStatusChangedEvent: class OrderStatusChangedEvent {
@@ -60,6 +61,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { OrderService } from './order.service';
+import { emitTableUpdated } from 'src/lib/events';
 import { PaymentService } from 'src/modules/payment/payment.service';
 import {
   createFakeMoneyDb,
@@ -1628,6 +1630,14 @@ describe('BE-POS-02: a dine-in order takes its table in the order transaction', 
       },
     });
     expect(db.auditLogs.map((a) => a.action)).toContain('START_SESSION');
+    // BE-TBL-03: the floor hears about it after commit.
+    expect(emitTableUpdated).toHaveBeenCalledWith(
+      expect.anything(),
+      'r-1',
+      't-1',
+      'occupied',
+      'session_started',
+    );
   });
 
   it('seats a reserved table and marks the reservation seated after commit', async () => {
@@ -1661,6 +1671,14 @@ describe('BE-POS-02: a dine-in order takes its table in the order transaction', 
       orderId: order.id,
       orderNumber: order.orderNumber,
     });
+    expect(emitTableUpdated).toHaveBeenLastCalledWith(
+      expect.anything(),
+      'r-1',
+      't-1',
+      'occupied',
+      'order_attached',
+    );
+    (emitTableUpdated as jest.Mock).mockClear();
 
     const busy = setup({
       orders: [],
@@ -1676,6 +1694,8 @@ describe('BE-POS-02: a dine-in order takes its table in the order transaction', 
       orderNumber: 'ORD-1',
     });
     expect(busy.db.orders).toHaveLength(1);
+    // Nothing changed on that table, so no ping.
+    expect(emitTableUpdated).not.toHaveBeenCalled();
   });
 
   it('refuses a table out of service, writing no order', async () => {

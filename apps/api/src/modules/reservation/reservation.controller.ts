@@ -14,16 +14,25 @@ import {
 } from '@nestjs/common';
 import { Session } from '@thallesp/nestjs-better-auth';
 import { ReservationService } from './reservation.service';
-import { CreateReservationDto, UpdateReservationDto } from './dto';
+import {
+  CancelReservationDto,
+  CreateReservationDto,
+  ListReservationsQueryDto,
+  SeatReservationDto,
+  UpdateReservationDto,
+} from './dto';
 import {
   BusinessRoles,
-  HttpCacheTTL,
   RequireBusinessFeature,
   clampPagination,
   UserSession,
 } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 
+/**
+ * Reads are not `@HttpCacheTTL`-cached: every mutation is followed by a
+ * refetch that must see it (BE-46, TBL-FR-28).
+ */
 @Controller('business/:businessId/reservations')
 @UsePipes(new ValidationPipe({ transform: true }))
 @RequireBusinessFeature('reservations')
@@ -54,23 +63,24 @@ export class ReservationController {
     };
   }
 
+  /**
+   * Filtered, sorted and paged on the server (BE-TBL-02): `total` counts every
+   * match, so the client pages without filtering one page itself.
+   */
   @Get()
-  @HttpCacheTTL(10)
   async findAll(
     @Param('businessId') businessId: string,
-    @Query('date') date?: string,
-    @Query('startDate') startDate?: string,
-    @Query('endDate') endDate?: string,
-    @Query('status') status?: string,
-    @Query('limit') limit?: string,
-    @Query('offset') offset?: string,
+    @Query() query: ListReservationsQueryDto,
   ) {
-    const pagination = clampPagination(limit, offset);
+    const pagination = clampPagination(query.limit, query.offset);
     const result = await this.reservationService.findAll(businessId, {
-      date,
-      startDate,
-      endDate,
-      status,
+      date: query.date,
+      startDate: query.startDate,
+      endDate: query.endDate,
+      fromTime: query.fromTime,
+      status: query.status,
+      tableId: query.tableId,
+      sort: query.sort,
       limit: pagination.limit,
       offset: pagination.offset,
     });
@@ -78,11 +88,12 @@ export class ReservationController {
     return {
       reservations: result.reservations,
       total: result.total,
+      limit: result.limit,
+      offset: result.offset,
     };
   }
 
   @Get('stats')
-  @HttpCacheTTL(15)
   async getStats(@Param('businessId') businessId: string) {
     const stats = await this.reservationService.getStats(businessId);
     return { stats };
@@ -97,6 +108,11 @@ export class ReservationController {
     return { reservation };
   }
 
+  /**
+   * Edit and/or move the status. A `status` outside `RESERVATION_TRANSITIONS`
+   * is 400 `RESERVATION_INVALID_TRANSITION`; a concurrent change is 409
+   * `RESERVATION_STATUS_CONFLICT`.
+   */
   @Patch(':id')
   @BusinessRoles(
     USER_ROLES.RESTAURANT_OWNER,
@@ -115,6 +131,7 @@ export class ReservationController {
       id,
       dto,
       session.user.id,
+      session.user.name || null,
     );
 
     return {
@@ -124,6 +141,7 @@ export class ReservationController {
   }
 
   @Post(':id/confirm')
+  @HttpCode(HttpStatus.OK)
   @BusinessRoles(
     USER_ROLES.RESTAURANT_OWNER,
     USER_ROLES.FRANCHISE_OWNER,
@@ -148,6 +166,7 @@ export class ReservationController {
   }
 
   @Post(':id/cancel')
+  @HttpCode(HttpStatus.OK)
   @BusinessRoles(
     USER_ROLES.RESTAURANT_OWNER,
     USER_ROLES.FRANCHISE_OWNER,
@@ -157,14 +176,14 @@ export class ReservationController {
   async cancel(
     @Param('businessId') businessId: string,
     @Param('id') id: string,
-    @Body() body: { reason?: string },
+    @Body() body: CancelReservationDto,
     @Session() session: UserSession,
   ) {
     const reservation = await this.reservationService.cancel(
       businessId,
       id,
       session.user.id,
-      body.reason,
+      body?.reason,
     );
 
     return {
@@ -173,7 +192,13 @@ export class ReservationController {
     };
   }
 
+  /**
+   * Seat the party; with a table, the table becomes `occupied` with a session
+   * linked to the booking (no order yet). 409 `TABLE_NOT_AVAILABLE` when the
+   * table can't take them.
+   */
   @Post(':id/seat')
+  @HttpCode(HttpStatus.OK)
   @BusinessRoles(
     USER_ROLES.RESTAURANT_OWNER,
     USER_ROLES.FRANCHISE_OWNER,
@@ -183,14 +208,15 @@ export class ReservationController {
   async seat(
     @Param('businessId') businessId: string,
     @Param('id') id: string,
-    @Body() body: { tableId?: string },
+    @Body() body: SeatReservationDto,
     @Session() session: UserSession,
   ) {
     const reservation = await this.reservationService.seat(
       businessId,
       id,
       session.user.id,
-      body.tableId,
+      body?.tableId,
+      session.user.name || null,
     );
 
     return {
@@ -200,6 +226,7 @@ export class ReservationController {
   }
 
   @Post(':id/complete')
+  @HttpCode(HttpStatus.OK)
   @BusinessRoles(
     USER_ROLES.RESTAURANT_OWNER,
     USER_ROLES.FRANCHISE_OWNER,
@@ -219,6 +246,31 @@ export class ReservationController {
 
     return {
       message: 'Reservation completed successfully',
+      reservation,
+    };
+  }
+
+  @Post(':id/no-show')
+  @HttpCode(HttpStatus.OK)
+  @BusinessRoles(
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.MANAGER,
+    USER_ROLES.STAFF,
+  )
+  async noShow(
+    @Param('businessId') businessId: string,
+    @Param('id') id: string,
+    @Session() session: UserSession,
+  ) {
+    const reservation = await this.reservationService.markNoShow(
+      businessId,
+      id,
+      session.user.id,
+    );
+
+    return {
+      message: 'Reservation marked as no-show',
       reservation,
     };
   }

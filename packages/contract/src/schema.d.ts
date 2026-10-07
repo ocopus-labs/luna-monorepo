@@ -4350,7 +4350,33 @@ export interface paths {
         };
         get: operations["QrController_getTableQr"];
         put?: never;
+        /**
+         * The table's QR code; created only when it has none. An existing code is
+         *     returned unchanged (`created: false`), so printed codes keep working
+         *     (BE-TBL-05, Q57).
+         */
         post: operations["QrController_generateTableQr"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/qr/table/{tableId}/rotate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * New URL for one table (MANAGER+, audited `table.qr_rotated`). The old
+         *     printed code stops working: QR orders with its token get 403
+         *     `TABLE_QR_INVALID`.
+         */
+        post: operations["QrController_rotateTableQr"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4366,6 +4392,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Creates codes for tables without one; never changes an existing URL. */
         post: operations["QrController_generateAllTableQrs"];
         delete?: never;
         options?: never;
@@ -4417,6 +4444,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * Filtered, sorted and paged on the server (BE-TBL-02): `total` counts every
+         *     match, so the client pages without filtering one page itself.
+         */
         get: operations["ReservationController_findAll"];
         put?: never;
         post: operations["ReservationController_create"];
@@ -4455,6 +4486,11 @@ export interface paths {
         delete: operations["ReservationController_delete"];
         options?: never;
         head?: never;
+        /**
+         * Edit and/or move the status. A `status` outside `RESERVATION_TRANSITIONS`
+         *     is 400 `RESERVATION_INVALID_TRANSITION`; a concurrent change is 409
+         *     `RESERVATION_STATUS_CONFLICT`.
+         */
         patch: operations["ReservationController_update"];
         trace?: never;
     };
@@ -4506,6 +4542,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/reservations/{id}/no-show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ReservationController_noShow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/reservations/{id}/seat": {
         parameters: {
             query?: never;
@@ -4515,6 +4567,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * Seat the party; with a table, the table becomes `occupied` with a session
+         *     linked to the booking (no order yet). 409 `TABLE_NOT_AVAILABLE` when the
+         *     table can't take them.
+         */
         post: operations["ReservationController_seat"];
         delete?: never;
         options?: never;
@@ -6918,9 +6975,12 @@ export interface components {
             notes?: string;
         };
         AddToWaitlistDto: {
+            /** @description Guest name, trimmed (required). */
             customerName: string;
             customerPhone?: string;
+            /** @description ≤ 500 characters (Q56). */
             notes?: string;
+            /** @description Guests (1–50, Q56). */
             partySize: number;
         };
         AddressDto: {
@@ -7252,6 +7312,9 @@ export interface components {
             note?: string;
             /** @enum {string} */
             reason: "other" | "out_of_stock" | "customer_changed_mind" | "wrong_item" | "kitchen_error";
+        };
+        CancelReservationDto: {
+            reason?: string;
         };
         CatalogCategory: {
             createdAt: string;
@@ -7887,13 +7950,19 @@ export interface components {
         CreateReservationDto: {
             /** Format: email */
             customerEmail?: string;
+            /** @description Guest name, trimmed (required). */
             customerName: string;
             customerPhone?: string;
             duration?: number;
+            /** @description Internal notes (≤ 500 characters, Q56). */
             notes?: string;
+            /** @description Guests (1–50, Q56). */
             partySize: number;
+            /** @description Calendar date in the business timezone. */
             reservationDate: string;
+            /** @description Local time in the business timezone. */
             reservationTime: string;
+            /** @description Guest requests (≤ 500 characters). */
             specialRequests?: string;
             tableId?: string;
         };
@@ -7954,6 +8023,7 @@ export interface components {
             orderId: string;
         };
         CreateTableDto: {
+            /** @description Seats (1–50, Q56). */
             capacity: number;
             dimensions?: components["schemas"]["TableDimensionsDto"];
             displayName: string;
@@ -8014,6 +8084,12 @@ export interface components {
             items: components["schemas"]["CustomerOrderItemDto"][];
             specialInstructions?: string;
             tableNumber: string;
+            /**
+             * @description The `t` query param of the table's QR URL (BE-TBL-05). Required once the
+             *     table has a tokenised code: a missing or rotated token is 403
+             *     `TABLE_QR_INVALID`.
+             */
+            tableToken?: string;
         };
         DataExportResponseDto: {
             /** @description The export document; save it as JSON. */
@@ -8979,6 +9055,23 @@ export interface components {
             barcode: string;
             quantity: number;
         };
+        SeatReservationDto: {
+            /**
+             * @description Table to seat at; defaults to the booking's assigned table. The table
+             *     must be `available` or `reserved` (else 409 `TABLE_NOT_AVAILABLE`); it
+             *     becomes `occupied` with a session linked to the booking.
+             */
+            tableId?: string;
+        };
+        SeatWaitlistEntryDto: {
+            /**
+             * @description Seat at this `available` table (needs the `tables` feature). The table
+             *     becomes `occupied` with a session and no order; the first dine-in order
+             *     for it attaches to that session (BE-TBL-06). Omit to only mark the entry
+             *     seated.
+             */
+            tableId?: string;
+        };
         SeedMenuTemplateDto: {
             template: string;
         };
@@ -9038,9 +9131,10 @@ export interface components {
             transactionReference?: string;
         };
         StartTableSessionDto: {
+            /** @description Guests at the table (1–50). */
             customerCount?: number;
-            orderId: string;
-            orderNumber: string;
+            orderId?: string;
+            orderNumber?: string;
         };
         StockTransactionDto: {
             quantity: number;
@@ -9547,7 +9641,14 @@ export interface components {
             reservationDate?: string;
             reservationTime?: string;
             specialRequests?: string;
+            /**
+             * @description Move the booking. Only the moves in `RESERVATION_TRANSITIONS`
+             *     (`@ocopus/domain`) are accepted: anything else is 400
+             *     `RESERVATION_INVALID_TRANSITION`. `seated` seats at `tableId` (or the
+             *     assigned table) and starts its session, like `POST …/:id/seat`.
+             */
             status?: string;
+            /** @description Table to assign; also the table a `status: 'seated'` change seats at. */
             tableId?: string;
         };
         UpdateResourceDto: {
@@ -9581,6 +9682,7 @@ export interface components {
             width?: number;
         };
         UpdateTableDto: {
+            /** @description Seats (1–50, Q56). */
             capacity?: number;
             dimensions?: components["schemas"]["UpdateTableDimensionsDto"];
             displayName?: string;
@@ -9588,8 +9690,6 @@ export interface components {
             settings?: components["schemas"]["UpdateTableSettingsDto"];
             /** @enum {string} */
             shape?: "square" | "round" | "rectangle" | "oval";
-            /** @enum {string} */
-            status?: "available" | "out_of_service" | "maintenance" | "occupied" | "reserved";
             tableNumber?: string;
         };
         UpdateTablePositionDto: {
@@ -9608,7 +9708,7 @@ export interface components {
         UpdateTableStatusDto: {
             notes?: string;
             /** @enum {string} */
-            status: "available" | "out_of_service" | "maintenance" | "occupied" | "reserved";
+            status: "available" | "occupied" | "reserved" | "maintenance" | "out_of_service";
         };
         UpdateTaxSettingsDto: {
             defaultTaxRate?: number;
@@ -16995,6 +17095,26 @@ export interface operations {
             };
         };
     };
+    QrController_rotateTableQr: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                tableId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     QrController_generateAllTableQrs: {
         parameters: {
             query?: never;
@@ -17062,13 +17182,28 @@ export interface operations {
     };
     ReservationController_findAll: {
         parameters: {
-            query: {
-                date: string;
-                startDate: string;
-                endDate: string;
-                status: string;
-                limit: string;
-                offset: string;
+            query?: {
+                /** @description One day (wins over startDate/endDate). */
+                date?: string;
+                /** @description Inclusive start day ("Upcoming" = business today). */
+                startDate?: string;
+                /** @description Inclusive end day ("Past" = business yesterday). */
+                endDate?: string;
+                /**
+                 * @description HH:mm on the first day (`date`, else `startDate`): bookings that day
+                 *     before it are left out, later days are kept (BE-DR-13). "Upcoming from
+                 *     now" = `startDate=<today>&fromTime=<now>`.
+                 */
+                fromTime?: string;
+                /** @description One status, a comma-separated list, or the param repeated. */
+                status?: string[];
+                /** @description Bookings for one table (e.g. today's booking on a reserved table). */
+                tableId?: string;
+                /** @description By date then time. `desc` for past views. Default `asc`. */
+                sort?: "asc" | "desc";
+                /** @description Page size, 1–100 (default 20). */
+                limit?: number;
+                offset?: number;
             };
             header?: never;
             path: {
@@ -17202,9 +17337,13 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelReservationDto"];
+            };
+        };
         responses: {
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -17224,7 +17363,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -17244,7 +17383,27 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            201: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReservationController_noShow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -17262,9 +17421,13 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SeatReservationDto"];
+            };
+        };
         responses: {
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -18637,7 +18800,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SeatWaitlistEntryDto"];
+            };
+        };
         responses: {
             200: {
                 headers: {
