@@ -741,6 +741,59 @@ describe('CUS-29: the UPI QR is for the placed order’s balance', () => {
   });
 });
 
+describe('U01 tracker map: a delivery order shows its area and courier', () => {
+  it('rounds the drop pin to ~110 m and names the assigned rider', async () => {
+    const service = new CustomerOrderService(
+      {
+        order: {
+          findMany: jest.fn().mockResolvedValue([
+            {
+              id: 'o-1',
+              orderNumber: 'ORD-1',
+              restaurantId: 'r-1',
+              status: 'serving',
+              paymentStatus: 'paid',
+              orderType: 'delivery',
+              balanceDue: 0,
+              pricing: { total: 300 },
+              timestamps: {},
+              customerInfo: { trackingToken: 'tok', name: 'Asha' },
+              items: [],
+            },
+          ]),
+        },
+        restaurant: {
+          findUnique: jest.fn().mockResolvedValue({ name: 'Cafe', slug: 'cafe', logo: null }),
+        },
+        delivery: {
+          findFirst: jest.fn().mockResolvedValue({
+            trackingToken: 'd-tok',
+            status: 'in_transit',
+            latitude: 12.971598,
+            longitude: 77.594566,
+            estimatedMinutes: 25,
+            driver: { name: 'Ravi', phone: '+919800000000' },
+          }),
+        },
+      } as never,
+      none,
+      none,
+      none,
+      { isOrderPaymentConfigured: () => false } as never,
+      none,
+    );
+    const { order } = await service.getOrderByToken('tok');
+    expect(order).toMatchObject({
+      deliveryArea: { lat: 12.972, lng: 77.595 },
+      deliveryStatus: 'in_transit',
+      deliveryEstimatedMinutes: 25,
+      courier: { name: 'Ravi', phone: '+919800000000' },
+      deliveryTrackingToken: 'd-tok',
+    });
+    expect(JSON.stringify(order)).not.toContain('Asha');
+  });
+});
+
 describe('Q3: the tracker cancel wrapper', () => {
   const order = (overrides: Record<string, unknown> = {}) => ({
     id: 'o-1',

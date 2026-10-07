@@ -752,7 +752,14 @@ export class CustomerOrderService {
       order.orderType === 'delivery'
         ? await this.prisma.delivery.findFirst({
             where: { orderId: order.id, restaurantId: order.restaurantId },
-            select: { trackingToken: true, status: true },
+            select: {
+              trackingToken: true,
+              status: true,
+              latitude: true,
+              longitude: true,
+              estimatedMinutes: true,
+              driver: { select: { name: true, phone: true } },
+            },
           })
         : null;
 
@@ -806,6 +813,22 @@ export class CustomerOrderService {
         expiresAt: unpaidOrderExpiresAt(order)?.toISOString() ?? null,
         isTerminal: terminal,
         deliveryTrackingToken: delivery?.trackingToken ?? null,
+        // The tracker map (brief §3.1, U01): the drop area rounded to 3
+        // decimals (~110 m), a neighbourhood, never the exact pin.
+        deliveryArea:
+          delivery?.latitude != null && delivery?.longitude != null
+            ? {
+                lat: Math.round(delivery.latitude * 1000) / 1000,
+                lng: Math.round(delivery.longitude * 1000) / 1000,
+              }
+            : null,
+        deliveryStatus: delivery?.status ?? null,
+        deliveryEstimatedMinutes: delivery?.estimatedMinutes ?? null,
+        // Once a rider is assigned: their name and number, as the delivery
+        // tracker already shows the token holder (PRD 19 PUB-FR-24).
+        courier: delivery?.driver
+          ? { name: delivery.driver.name, phone: delivery.driver.phone }
+          : null,
       },
       business: business
         ? { name: business.name, slug: business.slug, logo: business.logo }

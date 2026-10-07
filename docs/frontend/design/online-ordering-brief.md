@@ -101,61 +101,56 @@ Google only at launch (SMS deferred). Guest checkout is the default when `authEn
 
 ## 3. Layout
 
+### 3.0 The target look: U01 (user reference, 2026-10-07)
+
+[`design-refs/online-ordering/U01-thekitchen-mobile.png`](../design-refs/online-ordering/U01-thekitchen-mobile.png) is the target. Where it disagrees with the research in §1 (the Zomato-style rows), **U01 wins**. What it sets:
+
+- Monochrome: near-black, white and soft grey, with **one accent** (the business palette's `primary`) used sparingly: the cart pill, progress and active state. Big radii (24–32 px blocks, full pills), generous whitespace, a strong wordmark, real food photos with a good fallback.
+- A **dark, rounded header block** with the restaurant's name as a big wordmark (logo when there is one), the cart pill on the right in the accent with the item count, and the search field inside it. The content sits below on a light surface with a big top radius.
+- **Quick actions** under the header as hairline-divided rows with icons: "Repeat last order" (signed-in customers with a past order, via BE-OO-15 reorder) and "Surprise me". "Help me choose" (the Question 1/8 quiz) is **deferred** (D21): noted, not built.
+- **Category chips with icons** and a "View all →" link.
+- **"Recommended for you"**: two-up photo cards (the photo on a soft round plate, name, price) for featured or popular items. The full menu below keeps rows (photo right, ADD) so a long Indian menu stays scannable.
+- A **floating, dark, centred cart pill** ("Check out · 2 items · ₹480") above the bottom edge, instead of a full-width bar.
+- **Item detail** as a full-height sheet with a grab handle: a large hero photo on a soft surface, title and portion, tag chips with icons (Veg / Non-veg, Spicy, …), optional nutrition (only when the data exists; it doesn't today), description, then the modifier groups separated by hairlines, and a sticky bar with a quantity stepper and one dark "Add to cart ₹price" pill.
+- **Tracking**: for delivery orders a Leaflet map on top (the drop area, BE-OO-25); a dark bottom sheet with the estimate, a one-line status and an **icon stepper with dotted connectors** (placed → cooking → on the way → done); a courier row with call when a rider is assigned. Pickup and dine-in get the same sheet without the map.
+
 ### 3.1 375–430 px (the design target)
 
-**Storefront header** (not sticky): 56 px logo (rounded square, `bg-muted` fallback with initials), restaurant name 24/30 semibold, one meta line in 14 px muted: `Open · closes 11:00 pm` (success dot) or `Closed · opens 11:00 am` (warning dot), then `· ~25 min` prep time. Below it, the order-type segmented control (Takeaway | Delivery), hidden when only one type is accepted (then a plain label). On QR the segmented control is replaced by a "Table 12" chip and "Dine in".
+**Header block** (`bg-foreground text-background`, dark pair `dark:bg-card dark:text-foreground`, `rounded-b-[2rem]`): top row with the wordmark (24/28, semibold, tight tracking; the logo image when the business has one) and the cart pill (`bg-primary text-primary-foreground`, 44 px tall, cart icon + count) on the right. Under it, the status line in 13 px at 70 % ("Open · closes 11 pm · ~25 min", or "Closed · opens 11:00 am" with a warning dot) and, for QR, "Table 12 · Dine in". Then the search field inside the block (`Input`, 48 px, `bg-background/10`, placeholder "Search for something tasty…"). Online only: the Takeaway | Delivery segmented control sits on the light surface right under the header (hidden with one accepted type).
 
-**Sticky rail** (48 px, `bg-background/95` with a bottom hairline): horizontally scrolling category chips (`CategoryChip`, 36 px tall, ≥44 px hit area through padding), active chip = primary text with a 2 px underline. A search icon button at the start and a "Veg" switch at the end. Scrolling the menu moves the active chip; tapping a chip scrolls to the section with the rail offset.
+**Quick actions** (light surface, rounded 24 px, hairline dividers, 52 px rows, icon + label + chevron): Repeat last order (signed in, with a past order here), Surprise me (opens a random available featured item). Hidden when neither applies.
 
-**Menu section**: section title 18/24 semibold with item count, no box. Item rows separated by hairlines:
+**Top categories**: section title 17/24 semibold with "View all →" (opens the full category list). Chips are `CategoryChip size="pill"` with an icon per category (coffee → cup, tea → tea, dessert → dessert, drinks → bottle, else dish), horizontally scrolling, 44 px tall; tapping one scrolls to its section and the chip stays active.
 
-```
- ┌───────────────────────────────────────────────┐
- │ ● Paneer tikka roll              ┌─────────┐ │  ● veg/non-veg mark (12 px)
- │ ₹180   ̶₹̶2̶0̶0̶                       │  photo  │ │  name 16/22 medium, 2 lines max
- │ Charred paneer, mint chutney,    │  96×96  │ │  price 15 tabular; description
- │ onions in a flaky paratha…       └──┬───┬──┘ │  13/18 muted, 2 lines
- │ ★ 4.5 (32)                        [  ADD +  ]  │  ADD 88×36 pill overlapping the
- │                                   Customisable │  photo bottom by half; hit ≥44
- └───────────────────────────────────────────────┘
-```
+**Recommended for you**: up to 6 items (tagged bestseller/popular/chef first, then the best rated, then items with photos), two-up cards (`bg-muted`, radius 28, the photo as a 120 px circle on a soft plate, name 2 lines, price, a round + button bottom-right, ≥ 44 px). Without photos the card shows the item's initial on the plate.
 
-Without a photo, ADD sits right-aligned, vertically centred. In the cart, ADD becomes a `QuantityStepper` (− n +), 36 px tall, 44 px hit targets. Sold out: row at 50 % opacity, "Sold out" label in place of ADD, sorted to the end of its section.
+**Full menu**: sections with an 18/24 title, rows separated by hairlines: veg mark, name, price, rating, two-line description, and a 96 px rounded photo on the right with the ADD pill (or `QuantityStepper`) straddling its bottom edge; "Customisable" under it. Sold out: dimmed with "Sold out", sorted last.
 
-**Cart bar** (only when the cart has items): fixed bottom, 12 px inset, 56 px tall, radius 14, `bg-primary text-primary-foreground`: "2 items · ₹480" left (the quote total, or the item sum labelled "+ taxes" until the quote lands), "View cart" + chevron right. Respects `env(safe-area-inset-bottom)`. Closed store: the bar reads "Closed · opens 11:00 am" and goes to the cart, where Checkout is disabled.
+**Cart pill** (only with items): fixed, centred, 16 px above the safe area, `bg-foreground text-background` (dark pair), 56 px, full pill: "Check out · 2 items" left, the total (quote, or "₹480 + taxes" before it lands) right. Closed store: "Closed · opens 11:00 am".
 
-**Item sheet** (`Sheet` from the bottom, up to 92 dvh, focus trapped): optional 4:3 photo, name, veg mark, price, description, ratings link (reviews, P2). Groups: title 16 semibold, chip "Required · pick 1" / "Optional · up to 3" (`Badge`, success when satisfied), options as 52 px rows (`RadioGroup` for pick-one, `Checkbox` for many) with "+₹40" right-aligned muted. Removals and a note (`Textarea`, 200 chars). Sticky footer: `QuantityStepper` left, primary button right "Add · ₹420". If a required group is empty, the button scrolls to it and marks it instead of being disabled.
+**Item sheet**: full-height `Sheet` from the bottom with a grab handle; hero photo on `bg-muted` (4:3); title 22/28, portion when known; tag chips (`Badge` with an icon: Veg/Non-veg, Spicy, Bestseller); description; groups (title + rule badge, radio or checkbox rows at 52 px with "+₹40" deltas, hairlines between groups); leave-out and a note; sticky bar: `QuantityStepper` in a muted pill + a dark "Add to cart · ₹420" pill button.
 
-**Cart sheet** (from the cart bar): restaurant name as title, lines with options under the name ("Large · Cheese"), stepper, line total; bill rows from the quote; the primary button "Checkout" (online) / "Continue" (QR).
+**Cart / checkout**: the same light surface; sections separated by hairlines, not boxes; the bill as rows with **To pay** bold; payment choices as radio cards (the one place cards are right). Sticky bottom: the dark pill "Place order · ₹520" with any blocker as a one-line `Alert` above it, and the button says why when disabled.
 
-**Checkout** (one column, sections separated by 8 px `bg-muted` bands, no cards):
-1. Your order (collapsed summary "3 items · Edit").
-2. Contact: name, phone (+91, normalised to E.164), email optional. Signed-in customers see their name/email prefilled.
-3. Delivery address (delivery only): saved addresses as radio rows; "Add address" opens the address form; the pin row says "Pinned" or "Add a pin to deliver here".
-4. Offers: one row "Apply coupon" → inline input + Apply; applied shows "SAVE50 · ₹50 saved" with Remove; not applicable shows the server reason in `text-destructive`.
-5. Bill details: Item total, Discount (success), Delivery fee (or "Free" when waived), GST, then **To pay** bold. Values only from the quote. Loading/failed: "Total unavailable".
-6. Payment: radio cards (the one place cards are right): "Pay online (UPI, cards)" (Razorpay), "Card" (Stripe), "Pay with Dodo", "Pay on pickup / delivery" (cash). Test mode labelled.
-7. Sticky footer 64 px: "₹520 · To pay" left, primary "Place order" / "Pay ₹520" right. Any blocker shows as a one-line `Alert` directly above the footer and the button says why ("Closed · opens 11:00 am", "Add ₹65 more", "Outside delivery area").
+**Tracker**: delivery: a Leaflet map (top 45 %) centred on the drop area with a marker. Then a dark sheet (`bg-foreground text-background`, dark pair, `rounded-t-[2rem]`) with "Estimated ready / delivery time" (from the prep estimate or the zone estimate), the one-line status, and the four icon steps (receipts → kitchen → delivery / takeaway / served → check-circle) joined by dotted connectors, the current one in the accent. Below the sheet on the light surface: payment state with its inline actions (Pay now, I've already paid), the courier row (name, call), the order lines and bill, Cancel order as a quiet destructive link, and feedback once done.
 
-**Tracker**: restaurant logo + name row (small), H1 status sentence 22/28, sub-line "Order #23 · Table 12" or "Takeaway", then the stepper (vertical, 2 px line, current node primary), payment block, items (collapsible), bill, help ("Call the restaurant" when a phone is known), feedback.
-
-**Account**: page title "Your account", then sections with hairline dividers: Profile, Addresses, Orders (This restaurant / All tabs, rows expand to lines + Reorder + Rate + Track), Points, Signed-in devices, Privacy (Download my data, Delete account), Sign out.
+**Account**: the same header block (wordmark + "Your account"), then divided sections on the light surface.
 
 ### 3.2 768 px
 
-Centred column, max 720 px. Menu rows in **two columns** (still rows with hairlines, not boxes). Item sheet becomes a centred `Dialog` (max 560 px). Cart bar stays. Checkout stays one column at 640 px.
+The same header block, constrained to a 720 px column with the light surface under it. Recommended cards three-up; menu rows in two columns. The item sheet becomes a centred sheet (max 36 rem, rounded on all corners). The cart pill stays.
 
 ### 3.3 1280 px
 
-Three zones: left sticky category list (220 px, 2 px active bar), centre menu (two-column rows), right **persistent cart rail** (360 px, sticky, hairline left border) with lines, steppers, bill and Checkout. The floating cart bar disappears. Checkout becomes form (max 640) + sticky bill/CTA rail (360). Tracker: status and stepper left, order details right.
+The header block spans the page (content max 1200 px). Below it, two zones: the menu (quick actions, categories, recommended four-up, two-column rows) and a **sticky cart rail** (360 px) on the right: the restaurant name, lines with steppers, the bill and a dark "Check out" pill. The floating cart pill is hidden. Checkout: form left (max 640), sticky bill + Place rail right. Tracker: the map on the left two-thirds, the status sheet and details in a right column.
 
 ### 3.4 Brand
 
-- **Accent** = the business palette (`settings.palette`: ledger / graphite / stone) applied through `data-palette` on `<html>` by the store layout, so `primary` is the restaurant's colour. Used for the primary CTA, cart bar, active chip, links and the current tracker node. Never for backgrounds or section tints. Needs BE-OO-16.
-- **Identity**: the logo and name lead every screen (storefront header, cart title, checkout summary, tracker). Our name appears once, "Powered by …" 12 px muted in the footer.
-- **Imagery**: item photos at 1:1, `object-cover`, radius 12; categories without photos get text chips (no stock icons).
-- **Type**: Inter (the app font) with a heavier display weight for the name and section titles; tabular numbers for prices.
-- **Dark mode**: tokens only; photos get no filter; the veg mark keeps its green/red (with `dark:` pairs) because it's a regulatory mark.
+- **Accent** = the business palette (`settings.palette`: ledger / graphite / stone) set on `<html data-palette>` by the store loads, so `primary` is the restaurant's colour. Used only for the cart count pill, the current step, active chips, ADD text and links. Never for large fills.
+- **Identity**: the wordmark (or logo) leads every screen. Our name appears once, "Powered by …" 12 px muted in the footer.
+- **Imagery**: real photos at 1:1 / 4:3, `object-cover`, on soft `bg-muted` plates. No stock icons as food. Without a photo: the item's initial on the plate in the muted foreground.
+- **Type**: Inter, semibold display weight with tight tracking for the wordmark and titles, tabular numbers for money.
+- **Dark mode**: the dark blocks become `bg-card` on a near-black page so they still read as blocks; tokens only; the veg mark keeps its colours.
 
 ---
 
@@ -265,6 +260,7 @@ Compared PRD 06 with what `apps/api` serves on `dev` (customer-order, customer-a
 | BE-OO-21 | Online and QR orders carry no service charge (POS does). | ONL-FR-12 | — | **decided 2026-10-07: none** (D5) |
 | BE-OO-22 | Address pincode accepts any digits/spaces/dashes. India launch wants 6 digits; the client validates, the server stays tolerant of saved addresses. | ONL-FR-53, -65 | P2 | deferred |
 | BE-OO-23 | Phone OTP sign-in, binding and the verification gate. | ONL-FR-18, -19, -21, BE-23 | — | deferred by decision (SMS) |
+| BE-OO-25 | The tracker had no map data or courier. Added `deliveryArea` (the drop pin rounded to 3 dp), `deliveryStatus`, `deliveryEstimatedMinutes` and `courier {name, phone}` once a rider is assigned. | U01 tracking | P1 | **fixed** |
 | BE-OO-24 | Signed-in shopper's per-customer coupon limit for guests is only known at place (phone). The quote reports what it can; place is authoritative. | ONL-FR-32 | P2 | accepted |
 
 Audit follow-ups also in the API PR: the quote throttle is 6/2 s and 60/min (it checks coupon codes, so it can't be a faster oracle than `coupon/preview`); a tracker cancel refuses a suspended business like the other public paths.
@@ -298,10 +294,10 @@ Unit tests: `online-order-quote.spec.ts` (quote = checkout pricing for six fixtu
 | D7 | Marketing consent | No checkbox until BE-20 can store it (never a checkbox that does nothing). |
 | D8 | Self-report methods | UPI and bank transfer. |
 | D9 | QR payment | Place first, always. Then "Pay now (UPI)" when UPI is configured, "Pay at the counter" otherwise or by choice; prepay required only when `requirePrepayment`. |
-| D10 | Accent and identity | The business palette as `primary`; logo + name lead; no cover photo (there's no field for one); "Powered by" small in the footer. |
-| D11 | Item presentation | Rows with a right-hand 96 px photo and the overlapping ADD (District/Zomato), not a card grid; hairlines between rows. |
-| D12 | Modifier UI | Bottom sheet below 768 px, dialog above; required-group chip; CTA shows the display-only price. |
-| D13 | Desktop | Three zones with a persistent cart rail at 1280; centred column with two-column rows at 768. |
+| D10 | Accent and identity | U01: monochrome with the business palette as the one accent (cart pill, progress, active); the wordmark or logo leads; "Powered by" small in the footer. |
+| D11 | Item presentation | U01: "Recommended for you" as two-up photo cards on soft plates; the full menu keeps rows with a right-hand photo and the overlapping ADD so a long menu stays scannable. |
+| D12 | Item detail | U01: full-height sheet with a grab handle, hero on a soft surface, tag chips, groups divided by hairlines, sticky stepper + dark "Add to cart ₹price" pill; a centred sheet from 768 px. |
+| D13 | Layout by width | U01 at 375/430; 768 = the same header with a 720 px column; 1280 = the same header with a sticky cart rail instead of the floating pill. |
 | D14 | Delivery location | A draggable map pin at launch (decided 2026-10-07): **Leaflet**, loaded lazily on the address step only, tiles from `PUBLIC_MAP_TILE_URL` / `PUBLIC_MAP_TILE_ATTRIBUTION` (OpenStreetMap in dev, attribution shown, OSM credited on `/credits`), plus "Use my location" (asked only on tap) and arrow-key nudging. Delivery can't continue without a pin when zones exist. |
 | D15 | Payment option order | Pay online (Razorpay: UPI, cards, netbanking) first when enabled, then Card (Stripe), Dodo, then Pay on pickup / delivery. |
 | D16 | Tracker polling | 10 s uncached; 3 s for 2 min after a gateway return; stop at terminal; pause hidden. |
@@ -309,6 +305,8 @@ Unit tests: `online-order-quote.spec.ts` (quote = checkout pricing for six fixtu
 | D18 | Cancel control | Quiet destructive text link + confirm dialog, only when the server says `canCancel`. Unpaid gateway orders show "Pay within 30 minutes" from `expiresAt`. |
 | D19 | Account layout | One page with divided sections, Orders with This restaurant / All tabs; no nested cards. |
 | D20 | Sign-out | Clears attempts, profile and customer caches; carts (no PII) stay. |
+| D21 | "Help me choose" quiz (U01 Question 1/8) | Deferred: noted, not built. Quick actions ship Repeat last order and Surprise me. |
+| D22 | Tracker map | Delivery orders only, centred on the drop **area** (rounded to ~110 m, BE-OO-25), never the exact pin; no live rider location (there is none). |
 
 ---
 
