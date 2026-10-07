@@ -161,6 +161,7 @@ export const ICON_REGISTRY = {
   'text-size': 'text-field',
   served: 'plate',
   approval: 'clipboard-check',
+  'nav-menu': 'hamburger-menu',
 } as const;
 
 export type IconName = keyof typeof ICON_REGISTRY;

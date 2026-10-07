@@ -95,11 +95,17 @@ export async function owner(tag: string, businessName = 'QA Catalog Cafe'): Prom
 }
 
 export async function setFeature(host: Owner, featureKey: string, on: boolean): Promise<void> {
-  await host.call(
-    'POST',
-    `/api/v1/business/${host.business.id}/features/${on ? 'enable' : 'disable'}`,
-    { featureKey },
-  );
+  try {
+    await host.call(
+      'POST',
+      `/api/v1/business/${host.business.id}/features/${on ? 'enable' : 'disable'}`,
+      { featureKey },
+    );
+  } catch (error) {
+    // Already in the wanted state (e.g. a restaurant starts with tables on).
+    if (/already (enabled|disabled)/i.test(String(error))) return;
+    throw error;
+  }
 }
 
 /** A verified, consented user added to the owner's business with a role. */

@@ -60,6 +60,8 @@
     stationTone?: number | null;
     onstep?: (item: TicketItem) => void;
     onmenu?: (item: TicketItem, anchor: HTMLElement) => void;
+    /** A muted line under the items ("Waiting on other stations (2 items)"); omitted when empty. */
+    metaText?: string | null;
     meta?: Snippet;
     footer?: Snippet;
     class?: string;
@@ -85,6 +87,7 @@
     stationTone = null,
     onstep,
     onmenu,
+    metaText = null,
     meta,
     footer,
     class: className,
@@ -306,6 +309,8 @@
 
   {#if meta}
     <div class="border-t px-4 py-2.5 text-sm leading-5 text-muted-foreground">{@render meta()}</div>
+  {:else if metaText}
+    <p class="border-t px-4 py-2.5 text-sm leading-5 text-muted-foreground">{metaText}</p>
   {/if}
   {#if footer && !viewOnly}
     <div class="mt-auto border-t p-2">{@render footer()}</div>

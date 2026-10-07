@@ -26,6 +26,8 @@ export interface OrderAuditEntry {
   readonly action: string;
   /** Resolved name (BE-ORD-04) or null; never render the raw id. */
   readonly actorName: string | null;
+  /** Who acted, without the id: a customer, the system, or a staff member. */
+  readonly actorKind: 'customer' | 'system' | 'staff';
   readonly at: string;
   readonly details: Readonly<Record<string, unknown>>;
 }
@@ -113,6 +115,7 @@ function parseAudit(raw: unknown): OrderAuditEntry[] {
         {
           action: s(e.action),
           actorName: name,
+          actorKind: e.performedBy === 'customer' ? 'customer' : e.performedBy === 'system' ? 'system' : 'staff',
           at: s(e.performedAt ?? e.at),
           details: isRecord(e.details) ? e.details : {},
         },

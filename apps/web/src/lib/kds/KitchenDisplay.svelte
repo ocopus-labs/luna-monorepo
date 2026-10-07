@@ -317,6 +317,8 @@
   // ── Keyboard and bump bars (brief §13) ───────────────────────────────
   let selected = $state(0);
   let selectedItem = $state<number | null>(null);
+  /** Selection outlines show only once the keyboard or a bump bar is used. */
+  let keyboard = $state(false);
   function onKey(e: KeyboardEvent) {
     const t = e.target as HTMLElement | null;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
@@ -346,6 +348,7 @@
     else if (key === 'f') void toggleFullscreen();
     else if (key === 'm') toggleMute();
     else return;
+    keyboard = true;
     e.preventDefault();
   }
   $effect(() => {
@@ -432,12 +435,12 @@
   );
 </script>
 
-<svelte:window onkeydown={onKey} />
+<svelte:window onkeydown={onKey} onpointerdown={() => (keyboard = false)} />
 
 <div class="flex h-dvh flex-col bg-background text-foreground" data-kds data-size={size}>
   <!-- Top bar (brief §9.1) -->
   <header class="flex h-16 shrink-0 items-center gap-3 border-b px-3 sm:px-4">
-    <IconButton label="Menu" icon="menu" size="touch" onclick={() => (navOpen = true)} />
+    <IconButton label="Menu" icon="nav-menu" size="touch" onclick={() => (navOpen = true)} />
     <h1 class="sr-only">Kitchen display · {businessName}</h1>
     {#if stations.isSuccess && stationOptions.length > 1}
       <Field.Root class="w-44 gap-0">
@@ -469,7 +472,7 @@
         <Icon name="all-day" class="size-5" />All day
       </Button>
       <Button variant="ghost" size="touch" class="max-lg:hidden" onclick={() => (recentOpen = true)}>
-        <Icon name="history" class="size-5" />Done
+        <Icon name="history" class="size-5" />Recent
       </Button>
       <DropdownMenu.Root>
         <DropdownMenu.Trigger>
@@ -560,8 +563,7 @@
       {:else}
         <div class="kds-columns h-full overflow-x-auto overflow-y-hidden p-4" data-kds-columns>
           {#each shown as o, i (o.id)}
-            {@const r = deriveReadiness(o.lines)}
-            {@const elapsed = now.current - Date.parse(o.createdAt)}
+                        {@const elapsed = now.current - Date.parse(o.createdAt)}
             {@const late = lateByMinutes(o.targetAt, now.current)}
             {@const action = footerAction(o)}
             {@const until = completing.get(o.id)}
@@ -579,10 +581,13 @@
                 items={ticketItems(o)}
                 {size}
                 viewOnly={!access.act}
-                selected={i === selected && selectedItem === null && document.activeElement === document.body}
-                selectedItemId={i === selected && selectedItem !== null ? (o.lines[selectedItem]?.id ?? null) : null}
+                selected={keyboard && i === selected && selectedItem === null}
+                selectedItemId={keyboard && i === selected && selectedItem !== null ? (o.lines[selectedItem]?.id ?? null) : null}
                 fresh={fresh.has(o.id)}
                 {stationTone}
+                metaText={o.station && o.station.otherPendingItems > 0
+                  ? `Waiting on other stations (${o.station.otherPendingItems} ${o.station.otherPendingItems === 1 ? 'item' : 'items'})`
+                  : null}
                 onstep={(item) => {
                   const line = o.lines.find((l) => l.id === item.id);
                   const f = line ? nextItemStep(line.status) : null;
@@ -593,13 +598,6 @@
                   if (line) menuFor = { order: o, line };
                 }}
               >
-                {#snippet meta()}
-                  {#if o.station && o.station.otherPendingItems > 0}
-                    Waiting on other stations ({o.station.otherPendingItems} {o.station.otherPendingItems === 1 ? 'item' : 'items'})
-                  {:else if r.served > 0}
-                    {r.served} served
-                  {/if}
-                {/snippet}
                 {#snippet footer()}
                   {#if until}
                     {@const left = Math.max(0, Math.ceil((until - now.current) / 1000))}

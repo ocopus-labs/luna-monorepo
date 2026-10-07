@@ -10,6 +10,7 @@
     fetchPosOrder,
     generateEinvoice,
     generateEwayBill,
+    minorFromApi,
     openSelfReport,
     ordersKeys,
     reprintKot,
@@ -56,6 +57,7 @@
   import RefundDialog from '$lib/orders/detail/RefundDialog.svelte';
   import SelfReport from '$lib/orders/detail/SelfReport.svelte';
   import TableMoveSheet from '$lib/orders/detail/TableMoveSheet.svelte';
+  import { describeActivity } from '$lib/orders/activity';
   import { classifyWrite } from '$lib/orders/errors';
   import {
     customerLabel,
@@ -138,43 +140,18 @@
   const tableMoves = $derived(!!order && access.tables && order.orderType === 'dine_in' && !!order.tableId && !closed);
 
   // ── Activity (ORD-FR-24): server names only, never a raw id ─────────
-  const ACTION: Record<string, string> = {
-    'order.create': 'created the order',
-    created: 'created the order',
-    status_changed: 'changed the status',
-    'order.status': 'changed the status',
-    item_status: 'updated an item',
-    items_added: 'added items',
-    item_cancelled: 'cancelled an item',
-    discount_applied: 'applied a discount',
-    payment: 'recorded a payment',
-    refund: 'refunded a payment',
-    transfer: 'moved the order',
-    split: 'split the order',
-    merge: 'merged an order in',
-    accepted: 'accepted the order',
-    rejected: 'rejected the order',
-  };
-  function describe(action: string, details: Readonly<Record<string, unknown>>): string {
-    const known = ACTION[action];
-    if (known) {
-      const to = typeof details.status === 'string' ? details.status : typeof details.to === 'string' ? details.to : null;
-      if ((action === 'status_changed' || action === 'order.status') && to) return `marked it ${orderStatus(to).label.toLowerCase()}`;
-      return known;
-    }
-    return action.replace(/[._]/g, ' ').replace(/^order /, '');
-  }
   const activity = $derived<ActivityEntry[]>(
     (order?.audit ?? []).map((e, i) => {
-      const actor = e.actorName ?? (e.details.performedBy === 'customer' ? 'Customer' : 'Staff member');
-      const money_ = /payment|refund|discount/.test(e.action);
+      const line = describeActivity(e, order!, (v) =>
+        typeof v === 'number' || typeof v === 'string' ? money(minorFromApi(v, order!.currency), order!.currency) : '',
+      );
       return {
         id: `${e.at}-${i}`,
         time: timeLabel(e.at, o.timezone),
         at: e.at,
-        text: `${actor} ${describe(e.action, e.details)}`,
-        detail: typeof e.details.reason === 'string' ? e.details.reason : null,
-        emphasis: money_,
+        text: line.actor ? `${line.actor} ${line.text}` : line.text,
+        detail: line.detail,
+        emphasis: line.money,
       };
     }),
   );

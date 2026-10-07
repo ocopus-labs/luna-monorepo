@@ -67,7 +67,13 @@ function kitchenEntry(context: BusinessContext): OrdersAccess['kitchen'] {
   if (!MANAGER_PLUS.has(context.role)) return null;
   if (k.reason === 'deferred' || k.reason === 'unbacked') return null;
   if (k.reason === 'plan') return { state: 'plan' };
-  if (k.reason === 'feature_disabled') return { state: k.canEnableFeature ? 'off-can-enable' : 'off' };
+  if (k.reason === 'feature_disabled') {
+    // The KDS is a Pro feature (`minimumTier: 'PRO'`): turning it on from a
+    // plan without it would only 403, so point to the plans instead.
+    const planHasIt = context.subscription?.planFeatures?.kitchenDisplay;
+    if (planHasIt === false) return { state: 'plan' };
+    return { state: k.canEnableFeature ? 'off-can-enable' : 'off' };
+  }
   return null;
 }
 

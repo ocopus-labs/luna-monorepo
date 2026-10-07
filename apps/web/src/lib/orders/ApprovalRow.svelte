@@ -1,7 +1,7 @@
 <script lang="ts">
   import { acceptOrder, rejectOrder, type OrderView, type PolicyClient } from '@ocopus/client-core';
   import { APPROVAL_THRESHOLDS } from '@ocopus/domain';
-  import { Badge, Button, ConfirmDialog, Icon, IconButton, toast } from '@ocopus/ui';
+  import { Badge, Button, ConfirmDialog, Icon, IconButton, cn, toast } from '@ocopus/ui';
   import { goto } from '$app/navigation';
   import { money } from '$lib/pos/money';
   import AgeText from './AgeText.svelte';
@@ -100,7 +100,7 @@
 </script>
 
 <div class="flex flex-col py-3">
-  <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+  <div class={cn('flex flex-wrap items-center gap-x-4 gap-y-2', compact && 'gap-x-3')}>
     <IconButton
       label={expanded ? `Hide ${shortNumber(order)} items` : `Show ${shortNumber(order)} items`}
       icon={expanded ? 'chevron-down' : 'chevron-right'}
@@ -112,7 +112,7 @@
       {href}
       class="flex min-w-0 flex-1 flex-col rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
     >
-      <span class="flex items-baseline gap-2">
+      <span class="flex min-w-0 items-baseline gap-2">
         <span class="text-[1.0625rem] leading-6 font-semibold tracking-tight text-foreground tabular-nums"
           >{shortNumber(order)}</span
         >
@@ -123,31 +123,43 @@
         {name ? `${name} · ` : ''}{itemsSummary(order, compact ? 2 : 3)}
       </span>
     </a>
-    <span class="flex items-center gap-4">
-      <span class="flex flex-col items-end">
-        <span class="text-sm font-semibold text-foreground tabular-nums">{money(order.pricing.totalMinor, order.currency)}</span>
-        <span class="text-[0.8125rem] text-muted-foreground">{pay.label}</span>
-      </span>
-      <AgeText from={order.createdAt} {now} thresholds={APPROVAL_THRESHOLDS} suffix=" waiting" />
+    <span class={cn('flex flex-col items-end', compact && 'self-start')}>
+      <span class="text-sm font-semibold text-foreground tabular-nums">{money(order.pricing.totalMinor, order.currency)}</span>
+      <span class="text-[0.8125rem] text-muted-foreground">{pay.label}</span>
     </span>
+    {#if !compact}
+      <AgeText from={order.createdAt} {now} thresholds={APPROVAL_THRESHOLDS} suffix=" waiting" />
+    {/if}
     {#if canDecide}
-      <span class="flex w-full gap-2 sm:w-auto">
+      <span class={cn('flex w-full items-center gap-2', !compact && 'sm:w-auto', compact && 'pl-14')}>
+        {#if compact}
+          <AgeText from={order.createdAt} {now} thresholds={APPROVAL_THRESHOLDS} suffix=" waiting" class="mr-auto" />
+        {/if}
         <Button
           variant="outline"
           size="md"
-          class="flex-1 sm:flex-none"
+          class={cn(!compact && 'flex-1 sm:flex-none')}
           disabled={busy !== null}
           onclick={() => {
             reason = '';
             rejectOpen = true;
           }}>Reject</Button
         >
-        <Button size="md" class="flex-1 sm:flex-none" disabled={busy !== null} aria-busy={busy === 'accept'} onclick={accept}>
+        <Button
+          size="md"
+          class={cn(!compact && 'flex-1 sm:flex-none')}
+          disabled={busy !== null}
+          aria-busy={busy === 'accept'}
+          onclick={accept}
+        >
           {busy === 'accept' ? 'Accepting…' : 'Accept'}
         </Button>
       </span>
     {:else}
-      <span class="text-[0.8125rem] text-muted-foreground">Waiting for a manager</span>
+      <span class={cn('flex w-full items-center justify-between gap-2 text-[0.8125rem] text-muted-foreground', !compact && 'sm:w-auto')}>
+        {#if compact}<AgeText from={order.createdAt} {now} thresholds={APPROVAL_THRESHOLDS} suffix=" waiting" />{/if}
+        Waiting for a manager
+      </span>
     {/if}
   </div>
 
