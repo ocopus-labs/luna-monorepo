@@ -108,7 +108,7 @@ export async function afterRateLimit<T>(call: () => Promise<T>): Promise<T> {
     return await call();
   } catch (err) {
     if (!(err instanceof ApiError) || err.status !== 429) throw err;
-    const wait = Math.min(10, Math.max(1, err.retryAfterSeconds ?? 5));
+    const wait = Math.min(10, Math.max(1, err.retryAfterSeconds ?? 5)) + 1;
     await new Promise((r) => setTimeout(r, wait * 1000));
     return call();
   }

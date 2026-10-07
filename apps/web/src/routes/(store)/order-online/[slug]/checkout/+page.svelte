@@ -180,7 +180,10 @@
         const def = list.find((a) => a.isDefault) ?? list[0];
         if (def && addressId === 'new') addressId = def.id;
       })
-      .catch(() => (addresses = []));
+      .catch(() => {
+        addresses = [];
+        placeError = { title: 'Your saved addresses didn’t load', body: 'Enter the address below, or reload the page.' };
+      });
   });
 
   /** ONL-FR-28: an attempt from this or another tab, read uncached by its order. */
@@ -433,7 +436,7 @@
   }
 
   const placeLabel = $derived(
-    paymentMethod === 'cash' ? 'Place order' : `Pay ${cart.quote ? money(cart.quote.pricing.total, currency) : ''}`.trim(),
+    paymentMethod === 'cash' ? 'Place order' : 'Pay now',
   );
 </script>
 

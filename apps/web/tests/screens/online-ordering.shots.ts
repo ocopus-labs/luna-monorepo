@@ -153,6 +153,7 @@ async function placeOrders(seed: StoreSeed): Promise<{ token: string; deliveryTo
 }
 
 test('online ordering screens', async ({ browser }) => {
+  test.setTimeout(2_400_000);
   mkdirSync(OUT, { recursive: true });
   const seed = await storeOwner(`shots-oo-${Date.now()}`);
   await seatTable(seed, tableAt(seed).id);

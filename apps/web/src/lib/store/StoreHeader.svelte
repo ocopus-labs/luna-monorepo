@@ -45,11 +45,11 @@
 
 <header
   class={cn(
-    'rounded-b-[2rem] bg-foreground px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-6 text-background dark:bg-card dark:text-foreground',
+    'rounded-b-[2rem] bg-foreground pt-[max(1.25rem,env(safe-area-inset-top))] pb-6 text-background dark:bg-muted dark:text-foreground',
     className,
   )}
 >
-  <div class="mx-auto flex w-full max-w-[75rem] flex-col">
+  <div class="mx-auto flex w-full max-w-[75rem] flex-col px-5">
     <div class="flex min-h-12 items-center gap-3">
       {#if back}
         <a
@@ -70,9 +70,12 @@
             height="40"
           />
         {/if}
-        <p class="truncate text-[1.625rem] leading-8 font-semibold tracking-[-0.02em]">
+        <svelte:element
+          this={subtitle ? 'p' : 'h1'}
+          class="truncate text-[1.625rem] leading-8 font-semibold tracking-[-0.02em]"
+        >
           {name}
-        </p>
+        </svelte:element>
       </div>
       {#if onCart}
         <IconButton
@@ -114,7 +117,7 @@
           bind:value={query}
           aria-label="Search the menu"
           placeholder="Search for something tasty…"
-          class="h-12 rounded-2xl border-transparent bg-background/10 pl-11 text-base text-background shadow-none placeholder:text-background/55 focus-visible:bg-background/15 dark:bg-muted dark:text-foreground dark:placeholder:text-muted-foreground"
+          class="h-12 rounded-2xl border-transparent bg-background/10 pl-11 text-base text-background shadow-none placeholder:text-background/55 focus-visible:bg-background/15 dark:bg-background/60 dark:text-foreground dark:placeholder:text-muted-foreground"
         />
       </div>
     {/if}

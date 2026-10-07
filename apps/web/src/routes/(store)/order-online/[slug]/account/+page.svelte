@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import {
     Alert,
@@ -89,14 +90,16 @@
       void goto(storeHref, { replaceState: true });
       return;
     }
-    void loadProfile();
-    void loadAddresses();
-    void loadPoints();
-    void loadSessions();
+    untrack(() => {
+      void loadProfile();
+      void loadAddresses();
+      void loadPoints();
+      void loadSessions();
+    });
   });
   $effect(() => {
     void tab;
-    if (customer.user) void loadOrders();
+    if (customer.user) untrack(() => void loadOrders());
   });
 
   const deletionDate = $derived(
@@ -177,12 +180,12 @@
 
   let deleteOpen = $state(false);
   async function deleteAccount() {
-    await requestCustomerDeletion(c).catch(() => undefined);
+    await requestCustomerDeletion(c).catch(() => (note = 'That didn’t work. Try again.'));
     deleteOpen = false;
     await loadProfile();
   }
   async function cancelDeletion() {
-    await cancelCustomerDeletion(c).catch(() => undefined);
+    await cancelCustomerDeletion(c).catch(() => (note = 'That didn’t work. Try again.'));
     await loadProfile();
   }
 
@@ -192,7 +195,7 @@
       await goto(storeHref);
       return;
     }
-    await revokeCustomerSession(c, s.id).catch(() => undefined);
+    await revokeCustomerSession(c, s.id).catch(() => (note = 'That didn’t work. Try again.'));
     await loadSessions();
   }
 
@@ -229,9 +232,14 @@
 <svelte:head><title>Your account · {config.business.name}</title></svelte:head>
 
 {#snippet rows(count: number)}
-  <div class="flex flex-col gap-3 py-2" aria-busy="true">
-    {#each Array.from({ length: count }) as _, i (i)}<Skeleton class="h-12 w-full rounded-xl" />{/each}
-  </div>
+  <ul class="mt-2 divide-y divide-border" aria-busy="true">
+    {#each Array.from({ length: count }) as _, i (i)}
+      <li class="flex items-center justify-between gap-3 py-3">
+        <div class="flex flex-col gap-1.5"><Skeleton class="h-4 w-40" /><Skeleton class="h-3.5 w-28" /></div>
+        <Skeleton class="h-4 w-16" />
+      </li>
+    {/each}
+  </ul>
 {/snippet}
 
 {#snippet failed(retry: () => void)}
@@ -369,7 +377,7 @@
               </div>
               <div class="flex shrink-0 gap-1">
                 {#if !a.isDefault}
-                  <Button variant="ghost" size="sm" onclick={async () => { await setDefaultAddress(c, a.id).catch(() => undefined); await loadAddresses(); }}>Make default</Button>
+                  <Button variant="ghost" size="sm" onclick={async () => { await setDefaultAddress(c, a.id).catch(() => (note = 'That didn’t work. Try again.')); await loadAddresses(); }}>Make default</Button>
                 {/if}
                 <Button variant="ghost" size="sm" class="text-destructive" onclick={() => (removeId = a.id)}>Delete</Button>
               </div>
@@ -389,7 +397,7 @@
         <ul class="mt-2 divide-y divide-border">
           {#each [...points.value].sort((x, y) => (x.restaurantSlug === slug ? -1 : y.restaurantSlug === slug ? 1 : 0)) as p (p.restaurantSlug)}
             <li class="flex items-center justify-between py-3">
-              <a class="font-medium underline-offset-4 hover:underline" href={`/order-online/${p.restaurantSlug}`}>{p.restaurantName}</a>
+              <a class="inline-flex min-h-11 items-center font-medium underline-offset-4 hover:underline" href={`/order-online/${p.restaurantSlug}`}>{p.restaurantName}</a>
               <span class="tabular-nums">{p.points} pts{p.tier ? ` · ${p.tier}` : ''}</span>
             </li>
           {/each}
@@ -453,7 +461,7 @@
   cancelLabel="Keep it"
   tone="destructive"
   onConfirm={async () => {
-    if (removeId) await deleteAddress(c, removeId).catch(() => undefined);
+    if (removeId) await deleteAddress(c, removeId).catch(() => (note = 'That didn’t work. Try again.'));
     removeId = null;
     await loadAddresses();
   }}

@@ -11,6 +11,7 @@
     Icon,
     Input,
     RadioGroup,
+    SegmentedControl,
     Sheet,
     Textarea,
     cn,
@@ -261,7 +262,7 @@
       )}
     >
       <section
-        class="rounded-t-[2rem] bg-foreground px-6 pt-7 pb-7 text-background lg:rounded-none dark:bg-card dark:text-foreground"
+        class="rounded-t-[2rem] bg-foreground px-6 pt-7 pb-7 text-background lg:rounded-none dark:bg-muted dark:text-foreground"
         aria-labelledby="status-title"
       >
         <div class="flex items-center justify-between gap-3">
@@ -413,20 +414,13 @@
             {#if feedbackState === 'sent'}
               <p class="mt-2 text-sm text-success" role="status">Thanks for your feedback.</p>
             {:else}
-              <div class="mt-3 flex gap-1" role="radiogroup" aria-label="Rating">
-                {#each [1, 2, 3, 4, 5] as n (n)}
-                  <Button
-                    variant="ghost"
-                    class={cn('size-11 rounded-full p-0', n <= rating ? 'text-warning' : 'text-muted-foreground')}
-                    role="radio"
-                    aria-checked={n === rating}
-                    aria-label={`${n} star${n === 1 ? '' : 's'}`}
-                    onclick={() => (rating = n)}
-                  >
-                    <Icon name="favourite" variant={n <= rating ? 'duotone' : 'linear'} size={24} />
-                  </Button>
-                {/each}
-              </div>
+              <SegmentedControl
+                class="mt-3"
+                aria-label="Rating, 1 to 5 stars"
+                value={rating ? String(rating) : ''}
+                options={[1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: String(n), icon: 'favourite' as const }))}
+                onValueChange={(v) => (rating = Number(v))}
+              />
               <Field.Root class="mt-3">
                 <Field.Label class="sr-only">Comment</Field.Label>
                 <Textarea bind:value={comment} rows={2} maxlength={1000} placeholder="Anything to tell the restaurant? (optional)" class="text-base" />

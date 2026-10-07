@@ -86,11 +86,11 @@
         >
           <span class="flex-1">{issue}</span>
           {#if priceChanged}
-            <Button variant="link" size="sm" class="h-auto px-0" onclick={() => cart.acknowledge(line.key)}>
+            <Button variant="link" size="sm" class="px-0" onclick={() => cart.acknowledge(line.key)}>
               OK
             </Button>
           {:else}
-            <Button variant="link" size="sm" class="h-auto px-0" onclick={() => cart.remove(line.key)}>
+            <Button variant="link" size="sm" class="px-0" onclick={() => cart.remove(line.key)}>
               Remove
             </Button>
           {/if}

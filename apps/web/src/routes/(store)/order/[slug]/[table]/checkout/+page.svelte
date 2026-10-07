@@ -103,7 +103,7 @@
         ...body,
         idempotencyKey: attempt.key,
         ...(askPin && { tablePin: pin }),
-      } as never));
+      }));
       const bound: CheckoutAttempt = {
         ...attempt,
         orderId: result.orderId,

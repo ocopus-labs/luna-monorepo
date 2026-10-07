@@ -206,7 +206,7 @@
         </section>
       {:else}
         {#if quickActions.length > 0}
-          <ul class="mb-8 divide-y divide-border rounded-3xl bg-muted/60 px-4 dark:bg-muted/40">
+          <ul class="mb-8 divide-y divide-border border-y border-border">
             {#each quickActions as a (a.id)}
               <li>
                 <Button
@@ -239,7 +239,7 @@
                   icon={categoryIcon(c.name)}
                   size="pill"
                   selected={activeCategory === c.id}
-                  aria-pressed={activeCategory === c.id}
+                  aria-current={activeCategory === c.id ? 'true' : undefined}
                   onclick={() => goTo(c.id)}
                 />
               {/each}

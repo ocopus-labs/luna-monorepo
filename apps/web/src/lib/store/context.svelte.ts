@@ -13,7 +13,8 @@ import { CartState } from './cart-state.svelte';
  * One cart per store page tree: the layout creates it, the menu, checkout and
  * account pages share it (so the cart survives moving between them).
  */
-const KEY = Symbol('store');
+// A string, not a Symbol: a second evaluation of this module (HMR) must find it.
+const KEY = 'ocopus:store';
 
 export interface OnlineStore {
   readonly mode: 'online';
