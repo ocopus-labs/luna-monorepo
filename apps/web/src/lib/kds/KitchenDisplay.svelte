@@ -12,6 +12,7 @@
     readFlag,
     readKdsTextSize,
     readKdsTheme,
+    recallOrder,
     reprintKot,
     setItemStatus,
     setItemsStatus,
@@ -304,6 +305,23 @@
   const menuOpen = $derived(menuFor !== null);
 
   // ── Ticket mapping ───────────────────────────────────────────────────
+  /**
+   * A long ticket would be cut off at the column foot. It is split into
+   * blocks of at most a column's worth of lines; each block after the first
+   * carries a "27 · continued" header (brief §9.1, KDS01), and the action
+   * sits on the last block. A short remainder isn't split off on its own.
+   */
+  const BLOCK_LINES: Record<KdsTextSize, number> = { m: 9, l: 7, xl: 6 };
+  function ticketBlocks(items: TicketItem[]): TicketItem[][] {
+    const max = BLOCK_LINES[size];
+    if (items.length <= max + 2) return [items];
+    const blocks: TicketItem[][] = [];
+    for (let i = 0; i < items.length; i += max) blocks.push(items.slice(i, i + max));
+    const tail = blocks.at(-1)!;
+    if (blocks.length > 1 && tail.length < 3) blocks[blocks.length - 2]!.push(...blocks.pop()!);
+    return blocks;
+  }
+
   function ticketItems(o: OrderView): TicketItem[] {
     return o.lines.map((l) => {
       const forward = nextItemStep(l.status);
@@ -424,6 +442,29 @@
       (o) => o.completedAt && now.current - Date.parse(o.completedAt) <= KDS_RECENT_MINUTES * 60_000,
     ),
   );
+  // BE-ORD-08 Recall: an order completed in the last 10 minutes goes back
+  // on the board as ready (food sent back, bumped by mistake). The 3 s Undo
+  // before Complete still covers the instant mistake.
+  const RECALL_MINUTES = 10;
+  const canRecall = (o: OrderView) =>
+    access.act && !!o.completedAt && now.current - Date.parse(o.completedAt) < RECALL_MINUTES * 60_000;
+  const recalling = new SvelteSet<string>();
+  async function recall(o: OrderView) {
+    if (recalling.has(o.id)) return;
+    recalling.add(o.id);
+    try {
+      await recallOrder(client, businessId, o.id, 'kds');
+      toast.success(`Order ${shortNumber(o)} is back on the board`, { description: 'It shows as ready.' });
+      refresh();
+    } catch (e) {
+      const f = classifyWrite(e);
+      toast.error(`Couldn't recall ${shortNumber(o)}`, { description: f.message });
+      void recent.refetch();
+    } finally {
+      recalling.delete(o.id);
+    }
+  }
+
   async function kot(o: OrderView) {
     try {
       await reprintKot(client, businessId, o.id);
@@ -591,8 +632,12 @@
             {@const late = lateByMinutes(o.targetAt, now.current)}
             {@const action = footerAction(o)}
             {@const until = completing.get(o.id)}
+            {@const blocks = ticketBlocks(ticketItems(o))}
+            {#each blocks as block, b (b)}
+            {@const last = b === blocks.length - 1}
             <div class="mb-3 break-inside-avoid">
               <KitchenTicket
+                continued={b > 0}
                 number={shortNumber(o)}
                 place={placeLabel(o)}
                 elapsed={elapsedClock(o.createdAt, now.current)}
@@ -602,15 +647,15 @@
                 priority={o.priority === 'urgent' || o.priority === 'high' ? o.priority : null}
                 source={sourceLabel(o)}
                 placedAt={timeLabel(o.createdAt, timezone)}
-                items={ticketItems(o)}
+                items={block}
                 {size}
                 viewOnly={!access.act}
-                selected={keyboard && i === selected && selectedItem === null}
+                selected={b === 0 && keyboard && i === selected && selectedItem === null}
                 selectedItemId={keyboard && i === selected && selectedItem !== null ? (o.lines[selectedItem]?.id ?? null) : null}
-                fresh={fresh.has(o.id)}
+                fresh={b === 0 && fresh.has(o.id)}
                 {stationTone}
-                hasFooter={!!until || !!action}
-                metaText={o.station && o.station.otherPendingItems > 0
+                hasFooter={last && (!!until || !!action)}
+                metaText={last && o.station && o.station.otherPendingItems > 0
                   ? `Waiting on other stations (${o.station.otherPendingItems} ${o.station.otherPendingItems === 1 ? 'item' : 'items'})`
                   : null}
                 onstep={(item) => {
@@ -636,6 +681,7 @@
                 {/snippet}
               </KitchenTicket>
             </div>
+            {/each}
           {/each}
         </div>
       {/if}
@@ -704,7 +750,7 @@
   <Sheet.Content side="right" class="flex w-[min(26rem,100%)] flex-col gap-0 p-0">
     <Sheet.Header class="border-b px-6 pt-6 pb-4">
       <Sheet.Title>Recently done</Sheet.Title>
-      <Sheet.Description>Completed in the last {KDS_RECENT_MINUTES} minutes. Completed orders can't be reopened here.</Sheet.Description>
+      <Sheet.Description>Completed in the last {KDS_RECENT_MINUTES} minutes. Recall puts one back on the board within {RECALL_MINUTES} minutes.</Sheet.Description>
     </Sheet.Header>
     <div class="min-h-0 flex-1 overflow-y-auto px-6 py-2">
       {#if recent.isPending}
@@ -719,9 +765,23 @@
             <li class="flex items-center justify-between gap-3 py-3">
               <span class="flex min-w-0 flex-col">
                 <span class="text-lg font-semibold tabular-nums">{shortNumber(o)}</span>
-                <span class="truncate text-sm text-muted-foreground">{placeLabel(o)} · done {timeLabel(o.completedAt, timezone)}</span>
+                <span class="text-sm text-muted-foreground">{placeLabel(o)} · done {timeLabel(o.completedAt, timezone)}</span>
               </span>
-              {#if access.reprintKot}<Button variant="outline" size="md" onclick={() => kot(o)}>Reprint KOT</Button>{/if}
+              <span class="flex shrink-0 items-center gap-2">
+                {#if canRecall(o)}
+                  <Button
+                    variant="outline"
+                    size="touch"
+                    disabled={recalling.has(o.id)}
+                    aria-busy={recalling.has(o.id)}
+                    aria-label="Recall order {shortNumber(o)}"
+                    onclick={() => recall(o)}><Icon name="undo" class="size-5" />Recall</Button
+                  >
+                {/if}
+                {#if access.reprintKot}
+                  <IconButton label="Reprint KOT for order {shortNumber(o)}" icon="printer" variant="ghost" size="touch" onclick={() => kot(o)} />
+                {/if}
+              </span>
             </li>
           {/each}
         </ul>

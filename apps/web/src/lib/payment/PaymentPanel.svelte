@@ -14,7 +14,7 @@
     quickCashAmounts,
     recordPayment,
     recordSplitPayment,
-    shortOrderNumber,
+    callNumber,
     splitEvenly,
     splitProblems,
     toMinorUnits,
@@ -213,7 +213,7 @@
         businessId,
         amountMinor,
         currency,
-        `Order ${shortOrderNumber(order.orderNumber)}`,
+        `Order ${callNumber(order)}`,
       );
       qr = { amount: amountMinor, value: r.upiString };
     } catch (e) {
@@ -447,7 +447,7 @@
       Take payment
       <span class="font-normal text-muted-foreground">
         · Order <span class="font-mono font-semibold text-foreground"
-          >{shortOrderNumber(order.orderNumber)}</span
+          >{callNumber(order)}</span
         >
         · {ORDER_TYPE_LABELS[order.orderType as keyof typeof ORDER_TYPE_LABELS] ??
           order.orderType}{order.tableNumber ? ` · Table ${order.tableNumber}` : ''}

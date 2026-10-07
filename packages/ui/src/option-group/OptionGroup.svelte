@@ -63,6 +63,19 @@
         ? 'border-transparent bg-accent text-accent-foreground ring-1 ring-primary/30'
         : 'border-transparent bg-card shadow-xs ring-1 ring-border/60 hover:shadow-sm',
     );
+
+  // Tiles fill the row instead of leaving empty columns: two options take
+  // the row in halves, three in thirds; four or more wrap at 2–4 columns by
+  // width. A lone option keeps a half-width tile.
+  const gridClass = $derived(
+    layout !== 'grid' || size === 'round'
+      ? 'flex flex-wrap gap-2'
+      : options.length <= 2
+        ? 'grid grid-cols-2 gap-2'
+        : options.length === 3
+          ? 'grid grid-cols-2 gap-2 @[26rem]:grid-cols-3'
+          : 'grid grid-cols-2 gap-2 @[26rem]:grid-cols-3 @[38rem]:grid-cols-4',
+  );
 </script>
 
 {#snippet body(option: OptionChoice, on: boolean)}
@@ -98,9 +111,7 @@
     aria-labelledby={ariaLabel ? undefined : labelledBy}
     aria-describedby={describedBy}
     class={cn(
-      layout === 'grid' && size !== 'round'
-        ? 'grid grid-cols-2 gap-2 @[26rem]:grid-cols-3 @[38rem]:grid-cols-4'
-        : 'flex flex-wrap gap-2',
+      gridClass,
       className,
     )}
   >
@@ -122,9 +133,7 @@
     aria-labelledby={ariaLabel ? undefined : labelledBy}
     aria-describedby={describedBy}
     class={cn(
-      layout === 'grid' && size !== 'round'
-        ? 'grid grid-cols-2 gap-2 @[26rem]:grid-cols-3 @[38rem]:grid-cols-4'
-        : 'flex flex-wrap gap-2',
+      gridClass,
       className,
     )}
   >

@@ -268,7 +268,12 @@
 {/snippet}
 
 <section
-  class={cn('@container flex h-full min-h-0 flex-col bg-card', variant === 'panel' && 'border-l')}
+  class={cn(
+    '@container flex h-full min-h-0 flex-col bg-card',
+    // Dark: the shadow that lifts the panel in light disappears on near-black,
+    // so the panel sits one surface up, with a visible edge.
+    variant === 'panel' && 'border-l dark:border-l-foreground/10 dark:bg-popover',
+  )}
   aria-labelledby="{uid}-title"
 >
   <header class="flex flex-col gap-2 px-4 pt-3 pb-3">
@@ -499,17 +504,19 @@
               </span>
             </Button>
             {#if !isSelected && !readOnly}
-              <!-- A quick −/+ on hover or focus; touch selects the line instead. -->
+              <!-- A quick −/+ for the mouse. Keyboard and touch select the line
+                   (one Tab stop per line) and use its own stepper. -->
               <div
-                class="pointer-events-none absolute top-2 right-3 opacity-0 transition-opacity group-focus-within/line:pointer-events-auto group-focus-within/line:opacity-100 [@media(hover:hover)]:group-hover/line:pointer-events-auto [@media(hover:hover)]:group-hover/line:opacity-100"
+                class="pointer-events-none absolute top-2 right-3 opacity-0 transition-opacity [@media(hover:hover)]:group-hover/line:pointer-events-auto [@media(hover:hover)]:group-hover/line:opacity-100"
               >
                 <QuantityStepper
                   value={line.quantity}
                   label={line.name}
                   size="compact"
+                  pointerOnly
                   onValueChange={(q) => onQuantity(line.lineId, q)}
                   onRemove={() => onRemove(line.lineId)}
-                  class="rounded-xl bg-card px-1 shadow-sm"
+                  class="rounded-xl bg-card px-1 shadow-sm ring-1 ring-border/60 dark:bg-popover"
                 />
               </div>
             {/if}
@@ -582,7 +589,7 @@
       </div>
     {:else if payingLabel}
       <!-- The order exists now: the ticket is its read-only reference. -->
-      <div class="pointer-events-none absolute inset-0 bg-card/50" aria-hidden="true"></div>
+      <div class="pointer-events-none absolute inset-0 bg-card/50 dark:bg-popover/50" aria-hidden="true"></div>
     {/if}
   </div>
 
@@ -780,17 +787,19 @@
           </Button>
         {/if}
         {#if mode === 'dine_in' && canPay}
+          <!-- The quiet alternative to Send to kitchen: a text action, not a
+               second bar (the total is right above). -->
           <Button
             variant="ghost"
-            class="h-12 w-full justify-between px-4 text-[0.9375rem] font-semibold"
+            class="h-12 w-full justify-center gap-2 px-4 text-sm font-medium text-muted-foreground hover:bg-transparent hover:text-foreground"
             disabled={!ready || readOnly || cart.lines.length === 0 || dineInNeedsTable}
             title={disabledWhy ?? undefined}
             aria-describedby={disabledWhy ? `${uid}-why` : undefined}
             aria-keyshortcuts="F7"
             onclick={onCharge}
           >
-            <span class="flex items-center gap-2"><Icon name="card" size={20} />Charge now</span
-            ><span class="text-muted-foreground tabular-nums">{total ?? ''}</span>
+            <Icon name="card" size={16} />Charge now instead
+            {#if showKeys}<Kbd class="ml-1">F7</Kbd>{/if}
           </Button>
         {/if}
       </div>

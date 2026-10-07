@@ -135,11 +135,25 @@ export function inlineGroups(item: PosItem): InlineGroup[] | null {
 
 /**
  * The part of an order number someone can read out ("ORD-MUX6YM3N-C2D4" →
- * "C2D4"). A daily short number from the API replaces this when it exists.
+ * "C2D4"). The fallback for orders created before the daily number.
  */
 export function shortOrderNumber(orderNumber: string): string {
   const parts = orderNumber.split('-').filter(Boolean);
   return parts.at(-1) ?? orderNumber;
+}
+
+/** A positive integer `dailyNumber` from the API, else null. */
+export function dailyOf(v: unknown): number | null {
+  const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v) : NaN;
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+
+/**
+ * The number staff and customers call out (BE-ORD-11 / BE-POS-09): the day's
+ * short number ("27"), or for older orders the last part of the order number.
+ */
+export function callNumber(o: { orderNumber: string; dailyNumber?: number | null }): string {
+  return o.dailyNumber ? String(o.dailyNumber) : shortOrderNumber(o.orderNumber);
 }
 
 // ── Keypad entry (brief §8) ─────────────────────────────────────────────

@@ -19,6 +19,14 @@ export function writeKdsTheme(a: StorageAreas, theme: KdsTheme): void {
   else writeStored(a, STORAGE_KEYS.kdsTheme, theme);
 }
 
+/** The hall board's own theme, per device (dark unless set to light). */
+export const readHallTheme = (a: StorageAreas): KdsTheme =>
+  readStored<unknown>(a, STORAGE_KEYS.hallTheme) === 'light' ? 'light' : 'dark';
+export function writeHallTheme(a: StorageAreas, theme: KdsTheme): void {
+  if (theme === 'dark') removeStored(a, STORAGE_KEYS.hallTheme);
+  else writeStored(a, STORAGE_KEYS.hallTheme, theme);
+}
+
 export function readKdsTextSize(a: StorageAreas): KdsTextSize | null {
   const v = readStored<unknown>(a, STORAGE_KEYS.kdsTextSize);
   return v === 'm' || v === 'l' || v === 'xl' ? v : null;

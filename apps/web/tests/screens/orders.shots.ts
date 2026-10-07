@@ -3,8 +3,10 @@ import { fileURLToPath } from 'node:url';
 import { test, type Page } from '@playwright/test';
 import { type Owner } from '../e2e/catalog-fixtures';
 import {
+  allItems,
   armGatewayAttempt,
   createOrder,
+  orderStatus,
   orderTotal,
   restaurantOwner,
   seedOrdersScenario,
@@ -60,6 +62,29 @@ test('orders screens', async ({ browser }) => {
   // Each panel shot needs an unguarded order that a charge then guards.
   let guardedLater = await createOrder(main, { orderType: 'takeaway', items: [chaiLine] });
   let guardedLaterTotal = await orderTotal(main, guardedLater.id);
+  const justCompleted = async () => {
+    const o = await createOrder(main, { orderType: 'takeaway', items: [chaiLine] });
+    await allItems(main, o, 'ready');
+    await orderStatus(main, o.id, 'completed');
+  };
+  let longMade = false;
+  const longTicket = async () => {
+    if (longMade) return;
+    longMade = true;
+    const lines = ['Masala chai', 'Lime soda', 'Paneer tikka'];
+    const ids = [s.menu.chai, s.menu.soda, s.menu.paneer];
+    const prices = [40, 90, 260];
+    await createOrder(main, {
+      orderType: 'takeaway',
+      items: Array.from({ length: 13 }, (_, i) => ({
+        menuItemId: ids[i % 3]!,
+        name: lines[i % 3]!,
+        quantity: 1 + (i % 2),
+        basePrice: prices[i % 3]!,
+        modifiers: { specialInstructions: `Seat ${i + 1}` },
+      })),
+    });
+  };
   const nextGuarded = async () => {
     guardedLater = await createOrder(main, { orderType: 'takeaway', items: [chaiLine] });
     guardedLaterTotal = await orderTotal(main, guardedLater.id);
@@ -159,6 +184,30 @@ test('orders screens', async ({ browser }) => {
       setup: (p) => p.route('**/orders/active**', (r) => r.fulfill({ status: 500, body: '{"message":"Server error"}' })),
     },
     { name: 'o15-kitchen-off', dir: 'orders', host: 'nokds', path: () => '/orders', widths: [1280] },
+    // ORD-FR-78: the peek beside Open orders at 1280.
+    {
+      name: 'o19-open-peek',
+      dir: 'orders',
+      path: () => '/orders/pending',
+      widths: [1280],
+      act: async (p) => {
+        await p.getByRole('table', { name: 'Open orders' }).locator('a[data-row-primary]').first().click();
+        await p.getByRole('dialog').waitFor();
+      },
+    },
+    // ORD-FR-68: receipt send from the order page.
+    {
+      name: 'o20-detail-receipt-send',
+      dir: 'orders',
+      path: (x) => `/orders/${x.completed.id}`,
+      widths: D,
+      act: async (p) => {
+        const receipt = p.getByRole('region', { name: 'Receipt' });
+        await receipt.getByRole('button', { name: 'Email' }).click();
+        await receipt.getByLabel('Email address').fill('guest@example.test');
+        await receipt.scrollIntoViewIfNeeded();
+      },
+    },
     // BE-POS-06: a card charge that may have gone through guards the order.
     { name: 'o16-detail-gateway-guard', dir: 'orders', path: () => `/orders/${guarded.id}`, widths: D },
     {
@@ -231,7 +280,37 @@ test('orders screens', async ({ browser }) => {
         await p.getByRole('dialog').waitFor();
       },
     },
-    { name: 'k05-hall-board', dir: 'kds', path: () => '/kitchen-display/status', widths: [1280, 1920], kdsTheme: true },
+    {
+      name: 'k05-hall-board',
+      dir: 'kds',
+      path: () => '/kitchen-display/status',
+      widths: [1280, 1920],
+      kdsTheme: true,
+      // A pickup within the last half hour for the Picked up column.
+      setup: () => justCompleted(),
+    },
+    // BE-ORD-08: Recall in Recently done.
+    {
+      name: 'k07-recently-done-recall',
+      dir: 'kds',
+      path: () => '/kitchen-display/orders',
+      widths: [1280],
+      kdsTheme: true,
+      setup: () => justCompleted(),
+      act: async (p) => {
+        await p.getByRole('button', { name: 'Recent' }).click();
+        await p.getByRole('dialog', { name: 'Recently done' }).waitFor();
+      },
+    },
+    // A long ticket continues in the next block.
+    {
+      name: 'k08-ticket-continued',
+      dir: 'kds',
+      path: () => '/kitchen-display/orders',
+      widths: [1920],
+      kdsTheme: true,
+      setup: () => longTicket(),
+    },
   ];
 
   for (const state of states) {
@@ -250,8 +329,11 @@ test('orders screens', async ({ browser }) => {
           try {
             await page.goto(`${host.business.base}/dashboard`);
             await page.evaluate((t) => {
-              for (const k of Object.keys(localStorage)) if (k.includes('kds-')) localStorage.removeItem(k);
-              if (t === 'light') localStorage.setItem('device:kds-theme', JSON.stringify({ v: 'light', at: Date.now() }));
+              for (const k of Object.keys(localStorage)) if (k.includes('kds-') || k.includes('hall-')) localStorage.removeItem(k);
+              if (t === 'light') {
+                localStorage.setItem('device:kds-theme', JSON.stringify({ v: 'light', at: Date.now() }));
+                localStorage.setItem('device:hall-theme', JSON.stringify({ v: 'light', at: Date.now() }));
+              }
             }, state.kdsTheme ? theme : 'dark');
             await state.setup?.(page);
             await page.goto(`${host.business.base}${state.path(s)}`);

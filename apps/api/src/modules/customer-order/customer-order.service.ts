@@ -1,3 +1,4 @@
+import { assignDailyNumber } from 'src/lib/common/utils/daily-number.util';
 import {
   Injectable,
   Logger,
@@ -518,9 +519,12 @@ export class CustomerOrderService {
     let order: Prisma.OrderGetPayload<{ include: { table: true } }>;
     try {
       order = await this.prisma.$transaction(async (tx) => {
+        const daily = await assignDailyNumber(tx, restaurant.id);
         const created = await tx.order.create({
           data: {
             orderNumber,
+            dailyNumber: daily.dailyNumber,
+            businessDay: daily.businessDay,
             restaurantId: restaurant.id,
             currency: restaurant.currency,
             idempotencyKey: idempotencyKey ?? null,
@@ -591,6 +595,7 @@ export class CustomerOrderService {
       order: {
         id: order.id,
         orderNumber: order.orderNumber,
+        dailyNumber: order.dailyNumber ?? null,
         status: order.status,
         paymentStatus: order.paymentStatus,
         items: order.items,
@@ -623,6 +628,7 @@ export class CustomerOrderService {
       order: {
         id: order.id,
         orderNumber: order.orderNumber,
+        dailyNumber: order.dailyNumber ?? null,
         status: order.status,
         paymentStatus: order.paymentStatus,
         items: order.items,
@@ -676,6 +682,7 @@ export class CustomerOrderService {
       order: {
         id: order.id,
         orderNumber: order.orderNumber,
+        dailyNumber: order.dailyNumber ?? null,
         status: order.status,
         paymentStatus: order.paymentStatus,
         paymentAwaitingVerification: !!pendingSelfReport,

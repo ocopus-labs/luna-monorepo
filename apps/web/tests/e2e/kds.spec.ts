@@ -1,7 +1,7 @@
 import { expect, test, type Page, type Request } from '@playwright/test';
 import type { Owner } from './catalog-fixtures';
 import { accept, createOrder, qrOrder, restaurantOwner, seedOrdersScenario, type OrdersScenario } from './orders-fixtures';
-import { expectNoA11yViolations as axeCheck, passConsent, settle, signIn } from './support';
+import { expectNoA11yViolations as axeCheck, orderName, passConsent, settle, signIn } from './support';
 import type { Browser } from '@playwright/test';
 
 /** One signed-in page per user for the whole file: Better Auth rate-limits sign-ins per IP. */
@@ -69,13 +69,12 @@ async function kds(
   return page;
 }
 
-const short = (n: string) => n.split('-').at(-1)!;
 
 test('the KDS shows accepted orders only (Q53) and is accessible', async ({ browser }) => {
   const page = await kds(browser);
-  await expect(page.getByRole('article', { name: new RegExp(`^Order ${short(s.dineIn.orderNumber)}`) })).toBeVisible();
+  await expect(page.getByRole('article', { name: orderName(s.dineIn) })).toBeVisible();
   if (s.waiting) {
-    await expect(page.getByRole('article', { name: new RegExp(`^Order ${short(s.waiting.orderNumber)}`) })).toHaveCount(0);
+    await expect(page.getByRole('article', { name: orderName(s.waiting) })).toHaveCount(0);
   }
   await expect(page.getByRole('button', { name: /Sound is blocked/ })).toBeVisible();
   await axeCheck(page);
@@ -88,7 +87,7 @@ test('a tap steps an item forward with one request (ORD-FR-51)', async ({ browse
     if (r.method() === 'PATCH') writes.push(new URL(r.url()).pathname);
     }),
   );
-  const ticket = page.getByRole('article', { name: new RegExp(`^Order ${short(s.takeaway.orderNumber)}`) });
+  const ticket = page.getByRole('article', { name: orderName(s.takeaway) });
   const item = ticket.getByRole('button', { name: /^1\s*Paneer tikka\b.*Queued$/ });
   await item.click();
   await expect(ticket.getByRole('button', { name: /^1\s*Paneer tikka\b.*Preparing$/ })).toBeVisible();
@@ -102,7 +101,7 @@ test('Complete waits three seconds with Undo; undo sends nothing', async ({ brow
     if (r.method() === 'PATCH' && r.url().endsWith('/status') && !r.url().includes('/items/')) writes.push(r.url());
     }),
   );
-  const ticket = page.getByRole('article', { name: new RegExp(`^Order ${short(s.ready.orderNumber)}`) });
+  const ticket = page.getByRole('article', { name: orderName(s.ready) });
   await ticket.getByRole('button', { name: 'Complete' }).click();
   await ticket.getByRole('button', { name: /Completing · Undo/ }).click();
   await page.waitForTimeout(3500);
@@ -116,7 +115,7 @@ test('an accepted QR order reaches the kitchen live', async ({ browser }) => {
   const order = await qrOrder(host, 'T2', 'Ishaan Das', '9876500055', [
     { menuItemId: s.menu.chai, name: 'Masala chai', quantity: 2, basePrice: 40 },
   ]);
-  const article = page.getByRole('article', { name: new RegExp(`^Order ${short(order.orderNumber)}`) });
+  const article = page.getByRole('article', { name: orderName(order) });
   await page.waitForTimeout(2500);
   await expect(article).toHaveCount(0);
   await accept(host, order.id);
@@ -129,7 +128,7 @@ test('a new POS order arrives without a reload', async ({ browser }) => {
     orderType: 'takeaway',
     items: [{ menuItemId: s.menu.paneer, name: 'Paneer tikka', quantity: 1, basePrice: 260 }],
   });
-  await expect(page.getByRole('article', { name: new RegExp(`^Order ${short(created.orderNumber)}`) })).toBeVisible({
+  await expect(page.getByRole('article', { name: orderName(created) })).toBeVisible({
     timeout: 12_000,
   });
 });

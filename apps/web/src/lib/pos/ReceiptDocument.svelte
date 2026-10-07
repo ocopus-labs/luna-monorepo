@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { TENDER_LABELS, formatDateTime, type PosReceipt } from '@ocopus/client-core';
+  import { TENDER_LABELS, callNumber, formatDateTime, type PosReceipt } from '@ocopus/client-core';
   import { ORDER_TYPE_LABELS } from './access';
   import { money } from './money';
 
@@ -35,7 +35,8 @@
     {#if receipt.business.gstin}<p class="text-xs text-muted-foreground">
         GSTIN {receipt.business.gstin}
       </p>{/if}
-    <p class="pt-1 text-xs text-muted-foreground">
+    <p class="pt-2 text-lg font-semibold text-foreground tabular-nums">Order {callNumber(receipt)}</p>
+    <p class="text-xs text-muted-foreground">
       {receipt.invoiceNumber ? `Invoice ${receipt.invoiceNumber} · ` : ''}{receipt.orderNumber} ·
       {ORDER_TYPE_LABELS[receipt.orderType as keyof typeof ORDER_TYPE_LABELS] ??
         receipt.orderType}{receipt.tableNumber ? ` · Table ${receipt.tableNumber}` : ''}

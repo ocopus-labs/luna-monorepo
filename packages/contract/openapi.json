@@ -5185,6 +5185,11 @@
             "format": "date-time",
             "type": "string"
           },
+          "dailyNumber": {
+            "description": "BE-ORD-11 call number; null on older orders.",
+            "nullable": true,
+            "type": "number"
+          },
           "isReprint": {
             "type": "boolean"
           },
@@ -6148,6 +6153,11 @@
             "description": "Decimal as a string, e.g. \"120.00\".",
             "type": "string"
           },
+          "businessDay": {
+            "description": "Business-timezone date (YYYY-MM-DD) of the daily number.",
+            "nullable": true,
+            "type": "string"
+          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
@@ -6162,6 +6172,11 @@
           "customerInfo": {
             "additionalProperties": true,
             "type": "object"
+          },
+          "dailyNumber": {
+            "description": "BE-ORD-11: the day's call number (1, 2, 3 …); null on older orders.",
+            "nullable": true,
+            "type": "number"
           },
           "estimatedCompletionTime": {
             "description": "Target time for the kitchen (BE-DR-05): from `estimatedMinutes`, else the\nlongest line `preparationTime`, else 15 minutes after creation. Null on\norders created before the default existed and on QR/online orders.",
@@ -6344,6 +6359,11 @@
             "description": "Decimal as a string, e.g. \"120.00\".",
             "type": "string"
           },
+          "businessDay": {
+            "description": "Business-timezone date (YYYY-MM-DD) of the daily number.",
+            "nullable": true,
+            "type": "string"
+          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
@@ -6358,6 +6378,11 @@
           "customerInfo": {
             "additionalProperties": true,
             "type": "object"
+          },
+          "dailyNumber": {
+            "description": "BE-ORD-11: the day's call number (1, 2, 3 …); null on older orders.",
+            "nullable": true,
+            "type": "number"
           },
           "estimatedCompletionTime": {
             "description": "Target time for the kitchen (BE-DR-05): from `estimatedMinutes`, else the\nlongest line `preparationTime`, else 15 minutes after creation. Null on\norders created before the default existed and on QR/online orders.",
@@ -6851,6 +6876,11 @@
           "currency": {
             "type": "string"
           },
+          "dailyNumber": {
+            "description": "BE-ORD-11 call number; null on older orders.",
+            "nullable": true,
+            "type": "number"
+          },
           "id": {
             "type": "string"
           },
@@ -6882,6 +6912,7 @@
         "required": [
           "id",
           "orderNumber",
+          "dailyNumber",
           "invoiceNumber",
           "orderType",
           "status",
@@ -7558,6 +7589,23 @@
         "required": [
           "items"
         ],
+        "type": "object"
+      },
+      "RecallOrderDto": {
+        "properties": {
+          "reason": {
+            "maxLength": 500,
+            "type": "string"
+          },
+          "source": {
+            "description": "`kds` when sent from the kitchen display (lets STAFF recall there).",
+            "enum": [
+              "orders",
+              "kds"
+            ],
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "ReceiveItemDto": {
@@ -21213,6 +21261,55 @@
           }
         },
         "summary": "First KOT print (BE-POS-04), audited as `order.kot_printed`. Once a KOT\nhas been printed this answers as a reprint (`isReprint: true`).",
+        "tags": [
+          "Order"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/orders/{orderId}/recall": {
+      "post": {
+        "operationId": "OrderController_recallOrder",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "orderId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecallOrderDto"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderDetailResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "BE-ORD-08 Recall: an order completed within the last 10 minutes back to\n`ready`. MANAGER+, or STAFF from the kitchen display (`source: 'kds'`, on\na business with the KDS on). 409 `ORDER_RECALL_WINDOW_PASSED` /\n`ORDER_RECALL_NOT_ALLOWED`, or a plain 409 when it changed meanwhile.",
         "tags": [
           "Order"
         ]

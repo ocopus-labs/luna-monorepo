@@ -220,7 +220,7 @@ Order status derived from items (`deriveOrderStatus`, cancelled items ignored): 
 | ID | Requirement | Acceptance criteria | Traces to |
 |---|---|---|---|
 | `ORD-FR-63` | The hall board shows order numbers and status only, from the same minimal source as the public display board (`join:display <slug>` → `display:changed {orderId, status}`); no customer data reaches the hall screen. | Network capture on the hall screen shows no customer name, phone or items. | `KITCHEN-DISPLAY-STATUS-MF-05`, README "Public order display" |
-| `ORD-FR-64` | Preparing = the display queue's `preparing` orders; Ready = its `ready` orders. **Amended 2026-10-07:** the "Picked up" column is dropped until the display queue returns `active` orders and recent completions by `actualCompletionTime` (API follow-up BE-ORD-07). Numbers are the order number's last four characters, as on the receipt. | The board shows Preparing and Ready only; no customer name, phone or item reaches it. | `KITCHEN-DISPLAY-STATUS-MF-01`, `KITCHEN-DISPLAY-STATUS-MF-06`, decision 2026-10-07 |
+| `ORD-FR-64` | Preparing = the display queue's `preparing` orders; Ready = its `ready` orders. **Amended 2026-10-07:** the "Picked up" column is dropped until the display queue returns `active` orders and recent completions by `actualCompletionTime` (API follow-up BE-ORD-07). Numbers are the order number's last four characters, as on the receipt. | The board shows Preparing and Ready only; no customer name, phone or item reaches it. | `KITCHEN-DISPLAY-STATUS-MF-01`, `KITCHEN-DISPLAY-STATUS-MF-06`, decision 2026-10-07 | **Amended again 2026-10-07 (BE-ORD-07, BE-ORD-11):** Preparing = `active` + `preparing`; Ready = `ready` + `serving`; Picked up = `completed` within 30 min by `actualCompletionTime`; numbers are the day's call number (the last four characters for older orders).
 | `ORD-FR-65` | Same socket rules, fallback poll and error state as the queue (ORD-FR-18, -59, -60); auto-scroll pauses 10 s on interaction; controls auto-hide after 5 s. Colours use design tokens only (00 §13). | Block the socket: the board keeps updating by poll. | `KITCHEN-DISPLAY-STATUS-MF-02`, `KITCHEN-DISPLAY-STATUS-MF-03`, `KITCHEN-DISPLAY-STATUS-MF-04`, `KITCHEN-DISPLAY-STATUS-MF-07` |
 
 ### 5.12 Receipts, KOT and invoices
@@ -404,9 +404,9 @@ From [orders-kds-research.md](../design/orders-kds-research.md) and [orders-kds-
 
 | # | Decision | Effect |
 |---|---|---|
-| D1 | Recall: no reopening of a completed order at launch. The KDS ships a 3 s Undo before Complete is sent, and a view-only "Recently done" list (30 min). | ORD-FR-74. Real Recall (reopen within 10 min, MANAGER+ or the KDS, audited) is API follow-up **BE-ORD-08**. |
+| D1 | Recall: no reopening of a completed order at launch. The KDS ships a 3 s Undo before Complete is sent, and a view-only "Recently done" list (30 min). | ORD-FR-74. Real Recall (reopen within 10 min, MANAGER+ or the KDS, audited) is API follow-up **BE-ORD-08**. | **Superseded 2026-10-07 (BE-ORD-08 done, `feat/orders-kds-followups`):** real Recall ships in "Recently done" (within 10 min, MANAGER+ or STAFF on the KDS, audited); the 3 s Undo stays.
 | D2 | Approval alert: one chime per new order, then a reminder every 60 s while any order waits. Managers only; the device mute covers both. | ORD-FR-49 (amended). |
-| D3 | Hall board: Preparing and Ready only; "Picked up" dropped for now. | ORD-FR-64 (amended); API follow-up **BE-ORD-07**. |
+| D3 | Hall board: Preparing and Ready only; "Picked up" dropped for now. | ORD-FR-64 (amended); API follow-up **BE-ORD-07**. | **Reversed 2026-10-07 (BE-ORD-07 done):** the board shows Preparing, Ready and Picked up (collected in the last 30 min), and a per-device light theme.
 | D4 | Completed stays a separate tab next to History. | ORD-FR-13 unchanged. |
 | D5 | The KDS (and the hall board) are dark by default whatever the app theme, with a per-device toggle to light on the KDS. | ORD-FR-75. |
 
@@ -414,25 +414,25 @@ From [orders-kds-research.md](../design/orders-kds-research.md) and [orders-kds-
 
 | ID | Requirement | Acceptance criteria | Traces to |
 |---|---|---|---|
-| `ORD-FR-74` | KDS Complete commits after 3 s: the button becomes "Completing · Undo (n)" with a draining bar; Undo (tap or `U`) cancels and nothing is sent. Item moves stay immediate; Back is explicit (long press, the item's ⋯, or `B`). "Recently done" lists orders completed in the last 30 min, view-only, with Reprint KOT. | Complete then Undo within 3 s: no `PATCH …/status` is sent and the ticket stays. | D1, brief §9.2 |
+| `ORD-FR-74` | KDS Complete commits after 3 s: the button becomes "Completing · Undo (n)" with a draining bar; Undo (tap or `U`) cancels and nothing is sent. Item moves stay immediate; Back is explicit (long press, the item's ⋯, or `B`). "Recently done" lists orders completed in the last 30 min with Reprint KOT and, within 10 min, Recall (BE-ORD-08, done). | Complete then Undo within 3 s: no `PATCH …/status` is sent and the ticket stays. | D1, brief §9.2 |
 | `ORD-FR-75` | KDS device preferences: theme (dark default), text size (automatic = Large at ≥ 1600 px, else Medium; or M / L / XL), all-day panel, mute. Stored per device in the storage registry. | A device set to Light keeps it after reload; the app's own theme is restored on leaving the KDS. | D5, brief §9 |
 | `ORD-FR-76` | All-day panel on the KDS: quantities of queued and cooking (non-cancelled, not ready) items by name and picks, over the full unpaginated `orders/active` result for the current station. | Two tickets with 2 + 3 Paneer tikka queued show "5 Paneer tikka" under New. | brief §9.3, research §7.4 |
 | `ORD-FR-77` | Keyboard and bump bars on the KDS: 1–9 / ← → select a ticket, ↑ ↓ an item, Enter / Space step it (or run the ticket's action), `B` back, `U` undo, `A` all-day, `F` full screen, `M` mute. Selection outlines show only after a key is used. | Keyboard only: start an item, mark it ready and complete the ticket. | brief §13, NFR accessibility |
-| `ORD-FR-78` | Open orders: "card layout" means stacked rows with hairlines (minimal cards), not cards; each row offers only the one legal forward verb (Start / Serve / Complete) from `nextOrderVerb`. A peek panel at ≥ 1280 is a follow-up. | No Complete on a preparing order; at 375 the verb sits at the row's right edge. | ORD-FR-01, -07 |
+| `ORD-FR-78` | Open orders: "card layout" means stacked rows with hairlines (minimal cards), not cards; each row offers only the one legal forward verb (Start / Serve / Complete) from `nextOrderVerb`. At ≥ 1280 a row opens in a peek panel beside the list (done, `feat/orders-kds-followups`). | No Complete on a preparing order; at 375 the verb sits at the row's right edge. | ORD-FR-01, -07 |
 | `ORD-FR-79` | Approval rows expand inline with every line, its picks and notes, and the server total before Accept; the first row opens by default. Reject takes an optional reason with quick chips (≤ 500). | The first waiting order shows its items without a click. | ORD-FR-46, research §3 |
 | `ORD-FR-80` | Refund reasons have quick chips; the confirm step names the method and what happens next ("Hand ₹70.00 in cash to the customer." / back through the gateway, 5–7 working days). | The confirm heading reads "Refund ₹70.00 in cash". | ORD-FR-32 |
 | `ORD-FR-81` | Station colours render as `chart-1..8` tokens by station order (the API stores a free colour); storing a token index instead is an API follow-up. | No raw station hex reaches the DOM. | ORD-FR-54, 00 §13 |
 | `ORD-FR-82` | The Orders nav item shows the server's count of orders waiting for approval for MANAGER+ (`NavItem.badge = 'pendingApprovals'`). | Accepting the last waiting order clears the badge on other devices. | ORD-FR-49, 00 §14 |
 | `ORD-FR-83` | The way to the KDS from Orders: a "Kitchen display" link when it's on; for owners with it off, a quiet "Kitchen display is off · Turn on" (the business features endpoint); for managers, "an owner can turn it on"; on a plan without it, "isn't on your plan · See plans". STAFF see nothing when it's off. The KDS is offered to restaurants (not cafes or bars) on the Pro plan. | An owner on Pro with the KDS off turns it on from Orders and the nav shows Kitchen display. | user feedback 2026-10-07 |
 
-**Out of scope, stated:** itemised refunds, bulk order-status changes, drag table moves on the order page, auto-accept, voice announcements, the order-page peek panel (follow-up).
+**Out of scope, stated:** itemised refunds, bulk order-status changes, drag table moves on the order page, auto-accept, voice announcements.
 
 **API follow-ups**
 
 | ID | Need |
 |---|---|
-| BE-ORD-07 | Display queue: include `active` orders as Preparing and recent completions by `actualCompletionTime`, for a "Picked up" column. |
-| BE-ORD-08 | Recall: allow `completed → ready` within 10 min (MANAGER+ or the KDS), audited. |
+| BE-ORD-07 | Display queue: include `active` orders as Preparing and recent completions by `actualCompletionTime`, for a "Picked up" column. **Done** (`feat/orders-kds-followups`): `GET /display/:slug/queue` adds `active` and `completed` within 30 min (`completedAt`, `dailyNumber`); the hall board has a Picked up column. |
+| BE-ORD-08 | Recall: allow `completed → ready` within 10 min (MANAGER+ or the KDS), audited. **Done**: `POST …/orders/:id/recall {source?, reason?}`, conditional write, 409 `ORDER_RECALL_WINDOW_PASSED` / `ORDER_RECALL_NOT_ALLOWED`, 403 `ORDER_RECALL_REQUIRES_MANAGER`; inventory isn't deducted twice. |
 | BE-ORD-09 | Revenue fields on `orders/stats` and `orders/summary` restricted to MANAGER+ and ACCOUNTANT on the server (Q33). **Done** (`fix/orders-money-followups`): STAFF get counts only; the UI renders revenue only when the server sends it. |
 | BE-ORD-10 | ~~VIEWER customer names masked by the server (Q46).~~ **Dropped:** VIEWER role removed (decision 2026-10-07); the UI masking was removed too. |
-| BE-ORD-11 | A short daily order token (callable number) for the hall board, KOT and receipts. |
+| BE-ORD-11 | A short daily order token (callable number) for the hall board, KOT and receipts. **Done** (with BE-POS-09): `orders.daily_number` + `business_day`, unique per (business, day), assigned in every create transaction; shown on POS success, open orders, the order page, KDS, hall board, receipt and KOT; older orders fall back to the last four characters. |

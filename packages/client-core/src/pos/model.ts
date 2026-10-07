@@ -1,5 +1,6 @@
 import type { Schema } from '@ocopus/contract';
 import { toMinorUnits } from '../format/money';
+import { dailyOf } from './till';
 import {
   moneyFromApi,
   parseCatalogCategories,
@@ -350,6 +351,8 @@ export interface PosPayment {
 export interface PosOrder {
   readonly id: string;
   readonly orderNumber: string;
+  /** BE-ORD-11: the day's call number; null on older orders. */
+  readonly dailyNumber: number | null;
   readonly orderType: string;
   readonly status: string;
   readonly paymentStatus: string;
@@ -418,6 +421,7 @@ export function parsePosOrder(raw: unknown): PosOrder {
   return {
     id: r.id,
     orderNumber: s(r.orderNumber),
+    dailyNumber: dailyOf(r.dailyNumber),
     orderType: s(r.orderType),
     status: s(r.status),
     paymentStatus: s(r.paymentStatus),
@@ -525,6 +529,7 @@ export function parseApprovers(raw: Schema<'ManagerApproverListResponseDto'>): P
 export interface PosOpenOrder {
   readonly id: string;
   readonly orderNumber: string;
+  readonly dailyNumber: number | null;
   readonly orderType: string;
   readonly status: string;
   readonly paymentStatus: string;
@@ -550,6 +555,7 @@ export function parseOpenOrders(raw: unknown): PosOpenOrder[] {
         {
           id: o.id,
           orderNumber: s(o.orderNumber),
+          dailyNumber: dailyOf(o.dailyNumber),
           orderType: s(o.orderType),
           status: s(o.status),
           paymentStatus: s(o.paymentStatus),

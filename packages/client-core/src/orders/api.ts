@@ -447,6 +447,24 @@ export async function rejectOrder(
   return { refunded: Array.isArray(refunds) ? refunds.length : 0 };
 }
 
+/**
+ * BE-ORD-08: bring an order completed in the last 10 minutes back to
+ * `ready`. `source: 'kds'` lets STAFF recall from the kitchen display.
+ */
+export async function recallOrder(
+  client: PolicyClient,
+  businessId: string,
+  orderId: string,
+  source: 'kds' | 'orders',
+): Promise<void> {
+  await unwrap(
+    client.api.POST('/api/v1/business/{businessId}/orders/{orderId}/recall', {
+      params: { path: { businessId, orderId } },
+      body: { source },
+    }),
+  );
+}
+
 export async function transferOrder(
   client: PolicyClient,
   businessId: string,

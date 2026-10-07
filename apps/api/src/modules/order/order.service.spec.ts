@@ -1,6 +1,12 @@
 // OrderService imports many sibling services + barrels + ESM-only deps. Stub
 // them so the unit under test loads in isolation; the price-validation path only
 // needs menuService.getMenu.
+// The daily call number has its own spec (daily-number.util.spec).
+jest.mock('src/lib/common/utils/daily-number.util', () => ({
+  assignDailyNumber: jest
+    .fn()
+    .mockResolvedValue({ dailyNumber: 1, businessDay: '2026-10-07' }),
+}));
 jest.mock('./order.gateway', () => ({ OrderGateway: class OrderGateway {} }));
 jest.mock('src/modules/subscription/usage-tracking.service', () => ({
   UsageTrackingService: class UsageTrackingService {},

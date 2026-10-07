@@ -1,3 +1,5 @@
+// Imported from its file, not the barrel: specs stub 'src/lib/common'.
+import { assignDailyNumber } from 'src/lib/common/utils/daily-number.util';
 import {
   Injectable,
   Logger,
@@ -220,6 +222,9 @@ const ITEM_STATUS_TRANSITIONS: Record<string, ItemStatus[]> = {
 
 /** Largest discount (percent of subtotal) STAFF may give without a manager. */
 export const STAFF_MAX_DISCOUNT_PERCENT = 20;
+
+/** BE-ORD-08: a completed order can be recalled for this long. */
+export const RECALL_WINDOW_MINUTES = 10;
 
 /** Order payment statuses meaning the bill is settled. */
 const SETTLED_ORDER_PAYMENT_STATUSES = [
@@ -1172,9 +1177,13 @@ export class OrderService {
       earnings,
     } = p;
     return this.prisma.$transaction(async (tx) => {
+      // BE-ORD-11: the call number, inside the create transaction.
+      const daily = await assignDailyNumber(tx, businessId);
       const created = await tx.order.create({
         data: {
           orderNumber,
+          dailyNumber: daily.dailyNumber,
+          businessDay: daily.businessDay,
           restaurantId: businessId,
           currency,
           idempotencyKey: p.idempotencyKey,
@@ -2021,8 +2030,12 @@ export class OrderService {
           await clearGatewayAttempts(tx, businessId, orderId);
         }
 
-        // Deduct inventory on completion, inside the transaction.
-        if (dto.status === 'completed') {
+        // Deduct inventory on completion, inside the transaction. A recalled
+        // order (BE-ORD-08) was deducted on its first completion: once only.
+        const recalledBefore = Boolean(
+          (existing.timestamps as { recalledAt?: unknown } | null)?.recalledAt,
+        );
+        if (dto.status === 'completed' && !recalledBefore) {
           // A combo without its own recipe deducts its components' recipes.
           const menu = await this.menuService.getMenu(businessId);
           const deductions = inventoryDeductionsFor(items, menu.items);
@@ -3060,9 +3073,13 @@ export class OrderService {
         );
 
         const newOrderNumber = generateOrderNumber();
+        // The split-off order is a new ticket: it gets its own call number.
+        const daily = await assignDailyNumber(tx, businessId);
         const newOrder = await tx.order.create({
           data: {
             orderNumber: newOrderNumber,
+            dailyNumber: daily.dailyNumber,
+            businessDay: daily.businessDay,
             restaurantId: businessId,
             // Inherit from the order being split, not the outlet's current
             // setting -- a split must never reinterpret the money it carries.
@@ -3579,6 +3596,7 @@ export class OrderService {
       message: isReprint ? 'KOT reprint logged' : 'KOT print logged',
       kot: {
         orderNumber: order.orderNumber,
+        dailyNumber: order.dailyNumber ?? null,
         tableNumber: order.tableNumber,
         staffName: order.staffName,
         orderType: order.orderType,
@@ -3619,6 +3637,148 @@ export class OrderService {
       orderBy: { createdAt: 'asc' },
     });
     return { receipt: buildOrderReceipt(order, payments, order.restaurant) };
+  }
+
+  /**
+   * BE-ORD-08 Recall: reopen an order completed within the last
+   * {@link RECALL_WINDOW_MINUTES} minutes back to `ready` (food sent back,
+   * wrong bag, bumped by mistake). MANAGER+ anywhere; a STAFF member only
+   * from the kitchen display (`source: 'kds'`) of a business that has it on.
+   * The write is conditional on the order still being the completion we
+   * read, so a second recall (or anything else) is a 409. Audited on the
+   * order and in the audit log. Inventory isn't deducted again when it is
+   * completed a second time; money is untouched.
+   */
+  async recallOrder(
+    businessId: string,
+    orderId: string,
+    staffId: string,
+    opts: { source?: 'kds' | 'orders'; reason?: string },
+    actor?: OrderActor,
+    now: Date = new Date(),
+  ) {
+    const manager =
+      getRoleRank(actor?.role ?? '') >= getRoleRank(USER_ROLES.MANAGER);
+    if (!manager) {
+      const onKds =
+        opts.source === 'kds' &&
+        getRoleRank(actor?.role ?? '') >= getRoleRank(USER_ROLES.STAFF) &&
+        (
+          await this.prisma.restaurant.findUnique({
+            where: { id: businessId },
+            select: { enabledFeatures: true },
+          })
+        )?.enabledFeatures?.includes('kds') === true;
+      if (!onKds) {
+        throw new ForbiddenException({
+          code: 'ORDER_RECALL_REQUIRES_MANAGER',
+          message:
+            'Only a manager, or the kitchen display, can bring back a completed order.',
+        });
+      }
+    }
+
+    const order = await this.withLockedOrder(
+      businessId,
+      orderId,
+      async (tx, existing) => {
+        const doneAt = existing.actualCompletionTime;
+        if (existing.status !== 'completed' || !doneAt) {
+          throw new ConflictException({
+            code: 'ORDER_RECALL_NOT_ALLOWED',
+            message:
+              existing.status === 'completed'
+                ? 'This order has no completion time, so it can’t be recalled.'
+                : `This order is ${existing.status}, not completed.`,
+            details: { status: existing.status },
+          });
+        }
+        if (now.getTime() - doneAt.getTime() > RECALL_WINDOW_MINUTES * 60_000) {
+          throw new ConflictException({
+            code: 'ORDER_RECALL_WINDOW_PASSED',
+            message: `Orders can only be recalled within ${RECALL_WINDOW_MINUTES} minutes of completion.`,
+            details: { completedAt: doneAt.toISOString() },
+          });
+        }
+
+        const at = now.toISOString();
+        const timestamps = (existing.timestamps ?? {}) as Record<
+          string,
+          unknown
+        >;
+        timestamps.recalledAt = at;
+        timestamps.readyAt = at;
+        delete timestamps.completedAt;
+        const items = (existing.items as unknown as OrderItem[]).map((i) =>
+          i.status === 'cancelled' ? i : { ...i, status: 'ready' as const },
+        );
+        const auditTrail = [
+          ...((existing.auditTrail as unknown as OrderAuditEntry[]) ?? []),
+          {
+            action: 'order.recalled',
+            performedBy: staffId,
+            performedAt: at,
+            details: {
+              previousStatus: 'completed',
+              completedAt: doneAt.toISOString(),
+              source: opts.source ?? 'orders',
+              ...(opts.reason && { reason: opts.reason }),
+            },
+          },
+        ];
+
+        const written = await tx.order.updateMany({
+          where: {
+            id: orderId,
+            restaurantId: businessId,
+            status: 'completed',
+            actualCompletionTime: doneAt,
+          },
+          data: {
+            status: 'ready',
+            actualCompletionTime: null,
+            items: items as unknown as object[],
+            timestamps: timestamps as unknown as object,
+            auditTrail: auditTrail as unknown as object[],
+          },
+        });
+        if (written.count !== 1) {
+          throw new ConflictException(
+            'This order was changed by someone else. Refresh and try again.',
+          );
+        }
+        await tx.auditLog.create({
+          data: {
+            restaurantId: businessId,
+            userId: staffId,
+            action: 'order.recalled',
+            resource: 'order',
+            resourceId: orderId,
+            details: {
+              orderNumber: existing.orderNumber,
+              source: opts.source ?? 'orders',
+              ...(opts.reason && { reason: opts.reason }),
+            } as object,
+          },
+        });
+        return tx.order.findFirst({
+          where: { id: orderId, restaurantId: businessId },
+          include: { table: true },
+        });
+      },
+    );
+
+    this.eventEmitter.emit(
+      'order.status_changed',
+      new OrderStatusChangedEvent(
+        businessId,
+        orderId,
+        'completed',
+        'ready',
+        order,
+      ),
+    );
+    return { message: 'Order recalled', order };
   }
 
   /** Accept a `pending_approval` order (QR or online). MANAGER+ (BE-29). */
@@ -3721,6 +3881,7 @@ export class OrderService {
       businessPhone: contact?.phone,
       gstin: businessInfo?.gstin || businessInfo?.taxId,
       receiptNumber: order.invoiceNumber || order.orderNumber,
+      callNumber: order.dailyNumber ?? undefined,
       tableName: order.tableNumber || order.table?.displayName,
       captainName: order.staffName || order.staff?.name,
       items: items

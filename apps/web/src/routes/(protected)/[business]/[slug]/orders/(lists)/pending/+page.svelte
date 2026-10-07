@@ -24,6 +24,8 @@
   import AgeText from '$lib/orders/AgeText.svelte';
   import { itemCount, itemsSummary, paymentStatus, placeLabel, shortNumber, sourceLabel } from '$lib/orders/format';
   import OpenOrderRow from '$lib/orders/OpenOrderRow.svelte';
+  import OrderPeek from '$lib/orders/OrderPeek.svelte';
+  import { MediaQuery } from 'svelte/reactivity';
   import OrderVerb from '$lib/orders/OrderVerb.svelte';
   import Readiness from '$lib/orders/Readiness.svelte';
   import { activeQuery, getWorkspace, openOrders, refreshLive } from '$lib/orders/workspace';
@@ -71,6 +73,23 @@
 
   const section = $derived(toSectionState(active, { isEmpty: () => all.length === 0 }));
   const takePayment = (order: OrderView) => goto(`${o.tenant}/orders/${order.id}?pay=1`);
+
+  // ORD-FR-78 peek: at 1280 px and wider a row opens beside the list (a
+  // modified click, or a narrower screen, still goes to the order page).
+  const wide = new MediaQuery('min-width: 1280px', false);
+  let peekId = $state<string | null>(null);
+  let peekOpen = $state(false);
+  const peekInitial = $derived(all.find((x) => x.id === peekId) ?? null);
+  function peekClick(event: MouseEvent) {
+    if (!wide.current || event.defaultPrevented || event.button !== 0) return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const link = (event.target as HTMLElement | null)?.closest<HTMLAnchorElement>('a[data-row-primary]');
+    const id = link?.getAttribute('href')?.split('/orders/')[1]?.split(/[?#]/)[0];
+    if (!id) return;
+    event.preventDefault();
+    peekId = id;
+    peekOpen = true;
+  }
 
   async function kot(order: OrderView) {
     try {
@@ -268,6 +287,7 @@
       {/if}
     </div>
   {:else}
+    <div onclickcapture={peekClick}>
     <DataTable
       {model}
       label="Open orders"
@@ -290,5 +310,21 @@
         />
       {/snippet}
     </DataTable>
+    </div>
   {/if}
 </div>
+
+<OrderPeek
+  open={peekOpen}
+  orderId={peekId}
+  initial={peekInitial}
+  businessId={o.businessId}
+  client={w.client}
+  tenant={o.tenant}
+  timezone={o.timezone}
+  now={now.current}
+  canAct={o.access.changeStatus}
+  onTakePayment={o.access.pay ? takePayment : undefined}
+  onChanged={refresh}
+  onOpenChange={(v) => (peekOpen = v)}
+/>

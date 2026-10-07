@@ -23,6 +23,8 @@ export interface ReceiptData {
   businessPhone?: string;
   gstin?: string;
   receiptNumber: string;
+  /** BE-ORD-11 daily call number (printed as "Order: 27"). */
+  callNumber?: number;
   tableName?: string;
   captainName?: string;
   guestCount?: number;
@@ -123,6 +125,8 @@ export class PrintService {
       .align('left')
       .line(`Bill #: ${data.receiptNumber}`);
 
+    // BE-ORD-11: the number the counter calls out.
+    if (data.callNumber) result = result.line(`Order: ${data.callNumber}`);
     if (data.tableName) result = result.line(`Table: ${data.tableName}`);
     if (data.captainName) result = result.line(`Captain: ${data.captainName}`);
     if (data.guestCount) result = result.line(`Guests: ${data.guestCount}`);

@@ -1,5 +1,6 @@
 import type { Schema } from '@ocopus/contract';
 import { minorFromApi, orderOptionNames, parsePricing, type PosPricing, type TaxLine } from './model';
+import { dailyOf } from './till';
 
 /**
  * Server documents the till shows (POS API batch, PR #52): the quote's
@@ -77,6 +78,7 @@ export interface PosReceipt {
   };
   readonly orderId: string;
   readonly orderNumber: string;
+  readonly dailyNumber: number | null;
   readonly invoiceNumber: string | null;
   readonly orderType: string;
   readonly tableNumber: string | null;
@@ -115,6 +117,7 @@ export function parseReceipt(raw: Schema<'OrderReceiptResponseDto'>): PosReceipt
     },
     orderId: r.order.id,
     orderNumber: r.order.orderNumber,
+    dailyNumber: dailyOf(r.order.dailyNumber),
     invoiceNumber: r.order.invoiceNumber ?? null,
     orderType: r.order.orderType,
     tableNumber: r.order.tableNumber ?? null,
@@ -168,6 +171,7 @@ export function parseReceipt(raw: Schema<'OrderReceiptResponseDto'>): PosReceipt
 /** The kitchen ticket as the server printed it (`POST …/orders/:id/print-kot`). */
 export interface PosKot {
   readonly orderNumber: string;
+  readonly dailyNumber: number | null;
   readonly orderType: string;
   readonly tableNumber: string | null;
   readonly staffName: string | null;
@@ -185,6 +189,7 @@ export function parseKot(raw: Schema<'KotPrintResponseDto'>): PosKot {
   const k = raw.kot;
   return {
     orderNumber: k.orderNumber,
+    dailyNumber: dailyOf(k.dailyNumber),
     orderType: k.orderType,
     tableNumber: k.tableNumber ?? null,
     staffName: k.staffName ?? null,

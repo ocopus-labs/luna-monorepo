@@ -12,7 +12,7 @@ import {
   upgradeToPro,
 } from './orders-fixtures';
 import { seedPosMenu, seedTables, type PosMenuSeed } from './pos-fixtures';
-import { expectNoA11yViolations, passConsent, settle, signIn } from './support';
+import { callOf, expectNoA11yViolations, passConsent, settle, signIn } from './support';
 
 // PRD 04 money follow-ups (fix/orders-money-followups): the server-side
 // gateway guard and its audited manager clear (BE-POS-06, ORD-FR-23, -72),
@@ -172,8 +172,8 @@ test('rejecting a QR order whose refund is still pending says so and keeps it wa
       }),
     }),
   );
-  const short = waiting.orderNumber.split('-').at(-1)!;
-  const row = page.getByRole('main').getByRole('listitem').filter({ hasText: short });
+  const short = callOf(waiting);
+  const row = page.getByRole('main').getByRole('listitem').filter({ has: page.getByText(short, { exact: true }) });
   await row.getByRole('button', { name: 'Reject' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Reject order' }).click();
   await expect(page.getByText(`Refund for ${short} is still pending`)).toBeVisible();

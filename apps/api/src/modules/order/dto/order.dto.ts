@@ -466,6 +466,19 @@ export class RejectOrderDto {
   reason?: string;
 }
 
+/** BE-ORD-08: bring a just-completed order back to `ready`. */
+export class RecallOrderDto {
+  /** `kds` when sent from the kitchen display (lets STAFF recall there). */
+  @IsOptional()
+  @IsIn(['kds', 'orders'])
+  source?: 'kds' | 'orders';
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  reason?: string;
+}
+
 /**
  * Filters shared by `GET …/orders` and `GET …/orders/summary`. Dates are ISO
  * 8601 instants: the caller converts its business-timezone day boundaries

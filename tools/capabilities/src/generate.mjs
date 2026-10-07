@@ -102,6 +102,21 @@ function evaluate(node) {
     }
     if (decl && Node.isPropertyAssignment(decl)) return evaluate(decl.getInitializerOrThrow());
   }
+  // A call whose value depends on the environment (e.g. an e2e-only throttle
+  // override): the function documents its production value with
+  // `@manifestValue <JSON literal>`, which is what the manifest records.
+  if (Node.isCallExpression(node)) {
+    const callee = node.getExpression();
+    const decl = Node.isIdentifier(callee) ? declarationOf(callee) : null;
+    const tag =
+      decl && Node.isFunctionDeclaration(decl)
+        ? decl
+            .getJsDocs()
+            .flatMap((d) => d.getTags())
+            .find((t) => t.getTagName() === 'manifestValue')
+        : null;
+    if (tag) return JSON.parse(String(tag.getCommentText() ?? '').trim());
+  }
   // A readonly tuple of literals typed by annotation only.
   if (type.isTuple()) {
     const values = type.getTupleElements().map((t) => t.getLiteralValue());

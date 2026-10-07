@@ -2,7 +2,7 @@
   import {
     fetchOrderReceipt,
     sendReceipt,
-    shortOrderNumber,
+    callNumber,
     toPresentedError,
     type PosCustomer,
     type PosOrder,
@@ -56,7 +56,7 @@
   const client = browserStaffClient();
   const m = (minor: bigint) => money(minor, order.currency);
   const number = $derived(order.orderNumber);
-  const short = $derived(shortOrderNumber(number));
+  const short = $derived(callNumber(order));
 
   let receipt = $state.raw<PosReceipt | null>(null);
   let receiptError = $state<string | null>(null);

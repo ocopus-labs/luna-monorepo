@@ -77,6 +77,10 @@ export class OrderQuoteResponseDto {
 export class OrderDto {
   id: string;
   orderNumber: string;
+  /** BE-ORD-11: the day's call number (1, 2, 3 …); null on older orders. */
+  dailyNumber?: number | null;
+  /** Business-timezone date (YYYY-MM-DD) of the daily number. */
+  businessDay?: string | null;
   invoiceNumber?: string | null;
   restaurantId: string;
   customerId?: string | null;
@@ -251,6 +255,8 @@ export class KotItemDto {
 
 export class KotPayloadDto {
   orderNumber: string;
+  /** BE-ORD-11 call number; null on older orders. */
+  dailyNumber?: number | null;
   tableNumber?: string | null;
   staffName?: string | null;
   orderType: string;
@@ -278,6 +284,8 @@ export class OrderReceiptBusinessDto {
 export class OrderReceiptOrderDto {
   id: string;
   orderNumber: string;
+  /** BE-ORD-11 call number; null on older orders. */
+  dailyNumber: number | null;
   invoiceNumber: string | null;
   orderType: string;
   status: string;

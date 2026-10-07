@@ -99,6 +99,8 @@ export interface FakeMoneyDb {
   tables: Row[];
   /** BE-POS-06 pending gateway attempts (one per order). */
   gatewayAttempts: Row[];
+  /** BE-ORD-11 daily number counters. */
+  dayCounters: Row[];
   /**
    * Register a one-shot hook fired when a lock on `table` is requested. It
    * models a concurrent transaction that commits before we get the lock, so
@@ -155,6 +157,7 @@ export function createFakeMoneyDb(seed: {
     restaurants: seed.restaurants ?? [],
     invoiceCounters: [],
     tables: seed.tables ?? [],
+    dayCounters: [],
     gatewayAttempts: (seed.gatewayAttempts ?? []).map((a) => ({
       state: 'armed',
       armedAt: null,
@@ -204,6 +207,7 @@ export function createFakeMoneyDb(seed: {
     'invoiceCounters',
     'tables',
     'gatewayAttempts',
+    'dayCounters',
   ] as const;
   const liveTables = () =>
     Object.fromEntries(TXN_TABLES.map((t) => [t, db[t]])) as Record<
@@ -223,6 +227,19 @@ export function createFakeMoneyDb(seed: {
   };
   const client = {
     $queryRawUnsafe: (sql: string, id: string, restaurantId: string) => {
+      // BE-ORD-11: the daily order number counter (INSERT … ON CONFLICT).
+      if (sql.includes('"order_day_counters"')) {
+        const [rid, day] = [id, restaurantId];
+        const row = db.dayCounters.find(
+          (c) => c.restaurantId === rid && c.day === day,
+        );
+        if (row) row.lastNumber += 1;
+        else db.dayCounters.push({ restaurantId: rid, day, lastNumber: 1 });
+        const n = db.dayCounters.find(
+          (c) => c.restaurantId === rid && c.day === day,
+        )!.lastNumber;
+        return Promise.resolve([{ last_number: n }]);
+      }
       if (!/FOR UPDATE/i.test(sql)) {
         throw new Error(`fake-money-db: lock query is not FOR UPDATE: ${sql}`);
       }

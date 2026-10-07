@@ -1,5 +1,11 @@
 // Real OnlineOrderService / CustomerOrderService with the idempotency key on
 // checkout (BE-01): online (takeaway/delivery) and QR self-order.
+// The daily call number has its own spec (daily-number.util.spec).
+jest.mock('src/lib/common/utils/daily-number.util', () => ({
+  assignDailyNumber: jest
+    .fn()
+    .mockResolvedValue({ dailyNumber: 1, businessDay: '2026-10-07' }),
+}));
 jest.mock('src/modules/prisma/prisma.service', () => ({
   PrismaService: class PrismaService {},
 }));

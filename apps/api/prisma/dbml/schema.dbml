@@ -57,6 +57,7 @@ Table restaurants {
   loyaltyReferrals loyalty_referrals [not null]
   loyaltyPromotions loyalty_promotions [not null]
   invoiceCounters invoice_counters [not null]
+  orderDayCounters order_day_counters [not null]
   cashDrawerSessions cash_drawer_sessions [not null]
   kitchenStations kitchen_stations [not null]
   staffFavorites staff_favorites [not null]
@@ -537,6 +538,10 @@ Table orders {
   deletedAt DateTime
   idempotencyKey String
   idempotencyHash String
+  dailyNumber Int [note: 'BE-ORD-11 / BE-POS-09: the short number staff and customers call out
+(1, 2, 3 …), restarting each business-timezone day. Null on orders
+created before it existed; clients fall back to the order number\'s last part.']
+  businessDay String [note: 'The business-timezone date (YYYY-MM-DD) the daily number belongs to.']
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
   customer customers
@@ -553,6 +558,7 @@ Table orders {
 
   indexes {
     (restaurantId, idempotencyKey) [unique]
+    (restaurantId, businessDay, dailyNumber) [unique]
   }
 }
 
@@ -1162,6 +1168,22 @@ Table invoice_counters {
   indexes {
     (restaurantId, financialYear) [unique]
   }
+}
+
+Table order_day_counters {
+  restaurantId String [not null]
+  day String [not null]
+  lastNumber Int [not null, default: 0]
+  updatedAt DateTime [default: `now()`, not null]
+  restaurant restaurants [not null]
+
+  indexes {
+    (restaurantId, day) [pk]
+  }
+
+  Note: 'BE-ORD-11: the last daily order number used per business and business day.
+Bumped inside each order-create transaction (INSERT … ON CONFLICT …
+RETURNING), so two orders can never get the same number.'
 }
 
 Table loyalty_accounts {
@@ -2109,6 +2131,8 @@ Ref: two_factor.userId > users.id [delete: Cascade]
 Ref: account.userId > users.id [delete: Cascade]
 
 Ref: invoice_counters.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: order_day_counters.restaurantId > restaurants.id [delete: Cascade]
 
 Ref: loyalty_accounts.customerId - customers.id [delete: Cascade]
 

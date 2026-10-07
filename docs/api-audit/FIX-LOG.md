@@ -207,6 +207,19 @@ Backend the web tables, reservations and waitlist pages need (PRD 05). One migra
 
 Deferred from this batch: QR place-order doesn't start a table session (QR orders aren't seated; separate item), CUS-34 (`qr-ordering` on the public QR routes), concurrent attach of two orders to one order-less session (last write wins on `currentSession.orderId`; both orders keep their `tableId`).
 
+## Orders and KDS follow-ups (`feat/orders-kds-followups`)
+
+PRD 04 follow-ups. One migration, `20261008100000_order_daily_number` (columns + counter table; local dev DB only, **not applied to staging/prod**).
+
+| Item | Status | Change | Test |
+|---|---|---|---|
+| BE-ORD-11 / BE-POS-09 daily order number | **fixed** | `orders.daily_number` + `business_day` (unique per business and day) and `order_day_counters`. `assignDailyNumber` bumps the counter with one `INSERT … ON CONFLICT … RETURNING` inside every create transaction (POS create, split, QR, online), on the business-timezone day (`Restaurant.timezone`); a rolled-back create gives its number back. Returned on orders, the KOT, the per-order receipt, the thermal receipt (`Order: 27`), the display queue and the public QR/online responses. Web: `callNumber()` everywhere the last-4 was shown, falling back to it for older orders. | `order/order-kds-followups.spec.ts`, client-core `call-number.test.ts` |
+| BE-ORD-07 display queue | **fixed** | `GET /display/:slug/queue` returns `active` + `preparing` + `ready` + `serving`, plus `completed` within 30 min by `actualCompletionTime` (`completedAt`), newest first; still numbers and status only. Hall board: Picked up column (`NumberBoard pickedUp`), drops off by itself after 30 min; per-device light theme (D3 reversed). | `order-kds-followups.spec.ts` |
+| BE-ORD-08 Recall | **fixed** | `POST /orders/:id/recall {source?: 'kds' \| 'orders', reason?}`: an order completed within 10 min back to `ready` (non-cancelled lines to `ready`), conditional on the completion read (409), audited on the order and in the audit log, `order:updated` + `display:changed`. MANAGER+ anywhere; STAFF only with `source: 'kds'` on a business with the KDS on (403 `ORDER_RECALL_REQUIRES_MANAGER`). 409 `ORDER_RECALL_WINDOW_PASSED` / `ORDER_RECALL_NOT_ALLOWED`. Completing it again doesn't deduct inventory twice. KDS: Recall in Recently done; the 3 s Undo stays. | `order-kds-followups.spec.ts` |
+| QR place throttle for e2e | **fixed** | `POST /public/order/:slug/place` long tier reads `qrPlaceHourlyLimit()`: `QR_PLACE_HOURLY_LIMIT` is honoured only when `NODE_ENV !== 'production'`; default 20 an hour (the 1/5 s and 5/min tiers are unchanged). The capability generator records the production value through `@manifestValue 20`. | `lib/common/utils/qr-throttle.util.spec.ts` |
+
+Web (same PR): the Open orders peek panel at ≥ 1280 (ORD-FR-78); receipt print, email and WhatsApp on the order page with sent history, `?print=true` printed once and dropped from the URL (ORD-FR-67, -68); long KDS tickets split into blocks with a "continued" header; POS polish (dark bill panel one surface up, neutral light canvas, bill-line hover −/+ out of the Tab order, quiet "Charge now instead", modifier tiles that fill their row); the phone order bar's "Review payment" no longer clips (o09 at 375). E2E: `orders-kds-followups.spec.ts` (7); the four QR tests in `orders.spec.ts` run with `QR_PLACE_HOURLY_LIMIT` set for the local API process.
+
 ## Phase 3 — medium / low
 
 _Not started._
