@@ -2164,12 +2164,18 @@ export class OrderService {
         // Free the table — only within this tenant (ORD-11). Not again for a
         // recalled order: another party may be seated there by now. Not
         // while another order on the table is still open either (a second
-        // round): the table is that order's too.
+        // round): the table is that order's too. A cancelled QR order never
+        // frees it (a reject, a spam reject, an expiry, the customer's own
+        // cancel): a QR order doesn't seat the table, the host did, and the
+        // party is still there (BE-OO-25).
         let tableFreed = false;
+        const qrCancel =
+          dto.status === 'cancelled' && existing.orderSource === 'customer_qr';
         if (
           (dto.status === 'completed' || dto.status === 'cancelled') &&
           existing.tableId &&
-          !recalledBefore
+          !recalledBefore &&
+          !qrCancel
         ) {
           if (
             !(await OrderService.tableHasOtherOpenOrder(
@@ -2197,10 +2203,9 @@ export class OrderService {
         // BE-OO-29: reject as spam blocks the device and phone (hashed) and
         // may pause QR ordering on the table, in this transaction.
         let qrPaused = false;
-        if (spamReject) {
+        if (spamReject && existing.orderSource === 'customer_qr') {
           const info = (existing.customerInfo ?? {}) as { phone?: unknown };
-          const qrTableId =
-            existing.orderSource === 'customer_qr' ? existing.tableId : null;
+          const qrTableId = existing.tableId;
           qrPaused = (
             await recordQrSpamReject(tx, {
               restaurantId: businessId,
@@ -2857,6 +2862,8 @@ export class OrderService {
           });
           if (
             existing.tableId &&
+            // A cancelled QR order leaves the host's session (BE-OO-25).
+            existing.orderSource !== 'customer_qr' &&
             !(await OrderService.tableHasOtherOpenOrder(
               tx,
               businessId,

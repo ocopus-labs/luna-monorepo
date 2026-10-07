@@ -517,7 +517,14 @@ export class CustomerOrderService {
     // Idempotent retry (BE-01), before the per-phone cooldown that the first
     // attempt armed.
     const idempotencyKey = dto.idempotencyKey;
-    const fingerprint = idempotencyKey ? requestFingerprint(dto) : null;
+    // The cart, not the hints: a retry may re-read the location or carry the
+    // PIN, and neither should reach the stored fingerprint (PII review).
+    const fingerprinted: Record<string, unknown> = { ...dto };
+    delete fingerprinted.location;
+    delete fingerprinted.tablePin;
+    const fingerprint = idempotencyKey
+      ? requestFingerprint(fingerprinted)
+      : null;
     if (idempotencyKey) {
       const replay = await this.findQrOrderReplay(
         restaurant.id,

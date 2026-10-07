@@ -34,6 +34,8 @@ import {
   defaultAreaId,
   ensureTableQrPin,
   findAreaOrFail,
+  redactTableQr,
+  sessionWithoutQrSecrets,
   floorLayoutInvalid,
   positionWithoutFloor,
   resolveTableAreaId,
@@ -283,13 +285,17 @@ export class TableService {
       },
     });
 
-    return this.attachLiveSessionTotals(restaurantId, tables);
+    const withTotals = await this.attachLiveSessionTotals(restaurantId, tables);
+    // BE-OO-26: staff see the session PIN, never the device hashes.
+    return withTotals.map((t) => redactTableQr(t, true));
   }
 
   async findById(restaurantId: string, id: string): Promise<Table | null> {
-    return this.prisma.table.findFirst({
+    const table = await this.prisma.table.findFirst({
       where: { id, restaurantId },
     });
+    // BE-OO-26: staff see the session PIN, never the device hashes.
+    return table ? redactTableQr(table, true) : null;
   }
 
   async findByIdOrFail(restaurantId: string, id: string): Promise<Table> {
@@ -367,7 +373,9 @@ export class TableService {
 
     // Filtering to `occupied` is exactly the billing sweep, so this path needs
     // totals at least as much as the unfiltered one.
-    return this.attachLiveSessionTotals(restaurantId, tables);
+    const withTotals = await this.attachLiveSessionTotals(restaurantId, tables);
+    // BE-OO-26: staff see the session PIN, never the device hashes.
+    return withTotals.map((t) => redactTableQr(t, true));
   }
 
   async update(
@@ -730,7 +738,8 @@ export class TableService {
       'END_SESSION',
       'table',
       id,
-      { previousSession: currentSession },
+      // The QR PIN and device hashes don't belong in the audit log.
+      { previousSession: sessionWithoutQrSecrets(currentSession) },
     );
 
     this.logger.log(

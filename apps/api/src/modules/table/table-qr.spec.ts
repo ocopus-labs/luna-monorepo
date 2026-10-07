@@ -18,7 +18,12 @@ jest.mock('better-auth/node', () => ({
 
 import { NotFoundException } from '@nestjs/common';
 import { TableService } from './table.service';
-import { buildTableSession, ensureTableQrPin } from 'src/lib/tables';
+import {
+  buildTableSession,
+  ensureTableQrPin,
+  redactTableQr,
+  sessionWithoutQrSecrets,
+} from 'src/lib/tables';
 
 type Row = Record<string, any>;
 
@@ -155,5 +160,32 @@ describe('BE-OO-29: staff resume QR ordering on a paused table', () => {
     await service.resumeQrOrdering('r-1', 't-1', 'u-mgr');
     expect(prisma.table.updateMany).not.toHaveBeenCalled();
     expect(audit.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('QR secrets on table reads (review follow-up)', () => {
+  const row = {
+    id: 't-1',
+    currentSession: { startedAt: 'x', qrPin: '4821', qrPinDevices: ['h1'] },
+  };
+  it('staff reads keep the PIN and drop the device hashes', () => {
+    expect(redactTableQr(row, true).currentSession).toEqual({
+      startedAt: 'x',
+      qrPin: '4821',
+    });
+  });
+  it('MCP output and audit rows drop both', () => {
+    expect(redactTableQr(row).currentSession).toEqual({ startedAt: 'x' });
+    expect(sessionWithoutQrSecrets(row.currentSession)).toEqual({
+      startedAt: 'x',
+    });
+  });
+  it('findById returns the redacted row', async () => {
+    const { service } = world({
+      ...seated(),
+      currentSession: row.currentSession,
+    });
+    const t = await service.findById('r-1', 't-1');
+    expect(t?.currentSession).toEqual({ startedAt: 'x', qrPin: '4821' });
   });
 });

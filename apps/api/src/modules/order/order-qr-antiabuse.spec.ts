@@ -85,10 +85,14 @@ const qrOrder = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
-function setup(orders: any[], settings: Record<string, unknown> = {}) {
+function setup(
+  orders: any[],
+  settings: Record<string, unknown> = {},
+  payments: any[] = [],
+) {
   const db: FakeMoneyDb = createFakeMoneyDb({
     orders,
-    payments: [],
+    payments,
     tables: [
       {
         id: 't-1',
@@ -305,5 +309,149 @@ describe('BE-OO-26: the KOT carries the table PIN when PINs are on', () => {
     const { service } = setup([qrOrder({ status: 'active' })]);
     const { kot } = await service.printKot('r-1', 'o-1', 'u-1');
     expect(kot).not.toHaveProperty('tableQrPin');
+  });
+});
+
+const SESSION = { startedAt: '2026-10-07T09:00:00.000Z', qrPin: '4821' };
+
+describe('BE-OO-25 (review B1): a cancelled QR order leaves the host-seated table alone', () => {
+  const stillSeated = (db: FakeMoneyDb) =>
+    expect(db.tables[0]).toMatchObject({
+      status: 'occupied',
+      currentSession: SESSION,
+    });
+
+  it('a plain reject of the only order on the table', async () => {
+    const { service, db } = setup([qrOrder()]);
+    await service.rejectQrOrder('r-1', 'o-1', 'u-1', 'No', MANAGER);
+    stillSeated(db);
+  });
+
+  it('a spam reject', async () => {
+    const { service, db } = setup([qrOrder()]);
+    await service.rejectQrOrder('r-1', 'o-1', 'u-1', 'spam', MANAGER);
+    stillSeated(db);
+  });
+
+  it('the customer cancelling from the tracker', async () => {
+    const { service, db, order } = setup([qrOrder()]);
+    await service.cancelByCustomer('r-1', 'o-1');
+    expect(order().status).toBe('cancelled');
+    stillSeated(db);
+  });
+
+  it('a completed QR order still closes the table (the bill is done)', async () => {
+    const { service, db } = setup([
+      qrOrder({ status: 'serving', paymentStatus: 'paid', balanceDue: 0 }),
+    ]);
+    await service.updateOrderStatus(
+      'r-1',
+      'o-1',
+      'u-1',
+      { status: 'completed' } as never,
+      MANAGER,
+    );
+    expect(db.tables[0].status).toBe('available');
+  });
+});
+
+describe('BE-OO-30 (review B2): the unpaid sweep on a prepay-required QR order, under the lock', () => {
+  const OLD = new Date('2026-10-07T10:00:00Z');
+  const CUTOFF = new Date('2026-10-07T10:30:00Z');
+  const prepay = (o: Record<string, unknown> = {}) =>
+    qrOrder({ prepayRequired: true, updatedAt: OLD, ...o });
+
+  it('expires it as system, and the seated table keeps its session', async () => {
+    const { service, order, db } = setup([prepay()]);
+    await service.expireUnpaidOrder('r-1', 'o-1', CUTOFF);
+    expect(order().status).toBe('cancelled');
+    expect(order().timestamps).toMatchObject({ cancelledBy: 'system' });
+    expect(order().timestamps.expiredAt).toEqual(expect.any(String));
+    expect(db.tables[0]).toMatchObject({
+      status: 'occupied',
+      currentSession: SESSION,
+    });
+    // A second sweep finds nothing to do.
+    const again = await service
+      .expireUnpaidOrder('r-1', 'o-1', CUTOFF)
+      .catch((e) => e);
+    expect(codeOf(again)).toBe('ORDER_NOT_CANCELLABLE');
+  });
+
+  it('a UPI self-report waiting for staff keeps it alive', async () => {
+    const { service, order } = setup([prepay()], {}, [
+      {
+        id: 'p-self',
+        restaurantId: 'r-1',
+        orderId: 'o-1',
+        amount: 900,
+        method: 'upi',
+        status: 'pending',
+        idempotencyKey: 'self-report:o-1',
+        deletedAt: null,
+      },
+    ]);
+    const err = await service
+      .expireUnpaidOrder('r-1', 'o-1', CUTOFF)
+      .catch((e) => e);
+    expect(codeOf(err)).toBe('ORDER_NOT_CANCELLABLE');
+    expect(order().status).toBe('pending_approval');
+  });
+
+  it('an open gateway attempt keeps it alive', async () => {
+    const { service, order, db } = setup([prepay()]);
+    db.gatewayAttempts.push({
+      id: 'ga-1',
+      restaurantId: 'r-1',
+      orderId: 'o-1',
+      gateway: 'razorpay',
+      reference: 'order_rzp',
+      amount: 900,
+      state: 'created',
+    });
+    const err = await service
+      .expireUnpaidOrder('r-1', 'o-1', CUTOFF)
+      .catch((e) => e);
+    expect(codeOf(err)).toBe('ORDER_NOT_CANCELLABLE');
+    expect(order().status).toBe('pending_approval');
+  });
+
+  it('touched since the cutoff (a payment started), or partly paid: not expired', async () => {
+    for (const o of [
+      { updatedAt: new Date('2026-10-07T10:31:00Z') },
+      { paymentStatus: 'partial' },
+    ]) {
+      const { service, order } = setup([prepay(o)]);
+      const err = await service
+        .expireUnpaidOrder('r-1', 'o-1', CUTOFF)
+        .catch((e) => e);
+      expect(codeOf(err)).toBe('ORDER_NOT_CANCELLABLE');
+      expect(order().status).toBe('pending_approval');
+    }
+  });
+});
+
+describe('BE-OO-30: accept refuses every not-fully-paid state', () => {
+  it('partial, partially_refunded and refunded are all PREPAYMENT_PENDING', async () => {
+    for (const paymentStatus of ['partial', 'partially_refunded', 'refunded']) {
+      const { service, order } = setup([
+        qrOrder({ prepayRequired: true, paymentStatus }),
+      ]);
+      const err = await service
+        .acceptQrOrder('r-1', 'o-1', 'u-1', MANAGER)
+        .catch((e) => e);
+      expect(codeOf(err)).toBe('PREPAYMENT_PENDING');
+      expect(order().status).toBe('pending_approval');
+    }
+  });
+});
+
+describe('BE-OO-29: spam reject is a QR measure', () => {
+  it('an online order rejected as spam blocks nothing', async () => {
+    const { service, blocks } = setup([
+      qrOrder({ orderSource: 'online', orderType: 'takeaway', tableId: null }),
+    ]);
+    await service.rejectQrOrder('r-1', 'o-1', 'u-1', 'spam', MANAGER);
+    expect(blocks).toHaveLength(0);
   });
 });

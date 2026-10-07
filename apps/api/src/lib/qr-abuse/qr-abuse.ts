@@ -57,10 +57,13 @@ function abuseKey(): Buffer | string {
  * Purpose-bound key (HKDF of FIELD_ENCRYPTION_KEY, else the auth secret), so
  * it can't be joined to the Customer blind index, and the raw value is never
  * stored. Phones are hashed in canonical form (`normalizePhone` first).
+ * Changing FIELD_ENCRYPTION_KEY (or moving an environment from the auth
+ * secret to it) changes every hash: existing blocks and device history stop
+ * matching. Blocks are 30-day, so that is a reset, not a leak.
  */
 export function qrAbuseHash(kind: 'device' | 'phone', value: string): string {
   return createHmac('sha256', abuseKey())
-    .update(`${kind}:${value.trim().toLowerCase()}`)
+    .update(`${kind}:${value.trim()}`)
     .digest('hex');
 }
 
@@ -68,6 +71,13 @@ export function qrAbuseHash(kind: 'device' | 'phone', value: string): string {
 
 export const QR_PIN_MAX_ATTEMPTS = 5;
 export const QR_PIN_WINDOW_MS = 10 * 60 * 1000;
+/**
+ * Wrong PINs per table session from all devices together. The device id is
+ * the client's to choose, so the per-device limit alone can be reset by
+ * sending a new one; this one can't.
+ */
+export const QR_PIN_MAX_TABLE_ATTEMPTS = 15;
+export const QR_PIN_TABLE_WINDOW_MS = 12 * 60 * 60 * 1000;
 export const QR_PENDING_PER_TABLE = 2;
 export const QR_DEVICE_HOURLY_DEFAULT = 6;
 export const QR_PHONE_HOURLY_DEFAULT = 6;

@@ -4,6 +4,36 @@ import { generateTablePin } from 'src/lib/qr-abuse/qr-abuse';
 
 type PinDb = Pick<Prisma.TransactionClient, 'table'>;
 
+/**
+ * A table row without the QR secrets in its session: `qrPinDevices` always
+ * (device hashes are for the PIN check only), and `qrPin` too unless
+ * `keepPin` (staff table reads keep it for the table drawer; MCP / assistant
+ * output and audit rows never carry it).
+ */
+export function redactTableQr<T extends { currentSession?: unknown }>(
+  table: T,
+  keepPin = false,
+): T {
+  const s = table.currentSession as Record<string, unknown> | null | undefined;
+  if (!s || typeof s !== 'object') return table;
+  if (!('qrPinDevices' in s) && (keepPin || !('qrPin' in s))) return table;
+  const rest: Record<string, unknown> = { ...s };
+  delete rest.qrPinDevices;
+  if (!keepPin) delete rest.qrPin;
+  return { ...table, currentSession: rest };
+}
+
+/** A session JSON without its QR secrets (for audit rows). */
+export function sessionWithoutQrSecrets(
+  session: Record<string, unknown> | null,
+): Record<string, unknown> | null {
+  if (!session) return session;
+  const rest: Record<string, unknown> = { ...session };
+  delete rest.qrPin;
+  delete rest.qrPinDevices;
+  return rest;
+}
+
 /** The PIN on a session JSON, if it has one. */
 export function sessionQrPin(session: unknown): string | null {
   const pin = (session as { qrPin?: unknown } | null)?.qrPin;
@@ -17,7 +47,8 @@ export function sessionQrPin(session: unknown): string | null {
  * with no session). `null` when the table isn't seated: no session, no PIN.
  *
  * Staff-only: the PIN lives in the session JSON, which no public route
- * returns. The write is conditional on the row's `updatedAt`, so it can't
+ * returns (staff table reads keep `qrPin`; MCP output and audit rows drop it,
+ * see `redactTableQr`). The write is conditional on the row's `updatedAt`, so it can't
  * overwrite a session change made since the read; on a lost race the winner's
  * PIN is read back.
  */

@@ -57,6 +57,7 @@ import {
   type QrDevice,
 } from 'src/lib/qr-abuse';
 import { CustomerOrderService } from './customer-order.service';
+import { qrPrepayRequired } from './qr-order-guard';
 
 type Row = Record<string, any>;
 
@@ -879,5 +880,58 @@ describe('BE-OO-30: the prepay threshold', () => {
     const { order } = await service.getOrderByToken('tok');
     expect(order.prepayRequired).toBe(true);
     expect(order.expiresAt).toEqual(expect.any(String));
+  });
+});
+
+describe('review follow-ups', () => {
+  it('PIN guesses from rotating device ids hit the per-table lock after 15', async () => {
+    const { service } = world({ ordering: { qrTablePin: true } });
+    for (let i = 0; i < 15; i++) {
+      const e = await service
+        .placeCustomerOrder('cafe', body({ tablePin: '1111' }) as never, {
+          id: `rotating-${String(i).padStart(12, '0')}`,
+          minted: false,
+        })
+        .catch((x) => x);
+      expect(codeOf(e)).toBe('TABLE_PIN_INVALID');
+    }
+    const fresh = await service
+      .placeCustomerOrder('cafe', body({ tablePin: '4821' }) as never, {
+        id: 'brand-new-device-0000',
+        minted: false,
+      })
+      .catch((x) => x);
+    expect(codeOf(fresh)).toBe('TABLE_PIN_LOCKED');
+  });
+
+  it('a free order is never prepay-required, even at threshold 0', () => {
+    expect(qrPrepayRequired({ qrPrepayAbove: 0 }, 0)).toBe(false);
+    expect(qrPrepayRequired({ qrPrepayAbove: 0 }, 0.01)).toBe(true);
+    expect(qrPrepayRequired({ qrPrepayAbove: null }, 5000)).toBe(false);
+  });
+
+  it('a retry with a re-read location or the PIN is still the same request (fingerprint is the cart)', async () => {
+    const { service, prisma, created } = world();
+    const first = body({
+      idempotencyKey: 'key-abcdefgh',
+      location: { lat: 12.97, lng: 77.59 },
+    });
+    await service.placeCustomerOrder('cafe', first as never, DEVICE);
+    const stored = created[0];
+    (prisma.order as any).findUnique = jest.fn(async () => ({
+      ...stored,
+      orderSource: 'customer_qr',
+    }));
+    const retry = await service.placeCustomerOrder(
+      'cafe',
+      {
+        ...first,
+        location: { lat: 12.98, lng: 77.6 },
+        tablePin: '4821',
+      } as never,
+      DEVICE,
+    );
+    expect((retry as any).idempotentReplay).toBe(true);
+    expect(created).toHaveLength(1);
   });
 });

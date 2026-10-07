@@ -11,7 +11,10 @@ import {
   QR_HOUR_MS,
   QR_PENDING_PER_TABLE,
   QR_PIN_MAX_ATTEMPTS,
+  QR_PIN_MAX_TABLE_ATTEMPTS,
+  QR_PIN_TABLE_WINDOW_MS,
   QR_PIN_WINDOW_MS,
+  tableSessionKey,
   QR_FAR_FROM_STORE_KM,
   QR_REJECTED_LOOKBACK_MS,
   businessCoordinates,
@@ -129,8 +132,16 @@ export async function assertTablePin(
   if (pinVerifiedDevices(table?.currentSession).includes(p.deviceHash)) return;
 
   const attemptsKey = `pin:${p.restaurantId}:${p.tableId}:${p.deviceHash}`;
+  // Every device at this table, this session: survives a rotated device id.
+  const tableKey = `pin-table:${p.restaurantId}:${p.tableId}:${tableSessionKey(
+    table?.currentSession,
+  )}`;
   const used = await store.get(attemptsKey);
-  if (used !== null && used >= QR_PIN_MAX_ATTEMPTS) {
+  const usedAtTable = await store.get(tableKey);
+  if (
+    (used !== null && used >= QR_PIN_MAX_ATTEMPTS) ||
+    (usedAtTable !== null && usedAtTable >= QR_PIN_MAX_TABLE_ATTEMPTS)
+  ) {
     throw pinLocked();
   }
   if (!p.tablePin) {
@@ -142,6 +153,7 @@ export async function assertTablePin(
   if (p.tablePin !== pin) {
     // Five wrong tries are answered; the next request is locked out.
     const n = await store.incr(attemptsKey, QR_PIN_WINDOW_MS);
+    await store.incr(tableKey, QR_PIN_TABLE_WINDOW_MS);
     throw new BadRequestException({
       code: 'TABLE_PIN_INVALID',
       message: 'That PIN is not right. Check it with a staff member.',
@@ -367,5 +379,6 @@ export function qrPrepayRequired(
   if (above === null || above === undefined) return false;
   const limit = Number(above);
   if (!Number.isFinite(limit) || limit < 0) return false;
-  return limit === 0 || total > limit;
+  // A free order has nothing to pay, so it can't wait on a payment.
+  return total > 0 && (limit === 0 || total > limit);
 }
