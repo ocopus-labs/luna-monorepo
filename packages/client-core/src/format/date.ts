@@ -92,6 +92,21 @@ export function formatDateKey(
   }).format(date);
 }
 
+/** A date key as a short day: `Tue 7 Oct` (tables-brief §5.1). */
+export function formatDayKey(key: string, options: Pick<DateFormatOptions, 'locale'> = {}): string {
+  const match = DATE_KEY.exec(key);
+  if (!match) throw new RangeError(`Invalid date key: ${key}`);
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+  const parts = new Intl.DateTimeFormat(locale(options), {
+    timeZone: 'UTC',
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+  }).formatToParts(date);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
+  return `${get('weekday')} ${get('day')} ${get('month')}`;
+}
+
 /**
  * The device's IANA zone. Account pages have no business, so their times
  * (sessions, consent history) use the device zone and say so (PRD 01 §8).
