@@ -346,7 +346,7 @@
   <title>{order ? `Order ${shortNumber(order)}` : 'Order'} · {o.businessName}</title>
 </svelte:head>
 
-<div class="flex flex-col gap-6 pb-48 md:pb-28 lg:pb-0">
+<div class="flex flex-col gap-6 pb-60 md:pb-28 lg:pb-0">
   <a
     href="{o.tenant}/orders"
     class="inline-flex w-fit items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
@@ -620,7 +620,7 @@
     </div>
 
     <!-- Phone and tablet: the money and the primary stay at the thumb. -->
-    <div class="fixed inset-x-0 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-30 flex items-center justify-between gap-3 border-t bg-background/95 px-4 py-3 backdrop-blur md:bottom-0 lg:hidden">
+    <div class="fixed inset-x-0 bottom-0 z-30 flex items-start justify-between gap-3 border-t bg-background px-4 pt-3 pb-[calc(6rem+env(safe-area-inset-bottom))] md:items-center md:pb-3 lg:hidden">
       <span class="flex flex-col">
         <span class="text-[0.8125rem] text-muted-foreground">{order.balanceDueMinor > 0n ? 'Due' : pay.label}</span>
         <span class="text-lg font-semibold tabular-nums">{money(order.balanceDueMinor > 0n ? order.balanceDueMinor : order.pricing.totalMinor, order.currency)}</span>
