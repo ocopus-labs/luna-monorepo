@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Field, OptionGroup, Textarea } from '@ocopus/ui';
+  import { Button, Field, Textarea, cn } from '@ocopus/ui';
 
   /**
    * An optional reason with quick chips (orders-kds-brief §6, §8.2): a chip
@@ -13,19 +13,22 @@
     disabled?: boolean;
   }
   let { value = $bindable(''), label = 'Reason (optional)', chips, max, disabled = false }: Props = $props();
-  const chosen = $derived(chips.includes(value.trim()) ? value.trim() : '');
 </script>
 
-<div class="flex flex-col gap-3">
-  <OptionGroup
-    mode="single"
-    aria-label="Common reasons"
-    options={chips.map((c) => ({ value: c, label: c }))}
-    value={chosen}
-    onChange={(v) => (value = v)}
-  />
-  <Field.Root>
-    <Field.Label>{label}</Field.Label>
-    <Textarea bind:value maxlength={max} rows={2} {disabled} placeholder="Add a note" />
-  </Field.Root>
-</div>
+<Field.Root>
+  <Field.Label>{label}</Field.Label>
+  <div class="flex flex-wrap gap-1.5" role="group" aria-label="Common reasons">
+    {#each chips as chip (chip)}
+      {@const on = value.trim() === chip}
+      <Button
+        variant="outline"
+        size="sm"
+        aria-pressed={on}
+        {disabled}
+        class={cn('rounded-full', on && 'border-primary/50 bg-accent text-accent-foreground')}
+        onclick={() => (value = on ? '' : chip)}>{chip}</Button
+      >
+    {/each}
+  </div>
+  <Textarea bind:value maxlength={max} rows={2} {disabled} placeholder="Or write your own" />
+</Field.Root>

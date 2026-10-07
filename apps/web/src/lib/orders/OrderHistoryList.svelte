@@ -41,7 +41,7 @@
   import StateNotice from '$lib/section/StateNotice.svelte';
   import {
     customerLabel,
-    dateTimeLabel,
+    shortDateTime,
     itemCount,
     orderStatus,
     paymentStatus,
@@ -146,7 +146,7 @@
           ? { label: 'Completed' }
           : { label: 'Placed', filter: { type: 'date-range' as const } },
       cell: ({ row }) =>
-        dateTimeLabel(mode === 'completed' ? row.original.completedAt : row.original.createdAt, o.timezone),
+        shortDateTime(mode === 'completed' ? row.original.completedAt : row.original.createdAt, o.timezone),
     },
     {
       id: 'orderType',
@@ -155,7 +155,7 @@
       meta: {
         label: 'Type',
         headerClass: 'max-lg:hidden',
-        cellClass: 'max-lg:hidden text-muted-foreground',
+        cellClass: 'max-lg:hidden text-muted-foreground whitespace-nowrap',
         ...(mode === 'history' ? { filter: { type: 'select' as const, options: typeOptions, allLabel: 'Any type' } } : {}),
       },
       cell: ({ row }) => placeLabel(row.original),
@@ -164,7 +164,11 @@
       id: 'customer',
       header: 'Customer',
       accessorFn: (r) => r.customerName ?? '',
-      meta: { label: 'Customer', headerClass: 'max-xl:hidden', cellClass: 'max-xl:hidden text-muted-foreground' },
+      meta: {
+        label: 'Customer',
+        headerClass: 'max-xl:hidden',
+        cellClass: 'max-xl:hidden text-muted-foreground whitespace-nowrap max-w-40 truncate',
+      },
       cell: ({ row }) => customerLabel(row.original.customerName, o.access.maskNames) ?? '—',
     },
     {

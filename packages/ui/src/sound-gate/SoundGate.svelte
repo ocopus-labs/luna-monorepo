@@ -31,7 +31,9 @@
     )}
     onclick={onEnable}
   >
-    <Icon name="sound-off" class="size-5" />Sound is blocked — tap to enable
+    <Icon name="sound-off" class="size-5" /><span class="sm:hidden">Turn on sound</span><span
+      class="max-sm:hidden">Sound is blocked — tap to enable</span
+    >
   </button>
 {:else if state === 'ready'}
   <div class={cn('inline-flex items-center', className)}>

@@ -64,6 +64,8 @@
     metaText?: string | null;
     meta?: Snippet;
     footer?: Snippet;
+    /** Render the footer area (false when the ticket has no action right now). */
+    hasFooter?: boolean;
     class?: string;
   }
 
@@ -90,6 +92,7 @@
     metaText = null,
     meta,
     footer,
+    hasFooter = true,
     class: className,
   }: Props = $props();
 
@@ -312,7 +315,7 @@
   {:else if metaText}
     <p class="border-t px-4 py-2.5 text-sm leading-5 text-muted-foreground">{metaText}</p>
   {/if}
-  {#if footer && !viewOnly}
+  {#if footer && hasFooter && !viewOnly}
     <div class="mt-auto border-t p-2">{@render footer()}</div>
   {/if}
 </article>

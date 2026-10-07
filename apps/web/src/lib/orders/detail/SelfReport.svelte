@@ -86,10 +86,9 @@
         {money(report.amountMinor, report.currency)}
       </p>
       <p class="text-[0.8125rem]">
-        {tenderLabel(report.method)} · Ref {report.reference ?? 'none given'} · Reported {timeLabel(report.createdAt, timezone)}
+        {tenderLabel(report.method)} · {report.reference ? `Ref ${report.reference}` : 'No reference given'} · Reported {timeLabel(report.createdAt, timezone)}
       </p>
     </div>
-    <Icon name="pending" variant="duotone" class="size-6 shrink-0" />
   </div>
   <p class="text-sm">Check your bank or UPI app before confirming.</p>
   {#if notice}<p class="text-sm font-medium text-foreground" role="alert">{notice}</p>{/if}

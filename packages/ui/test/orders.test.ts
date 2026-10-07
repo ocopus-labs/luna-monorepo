@@ -85,7 +85,7 @@ describe('orders and kitchen primitives', () => {
   it('SoundGate: blocked until a tap', async () => {
     const onEnable = vi.fn();
     render(OrdersHarness, { props: { onEnable } });
-    await userEvent.click(screen.getByRole('button', { name: 'Sound is blocked — tap to enable' }));
+    await userEvent.click(screen.getByRole('button', { name: /Sound is blocked — tap to enable/ }));
     expect(onEnable).toHaveBeenCalled();
   });
 

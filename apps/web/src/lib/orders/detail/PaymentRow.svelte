@@ -98,7 +98,7 @@
               )}>{statusLabel(REFUND_STATUS_META, r.status)}</span
             >
           </span>
-          <span class={cn('tabular-nums', r.status === 'failed' ? 'text-muted-foreground line-through' : 'text-foreground')}
+          <span class={cn('whitespace-nowrap tabular-nums', r.status === 'failed' ? 'text-muted-foreground line-through' : 'text-foreground')}
             >−{money(r.amountMinor, payment.currency)}</span
           >
         </li>

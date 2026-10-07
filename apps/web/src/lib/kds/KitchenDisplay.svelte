@@ -522,7 +522,7 @@
   {/if}
 
   <div class="flex min-h-0 flex-1">
-    <main class="relative min-w-0 flex-1" aria-label="Tickets">
+    <main class="relative min-w-0 flex-1 max-md:overflow-y-auto" aria-label="Tickets">
       {#if refusal === 'BUSINESS_SUSPENDED' || refusal === 'BUSINESS_DELETED'}
         <div class="p-8"><EmptyState icon="forbidden" title="This business is suspended" description="The kitchen display is off until an owner sorts it out." align="start" /></div>
       {:else if refusal === 'FORBIDDEN'}
@@ -585,6 +585,7 @@
                 selectedItemId={keyboard && i === selected && selectedItem !== null ? (o.lines[selectedItem]?.id ?? null) : null}
                 fresh={fresh.has(o.id)}
                 {stationTone}
+                hasFooter={!!until || !!action}
                 metaText={o.station && o.station.otherPendingItems > 0
                   ? `Waiting on other stations (${o.station.otherPendingItems} ${o.station.otherPendingItems === 1 ? 'item' : 'items'})`
                   : null}
@@ -726,12 +727,22 @@
   .kds-columns {
     column-width: 18.5rem;
     column-gap: 0.75rem;
-    column-fill: auto;
+    column-fill: balance;
   }
   [data-size='l'] .kds-columns {
     column-width: 22rem;
   }
   [data-size='xl'] .kds-columns {
     column-width: 25rem;
+  }
+  /* A phone is for checking, not a station: one column that scrolls down. */
+  @media (max-width: 767px) {
+    .kds-columns {
+      columns: 1;
+      height: auto;
+      min-height: 100%;
+      overflow-x: hidden;
+      overflow-y: auto;
+    }
   }
 </style>

@@ -1,4 +1,5 @@
 import {
+  dateKey,
   formatDateTime,
   formatTime,
   maskName,
@@ -62,6 +63,24 @@ export function timeLabel(iso: string | null | undefined, timeZone: string): str
 export function dateTimeLabel(iso: string | null | undefined, timeZone: string): string {
   if (!iso) return '—';
   return formatDateTime(iso, { timeZone });
+}
+
+/** "Today 12:24", "6 Oct, 21:05", or with the year when it isn't this year. */
+export function shortDateTime(iso: string | null | undefined, timeZone: string, now = Date.now()): string {
+  if (!iso) return '—';
+  const day = dateKey(iso, { timeZone });
+  const today = dateKey(now, { timeZone });
+  const time = formatTime(iso, { timeZone });
+  if (day === today) return `Today ${time}`;
+  const d = new Date(iso);
+  const sameYear = day.slice(0, 4) === today.slice(0, 4);
+  const date = new Intl.DateTimeFormat('en-IN', {
+    timeZone,
+    day: 'numeric',
+    month: 'short',
+    ...(sameYear ? {} : { year: 'numeric' }),
+  }).format(d);
+  return `${date}, ${time}`;
 }
 
 /** First item names for a compact row ("Masala dosa ×2, Chai ×2"). */
