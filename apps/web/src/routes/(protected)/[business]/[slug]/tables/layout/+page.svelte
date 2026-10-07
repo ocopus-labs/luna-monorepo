@@ -6,7 +6,7 @@
     endTableSession,
     fetchOrder,
     findFreePosition,
-    moveTable,
+    legacyLayouts,
     readFlag,
     readFloorView,
     readTablesSection,
@@ -39,7 +39,7 @@
     EmptyState,
     ErrorState,
     Field,
-    FloorPlan,
+    FloorCanvas,
     Icon,
     IconButton,
     Input,
@@ -65,6 +65,7 @@
   import ReservationSheet from '$lib/tables/ReservationSheet.svelte';
   import TableDetails from '$lib/tables/TableDetails.svelte';
   import TableEditor from '$lib/tables/TableEditor.svelte';
+  import FloorEditor from '$lib/tables/FloorEditor.svelte';
   import {
     dayReservationsQuery,
     getTablesWorkspace,
@@ -288,45 +289,16 @@
   let editorOpen = $state(false);
   let editorTable = $state<TableView | null>(null);
   let editorBusy = $state(false);
-  type Move = { x: number; y: number; state: 'saving' | 'failed' };
-  let moves = $state<Record<string, Move>>({});
-  const failedMoves = $derived(Object.entries(moves).filter(([, m]) => m.state === 'failed'));
-  let leaveOpen = $state(false);
 
   function startEditing() {
     editing = true;
     stopSeating();
     selectedId = null;
-    railFolded = true;
+    editorOpen = false;
   }
-  function stopEditing(force = false) {
-    if (!force && failedMoves.length) {
-      leaveOpen = true;
-      return;
-    }
+  function stopEditing() {
     editing = false;
     editorOpen = false;
-    moves = {};
-    railFolded = readFlag(storage, 'tablesRailFolded');
-  }
-  async function saveMove(id: string, x: number, y: number) {
-    const table = all.find((v) => v.id === id);
-    if (!table) return;
-    moves = { ...moves, [id]: { x, y, state: 'saving' } };
-    try {
-      await moveTable(w.client, t.businessId, table, x, y);
-      await queryClient.invalidateQueries({ queryKey: tablesKeys.list(t.businessId) });
-      const { [id]: _done, ...rest } = moves;
-      void _done;
-      moves = rest;
-    } catch {
-      moves = { ...moves, [id]: { x, y, state: 'failed' } };
-    }
-  }
-  function revertMove(id: string) {
-    const { [id]: _gone, ...rest } = moves;
-    void _gone;
-    moves = rest;
   }
   function openEditor(x: TableView | null) {
     editorTable = x;
@@ -370,26 +342,27 @@
   }
 
   // ── Plan data ───────────────────────────────────────────────────────
+  const layouts = $derived(legacyLayouts(all));
+  const currentLayout = $derived(layouts.find((l) => l.area.name === currentSection) ?? null);
+  const planArea = $derived(
+    currentLayout ? { width: currentLayout.area.width, height: currentLayout.area.height, grid: currentLayout.area.grid, background: null } : { width: 1200, height: 800, grid: 20, background: null },
+  );
   const planTables = $derived(
     inSection.map((x) => {
-      const m = moves[x.id];
       const base = floorTable(x, now.current, t.timezone, t.currency);
       return {
         ...base,
-        ...(m ? { x: m.x, y: m.y, save: m.state } : {}),
         fits: seating ? fitsFor(x) : undefined,
-        dimmed: !editing && !seating && highlight !== null && base.tone !== highlight,
+        dimmed: !seating && highlight !== null && base.tone !== highlight,
       };
     }),
   );
-  const planMode = $derived(editing ? ('edit' as const) : seating ? ('seat' as const) : ('view' as const));
+  const planMode = $derived(seating ? ('seat' as const) : ('view' as const));
+  /** Tables smaller than this on screen at fit zoom → suggest cards (brief §4.2). */
+  let fitScale = $state(1);
+  const tooSmall = $derived(fitScale * 70 < 40);
 
   function onPlanSelect(id: string) {
-    if (editing) {
-      const x = all.find((v) => v.id === id);
-      if (x) openEditor(x);
-      return;
-    }
     if (seating) {
       seatTarget = id;
       return;
@@ -495,22 +468,7 @@
   {/if}
 
   <!-- Toolbar: sections, legend with counts, view, edit -->
-  {#if editing}
-    <div class="flex min-h-14 flex-wrap items-center gap-3 rounded-2xl bg-muted/60 px-4 py-2" role="region" aria-label="Editing layout">
-      <Icon name="layout-edit" size={20} class="text-muted-foreground" />
-      <p class="text-[0.9375rem] font-medium text-foreground">Editing layout{currentSection ? ` · ${currentSection}` : ''}</p>
-      <p class="text-[0.8125rem] text-muted-foreground max-md:hidden">Drag tables, or focus one and press Space, then the arrow keys.</p>
-      <span class="flex-1"></span>
-      {#if failedMoves.length}
-        <span class="text-[0.8125rem] font-medium text-warning-soft-foreground">{failedMoves.length} not saved</span>
-      {/if}
-      {#if a.manage}
-        <Button variant="outline" onclick={() => openEditor(null)}><Icon name="plus" size={16} /> Add table</Button>
-      {/if}
-      <Button onclick={() => stopEditing()}>Done</Button>
-    </div>
-  {/if}
-  <div class="flex flex-wrap items-center gap-x-4 gap-y-3">
+  <div class={cn('flex flex-wrap items-center gap-x-4 gap-y-3', editing && 'pointer-events-none opacity-60')} inert={editing}>
     {#if sections.length > 1}
       <SegmentedControl
         aria-label="Section"
@@ -676,16 +634,31 @@
             {/snippet}
           </EmptyState>
         </div>
+      {:else if editing && currentLayout}
+        <FloorEditor
+          {w}
+          layout={currentLayout}
+          section={currentSection ?? 'Floor'}
+          numbers={all.map((x) => x.number)}
+          onSaved={refresh}
+          onDone={stopEditing}
+        />
       {:else if view === 'plan'}
-        <div class="relative min-h-0 flex-1 p-4 max-lg:h-[28rem] max-md:h-[22rem]">
-          <FloorPlan
+        <div class="relative min-h-0 flex-1 p-2 max-lg:h-[28rem] max-md:h-[22rem]">
+          <FloorCanvas
+            area={planArea}
             tables={planTables}
             mode={planMode}
-            selectedId={seating ? seatTarget : editing ? (editorOpen ? editorTable?.id ?? null : null) : selectedId}
+            selected={seating ? (seatTarget ? [seatTarget] : []) : selectedId ? [selectedId] : []}
             label="{currentSection ?? 'Floor'} floor plan"
-            onselect={onPlanSelect}
-            onmove={saveMove}
+            onactivate={onPlanSelect}
+            onscale={(s) => (fitScale = s)}
           />
+          {#if tooSmall}
+            <p class="absolute top-4 left-4 rounded-full bg-card px-3 py-1.5 text-[0.8125rem] text-muted-foreground shadow-sm">
+              Tables are small at this size. <Button variant="ghost" size="sm" class="h-7 px-1 text-primary" onclick={() => setView('cards')}>Show cards</Button>
+            </p>
+          {/if}
         </div>
         {#if tables.isError}
           <p class="px-4 pb-3 text-[0.8125rem] text-warning-soft-foreground">Not updated since the last load. Retrying.</p>
@@ -770,18 +743,6 @@
     {/if}
   </div>
 
-  {#if editing && failedMoves.length}
-    <ul class="flex flex-wrap gap-2" aria-label="Moves that didn't save">
-      {#each failedMoves as [id, m] (id)}
-        {@const x = all.find((v) => v.id === id)}
-        <li class="flex items-center gap-2 rounded-full bg-warning-soft py-1 pr-1 pl-3 text-[0.8125rem] text-warning-soft-foreground">
-          {x?.name ?? 'Table'} not saved
-          <Button size="sm" variant="ghost" class="h-8" onclick={() => saveMove(id, m.x, m.y)}>Retry</Button>
-          <Button size="sm" variant="ghost" class="h-8" onclick={() => revertMove(id)}>Revert</Button>
-        </li>
-      {/each}
-    </ul>
-  {/if}
 </div>
 
 {#snippet details(x: TableView)}
@@ -801,10 +762,7 @@
       qrFor = v;
       qrOpen = true;
     }}
-    onEdit={a.manage ? (v) => {
-        if (view === 'plan' && tablet.matches && a.editLayout) startEditing();
-        openEditor(v);
-      } : null}
+    onEdit={a.manage ? (v) => openEditor(v) : null}
     onMove={openMove}
     onPay={pay}
     onAddItems={addItems}
@@ -908,17 +866,6 @@
   }}
 />
 
-<ConfirmDialog
-  bind:open={leaveOpen}
-  title="{failedMoves.length} {failedMoves.length === 1 ? "move didn't" : "moves didn't"} save"
-  description="Leave the layout editor and put those tables back?"
-  confirmLabel="Discard moves"
-  cancelLabel="Stay"
-  onConfirm={() => {
-    leaveOpen = false;
-    stopEditing(true);
-  }}
-/>
 
 <QrDialog bind:open={qrOpen} {w} table={qrTable} onChanged={refresh} />
 
