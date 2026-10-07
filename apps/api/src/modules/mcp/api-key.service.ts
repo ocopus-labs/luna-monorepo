@@ -42,7 +42,7 @@ const PLAN_CACHE_TTL_MS = 60_000;
 
 /**
  * Roles that may mint, rotate and revoke API keys, and whose keys keep working
- * (AI-01). STAFF, VIEWER and ACCOUNTANT are excluded: a key is unattended
+ * (AI-01). STAFF and ACCOUNTANT are excluded: a key is unattended
  * automation, and those roles were never meant to delegate their access to it.
  */
 export const API_KEY_ROLES: readonly string[] = [

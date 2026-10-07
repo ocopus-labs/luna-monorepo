@@ -21,7 +21,7 @@ import { CreateApiKeyDto } from './dto';
 
 /**
  * Same set as `API_KEY_ROLES`, spelled out because `@BusinessRoles` needs the
- * literal list at decoration time. STAFF, VIEWER and ACCOUNTANT cannot manage
+ * literal list at decoration time. STAFF and ACCOUNTANT cannot manage
  * keys (AI-01); the service re-checks, so a future route that forgets this
  * still refuses.
  */

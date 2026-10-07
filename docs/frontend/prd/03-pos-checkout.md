@@ -19,9 +19,11 @@ The POS is the counter's order-entry and payment screen. Today every order with 
 
 ## 2. Personas and roles
 
-Personas per 00 §1 (roles §2): cashier (STAFF), shift manager (MANAGER), owner (BUSINESS_OWNER / FRANCHISE_OWNER), read-only (VIEWER, ACCOUNTANT). "STAFF+" = SUPER_ADMIN, FRANCHISE_OWNER, BUSINESS_OWNER, MANAGER, STAFF. "MANAGER+" = the same without STAFF. All gates come from the capability map (00 §4), never role literals.
+> **VIEWER role removed (decision 2026-10-07).** The business `viewer` role no longer exists (existing members were migrated to `staff`). VIEWER columns, rows and criteria below are void; where a read-only rule also names ACCOUNTANT it still applies to ACCOUNTANT.
 
-| Capability | STAFF | MANAGER+ | VIEWER / ACCOUNTANT | Backend source |
+Personas per 00 §1 (roles §2): cashier (STAFF), shift manager (MANAGER), owner (BUSINESS_OWNER / FRANCHISE_OWNER), read-only (ACCOUNTANT). "STAFF+" = SUPER_ADMIN, FRANCHISE_OWNER, BUSINESS_OWNER, MANAGER, STAFF. "MANAGER+" = the same without STAFF. All gates come from the capability map (00 §4), never role literals.
+
+| Capability | STAFF | MANAGER+ | ACCOUNTANT | Backend source |
 |---|---|---|---|---|
 | Open POS, quote, create order | yes | yes | **no** (no nav entry, forbidden state) | `POST /orders`, `/orders/quote` STAFF+ |
 | Discount ≤ 20 % effective | yes | yes | — | `order.service.ts:606` |
@@ -299,7 +301,7 @@ Queue mechanics (keying, states, cross-tab lock, 401 pause, replay triggers) are
 
 | Screen | Loading | Empty | Error (retry) | Forbidden | Feature-disabled | Grace read-only | Offline |
 |---|---|---|---|---|---|---|---|
-| New order | skeleton grid + cart | "No items in this menu" | menu error with retry | VIEWER/ACCOUNTANT screen | sub-features hidden (`tables`, `loyalty`, `delivery`) | place/pay disabled + billing link | snapshot menu, unpriced capture |
+| New order | skeleton grid + cart | "No items in this menu" | menu error with retry | ACCOUNTANT screen | sub-features hidden (`tables`, `loyalty`, `delivery`) | place/pay disabled + billing link | snapshot menu, unpriced capture |
 | Payment dialog | "Loading payment options" | — | inline per method | — | gateway hidden | blocked | not offered |
 | Transactions | skeleton rows | "No payments in this period" | per section | VIEWER (STAFF get the own-shift view) | — | read-only (list works) | error state |
 | My shift (STAFF) | skeleton rows | "No payments this shift yet" | error with retry | — | — | list and reprint work | error state; no cached rows |

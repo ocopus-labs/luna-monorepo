@@ -48,9 +48,6 @@ STAFF
 ├── Basic operational access
 └── Create/read operations
 
-VIEWER
-└── Read-only access
-
 ACCOUNTANT
 └── Financial operations only
 ```
@@ -70,10 +67,11 @@ export const USER_ROLES = {
   BUSINESS_OWNER: 'business_owner',
   MANAGER: 'manager',
   STAFF: 'staff',
-  VIEWER: 'viewer',
   ACCOUNTANT: 'accountant',
 };
 ```
+
+(VIEWER was removed, decision 2026-10-07.)
 
 ### 2. **Generic Permissions**
 

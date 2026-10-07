@@ -6,7 +6,7 @@
   import { money } from '$lib/pos/money';
   import AgeText from './AgeText.svelte';
   import { classifyWrite } from './errors';
-  import { customerLabel, itemsSummary, paymentStatus, placeLabel, shortNumber, sourceLabel } from './format';
+  import { itemsSummary, paymentStatus, placeLabel, shortNumber, sourceLabel } from './format';
   import ReasonField from './ReasonField.svelte';
 
   /**
@@ -24,7 +24,6 @@
     businessId: string;
     client: PolicyClient;
     canDecide: boolean;
-    maskNames: boolean;
     expanded: boolean;
     compact?: boolean;
     onToggle: () => void;
@@ -39,7 +38,6 @@
     businessId,
     client,
     canDecide,
-    maskNames,
     expanded,
     compact = false,
     onToggle,
@@ -47,7 +45,7 @@
     onChanged,
   }: Props = $props();
 
-  const name = $derived(customerLabel(order.customerName, maskNames));
+  const name = $derived(order.customerName);
   const source = $derived(sourceLabel(order));
   const pay = $derived(paymentStatus(order.paymentStatus));
   const prepaid = $derived(order.paymentStatus === 'paid' || order.paymentStatus === 'partial');

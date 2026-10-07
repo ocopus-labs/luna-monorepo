@@ -61,6 +61,8 @@
 
 The capability map (`can()`) decides visibility, computed in server loads. The ✗ cells below mean the control is **not rendered**, not disabled. Disabled is reserved for "allowed but not now", and it always comes with a reason.
 
+> VIEWER role removed (decision 2026-10-07): ignore the VIEWER column and VIEWER masking below.
+
 | Control | STAFF | MANAGER+ | VIEWER | ACCOUNTANT |
 |---|---|---|---|---|
 | Lists, detail, KDS tickets | ✓ | ✓ | ✓, customer names masked "R••••• S." | ✓ |
@@ -130,7 +132,7 @@ The capability map (`can()`) decides visibility, computed in server loads. The �
   - Labels 13/18 muted; figures 32/40 semibold tabular.
   - Deltas use text with a `success` / `destructive` text token and an arrow icon: "+4 vs yesterday" (ORD-FR-73).
   - Each figure is its own `Section`. A failed tile shows "—" with a 16 px warning icon and "Couldn't load · Retry" (ORD-FR-05).
-  - Revenue shows only for MANAGER+ and ACCOUNTANT. For STAFF and VIEWER the grid has three columns, and no revenue appears in the DOM.
+  - Revenue shows only for MANAGER+ and ACCOUNTANT. For STAFF the grid has three columns, and no revenue appears in the DOM.
   - "Waiting approval" is a link to the Approval tab.
 - **Live queue:**
   - The 8 oldest-first open orders from `orders/active`, as compact rows (same anatomy as §5, 56 px), plus "Open all 14 →".
@@ -245,7 +247,7 @@ Tapping the row opens the detail; the verb and ⋯ are separate 48 px targets. T
   - It goes to "—" while that query loads or fails, independently of the table.
 - **Rows:**
   - Click → detail. The `⌄` (or → on a focused row) expands inline with the items, the payments (method · amount · refunds) and an "Open order" link (R17).
-  - Customer names are masked for VIEWER.
+  - ~~Customer names are masked for VIEWER.~~ Dropped (VIEWER removed 2026-10-07).
 - **Export (MANAGER+):** header button → `GET /orders/export` with the URL filters, through the client (ORD-FR-12). It shows a spinner in the button and a toast with the file name.
 - **Mobile:** stacked rows (number + date / place + status / total). Filters move into a "Filters (2)" bottom sheet, and the summary strip wraps to two lines.
 

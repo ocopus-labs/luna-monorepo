@@ -207,7 +207,6 @@
             "enum": [
               "staff",
               "manager",
-              "viewer",
               "accountant"
             ],
             "type": "string"
@@ -4334,7 +4333,6 @@
             "enum": [
               "staff",
               "manager",
-              "viewer",
               "accountant"
             ],
             "type": "string"
@@ -8590,7 +8588,6 @@
             "enum": [
               "staff",
               "manager",
-              "viewer",
               "accountant"
             ],
             "type": "string"
@@ -9348,7 +9345,6 @@
             "enum": [
               "staff",
               "manager",
-              "viewer",
               "accountant"
             ],
             "type": "string"
@@ -14327,7 +14323,7 @@
             "description": ""
           }
         },
-        "summary": "Four counts and nothing else — total, active, inactive, new this month.\nThe only endpoint here with no personal data in its response, so it keeps\nthe analytics roles that could already reach it. Both hold\n`analytics:view`, and a dashboard tile showing a customer count should not\nneed permission to read the customers.",
+        "summary": "Four counts and nothing else — total, active, inactive, new this month.\nThe only endpoint here with no personal data in its response, so it keeps\nthe analytics role that could already reach it: ACCOUNTANT holds\n`analytics:view`, and a dashboard tile showing a customer count should not\nneed permission to read the customers.",
         "tags": [
           "Customer"
         ]

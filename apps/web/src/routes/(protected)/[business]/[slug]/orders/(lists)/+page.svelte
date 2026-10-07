@@ -213,7 +213,6 @@
                   businessId={o.businessId}
                   client={w.client}
                   canDecide={o.access.approve}
-                  maskNames={o.access.maskNames}
                   expanded={expanded === order.id}
                   onToggle={() => (expanded = expanded === order.id ? null : order.id)}
                   onDecided={() => {}}

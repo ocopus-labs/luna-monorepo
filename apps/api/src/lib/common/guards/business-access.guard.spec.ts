@@ -314,8 +314,9 @@ describe('BusinessAccessGuard — direct business membership', () => {
 
     await guard.canActivate(context);
     const [key] = (cacheManager.get.mock.calls as unknown[][])[0] as [string];
-    // v3 since the franchise-mapping / banned-user semantics changed (L1).
-    expect(key).toContain('v3');
+    // v3 since the franchise-mapping / banned-user semantics changed (L1);
+    // v4 since business VIEWER was removed.
+    expect(key).toContain('v4');
   });
 });
 
@@ -380,7 +381,7 @@ describe('BusinessAccessGuard — franchise fallback', () => {
 describe('BusinessAccessGuard — @BusinessRoles enforcement', () => {
   it('rejects a role outside the required set', async () => {
     const { guard, context } = makeGuard({
-      businessUser: { id: 'bu-1', role: 'viewer', permissions: [] },
+      businessUser: { id: 'bu-1', role: 'staff', permissions: [] },
       requiredRoles: ['business_owner', 'manager'],
     });
 
@@ -393,11 +394,11 @@ describe('BusinessAccessGuard — @BusinessRoles enforcement', () => {
     const { guard, context } = makeGuard({
       businessUser: null,
       franchiseIdOfBusiness: 'f-1',
-      franchiseUser: { role: 'viewer', permissions: [] },
-      requiredRoles: ['business_owner', 'manager'],
+      franchiseUser: { role: 'franchise_owner', permissions: [] },
+      requiredRoles: ['super_admin'],
     });
 
-    // A franchise viewer must not slip past a role gate just because access
+    // A franchise owner must not slip past a role gate just because access
     // came in through the franchise path.
     await expect(guard.canActivate(context)).rejects.toThrow(
       ForbiddenException,
@@ -639,8 +640,10 @@ describe('BusinessAccessGuard — business status (IDT-03)', () => {
 });
 
 describe('BusinessAccessGuard — franchise role mapping (IDT-13)', () => {
+  // Business VIEWER was removed (2026-10-07): non-owner franchise roles no
+  // longer resolve to any business role, so they get no location access.
   it.each(['manager', 'viewer', 'something_new'])(
-    'maps franchise %s to a read-only viewer',
+    'gives franchise %s no location access',
     async (franchiseRole) => {
       const live = makeLiveGuard({
         membership: null,
@@ -648,12 +651,7 @@ describe('BusinessAccessGuard — franchise role mapping (IDT-13)', () => {
         franchiseUser: { role: franchiseRole, permissions: ['billing:refund'] },
       });
 
-      const request = await live.run();
-      expect(request.businessUser).toMatchObject({
-        role: 'viewer',
-        franchiseAccess: true,
-      });
-      expect(request.businessUser?.permissions).not.toContain('billing:refund');
+      await expect(live.run()).rejects.toThrow(ForbiddenException);
     },
   );
 
@@ -679,17 +677,6 @@ describe('BusinessAccessGuard — franchise role mapping (IDT-13)', () => {
     await expect(guard.canActivate(context)).rejects.toThrow(
       ForbiddenException,
     );
-  });
-
-  it('a suspended direct row blocks franchise viewer access', async () => {
-    const live = makeLiveGuard({
-      membership: null,
-      inactiveDirectRow: true,
-      franchiseIdOfBusiness: 'f-1',
-      franchiseUser: { role: 'manager', permissions: [] },
-    });
-
-    await expect(live.run()).rejects.toThrow(ForbiddenException);
   });
 
   it('a suspended direct row does not lock out the franchise owner (H2)', async () => {
@@ -719,7 +706,7 @@ describe('BusinessAccessGuard — franchise role mapping (IDT-13)', () => {
     });
   });
 
-  it('a direct manager is not lowered by franchise viewer access', async () => {
+  it('a franchise viewer with a direct manager row keeps manager', async () => {
     const live = makeLiveGuard({
       membership: { id: 'bu-1', role: 'manager', permissions: [] },
       franchiseIdOfBusiness: 'f-1',
@@ -786,14 +773,14 @@ describe('BusinessAccessGuard — @RequirePermission uses effective permissions 
     await expect(guard.canActivate(context)).resolves.toBe(true);
   });
 
-  it('caches under the v3 key', async () => {
+  it('caches under the v4 key', async () => {
     const { guard, context, cacheManager } = makeGuard({
       businessUser: { id: 'bu-1', role: 'staff', permissions: [] },
     });
 
     await guard.canActivate(context);
     const [key] = (cacheManager.get.mock.calls as unknown[][])[0] as [string];
-    expect(key).toBe('biz-access:v3:u-1:b-1');
+    expect(key).toBe('biz-access:v4:u-1:b-1');
   });
 });
 

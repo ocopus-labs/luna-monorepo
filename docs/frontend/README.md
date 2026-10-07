@@ -91,6 +91,6 @@ These come from the backend pre-launch fixes (see `docs/api-audit/FIX-LOG.md`). 
 - **Pollers** must not go through a shared GET cache (FE §4 in `docs/api-audit/09-frontend-contract.md`).
 - **Role-gated UI:**
   - The API-keys page is for owners and managers, on plans with `api` only.
-  - Managers' invite role picker offers only staff and viewer.
+  - Managers' invite role picker offers only staff (VIEWER removed, decision 2026-10-07).
   - The permission editor must be able to revoke role defaults.
 - **Exports and auth-adjacent calls** must build URLs from the API base. FE-01..05 were broken by relative `/api/...` paths.

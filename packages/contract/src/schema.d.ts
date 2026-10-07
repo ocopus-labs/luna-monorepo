@@ -2106,7 +2106,7 @@ export interface paths {
         /**
          * Four counts and nothing else — total, active, inactive, new this month.
          *     The only endpoint here with no personal data in its response, so it keeps
-         *     the analytics roles that could already reach it. Both hold
+         *     the analytics role that could already reach it: ACCOUNTANT holds
          *     `analytics:view`, and a dashboard tile showing a customer count should not
          *     need permission to read the customers.
          */
@@ -6904,7 +6904,7 @@ export interface components {
         AddExistingUserDto: {
             customPermissions?: string[];
             /** @enum {string} */
-            role: "staff" | "manager" | "viewer" | "accountant";
+            role: "staff" | "manager" | "accountant";
             userId: string;
         };
         AddFavoriteDto: {
@@ -8124,7 +8124,7 @@ export interface components {
             email: string;
             message?: string;
             /** @enum {string} */
-            role: "staff" | "manager" | "viewer" | "accountant";
+            role: "staff" | "manager" | "accountant";
         };
         ItemModifierGroupsDto: {
             item: components["schemas"]["CatalogItem"];
@@ -9392,7 +9392,7 @@ export interface components {
         };
         UpdateMemberRoleDto: {
             /** @enum {string} */
-            role: "staff" | "manager" | "viewer" | "accountant";
+            role: "staff" | "manager" | "accountant";
         };
         UpdateMenuItemDto: {
             /** @description Unique within the business (409 on a duplicate). */
@@ -9633,7 +9633,7 @@ export interface components {
              */
             permissions?: string[];
             /** @enum {string} */
-            role?: "staff" | "manager" | "viewer" | "accountant";
+            role?: "staff" | "manager" | "accountant";
             /** @enum {string} */
             status?: "active" | "suspended" | "inactive";
         };

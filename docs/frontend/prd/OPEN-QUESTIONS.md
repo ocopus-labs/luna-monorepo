@@ -38,7 +38,7 @@ Collected from every PRD, each with a recommended answer. Questions marked **(yo
 | Q21 | Supplier `taxId` (GSTIN)? | Yes, optional and validated per regime. Needed for GST input-credit records. | default |
 | Q22 | Legacy free-text supplier names on POs | Auto-create supplier records per tenant, deduplicated by normalised name. `'auto-reorder'` becomes a source flag, not a supplier. | default |
 | Q23 | "Save & send" as one create call with status `sent`? | Yes, one atomic call. | default (BE) |
-| Q24 | Can managers assign `accountant`? | No. Managers assign staff and viewer only: that matches the IDT-02 intent, and accountant carries `billing:refund`. | default |
+| Q24 | Can managers assign `accountant`? | No. Managers assign staff only (VIEWER removed 2026-10-07): that matches the IDT-02 intent, and accountant carries `billing:refund`. | default |
 | Q25 | Overnight shifts at launch? | Allow them, with a warning. Availability ignores them until SCH-19 is fixed. | default |
 | Q26 | Clock in/out gated on `scheduling` or `team`? | `team` (attendance works without scheduling). | default |
 | Q27 | Drag-to-move for `checked_in` bookings (chair change)? | Allow moving a `checked_in` booking to another chair or room at the same time only. Time changes stay scheduled/confirmed-only. | default |
@@ -49,15 +49,15 @@ Collected from every PRD, each with a recommended answer. Questions marked **(yo
 
 | # | Question | Recommendation | Needs |
 |---|---|---|---|
-| Q30 | VIEWER sees the payments list with customer names? (`GET /payments` has no role check) | No. Payments list is MANAGER+ and ACCOUNTANT. Add the role check (BE). Viewers see aggregate KPIs only. Refined 2026-10-06: STAFF keep an own-shift POS transactions view with masked customer data (PRD 03 POS-FR-74). | default (BE) |
+| Q30 | (VIEWER removed 2026-10-07) VIEWER sees the payments list with customer names? (`GET /payments` has no role check) | No. Payments list is MANAGER+ and ACCOUNTANT. Add the role check (BE). Viewers see aggregate KPIs only. Refined 2026-10-06: STAFF keep an own-shift POS transactions view with masked customer data (PRD 03 POS-FR-74). | default (BE) |
 | Q31 | Rejected expenses in the summary; self-approval of expenses (CAT-37) | Exclude rejected expenses from `totalAmount` and add `rejectedAmount`. **Block self-approval** (separation of duties). | default (BE) |
 | Q32 | Single-day accounting exports (`start == end`)? | Allow them. | default (BE) |
-| Q33 | STAFF/VIEWER see revenue KPIs on the business dashboard? | Recommended: no. Revenue KPIs are MANAGER+ and ACCOUNTANT; staff see operational KPIs (orders, tables, queue). | **MANAGER+ and ACCOUNTANT only (decided)** |
+| Q33 | STAFF (and formerly VIEWER) see revenue KPIs on the business dashboard? | Recommended: no. Revenue KPIs are MANAGER+ and ACCOUNTANT; staff see operational KPIs (orders, tables, queue). | **MANAGER+ and ACCOUNTANT only (decided)** |
 | Q34 | Does a refund reduce the sale's period or the refund's period? | The refund's period, matching GST credit-note dating by `refundedAt`. Help text says so. | default |
 | Q35 | Is `analytics` a core feature or a toggleable extra? | Core: always on. Plan tier limits report depth instead. | default |
-| Q36 | STAFF see a read-only API-keys list? | No. Hide the page for STAFF, VIEWER and ACCOUNTANT. | default |
+| Q36 | STAFF see a read-only API-keys list? | No. Hide the page for STAFF and ACCOUNTANT (VIEWER removed 2026-10-07). | default |
 | Q37 | AI disclosure acknowledgement: server consent record or per device? Key inactive reason? | Server-side consent record per user per business. Keys API returns `inactiveReason` (revoked / minter_removed / plan / business_status). | default (BE) |
-| Q38 | Franchise `manager` merged into `viewer`; franchise analytics timezone; setup drafts across devices | Merge `manager` into `viewer` (already true at locations). Each location's own timezone, with aggregates by calendar date per location. Server-side setup draft (`incomplete` flag). | default (BE) |
+| Q38 | Franchise `manager` merged into `viewer` (franchise-level role; since 2026-10-07 it no longer maps to a business role, so no location access); franchise analytics timezone; setup drafts across devices | Merge `manager` into `viewer`. Each location's own timezone, with aggregates by calendar date per location. Server-side setup draft (`incomplete` flag). | default (BE) |
 | Q39 | Admin cancel options after BE-09; bulk ban; plan-targeted announcements; usage limit `0` | Offer both "at period end" (default) and "immediately". Bulk ban revokes sessions and audits each user. Drop plan-targeted announcements at launch. **Limit `0` = not included; `null` = unlimited.** | default (BE) |
 
 ## From PRD 03 (POS) / 04 (orders & KDS) / 05 (tables) / 07 (delivery)
@@ -70,7 +70,7 @@ Collected from every PRD, each with a recommended answer. Questions marked **(yo
 | Q43 | Who clears a "don't charge again" guard; store pending gateway attempts server-side? | Store pending gateway attempts on the server (per order) so every device sees them. Cleared automatically on definitive failure or settlement; manual clear is MANAGER+ and audited. | default (BE) |
 | Q44 | Offline cash intent out of launch? | Yes, out. Offline orders queue without payment, and are paid after sync. | default |
 | Q45 | `milkTypes` on menu items vs the order-item contract | Migrate it into a regular modifier group and drop the bespoke field. | default (BE) |
-| Q46 | VIEWER sees customer names in transactions? | No (masked), consistent with Q30. | default |
+| Q46 | VIEWER sees customer names in transactions? | Moot: VIEWER role removed (decision 2026-10-07). | dropped |
 | Q47 | Do staff quote/create paths validate coupon codes? | Yes. Same coupon validation and per-customer limits as online, inside the order tx. | default (BE) |
 | Q48 | POS delivery order type depends on the `delivery` feature? | Yes. | default |
 | Q49 | Receipt per payment or per order? | Add a per-order receipt listing every payment; keep the per-payment receipt. | default (BE) |

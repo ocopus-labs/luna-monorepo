@@ -112,7 +112,7 @@ export async function setFeature(host: Owner, featureKey: string, on: boolean): 
 export async function member(
   host: Owner,
   tag: string,
-  role: 'manager' | 'staff' | 'viewer' | 'accountant',
+  role: 'manager' | 'staff' | 'accountant',
 ): Promise<{ email: string; name: string }> {
   const user = await createVerifiedUser(tag);
   const call = await apiSession(user.email);

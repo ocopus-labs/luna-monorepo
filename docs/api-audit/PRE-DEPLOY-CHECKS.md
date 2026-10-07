@@ -108,5 +108,5 @@ Tax is now charged on the post-discount amount plus service charge, per line at 
 
 Tracked in the FIX-LOG "Frontend contract" batch:
 - Handle the new 403 codes: `BUSINESS_SUSPENDED`, `BUSINESS_DELETED`, the `TEAM_*` codes, `LAST_OWNER`, `LAST_FRANCHISE_OWNER`, `FRANCHISE_INACTIVE`, `FOUNDING_OWNER_*`, `API_KEY_ROLE_REQUIRED`, `PLAN_FEATURE_REQUIRED`.
-- Hide the API-keys page for STAFF/VIEWER/ACCOUNTANT and non-Enterprise plans.
-- Managers' invite role picker: staff and viewer only.
+- Hide the API-keys page for STAFF/ACCOUNTANT and non-Enterprise plans.
+- Managers' invite role picker: staff only (VIEWER removed 2026-10-07).

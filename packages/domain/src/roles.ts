@@ -25,6 +25,10 @@
  *
  * STAFF (Restaurant Staff)
  * └── Order & basic operations
+ *
+ * ACCOUNTANT (finance, read-only on operations)
+ *
+ * There is no business VIEWER role: it was removed (decision 2026-10-07).
  */
 
 export const USER_ROLES = {
@@ -33,7 +37,6 @@ export const USER_ROLES = {
   RESTAURANT_OWNER: 'restaurant_owner',
   MANAGER: 'manager',
   STAFF: 'staff',
-  VIEWER: 'viewer',
   ACCOUNTANT: 'accountant',
 } as const;
 
@@ -317,17 +320,6 @@ export const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
     PERMISSIONS.GYM.MANAGE_ATTENDANCE,
   ],
 
-  [USER_ROLES.VIEWER]: [
-    // Viewer has read-only access
-    PERMISSIONS.BUSINESS.READ,
-    PERMISSIONS.OPERATIONS.READ,
-    PERMISSIONS.BILLING.READ_INVOICE,
-    PERMISSIONS.CATALOG.READ,
-    PERMISSIONS.INVENTORY.READ,
-    PERMISSIONS.SCHEDULING.READ,
-    PERMISSIONS.ANALYTICS.VIEW,
-  ],
-
   [USER_ROLES.ACCOUNTANT]: [
     // Accountant handles financial operations
     PERMISSIONS.OPERATIONS.READ,
@@ -368,7 +360,6 @@ export function getRoleDisplayName(role: UserRole): string {
     [USER_ROLES.RESTAURANT_OWNER]: 'Restaurant Owner',
     [USER_ROLES.MANAGER]: 'Manager',
     [USER_ROLES.STAFF]: 'Staff',
-    [USER_ROLES.VIEWER]: 'Viewer',
     [USER_ROLES.ACCOUNTANT]: 'Accountant',
   };
   return displayNames[role] || role;
@@ -408,7 +399,6 @@ export const ROLE_RANK: Readonly<Record<UserRole, number>> = {
   [USER_ROLES.MANAGER]: 3,
   [USER_ROLES.ACCOUNTANT]: 2,
   [USER_ROLES.STAFF]: 2,
-  [USER_ROLES.VIEWER]: 1,
 };
 
 export function getRoleRank(role: string): number {
@@ -444,26 +434,35 @@ export function getEffectivePermissions(
 
 /**
  * The business role a franchise membership confers at each of the
- * franchise's locations. Only `franchise_owner` carries write access; every
- * other franchise role, and anything unrecognised, is a VIEWER (R3 in PRD 00).
+ * franchise's locations, or null for none. Only `franchise_owner` carries
+ * location access (as business `franchise_owner`). Franchise `viewer` (and the
+ * legacy `manager`) used to resolve to business VIEWER; that role was removed
+ * (decision 2026-10-07), so they now get no implicit location access and keep
+ * only the franchise console. A location needs a direct membership for them.
  */
-export function mapFranchiseRoleToBusinessRole(franchiseRole: string): string {
+export function mapFranchiseRoleToBusinessRole(
+  franchiseRole: string,
+): typeof USER_ROLES.FRANCHISE_OWNER | null {
   return franchiseRole === USER_ROLES.FRANCHISE_OWNER
     ? USER_ROLES.FRANCHISE_OWNER
-    : USER_ROLES.VIEWER;
+    : null;
 }
 
 /** Roles an owner or manager can hand out through Team (never an owner role). */
 export const ASSIGNABLE_ROLES = [
   'manager',
   'staff',
-  'viewer',
   'accountant',
 ] as const;
 
 export type AssignableRole = (typeof ASSIGNABLE_ROLES)[number];
 
-/** `FranchiseUser.role` vocabulary. */
+/**
+ * `FranchiseUser.role` vocabulary. These are franchise-level roles, separate
+ * from business roles: franchise `viewer` is the read-only franchise console
+ * member (legacy `manager` reads the same, Q38). It does not map to a business
+ * role at locations.
+ */
 export const FRANCHISE_ROLES = ['franchise_owner', 'manager', 'viewer'] as const;
 
 export type FranchiseRole = (typeof FRANCHISE_ROLES)[number];

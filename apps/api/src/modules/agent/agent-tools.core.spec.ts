@@ -44,8 +44,10 @@ describe('deriveAgentAccess', () => {
     }
   });
 
-  it('gives a viewer nothing at all', () => {
-    expect(deriveAgentAccess(USER_ROLES.VIEWER)).toEqual({
+  // Business VIEWER was removed (2026-10-07); a leftover `viewer` row is an
+  // unknown role and fails closed.
+  it('gives a removed viewer role nothing at all', () => {
+    expect(deriveAgentAccess('viewer')).toEqual({
       scopes: [],
       permissions: [],
     });
@@ -84,12 +86,9 @@ describe('deriveAgentAccess', () => {
     }
   });
 
-  it('still refuses an excluded role even with permissions attached', () => {
+  it('still refuses the removed viewer role even with permissions attached', () => {
     expect(
-      deriveAgentAccess(USER_ROLES.VIEWER, [
-        'operations:read',
-        'billing:refund',
-      ]),
+      deriveAgentAccess('viewer', ['operations:read', 'billing:refund']),
     ).toEqual({ scopes: [], permissions: [] });
   });
 

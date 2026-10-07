@@ -403,7 +403,6 @@ Owner can increase/decrease all prices by percentage:
 | Manager | Everything except: edit menu pricing, change settings, manage team |
 | Staff/Captain | Take orders, process payments, view tables |
 | Kitchen | View KDS only |
-| Viewer | Read-only dashboards and reports |
 
 ---
 

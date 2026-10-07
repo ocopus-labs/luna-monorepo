@@ -1,5 +1,7 @@
 # Backend API Audit — pre-launch
 
+> **Note (2026-10-07):** the business VIEWER role referenced throughout this audit was removed (see FIX-LOG Decisions). Findings citing VIEWER are historical.
+
 Purpose: one place that lists every backend endpoint, groups them into the flows they actually serve, and records what we found when we went looking for loops, extreme edge cases, caching hazards, and incomplete flows.
 
 Snapshot: branch `feat/customer-auth` @ `b028f64`, 2026-10-05. Base path `/api/v1` (except `/webhook/*`, and Better Auth at `/api/auth` + the customer auth instance, which bypass Nest).

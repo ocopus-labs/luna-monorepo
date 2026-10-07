@@ -41,13 +41,12 @@ The current frontend disagrees with the backend on who may do what, discards err
 | Persona | Identity system | Backend role (business scope) | Main surfaces | Device | Key needs |
 |---|---|---|---|---|---|
 | **Owner** | Staff (Better Auth `/api/auth`) | `restaurant_owner` (the creator of a business; the *founding* owner of a franchise is `Franchise.ownerId`) | Account dashboard, business setup, every tenant page, settings, billing | Desktop, tablet, phone | Full control; can't be locked out (`LAST_OWNER`); sees plan and grace state |
-| **Manager** | Staff | `manager` | POS, orders, KDS, tables, menu edit, inventory, team (staff/viewer only), most settings | Tablet, desktop | Day-to-day operations; clear "owner only" states, not 403 toasts |
+| **Manager** | Staff | `manager` | POS, orders, KDS, tables, menu edit, inventory, team (staff only), most settings | Tablet, desktop | Day-to-day operations; clear "owner only" states, not 403 toasts |
 | **Staff / cashier** | Staff | `staff` | POS (incl. own-shift transactions, PRD 03), orders, tables, KDS, cash drawer (appointments post-launch) | Touch tablet, phone | Fast, touch-first, offline-tolerant ordering; never charges twice |
 | **Kitchen** | Staff | `staff` (no separate role; a staff account on a KDS device) | KDS orders queue, hall display | Wall-mounted touch screen | Always-live queue, audible alerts, survives reconnects |
 | **Accountant** | Staff | `accountant` | Reports, GST summary, accounting exports, expenses (approve/reject), payments read, refunds | Desktop | Read-mostly finance views; exports; no operational controls |
-| **Viewer** | Staff | `viewer` | Read-only dashboards, orders, menu, inventory, analytics | Any | Sees data, is never offered a write |
 | **Franchise owner** | Staff + `FranchiseUser` | `franchise_owner` (resolved over every location of an *active* franchise; outranks a direct row) | Franchise console, every location's tenant app | Desktop | Same powers as an owner at each location; founding-owner rules in the console |
-| **Franchise viewer** | Staff + `FranchiseUser` (franchise `manager` or `viewer`) | `viewer` (exactly the viewer defaults, whatever the franchise row says) | Franchise console (read), locations (read) | Desktop | Read-only across locations |
+| **Franchise viewer** | Staff + `FranchiseUser` (franchise `manager` or `viewer`) | none: no location access (business VIEWER removed 2026-10-07); a location needs a direct membership | Franchise console (read) | Desktop | Read-only across the network |
 | **Super admin** | Staff, platform `user.role = super_admin` | none (not a business member; context returns 403). Reaches a tenant only through impersonation | `/admin/*` | Desktop | Platform operations; always sees that they are impersonating |
 | **End customer** | Customer (Better Auth `/api/customer-auth`, `EndCustomer`) | n/a | `/order-online/[slug]/**` account, checkout, order history, GDPR | Phone | Signs in with Google (or checks out as a guest) without ever meeting the staff login; phone-OTP sign-in is hidden at launch (decision 2026-10-06 SMS deferred); recovers a paid order in any tab (PRD 06) |
 | **Guest** | none (anonymous) | n/a | Marketing pages, QR table ordering, guest checkout, order/delivery/waitlist trackers, public display board | Phone, TV | Works with no cookies; sees the same total the server charges |
@@ -69,7 +68,7 @@ Sources: `GLOBAL-PERMISSIONS-AND-FEATURES-MF-02`, `GLOBAL-BUSINESS-CONTEXT-MF-01
 | `manager` | business, franchise | 3 | no | yes |
 | `accountant` | business | 2 | no | yes |
 | `staff` | business | 2 | no | yes |
-| `viewer` | business, franchise | 1 | no | yes |
+| `viewer` | franchise only (business VIEWER removed 2026-10-07) | — | no | franchise invite only |
 | `user` | platform default (Better Auth) | — | — | no; valid platform role for the admin role picker once BE-37 lands |
 | unknown | — | 0 (fail closed: no permissions) | — | — |
 
@@ -77,30 +76,31 @@ Removed: the invented `owner` and every `canModify`/`isReadOnlyRole` helper (`GL
 
 ### 2.2 Role default permissions (`ROLE_PERMISSIONS`)
 `●` all actions of the resource · listed actions only · `—` none. Platform (`platform:*`) is super-admin only; `franchise:create/delete` are super-admin only.
+(VIEWER removed, decision 2026-10-07: no `viewer` column.)
 
-| Resource | super_admin | franchise_owner | restaurant_owner | manager | staff | viewer | accountant |
-|---|---|---|---|---|---|---|---|
-| `franchise:*` | ● | read, update, manage_businesses, manage_franchise_staff, view_franchise_analytics, manage_franchise_billing | — | — | — | — | — |
-| `user:*` | ● | create, read, update, ban, unban | — | — | — | — | — |
-| `business:*` | ● | ● | read, update, manage_settings, view_analytics, manage_staff, manage_inventory | read | — | read | — |
-| `operations:*` | ● | ● | ● | create, read, update, complete, cancel | create, read, update, complete | read | read |
-| `billing:*` | ● | ● | ● | create_invoice, read_invoice, process_payment | read_invoice | read_invoice | read_invoice, view_reports, process_payment, refund |
-| `catalog:*` | ● | ● | ● | read, update | read | read | — |
-| `inventory:*` | ● | ● | ● | read, update, manage_stock | read | read | — |
-| `scheduling:*` | ● | ● | ● | read, update, reserve | read, reserve | read | — |
-| `expense:*` | ● | ● | ● | read, create | — | — | read, create, approve, reject |
-| `analytics:*` | ● | ● | ● | view | — | view | view, export |
-| `staff:*` | ● | ● | ● | view_attendance, assign_to_operation | — | — | — |
-| `restaurant:*` / `salon:*` / `gym:*` | ● | ● | ● | manage_tables, manage_appointments, manage_attendance | same as manager | — | — |
+| Resource | super_admin | franchise_owner | restaurant_owner | manager | staff | accountant |
+|---|---|---|---|---|---|---|
+| `franchise:*` | ● | read, update, manage_businesses, manage_franchise_staff, view_franchise_analytics, manage_franchise_billing | — | — | — | — |
+| `user:*` | ● | create, read, update, ban, unban | — | — | — | — |
+| `business:*` | ● | ● | read, update, manage_settings, view_analytics, manage_staff, manage_inventory | read | — | — |
+| `operations:*` | ● | ● | ● | create, read, update, complete, cancel | create, read, update, complete | read |
+| `billing:*` | ● | ● | ● | create_invoice, read_invoice, process_payment | read_invoice | read_invoice, view_reports, process_payment, refund |
+| `catalog:*` | ● | ● | ● | read, update | read | — |
+| `inventory:*` | ● | ● | ● | read, update, manage_stock | read | — |
+| `scheduling:*` | ● | ● | ● | read, update, reserve | read, reserve | — |
+| `expense:*` | ● | ● | ● | read, create | — | read, create, approve, reject |
+| `analytics:*` | ● | ● | ● | view | — | view, export |
+| `staff:*` | ● | ● | ● | view_attendance, assign_to_operation | — | — |
+| `restaurant:*` / `salon:*` / `gym:*` | ● | ● | ● | manage_tables, manage_appointments, manage_attendance | same as manager | — |
 
 ### 2.3 Effective-permission rules
 | # | Rule (mirrors `getEffectivePermissions` / `resolveBusinessMembership`) |
 |---|---|
 | R1 | A banned user (unexpired `banExpires`) resolves to no membership anywhere. |
 | R2 | A business that doesn't exist grants nothing (`BUSINESS_NOT_FOUND`). |
-| R3 | Franchise access counts only through an **active** franchise and an active `FranchiseUser`. Franchise `franchise_owner` → business `franchise_owner` (keeps the franchise-level permission list); franchise `manager` or `viewer` → business `viewer` with exactly the viewer defaults. |
+| R3 | Franchise access counts only through an **active** franchise and an active `FranchiseUser`. Franchise `franchise_owner` → business `franchise_owner` (keeps the franchise-level permission list); franchise `manager` or `viewer` → no location access (business VIEWER removed 2026-10-07). |
 | R4 | Active direct row **and** franchise access: the higher-ranked role wins (`franchiseAccess: true` when the franchise role wins). |
-| R5 | A suspended/inactive direct row blocks franchise *viewer* access but not franchise *owner* access. |
+| R5 | A suspended/inactive direct row does not block franchise *owner* access. (The franchise-viewer half is moot: VIEWER removed 2026-10-07.) |
 | R6 | Owner roles always hold their full role defaults; a stored list on an owner row is ignored. |
 | R7 | Non-owner with an empty stored list → role defaults. Non-empty → stored list ∩ role defaults (a stored string can never lift a member above their role). |
 | R8 | `@BusinessRoles` checks are **exact-match lists, not a hierarchy**: `manager` does not imply `staff`. The capability map (§4) therefore records the literal role list of each endpoint. |
@@ -111,7 +111,7 @@ Removed: the invented `owner` and every `canModify`/`isReadOnlyRole` helper (`GL
 | No self-edit of role/status/permissions | `TEAM_SELF_EDIT` | Own row shows no edit controls |
 | Can't act on a more senior member | `TEAM_TARGET_SENIOR` | Controls hidden on rows with rank ≥ caller (except owners acting on owners where allowed) |
 | Only owners act on MANAGER+ | `TEAM_OWNER_REQUIRED` | Managers see manager+ rows read-only |
-| Can't hand out a role above your own | `TEAM_ROLE_ESCALATION` | Managers' invite/edit pickers offer `staff` and `viewer` only (GAPS-39, `GLOBAL-PERMISSIONS-AND-FEATURES-MF-03`) |
+| Can't hand out a role above your own | `TEAM_ROLE_ESCALATION` | Managers' invite/edit pickers offer `staff` only (GAPS-39, `GLOBAL-PERMISSIONS-AND-FEATURES-MF-03`) |
 | Granted permissions ⊆ caller's effective permissions | `TEAM_PERMISSION_ESCALATION` | Permission editor lists only the caller's effective permissions |
 | Franchise role outranks the edit | `TEAM_FRANCHISE_OUTRANKS` | Row badged "franchise owner", not editable at location level |
 | Last active owner is protected | `LAST_OWNER`, `LAST_FRANCHISE_OWNER` | Demote/remove/leave disabled with reason |
@@ -516,7 +516,7 @@ Dependency direction: `domain` ← `validation` ← `contract` ← `client-core`
 |---|---|---|---|
 | `FND-FR-95` | One URL builder: `apiUrl(path)` from `PUBLIC_API_BASE`; auth and socket origins derived from it; webhook URLs shown to admins from `PUBLIC_BACKEND_URL` (required in production; if unset in production, the UI refuses to display a URL and says so); public storefront/QR links from `PUBLIC_FRONTEND_URL` or `window.location.origin`. A lint rule bans string literals starting `/api/`. | Lint passes; every export URL resolves to `${PUBLIC_API_BASE}/…`. | GAPS-52, `GLOBAL-API-CLIENT-MF-02`, FE-01..05 |
 | `FND-FR-96` | Downloads (CSV, IIF, XML, JSON, receipts) go through the shared client: credentials included, 401/503 policies apply, error bodies parsed into `ApiError`, filename from `Content-Disposition`. | A 400 on download shows the server message; a 401 follows the staff policy. | GAPS-52 |
-| `FND-FR-97` | Exports are server-generated reports gated by the capability map; exports containing customer PII are limited to the backend's `CUSTOMER_PII_ROLES`. | A viewer has no customer export action. | GAPS-53 |
+| `FND-FR-97` | Exports are server-generated reports gated by the capability map; exports containing customer PII are limited to the backend's `CUSTOMER_PII_ROLES`. | A staff member has no customer export action. | GAPS-53 |
 | `FND-FR-98` | QR codes (UPI, table, storefront) are generated locally; no third-party QR service. | Network log has no `api.qrserver.com`. | GAPS-54 |
 
 ---

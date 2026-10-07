@@ -8,7 +8,6 @@ export interface OrdersAccess {
   readonly reason: CapabilityReason | null;
   readonly role: string;
   readonly revenue: boolean;
-  readonly maskNames: boolean;
   readonly changeStatus: boolean;
   readonly approve: boolean;
   readonly editItems: boolean;
@@ -40,7 +39,7 @@ export interface OrdersAccess {
 export interface KdsAccess {
   readonly view: boolean;
   readonly reason: CapabilityReason | null;
-  /** Item moves (Start, Done, Back, Served). VIEWER: false → view-only KDS (ORD-FR-56). */
+  /** Item moves (Start, Done, Back, Served). False → view-only KDS (ORD-FR-56). */
   readonly act: boolean;
   readonly complete: boolean;
   readonly reprintKot: boolean;

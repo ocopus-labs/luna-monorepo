@@ -116,7 +116,7 @@ export class BusinessAccessGuard implements CanActivate {
     // franchise fallback. `loadCachedMembership` is shared with the socket
     // gateways' resolver and API-key validation so all three agree.
     //
-    // The key is `biz-access:v3:{userId}:{businessId}`. It is versioned so that
+    // The key is `biz-access:v4:{userId}:{businessId}`. It is versioned so that
     // a release which changes what a cached entry means never serves the old
     // meaning: `v2` added `id`, `v3` the franchise mapping and banned-user
     // rules. Every membership change invalidates it through

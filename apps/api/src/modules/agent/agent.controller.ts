@@ -50,9 +50,8 @@ import {
 /**
  * Roles allowed to use the assistant.
  *
- * VIEWER is excluded throughout: the assistant's whole surface is tool calls
- * against live business data, and a read-only role has no business initiating
- * them even for reads — the same session can escalate into a write with one
+ * ACCOUNTANT is excluded: the assistant's whole surface is tool calls against
+ * live business data, and the same session can escalate into a write with one
  * approval click.
  */
 const AGENT_ROLES = [

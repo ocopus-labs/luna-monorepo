@@ -227,7 +227,7 @@ describe('FranchiseService — franchise status (M1)', () => {
       status: 'suspended',
     });
     prisma.franchiseUser.findMany.mockResolvedValue([{ userId: 'u-2' }]);
-    store.set(accessCacheKeys.membership('u-2', 'b-1'), { role: 'viewer' });
+    store.set(accessCacheKeys.membership('u-2', 'b-1'), { role: 'staff' });
 
     await service.update('f-1', { status: 'active' }, 'u-1');
 
@@ -252,7 +252,7 @@ describe('FranchiseService — access-cache invalidation (IDT-10)', () => {
       owner('u-1'),
       { userId: 'u-2', role: 'manager', status: 'active' },
     ]);
-    store.set(key, { role: 'viewer' });
+    store.set(key, { role: 'staff' });
 
     await service.removeStaff('f-1', 'u-2', 'u-1');
 
@@ -264,7 +264,7 @@ describe('FranchiseService — access-cache invalidation (IDT-10)', () => {
       owner('u-1'),
       { userId: 'u-2', role: 'manager', status: 'active' },
     ]);
-    store.set(key, { role: 'viewer' });
+    store.set(key, { role: 'staff' });
 
     await service.updateStaff('f-1', 'u-2', { status: 'inactive' }, 'u-1');
 
@@ -278,7 +278,7 @@ describe('FranchiseService — access-cache invalidation (IDT-10)', () => {
       slug: 'loc-1',
       franchiseId: null,
     });
-    store.set(key, { role: 'viewer' });
+    store.set(key, { role: 'staff' });
 
     await service.removeBusiness('f-1', 'b-1', 'u-1');
 

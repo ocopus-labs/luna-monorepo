@@ -39,7 +39,7 @@ finding even if every query is "scoped".
 - endpoints marked `@Public()` (or otherwise skipping auth) that read business data
 - write endpoints with no `@BusinessRoles()` decorator, or with a role floor lower
   than the operation warrants, against the hierarchy
-  `SUPER_ADMIN > FRANCHISE_OWNER > BUSINESS_OWNER > MANAGER > STAFF > VIEWER`
+  `SUPER_ADMIN > FRANCHISE_OWNER > BUSINESS_OWNER > MANAGER > STAFF` (ACCOUNTANT sits beside STAFF; there is no VIEWER, removed 2026-10-07)
 - business-scoped endpoints for a gated capability that are missing
   `@RequireBusinessFeature('<slug>')`
 

@@ -334,7 +334,8 @@ export class BusinessService {
    * cached resolver `BusinessAccessGuard` uses, so the role shown in the
    * switcher is the role the API will enforce (BE-34), and a business the guard
    * would refuse (a location of a suspended franchise reached only through the
-   * franchise, a franchise viewer whose direct row is suspended) is not listed.
+   * franchise, or one a franchise viewer reaches only through the franchise —
+   * those get no location access) is not listed.
    */
   async getUserBusinesses(userId: string): Promise<BusinessListItem[]> {
     const cacheKey = accessCacheKeys.userBusinesses(userId);

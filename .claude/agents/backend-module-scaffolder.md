@@ -49,8 +49,8 @@ apps/api/src/modules/<feature>/
 - **Guards are global** and run in order: `AuthGuard` → `RolesGuard` →
   `BusinessAccessGuard`. You do not register them; you opt into their behaviour:
   - `@BusinessRoles(...)` sets the role floor. Hierarchy:
-    `SUPER_ADMIN > FRANCHISE_OWNER > BUSINESS_OWNER > MANAGER > STAFF > VIEWER`.
-    Reads typically `VIEWER`/`STAFF`; writes `MANAGER`+; destructive/config
+    `SUPER_ADMIN > FRANCHISE_OWNER > BUSINESS_OWNER > MANAGER > STAFF` (ACCOUNTANT sits beside STAFF; there is no VIEWER, removed 2026-10-07).
+    Reads typically `STAFF` (plus `ACCOUNTANT` for finance); writes `MANAGER`+; destructive/config
     `BUSINESS_OWNER`+.
   - `req.businessUser` is set by `BusinessAccessGuard` — take `restaurantId` from
     there. **Never** accept it from the request body or params.

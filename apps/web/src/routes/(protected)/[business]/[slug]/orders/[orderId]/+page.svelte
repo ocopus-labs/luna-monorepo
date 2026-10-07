@@ -59,7 +59,6 @@
   import { describeActivity } from '$lib/orders/activity';
   import { classifyWrite } from '$lib/orders/errors';
   import {
-    customerLabel,
     dateTimeLabel,
     orderStatus,
     paymentStatus,
@@ -134,7 +133,7 @@
   const closed = $derived(!!order && ['completed', 'cancelled', 'refunded', 'pending_approval'].includes(order.status));
   const canPay = $derived(!!order && access.pay && order.balanceDueMinor > 0n && order.status !== 'cancelled' && order.status !== 'pending_approval');
   const verb = $derived(order && access.changeStatus ? nextOrderVerb({ status: order.status, orderType: order.orderType, items: order.lines }) : null);
-  const name = $derived(order ? customerLabel(order.customerName, access.maskNames) : null);
+  const name = $derived(order ? order.customerName : null);
   const source = $derived(order ? sourceLabel(order) : null);
   const tableMoves = $derived(!!order && access.tables && order.orderType === 'dine_in' && !!order.tableId && !closed);
 

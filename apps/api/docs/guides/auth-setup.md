@@ -54,7 +54,6 @@ src/
 ✅ **restaurant_owner** - Manage their restaurant  
 ✅ **manager** - Day-to-day operations  
 ✅ **staff** - Basic operational access  
-✅ **viewer** - Read-only access  
 ✅ **accountant** - Financial operations
 
 ### 4. Permission Management

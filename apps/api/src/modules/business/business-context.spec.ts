@@ -227,13 +227,13 @@ describe('GET /business — caller role per business (BE-34)', () => {
     expect(list.map((b) => b.id)).toEqual(['own']);
   });
 
-  it('caches under the v2 key (rows carry role)', async () => {
+  it('caches under the v3 key (rows carry role)', async () => {
     const { service, cache } = makeWorld({
       direct: [{ business: biz('a'), role: 'manager' }],
     });
     await service.getUserBusinesses('u-1');
     expect(cache.set).toHaveBeenCalledWith(
-      'user-businesses:v2:u-1',
+      'user-businesses:v3:u-1',
       expect.any(Array),
       expect.any(Number),
     );
@@ -255,19 +255,30 @@ describe('GET /business/slug/:slug/context — effective permissions (BE-35)', (
     expect(ctx?.franchiseAccess).toBe(false);
   });
 
-  it('a franchise viewer gets viewer defaults and franchiseAccess=true', async () => {
+  // Business VIEWER was removed (2026-10-07): a franchise viewer (or legacy
+  // manager) has no location access without a direct membership.
+  it.each(['viewer', 'manager'])(
+    'a franchise %s gets no context for a location',
+    async (role) => {
+      const { service } = makeWorld({
+        direct: [],
+        franchiseBusinesses: [biz('loc-1', 'f-1')],
+        franchiseUser: { franchiseId: 'f-1', role },
+      });
+
+      expect(await service.getBusinessContext('u-1', 'loc-1-slug')).toBeNull();
+    },
+  );
+
+  it('does not list franchise-only locations for a franchise viewer', async () => {
     const { service } = makeWorld({
-      direct: [],
+      direct: [{ business: biz('own'), role: 'staff' }],
       franchiseBusinesses: [biz('loc-1', 'f-1')],
-      franchiseUser: { franchiseId: 'f-1', role: 'manager' },
+      franchiseUser: { franchiseId: 'f-1', role: 'viewer' },
     });
 
-    const ctx = await service.getBusinessContext('u-1', 'loc-1-slug');
-    expect(ctx?.role).toBe('viewer');
-    expect(ctx?.franchiseAccess).toBe(true);
-    expect([...(ctx?.effectivePermissions ?? [])].sort()).toEqual(
-      [...getRolePermissions('viewer')].sort(),
-    );
+    const list = await service.getUserBusinesses('u-1');
+    expect(list.map((b) => b.id)).toEqual(['own']);
   });
 
   it('a demotion shows on the next context load, without a context-version bump', async () => {

@@ -18,9 +18,11 @@ Staff manage the per-business `Customer` record (AES-256-GCM PII with a blind in
 
 ## 2. Personas and roles
 
+> **VIEWER role removed (decision 2026-10-07).** The business `viewer` role no longer exists (existing members were migrated to `staff`). VIEWER columns, rows and criteria below are void; where a read-only rule also names ACCOUNTANT it still applies to ACCOUNTANT.
+
 Roles per 00-foundations. `OWNER` = `restaurant_owner`; `MANAGER+` = SUPER_ADMIN, FRANCHISE_OWNER, OWNER, MANAGER. `CUSTOMER_PII_ROLES` = MANAGER+ and STAFF.
 
-| Capability | MANAGER+ | STAFF | VIEWER / ACCOUNTANT | Backend gate (cited) |
+| Capability | MANAGER+ | STAFF | ACCOUNTANT | Backend gate (cited) |
 |---|---|---|---|---|
 | List, search, view, create, edit customers | yes | yes | no | `CustomerController` class-gated to `CUSTOMER_PII_ROLES` ([customers](../current/pages/(protected)/[business]/[slug]/customers/page.md)) |
 | Customer stats | yes | yes | yes | `GET …/customers/stats` override |

@@ -15,8 +15,8 @@ re-freeze rather than to patch around it.
 **Base path:** `/api/v1/business/:businessId/agent`
 
 All endpoints require an authenticated session and pass the existing global guard stack
-(`AuthGuard` → `RolesGuard` → `BusinessAccessGuard`). `VIEWER` is excluded from every
-endpoint. From B2 they additionally require the `ai-assistant` business feature.
+(`AuthGuard` → `RolesGuard` → `BusinessAccessGuard`). `ACCOUNTANT` is excluded from every
+endpoint (there is no `VIEWER` role since 2026-10-07). From B2 they additionally require the `ai-assistant` business feature.
 
 ---
 

@@ -105,7 +105,6 @@
             businessId={o.businessId}
             client={w.client}
             canDecide={o.access.approve}
-            maskNames={o.access.maskNames}
             expanded={expandedId === order.id}
             onToggle={() => {
               touched = true;

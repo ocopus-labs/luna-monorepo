@@ -295,7 +295,7 @@ All business data is scoped by `restaurantId`. Three global guards enforce isola
 2. **RolesGuard** — checks `@BusinessRoles()` decorator against user's role
 3. **BusinessAccessGuard** — extracts `businessId` from route params, verifies membership via `BusinessUser` table, attaches `req.businessUser`
 
-Role hierarchy: `SUPER_ADMIN > FRANCHISE_OWNER > RESTAURANT_OWNER > MANAGER > STAFF > VIEWER`
+Role hierarchy: `SUPER_ADMIN > FRANCHISE_OWNER > RESTAURANT_OWNER > MANAGER > STAFF` (ACCOUNTANT beside STAFF; VIEWER removed 2026-10-07)
 
 ### Franchise & Config Inheritance
 

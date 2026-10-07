@@ -112,7 +112,7 @@ const dto = (
 });
 
 describe('ApiKeyService.generate — who may mint (AI-01)', () => {
-  it.each([USER_ROLES.STAFF, USER_ROLES.VIEWER, USER_ROLES.ACCOUNTANT])(
+  it.each([USER_ROLES.STAFF, USER_ROLES.ACCOUNTANT, 'viewer'])(
     '%s cannot mint a key',
     async (role) => {
       const { service, prisma } = makeService({});

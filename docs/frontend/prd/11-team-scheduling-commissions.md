@@ -18,7 +18,9 @@ Owners manage who can work in the business and what they may do; managers run th
 
 ## 2. Personas and roles
 
-Personas per F§2. Rank (backend `ROLE_RANK`): SUPER_ADMIN 6 > FRANCHISE_OWNER 5 > BUSINESS_OWNER (`RESTAURANT_OWNER`) 4 > MANAGER 3 > STAFF = ACCOUNTANT 2 > VIEWER 1. A member's rank for seniority checks = max(direct role, franchise role here). "Owner" below = owner roles (SUPER_ADMIN, FRANCHISE_OWNER, BUSINESS_OWNER).
+> **VIEWER role removed (decision 2026-10-07).** The business `viewer` role no longer exists (existing members were migrated to `staff`). VIEWER columns, rows and criteria below are void; where a read-only rule also names ACCOUNTANT it still applies to ACCOUNTANT.
+
+Personas per F§2. Rank (backend `ROLE_RANK`): SUPER_ADMIN 6 > FRANCHISE_OWNER 5 > BUSINESS_OWNER (`RESTAURANT_OWNER`) 4 > MANAGER 3 > STAFF = ACCOUNTANT 2 (VIEWER removed 2026-10-07). A member's rank for seniority checks = max(direct role, franchise role here). "Owner" below = owner roles (SUPER_ADMIN, FRANCHISE_OWNER, BUSINESS_OWNER).
 
 **Team (feature `team`):**
 
@@ -89,7 +91,7 @@ Sources: [team](../current/pages/(protected)/[business]/[slug]/team/page.md#acce
 | `TEAM-FR-02` | Settled loads (F§6): members, stats (only for roles allowed), roles, permission tree (only for roles allowed), current shift. A failing side call never blanks the list. | As STAFF: list renders, no `/team/stats` or `/team/permissions` request. Stats 500 for a manager: list renders, stats show error with retry. | `TEAM-MF-02`, `TEAM-MF-09`; GAPS-13 |
 | `TEAM-FR-03` | Stats cards from `GET /team/stats`, never the loaded page. | 3 pages of members: "Active" equals the stats response. | `TEAM-MF-10` |
 | `TEAM-FR-04` | Server `status` filter, search and pagination in the URL; search runs on the server (BE-TEAM-04) or, until then, over the complete member list loaded by paging through. | A member on page 2 is found by name search. | `TEAM-MF-11`; GAPS-17 |
-| `TEAM-FR-05` | Export (owner, franchise owner, manager) via the URL builder and blob download. | Production build downloads `team-YYYY-MM-DD.csv` (business-tz date); not shown to STAFF/VIEWER/ACCOUNTANT. | `TEAM-MF-08`; FE-02; GAPS-52 |
+| `TEAM-FR-05` | Export (owner, franchise owner, manager) via the URL builder and blob download. | Production build downloads `team-YYYY-MM-DD.csv` (business-tz date); not shown to STAFF/ACCOUNTANT. | `TEAM-MF-08`; FE-02; GAPS-52 |
 | `TEAM-FR-06` | Member detail (`GET /team/:id`): role, status, effective permissions (read-only for non-owners), joined/invited dates, franchise role if any. | Opening `?member=:id` deep-links the detail. | `TEAM-SA-07` |
 | `TEAM-FR-07` | Mutations patch the row from the response and invalidate `team.*` keys; no 60 s server TTL or client cache can revert them. | Suspend a member, refetch → still suspended. | `TEAM-MF-07`; GAPS-15; BE-46 |
 | `TEAM-FR-54` | Live on-duty status (owner, franchise owner, manager; `team` on): each member row shows "On duty since HH:mm" (business tz) or "Off", and the list header shows "N on duty". Both come from the server's list of the business's active `StaffShift`s (BE-DR-03); the count is the server's, never counted from the loaded page. Until BE-DR-03 ships, no on-duty column or count renders. STAFF, ACCOUNTANT and VIEWER see neither. | With BE-DR-03, given 3 members clocked in (one at 09:05 IST), the header shows "3 on duty" and that row shows "On duty since 09:05"; on page 2 the count is still 3. A member who clocks out shows "Off" after refetch. As STAFF: no on-duty column and no active-shift request. Without BE-DR-03: no on-duty UI and no request. | `TEAM-SA-08`, design-refs R12, R08, BE-DR-03 |
@@ -103,7 +105,7 @@ The actor (`A`) acting on target member (`T`). Every rule below is enforced by t
 | `TEAM-FR-08` | **No self-edit:** on A's own row, role, status and permission actions are hidden; "Leave business" (self-remove) stays available. `TEAM_SELF_EDIT` → "You can't change your own role, status or permissions." | Own row shows only Leave; forcing a self role change returns the code and that message. | `TEAM-MF-06`; README codes |
 | `TEAM-FR-09` | **Seniority:** actions on T are hidden when rank(T) > rank(A) (rank = max of direct and franchise role). `TEAM_TARGET_SENIOR` → "This member ranks above you." | A manager sees no actions on an owner row or a member who is a franchise owner here. | README codes; team "Validation rules" |
 | `TEAM-FR-10` | **Owners only on MANAGER and above:** if rank(T) ≥ MANAGER and A is not an owner, no actions. `TEAM_OWNER_REQUIRED` → "Only an owner can change a manager or owner." | Manager sees no actions on another manager's row. | README codes |
-| `TEAM-FR-11` | **Role pickers (invite and edit)** offer only roles A may assign: owners any assignable role ≤ their rank (`manager`, `staff`, `accountant`, `viewer`); non-owners (managers) at most **staff and viewer** (Q24: never `accountant`, which carries `billing:refund`), and of those only roles **whose default permissions are all within A's effective permissions**. Role list from `GET /team/roles`. `TEAM_ROLE_ESCALATION` → "You can't assign the {role} role." | Owner picker: manager, staff, accountant, viewer. Manager picker: staff, viewer, never accountant, even for a manager holding every accountant permission. A manager whose own `staff` defaults were revoked is not offered staff. A manager forcing `role: accountant` by direct request gets `TEAM_ROLE_ESCALATION` (BE-TEAM-05). | `TEAM-MF-04`; GAPS-39; IDT-02; Q24; README "Managers' invite role picker"; `team.service.ts#assertCanAssignRole`, `#assertCanGrant`; BE-TEAM-05 |
+| `TEAM-FR-11` | **Role pickers (invite and edit)** offer only roles A may assign: owners any assignable role ≤ their rank (`manager`, `staff`, `accountant`); non-owners (managers) at most **staff** (Q24: never `accountant`, which carries `billing:refund`), and of those only roles **whose default permissions are all within A's effective permissions**. Role list from `GET /team/roles`. `TEAM_ROLE_ESCALATION` → "You can't assign the {role} role." | Owner picker: manager, staff, accountant, viewer. Manager picker: staff, viewer, never accountant, even for a manager holding every accountant permission. A manager whose own `staff` defaults were revoked is not offered staff. A manager forcing `role: accountant` by direct request gets `TEAM_ROLE_ESCALATION` (BE-TEAM-05). | `TEAM-MF-04`; GAPS-39; IDT-02; Q24; README "Managers' invite role picker"; `team.service.ts#assertCanAssignRole`, `#assertCanGrant`; BE-TEAM-05 |
 | `TEAM-FR-12` | **Permission subset:** A can grant only permissions A effectively holds. `TEAM_PERMISSION_ESCALATION` lists the returned `permissions[]` by label: "You can't grant: …". | Manager restoring a default they lack → message lists it by its label. | `TEAM-MF-05`; README codes |
 | `TEAM-FR-13` | **Franchise outranks:** when inviting a user whose franchise role here outranks the chosen role, `TEAM_FRANCHISE_OUTRANKS` → "This person already has a higher franchise role here; they don't need a separate role." | Invite a franchise owner of the parent franchise as staff → message shown, dialog stays open. | README codes |
 | `TEAM-FR-14` | **Last owner:** for the last active owner, Demote, Suspend and Remove are disabled with "Add another owner first." `LAST_OWNER` → same message. | Single-owner business: owner row actions disabled with the explanation. | `TEAM-MF-05`; README codes |
@@ -145,7 +147,7 @@ The actor (`A`) acting on target member (`T`). Every rule below is enforced by t
 | ID | Requirement | Acceptance criteria (testable) | Traces to |
 |---|---|---|---|
 | `TEAM-FR-31` | Schedule is gated on **`scheduling`** (not `team`) by nav, route and capability map, which maps the rebuild route to `scheduling` regardless of the registry's `/schedule` route string. | `team` on, `scheduling` off: no Schedule nav; URL renders feature-disabled; no roster request. | `TEAM-SCHEDULE-MF-01`; GAPS-36; cat X-10; `feature-registry.ts` (`dependsOn: ['team']`) |
-| `TEAM-FR-32` | Role gating per §2: STAFF read-only roster + own leave; VIEWER/ACCOUNTANT forbidden. | STAFF sees no Add shift/New template/Approve; VIEWER gets the forbidden state. | `TEAM-SCHEDULE-MF-02` |
+| `TEAM-FR-32` | Role gating per §2: STAFF read-only roster + own leave; ACCOUNTANT forbidden. | STAFF sees no Add shift/New template/Approve; VIEWER gets the forbidden state. | `TEAM-SCHEDULE-MF-02` |
 | `TEAM-FR-33` | Week view in the **business timezone**: `?week=YYYY-MM-DD` (Monday), "today" from `todayInZone`; roster query `startDate`/`endDate` are business-tz date keys. Never `toISOString()` on a local `Date`. | Browser in UTC-8, business in Asia/Kolkata at 06:00 IST Monday: the grid shows that Monday as today. | `TEAM-SCHEDULE-MF-05`; GAPS-46; F§12 |
 | `TEAM-FR-34` | Rows = every **active** member (paged through, no 100 cap); suspended members excluded. | 130 active members → 130 rows. | `TEAM-SCHEDULE-MF-07`; SCH-19 |
 | `TEAM-FR-35` | Add shift (MGR+): member, date, start/end `HH:mm` (24 h), optional template (copies times), notes. Overnight shifts (end ≤ start, ending the next day) are allowed with a warning (Q25): "Overnight shift: it ends the next day." (The extra "won't count toward booking availability yet" wording applies only with `appointments`, deferred at launch; booking availability ignores overnight shifts until SCH-19 is fixed.) Start = end is refused. | 22:00–02:00 saves after the warning is shown, renders on the start day with a "+1 day" marker. (The appointment-availability part of SCH-19 is deferred with PRD 12.) 09:00–09:00 is refused. | team/schedule validation; SCH-19; Q25 |
@@ -210,7 +212,7 @@ Supports the till approval flow in PRD 03 (decision 2026-10-06, manager PIN appr
 | Team list | Shimmer rows | "Only you so far" + Invite (if allowed) | per section | n/a (any member) | `team` | writes disabled with billing link | read-only |
 | Permission editor | yes | — | inline | not openable | — | not openable | Save disabled |
 | Clock widget | yes | — | inline | — | hidden | clock actions disabled | disabled with notice |
-| Schedule | grid skeleton | "No shifts this week" + Add (MGR+) | per section | VIEWER/ACCOUNTANT | `scheduling` | writes disabled | read-only |
+| Schedule | grid skeleton | "No shifts this week" + Add (MGR+) | per section | ACCOUNTANT | `scheduling` | writes disabled | read-only |
 | Commissions (deferred at launch: route 404, no nav) | yes | "No commission earned this month" | yes | non-PAYROLL roles | `appointments` | rate edits disabled | read-only |
 
 | Code / status | Behaviour |
@@ -297,7 +299,7 @@ Supports the till approval flow in PRD 03 (decision 2026-10-06, manager PIN appr
 | **BE-DR-04** breaks inside a clock shift (pause/resume, excluded from `durationMins`) | queued (FIX-LOG) | TEAM-FR-55 |
 
 **Open questions:** none; all resolved (see [OPEN-QUESTIONS.md](OPEN-QUESTIONS.md)).
-- Resolved: Q24 → managers assign staff and viewer only, never accountant (TEAM-FR-11, BE-TEAM-05).
+- Resolved: Q24 → managers assign staff only (VIEWER removed 2026-10-07), never accountant (TEAM-FR-11, BE-TEAM-05).
 - Resolved: Q25 → overnight shifts are allowed with a warning; availability ignores them until SCH-19 (TEAM-FR-35).
 - Resolved: Q26 → clock in/out stays under `team` (TEAM-FR-28).
 - Also applied: Q41 (decided: manager PIN) → PIN set/reset surface (TEAM-FR-52, 53; BE-POS-03); Q63 → franchise owners reading permissions stays BE-TEAM-03.
@@ -307,7 +309,7 @@ Supports the till approval flow in PRD 03 (decision 2026-10-06, manager PIN appr
 - [ ] Role × target matrix e2e (owner, franchise owner, manager, staff, accountant, viewer × each target role and self): offered actions equal the backend outcome.
 - [ ] Every `TEAM_*` code and `LAST_OWNER` triggers its message in e2e (forced via direct requests).
 - [ ] Permission editor: revoke a default → member's request 403s; reset → allowed again; no request with `permissions: []` (contract test).
-- [ ] Manager invite picker = staff, viewer, never accountant (Q24); direct accountant assignment by a manager is refused.
+- [ ] Manager invite picker = staff, never accountant (Q24); direct accountant assignment by a manager is refused.
 - [ ] Approval PIN: manager sets own PIN (hashed, never echoed), owner resets it, STAFF can't see it; audit rows exist.
 - [ ] Overnight shift saves with the warning; clock in/out works with `scheduling` off.
 - [ ] Schedule hidden with `scheduling` off; week boundaries correct with browser tz ≠ business tz (Playwright `timezoneId`).

@@ -40,7 +40,6 @@
   import { money } from '$lib/pos/money';
   import StateNotice from '$lib/section/StateNotice.svelte';
   import {
-    customerLabel,
     shortDateTime,
     itemCount,
     orderStatus,
@@ -170,7 +169,7 @@
         headerClass: 'max-xl:hidden',
         cellClass: 'max-xl:hidden text-muted-foreground whitespace-nowrap max-w-40 truncate',
       },
-      cell: ({ row }) => customerLabel(row.original.customerName, o.access.maskNames) ?? '—',
+      cell: ({ row }) => row.original.customerName ?? '—',
     },
     {
       id: 'items',

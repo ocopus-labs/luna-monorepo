@@ -12,7 +12,7 @@ Complete user experience specifications for the RestaurantPro POS platform. Rest
 | 04 | [Business Owner](./04-BUSINESS-OWNER.md) | Business Owner | Desktop + Tablet |
 | 05 | [Franchise Owner](./05-FRANCHISE-OWNER.md) | Franchise Owner | Desktop |
 | 06 | [Super Admin](./06-SUPER-ADMIN.md) | Super Admin | Desktop |
-| 07 | [Viewer](./07-VIEWER.md) | Viewer / Accountant | Desktop |
+| 07 | [Viewer](./07-VIEWER.md) (VIEWER removed 2026-10-07) | Viewer / Accountant | Desktop |
 | 08 | [Cross-Cutting Patterns](./08-CROSS-CUTTING.md) | All Roles | All Devices |
 | 09 | [General Flows](./09-GENERAL-FLOWS.md) | Cross-role | All Devices |
 | 10 | [Backend Optimization](./10-BACKEND-OPTIMIZATION.md) | Engineering | — |
@@ -33,7 +33,7 @@ SUPER_ADMIN
         └── BUSINESS_OWNER (Restaurant Owner)
               └── MANAGER
                     └── STAFF / CAPTAIN
-                          └── VIEWER (read-only)
+                          └── (VIEWER removed 2026-10-07)
 ```
 
 ## Ordering Models Supported

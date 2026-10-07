@@ -19,9 +19,11 @@ Dispatchers assign drivers and move deliveries to done; managers keep the driver
 
 ## 2. Personas and roles
 
-Personas per 00 §1 (roles §2): dispatcher (STAFF), manager (MANAGER), owner, read-only (VIEWER, ACCOUNTANT), end customer (anonymous, token holder). All delivery routes carry `@RequireBusinessFeature('delivery')`.
+> **VIEWER role removed (decision 2026-10-07).** The business `viewer` role no longer exists (existing members were migrated to `staff`). VIEWER columns, rows and criteria below are void; where a read-only rule also names ACCOUNTANT it still applies to ACCOUNTANT.
 
-| Capability | STAFF | MANAGER+ | VIEWER / ACCOUNTANT | Customer | Backend source |
+Personas per 00 §1 (roles §2): dispatcher (STAFF), manager (MANAGER), owner, read-only (ACCOUNTANT), end customer (anonymous, token holder). All delivery routes carry `@RequireBusinessFeature('delivery')`.
+
+| Capability | STAFF | MANAGER+ | ACCOUNTANT | Customer | Backend source |
 |---|---|---|---|---|---|
 | View active board, drivers, zones | yes | yes | **no** (403) | — | `GET /delivery/active`, `/drivers`, `/zones` STAFF+ |
 | Advance status (picked up, in transit, delivered, failed) | yes | yes | no | — | `PATCH /delivery/:id/status` STAFF+ |

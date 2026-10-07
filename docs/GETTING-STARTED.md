@@ -270,7 +270,7 @@ Navigate to **Menu → Groups** to create combo meals:
      - **Restaurant Owner** — full access, can manage credentials and billing
      - **Manager** — manage orders, staff, inventory, view reports
      - **Staff** — take orders, process payments, no settings access
-     - **Viewer** — read-only access to reports
+     - **Accountant** — reports, expenses, payments and refunds
 4. Click **Send Invitation**
 
 The invitee receives an email with a signup link. After they create an account, they'll automatically be added to your business with the assigned role.
