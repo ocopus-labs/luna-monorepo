@@ -81,7 +81,7 @@
   import ModifierPanel from './ModifierPanel.svelte';
   import { money, type QuoteView } from './money';
   import OpenOrdersPanel from './OpenOrdersPanel.svelte';
-  import PaymentPanel from './PaymentPanel.svelte';
+  import PaymentPanel from '$lib/payment/PaymentPanel.svelte';
   import { printElement } from './print';
   import { Register, discountKey } from './register.svelte';
   import ShortcutsDialog from './ShortcutsDialog.svelte';
@@ -103,12 +103,15 @@
     tenders: readonly ManualTender[];
     /** `?table=<id>` preselects a table and switches to dine-in (POS-FR-28). */
     initialTableId: string | null;
+    /** `?addTo=<orderId>` from the order page: start a later round for it (ORD-FR-38). */
+    initialRoundOrderId?: string | null;
     nav: ShellNav;
     user: { name: string; email: string; image?: string | null };
     roleLabel: string;
   }
 
-  let { page, tenders, initialTableId, nav, user, roleLabel }: Props = $props();
+  let { page, tenders, initialTableId, initialRoundOrderId = null, nav, user, roleLabel }: Props =
+    $props();
   // svelte-ignore state_referenced_locally
   const { businessId, currency, access } = page;
   const client = browserStaffClient();
@@ -194,6 +197,11 @@
     densitySetting = readTileDensity(browserStorage());
     printKotOnCreate = readPrintKotOnCreate(browserStorage());
     if (initialTableId && access.tables) register.setTable(initialTableId);
+    if (initialRoundOrderId && access.addRounds) {
+      void fetchPosOrder(client, businessId, initialRoundOrderId)
+        .then((o) => startRound({ id: o.id, orderNumber: o.orderNumber, tableNumber: o.tableNumber }))
+        .catch(() => toast.error("Couldn't open that order to add items"));
+    }
     const tickTimer = setInterval(() => (now = Date.now()), 30_000);
     let offlineTimer: ReturnType<typeof setTimeout> | undefined;
     const sync = () => {

@@ -496,6 +496,29 @@ export async function mergeOrder(
   );
 }
 
+/** `POST …/orders/:id/discount` (ORD-FR-40, -71); a manager's approval token is sent once, then dropped. */
+export async function applyOrderDiscount(
+  client: PolicyClient,
+  businessId: string,
+  orderId: string,
+  discount: { type: 'percentage' | 'fixed'; value: string; reason?: string },
+  managerApprovalToken?: string,
+): Promise<OrderView> {
+  return parseOrder(
+    await unwrap(
+      client.api.POST('/api/v1/business/{businessId}/orders/{orderId}/discount', {
+        params: { path: { businessId, orderId } },
+        body: {
+          type: discount.type,
+          value: Number(discount.value),
+          ...(discount.reason ? { reason: discount.reason } : {}),
+          ...(managerApprovalToken ? { managerApprovalToken } : {}),
+        },
+      }),
+    ),
+  );
+}
+
 export async function deleteOrder(
   client: PolicyClient,
   businessId: string,
@@ -630,11 +653,15 @@ export async function exportOrders(
   client: PolicyClient,
   businessId: string,
   filters: Pick<OrderListFilters, 'status' | 'from' | 'to'>,
+  timeZone: string,
 ): Promise<Blob> {
   const query: Record<string, string> = {};
   if (filters.status) query.status = filters.status;
-  if (filters.from) query.startDate = filters.from;
-  if (filters.to) query.endDate = nextDateKey(filters.to);
+  if (filters.from) query.startDate = zonedDayStart(filters.from, timeZone);
+  if (filters.to) {
+    const end = Date.parse(zonedDayStart(nextDateKey(filters.to), timeZone)) - 1;
+    query.endDate = new Date(end).toISOString();
+  }
   const result = await client.api.GET('/api/v1/business/{businessId}/orders/export', {
     params: { path: path(businessId), query: query as never },
     parseAs: 'blob',

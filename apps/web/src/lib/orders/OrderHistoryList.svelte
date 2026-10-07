@@ -249,7 +249,7 @@
   async function exportCsv() {
     exporting = true;
     try {
-      const blob = await exportOrders(w.client, o.businessId, filters);
+      const blob = await exportOrders(w.client, o.businessId, filters, o.timezone);
       const name = `orders-${filters.from ?? 'all'}${filters.to && filters.to !== filters.from ? `-to-${filters.to}` : ''}.csv`;
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');

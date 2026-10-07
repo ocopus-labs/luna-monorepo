@@ -1,0 +1,217 @@
+<script lang="ts">
+  import {
+    cancelItem,
+    setItemQuantity,
+    setItemStatus,
+    type OrderLine,
+    type OrderView,
+    type PolicyClient,
+  } from '@ocopus/client-core';
+  import {
+    ORDER_ITEM_CANCEL_REASONS,
+    ORDER_ITEM_CANCEL_REASON_LABELS,
+    canMoveItem,
+    nextItemStep,
+    previousItemStep,
+    type OrderItemCancelReason,
+    type SettableOrderItemStatus,
+  } from '@ocopus/domain';
+  import {
+    Button,
+    ConfirmDialog,
+    ItemStatusGlyph,
+    OptionGroup,
+    QuantityStepper,
+    cn,
+    toast,
+  } from '@ocopus/ui';
+  import { SvelteSet } from 'svelte/reactivity';
+  import { money } from '$lib/pos/money';
+  import { classifyWrite } from '../errors';
+  import { itemStatus } from '../format';
+
+  /**
+   * The order's lines with their kitchen state (orders-kds-brief §8.1; R04;
+   * ORD-FR-38, -39, -51). Each line says its state in words with a glyph;
+   * a ready line offers Mark served at rest. Selecting a line (one at a time)
+   * reveals only its legal actions: the kitchen step, Back, quantity, Cancel
+   * item with a reason. A paid order's lines are locked for STAFF with the
+   * reason; a 403 from the server says the same.
+   */
+  interface Props {
+    order: OrderView;
+    businessId: string;
+    client: PolicyClient;
+    canItemStatus: boolean;
+    canEdit: boolean;
+    /** Paid order and the caller is STAFF: edits need a manager (ORD-FR-39). */
+    lockedForStaff: boolean;
+    onChanged: () => void;
+  }
+  let { order, businessId, client, canItemStatus, canEdit, lockedForStaff, onChanged }: Props = $props();
+
+  let selected = $state<string | null>(null);
+  const busy = new SvelteSet<string>();
+  let cancelling = $state<OrderLine | null>(null);
+  let cancelReason = $state<OrderItemCancelReason>('customer_changed_mind');
+  let cancelOpen = $state(false);
+  let cancelBusy = $state(false);
+
+  const kitchen = $derived(['active', 'preparing', 'ready'].includes(order.status));
+  const editable = $derived(canEdit && kitchen && !lockedForStaff);
+
+  async function move(line: OrderLine, to: SettableOrderItemStatus) {
+    if (busy.has(line.id)) return;
+    busy.add(line.id);
+    try {
+      await setItemStatus(client, businessId, order.id, line.id, to);
+      if (to === 'served') toast.success(`${line.name} served`);
+    } catch (e) {
+      const f = classifyWrite(e);
+      if (f.kind === 'changed') toast.info(f.message);
+      else toast.error(`Couldn't update ${line.name}`, { description: f.message });
+    } finally {
+      busy.delete(line.id);
+      onChanged();
+    }
+  }
+
+  async function quantity(line: OrderLine, q: number) {
+    if (q < 1 || busy.has(line.id)) return;
+    busy.add(line.id);
+    try {
+      await setItemQuantity(client, businessId, order.id, line.id, q);
+    } catch (e) {
+      toast.error(`Couldn't change ${line.name}`, { description: classifyWrite(e).message });
+    } finally {
+      busy.delete(line.id);
+      onChanged();
+    }
+  }
+
+  async function confirmCancel() {
+    if (!cancelling) return;
+    cancelBusy = true;
+    try {
+      await cancelItem(client, businessId, order.id, cancelling.id, cancelReason);
+      toast.success(`${cancelling.name} cancelled`);
+      cancelOpen = false;
+      selected = null;
+    } catch (e) {
+      cancelOpen = false;
+      toast.error(`Couldn't cancel ${cancelling.name}`, { description: classifyWrite(e).message });
+    } finally {
+      cancelBusy = false;
+      onChanged();
+    }
+  }
+</script>
+
+<ul class="flex flex-col divide-y">
+  {#each order.lines as line (line.id)}
+    {@const st = itemStatus(line.status)}
+    {@const cancelled = line.status === 'cancelled'}
+    {@const isSel = selected === line.id}
+    {@const forward = nextItemStep(line.status)}
+    {@const back = previousItemStep(line.status)}
+    {@const canServe = canItemStatus && canMoveItem(line.status, 'served', order.status) && line.status === 'ready'}
+    <li class={cn('relative', isSel && 'bg-muted/50')}>
+      {#if isSel}<span class="absolute inset-y-0 left-0 w-[3px] rounded-r bg-primary" aria-hidden="true"></span>{/if}
+      <div class="flex items-start gap-3 py-3 pr-1 pl-3">
+        <button
+          type="button"
+          class="flex min-w-0 flex-1 cursor-pointer items-start gap-3 rounded-md text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-default"
+          aria-expanded={isSel}
+          disabled={cancelled}
+          onclick={() => (selected = isSel ? null : line.id)}
+        >
+          <span class="w-6 shrink-0 text-[0.9375rem] font-semibold tabular-nums {cancelled ? 'text-muted-foreground' : ''}">{line.quantity}</span>
+          <span class="flex min-w-0 flex-1 flex-col">
+            <span class="text-[0.9375rem] font-medium {cancelled ? 'text-muted-foreground line-through' : 'text-foreground'}">{line.name}</span>
+            {#if line.options.length > 0}<span class="text-[0.8125rem] text-muted-foreground">{line.options.join(' · ')}</span>{/if}
+            {#if line.notes}<span class="text-[0.8125rem] font-medium text-warning">Note: {line.notes}</span>{/if}
+            {#if cancelled}
+              <span class="text-[0.8125rem] text-destructive"
+                >Cancelled{line.cancellationReason ? ` · ${ORDER_ITEM_CANCEL_REASON_LABELS[line.cancellationReason] ?? line.cancellationReason}` : ''}</span
+              >
+            {/if}
+          </span>
+        </button>
+        <span class="flex shrink-0 flex-col items-end gap-1">
+          <span class="text-[0.9375rem] tabular-nums {cancelled ? 'text-muted-foreground line-through' : 'text-foreground'}"
+            >{money(line.totalMinor, order.currency)}</span
+          >
+          {#if !cancelled}
+            <span class="flex items-center gap-1.5 text-[0.8125rem] text-muted-foreground">
+              <ItemStatusGlyph status={line.status} busy={busy.has(line.id)} class="size-4 [&_svg]:size-4 [&>span]:size-4" />{st.label}
+            </span>
+          {/if}
+        </span>
+        {#if canServe && !isSel}
+          <Button variant="outline" size="sm" class="mt-0.5 shrink-0" disabled={busy.has(line.id)} onclick={() => move(line, 'served')}
+            >Mark served</Button
+          >
+        {/if}
+      </div>
+      {#if isSel && !cancelled}
+        <div class="flex flex-wrap items-center gap-2 pb-3 pl-12">
+          {#if editable && line.status === 'pending'}
+            <QuantityStepper
+              value={line.quantity}
+              min={1}
+              max={99}
+              label="Quantity of {line.name}"
+              onValueChange={(q: number) => quantity(line, q)}
+            />
+          {/if}
+          {#if canItemStatus && kitchen && forward}
+            <Button variant="outline" size="md" disabled={busy.has(line.id)} onclick={() => move(line, forward)}>
+              {forward === 'preparing' ? 'Start' : 'Mark ready'}
+            </Button>
+          {/if}
+          {#if canServe}
+            <Button size="md" disabled={busy.has(line.id)} onclick={() => move(line, 'served')}>Mark served</Button>
+          {/if}
+          {#if canItemStatus && kitchen && back}
+            <Button variant="ghost" size="md" disabled={busy.has(line.id)} onclick={() => move(line, back)}>Back</Button>
+          {/if}
+          {#if editable && line.status !== 'served'}
+            <Button
+              variant="ghost"
+              size="md"
+              class="text-destructive hover:bg-destructive-soft"
+              onclick={() => {
+                cancelling = line;
+                cancelReason = 'customer_changed_mind';
+                cancelOpen = true;
+              }}>Cancel item</Button
+            >
+          {/if}
+          {#if lockedForStaff}
+            <span class="text-[0.8125rem] text-muted-foreground">A manager must change a paid order.</span>
+          {/if}
+        </div>
+      {/if}
+    </li>
+  {/each}
+</ul>
+
+<ConfirmDialog
+  bind:open={cancelOpen}
+  title="Cancel {cancelling?.quantity ?? ''} {cancelling?.name ?? 'item'}?"
+  description="The kitchen stops it and the bill is repriced. If it's already paid, the excess shows as a refund due."
+  confirmLabel="Cancel item"
+  cancelLabel="Keep it"
+  tone="destructive"
+  busy={cancelBusy}
+  onConfirm={confirmCancel}
+>
+  <OptionGroup
+    mode="single"
+    aria-label="Reason"
+    layout="grid"
+    options={ORDER_ITEM_CANCEL_REASONS.map((r) => ({ value: r, label: ORDER_ITEM_CANCEL_REASON_LABELS[r] ?? r }))}
+    value={cancelReason}
+    onChange={(v) => (cancelReason = v as OrderItemCancelReason)}
+  />
+</ConfirmDialog>
