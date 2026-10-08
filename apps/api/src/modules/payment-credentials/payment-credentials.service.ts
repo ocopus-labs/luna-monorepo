@@ -14,6 +14,13 @@ import {
   decryptField,
   isEncryptionEnabled,
 } from 'src/lib/crypto/field-encryption';
+import {
+  BLOCKING_GATEWAY_ISSUES,
+  BUSINESS_GATEWAYS,
+  type BusinessGateway,
+  type GatewayIssue,
+} from '@ocopus/domain';
+import type { GatewayReadinessDto, PaymentsReadinessDto } from './dto';
 import type {
   PaymentProvider,
   StoredPaymentCredential,
@@ -165,6 +172,19 @@ export class PaymentCredentialsService {
   }
 
   /**
+   * Test keys take no real money. In production they block readiness (a
+   * storefront would mark orders paid that nobody paid for) unless the
+   * deployment opts in with `PAYMENTS_ALLOW_TEST_MODE=true` (staging).
+   */
+  private testModeBlocks(): boolean {
+    const allow =
+      String(
+        this.config.get<string>('PAYMENTS_ALLOW_TEST_MODE') ?? '',
+      ).toLowerCase() === 'true';
+    return this.config.get<string>('NODE_ENV') === 'production' && !allow;
+  }
+
+  /**
    * Get platform-level credentials from env vars (backward compat).
    */
   private getPlatformCredential(
@@ -262,25 +282,24 @@ export class PaymentCredentialsService {
       StoredPaymentCredential | undefined
     >;
 
-    return this.PROVIDERS.map((provider) => {
+    // Dodo is platform billing, not a business gateway: not listed (SET-FR-18).
+    return BUSINESS_GATEWAYS.map((provider) => {
       const stored = creds[provider];
 
       if (!stored || !stored.encryptedSecretKey) {
-        // Check platform fallback (same rule as getCredential: Stripe and
-        // Razorpay only when platform-collect is explicitly enabled)
-        const platform =
-          provider === 'dodo' || this.platformCollectEnabled()
-            ? this.getPlatformCredential(provider)
-            : null;
+        // Platform fallback (same rule as getCredential: Stripe and Razorpay
+        // only when platform-collect is explicitly enabled).
+        const platform = this.platformCollectEnabled()
+          ? this.getPlatformCredential(provider)
+          : null;
         return {
           provider,
           enabled: !!platform,
           mode: platform?.mode || 'test',
           publishableKey: platform?.publishableKey,
           keyId: platform?.keyId,
-          secretKeyLastFour: platform?.secretKey
-            ? platform.secretKey.slice(-4)
-            : undefined,
+          // Never even part of the platform's own secret (BE-SET-05).
+          secretKeyLastFour: undefined,
           hasSecretKey: !!platform?.secretKey,
           hasWebhookSecret: !!platform?.webhookSecret,
           source: platform ? 'platform' : 'none',
@@ -303,6 +322,33 @@ export class PaymentCredentialsService {
   }
 
   /**
+   * Can this business take online payments, and if not, why (BE-SET-03)?
+   * Built from the masked view (franchise inheritance and the platform-collect
+   * rule included), so it never touches a secret. Shared by the settings
+   * screens and the online-ordering / QR-prepayment save checks.
+   */
+  async getReadiness(businessId: string): Promise<PaymentsReadinessDto> {
+    const [masked, upiRow] = await Promise.all([
+      this.getMaskedCredentials(businessId),
+      this.prisma.restaurant.findUnique({
+        where: { id: businessId },
+        select: { settings: true },
+      }),
+    ]);
+    const upi = ((upiRow?.settings as Record<string, any> | null)?.upi ??
+      {}) as { enabled?: boolean; vpa?: string };
+    return evaluatePaymentsReadiness(masked, {
+      platformCollect: this.platformCollectEnabled(),
+      upiEnabled: upi.enabled === true,
+      upiVpa: typeof upi.vpa === 'string' ? upi.vpa : '',
+      // Same check as DodoService.isOrderPaymentConfigured: the platform
+      // checkout QR customers pay through when UPI is off.
+      qrCheckout: !!this.config.get<string>('DODO_ORDER_PRODUCT_ID'),
+      testModeBlocks: this.testModeBlocks(),
+    });
+  }
+
+  /**
    * Update credentials for a business + provider.
    * Plaintext secrets are encrypted before storage.
    * If a secret field is not provided (undefined), existing encrypted value is kept.
@@ -319,6 +365,10 @@ export class PaymentCredentialsService {
         'Field encryption is not configured on the server. Set FIELD_ENCRYPTION_KEY to store payment credentials.',
       );
     }
+    // Trim once, so the checked value is the stored value (a pasted key
+    // often carries a space or newline).
+    input = trimCredentialInput(input);
+    assertCredentialKeyShapes(provider, input);
 
     // Read-modify-write under the business row lock (business-settings.util).
     const updated = await this.prisma.$transaction(async (tx) => {
@@ -328,9 +378,25 @@ export class PaymentCredentialsService {
       const existing =
         existingCreds[provider] || ({} as StoredPaymentCredential);
 
+      // The mode is what the keys say, not what the form says (BE-SET-06):
+      // a `rzp_test_` key saved as "live" would let a test checkout mark
+      // real orders paid.
+      const keyMode = credentialKeyMode(provider, {
+        publishableKey: input.publishableKey ?? existing.publishableKey,
+        keyId: input.keyId ?? existing.keyId,
+        secretKey: input.secretKey,
+      });
+      if (keyMode && input.mode && input.mode !== keyMode) {
+        throw new BadRequestException({
+          code: 'CREDENTIAL_MODE_MISMATCH',
+          message: `These are ${keyMode} keys. Switch the mode to ${keyMode === 'live' ? 'Live' : 'Test'}, or paste ${input.mode} keys.`,
+          details: { provider, keyMode, mode: input.mode },
+        });
+      }
+
       const updated: StoredPaymentCredential = {
         enabled: input.enabled ?? existing.enabled ?? false,
-        mode: input.mode ?? existing.mode ?? 'test',
+        mode: keyMode ?? input.mode ?? existing.mode ?? 'test',
         publishableKey:
           input.publishableKey !== undefined
             ? input.publishableKey
@@ -524,4 +590,180 @@ export class PaymentCredentialsService {
       return { success: false, error: error.message };
     }
   }
+}
+
+/** Blocking first, then warnings (the order the UI lists them in). */
+function gatewayIssues(c: MaskedPaymentCredential): GatewayIssue[] {
+  if (c.source === 'none') return ['not_configured'];
+  const issues: GatewayIssue[] = [];
+  if (!c.enabled) issues.push('disabled');
+  if (!c.hasSecretKey) issues.push('secret_missing');
+  // Stripe settles only by webhook; Razorpay confirms by webhook too.
+  if (!c.hasWebhookSecret) issues.push('webhook_secret_missing');
+  if (c.mode === 'test') issues.push('test_mode');
+  if (c.source === 'business' && !c.lastVerifiedAt) issues.push('not_verified');
+  return issues;
+}
+
+/**
+ * The payments-readiness evaluator (PRD 16 SET-FR-20/41, Q75). Pure, so it is
+ * unit-tested on its own. A gateway is ready when it is enabled with a secret
+ * key and a webhook secret, from the business's own keys or from the
+ * platform (which `getMaskedCredentials` only reports when the deployment
+ * allows platform collect and has the keys). Razorpay is preferred when both
+ * are ready (INR launch).
+ */
+export function evaluatePaymentsReadiness(
+  masked: readonly MaskedPaymentCredential[],
+  opts: {
+    platformCollect: boolean;
+    upiEnabled: boolean;
+    upiVpa: string;
+    /** The platform order checkout (Dodo) is configured for QR customers. */
+    qrCheckout?: boolean;
+    /** Production without PAYMENTS_ALLOW_TEST_MODE: test keys don't count. */
+    testModeBlocks?: boolean;
+  },
+): PaymentsReadinessDto {
+  const blocking: readonly GatewayIssue[] = opts.testModeBlocks
+    ? [...BLOCKING_GATEWAY_ISSUES, 'test_mode']
+    : BLOCKING_GATEWAY_ISSUES;
+  const gateways: GatewayReadinessDto[] = BUSINESS_GATEWAYS.map((provider) => {
+    const c = masked.find((m) => m.provider === provider) ?? {
+      provider,
+      enabled: false,
+      mode: 'test' as const,
+      hasSecretKey: false,
+      hasWebhookSecret: false,
+      source: 'none' as const,
+    };
+    const issues = gatewayIssues(c);
+    return {
+      provider: provider as BusinessGateway,
+      source: c.source,
+      enabled: c.enabled,
+      mode: c.mode,
+      hasSecretKey: c.hasSecretKey,
+      hasWebhookSecret: c.hasWebhookSecret,
+      lastVerifiedAt: c.lastVerifiedAt ?? null,
+      ready: !issues.some((i) => blocking.includes(i)),
+      issues,
+    };
+  });
+  const active = gateways.find((g) => g.ready) ?? null;
+  // The closest-to-ready gateway names the overall problem.
+  const rank = (g: GatewayReadinessDto) =>
+    g.source === 'none' ? 4 : !g.enabled ? 3 : !g.hasSecretKey ? 2 : 1;
+  const nearest = [...gateways].sort((a, b) => rank(a) - rank(b))[0];
+  const status: PaymentsReadinessDto['status'] = active
+    ? 'ready'
+    : nearest.source === 'none'
+      ? 'not_configured'
+      : !nearest.enabled
+        ? 'disabled'
+        : !nearest.hasSecretKey
+          ? 'secret_missing'
+          : !nearest.hasWebhookSecret
+            ? 'webhook_secret_missing'
+            : 'test_mode';
+  const upiReady = opts.upiEnabled && opts.upiVpa.trim().length > 0;
+  const qrCheckout = opts.qrCheckout === true;
+  return {
+    ready: active !== null,
+    status,
+    activeProvider: active ? active.provider : null,
+    platformCollect: opts.platformCollect,
+    gateways,
+    upi: {
+      enabled: opts.upiEnabled,
+      hasVpa: opts.upiVpa.trim().length > 0,
+      ready: upiReady,
+    },
+    testModeBlocks: opts.testModeBlocks === true,
+    qrCheckout,
+    // QR customers pay by UPI (self-reported, staff-confirmed) or through the
+    // platform order checkout; the business's own gateway isn't offered on
+    // the QR surface (customer-order.service getPublicBusinessInfo).
+    qrPaymentPath: upiReady || qrCheckout,
+  };
+}
+
+/** The prefix each key must start with, by provider (SET-FR-21, BE-SET-06). */
+const KEY_PREFIXES: Partial<
+  Record<PaymentProvider, Partial<Record<keyof UpdateCredentialInput, string[]>>>
+> = {
+  stripe: {
+    publishableKey: ['pk_test_', 'pk_live_'],
+    secretKey: ['sk_test_', 'sk_live_', 'rk_test_', 'rk_live_'],
+    webhookSecret: ['whsec_'],
+  },
+  razorpay: {
+    keyId: ['rzp_test_', 'rzp_live_'],
+  },
+};
+
+/**
+ * Refuse a key pasted into the wrong field or for the wrong provider (a
+ * Razorpay key id in Stripe, a publishable key as the secret). A key whose
+ * mode disagrees with the selected mode is allowed: the web app warns and the
+ * owner acknowledges. Blank means "keep" (or clear, for secrets).
+ */
+export function assertCredentialKeyShapes(
+  provider: PaymentProvider,
+  input: UpdateCredentialInput,
+): void {
+  const rules = KEY_PREFIXES[provider] ?? {};
+  for (const [field, prefixes] of Object.entries(rules)) {
+    const value = input[field as keyof UpdateCredentialInput];
+    if (typeof value !== 'string' || value === '') continue;
+    if (!prefixes!.some((p) => value.trim().startsWith(p))) {
+      throw new BadRequestException({
+        code: 'CREDENTIAL_KEY_INVALID',
+        message: `That doesn't look like a ${provider === 'stripe' ? 'Stripe' : 'Razorpay'} ${FIELD_LABELS[field] ?? field}. It should start with ${prefixes!.join(' or ')}.`,
+        details: { field, provider },
+      });
+    }
+  }
+}
+
+const FIELD_LABELS: Record<string, string> = {
+  publishableKey: 'publishable key',
+  secretKey: 'secret key',
+  webhookSecret: 'webhook signing secret',
+  keyId: 'key id',
+};
+
+function trimCredentialInput(
+  input: UpdateCredentialInput,
+): UpdateCredentialInput {
+  const out: UpdateCredentialInput = { ...input };
+  for (const key of [
+    'publishableKey',
+    'keyId',
+    'secretKey',
+    'webhookSecret',
+  ] as const) {
+    const v = out[key];
+    if (typeof v === 'string') out[key] = v.trim();
+  }
+  return out;
+}
+
+/** The mode a set of keys belongs to, from their prefixes; null when no key says. */
+export function credentialKeyMode(
+  provider: PaymentProvider,
+  keys: { publishableKey?: string; keyId?: string; secretKey?: string },
+): 'test' | 'live' | null {
+  const candidates =
+    provider === 'stripe'
+      ? [keys.secretKey, keys.publishableKey]
+      : provider === 'razorpay'
+        ? [keys.keyId]
+        : [];
+  for (const key of candidates) {
+    if (!key) continue;
+    if (/^(pk|sk|rk)_live_|^rzp_live_/.test(key)) return 'live';
+    if (/^(pk|sk|rk)_test_|^rzp_test_/.test(key)) return 'test';
+  }
+  return null;
 }

@@ -21,6 +21,20 @@ export class BusinessSettingsDto {
   taxRate?: string;
   /** Service charge percent; absent or 0 = none. */
   serviceCharge?: number | null;
+  /** POS tenders (`cash`, `card`, `upi`, `digital`). */
+  paymentMethods?: string[];
+  /** Weekly hours keyed `Monday`…`Sunday`. */
+  businessHours?: Record<
+    string,
+    { open: string; close: string; isClosed?: boolean }
+  >;
+  /**
+   * Per-section save versions for optimistic concurrency (BE-SET-02):
+   * `identity`, `defaults`, `hours`, `paymentMethods`, `serviceCharge`,
+   * `appearance`, … Missing = 0. Send the one you loaded back as
+   * `expectedVersion(s)`.
+   */
+  versions?: Record<string, number>;
 }
 
 export class BusinessDto {

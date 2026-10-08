@@ -4,7 +4,12 @@ import {
   NotFoundException,
   BadRequestException,
 } from '@nestjs/common';
-import { readSettingsForUpdate } from 'src/lib/common/utils/business-settings.util';
+import {
+  assertSettingsVersion,
+  bumpSettingsVersions,
+  readSettingsForUpdate,
+} from 'src/lib/common/utils/business-settings.util';
+import { settingsVersionOf } from '@ocopus/domain';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { Prisma, type LoyaltyAccount } from '@prisma/client';
 import { CronLock } from 'src/lib/locks';
@@ -22,14 +27,19 @@ export class LoyaltyService {
 
   constructor(private readonly prisma: PrismaService) {}
 
-  async getSettings(businessId: string): Promise<LoyaltySettings> {
+  async getSettings(
+    businessId: string,
+  ): Promise<LoyaltySettings & { version: number }> {
     return (await this.getProgram(businessId)).settings;
   }
 
   /** Loyalty settings plus the business timezone (for expiry dates). */
   private async getProgram(
     businessId: string,
-  ): Promise<{ settings: LoyaltySettings; timezone: string }> {
+  ): Promise<{
+    settings: LoyaltySettings & { version: number };
+    timezone: string;
+  }> {
     const restaurant = await this.prisma.restaurant.findUnique({
       where: { id: businessId },
       select: { settings: true, timezone: true },
@@ -44,6 +54,7 @@ export class LoyaltyService {
       settings: {
         ...DEFAULT_LOYALTY_SETTINGS,
         ...(settings?.loyalty as Partial<LoyaltySettings>),
+        version: settingsVersionOf(settings, 'loyalty'),
       },
       timezone: restaurant.timezone || 'UTC',
     };
@@ -51,13 +62,15 @@ export class LoyaltyService {
 
   async updateSettings(
     businessId: string,
-    updates: Partial<LoyaltySettings>,
+    input: Partial<LoyaltySettings> & { expectedVersion?: number },
     userId: string,
-  ): Promise<LoyaltySettings> {
+  ): Promise<LoyaltySettings & { version: number }> {
+    const { expectedVersion, ...updates } = input;
     // Read-modify-write under the business row lock, so a parallel save of
     // another settings section can't be lost (see business-settings.util).
     return this.prisma.$transaction(async (tx) => {
       const existingSettings = await readSettingsForUpdate(tx, businessId);
+      assertSettingsVersion(existingSettings, 'loyalty', expectedVersion);
       const currentLoyalty = {
         ...DEFAULT_LOYALTY_SETTINGS,
         ...(existingSettings?.loyalty as Partial<LoyaltySettings>),
@@ -73,14 +86,15 @@ export class LoyaltyService {
         },
       };
 
+      // `version` is response-only; never store it inside the section.
+      delete (newLoyalty as Partial<{ version: number }>).version;
+      const nextSettings = bumpSettingsVersions(
+        { ...existingSettings, loyalty: newLoyalty },
+        ['loyalty'],
+      );
       await tx.restaurant.update({
         where: { id: businessId },
-        data: {
-          settings: {
-            ...existingSettings,
-            loyalty: newLoyalty,
-          } as object,
-        },
+        data: { settings: nextSettings as object },
       });
 
       await tx.auditLog.create({
@@ -92,7 +106,10 @@ export class LoyaltyService {
           details: { changes: updates } as object,
         },
       });
-      return newLoyalty;
+      return {
+        ...newLoyalty,
+        version: settingsVersionOf(nextSettings, 'loyalty'),
+      };
     });
   }
 

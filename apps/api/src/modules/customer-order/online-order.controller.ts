@@ -12,7 +12,7 @@ import {
   ValidationPipe,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { ApiBody } from '@nestjs/swagger';
+import { ApiBody, ApiOkResponse } from '@nestjs/swagger';
 import { AllowAnonymous, Session, UserSession } from 'src/lib/common';
 import { BusinessRoles } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
@@ -22,6 +22,7 @@ import {
   OnlineQuoteDto,
   PreviewCouponDto,
   UpdateOnlineOrderingSettingsDto,
+  OnlineOrderingSettingsResponseDto,
 } from './dto';
 import { CheckoutAuthGuard, OptionalCustomerAuthGuard } from '../customer-auth';
 import { OnlineStripeIntentDto } from 'src/modules/payment';
@@ -200,6 +201,7 @@ export class OnlineOrderController {
     USER_ROLES.RESTAURANT_OWNER,
     USER_ROLES.MANAGER,
   )
+  @ApiOkResponse({ type: OnlineOrderingSettingsResponseDto })
   async getOnlineOrderingSettings(@Param('businessId') businessId: string) {
     const settings =
       await this.onlineOrderService.getOnlineOrderingSettings(businessId);
@@ -213,6 +215,7 @@ export class OnlineOrderController {
     USER_ROLES.RESTAURANT_OWNER,
     USER_ROLES.MANAGER,
   )
+  @ApiOkResponse({ type: OnlineOrderingSettingsResponseDto })
   async updateOnlineOrderingSettings(
     @Param('businessId') businessId: string,
     @Body() dto: UpdateOnlineOrderingSettingsDto,

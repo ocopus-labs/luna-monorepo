@@ -1,6 +1,7 @@
 import {
   IsBoolean,
   IsEnum,
+  IsInt,
   IsNumber,
   IsOptional,
   IsString,
@@ -114,6 +115,15 @@ export class UpdateTaxSettingsDto {
   @ValidateNested()
   @Type(() => SalesTaxConfigDto)
   salesTaxConfig?: SalesTaxConfigDto;
+
+  /**
+   * The section version the form loaded (BE-SET-02); a stale one is 409
+   * SETTINGS_CONFLICT. Omit to save unconditionally.
+   */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  expectedVersion?: number;
 }
 
 export class ValidateRegistrationDto {

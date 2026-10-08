@@ -1,5 +1,5 @@
 import { ApiProperty, PartialType } from '@nestjs/swagger';
-import { IsEmpty } from 'class-validator';
+import { IsEmpty, IsInt, IsOptional, Min } from 'class-validator';
 import { CreateBusinessDto } from './create-business.dto';
 
 export enum BusinessStatus {
@@ -28,4 +28,14 @@ export class UpdateBusinessDto extends PartialType(CreateBusinessDto) {
       'status cannot be changed by the business. Contact support to suspend or restore a business.',
   })
   status?: never;
+
+  /**
+   * The `identity` section version the form loaded (BE-SET-02). When the
+   * name, description, address or contact changed since, 409
+   * SETTINGS_CONFLICT.
+   */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  expectedVersion?: number;
 }

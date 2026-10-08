@@ -1,3 +1,4 @@
+import { ApiOkResponse } from '@nestjs/swagger';
 import {
   Controller,
   Get,
@@ -64,6 +65,7 @@ import {
   UpdateOrderingSettingsDto,
   GenerateCustomerPaymentQrDto,
   CreatePaymentCheckoutDto,
+  OrderingSettingsResponseDto,
 } from './dto';
 
 @Controller()
@@ -262,6 +264,7 @@ export class CustomerOrderController {
     USER_ROLES.RESTAURANT_OWNER,
     USER_ROLES.MANAGER,
   )
+  @ApiOkResponse({ type: OrderingSettingsResponseDto })
   async getOrderingSettings(@Param('businessId') businessId: string) {
     const settings =
       await this.customerOrderService.getOrderingSettings(businessId);
@@ -275,6 +278,7 @@ export class CustomerOrderController {
     USER_ROLES.RESTAURANT_OWNER,
     USER_ROLES.MANAGER,
   )
+  @ApiOkResponse({ type: OrderingSettingsResponseDto })
   async updateOrderingSettings(
     @Param('businessId') businessId: string,
     @Body() dto: UpdateOrderingSettingsDto,

@@ -17,7 +17,9 @@ import {
   AdjustPointsDto,
   ConfigureTiersDto,
   CreatePromotionDto,
+  LoyaltySettingsResponseDto,
 } from './dto';
+import { ApiOkResponse } from '@nestjs/swagger';
 import {
   BusinessRoles,
   clampPagination,
@@ -39,6 +41,7 @@ export class LoyaltyController {
     USER_ROLES.RESTAURANT_OWNER,
     USER_ROLES.MANAGER,
   )
+  @ApiOkResponse({ type: LoyaltySettingsResponseDto })
   async getSettings(@Param('businessId') businessId: string) {
     const settings = await this.loyaltyService.getSettings(businessId);
     return { settings };
@@ -51,6 +54,7 @@ export class LoyaltyController {
     USER_ROLES.RESTAURANT_OWNER,
     USER_ROLES.MANAGER,
   )
+  @ApiOkResponse({ type: LoyaltySettingsResponseDto })
   async updateSettings(
     @Param('businessId') businessId: string,
     @Body() dto: UpdateLoyaltySettingsDto,

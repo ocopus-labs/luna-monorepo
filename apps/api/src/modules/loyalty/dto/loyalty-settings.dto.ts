@@ -89,4 +89,13 @@ export class UpdateLoyaltySettingsDto {
   @ValidateNested()
   @Type(() => TierMultipliersDto)
   tierMultipliers?: TierMultipliersDto;
+
+  /**
+   * The section version the form loaded (BE-SET-02); a stale one is 409
+   * SETTINGS_CONFLICT. Omit to save unconditionally.
+   */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  expectedVersion?: number;
 }

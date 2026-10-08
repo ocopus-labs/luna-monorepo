@@ -225,3 +225,55 @@ export function isWithinBusinessHours(
       w.start.getTime() <= start.getTime() && w.end.getTime() >= end.getTime(),
   );
 }
+
+/** `HH:mm`, 24 h. Mirrors `@ocopus/domain` WALL_CLOCK_TIME_PATTERN. */
+const HH_MM = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+export type BusinessHoursProblem =
+  | 'unknown_day'
+  | 'not_an_object'
+  | 'invalid_time'
+  | 'same_open_close';
+
+/**
+ * Check `settings.businessHours` on write (BE-SET-06) and return it with the
+ * day keys normalised to `Monday`…`Sunday`. The reader tolerates lower-case
+ * keys for old rows; new writes stop producing them.
+ *
+ * Rules: every key is a weekday (any case, each at most once); an open day has
+ * both times as `HH:mm` and they differ (a close at or before the open crosses
+ * midnight, 22:00–02:00); a closed day may omit its times.
+ */
+export function normaliseBusinessHoursInput(
+  input: unknown,
+):
+  | { ok: true; hours: Record<string, BusinessHoursEntry> }
+  | { ok: false; day: string | null; reason: BusinessHoursProblem } {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    return { ok: false, day: null, reason: 'not_an_object' };
+  }
+  const out: Record<string, BusinessHoursEntry> = {};
+  for (const [rawKey, rawEntry] of Object.entries(input)) {
+    const day = DAY_NAMES.find((d) => d.toLowerCase() === rawKey.toLowerCase());
+    if (!day || out[day]) return { ok: false, day: rawKey, reason: 'unknown_day' };
+    if (!rawEntry || typeof rawEntry !== 'object' || Array.isArray(rawEntry)) {
+      return { ok: false, day, reason: 'not_an_object' };
+    }
+    const entry = rawEntry as Record<string, unknown>;
+    const isClosed = entry.isClosed === true;
+    const open = typeof entry.open === 'string' ? entry.open : '';
+    const close = typeof entry.close === 'string' ? entry.close : '';
+    if (isClosed) {
+      if ((open && !HH_MM.test(open)) || (close && !HH_MM.test(close))) {
+        return { ok: false, day, reason: 'invalid_time' };
+      }
+    } else {
+      if (!HH_MM.test(open) || !HH_MM.test(close)) {
+        return { ok: false, day, reason: 'invalid_time' };
+      }
+      if (open === close) return { ok: false, day, reason: 'same_open_close' };
+    }
+    out[day] = { open, close, isClosed };
+  }
+  return { ok: true, hours: out };
+}

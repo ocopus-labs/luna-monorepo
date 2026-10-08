@@ -146,7 +146,10 @@ describe('BusinessService — settings merge', () => {
     );
 
     const written = settingsWrittenToDb();
-    expect(written.businessHours).toEqual(businessHours);
+    // Stored normalised by prepareSettingsChanges (BE-SET-06).
+    expect(written.businessHours).toEqual({
+      Monday: { open: '09:00', close: '22:00', isClosed: false },
+    });
     expect(written.paymentMethods).toEqual(['cash', 'card']);
   });
 
@@ -160,12 +163,31 @@ describe('BusinessService — settings merge', () => {
     expect(settingsWrittenToDb().taxRate).toBe('5');
   });
 
-  it('leaves settings untouched when the payload has none', async () => {
+  it('an identity save keeps every settings key and only bumps the identity version (BE-SET-02)', async () => {
     await service.update('biz-1', { name: 'Renamed' }, 'user-1');
 
-    expect(
-      prisma.restaurant.update.mock.calls[0][0].data.settings,
-    ).toBeUndefined();
+    const written = settingsWrittenToDb();
+    const { versions, ...rest } = written as typeof written & {
+      versions: Record<string, number>;
+    };
+    expect(rest).toEqual(EXISTING_SETTINGS);
+    expect(versions).toEqual({ identity: 1 });
+  });
+
+  it('a stale identity version is 409 SETTINGS_CONFLICT and nothing is written', async () => {
+    await expect(
+      service.update(
+        'biz-1',
+        { name: 'Renamed', expectedVersion: 3 } as never,
+        'user-1',
+      ),
+    ).rejects.toMatchObject({
+      response: {
+        code: 'SETTINGS_CONFLICT',
+        details: { section: 'identity', currentVersion: 0 },
+      },
+    });
+    expect(prisma.restaurant.update).not.toHaveBeenCalled();
   });
 });
 
@@ -515,7 +537,11 @@ describe('BusinessService — business-context cache invalidation', () => {
           plan: { slug: 'enterprise', tier: 'ENTERPRISE' },
         }),
       },
-    };
+      // Feature toggles run in one transaction on the locked row (BE-SET-07).
+      $queryRawUnsafe: jest.fn().mockResolvedValue([]),
+      auditLog: { create: jest.fn().mockResolvedValue({}) },
+      $transaction: jest.fn((cb: (tx: unknown) => unknown) => cb(prisma)),
+    } as typeof prisma;
 
     service = new BusinessService(
       prisma as never,
@@ -566,9 +592,15 @@ describe('BusinessService — business-context cache invalidation', () => {
   });
 
   it('strands them on disable too', async () => {
-    prisma.restaurant.findFirst.mockResolvedValue({
+    const withInventory = {
       ...BUSINESS,
       enabledFeatures: [...BUSINESS.enabledFeatures, 'inventory'],
+    };
+    prisma.restaurant.findFirst.mockResolvedValue(withInventory);
+    // The toggle reads the locked row with findUnique (BE-SET-07).
+    prisma.restaurant.findUnique.mockResolvedValue({
+      ...withInventory,
+      businessUsers: [{ role: 'restaurant_owner' }],
     });
 
     await service.getBusinessContext('user-1', 'acme');

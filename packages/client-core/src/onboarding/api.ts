@@ -92,7 +92,7 @@ export async function fetchBusiness(
   client: PolicyClient,
   id: string,
 ): Promise<{ business: BusinessRecord; role: string }> {
-  const raw = await unwrap(client.api.GET('/api/v1/business/{id}', { params: { path: { id } } }));
+  const raw = await unwrap(client.api.GET('/api/v1/business/{businessId}', { params: { path: { businessId: id } } }));
   const role =
     raw && typeof raw === 'object' && typeof (raw as { userRole?: unknown }).userRole === 'string'
       ? (raw as { userRole: string }).userRole
@@ -107,7 +107,10 @@ export async function updateBusiness(
 ): Promise<BusinessRecord> {
   return parseBusinessRecord(
     await unwrap(
-      client.api.PATCH('/api/v1/business/{id}', { params: { path: { id } }, body: input }),
+      client.api.PATCH('/api/v1/business/{businessId}', {
+        params: { path: { businessId: id } },
+        body: input,
+      }),
     ),
   );
 }
@@ -119,8 +122,8 @@ export async function updateBusinessLogo(
 ): Promise<BusinessRecord> {
   return parseBusinessRecord(
     await unwrap(
-      client.api.PATCH('/api/v1/business/{id}/logo', {
-        params: { path: { id } },
+      client.api.PATCH('/api/v1/business/{businessId}/logo', {
+        params: { path: { businessId: id } },
         body: { logo },
       }),
     ),
@@ -134,8 +137,8 @@ export async function updateBusinessSettings(
 ): Promise<BusinessRecord> {
   return parseBusinessRecord(
     await unwrap(
-      client.api.PATCH('/api/v1/business/{id}/settings', {
-        params: { path: { id } },
+      client.api.PATCH('/api/v1/business/{businessId}/settings', {
+        params: { path: { businessId: id } },
         body: input,
       }),
     ),

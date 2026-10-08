@@ -225,48 +225,51 @@ describe('BusinessService — franchise fallback on /business/:id (IDT-13)', () 
   });
 });
 
-describe('BusinessController — /business/:id mutations respect status (IDT-03)', () => {
-  const session = { user: { id: 'u-owner' } } as never;
-
-  const makeController = (status: string, role = 'restaurant_owner') => {
-    const businessService = {
-      findByIdWithAccess: jest
-        .fn()
-        .mockResolvedValue({ business: { id: 'b-1', status }, role }),
-      update: jest.fn().mockResolvedValue({}),
-      updateSettings: jest.fn().mockResolvedValue({}),
-      delete: jest.fn().mockResolvedValue(undefined),
-    };
-    return {
-      controller: new BusinessController(businessService as never, {} as never),
-      businessService,
-    };
-  };
+/**
+ * The `/business/:businessId` mutations used to check status and role by hand
+ * (`validateBusinessAccess`) because their param was `id`, which
+ * `BusinessAccessGuard` ignores. They now name the param `businessId`, so the
+ * guard resolves membership, refuses a suspended/deleted business (IDT-03,
+ * covered by business-access.guard.spec) and enforces `@BusinessRoles`; and
+ * the capability manifest sees each role floor (BE-SET-01).
+ */
+describe('BusinessController — /business/:businessId mutations are guard-scoped (IDT-03, BE-SET-01)', () => {
+  const proto = BusinessController.prototype as unknown as Record<
+    string,
+    (...args: unknown[]) => unknown
+  >;
+  const roles = (method: string) =>
+    Reflect.getMetadata('businessRoles', proto[method]) as string[] | undefined;
+  const path = (method: string) =>
+    Reflect.getMetadata('path', proto[method]) as string;
 
   it.each([
-    ['suspended', 'BUSINESS_SUSPENDED'],
-    ['deleted', 'BUSINESS_DELETED'],
-  ])('refuses PATCH on a %s business', async (status, code) => {
-    const { controller, businessService } = makeController(status);
-
-    await expect(
-      controller.update('b-1', { name: 'x' }, session),
-    ).rejects.toMatchObject({ response: { code } });
-    expect(businessService.update).not.toHaveBeenCalled();
+    ['update', ':businessId'],
+    ['updateSettings', ':businessId/settings'],
+    ['updateLogo', ':businessId/logo'],
+    ['delete', ':businessId'],
+  ])('%s is routed on :businessId (%s)', (method, expected) => {
+    expect(path(method)).toBe(expected);
   });
 
-  it('allows PATCH on an active business', async () => {
-    const { controller, businessService } = makeController('active');
-
-    await controller.update('b-1', { name: 'x' }, session);
-    expect(businessService.update).toHaveBeenCalled();
+  it('identity, logo and delete are owners only', () => {
+    for (const m of ['update', 'updateLogo', 'delete']) {
+      expect(roles(m)).toEqual([
+        'restaurant_owner',
+        'franchise_owner',
+        'super_admin',
+      ]);
+    }
   });
 
-  it('a staff member cannot PATCH settings', async () => {
-    const { controller } = makeController('active', 'staff');
-
-    await expect(controller.updateSettings('b-1', {}, session)).rejects.toThrow(
-      'You do not have permission to perform this action',
-    );
+  it('settings add managers; staff and accountants are refused by the guard', () => {
+    expect(roles('updateSettings')).toEqual([
+      'restaurant_owner',
+      'franchise_owner',
+      'manager',
+      'super_admin',
+    ]);
+    expect(roles('updateSettings')).not.toContain('staff');
+    expect(roles('updateSettings')).not.toContain('accountant');
   });
 });

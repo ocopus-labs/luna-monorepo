@@ -15,8 +15,16 @@ import {
   IsIn,
   Max,
   Min,
+  Matches,
+  ArrayMinSize,
+  ArrayUnique,
 } from 'class-validator';
-import { BUSINESS_PALETTES, type BusinessPalette } from '@ocopus/domain';
+import {
+  BUSINESS_PALETTES,
+  PAYMENT_TENDERS,
+  type BusinessPalette,
+} from '@ocopus/domain';
+import { TAX_RATE_STRING } from './business-settings.dto';
 import { Type } from 'class-transformer';
 import { IsTimeZone } from 'src/lib/common/decorators/is-time-zone.decorator';
 import { IsCurrencyCode } from 'src/lib/common/decorators/is-currency-code.decorator';
@@ -87,9 +95,13 @@ export class CreateBusinessSettingsDto {
   @IsCurrencyCode()
   currency: string;
 
+  /** Flat tax rate, percent as a decimal string, 0–100 with at most two decimals. */
   @IsString()
   @IsOptional()
   @MaxLength(10)
+  @Matches(TAX_RATE_STRING, {
+    message: 'taxRate must be a percentage from 0 to 100 with at most two decimals',
+  })
   taxRate?: string;
 
   // `whitelist: true` strips anything not declared here. These two were sent by
@@ -101,8 +113,11 @@ export class CreateBusinessSettingsDto {
     { open: string; close: string; isClosed?: boolean }
   >;
 
+  /** POS tenders from the one vocabulary (`cash`, `card`, `upi`, `digital`); at least one. */
   @IsArray()
-  @IsString({ each: true })
+  @IsIn(PAYMENT_TENDERS, { each: true })
+  @ArrayMinSize(1)
+  @ArrayUnique()
   @IsOptional()
   paymentMethods?: string[];
 

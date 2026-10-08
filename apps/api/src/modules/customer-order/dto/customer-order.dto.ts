@@ -12,8 +12,14 @@ import {
   Matches,
   ArrayMinSize,
   ArrayMaxSize,
+  ArrayUnique,
+  IsIn,
   Length,
 } from 'class-validator';
+import {
+  ONLINE_PAYMENT_METHODS,
+  type OnlinePaymentMethod,
+} from '@ocopus/domain';
 import { Type } from 'class-transformer';
 // See address.dto.ts: imported from the file rather than the `src/lib/common`
 // barrel, which pulls in an ESM-only package that Jest cannot parse.
@@ -209,6 +215,15 @@ export class UpdateOrderingSettingsDto {
   @Min(0)
   @Max(1000000)
   qrPrepayAbove?: number | null;
+
+  /**
+   * The section version the form loaded (BE-SET-02); a stale one is 409
+   * SETTINGS_CONFLICT. Omit to save unconditionally.
+   */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  expectedVersion?: number;
 }
 
 export class GenerateCustomerPaymentQrDto {
@@ -426,11 +441,13 @@ export class UpdateOnlineOrderingSettingsDto {
   @Max(100000)
   minOrderAmount?: number;
 
+  /** From `ONLINE_PAYMENT_METHODS` (`cash`, `online`, `card`). `online` needs a ready gateway. */
   @IsOptional()
   @IsArray()
-  @IsString({ each: true })
+  @IsIn(ONLINE_PAYMENT_METHODS, { each: true })
+  @ArrayUnique()
   @ArrayMaxSize(10)
-  acceptedPaymentMethods?: string[];
+  acceptedPaymentMethods?: OnlinePaymentMethod[];
 
   @IsOptional()
   @IsNumber()
@@ -442,7 +459,17 @@ export class UpdateOnlineOrderingSettingsDto {
   @IsBoolean()
   authEnabled?: boolean;
 
+  /** Not available at launch (SMS deferred): `true` is 400 ONLINE_ORDERING_INVALID. */
   @IsOptional()
   @IsBoolean()
   requirePhoneVerification?: boolean;
+
+  /**
+   * The section version the form loaded (BE-SET-02); a stale one is 409
+   * SETTINGS_CONFLICT. Omit to save unconditionally.
+   */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  expectedVersion?: number;
 }

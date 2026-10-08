@@ -6,11 +6,13 @@ import {
   Delete,
   Body,
   Param,
+  Query,
   UsePipes,
   ValidationPipe,
   UseGuards,
 } from '@nestjs/common';
 import { Session } from '@thallesp/nestjs-better-auth';
+import { ApiQuery } from '@nestjs/swagger';
 import { KitchenStationService } from './kitchen-station.service';
 import { CreateStationDto, UpdateStationDto } from './dto';
 import {
@@ -31,9 +33,20 @@ import { RequireFeature, SubscriptionGuard } from 'src/modules/subscription';
 export class KitchenStationController {
   constructor(private readonly kitchenStationService: KitchenStationService) {}
 
+  /**
+   * Active stations; `?includeInactive=true` adds the deactivated ones so
+   * Settings can offer Reactivate (BE-SET-15). KDS clients omit it.
+   */
   @Get()
-  async findAll(@Param('businessId') businessId: string) {
-    return this.kitchenStationService.findAll(businessId);
+  @ApiQuery({ name: 'includeInactive', required: false, enum: ['true', 'false'] })
+  async findAll(
+    @Param('businessId') businessId: string,
+    @Query('includeInactive') includeInactive?: string,
+  ) {
+    return this.kitchenStationService.findAll(
+      businessId,
+      includeInactive === 'true',
+    );
   }
 
   @Post()
