@@ -48,8 +48,16 @@ export function registerPaymentTools(server: McpServer, ctx: McpContext) {
           .string()
           .optional()
           .describe('Filter by status: pending, completed, refunded'),
-        fromDate: z.string().optional().describe('Start date (ISO 8601)'),
-        toDate: z.string().optional().describe('End date (ISO 8601)'),
+        fromDate: z
+          .string()
+          .optional()
+          .describe(
+            'First day, YYYY-MM-DD in the business timezone (send with toDate)',
+          ),
+        toDate: z
+          .string()
+          .optional()
+          .describe('Last day, inclusive, YYYY-MM-DD in the business timezone'),
         limit: z
           .number()
           .min(1)
@@ -62,8 +70,8 @@ export function registerPaymentTools(server: McpServer, ctx: McpContext) {
         const result = await ctx.paymentService.getPayments(ctx.businessId, {
           method: params.method as any,
           status: params.status,
-          fromDate: params.fromDate ? new Date(params.fromDate) : undefined,
-          toDate: params.toDate ? new Date(params.toDate) : undefined,
+          from: params.fromDate,
+          to: params.toDate,
           limit: params.limit,
           offset: params.offset,
         });
@@ -99,12 +107,12 @@ export function registerPaymentTools(server: McpServer, ctx: McpContext) {
         date: z
           .string()
           .optional()
-          .describe('Date (ISO 8601), defaults to today'),
+          .describe('Business day, YYYY-MM-DD; defaults to today'),
       },
       async ({ date }) => {
         const result = await ctx.paymentService.getPaymentSummary(
           ctx.businessId,
-          date ? new Date(date) : undefined,
+          { date },
         );
         await ctx.audit('payment.summary', 'payment', null, { date });
         return recordResult(result.summary, {

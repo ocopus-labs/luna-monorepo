@@ -1845,6 +1845,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** Every member reads the open session and its ledger (finance-brief §3). */
         get: operations["CashDrawerController_getCurrentSession"];
         put?: never;
         post?: never;
@@ -2351,6 +2352,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** ACCOUNTANT downloads every finance export (finance-brief D3, BE-FIN-17). */
         get: operations["ExpenseController_exportExpenses"];
         put?: never;
         post?: never;
@@ -4296,6 +4298,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * The payment list (BE-FIN-04). MANAGER+ and ACCOUNTANT see every payment;
+         *     STAFF only with `scope=own_shift` (D12): their own payments since
+         *     clock-in, customers masked. STAFF without it get 403 ROLE_REQUIRED.
+         */
         get: operations["PaymentController_getPayments"];
         put?: never;
         post: operations["PaymentController_createPayment"];
@@ -4312,6 +4319,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * CSV of payments (BE-FIN-16): every matching row (paged reads, 413
+         *     `EXPORT_TOO_LARGE` past the limit), with refunded and net amounts,
+         *     currency and order type, dated in the business timezone. ACCOUNTANT may
+         *     download it (D3).
+         */
         get: operations["PaymentController_exportPayments"];
         put?: never;
         post?: never;
@@ -4433,6 +4446,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * Cash-basis summary for a labelled period (BE-FIN-10, D2). MANAGER+ and
+         *     ACCOUNTANT only (BE-FIN-04). Uncached: the page refetches it after a
+         *     refund and must see it.
+         */
         get: operations["PaymentController_getPaymentSummary"];
         put?: never;
         post?: never;
@@ -8133,11 +8151,28 @@ export interface components {
             shift: components["schemas"]["ClockShiftDto"];
         };
         CloseDrawerDto: {
+            /** @description Cash counted in the drawer, in major units, at most 2 decimal places. */
             actualAmount: number;
+            /**
+             * @description Count per denomination key from `@ocopus/domain` `DENOMINATION_SETS`
+             *     (`{"note_500": 4, "coin_2": 3}`). Whole counts ≥ 0; the face values must
+             *     add up to `actualAmount`, else 400 `DRAWER_COUNT_MISMATCH` (BE-FIN-23).
+             */
             denominations?: {
                 [key: string]: number;
             };
+            /**
+             * @description Required when the difference is at least the variance threshold
+             *     (finance-brief D6), else 400 `DRAWER_NOTE_REQUIRED`.
+             */
             notes?: string;
+            /**
+             * Format: uuid
+             * @description The session the client counted. When it is no longer the open one
+             *     (someone closed it, maybe opened another), the close is refused with 409
+             *     `DRAWER_NOT_OPEN` instead of closing a session nobody counted.
+             */
+            sessionId?: string;
         };
         ComboComponentDto: {
             /** @description Another item of this business's menu; never the combo itself. */
@@ -8584,6 +8619,11 @@ export interface components {
         CreatePaymentResponseDto: {
             /** @description Cash change due back, when cash received exceeds the amount. */
             change?: number;
+            /**
+             * @description Cash payments only (BE-FIN-24): false when no cash drawer was open, so
+             *     this cash is in no drawer's reconciliation.
+             */
+            drawerRecorded?: boolean;
             message: string;
             /** @enum {string} */
             orderPaymentStatus: "pending" | "partially_refunded" | "refunded" | "partial" | "paid";
@@ -8757,6 +8797,16 @@ export interface components {
             autoClosedNotice: components["schemas"]["ClockShiftDto"] | null;
             shift: components["schemas"]["ClockShiftDto"] | null;
         };
+        CurrentDrawerResponseDto: {
+            /** @description When these figures were computed (ISO). */
+            asOf: string;
+            currency: string;
+            /** @description The most recent closed session, shown on the "Drawer closed" state. */
+            lastClosed: components["schemas"]["DrawerLastCloseDto"] | null;
+            session: components["schemas"]["DrawerSessionDetailDto"] | null;
+            /** @description A close at or above this difference needs a note (D6). */
+            varianceNoteThreshold: number;
+        };
         CustomerAddressDto: {
             city?: string;
             postalCode?: string;
@@ -8862,6 +8912,108 @@ export interface components {
             /** @enum {string} */
             type: "fixed" | "percentage";
             value: number;
+        };
+        DrawerHistoryResponseDto: {
+            sessions: components["schemas"]["DrawerSessionDto"][];
+            total: number;
+        };
+        DrawerLastCloseDto: {
+            /** Format: date-time */
+            closedAt: string | null;
+            closedBy: components["schemas"]["DrawerUserDto"] | null;
+            difference: number | null;
+            id: string;
+        };
+        DrawerMovementDto: {
+            /** @description Signed: positive into the drawer, negative out of it. */
+            amount: number;
+            /** @enum {string} */
+            direction: "out" | "in";
+            id: string;
+            /** @enum {string} */
+            kind: "refund" | "sale" | "split_sale" | "payout" | "adjustment";
+            orderId: string | null;
+            orderNumber: string | null;
+            paymentId: string | null;
+            performedAt: string;
+            performedBy: components["schemas"]["DrawerUserDto"] | null;
+        };
+        DrawerSessionDetailDto: {
+            actualAmount: number | null;
+            /** Format: date-time */
+            closedAt: string | null;
+            closedBy: components["schemas"]["DrawerUserDto"] | null;
+            currency: string;
+            denominations: {
+                [key: string]: number;
+            } | null;
+            /** @description actual − expected: negative is short, positive is over. */
+            difference: number | null;
+            /** @description Stored at close; for an open session, the live expected amount. */
+            expectedAmount: number;
+            id: string;
+            /** @description Every cash movement, newest first. */
+            movements: components["schemas"]["DrawerMovementDto"][];
+            notes: string | null;
+            /** Format: date-time */
+            openedAt: string;
+            openedBy: components["schemas"]["DrawerUserDto"] | null;
+            openingAmount: number;
+            /** @enum {string} */
+            status: "open" | "closed";
+            totals: components["schemas"]["DrawerTotalsDto"];
+        };
+        DrawerSessionDto: {
+            actualAmount: number | null;
+            /** Format: date-time */
+            closedAt: string | null;
+            closedBy: components["schemas"]["DrawerUserDto"] | null;
+            currency: string;
+            denominations: {
+                [key: string]: number;
+            } | null;
+            /** @description actual − expected: negative is short, positive is over. */
+            difference: number | null;
+            /** @description Stored at close; for an open session, the live expected amount. */
+            expectedAmount: number;
+            id: string;
+            notes: string | null;
+            /** Format: date-time */
+            openedAt: string;
+            openedBy: components["schemas"]["DrawerUserDto"] | null;
+            openingAmount: number;
+            /** @enum {string} */
+            status: "open" | "closed";
+            totals: components["schemas"]["DrawerTotalsDto"];
+        };
+        DrawerSessionResponseDto: {
+            message?: string;
+            session: components["schemas"]["DrawerSessionDetailDto"];
+        };
+        DrawerTotalsDto: {
+            /** @description Signed corrections recorded against the drawer. */
+            adjustmentsCount: number;
+            adjustmentsTotal: number;
+            cashInCount: number;
+            cashInTotal: number;
+            cashOutCount: number;
+            cashOutTotal: number;
+            /** @description opening + cash in − cash out. */
+            expectedAmount: number;
+            openingAmount: number;
+            /** @description Cash paid out of the drawer (not offered in the web app yet). */
+            payoutsCount: number;
+            payoutsTotal: number;
+            /** @description Cash refunds handed back from the drawer. */
+            refundsCount: number;
+            refundsTotal: number;
+            /** @description Cash sales (full and split) recorded into the drawer. */
+            salesCount: number;
+            salesTotal: number;
+        };
+        DrawerUserDto: {
+            id: string;
+            name: string | null;
         };
         EndTableSessionDto: {
             notes?: string;
@@ -9561,6 +9713,7 @@ export interface components {
             orderId: string;
         };
         OpenDrawerDto: {
+            /** @description The counted float, in major units, at most 2 decimal places. */
             openingAmount: number;
         };
         OrderAuditEntryDto: {
@@ -9983,6 +10136,10 @@ export interface components {
             totalExtraHours: number;
             totalExtraMinutes: number;
         };
+        PaymentActorDto: {
+            id: string;
+            name: string | null;
+        };
         PaymentCustomerInfoDto: {
             email?: string;
             name?: string;
@@ -10012,6 +10169,137 @@ export interface components {
             status: "pending" | "cancelled" | "failed" | "completed" | "partially_refunded" | "refunded";
             /** Format: date-time */
             updatedAt: string;
+        };
+        PaymentListResponseDto: {
+            /** @description Counts per status for the same filters, ignoring `status` (the tabs). */
+            counts: components["schemas"]["PaymentStatusCountsDto"];
+            currency: string;
+            payments: components["schemas"]["PaymentListRowDto"][];
+            /** @enum {string} */
+            scope?: "own_shift";
+            total: number;
+            /** @description Set for `scope=own_shift`. */
+            window?: components["schemas"]["PaymentListWindowDto"];
+        };
+        PaymentListRowDto: {
+            amount: number;
+            /** Format: date-time */
+            createdAt: string;
+            currency: string;
+            /** @description Masked (initials) in the `own_shift` scope. */
+            customerName: string | null;
+            gateway: string | null;
+            gatewayPaymentId: string | null;
+            id: string;
+            method: string;
+            orderId: string;
+            orderNumber: string;
+            paymentNumber: string;
+            /** @description Gateway refunds still pending; while > 0 nothing else may be refunded (D4). */
+            pendingRefundAmount: number;
+            /** Format: date-time */
+            processedAt: string | null;
+            processedBy: components["schemas"]["PaymentActorDto"] | null;
+            /** @description What a refund may still return: 0 unless the payment holds money. */
+            refundableAmount: number;
+            /** @description Completed refunds. */
+            refundedAmount: number;
+            /** @description A customer's "I paid" report awaiting staff confirmation. */
+            selfReport: boolean;
+            /** @enum {string} */
+            status: "pending" | "cancelled" | "failed" | "completed" | "partially_refunded" | "refunded";
+            transactionReference: string | null;
+        };
+        PaymentListWindowDto: {
+            /**
+             * Format: date-time
+             * @description Null when the window is open-ended (a shift still running).
+             */
+            end: string | null;
+            /** @enum {string} */
+            source: "shift" | "business_day";
+            /** Format: date-time */
+            start: string;
+        };
+        PaymentMethodSummaryDto: {
+            /** @description Alias of `net`, kept for one release. */
+            amount: number;
+            /** @description Payments taken by this method in the period (money received). */
+            count: number;
+            gross: number;
+            net: number;
+            /** @description Completed refunds made in the period by this method. */
+            refunds: number;
+        };
+        PaymentRefundListResponseDto: {
+            currency: string;
+            refunds: components["schemas"]["PaymentRefundRowDto"][];
+            total: number;
+        };
+        PaymentRefundRowDto: {
+            amount: number;
+            /** Format: date-time */
+            createdAt: string;
+            failureReason: string | null;
+            gateway: string | null;
+            id: string;
+            method: string;
+            paymentId: string;
+            reason: string;
+            /** Format: date-time */
+            refundedAt: string;
+            /** @description User id of who refunded. */
+            refundedBy: string;
+            refundedByName: string | null;
+            /** @enum {string} */
+            status: "pending" | "failed" | "completed";
+        };
+        PaymentStatusCountsDto: {
+            all: number;
+            cancelled: number;
+            completed: number;
+            failed: number;
+            partially_refunded: number;
+            pending: number;
+            refunded: number;
+        };
+        PaymentSummaryByMethodDto: {
+            card: components["schemas"]["PaymentMethodSummaryDto"];
+            cash: components["schemas"]["PaymentMethodSummaryDto"];
+            net_banking: components["schemas"]["PaymentMethodSummaryDto"];
+            /** @description Includes methods the API doesn't recognise (legacy `dodo`, raw gateway names). */
+            other: components["schemas"]["PaymentMethodSummaryDto"];
+            razorpay: components["schemas"]["PaymentMethodSummaryDto"];
+            stripe: components["schemas"]["PaymentMethodSummaryDto"];
+            upi: components["schemas"]["PaymentMethodSummaryDto"];
+            wallet: components["schemas"]["PaymentMethodSummaryDto"];
+        };
+        PaymentSummaryDto: {
+            asOf: string;
+            byMethod: components["schemas"]["PaymentSummaryByMethodDto"];
+            currency: string;
+            failedCount: number;
+            from: string;
+            grossAmount: number;
+            netAmount: number;
+            pendingAmount: number;
+            /** @description Gateway refunds started in the period whose outcome is still unknown. */
+            pendingRefundAmount: number;
+            /** @description Customer self-reports awaiting confirmation; not counted in gross. */
+            pendingSelfReportAmount: number;
+            pendingSelfReportCount: number;
+            refundCount: number;
+            refundedAmount: number;
+            /** @description Payments that took money in the period (completed, partly or fully refunded since). */
+            settledCount: number;
+            timeZone: string;
+            to: string;
+            /** @description Aliases kept for one release: `totalAmount` = net, `totalPayments` = settledCount, `pendingAmount` = pendingSelfReportAmount. */
+            totalAmount: number;
+            totalPayments: number;
+        };
+        PaymentSummaryResponseDto: {
+            summary: components["schemas"]["PaymentSummaryDto"];
         };
         PaymentsReadinessDto: {
             /**
@@ -10104,6 +10392,7 @@ export interface components {
              *     `IDEMPOTENCY_KEY_REUSED`.
              */
             idempotencyKey: string;
+            /** @description Optional, at most 500 characters (BE-FIN-34). */
             reason?: string;
             /** @enum {string} */
             refundMethod: "other" | "upi" | "cash" | "card" | "razorpay" | "stripe" | "net_banking" | "wallet";
@@ -14143,11 +14432,13 @@ export interface operations {
             };
         };
         responses: {
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["DrawerSessionResponseDto"];
+                };
             };
         };
     };
@@ -14166,7 +14457,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CurrentDrawerResponseDto"];
+                };
             };
         };
     };
@@ -14188,7 +14481,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["DrawerHistoryResponseDto"];
+                };
             };
         };
     };
@@ -14211,7 +14506,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["DrawerSessionResponseDto"];
+                };
             };
         };
     };
@@ -14231,7 +14528,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["DrawerSessionResponseDto"];
+                };
             };
         };
     };
@@ -18611,12 +18910,21 @@ export interface operations {
     };
     PaymentController_getPayments: {
         parameters: {
-            query: {
-                status: string;
-                fromDate: string;
-                toDate: string;
-                limit: string;
-                offset: string;
+            query?: {
+                method?: "other" | "upi" | "cash" | "card" | "razorpay" | "stripe" | "net_banking" | "wallet";
+                status?: "pending" | "cancelled" | "failed" | "completed" | "partially_refunded" | "refunded";
+                /** @description First day, inclusive (`YYYY-MM-DD`, business timezone). */
+                from?: string;
+                /** @description Last day, inclusive (`YYYY-MM-DD`, business timezone). */
+                to?: string;
+                /**
+                 * @description `own_shift`: only the caller's payments since their clock-in (else the
+                 *     business day), customer details masked. Required for STAFF (D12); other
+                 *     roles may use it too. Ignores `from`/`to`.
+                 */
+                scope?: "own_shift";
+                limit?: string;
+                offset?: string;
             };
             header?: never;
             path: {
@@ -18630,7 +18938,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["PaymentListResponseDto"];
+                };
             };
         };
     };
@@ -18661,10 +18971,15 @@ export interface operations {
     };
     PaymentController_exportPayments: {
         parameters: {
-            query: {
-                status: string;
-                startDate: string;
-                endDate: string;
+            query?: {
+                method?: "other" | "upi" | "cash" | "card" | "razorpay" | "stripe" | "net_banking" | "wallet";
+                status?: "pending" | "cancelled" | "failed" | "completed" | "partially_refunded" | "refunded";
+                from?: string;
+                to?: string;
+                /** @description Legacy alias of `from`. */
+                startDate?: string;
+                /** @description Legacy alias of `to`. */
+                endDate?: string;
             };
             header?: never;
             path: {
@@ -18825,9 +19140,15 @@ export interface operations {
     };
     PaymentController_getPaymentSummary: {
         parameters: {
-            query: {
-                date: string;
-                period: string;
+            query?: {
+                /** @description First day, inclusive (`YYYY-MM-DD`). Sent with `to`. */
+                from?: string;
+                /** @description Last day, inclusive (`YYYY-MM-DD`). Sent with `from`. */
+                to?: string;
+                /** @description Legacy: one business day (`YYYY-MM-DD`). Ignored when `from`/`to` are sent. */
+                date?: string;
+                /** @description Legacy rolling windows; the web app sends `from`/`to` (D14). */
+                period?: "today" | "yesterday" | "week" | "month" | "quarter" | "year";
             };
             header?: never;
             path: {
@@ -18841,7 +19162,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["PaymentSummaryResponseDto"];
+                };
             };
         };
     };
@@ -18950,7 +19273,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["PaymentRefundListResponseDto"];
+                };
             };
         };
     };

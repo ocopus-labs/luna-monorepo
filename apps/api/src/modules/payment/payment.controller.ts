@@ -10,6 +10,7 @@ import {
   Res,
   HttpCode,
   HttpStatus,
+  ForbiddenException,
   UsePipes,
   ValidationPipe,
 } from '@nestjs/common';
@@ -32,13 +33,31 @@ import {
   RejectSelfReportDto,
 } from './dto';
 import {
+  PaymentExportQueryDto,
+  PaymentListQueryDto,
+  PaymentListResponseDto,
+  PaymentRefundListResponseDto,
+  PaymentSummaryQueryDto,
+  PaymentSummaryResponseDto,
+} from './dto/payment-finance.dto';
+import {
   BusinessRoles,
   generateCsv,
   clampPagination,
+  formatDateOnlyInTz,
+  formatTimeInTz,
   UserSession,
 } from 'src/lib/common';
-import { USER_ROLES } from 'src/lib/auth/roles.constants';
-import type { PaymentMethod } from './interfaces';
+import { USER_ROLES, canSeeRevenue } from 'src/lib/auth/roles.constants';
+
+/** Who reads every payment and the summary (BE-FIN-04; ACCOUNTANT per D3). */
+const PAYMENT_READ_ROLES = [
+  USER_ROLES.SUPER_ADMIN,
+  USER_ROLES.FRANCHISE_OWNER,
+  USER_ROLES.RESTAURANT_OWNER,
+  USER_ROLES.MANAGER,
+  USER_ROLES.ACCOUNTANT,
+] as const;
 
 @Controller('business/:businessId/payments')
 @UsePipes(new ValidationPipe({ transform: true }))
@@ -99,91 +118,125 @@ export class PaymentController {
     );
   }
 
+  /**
+   * The payment list (BE-FIN-04). MANAGER+ and ACCOUNTANT see every payment;
+   * STAFF only with `scope=own_shift` (D12): their own payments since
+   * clock-in, customers masked. STAFF without it get 403 ROLE_REQUIRED.
+   */
   @Get()
-  async getPayments(
-    @Param('businessId') businessId: string,
-    @Session() session: UserSession,
-    @Query('method') method?: PaymentMethod,
-    @Query('status') status?: string,
-    @Query('fromDate') fromDate?: string,
-    @Query('toDate') toDate?: string,
-    @Query('limit') limit?: string,
-    @Query('offset') offset?: string,
-  ) {
-    const pagination = clampPagination(limit, offset);
-    return this.paymentService.getPayments(businessId, {
-      method,
-      status,
-      fromDate: fromDate ? new Date(fromDate) : undefined,
-      toDate: toDate ? new Date(toDate) : undefined,
-      limit: pagination.limit,
-      offset: pagination.offset,
-    });
-  }
-
-  @Get('export')
+  @ApiOkResponse({ type: PaymentListResponseDto })
   @BusinessRoles(
     USER_ROLES.SUPER_ADMIN,
     USER_ROLES.FRANCHISE_OWNER,
     USER_ROLES.RESTAURANT_OWNER,
     USER_ROLES.MANAGER,
+    USER_ROLES.ACCOUNTANT,
+    USER_ROLES.STAFF,
   )
+  async getPayments(
+    @Param('businessId') businessId: string,
+    @Session() session: UserSession,
+    @Query() query: PaymentListQueryDto,
+    @Req() req: { businessUser?: { role?: string } },
+  ) {
+    const role = req?.businessUser?.role;
+    if (!canSeeRevenue(role) && query.scope !== 'own_shift') {
+      throw new ForbiddenException({
+        code: 'ROLE_REQUIRED',
+        message: 'Your role can see only the payments you took in your shift.',
+        details: { requiredRoles: PAYMENT_READ_ROLES },
+      });
+    }
+    const pagination = clampPagination(query.limit, query.offset);
+    return this.paymentService.getPayments(businessId, {
+      method: query.method,
+      status: query.status,
+      from: query.from,
+      to: query.to,
+      scope: query.scope,
+      actorId: session.user.id,
+      limit: pagination.limit,
+      offset: pagination.offset,
+    });
+  }
+
+  /**
+   * CSV of payments (BE-FIN-16): every matching row (paged reads, 413
+   * `EXPORT_TOO_LARGE` past the limit), with refunded and net amounts,
+   * currency and order type, dated in the business timezone. ACCOUNTANT may
+   * download it (D3).
+   */
+  @Get('export')
+  @BusinessRoles(...PAYMENT_READ_ROLES)
   async exportPayments(
     @Param('businessId') businessId: string,
-    @Query('status') status?: string,
-    @Query('method') method?: PaymentMethod,
-    @Query('startDate') startDate?: string,
-    @Query('endDate') endDate?: string,
-    @Res() res?: Response,
+    @Query() query: PaymentExportQueryDto,
+    @Res() res: Response,
   ) {
-    const { payments } = await this.paymentService.getPayments(businessId, {
-      status,
-      method,
-      fromDate: startDate ? new Date(startDate) : undefined,
-      toDate: endDate ? new Date(endDate) : undefined,
-      limit: 10000,
-      offset: 0,
-    });
+    const { rows, timeZone, range } = await this.paymentService.exportPayments(
+      businessId,
+      {
+        status: query.status,
+        method: query.method,
+        from: query.from ?? query.startDate,
+        to: query.to ?? query.endDate,
+      },
+    );
 
     const headers = [
       'Payment #',
       'Order #',
       'Date',
+      'Time',
+      'Order type',
       'Customer',
       'Method',
-      'Amount',
       'Status',
+      'Currency',
+      'Amount',
+      'Refunded',
+      'Net',
     ];
-    const rows = payments.map((p: any) => [
-      p.paymentNumber || '',
-      p.orderNumber || '',
-      p.createdAt ? new Date(p.createdAt).toISOString().split('T')[0] : '',
-      p.customerInfo?.name || '',
-      p.method || '',
-      p.amount ?? 0,
-      p.status || '',
+    const csvRows = rows.map((p) => [
+      p.paymentNumber,
+      p.orderNumber,
+      formatDateOnlyInTz(p.createdAt, timeZone),
+      formatTimeInTz(p.createdAt, timeZone),
+      p.orderType ?? '',
+      p.customerName,
+      p.method,
+      p.status,
+      p.currency,
+      p.amount.toFixed(2),
+      p.refundedAmount.toFixed(2),
+      p.netAmount.toFixed(2),
     ]);
 
-    const csv = generateCsv(headers, rows);
+    const csv = generateCsv(headers, csvRows);
+    const stamp = range
+      ? `${range.from}_to_${range.to}`
+      : formatDateOnlyInTz(new Date(), timeZone);
     res.set({
-      'Content-Type': 'text/csv',
-      'Content-Disposition': `attachment; filename="payments-${new Date().toISOString().split('T')[0]}.csv"`,
+      'Content-Type': 'text/csv; charset=utf-8',
+      'Content-Disposition': `attachment; filename="payments-${stamp}.csv"`,
+      'Cache-Control': 'no-store',
     });
     return res.send(csv);
   }
 
+  /**
+   * Cash-basis summary for a labelled period (BE-FIN-10, D2). MANAGER+ and
+   * ACCOUNTANT only (BE-FIN-04). Uncached: the page refetches it after a
+   * refund and must see it.
+   */
   @Get('summary')
+  @ApiOkResponse({ type: PaymentSummaryResponseDto })
+  @BusinessRoles(...PAYMENT_READ_ROLES)
   async getPaymentSummary(
     @Param('businessId') businessId: string,
-    @Session() session: UserSession,
-    @Query('date') date?: string,
-    @Query('period') period?: string,
+    @Query() query: PaymentSummaryQueryDto,
   ) {
-    return this.paymentService.getPaymentSummary(
-      businessId,
-      date ? new Date(date) : undefined,
-      period,
-    );
+    return this.paymentService.getPaymentSummary(businessId, query);
   }
 
   @Get('order/:orderId')
@@ -322,6 +375,7 @@ export class PaymentController {
   }
 
   @Get(':paymentId/refunds')
+  @ApiOkResponse({ type: PaymentRefundListResponseDto })
   async getRefunds(
     @Param('businessId') businessId: string,
     @Param('paymentId') paymentId: string,

@@ -1,0 +1,105 @@
+/**
+ * Finance vocabulary shared by the API and the web app (PRD 13, finance-brief).
+ *
+ * Cash-drawer denominations, the variance-note threshold (D6), the finance
+ * date-range limit, and the payment-list scopes. The API validates against
+ * these and the web renders from them, so the two can't drift.
+ */
+
+/** One note or coin the close-drawer count offers. */
+export interface Denomination {
+  /** Stable key used in `CloseDrawerDto.denominations` (`note_500`, `coin_1`). */
+  readonly key: string;
+  /** Face value in major units (₹500 → 500). */
+  readonly value: number;
+  readonly kind: 'note' | 'coin';
+}
+
+const note = (value: number): Denomination => ({ key: `note_${value}`, value, kind: 'note' });
+const coin = (value: number): Denomination => ({ key: `coin_${value}`, value, kind: 'coin' });
+
+/**
+ * Denominations by ISO 4217 code, largest first. A currency missing here has
+ * no count mode: the drawer closes with an entered total only.
+ *
+ * INR: ₹10 exists as both a note and a coin, which is why keys carry the kind.
+ */
+export const DENOMINATION_SETS: Readonly<Record<string, readonly Denomination[]>> = {
+  INR: [
+    note(500),
+    note(200),
+    note(100),
+    note(50),
+    note(20),
+    note(10),
+    coin(10),
+    coin(5),
+    coin(2),
+    coin(1),
+  ],
+};
+
+/** The denomination set for a currency, or `null` when it has none. */
+export function denominationsFor(currency: string | null | undefined): readonly Denomination[] | null {
+  if (!currency) return null;
+  return DENOMINATION_SETS[currency.toUpperCase()] ?? null;
+}
+
+/**
+ * Sum a denomination count in minor units (paise), so `0.1 + 0.2` style float
+ * error can't creep in. Unknown keys are ignored here; the API rejects them.
+ */
+export function denominationTotalMinor(
+  counts: Readonly<Record<string, number>>,
+  set: readonly Denomination[],
+): number {
+  let total = 0;
+  for (const d of set) {
+    const n = counts[d.key];
+    if (typeof n === 'number' && Number.isFinite(n)) total += Math.round(d.value * 100) * n;
+  }
+  return total;
+}
+
+/**
+ * Variance-note threshold (finance-brief D6), in major units of the drawer's
+ * currency: a close whose difference is at least this much must carry a note.
+ * Smaller differences may close without one.
+ */
+export const DRAWER_VARIANCE_NOTE_THRESHOLDS: Readonly<Record<string, number>> = {
+  INR: 100,
+};
+
+/** Default when a currency has no entry: 100 major units. */
+export const DEFAULT_DRAWER_VARIANCE_NOTE_THRESHOLD = 100;
+
+export function drawerVarianceNoteThreshold(currency: string | null | undefined): number {
+  const code = currency?.toUpperCase();
+  return (code && DRAWER_VARIANCE_NOTE_THRESHOLDS[code]) || DEFAULT_DRAWER_VARIANCE_NOTE_THRESHOLD;
+}
+
+/** True when a close with this difference needs a note (compared in minor units). */
+export function drawerNoteRequired(difference: number, currency: string | null | undefined): boolean {
+  const minor = Math.abs(Math.round(difference * 100));
+  return minor >= Math.round(drawerVarianceNoteThreshold(currency) * 100);
+}
+
+/** Longest finance range, inclusive of both ends (BE-FIN-05). */
+export const FINANCE_RANGE_MAX_DAYS = 366;
+
+/** Row limit for a CSV export; above it the API answers 413 `EXPORT_TOO_LARGE`. */
+export const FINANCE_EXPORT_MAX_ROWS = 50_000;
+
+/**
+ * `GET …/payments?scope=` values. `own_shift` is the STAFF view (D12): the
+ * caller's own payments since their clock-in (else the business day), with
+ * customer details masked.
+ */
+export const PAYMENT_LIST_SCOPES = ['own_shift'] as const;
+export type PaymentListScope = (typeof PAYMENT_LIST_SCOPES)[number];
+
+/** Close-note limit, shared by the dialog and the DTO. */
+export const DRAWER_NOTE_MAX_LENGTH = 500;
+
+/** Refund reason limit (BE-FIN-34). */
+export const REFUND_REASON_MAX_LENGTH = 500;

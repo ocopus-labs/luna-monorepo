@@ -240,7 +240,9 @@ export const NAV_ITEMS: readonly NavItem[] = [
     label: 'Payments',
     path: '/payments',
     icon: 'Wallet',
-    route: biz('payments'),
+    // The summary, not the list: STAFF may read the list only as their own
+    // shift (D12) and get no Payments entry, which the summary's roles say.
+    route: biz('payments/summary'),
   },
   {
     id: 'cash-drawer',

@@ -112,7 +112,9 @@ export function registerCashDrawerTools(server: McpServer, ctx: McpContext) {
         denominations: z
           .record(z.string(), z.number())
           .optional()
-          .describe('Optional note/coin breakdown, e.g. {"500": 4, "100": 12}'),
+          .describe(
+            'Optional note/coin count by denomination key, e.g. {"note_500": 4, "coin_2": 3}; must add up to actualAmount',
+          ),
         notes: z
           .string()
           .max(500)

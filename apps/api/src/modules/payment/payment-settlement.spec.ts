@@ -11,6 +11,8 @@ jest.mock('src/modules/cash-drawer', () => ({
 }));
 jest.mock('src/lib/common', () => ({
   ...jest.requireActual('src/lib/common/utils/idempotency.util'),
+  ...jest.requireActual('src/lib/common/utils/finance-range.util'),
+  ...jest.requireActual('src/lib/common/utils/date.util'),
   generatePaymentNumber: () => 'PAY-TEST',
   generateReceiptNumber: () => 'RCPT-TEST',
 }));
@@ -621,7 +623,9 @@ describe('pending rows are not money held', () => {
 
 describe('getPaymentSummary', () => {
   it('buckets methods outside PAYMENT_METHODS (e.g. dodo, raw gateway names) as other instead of crashing', async () => {
+    const at = new Date();
     const db = createFakeMoneyDb({
+      restaurants: [{ id: 'r-1', timezone: 'Asia/Kolkata', currency: 'INR' }],
       payments: [
         {
           id: 'a',
@@ -630,7 +634,7 @@ describe('getPaymentSummary', () => {
           amount: 10,
           status: 'completed',
           method: 'dodo',
-          createdAt: new Date(),
+          createdAt: at,
         },
         {
           id: 'b',
@@ -639,7 +643,7 @@ describe('getPaymentSummary', () => {
           amount: 20,
           status: 'completed',
           method: 'netbanking',
-          createdAt: new Date(),
+          createdAt: at,
         },
         {
           id: 'c',
@@ -648,22 +652,21 @@ describe('getPaymentSummary', () => {
           amount: 5,
           status: 'completed',
           method: 'upi',
-          createdAt: new Date(),
+          createdAt: at,
         },
       ],
     });
-    // The fake doesn't model the createdAt range filter; drop it.
-    const findMany = db.client.payment.findMany;
-    db.client.payment.findMany = ({
-      where,
-    }: {
-      where: Record<string, unknown>;
-    }) => findMany({ where: { restaurantId: where.restaurantId } });
 
     const { summary } = await serviceFor(db).getPaymentSummary('r-1');
 
-    expect(summary.byMethod.other).toEqual({ count: 2, amount: 30 });
-    expect(summary.byMethod.upi).toEqual({ count: 1, amount: 5 });
+    expect(summary.byMethod.other).toMatchObject({
+      count: 2,
+      gross: 30,
+      net: 30,
+      amount: 30,
+    });
+    expect(summary.byMethod.upi).toMatchObject({ count: 1, gross: 5, net: 5 });
+    expect(summary.netAmount).toBe(35);
     expect(summary.totalAmount).toBe(35);
   });
 });

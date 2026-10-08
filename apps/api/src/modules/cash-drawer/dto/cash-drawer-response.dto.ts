@@ -1,0 +1,98 @@
+/**
+ * Response shapes for the cash drawer (BE-FIN-01, -22), for the OpenAPI
+ * document. Every amount is a number in major units of `currency`, rounded to
+ * the paisa from minor-unit arithmetic on the server; clients never sum.
+ */
+
+export class DrawerUserDto {
+  id: string;
+  name: string | null;
+}
+
+/** The reconciliation ledger of a session, computed on the server. */
+export class DrawerTotalsDto {
+  openingAmount: number;
+  /** Cash sales (full and split) recorded into the drawer. */
+  salesCount: number;
+  salesTotal: number;
+  /** Cash refunds handed back from the drawer. */
+  refundsCount: number;
+  refundsTotal: number;
+  /** Cash paid out of the drawer (not offered in the web app yet). */
+  payoutsCount: number;
+  payoutsTotal: number;
+  /** Signed corrections recorded against the drawer. */
+  adjustmentsCount: number;
+  adjustmentsTotal: number;
+  cashInCount: number;
+  cashInTotal: number;
+  cashOutCount: number;
+  cashOutTotal: number;
+  /** opening + cash in − cash out. */
+  expectedAmount: number;
+}
+
+export class DrawerMovementDto {
+  id: string;
+  kind: 'sale' | 'split_sale' | 'refund' | 'payout' | 'adjustment';
+  direction: 'in' | 'out';
+  /** Signed: positive into the drawer, negative out of it. */
+  amount: number;
+  orderId: string | null;
+  orderNumber: string | null;
+  paymentId: string | null;
+  performedBy: DrawerUserDto | null;
+  performedAt: string;
+}
+
+export class DrawerSessionDto {
+  id: string;
+  status: 'open' | 'closed';
+  currency: string;
+  openingAmount: number;
+  /** Stored at close; for an open session, the live expected amount. */
+  expectedAmount: number;
+  actualAmount: number | null;
+  /** actual − expected: negative is short, positive is over. */
+  difference: number | null;
+  denominations: Record<string, number> | null;
+  notes: string | null;
+  openedAt: Date;
+  closedAt: Date | null;
+  openedBy: DrawerUserDto | null;
+  closedBy: DrawerUserDto | null;
+  totals: DrawerTotalsDto;
+}
+
+export class DrawerSessionDetailDto extends DrawerSessionDto {
+  /** Every cash movement, newest first. */
+  movements: DrawerMovementDto[];
+}
+
+export class DrawerLastCloseDto {
+  id: string;
+  closedAt: Date | null;
+  closedBy: DrawerUserDto | null;
+  difference: number | null;
+}
+
+export class CurrentDrawerResponseDto {
+  session: DrawerSessionDetailDto | null;
+  /** The most recent closed session, shown on the "Drawer closed" state. */
+  lastClosed: DrawerLastCloseDto | null;
+  currency: string;
+  /** A close at or above this difference needs a note (D6). */
+  varianceNoteThreshold: number;
+  /** When these figures were computed (ISO). */
+  asOf: string;
+}
+
+export class DrawerSessionResponseDto {
+  message?: string;
+  session: DrawerSessionDetailDto;
+}
+
+export class DrawerHistoryResponseDto {
+  sessions: DrawerSessionDto[];
+  total: number;
+}

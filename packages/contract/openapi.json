@@ -2195,6 +2195,8 @@
       "CloseDrawerDto": {
         "properties": {
           "actualAmount": {
+            "description": "Cash counted in the drawer, in major units, at most 2 decimal places.",
+            "maximum": 9999999.99,
             "minimum": 0,
             "type": "number"
           },
@@ -2202,10 +2204,17 @@
             "additionalProperties": {
               "type": "number"
             },
+            "description": "Count per denomination key from `@ocopus/domain` `DENOMINATION_SETS`\n(`{\"note_500\": 4, \"coin_2\": 3}`). Whole counts ≥ 0; the face values must\nadd up to `actualAmount`, else 400 `DRAWER_COUNT_MISMATCH` (BE-FIN-23).",
             "type": "object"
           },
           "notes": {
+            "description": "Required when the difference is at least the variance threshold\n(finance-brief D6), else 400 `DRAWER_NOTE_REQUIRED`.",
             "maxLength": 500,
+            "type": "string"
+          },
+          "sessionId": {
+            "description": "The session the client counted. When it is no longer the open one\n(someone closed it, maybe opened another), the close is refused with 409\n`DRAWER_NOT_OPEN` instead of closing a session nobody counted.",
+            "format": "uuid",
             "type": "string"
           }
         },
@@ -3698,6 +3707,10 @@
             "description": "Cash change due back, when cash received exceeds the amount.",
             "type": "number"
           },
+          "drawerRecorded": {
+            "description": "Cash payments only (BE-FIN-24): false when no cash drawer was open, so\nthis cash is in no drawer's reconciliation.",
+            "type": "boolean"
+          },
           "message": {
             "type": "string"
           },
@@ -4275,6 +4288,48 @@
         ],
         "type": "object"
       },
+      "CurrentDrawerResponseDto": {
+        "properties": {
+          "asOf": {
+            "description": "When these figures were computed (ISO).",
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "lastClosed": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DrawerLastCloseDto"
+              }
+            ],
+            "description": "The most recent closed session, shown on the \"Drawer closed\" state.",
+            "nullable": true,
+            "type": "object"
+          },
+          "session": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DrawerSessionDetailDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "varianceNoteThreshold": {
+            "description": "A close at or above this difference needs a note (D6).",
+            "type": "number"
+          }
+        },
+        "required": [
+          "session",
+          "lastClosed",
+          "currency",
+          "varianceNoteThreshold",
+          "asOf"
+        ],
+        "type": "object"
+      },
       "CustomerAddressDto": {
         "properties": {
           "city": {
@@ -4605,6 +4660,408 @@
         "required": [
           "type",
           "value"
+        ],
+        "type": "object"
+      },
+      "DrawerHistoryResponseDto": {
+        "properties": {
+          "sessions": {
+            "items": {
+              "$ref": "#/components/schemas/DrawerSessionDto"
+            },
+            "type": "array"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "sessions",
+          "total"
+        ],
+        "type": "object"
+      },
+      "DrawerLastCloseDto": {
+        "properties": {
+          "closedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "closedBy": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DrawerUserDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "difference": {
+            "nullable": true,
+            "type": "number"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "closedAt",
+          "closedBy",
+          "difference"
+        ],
+        "type": "object"
+      },
+      "DrawerMovementDto": {
+        "properties": {
+          "amount": {
+            "description": "Signed: positive into the drawer, negative out of it.",
+            "type": "number"
+          },
+          "direction": {
+            "enum": [
+              "out",
+              "in"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "refund",
+              "sale",
+              "split_sale",
+              "payout",
+              "adjustment"
+            ],
+            "type": "string"
+          },
+          "orderId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "orderNumber": {
+            "nullable": true,
+            "type": "string"
+          },
+          "paymentId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "performedAt": {
+            "type": "string"
+          },
+          "performedBy": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DrawerUserDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "direction",
+          "amount",
+          "orderId",
+          "orderNumber",
+          "paymentId",
+          "performedBy",
+          "performedAt"
+        ],
+        "type": "object"
+      },
+      "DrawerSessionDetailDto": {
+        "properties": {
+          "actualAmount": {
+            "nullable": true,
+            "type": "number"
+          },
+          "closedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "closedBy": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DrawerUserDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "denominations": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "nullable": true,
+            "type": "object"
+          },
+          "difference": {
+            "description": "actual − expected: negative is short, positive is over.",
+            "nullable": true,
+            "type": "number"
+          },
+          "expectedAmount": {
+            "description": "Stored at close; for an open session, the live expected amount.",
+            "type": "number"
+          },
+          "id": {
+            "type": "string"
+          },
+          "movements": {
+            "description": "Every cash movement, newest first.",
+            "items": {
+              "$ref": "#/components/schemas/DrawerMovementDto"
+            },
+            "type": "array"
+          },
+          "notes": {
+            "nullable": true,
+            "type": "string"
+          },
+          "openedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "openedBy": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DrawerUserDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "openingAmount": {
+            "type": "number"
+          },
+          "status": {
+            "enum": [
+              "open",
+              "closed"
+            ],
+            "type": "string"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/DrawerTotalsDto"
+          }
+        },
+        "required": [
+          "movements",
+          "id",
+          "status",
+          "currency",
+          "openingAmount",
+          "expectedAmount",
+          "actualAmount",
+          "difference",
+          "denominations",
+          "notes",
+          "openedAt",
+          "closedAt",
+          "openedBy",
+          "closedBy",
+          "totals"
+        ],
+        "type": "object"
+      },
+      "DrawerSessionDto": {
+        "properties": {
+          "actualAmount": {
+            "nullable": true,
+            "type": "number"
+          },
+          "closedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "closedBy": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DrawerUserDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "denominations": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "nullable": true,
+            "type": "object"
+          },
+          "difference": {
+            "description": "actual − expected: negative is short, positive is over.",
+            "nullable": true,
+            "type": "number"
+          },
+          "expectedAmount": {
+            "description": "Stored at close; for an open session, the live expected amount.",
+            "type": "number"
+          },
+          "id": {
+            "type": "string"
+          },
+          "notes": {
+            "nullable": true,
+            "type": "string"
+          },
+          "openedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "openedBy": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DrawerUserDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "openingAmount": {
+            "type": "number"
+          },
+          "status": {
+            "enum": [
+              "open",
+              "closed"
+            ],
+            "type": "string"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/DrawerTotalsDto"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "currency",
+          "openingAmount",
+          "expectedAmount",
+          "actualAmount",
+          "difference",
+          "denominations",
+          "notes",
+          "openedAt",
+          "closedAt",
+          "openedBy",
+          "closedBy",
+          "totals"
+        ],
+        "type": "object"
+      },
+      "DrawerSessionResponseDto": {
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "session": {
+            "$ref": "#/components/schemas/DrawerSessionDetailDto"
+          }
+        },
+        "required": [
+          "session"
+        ],
+        "type": "object"
+      },
+      "DrawerTotalsDto": {
+        "properties": {
+          "adjustmentsCount": {
+            "description": "Signed corrections recorded against the drawer.",
+            "type": "number"
+          },
+          "adjustmentsTotal": {
+            "type": "number"
+          },
+          "cashInCount": {
+            "type": "number"
+          },
+          "cashInTotal": {
+            "type": "number"
+          },
+          "cashOutCount": {
+            "type": "number"
+          },
+          "cashOutTotal": {
+            "type": "number"
+          },
+          "expectedAmount": {
+            "description": "opening + cash in − cash out.",
+            "type": "number"
+          },
+          "openingAmount": {
+            "type": "number"
+          },
+          "payoutsCount": {
+            "description": "Cash paid out of the drawer (not offered in the web app yet).",
+            "type": "number"
+          },
+          "payoutsTotal": {
+            "type": "number"
+          },
+          "refundsCount": {
+            "description": "Cash refunds handed back from the drawer.",
+            "type": "number"
+          },
+          "refundsTotal": {
+            "type": "number"
+          },
+          "salesCount": {
+            "description": "Cash sales (full and split) recorded into the drawer.",
+            "type": "number"
+          },
+          "salesTotal": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "openingAmount",
+          "salesCount",
+          "salesTotal",
+          "refundsCount",
+          "refundsTotal",
+          "payoutsCount",
+          "payoutsTotal",
+          "adjustmentsCount",
+          "adjustmentsTotal",
+          "cashInCount",
+          "cashInTotal",
+          "cashOutCount",
+          "cashOutTotal",
+          "expectedAmount"
+        ],
+        "type": "object"
+      },
+      "DrawerUserDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
         ],
         "type": "object"
       },
@@ -7001,6 +7458,8 @@
       "OpenDrawerDto": {
         "properties": {
           "openingAmount": {
+            "description": "The counted float, in major units, at most 2 decimal places.",
+            "maximum": 9999999.99,
             "minimum": 0,
             "type": "number"
           }
@@ -8329,6 +8788,22 @@
         ],
         "type": "object"
       },
+      "PaymentActorDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
       "PaymentCustomerInfoDto": {
         "properties": {
           "email": {
@@ -8440,6 +8915,478 @@
           "refunds",
           "createdAt",
           "updatedAt"
+        ],
+        "type": "object"
+      },
+      "PaymentListResponseDto": {
+        "properties": {
+          "counts": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PaymentStatusCountsDto"
+              }
+            ],
+            "description": "Counts per status for the same filters, ignoring `status` (the tabs)."
+          },
+          "currency": {
+            "type": "string"
+          },
+          "payments": {
+            "items": {
+              "$ref": "#/components/schemas/PaymentListRowDto"
+            },
+            "type": "array"
+          },
+          "scope": {
+            "enum": [
+              "own_shift"
+            ],
+            "type": "string"
+          },
+          "total": {
+            "type": "number"
+          },
+          "window": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PaymentListWindowDto"
+              }
+            ],
+            "description": "Set for `scope=own_shift`."
+          }
+        },
+        "required": [
+          "payments",
+          "total",
+          "counts",
+          "currency"
+        ],
+        "type": "object"
+      },
+      "PaymentListRowDto": {
+        "properties": {
+          "amount": {
+            "type": "number"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "customerName": {
+            "description": "Masked (initials) in the `own_shift` scope.",
+            "nullable": true,
+            "type": "string"
+          },
+          "gateway": {
+            "nullable": true,
+            "type": "string"
+          },
+          "gatewayPaymentId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "paymentNumber": {
+            "type": "string"
+          },
+          "pendingRefundAmount": {
+            "description": "Gateway refunds still pending; while > 0 nothing else may be refunded (D4).",
+            "type": "number"
+          },
+          "processedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "processedBy": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PaymentActorDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "refundableAmount": {
+            "description": "What a refund may still return: 0 unless the payment holds money.",
+            "type": "number"
+          },
+          "refundedAmount": {
+            "description": "Completed refunds.",
+            "type": "number"
+          },
+          "selfReport": {
+            "description": "A customer's \"I paid\" report awaiting staff confirmation.",
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "cancelled",
+              "failed",
+              "completed",
+              "partially_refunded",
+              "refunded"
+            ],
+            "type": "string"
+          },
+          "transactionReference": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "orderId",
+          "orderNumber",
+          "paymentNumber",
+          "amount",
+          "currency",
+          "method",
+          "status",
+          "selfReport",
+          "gateway",
+          "gatewayPaymentId",
+          "transactionReference",
+          "customerName",
+          "processedBy",
+          "processedAt",
+          "createdAt",
+          "refundedAmount",
+          "pendingRefundAmount",
+          "refundableAmount"
+        ],
+        "type": "object"
+      },
+      "PaymentListWindowDto": {
+        "properties": {
+          "end": {
+            "description": "Null when the window is open-ended (a shift still running).",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "shift",
+              "business_day"
+            ],
+            "type": "string"
+          },
+          "start": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "source"
+        ],
+        "type": "object"
+      },
+      "PaymentMethodSummaryDto": {
+        "properties": {
+          "amount": {
+            "description": "Alias of `net`, kept for one release.",
+            "type": "number"
+          },
+          "count": {
+            "description": "Payments taken by this method in the period (money received).",
+            "type": "number"
+          },
+          "gross": {
+            "type": "number"
+          },
+          "net": {
+            "type": "number"
+          },
+          "refunds": {
+            "description": "Completed refunds made in the period by this method.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "count",
+          "gross",
+          "refunds",
+          "net",
+          "amount"
+        ],
+        "type": "object"
+      },
+      "PaymentRefundListResponseDto": {
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "refunds": {
+            "items": {
+              "$ref": "#/components/schemas/PaymentRefundRowDto"
+            },
+            "type": "array"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "refunds",
+          "total",
+          "currency"
+        ],
+        "type": "object"
+      },
+      "PaymentRefundRowDto": {
+        "properties": {
+          "amount": {
+            "type": "number"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "failureReason": {
+            "nullable": true,
+            "type": "string"
+          },
+          "gateway": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "paymentId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "refundedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "refundedBy": {
+            "description": "User id of who refunded.",
+            "type": "string"
+          },
+          "refundedByName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "failed",
+              "completed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "paymentId",
+          "amount",
+          "reason",
+          "method",
+          "status",
+          "gateway",
+          "failureReason",
+          "refundedBy",
+          "refundedByName",
+          "refundedAt",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "PaymentStatusCountsDto": {
+        "properties": {
+          "all": {
+            "type": "number"
+          },
+          "cancelled": {
+            "type": "number"
+          },
+          "completed": {
+            "type": "number"
+          },
+          "failed": {
+            "type": "number"
+          },
+          "partially_refunded": {
+            "type": "number"
+          },
+          "pending": {
+            "type": "number"
+          },
+          "refunded": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "all",
+          "pending",
+          "completed",
+          "failed",
+          "refunded",
+          "partially_refunded",
+          "cancelled"
+        ],
+        "type": "object"
+      },
+      "PaymentSummaryByMethodDto": {
+        "properties": {
+          "card": {
+            "$ref": "#/components/schemas/PaymentMethodSummaryDto"
+          },
+          "cash": {
+            "$ref": "#/components/schemas/PaymentMethodSummaryDto"
+          },
+          "net_banking": {
+            "$ref": "#/components/schemas/PaymentMethodSummaryDto"
+          },
+          "other": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PaymentMethodSummaryDto"
+              }
+            ],
+            "description": "Includes methods the API doesn't recognise (legacy `dodo`, raw gateway names)."
+          },
+          "razorpay": {
+            "$ref": "#/components/schemas/PaymentMethodSummaryDto"
+          },
+          "stripe": {
+            "$ref": "#/components/schemas/PaymentMethodSummaryDto"
+          },
+          "upi": {
+            "$ref": "#/components/schemas/PaymentMethodSummaryDto"
+          },
+          "wallet": {
+            "$ref": "#/components/schemas/PaymentMethodSummaryDto"
+          }
+        },
+        "required": [
+          "cash",
+          "card",
+          "upi",
+          "net_banking",
+          "wallet",
+          "razorpay",
+          "stripe",
+          "other"
+        ],
+        "type": "object"
+      },
+      "PaymentSummaryDto": {
+        "properties": {
+          "asOf": {
+            "type": "string"
+          },
+          "byMethod": {
+            "$ref": "#/components/schemas/PaymentSummaryByMethodDto"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "failedCount": {
+            "type": "number"
+          },
+          "from": {
+            "type": "string"
+          },
+          "grossAmount": {
+            "type": "number"
+          },
+          "netAmount": {
+            "type": "number"
+          },
+          "pendingAmount": {
+            "type": "number"
+          },
+          "pendingRefundAmount": {
+            "description": "Gateway refunds started in the period whose outcome is still unknown.",
+            "type": "number"
+          },
+          "pendingSelfReportAmount": {
+            "description": "Customer self-reports awaiting confirmation; not counted in gross.",
+            "type": "number"
+          },
+          "pendingSelfReportCount": {
+            "type": "number"
+          },
+          "refundCount": {
+            "type": "number"
+          },
+          "refundedAmount": {
+            "type": "number"
+          },
+          "settledCount": {
+            "description": "Payments that took money in the period (completed, partly or fully refunded since).",
+            "type": "number"
+          },
+          "timeZone": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "totalAmount": {
+            "description": "Aliases kept for one release: `totalAmount` = net, `totalPayments` = settledCount, `pendingAmount` = pendingSelfReportAmount.",
+            "type": "number"
+          },
+          "totalPayments": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "timeZone",
+          "currency",
+          "asOf",
+          "grossAmount",
+          "refundedAmount",
+          "netAmount",
+          "settledCount",
+          "refundCount",
+          "pendingSelfReportAmount",
+          "pendingSelfReportCount",
+          "pendingRefundAmount",
+          "failedCount",
+          "byMethod",
+          "totalAmount",
+          "totalPayments",
+          "pendingAmount"
+        ],
+        "type": "object"
+      },
+      "PaymentSummaryResponseDto": {
+        "properties": {
+          "summary": {
+            "$ref": "#/components/schemas/PaymentSummaryDto"
+          }
+        },
+        "required": [
+          "summary"
         ],
         "type": "object"
       },
@@ -8715,7 +9662,8 @@
             "type": "string"
           },
           "reason": {
-            "maxLength": 1000,
+            "description": "Optional, at most 500 characters (BE-FIN-34).",
+            "maxLength": 500,
             "type": "string"
           },
           "refundMethod": {
@@ -16956,7 +17904,14 @@
           "required": true
         },
         "responses": {
-          "201": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DrawerSessionResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -16980,9 +17935,17 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrentDrawerResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "summary": "Every member reads the open session and its ledger (finance-brief §3).",
         "tags": [
           "CashDrawer"
         ]
@@ -17019,6 +17982,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DrawerHistoryResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -17052,6 +18022,13 @@
         },
         "responses": {
           "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DrawerSessionResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -17083,6 +18060,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DrawerSessionResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -18438,6 +19422,7 @@
             "description": ""
           }
         },
+        "summary": "ACCOUNTANT downloads every finance export (finance-brief D3, BE-FIN-17).",
         "tags": [
           "Expense"
         ]
@@ -24332,32 +25317,72 @@
           },
           {
             "in": "query",
+            "name": "method",
+            "required": false,
+            "schema": {
+              "enum": [
+                "other",
+                "upi",
+                "cash",
+                "card",
+                "razorpay",
+                "stripe",
+                "net_banking",
+                "wallet"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "status",
-            "required": true,
+            "required": false,
+            "schema": {
+              "enum": [
+                "pending",
+                "cancelled",
+                "failed",
+                "completed",
+                "partially_refunded",
+                "refunded"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "First day, inclusive (`YYYY-MM-DD`, business timezone).",
+            "in": "query",
+            "name": "from",
+            "required": false,
             "schema": {
               "type": "string"
             }
           },
           {
+            "description": "Last day, inclusive (`YYYY-MM-DD`, business timezone).",
             "in": "query",
-            "name": "fromDate",
-            "required": true,
+            "name": "to",
+            "required": false,
             "schema": {
               "type": "string"
             }
           },
           {
+            "description": "`own_shift`: only the caller's payments since their clock-in (else the\nbusiness day), customer details masked. Required for STAFF (D12); other\nroles may use it too. Ignores `from`/`to`.",
             "in": "query",
-            "name": "toDate",
-            "required": true,
+            "name": "scope",
+            "required": false,
             "schema": {
+              "enum": [
+                "own_shift"
+              ],
               "type": "string"
             }
           },
           {
             "in": "query",
             "name": "limit",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -24365,7 +25390,7 @@
           {
             "in": "query",
             "name": "offset",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -24373,9 +25398,17 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentListResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "summary": "The payment list (BE-FIN-04). MANAGER+ and ACCOUNTANT see every payment;\nSTAFF only with `scope=own_shift` (D12): their own payments since\nclock-in, customers masked. STAFF without it get 403 ROLE_REQUIRED.",
         "tags": [
           "Payment"
         ]
@@ -24433,24 +25466,68 @@
           },
           {
             "in": "query",
+            "name": "method",
+            "required": false,
+            "schema": {
+              "enum": [
+                "other",
+                "upi",
+                "cash",
+                "card",
+                "razorpay",
+                "stripe",
+                "net_banking",
+                "wallet"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "status",
-            "required": true,
+            "required": false,
+            "schema": {
+              "enum": [
+                "pending",
+                "cancelled",
+                "failed",
+                "completed",
+                "partially_refunded",
+                "refunded"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
             "schema": {
               "type": "string"
             }
           },
           {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Legacy alias of `from`.",
             "in": "query",
             "name": "startDate",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
           },
           {
+            "description": "Legacy alias of `to`.",
             "in": "query",
             "name": "endDate",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -24461,6 +25538,7 @@
             "description": ""
           }
         },
+        "summary": "CSV of payments (BE-FIN-16): every matching row (paged reads, 413\n`EXPORT_TOO_LARGE` past the limit), with refunded and net amounts,\ncurrency and order type, dated in the business timezone. ACCOUNTANT may\ndownload it (D3).",
         "tags": [
           "Payment"
         ]
@@ -24707,27 +25785,63 @@
             }
           },
           {
+            "description": "First day, inclusive (`YYYY-MM-DD`). Sent with `to`.",
             "in": "query",
-            "name": "date",
-            "required": true,
+            "name": "from",
+            "required": false,
             "schema": {
               "type": "string"
             }
           },
           {
+            "description": "Last day, inclusive (`YYYY-MM-DD`). Sent with `from`.",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Legacy: one business day (`YYYY-MM-DD`). Ignored when `from`/`to` are sent.",
+            "in": "query",
+            "name": "date",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Legacy rolling windows; the web app sends `from`/`to` (D14).",
             "in": "query",
             "name": "period",
-            "required": true,
+            "required": false,
             "schema": {
+              "enum": [
+                "today",
+                "yesterday",
+                "week",
+                "month",
+                "quarter",
+                "year"
+              ],
               "type": "string"
             }
           }
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentSummaryResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "summary": "Cash-basis summary for a labelled period (BE-FIN-10, D2). MANAGER+ and\nACCOUNTANT only (BE-FIN-04). Uncached: the page refetches it after a\nrefund and must see it.",
         "tags": [
           "Payment"
         ]
@@ -24911,6 +26025,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentRefundListResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },

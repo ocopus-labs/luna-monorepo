@@ -202,12 +202,14 @@ export class ExpenseController {
     return result;
   }
 
+  /** ACCOUNTANT downloads every finance export (finance-brief D3, BE-FIN-17). */
   @Get('export')
   @BusinessRoles(
     USER_ROLES.SUPER_ADMIN,
     USER_ROLES.FRANCHISE_OWNER,
     USER_ROLES.RESTAURANT_OWNER,
     USER_ROLES.MANAGER,
+    USER_ROLES.ACCOUNTANT,
   )
   async exportExpenses(
     @Param('businessId') businessId: string,

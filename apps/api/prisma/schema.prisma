@@ -1049,6 +1049,10 @@ model CashDrawerSession {
   openedBy   User       @relation("DrawerOpenedBy", fields: [openedById], references: [id])
   closedBy   User?      @relation("DrawerClosedBy", fields: [closedById], references: [id])
 
+  // One open session per business (BE-FIN-02): a partial unique index on
+  // (restaurant_id) WHERE status = 'open', in SQL only (migration
+  // 20261011100000_cash_drawer_one_open), because Prisma can't express
+  // partial indexes. A concurrent open hits P2002 -> 409 DRAWER_ALREADY_OPEN.
   @@index([restaurantId, status])
   @@index([restaurantId, openedAt(sort: Desc)])
   @@map("cash_drawer_sessions")
