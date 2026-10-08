@@ -8,7 +8,8 @@ import {
   MaxLength,
   ValidateIf,
 } from 'class-validator';
-import { PartialType } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
+import { IsDateKey } from 'src/lib/common/decorators/is-date-key.decorator';
 import { EXPENSE_REJECT_REASON_MAX_LENGTH } from '@ocopus/domain';
 import { CreateExpenseDto } from './create-expense.dto';
 
@@ -22,6 +23,7 @@ export class UpdateExpenseDto extends PartialType(CreateExpenseDto) {
    * The `updatedAt` the editor read. When sent and the row changed since,
    * the edit is refused with 409 `EXPENSE_STATUS_CHANGED`.
    */
+  @ApiPropertyOptional({ format: 'date-time' })
   @IsOptional()
   @IsISO8601()
   expectedUpdatedAt?: string;
@@ -44,12 +46,14 @@ export class UpdateExpenseRecurrenceDto {
   @Matches(/^\d{4}-\d{2}-\d{2}$/, {
     message: 'recurringEndDate must be a YYYY-MM-DD date',
   })
+  @IsDateKey()
   recurringEndDate?: string | null;
 }
 
 /** Guard against acting on a row someone changed since it was read. */
 export class ExpenseDecisionDto {
   /** The `updatedAt` the reviewer saw; a later edit is 409 `EXPENSE_STATUS_CHANGED`. */
+  @ApiPropertyOptional({ format: 'date-time' })
   @IsOptional()
   @IsISO8601()
   expectedUpdatedAt?: string;
@@ -63,6 +67,7 @@ export class ApproveExpenseDto extends ExpenseDecisionDto {
 }
 
 export class RejectExpenseDto extends ExpenseDecisionDto {
+  @ApiProperty({ minLength: 1, maxLength: EXPENSE_REJECT_REASON_MAX_LENGTH })
   @IsString()
   @IsNotEmpty()
   @MaxLength(EXPENSE_REJECT_REASON_MAX_LENGTH)

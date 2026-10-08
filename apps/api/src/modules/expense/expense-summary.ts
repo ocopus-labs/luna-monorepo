@@ -212,7 +212,7 @@ export function toExpenseRow(e: ExpenseWithRefs): ExpenseRowDto {
     amount: fromMinor(toMinor(e.amount)),
     currency: e.currency,
     expenseDate: dateKeyOf(e.expenseDate) ?? '',
-    paymentMethod: e.paymentMethod,
+    paymentMethod: e.paymentMethod as ExpenseRowDto['paymentMethod'],
     vendorName: e.vendorName ?? null,
     vendorContact: e.vendorContact ?? null,
     receiptUrl: e.receiptUrl ?? null,

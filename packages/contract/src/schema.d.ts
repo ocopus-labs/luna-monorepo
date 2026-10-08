@@ -7657,7 +7657,10 @@ export interface components {
             staffId?: string;
         };
         ApproveExpenseDto: {
-            /** @description The `updatedAt` the reviewer saw; a later edit is 409 `EXPENSE_STATUS_CHANGED`. */
+            /**
+             * Format: date-time
+             * @description The `updatedAt` the reviewer saw; a later edit is 409 `EXPENSE_STATUS_CHANGED`.
+             */
             expectedUpdatedAt?: string;
             notes?: string;
         };
@@ -9174,7 +9177,8 @@ export interface components {
             /** Format: date-time */
             paidAt: string | null;
             paidBy: components["schemas"]["ExpensePersonDto"] | null;
-            paymentMethod: string;
+            /** @enum {string} */
+            paymentMethod: "other" | "upi" | "cash" | "card" | "bank_transfer" | "cheque";
             receiptNumber: string | null;
             receiptUrl: string | null;
             recurringEndDate: string | null;
@@ -9653,7 +9657,10 @@ export interface components {
             setAt: string | null;
         };
         MarkAsPaidDto: {
-            /** @description The `updatedAt` the reviewer saw; a later edit is 409 `EXPENSE_STATUS_CHANGED`. */
+            /**
+             * Format: date-time
+             * @description The `updatedAt` the reviewer saw; a later edit is 409 `EXPENSE_STATUS_CHANGED`.
+             */
             expectedUpdatedAt?: string;
             notes?: string;
         };
@@ -10680,7 +10687,10 @@ export interface components {
             token: string;
         };
         RejectExpenseDto: {
-            /** @description The `updatedAt` the reviewer saw; a later edit is 409 `EXPENSE_STATUS_CHANGED`. */
+            /**
+             * Format: date-time
+             * @description The `updatedAt` the reviewer saw; a later edit is 409 `EXPENSE_STATUS_CHANGED`.
+             */
             expectedUpdatedAt?: string;
             reason: string;
         };
@@ -11401,6 +11411,7 @@ export interface components {
             categoryId?: string;
             description?: string;
             /**
+             * Format: date-time
              * @description The `updatedAt` the editor read. When sent and the row changed since,
              *     the edit is refused with 409 `EXPENSE_STATUS_CHANGED`.
              */
@@ -15524,8 +15535,8 @@ export interface operations {
     };
     ExpenseController_findAllCategories: {
         parameters: {
-            query: {
-                all: string;
+            query?: {
+                all?: "true" | "false";
             };
             header?: never;
             path: {
@@ -15661,11 +15672,14 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description CSV of the matching expenses. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "text/csv": string;
+                };
             };
         };
     };
@@ -15803,7 +15817,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": components["schemas"]["ApproveExpenseDto"];
             };
@@ -15829,7 +15843,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": components["schemas"]["MarkAsPaidDto"];
             };

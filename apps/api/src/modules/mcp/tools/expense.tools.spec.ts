@@ -109,5 +109,31 @@ describe('MCP expense tools', () => {
         paymentMethod: 'cash',
       }),
     ).toThrow();
+    expect(() =>
+      z.object(create.schema).parse({
+        title: 'Milk',
+        categoryId: 'c-1',
+        amount: 10,
+        expenseDate: '2026-02-31',
+        paymentMethod: 'cash',
+      }),
+    ).toThrow();
   });
+
+  it.each([19.99, 1.1, 0.29, 4.35, 0.07])(
+    'accepts %s (2 dp, float-safe)',
+    (amount) => {
+      const { tools } = setup(['expense:create']);
+      const create = tools.get('create-expense')!;
+      expect(() =>
+        z.object(create.schema).parse({
+          title: 'Milk',
+          categoryId: 'c-1',
+          amount,
+          expenseDate: '2026-10-05',
+          paymentMethod: 'cash',
+        }),
+      ).not.toThrow();
+    },
+  );
 });

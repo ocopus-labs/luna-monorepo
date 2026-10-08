@@ -14,7 +14,13 @@ import {
   UsePipes,
   ValidationPipe,
 } from '@nestjs/common';
-import { ApiOkResponse, ApiCreatedResponse } from '@nestjs/swagger';
+import {
+  ApiBody,
+  ApiCreatedResponse,
+  ApiOkResponse,
+  ApiProduces,
+  ApiQuery,
+} from '@nestjs/swagger';
 import { Response } from 'express';
 import { Session } from '@thallesp/nestjs-better-auth';
 import { ExpenseService } from './expense.service';
@@ -131,6 +137,7 @@ export class ExpenseController {
   /** Active categories; `all=true` includes hidden ones (the categories dialog). */
   @Get('categories')
   @ApiOkResponse({ type: ExpenseCategoryListResponseDto })
+  @ApiQuery({ name: 'all', required: false, enum: ['true', 'false'] })
   async findAllCategories(
     @Param('businessId') businessId: string,
     @Query('all') all?: string,
@@ -248,6 +255,11 @@ export class ExpenseController {
    * column. ACCOUNTANT may download it (D3).
    */
   @Get('export')
+  @ApiProduces('text/csv')
+  @ApiOkResponse({
+    description: 'CSV of the matching expenses.',
+    content: { 'text/csv': { schema: { type: 'string' } } },
+  })
   @BusinessRoles(...EXPENSE_EXPORT_ROLES)
   async exportExpenses(
     @Param('businessId') businessId: string,
@@ -400,6 +412,7 @@ export class ExpenseController {
   /** Approve a pending expense; never your own (403 EXPENSE_SELF_APPROVAL). */
   @Post(':id/approve')
   @HttpCode(HttpStatus.OK)
+  @ApiBody({ type: ApproveExpenseDto, required: false })
   @ApiOkResponse({ type: ExpenseMutationResponseDto })
   @BusinessRoles(...EXPENSE_MANAGE_ROLES)
   async approve(
@@ -445,6 +458,7 @@ export class ExpenseController {
 
   @Post(':id/mark-paid')
   @HttpCode(HttpStatus.OK)
+  @ApiBody({ type: MarkAsPaidDto, required: false })
   @ApiOkResponse({ type: ExpenseMutationResponseDto })
   @BusinessRoles(...EXPENSE_OWNER_ROLES)
   async markAsPaid(

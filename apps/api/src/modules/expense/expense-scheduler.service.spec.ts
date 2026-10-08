@@ -21,7 +21,7 @@ interface Row {
   recurringEndDate: Date | null;
   recurringSourceId?: string | null;
   status?: string;
-  restaurant?: { timezone: string };
+  restaurant?: { timezone: string; currency?: string };
   [k: string]: unknown;
 }
 
@@ -29,7 +29,7 @@ interface FindFirstArgs {
   where: {
     restaurantId: string;
     recurringSourceId: string;
-    expenseDate: Date;
+    expenseDate: { gt: Date; lte: Date };
   };
 }
 
@@ -65,7 +65,8 @@ function makePrisma(rows: Row[]) {
             (r) =>
               r.restaurantId === where.restaurantId &&
               r.recurringSourceId === where.recurringSourceId &&
-              r.expenseDate.getTime() === where.expenseDate.getTime(),
+              r.expenseDate > where.expenseDate.gt &&
+              r.expenseDate <= where.expenseDate.lte,
           ) ?? null,
         ),
       ),
@@ -116,7 +117,7 @@ function template(
     isRecurring: true,
     recurringFrequency: frequency,
     recurringEndDate: null,
-    restaurant: { timezone: 'UTC' },
+    restaurant: { timezone: 'UTC', currency: 'INR' },
     ...extra,
   };
 }
@@ -253,7 +254,7 @@ describe('ExpenseSchedulerService (CAT-06, BE-FIN-15)', () => {
   });
   it('BE-FIN-15: uses Restaurant.timezone (00:30 IST on the due date generates)', async () => {
     const tpl = template('monthly', utc(2026, 9, 10), {
-      restaurant: { timezone: 'Asia/Kolkata' },
+      restaurant: { timezone: 'Asia/Kolkata', currency: 'INR' },
     });
     const rows = [tpl];
     const service = new ExpenseSchedulerService(makePrisma(rows) as any);
@@ -339,6 +340,72 @@ describe('ExpenseSchedulerService (CAT-06, BE-FIN-15)', () => {
         isRecurring: false,
         amount: 1000,
       }),
+    });
+  });
+  it('a copy filed under an older anchor still counts for its period (no double copy)', async () => {
+    // The D9 migration moved the template from 4 Oct (UTC) to 5 Oct (IST);
+    // the old scheduler's November copy sits on 4 Nov.
+    const tpl = template('monthly', utc(2026, 10, 5));
+    const rows = [
+      tpl,
+      {
+        ...tpl,
+        id: 'old-copy',
+        isRecurring: false,
+        recurringFrequency: null,
+        recurringSourceId: tpl.id,
+        expenseDate: utc(2026, 11, 4),
+      },
+    ];
+    const prisma = makePrisma(rows);
+    const service = new ExpenseSchedulerService(prisma as any);
+
+    jest.setSystemTime(new Date(Date.UTC(2026, 10, 10, 1)));
+    await service.processRecurringExpenses();
+    expect(clonesOf(rows, tpl)).toEqual(['2026-11-04']);
+    expect(prisma.expense.create).not.toHaveBeenCalled();
+  });
+
+  it('a skipped cron day is caught up on the next run', async () => {
+    const tpl = template('daily', utc(2026, 5, 1));
+    const rows = [tpl];
+    const service = new ExpenseSchedulerService(makePrisma(rows) as any);
+
+    jest.setSystemTime(new Date(Date.UTC(2026, 4, 2, 1)));
+    await service.processRecurringExpenses();
+    // 3 May never ran.
+    jest.setSystemTime(new Date(Date.UTC(2026, 4, 4, 1)));
+    await service.processRecurringExpenses();
+    expect(clonesOf(rows, tpl)).toEqual([
+      '2026-05-02',
+      '2026-05-03',
+      '2026-05-04',
+    ]);
+  });
+
+  it('does not back-fill a long-dormant template beyond the catch-up window', async () => {
+    const tpl = template('monthly', utc(2025, 1, 10));
+    const rows = [tpl];
+    const service = new ExpenseSchedulerService(makePrisma(rows) as any);
+
+    jest.setSystemTime(new Date(Date.UTC(2026, 9, 12, 1)));
+    await service.processRecurringExpenses();
+    expect(clonesOf(rows, tpl)).toEqual(['2026-09-10', '2026-10-10']);
+  });
+
+  it('a copy takes the business currency, not the template’s legacy one', async () => {
+    const tpl = template('monthly', utc(2026, 1, 10), {
+      currency: 'INR',
+      restaurant: { timezone: 'UTC', currency: 'USD' },
+    });
+    const rows = [tpl];
+    const prisma = makePrisma(rows);
+    const service = new ExpenseSchedulerService(prisma as any);
+
+    jest.setSystemTime(new Date(Date.UTC(2026, 1, 10, 1)));
+    await service.processRecurringExpenses();
+    expect(prisma.expense.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ currency: 'USD' }),
     });
   });
 });

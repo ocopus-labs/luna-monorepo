@@ -27,6 +27,7 @@ import {
   ExpenseCategoryRowDto,
 } from './dto';
 import { EXPENSE_STATUSES } from './interfaces';
+import { isDateKey } from 'src/lib/common/decorators/is-date-key.decorator';
 import {
   businessFinanceContext,
   parseOptionalFinanceRange,
@@ -47,7 +48,11 @@ type AuditContext = { ipAddress?: string; userAgent?: string };
 type Tx = Prisma.TransactionClient;
 
 /** Roles that may approve or reject expenses (the REST gate). */
+// Counted from direct memberships only: a franchise owner reaching the
+// business through the franchise isn't a member row, so a business whose only
+// direct approver is its owner counts as single-approver (D8).
 const APPROVER_ROLES = [
+  USER_ROLES.SUPER_ADMIN,
   USER_ROLES.RESTAURANT_OWNER,
   USER_ROLES.FRANCHISE_OWNER,
   USER_ROLES.MANAGER,
@@ -74,6 +79,16 @@ function statusChanged(status: string | undefined) {
       'This expense changed since you opened it. Reload it and try again.',
     details: { status: status ?? null },
   });
+}
+
+/** 400 for a key that isn't a real calendar date (`2026-02-31`), never a rolled date. */
+function assertDateKey(value: string | null | undefined, field: string): void {
+  if (value === null || value === undefined) return;
+  if (!isDateKey(value)) {
+    throw new BadRequestException(
+      `${field} must be a real calendar date written YYYY-MM-DD`,
+    );
+  }
 }
 
 function recurringInvalid(message: string) {
@@ -339,6 +354,8 @@ export class ExpenseService {
     userId: string,
     context?: AuditContext,
   ): Promise<ExpenseRowDto> {
+    assertDateKey(dto.expenseDate, 'expenseDate');
+    assertDateKey(dto.recurringEndDate, 'recurringEndDate');
     const { currency } = await businessFinanceContext(
       this.prisma,
       restaurantId,
@@ -609,7 +626,31 @@ export class ExpenseService {
         await this.assertUsableCategory(tx, restaurantId, dto.categoryId);
       }
 
+      assertDateKey(dto.expenseDate, 'expenseDate');
+      assertDateKey(dto.recurringEndDate, 'recurringEndDate');
       const expenseDate = dto.expenseDate ?? dateKeyOf(existing.expenseDate);
+      // A generated copy can't move onto a date another copy of the same
+      // template already holds (unique per template and date).
+      if (
+        existing.recurringSourceId &&
+        dto.expenseDate &&
+        dto.expenseDate !== dateKeyOf(existing.expenseDate)
+      ) {
+        const clash = await tx.expense.findFirst({
+          where: {
+            restaurantId,
+            recurringSourceId: existing.recurringSourceId,
+            expenseDate: dateFromKey(dto.expenseDate),
+            id: { not: existing.id },
+          },
+          select: { id: true },
+        });
+        if (clash) {
+          throw recurringInvalid(
+            'Another copy of this repeating expense is already on that date.',
+          );
+        }
+      }
       const touchesRecurrence =
         dto.isRecurring !== undefined ||
         dto.recurringFrequency !== undefined ||
@@ -765,10 +806,26 @@ export class ExpenseService {
   private async assertNotSelfReview(
     tx: Tx,
     restaurantId: string,
-    expense: { createdBy: string },
+    expense: { id: string; createdBy: string },
     userId: string,
   ): Promise<void> {
-    if (expense.createdBy !== userId) return;
+    // An author is whoever added it or edited it since: otherwise a manager
+    // could raise a colleague's amount and approve it themselves.
+    let author = expense.createdBy === userId;
+    if (!author) {
+      const edit = await tx.auditLog.findFirst({
+        where: {
+          restaurantId,
+          resource: 'expense',
+          resourceId: expense.id,
+          action: 'UPDATE',
+          userId,
+        },
+        select: { id: true },
+      });
+      author = !!edit;
+    }
+    if (!author) return;
     const approvers = await tx.businessUser.count({
       where: {
         restaurantId,
@@ -779,7 +836,8 @@ export class ExpenseService {
     if (approvers <= EXPENSE_SELF_APPROVAL_MAX_APPROVERS) return;
     throw new ForbiddenException({
       code: 'EXPENSE_SELF_APPROVAL',
-      message: 'Someone else needs to approve or reject expenses you added.',
+      message:
+        'Someone else needs to approve or reject expenses you added or edited.',
     });
   }
 

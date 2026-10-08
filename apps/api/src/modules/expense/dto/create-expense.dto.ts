@@ -14,6 +14,8 @@ import {
   ArrayMaxSize,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { IsDateKey } from 'src/lib/common/decorators/is-date-key.decorator';
 import {
   PAYMENT_METHODS,
   RECURRING_FREQUENCIES,
@@ -31,10 +33,12 @@ export const EXPENSE_AMOUNT_MAX = 99_999_999.99;
  * (`YYYY-MM-DD`, the day on the receipt, D9).
  */
 export class CreateExpenseDto {
+  @ApiProperty({ minLength: 1 })
   @IsString()
   @IsNotEmpty()
   categoryId: string;
 
+  @ApiProperty({ minLength: 1, maxLength: 100 })
   @IsString()
   @IsNotEmpty()
   @MaxLength(100)
@@ -49,12 +53,14 @@ export class CreateExpenseDto {
   @Min(0.01)
   @Max(EXPENSE_AMOUNT_MAX)
   @Type(() => Number)
+  @ApiProperty({ minimum: 0.01, maximum: EXPENSE_AMOUNT_MAX })
   amount: number;
 
   /** The day on the receipt, `YYYY-MM-DD` (D9). */
   @Matches(/^\d{4}-\d{2}-\d{2}$/, {
     message: 'expenseDate must be a YYYY-MM-DD date',
   })
+  @IsDateKey()
   expenseDate: string;
 
   @IsIn(Object.values(PAYMENT_METHODS))
@@ -86,6 +92,7 @@ export class CreateExpenseDto {
   @Min(0)
   @Max(EXPENSE_AMOUNT_MAX)
   @Type(() => Number)
+  @ApiPropertyOptional({ minimum: 0, maximum: EXPENSE_AMOUNT_MAX })
   taxAmount?: number;
 
   @IsNumber({ maxDecimalPlaces: 2, allowNaN: false, allowInfinity: false })
@@ -109,6 +116,7 @@ export class CreateExpenseDto {
   @Matches(/^\d{4}-\d{2}-\d{2}$/, {
     message: 'recurringEndDate must be a YYYY-MM-DD date',
   })
+  @IsDateKey()
   @IsOptional()
   recurringEndDate?: string;
 

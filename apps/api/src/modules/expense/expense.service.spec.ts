@@ -129,6 +129,9 @@ function makeDb(opts: { currency?: string; approvers?: number } = {}) {
       count: jest.fn().mockResolvedValue(opts.approvers ?? 3),
     },
     auditLog: {
+      findFirst: jest.fn(({ where }: any) =>
+        Promise.resolve(audits.find((a) => matches(a, where)) ?? null),
+      ),
       create: jest.fn(({ data }: any) => {
         audits.push(data);
         return Promise.resolve(data);
@@ -385,6 +388,18 @@ describe('ExpenseService.create (BE-FIN-32, -13, D9)', () => {
     expect(codeOf(err)).toBe('EXPENSE_RECURRING_INVALID');
   });
 
+  it.each(['2026-02-31', '2026-13-01'])(
+    'refuses %s instead of rolling the date',
+    async (day) => {
+      const db = makeDb();
+      const err = await service(db)
+        .create('r-1', { ...base, expenseDate: day }, 'u-asha')
+        .catch((e) => e);
+      expect(err.status).toBe(400);
+      expect(db.expenses).toHaveLength(0);
+    },
+  );
+
   it('refuses a hidden category and another business’s category', async () => {
     const db = makeDb();
     const hidden = await service(db)
@@ -552,6 +567,19 @@ describe('ExpenseService approvals (BE-FIN-11, -12, D8)', () => {
     expect(codeOf(err)).toBe('EXPENSE_STATUS_CHANGED');
   });
 
+  it('editing a colleague’s expense makes you an author: you can’t approve it (D8)', async () => {
+    const db = makeDb({ approvers: 3 });
+    seed(db, { id: 'e-1', createdBy: 'u-asha' });
+    await service(db).update('r-1', 'e-1', { amount: 50000 }, 'u-ravi');
+    const err = await service(db)
+      .approve('r-1', 'e-1', 'u-ravi')
+      .catch((e) => e);
+    expect(codeOf(err)).toBe('EXPENSE_SELF_APPROVAL');
+    // Someone who didn't touch it can.
+    const row = await service(db).approve('r-1', 'e-1', 'u-priya');
+    expect(row.status).toBe('approved');
+  });
+
   it('acts only inside the caller’s business', async () => {
     const db = makeDb();
     seed(db, { id: 'e-x', restaurantId: 'r-2' });
@@ -629,6 +657,24 @@ describe('ExpenseService edits and repeats (BE-FIN-12, -13)', () => {
     expect(row.isRecurring).toBe(false);
     expect(row.status).toBe('approved');
     expect(db.audits.at(-1)).toMatchObject({ action: 'STOP_RECURRING' });
+  });
+
+  it('a generated copy can’t move onto a date another copy already holds', async () => {
+    const db = makeDb();
+    seed(db, {
+      id: 'c-1',
+      recurringSourceId: 'tpl',
+      expenseDate: D('2026-10-03'),
+    });
+    seed(db, {
+      id: 'c-2',
+      recurringSourceId: 'tpl',
+      expenseDate: D('2026-11-03'),
+    });
+    const err = await service(db)
+      .update('r-1', 'c-2', { expenseDate: '2026-10-03' }, 'u-ravi')
+      .catch((e) => e);
+    expect(codeOf(err)).toBe('EXPENSE_RECURRING_INVALID');
   });
 
   it('a repeat end before the expense date is 400', async () => {

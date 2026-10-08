@@ -1,6 +1,10 @@
 import { IsOptional, IsString, Matches } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
-import type { ExpenseStatus, RecurringFrequency } from '@ocopus/domain';
+import type {
+  ExpensePaymentMethod,
+  ExpenseStatus,
+  RecurringFrequency,
+} from '@ocopus/domain';
 
 /**
  * Finance reads on expenses (PRD 13 §5.3, BE-FIN-05/-08/-16/-22/-33).
@@ -164,7 +168,7 @@ export class ExpenseRowDto {
   amount: number;
   currency: string;
   expenseDate: string;
-  paymentMethod: string;
+  paymentMethod: ExpensePaymentMethod;
   vendorName: string | null;
   vendorContact: string | null;
   receiptUrl: string | null;

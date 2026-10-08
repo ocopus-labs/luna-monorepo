@@ -314,6 +314,10 @@ export const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
     PERMISSIONS.INVENTORY.READ,
     PERMISSIONS.SCHEDULING.READ,
     PERMISSIONS.SCHEDULING.RESERVE,
+    // Staff read and add expenses (finance-brief §3), so the assistant/MCP
+    // tools match the REST routes; approving stays MANAGER+.
+    PERMISSIONS.EXPENSE.READ,
+    PERMISSIONS.EXPENSE.CREATE,
     // Business-type specific
     PERMISSIONS.RESTAURANT.MANAGE_TABLES,
     PERMISSIONS.SALON.MANAGE_APPOINTMENTS,

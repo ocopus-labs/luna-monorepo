@@ -2,6 +2,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { EXPENSE_PAYMENT_METHODS } from '@ocopus/domain';
 import { McpContext } from '../interfaces';
+import { isDateKey } from 'src/lib/common/decorators/is-date-key.decorator';
 
 const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
 const STATUS_LIST =
@@ -127,13 +128,14 @@ export function registerExpenseTools(server: McpServer, ctx: McpContext) {
           .number()
           .min(0.01)
           .max(99_999_999.99)
-          .refine((n) => Math.round(n * 100) === n * 100, {
+          .refine((n) => Math.abs(Math.round(n * 100) - n * 100) < 1e-6, {
             message: 'At most 2 decimal places',
           })
           .describe('Amount in the business currency'),
         expenseDate: z
           .string()
           .regex(DATE_KEY)
+          .refine(isDateKey, { message: 'Not a real calendar date' })
           .describe('The day on the receipt, YYYY-MM-DD'),
         paymentMethod: z
           .enum(EXPENSE_PAYMENT_METHODS)

@@ -401,6 +401,7 @@
         "properties": {
           "expectedUpdatedAt": {
             "description": "The `updatedAt` the reviewer saw; a later edit is 409 `EXPENSE_STATUS_CHANGED`.",
+            "format": "date-time",
             "type": "string"
           },
           "notes": {
@@ -2910,10 +2911,12 @@
       "CreateExpenseDto": {
         "properties": {
           "amount": {
+            "maximum": 99999999.99,
             "minimum": 0.01,
             "type": "number"
           },
           "categoryId": {
+            "minLength": 1,
             "type": "string"
           },
           "description": {
@@ -2978,6 +2981,7 @@
             "type": "array"
           },
           "taxAmount": {
+            "maximum": 99999999.99,
             "minimum": 0,
             "type": "number"
           },
@@ -2988,6 +2992,7 @@
           },
           "title": {
             "maxLength": 100,
+            "minLength": 1,
             "type": "string"
           },
           "vendorContact": {
@@ -5476,6 +5481,14 @@
             "type": "object"
           },
           "paymentMethod": {
+            "enum": [
+              "other",
+              "upi",
+              "cash",
+              "card",
+              "bank_transfer",
+              "cheque"
+            ],
             "type": "string"
           },
           "receiptNumber": {
@@ -7154,6 +7167,7 @@
         "properties": {
           "expectedUpdatedAt": {
             "description": "The `updatedAt` the reviewer saw; a later edit is 409 `EXPENSE_STATUS_CHANGED`.",
+            "format": "date-time",
             "type": "string"
           },
           "notes": {
@@ -10517,9 +10531,12 @@
         "properties": {
           "expectedUpdatedAt": {
             "description": "The `updatedAt` the reviewer saw; a later edit is 409 `EXPENSE_STATUS_CHANGED`.",
+            "format": "date-time",
             "type": "string"
           },
           "reason": {
+            "maxLength": 500,
+            "minLength": 1,
             "type": "string"
           }
         },
@@ -12861,10 +12878,12 @@
       "UpdateExpenseDto": {
         "properties": {
           "amount": {
+            "maximum": 99999999.99,
             "minimum": 0.01,
             "type": "number"
           },
           "categoryId": {
+            "minLength": 1,
             "type": "string"
           },
           "description": {
@@ -12873,6 +12892,7 @@
           },
           "expectedUpdatedAt": {
             "description": "The `updatedAt` the editor read. When sent and the row changed since,\nthe edit is refused with 409 `EXPENSE_STATUS_CHANGED`.",
+            "format": "date-time",
             "type": "string"
           },
           "expenseDate": {
@@ -12933,6 +12953,7 @@
             "type": "array"
           },
           "taxAmount": {
+            "maximum": 99999999.99,
             "minimum": 0,
             "type": "number"
           },
@@ -12943,6 +12964,7 @@
           },
           "title": {
             "maxLength": 100,
+            "minLength": 1,
             "type": "string"
           },
           "vendorContact": {
@@ -19958,8 +19980,12 @@
           {
             "in": "query",
             "name": "all",
-            "required": true,
+            "required": false,
             "schema": {
+              "enum": [
+                "true",
+                "false"
+              ],
               "type": "string"
             }
           }
@@ -20212,7 +20238,14 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "CSV of the matching expenses."
           }
         },
         "summary": "CSV of expenses (BE-FIN-16): every matching row (413 `EXPORT_TOO_LARGE`\npast the limit), `status` as a comma list, calendar dates, currency\ncolumn. ACCOUNTANT may download it (D3).",
@@ -20490,7 +20523,7 @@
               }
             }
           },
-          "required": true
+          "required": false
         },
         "responses": {
           "200": {
@@ -20539,7 +20572,7 @@
               }
             }
           },
-          "required": true
+          "required": false
         },
         "responses": {
           "200": {
