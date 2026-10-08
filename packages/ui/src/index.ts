@@ -136,7 +136,11 @@ export {
   type CanvasArea,
   type CanvasPatch,
 } from './floor-canvas/FloorCanvas.svelte';
-export { default as TableShape, type CanvasTable, type CanvasTone } from './floor-canvas/TableShape.svelte';
+export {
+  default as TableShape,
+  type CanvasTable,
+  type CanvasTone,
+} from './floor-canvas/TableShape.svelte';
 export { default as FixtureShape, type CanvasFixture } from './floor-canvas/FixtureShape.svelte';
 export { default as SelectionHandles, type Handle } from './floor-canvas/SelectionHandles.svelte';
 export { default as AlignmentGuides } from './floor-canvas/AlignmentGuides.svelte';
@@ -147,3 +151,16 @@ export {
   type TimelineTone,
 } from './timeline/Timeline.svelte';
 export { default as DateStepper } from './date-stepper/DateStepper.svelte';
+
+// Finance (finance-brief §6)
+export { default as FigureStrip, type Figure } from './finance/FigureStrip.svelte';
+export { default as PeriodStepper } from './finance/PeriodStepper.svelte';
+export { default as LedgerTable, type LedgerRow } from './finance/LedgerTable.svelte';
+export {
+  default as DenominationCounter,
+  type DenominationRow,
+} from './finance/DenominationCounter.svelte';
+
+// Charts (EvilCharts SV look; see charts/NOTICE.md)
+export { default as StackedBar, type StackedSegment } from './charts/StackedBar.svelte';
+export { chartToneClass, type ChartTone } from './charts/tones';

@@ -113,7 +113,7 @@ function setup(
       amount: 4000,
     }),
   };
-  const cashDrawer = new CashDrawerService(db.client, {} as never);
+  const cashDrawer = new CashDrawerService(db.client);
   const service = new PaymentService(
     db.client,
     {
@@ -428,8 +428,43 @@ describe('processRefund through the gateway (ORD-05)', () => {
     expect(order()).toMatchObject({ paymentStatus: 'partially_refunded' });
   });
 
-  it('local refund: a pending gateway refund still counts against what is refundable', async () => {
-    const { service } = setup({
+  it('a cash refund takes the drawer lock last: orders, payments, then the drawer', async () => {
+    const { db, service } = setup({ payments: [rzpPayment()] });
+    const res = await service.processRefund('r-1', 'p-rzp', 'mgr-1', {
+      amount: 30,
+      idempotencyKey: rk(),
+      refundMethod: 'cash',
+    });
+    expect(db.lockLog).toEqual(['orders', 'payments', 'cash_drawer']);
+    expect(res).toMatchObject({ drawerRecorded: true });
+  });
+
+  it('a cash refund with no drawer open still refunds, and says the drawer did not record it (BE-FIN-24)', async () => {
+    const { db, service } = setup({
+      payments: [rzpPayment()],
+      cashDrawerSessions: [],
+    });
+    const res = await service.processRefund('r-1', 'p-rzp', 'mgr-1', {
+      amount: 30,
+      idempotencyKey: rk(),
+      refundMethod: 'cash',
+    });
+    expect(res).toMatchObject({ drawerRecorded: false, refundAmount: 30 });
+    expect(db.refunds[0]).toMatchObject({ status: 'completed' });
+  });
+
+  it('a refund that is not cash reports no drawer flag', async () => {
+    const { service } = setup({ payments: [rzpPayment()] });
+    const res = await service.processRefund('r-1', 'p-rzp', 'mgr-1', {
+      amount: 10,
+      idempotencyKey: rk(),
+      refundMethod: 'other',
+    });
+    expect(res).not.toHaveProperty('drawerRecorded');
+  });
+
+  it('local refund: a pending gateway refund blocks every other refund on it (D4, BE-FIN-09)', async () => {
+    const { db, service } = setup({
       payments: [rzpPayment()],
       refunds: [
         {
@@ -450,11 +485,38 @@ describe('processRefund through the gateway (ORD-05)', () => {
 
     await expect(
       service.processRefund('r-1', 'p-rzp', 'mgr-1', {
+        amount: 10,
+        idempotencyKey: rk(),
+        refundMethod: 'cash',
+      }),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: expect.objectContaining({ code: 'REFUND_IN_PROGRESS' }),
+    });
+    // Nothing moved: no refund row, no drawer cash-out.
+    expect(db.refunds).toHaveLength(1);
+    expect(db.cashDrawerSessions[0].cashOut).toEqual([]);
+
+    // Once the gateway refund completes, a cash refund within what is left
+    // (100 - 80 = 20) goes through.
+    db.refunds[0].status = 'completed';
+    db.payments[0].refunds = [{ id: 'ref-live', amount: 80 }];
+    db.payments[0].status = 'partially_refunded';
+    await expect(
+      service.processRefund('r-1', 'p-rzp', 'mgr-1', {
         amount: 30,
         idempotencyKey: rk(),
         refundMethod: 'cash',
       }),
     ).rejects.toThrow('exceeds refundable amount (20)');
+    await service.processRefund('r-1', 'p-rzp', 'mgr-1', {
+      amount: 20,
+      idempotencyKey: rk(),
+      refundMethod: 'cash',
+    });
+    expect(db.cashDrawerSessions[0].cashOut).toEqual([
+      expect.objectContaining({ type: 'refund', amount: 20 }),
+    ]);
   });
 
   it('refunding an order-level overpayment (items removed after payment) leaves the order exactly paid', async () => {

@@ -25,7 +25,7 @@ import { Prisma } from '@prisma/client';
 
 type Row = Record<string, any>;
 type Where = Record<string, any>;
-export type LockTable = 'orders' | 'payments';
+export type LockTable = 'orders' | 'payments' | 'cash_drawer';
 
 let clock = Date.parse('2026-10-01T00:00:00.000Z');
 const tick = () => new Date((clock += 1000));
@@ -87,6 +87,35 @@ function matches(row: Row, where: Where = {}): boolean {
 
 const clone = <T>(v: T): T => structuredClone(v);
 
+/**
+ * `groupBy` / `aggregate` over in-memory rows (the finance summaries,
+ * BE-FIN-10/-25): `_count._all` and `_sum.<field>` (null for an empty set,
+ * like Postgres).
+ */
+type AggArgs = {
+  by?: string[];
+  _sum?: Record<string, boolean>;
+};
+function aggregateRows(rows: Row[], args: AggArgs, keepEmpty: boolean): Row[] {
+  const by = args.by ?? [];
+  const groups = new Map<string, Row[]>();
+  for (const r of rows) {
+    const key = JSON.stringify(by.map((k) => r[k] ?? null));
+    groups.set(key, [...(groups.get(key) ?? []), r]);
+  }
+  if (keepEmpty && groups.size === 0) groups.set('[]', []);
+  return [...groups.values()].map((rs) => ({
+    ...Object.fromEntries(by.map((k) => [k, rs[0]?.[k] ?? null])),
+    _count: { _all: rs.length },
+    _sum: Object.fromEntries(
+      Object.keys(args._sum ?? {}).map((f) => [
+        f,
+        rs.length ? rs.reduce((sum, r) => sum + Number(r[f] ?? 0), 0) : null,
+      ]),
+    ),
+  }));
+}
+
 export interface FakeMoneyDb {
   orders: Row[];
   payments: Row[];
@@ -126,6 +155,7 @@ export function createFakeMoneyDb(seed: {
   const lockHooks: Record<LockTable, Array<(id: string) => void>> = {
     orders: [],
     payments: [],
+    cash_drawer: [],
   };
   const db: FakeMoneyDb = {
     orders: (seed.orders ?? []).map((o) => ({
@@ -137,6 +167,7 @@ export function createFakeMoneyDb(seed: {
     })),
     payments: (seed.payments ?? []).map((p) => ({
       deletedAt: null,
+      currency: 'INR',
       refunds: [],
       idempotencyKey: null,
       updatedAt: tick(),
@@ -225,6 +256,16 @@ export function createFakeMoneyDb(seed: {
       Object.keys(select).map((k) => [k, (row as Row)[k]]),
     );
   };
+  // A refund `where` may filter on its payment (`payment: { deletedAt: null }`).
+  const refundsMatching = (where: Where = {}) => {
+    const { payment: paymentWhere, ...rest } = where;
+    return db.refunds.filter((r) => {
+      if (!matches(r, rest)) return false;
+      if (!paymentWhere) return true;
+      const p = db.payments.find((x) => x.id === r.paymentId);
+      return !!p && matches(p, paymentWhere);
+    });
+  };
   const client = {
     $queryRawUnsafe: (sql: string, id: string, restaurantId: string) => {
       // BE-ORD-11: the daily order number counter (INSERT … ON CONFLICT).
@@ -242,6 +283,15 @@ export function createFakeMoneyDb(seed: {
       }
       if (!/FOR UPDATE/i.test(sql)) {
         throw new Error(`fake-money-db: lock query is not FOR UPDATE: ${sql}`);
+      }
+      // BE-FIN-03: the open drawer session lock (`restaurant_id = $1`).
+      if (sql.includes('"cash_drawer_sessions"')) {
+        db.locks += 1;
+        db.lockLog.push('cash_drawer');
+        const open = db.cashDrawerSessions.find(
+          (c) => c.restaurantId === id && c.status === 'open',
+        );
+        return Promise.resolve(open ? [{ id: open.id }] : []);
       }
       const lockTable: LockTable = sql.includes('"orders"')
         ? 'orders'
@@ -315,6 +365,24 @@ export function createFakeMoneyDb(seed: {
       },
       findMany: ({ where }: { where: Where }) =>
         Promise.resolve(clone(db.payments.filter((p) => matches(p, where)))),
+      count: ({ where }: { where: Where }) =>
+        Promise.resolve(db.payments.filter((p) => matches(p, where)).length),
+      groupBy: (args: AggArgs & { where: Where }) =>
+        Promise.resolve(
+          aggregateRows(
+            db.payments.filter((p) => matches(p, args.where)),
+            args,
+            false,
+          ),
+        ),
+      aggregate: (args: AggArgs & { where: Where }) =>
+        Promise.resolve(
+          aggregateRows(
+            db.payments.filter((p) => matches(p, args.where)),
+            args,
+            true,
+          )[0],
+        ),
       create: ({ data }: { data: Row }) => {
         const row = {
           id: `p-new-${++paymentSeq}`,
@@ -468,6 +536,14 @@ export function createFakeMoneyDb(seed: {
         ),
       count: ({ where }: { where: Where }) =>
         Promise.resolve(db.refunds.filter((r) => matches(r, where)).length),
+      groupBy: (args: AggArgs & { where: Where }) =>
+        Promise.resolve(
+          aggregateRows(refundsMatching(args.where), args, false),
+        ),
+      aggregate: (args: AggArgs & { where: Where }) =>
+        Promise.resolve(
+          aggregateRows(refundsMatching(args.where), args, true)[0],
+        ),
       updateMany: ({ where, data }: { where: Where; data: Row }) => {
         const rows = db.refunds.filter((r) => matches(r, where));
         // @updatedAt: the loyalty refund-reversal cron pages on it.

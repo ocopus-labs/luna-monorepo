@@ -40,6 +40,11 @@ export class CreatePaymentResponseDto {
   change?: number;
   orderPaymentStatus: OrderPaymentStatus;
   remainingBalance: number;
+  /**
+   * Cash payments only (BE-FIN-24): false when no cash drawer was open, so
+   * this cash is in no drawer's reconciliation.
+   */
+  drawerRecorded?: boolean;
 }
 
 export class ConfirmSelfReportResponseDto {
@@ -70,4 +75,9 @@ export class RefundResponseDto {
   resumedPendingRefund?: boolean;
   /** True when an `idempotencyKey` retry returned the existing refund. */
   idempotentReplay?: boolean;
+  /**
+   * Cash refunds only (BE-FIN-24): false when no cash drawer was open, so
+   * this cash-out is in no drawer's reconciliation.
+   */
+  drawerRecorded?: boolean;
 }

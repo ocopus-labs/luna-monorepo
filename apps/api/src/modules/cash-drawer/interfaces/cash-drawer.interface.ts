@@ -6,6 +6,8 @@ export interface CashTransaction {
   orderNumber?: string;
   paymentId?: string;
   description?: string;
+  /** True for the cash part of a split payment. */
+  split?: boolean;
   performedBy: string;
   performedAt: string;
 }

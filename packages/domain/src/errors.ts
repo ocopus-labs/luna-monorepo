@@ -26,6 +26,7 @@ export type ErrorArea =
   | 'tables'
   | 'payments'
   | 'refunds'
+  | 'finance'
   | 'customer'
   | 'assistant'
   | 'socket';
@@ -800,6 +801,44 @@ export const ERROR_CODES = {
     httpStatus: 422,
     area: 'refunds',
     description: 'The gateway refused the refund.',
+  },
+
+  // ── Finance: cash drawer, payment reports (PRD 13) ───────────────────
+  DRAWER_ALREADY_OPEN: {
+    httpStatus: 409,
+    area: 'finance',
+    description:
+      'A cash drawer session is already open for this business (one drawer per business). `details.sessionId` is the open session.',
+  },
+  DRAWER_NOT_OPEN: {
+    httpStatus: 409,
+    area: 'finance',
+    description:
+      'No cash drawer session is open, or the one the client meant (`sessionId`) was closed by someone else first.',
+  },
+  DRAWER_COUNT_MISMATCH: {
+    httpStatus: 400,
+    area: 'finance',
+    description:
+      'The close count is invalid: an unknown denomination, a negative or fractional count, or notes and coins that do not add up to `actualAmount`.',
+  },
+  DRAWER_NOTE_REQUIRED: {
+    httpStatus: 400,
+    area: 'finance',
+    description:
+      'The counted cash differs from the expected amount by at least the variance threshold and no close note was given. `details` = {threshold, difference}.',
+  },
+  FINANCE_RANGE_INVALID: {
+    httpStatus: 400,
+    area: 'finance',
+    description:
+      'A finance date range is not two `YYYY-MM-DD` dates with `from <= to` spanning at most 366 days.',
+  },
+  EXPORT_TOO_LARGE: {
+    httpStatus: 413,
+    area: 'finance',
+    description:
+      'The export would exceed the row limit. `details` = {limit, rows}; narrow the range.',
   },
 
   // ── Customer storefront ──────────────────────────────────────────────

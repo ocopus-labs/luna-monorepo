@@ -151,9 +151,10 @@ export class ProcessRefundDto {
   @Max(999999.99)
   amount: number;
 
+  /** Optional, at most 500 characters (BE-FIN-34). */
   @IsOptional()
   @IsString()
-  @MaxLength(1000)
+  @MaxLength(500) // REFUND_REASON_MAX_LENGTH (a literal so the OpenAPI plugin documents it)
   reason?: string;
 
   @IsEnum(PAYMENT_METHODS)

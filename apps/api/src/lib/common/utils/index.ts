@@ -17,3 +17,4 @@ export * from './business-today.util';
 export * from './business-settings.util';
 export * from './qr-throttle.util';
 export * from './daily-number.util';
+export * from './finance-range.util';

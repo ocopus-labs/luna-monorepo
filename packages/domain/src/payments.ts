@@ -46,7 +46,7 @@ export const PAYMENT_STATUSES = [
 ] as const;
 export type PaymentRowStatus = (typeof PAYMENT_STATUSES)[number];
 
-/** Statuses `UpdatePaymentStatusDto` and the list filter accept (no `cancelled`). */
+/** Statuses `UpdatePaymentStatusDto` accepts (no `cancelled`; the finance list filter takes every `PAYMENT_STATUSES` value). */
 export const SETTABLE_PAYMENT_STATUSES = [
   'pending',
   'completed',
