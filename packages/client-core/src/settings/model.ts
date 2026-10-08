@@ -1,0 +1,549 @@
+import type { Schema } from '@ocopus/contract';
+import {
+  BUSINESS_GATEWAYS,
+  GATEWAY_ISSUES,
+  ONLINE_PAYMENT_METHODS,
+  PAYMENTS_READINESS_STATUSES,
+  SETTINGS_SECTIONS,
+  type BusinessGateway,
+  type GatewayIssue,
+  type OnlinePaymentMethod,
+  type PaymentsReadinessStatus,
+  type SettingsSection,
+} from '@ocopus/domain';
+
+/**
+ * Tenant settings (PRD 16): what each section reads, with its save version
+ * (BE-SET-02). Parsers are defensive (old rows, untyped JSON blobs) and always
+ * return a complete shape, so a form never seeds from `undefined`.
+ */
+
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+const str = (v: unknown, fallback = ''): string => (typeof v === 'string' ? v : fallback);
+const num = (v: unknown, fallback = 0): number =>
+  typeof v === 'number' && Number.isFinite(v) ? v : fallback;
+const bool = (v: unknown, fallback = false): boolean => (typeof v === 'boolean' ? v : fallback);
+const strings = (v: unknown): string[] =>
+  Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+const version = (v: unknown): number =>
+  typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : 0;
+const settingsOf = (raw: unknown): Record<string, unknown> =>
+  isRecord(raw) && isRecord(raw.settings) ? raw.settings : isRecord(raw) ? raw : {};
+
+/** `settings.versions` from a business row, every section present. */
+export function parseSectionVersions(settings: unknown): Record<SettingsSection, number> {
+  const v = isRecord(settings) && isRecord(settings.versions) ? settings.versions : {};
+  return Object.fromEntries(SETTINGS_SECTIONS.map((s) => [s, version(v[s])])) as Record<
+    SettingsSection,
+    number
+  >;
+}
+
+// ── General (business row) ───────────────────────────────────────────────
+
+export interface SettingsBusiness {
+  readonly id: string;
+  readonly name: string;
+  readonly slug: string;
+  readonly type: string;
+  readonly status: string;
+  readonly logo: string | null;
+  readonly description: string;
+  readonly address: {
+    readonly street: string;
+    readonly city: string;
+    readonly state: string;
+    readonly postalCode: string;
+    readonly country: string;
+  };
+  readonly phone: string;
+  readonly email: string;
+  readonly website: string;
+  readonly timezone: string;
+  readonly currency: string;
+  /** `settings.taxRate` as the decimal string the API stores. */
+  readonly taxRate: string;
+  readonly businessHours: Readonly<
+    Record<string, { open: string; close: string; isClosed: boolean }>
+  > | null;
+  readonly paymentMethods: readonly string[] | null;
+  /** `null` = never decided; 0 is a decision. */
+  readonly serviceCharge: number | null;
+  readonly palette: string;
+  readonly versions: Readonly<Record<SettingsSection, number>>;
+}
+
+export function parseSettingsBusiness(raw: unknown): SettingsBusiness {
+  const b = isRecord(raw) && isRecord(raw.business) ? raw.business : isRecord(raw) ? raw : {};
+  if (typeof b.id !== 'string') throw new TypeError('Business: missing id');
+  const address = isRecord(b.address) ? b.address : {};
+  const contact = isRecord(b.contact) ? b.contact : {};
+  const s = isRecord(b.settings) ? b.settings : {};
+  const hours = isRecord(s.businessHours) ? s.businessHours : null;
+  const sc = s.serviceCharge;
+  return {
+    id: b.id,
+    name: str(b.name),
+    slug: str(b.slug),
+    type: str(b.type, 'restaurant'),
+    status: str(b.status, 'active'),
+    logo: typeof b.logo === 'string' && b.logo ? b.logo : null,
+    description: str(b.description),
+    address: {
+      street: str(address.street),
+      city: str(address.city),
+      state: str(address.state),
+      postalCode: str(address.postalCode),
+      country: str(address.country, 'IN'),
+    },
+    phone: str(contact.phone),
+    email: str(contact.email),
+    website: str(contact.website),
+    timezone: str(b.timezone, str(s.timezone, 'Asia/Kolkata')),
+    currency: str(b.currency, str(s.currency, 'INR')),
+    taxRate: typeof s.taxRate === 'number' ? String(s.taxRate) : str(s.taxRate, '0'),
+    businessHours: hours
+      ? Object.fromEntries(
+          Object.entries(hours).flatMap(([day, v]) =>
+            isRecord(v)
+              ? [[day, { open: str(v.open), close: str(v.close), isClosed: v.isClosed === true }]]
+              : [],
+          ),
+        )
+      : null,
+    paymentMethods: Array.isArray(s.paymentMethods) ? strings(s.paymentMethods) : null,
+    serviceCharge: typeof sc === 'number' && Number.isFinite(sc) ? sc : null,
+    palette: str(s.palette, 'ledger'),
+    versions: parseSectionVersions(s),
+  };
+}
+
+// ── Tax ─────────────────────────────────────────────────────────────────
+
+export interface TaxSettingsView {
+  readonly enabled: boolean;
+  readonly regime: string;
+  readonly registrationNumber: string;
+  readonly legalName: string;
+  readonly regionCode: string;
+  readonly regionName: string;
+  readonly defaultTaxRate: number;
+  readonly invoicePrefix: string;
+  readonly financialYearStart: number;
+  readonly gstConfig: {
+    readonly compositionScheme: boolean;
+    readonly placeOfSupply: string;
+    readonly eInvoiceEnabled: boolean;
+    readonly autoGenerateEinvoice: boolean;
+  };
+  readonly version: number;
+}
+
+export function parseTaxSettingsView(raw: unknown): TaxSettingsView {
+  const s = settingsOf(raw);
+  const gst = isRecord(s.gstConfig) ? s.gstConfig : {};
+  return {
+    enabled: bool(s.enabled),
+    regime: str(s.regime, 'custom'),
+    registrationNumber: str(s.registrationNumber),
+    legalName: str(s.legalName),
+    regionCode: str(s.regionCode),
+    regionName: str(s.regionName),
+    defaultTaxRate: num(s.defaultTaxRate),
+    invoicePrefix: str(s.invoicePrefix, 'INV'),
+    financialYearStart: num(s.financialYearStart, 4) || 4,
+    gstConfig: {
+      compositionScheme: bool(gst.compositionScheme),
+      placeOfSupply: str(gst.placeOfSupply),
+      eInvoiceEnabled: bool(gst.eInvoiceEnabled),
+      autoGenerateEinvoice: bool(gst.autoGenerateEinvoice),
+    },
+    version: version(s.version),
+  };
+}
+
+// ── UPI and QR ordering ─────────────────────────────────────────────────
+
+export interface UpiSettingsView {
+  readonly enabled: boolean;
+  readonly vpa: string;
+  readonly merchantName: string;
+  readonly version: number;
+}
+
+export function parseUpiSettingsView(raw: unknown): UpiSettingsView {
+  const s = settingsOf(raw);
+  return {
+    enabled: bool(s.enabled),
+    vpa: str(s.vpa),
+    merchantName: str(s.merchantName),
+    version: version(s.version),
+  };
+}
+
+export interface QrOrderingSettings {
+  readonly selfOrderEnabled: boolean;
+  readonly requirePrepayment: boolean;
+  /** BE-OO-25, default on. */
+  readonly qrRequireSeated: boolean;
+  /** BE-OO-26, default off. */
+  readonly qrTablePin: boolean;
+  /** BE-OO-30: null = off, 0 = every order. */
+  readonly qrPrepayAbove: number | null;
+  readonly version: number;
+}
+
+export function parseQrOrderingSettings(raw: unknown): QrOrderingSettings {
+  const s = settingsOf(raw);
+  const above = s.qrPrepayAbove;
+  return {
+    selfOrderEnabled: bool(s.selfOrderEnabled, true),
+    requirePrepayment: bool(s.requirePrepayment),
+    qrRequireSeated: bool(s.qrRequireSeated, true),
+    qrTablePin: bool(s.qrTablePin),
+    qrPrepayAbove: typeof above === 'number' && Number.isFinite(above) ? above : null,
+    version: version(s.version),
+  };
+}
+
+// ── Online store ────────────────────────────────────────────────────────
+
+export interface OnlineStoreSettings {
+  readonly enabled: boolean;
+  readonly acceptsTakeaway: boolean;
+  /** Delivery is deferred at launch: kept as stored, never shown (D5). */
+  readonly acceptsDelivery: boolean;
+  readonly minOrderAmount: number;
+  readonly acceptedPaymentMethods: readonly OnlinePaymentMethod[];
+  readonly estimatedPrepTime: number;
+  readonly authEnabled: boolean;
+  readonly version: number;
+}
+
+export function parseOnlineStoreSettings(raw: unknown): OnlineStoreSettings {
+  const s = settingsOf(raw);
+  return {
+    enabled: bool(s.enabled),
+    acceptsTakeaway: bool(s.acceptsTakeaway, true),
+    acceptsDelivery: bool(s.acceptsDelivery),
+    minOrderAmount: num(s.minOrderAmount),
+    acceptedPaymentMethods: strings(s.acceptedPaymentMethods).filter(
+      (m): m is OnlinePaymentMethod => (ONLINE_PAYMENT_METHODS as readonly string[]).includes(m),
+    ),
+    estimatedPrepTime: num(s.estimatedPrepTime, 30) || 30,
+    authEnabled: bool(s.authEnabled),
+    version: version(s.version),
+  };
+}
+
+// ── Loyalty ─────────────────────────────────────────────────────────────
+
+export interface LoyaltyProgramme {
+  readonly enabled: boolean;
+  readonly pointsPerUnit: number;
+  readonly redemptionRate: number;
+  readonly minimumRedemption: number;
+  /** null = never. */
+  readonly pointsExpiryDays: number | null;
+  readonly version: number;
+}
+
+export function parseLoyaltyProgramme(raw: unknown): LoyaltyProgramme {
+  const s = settingsOf(raw);
+  const expiry = s.pointsExpiryDays;
+  return {
+    enabled: bool(s.enabled),
+    pointsPerUnit: num(s.pointsPerUnit, 1),
+    redemptionRate: num(s.redemptionRate, 0.1),
+    minimumRedemption: num(s.minimumRedemption, 100),
+    pointsExpiryDays:
+      typeof expiry === 'number' && Number.isInteger(expiry) && expiry > 0 ? expiry : null,
+    version: version(s.version),
+  };
+}
+
+// ── Payments readiness and credentials ───────────────────────────────────
+
+export type PaymentsReadinessView = Schema<'PaymentsReadinessDto'>;
+export type GatewayReadinessView = Schema<'GatewayReadinessDto'>;
+
+export function parsePaymentsReadiness(raw: unknown): PaymentsReadinessView {
+  const r = isRecord(raw) ? raw : {};
+  const upi = isRecord(r.upi) ? r.upi : {};
+  const list = Array.isArray(r.gateways) ? r.gateways : [];
+  const gateways = BUSINESS_GATEWAYS.map((provider): GatewayReadinessView => {
+    const g = list.find((x) => isRecord(x) && x.provider === provider);
+    const row = isRecord(g) ? g : {};
+    return {
+      provider,
+      source:
+        row.source === 'business' || row.source === 'platform' ? row.source : ('none' as const),
+      enabled: bool(row.enabled),
+      mode: row.mode === 'live' ? 'live' : 'test',
+      hasSecretKey: bool(row.hasSecretKey),
+      hasWebhookSecret: bool(row.hasWebhookSecret),
+      lastVerifiedAt: typeof row.lastVerifiedAt === 'string' ? row.lastVerifiedAt : null,
+      ready: bool(row.ready),
+      issues: strings(row.issues).filter((i): i is GatewayIssue =>
+        (GATEWAY_ISSUES as readonly string[]).includes(i),
+      ),
+    };
+  });
+  const status = (PAYMENTS_READINESS_STATUSES as readonly string[]).includes(str(r.status))
+    ? (r.status as PaymentsReadinessStatus)
+    : 'not_configured';
+  const active = (BUSINESS_GATEWAYS as readonly string[]).includes(str(r.activeProvider))
+    ? (r.activeProvider as BusinessGateway)
+    : null;
+  return {
+    ready: bool(r.ready),
+    status,
+    activeProvider: active,
+    platformCollect: bool(r.platformCollect),
+    gateways,
+    upi: { enabled: bool(upi.enabled), hasVpa: bool(upi.hasVpa), ready: bool(upi.ready) },
+    testModeBlocks: bool(r.testModeBlocks),
+    qrCheckout: bool(r.qrCheckout),
+    qrPaymentPath: bool(r.qrPaymentPath),
+  };
+}
+
+export interface MaskedCredential {
+  readonly provider: BusinessGateway;
+  readonly enabled: boolean;
+  readonly mode: 'test' | 'live';
+  readonly publishableKey: string;
+  readonly keyId: string;
+  readonly secretKeyLastFour: string | null;
+  readonly hasSecretKey: boolean;
+  readonly hasWebhookSecret: boolean;
+  readonly lastVerifiedAt: string | null;
+  readonly source: 'business' | 'platform' | 'none';
+}
+
+export function parseMaskedCredentials(raw: unknown): MaskedCredential[] {
+  const list = isRecord(raw) && Array.isArray(raw.credentials) ? raw.credentials : [];
+  return BUSINESS_GATEWAYS.map((provider) => {
+    const found = list.find((c) => isRecord(c) && c.provider === provider);
+    const c = isRecord(found) ? found : {};
+    return {
+      provider,
+      enabled: bool(c.enabled),
+      mode: c.mode === 'live' ? ('live' as const) : ('test' as const),
+      publishableKey: str(c.publishableKey),
+      keyId: str(c.keyId),
+      secretKeyLastFour:
+        typeof c.secretKeyLastFour === 'string' && c.secretKeyLastFour ? c.secretKeyLastFour : null,
+      hasSecretKey: bool(c.hasSecretKey),
+      hasWebhookSecret: bool(c.hasWebhookSecret),
+      lastVerifiedAt: typeof c.lastVerifiedAt === 'string' ? c.lastVerifiedAt : null,
+      source:
+        c.source === 'business' || c.source === 'platform' ? c.source : ('none' as const),
+    };
+  });
+}
+
+// ── Features ────────────────────────────────────────────────────────────
+
+export interface FeatureRow {
+  readonly slug: string;
+  readonly label: string;
+  readonly description: string;
+  readonly minimumTier: 'FREE' | 'PRO' | 'ENTERPRISE';
+  readonly dependsOn: readonly string[];
+  readonly isCore: boolean;
+  readonly isEnabled: boolean;
+}
+
+export interface FeaturesView {
+  readonly enabledFeatures: readonly string[];
+  readonly coreFeatures: readonly string[];
+  readonly available: readonly FeatureRow[];
+  readonly extraSlots: number;
+  readonly extraSlotsUsed: number;
+  readonly tier: 'FREE' | 'PRO' | 'ENTERPRISE';
+  readonly businessType: string;
+  readonly graceActive: boolean;
+  readonly graceExpiresAt: string | null;
+}
+
+const tier = (v: unknown): 'FREE' | 'PRO' | 'ENTERPRISE' =>
+  v === 'PRO' || v === 'ENTERPRISE' ? v : 'FREE';
+
+export function parseFeaturesView(raw: unknown): FeaturesView {
+  const r = isRecord(raw) ? raw : {};
+  const list = Array.isArray(r.availableFeatures) ? r.availableFeatures : [];
+  return {
+    enabledFeatures: strings(r.enabledFeatures),
+    coreFeatures: strings(r.coreFeatures),
+    available: list.flatMap((f) =>
+      isRecord(f) && typeof f.slug === 'string'
+        ? [
+            {
+              slug: f.slug,
+              label: str(f.label, f.slug),
+              description: str(f.description),
+              minimumTier: tier(f.minimumTier),
+              dependsOn: strings(f.dependsOn),
+              isCore: f.isCore === true,
+              isEnabled: f.isEnabled === true,
+            },
+          ]
+        : [],
+    ),
+    extraSlots: num(r.extraSlots),
+    extraSlotsUsed: num(r.extraSlotsUsed),
+    tier: tier(r.tier),
+    businessType: str(r.businessType),
+    graceActive: r.graceActive === true,
+    graceExpiresAt: typeof r.graceExpiresAt === 'string' ? r.graceExpiresAt : null,
+  };
+}
+
+export interface FeatureChange {
+  readonly enabledFeatures: readonly string[];
+  readonly enabled: readonly string[];
+  readonly disabled: readonly string[];
+}
+
+export function parseFeatureChange(raw: unknown): FeatureChange {
+  const r = isRecord(raw) ? raw : {};
+  return {
+    enabledFeatures: strings(r.enabledFeatures),
+    enabled: strings(r.enabled),
+    disabled: strings(r.disabled),
+  };
+}
+
+export interface TypeChangePreview {
+  readonly currentType: string;
+  readonly newType: string;
+  readonly willBeDisabled: readonly { slug: string; label: string }[];
+  readonly willBeAdded: readonly { slug: string; label: string }[];
+  readonly newSlotLimit: number;
+}
+
+export function parseTypeChangePreview(raw: unknown): TypeChangePreview {
+  const r = isRecord(raw) ? raw : {};
+  const pairs = (v: unknown) =>
+    Array.isArray(v)
+      ? v.flatMap((x) =>
+          isRecord(x) && typeof x.slug === 'string'
+            ? [{ slug: x.slug, label: str(x.label, x.slug) }]
+            : [],
+        )
+      : [];
+  return {
+    currentType: str(r.currentType),
+    newType: str(r.newType),
+    willBeDisabled: pairs(r.willBeDisabled),
+    willBeAdded: pairs(r.willBeAdded),
+    newSlotLimit: num(r.newSlotLimit),
+  };
+}
+
+// ── Kitchen stations ────────────────────────────────────────────────────
+
+export interface StationRow {
+  readonly id: string;
+  readonly name: string;
+  readonly displayColor: string;
+  readonly categoryIds: readonly string[];
+  readonly sortOrder: number;
+  readonly isActive: boolean;
+}
+
+export function parseStationRows(raw: unknown): StationRow[] {
+  const list = Array.isArray(raw)
+    ? raw
+    : isRecord(raw) && Array.isArray(raw.stations)
+      ? raw.stations
+      : [];
+  return list
+    .flatMap((s) =>
+      isRecord(s) && typeof s.id === 'string'
+        ? [
+            {
+              id: s.id,
+              name: str(s.name),
+              displayColor: str(s.displayColor),
+              categoryIds: strings(s.categoryIds),
+              sortOrder: num(s.sortOrder),
+              isActive: s.isActive !== false,
+            },
+          ]
+        : [],
+    )
+    .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
+}
+
+export function parseUnassignedCategories(raw: unknown): { id: string; name: string }[] {
+  const list = Array.isArray(raw)
+    ? raw
+    : isRecord(raw) && Array.isArray(raw.categories)
+      ? raw.categories
+      : [];
+  return list.flatMap((c) =>
+    isRecord(c) && typeof c.id === 'string' ? [{ id: c.id, name: str(c.name) }] : [],
+  );
+}
+
+// ── API keys ────────────────────────────────────────────────────────────
+
+export interface ApiKeyRow {
+  readonly id: string;
+  readonly name: string;
+  readonly keyPrefix: string;
+  readonly scopes: readonly string[];
+  readonly permissions: readonly string[];
+  readonly lastUsedAt: string | null;
+  readonly expiresAt: string | null;
+  readonly isActive: boolean;
+  readonly createdAt: string | null;
+  readonly userId: string | null;
+  readonly userName: string | null;
+  readonly userEmail: string | null;
+}
+
+export function parseApiKeys(raw: unknown): ApiKeyRow[] {
+  const list = Array.isArray(raw)
+    ? raw
+    : isRecord(raw) && Array.isArray(raw.apiKeys)
+      ? raw.apiKeys
+      : isRecord(raw) && Array.isArray(raw.keys)
+        ? raw.keys
+        : [];
+  return list.flatMap((k) => {
+    if (!isRecord(k) || typeof k.id !== 'string') return [];
+    const user = isRecord(k.user) ? k.user : {};
+    const date = (v: unknown) => (typeof v === 'string' ? v : null);
+    return [
+      {
+        id: k.id,
+        name: str(k.name),
+        keyPrefix: str(k.keyPrefix),
+        scopes: strings(k.scopes),
+        permissions: strings(k.permissions),
+        lastUsedAt: date(k.lastUsedAt),
+        expiresAt: date(k.expiresAt),
+        isActive: k.isActive !== false,
+        createdAt: date(k.createdAt),
+        userId: typeof k.userId === 'string' ? k.userId : null,
+        userName: typeof user.name === 'string' ? user.name : null,
+        userEmail: typeof user.email === 'string' ? user.email : null,
+      },
+    ];
+  });
+}
+
+export interface Grantable {
+  readonly role: string;
+  readonly permissions: readonly string[];
+  readonly scopes: readonly string[];
+}
+
+export function parseGrantable(raw: unknown): Grantable {
+  const r = isRecord(raw) ? raw : {};
+  return { role: str(r.role), permissions: strings(r.permissions), scopes: strings(r.scopes) };
+}

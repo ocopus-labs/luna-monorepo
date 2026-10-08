@@ -289,7 +289,9 @@ export const NAV_ITEMS: readonly NavItem[] = [
     label: 'Settings',
     path: '/settings',
     icon: 'Settings',
-    route: biz('payment-credentials'),
+    // PRD 16 SET-FR-01: the settings area opens for whoever may save business
+    // settings (owners and managers). Sections inside filter further.
+    route: biz('settings', 'PATCH'),
   },
 ];
 

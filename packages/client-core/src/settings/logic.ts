@@ -1,0 +1,276 @@
+import {
+  GATEWAY_KEY_PREFIXES,
+  LAUNCH_CONFIG,
+  WALL_CLOCK_TIME_PATTERN,
+  WEEKDAYS,
+  type BusinessGateway,
+} from '@ocopus/domain';
+import type { PaymentsReadinessView, TaxSettingsView } from './model';
+
+/**
+ * Settings decisions that several screens share and that must agree with the
+ * server: the rate in effect (SET-FR-23), the launch essentials (SET-FR-67),
+ * gateway key checks (SET-FR-21) and the invoice-number example (SET-FR-26).
+ * No tax arithmetic: the server prices every order.
+ */
+
+// ── Rate in effect ──────────────────────────────────────────────────────
+
+const REGIME_NAMES: Record<string, string> = {
+  gst_india: 'GST India',
+  vat_eu: 'EU VAT',
+  vat_uk: 'UK VAT',
+  sales_tax_us: 'US sales tax',
+  custom: 'Custom tax',
+};
+
+export type RateInEffect =
+  | { readonly kind: 'regime'; readonly regime: string; readonly rate: number; readonly label: string }
+  | { readonly kind: 'flat'; readonly rate: number; readonly label: string }
+  | { readonly kind: 'none'; readonly label: string };
+
+/**
+ * The rate the server charges (FIX-LOG 2026-10-06, one tax-rate source): an
+ * enabled regime wins over the flat `settings.taxRate`; items with their own
+ * rate keep it either way.
+ */
+export function rateInEffect(
+  tax: Pick<TaxSettingsView, 'enabled' | 'regime' | 'defaultTaxRate'> | null,
+  flatTaxRate: string | number | null | undefined,
+): RateInEffect {
+  if (tax?.enabled && tax.regime && tax.regime !== 'custom') {
+    const name = REGIME_NAMES[tax.regime] ?? tax.regime;
+    return {
+      kind: 'regime',
+      regime: tax.regime,
+      rate: tax.defaultTaxRate,
+      label: `${name}: default ${formatRate(tax.defaultTaxRate)} (items with their own rate keep it)`,
+    };
+  }
+  const flat = Number(flatTaxRate ?? 0);
+  if (Number.isFinite(flat) && flat > 0) {
+    return { kind: 'flat', rate: flat, label: `Flat rate ${formatRate(flat)}` };
+  }
+  return { kind: 'none', label: 'No tax charged' };
+}
+
+export function formatRate(rate: number): string {
+  return `${Number.isInteger(rate) ? rate : Number(rate.toFixed(2))}%`;
+}
+
+/** Regimes the picker may offer: the API's list ∩ the launch list (`gst_india`). */
+export function offeredRegimes<T extends { id: string }>(regimes: readonly T[]): T[] {
+  const launch = LAUNCH_CONFIG.launchTaxRegimes as readonly string[];
+  return regimes.filter((r) => launch.includes(r.id));
+}
+
+/** A stored regime that the picker can't offer: blocks Save (SET-FR-25). */
+export function unknownRegime(tax: Pick<TaxSettingsView, 'enabled' | 'regime'>): string | null {
+  if (!tax.enabled || tax.regime === 'custom' || !tax.regime) return null;
+  return (LAUNCH_CONFIG.launchTaxRegimes as readonly string[]).includes(tax.regime)
+    ? null
+    : tax.regime;
+}
+
+/**
+ * The first invoice number of the current financial year, in the business
+ * time zone (SET-FR-26): `INV/2026-27/0001` when the year starts in April.
+ */
+export function invoiceExample(
+  prefix: string,
+  fyStartMonth: number,
+  timeZone: string,
+  now: Date = new Date(),
+): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: 'numeric',
+  }).formatToParts(now);
+  const year = Number(parts.find((p) => p.type === 'year')?.value ?? now.getFullYear());
+  const month = Number(parts.find((p) => p.type === 'month')?.value ?? now.getMonth() + 1);
+  const start = Math.min(12, Math.max(1, Math.round(fyStartMonth || 1)));
+  let label: string;
+  if (start === 1) {
+    label = String(year);
+  } else {
+    const fy = month >= start ? year : year - 1;
+    label = `${fy}-${String((fy + 1) % 100).padStart(2, '0')}`;
+  }
+  return `${prefix || 'INV'}/${label}/0001`;
+}
+
+// ── Launch essentials ───────────────────────────────────────────────────
+
+export type EssentialId = 'gateway' | 'tax' | 'hours' | 'serviceCharge' | 'onlineStore';
+
+export interface Essential {
+  readonly id: EssentialId;
+  readonly label: string;
+  readonly ready: boolean;
+  /** One line under the label: why it is or isn't ready. */
+  readonly detail: string;
+}
+
+export interface EssentialsInput {
+  readonly readiness?: PaymentsReadinessView | null;
+  readonly tax?: Pick<TaxSettingsView, 'enabled' | 'regime' | 'defaultTaxRate'> | null;
+  readonly businessHours?: Readonly<
+    Record<string, { open: string; close: string; isClosed: boolean }>
+  > | null;
+  /** `undefined` = the caller can't see it; `null` = never decided. */
+  readonly serviceCharge?: number | null;
+  /** `undefined` = the store feature is off or the caller can't see it. */
+  readonly onlineStoreEnabled?: boolean;
+}
+
+/**
+ * "N of M launch essentials" (SET-FR-67), derived from data on every load and
+ * never stored. An essential the caller can't see (input `undefined`) is left
+ * out of M.
+ */
+export function launchEssentials(input: EssentialsInput): Essential[] {
+  const out: Essential[] = [];
+  if (input.readiness !== undefined && input.readiness !== null) {
+    const r = input.readiness;
+    out.push({
+      id: 'gateway',
+      label: 'Payment gateway',
+      ready: r.ready,
+      detail: r.ready
+        ? `${r.activeProvider === 'stripe' ? 'Stripe' : 'Razorpay'} is ready`
+        : readinessSentence(r.status),
+    });
+  }
+  if (input.tax !== undefined && input.tax !== null) {
+    const t = input.tax;
+    const configured = !t.enabled || (!!t.regime && t.regime !== 'custom');
+    out.push({
+      id: 'tax',
+      label: 'Tax',
+      ready: configured,
+      detail: !t.enabled
+        ? 'Not collecting tax'
+        : configured
+          ? `GST, default ${formatRate(t.defaultTaxRate)}`
+          : 'Choose GST',
+    });
+  }
+  if (input.businessHours !== undefined) {
+    const open = countOpenDays(input.businessHours);
+    out.push({
+      id: 'hours',
+      label: 'Opening hours',
+      ready: open > 0,
+      detail: open === 0 ? 'Not set yet' : open === 7 ? 'Open every day' : `Open ${open} days a week`,
+    });
+  }
+  if (input.serviceCharge !== undefined) {
+    out.push({
+      id: 'serviceCharge',
+      label: 'Service charge',
+      ready: input.serviceCharge !== null,
+      detail:
+        input.serviceCharge === null
+          ? 'Not decided yet'
+          : input.serviceCharge === 0
+            ? 'No service charge'
+            : `${formatRate(input.serviceCharge)} on POS bills`,
+    });
+  }
+  if (input.onlineStoreEnabled !== undefined) {
+    out.push({
+      id: 'onlineStore',
+      label: 'Online store',
+      ready: input.onlineStoreEnabled,
+      detail: input.onlineStoreEnabled ? 'Taking orders' : 'Switched off',
+    });
+  }
+  return out;
+}
+
+export function countOpenDays(
+  hours: Readonly<Record<string, { open: string; close: string; isClosed: boolean }>> | null,
+): number {
+  if (!hours) return 0;
+  return WEEKDAYS.filter((d) => {
+    const day = hours[d] ?? hours[d.toLowerCase()];
+    return (
+      !!day &&
+      !day.isClosed &&
+      WALL_CLOCK_TIME_PATTERN.test(day.open) &&
+      WALL_CLOCK_TIME_PATTERN.test(day.close) &&
+      day.open !== day.close
+    );
+  }).length;
+}
+
+/** One sentence for a readiness status, shown wherever the gateway matters. */
+export function readinessSentence(status: PaymentsReadinessView['status']): string {
+  switch (status) {
+    case 'ready':
+      return 'Online payments are ready';
+    case 'webhook_secret_missing':
+      return "Webhook secret missing — payments won't be confirmed";
+    case 'secret_missing':
+      return 'Secret key missing';
+    case 'disabled':
+      return 'Gateway is switched off';
+    case 'test_mode':
+      return "Test keys only — real payments won't be taken";
+    default:
+      return 'No payment gateway connected';
+  }
+}
+
+// ── Gateway keys ────────────────────────────────────────────────────────
+
+export type KeyField = 'publishableKey' | 'secretKey' | 'webhookSecret' | 'keyId';
+
+export type KeyCheck =
+  | { readonly kind: 'ok' }
+  | { readonly kind: 'error'; readonly message: string }
+  | { readonly kind: 'mode'; readonly keyMode: 'test' | 'live'; readonly message: string };
+
+/**
+ * Check one pasted key (SET-FR-21): a prefix for another field or provider is
+ * an error; a key for the other mode says which mode it is (the server takes
+ * the mode from the key and refuses a mismatch, `CREDENTIAL_MODE_MISMATCH`).
+ */
+export function checkGatewayKey(
+  provider: BusinessGateway,
+  field: KeyField,
+  value: string,
+  mode: 'test' | 'live',
+): KeyCheck {
+  const v = value.trim();
+  if (!v) return { kind: 'ok' };
+  const rules = (GATEWAY_KEY_PREFIXES as Record<string, Record<string, { test: readonly string[]; live: readonly string[] }>>)[provider]?.[field];
+  if (!rules) return { kind: 'ok' };
+  const isTest = rules.test.some((p) => v.startsWith(p));
+  const isLive = rules.live.some((p) => v.startsWith(p));
+  if (!isTest && !isLive) {
+    const all = [...new Set([...rules.test, ...rules.live])];
+    return { kind: 'error', message: `This should start with ${all.join(' or ')}.` };
+  }
+  // Webhook secrets share one prefix across modes.
+  if (isTest && isLive) return { kind: 'ok' };
+  const keyMode = isLive ? 'live' : 'test';
+  if (keyMode !== mode) {
+    return {
+      kind: 'mode',
+      keyMode,
+      message: `This is a ${keyMode} key. Switch the mode to ${keyMode === 'live' ? 'Live' : 'Test'} to save it.`,
+    };
+  }
+  return { kind: 'ok' };
+}
+
+/** `${PUBLIC_BACKEND_URL}/webhook/<provider>/<businessId>`, one slash (edge case 12). */
+export function webhookUrl(
+  backendOrigin: string,
+  provider: BusinessGateway,
+  businessId: string,
+): string {
+  return `${backendOrigin.replace(/\/+$/, '')}/webhook/${provider}/${businessId}`;
+}
