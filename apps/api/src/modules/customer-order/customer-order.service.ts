@@ -5,31 +5,31 @@ import {
   NotFoundException,
   BadRequestException,
   ConflictException,
+  Optional,
 } from '@nestjs/common';
+// The file, not the barrel: the barrel loads controllers Jest can't parse.
+import { OrderService } from 'src/modules/order/order.service';
 import { readSettingsForUpdate } from 'src/lib/common/utils/business-settings.util';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
-import {
-  resolveLineModifiers,
-  type ModifierMenuGroup,
-} from 'src/modules/order/order-modifier-validation';
 import { OrderGateway } from 'src/modules/order/order.gateway';
 import { QrService } from 'src/modules/qr/qr.service';
 import { UsageTrackingService } from 'src/modules/subscription/usage-tracking.service';
 import { DodoService } from 'src/modules/subscription/dodo/dodo.service';
 import { TaxService } from 'src/modules/tax/tax.service';
 import {
-  businessPricingSettings,
-  lineTaxInfo,
   priceOrder,
   toPricingLines,
-  type TaxContext,
 } from 'src/modules/tax/utils/order-pricing';
 import type { Prisma } from '@prisma/client';
 import { assertTableQrToken } from 'src/lib/tables';
 import { v4 as uuidv4 } from 'uuid';
 import type { OrderingSettings } from './interfaces';
 import { DEFAULT_ORDERING_SETTINGS } from './interfaces';
-import type { CustomerPlaceOrderDto, UpdateOrderingSettingsDto } from './dto';
+import type {
+  CustomerPlaceOrderDto,
+  CustomerQuoteDto,
+  UpdateOrderingSettingsDto,
+} from './dto';
 import type {
   OrderItem,
   OrderPricing,
@@ -49,22 +49,93 @@ import {
 import { buildEncryptedCustomerPii, customerPhoneIndex } from 'src/lib/crypto';
 import {
   closedSelfReportIdempotencyKey,
-  roundMoney,
+  gatewayPaymentInFlight,
+  markPaymentStarted,
   selfReportIdempotencyKey,
 } from 'src/lib/payments';
 import { resolveAttachedModifierGroups } from 'src/lib/common/utils/item-modifier-groups.util';
-import { assertComboSellable } from 'src/modules/order/order-line-pricing';
+import { isFrontendUrl } from 'src/lib/common/utils/frontend-url.util';
+import {
+  resolveBusinessPalette,
+  SELF_REPORT_PAYMENT_METHODS,
+} from '@ocopus/domain';
+import {
+  applyCartTax,
+  loadCustomerMenu,
+  quoteLines,
+  resolveCartItems,
+} from './customer-cart-pricing';
+import { selfOrderDisabled } from './online-order-rules';
+import { unpaidOrderExpiresAt } from './online-order-expiry.service';
+import {
+  getQrCounterStore,
+  qrAbuseHash,
+  qrPhoneHash,
+  resolveQrDevice,
+  type QrDevice,
+} from 'src/lib/qr-abuse';
+import {
+  assertNotBlockedOrPaused,
+  assertQrLimits,
+  assertTablePin,
+  computeQrRiskFlags,
+  countQrOrder,
+  isTableSeated,
+  pinStillRequired,
+  qrPrepayRequired,
+  tableNotSeated,
+} from './qr-order-guard';
+
+/** A device id for a request that brought none (tests, internal calls). */
+const mintDevice = (): QrDevice => resolveQrDevice(undefined, undefined);
 
 /**
- * Methods a customer may self-report. Cash is paid at the counter and recorded
- * by staff; gateway methods (razorpay/stripe) are verified via their own flows.
+ * The QR table check on `GET /public/order/:slug?table=&t=` (BE-OO-18, -25,
+ * -26, -29). `seated`/`pinRequired`/`paused` are only ever true for a valid
+ * QR (`status: 'ok'`), so an invalid one reveals nothing.
  */
-const SELF_REPORT_METHODS: readonly string[] = [
-  'upi',
-  'card',
-  'net_banking',
-  'wallet',
-];
+export interface PublicTableState {
+  tableNumber: string;
+  status: 'ok' | 'invalid';
+  /** The table has an open session: QR place is allowed (BE-OO-25). */
+  seated: boolean;
+  /** This device must enter the table PIN before placing (BE-OO-26). */
+  pinRequired: boolean;
+  /** QR ordering is paused on this table until staff resume it (BE-OO-29). */
+  paused: boolean;
+}
+
+/**
+ * Methods a customer may self-report: UPI and bank transfer only (Q5). Cash is
+ * paid at the counter and recorded by staff; cards and wallets always go
+ * through a gateway. "bank_transfer" is stored as the order payment method
+ * `net_banking`, which is what POS calls it.
+ */
+const SELF_REPORT_METHODS: readonly string[] = SELF_REPORT_PAYMENT_METHODS;
+const SELF_REPORT_ALIASES: Readonly<Record<string, string>> = {
+  bank_transfer: 'net_banking',
+};
+
+/** Order statuses the tracker stops polling at. */
+const TERMINAL_ORDER_STATUSES = ['completed', 'cancelled', 'refunded'];
+
+/**
+ * Self-order needs the business toggle and the `qr-ordering` feature (CUS-34).
+ * `enabledFeatures` is a non-null column; a select that didn't ask for it (old
+ * fixtures) leaves the feature check to the toggle.
+ */
+function assertSelfOrderAvailable(
+  ordering: OrderingSettings,
+  enabledFeatures: unknown,
+): void {
+  if (!ordering.selfOrderEnabled) throw selfOrderDisabled();
+  if (
+    Array.isArray(enabledFeatures) &&
+    !enabledFeatures.includes('qr-ordering')
+  ) {
+    throw selfOrderDisabled();
+  }
+}
 
 @Injectable()
 export class CustomerOrderService {
@@ -77,6 +148,7 @@ export class CustomerOrderService {
     private readonly usageTrackingService: UsageTrackingService,
     private readonly dodoService: DodoService,
     private readonly taxService: TaxService,
+    @Optional() private readonly orderService?: OrderService,
   ) {}
 
   async getOrderingSettings(businessId: string): Promise<OrderingSettings> {
@@ -138,7 +210,18 @@ export class CustomerOrderService {
     });
   }
 
-  async getPublicBusinessInfo(slug: string) {
+  /**
+   * `table` / `tableToken` (the QR URL's path segment and `t`) are optional:
+   * when given, the response says whether that table can take an order now
+   * (BE-OO-18), so a stale or rotated QR is caught before the diner builds a
+   * cart rather than at place.
+   */
+  async getPublicBusinessInfo(
+    slug: string,
+    tableNumber?: string,
+    tableToken?: string,
+    device?: QrDevice,
+  ) {
     const restaurant = await this.prisma.restaurant.findUnique({
       where: { slug },
       select: {
@@ -150,6 +233,8 @@ export class CustomerOrderService {
         logo: true,
         description: true,
         settings: true,
+        currency: true,
+        enabledFeatures: true,
       },
     });
 
@@ -162,16 +247,68 @@ export class CustomerOrderService {
       ...(settings?.ordering as Partial<OrderingSettings>),
     };
 
-    if (!ordering.selfOrderEnabled) {
-      throw new BadRequestException(
-        'Self-ordering is not enabled for this business',
-      );
+    assertSelfOrderAvailable(ordering, restaurant.enabledFeatures);
+
+    // The column is the source of truth (orders are created in it).
+    const currency =
+      restaurant.currency || (settings?.currency as string) || 'INR';
+    // UPI prepay needs a configured VPA; only the flag is public.
+    const upi = await this.qrService
+      .getUpiSettings(restaurant.id)
+      .catch(() => null);
+
+    let table: PublicTableState | undefined;
+    if (tableNumber) {
+      const row = await this.prisma.table.findUnique({
+        where: {
+          restaurantId_tableNumber: {
+            restaurantId: restaurant.id,
+            tableNumber,
+          },
+        },
+        select: { id: true, qrToken: true, status: true, qrPausedAt: true },
+      });
+      // One "invalid" for a missing table and a stale token, so the check
+      // doesn't tell an anonymous caller which table numbers exist.
+      let status: 'ok' | 'invalid' = row ? 'ok' : 'invalid';
+      if (row) {
+        try {
+          assertTableQrToken(row.qrToken, tableToken);
+        } catch {
+          status = 'invalid';
+        }
+      }
+      table = {
+        tableNumber,
+        status,
+        seated: false,
+        pinRequired: false,
+        paused: false,
+      };
+      // BE-OO-25/26/29, only for a valid QR: so the page can say "ask staff
+      // to seat you" or ask for the PIN before the diner builds a cart.
+      if (row && status === 'ok') {
+        const seated = await isTableSeated(this.prisma, restaurant.id, row);
+        const deviceHash = qrAbuseHash('device', (device ?? mintDevice()).id);
+        table = {
+          tableNumber,
+          status,
+          seated,
+          pinRequired:
+            ordering.qrTablePin &&
+            (await pinStillRequired(
+              this.prisma,
+              restaurant.id,
+              row.id,
+              deviceHash,
+            )),
+          paused: !!row.qrPausedAt,
+        };
+      }
     }
 
-    // Extract only the currency from settings for public display
-    const currency = (settings?.currency as string) || 'INR';
-
     return {
+      ...(table && { table }),
       business: {
         id: restaurant.id,
         name: restaurant.name,
@@ -180,11 +317,16 @@ export class CustomerOrderService {
         logo: restaurant.logo,
         description: restaurant.description,
         currency,
+        palette: resolveBusinessPalette(settings?.palette),
         ordering: {
           requirePrepayment: ordering.requirePrepayment,
+          // BE-OO-30: QR orders above this total are paid before staff
+          // accept them (null = never, 0 = always).
+          qrPrepayAbove: ordering.qrPrepayAbove ?? null,
         },
         paymentMethods: {
           dodo: this.dodoService.isOrderPaymentConfigured(),
+          upi: !!(upi?.enabled && upi.vpa),
         },
       },
     };
@@ -193,7 +335,7 @@ export class CustomerOrderService {
   async getPublicMenu(slug: string) {
     const restaurant = await this.prisma.restaurant.findUnique({
       where: { slug },
-      select: { status: true, id: true, settings: true },
+      select: { status: true, id: true, settings: true, enabledFeatures: true },
     });
 
     // Suspended / deleted businesses are closed to the public (M4).
@@ -205,11 +347,7 @@ export class CustomerOrderService {
       ...(settings?.ordering as Partial<OrderingSettings>),
     };
 
-    if (!ordering.selfOrderEnabled) {
-      throw new BadRequestException(
-        'Self-ordering is not enabled for this business',
-      );
-    }
+    assertSelfOrderAvailable(ordering, restaurant.enabledFeatures);
 
     const menuData = await this.prisma.menuItem.findFirst({
       where: { restaurantId: restaurant.id },
@@ -230,14 +368,25 @@ export class CustomerOrderService {
     };
     const cats = data?.categories || [];
     const items = (data?.items || [])
-      .filter((item: any) => item.isAvailable !== false)
-      // Attached library groups, in the item's order (BE-43).
+      // Sold-out items stay, flagged (BE-OO-17); place still refuses them.
+      // Same public shape as the online menu: what a diner needs, not the
+      // raw catalog row. Attached library groups, in the item's order (BE-43).
       .map((item: any) => ({
-        ...item,
+        id: item.id,
+        categoryId: item.categoryId,
+        name: item.name,
+        description: item.description,
+        price: item.price,
+        image: item.image,
+        // The catalog writes `isVegetarian`; older menus carry `isVeg`.
+        isVeg: item.isVegetarian ?? item.isVeg ?? null,
+        modifiers: item.modifiers || null,
         modifierGroups: resolveAttachedModifierGroups(
           item,
           data?.modifierGroups,
         ),
+        tags: item.tags || [],
+        isAvailable: item.isAvailable !== false,
       }));
 
     const categories = cats
@@ -247,7 +396,11 @@ export class CustomerOrderService {
         name: cat.name,
         description: cat.description,
         image: cat.image,
-        items: items.filter((item: any) => item.categoryId === cat.id),
+        items: items
+          .filter((item: any) => item.categoryId === cat.id)
+          .sort(
+            (a: any, b: any) => Number(b.isAvailable) - Number(a.isAvailable),
+          ),
       }))
       .filter((cat: any) => cat.items.length > 0);
 
@@ -281,7 +434,62 @@ export class CustomerOrderService {
     this.phoneOrderTimestamps.set(key, timestamps);
   }
 
-  async placeCustomerOrder(slug: string, dto: CustomerPlaceOrderDto) {
+  /**
+   * The QR cart priced exactly as `placeCustomerOrder` will price it (BE-02):
+   * menu prices, resolved options, per-line tax. Writes nothing. A line
+   * violation is a 400 `ORDER_ITEM_INVALID` with `details.lineIndex`.
+   */
+  async quoteCustomerOrder(slug: string, dto: CustomerQuoteDto) {
+    const restaurant = await this.prisma.restaurant.findUnique({
+      where: { slug },
+      select: {
+        status: true,
+        id: true,
+        settings: true,
+        currency: true,
+        enabledFeatures: true,
+      },
+    });
+    assertBusinessPubliclyUsable(restaurant?.status);
+    const settings = restaurant.settings as Record<string, unknown>;
+    const ordering = {
+      ...DEFAULT_ORDERING_SETTINGS,
+      ...(settings?.ordering as Partial<OrderingSettings>),
+    };
+    assertSelfOrderAvailable(ordering, restaurant.enabledFeatures);
+
+    const menuJson = await loadCustomerMenu(this.prisma, restaurant.id);
+    const { orderItems, menuItemMap } = resolveCartItems(
+      menuJson,
+      dto.items,
+      this.logger,
+    );
+    const taxContext = await applyCartTax(
+      { taxService: this.taxService, logger: this.logger },
+      restaurant,
+      orderItems,
+      menuItemMap,
+    );
+    const pricing: OrderPricing = priceOrder({
+      lines: toPricingLines(orderItems),
+      tax: taxContext,
+    });
+    return {
+      currency: restaurant.currency || 'INR',
+      lines: quoteLines(orderItems),
+      pricing,
+    };
+  }
+
+  /**
+   * `device` is the caller's QR device (`qr_did` cookie, else `x-device-id`;
+   * minted when neither came). Only its HMAC is stored (BE-OO-27).
+   */
+  async placeCustomerOrder(
+    slug: string,
+    dto: CustomerPlaceOrderDto,
+    device: QrDevice = mintDevice(),
+  ) {
     const restaurant = await this.prisma.restaurant.findUnique({
       where: { slug },
       select: {
@@ -290,6 +498,8 @@ export class CustomerOrderService {
         name: true,
         settings: true,
         currency: true,
+        enabledFeatures: true,
+        address: true,
       },
     });
 
@@ -302,16 +512,19 @@ export class CustomerOrderService {
       ...(settings?.ordering as Partial<OrderingSettings>),
     };
 
-    if (!ordering.selfOrderEnabled) {
-      throw new BadRequestException(
-        'Self-ordering is not enabled for this business',
-      );
-    }
+    assertSelfOrderAvailable(ordering, restaurant.enabledFeatures);
 
     // Idempotent retry (BE-01), before the per-phone cooldown that the first
     // attempt armed.
     const idempotencyKey = dto.idempotencyKey;
-    const fingerprint = idempotencyKey ? requestFingerprint(dto) : null;
+    // The cart, not the hints: a retry may re-read the location or carry the
+    // PIN, and neither should reach the stored fingerprint (PII review).
+    const fingerprinted: Record<string, unknown> = { ...dto };
+    delete fingerprinted.location;
+    delete fingerprinted.tablePin;
+    const fingerprint = idempotencyKey
+      ? requestFingerprint(fingerprinted)
+      : null;
     if (idempotencyKey) {
       const replay = await this.findQrOrderReplay(
         restaurant.id,
@@ -341,6 +554,37 @@ export class CustomerOrderService {
     // A rotated (or stripped) QR code no longer opens the table (Q57).
     assertTableQrToken(table.qrToken, dto.tableToken);
 
+    // ── QR anti-abuse (BE-OO-25..29): the QR itself is not a secret ──
+    const qrStore = getQrCounterStore();
+    const deviceHash = qrAbuseHash('device', device.id);
+    const phoneHash = qrPhoneHash(dto.customerPhone);
+    await assertNotBlockedOrPaused(this.prisma, {
+      restaurantId: restaurant.id,
+      table,
+      deviceHash,
+      phoneHash,
+    });
+    if (
+      ordering.qrRequireSeated &&
+      !(await isTableSeated(this.prisma, restaurant.id, table))
+    ) {
+      throw tableNotSeated();
+    }
+    if (ordering.qrTablePin) {
+      await assertTablePin(this.prisma, qrStore, {
+        restaurantId: restaurant.id,
+        tableId: table.id,
+        deviceHash,
+        tablePin: dto.tablePin,
+      });
+    }
+    await assertQrLimits(this.prisma, qrStore, {
+      restaurantId: restaurant.id,
+      tableId: table.id,
+      deviceHash,
+      phoneHash,
+    });
+
     // Check subscription order limit
     const limitCheck = await this.usageTrackingService.checkOrderLimit(
       restaurant.id,
@@ -352,62 +596,13 @@ export class CustomerOrderService {
     }
 
     // ── Server-side price validation ──
-    // Load actual menu to verify prices — never trust the client
-    const menuData = await this.prisma.menuItem.findFirst({
-      where: { restaurantId: restaurant.id },
-      orderBy: { createdAt: 'asc' },
-      select: { categories: true },
-    });
-    const menuJson = menuData?.categories as unknown as {
-      categories: any[];
-      items: any[];
-      modifierGroups?: ModifierMenuGroup[];
-    } | null;
-    const allMenuItems: any[] = menuJson?.items || [];
-    // Each line's options as the menu has them (id, name, price), by index.
-    const resolvedModifiers: ReturnType<typeof resolveLineModifiers>[] = [];
-
-    // Build a lookup map: menuItemId → menu item
-    const menuItemMap = new Map<string, any>();
-    for (const mi of allMenuItems) {
-      menuItemMap.set(mi.id, mi);
-    }
-
-    // Validate each item's price against the actual menu
-    for (const dtoItem of dto.items) {
-      const menuItem = menuItemMap.get(dtoItem.menuItemId);
-      if (!menuItem) {
-        throw new BadRequestException(
-          `Menu item "${dtoItem.name}" is no longer available`,
-        );
-      }
-      if (menuItem.isAvailable === false) {
-        throw new BadRequestException(
-          `"${menuItem.name}" is currently unavailable`,
-        );
-      }
-      // Verify base price matches (allow tiny floating-point tolerance)
-      if (Math.abs(menuItem.price - dtoItem.basePrice) > 0.01) {
-        this.logger.warn(
-          `Price mismatch for ${dtoItem.menuItemId}: client=${dtoItem.basePrice}, actual=${menuItem.price}`,
-        );
-        throw new BadRequestException(
-          `Price for "${menuItem.name}" has changed. Please refresh and try again.`,
-        );
-      }
-      // Same contract as POS (CUS-17): a combo needs every component; each
-      // option is the item's own or on a group attached to it (BE-43),
-      // available, at its current price, within the group's rules.
-      assertComboSellable(menuItem, menuItemMap);
-      resolvedModifiers.push(
-        resolveLineModifiers(
-          menuItem,
-          menuJson?.modifierGroups,
-          dtoItem.modifiers,
-          resolvedModifiers.length,
-        ),
-      );
-    }
+    // The same resolution the QR quote runs: menu prices, never the client's.
+    const menuJson = await loadCustomerMenu(this.prisma, restaurant.id);
+    const { orderItems, menuItemMap } = resolveCartItems(
+      menuJson,
+      dto.items,
+      this.logger,
+    );
 
     // Find or create the per-restaurant Customer by phone. Same encrypted-PII
     // contract as every other writer (CUS-09): phone is AES-256-GCM encrypted
@@ -441,65 +636,32 @@ export class CustomerOrderService {
       });
     }
 
-    // Build order items using VERIFIED prices from menu
     const orderNumber = generateOrderNumber();
     const now = new Date().toISOString();
     const trackingToken = uuidv4();
 
-    const orderItems: OrderItem[] = dto.items.map((item, index) => {
-      const menuItem = menuItemMap.get(item.menuItemId)!;
-      const resolved = resolvedModifiers[index];
-      return {
-        id: uuidv4(),
-        menuItemId: item.menuItemId,
-        name: menuItem.name, // Use server name, not client-provided
-        quantity: item.quantity,
-        basePrice: menuItem.price, // Use server price
-        // Menu prices only: the item's and each resolved option's.
-        totalPrice: roundMoney(
-          (Number(menuItem.price) + resolved.unitPrice) * item.quantity,
-        ),
-        ...(resolved.modifiers && { modifiers: resolved.modifiers }),
-        status: 'pending' as const,
-        categoryId: menuItem.categoryId as string | undefined,
-      };
-    });
-
-    // Per-line tax rate (the item's own rate under a tax regime), then one
-    // pricing pass: discount → service charge → tax on the discounted value,
-    // shared with POS (tax/utils/order-pricing.ts). Prepared food is restaurant
-    // *service*, so the place of supply is the restaurant's own location
-    // (intra-state CGST+SGST) — no customer region is passed.
-    let taxContext: TaxContext = { mode: 'flat' };
-    let regimeDefaultRate = 0;
-    const flatRate = businessPricingSettings(restaurant.settings).taxRate;
-    try {
-      const taxSettings = await this.taxService.getSettings(restaurant.id);
-      if (taxSettings.enabled) {
-        taxContext = {
-          mode: 'regime',
-          regime: taxSettings.regime,
-          regionCode: taxSettings.regionCode,
-        };
-        regimeDefaultRate = taxSettings.defaultTaxRate;
-      }
-    } catch (err) {
-      this.logger.warn(`Tax calculation skipped: ${err}`);
-    }
-    for (const item of orderItems) {
-      // Same rate source as POS: the regime when set, else settings.taxRate.
-      const info = lineTaxInfo(taxContext, menuItemMap.get(item.menuItemId), {
-        regimeDefaultRate,
-        flatRate,
-      });
-      item.taxRate = info.taxRate;
-      if (info.taxCode) item.taxCode = info.taxCode;
-    }
-
+    // Per-line tax rate, then one pricing pass shared with the quote and POS.
+    const taxContext = await applyCartTax(
+      { taxService: this.taxService, logger: this.logger },
+      restaurant,
+      orderItems,
+      menuItemMap,
+    );
     const pricing: OrderPricing = priceOrder({
       lines: toPricingLines(orderItems),
       tax: taxContext,
     });
+
+    // BE-OO-28 hints for staff (never block) and BE-OO-30 prepay.
+    const riskFlags = await computeQrRiskFlags(this.prisma, {
+      restaurantId: restaurant.id,
+      table,
+      deviceHash,
+      deviceMinted: device.minted,
+      location: dto.location,
+      businessAddress: restaurant.address,
+    });
+    const prepayRequired = qrPrepayRequired(ordering, pricing.total);
 
     const timestamps: OrderTimestamps = { placedAt: now };
     const auditTrail: OrderAuditEntry[] = [
@@ -550,6 +712,9 @@ export class CustomerOrderService {
             priority: 'normal',
             timestamps: timestamps as unknown as object,
             auditTrail: auditTrail as unknown as object[],
+            qrDeviceHash: deviceHash,
+            riskFlags,
+            prepayRequired,
           },
           include: { table: true },
         });
@@ -587,6 +752,12 @@ export class CustomerOrderService {
 
     // Increment order usage
     await this.usageTrackingService.incrementOrderUsage(restaurant.id);
+    // BE-OO-27: the order counts against its device and phone caps.
+    await countQrOrder(qrStore, {
+      restaurantId: restaurant.id,
+      deviceHash,
+      phoneHash,
+    });
 
     // Emit WebSocket event — POS sees the order immediately
     this.orderGateway.emitOrderCreated(restaurant.id, order);
@@ -602,6 +773,7 @@ export class CustomerOrderService {
         pricing: order.pricing,
         tableNumber: order.tableNumber,
         createdAt: order.createdAt,
+        prepayRequired: order.prepayRequired === true,
       },
       trackingToken,
     };
@@ -635,14 +807,15 @@ export class CustomerOrderService {
         pricing: order.pricing,
         tableNumber: order.tableNumber,
         createdAt: order.createdAt,
+        prepayRequired: order.prepayRequired === true,
       },
       trackingToken: info.trackingToken as string,
       idempotentReplay: true as const,
     };
   }
 
-  async getOrderByToken(trackingToken: string) {
-    // Search for tracking token in customerInfo JSON
+  /** The order a tracking token belongs to, or a 404. */
+  private async orderForToken(trackingToken: string) {
     const orders = await this.prisma.order.findMany({
       where: {
         deletedAt: null,
@@ -654,12 +827,55 @@ export class CustomerOrderService {
       include: { table: true },
       take: 1,
     });
-
     if (orders.length === 0) {
       throw new NotFoundException('Order not found');
     }
+    return orders[0];
+  }
 
-    const order = orders[0];
+  /** The open (pending) self-report on an order, if any. */
+  private openSelfReport(order: { id: string; restaurantId: string }) {
+    return this.prisma.payment.findFirst({
+      where: {
+        restaurantId: order.restaurantId,
+        orderId: order.id,
+        idempotencyKey: selfReportIdempotencyKey(order.id),
+        status: 'pending',
+        deletedAt: null,
+      },
+      select: { id: true, method: true, createdAt: true },
+    });
+  }
+
+  /**
+   * Whether the customer may cancel this order themselves (Q3, CUS-13c):
+   * still waiting for the restaurant, nothing paid or reported, no refund in
+   * flight. The server re-checks all of it under the order lock.
+   */
+  private static customerCancellable(
+    order: {
+      status: string;
+      paymentStatus: string;
+      timestamps: unknown;
+      pricing: unknown;
+      balanceDue: unknown;
+    },
+    hasOpenSelfReport: boolean,
+  ): boolean {
+    const total = Number((order.pricing as { total?: unknown })?.total ?? 0);
+    return (
+      order.status === 'pending_approval' &&
+      order.paymentStatus === 'pending' &&
+      !hasOpenSelfReport &&
+      !(order.timestamps as { rejectingAt?: unknown } | null)?.rejectingAt &&
+      // A Stripe or Dodo payment the customer started may still capture.
+      !gatewayPaymentInFlight(order.timestamps) &&
+      Math.abs(Number(order.balanceDue ?? total) - total) < 0.005
+    );
+  }
+
+  async getOrderByToken(trackingToken: string) {
+    const order = await this.orderForToken(trackingToken);
     const pricing = order.pricing as Record<string, unknown>;
 
     // A customer self-report that staff haven't confirmed yet — lets the
@@ -667,16 +883,35 @@ export class CustomerOrderService {
     const pendingSelfReport =
       order.paymentStatus === 'paid' || order.status === 'cancelled'
         ? null
-        : await this.prisma.payment.findFirst({
-            where: {
-              restaurantId: order.restaurantId,
-              orderId: order.id,
-              idempotencyKey: selfReportIdempotencyKey(order.id),
-              status: 'pending',
-              deletedAt: null,
+        : await this.openSelfReport(order);
+
+    const business = await this.prisma.restaurant.findUnique({
+      where: { id: order.restaurantId },
+      select: { name: true, slug: true, logo: true, settings: true },
+    });
+
+    // Delivery orders link to the delivery tracker (BE-45).
+    const delivery =
+      order.orderType === 'delivery'
+        ? await this.prisma.delivery.findFirst({
+            where: { orderId: order.id, restaurantId: order.restaurantId },
+            select: {
+              trackingToken: true,
+              status: true,
+              latitude: true,
+              longitude: true,
+              estimatedMinutes: true,
+              driver: { select: { name: true, phone: true } },
             },
-            select: { id: true },
-          });
+          })
+        : null;
+
+    const timestamps = (order.timestamps ?? {}) as Record<string, unknown>;
+    const info = (order.customerInfo ?? {}) as { paymentMethod?: string };
+    const balanceDue = Number(order.balanceDue ?? pricing?.total ?? 0);
+    const awaiting = !!pendingSelfReport;
+    const terminal = TERMINAL_ORDER_STATUSES.includes(order.status);
+    const unpaid = ['pending', 'partial'].includes(order.paymentStatus);
 
     return {
       order: {
@@ -685,15 +920,105 @@ export class CustomerOrderService {
         dailyNumber: order.dailyNumber ?? null,
         status: order.status,
         paymentStatus: order.paymentStatus,
-        paymentAwaitingVerification: !!pendingSelfReport,
+        paymentAwaitingVerification: awaiting,
         items: order.items,
         pricing,
-        tableNumber: order.tableNumber,
+        currency: order.currency || 'INR',
+        balanceDue: Math.round(balanceDue * 100) / 100,
+        orderType: order.orderType,
+        orderSource: order.orderSource,
+        // What the customer chose at checkout (online), e.g. "cash".
+        paymentMethod: info.paymentMethod ?? null,
+        tableNumber: order.orderType === 'dine_in' ? order.tableNumber : null,
         createdAt: order.createdAt,
         updatedAt: order.updatedAt,
         estimatedCompletionTime: order.estimatedCompletionTime,
+        // BE-OO-30: the restaurant accepts this order only once it is paid.
+        prepayRequired: order.prepayRequired === true,
+        cancelledBy:
+          order.status === 'cancelled'
+            ? timestamps.cancelledBy === 'customer'
+              ? 'customer'
+              : timestamps.cancelledBy === 'system'
+                ? 'system'
+                : 'restaurant'
+            : null,
+        feedbackSubmitted: !!order.feedback,
+        canCancel: CustomerOrderService.customerCancellable(order, awaiting),
+        canPayOnline:
+          this.dodoService.isOrderPaymentConfigured() &&
+          unpaid &&
+          !terminal &&
+          !awaiting &&
+          balanceDue > 0,
+        canSelfReport: unpaid && !terminal && !awaiting && balanceDue > 0,
+        // BE-OO-06: an unpaid gateway order the sweep cancelled, and when an
+        // open one will be if nothing happens.
+        expired: order.status === 'cancelled' && !!timestamps.expiredAt,
+        expiresAt: unpaidOrderExpiresAt(order)?.toISOString() ?? null,
+        isTerminal: terminal,
+        deliveryTrackingToken: delivery?.trackingToken ?? null,
+        // The tracker map (brief §3.1, U01): the drop area rounded to 3
+        // decimals (~110 m), a neighbourhood, never the exact pin.
+        deliveryArea:
+          delivery?.latitude != null && delivery?.longitude != null
+            ? {
+                lat: Math.round(delivery.latitude * 1000) / 1000,
+                lng: Math.round(delivery.longitude * 1000) / 1000,
+              }
+            : null,
+        deliveryStatus: delivery?.status ?? null,
+        deliveryEstimatedMinutes: delivery?.estimatedMinutes ?? null,
+        // Once a rider is assigned: their name and number, as the delivery
+        // tracker already shows the token holder (PRD 19 PUB-FR-24).
+        courier: delivery?.driver
+          ? { name: delivery.driver.name, phone: delivery.driver.phone }
+          : null,
       },
+      business: business
+        ? {
+            name: business.name,
+            slug: business.slug,
+            logo: business.logo,
+            // The restaurant's accent for the tracker page.
+            palette: resolveBusinessPalette(
+              (business.settings as Record<string, unknown> | null)?.palette,
+            ),
+          }
+        : null,
     };
+  }
+
+  /**
+   * The customer cancels their own order from the tracker (Q3, CUS-13c):
+   * only while the restaurant hasn't accepted it and nothing is paid or
+   * reported. Runs the same cancel as staff (OrderService) so the coupon,
+   * delivery and table side effects match; a race with the restaurant
+   * accepting is decided under the order lock.
+   */
+  async cancelByCustomer(trackingToken: string) {
+    if (!this.orderService) {
+      throw new ConflictException('Cancelling is not available');
+    }
+    const order = await this.orderForToken(trackingToken);
+    const owner = await this.prisma.restaurant.findUnique({
+      where: { id: order.restaurantId },
+      select: { status: true },
+    });
+    assertBusinessPubliclyUsable(owner?.status);
+    const report = await this.openSelfReport(order);
+    if (!CustomerOrderService.customerCancellable(order, !!report)) {
+      throw new ConflictException({
+        code: 'ORDER_NOT_CANCELLABLE',
+        message:
+          order.status === 'cancelled'
+            ? 'This order is already cancelled.'
+            : 'This order can no longer be cancelled. Contact the restaurant to change it.',
+        details: { status: order.status, paymentStatus: order.paymentStatus },
+      });
+    }
+    await this.orderService.cancelByCustomer(order.restaurantId, order.id);
+    return this.getOrderByToken(trackingToken);
   }
 
   /**
@@ -715,29 +1040,15 @@ export class CustomerOrderService {
     trackingToken: string,
     dto: { amount: number; method: string; transactionReference?: string },
   ) {
-    const method = String(dto.method || '').toLowerCase();
+    const raw = String(dto.method || '').toLowerCase();
+    const method = SELF_REPORT_ALIASES[raw] ?? raw;
     if (!SELF_REPORT_METHODS.includes(method)) {
       throw new BadRequestException(
-        `Payment method must be one of: ${SELF_REPORT_METHODS.join(', ')}`,
+        'Payment method must be UPI or bank transfer',
       );
     }
 
-    const orders = await this.prisma.order.findMany({
-      where: {
-        deletedAt: null,
-        customerInfo: {
-          path: ['trackingToken'],
-          equals: trackingToken,
-        },
-      },
-      take: 1,
-    });
-
-    if (orders.length === 0) {
-      throw new NotFoundException('Order not found');
-    }
-
-    const order = orders[0];
+    const order = await this.orderForToken(trackingToken);
 
     if (order.paymentStatus === 'paid') {
       throw new BadRequestException('Order is already paid');
@@ -874,7 +1185,17 @@ export class CustomerOrderService {
     };
   }
 
-  async generatePublicPaymentQr(slug: string, amount: number, note?: string) {
+  /**
+   * A UPI QR for the restaurant. With a tracking token the amount is the
+   * placed order's balance due, never the client's figure (CUS-29), and the
+   * order must belong to this business.
+   */
+  async generatePublicPaymentQr(
+    slug: string,
+    amount: number | undefined,
+    note?: string,
+    trackingToken?: string,
+  ) {
     const restaurant = await this.prisma.restaurant.findUnique({
       where: { slug },
       select: { status: true, id: true },
@@ -883,7 +1204,32 @@ export class CustomerOrderService {
     // Suspended / deleted businesses are closed to the public (M4).
     assertBusinessPubliclyUsable(restaurant?.status);
 
-    return this.qrService.generatePaymentQr(restaurant.id, amount, note);
+    let qrAmount = amount;
+    let qrNote = note;
+    if (trackingToken) {
+      const order = await this.orderForToken(trackingToken);
+      if (order.restaurantId !== restaurant.id) {
+        throw new NotFoundException('Order not found');
+      }
+      if (order.status === 'cancelled') {
+        throw new BadRequestException('This order was cancelled');
+      }
+      qrAmount = Math.round(Number(order.balanceDue) * 100) / 100;
+      if (!(qrAmount > 0)) {
+        throw new BadRequestException('Nothing is due on this order');
+      }
+      qrNote = note ?? `Order ${order.dailyNumber ?? order.orderNumber}`;
+    }
+    if (!(Number(qrAmount) > 0)) {
+      throw new BadRequestException(
+        'An amount or a tracking token is required',
+      );
+    }
+    return this.qrService.generatePaymentQr(
+      restaurant.id,
+      Number(qrAmount),
+      qrNote,
+    );
   }
 
   /**
@@ -891,26 +1237,19 @@ export class CustomerOrderService {
    * Returns { checkoutUrl, sessionId } or null if Dodo not configured.
    */
   async createDodoPaymentSession(trackingToken: string, returnUrl: string) {
+    // The gateway sends the customer back here: it must be our own frontend,
+    // never an arbitrary site (CUS-29, open redirect).
+    if (!isFrontendUrl(returnUrl)) {
+      throw new BadRequestException({
+        code: 'INVALID_RETURN_URL',
+        message: 'The return address must be on this site.',
+      });
+    }
     if (!this.dodoService.isOrderPaymentConfigured()) {
       return null;
     }
 
-    const orders = await this.prisma.order.findMany({
-      where: {
-        deletedAt: null,
-        customerInfo: {
-          path: ['trackingToken'],
-          equals: trackingToken,
-        },
-      },
-      take: 1,
-    });
-
-    if (orders.length === 0) {
-      throw new NotFoundException('Order not found');
-    }
-
-    const order = orders[0];
+    const order = await this.orderForToken(trackingToken);
 
     if (
       ['paid', 'partially_refunded', 'refunded'].includes(order.paymentStatus)
@@ -931,6 +1270,8 @@ export class CustomerOrderService {
 
     // Dodo expects amount in smallest currency unit (paise for INR)
     const amountInSmallestUnit = Math.round(amountDue * 100);
+    // A payment is starting (see markPaymentStarted).
+    await markPaymentStarted(this.prisma, order.restaurantId, order.id, 'dodo');
 
     try {
       const result = await this.dodoService.createOrderPaymentCheckout({
@@ -971,26 +1312,17 @@ export class CustomerOrderService {
     trackingToken: string,
     feedback: { rating: number; comment?: string },
   ) {
-    if (feedback.rating < 1 || feedback.rating > 5) {
-      throw new BadRequestException('Rating must be between 1 and 5');
+    if (
+      !Number.isInteger(feedback.rating) ||
+      feedback.rating < 1 ||
+      feedback.rating > 5
+    ) {
+      throw new BadRequestException(
+        'Rating must be a whole number from 1 to 5',
+      );
     }
 
-    const orders = await this.prisma.order.findMany({
-      where: {
-        deletedAt: null,
-        customerInfo: {
-          path: ['trackingToken'],
-          equals: trackingToken,
-        },
-      },
-      take: 1,
-    });
-
-    if (orders.length === 0) {
-      throw new NotFoundException('Order not found');
-    }
-
-    const order = orders[0];
+    const order = await this.orderForToken(trackingToken);
 
     // Only allow feedback on completed/served orders
     if (!['completed', 'serving', 'ready'].includes(order.status)) {
@@ -1001,17 +1333,18 @@ export class CustomerOrderService {
 
     // Don't allow duplicate feedback
     if (order.feedback) {
-      throw new BadRequestException(
-        'Feedback already submitted for this order',
-      );
+      throw new ConflictException({
+        code: 'FEEDBACK_ALREADY_SUBMITTED',
+        message: 'Feedback already submitted for this order',
+      });
     }
 
-    await this.prisma.order.update({
-      where: { id: order.id },
+    await this.prisma.order.updateMany({
+      where: { id: order.id, restaurantId: order.restaurantId },
       data: {
         feedback: {
           rating: feedback.rating,
-          comment: feedback.comment || null,
+          comment: feedback.comment?.trim().slice(0, 1000) || null,
           submittedAt: new Date().toISOString(),
         },
       },

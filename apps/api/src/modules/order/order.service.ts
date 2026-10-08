@@ -52,6 +52,8 @@ import {
 import { defaultTargetMinutes } from './order-target-time';
 import { buildOrderReceipt } from './order-receipt';
 import { seatOrderAtTable, type TableSeatOutcome } from './order-table-session';
+import { isSpamReason, recordQrSpamReject } from 'src/lib/qr-abuse';
+import { ensureTableQrPin } from 'src/lib/tables/table-qr-pin';
 import { UsageTrackingService } from 'src/modules/subscription/usage-tracking.service';
 import { TableService } from 'src/modules/table/table.service';
 import { LoyaltyService } from 'src/modules/loyalty/loyalty.service';
@@ -102,6 +104,8 @@ import {
   sumNetRevenue,
   recomputeOrderPaymentState,
   roundMoney,
+  gatewayPaymentInFlight,
+  selfReportIdempotencyKey,
 } from 'src/lib/payments';
 import { getRoleRank, USER_ROLES } from 'src/lib/auth/roles.constants';
 
@@ -1817,6 +1821,29 @@ export class OrderService {
     return { order: updated, state };
   }
 
+  /**
+   * Whether another order on this table is still open (a second round), in
+   * which case closing this one must not free the table.
+   */
+  private static async tableHasOtherOpenOrder(
+    tx: Prisma.TransactionClient,
+    businessId: string,
+    tableId: string,
+    orderId: string,
+  ): Promise<boolean> {
+    const other = await tx.order.findFirst({
+      where: {
+        restaurantId: businessId,
+        tableId,
+        deletedAt: null,
+        id: { not: orderId },
+        status: { notIn: ['completed', 'cancelled', 'refunded'] },
+      },
+      select: { id: true },
+    });
+    return other !== null;
+  }
+
   /** Move order status forward when item statuses say so (inside the tx). */
   private applyDerivedStatus(
     items: OrderItem[],
@@ -1853,8 +1880,25 @@ export class OrderService {
     staffId: string,
     dto: UpdateOrderStatusDto,
     actor?: OrderActor,
-    opts?: { decision?: 'accept' | 'reject' },
+    opts?: {
+      decision?: 'accept' | 'reject';
+      customerCancel?: boolean;
+      /** BE-OO-06: the unpaid-order sweep; the row must be untouched since. */
+      expireUnpaid?: { notTouchedSince: Date };
+    },
   ) {
+    const customerCancel = opts?.customerCancel === true;
+    const expireUnpaid = opts?.expireUnpaid ?? null;
+    // A cancel nobody on staff made: the customer from the tracker, or the
+    // sweep expiring an unpaid gateway order.
+    const publicCancel = customerCancel || expireUnpaid !== null;
+    // Who the audit row names: neither has a staff user.
+    const auditUserId = publicCancel ? null : staffId;
+    const performer = customerCancel
+      ? 'customer'
+      : expireUnpaid
+        ? 'system'
+        : staffId;
     // Validate status transitions with full state machine
     const validTransitions: Record<string, string[]> = {
       pending_approval: ['active', 'cancelled'],
@@ -1871,7 +1915,10 @@ export class OrderService {
     // under its lock, and the write is conditional on the status we checked.
     // Two terminals completing at once: the second waits, sees `completed`
     // and is refused, so inventory is deducted once (ORD-14).
-    const { order, previousStatus, existing } = await this.withLockedOrder(
+    // BE-OO-29: a staff reject with reason "spam".
+    const spamReject = opts?.decision === 'reject' && isSpamReason(dto.reason);
+    const { order, previousStatus, existing, tableFreed, qrPaused } =
+      await this.withLockedOrder(
       businessId,
       orderId,
       async (tx, existing) => {
@@ -1884,6 +1931,55 @@ export class OrderService {
                 : 'This order was already accepted.',
             details: { status: existing.status },
           });
+        }
+        // The customer cancels their own order (Q3, CUS-13c): only while the
+        // restaurant hasn't decided it and nothing is paid or reported. The
+        // tracker's check is advisory; this one, under the lock, is the rule,
+        // so a restaurant accepting at the same moment wins or loses cleanly.
+        if (publicCancel) {
+          const reported = await tx.payment.findFirst({
+            where: {
+              restaurantId: businessId,
+              orderId,
+              idempotencyKey: selfReportIdempotencyKey(orderId),
+              status: 'pending',
+              deletedAt: null,
+            },
+            select: { id: true },
+          });
+          if (
+            dto.status !== 'cancelled' ||
+            existing.status !== 'pending_approval' ||
+            existing.paymentStatus !== 'pending' ||
+            reported ||
+            (existing.timestamps as { rejectingAt?: unknown } | null)
+              ?.rejectingAt ||
+            // A Stripe or Dodo payment the customer started may still
+            // capture; cancelling under it would charge a cancelled order.
+            gatewayPaymentInFlight(existing.timestamps) ||
+            // The sweep: anything that touched the order since the cutoff
+            // (a payment starting, a staff edit) or any gateway attempt
+            // still open keeps it alive.
+            (expireUnpaid &&
+              (existing.updatedAt.getTime() >=
+                expireUnpaid.notTouchedSince.getTime() ||
+                (await tx.pendingGatewayAttempt.findFirst({
+                  where: { restaurantId: businessId, orderId },
+                  select: { id: true },
+                }))))
+          ) {
+            throw new ConflictException({
+              code: 'ORDER_NOT_CANCELLABLE',
+              message:
+                existing.status === 'cancelled'
+                  ? 'This order is already cancelled.'
+                  : 'This order can no longer be cancelled. Contact the restaurant to change it.',
+              details: {
+                status: existing.status,
+                paymentStatus: existing.paymentStatus,
+              },
+            });
+          }
         }
         if (existing.status === dto.status) {
           throw new ConflictException(`Order is already ${dto.status}`);
@@ -1904,11 +2000,28 @@ export class OrderService {
         }
         if (
           existing.status === 'pending_approval' &&
+          !publicCancel &&
           getRoleRank(actor?.role ?? '') < getRoleRank(USER_ROLES.MANAGER)
         ) {
           throw new ForbiddenException({
             code: 'ORDER_APPROVAL_REQUIRES_MANAGER',
             message: 'Only a manager can accept or reject this order.',
+          });
+        }
+        // BE-OO-30: a QR order over the business's prepay threshold is
+        // accepted only once it is paid (a confirmed UPI self-report or a
+        // gateway payment settles it).
+        if (
+          existing.status === 'pending_approval' &&
+          dto.status === 'active' &&
+          existing.prepayRequired === true &&
+          existing.paymentStatus !== 'paid'
+        ) {
+          throw new ConflictException({
+            code: 'PREPAYMENT_PENDING',
+            message:
+              'This order must be paid before it can be accepted. Confirm the customer payment first.',
+            details: { paymentStatus: existing.paymentStatus },
           });
         }
         const allowed = validTransitions[existing.status];
@@ -1966,11 +2079,28 @@ export class OrderService {
           timestamps.completedAt = now;
         } else if (dto.status === 'cancelled') {
           timestamps.cancelledAt = now;
+          // A staff reject (BE-OO-28 `repeatRejectedDevice`, BE-OO-29 spam).
+          if (opts?.decision === 'reject') {
+            const marks = timestamps as OrderTimestamps & {
+              rejectedAt?: string;
+              rejectedAsSpam?: boolean;
+            };
+            marks.rejectedAt = now;
+            if (spamReject) marks.rejectedAsSpam = true;
+          }
+          if (publicCancel) {
+            const marks = timestamps as OrderTimestamps & {
+              cancelledBy?: string;
+              expiredAt?: string;
+            };
+            marks.cancelledBy = customerCancel ? 'customer' : 'system';
+            if (expireUnpaid) marks.expiredAt = now;
+          }
         }
 
         auditTrail.push({
           action: `order.status_${dto.status}`,
-          performedBy: staffId,
+          performedBy: performer,
           performedAt: now,
           details: { reason: dto.reason, previousStatus: existing.status },
         });
@@ -2014,7 +2144,7 @@ export class OrderService {
         await tx.auditLog.create({
           data: {
             restaurantId: businessId,
-            userId: staffId,
+            userId: auditUserId,
             action: `order.${dto.status}`,
             resource: 'order',
             resourceId: orderId,
@@ -2032,16 +2162,35 @@ export class OrderService {
         );
 
         // Free the table — only within this tenant (ORD-11). Not again for a
-        // recalled order: another party may be seated there by now.
+        // recalled order: another party may be seated there by now. Not
+        // while another order on the table is still open either (a second
+        // round): the table is that order's too. A cancelled QR order never
+        // frees it (a reject, a spam reject, an expiry, the customer's own
+        // cancel): a QR order doesn't seat the table, the host did, and the
+        // party is still there (BE-OO-25).
+        let tableFreed = false;
+        const qrCancel =
+          dto.status === 'cancelled' && existing.orderSource === 'customer_qr';
         if (
           (dto.status === 'completed' || dto.status === 'cancelled') &&
           existing.tableId &&
-          !recalledBefore
+          !recalledBefore &&
+          !qrCancel
         ) {
-          await tx.table.updateMany({
-            where: { id: existing.tableId, restaurantId: businessId },
-            data: { status: 'available', currentSession: Prisma.DbNull },
-          });
+          if (
+            !(await OrderService.tableHasOtherOpenOrder(
+              tx,
+              businessId,
+              existing.tableId,
+              orderId,
+            ))
+          ) {
+            await tx.table.updateMany({
+              where: { id: existing.tableId, restaurantId: businessId },
+              data: { status: 'available', currentSession: Prisma.DbNull },
+            });
+            tableFreed = true;
+          }
         }
 
         // A cancelled order has nothing left to charge: its gateway guard
@@ -2049,6 +2198,39 @@ export class OrderService {
         // for refund by the settlement (order_cancelled).
         if (dto.status === 'cancelled') {
           await clearGatewayAttempts(tx, businessId, orderId);
+        }
+
+        // BE-OO-29: reject as spam blocks the device and phone (hashed) and
+        // may pause QR ordering on the table, in this transaction.
+        let qrPaused = false;
+        if (spamReject && existing.orderSource === 'customer_qr') {
+          const info = (existing.customerInfo ?? {}) as { phone?: unknown };
+          const qrTableId = existing.tableId;
+          qrPaused = (
+            await recordQrSpamReject(tx, {
+              restaurantId: businessId,
+              orderId,
+              tableId: qrTableId,
+              deviceHash: existing.qrDeviceHash ?? null,
+              phone: typeof info.phone === 'string' ? info.phone : null,
+              staffId: auditUserId,
+            })
+          ).paused;
+          if (qrPaused) {
+            await tx.auditLog.create({
+              data: {
+                restaurantId: businessId,
+                userId: auditUserId,
+                action: 'table.qr_paused',
+                resource: 'table',
+                resourceId: qrTableId,
+                details: {
+                  reason: 'spam_rejects',
+                  orderNumber: existing.orderNumber,
+                } as object,
+              },
+            });
+          }
         }
 
         // Deduct inventory on completion, inside the transaction (once: not
@@ -2074,7 +2256,13 @@ export class OrderService {
           where: { id: orderId, restaurantId: businessId },
           include: { table: true },
         });
-        return { order: updated, previousStatus: existing.status, existing };
+        return {
+          order: updated,
+          previousStatus: existing.status,
+          existing,
+          tableFreed,
+          qrPaused,
+        };
       },
     );
 
@@ -2105,12 +2293,7 @@ export class OrderService {
       );
     }
 
-    if (
-      (dto.status === 'completed' || dto.status === 'cancelled') &&
-      existing.tableId &&
-      // A recalled order's table wasn't touched (see above).
-      !(existing.timestamps as { recalledAt?: unknown } | null)?.recalledAt
-    ) {
+    if (tableFreed && existing.tableId) {
       emitTableUpdated(
         this.eventEmitter,
         businessId,
@@ -2119,8 +2302,21 @@ export class OrderService {
         'session_ended',
       );
     }
+    if (qrPaused && existing.tableId) {
+      emitTableUpdated(
+        this.eventEmitter,
+        businessId,
+        existing.tableId,
+        order?.table?.status ?? (tableFreed ? 'available' : 'occupied'),
+        'qr',
+      );
+    }
 
-    return { message: `Order ${dto.status}`, order };
+    return {
+      message: `Order ${dto.status}`,
+      order,
+      ...(qrPaused && { tableQrPaused: true }),
+    };
   }
 
   async addItemsToOrder(
@@ -2664,7 +2860,17 @@ export class OrderService {
             status: 'cancelled',
             timestamps,
           });
-          if (existing.tableId) {
+          if (
+            existing.tableId &&
+            // A cancelled QR order leaves the host's session (BE-OO-25).
+            existing.orderSource !== 'customer_qr' &&
+            !(await OrderService.tableHasOtherOpenOrder(
+              tx,
+              businessId,
+              existing.tableId,
+              orderId,
+            ))
+          ) {
             await tx.table.updateMany({
               where: { id: existing.tableId, restaurantId: businessId },
               data: { status: 'available', currentSession: Prisma.DbNull },
@@ -3635,12 +3841,17 @@ export class OrderService {
       },
     );
 
+    // BE-OO-26: with table PINs on, the KOT carries the session PIN so the
+    // server can hand it to the diners at the table (staff route only).
+    const tableQrPin = await this.tableQrPinForKot(businessId, order);
+
     return {
       message: isReprint ? 'KOT reprint logged' : 'KOT print logged',
       kot: {
         orderNumber: order.orderNumber,
         dailyNumber: order.dailyNumber ?? null,
         tableNumber: order.tableNumber,
+        ...(tableQrPin && { tableQrPin }),
         staffName: order.staffName,
         orderType: order.orderType,
         items: (order.items as unknown as OrderItem[]).filter(
@@ -3652,6 +3863,23 @@ export class OrderService {
         isReprint,
       },
     };
+  }
+
+  /** The table session's QR PIN for a dine-in KOT, when PINs are on. */
+  private async tableQrPinForKot(
+    businessId: string,
+    order: { tableId: string | null; orderType: string },
+  ): Promise<string | null> {
+    if (!order.tableId || order.orderType !== 'dine_in') return null;
+    const business = await this.prisma.restaurant.findUnique({
+      where: { id: businessId },
+      select: { settings: true },
+    });
+    const settings = business?.settings as {
+      ordering?: { qrTablePin?: unknown };
+    } | null;
+    if (settings?.ordering?.qrTablePin !== true) return null;
+    return ensureTableQrPin(this.prisma, businessId, order.tableId);
   }
 
   /**
@@ -3859,6 +4087,50 @@ export class OrderService {
       { status: 'cancelled', reason: reason || 'Order rejected' },
       actor,
       { decision: 'reject' },
+    );
+  }
+
+  /**
+   * The customer cancels their unpaid, not-yet-accepted order from the
+   * tracker (Q3, CUS-13c). Same transition and side effects as a staff cancel
+   * (coupon release, delivery row, table, gateway guard), audited as the
+   * customer. The caller has already resolved the tracking token to this
+   * business's order.
+   */
+  async cancelByCustomer(businessId: string, orderId: string) {
+    return this.updateOrderStatus(
+      businessId,
+      orderId,
+      'customer',
+      { status: 'cancelled', reason: 'Cancelled by the customer' },
+      undefined,
+      { customerCancel: true },
+    );
+  }
+
+  /**
+   * BE-OO-06: the sweep cancels an unpaid, gateway-prepaid online order that
+   * nobody has touched since `notTouchedSince` (30 minutes ago). Same cancel
+   * and side effects as a staff cancel (coupon release, delivery row, gateway
+   * guard), audited as `system`, with `timestamps.expiredAt` for the tracker.
+   * Re-checked under the order lock, so a payment that just started, a
+   * pending gateway attempt or a restaurant accept wins.
+   */
+  async expireUnpaidOrder(
+    businessId: string,
+    orderId: string,
+    notTouchedSince: Date,
+  ) {
+    return this.updateOrderStatus(
+      businessId,
+      orderId,
+      'system',
+      {
+        status: 'cancelled',
+        reason: 'Expired: not paid in time',
+      },
+      undefined,
+      { expireUnpaid: { notTouchedSince } },
     );
   }
 

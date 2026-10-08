@@ -1,6 +1,7 @@
 import {
   Controller,
   Get,
+  HttpCode,
   Post,
   Put,
   Body,
@@ -18,6 +19,7 @@ import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { OnlineOrderService } from './online-order.service';
 import {
   OnlineOrderCheckoutDto,
+  OnlineQuoteDto,
   PreviewCouponDto,
   UpdateOnlineOrderingSettingsDto,
 } from './dto';
@@ -69,6 +71,30 @@ export class OnlineOrderController {
     @Req() req: { endCustomer?: Record<string, unknown> },
   ) {
     return this.onlineOrderService.checkout(slug, dto, req.endCustomer);
+  }
+
+  /**
+   * Price the cart before checkout (BE-02): lines, pricing (tax, discount,
+   * delivery fee), coupon, delivery zone, store state and blockers. Writes
+   * nothing. Debounced by the client; the throttle allows one quote per
+   * keystroke burst.
+   */
+  @Post('order-online/:slug/quote')
+  @HttpCode(200)
+  @UseGuards(OptionalCustomerAuthGuard)
+  @AllowAnonymous()
+  // Debounced at 300 ms by the client, so a few a second at most. Tighter
+  // than a raw keystroke rate because a quote also checks a coupon code.
+  @Throttle({
+    short: { ttl: 2000, limit: 6 },
+    medium: { ttl: 60000, limit: 60 },
+  })
+  async quote(
+    @Param('slug') slug: string,
+    @Body() dto: OnlineQuoteDto,
+    @Req() req: { endCustomer?: Record<string, unknown> },
+  ) {
+    return this.onlineOrderService.quote(slug, dto, req.endCustomer);
   }
 
   @Post('order-online/:slug/coupon/preview')

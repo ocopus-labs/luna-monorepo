@@ -47,6 +47,15 @@ export class DataRetentionService {
       );
     }
 
+    // 2b. Purge expired QR spam blocks (BE-OO-29): the device and phone
+    // hashes are kept for the 30-day block only.
+    const qrBlockResult = await this.prisma.qrBlock.deleteMany({
+      where: { expiresAt: { lt: now } },
+    });
+    if (qrBlockResult.count > 0) {
+      this.logger.log(`Purged ${qrBlockResult.count} expired QR blocks`);
+    }
+
     // 3. Process account deletion requests past 30-day grace period
     const deletionCutoff = new Date(
       now.getTime() - DELETION_GRACE_PERIOD_DAYS * 24 * 60 * 60 * 1000,

@@ -143,6 +143,49 @@ export class TableController {
     return { table };
   }
 
+  /**
+   * BE-OO-26: the 4-digit QR PIN of the table's current session, generated
+   * now if the session has none. `pin` is null when the table isn't seated.
+   * Staff only; the PIN is never on a public route.
+   */
+  @Get(':id/qr-pin')
+  @BusinessRoles(
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.MANAGER,
+    USER_ROLES.STAFF,
+  )
+  async getQrPin(
+    @Param('businessId') businessId: string,
+    @Param('id') id: string,
+  ) {
+    return this.tableService.getQrPin(businessId, id);
+  }
+
+  /**
+   * BE-OO-29: resume QR ordering on a table that three spam rejects paused
+   * (`qrPausedAt`). MANAGER+, audited. Idempotent.
+   */
+  @Post(':id/qr/resume')
+  @HttpCode(HttpStatus.OK)
+  @BusinessRoles(
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.MANAGER,
+  )
+  async resumeQr(
+    @Param('businessId') businessId: string,
+    @Param('id') id: string,
+    @Session() session: UserSession,
+  ) {
+    const table = await this.tableService.resumeQrOrdering(
+      businessId,
+      id,
+      session.user.id,
+    );
+    return { message: 'QR ordering resumed', table };
+  }
+
   @Patch(':id')
   @BusinessRoles(
     USER_ROLES.RESTAURANT_OWNER,

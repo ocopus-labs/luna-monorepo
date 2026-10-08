@@ -25,6 +25,7 @@ export const TENANT_MODELS = new Set<string>([
   'LoyaltyAccount',
   'LoyaltyTransaction',
   'StockTransaction',
+  'QrBlock',
 ]);
 
 /** Operations whose `where` clause can be safely scoped by injecting restaurantId. */

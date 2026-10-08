@@ -143,6 +143,26 @@ export class CustomerPlaceOrderDto {
     message: 'idempotencyKey may contain letters, digits and _ . : - only',
   })
   idempotencyKey?: string;
+
+  /**
+   * BE-OO-26: the table session's 4-digit PIN (ask staff), when the business
+   * has `qrTablePin` on. Needed once per device per table session: 400
+   * `TABLE_PIN_REQUIRED` without it, 400 `TABLE_PIN_INVALID` when wrong, 429
+   * `TABLE_PIN_LOCKED` after 5 wrong tries in 10 minutes.
+   */
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{4}$/, { message: 'tablePin must be 4 digits' })
+  tablePin?: string;
+
+  /**
+   * BE-OO-28: the device's location, only if the diner allowed it. A hint
+   * for staff (`farFromStore`), never a reason to refuse the order.
+   */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => DeliveryLocationDto)
+  location?: DeliveryLocationDto;
 }
 
 export class CustomerPaymentDto {
@@ -169,13 +189,44 @@ export class UpdateOrderingSettingsDto {
   @IsOptional()
   @IsBoolean()
   requirePrepayment?: boolean;
+
+  /** BE-OO-25: QR place only while the table is seated. Default true. */
+  @IsOptional()
+  @IsBoolean()
+  qrRequireSeated?: boolean;
+
+  /** BE-OO-26: QR place needs the table session PIN. Default false. */
+  @IsOptional()
+  @IsBoolean()
+  qrTablePin?: boolean;
+
+  /**
+   * BE-OO-30: QR orders above this total must be paid before staff accept
+   * them; `null` turns it off, `0` means every QR order. Default null.
+   */
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(1000000)
+  qrPrepayAbove?: number | null;
 }
 
 export class GenerateCustomerPaymentQrDto {
+  /**
+   * Only without `trackingToken`: with one, the amount is the order's balance
+   * due and this is ignored (CUS-29).
+   */
+  @IsOptional()
   @IsNumber()
   @Min(0.01)
   @Max(500000)
-  amount: number;
+  amount?: number;
+
+  /** The placed order to collect for; its balance due is the QR amount. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  trackingToken?: string;
 
   @IsOptional()
   @IsString()
@@ -284,6 +335,59 @@ export class OnlineOrderCheckoutDto {
     message: 'idempotencyKey may contain letters, digits and _ . : - only',
   })
   idempotencyKey?: string;
+}
+
+/**
+ * The storefront cart to price (BE-02). Same line contract as checkout; no
+ * contact details, no idempotency key, nothing written.
+ */
+export class OnlineQuoteDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(50)
+  @ValidateNested({ each: true })
+  @Type(() => OnlineOrderItemDto)
+  items: OnlineOrderItemDto[];
+
+  @IsString()
+  @Matches(/^(takeaway|delivery)$/, {
+    message: 'orderType must be either takeaway or delivery',
+  })
+  orderType: 'takeaway' | 'delivery';
+
+  /** Delivery: the map pin the zone and fee are resolved from (BE-24). */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => DeliveryLocationDto)
+  deliveryLocation?: DeliveryLocationDto;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  couponCode?: string;
+}
+
+/** A QR table cart to price (BE-02). */
+export class CustomerQuoteDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(50)
+  @ValidateNested({ each: true })
+  @Type(() => CustomerOrderItemDto)
+  items: CustomerOrderItemDto[];
+}
+
+/** Tracker feedback (CUS-28): an integer rating and an optional comment. */
+export class OrderFeedbackDto {
+  @IsInt()
+  @Min(1)
+  @Max(5)
+  rating: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  comment?: string;
 }
 
 export class PreviewCouponDto {

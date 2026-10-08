@@ -78,7 +78,7 @@ function setup(seed: { orders?: any[]; payments?: any[] } = {}) {
     none,
     none,
     none,
-    none,
+    { isOrderPaymentConfigured: () => false } as never,
     none,
   );
   return { db, service };
@@ -150,13 +150,14 @@ describe('CustomerOrderService.createCustomerPayment (self-report)', () => {
     });
     const second = await service.createCustomerPayment('tok', {
       amount: 300,
-      method: 'card',
+      method: 'bank_transfer',
       transactionReference: 'UTR-2',
     });
 
     expect(reports(db)).toHaveLength(1);
+    // Bank transfer is stored as the order method `net_banking` (Q5).
     expect(reports(db)[0]).toMatchObject({
-      method: 'card',
+      method: 'net_banking',
       gatewayTransactionId: 'UTR-2',
       status: 'pending',
     });
@@ -274,6 +275,109 @@ describe('CustomerOrderService.createCustomerPayment (self-report)', () => {
         method: 'upi',
       }),
     ).rejects.toThrow('cancelled');
+  });
+});
+
+describe('Q5: self-report is UPI or bank transfer only', () => {
+  it.each(['card', 'wallet', 'cash', 'razorpay'])(
+    'refuses %s and records nothing',
+    async (method) => {
+      const { db, service } = setup();
+      await expect(
+        service.createCustomerPayment('tok', { amount: 300, method }),
+      ).rejects.toThrow('UPI or bank transfer');
+      expect(reports(db)).toHaveLength(0);
+    },
+  );
+});
+
+describe('CustomerOrderService.getOrderByToken — tracker flags', () => {
+  it('an unpaid order waiting for the restaurant can be cancelled and self-reported', async () => {
+    const { service } = setup({
+      orders: [seedOrder({ status: 'pending_approval' })],
+    });
+    const { order } = await service.getOrderByToken('tok');
+    expect(order).toMatchObject({
+      canCancel: true,
+      canSelfReport: true,
+      // No Dodo configured in this setup.
+      canPayOnline: false,
+      balanceDue: 300,
+      currency: 'INR',
+      isTerminal: false,
+      expired: false,
+    });
+  });
+
+  it('carries no customer contact details or address (anonymous bearer view)', async () => {
+    const { service } = setup({
+      orders: [
+        seedOrder({
+          status: 'pending_approval',
+          customerInfo: {
+            trackingToken: 'tok',
+            name: 'Asha',
+            phone: '+919876543210',
+            email: 'asha@example.test',
+            paymentMethod: 'cash',
+          },
+          deliveryAddress: '12 100 Feet Rd, Indiranagar',
+        }),
+      ],
+    });
+    const view = await service.getOrderByToken('tok');
+    const text = JSON.stringify(view);
+    for (const pii of [
+      'Asha',
+      '+919876543210',
+      'asha@example.test',
+      '100 Feet Rd',
+    ]) {
+      expect(text).not.toContain(pii);
+    }
+    expect(view.order).not.toHaveProperty('customerInfo');
+    expect(view.order.paymentMethod).toBe('cash');
+  });
+
+  it('an open self-report hides cancel and a second report', async () => {
+    const { service } = setup({
+      orders: [seedOrder({ status: 'pending_approval' })],
+      payments: [
+        {
+          id: 'p-self',
+          restaurantId: 'r-1',
+          orderId: 'o-1',
+          amount: 300,
+          status: 'pending',
+          idempotencyKey: KEY,
+        },
+      ],
+    });
+    const { order } = await service.getOrderByToken('tok');
+    expect(order).toMatchObject({
+      paymentAwaitingVerification: true,
+      canCancel: false,
+      canSelfReport: false,
+    });
+  });
+
+  it('an accepted or partly paid order cannot be cancelled by the customer', async () => {
+    const accepted = setup({ orders: [seedOrder({ status: 'active' })] });
+    expect((await accepted.service.getOrderByToken('tok')).order.canCancel).toBe(
+      false,
+    );
+    const partial = setup({
+      orders: [
+        seedOrder({
+          status: 'pending_approval',
+          paymentStatus: 'partial',
+          balanceDue: 100,
+        }),
+      ],
+    });
+    expect((await partial.service.getOrderByToken('tok')).order.canCancel).toBe(
+      false,
+    );
   });
 });
 

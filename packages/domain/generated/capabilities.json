@@ -12,7 +12,7 @@
     "api/auth/(.*)",
     "api/customer-auth/(.*)"
   ],
-  "routeCount": 529,
+  "routeCount": 534,
   "routes": [
     {
       "method": "GET",
@@ -9437,6 +9437,59 @@
       "cacheTtlSeconds": null
     },
     {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/tables/:id/qr-pin",
+      "routePath": "/business/:businessId/tables/:id/qr-pin",
+      "controller": "TableController",
+      "handler": "getQrPin",
+      "file": "src/modules/table/table.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "restaurant_owner",
+        "franchise_owner",
+        "manager",
+        "staff"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "tables"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/tables/:id/qr/resume",
+      "routePath": "/business/:businessId/tables/:id/qr/resume",
+      "controller": "TableController",
+      "handler": "resumeQr",
+      "file": "src/modules/table/table.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "restaurant_owner",
+        "franchise_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "tables"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
       "method": "POST",
       "path": "/api/v1/business/:businessId/tables/:id/session/end",
       "routePath": "/business/:businessId/tables/:id/session/end",
@@ -11896,6 +11949,35 @@
     },
     {
       "method": "POST",
+      "path": "/api/v1/order-online/:slug/quote",
+      "routePath": "/order-online/:slug/quote",
+      "controller": "OnlineOrderController",
+      "handler": "quote",
+      "file": "src/modules/customer-order/online-order.controller.ts",
+      "mounted": true,
+      "public": true,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "throttle": {
+        "short": {
+          "ttl": 2000,
+          "limit": 6
+        },
+        "medium": {
+          "ttl": 60000,
+          "limit": 60
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
       "path": "/api/v1/order-online/:slug/reviews",
       "routePath": "/order-online/:slug/reviews",
       "controller": "ReviewController",
@@ -12094,6 +12176,35 @@
     },
     {
       "method": "POST",
+      "path": "/api/v1/public/order/:slug/quote",
+      "routePath": "/public/order/:slug/quote",
+      "controller": "CustomerOrderController",
+      "handler": "quoteCustomerOrder",
+      "file": "src/modules/customer-order/customer-order.controller.ts",
+      "mounted": true,
+      "public": true,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "throttle": {
+        "short": {
+          "ttl": 2000,
+          "limit": 6
+        },
+        "medium": {
+          "ttl": 60000,
+          "limit": 60
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
       "path": "/api/v1/public/order/pay/:trackingToken/checkout",
       "routePath": "/public/order/pay/:trackingToken/checkout",
       "controller": "CustomerOrderController",
@@ -12145,6 +12256,35 @@
         "medium": {
           "ttl": 60000,
           "limit": 60
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/public/order/track/:trackingToken/cancel",
+      "routePath": "/public/order/track/:trackingToken/cancel",
+      "controller": "CustomerOrderController",
+      "handler": "cancelOrder",
+      "file": "src/modules/customer-order/customer-order.controller.ts",
+      "mounted": true,
+      "public": true,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "throttle": {
+        "short": {
+          "ttl": 5000,
+          "limit": 2
+        },
+        "medium": {
+          "ttl": 60000,
+          "limit": 5
         }
       },
       "skipThrottle": false,

@@ -202,6 +202,7 @@ describe('DataRetentionService — deletion sweep', () => {
     const prisma = {
       verification: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
       webhookEvent: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
+      qrBlock: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
       user: {
         findMany: jest.fn().mockResolvedValue([{ id: 'u-1' }]),
       },

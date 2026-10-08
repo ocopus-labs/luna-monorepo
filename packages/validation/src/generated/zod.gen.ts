@@ -1011,14 +1011,8 @@ export const zCustomerPaymentDto = z.object({
     transactionReference: z.string().max(255).optional()
 });
 
-export const zCustomerPlaceOrderDto = z.object({
-    customerName: z.string().max(255),
-    customerPhone: z.string().max(20),
-    idempotencyKey: z.string().min(8).max(100).regex(/^[A-Za-z0-9_.:-]+$/).optional(),
-    items: z.array(zCustomerOrderItemDto).min(1).max(50),
-    specialInstructions: z.string().max(500).optional(),
-    tableNumber: z.string().max(20),
-    tableToken: z.string().max(64).optional()
+export const zCustomerQuoteDto = z.object({
+    items: z.array(zCustomerOrderItemDto).min(1).max(50)
 });
 
 export const zDataExportResponseDto = z.object({
@@ -1053,6 +1047,18 @@ export const zDeletionStatusResponseDto = z.object({
 export const zDeliveryLocationDto = z.object({
     lat: z.number(),
     lng: z.number()
+});
+
+export const zCustomerPlaceOrderDto = z.object({
+    customerName: z.string().max(255),
+    customerPhone: z.string().max(20),
+    idempotencyKey: z.string().min(8).max(100).regex(/^[A-Za-z0-9_.:-]+$/).optional(),
+    items: z.array(zCustomerOrderItemDto).min(1).max(50),
+    location: zDeliveryLocationDto.optional(),
+    specialInstructions: z.string().max(500).optional(),
+    tableNumber: z.string().max(20),
+    tablePin: z.string().regex(/^\d{4}$/).optional(),
+    tableToken: z.string().max(64).optional()
 });
 
 export const zDiscountDto = z.object({
@@ -1246,8 +1252,9 @@ export const zGatewayAttemptResponseDto = z.object({
 });
 
 export const zGenerateCustomerPaymentQrDto = z.object({
-    amount: z.number().gte(0.01).lte(500000),
-    note: z.string().max(255).optional()
+    amount: z.number().gte(0.01).lte(500000).optional(),
+    note: z.string().max(255).optional(),
+    trackingToken: z.string().max(64).optional()
 });
 
 export const zGenerateDailyReportDto = z.object({
@@ -1335,7 +1342,8 @@ export const zKotPayloadDto = z.object({
     printedAt: z.string(),
     reprintedAt: z.string().optional(),
     staffName: z.string().nullish(),
-    tableNumber: z.string().nullish()
+    tableNumber: z.string().nullish(),
+    tableQrPin: z.string().optional()
 });
 
 export const zKotPrintResponseDto = z.object({
@@ -1595,6 +1603,13 @@ export const zOnlineOrderCheckoutDto = z.object({
     paymentMethod: z.string().max(50)
 });
 
+export const zOnlineQuoteDto = z.object({
+    couponCode: z.string().max(40).optional(),
+    deliveryLocation: zDeliveryLocationDto.optional(),
+    items: z.array(zOnlineOrderItemDto).min(1).max(50),
+    orderType: z.enum(['delivery', 'takeaway'])
+});
+
 export const zOnlineStripeIntentDto = z.object({
     amount: z.number().optional(),
     currency: z.string().optional(),
@@ -1626,6 +1641,11 @@ export const zOrderCustomerInfoDto = z.object({
     email: z.string().max(255).optional(),
     name: z.string().max(255).optional(),
     phone: z.string().max(50).optional()
+});
+
+export const zOrderFeedbackDto = z.object({
+    comment: z.string().max(1000).optional(),
+    rating: z.number().gte(1).lte(5)
 });
 
 export const zOrderItemModifierDto = z.object({
@@ -1871,6 +1891,7 @@ export const zOrderDetailDto = z.object({
         'paid'
     ]),
     payments: z.array(z.record(z.string(), z.unknown())),
+    prepayRequired: z.boolean(),
     pricing: zOrderPricingDto,
     priority: z.enum([
         'normal',
@@ -1879,6 +1900,7 @@ export const zOrderDetailDto = z.object({
         'urgent'
     ]),
     restaurantId: z.string(),
+    riskFlags: z.array(z.string()),
     staff: z.object({
         email: z.string(),
         id: z.string(),
@@ -1940,6 +1962,7 @@ export const zOrderDto = z.object({
         'partial',
         'paid'
     ]),
+    prepayRequired: z.boolean(),
     pricing: zOrderPricingDto,
     priority: z.enum([
         'normal',
@@ -1948,6 +1971,7 @@ export const zOrderDto = z.object({
         'urgent'
     ]),
     restaurantId: z.string(),
+    riskFlags: z.array(z.string()),
     staffId: z.string().nullish(),
     staffName: z.string().nullish(),
     status: z.enum([
@@ -2234,7 +2258,8 @@ export const zRejectionRefundDto = z.object({
 export const zRejectOrderResponseDto = z.object({
     message: z.string(),
     order: zOrderDto,
-    refunds: z.array(zRejectionRefundDto).optional()
+    refunds: z.array(zRejectionRefundDto).optional(),
+    tableQrPaused: z.boolean().optional()
 });
 
 export const zRemoveDeviceTokenDto = z.object({
@@ -3033,6 +3058,9 @@ export const zUpdateOrderStatusDto = z.object({
 });
 
 export const zUpdateOrderingSettingsDto = z.object({
+    qrPrepayAbove: z.number().gte(0).lte(1000000).nullish(),
+    qrRequireSeated: z.boolean().optional(),
+    qrTablePin: z.boolean().optional(),
     requirePrepayment: z.boolean().optional(),
     selfOrderEnabled: z.boolean().optional()
 });
@@ -5838,6 +5866,16 @@ export const zTableControllerAddMaintenanceLogPath = z.object({
     id: z.string()
 });
 
+export const zTableControllerGetQrPinPath = z.object({
+    businessId: z.string(),
+    id: z.string()
+});
+
+export const zTableControllerResumeQrPath = z.object({
+    businessId: z.string(),
+    id: z.string()
+});
+
 export const zTableControllerEndSessionBody = zEndTableSessionDto;
 
 export const zTableControllerEndSessionPath = z.object({
@@ -6294,6 +6332,12 @@ export const zOnlineOrderControllerGetOnlineMenuPath = z.object({
     slug: z.string()
 });
 
+export const zOnlineOrderControllerQuoteBody = zOnlineQuoteDto;
+
+export const zOnlineOrderControllerQuotePath = z.object({
+    slug: z.string()
+});
+
 export const zReviewControllerSubmitBody = zSubmitReviewDto;
 
 export const zReviewControllerSubmitPath = z.object({
@@ -6325,6 +6369,12 @@ export const zCustomerOrderControllerGetOrderTrackingPath = z.object({
     trackingToken: z.string()
 });
 
+export const zCustomerOrderControllerCancelOrderPath = z.object({
+    trackingToken: z.string()
+});
+
+export const zCustomerOrderControllerSubmitFeedbackBody = zOrderFeedbackDto;
+
 export const zCustomerOrderControllerSubmitFeedbackPath = z.object({
     trackingToken: z.string()
 });
@@ -6337,6 +6387,11 @@ export const zCustomerOrderControllerCreateCustomerPaymentPath = z.object({
 
 export const zCustomerOrderControllerGetPublicBusinessInfoPath = z.object({
     slug: z.string()
+});
+
+export const zCustomerOrderControllerGetPublicBusinessInfoQuery = z.object({
+    table: z.string(),
+    t: z.string()
 });
 
 export const zCustomerOrderControllerGetPublicMenuPath = z.object({
@@ -6358,6 +6413,12 @@ export const zCustomerOrderControllerPlaceCustomerOrderPath = z.object({
 });
 
 export const zCustomerOrderControllerPlaceCustomerOrderResponse = z.record(z.string(), z.unknown());
+
+export const zCustomerOrderControllerQuoteCustomerOrderBody = zCustomerQuoteDto;
+
+export const zCustomerOrderControllerQuoteCustomerOrderPath = z.object({
+    slug: z.string()
+});
 
 export const zSubscriptionControllerGetBusinessSubscriptionPath = z.object({
     businessId: z.string()

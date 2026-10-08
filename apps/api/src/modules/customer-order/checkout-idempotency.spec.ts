@@ -109,7 +109,12 @@ function world() {
       create: jest.fn(),
     },
     table: {
-      findUnique: jest.fn().mockResolvedValue({ id: 't-1', tableNumber: '4' }),
+      // Seated (BE-OO-25).
+      findUnique: jest.fn().mockResolvedValue({
+        id: 't-1',
+        tableNumber: '4',
+        status: 'occupied',
+      }),
     },
   });
   const usage = {

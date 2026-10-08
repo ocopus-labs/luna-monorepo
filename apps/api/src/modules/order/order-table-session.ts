@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { TABLE_STATUSES } from '@ocopus/domain';
+import { generateTablePin } from 'src/lib/qr-abuse/qr-abuse';
 
 /**
  * Seat a dine-in order at its table inside the order-creation transaction
@@ -89,6 +90,8 @@ export async function seatOrderAtTable(
         startedAt: now,
         staffId: p.staffId,
         staffName: p.staffName,
+        // BE-OO-26: the session's QR PIN (staff reads only).
+        qrPin: generateTablePin(),
       },
     },
   });

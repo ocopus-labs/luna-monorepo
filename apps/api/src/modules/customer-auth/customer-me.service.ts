@@ -1,5 +1,26 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import {
+  resolveLineModifiers,
+  type ModifierMenuGroup,
+} from '../order/order-modifier-validation';
+import { roundMoney } from 'src/lib/payments';
+
+/** Orders that are still moving: the account links them to the tracker. */
+const CLOSED_ORDER_STATUSES = ['completed', 'cancelled', 'refunded'];
+
+function trackingTokenFor(
+  order: { status: string; customerInfo: unknown },
+  endCustomerId: string,
+): string | null {
+  if (CLOSED_ORDER_STATUSES.includes(order.status)) return null;
+  const info = order.customerInfo as {
+    trackingToken?: unknown;
+    endCustomerId?: unknown;
+  } | null;
+  if (!info || info.endCustomerId !== endCustomerId) return null;
+  return typeof info.trackingToken === 'string' ? info.trackingToken : null;
+}
 
 const MAX_ORDER_LIMIT = 50;
 const DEFAULT_ORDER_LIMIT = 20;
@@ -19,6 +40,8 @@ export class CustomerMeService {
         phoneNumber: true,
         phoneNumberVerified: true,
         createdAt: true,
+        // The pending-deletion banner reads this (BE-12, ONL-FR-62).
+        deletionRequestedAt: true,
       },
     });
     if (!ec) throw new NotFoundException('End-customer not found');
@@ -77,14 +100,19 @@ export class CustomerMeService {
       select: {
         id: true,
         orderNumber: true,
+        dailyNumber: true,
         status: true,
         paymentStatus: true,
         orderChannel: true,
+        orderType: true,
+        currency: true,
+        balanceDue: true,
         items: true,
         pricing: true,
         createdAt: true,
         restaurantId: true,
         customerId: true,
+        customerInfo: true,
       },
     });
 
@@ -95,11 +123,19 @@ export class CustomerMeService {
       orders: page.map((o) => ({
         id: o.id,
         orderNumber: o.orderNumber,
+        dailyNumber: o.dailyNumber ?? null,
         status: o.status,
         paymentStatus: o.paymentStatus,
         orderChannel: o.orderChannel,
+        orderType: o.orderType,
+        currency: o.currency,
+        balanceDue: Number(o.balanceDue ?? 0),
         items: o.items,
         pricing: o.pricing,
+        // Open orders link to their tracker (BE-DR-06), but only orders this
+        // account placed: the per-restaurant Customer row can be shared
+        // through an unverified phone, and the token is a bearer credential.
+        trackingToken: trackingTokenFor(o, endCustomerId),
         createdAt: o.createdAt,
         restaurantId: o.restaurantId,
         restaurant: o.customerId
@@ -239,10 +275,12 @@ export class CustomerMeService {
 
   /**
    * Reconcile a past order's items against the restaurant's current menu so the
-   * client can rehydrate its cart. Uses live prices/availability; items that no
-   * longer exist or are unavailable are returned separately as `unavailable`.
-   * Modifiers are intentionally dropped — their prices/availability may have
-   * drifted, so the customer re-customizes in the cart.
+   * client can rehydrate its cart (ONL-FR-55). Uses live prices and
+   * availability. Each line keeps its options (size, spice, add-ons and group
+   * options by id, plus removals, preparation and the note), re-resolved at
+   * today's prices; a line whose options no longer resolve comes back without
+   * them and `optionsChanged: true`, so the customer re-customises it. Items
+   * that no longer exist or are unavailable are listed in `unavailable`.
    */
   async reorder(endCustomerId: string, orderId: string) {
     const order = await this.prisma.order.findUnique({
@@ -263,7 +301,10 @@ export class CustomerMeService {
       orderBy: { createdAt: 'asc' },
       select: { categories: true },
     });
-    const menuJson = menuData?.categories as { items?: MenuJsonItem[] } | null;
+    const menuJson = menuData?.categories as {
+      items?: MenuJsonItem[];
+      modifierGroups?: ModifierMenuGroup[];
+    } | null;
     const menuMap = new Map<string, MenuJsonItem>();
     for (const mi of menuJson?.items ?? []) menuMap.set(mi.id, mi);
 
@@ -275,18 +316,23 @@ export class CustomerMeService {
     const unavailable: { name: string }[] = [];
 
     for (const it of orderItems) {
+      if (it.status === 'cancelled') continue;
       const mi = it.menuItemId ? menuMap.get(it.menuItemId) : undefined;
       if (!mi || mi.isAvailable === false) {
         unavailable.push({ name: it.name || mi?.name || 'Item' });
         continue;
       }
+      const quantity = Math.max(1, Math.min(50, Math.floor(it.quantity || 1)));
+      const line = reorderLine(mi, menuJson?.modifierGroups, it.modifiers);
       items.push({
         menuItemId: mi.id,
         name: mi.name,
         image: mi.image ?? undefined,
-        quantity: Math.max(1, Math.min(50, Math.floor(it.quantity || 1))),
+        quantity,
         basePrice: mi.price,
-        unitPrice: mi.price,
+        unitPrice: line.unitPrice,
+        ...(line.modifiers && { modifiers: line.modifiers }),
+        ...(line.optionsChanged && { optionsChanged: true }),
       });
     }
 
@@ -298,6 +344,80 @@ export class CustomerMeService {
     };
   }
 }
+
+/**
+ * A past line's options re-resolved against today's menu, by id only (so a
+ * price change is picked up, not refused). A line whose options no longer
+ * resolve (an option deleted or 86'd, a group rule changed) loses them.
+ */
+function reorderLine(
+  menuItem: MenuJsonItem,
+  groups: ModifierMenuGroup[] | undefined,
+  stored: StoredModifiers | undefined,
+): {
+  unitPrice: number;
+  modifiers?: ReorderModifiers;
+  optionsChanged?: boolean;
+} {
+  const base = Number(menuItem.price);
+  if (!stored) return { unitPrice: base };
+  const idOnly = (o?: { id?: string; name?: string }) =>
+    o?.id ? { id: o.id, name: o.name } : undefined;
+  const submitted = {
+    ...(stored.size?.id && { size: idOnly(stored.size) }),
+    ...(stored.spiceLevel?.id && { spiceLevel: idOnly(stored.spiceLevel) }),
+    ...(stored.addOns?.length && {
+      addOns: stored.addOns.filter((a) => a?.id).map((a) => idOnly(a)!),
+    }),
+  };
+  const extras = {
+    ...(stored.removals?.length && { removals: stored.removals }),
+    ...(stored.preparation?.length && { preparation: stored.preparation }),
+    ...(stored.specialInstructions && {
+      specialInstructions: stored.specialInstructions,
+    }),
+  };
+  try {
+    const resolved = resolveLineModifiers(
+      menuItem as Parameters<typeof resolveLineModifiers>[0],
+      groups,
+      submitted as Parameters<typeof resolveLineModifiers>[2],
+    );
+    const modifiers = { ...(resolved.modifiers ?? {}), ...extras };
+    return {
+      unitPrice: roundMoney(base + resolved.unitPrice),
+      ...(Object.keys(modifiers).length > 0 && {
+        modifiers: modifiers as ReorderModifiers,
+      }),
+    };
+  } catch {
+    return {
+      unitPrice: base,
+      ...(Object.keys(extras).length > 0 && {
+        modifiers: extras as ReorderModifiers,
+      }),
+      optionsChanged: true,
+    };
+  }
+}
+
+type ReorderOption = { id: string; name: string; price: number };
+type ReorderModifiers = {
+  size?: ReorderOption;
+  spiceLevel?: ReorderOption;
+  addOns?: ReorderOption[];
+  removals?: string[];
+  preparation?: string[];
+  specialInstructions?: string;
+};
+type StoredModifiers = {
+  size?: { id?: string; name?: string };
+  spiceLevel?: { id?: string; name?: string };
+  addOns?: Array<{ id?: string; name?: string }>;
+  removals?: string[];
+  preparation?: string[];
+  specialInstructions?: string;
+};
 
 const ADDRESS_SELECT = {
   id: true,
@@ -338,12 +458,16 @@ type MenuJsonItem = {
   price: number;
   image?: string | null;
   isAvailable?: boolean;
+  modifiers?: unknown;
+  modifierGroupIds?: string[];
 };
 
 type OrderItemJson = {
   menuItemId?: string;
   name?: string;
   quantity?: number;
+  status?: string;
+  modifiers?: StoredModifiers;
 };
 
 type ReorderCartItem = {
@@ -352,5 +476,9 @@ type ReorderCartItem = {
   image?: string;
   quantity: number;
   basePrice: number;
+  /** Display only: base plus today's option prices. */
   unitPrice: number;
+  modifiers?: ReorderModifiers;
+  /** The past options no longer resolve; the customer re-customises. */
+  optionsChanged?: boolean;
 };

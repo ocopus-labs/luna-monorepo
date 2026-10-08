@@ -32,7 +32,10 @@ import {
   assertSeatLayout,
   bumpLayoutVersion,
   defaultAreaId,
+  ensureTableQrPin,
   findAreaOrFail,
+  redactTableQr,
+  sessionWithoutQrSecrets,
   floorLayoutInvalid,
   positionWithoutFloor,
   resolveTableAreaId,
@@ -282,13 +285,17 @@ export class TableService {
       },
     });
 
-    return this.attachLiveSessionTotals(restaurantId, tables);
+    const withTotals = await this.attachLiveSessionTotals(restaurantId, tables);
+    // BE-OO-26: staff see the session PIN, never the device hashes.
+    return withTotals.map((t) => redactTableQr(t, true));
   }
 
   async findById(restaurantId: string, id: string): Promise<Table | null> {
-    return this.prisma.table.findFirst({
+    const table = await this.prisma.table.findFirst({
       where: { id, restaurantId },
     });
+    // BE-OO-26: staff see the session PIN, never the device hashes.
+    return table ? redactTableQr(table, true) : null;
   }
 
   async findByIdOrFail(restaurantId: string, id: string): Promise<Table> {
@@ -297,6 +304,51 @@ export class TableService {
       throw new NotFoundException(`Table with ID ${id} not found`);
     }
     return table;
+  }
+
+  /**
+   * BE-OO-26: the current session's QR PIN (generated when missing), and
+   * whether the business asks diners for it. `pin` is null for a table that
+   * isn't seated.
+   */
+  async getQrPin(
+    restaurantId: string,
+    id: string,
+  ): Promise<{ pin: string | null; required: boolean }> {
+    await this.findByIdOrFail(restaurantId, id);
+    const pin = await ensureTableQrPin(this.prisma, restaurantId, id);
+    const business = await this.prisma.restaurant.findUnique({
+      where: { id: restaurantId },
+      select: { settings: true },
+    });
+    const settings = business?.settings as {
+      ordering?: { qrTablePin?: unknown };
+    } | null;
+    return { pin, required: settings?.ordering?.qrTablePin === true };
+  }
+
+  /** BE-OO-29: clear `qrPausedAt` (MANAGER+), audited. Idempotent. */
+  async resumeQrOrdering(
+    restaurantId: string,
+    id: string,
+    userId: string,
+  ): Promise<Table> {
+    const table = await this.findByIdOrFail(restaurantId, id);
+    if (!table.qrPausedAt) return table;
+    await this.prisma.table.updateMany({
+      where: { id, restaurantId },
+      data: { qrPausedAt: null },
+    });
+    await this.auditLogService.create(
+      restaurantId,
+      userId,
+      'QR_RESUME',
+      'table',
+      id,
+      { pausedAt: table.qrPausedAt.toISOString() },
+    );
+    this.changed(restaurantId, id, table.status, 'qr');
+    return this.findByIdOrFail(restaurantId, id);
   }
 
   async findByTableNumber(
@@ -321,7 +373,9 @@ export class TableService {
 
     // Filtering to `occupied` is exactly the billing sweep, so this path needs
     // totals at least as much as the unfiltered one.
-    return this.attachLiveSessionTotals(restaurantId, tables);
+    const withTotals = await this.attachLiveSessionTotals(restaurantId, tables);
+    // BE-OO-26: staff see the session PIN, never the device hashes.
+    return withTotals.map((t) => redactTableQr(t, true));
   }
 
   async update(
@@ -684,7 +738,8 @@ export class TableService {
       'END_SESSION',
       'table',
       id,
-      { previousSession: currentSession },
+      // The QR PIN and device hashes don't belong in the audit log.
+      { previousSession: sessionWithoutQrSecrets(currentSession) },
     );
 
     this.logger.log(

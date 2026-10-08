@@ -50,6 +50,7 @@ model Restaurant {
   managerPins           ManagerPin[]
   managerApprovals      ManagerApproval[]
   gatewayAttempts       PendingGatewayAttempt[]
+  qrBlocks              QrBlock[]
   customers             Customer[]
   expenseCategories     ExpenseCategory[]
   expenses              Expense[]
@@ -657,6 +658,15 @@ model Order {
   dailyNumber             Int?              @map("daily_number")
   /// The business-timezone date (YYYY-MM-DD) the daily number belongs to.
   businessDay             String?           @map("business_day")
+  /// BE-OO-27/29: HMAC of the QR device id (`qr_did` cookie / `x-device-id`)
+  /// that placed a customer_qr order; never the raw id. Null on other orders.
+  qrDeviceHash            String?           @map("qr_device_hash")
+  /// BE-OO-28: hints for staff computed at QR place (`firstOrderOnTable`,
+  /// `newDevice`, `farFromStore`, `repeatRejectedDevice`). Never block.
+  riskFlags               String[]          @default([]) @map("risk_flags")
+  /// BE-OO-30: the QR order total crossed `ordering.qrPrepayAbove`; staff
+  /// can't accept it until it is paid.
+  prepayRequired          Boolean           @default(false) @map("prepay_required")
   createdAt               DateTime          @default(now()) @map("created_at")
   updatedAt               DateTime          @updatedAt @map("updated_at")
   customer                Customer?         @relation(fields: [customerId], references: [id])
@@ -687,7 +697,31 @@ model Order {
   @@index([restaurantId, status, paymentStatus])
   @@index([restaurantId, deletedAt, createdAt(sort: Desc)])
   @@index([restaurantId, actualCompletionTime(sort: Desc)])
+  @@index([restaurantId, qrDeviceHash])
   @@map("orders")
+}
+
+/// BE-OO-29: a device or phone that staff rejected a QR order from as spam.
+/// QR place refuses it (403 `QR_ORDERING_BLOCKED`) until `expiresAt` (30
+/// days). `valueHash` is an HMAC (`qrAbuseHash`), never the device id or the
+/// phone number.
+model QrBlock {
+  id           String     @id @default(uuid())
+  restaurantId String     @map("restaurant_id")
+  /// `device` | `phone`
+  kind         String
+  valueHash    String     @map("value_hash")
+  /// The order that was rejected as spam (the latest one, on a renewal).
+  orderId      String?    @map("order_id")
+  createdBy    String?    @map("created_by")
+  expiresAt    DateTime   @map("expires_at")
+  createdAt    DateTime   @default(now()) @map("created_at")
+  updatedAt    DateTime   @updatedAt @map("updated_at")
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@unique([restaurantId, kind, valueHash])
+  @@index([restaurantId, expiresAt])
+  @@map("qr_blocks")
 }
 
 /// BE-POS-06 (Q43): the gateway charge a POS device started on an order, kept
@@ -874,6 +908,9 @@ model Table {
   /// default from `defaultSeatLayout` in `@ocopus/domain`.
   seatLayout      Json?           @map("seat_layout")
   currentSession  Json?           @map("current_session")
+  /// BE-OO-29: QR ordering paused on this table (three spam rejects in an
+  /// hour) until staff resume it (`POST …/tables/:id/qr/resume`).
+  qrPausedAt      DateTime?       @map("qr_paused_at")
   settings        Json
   maintenanceLog  Json[]          @default([]) @map("maintenance_log")
   createdAt       DateTime        @default(now()) @map("created_at")

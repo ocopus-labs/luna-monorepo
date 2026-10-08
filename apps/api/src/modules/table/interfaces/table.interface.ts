@@ -26,6 +26,11 @@ export interface TableSession {
   customerCount?: number;
   staffId?: string;
   staffName?: string;
+  /**
+   * BE-OO-26: the session's 4-digit QR PIN. Staff reads only (the table
+   * drawer, `GET …/tables/:id/qr-pin`, the KOT); never on a public route.
+   */
+  qrPin?: string;
 
   /**
    * Live running total for the session's order, resolved on read — NOT stored.

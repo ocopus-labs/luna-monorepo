@@ -25,6 +25,7 @@ import {
   RedisThrottlerStorage,
 } from './lib/common';
 import { closeCronLock } from './lib/locks';
+import { closeQrCounterStore } from './lib/qr-abuse/qr-counter-store';
 import { createCacheOptions } from './lib/cache';
 import { PrismaModule } from './modules/prisma/prisma.module';
 import { MailModule } from './modules/mail/mail.module';
@@ -239,6 +240,7 @@ export class AppModule implements NestModule, OnApplicationShutdown {
     // The cron lock's Redis connection lives outside DI (src/lib), so close it
     // here once Nest has stopped the scheduler and workers.
     await closeCronLock();
+    await closeQrCounterStore();
   }
 
   configure(consumer: MiddlewareConsumer) {

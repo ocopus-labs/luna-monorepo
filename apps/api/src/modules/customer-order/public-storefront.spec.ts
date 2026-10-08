@@ -65,10 +65,39 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { resolveBusinessPalette } from '@ocopus/domain';
 import { OnlineOrderService } from './online-order.service';
 import { CustomerOrderService } from './customer-order.service';
 
 const none = {} as never;
+
+/**
+ * A `$transaction` whose tx takes the order lock and records what
+ * `markPaymentStarted` writes (money-path review B1).
+ */
+function lockedTx(locked: Record<string, unknown> = {}) {
+  const writes: any[] = [];
+  const tx = {
+    $queryRawUnsafe: jest.fn().mockResolvedValue([{ id: 'o-1' }]),
+    order: {
+      findFirst: jest.fn().mockResolvedValue({
+        timestamps: {},
+        status: 'pending_approval',
+        paymentStatus: 'pending',
+        balanceDue: 100,
+        ...locked,
+      }),
+      updateMany: jest.fn(async (args: any) => {
+        writes.push(args);
+        return { count: 1 };
+      }),
+    },
+  };
+  return {
+    writes,
+    $transaction: (fn: (t: typeof tx) => unknown) => fn(tx),
+  };
+}
 
 const restaurantWith = (
   status: string,
@@ -260,6 +289,7 @@ describe('CUS-04: online Stripe intent is created for the server amount', () => 
         .fn()
         .mockResolvedValue({ intentId: 'pi_1', clientSecret: 'cs_1' }),
     };
+    const locked = lockedTx();
     const service = onlineService(
       {
         restaurant: {
@@ -275,6 +305,7 @@ describe('CUS-04: online Stripe intent is created for the server amount', () => 
             pricing: { total: 2000 },
           }),
         },
+        $transaction: locked.$transaction,
       },
       { stripe },
     );
@@ -293,6 +324,11 @@ describe('CUS-04: online Stripe intent is created for the server amount', () => 
       metadata: { source: 'online_order', slug: 'cafe' },
     });
     expect(result).toMatchObject({ amount: 2000, currency: 'INR' });
+    // B1: the started payment is on the order, so a cancel can't run under it.
+    expect(locked.writes[0]).toMatchObject({
+      where: { id: 'o-1', restaurantId: 'r-1' },
+      data: { timestamps: { paymentStartedVia: 'stripe' } },
+    });
   });
 
   it('7c: a business without its own Stripe keys gets PAYMENTS_UNAVAILABLE ("contact the restaurant")', async () => {
@@ -395,12 +431,22 @@ describe('CUS-09: QR self-order writes encrypted Customer PII', () => {
       restaurant: {
         findUnique: jest.fn().mockResolvedValue(restaurantWith('active')),
       },
-      table: { findUnique: jest.fn().mockResolvedValue({ id: 't-1' }) },
+      table: {
+        findUnique: jest
+          .fn()
+          .mockResolvedValue({ id: 't-1', status: 'occupied' }),
+      },
       menuItem: {
         findFirst: jest.fn().mockResolvedValue({
           categories: { items: [{ id: 'm-1', name: 'Tea', price: 20 }] },
         }),
       },
+      order: {
+        count: jest.fn().mockResolvedValue(0),
+        findFirst: jest.fn().mockResolvedValue(null),
+        findMany: jest.fn().mockResolvedValue([]),
+      },
+      qrBlock: { findFirst: jest.fn().mockResolvedValue(null) },
       customer,
       $transaction: (cb: (t: typeof tx) => unknown) => cb(tx),
     };
@@ -490,6 +536,7 @@ describe('firstOrderOnly coupon preview matches recordRedemption', () => {
 
 describe('Dodo checkout charges the balance due (review 3)', () => {
   it('a partly paid order is charged its balance, with currency for settlement', async () => {
+    const locked = lockedTx();
     const createOrderPaymentCheckout = jest
       .fn()
       .mockResolvedValue({ checkoutUrl: 'https://dodo', sessionId: 's-1' });
@@ -510,6 +557,7 @@ describe('Dodo checkout charges the balance due (review 3)', () => {
             },
           ]),
         },
+        $transaction: locked.$transaction,
       } as never,
       none,
       none,
@@ -521,7 +569,10 @@ describe('Dodo checkout charges the balance due (review 3)', () => {
       none,
     );
 
-    await service.createDodoPaymentSession('tok', 'https://return');
+    await service.createDodoPaymentSession(
+      'tok',
+      'http://localhost:5173/order/track/tok',
+    );
 
     expect(createOrderPaymentCheckout).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -531,6 +582,312 @@ describe('Dodo checkout charges the balance due (review 3)', () => {
         currency: 'INR',
       }),
     );
+    expect(locked.writes[0].data.timestamps.paymentStartedVia).toBe('dodo');
+  });
+
+  it('CUS-29: a return URL off our own frontend is refused before Dodo is called', async () => {
+    const createOrderPaymentCheckout = jest.fn();
+    const findMany = jest.fn();
+    const service = new CustomerOrderService(
+      { order: { findMany } } as never,
+      none,
+      none,
+      none,
+      {
+        isOrderPaymentConfigured: () => true,
+        createOrderPaymentCheckout,
+      } as never,
+      none,
+    );
+    const err = await service
+      .createDodoPaymentSession('tok', 'https://evil.example/track')
+      .catch((e) => e);
+    expect(err.getResponse().code).toBe('INVALID_RETURN_URL');
+    expect(createOrderPaymentCheckout).not.toHaveBeenCalled();
+    expect(findMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('R1: a payment never starts on an order cancelled under it', () => {
+  const pendingOrder = {
+    id: 'o-1',
+    orderNumber: 'ORD-1',
+    restaurantId: 'r-1',
+    status: 'pending_approval',
+    paymentStatus: 'pending',
+    balanceDue: 2000,
+    currency: 'INR',
+    pricing: { total: 2000 },
+    customerInfo: { trackingToken: 'tok' },
+  };
+  // The caller's read says pending; the read under the lock says cancelled
+  // (a customer cancel or the sweep committed in between).
+  const cancelledUnderLock = () => lockedTx({ status: 'cancelled' });
+
+  it('Stripe, Razorpay and Dodo all refuse before calling the gateway', async () => {
+    const stripe = { createPaymentIntentForBusiness: jest.fn() };
+    const razorpay = { createOrderForBusiness: jest.fn() };
+    const online = onlineService(
+      {
+        restaurant: {
+          findUnique: jest.fn().mockResolvedValue(restaurantWith('active')),
+        },
+        order: { findFirst: jest.fn().mockResolvedValue(pendingOrder) },
+        $transaction: cancelledUnderLock().$transaction,
+      },
+      { stripe, razorpay },
+    );
+    await expect(
+      online.createOnlineStripeIntent('cafe', { orderId: 'o-1' }),
+    ).rejects.toThrow('cancelled');
+    await expect(
+      online.createOnlineRazorpayOrder('cafe', {
+        orderId: 'o-1',
+        amount: 2000,
+        currency: 'INR',
+      }),
+    ).rejects.toThrow('cancelled');
+    expect(stripe.createPaymentIntentForBusiness).not.toHaveBeenCalled();
+    expect(razorpay.createOrderForBusiness).not.toHaveBeenCalled();
+
+    const createOrderPaymentCheckout = jest.fn();
+    const qr = new CustomerOrderService(
+      {
+        order: { findMany: jest.fn().mockResolvedValue([pendingOrder]) },
+        $transaction: cancelledUnderLock().$transaction,
+      } as never,
+      none,
+      none,
+      none,
+      {
+        isOrderPaymentConfigured: () => true,
+        createOrderPaymentCheckout,
+      } as never,
+      none,
+    );
+    await expect(
+      qr.createDodoPaymentSession('tok', 'http://localhost:5173/order/track/tok'),
+    ).rejects.toThrow('cancelled');
+    expect(createOrderPaymentCheckout).not.toHaveBeenCalled();
+  });
+
+  it('a settled order under the lock is refused too', async () => {
+    const stripe = { createPaymentIntentForBusiness: jest.fn() };
+    const online = onlineService(
+      {
+        restaurant: {
+          findUnique: jest.fn().mockResolvedValue(restaurantWith('active')),
+        },
+        order: { findFirst: jest.fn().mockResolvedValue(pendingOrder) },
+        $transaction: lockedTx({ paymentStatus: 'paid', balanceDue: 0 })
+          .$transaction,
+      },
+      { stripe },
+    );
+    await expect(
+      online.createOnlineStripeIntent('cafe', { orderId: 'o-1' }),
+    ).rejects.toThrow('Nothing is due');
+    expect(stripe.createPaymentIntentForBusiness).not.toHaveBeenCalled();
+  });
+});
+
+describe('CUS-29: the UPI QR is for the placed order’s balance', () => {
+  const order = (overrides: Record<string, unknown> = {}) => ({
+    id: 'o-1',
+    orderNumber: 'ORD-1',
+    dailyNumber: 12,
+    restaurantId: 'r-1',
+    status: 'pending_approval',
+    paymentStatus: 'pending',
+    balanceDue: 120,
+    customerInfo: { trackingToken: 'tok' },
+    ...overrides,
+  });
+  const qrFor = (row: unknown) => {
+    const generatePaymentQr = jest.fn().mockResolvedValue({ dataUrl: 'x' });
+    const service = new CustomerOrderService(
+      {
+        restaurant: {
+          findUnique: jest.fn().mockResolvedValue(restaurantWith('active')),
+        },
+        order: {
+          findMany: jest.fn().mockResolvedValue(row ? [row] : []),
+        },
+      } as never,
+      none,
+      { generatePaymentQr } as never,
+      none,
+      none,
+      none,
+    );
+    return { service, generatePaymentQr };
+  };
+
+  it('ignores the client amount and uses balanceDue', async () => {
+    const { service, generatePaymentQr } = qrFor(order());
+    await service.generatePublicPaymentQr('cafe', 1, undefined, 'tok');
+    expect(generatePaymentQr).toHaveBeenCalledWith('r-1', 120, 'Order 12');
+  });
+
+  it('a token from another business is a 404', async () => {
+    const { service, generatePaymentQr } = qrFor(order({ restaurantId: 'r-2' }));
+    await expect(
+      service.generatePublicPaymentQr('cafe', 120, undefined, 'tok'),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(generatePaymentQr).not.toHaveBeenCalled();
+  });
+
+  it('a cancelled order, nothing due, or no amount at all is refused', async () => {
+    for (const [row, token, amount] of [
+      [order({ status: 'cancelled' }), 'tok', 120],
+      [order({ balanceDue: 0 }), 'tok', 120],
+      [null, undefined, undefined],
+    ] as const) {
+      const { service, generatePaymentQr } = qrFor(row);
+      await expect(
+        service.generatePublicPaymentQr('cafe', amount, undefined, token),
+      ).rejects.toMatchObject({ status: 400 });
+      expect(generatePaymentQr).not.toHaveBeenCalled();
+    }
+  });
+});
+
+describe('U01 tracker map: a delivery order shows its area and courier', () => {
+  it('rounds the drop pin to ~110 m and names the assigned rider', async () => {
+    const service = new CustomerOrderService(
+      {
+        order: {
+          findMany: jest.fn().mockResolvedValue([
+            {
+              id: 'o-1',
+              orderNumber: 'ORD-1',
+              restaurantId: 'r-1',
+              status: 'serving',
+              paymentStatus: 'paid',
+              orderType: 'delivery',
+              balanceDue: 0,
+              pricing: { total: 300 },
+              timestamps: {},
+              customerInfo: { trackingToken: 'tok', name: 'Asha' },
+              items: [],
+            },
+          ]),
+        },
+        restaurant: {
+          findUnique: jest.fn().mockResolvedValue({
+            name: 'Cafe',
+            slug: 'cafe',
+            logo: null,
+            settings: { palette: 'graphite' },
+          }),
+        },
+        delivery: {
+          findFirst: jest.fn().mockResolvedValue({
+            trackingToken: 'd-tok',
+            status: 'in_transit',
+            latitude: 12.971598,
+            longitude: 77.594566,
+            estimatedMinutes: 25,
+            driver: { name: 'Ravi', phone: '+919800000000' },
+          }),
+        },
+      } as never,
+      none,
+      none,
+      none,
+      { isOrderPaymentConfigured: () => false } as never,
+      none,
+    );
+    const { order, business } = await service.getOrderByToken('tok');
+    // The restaurant's accent paints the tracker page.
+    expect(business?.palette).toBe('graphite');
+    expect(business?.palette).toBe(resolveBusinessPalette('graphite'));
+    expect(order).toMatchObject({
+      prepayRequired: false,
+      deliveryArea: { lat: 12.972, lng: 77.595 },
+      deliveryStatus: 'in_transit',
+      deliveryEstimatedMinutes: 25,
+      courier: { name: 'Ravi', phone: '+919800000000' },
+      deliveryTrackingToken: 'd-tok',
+    });
+    expect(JSON.stringify(order)).not.toContain('Asha');
+  });
+});
+
+describe('Q3: the tracker cancel wrapper', () => {
+  const order = (overrides: Record<string, unknown> = {}) => ({
+    id: 'o-1',
+    orderNumber: 'ORD-1',
+    restaurantId: 'r-1',
+    status: 'pending_approval',
+    paymentStatus: 'pending',
+    balanceDue: 210,
+    pricing: { total: 210 },
+    timestamps: {},
+    customerInfo: { trackingToken: 'tok' },
+    items: [],
+    ...overrides,
+  });
+  const cancelFor = (row: unknown, status = 'active') => {
+    const cancelByCustomer = jest.fn().mockResolvedValue(undefined);
+    const service = new CustomerOrderService(
+      {
+        restaurant: {
+          findUnique: jest
+            .fn()
+            .mockResolvedValue({ status, name: 'Cafe', slug: 'cafe' }),
+        },
+        order: { findMany: jest.fn().mockResolvedValue(row ? [row] : []) },
+        payment: { findFirst: jest.fn().mockResolvedValue(null) },
+      } as never,
+      none,
+      none,
+      none,
+      { isOrderPaymentConfigured: () => false } as never,
+      none,
+      { cancelByCustomer } as never,
+    );
+    return { service, cancelByCustomer };
+  };
+
+  it('an unknown token is a 404', async () => {
+    const { service, cancelByCustomer } = cancelFor(null);
+    await expect(service.cancelByCustomer('nope')).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    expect(cancelByCustomer).not.toHaveBeenCalled();
+  });
+
+  it('a suspended business is refused', async () => {
+    const { service, cancelByCustomer } = cancelFor(order(), 'suspended');
+    await expect(service.cancelByCustomer('tok')).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+    expect(cancelByCustomer).not.toHaveBeenCalled();
+  });
+
+  it('409 before OrderService for an accepted order or a Stripe payment in flight', async () => {
+    for (const row of [
+      order({ status: 'active' }),
+      order({
+        timestamps: {
+          paymentStartedAt: new Date().toISOString(),
+          paymentStartedVia: 'stripe',
+        },
+      }),
+    ]) {
+      const { service, cancelByCustomer } = cancelFor(row);
+      const err = await service.cancelByCustomer('tok').catch((e) => e);
+      expect(err).toBeInstanceOf(ConflictException);
+      expect(err.getResponse().code).toBe('ORDER_NOT_CANCELLABLE');
+      expect(cancelByCustomer).not.toHaveBeenCalled();
+    }
+  });
+
+  it('cancels through OrderService with the order’s own business', async () => {
+    const { service, cancelByCustomer } = cancelFor(order());
+    await service.cancelByCustomer('tok');
+    expect(cancelByCustomer).toHaveBeenCalledWith('r-1', 'o-1');
   });
 });
 
@@ -617,7 +974,17 @@ describe('online and QR use the POS tax rate source (round 2, item 6)', () => {
         restaurant: {
           findUnique: jest.fn().mockResolvedValue(flatRateBusiness),
         },
-        table: { findUnique: jest.fn().mockResolvedValue({ id: 't-1' }) },
+        table: {
+          findUnique: jest
+            .fn()
+            .mockResolvedValue({ id: 't-1', status: 'occupied' }),
+        },
+        order: {
+          count: jest.fn().mockResolvedValue(0),
+          findFirst: jest.fn().mockResolvedValue(null),
+          findMany: jest.fn().mockResolvedValue([]),
+        },
+        qrBlock: { findFirst: jest.fn().mockResolvedValue(null) },
         menuItem: { findFirst: jest.fn().mockResolvedValue(menu) },
         customer: {
           findFirst: jest.fn().mockResolvedValue({ id: 'c-1' }),
