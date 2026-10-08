@@ -1085,6 +1085,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get business by ID */
+        get: operations["BusinessController_getById"];
+        put?: never;
+        post?: never;
+        /** Delete business (soft delete). Owners. */
+        delete: operations["BusinessController_delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update the business identity (name, description, address, contact) or
+         *     its type. Owners only (PRD 16 §2).
+         *
+         *     The param is `businessId` so `BusinessAccessGuard` resolves the
+         *     membership, refuses a suspended or deleted business and enforces
+         *     `@BusinessRoles` (403 ROLE_REQUIRED) — and the capability manifest sees
+         *     the role floor, so the web app hides the form instead of letting a
+         *     manager type into it (BE-SET-01). The URL is unchanged.
+         */
+        patch: operations["BusinessController_update"];
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/accounting/export": {
         parameters: {
             query?: never;
@@ -1554,7 +1582,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Owners see every key in the business; others see their own. */
+        /**
+         * Owners see every key in the business; managers their own. STAFF and
+         *     ACCOUNTANT get 403 ROLE_REQUIRED (Q36): they can't hold keys, so they
+         *     have nothing to list.
+         */
         get: operations["ApiKeyController_list"];
         put?: never;
         post: operations["ApiKeyController_create"];
@@ -2492,6 +2524,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/features/swap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Swap one extra feature for another atomically (BE-25): both change or
+         *     neither does. For a FREE plan with every slot used.
+         */
+        post: operations["BusinessController_swapFeatures"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/floor-areas": {
         parameters: {
             query?: never;
@@ -2762,6 +2814,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * Active stations; `?includeInactive=true` adds the deactivated ones so
+         *     Settings can offer Reactivate (BE-SET-15). KDS clients omit it.
+         */
         get: operations["KitchenStationController_findAll"];
         put?: never;
         post: operations["KitchenStationController_create"];
@@ -2801,6 +2857,23 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["KitchenStationController_update"];
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/logo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update business logo (owners). */
+        patch: operations["BusinessController_updateLogo"];
         trace?: never;
     };
     "/api/v1/business/{businessId}/loyalty/accounts/{customerId}/tier": {
@@ -4147,6 +4220,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/payment-credentials/readiness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Payments readiness (BE-SET-03): which gateway can take online payments
+         *     now, what blocks the others, and whether UPI can collect. No secrets.
+         */
+        get: operations["PaymentCredentialsController_readiness"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/payment-credentials/{provider}": {
         parameters: {
             query?: never;
@@ -4986,6 +5079,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update business settings: defaults, hours, payment methods, service
+         *     charge, palette. Owners and managers; the palette is owners only.
+         *     `expectedVersions` guards each section against a concurrent save
+         *     (409 SETTINGS_CONFLICT, BE-SET-02).
+         */
+        patch: operations["BusinessController_updateSettings"];
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/tables": {
         parameters: {
             query?: never;
@@ -5235,6 +5350,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** GST return data. Accountants file returns, so they export too (BE-30, Q67). */
         get: operations["TaxController_exportReport"];
         put?: never;
         post?: never;
@@ -5658,59 +5774,6 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["WaitlistController_seatCustomer"];
-        trace?: never;
-    };
-    "/api/v1/business/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get business by ID */
-        get: operations["BusinessController_getById"];
-        put?: never;
-        post?: never;
-        /** Delete business (soft delete) */
-        delete: operations["BusinessController_delete"];
-        options?: never;
-        head?: never;
-        /** Update business */
-        patch: operations["BusinessController_update"];
-        trace?: never;
-    };
-    "/api/v1/business/{id}/logo": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /** Update business logo */
-        patch: operations["BusinessController_updateLogo"];
-        trace?: never;
-    };
-    "/api/v1/business/{id}/settings": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /** Update business settings */
-        patch: operations["BusinessController_updateSettings"];
         trace?: never;
     };
     "/api/v1/customer-auth/me": {
@@ -7548,6 +7611,10 @@ export interface components {
             statusNote?: string;
         };
         BusinessSettingsDto: {
+            /** @description Weekly hours keyed `Monday`…`Sunday`. */
+            businessHours?: {
+                [key: string]: unknown;
+            };
             currency?: string;
             /**
              * @description Web app colour palette; `ledger` when the owner hasn't chosen one.
@@ -7555,10 +7622,21 @@ export interface components {
              * @enum {string}
              */
             palette: "ledger" | "graphite" | "stone";
+            /** @description POS tenders (`cash`, `card`, `upi`, `digital`). */
+            paymentMethods?: string[];
             /** @description Service charge percent; absent or 0 = none. */
             serviceCharge?: number | null;
             taxRate?: string;
             timezone?: string;
+            /**
+             * @description Per-section save versions for optimistic concurrency (BE-SET-02):
+             *     `identity`, `defaults`, `hours`, `paymentMethods`, `serviceCharge`,
+             *     `appearance`, … Missing = 0. Send the one you loaded back as
+             *     `expectedVersion(s)`.
+             */
+            versions?: {
+                [key: string]: number;
+            };
         };
         BusinessSubscriptionDto: {
             cancelAtPeriodEnd: boolean;
@@ -7924,6 +8002,7 @@ export interface components {
              * @enum {string}
              */
             palette?: "ledger" | "graphite" | "stone";
+            /** @description POS tenders from the one vocabulary (`cash`, `card`, `upi`, `digital`); at least one. */
             paymentMethods?: string[];
             /**
              * @description Service charge, percent of the discounted subtotal (0–100, two decimals;
@@ -7932,6 +8011,7 @@ export interface components {
              *     placed keep the rate they were priced with (BE-05).
              */
             serviceCharge?: number | null;
+            /** @description Flat tax rate, percent as a decimal string, 0–100 with at most two decimals. */
             taxRate?: string;
             timezone: string;
         };
@@ -8004,7 +8084,7 @@ export interface components {
             isRecurring?: boolean;
             notes?: string;
             /** @enum {string} */
-            paymentMethod: "other" | "cash" | "card" | "upi" | "bank_transfer" | "cheque";
+            paymentMethod: "other" | "upi" | "cash" | "card" | "bank_transfer" | "cheque";
             receiptNumber?: string;
             /** Format: uri */
             receiptUrl?: string;
@@ -8227,7 +8307,7 @@ export interface components {
             customerInfo?: components["schemas"]["PaymentCustomerInfoDto"];
             idempotencyKey: string;
             /** @enum {string} */
-            method: "other" | "razorpay" | "stripe" | "cash" | "card" | "upi" | "net_banking" | "wallet";
+            method: "other" | "upi" | "cash" | "card" | "razorpay" | "stripe" | "net_banking" | "wallet";
             orderId: string;
             tipAmount?: number;
             transactionReference?: string;
@@ -8503,6 +8583,13 @@ export interface components {
         EndTableSessionDto: {
             notes?: string;
         };
+        ExpectedSettingsVersionsDto: {
+            appearance?: number;
+            defaults?: number;
+            hours?: number;
+            paymentMethods?: number;
+            serviceCharge?: number;
+        };
         ExtendTrialDto: {
             days: number;
         };
@@ -8651,6 +8738,29 @@ export interface components {
             /** @description The armed attempt guarding this order, or null (take payment freely). */
             attempt: components["schemas"]["GatewayAttemptDto"] | null;
         };
+        GatewayReadinessDto: {
+            enabled: boolean;
+            hasSecretKey: boolean;
+            hasWebhookSecret: boolean;
+            /**
+             * @description Everything worth telling the owner, blocking first. `test_mode` and
+             *     `not_verified` are warnings; the rest stop payments settling.
+             */
+            issues: ("not_configured" | "disabled" | "secret_missing" | "webhook_secret_missing" | "test_mode" | "not_verified")[];
+            /** @description ISO time of the last successful Verify (business keys only). */
+            lastVerifiedAt?: string | null;
+            /** @enum {string} */
+            mode: "test" | "live";
+            /** @enum {string} */
+            provider: "razorpay" | "stripe";
+            /** @description Payments settle through this gateway now (no blocking issue). */
+            ready: boolean;
+            /**
+             * @description Where the keys come from: the business's own, the platform's (platform collect), or none.
+             * @enum {string}
+             */
+            source: "business" | "platform" | "none";
+        };
         GenerateCustomerPaymentQrDto: {
             /**
              * @description Only without `trackingToken`: with one, the amount is the order's balance
@@ -8768,6 +8878,35 @@ export interface components {
         KotPrintResponseDto: {
             kot: components["schemas"]["KotPayloadDto"];
             message: string;
+        };
+        LoyaltySettingsResponseDto: {
+            settings: components["schemas"]["LoyaltySettingsViewDto"];
+        };
+        LoyaltySettingsViewDto: {
+            enabled: boolean;
+            minimumRedemption: number;
+            /** @description Days until earned points expire; null = never. */
+            pointsExpiryDays?: number | null;
+            pointsPerUnit: number;
+            redemptionRate: number;
+            tierMultipliers: components["schemas"]["LoyaltyTierMultipliersViewDto"];
+            tiers: components["schemas"]["LoyaltyTierThresholdsViewDto"];
+            /**
+             * @description Save version of this section (BE-SET-02). Send it back as
+             *     `expectedVersion`; a stale one is 409 SETTINGS_CONFLICT.
+             */
+            version: number;
+        };
+        LoyaltyTierMultipliersViewDto: {
+            bronze: number;
+            gold: number;
+            platinum: number;
+            silver: number;
+        };
+        LoyaltyTierThresholdsViewDto: {
+            gold: number;
+            platinum: number;
+            silver: number;
         };
         ManagerApprovalDiscountDto: {
             /** @enum {string} */
@@ -8998,6 +9137,36 @@ export interface components {
             modifiers?: components["schemas"]["CustomerOrderItemModifiersDto"];
             name: string;
             quantity: number;
+        };
+        OnlineOrderingConfigDto: {
+            acceptedPaymentMethods: ("cash" | "online" | "card")[];
+            acceptsDelivery: boolean;
+            acceptsTakeaway: boolean;
+            authEnabled: boolean;
+            enabled: boolean;
+            /** @description Minutes. */
+            estimatedPrepTime: number;
+            minOrderAmount: number;
+            requirePhoneVerification: boolean;
+        };
+        OnlineOrderingSettingsResponseDto: {
+            settings: components["schemas"]["OnlineOrderingSettingsViewDto"];
+        };
+        OnlineOrderingSettingsViewDto: {
+            acceptedPaymentMethods: ("cash" | "online" | "card")[];
+            acceptsDelivery: boolean;
+            acceptsTakeaway: boolean;
+            authEnabled: boolean;
+            enabled: boolean;
+            /** @description Minutes. */
+            estimatedPrepTime: number;
+            minOrderAmount: number;
+            requirePhoneVerification: boolean;
+            /**
+             * @description Save version of this section (BE-SET-02). Send it back as
+             *     `expectedVersion`; a stale one is 409 SETTINGS_CONFLICT.
+             */
+            version: number;
         };
         OnlineQuoteDto: {
             couponCode?: string;
@@ -9393,6 +9562,23 @@ export interface components {
             regime: string;
             totalTax: number;
         };
+        OrderingSettingsResponseDto: {
+            settings: components["schemas"]["OrderingSettingsViewDto"];
+        };
+        OrderingSettingsViewDto: {
+            onlineOrdering?: components["schemas"]["OnlineOrderingConfigDto"];
+            /** @description QR orders above this total are prepaid; null = off, 0 = every order. */
+            qrPrepayAbove: number | null;
+            qrRequireSeated: boolean;
+            qrTablePin: boolean;
+            requirePrepayment: boolean;
+            selfOrderEnabled: boolean;
+            /**
+             * @description Save version of this section (BE-SET-02). Send it back as
+             *     `expectedVersion`; a stale one is 409 SETTINGS_CONFLICT.
+             */
+            version: number;
+        };
         PaymentCustomerInfoDto: {
             email?: string;
             name?: string;
@@ -9408,7 +9594,7 @@ export interface components {
             gatewayPaymentId?: string | null;
             id: string;
             /** @enum {string} */
-            method: "other" | "razorpay" | "stripe" | "cash" | "card" | "upi" | "net_banking" | "wallet";
+            method: "other" | "upi" | "cash" | "card" | "razorpay" | "stripe" | "net_banking" | "wallet";
             orderId: string;
             orderNumber: string;
             paymentNumber: string;
@@ -9422,6 +9608,33 @@ export interface components {
             status: "cancelled" | "pending" | "failed" | "completed" | "partially_refunded" | "refunded";
             /** Format: date-time */
             updatedAt: string;
+        };
+        PaymentsReadinessDto: {
+            /**
+             * @description The gateway online payments use, when one is ready.
+             * @enum {string|null}
+             */
+            activeProvider: "razorpay" | "stripe" | null;
+            gateways: components["schemas"]["GatewayReadinessDto"][];
+            /** @description The deployment lets businesses without keys collect on the platform account. */
+            platformCollect: boolean;
+            /** @description The platform order checkout QR customers can pay through is configured. */
+            qrCheckout: boolean;
+            /**
+             * @description QR prepayment can be paid: UPI is ready or the platform order checkout is
+             *     configured (the business's own gateway isn't offered on QR).
+             */
+            qrPaymentPath: boolean;
+            /** @description A gateway is ready: online payment can be offered. */
+            ready: boolean;
+            /**
+             * @description The best gateway's state (`ready` when any is).
+             * @enum {string}
+             */
+            status: "ready" | "test_mode" | "webhook_secret_missing" | "secret_missing" | "disabled" | "not_configured";
+            /** @description Production without `PAYMENTS_ALLOW_TEST_MODE`: test keys don't make a gateway ready. */
+            testModeBlocks: boolean;
+            upi: components["schemas"]["UpiReadinessDto"];
         };
         PeakHourPointDto: {
             hour: string;
@@ -9489,7 +9702,7 @@ export interface components {
             idempotencyKey: string;
             reason?: string;
             /** @enum {string} */
-            refundMethod: "other" | "razorpay" | "stripe" | "cash" | "card" | "upi" | "net_banking" | "wallet";
+            refundMethod: "other" | "upi" | "cash" | "card" | "razorpay" | "stripe" | "net_banking" | "wallet";
         };
         QuickGroupListResponseDto: {
             groups: components["schemas"]["CatalogQuickGroup"][];
@@ -9744,7 +9957,7 @@ export interface components {
             amount: number;
             cashReceived?: number;
             /** @enum {string} */
-            method: "other" | "razorpay" | "stripe" | "cash" | "card" | "upi" | "net_banking" | "wallet";
+            method: "other" | "upi" | "cash" | "card" | "razorpay" | "stripe" | "net_banking" | "wallet";
             transactionReference?: string;
         };
         StartTableSessionDto: {
@@ -9824,6 +10037,12 @@ export interface components {
         SuspendMemberDto: {
             reason?: string;
         };
+        SwapFeaturesDto: {
+            /** @description The extra feature to turn off (its dependents go with it). */
+            disable: string;
+            /** @description The extra feature to turn on (its dependencies come with it). */
+            enable: string;
+        };
         SyncMenuDto: {
             /**
              * @description Restrict the sync to these locations. Omit to target every location in the
@@ -9860,6 +10079,30 @@ export interface components {
             maxPartySize?: number;
             minPartySize?: number;
             notes?: string;
+        };
+        TaxSettingsResponseDto: {
+            settings: components["schemas"]["TaxSettingsViewDto"];
+        };
+        TaxSettingsViewDto: {
+            defaultTaxRate: number;
+            enabled: boolean;
+            /** @description Month the financial year starts (1–12). */
+            financialYearStart: number;
+            gstConfig?: components["schemas"]["GstConfigDto"];
+            invoicePrefix: string;
+            legalName: string;
+            /** @enum {string} */
+            regime: "gst_india" | "vat_eu" | "vat_uk" | "sales_tax_us" | "custom";
+            regionCode: string;
+            regionName: string;
+            registrationNumber: string;
+            salesTaxConfig?: components["schemas"]["SalesTaxConfigDto"];
+            vatConfig?: components["schemas"]["VatConfigDto"];
+            /**
+             * @description Save version of this section (BE-SET-02). Send it back as
+             *     `expectedVersion`; a stale one is 409 SETTINGS_CONFLICT.
+             */
+            version: number;
         };
         TierDto: {
             color?: string;
@@ -9926,6 +10169,12 @@ export interface components {
             address?: components["schemas"]["AddressDto"];
             contact?: components["schemas"]["ContactDto"];
             description?: string;
+            /**
+             * @description The `identity` section version the form loaded (BE-SET-02). When the
+             *     name, description, address or contact changed since, 409
+             *     SETTINGS_CONFLICT.
+             */
+            expectedVersion?: number;
             /** Format: uri */
             logo?: string;
             name?: string;
@@ -9941,18 +10190,26 @@ export interface components {
             logo: string;
         };
         UpdateBusinessSettingsDto: {
+            /**
+             * @description Weekly hours keyed `Monday`…`Sunday`; times `HH:mm`; a close at or before
+             *     the open crosses midnight. Checked in the service (400
+             *     BUSINESS_HOURS_INVALID) and stored with normalised keys.
+             */
             businessHours?: {
                 [key: string]: unknown;
             };
             /** @description ISO 4217, upper case (`INR`). */
             currency?: string;
+            /** @description Optimistic concurrency per section this save touches (BE-SET-02). */
+            expectedVersions?: components["schemas"]["ExpectedSettingsVersionsDto"];
             /**
              * @description Web app colour palette for this business (owners only; a manager sending
              *     it gets 403 ROLE_REQUIRED). Unset reads as `ledger`.
              * @enum {string}
              */
             palette?: "ledger" | "graphite" | "stone";
-            paymentMethods?: string[];
+            /** @description POS tenders from the one vocabulary (`cash`, `card`, `upi`, `digital`); at least one. */
+            paymentMethods?: ("upi" | "cash" | "card" | "digital")[];
             /**
              * @description Service charge, percent of the discounted subtotal (0–100, two decimals;
              *     0 or null = none). Taxed like the food it is charged on (decision
@@ -9960,6 +10217,7 @@ export interface components {
              *     placed keep the rate they were priced with (BE-05).
              */
             serviceCharge?: number | null;
+            /** @description Flat tax rate, percent as a decimal string (`"5"`, `"12.5"`), 0–100. */
             taxRate?: string;
             timezone?: string;
         };
@@ -10035,7 +10293,7 @@ export interface components {
             isRecurring?: boolean;
             notes?: string;
             /** @enum {string} */
-            paymentMethod?: "other" | "cash" | "card" | "upi" | "bank_transfer" | "cheque";
+            paymentMethod?: "other" | "upi" | "cash" | "card" | "bank_transfer" | "cheque";
             receiptNumber?: string;
             /** Format: uri */
             receiptUrl?: string;
@@ -10138,6 +10396,11 @@ export interface components {
         };
         UpdateLoyaltySettingsDto: {
             enabled?: boolean;
+            /**
+             * @description The section version the form loaded (BE-SET-02); a stale one is 409
+             *     SETTINGS_CONFLICT. Omit to save unconditionally.
+             */
+            expectedVersion?: number;
             minimumRedemption?: number;
             /** @description Days until earned points expire; null disables expiry. */
             pointsExpiryDays?: number | null;
@@ -10233,13 +10496,20 @@ export interface components {
             };
         };
         UpdateOnlineOrderingSettingsDto: {
-            acceptedPaymentMethods?: string[];
+            /** @description From `ONLINE_PAYMENT_METHODS` (`cash`, `online`, `card`). `online` needs a ready gateway. */
+            acceptedPaymentMethods?: ("cash" | "card" | "online")[];
             acceptsDelivery?: boolean;
             acceptsTakeaway?: boolean;
             authEnabled?: boolean;
             enabled?: boolean;
             estimatedPrepTime?: number;
+            /**
+             * @description The section version the form loaded (BE-SET-02); a stale one is 409
+             *     SETTINGS_CONFLICT. Omit to save unconditionally.
+             */
+            expectedVersion?: number;
             minOrderAmount?: number;
+            /** @description Not available at launch (SMS deferred): `true` is 400 ONLINE_ORDERING_INVALID. */
             requirePhoneVerification?: boolean;
         };
         UpdateOrderStatusDto: {
@@ -10248,6 +10518,11 @@ export interface components {
             status: "active" | "ready" | "cancelled" | "completed" | "refunded" | "preparing" | "serving";
         };
         UpdateOrderingSettingsDto: {
+            /**
+             * @description The section version the form loaded (BE-SET-02); a stale one is 409
+             *     SETTINGS_CONFLICT. Omit to save unconditionally.
+             */
+            expectedVersion?: number;
             /**
              * @description BE-OO-30: QR orders above this total must be paid before staff accept
              *     them; `null` turns it off, `0` means every QR order. Default null.
@@ -10405,6 +10680,11 @@ export interface components {
         UpdateTaxSettingsDto: {
             defaultTaxRate?: number;
             enabled?: boolean;
+            /**
+             * @description The section version the form loaded (BE-SET-02); a stale one is 409
+             *     SETTINGS_CONFLICT. Omit to save unconditionally.
+             */
+            expectedVersion?: number;
             financialYearStart?: number;
             gstConfig?: components["schemas"]["GstConfigDto"];
             invoicePrefix?: string;
@@ -10431,11 +10711,37 @@ export interface components {
         };
         UpdateUpiSettingsDto: {
             enabled?: boolean;
+            /**
+             * @description The section version the form loaded (BE-SET-02); a stale one is 409
+             *     SETTINGS_CONFLICT. Omit to save unconditionally.
+             */
+            expectedVersion?: number;
             merchantName?: string;
             vpa?: string;
         };
         UpdateUserRoleDto: {
             role: string;
+        };
+        UpiReadinessDto: {
+            enabled: boolean;
+            /** @description A VPA is saved. */
+            hasVpa: boolean;
+            /** @description UPI can collect: enabled with a VPA. */
+            ready: boolean;
+        };
+        UpiSettingsResponseDto: {
+            settings: components["schemas"]["UpiSettingsViewDto"];
+        };
+        UpiSettingsViewDto: {
+            enabled: boolean;
+            merchantName: string;
+            /**
+             * @description Save version of this section (BE-SET-02). Send it back as
+             *     `expectedVersion`; a stale one is 409 SETTINGS_CONFLICT.
+             */
+            version: number;
+            /** @description UPI id (`merchant@bank`); empty when not set. */
+            vpa: string;
         };
         UploadImageDto: {
             /**
@@ -12056,6 +12362,67 @@ export interface operations {
             };
         };
     };
+    BusinessController_getById: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BusinessController_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BusinessController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateBusinessDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     AccountingController_createExport: {
         parameters: {
             query?: never;
@@ -12787,7 +13154,9 @@ export interface operations {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                businessId: string;
+            };
             cookie?: never;
         };
         requestBody?: never;
@@ -14379,6 +14748,29 @@ export interface operations {
             };
         };
     };
+    BusinessController_swapFeatures: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SwapFeaturesDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     FloorPlanController_list: {
         parameters: {
             query?: never;
@@ -14897,7 +15289,9 @@ export interface operations {
     };
     KitchenStationController_findAll: {
         parameters: {
-            query?: never;
+            query?: {
+                includeInactive?: "true" | "false";
+            };
             header?: never;
             path: {
                 businessId: string;
@@ -15009,6 +15403,29 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["UpdateStationDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BusinessController_updateLogo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateBusinessLogoDto"];
             };
         };
         responses: {
@@ -15250,7 +15667,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["LoyaltySettingsResponseDto"];
+                };
             };
         };
     };
@@ -15273,7 +15692,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["LoyaltySettingsResponseDto"];
+                };
             };
         };
     };
@@ -16436,7 +16857,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["OnlineOrderingSettingsResponseDto"];
+                };
             };
         };
     };
@@ -16459,7 +16882,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["OnlineOrderingSettingsResponseDto"];
+                };
             };
         };
     };
@@ -16478,7 +16903,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["OrderingSettingsResponseDto"];
+                };
             };
         };
     };
@@ -16501,7 +16928,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["OrderingSettingsResponseDto"];
+                };
             };
         };
     };
@@ -17444,6 +17873,27 @@ export interface operations {
             };
         };
     };
+    PaymentCredentialsController_readiness: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentsReadinessDto"];
+                };
+            };
+        };
+    };
     PaymentCredentialsController_update: {
         parameters: {
             query?: never;
@@ -18065,7 +18515,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["UpiSettingsResponseDto"];
+                };
             };
         };
     };
@@ -18088,7 +18540,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["UpiSettingsResponseDto"];
+                };
             };
         };
     };
@@ -18884,6 +19338,29 @@ export interface operations {
             };
         };
     };
+    BusinessController_updateSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateBusinessSettingsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     TableController_findAll: {
         parameters: {
             query?: never;
@@ -19329,7 +19806,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["TaxSettingsResponseDto"];
+                };
             };
         };
     };
@@ -19352,7 +19831,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["TaxSettingsResponseDto"];
+                };
             };
         };
     };
@@ -19880,113 +20361,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["SeatWaitlistEntryDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    BusinessController_getById: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    BusinessController_delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    BusinessController_update: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateBusinessDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    BusinessController_updateLogo: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateBusinessLogoDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    BusinessController_updateSettings: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateBusinessSettingsDto"];
             };
         };
         responses: {

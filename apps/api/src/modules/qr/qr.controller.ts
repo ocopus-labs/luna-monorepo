@@ -13,7 +13,12 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { Session } from '@thallesp/nestjs-better-auth';
 import { QrService } from './qr.service';
-import { UpdateUpiSettingsDto, GeneratePaymentQrDto } from './dto';
+import { ApiOkResponse } from '@nestjs/swagger';
+import {
+  UpdateUpiSettingsDto,
+  GeneratePaymentQrDto,
+  UpiSettingsResponseDto,
+} from './dto';
 import {
   BusinessRoles,
   RequireBusinessFeature,
@@ -37,6 +42,7 @@ export class QrController {
     USER_ROLES.RESTAURANT_OWNER,
     USER_ROLES.MANAGER,
   )
+  @ApiOkResponse({ type: UpiSettingsResponseDto })
   async getSettings(@Param('businessId') businessId: string) {
     const settings = await this.qrService.getUpiSettings(businessId);
     return { settings };
@@ -49,6 +55,7 @@ export class QrController {
     USER_ROLES.RESTAURANT_OWNER,
     USER_ROLES.MANAGER,
   )
+  @ApiOkResponse({ type: UpiSettingsResponseDto })
   async updateSettings(
     @Param('businessId') businessId: string,
     @Body() dto: UpdateUpiSettingsDto,

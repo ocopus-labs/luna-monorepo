@@ -136,7 +136,7 @@ export interface PosSettings {
 /** `GET /business/:id` (any member) for the tender list; the context DTO doesn't carry it. */
 export async function fetchPosSettings(client: PolicyClient, businessId: string): Promise<PosSettings> {
   const raw = (await unwrap(
-    client.api.GET('/api/v1/business/{id}', { params: { path: { id: businessId } } }),
+    client.api.GET('/api/v1/business/{businessId}', { params: { path: { businessId } } }),
   )) as unknown as { business?: { settings?: { paymentMethods?: unknown } } };
   const pm = raw.business?.settings?.paymentMethods;
   return {

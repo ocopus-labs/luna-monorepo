@@ -9,7 +9,12 @@ import {
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { emitTableUpdated } from 'src/lib/events';
-import { readSettingsForUpdate } from 'src/lib/common/utils/business-settings.util';
+import {
+  assertSettingsVersion,
+  bumpSettingsVersions,
+  readSettingsForUpdate,
+} from 'src/lib/common/utils/business-settings.util';
+import { settingsVersionOf } from '@ocopus/domain';
 import * as QRCode from 'qrcode';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import type { UpiSettings, QrCodeResult } from './interfaces';
@@ -24,7 +29,9 @@ export class QrService {
     @Optional() private readonly eventEmitter?: EventEmitter2,
   ) {}
 
-  async getUpiSettings(businessId: string): Promise<UpiSettings> {
+  async getUpiSettings(
+    businessId: string,
+  ): Promise<UpiSettings & { version: number }> {
     const restaurant = await this.prisma.restaurant.findUnique({
       where: { id: businessId },
       select: { settings: true },
@@ -38,17 +45,20 @@ export class QrService {
     return {
       ...DEFAULT_UPI_SETTINGS,
       ...(settings?.upi as Partial<UpiSettings>),
+      version: settingsVersionOf(settings, 'upi'),
     };
   }
 
   async updateUpiSettings(
     businessId: string,
-    updates: Partial<UpiSettings>,
+    input: Partial<UpiSettings> & { expectedVersion?: number },
     userId: string,
-  ): Promise<UpiSettings> {
+  ): Promise<UpiSettings & { version: number }> {
+    const { expectedVersion, ...updates } = input;
     // Read-modify-write under the business row lock (business-settings.util).
     return this.prisma.$transaction(async (tx) => {
       const existingSettings = await readSettingsForUpdate(tx, businessId);
+      assertSettingsVersion(existingSettings, 'upi', expectedVersion);
       const currentUpi = {
         ...DEFAULT_UPI_SETTINGS,
         ...(existingSettings?.upi as Partial<UpiSettings>),
@@ -59,14 +69,15 @@ export class QrService {
         ...updates,
       };
 
+      // `version` is response-only; never store it inside the section.
+      delete (newUpi as Partial<{ version: number }>).version;
+      const nextSettings = bumpSettingsVersions(
+        { ...existingSettings, upi: newUpi },
+        ['upi'],
+      );
       await tx.restaurant.update({
         where: { id: businessId },
-        data: {
-          settings: {
-            ...existingSettings,
-            upi: newUpi,
-          } as object,
-        },
+        data: { settings: nextSettings as object },
       });
 
       await tx.auditLog.create({
@@ -75,10 +86,18 @@ export class QrService {
           userId,
           action: 'upi.settings_updated',
           resource: 'upi',
-          details: { changes: updates } as object,
+          // The VPA is often `phone@bank`: record that it changed, not what.
+          details: {
+            changes: {
+              ...updates,
+              ...(updates.vpa !== undefined
+                ? { vpa: undefined, vpaChanged: true }
+                : {}),
+            },
+          } as object,
         },
       });
-      return newUpi;
+      return { ...newUpi, version: settingsVersionOf(nextSettings, 'upi') };
     });
   }
 

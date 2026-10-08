@@ -71,6 +71,11 @@ export function businessRoute(rest: string, method: RouteRef['method'] = 'GET'):
   return { method, path: `/api/v1/business/:businessId/${rest}` };
 }
 
+/** The business row itself (`PATCH /business/:businessId`, identity and type). */
+export function businessRootRoute(method: RouteRef['method'] = 'GET'): RouteRef {
+  return { method, path: '/api/v1/business/:businessId' };
+}
+
 const biz = businessRoute;
 
 export const NAV_ITEMS: readonly NavItem[] = [
@@ -289,7 +294,9 @@ export const NAV_ITEMS: readonly NavItem[] = [
     label: 'Settings',
     path: '/settings',
     icon: 'Settings',
-    route: biz('payment-credentials'),
+    // PRD 16 SET-FR-01: the settings area opens for whoever may save business
+    // settings (owners and managers). Sections inside filter further.
+    route: biz('settings', 'PATCH'),
   },
 ];
 

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { tick } from 'svelte';
 import { describe, expect, it } from 'vitest';
 import FieldHarness from './fixtures/FieldHarness.svelte';
+import SegmentFieldHarness from './fixtures/SegmentFieldHarness.svelte';
 import { expectAccessible } from './axe';
 
 describe('Field + Input + PasswordInput + Checkbox', () => {
@@ -50,5 +51,16 @@ describe('Field + Input + PasswordInput + Checkbox', () => {
     render(FieldHarness);
     // 20 px box + 12 px invisible extension on every side.
     expect(screen.getByRole('checkbox')).toHaveClass('size-5', 'after:-inset-3');
+  });
+});
+
+describe('SegmentedControl inside a Field', () => {
+  it('is named by the label and described by the description and the error', async () => {
+    render(SegmentFieldHarness, { props: { error: 'These are live keys.' } });
+    await tick();
+    const group = screen.getByRole('radiogroup', { name: 'Mode' });
+    expect(group).toHaveAttribute('aria-invalid', 'true');
+    expect(group).toHaveAccessibleDescription('Test keys take no real money. These are live keys.');
+    await expectAccessible();
   });
 });

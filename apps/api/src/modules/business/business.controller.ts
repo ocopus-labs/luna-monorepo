@@ -37,6 +37,7 @@ import {
   UpdateBusinessDto,
   UpdateBusinessSettingsDto,
   UpdateBusinessLogoDto,
+  SwapFeaturesDto,
   BusinessContextResponseDto,
   BusinessListResponseDto,
 } from './dto';
@@ -44,10 +45,13 @@ import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import {
   AllowInactiveBusiness,
   BusinessRoles,
+  CurrentBusinessUser,
   Sanitize,
   UserSession,
   loadImpersonationState,
 } from 'src/lib/common';
+import { withoutSecrets } from 'src/lib/common/utils/business-settings.util';
+import type { RequestBusinessUser } from 'src/lib/common/types/business-user.type';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import {
   BUSINESS_TYPES,
@@ -60,6 +64,28 @@ const PALETTE_ROLES: string[] = [
   USER_ROLES.FRANCHISE_OWNER,
   USER_ROLES.SUPER_ADMIN,
 ];
+
+/**
+ * Role floors for the `/business/:businessId` mutations (PRD 16 §2), spelled
+ * out as literals because `@BusinessRoles` and the capability generator need
+ * them at decoration time.
+ */
+const IDENTITY_ROLES = [
+  USER_ROLES.RESTAURANT_OWNER,
+  USER_ROLES.FRANCHISE_OWNER,
+  USER_ROLES.SUPER_ADMIN,
+] as const;
+const SETTINGS_ROLES = [
+  USER_ROLES.RESTAURANT_OWNER,
+  USER_ROLES.FRANCHISE_OWNER,
+  USER_ROLES.MANAGER,
+  USER_ROLES.SUPER_ADMIN,
+] as const;
+const LOGO_ROLES = [
+  USER_ROLES.RESTAURANT_OWNER,
+  USER_ROLES.FRANCHISE_OWNER,
+  USER_ROLES.SUPER_ADMIN,
+] as const;
 
 @Controller('business')
 @UsePipes(new ValidationPipe({ transform: true }))
@@ -104,7 +130,7 @@ export class BusinessController {
     const business = await this.businessService.create(dto, session.user.id);
     return {
       message: 'Business created successfully',
-      business,
+      business: withoutSecrets(business),
     };
   }
 
@@ -117,7 +143,7 @@ export class BusinessController {
     const businesses = await this.businessService.getUserBusinesses(
       session.user.id,
     );
-    return { businesses };
+    return { businesses: businesses.map(withoutSecrets) };
   }
 
   /**
@@ -136,8 +162,17 @@ export class BusinessController {
   /**
    * Get business by ID
    */
-  @Get(':id')
-  async getById(@Param('id') id: string, @Session() session: UserSession) {
+  /**
+   * `:businessId` (not `:id`) so this is one OpenAPI path with the PATCH and
+   * DELETE beside it. The guard resolves the membership; reads stay open on
+   * a suspended business so the UI can show why.
+   */
+  @Get(':businessId')
+  @AllowInactiveBusiness()
+  async getById(
+    @Param('businessId') id: string,
+    @Session() session: UserSession,
+  ) {
     const result = await this.businessService.findByIdWithAccess(
       session.user.id,
       id,
@@ -147,7 +182,7 @@ export class BusinessController {
     }
 
     return {
-      business: result.business,
+      business: withoutSecrets(result.business),
       userRole: result.role,
     };
   }
@@ -170,8 +205,9 @@ export class BusinessController {
     }
 
     return {
-      business:
-        result.business as unknown as BusinessContextResponseDto['business'],
+      business: withoutSecrets(
+        result.business,
+      ) as unknown as BusinessContextResponseDto['business'],
       userRole: result.role,
       subscription:
         result.subscription as BusinessContextResponseDto['subscription'],
@@ -201,26 +237,28 @@ export class BusinessController {
     }
 
     return {
-      business: result.business,
+      business: withoutSecrets(result.business),
       userRole: result.role,
     };
   }
 
   /**
-   * Update business
+   * Update the business identity (name, description, address, contact) or
+   * its type. Owners only (PRD 16 §2).
+   *
+   * The param is `businessId` so `BusinessAccessGuard` resolves the
+   * membership, refuses a suspended or deleted business and enforces
+   * `@BusinessRoles` (403 ROLE_REQUIRED) — and the capability manifest sees
+   * the role floor, so the web app hides the form instead of letting a
+   * manager type into it (BE-SET-01). The URL is unchanged.
    */
-  @Patch(':id')
+  @Patch(':businessId')
+  @BusinessRoles(...IDENTITY_ROLES)
   async update(
-    @Param('id') id: string,
+    @Param('businessId') id: string,
     @Body() dto: UpdateBusinessDto,
     @Session() session: UserSession,
   ) {
-    await this.validateBusinessAccess(session.user.id, id, [
-      USER_ROLES.RESTAURANT_OWNER,
-      USER_ROLES.FRANCHISE_OWNER,
-      USER_ROLES.SUPER_ADMIN,
-    ]);
-
     const business = await this.businessService.update(
       id,
       dto,
@@ -228,26 +266,26 @@ export class BusinessController {
     );
     return {
       message: 'Business updated successfully',
-      business,
+      business: withoutSecrets(business),
     };
   }
 
   /**
-   * Update business settings
+   * Update business settings: defaults, hours, payment methods, service
+   * charge, palette. Owners and managers; the palette is owners only.
+   * `expectedVersions` guards each section against a concurrent save
+   * (409 SETTINGS_CONFLICT, BE-SET-02).
    */
-  @Patch(':id/settings')
+  @Patch(':businessId/settings')
+  @BusinessRoles(...SETTINGS_ROLES)
   async updateSettings(
-    @Param('id') id: string,
+    @Param('businessId') id: string,
     @Body() dto: UpdateBusinessSettingsDto,
     @Session() session: UserSession,
+    @CurrentBusinessUser() membership: RequestBusinessUser,
   ) {
-    const role = await this.validateBusinessAccess(session.user.id, id, [
-      USER_ROLES.RESTAURANT_OWNER,
-      USER_ROLES.FRANCHISE_OWNER,
-      USER_ROLES.MANAGER,
-    ]);
     // Managers may edit settings, but the palette is the owner's choice.
-    if (dto.palette !== undefined && !PALETTE_ROLES.includes(role)) {
+    if (dto.palette !== undefined && !PALETTE_ROLES.includes(membership.role)) {
       throw new ForbiddenException({
         code: 'ROLE_REQUIRED',
         message: 'Only an owner can change the colour palette.',
@@ -262,24 +300,20 @@ export class BusinessController {
     );
     return {
       message: 'Settings updated successfully',
-      business,
+      business: withoutSecrets(business),
     };
   }
 
   /**
-   * Update business logo
+   * Update business logo (owners).
    */
-  @Patch(':id/logo')
+  @Patch(':businessId/logo')
+  @BusinessRoles(...LOGO_ROLES)
   async updateLogo(
-    @Param('id') id: string,
+    @Param('businessId') id: string,
     @Body() dto: UpdateBusinessLogoDto,
     @Session() session: UserSession,
   ) {
-    await this.validateBusinessAccess(session.user.id, id, [
-      USER_ROLES.RESTAURANT_OWNER,
-      USER_ROLES.FRANCHISE_OWNER,
-    ]);
-
     const business = await this.businessService.updateLogo(
       id,
       dto.logo,
@@ -287,22 +321,20 @@ export class BusinessController {
     );
     return {
       message: 'Logo updated successfully',
-      business,
+      business: withoutSecrets(business),
     };
   }
 
   /**
-   * Delete business (soft delete)
+   * Delete business (soft delete). Owners.
    */
-  @Delete(':id')
+  @Delete(':businessId')
   @HttpCode(HttpStatus.OK)
-  async delete(@Param('id') id: string, @Session() session: UserSession) {
-    await this.validateBusinessAccess(session.user.id, id, [
-      USER_ROLES.RESTAURANT_OWNER,
-      USER_ROLES.FRANCHISE_OWNER,
-      USER_ROLES.SUPER_ADMIN,
-    ]);
-
+  @BusinessRoles(...IDENTITY_ROLES)
+  async delete(
+    @Param('businessId') id: string,
+    @Session() session: UserSession,
+  ) {
     await this.businessService.delete(id, session.user.id);
     return {
       message: 'Business deleted successfully',
@@ -366,6 +398,29 @@ export class BusinessController {
   }
 
   /**
+   * Swap one extra feature for another atomically (BE-25): both change or
+   * neither does. For a FREE plan with every slot used.
+   */
+  @Post(':businessId/features/swap')
+  @BusinessRoles(
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.SUPER_ADMIN,
+  )
+  async swapFeatures(
+    @Param('businessId') businessId: string,
+    @Body() dto: SwapFeaturesDto,
+    @Session() session: UserSession,
+  ) {
+    return this.businessService.swapFeatures(
+      businessId,
+      session.user.id,
+      dto.disable,
+      dto.enable,
+    );
+  }
+
+  /**
    * Preview feature changes when switching business type
    */
   @Post(':businessId/features/preview-type-change')
@@ -388,51 +443,5 @@ export class BusinessController {
     @Body('newType') newType: string,
   ) {
     return this.businessService.previewTypeChange(businessId, newType);
-  }
-
-  /**
-   * Helper to validate business access with role check
-   */
-  private async validateBusinessAccess(
-    userId: string,
-    businessId: string,
-    allowedRoles: string[],
-  ): Promise<string> {
-    const result = await this.businessService.findByIdWithAccess(
-      userId,
-      businessId,
-    );
-    if (!result) {
-      throw new ForbiddenException({
-        code: 'BUSINESS_ACCESS_DENIED',
-        message: 'You do not have access to this business',
-      });
-    }
-
-    // These `/business/:id` mutations sit outside BusinessAccessGuard (the
-    // param is `id`, not `businessId`), so they repeat its status check. Reads
-    // (`GET /business/:id`, slug, context) stay open so the UI can show why.
-    if (result.business.status === 'suspended') {
-      throw new ForbiddenException({
-        code: 'BUSINESS_SUSPENDED',
-        message:
-          'This business has been suspended. Contact support to restore access.',
-      });
-    }
-    if (result.business.status === 'deleted') {
-      throw new ForbiddenException({
-        code: 'BUSINESS_DELETED',
-        message: 'This business has been deleted.',
-      });
-    }
-
-    if (!allowedRoles.includes(result.role)) {
-      throw new ForbiddenException({
-        code: 'ROLE_REQUIRED',
-        message: 'You do not have permission to perform this action',
-        details: { requiredRoles: allowedRoles },
-      });
-    }
-    return result.role;
   }
 }

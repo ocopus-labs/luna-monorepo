@@ -21,6 +21,8 @@ export const buttonVariants = tv({
       outline: 'border border-input bg-card text-foreground shadow-xs hover:bg-muted',
       ghost: 'text-foreground hover:bg-muted',
       destructive: 'bg-destructive text-destructive-foreground shadow-xs hover:bg-destructive/90',
+      /** A quiet destructive action in a row (Revoke, Delete keys). */
+      'destructive-ghost': 'text-destructive hover:bg-destructive/10',
       link: 'text-primary underline-offset-4 hover:underline',
     },
     size: {

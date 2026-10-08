@@ -351,7 +351,6 @@ export interface SetupCapabilities {
 }
 
 const BIZ = '/api/v1/business/:businessId';
-const BIZ_ID = '/api/v1/business/:id';
 
 /**
  * The wizard's controls, each evaluated against the API route it calls
@@ -364,8 +363,8 @@ export function setupCapabilities(
   const allowed = (method: 'GET' | 'POST' | 'PATCH' | 'PUT', path: string) =>
     can(ctx, { route: { method, path } }).allowed;
   return {
-    editEssentials: allowed('PATCH', BIZ_ID),
-    editLogo: allowed('PATCH', `${BIZ_ID}/logo`),
+    editEssentials: allowed('PATCH', BIZ),
+    editLogo: allowed('PATCH', `${BIZ}/logo`),
     toggleFeatures: allowed('POST', `${BIZ}/features/enable`),
     seedCatalog: allowed('POST', `${BIZ}/menu/seed-template`),
     // The tables step only shows with `tables` on; check the role list.
@@ -373,10 +372,10 @@ export function setupCapabilities(
       { ...ctx, enabledFeatures: [...ctx.enabledFeatures, 'tables'] },
       { route: { method: 'POST', path: `${BIZ}/tables/bulk` } },
     ).allowed,
-    savePaymentMethods: allowed('PATCH', `${BIZ_ID}/settings`),
+    savePaymentMethods: allowed('PATCH', `${BIZ}/settings`),
     saveUpi: allowed('PUT', `${BIZ}/qr/settings`),
     saveTax: allowed('PUT', `${BIZ}/tax/settings`),
-    saveHours: allowed('PATCH', `${BIZ_ID}/settings`),
+    saveHours: allowed('PATCH', `${BIZ}/settings`),
     readCredentials: allowed('GET', `${BIZ}/payment-credentials`),
   };
 }

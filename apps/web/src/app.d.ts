@@ -18,7 +18,7 @@ declare global {
     }
     interface PageState {
       /** Shallow-routed overlays, so the back gesture closes them. */
-      sheet?: 'more';
+      sheet?: 'more' | 'settings-sections';
     }
     // interface Platform {}
   }

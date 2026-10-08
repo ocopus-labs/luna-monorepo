@@ -145,3 +145,6 @@ export * from './storefront/model';
 export * from './storefront/cart';
 export * from './storefront/api';
 export * from './storefront/tracker';
+export * from './settings/model';
+export * from './settings/api';
+export * from './settings/logic';

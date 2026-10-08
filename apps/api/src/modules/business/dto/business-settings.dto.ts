@@ -5,14 +5,41 @@ import {
   IsUrl,
   IsArray,
   IsIn,
+  IsInt,
   IsNumber,
+  Matches,
   Max,
   Min,
   ValidateIf,
+  ValidateNested,
+  ArrayMinSize,
+  ArrayMaxSize,
+  ArrayUnique,
 } from 'class-validator';
-import { BUSINESS_PALETTES, type BusinessPalette } from '@ocopus/domain';
+import { Type } from 'class-transformer';
+import {
+  BUSINESS_PALETTES,
+  PAYMENT_TENDERS,
+  type BusinessPalette,
+  type PaymentTender,
+} from '@ocopus/domain';
 import { IsTimeZone } from 'src/lib/common/decorators/is-time-zone.decorator';
 import { IsCurrencyCode } from 'src/lib/common/decorators/is-currency-code.decorator';
+
+/**
+ * The section versions a settings form loaded (BE-SET-02). Only the sections
+ * this save touches are checked; a stale one is 409 SETTINGS_CONFLICT.
+ */
+export class ExpectedSettingsVersionsDto {
+  @IsOptional() @IsInt() @Min(0) defaults?: number;
+  @IsOptional() @IsInt() @Min(0) hours?: number;
+  @IsOptional() @IsInt() @Min(0) paymentMethods?: number;
+  @IsOptional() @IsInt() @Min(0) serviceCharge?: number;
+  @IsOptional() @IsInt() @Min(0) appearance?: number;
+}
+
+/** A flat tax rate as a decimal string, 0–100 with at most two decimals. */
+export const TAX_RATE_STRING = /^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$/;
 
 export class UpdateBusinessSettingsDto {
   @IsString()
@@ -26,10 +53,19 @@ export class UpdateBusinessSettingsDto {
   @IsCurrencyCode()
   currency?: string;
 
+  /** Flat tax rate, percent as a decimal string (`"5"`, `"12.5"`), 0–100. */
   @IsString()
   @IsOptional()
+  @Matches(TAX_RATE_STRING, {
+    message: 'taxRate must be a percentage from 0 to 100 with at most two decimals',
+  })
   taxRate?: string;
 
+  /**
+   * Weekly hours keyed `Monday`…`Sunday`; times `HH:mm`; a close at or before
+   * the open crosses midnight. Checked in the service (400
+   * BUSINESS_HOURS_INVALID) and stored with normalised keys.
+   */
   @IsObject()
   @IsOptional()
   businessHours?: Record<
@@ -37,10 +73,14 @@ export class UpdateBusinessSettingsDto {
     { open: string; close: string; isClosed?: boolean }
   >;
 
+  /** POS tenders from the one vocabulary (`cash`, `card`, `upi`, `digital`); at least one. */
   @IsArray()
-  @IsString({ each: true })
+  @IsIn(PAYMENT_TENDERS, { each: true })
+  @ArrayMinSize(1)
+  @ArrayMaxSize(PAYMENT_TENDERS.length)
+  @ArrayUnique()
   @IsOptional()
-  paymentMethods?: string[];
+  paymentMethods?: PaymentTender[];
 
   /**
    * Service charge, percent of the discounted subtotal (0–100, two decimals;
@@ -62,6 +102,12 @@ export class UpdateBusinessSettingsDto {
   @IsOptional()
   @IsIn(BUSINESS_PALETTES)
   palette?: BusinessPalette;
+
+  /** Optimistic concurrency per section this save touches (BE-SET-02). */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => ExpectedSettingsVersionsDto)
+  expectedVersions?: ExpectedSettingsVersionsDto;
 
   // NOTE: no `features` here on purpose. It used to be declared as
   // `@IsObject() features?: string[]` -- a decorator/type mismatch that

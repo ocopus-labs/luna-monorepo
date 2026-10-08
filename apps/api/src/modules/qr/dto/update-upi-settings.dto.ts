@@ -1,6 +1,8 @@
 import {
   IsBoolean,
+  IsInt,
   IsOptional,
+  Min,
   IsString,
   Matches,
   MaxLength,
@@ -22,4 +24,13 @@ export class UpdateUpiSettingsDto {
   @IsString()
   @MaxLength(50)
   merchantName?: string;
+
+  /**
+   * The section version the form loaded (BE-SET-02); a stale one is 409
+   * SETTINGS_CONFLICT. Omit to save unconditionally.
+   */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  expectedVersion?: number;
 }

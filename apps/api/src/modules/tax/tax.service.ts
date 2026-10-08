@@ -4,7 +4,12 @@ import {
   NotFoundException,
   BadRequestException,
 } from '@nestjs/common';
-import { readSettingsForUpdate } from 'src/lib/common/utils/business-settings.util';
+import {
+  assertSettingsVersion,
+  bumpSettingsVersions,
+  readSettingsForUpdate,
+} from 'src/lib/common/utils/business-settings.util';
+import { settingsVersionOf } from '@ocopus/domain';
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import type { TaxSettings, TaxRegime, TaxBreakdown } from './interfaces';
@@ -63,7 +68,9 @@ export class TaxService {
 
   constructor(private readonly prisma: PrismaService) {}
 
-  async getSettings(businessId: string): Promise<TaxSettings> {
+  async getSettings(
+    businessId: string,
+  ): Promise<TaxSettings & { version: number }> {
     const restaurant = await this.prisma.restaurant.findUnique({
       where: { id: businessId },
       select: { settings: true },
@@ -77,17 +84,26 @@ export class TaxService {
     return {
       ...DEFAULT_TAX_SETTINGS,
       ...(settings?.tax as Partial<TaxSettings>),
+      version: settingsVersionOf(settings, 'tax'),
     };
   }
 
   async updateSettings(
     businessId: string,
-    updates: Partial<TaxSettings>,
+    input: Partial<TaxSettings> & { expectedVersion?: number },
     userId: string,
-  ): Promise<TaxSettings> {
+  ): Promise<TaxSettings & { version: number }> {
+    const { expectedVersion, ...updates } = input;
+    // GSTINs are upper case; a pasted one often isn't (BE-SET-06).
+    if (typeof updates.registrationNumber === 'string') {
+      updates.registrationNumber = updates.registrationNumber
+        .trim()
+        .toUpperCase();
+    }
     // Read-modify-write under the business row lock (business-settings.util).
     return this.prisma.$transaction(async (tx) => {
       const existingSettings = await readSettingsForUpdate(tx, businessId);
+      assertSettingsVersion(existingSettings, 'tax', expectedVersion);
       const currentTax = {
         ...DEFAULT_TAX_SETTINGS,
         ...(existingSettings?.tax as Partial<TaxSettings>),
@@ -111,14 +127,33 @@ export class TaxService {
         }),
       };
 
+      // A registration number is checked on save, not only by Validate:
+      // an invalid GSTIN would print on every invoice (BE-SET-06).
+      if (
+        newTax.registrationNumber &&
+        (updates.registrationNumber !== undefined ||
+          updates.regime !== undefined)
+      ) {
+        const check = validateRegistrationNumber(
+          newTax.regime,
+          newTax.registrationNumber,
+        );
+        if (!check.valid) {
+          throw new BadRequestException({
+            code: 'TAX_REGISTRATION_INVALID',
+            message: check.error || 'Not a valid registration number.',
+            details: { error: check.error ?? null },
+          });
+        }
+      }
+
+      const nextSettings = bumpSettingsVersions(
+        { ...existingSettings, tax: newTax },
+        ['tax'],
+      );
       await tx.restaurant.update({
         where: { id: businessId },
-        data: {
-          settings: {
-            ...existingSettings,
-            tax: newTax,
-          } as object,
-        },
+        data: { settings: nextSettings as object },
       });
 
       await tx.auditLog.create({
@@ -130,7 +165,7 @@ export class TaxService {
           details: { changes: updates } as object,
         },
       });
-      return newTax;
+      return { ...newTax, version: settingsVersionOf(nextSettings, 'tax') };
     });
   }
 

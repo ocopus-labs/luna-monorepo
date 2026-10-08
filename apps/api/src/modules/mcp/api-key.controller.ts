@@ -1,3 +1,4 @@
+import { ApiParam } from '@nestjs/swagger';
 import {
   Controller,
   Post,
@@ -63,9 +64,14 @@ export class ApiKeyController {
     );
   }
 
-  /** Owners see every key in the business; others see their own. */
+  /**
+   * Owners see every key in the business; managers their own. STAFF and
+   * ACCOUNTANT get 403 ROLE_REQUIRED (Q36): they can't hold keys, so they
+   * have nothing to list.
+   */
   @Get()
   @AllowInactiveBusiness()
+  @BusinessRoles(...KEY_MANAGER_ROLES)
   async list(
     @Param('businessId') businessId: string,
     @Session() session: { user: { id: string } },
@@ -83,6 +89,7 @@ export class ApiKeyController {
    * and the ceiling check in agreement.
    */
   @Get('grantable')
+  @ApiParam({ name: 'businessId', type: String })
   @BusinessRoles(...KEY_MANAGER_ROLES)
   grantable(
     @Session() session: { user: { id: string } },
