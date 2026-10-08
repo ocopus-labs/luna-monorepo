@@ -120,7 +120,7 @@ export function registerExpenseTools(server: McpServer, ctx: McpContext) {
   if (ctx.hasPermission('expense:create')) {
     server.tool(
       'create-expense',
-      'Record a new expense; it starts pending and someone else approves it',
+      'Record a new expense. An owner’s is approved straight away; a manager’s waits for an owner, a staff member’s for a manager or owner',
       {
         title: z.string().min(1).max(100).describe('Expense title'),
         categoryId: z.string().describe('Expense category ID'),

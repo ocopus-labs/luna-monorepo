@@ -1307,6 +1307,7 @@ export const zExpenseRowDto = z.object({
         'bank_transfer',
         'cheque'
     ]),
+    pendingApprover: z.enum(['owner', 'manager_or_owner']),
     receiptNumber: z.string().nullable(),
     receiptUrl: z.string().nullable(),
     recurringEndDate: z.string().nullable(),

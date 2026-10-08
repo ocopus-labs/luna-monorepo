@@ -9179,6 +9179,12 @@ export interface components {
             paidBy: components["schemas"]["ExpensePersonDto"] | null;
             /** @enum {string} */
             paymentMethod: "other" | "upi" | "cash" | "card" | "bank_transfer" | "cheque";
+            /**
+             * @description Who has to decide on a pending expense (D8): `owner` for a manager's,
+             *     `manager_or_owner` for a staff member's. Null unless pending.
+             * @enum {string|null}
+             */
+            pendingApprover: "owner" | "manager_or_owner" | null;
             receiptNumber: string | null;
             receiptUrl: string | null;
             recurringEndDate: string | null;

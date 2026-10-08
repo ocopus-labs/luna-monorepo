@@ -1153,6 +1153,8 @@ with `expenseDate`, so a scheduler re-run can\'t add a period twice.']
   approvedBy String [note: 'Who approved or rejected it, and when (the reviewer, either way).']
   approvedAt DateTime
   rejectionReason String
+  pendingApprover String [note: 'Who has to decide on a pending expense (D8): `owner` for a manager\'s,
+`manager_or_owner` for a staff member\'s. Null once decided.']
   paidBy String
   paidAt DateTime
   notes String

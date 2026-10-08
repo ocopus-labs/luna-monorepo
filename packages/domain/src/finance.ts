@@ -125,8 +125,44 @@ export const EXPENSE_CATEGORY_COLORS = [
 export type ExpenseCategoryColor = (typeof EXPENSE_CATEGORY_COLORS)[number];
 
 /**
- * Who may approve or reject an expense they added themselves (D8): nobody,
- * unless the business has at most this many approvers (owners + managers),
- * i.e. a single owner running the place alone.
+ * Who has to approve a pending expense (finance-brief D8, as amended
+ * 2026-10-09): a manager's expense goes to an owner; a staff member's to any
+ * manager or owner. An owner's own expense never waits: it is saved
+ * approved.
  */
-export const EXPENSE_SELF_APPROVAL_MAX_APPROVERS = 1;
+export const EXPENSE_PENDING_APPROVERS = ['owner', 'manager_or_owner'] as const;
+export type ExpensePendingApprover = (typeof EXPENSE_PENDING_APPROVERS)[number];
+
+/** Roles whose expenses are approved as they are added or edited (D8). */
+export const EXPENSE_SELF_APPROVING_ROLES = [
+  'super_admin',
+  'franchise_owner',
+  'restaurant_owner',
+] as const;
+
+/** Roles that may approve a `manager_or_owner` expense; `owner` ones need the first three. */
+export const EXPENSE_APPROVER_ROLES = [
+  'super_admin',
+  'franchise_owner',
+  'restaurant_owner',
+  'manager',
+] as const;
+
+/**
+ * Who has to approve an expense added or edited by `role`, or `null` when it
+ * is approved straight away (an owner).
+ */
+export function expensePendingApprover(role: string | null | undefined): ExpensePendingApprover | null {
+  if ((EXPENSE_SELF_APPROVING_ROLES as readonly string[]).includes(role ?? '')) return null;
+  return role === 'manager' ? 'owner' : 'manager_or_owner';
+}
+
+/** True when `role` may decide on an expense waiting for `approver`. */
+export function canDecideExpense(
+  role: string | null | undefined,
+  approver: ExpensePendingApprover | null | undefined,
+): boolean {
+  const r = role ?? '';
+  if (approver === 'owner') return (EXPENSE_SELF_APPROVING_ROLES as readonly string[]).includes(r);
+  return (EXPENSE_APPROVER_ROLES as readonly string[]).includes(r);
+}

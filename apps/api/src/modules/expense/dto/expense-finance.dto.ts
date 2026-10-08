@@ -1,6 +1,7 @@
 import { IsOptional, IsString, Matches } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 import type {
+  ExpensePendingApprover,
   ExpensePaymentMethod,
   ExpenseStatus,
   RecurringFrequency,
@@ -185,6 +186,11 @@ export class ExpenseRowDto {
   status: ExpenseStatus;
   notes: string | null;
   rejectionReason: string | null;
+  /**
+   * Who has to decide on a pending expense (D8): `owner` for a manager's,
+   * `manager_or_owner` for a staff member's. Null unless pending.
+   */
+  pendingApprover: ExpensePendingApprover | null;
   createdBy: ExpensePersonDto;
   createdAt: Date;
   /** Who approved or rejected it. */

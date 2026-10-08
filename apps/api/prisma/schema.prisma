@@ -1427,6 +1427,9 @@ model Expense {
   approvedBy         String?         @map("approved_by")
   approvedAt         DateTime?       @map("approved_at")
   rejectionReason    String?         @map("rejection_reason")
+  /// Who has to decide on a pending expense (D8): `owner` for a manager's,
+  /// `manager_or_owner` for a staff member's. Null once decided.
+  pendingApprover    String?         @map("pending_approver")
   paidBy             String?         @map("paid_by")
   paidAt             DateTime?       @map("paid_at")
   notes              String?

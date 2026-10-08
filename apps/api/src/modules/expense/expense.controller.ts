@@ -90,6 +90,7 @@ const EXPENSE_EXPORT_ROLES = [
 ] as const;
 
 type AuditRequest = {
+  businessUser?: { role?: string };
   ip?: string;
   headers?: Record<string, string | string[] | undefined>;
 };
@@ -224,8 +225,15 @@ export class ExpenseController {
       dto,
       session.user.id,
       ctxOf(req),
+      req?.businessUser?.role,
     );
-    return { message: 'Expense added', expense };
+    return {
+      message:
+        expense.status === 'approved'
+          ? 'Expense added and approved'
+          : 'Expense added',
+      expense,
+    };
   }
 
   /**
@@ -378,6 +386,7 @@ export class ExpenseController {
       dto,
       session.user.id,
       ctxOf(req),
+      req?.businessUser?.role,
     );
     return { message: 'Expense updated', expense };
   }
@@ -429,6 +438,7 @@ export class ExpenseController {
       dto.notes,
       ctxOf(req),
       dto.expectedUpdatedAt,
+      req?.businessUser?.role,
     );
     return { message: 'Expense approved', expense };
   }
@@ -452,6 +462,7 @@ export class ExpenseController {
       dto.reason,
       ctxOf(req),
       dto.expectedUpdatedAt,
+      req?.businessUser?.role,
     );
     return { message: 'Expense rejected', expense };
   }

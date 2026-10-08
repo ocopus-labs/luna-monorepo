@@ -8,11 +8,7 @@ import {
   PayloadTooLargeException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import {
-  EXPENSE_SELF_APPROVAL_MAX_APPROVERS,
-  FINANCE_EXPORT_MAX_ROWS,
-  USER_ROLES,
-} from '@ocopus/domain';
+import { canDecideExpense, FINANCE_EXPORT_MAX_ROWS } from '@ocopus/domain';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import {
   CreateExpenseCategoryDto,
@@ -28,6 +24,11 @@ import {
 } from './dto';
 import { EXPENSE_STATUSES } from './interfaces';
 import { isDateKey } from 'src/lib/common/decorators/is-date-key.decorator';
+import {
+  approvalColumns,
+  approvalContext,
+  decideApproval,
+} from './expense-approval';
 import {
   businessFinanceContext,
   parseOptionalFinanceRange,
@@ -46,17 +47,6 @@ import {
 
 type AuditContext = { ipAddress?: string; userAgent?: string };
 type Tx = Prisma.TransactionClient;
-
-/** Roles that may approve or reject expenses (the REST gate). */
-// Counted from direct memberships only: a franchise owner reaching the
-// business through the franchise isn't a member row, so a business whose only
-// direct approver is its owner counts as single-approver (D8).
-const APPROVER_ROLES = [
-  USER_ROLES.SUPER_ADMIN,
-  USER_ROLES.RESTAURANT_OWNER,
-  USER_ROLES.FRANCHISE_OWNER,
-  USER_ROLES.MANAGER,
-];
 
 const ALL_STATUSES = Object.values(EXPENSE_STATUSES) as string[];
 
@@ -348,11 +338,18 @@ export class ExpenseService {
     };
   }
 
+  /**
+   * Add an expense. Who approves it follows D8 (`decideApproval`): an owner's
+   * is saved approved, a manager's waits for an owner, a staff member's for
+   * any manager or owner. `actorRole` is the caller's business role (the
+   * controller knows it); without it the membership is read.
+   */
   async create(
     restaurantId: string,
     dto: CreateExpenseDto,
     userId: string,
     context?: AuditContext,
+    actorRole?: string | null,
   ): Promise<ExpenseRowDto> {
     assertDateKey(dto.expenseDate, 'expenseDate');
     assertDateKey(dto.recurringEndDate, 'recurringEndDate');
@@ -369,6 +366,8 @@ export class ExpenseService {
 
     return this.prisma.$transaction(async (tx) => {
       await this.assertUsableCategory(tx, restaurantId, dto.categoryId);
+      const who = await approvalContext(tx, restaurantId, userId, actorRole);
+      const decision = decideApproval(who.role, who.otherApprovers);
       const expense = await tx.expense.create({
         data: {
           restaurantId,
@@ -392,7 +391,7 @@ export class ExpenseService {
           ...recurrence,
           tags: dto.tags || [],
           notes: dto.notes,
-          status: EXPENSE_STATUSES.PENDING,
+          ...approvalColumns(decision, userId, new Date()),
           createdBy: userId,
         },
         include: EXPENSE_INCLUDE,
@@ -412,6 +411,9 @@ export class ExpenseService {
           expenseDate: dto.expenseDate,
           categoryId: expense.categoryId,
           isRecurring: expense.isRecurring,
+          status: expense.status,
+          pendingApprover: expense.pendingApprover,
+          autoApproved: decision.autoApproved,
         },
         context,
       );
@@ -602,8 +604,11 @@ export class ExpenseService {
   }
 
   /**
-   * Edit a pending expense (BE-FIN-12, -13): an explicit field whitelist, the
-   * repeat validated against the (possibly new) date, a conditional write.
+   * Edit a pending or approved expense (BE-FIN-12, -13): an explicit field
+   * whitelist, the repeat validated against the (possibly new) date, a
+   * conditional write. The edit re-runs D8 for the editor: an owner's edit
+   * keeps it approved (or approves it); a manager's sends it back to pending
+   * for an owner. Paid and rejected expenses can't be edited.
    */
   async update(
     restaurantId: string,
@@ -611,13 +616,17 @@ export class ExpenseService {
     dto: UpdateExpenseDto,
     userId: string,
     context?: AuditContext,
+    actorRole?: string | null,
   ): Promise<ExpenseRowDto> {
     return this.prisma.$transaction(async (tx) => {
       const existing = await this.findRowOrFail(tx, restaurantId, id);
-      if (existing.status !== EXPENSE_STATUSES.PENDING) {
+      if (
+        existing.status !== EXPENSE_STATUSES.PENDING &&
+        existing.status !== EXPENSE_STATUSES.APPROVED
+      ) {
         throw new ConflictException({
           code: 'EXPENSE_STATUS_CHANGED',
-          message: 'Only pending expenses can be edited.',
+          message: 'Only pending or approved expenses can be edited.',
           details: { status: existing.status },
         });
       }
@@ -698,6 +707,9 @@ export class ExpenseService {
         ...(dto.notes !== undefined && { notes: dto.notes }),
         ...recurrence,
       };
+      const who = await approvalContext(tx, restaurantId, userId, actorRole);
+      const decision = decideApproval(who.role, who.otherApprovers);
+      Object.assign(data, approvalColumns(decision, userId, new Date()));
 
       const updated = await this.conditionalUpdate(
         tx,
@@ -724,6 +736,10 @@ export class ExpenseService {
             expenseDate: dateKeyOf(updated.expenseDate),
             categoryId: updated.categoryId,
           },
+          statusBefore: existing.status,
+          status: updated.status,
+          pendingApprover: updated.pendingApprover,
+          autoApproved: decision.autoApproved,
         },
         context,
       );
@@ -799,16 +815,36 @@ export class ExpenseService {
   }
 
   /**
-   * D8 / BE-FIN-11: the caller added this expense, so someone else has to
-   * decide on it — unless the business has a single approver (one owner, no
-   * manager), who would otherwise be stuck.
+   * D8 / BE-FIN-11: who may decide on a pending expense. A manager's waits
+   * for an owner (403 EXPENSE_APPROVER_REQUIRED for anyone else), and nobody
+   * decides on an expense they added or edited (403 EXPENSE_SELF_APPROVAL).
+   * Owners never meet the second rule for their own: those are saved
+   * approved.
    */
-  private async assertNotSelfReview(
+  private async assertMayDecide(
     tx: Tx,
     restaurantId: string,
-    expense: { id: string; createdBy: string },
+    expense: { id: string; createdBy: string; pendingApprover: string | null },
     userId: string,
+    actorRole?: string | null,
   ): Promise<void> {
+    const approver =
+      expense.pendingApprover === 'owner' ? 'owner' : 'manager_or_owner';
+    const role =
+      actorRole ??
+      (
+        await tx.businessUser.findFirst({
+          where: { restaurantId, userId, status: 'active' },
+          select: { role: true },
+        })
+      )?.role;
+    if (role && !canDecideExpense(role, approver)) {
+      throw new ForbiddenException({
+        code: 'EXPENSE_APPROVER_REQUIRED',
+        message: 'An owner needs to approve or reject a manager’s expense.',
+        details: { pendingApprover: approver },
+      });
+    }
     // An author is whoever added it or edited it since: otherwise a manager
     // could raise a colleague's amount and approve it themselves.
     let author = expense.createdBy === userId;
@@ -826,14 +862,6 @@ export class ExpenseService {
       author = !!edit;
     }
     if (!author) return;
-    const approvers = await tx.businessUser.count({
-      where: {
-        restaurantId,
-        status: 'active',
-        role: { in: APPROVER_ROLES },
-      },
-    });
-    if (approvers <= EXPENSE_SELF_APPROVAL_MAX_APPROVERS) return;
     throw new ForbiddenException({
       code: 'EXPENSE_SELF_APPROVAL',
       message:
@@ -848,15 +876,17 @@ export class ExpenseService {
     notes?: string,
     context?: AuditContext,
     expectedUpdatedAt?: string,
+    actorRole?: string | null,
   ): Promise<ExpenseRowDto> {
     return this.prisma.$transaction(async (tx) => {
       const expense = await this.findRowOrFail(tx, restaurantId, id);
       if (expense.status !== EXPENSE_STATUSES.PENDING)
         throw statusChanged(expense.status);
       this.assertExpectedVersion(expense, expectedUpdatedAt);
-      await this.assertNotSelfReview(tx, restaurantId, expense, userId);
+      await this.assertMayDecide(tx, restaurantId, expense, userId, actorRole);
 
       const updated = await this.conditionalUpdate(tx, restaurantId, expense, {
+        pendingApprover: null,
         status: EXPENSE_STATUSES.APPROVED,
         approvedBy: userId,
         approvedAt: new Date(),
@@ -886,6 +916,7 @@ export class ExpenseService {
     reason: string,
     context?: AuditContext,
     expectedUpdatedAt?: string,
+    actorRole?: string | null,
   ): Promise<ExpenseRowDto> {
     const trimmed = reason?.trim();
     if (!trimmed) throw new BadRequestException('Give a reason for rejecting.');
@@ -894,9 +925,10 @@ export class ExpenseService {
       if (expense.status !== EXPENSE_STATUSES.PENDING)
         throw statusChanged(expense.status);
       this.assertExpectedVersion(expense, expectedUpdatedAt);
-      await this.assertNotSelfReview(tx, restaurantId, expense, userId);
+      await this.assertMayDecide(tx, restaurantId, expense, userId, actorRole);
 
       const updated = await this.conditionalUpdate(tx, restaurantId, expense, {
+        pendingApprover: null,
         status: EXPENSE_STATUSES.REJECTED,
         approvedBy: userId,
         approvedAt: new Date(),

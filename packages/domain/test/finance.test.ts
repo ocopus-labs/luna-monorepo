@@ -9,6 +9,8 @@ import {
   getRolePermissions,
   PERMISSIONS,
   USER_ROLES,
+  canDecideExpense,
+  expensePendingApprover,
 } from '../src';
 
 type Route = { method: string; path: string; roles: string[] | null };
@@ -90,5 +92,24 @@ describe('variance note threshold (D6)', () => {
     expect(drawerNoteRequired(-100, 'INR')).toBe(true);
     expect(drawerNoteRequired(99.99, 'INR')).toBe(false);
     expect(drawerNoteRequired(0, 'INR')).toBe(false);
+  });
+});
+
+describe('expense approvers (D8, amended 2026-10-09)', () => {
+  it('owners approve their own; a manager waits for an owner; staff for anyone above', () => {
+    expect(expensePendingApprover('restaurant_owner')).toBeNull();
+    expect(expensePendingApprover('franchise_owner')).toBeNull();
+    expect(expensePendingApprover('super_admin')).toBeNull();
+    expect(expensePendingApprover('manager')).toBe('owner');
+    expect(expensePendingApprover('staff')).toBe('manager_or_owner');
+    expect(expensePendingApprover(undefined)).toBe('manager_or_owner');
+  });
+
+  it('only owners decide on an owner-pending expense; accountants never decide', () => {
+    expect(canDecideExpense('manager', 'owner')).toBe(false);
+    expect(canDecideExpense('restaurant_owner', 'owner')).toBe(true);
+    expect(canDecideExpense('manager', 'manager_or_owner')).toBe(true);
+    expect(canDecideExpense('accountant', 'manager_or_owner')).toBe(false);
+    expect(canDecideExpense('staff', 'manager_or_owner')).toBe(false);
   });
 });

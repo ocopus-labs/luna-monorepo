@@ -48,6 +48,13 @@ function matchValue(actual: any, expected: any): boolean {
 const matches = (row: Row, where: Row = {}) =>
   Object.entries(where).every(([k, v]) => matchValue(row[k], v));
 
+const ROLES: Record<string, string> = {
+  'u-asha': 'staff',
+  'u-ravi': 'manager',
+  'u-priya': 'manager',
+  'u-owner': 'restaurant_owner',
+};
+
 function makeDb(opts: { currency?: string; approvers?: number } = {}) {
   const expenses: Row[] = [];
   const categories: Row[] = [
@@ -126,7 +133,13 @@ function makeDb(opts: { currency?: string; approvers?: number } = {}) {
       }),
     },
     businessUser: {
+      // Other active direct approvers besides the author.
       count: jest.fn().mockResolvedValue(opts.approvers ?? 3),
+      findFirst: jest.fn(({ where }: any) =>
+        Promise.resolve(
+          ROLES[where.userId] ? { role: ROLES[where.userId] } : null,
+        ),
+      ),
     },
     auditLog: {
       findFirst: jest.fn(({ where }: any) =>
@@ -225,6 +238,7 @@ function seed(db: any, row: Partial<Row>): Row {
     approvedBy: null,
     approvedAt: null,
     rejectionReason: null,
+    pendingApprover: 'manager_or_owner',
     paidBy: null,
     paidAt: null,
     notes: null,
@@ -354,11 +368,80 @@ describe('ExpenseService.create (BE-FIN-32, -13, D9)', () => {
     expect(stored.amount.toFixed(2)).toBe('1200.50');
     expect(stored.expenseDate.toISOString()).toBe('2026-10-05T00:00:00.000Z');
     expect(stored.status).toBe('pending');
+    expect(row.pendingApprover).toBe('manager_or_owner');
     expect(row.expenseDate).toBe('2026-10-05');
     expect(row.title).toBe('Rent');
     expect(db.audits[0]).toMatchObject({
       action: 'CREATE',
       resource: 'expense',
+    });
+  });
+
+  it('an owner’s expense is saved approved by the owner, audited as auto-approved', async () => {
+    const db = makeDb();
+    const row = await service(db).create('r-1', { ...base }, 'u-owner');
+    expect(row).toMatchObject({
+      status: 'approved',
+      pendingApprover: null,
+      approvedBy: { id: 'u-owner', name: 'Name u-owner' },
+    });
+    expect(db.expenses[0].approvedAt).toBeInstanceOf(Date);
+    expect(db.audits[0]).toMatchObject({
+      details: expect.objectContaining({ autoApproved: true }),
+    });
+    expect(db.businessUser.count).not.toHaveBeenCalled();
+  });
+
+  it('a manager’s expense waits for an owner', async () => {
+    const db = makeDb({ approvers: 2 });
+    const row = await service(db).create(
+      'r-1',
+      { ...base },
+      'u-ravi',
+      undefined,
+      'manager',
+    );
+    expect(row).toMatchObject({
+      status: 'pending',
+      pendingApprover: 'owner',
+      approvedBy: null,
+    });
+    expect(db.businessUser.count).toHaveBeenCalledWith({
+      where: expect.objectContaining({
+        restaurantId: 'r-1',
+        status: 'active',
+        userId: { not: 'u-ravi' },
+      }),
+    });
+  });
+
+  it('a manager with no other approver in the business is approved straight away', async () => {
+    const db = makeDb({ approvers: 0 });
+    const row = await service(db).create(
+      'r-1',
+      { ...base },
+      'u-ravi',
+      undefined,
+      'manager',
+    );
+    expect(row).toMatchObject({
+      status: 'approved',
+      approvedBy: { id: 'u-ravi', name: 'Name u-ravi' },
+    });
+  });
+
+  it('a staff expense waits for any manager or owner, even in a one-owner business', async () => {
+    const db = makeDb({ approvers: 0 });
+    const row = await service(db).create(
+      'r-1',
+      { ...base },
+      'u-asha',
+      undefined,
+      'staff',
+    );
+    expect(row).toMatchObject({
+      status: 'pending',
+      pendingApprover: 'manager_or_owner',
     });
   });
 
@@ -446,14 +529,36 @@ describe('ExpenseService approvals (BE-FIN-11, -12, D8)', () => {
     });
   });
 
-  it('a single owner with no manager may approve their own (D8)', async () => {
-    const db = makeDb({ approvers: 1 });
-    seed(db, { id: 'e-own', createdBy: 'u-owner' });
-    const row = await service(db).approve('r-1', 'e-own', 'u-owner');
+  it('a manager’s expense waits for an owner: another manager is 403 EXPENSE_APPROVER_REQUIRED', async () => {
+    const db = makeDb();
+    seed(db, { id: 'e-m', createdBy: 'u-priya', pendingApprover: 'owner' });
+    const err = await service(db)
+      .approve('r-1', 'e-m', 'u-ravi')
+      .catch((e) => e);
+    expect(codeOf(err)).toBe('EXPENSE_APPROVER_REQUIRED');
+    expect(err.getResponse().details).toEqual({ pendingApprover: 'owner' });
+    const rej = await service(db)
+      .reject('r-1', 'e-m', 'u-ravi', 'no')
+      .catch((e) => e);
+    expect(codeOf(rej)).toBe('EXPENSE_APPROVER_REQUIRED');
+    const row = await service(db).approve('r-1', 'e-m', 'u-owner');
+    expect(row).toMatchObject({ status: 'approved', pendingApprover: null });
+  });
+
+  it('the role from the controller is used when given (no membership read)', async () => {
+    const db = makeDb();
+    seed(db, { id: 'e-m', createdBy: 'u-priya', pendingApprover: 'owner' });
+    const row = await service(db).approve(
+      'r-1',
+      'e-m',
+      'u-fo',
+      undefined,
+      undefined,
+      undefined,
+      'franchise_owner',
+    );
     expect(row.status).toBe('approved');
-    expect(db.businessUser.count).toHaveBeenCalledWith({
-      where: expect.objectContaining({ restaurantId: 'r-1', status: 'active' }),
-    });
+    expect(db.businessUser.findFirst).not.toHaveBeenCalled();
   });
 
   it('two approvers racing: the loser gets 409 and the row stays as the winner left it', async () => {
@@ -567,17 +672,46 @@ describe('ExpenseService approvals (BE-FIN-11, -12, D8)', () => {
     expect(codeOf(err)).toBe('EXPENSE_STATUS_CHANGED');
   });
 
-  it('editing a colleague’s expense makes you an author: you can’t approve it (D8)', async () => {
-    const db = makeDb({ approvers: 3 });
+  it('a manager who edited an expense can’t decide on it (D8)', async () => {
+    const db = makeDb();
     seed(db, { id: 'e-1', createdBy: 'u-asha' });
-    await service(db).update('r-1', 'e-1', { amount: 50000 }, 'u-ravi');
+    db.audits.push({
+      restaurantId: 'r-1',
+      resource: 'expense',
+      resourceId: 'e-1',
+      action: 'UPDATE',
+      userId: 'u-ravi',
+    });
     const err = await service(db)
       .approve('r-1', 'e-1', 'u-ravi')
       .catch((e) => e);
     expect(codeOf(err)).toBe('EXPENSE_SELF_APPROVAL');
-    // Someone who didn't touch it can.
     const row = await service(db).approve('r-1', 'e-1', 'u-priya');
     expect(row.status).toBe('approved');
+  });
+
+  it('a manager’s edit of a staff expense sends it to an owner, and they can’t approve it', async () => {
+    const db = makeDb();
+    seed(db, { id: 'e-1', createdBy: 'u-asha' });
+    const edited = await service(db).update(
+      'r-1',
+      'e-1',
+      { amount: 50000 },
+      'u-ravi',
+    );
+    expect(edited).toMatchObject({
+      status: 'pending',
+      pendingApprover: 'owner',
+    });
+    const err = await service(db)
+      .approve('r-1', 'e-1', 'u-ravi')
+      .catch((e) => e);
+    expect(['EXPENSE_APPROVER_REQUIRED', 'EXPENSE_SELF_APPROVAL']).toContain(
+      codeOf(err),
+    );
+    expect((await service(db).approve('r-1', 'e-1', 'u-owner')).status).toBe(
+      'approved',
+    );
   });
 
   it('acts only inside the caller’s business', async () => {
@@ -616,13 +750,63 @@ describe('ExpenseService edits and repeats (BE-FIN-12, -13)', () => {
     expect(db.expenses[0].amount.toFixed(2)).toBe('1500.00');
   });
 
-  it('an approved expense cannot be edited', async () => {
+  it('a manager editing an approved expense sends it back to an owner', async () => {
     const db = makeDb();
-    seed(db, { id: 'e-1', status: 'approved' });
-    const err = await service(db)
-      .update('r-1', 'e-1', { amount: 1 }, 'u-ravi')
-      .catch((e) => e);
-    expect(codeOf(err)).toBe('EXPENSE_STATUS_CHANGED');
+    seed(db, {
+      id: 'e-1',
+      status: 'approved',
+      approvedBy: 'u-owner',
+      pendingApprover: null,
+    });
+    const row = await service(db).update('r-1', 'e-1', { amount: 1 }, 'u-ravi');
+    expect(row).toMatchObject({
+      status: 'pending',
+      pendingApprover: 'owner',
+      approvedBy: null,
+    });
+    expect(db.audits.at(-1)).toMatchObject({
+      action: 'UPDATE',
+      details: expect.objectContaining({
+        statusBefore: 'approved',
+        status: 'pending',
+        autoApproved: false,
+      }),
+    });
+  });
+
+  it('an owner editing keeps it approved (and approves a pending one)', async () => {
+    const db = makeDb();
+    seed(db, {
+      id: 'e-1',
+      status: 'approved',
+      approvedBy: 'u-ravi',
+      pendingApprover: null,
+    });
+    seed(db, { id: 'e-2', status: 'pending' });
+    const a = await service(db).update('r-1', 'e-1', { amount: 2 }, 'u-owner');
+    expect(a).toMatchObject({
+      status: 'approved',
+      approvedBy: { id: 'u-owner', name: 'Name u-owner' },
+    });
+    const b = await service(db).update(
+      'r-1',
+      'e-2',
+      { title: 'Milk' },
+      'u-owner',
+    );
+    expect(b).toMatchObject({ status: 'approved', pendingApprover: null });
+  });
+
+  it('a paid or rejected expense cannot be edited', async () => {
+    const db = makeDb();
+    seed(db, { id: 'e-1', status: 'paid' });
+    seed(db, { id: 'e-2', status: 'rejected' });
+    for (const id of ['e-1', 'e-2']) {
+      const err = await service(db)
+        .update('r-1', id, { amount: 1 }, 'u-owner')
+        .catch((e) => e);
+      expect(codeOf(err)).toBe('EXPENSE_STATUS_CHANGED');
+    }
     expect(db.expenses[0].amount.toFixed(2)).toBe('1000.00');
   });
 

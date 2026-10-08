@@ -231,6 +231,12 @@ export function toExpenseRow(e: ExpenseWithRefs): ExpenseRowDto {
     status: e.status as ExpenseRowDto['status'],
     notes: e.notes ?? null,
     rejectionReason: e.rejectionReason ?? null,
+    pendingApprover:
+      e.status === 'pending'
+        ? e.pendingApprover === 'owner'
+          ? 'owner'
+          : 'manager_or_owner'
+        : null,
     createdBy: { id: e.createdBy, name: e.creator?.name ?? null },
     createdAt: e.createdAt,
     approvedBy: e.approvedBy

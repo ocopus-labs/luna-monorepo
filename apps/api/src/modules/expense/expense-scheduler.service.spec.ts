@@ -42,9 +42,13 @@ interface FindManyArgs {
  * the status exclusion), `findFirst` the (template, date) lookup, and
  * `create` the unique `(recurringSourceId, expenseDate)` constraint (P2002).
  */
-function makePrisma(rows: Row[]) {
+function makePrisma(rows: Row[], creatorRole = 'staff', otherApprovers = 2) {
   let seq = 0;
   return {
+    businessUser: {
+      findFirst: jest.fn().mockResolvedValue({ role: creatorRole }),
+      count: jest.fn().mockResolvedValue(otherApprovers),
+    },
     expense: {
       findMany: jest.fn(({ where }: FindManyArgs) =>
         Promise.resolve(
@@ -323,6 +327,42 @@ describe('ExpenseSchedulerService (CAT-06, BE-FIN-15)', () => {
 
     await runDaily(service, utc(2026, 1, 10), 60);
     expect(clonesOf(rows, tpl)).toEqual([]);
+  });
+
+  it('a copy of an owner’s template is approved by that owner (D8)', async () => {
+    const tpl = template('monthly', utc(2026, 1, 10), {
+      status: 'approved',
+      createdBy: 'u-owner',
+    });
+    const rows = [tpl];
+    const prisma = makePrisma(rows, 'restaurant_owner');
+    const service = new ExpenseSchedulerService(prisma as any);
+
+    jest.setSystemTime(new Date(Date.UTC(2026, 1, 10, 1)));
+    await service.processRecurringExpenses();
+    expect(prisma.expense.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        status: 'approved',
+        approvedBy: 'u-owner',
+        pendingApprover: null,
+      }),
+    });
+  });
+
+  it('a copy of a manager’s template waits for an owner', async () => {
+    const tpl = template('monthly', utc(2026, 1, 10), { createdBy: 'u-ravi' });
+    const rows = [tpl];
+    const prisma = makePrisma(rows, 'manager', 1);
+    const service = new ExpenseSchedulerService(prisma as any);
+
+    jest.setSystemTime(new Date(Date.UTC(2026, 1, 10, 1)));
+    await service.processRecurringExpenses();
+    expect(prisma.expense.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        status: 'pending',
+        pendingApprover: 'owner',
+      }),
+    });
   });
 
   it('BE-FIN-15: a copy links to its template and starts pending', async () => {

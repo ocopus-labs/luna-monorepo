@@ -4,6 +4,11 @@ import { CronLock } from 'src/lib/locks';
 import { EXPENSE_STATUSES } from '@ocopus/domain';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { isValidTimeZone } from 'src/lib/common/utils/date.util';
+import {
+  approvalColumns,
+  approvalContext,
+  decideApproval,
+} from './expense-approval';
 
 @Injectable()
 export class ExpenseSchedulerService {
@@ -58,6 +63,15 @@ export class ExpenseSchedulerService {
           continue;
         }
 
+        // A copy is approved like the template's author would add it (D8):
+        // an owner's straight away, a manager's waits for an owner.
+        const who = await approvalContext(
+          this.prisma,
+          expense.restaurantId,
+          expense.createdBy,
+        );
+        const decision = decideApproval(who.role, who.otherApprovers);
+
         for (const period of periods) {
           // Nothing after the end date (both calendar dates, D9).
           if (
@@ -105,7 +119,7 @@ export class ExpenseSchedulerService {
                 isRecurring: false, // A copy is not itself a template
                 recurringSourceId: expense.id,
                 tags: expense.tags,
-                status: EXPENSE_STATUSES.PENDING,
+                ...approvalColumns(decision, expense.createdBy, new Date()),
                 createdBy: expense.createdBy,
               },
             });

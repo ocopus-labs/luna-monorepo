@@ -846,7 +846,13 @@ export const ERROR_CODES = {
     httpStatus: 403,
     area: 'finance',
     description:
-      'Someone else has to approve or reject this expense: the caller added it. Allowed only when the business has a single owner and no manager (D8).',
+      'Someone else has to approve or reject this expense: the caller added or edited it (D8). Owners never hit this: their own expenses are saved approved.',
+  },
+  EXPENSE_APPROVER_REQUIRED: {
+    httpStatus: 403,
+    area: 'finance',
+    description:
+      'A manager’s expense is approved or rejected by an owner (D8). `details.pendingApprover` says who.',
   },
   EXPENSE_STATUS_CHANGED: {
     httpStatus: 409,

@@ -5491,6 +5491,15 @@
             ],
             "type": "string"
           },
+          "pendingApprover": {
+            "description": "Who has to decide on a pending expense (D8): `owner` for a manager's,\n`manager_or_owner` for a staff member's. Null unless pending.",
+            "enum": [
+              "owner",
+              "manager_or_owner"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
           "receiptNumber": {
             "nullable": true,
             "type": "string"
@@ -5585,6 +5594,7 @@
           "status",
           "notes",
           "rejectionReason",
+          "pendingApprover",
           "createdBy",
           "createdAt",
           "approvedBy",
