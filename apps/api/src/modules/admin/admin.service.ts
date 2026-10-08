@@ -6,7 +6,10 @@ import {
   NotFoundException,
   ForbiddenException,
 } from '@nestjs/common';
-import { readSettingsForUpdate } from 'src/lib/common/utils/business-settings.util';
+import {
+  readSettingsForUpdate,
+  withoutSecrets,
+} from 'src/lib/common/utils/business-settings.util';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Cache } from 'cache-manager';
@@ -546,7 +549,8 @@ export class AdminService {
     ]);
 
     return {
-      data,
+      // Platform staff don't need the tenants' gateway secrets either.
+      data: data.map(withoutSecrets),
       total,
       page,
       limit: safeLimit,
@@ -618,7 +622,7 @@ export class AdminService {
     ]);
 
     return {
-      ...business,
+      ...withoutSecrets(business),
       subscriptions: business.owner?.subscriptions || [],
       recentOrders,
       totalRevenue: Number(totalRevenue._sum.amount || 0),
@@ -655,13 +659,13 @@ export class AdminService {
         });
       }
 
-      return business;
+      return withoutSecrets(business);
     });
 
     // BusinessAccessGuard reads status from the cached features entry; without
     // this a suspension (or restore) waited out the 5-minute TTL (IDT-03).
     await invalidateBusinessAccess(this.cacheManager, this.prisma, id);
-    return business;
+    return withoutSecrets(business);
   }
 
   async adminUpdateBusiness(
@@ -711,7 +715,7 @@ export class AdminService {
     this.logger.log(
       `Admin ${adminId} updated business ${id}: ${Object.keys(data).join(', ')}`,
     );
-    return business;
+    return withoutSecrets(business);
   }
 
   async adminDeleteBusiness(id: string, adminId: string): Promise<void> {

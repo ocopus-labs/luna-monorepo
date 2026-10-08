@@ -1,5 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { McpContext } from '../interfaces';
+import { withoutSecrets } from 'src/lib/common/utils/business-settings.util';
 
 export function registerBusinessResource(server: McpServer, ctx: McpContext) {
   server.resource(
@@ -10,7 +11,10 @@ export function registerBusinessResource(server: McpServer, ctx: McpContext) {
         'Business details including name, type, settings, currency, and contact info',
     },
     async () => {
-      const business = await ctx.businessService.findByIdOrFail(ctx.businessId);
+      // Never the gateway secrets, not even encrypted (BE-SET-05).
+      const business = withoutSecrets(
+        await ctx.businessService.findByIdOrFail(ctx.businessId),
+      );
       return {
         contents: [
           {

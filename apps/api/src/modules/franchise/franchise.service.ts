@@ -8,7 +8,10 @@ import {
   ConflictException,
   BadRequestException,
 } from '@nestjs/common';
-import { readSettingsForUpdate } from 'src/lib/common/utils/business-settings.util';
+import {
+  readSettingsForUpdate,
+  withoutSecrets,
+} from 'src/lib/common/utils/business-settings.util';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import type { Cache } from 'cache-manager';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
@@ -385,7 +388,7 @@ export class FranchiseService {
     this.logger.log(
       `Business ${dto.businessId} added to franchise ${franchiseId}`,
     );
-    return updated;
+    return withoutSecrets(updated);
   }
 
   /**
@@ -423,7 +426,7 @@ export class FranchiseService {
     this.logger.log(
       `Business ${business.id} created under franchise ${franchiseId}`,
     );
-    return business;
+    return withoutSecrets(business);
   }
 
   async removeBusiness(
@@ -466,10 +469,12 @@ export class FranchiseService {
       FRANCHISE_ROLES.MEMBER,
     );
 
-    return this.prisma.restaurant.findMany({
+    const businesses = await this.prisma.restaurant.findMany({
       where: { franchiseId, status: { not: 'deleted' } },
       orderBy: { createdAt: 'desc' },
     });
+    // Every franchise member reads this: never the gateway secrets.
+    return businesses.map(withoutSecrets);
   }
 
   // ==================== Staff Management ====================

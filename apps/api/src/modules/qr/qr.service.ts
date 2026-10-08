@@ -86,7 +86,15 @@ export class QrService {
           userId,
           action: 'upi.settings_updated',
           resource: 'upi',
-          details: { changes: updates } as object,
+          // The VPA is often `phone@bank`: record that it changed, not what.
+          details: {
+            changes: {
+              ...updates,
+              ...(updates.vpa !== undefined
+                ? { vpa: undefined, vpaChanged: true }
+                : {}),
+            },
+          } as object,
         },
       });
       return { ...newUpi, version: settingsVersionOf(nextSettings, 'upi') };
