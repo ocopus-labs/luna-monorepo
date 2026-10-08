@@ -21,6 +21,12 @@ export const publicEnvSchema = z.object({
   PUBLIC_APP_NAME: z.string().trim().min(1).default('Ocopus'),
   PUBLIC_SUPPORT_EMAIL: z.union([z.literal(''), z.email()]).default(''),
   /**
+   * The API's public origin, for the payment webhook URLs shown in Settings ›
+   * Payment gateways (PRD 16 SET-FR-19). Empty: PUBLIC_API_BASE, else the
+   * page origin in development; in production no URL is shown without one.
+   */
+  PUBLIC_BACKEND_URL: optionalUrl.default(''),
+  /**
    * Map tiles for the delivery pin (PRD 06 ONL-FR-65), a Leaflet URL template.
    * Defaults to OpenStreetMap's public tiles: fine for dev, not for heavy
    * commercial traffic; point it at a paid host (MapTiler, Stadia, Protomaps)
