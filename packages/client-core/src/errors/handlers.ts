@@ -114,6 +114,16 @@ export const ERROR_HANDLERS = {
   },
   REFUND_REQUIRED: { kind: 'inline', message: 'Refund the excess first' },
   REFUND_IN_PROGRESS: { kind: 'pending', message: 'A refund is already running' },
+  // Finance phase A (finance-brief §5.6). Shown where the action was taken.
+  DRAWER_ALREADY_OPEN: { kind: 'conflict', message: 'Someone already opened the drawer' },
+  DRAWER_NOT_OPEN: { kind: 'conflict', message: 'Someone else closed this drawer' },
+  DRAWER_COUNT_MISMATCH: { kind: 'inline' },
+  DRAWER_NOTE_REQUIRED: {
+    kind: 'inline',
+    message: 'Say what happened: the count is off by enough to need a note',
+  },
+  FINANCE_RANGE_INVALID: { kind: 'inline' },
+  EXPORT_TOO_LARGE: { kind: 'inline' },
   GATEWAY_REFUND_PENDING: { kind: 'pending', message: 'Refund submitted, awaiting the gateway' },
   GATEWAY_REFUND_FAILED: { kind: 'inline' },
   PAYMENT_NOT_APPLIED: { kind: 'payment-blocked' },
