@@ -19,28 +19,43 @@ interface Row {
   isRecurring: boolean;
   recurringFrequency: string | null;
   recurringEndDate: Date | null;
-  restaurant?: { settings: unknown };
+  recurringSourceId?: string | null;
+  status?: string;
+  restaurant?: { timezone: string };
   [k: string]: unknown;
 }
 
 interface FindFirstArgs {
   where: {
     restaurantId: string;
-    title: string;
-    categoryId: string;
-    id: { not: string };
-    expenseDate: { gt: Date; lte: Date };
+    recurringSourceId: string;
+    expenseDate: Date;
   };
 }
 
+interface FindManyArgs {
+  where: { status?: { not?: string } };
+}
+
+/**
+ * In-memory expense table. `findMany` honours the template filter (including
+ * the status exclusion), `findFirst` the (template, date) lookup, and
+ * `create` the unique `(recurringSourceId, expenseDate)` constraint (P2002).
+ */
 function makePrisma(rows: Row[]) {
   let seq = 0;
   return {
     expense: {
-      findMany: jest.fn(() =>
+      findMany: jest.fn(({ where }: FindManyArgs) =>
         Promise.resolve(
           rows
-            .filter((r) => r.isRecurring && r.recurringFrequency !== null)
+            .filter(
+              (r) =>
+                r.isRecurring &&
+                r.recurringFrequency !== null &&
+                (where?.status?.not === undefined ||
+                  (r.status ?? 'pending') !== where.status.not),
+            )
             .map((r) => ({ ...r })),
         ),
       ),
@@ -49,15 +64,24 @@ function makePrisma(rows: Row[]) {
           rows.find(
             (r) =>
               r.restaurantId === where.restaurantId &&
-              r.title === where.title &&
-              r.categoryId === where.categoryId &&
-              r.id !== where.id.not &&
-              r.expenseDate > where.expenseDate.gt &&
-              r.expenseDate <= where.expenseDate.lte,
+              r.recurringSourceId === where.recurringSourceId &&
+              r.expenseDate.getTime() === where.expenseDate.getTime(),
           ) ?? null,
         ),
       ),
       create: jest.fn(({ data }: { data: Row }) => {
+        if (
+          rows.some(
+            (r) =>
+              r.recurringSourceId &&
+              r.recurringSourceId === data.recurringSourceId &&
+              r.expenseDate.getTime() === data.expenseDate.getTime(),
+          )
+        ) {
+          return Promise.reject(
+            Object.assign(new Error('Unique constraint'), { code: 'P2002' }),
+          );
+        }
         const row: Row = {
           ...data,
           id: `clone-${++seq}`,
@@ -92,7 +116,7 @@ function template(
     isRecurring: true,
     recurringFrequency: frequency,
     recurringEndDate: null,
-    restaurant: { settings: { timezone: 'UTC' } },
+    restaurant: { timezone: 'UTC' },
     ...extra,
   };
 }
@@ -108,7 +132,7 @@ async function runDaily(
   }
 }
 
-describe('ExpenseSchedulerService (CAT-06)', () => {
+describe('ExpenseSchedulerService (CAT-06, BE-FIN-15)', () => {
   beforeAll(() => {
     jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
     jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
@@ -125,7 +149,7 @@ describe('ExpenseSchedulerService (CAT-06)', () => {
 
   const clonesOf = (rows: Row[], tpl: Row) =>
     rows
-      .filter((r) => r.id !== tpl.id && r.title === tpl.title)
+      .filter((r) => r.recurringSourceId === tpl.id)
       .map((r) => iso(r.expenseDate))
       .sort();
 
@@ -226,5 +250,95 @@ describe('ExpenseSchedulerService (CAT-06)', () => {
     await runDaily(service, utc(2026, 1, 5), 70);
 
     expect(clonesOf(rows, tpl)).toEqual(['2026-02-05']);
+  });
+  it('BE-FIN-15: uses Restaurant.timezone (00:30 IST on the due date generates)', async () => {
+    const tpl = template('monthly', utc(2026, 9, 10), {
+      restaurant: { timezone: 'Asia/Kolkata' },
+    });
+    const rows = [tpl];
+    const service = new ExpenseSchedulerService(makePrisma(rows) as any);
+
+    // 9 Oct 19:00 UTC = 10 Oct 00:30 IST: already the due date in Kolkata.
+    jest.setSystemTime(new Date(Date.UTC(2026, 9, 9, 19, 0)));
+    await service.processRecurringExpenses();
+    expect(clonesOf(rows, tpl)).toEqual(['2026-10-10']);
+  });
+
+  it('BE-FIN-15: a same-title manual expense does not suppress the period', async () => {
+    const tpl = template('monthly', utc(2026, 1, 10));
+    const manual: Row = {
+      ...tpl,
+      id: 'manual-1',
+      isRecurring: false,
+      recurringFrequency: null,
+      expenseDate: utc(2026, 2, 10),
+    };
+    const rows = [tpl, manual];
+    const service = new ExpenseSchedulerService(makePrisma(rows) as any);
+
+    jest.setSystemTime(new Date(Date.UTC(2026, 1, 10, 1)));
+    await service.processRecurringExpenses();
+    expect(clonesOf(rows, tpl)).toEqual(['2026-02-10']);
+  });
+
+  it('BE-FIN-15: a renamed template does not generate the period twice', async () => {
+    const tpl = template('monthly', utc(2026, 1, 10));
+    const rows = [tpl];
+    const service = new ExpenseSchedulerService(makePrisma(rows) as any);
+
+    jest.setSystemTime(new Date(Date.UTC(2026, 1, 10, 1)));
+    await service.processRecurringExpenses();
+    tpl.title = 'Shop rent';
+    await service.processRecurringExpenses();
+    expect(clonesOf(rows, tpl)).toEqual(['2026-02-10']);
+  });
+
+  it('BE-FIN-15: a concurrent run that already added the period is a no-op (unique)', async () => {
+    const tpl = template('monthly', utc(2026, 1, 10));
+    const rows = [tpl];
+    const prisma = makePrisma(rows);
+    // The lookup misses (the other run commits between read and write).
+    prisma.expense.findFirst.mockResolvedValueOnce(null);
+    rows.push({
+      ...tpl,
+      id: 'other-run',
+      isRecurring: false,
+      recurringFrequency: null,
+      recurringSourceId: tpl.id,
+      expenseDate: utc(2026, 2, 10),
+    });
+    const service = new ExpenseSchedulerService(prisma as any);
+
+    jest.setSystemTime(new Date(Date.UTC(2026, 1, 10, 1)));
+    await service.processRecurringExpenses();
+    expect(clonesOf(rows, tpl)).toEqual(['2026-02-10']);
+    expect(prisma.expense.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('BE-FIN-15: a rejected template generates nothing', async () => {
+    const tpl = template('monthly', utc(2026, 1, 10), { status: 'rejected' });
+    const rows = [tpl];
+    const service = new ExpenseSchedulerService(makePrisma(rows) as any);
+
+    await runDaily(service, utc(2026, 1, 10), 60);
+    expect(clonesOf(rows, tpl)).toEqual([]);
+  });
+
+  it('BE-FIN-15: a copy links to its template and starts pending', async () => {
+    const tpl = template('monthly', utc(2026, 1, 10), { status: 'approved' });
+    const rows = [tpl];
+    const prisma = makePrisma(rows);
+    const service = new ExpenseSchedulerService(prisma as any);
+
+    jest.setSystemTime(new Date(Date.UTC(2026, 1, 10, 1)));
+    await service.processRecurringExpenses();
+    expect(prisma.expense.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        recurringSourceId: tpl.id,
+        status: 'pending',
+        isRecurring: false,
+        amount: 1000,
+      }),
+    });
   });
 });

@@ -12,7 +12,7 @@
     "api/auth/(.*)",
     "api/customer-auth/(.*)"
   ],
-  "routeCount": 550,
+  "routeCount": 551,
   "routes": [
     {
       "method": "GET",
@@ -4041,8 +4041,9 @@
       "public": false,
       "optionalAuth": false,
       "roles": [
-        "restaurant_owner",
+        "super_admin",
         "franchise_owner",
+        "restaurant_owner",
         "manager",
         "staff"
       ],
@@ -4069,8 +4070,9 @@
       "public": false,
       "optionalAuth": false,
       "roles": [
-        "restaurant_owner",
-        "franchise_owner"
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner"
       ],
       "platformRoles": null,
       "permissions": null,
@@ -4118,8 +4120,9 @@
       "public": false,
       "optionalAuth": false,
       "roles": [
-        "restaurant_owner",
+        "super_admin",
         "franchise_owner",
+        "restaurant_owner",
         "manager"
       ],
       "platformRoles": null,
@@ -4145,8 +4148,9 @@
       "public": false,
       "optionalAuth": false,
       "roles": [
-        "restaurant_owner",
+        "super_admin",
         "franchise_owner",
+        "restaurant_owner",
         "manager"
       ],
       "platformRoles": null,
@@ -4172,8 +4176,37 @@
       "public": false,
       "optionalAuth": false,
       "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "expenses"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/business/:businessId/expenses/:id/recurring",
+      "routePath": "/business/:businessId/expenses/:id/recurring",
+      "controller": "ExpenseController",
+      "handler": "updateRecurrence",
+      "file": "src/modules/expense/expense.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
         "restaurant_owner",
-        "franchise_owner"
+        "manager"
       ],
       "platformRoles": null,
       "permissions": null,
@@ -4198,8 +4231,9 @@
       "public": false,
       "optionalAuth": false,
       "roles": [
-        "restaurant_owner",
+        "super_admin",
         "franchise_owner",
+        "restaurant_owner",
         "manager"
       ],
       "platformRoles": null,
@@ -4248,8 +4282,9 @@
       "public": false,
       "optionalAuth": false,
       "roles": [
-        "restaurant_owner",
+        "super_admin",
         "franchise_owner",
+        "restaurant_owner",
         "manager"
       ],
       "platformRoles": null,
@@ -4275,8 +4310,9 @@
       "public": false,
       "optionalAuth": false,
       "roles": [
-        "restaurant_owner",
-        "franchise_owner"
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner"
       ],
       "platformRoles": null,
       "permissions": null,
@@ -4324,8 +4360,9 @@
       "public": false,
       "optionalAuth": false,
       "roles": [
-        "restaurant_owner",
+        "super_admin",
         "franchise_owner",
+        "restaurant_owner",
         "manager"
       ],
       "platformRoles": null,
@@ -4380,8 +4417,9 @@
       "public": false,
       "optionalAuth": false,
       "roles": [
-        "restaurant_owner",
+        "super_admin",
         "franchise_owner",
+        "restaurant_owner",
         "manager"
       ],
       "platformRoles": null,

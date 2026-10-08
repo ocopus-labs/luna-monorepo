@@ -103,3 +103,30 @@ export const DRAWER_NOTE_MAX_LENGTH = 500;
 
 /** Refund reason limit (BE-FIN-34). */
 export const REFUND_REASON_MAX_LENGTH = 500;
+
+/** Expense rejection reason limit (PRD 13 §5.3, the reject dialog). */
+export const EXPENSE_REJECT_REASON_MAX_LENGTH = 500;
+
+/**
+ * Category colours an expense category may take: the chart tokens, so a
+ * category reads the same in light and dark and in every business palette.
+ * Older rows may still hold a `#rrggbb` hex; the API accepts both.
+ */
+export const EXPENSE_CATEGORY_COLORS = [
+  'chart-1',
+  'chart-2',
+  'chart-3',
+  'chart-4',
+  'chart-5',
+  'chart-6',
+  'chart-7',
+  'chart-8',
+] as const;
+export type ExpenseCategoryColor = (typeof EXPENSE_CATEGORY_COLORS)[number];
+
+/**
+ * Who may approve or reject an expense they added themselves (D8): nobody,
+ * unless the business has at most this many approvers (owners + managers),
+ * i.e. a single owner running the place alone.
+ */
+export const EXPENSE_SELF_APPROVAL_MAX_APPROVERS = 1;

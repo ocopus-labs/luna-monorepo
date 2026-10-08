@@ -17,11 +17,5 @@ export {
   type ExpensePaymentMethod as PaymentMethod,
 } from '@ocopus/domain';
 
-export interface ExpenseSummary {
-  totalAmount: number;
-  pendingAmount: number;
-  approvedAmount: number;
-  paidAmount: number;
-  categoryBreakdown: Record<string, number>;
-  monthlyTrend: { month: string; amount: number }[];
-}
+// The summary's wire shape is ExpenseSummaryDto (dto/expense-finance.dto.ts).
+export type { ExpenseSummaryDto as ExpenseSummary } from '../dto/expense-finance.dto';

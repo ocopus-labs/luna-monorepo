@@ -841,6 +841,38 @@ export const ERROR_CODES = {
       'The export would exceed the row limit. `details` = {limit, rows}; narrow the range.',
   },
 
+  // ── Finance: expenses (PRD 13 §5.3, finance-brief phase B) ───────────
+  EXPENSE_SELF_APPROVAL: {
+    httpStatus: 403,
+    area: 'finance',
+    description:
+      'Someone else has to approve or reject this expense: the caller added it. Allowed only when the business has a single owner and no manager (D8).',
+  },
+  EXPENSE_STATUS_CHANGED: {
+    httpStatus: 409,
+    area: 'finance',
+    description:
+      'The expense changed since it was read (its status moved on, or it was edited after `expectedUpdatedAt`). Re-read it before acting. `details.status` is the current status.',
+  },
+  EXPENSE_NOT_DELETABLE: {
+    httpStatus: 409,
+    area: 'finance',
+    description:
+      'Only pending or rejected expenses can be deleted; approved and paid ones are in the books (D8). `details.status` is the current status.',
+  },
+  EXPENSE_RECURRING_INVALID: {
+    httpStatus: 400,
+    area: 'finance',
+    description:
+      'The repeat settings are invalid: a repeating expense needs a frequency, its end date must be on or after the expense date, and only a repeating, non-rejected expense can have its repeat changed.',
+  },
+  EXPENSE_CATEGORY_INACTIVE: {
+    httpStatus: 400,
+    area: 'finance',
+    description:
+      'The expense category is hidden (deleted while in use). Pick an active category.',
+  },
+
   // ── Customer storefront ──────────────────────────────────────────────
   PHONE_VERIFICATION_REQUIRED: {
     httpStatus: 403,

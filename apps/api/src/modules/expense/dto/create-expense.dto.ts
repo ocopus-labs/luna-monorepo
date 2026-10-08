@@ -4,14 +4,15 @@ import {
   IsOptional,
   IsNumber,
   IsBoolean,
-  IsEnum,
-  IsDate,
+  IsIn,
   IsArray,
   Min,
+  Max,
   MaxLength,
   IsUrl,
+  Matches,
+  ArrayMaxSize,
 } from 'class-validator';
-import { IsCurrencyCode } from 'src/lib/common/decorators/is-currency-code.decorator';
 import { Type } from 'class-transformer';
 import {
   PAYMENT_METHODS,
@@ -20,6 +21,15 @@ import {
   RecurringFrequency,
 } from '../interfaces';
 
+/** `expenses.amount` is `Decimal(10, 2)`. */
+export const EXPENSE_AMOUNT_MAX = 99_999_999.99;
+
+/**
+ * A new expense (PRD 13 §5.3). The amount is in major units of the business
+ * currency, at most 2 decimals; the currency itself is always the business's
+ * (BE-FIN-32), so it is not a field. `expenseDate` is a calendar date
+ * (`YYYY-MM-DD`, the day on the receipt, D9).
+ */
 export class CreateExpenseDto {
   @IsString()
   @IsNotEmpty()
@@ -35,22 +45,19 @@ export class CreateExpenseDto {
   @MaxLength(500)
   description?: string;
 
-  @IsNumber()
+  @IsNumber({ maxDecimalPlaces: 2, allowNaN: false, allowInfinity: false })
   @Min(0.01)
+  @Max(EXPENSE_AMOUNT_MAX)
   @Type(() => Number)
   amount: number;
 
-  /** ISO 4217, upper case (`INR`). */
-  @IsString()
-  @IsOptional()
-  @IsCurrencyCode()
-  currency?: string;
+  /** The day on the receipt, `YYYY-MM-DD` (D9). */
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    message: 'expenseDate must be a YYYY-MM-DD date',
+  })
+  expenseDate: string;
 
-  @IsDate()
-  @Type(() => Date)
-  expenseDate: Date;
-
-  @IsEnum(PAYMENT_METHODS)
+  @IsIn(Object.values(PAYMENT_METHODS))
   paymentMethod: PaymentMethod;
 
   @IsString()
@@ -63,8 +70,10 @@ export class CreateExpenseDto {
   @MaxLength(50)
   vendorContact?: string;
 
-  @IsUrl()
+  /** A link to the receipt (there is no upload endpoint; finance-brief §2.3). */
+  @IsUrl({ protocols: ['https', 'http'], require_protocol: true })
   @IsOptional()
+  @MaxLength(2048)
   receiptUrl?: string;
 
   @IsString()
@@ -72,33 +81,41 @@ export class CreateExpenseDto {
   @MaxLength(50)
   receiptNumber?: string;
 
-  @IsNumber()
+  @IsNumber({ maxDecimalPlaces: 2, allowNaN: false, allowInfinity: false })
   @IsOptional()
   @Min(0)
+  @Max(EXPENSE_AMOUNT_MAX)
   @Type(() => Number)
   taxAmount?: number;
 
-  @IsNumber()
+  @IsNumber({ maxDecimalPlaces: 2, allowNaN: false, allowInfinity: false })
   @IsOptional()
   @Min(0)
+  @Max(100)
   @Type(() => Number)
   taxPercentage?: number;
 
+  /** Repeat this expense: a new pending copy is added on each due date. */
   @IsBoolean()
   @IsOptional()
   isRecurring?: boolean;
 
-  @IsEnum(Object.values(RECURRING_FREQUENCIES))
+  /** Required when `isRecurring`. */
+  @IsIn(Object.values(RECURRING_FREQUENCIES))
   @IsOptional()
   recurringFrequency?: RecurringFrequency;
 
-  @IsDate()
+  /** Last day a copy may be added (`YYYY-MM-DD`, on or after `expenseDate`). */
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    message: 'recurringEndDate must be a YYYY-MM-DD date',
+  })
   @IsOptional()
-  @Type(() => Date)
-  recurringEndDate?: Date;
+  recurringEndDate?: string;
 
   @IsArray()
+  @ArrayMaxSize(20)
   @IsString({ each: true })
+  @MaxLength(40, { each: true })
   @IsOptional()
   tags?: string[];
 
