@@ -27,7 +27,7 @@ import {
   parseDateKey,
   shiftLengthMinutes,
 } from './schedule.service';
-import { parseRange } from './schedule.controller';
+import { parseRange } from './schedule.service';
 import {
   BulkCreateShiftsDto,
   CreateShiftDto,

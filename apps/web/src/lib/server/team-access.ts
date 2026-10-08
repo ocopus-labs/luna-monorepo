@@ -1,7 +1,7 @@
 import type { BusinessContext } from '@ocopus/client-core';
 import { assignableRoles, businessRoute, can, type RouteRef } from '@ocopus/domain';
 import { capabilityContext } from '$lib/nav/tenant-nav';
-import type { ClockAccess, TeamAccess } from '$lib/team/access';
+import type { ClockAccess, ScheduleAccess, TeamAccess } from '$lib/team/access';
 
 /**
  * What the caller may do in Team (PRD 11 §2, team-brief §3.1), from the
@@ -45,6 +45,36 @@ export function teamAccess(context: BusinessContext): TeamAccess {
     attendance: allowed(t('shifts/history')),
     correct: allowed(t('shifts/:shiftId', 'PATCH')),
     clock: clockAccess(context),
+    schedule: scheduleAccess(context),
+  };
+}
+
+/**
+ * Rota and leave (team-brief §3.1): the schedule routes carry `scheduling`
+ * themselves, and the surface also needs `team`. ACCOUNTANT is refused by the
+ * routes' roles (no tab, forbidden by URL, no request).
+ */
+export function scheduleAccess(context: BusinessContext): ScheduleAccess {
+  const ctx = capabilityContext(context);
+  const T = ['team'];
+  const check = (rest: string, method: RouteRef['method'] = 'GET') =>
+    can(ctx, { route: businessRoute(`schedule/${rest}`, method), features: T, write: method !== 'GET' });
+  const rota = check('roster');
+  const leave = check('leave-requests');
+  const write = check('shifts', 'POST');
+  const fileLeave = check('leave-requests', 'POST');
+  const inGrace = (r: ReturnType<typeof check>) => !r.allowed && r.reason === 'grace_readonly';
+  return {
+    rota: rota.allowed,
+    rotaReason: rota.allowed ? null : rota.reason,
+    manage: write.allowed,
+    templates: check('templates').allowed,
+    manageTemplates: check('templates', 'POST').allowed,
+    leave: leave.allowed,
+    leaveReason: leave.allowed ? null : leave.reason,
+    requestLeave: fileLeave.allowed,
+    decideLeave: check('leave-requests/:id/approve', 'PATCH').allowed,
+    graceReadOnly: (rota.allowed || leave.allowed) && (inGrace(write) || inGrace(fileLeave)),
   };
 }
 

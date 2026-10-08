@@ -1,5 +1,7 @@
 <script lang="ts">
   import {
+    formatDayKey,
+    shiftTimesLong,
     formatDuration,
     memberEffectivePermissions,
     permissionsSavePayload,
@@ -8,12 +10,13 @@
   } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
   import { getRolePermissions, type UserRole } from '@ocopus/domain';
-  import { Alert, Avatar, Badge, Button, ErrorState, Icon, Select, Sheet, Skeleton, toast } from '@ocopus/ui';
+  import { Alert, Avatar, Badge, Button, ErrorState, Icon, Select, Sheet, Skeleton, cn, toast } from '@ocopus/ui';
   import { teamErrorMessage } from './errors';
   import { clockTime, dayLabel, displayName, joinedLabel, nextDayMark, roleLabel, statusMeta } from './format';
   import PermissionGroups from './PermissionGroups.svelte';
   import { permissionGroups, permissionLabeller } from './permissions';
   import PinSection from './PinSection.svelte';
+  import { rosterQuery, toneBar, upcomingRange } from './schedule';
   import { memberActions } from './rules';
   import type { PendingAction } from './StatusDialogs.svelte';
   import {
@@ -95,6 +98,14 @@
   // ── Recent attendance (MANAGER+) ──
   const history = createQuery(() =>
     clockHistoryQuery(w, { businessUserId: memberId ?? undefined, limit: 5 }, !!m && access.attendance),
+  );
+
+  // ── Upcoming shifts (scheduling) ──
+  const upcoming = createQuery(() => rosterQuery(w, upcomingRange(w.today()), !!m && access.schedule.rota));
+  const nextShifts = $derived(
+    ((upcoming.data ?? []).find((e) => e.businessUserId === memberId)?.shifts ?? [])
+      .slice()
+      .sort((a, b) => (a.date + a.startTime).localeCompare(b.date + b.startTime)),
   );
 
   const status = $derived(m ? statusMeta(m.status) : null);
@@ -252,6 +263,38 @@
                   </li>
                 {/each}
               </ul>
+            {/if}
+          </section>
+        {/if}
+
+        {#if access.schedule.rota && m.status === 'active'}
+          <section class="flex flex-col gap-2 border-t px-6 py-5" aria-labelledby="upcoming-heading">
+            <div class="flex items-baseline justify-between">
+              <h3 id="upcoming-heading" class="text-[0.875rem] font-semibold text-foreground">Upcoming shifts</h3>
+              <Button href="{w.page.tenant}/team/schedule" variant="link" size="sm" class="-mr-3">Open rota</Button>
+            </div>
+            {#if upcoming.isPending}
+              {#each [0, 1, 2] as i (i)}<Skeleton class="h-12 w-full rounded-xl" />{/each}
+            {:else if upcoming.isError}
+              <p class="text-[0.8125rem] text-muted-foreground">
+                Couldn’t load shifts. <Button variant="link" class="h-auto p-0" onclick={() => upcoming.refetch()}>Retry</Button>
+              </p>
+            {:else if nextShifts.length === 0}
+              <p class="text-[0.8125rem] text-muted-foreground">Nothing on the rota for the next six weeks.</p>
+            {:else}
+              <ul class="flex flex-col divide-y text-[0.8125rem]" aria-label="Next shifts">
+                {#each nextShifts.slice(0, 5) as s (s.id)}
+                  <li class="flex items-baseline gap-3 py-2 tabular-nums">
+                    <span class={cn('h-3.5 w-0.75 shrink-0 self-center rounded-full', toneBar(s.template?.color))} aria-hidden="true"></span>
+                    <span class="w-24 shrink-0 text-foreground">{formatDayKey(s.date)}</span>
+                    <span class="font-medium text-foreground">{shiftTimesLong(s.startTime, s.endTime)}{#if s.overnight}<span class="ml-1 font-normal text-muted-foreground">+1</span>{/if}</span>
+                    {#if s.template}<span class="ml-auto truncate text-muted-foreground">{s.template.name}</span>{/if}
+                  </li>
+                {/each}
+              </ul>
+              {#if nextShifts.length > 5}
+                <p class="text-[0.75rem] text-muted-foreground tabular-nums">and {nextShifts.length - 5} more in the next six weeks</p>
+              {/if}
             {/if}
           </section>
         {/if}

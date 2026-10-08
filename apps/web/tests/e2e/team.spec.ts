@@ -1,12 +1,30 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { Owner } from './catalog-fixtures';
 import { PASSWORD, createVerifiedUser, expectNoA11yViolations, inviteToken, passConsent, settle } from './support';
-import { istAt, seedClockEntry, team, teamMember, teamOwner, type TeamMemberFixture } from './team-fixtures';
+import {
+  enableScheduling,
+  istAt,
+  istKeyFromToday,
+  istMonday,
+  plusDays,
+  schedule,
+  seedClockEntry,
+  seedLeave,
+  seedShift,
+  team,
+  teamMember,
+  teamOwner,
+  type TeamMemberFixture,
+} from './team-fixtures';
 
 /**
- * Team, phases A and B (PRD 11 §12, team-brief §13.3): role gates match the
+ * Team (PRD 11 §12, team-brief §13.3). Phases A and B: role gates match the
  * API, an invitation is accepted through its link, a double tap on Clock in
- * makes one shift, and a manager's correction shows on the entry.
+ * makes one shift, and a manager's correction shows on the entry. Phase C
+ * (the "rota and leave" block): the business week whatever the browser's
+ * zone, an overnight shift after its warning, a clash listed in the sheet,
+ * Copy previous week as one request, ACCOUNTANT refused with no schedule
+ * request, and leave requested by staff and approved by a manager.
  */
 test.describe.configure({ mode: 'serial' });
 
@@ -202,4 +220,188 @@ test('commissions stay deferred: no request, and the route is not found', async 
   const res = await page.goto(`${host.business.base}/team/commissions`);
   expect(res?.status()).toBe(404);
   expect(calls).toEqual([]);
+});
+
+test.describe('rota and leave', () => {
+  let rota: Owner;
+  let mgr: TeamMemberFixture;
+  let staff: TeamMemberFixture;
+  let books: TeamMemberFixture;
+
+  test.beforeAll(async () => {
+    test.setTimeout(240_000);
+    rota = await teamOwner('e2e-rota', 'Masala Junction', 'Asha Kulkarni');
+    await enableScheduling(rota);
+    mgr = await teamMember(rota, 'e2e-rota-ravi', 'manager', 'Ravi Menon');
+    staff = await teamMember(rota, 'e2e-rota-priya', 'staff', 'Priya Sharma', mgr.call);
+    books = await teamMember(rota, 'e2e-rota-neha', 'accountant', 'Neha Gupta');
+  });
+
+  const rotaUrl = (q = '') => `${rota.business.base}/team/schedule${q}`;
+  const dayNum = (key: string) => Number(key.slice(8));
+
+  /**
+   * Open the rota and wait for the grid. A first load in a fresh browser
+   * context is the case that once stuck on "Loading the rota…" (a query's
+   * result read behind another's `||`), so no reload here: it must just load.
+   */
+  async function gotoRota(page: Page, url: string) {
+    await page.goto(url);
+    await settle(page);
+    await expect(page.getByRole('grid')).toBeVisible({ timeout: 20_000 });
+  }
+
+  /** Click until the overlay shows (the first click can land before hydration). */
+  async function openWith(page: Page, trigger: Locator, overlay: Locator) {
+    await expect(async () => {
+      await trigger.click();
+      await expect(overlay).toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 20_000 });
+  }
+
+  /** The member combobox in the shift sheet takes typing, then the option. */
+  async function pickMember(page: Page, name: string) {
+    const sheet = page.getByRole('dialog');
+    await sheet.getByRole('combobox').first().click();
+    await page.keyboard.type(name.split(' ')[0] ?? name);
+    await page.getByRole('option', { name: new RegExp(name) }).click();
+  }
+
+  test('the week and "today" are the business’s, whatever the browser’s zone', async ({ browser }) => {
+    const context = await browser.newContext({ timezoneId: 'America/Los_Angeles' });
+    const page = await context.newPage();
+    await login(page, rota.email);
+    await gotoRota(page, rotaUrl());
+    const grid = page.getByRole('grid');
+    const today = grid.getByRole('columnheader', { name: /, today$/ });
+    await expect(today).toHaveCount(1);
+    await expect(today).toHaveAccessibleName(new RegExp(`^[A-Z][a-z]{2} ${dayNum(istKeyFromToday(0))} `));
+    await expectNoA11yViolations(page);
+    await context.close();
+  });
+
+  test('a manager adds an overnight shift after the warning, and a clash stays in the sheet', async ({ page }) => {
+    const mon = istMonday(2);
+    await login(page, mgr.email);
+    await gotoRota(page, rotaUrl(`?week=${mon}`));
+    const sheet = page.getByRole('dialog');
+    await openWith(page, page.getByRole('button', { name: `Add a shift for Priya Sharma on Tue ${dayNum(plusDays(mon, 1))}` }), sheet);
+    await expect(sheet.getByRole('heading', { name: 'Add shift' })).toBeVisible();
+    await sheet.getByLabel('Start').fill('22:00');
+    await sheet.getByLabel('End').fill('02:00');
+    await expect(sheet.getByText('Overnight shift: it ends the next day.')).toBeVisible();
+    await sheet.getByRole('button', { name: 'Add shift' }).click();
+    await expect(sheet).toBeHidden();
+    const chip = page.getByRole('button', { name: /^Priya Sharma, 22–02.*22:00–02:00, ends the next day/ });
+    await expect(chip).toBeVisible();
+    await expect(chip).toContainText('+1');
+
+    // The same evening, overlapping: the clash is listed where it was made.
+    await page.getByRole('button', { name: /^Add shift/ }).first().click();
+    await pickMember(page, 'Priya Sharma');
+    await sheet.getByLabel('Day').fill(plusDays(mon, 1));
+    await sheet.getByLabel('Start').fill('23:00');
+    await sheet.getByLabel('End').fill('03:00');
+    await expect(sheet.getByText(/Clashes with a shift/)).toBeVisible();
+    await expect(sheet.getByRole('button', { name: 'Add shift' })).toBeDisabled();
+    await expectNoA11yViolations(page);
+  });
+
+  test('Copy previous week sends one request and lists what it made', async ({ page }) => {
+    const from = istMonday(4);
+    for (const i of [0, 1, 2]) {
+      await seedShift(rota, { businessUserId: staff.id, date: plusDays(from, i), startTime: '09:00', endTime: '17:00' });
+    }
+    await seedShift(rota, { businessUserId: mgr.id, date: plusDays(from, 3), startTime: '17:00', endTime: '23:00' });
+    const bulk: string[] = [];
+    page.on('request', (r) => {
+      if (r.method() === 'POST' && r.url().includes('/schedule/shifts/bulk')) bulk.push(r.url());
+    });
+    await login(page, rota.email);
+    await gotoRota(page, rotaUrl(`?week=${istMonday(5)}`));
+    const confirm = page.getByRole('alertdialog');
+    await openWith(page, page.getByRole('button', { name: /^Copy previous week/ }).first(), confirm);
+    await expect(confirm.getByText(/Copies 4 shifts/)).toBeVisible();
+    await confirm.getByRole('button', { name: 'Copy 4 shifts' }).click();
+    const result = page.getByRole('dialog');
+    await expect(result.getByText(/^4 added/)).toBeVisible();
+    expect(bulk).toHaveLength(1);
+    await result.getByRole('button', { name: 'Done' }).click();
+    await expect(page.getByRole('button', { name: /^Priya Sharma, 09–17/ })).toHaveCount(3);
+  });
+
+  test('a staff member reads the rota and their own shifts, and changes nothing', async ({ page }) => {
+    await seedShift(rota, {
+      businessUserId: staff.id,
+      date: istKeyFromToday(1),
+      startTime: '10:00',
+      endTime: '18:00',
+      notes: 'Inventory count',
+    });
+    await login(page, staff.email);
+    await gotoRota(page, rotaUrl());
+    await expect(page.getByRole('button', { name: /^Add shift/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Copy previous week/ })).toHaveCount(0);
+    await page.getByRole('radio', { name: 'My shifts' }).click();
+    await expect(page.getByText('Inventory count')).toBeVisible();
+  });
+
+  test('an accountant gets the forbidden state, with no schedule request', async ({ page }) => {
+    const requests: string[] = [];
+    page.on('request', (r) => {
+      if (/\/api\/v1\/business\/[^/]+\/schedule\//.test(r.url())) requests.push(r.url());
+    });
+    await login(page, books.email);
+    await page.goto(`${rota.business.base}/team`);
+    await settle(page);
+    await expect(page.getByRole('link', { name: 'Rota' })).toHaveCount(0);
+    await page.goto(rotaUrl());
+    await expect(page.getByText('The rota isn’t part of your role')).toBeVisible();
+    await page.goto(`${rota.business.base}/team/leave`);
+    await expect(page.getByText('Leave isn’t part of your role')).toBeVisible();
+    expect(requests).toEqual([]);
+  });
+
+  test('staff ask for leave; a manager approves it, and never their own', async ({ page, browser }) => {
+    await seedLeave(mgr, rota, { type: 'Annual', startDate: istKeyFromToday(30), endDate: istKeyFromToday(32) });
+    await login(page, staff.email);
+    await page.goto(`${rota.business.base}/team/leave`);
+    await settle(page);
+    await expect(page.getByText('No leave requested')).toBeVisible();
+    const sheet = page.getByRole('dialog');
+    await openWith(page, page.getByRole('button', { name: 'Request leave' }), sheet);
+    await sheet.getByRole('button', { name: 'Sick' }).click();
+    await sheet.getByLabel('First day').fill(istKeyFromToday(10));
+    await sheet.getByLabel('Last day').fill(istKeyFromToday(9));
+    await sheet.getByRole('button', { name: 'Request leave' }).click();
+    await expect(sheet.getByText('The last day can’t be before the first.')).toBeVisible();
+    await sheet.getByLabel('Last day').fill(istKeyFromToday(11));
+    await sheet.getByRole('button', { name: 'Request leave' }).click();
+    await expect(page.getByRole('list', { name: 'Leave requests' }).getByText('Pending')).toBeVisible();
+
+    const other = await browser.newContext();
+    const boss = await other.newPage();
+    await login(boss, mgr.email);
+    await boss.goto(`${rota.business.base}/team/leave`);
+    await settle(boss);
+    await expect(boss.getByRole('link', { name: /Leave/ })).toContainText('2');
+    const list = boss.getByRole('list', { name: 'Leave requests' });
+    const priyaRow = list.getByRole('listitem').filter({ hasText: 'Priya Sharma' });
+    const ownRow = list.getByRole('listitem').filter({ hasText: 'Ravi Menon' });
+    await expect(ownRow.getByRole('button', { name: 'Approve' })).toHaveCount(0);
+    await expect(ownRow.getByText('Another manager or an owner decides this')).toBeVisible();
+    await expectNoA11yViolations(boss);
+    await priyaRow.getByRole('button', { name: 'Approve' }).click();
+    await boss.getByRole('alertdialog').getByRole('button', { name: 'Approve' }).click();
+    await expect(boss.getByText('Priya Sharma’s leave approved')).toBeVisible();
+    await boss.getByRole('radio', { name: 'Approved' }).click();
+    await expect(list.getByRole('listitem').filter({ hasText: 'Priya Sharma' }).getByText('Approved', { exact: true })).toBeVisible();
+    await other.close();
+
+    // The API agrees: approved, by the manager.
+    const { leaveRequests } = await rota.call<{
+      leaveRequests: { status: string; businessUserId: string; approvedBy: string }[];
+    }>('GET', `${schedule(rota)}/leave-requests?status=approved`);
+    expect(leaveRequests.find((l) => l.businessUserId === staff.id)?.approvedBy).toBe(mgr.userId);
+  });
 });

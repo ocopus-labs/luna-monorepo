@@ -149,3 +149,63 @@ export function istAt(daysAgo: number, hhmm: string): Date {
   const d = nowIst.getUTCDate() - daysAgo;
   return new Date(Date.UTC(y, mo, d, h ?? 0, m ?? 0) - 330 * 60_000);
 }
+
+// ── Rota and leave (phase C) ─────────────────────────────────────────────
+
+export const schedule = (host: Owner) => `/api/v1/business/${host.business.id}/schedule`;
+
+/** Turn on `scheduling` (Rota and Leave) for the business. */
+export async function enableScheduling(host: Owner): Promise<void> {
+  await grantFeatures(host.business.id, ['team', 'scheduling']);
+}
+
+/** The business date key `daysFromToday` away, in Asia/Kolkata. */
+export function istKeyFromToday(daysFromToday: number): string {
+  const nowIst = new Date(Date.now() + 330 * 60_000);
+  nowIst.setUTCDate(nowIst.getUTCDate() + daysFromToday);
+  return nowIst.toISOString().slice(0, 10);
+}
+
+/** The Monday of the IST week `weeks` from this one. */
+export function istMonday(weeks = 0): string {
+  const today = istKeyFromToday(0);
+  const d = new Date(`${today}T00:00:00Z`);
+  const back = (d.getUTCDay() + 6) % 7;
+  d.setUTCDate(d.getUTCDate() - back + weeks * 7);
+  return d.toISOString().slice(0, 10);
+}
+
+export const plusDays = (key: string, n: number): string => {
+  const d = new Date(`${key}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+
+export async function seedTemplate(
+  host: Owner,
+  t: { name: string; startTime: string; endTime: string; breakMinutes?: number; color?: string },
+): Promise<string> {
+  const res = await host.call<{ template: { id: string } }>('POST', `${schedule(host)}/templates`, t);
+  return res.template.id;
+}
+
+export async function seedShift(
+  host: Owner,
+  s: { businessUserId: string; date: string; startTime: string; endTime: string; templateId?: string; breakMinutes?: number; notes?: string },
+): Promise<string> {
+  const res = await host.call<{ shift: { id: string } }>('POST', `${schedule(host)}/shifts`, s);
+  return res.shift.id;
+}
+
+/** A leave request filed by the member themselves; optionally decided by `decider`. */
+export async function seedLeave(
+  member: TeamMemberFixture,
+  host: Owner,
+  l: { type: string; startDate: string; endDate: string; reason?: string },
+  decide?: { by: Call; decision: 'approve' | 'reject' },
+): Promise<string> {
+  const res = await member.call<{ leaveRequest: { id: string } }>('POST', `${schedule(host)}/leave-requests`, l);
+  const id = res.leaveRequest.id;
+  if (decide) await decide.by('PATCH', `${schedule(host)}/leave-requests/${id}/${decide.decision}`);
+  return id;
+}

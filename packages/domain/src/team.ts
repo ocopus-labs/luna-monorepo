@@ -149,3 +149,47 @@ export const ROLE_DESCRIPTIONS: Readonly<Record<AssignableRole, string>> = {
   staff: 'Takes orders, runs the till and tables, and clocks in and out.',
   accountant: 'Reads the books: payments, invoices, expenses and reports. Can issue refunds and see revenue.',
 };
+
+// ── Rota and leave (team-brief §7, §8; PRD 11 phase C) ────────────────────
+
+/** Longest break a shift or template may carry (BE-TEAM-21). */
+export const SHIFT_BREAK_MAX = 120;
+
+/** Most shifts one bulk request may carry (BE-TEAM-22). */
+export const BULK_SHIFT_MAX = 200;
+
+/** Widest roster range the API serves, in days (BE-TEAM-24). */
+export const SCHEDULE_RANGE_MAX_DAYS = 42;
+
+/** Leave types the request sheet suggests; the field stays free text (≤ 50). */
+export const LEAVE_TYPE_SUGGESTIONS = ['Annual', 'Sick', 'Unpaid', 'Personal'] as const;
+
+/** Leave status in the UI's words (team-brief §8, §12). */
+export const LEAVE_STATUS_META = {
+  pending: { label: 'Pending', tone: 'warning' },
+  approved: { label: 'Approved', tone: 'success' },
+  rejected: { label: 'Rejected', tone: 'muted' },
+  cancelled: { label: 'Withdrawn', tone: 'muted' },
+} as const;
+
+/**
+ * Template colours (D14): six categorical swatches from the shared chart set,
+ * which carries its own dark values. Stored on the template as `chart-N`;
+ * the UI draws a 3 px bar in it, never a filled chip.
+ */
+export const SHIFT_TEMPLATE_TONES = [
+  'chart-1',
+  'chart-2',
+  'chart-3',
+  'chart-4',
+  'chart-5',
+  'chart-6',
+] as const;
+export type ShiftTemplateTone = (typeof SHIFT_TEMPLATE_TONES)[number];
+
+/** A stored template colour as one of the six tones, or null for none / unknown. */
+export function templateTone(color: string | null | undefined): ShiftTemplateTone | null {
+  return (SHIFT_TEMPLATE_TONES as readonly string[]).includes(color ?? '')
+    ? (color as ShiftTemplateTone)
+    : null;
+}

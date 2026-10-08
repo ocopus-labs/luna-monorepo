@@ -10,6 +10,27 @@ export interface ClockAccess {
 }
 
 /** What the caller may do in Team (PRD 11 §2), as plain flags from the server. */
+/**
+ * Rota and leave (team-brief §3.1, phase C), gated on `scheduling` as well as
+ * `team`. `reason` explains a closed tab: `feature_disabled` renders the
+ * feature state, `role` (ACCOUNTANT) the forbidden state; neither requests.
+ */
+export interface ScheduleAccess {
+  readonly rota: boolean;
+  readonly rotaReason: CapabilityReason | null;
+  /** Add / edit / move / cancel shifts, bulk, conflicts (MANAGER+). */
+  readonly manage: boolean;
+  readonly templates: boolean;
+  readonly manageTemplates: boolean;
+  readonly leave: boolean;
+  readonly leaveReason: CapabilityReason | null;
+  readonly requestLeave: boolean;
+  /** See everyone's leave and approve / reject (MANAGER+). */
+  readonly decideLeave: boolean;
+  /** `scheduling` is in grace: writes visible but disabled. */
+  readonly graceReadOnly: boolean;
+}
+
 export interface TeamAccess {
   readonly read: boolean;
   readonly reason: CapabilityReason | null;
@@ -36,6 +57,7 @@ export interface TeamAccess {
   readonly attendance: boolean;
   readonly correct: boolean;
   readonly clock: ClockAccess;
+  readonly schedule: ScheduleAccess;
 }
 
 export interface TeamPage {

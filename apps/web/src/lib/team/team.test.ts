@@ -27,6 +27,18 @@ const access = (role: string, over: Partial<TeamAccess> = {}): TeamAccess => ({
   attendance: true,
   correct: true,
   clock: { enabled: true, history: false },
+  schedule: {
+    rota: true,
+    rotaReason: null,
+    manage: true,
+    templates: true,
+    manageTemplates: true,
+    leave: true,
+    leaveReason: null,
+    requestLeave: true,
+    decideLeave: true,
+    graceReadOnly: false,
+  },
   ...over,
 });
 
@@ -124,5 +136,42 @@ describe('permission groups in the business words (TEAM-FR-27)', () => {
   it('turns keys into labels for errors', () => {
     expect(permissionLabeller(tree)('operations:cancel')).toBe('Orders: cancel');
     expect(permissionLabeller(tree)('unknown:key')).toBe('unknown:key');
+  });
+});
+
+describe('rota words (team-brief §7, §12)', async () => {
+  const { weekRangeLabel, hoursLabel, leaveSpanLabel, toneBar, leaveMeta, upcomingRange } = await import('./schedule');
+
+  it('week ranges collapse the shared month and year', () => {
+    expect(weekRangeLabel('2026-10-12')).toBe('12 – 18 Oct 2026');
+    expect(weekRangeLabel('2026-09-28')).toBe('28 Sept – 4 Oct 2026');
+    expect(weekRangeLabel('2026-12-28')).toBe('28 Dec 2026 – 3 Jan 2027');
+  });
+
+  it('hours are never decimals', () => {
+    expect(hoursLabel(480)).toBe('8 h');
+    expect(hoursLabel(450)).toBe('7 h 30');
+    expect(hoursLabel(45)).toBe('45 m');
+  });
+
+  it('leave spans', () => {
+    expect(leaveSpanLabel({ startDate: '2026-10-10', endDate: '2026-10-11' })).toBe('Sat 10 – Sun 11 Oct');
+    expect(leaveSpanLabel({ startDate: '2026-10-10', endDate: '2026-10-10' })).toBe('Sat 10 Oct');
+    expect(leaveSpanLabel({ startDate: '2026-10-31', endDate: '2026-11-02' })).toBe('Sat 31 Oct – Mon 2 Nov');
+  });
+
+  it('template colours are the six categorical tones, anything else is quiet', () => {
+    expect(toneBar('chart-3')).toBe('bg-chart-3');
+    expect(toneBar('#ff0000')).toBe('bg-muted-foreground/35');
+    expect(toneBar(null)).toBe('bg-muted-foreground/35');
+  });
+
+  it('leave status words', () => {
+    expect(leaveMeta('pending').label).toBe('Pending');
+    expect(leaveMeta('cancelled').label).toBe('Withdrawn');
+  });
+
+  it('upcoming shifts read the widest range the API serves (42 days)', () => {
+    expect(upcomingRange('2026-10-08')).toEqual({ startDate: '2026-10-08', endDate: '2026-11-18' });
   });
 });

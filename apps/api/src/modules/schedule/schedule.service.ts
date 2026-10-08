@@ -25,6 +25,7 @@ import {
   UpdateShiftDto,
   CreateLeaveRequestDto,
   SHIFT_BREAK_MAX,
+  SCHEDULE_RANGE_MAX_DAYS,
   type BulkShiftErrorDto,
   type LeaveRequestDto,
   type OvertimeReportDto,
@@ -82,6 +83,31 @@ export function parseDateKey(value: string, field = 'date'): Date {
     throw new BadRequestException(`${field} must be a real date (YYYY-MM-DD)`);
   }
   return parsed;
+}
+
+/**
+ * `startDate`..`endDate` as dates, end ≥ start, at most 42 days (BE-TEAM-24).
+ * Used by the roster and overtime routes and by the MCP tools, so neither
+ * path can ask for an unbounded range or turn a typo into a 500.
+ */
+export function parseRange(query: { startDate: string; endDate: string }): {
+  start: Date;
+  end: Date;
+} {
+  const start = parseDateKey(query.startDate, 'startDate');
+  const end = parseDateKey(query.endDate, 'endDate');
+  if (end < start) {
+    throw new BadRequestException('endDate must be on or after startDate');
+  }
+  if (
+    (end.getTime() - start.getTime()) / DAY_MS + 1 >
+    SCHEDULE_RANGE_MAX_DAYS
+  ) {
+    throw new BadRequestException(
+      `The range can be at most ${SCHEDULE_RANGE_MAX_DAYS} days`,
+    );
+  }
+  return { start, end };
 }
 
 /** Length of a `HH:mm`–`HH:mm` shift in minutes (overnight aware); null if unreadable or zero. */
@@ -816,6 +842,10 @@ export class ScheduleService {
     if (endDate < startDate) {
       throw new BadRequestException('End date must be on or after start date');
     }
+    // The member id reaches here from the guard (web) or from the caller (MCP
+    // `create-leave-request`), so check it belongs to this business: without
+    // it a key for business A could file leave against business B's member.
+    await this.assertActiveMember(this.prisma, restaurantId, businessUserId);
 
     const leaveRequest = await this.prisma.leaveRequest.create({
       data: {

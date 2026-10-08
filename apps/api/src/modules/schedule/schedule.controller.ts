@@ -16,7 +16,7 @@ import {
 } from '@nestjs/common';
 import { ApiOkResponse } from '@nestjs/swagger';
 import { Session } from '@thallesp/nestjs-better-auth';
-import { ScheduleService, parseDateKey } from './schedule.service';
+import { ScheduleService, parseDateKey, parseRange } from './schedule.service';
 import {
   CreateShiftTemplateDto,
   UpdateShiftTemplateDto,
@@ -27,7 +27,6 @@ import {
   LeaveRequestQueryDto,
   ScheduleRangeQueryDto,
   ShiftConflictQueryDto,
-  SCHEDULE_RANGE_MAX_DAYS,
   BulkShiftResultDto,
   ConflictCheckResponseDto,
   LeaveRequestListResponseDto,
@@ -49,8 +48,6 @@ import {
 import type { RequestBusinessUser } from 'src/lib/common/types/business-user.type';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-
 const MANAGERS = [
   USER_ROLES.RESTAURANT_OWNER,
   USER_ROLES.FRANCHISE_OWNER,
@@ -68,27 +65,6 @@ const contextOf = (req?: AuditRequest) => ({
   ipAddress: req?.ip,
   userAgent: req?.headers?.['user-agent'] as string | undefined,
 });
-
-/** `startDate`..`endDate` as dates, end ≥ start, at most 42 days (BE-TEAM-24). */
-export function parseRange(query: ScheduleRangeQueryDto): {
-  start: Date;
-  end: Date;
-} {
-  const start = parseDateKey(query.startDate, 'startDate');
-  const end = parseDateKey(query.endDate, 'endDate');
-  if (end < start) {
-    throw new BadRequestException('endDate must be on or after startDate');
-  }
-  if (
-    (end.getTime() - start.getTime()) / DAY_MS + 1 >
-    SCHEDULE_RANGE_MAX_DAYS
-  ) {
-    throw new BadRequestException(
-      `The range can be at most ${SCHEDULE_RANGE_MAX_DAYS} days`,
-    );
-  }
-  return { start, end };
-}
 
 @Controller('business/:businessId/schedule')
 @UsePipes(new ValidationPipe({ transform: true }))
