@@ -1,43 +1,45 @@
 import {
-  IsString,
-  IsNotEmpty,
-  IsEmail,
-  IsEnum,
+  ArrayMaxSize,
+  ArrayNotEmpty,
   IsArray,
+  IsEmail,
+  IsIn,
   IsOptional,
+  IsString,
   MaxLength,
 } from 'class-validator';
+import { Transform } from 'class-transformer';
 import { ASSIGNABLE_ROLES, AssignableRole } from '../interfaces';
 
+/** Trim and lower-case, so "Priya@x.com " and "priya@x.com" are one person (BE-TEAM-08). */
+export const normaliseEmail = ({ value }: { value: unknown }) =>
+  typeof value === 'string' ? value.trim().toLowerCase() : value;
+
 export class InviteTeamMemberDto {
+  /** The invitee's email; trimmed and lower-cased. */
+  @Transform(normaliseEmail)
   @IsEmail()
-  @IsNotEmpty()
+  @MaxLength(254)
   email: string;
 
-  @IsEnum(ASSIGNABLE_ROLES)
+  /** Owners: manager, staff or accountant. Managers: staff only (BE-TEAM-05). */
+  @IsIn(ASSIGNABLE_ROLES)
   role: AssignableRole;
 
-  @IsArray()
-  @IsString({ each: true })
+  /**
+   * A narrower set than the role's defaults ("Customise access"). Omit for the
+   * role defaults; never empty. Limited to permissions the inviter holds.
+   */
   @IsOptional()
+  @IsArray()
+  @ArrayNotEmpty()
+  @ArrayMaxSize(100)
+  @IsString({ each: true })
   customPermissions?: string[];
 
-  @IsString()
+  /** A note included in the invitation email. */
   @IsOptional()
+  @IsString()
   @MaxLength(500)
   message?: string;
-}
-
-export class AddExistingUserDto {
-  @IsString()
-  @IsNotEmpty()
-  userId: string;
-
-  @IsEnum(ASSIGNABLE_ROLES)
-  role: AssignableRole;
-
-  @IsArray()
-  @IsString({ each: true })
-  @IsOptional()
-  customPermissions?: string[];
 }

@@ -36,6 +36,7 @@
       nav={data.outcome === 'ok' && data.nav ? data.nav : { groups: [], bottom: [] }}
       user={data.user}
       roleLabel={data.outcome === 'ok' ? (data.roleLabel ?? '') : ''}
+      clock={data.outcome === 'ok' ? (data.clock ?? null) : null}
     />
   {/key}
 {:else if pos && business}

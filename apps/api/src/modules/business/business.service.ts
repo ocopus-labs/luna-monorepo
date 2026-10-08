@@ -754,7 +754,13 @@ export class BusinessService {
 
       // Fetch owner subscription
       const owner = await this.prisma.businessUser.findFirst({
-        where: { restaurantId: business.id, role: 'restaurant_owner' },
+        // Active only: a removed owner's row is kept for history (BE-TEAM-11).
+        where: {
+          restaurantId: business.id,
+          role: 'restaurant_owner',
+          status: 'active',
+        },
+        orderBy: { joinedAt: 'asc' },
         select: { userId: true },
       });
 

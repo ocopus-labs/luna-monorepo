@@ -1,6 +1,8 @@
 import { ExecutionContext, ForbiddenException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { FeatureAccessGuard } from './feature-access.guard';
+import { BUSINESS_FEATURE_KEY } from '../decorators/require-business-feature.decorator';
+import { ALLOW_GRACE_WRITES_KEY } from '../decorators/allow-grace-writes.decorator';
 
 /**
  * Builds an ExecutionContext whose reflector metadata resolves to
@@ -18,9 +20,16 @@ function makeCtx(req: any): ExecutionContext {
 
 function guardRequiring(
   feature: string | string[] | undefined,
+  graceWrites = false,
 ): FeatureAccessGuard {
   const reflector = {
-    getAllAndOverride: jest.fn().mockReturnValue(feature),
+    getAllAndOverride: jest.fn((key: string) =>
+      key === BUSINESS_FEATURE_KEY
+        ? feature
+        : key === ALLOW_GRACE_WRITES_KEY
+          ? graceWrites
+          : undefined,
+    ),
   } as unknown as Reflector;
   return new FeatureAccessGuard(reflector);
 }
@@ -102,6 +111,31 @@ describe('FeatureAccessGuard', () => {
       },
     };
     await expect(guard.canActivate(makeCtx(req))).resolves.toBe(true);
+  });
+
+  it('lets an @AllowGraceWrites route write during the grace period (clock in/out)', async () => {
+    const guard = guardRequiring('team', true);
+    const req = {
+      method: 'POST',
+      businessUser: {
+        restaurant: {
+          enabledFeatures: ['team'],
+          featureGraceExpiresAt: inFuture(),
+        },
+      },
+    };
+    await expect(guard.canActivate(makeCtx(req))).resolves.toBe(true);
+  });
+
+  it('still refuses an @AllowGraceWrites route when the feature is off', async () => {
+    const guard = guardRequiring('team', true);
+    const req = {
+      method: 'POST',
+      businessUser: { restaurant: { enabledFeatures: [] } },
+    };
+    await expect(guard.canActivate(makeCtx(req))).rejects.toMatchObject({
+      response: { code: 'FEATURE_DISABLED' },
+    });
   });
 
   it('allows writes once the grace period has expired', async () => {

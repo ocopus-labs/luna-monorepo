@@ -1,5 +1,6 @@
 import { ScheduleService } from './schedule.service';
 import type { PrismaService } from 'src/modules/prisma/prisma.service';
+import type { AuditLogService } from 'src/lib/common/services/audit-log.service';
 
 /**
  * Shift conflict detection, and the overnight shift it could not see.
@@ -36,8 +37,13 @@ interface ShiftRow {
 
 function makeService(existing: ShiftRow[] = []) {
   const findMany = jest.fn().mockResolvedValue(existing);
-  const prisma = { shift: { findMany } } as unknown as PrismaService;
-  const service = new ScheduleService(prisma);
+  const prisma = {
+    shift: { findMany },
+    // The member check (BE-TEAM-19): STAFF is an active member of REST.
+    businessUser: { findFirst: jest.fn().mockResolvedValue({ id: STAFF }) },
+  } as unknown as PrismaService;
+  const audit = { create: jest.fn() } as unknown as AuditLogService;
+  const service = new ScheduleService(prisma, audit);
   // `logger` is an instance field, so it has to be silenced per instance.
   const warn = jest
     .spyOn(service['logger'], 'warn')
@@ -67,7 +73,7 @@ async function conflicts(
     startTime,
     endTime,
   );
-  return found.map((s: { id: string }) => s.id);
+  return found.map((s) => s.shiftId);
 }
 
 describe('detectConflicts — same day', () => {

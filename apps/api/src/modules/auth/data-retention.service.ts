@@ -56,6 +56,26 @@ export class DataRetentionService {
       this.logger.log(`Purged ${qrBlockResult.count} expired QR blocks`);
     }
 
+    // 2c. Team invitations that can no longer be accepted keep the invitee's
+    // email for 90 days only (BE-TEAM-06): expired or cancelled ones go.
+    const inviteCutoff = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000);
+    const inviteResult = await this.prisma.teamInvitation.deleteMany({
+      where: {
+        OR: [
+          {
+            status: { in: ['cancelled', 'expired'] },
+            updatedAt: { lt: inviteCutoff },
+          },
+          { status: 'pending', expiresAt: { lt: inviteCutoff } },
+        ],
+      },
+    });
+    if (inviteResult.count > 0) {
+      this.logger.log(
+        `Purged ${inviteResult.count} expired or cancelled team invitations`,
+      );
+    }
+
     // 3. Process account deletion requests past 30-day grace period
     const deletionCutoff = new Date(
       now.getTime() - DELETION_GRACE_PERIOD_DAYS * 24 * 60 * 60 * 1000,

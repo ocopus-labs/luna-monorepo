@@ -90,12 +90,34 @@ export class DataExportService {
       orderBy: { createdAt: 'desc' },
     });
 
+    // Team invitations to this address (BE-TEAM-06).
+    const teamInvitations = await this.prisma.teamInvitation.findMany({
+      where: {
+        OR: [
+          { email: user.email.trim().toLowerCase() },
+          { acceptedByUserId: userId },
+        ],
+      },
+      select: {
+        role: true,
+        status: true,
+        message: true,
+        sentAt: true,
+        expiresAt: true,
+        acceptedAt: true,
+        restaurant: { select: { id: true, name: true } },
+      },
+      take: 1000,
+      orderBy: { sentAt: 'desc' },
+    });
+
     this.logger.log(`Generated data export for user ${userId}`);
 
     return {
       exportedAt: new Date().toISOString(),
       profile: user,
       businessMemberships: memberships,
+      teamInvitations,
       orders: { count: orders.length, records: orders },
       payments: { count: payments.length, records: payments },
       loyalty,

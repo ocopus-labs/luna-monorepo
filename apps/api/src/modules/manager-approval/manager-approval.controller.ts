@@ -15,13 +15,20 @@ import {
 import { Session } from '@thallesp/nestjs-better-auth';
 import { Throttle } from '@nestjs/throttler';
 import { ApiOkResponse } from '@nestjs/swagger';
-import { BusinessRoles, Sanitize, UserSession } from 'src/lib/common';
+import {
+  BusinessRoles,
+  CurrentBusinessUser,
+  Sanitize,
+  UserSession,
+  type RequestBusinessUser,
+} from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { ManagerApprovalService } from './manager-approval.service';
 import {
   ManagerApprovalResponseDto,
   ManagerApproverListResponseDto,
   ManagerPinSetResponseDto,
+  ManagerPinStatusDto,
   RequestManagerApprovalDto,
   SetManagerPinDto,
 } from './dto';
@@ -71,6 +78,22 @@ export class ManagerApprovalController {
     );
   }
 
+  /** The caller's own PIN state: set, when, locked (BE-TEAM-28). */
+  @Get('manager-pin/status')
+  @ApiOkResponse({ type: ManagerPinStatusDto })
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.MANAGER,
+  )
+  getOwnStatus(
+    @Param('businessId') businessId: string,
+    @Session() session: UserSession,
+  ): Promise<ManagerPinStatusDto> {
+    return this.service.getOwnStatus(businessId, session.user.id);
+  }
+
   /** An owner clears a member's PIN. */
   @Delete('manager-pin/:memberId')
   @HttpCode(HttpStatus.NO_CONTENT)
@@ -83,6 +106,7 @@ export class ManagerApprovalController {
     @Param('businessId') businessId: string,
     @Param('memberId') memberId: string,
     @Session() session: UserSession,
+    @CurrentBusinessUser() membership: RequestBusinessUser,
     @Req() req: any,
   ): Promise<void> {
     await this.service.resetPin(
@@ -90,6 +114,7 @@ export class ManagerApprovalController {
       session.user.id,
       memberId,
       contextOf(req),
+      membership.role,
     );
   }
 

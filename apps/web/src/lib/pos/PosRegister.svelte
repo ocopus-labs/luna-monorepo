@@ -1,4 +1,6 @@
 <script lang="ts">
+  import ClockControl from '$lib/team/ClockControl.svelte';
+  import type { ClockAccess } from '$lib/team/access';
   import {
     ApiError,
     CartNotSendableError,
@@ -108,10 +110,20 @@
     nav: ShellNav;
     user: { name: string; email: string; image?: string | null };
     roleLabel: string;
+    /** The time clock in the till's top bar (team-brief §6.1). */
+    clock?: ClockAccess | null;
   }
 
-  let { page, tenders, initialTableId, initialRoundOrderId = null, nav, user, roleLabel }: Props =
-    $props();
+  let {
+    page,
+    tenders,
+    initialTableId,
+    initialRoundOrderId = null,
+    nav,
+    user,
+    roleLabel,
+    clock = null,
+  }: Props = $props();
   // svelte-ignore state_referenced_locally
   const { businessId, currency, access } = page;
   const client = browserStaffClient();
@@ -1363,6 +1375,15 @@
         >
       {/if}
       <div class="ml-auto flex shrink-0 items-center gap-3">
+        {#if clock?.enabled}
+          <ClockControl
+            businessId={page.businessId}
+            timezone={page.timezone}
+            access={clock}
+            showRecent={clock.history}
+            variant="till"
+          />
+        {/if}
         {#if desk.current || !online}
           <span
             class={cn(

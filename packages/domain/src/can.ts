@@ -163,6 +163,7 @@ export function can(
   if (
     req.write &&
     ctx.graceActive &&
+    !route?.allowGraceWrites &&
     routeFeatures.length + surfaceFeatures.length > 0
   )
     return deny('grace_readonly');

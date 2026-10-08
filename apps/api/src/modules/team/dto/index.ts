@@ -1,4 +1,4 @@
-export { InviteTeamMemberDto, AddExistingUserDto } from './invite-member.dto';
+export { InviteTeamMemberDto, normaliseEmail } from './invite-member.dto';
 export {
   UpdateTeamMemberDto,
   UpdateMemberRoleDto,
@@ -6,4 +6,10 @@ export {
   SuspendMemberDto,
   ClockOutDto,
   GetShiftHistoryDto,
+  ListTeamMembersQueryDto,
+  ListInvitationsQueryDto,
+  MyShiftsQueryDto,
+  CorrectClockShiftDto,
+  EMPTY_PERMISSIONS_MESSAGE,
 } from './update-member.dto';
+export * from './team-response.dto';

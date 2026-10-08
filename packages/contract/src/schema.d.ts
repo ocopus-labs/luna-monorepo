@@ -3106,6 +3106,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/manager-pin/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's own PIN state: set, when, locked (BE-TEAM-28). */
+        get: operations["ManagerApprovalController_getOwnStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/manager-pin/{memberId}": {
         parameters: {
             query?: never;
@@ -4967,6 +4984,23 @@ export interface paths {
         patch: operations["ScheduleController_approveLeaveRequest"];
         trace?: never;
     };
+    "/api/v1/business/{businessId}/schedule/leave-requests/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** The requester withdraws their own pending request. */
+        patch: operations["ScheduleController_cancelLeaveRequest"];
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/schedule/leave-requests/{id}/reject": {
         parameters: {
             query?: never;
@@ -5047,6 +5081,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/schedule/shifts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Cancels the shift (kept with `status: 'cancelled'`); twice → 409 SHIFT_NOT_EDITABLE. */
+        delete: operations["ScheduleController_cancelShift"];
+        options?: never;
+        head?: never;
+        patch: operations["ScheduleController_updateShift"];
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/schedule/templates": {
         parameters: {
             query?: never;
@@ -5061,6 +5112,23 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/schedule/templates/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Deletes the template; shifts that used it keep their times (unlinked). */
+        delete: operations["ScheduleController_deleteTemplate"];
+        options?: never;
+        head?: never;
+        patch: operations["ScheduleController_updateTemplate"];
         trace?: never;
     };
     "/api/v1/business/{businessId}/search": {
@@ -5440,22 +5508,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/business/{businessId}/team/add": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["TeamController_addExistingUser"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/business/{businessId}/team/export": {
         parameters: {
             query?: never;
@@ -5472,6 +5524,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/team/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["TeamController_listInvitations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/team/invitations/{invitationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["TeamController_cancelInvitation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/team/invitations/{invitationId}/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["TeamController_resendInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/team/invite": {
         parameters: {
             query?: never;
@@ -5481,7 +5581,27 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * Invite by email (BE-TEAM-06/-07). New and existing accounts both get an
+         *     accept link; nobody is added here, and the response is the same either way.
+         */
         post: operations["TeamController_invite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/team/me/leave": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["TeamController_leave"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5495,6 +5615,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** The permission tree in the business's words (BE-TEAM-03: franchise owners too). */
         get: operations["TeamController_getPermissionTree"];
         put?: never;
         post?: never;
@@ -5512,6 +5633,23 @@ export interface paths {
             cookie?: never;
         };
         get: operations["TeamController_getRoles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/team/shifts/active": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Who is on duty now (BE-TEAM-13). */
+        get: operations["TeamController_getActiveShifts"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5575,6 +5713,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** Attendance history by business-day bounds and member (BE-TEAM-14). */
         get: operations["TeamController_getShiftHistory"];
         put?: never;
         post?: never;
@@ -5582,6 +5721,40 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/team/shifts/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's own recent clock entries. */
+        get: operations["TeamController_getMyShifts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/team/shifts/{shiftId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** A manager corrects a clock entry, with a reason (BE-TEAM-15). */
+        patch: operations["TeamController_correctShift"];
         trace?: never;
     };
     "/api/v1/business/{businessId}/team/stats": {
@@ -5610,9 +5783,11 @@ export interface paths {
         get: operations["TeamController_findById"];
         put?: never;
         post?: never;
+        /** Remove: soft, keeps history, cancels future shifts (BE-TEAM-11, D11). */
         delete: operations["TeamController_remove"];
         options?: never;
         head?: never;
+        /** The manager path: staff and accountant rows only (owners use the routes below). */
         patch: operations["TeamController_update"];
         trace?: never;
     };
@@ -6245,6 +6420,38 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["FranchiseController_syncSettings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invitations/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["InvitationController_preview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invitations/{token}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["InvitationController_accept"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7314,12 +7521,6 @@ export interface components {
             businessId: string;
             configSource?: string;
         };
-        AddExistingUserDto: {
-            customPermissions?: string[];
-            /** @enum {string} */
-            role: "staff" | "manager" | "accountant";
-            userId: string;
-        };
         AddFavoriteDto: {
             menuItemId: string;
         };
@@ -7449,6 +7650,7 @@ export interface components {
             ids: string[];
         };
         BulkCreateShiftsDto: {
+            /** @description 1–200 shifts; each row succeeds or fails on its own. */
             shifts: components["schemas"]["CreateShiftDto"][];
         };
         BulkCreateTablesDto: {
@@ -7465,6 +7667,18 @@ export interface components {
             itemIds: string[];
             /** @enum {string} */
             status: "ready" | "pending" | "preparing" | "served";
+        };
+        BulkShiftErrorDto: {
+            code: string;
+            conflicts?: components["schemas"]["ShiftConflictDto"][];
+            /** @description Index into the request's `shifts`. */
+            index: number;
+            message: string;
+        };
+        BulkShiftResultDto: {
+            created: components["schemas"]["ScheduleShiftDto"][];
+            errors: components["schemas"]["BulkShiftErrorDto"][];
+            message: string;
         };
         BulkSubscriptionActionDto: {
             ids: string[];
@@ -7871,8 +8085,52 @@ export interface components {
             /** @description Why it is safe to take another payment (required, ≤ 500). */
             reason: string;
         };
+        ClockHistoryResponseDto: {
+            shifts: components["schemas"]["ClockShiftDto"][];
+            total: number;
+        };
         ClockOutDto: {
             notes?: string;
+        };
+        ClockShiftDto: {
+            /** @description Closed by the 16-hour sweep (D7); a manager should check it. */
+            autoClosed: boolean;
+            /** @description The member's membership id here, when they still have one. */
+            businessUserId: string | null;
+            /** Format: date-time */
+            clockInAt: string;
+            /** Format: date-time */
+            clockOutAt: string | null;
+            /** @description clock_out | auto | suspended | removed | corrected | duplicate */
+            closedReason: string | null;
+            durationMins: number | null;
+            /** @description Managers only. */
+            editReason?: string | null;
+            /** @description A manager corrected it (BE-TEAM-15). */
+            edited: boolean;
+            /** Format: date-time */
+            editedAt: string | null;
+            editedBy: components["schemas"]["ClockShiftPersonDto"] | null;
+            id: string;
+            /** @description Own entries and managers only. */
+            notes?: string | null;
+            /** Format: date-time */
+            originalClockInAt: string | null;
+            /** Format: date-time */
+            originalClockOutAt: string | null;
+            /** @description active | completed */
+            status: string;
+            user?: components["schemas"]["ClockShiftPersonDto"];
+            userId: string;
+        };
+        ClockShiftPersonDto: {
+            id: string;
+            image?: string | null;
+            name: string | null;
+        };
+        ClockShiftResponseDto: {
+            message?: string;
+            shift: components["schemas"]["ClockShiftDto"];
         };
         CloseDrawerDto: {
             actualAmount: number;
@@ -7906,6 +8164,10 @@ export interface components {
             /** @description The order this POS payment is for; must match the intent's metadata. */
             orderId?: string;
         };
+        ConflictCheckResponseDto: {
+            conflicts: components["schemas"]["ShiftConflictDto"][];
+            hasConflicts: boolean;
+        };
         ConsentChoiceDto: {
             granted: boolean;
             /** @enum {string} */
@@ -7917,6 +8179,11 @@ export interface components {
             phone?: string;
             /** Format: uri */
             website?: string;
+        };
+        CorrectClockShiftDto: {
+            clockInAt?: string;
+            clockOutAt?: string;
+            reason: string;
         };
         CreateAddressDto: {
             city: string;
@@ -8180,8 +8447,10 @@ export interface components {
             unit: "kg" | "g" | "mg" | "l" | "ml" | "piece" | "dozen" | "box" | "pack" | "bottle" | "can" | "bag";
         };
         CreateLeaveRequestDto: {
+            /** @description Date key, on or after `startDate`. */
             endDate: string;
             reason?: string;
+            /** @description Date key, `YYYY-MM-DD`. */
             startDate: string;
             type: string;
         };
@@ -8405,8 +8674,11 @@ export interface components {
             title?: string;
         };
         CreateShiftDto: {
+            /** @description 0–120, and shorter than the shift. */
             breakMinutes?: number;
+            /** @description The `BusinessUser` id; must be an active member of this business. */
             businessUserId: string;
+            /** @description Business date key, `YYYY-MM-DD`. */
             date: string;
             endTime: string;
             notes?: string;
@@ -8414,10 +8686,13 @@ export interface components {
             templateId?: string;
         };
         CreateShiftTemplateDto: {
+            /** @description 0–120, and shorter than the shift. */
             breakMinutes?: number;
             color?: string;
+            /** @description `HH:mm`, 24 h; at or before `startTime` means it ends the next day. */
             endTime: string;
             name: string;
+            /** @description `HH:mm`, 24 h. */
             startTime: string;
         };
         CreateSplitPaymentDto: {
@@ -8473,6 +8748,14 @@ export interface components {
             minOrderAmount: number;
             name: string;
             polygon: string[];
+        };
+        CurrentClockResponseDto: {
+            /**
+             * @description The caller's latest auto-closed shift from the last 7 days that no
+             *     manager has corrected yet, for the one-time notice (team-brief §6.1).
+             */
+            autoClosedNotice: components["schemas"]["ClockShiftDto"] | null;
+            shift: components["schemas"]["ClockShiftDto"] | null;
         };
         CustomerAddressDto: {
             city?: string;
@@ -8810,6 +9093,35 @@ export interface components {
         IncompleteOnboardingListDto: {
             businesses: components["schemas"]["IncompleteOnboardingBusinessDto"][];
         };
+        InvitationAcceptResponseDto: {
+            business: components["schemas"]["InvitationAcceptedBusinessDto"];
+            member: components["schemas"]["TeamMemberDto"];
+        };
+        InvitationAcceptedBusinessDto: {
+            id: string;
+            name: string;
+            slug: string;
+            type: string;
+        };
+        InvitationBusinessDto: {
+            name: string;
+            type: string;
+        };
+        InvitationPreviewDto: {
+            business: components["schemas"]["InvitationBusinessDto"];
+            /** @description The invited email, only while the invitation is pending. */
+            email?: string;
+            /** Format: date-time */
+            expiresAt: string;
+            inviterName: string | null;
+            role: string;
+            roleLabel: string;
+            /** @enum {string} */
+            status: "pending" | "accepted" | "expired" | "cancelled";
+        };
+        InvitationPreviewResponseDto: {
+            invitation: components["schemas"]["InvitationPreviewDto"];
+        };
         InviteFranchiseUserDto: {
             /** Format: email */
             email: string;
@@ -8817,11 +9129,22 @@ export interface components {
             role: string;
         };
         InviteTeamMemberDto: {
+            /**
+             * @description A narrower set than the role's defaults ("Customise access"). Omit for the
+             *     role defaults; never empty. Limited to permissions the inviter holds.
+             */
             customPermissions?: string[];
-            /** Format: email */
+            /**
+             * Format: email
+             * @description The invitee's email; trimmed and lower-cased.
+             */
             email: string;
+            /** @description A note included in the invitation email. */
             message?: string;
-            /** @enum {string} */
+            /**
+             * @description Owners: manager, staff or accountant. Managers: staff only (BE-TEAM-05).
+             * @enum {string}
+             */
             role: "staff" | "manager" | "accountant";
         };
         ItemModifierGroupsDto: {
@@ -8879,6 +9202,32 @@ export interface components {
             kot: components["schemas"]["KotPayloadDto"];
             message: string;
         };
+        LeaveRequestDto: {
+            /** Format: date-time */
+            approvedAt: string | null;
+            /** @description User id of whoever approved or rejected it. */
+            approvedBy: string | null;
+            businessUser: components["schemas"]["ScheduleMemberDto"];
+            businessUserId: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** @description Date key (inclusive). */
+            endDate: string;
+            id: string;
+            reason: string | null;
+            /** @description Date key. */
+            startDate: string;
+            /** @description `pending` | `approved` | `rejected` | `cancelled`. */
+            status: string;
+            type: string;
+        };
+        LeaveRequestListResponseDto: {
+            leaveRequests: components["schemas"]["LeaveRequestDto"][];
+        };
+        LeaveRequestResponseDto: {
+            leaveRequest: components["schemas"]["LeaveRequestDto"];
+            message: string;
+        };
         LoyaltySettingsResponseDto: {
             settings: components["schemas"]["LoyaltySettingsViewDto"];
         };
@@ -8915,7 +9264,7 @@ export interface components {
         };
         ManagerApprovalResponseApproverDto: {
             memberId: string;
-            name?: string | null;
+            name: string | null;
         };
         ManagerApprovalResponseDto: {
             /** @description Send as `managerApprovalToken` on the quote, create or discount request. */
@@ -8928,7 +9277,7 @@ export interface components {
             /** @description Too many wrong PINs; locked for a while. */
             locked: boolean;
             memberId: string;
-            name?: string | null;
+            name: string | null;
             role: string;
         };
         ManagerApproverListResponseDto: {
@@ -8937,6 +9286,19 @@ export interface components {
         ManagerPinSetResponseDto: {
             /** Format: date-time */
             updatedAt: string;
+        };
+        ManagerPinStatusDto: {
+            /** @description Managers and owners with a membership here may hold a PIN. */
+            allowed: boolean;
+            locked: boolean;
+            /** Format: date-time */
+            lockedUntil: string | null;
+            set: boolean;
+            /**
+             * Format: date-time
+             * @description When it was last set or changed.
+             */
+            setAt: string | null;
         };
         MarkAsPaidDto: {
             notes?: string;
@@ -9085,6 +9447,19 @@ export interface components {
         };
         MySubscriptionResponseDto: {
             subscription: components["schemas"]["MySubscriptionDto"];
+        };
+        OnDutyEntryDto: {
+            businessUserId: string | null;
+            /** Format: date-time */
+            clockInAt: string;
+            image: string | null;
+            name: string | null;
+            shiftId: string;
+            userId: string;
+        };
+        OnDutyResponseDto: {
+            count: number;
+            shifts: components["schemas"]["OnDutyEntryDto"][];
         };
         OnboardingStateDto: {
             /** @description Per-step completion flags, keyed by step id. */
@@ -9579,6 +9954,35 @@ export interface components {
              */
             version: number;
         };
+        OvertimeEntryDto: {
+            approved: boolean;
+            extraMinutes: number;
+            id: string;
+            rate: string | null;
+            shift: components["schemas"]["OvertimeShiftRefDto"];
+        };
+        OvertimeReportDto: {
+            endDate: string;
+            staffOvertime: components["schemas"]["OvertimeStaffDto"][];
+            startDate: string;
+            totalOvertimeMinutes: number;
+        };
+        OvertimeReportResponseDto: {
+            report: components["schemas"]["OvertimeReportDto"];
+        };
+        OvertimeShiftRefDto: {
+            date: string;
+            endTime: string;
+            id: string;
+            startTime: string;
+        };
+        OvertimeStaffDto: {
+            businessUser: components["schemas"]["ScheduleMemberDto"];
+            businessUserId: string;
+            entries: components["schemas"]["OvertimeEntryDto"][];
+            totalExtraHours: number;
+            totalExtraMinutes: number;
+        };
         PaymentCustomerInfoDto: {
             email?: string;
             name?: string;
@@ -9605,7 +10009,7 @@ export interface components {
             refunds: Record<string, never>[];
             restaurantId: string;
             /** @enum {string} */
-            status: "cancelled" | "pending" | "failed" | "completed" | "partially_refunded" | "refunded";
+            status: "pending" | "cancelled" | "failed" | "completed" | "partially_refunded" | "refunded";
             /** Format: date-time */
             updatedAt: string;
         };
@@ -9861,6 +10265,15 @@ export interface components {
             orders: number;
             revenue: number;
         };
+        RosterEntryDto: {
+            businessUser: components["schemas"]["ScheduleMemberDto"];
+            businessUserId: string;
+            /** @description This member's non-cancelled shifts in the range, by date then start. */
+            shifts: components["schemas"]["ScheduleShiftDto"][];
+        };
+        RosterResponseDto: {
+            roster: components["schemas"]["RosterEntryDto"][];
+        };
         SalesTaxConfigDto: {
             nexusStates?: string[];
             taxExemptionId?: string;
@@ -9884,6 +10297,37 @@ export interface components {
         ScanReceiveItemDto: {
             barcode: string;
             quantity: number;
+        };
+        ScheduleMemberDto: {
+            /** @description `BusinessUser` id. */
+            id: string;
+            role: string;
+            user: components["schemas"]["ScheduleMemberUserDto"];
+        };
+        ScheduleMemberUserDto: {
+            id: string;
+            name: string | null;
+        };
+        ScheduleShiftDto: {
+            breakMinutes: number;
+            businessUser?: components["schemas"]["ScheduleMemberDto"];
+            businessUserId: string;
+            /** @description Date key, `YYYY-MM-DD`. */
+            date: string;
+            endTime: string;
+            id: string;
+            notes: string | null;
+            /** @description End at or before start: the shift ends the next day. */
+            overnight: boolean;
+            startTime: string;
+            /** @description `scheduled` | `cancelled`. */
+            status: string;
+            template: components["schemas"]["ShiftTemplateRefDto"] | null;
+            templateId: string | null;
+        };
+        ScheduleShiftResponseDto: {
+            message: string;
+            shift: components["schemas"]["ScheduleShiftDto"];
         };
         SeatReservationDto: {
             /**
@@ -9931,7 +10375,7 @@ export interface components {
         SetManagerPinDto: {
             /** @description Required when changing an existing PIN. */
             currentPin?: string;
-            /** @description The new PIN: 4 to 8 digits. */
+            /** @description The new PIN: 4 to 6 digits, not a repeated or sequential run. */
             pin: string;
         };
         SetStaffCommissionDto: {
@@ -9948,6 +10392,42 @@ export interface components {
              *     and a *percentage* of 500 is a typo, and one `@Max` cannot say both.
              */
             commissionValue?: number | null;
+        };
+        ShiftConflictDto: {
+            /** @description Date key of the clashing shift. */
+            date: string;
+            endTime: string;
+            shiftId: string;
+            startTime: string;
+        };
+        ShiftTemplateDeletedResponseDto: {
+            message: string;
+            /** @description Shifts that pointed at the template and were unlinked. */
+            unlinkedShifts: number;
+        };
+        ShiftTemplateDto: {
+            breakMinutes: number;
+            color: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            endTime: string;
+            id: string;
+            name: string;
+            startTime: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        ShiftTemplateListResponseDto: {
+            templates: components["schemas"]["ShiftTemplateDto"][];
+        };
+        ShiftTemplateRefDto: {
+            color: string | null;
+            id: string;
+            name: string;
+        };
+        ShiftTemplateResponseDto: {
+            message: string;
+            template: components["schemas"]["ShiftTemplateDto"];
         };
         SplitOrderDto: {
             itemIds: string[];
@@ -10035,6 +10515,7 @@ export interface components {
             plans: components["schemas"]["SubscriptionPlanDto"][];
         };
         SuspendMemberDto: {
+            /** @description Why, for the audit trail (BE-TEAM-16: at most 500 characters). */
             reason?: string;
         };
         SwapFeaturesDto: {
@@ -10103,6 +10584,136 @@ export interface components {
              *     `expectedVersion`; a stale one is 409 SETTINGS_CONFLICT.
              */
             version: number;
+        };
+        TeamInvitationDto: {
+            /** Format: date-time */
+            acceptedAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            email: string;
+            /** Format: date-time */
+            expiresAt: string;
+            id: string;
+            invitedBy: components["schemas"]["TeamInvitationInviterDto"] | null;
+            /** @description The custom set chosen at invite; `[]` = role defaults. */
+            permissions: string[];
+            role: string;
+            /** Format: date-time */
+            sentAt: string;
+            /**
+             * @description `expired` once past `expiresAt`, even before a sweep.
+             * @enum {string}
+             */
+            status: "pending" | "accepted" | "expired" | "cancelled";
+        };
+        TeamInvitationInviterDto: {
+            id: string;
+            name: string | null;
+        };
+        TeamInvitationListResponseDto: {
+            invitations: components["schemas"]["TeamInvitationDto"][];
+            total: number;
+        };
+        TeamInvitationResponseDto: {
+            invitation: components["schemas"]["TeamInvitationDto"];
+            message?: string;
+        };
+        TeamLeaveResponseDto: {
+            left: boolean;
+        };
+        TeamMemberDto: {
+            id: string;
+            /** Format: date-time */
+            joinedAt: string;
+            /**
+             * @description The stored list (`[]` = role defaults). Managers and owners, and the
+             *     caller's own row only. Use the role defaults from `GET team/permissions`
+             *     to compute effective access.
+             */
+            permissions?: string[];
+            /** @description `GET team/:id` for managers and owners. */
+            pin?: components["schemas"]["TeamMemberPinDto"];
+            role: string;
+            /** @description active | suspended | inactive | removed */
+            status: string;
+            user: components["schemas"]["TeamMemberUserDto"];
+            userId: string;
+        };
+        TeamMemberListResponseDto: {
+            members: components["schemas"]["TeamMemberDto"][];
+            total: number;
+        };
+        TeamMemberPinDto: {
+            locked: boolean;
+            set: boolean;
+            /**
+             * Format: date-time
+             * @description When the PIN was last set or changed.
+             */
+            setAt: string | null;
+        };
+        TeamMemberResponseDto: {
+            member: components["schemas"]["TeamMemberDto"];
+            message?: string;
+        };
+        TeamMemberUserDto: {
+            /** @description Managers and owners, and the caller's own row only. */
+            email?: string;
+            id: string;
+            image: string | null;
+            name: string | null;
+        };
+        TeamMessageResponseDto: {
+            message: string;
+        };
+        TeamPermissionCategoryDto: {
+            /** @description The business's own word for the resource ("Orders"), when it differs. */
+            businessLabel?: string;
+            category: string;
+            label: string;
+            permissions: components["schemas"]["TeamPermissionItemDto"][];
+        };
+        TeamPermissionItemDto: {
+            description?: string;
+            key: string;
+            label: string;
+        };
+        TeamPermissionTreeResponseDto: {
+            /** @description The roles the caller may assign (BE-TEAM-05). */
+            assignableRoles: string[];
+            categories: components["schemas"]["TeamPermissionCategoryDto"][];
+            roleDefaults: {
+                [key: string]: string[];
+            };
+            roles: components["schemas"]["TeamRoleRefDto"][];
+        };
+        TeamRoleInfoDto: {
+            description: string;
+            displayName: string;
+            role: string;
+        };
+        TeamRoleRefDto: {
+            displayName: string;
+            role: string;
+        };
+        TeamRolesResponseDto: {
+            roles: components["schemas"]["TeamRoleInfoDto"][];
+        };
+        TeamStatsDto: {
+            active: number;
+            byRole: {
+                [key: string]: number;
+            };
+            /** @description Open clock shifts right now. */
+            onDuty: number;
+            /** @description Pending, unexpired invitations. */
+            pendingInvitations: number;
+            suspended: number;
+            /** @description Members, excluding removed ones. */
+            total: number;
+        };
+        TeamStatsResponseDto: {
+            stats: components["schemas"]["TeamStatsDto"];
         };
         TierDto: {
             color?: string;
@@ -10619,6 +11230,25 @@ export interface components {
             archived?: boolean;
             pinned?: boolean;
             title?: string;
+        };
+        UpdateShiftDto: {
+            breakMinutes?: number;
+            businessUserId?: string;
+            date?: string;
+            endTime?: string;
+            notes?: string;
+            startTime?: string;
+            templateId?: string | null;
+        };
+        UpdateShiftTemplateDto: {
+            /** @description 0–120, and shorter than the shift. */
+            breakMinutes?: number;
+            color?: string;
+            /** @description `HH:mm`, 24 h; at or before `startTime` means it ends the next day. */
+            endTime?: string;
+            name?: string;
+            /** @description `HH:mm`, 24 h. */
+            startTime?: string;
         };
         UpdateStationDto: {
             categoryIds?: string[];
@@ -15811,6 +16441,27 @@ export interface operations {
             };
         };
     };
+    ManagerApprovalController_getOwnStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagerPinStatusDto"];
+                };
+            };
+        };
+    };
     ManagerApprovalController_resetPin: {
         parameters: {
             query?: never;
@@ -19083,7 +19734,7 @@ export interface operations {
                 date: string;
                 startTime: string;
                 endTime: string;
-                excludeShiftId: string;
+                excludeShiftId?: string;
             };
             header?: never;
             path: {
@@ -19097,13 +19748,19 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ConflictCheckResponseDto"];
+                };
             };
         };
     };
     ScheduleController_getLeaveRequests: {
         parameters: {
-            query?: never;
+            query?: {
+                status?: "approved" | "pending" | "cancelled" | "rejected";
+                startDate?: string;
+                endDate?: string;
+            };
             header?: never;
             path: {
                 businessId: string;
@@ -19116,7 +19773,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["LeaveRequestListResponseDto"];
+                };
             };
         };
     };
@@ -19135,11 +19794,13 @@ export interface operations {
             };
         };
         responses: {
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["LeaveRequestResponseDto"];
+                };
             };
         };
     };
@@ -19159,7 +19820,31 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["LeaveRequestResponseDto"];
+                };
+            };
+        };
+    };
+    ScheduleController_cancelLeaveRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeaveRequestResponseDto"];
+                };
             };
         };
     };
@@ -19179,7 +19864,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["LeaveRequestResponseDto"];
+                };
             };
         };
     };
@@ -19201,7 +19888,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["OvertimeReportResponseDto"];
+                };
             };
         };
     };
@@ -19223,7 +19912,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["RosterResponseDto"];
+                };
             };
         };
     };
@@ -19242,11 +19933,13 @@ export interface operations {
             };
         };
         responses: {
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ScheduleShiftResponseDto"];
+                };
             };
         };
     };
@@ -19265,11 +19958,61 @@ export interface operations {
             };
         };
         responses: {
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["BulkShiftResultDto"];
+                };
+            };
+        };
+    };
+    ScheduleController_cancelShift: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleShiftResponseDto"];
+                };
+            };
+        };
+    };
+    ScheduleController_updateShift: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateShiftDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleShiftResponseDto"];
+                };
             };
         };
     };
@@ -19288,7 +20031,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ShiftTemplateListResponseDto"];
+                };
             };
         };
     };
@@ -19307,11 +20052,61 @@ export interface operations {
             };
         };
         responses: {
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ShiftTemplateResponseDto"];
+                };
+            };
+        };
+    };
+    ScheduleController_deleteTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShiftTemplateDeletedResponseDto"];
+                };
+            };
+        };
+    };
+    ScheduleController_updateTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateShiftTemplateDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShiftTemplateResponseDto"];
+                };
             };
         };
     };
@@ -19864,9 +20659,12 @@ export interface operations {
     };
     TeamController_findAll: {
         parameters: {
-            query: {
-                limit: string;
-                offset: string;
+            query?: {
+                status?: "active" | "suspended" | "inactive";
+                /** @description Case-insensitive match on name (and email, for managers and owners). */
+                q?: string;
+                limit?: number;
+                offset?: number;
             };
             header?: never;
             path: {
@@ -19880,30 +20678,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
-            };
-        };
-    };
-    TeamController_addExistingUser: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                businessId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AddExistingUserDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
+                content: {
+                    "application/json": components["schemas"]["TeamMemberListResponseDto"];
                 };
-                content?: never;
             };
         };
     };
@@ -19918,11 +20695,81 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description The team as CSV (name, email, role, status, joined). */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "text/csv": string;
+                };
+            };
+        };
+    };
+    TeamController_listInvitations: {
+        parameters: {
+            query?: {
+                status?: "expired" | "pending" | "cancelled" | "all" | "accepted";
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamInvitationListResponseDto"];
+                };
+            };
+        };
+    };
+    TeamController_cancelInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                invitationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamInvitationResponseDto"];
+                };
+            };
+        };
+    };
+    TeamController_resendInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                invitationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamInvitationResponseDto"];
+                };
             };
         };
     };
@@ -19941,11 +20788,34 @@ export interface operations {
             };
         };
         responses: {
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["TeamInvitationResponseDto"];
+                };
+            };
+        };
+    };
+    TeamController_leave: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamLeaveResponseDto"];
+                };
             };
         };
     };
@@ -19964,7 +20834,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["TeamPermissionTreeResponseDto"];
+                };
             };
         };
     };
@@ -19983,7 +20855,30 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["TeamRolesResponseDto"];
+                };
+            };
+        };
+    };
+    TeamController_getActiveShifts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnDutyResponseDto"];
+                };
             };
         };
     };
@@ -19998,11 +20893,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ClockShiftResponseDto"];
+                };
             };
         };
     };
@@ -20015,17 +20912,19 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": components["schemas"]["ClockOutDto"];
             };
         };
         responses: {
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ClockShiftResponseDto"];
+                };
             };
         };
     };
@@ -20044,16 +20943,23 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CurrentClockResponseDto"];
+                };
             };
         };
     };
     TeamController_getShiftHistory: {
         parameters: {
             query?: {
+                from?: string;
+                to?: string;
+                /** @description One member's history, by membership id. */
+                businessUserId?: string;
+                /** @description One member's history, by user id (older clients). */
                 userId?: string;
-                limit?: string;
-                offset?: string;
+                limit?: number;
+                offset?: number;
             };
             header?: never;
             path: {
@@ -20067,7 +20973,58 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ClockHistoryResponseDto"];
+                };
+            };
+        };
+    };
+    TeamController_getMyShifts: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClockHistoryResponseDto"];
+                };
+            };
+        };
+    };
+    TeamController_correctShift: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                shiftId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorrectClockShiftDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClockShiftResponseDto"];
+                };
             };
         };
     };
@@ -20086,7 +21043,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["TeamStatsResponseDto"];
+                };
             };
         };
     };
@@ -20106,7 +21065,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["TeamMemberResponseDto"];
+                };
             };
         };
     };
@@ -20126,7 +21087,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["TeamMessageResponseDto"];
+                };
             };
         };
     };
@@ -20150,7 +21113,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["TeamMemberResponseDto"];
+                };
             };
         };
     };
@@ -20174,7 +21139,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["TeamMemberResponseDto"];
+                };
             };
         };
     };
@@ -20190,11 +21157,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["TeamMemberResponseDto"];
+                };
             };
         };
     };
@@ -20218,7 +21187,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["TeamMemberResponseDto"];
+                };
             };
         };
     };
@@ -20232,17 +21203,19 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": components["schemas"]["SuspendMemberDto"];
             };
         };
         responses: {
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["TeamMemberResponseDto"];
+                };
             };
         };
     };
@@ -21127,6 +22100,48 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    InvitationController_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationPreviewResponseDto"];
+                };
+            };
+        };
+    };
+    InvitationController_accept: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationAcceptResponseDto"];
+                };
             };
         };
     };

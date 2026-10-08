@@ -166,10 +166,145 @@ export const ERROR_CODES = {
     area: 'team',
     description: 'The member\'s franchise role outranks a location-level edit.',
   },
+  TEAM_OWNER_FIXED: {
+    httpStatus: 403,
+    area: 'team',
+    description: "An owner's permissions can't be narrowed; change their role instead.",
+  },
   LAST_OWNER: {
     httpStatus: 403,
     area: 'team',
     description: 'The last active owner of a business cannot be demoted or removed.',
+  },
+  PLAN_LIMIT_REACHED: {
+    httpStatus: 403,
+    area: 'team',
+    description:
+      'The plan\'s team member limit is reached (invite or accept, BE-TEAM-01). `details: {current, limit}`.',
+  },
+  TEAM_ALREADY_MEMBER: {
+    httpStatus: 409,
+    area: 'team',
+    description: 'The invited email (or the accepting account) is already on this team.',
+  },
+  TEAM_INVITATION_EXISTS: {
+    httpStatus: 409,
+    area: 'team',
+    description:
+      'A pending invitation for this email already exists here; resend it instead. `details.invitationId`.',
+  },
+  INVITATION_NOT_FOUND: {
+    httpStatus: 404,
+    area: 'team',
+    description: 'No invitation for this link (wrong, superseded by a resend, or another business\'s).',
+  },
+  INVITATION_EXPIRED: {
+    httpStatus: 410,
+    area: 'team',
+    description: 'The invitation is past its expiry (7 days); ask for a new one.',
+  },
+  INVITATION_CANCELLED: {
+    httpStatus: 410,
+    area: 'team',
+    description: 'The invitation was cancelled by the business.',
+  },
+  INVITATION_ACCEPTED: {
+    httpStatus: 409,
+    area: 'team',
+    description: 'The invitation was already accepted.',
+  },
+  INVITATION_NOT_PENDING: {
+    httpStatus: 409,
+    area: 'team',
+    description: 'Resend or cancel on an invitation that is no longer pending.',
+  },
+  INVITATION_EMAIL_MISMATCH: {
+    httpStatus: 403,
+    area: 'team',
+    description: 'The signed-in account\'s email is not the invited email.',
+  },
+  INVITATION_EMAIL_UNVERIFIED: {
+    httpStatus: 403,
+    area: 'team',
+    description: 'The signed-in account\'s email is not verified yet; verify it, then accept.',
+  },
+  TEAM_NO_MEMBERSHIP: {
+    httpStatus: 403,
+    area: 'team',
+    description:
+      'The caller has no direct membership here (franchise access only), so cannot leave or clock in.',
+  },
+
+  // ── Time clock ───────────────────────────────────────────────────────
+  SHIFT_ALREADY_OPEN: {
+    httpStatus: 409,
+    area: 'team',
+    description: 'Clock-in while a clock shift is already open (double tap; BE-TEAM-12).',
+  },
+  NO_OPEN_SHIFT: {
+    httpStatus: 409,
+    area: 'team',
+    description: 'Clock-out with no open clock shift (already clocked out; BE-TEAM-12).',
+  },
+  CLOCK_SELF_CORRECTION: {
+    httpStatus: 403,
+    area: 'team',
+    description: 'A manager may not correct their own clock entry (BE-TEAM-15).',
+  },
+  CLOCK_CORRECTION_INVALID: {
+    httpStatus: 400,
+    area: 'team',
+    description:
+      'A corrected clock entry must end after it starts, not in the future, and within 24 hours (BE-TEAM-15).',
+  },
+  CLOCK_SHIFT_OPEN: {
+    httpStatus: 409,
+    area: 'team',
+    description:
+      'Correcting an open clock shift needs a clock-out time (or the member clocks out themselves).',
+  },
+  // ── Rota and leave (scheduling) ──────────────────────────────────────
+  SHIFT_MEMBER_INVALID: {
+    httpStatus: 400,
+    area: 'team',
+    description:
+      'The rostered member is not an active member of this business (BE-TEAM-19; also per row in bulk).',
+  },
+  SHIFT_CONFLICT: {
+    httpStatus: 409,
+    area: 'team',
+    description:
+      'The shift overlaps the member\'s other shifts (BE-TEAM-20). `details.conflicts: [{shiftId, date, startTime, endTime}]`.',
+  },
+  SHIFT_ZERO_LENGTH: {
+    httpStatus: 400,
+    area: 'team',
+    description: 'A shift (or template) needs a start and an end: start equals end (BE-TEAM-21).',
+  },
+  SHIFT_BREAK_TOO_LONG: {
+    httpStatus: 400,
+    area: 'team',
+    description: 'The break is not shorter than the shift (BE-TEAM-21).',
+  },
+  SHIFT_NOT_EDITABLE: {
+    httpStatus: 409,
+    area: 'team',
+    description: 'The shift is cancelled and can no longer be changed (BE-TEAM-23).',
+  },
+  LEAVE_NOT_PENDING: {
+    httpStatus: 409,
+    area: 'team',
+    description: 'Approve, reject or cancel on a leave request that is no longer pending (BE-TEAM-25).',
+  },
+  LEAVE_SELF_APPROVAL: {
+    httpStatus: 403,
+    area: 'team',
+    description: 'Nobody approves or rejects their own leave request (BE-TEAM-25).',
+  },
+  MANAGER_PIN_WEAK: {
+    httpStatus: 400,
+    area: 'team',
+    description: 'The PIN is too predictable (repeated or sequential digits; BE-TEAM-28).',
   },
 
   // ── Franchise ────────────────────────────────────────────────────────
