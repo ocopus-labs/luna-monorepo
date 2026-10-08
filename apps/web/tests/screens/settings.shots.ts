@@ -1,8 +1,9 @@
 import { mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { test, type Page } from '@playwright/test';
-import { configuredOwner, member, withFeatures, type Owner } from '../e2e/settings-fixtures';
+import { configuredOwner, member, type Owner } from '../e2e/settings-fixtures';
 import { seedMenu } from '../e2e/catalog-fixtures';
+import { upgradeToPro } from '../e2e/orders-fixtures';
 import { passConsent, settle, signIn } from '../e2e/support';
 
 /**
@@ -83,8 +84,14 @@ test('settings screens', async ({ browser }) => {
   mkdirSync(ROOT, { recursive: true });
   if (!only) for (const f of readdirSync(ROOT)) if (f.endsWith('.png')) rmSync(`${ROOT}${f}`);
 
-  const host: Owner = await configuredOwner('shots-settings', 'Masala Junction');
-  await withFeatures(host, ['kds', 'loyalty', 'qr-ordering', 'team']);
+  const host: Owner = await configuredOwner('shots-settings', 'Masala Junction', [
+    'kds',
+    'loyalty',
+    'qr-ordering',
+    'team',
+  ]);
+  // Kitchen routing is a Pro feature; needs E2E_SUPER_ADMIN_EMAIL/PASSWORD.
+  if (!(await upgradeToPro(host).catch(() => false))) console.warn('not on Pro: kitchen shows the plan gate');
   await seedMenu(host).catch((e) => console.warn('menu seed failed', e));
   const manager = states.some((s) => s.as === 'manager' && (!only || only.some((o) => s.name.startsWith(o))))
     ? await member(host, 'shots-settings-mgr', 'manager')

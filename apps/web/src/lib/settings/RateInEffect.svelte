@@ -22,6 +22,6 @@
   <span>
     <span class="font-medium">Rate in effect:</span>
     {effect.label}.
-    {#if href}<a {href} class="text-primary underline-offset-4 hover:underline">Tax and charges</a>{/if}
+    {#if href}<a {href} class="text-primary underline underline-offset-4">Tax and charges</a>{/if}
   </span>
 </p>

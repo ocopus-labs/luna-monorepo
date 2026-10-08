@@ -21,7 +21,7 @@
     toast,
   } from '@ocopus/ui';
   import PageHeader from '$lib/account/PageHeader.svelte';
-  import SettingsSection from '$lib/account/SettingsSection.svelte';
+  import SettingsSection from '$lib/settings/SettingsBlock.svelte';
   import { imageToDataUrl, timezoneOptions } from '$lib/onboarding/essentials';
   import { OWNERS_ONLY } from '$lib/settings/access';
   import ConflictAlert from '$lib/settings/ConflictAlert.svelte';

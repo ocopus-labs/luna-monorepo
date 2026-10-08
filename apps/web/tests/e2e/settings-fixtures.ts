@@ -10,8 +10,17 @@ import { grantFeatures } from './support';
 
 export const biz = (host: Owner) => `/api/v1/business/${host.business.id}`;
 
-export async function settingsOwner(tag: string, name = 'Masala Junction'): Promise<Owner> {
+/**
+ * `features` are granted straight in the database before any business-scoped
+ * call, so the API's 5-minute feature cache never holds the old set.
+ */
+export async function settingsOwner(
+  tag: string,
+  name = 'Masala Junction',
+  features: readonly string[] = [],
+): Promise<Owner> {
   const host = await restaurantOwner(tag, name);
+  if (features.length > 0) await grantFeatures(host.business.id, features);
   await host.call('PATCH', biz(host), {
     description: 'North Indian kitchen and tandoor, open late on weekends.',
     address: {
@@ -27,8 +36,12 @@ export async function settingsOwner(tag: string, name = 'Masala Junction'): Prom
 }
 
 /** A business that has done most of its setup (hours, GST, tenders, UPI). */
-export async function configuredOwner(tag: string, name = 'Masala Junction'): Promise<Owner> {
-  const host = await settingsOwner(tag, name);
+export async function configuredOwner(
+  tag: string,
+  name = 'Masala Junction',
+  features: readonly string[] = [],
+): Promise<Owner> {
+  const host = await settingsOwner(tag, name, features);
   await host.call('PATCH', `${biz(host)}/settings`, {
     businessHours: {
       Monday: { open: '11:00', close: '23:00', isClosed: false },

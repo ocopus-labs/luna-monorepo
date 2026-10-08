@@ -66,6 +66,42 @@
     return out;
   });
 
+  // Why the current section can't be opened, in words (SET-FR-01/03).
+  const notice = $derived.by(() => {
+    if (!ws || !access || !current || readable) return null;
+    const reason = access.sections[current.id].reason;
+    const label = current.label;
+    if (reason === 'feature_disabled' || reason === 'feature_unavailable_for_type') {
+      return {
+        icon: 'lock' as const,
+        title: `${label} is turned off`,
+        body: access.sections.features.write
+          ? 'Turn the feature on in Features to set it up here.'
+          : 'An owner can turn it on in Features.',
+        href: access.sections.features.read ? `${ws.base}/features` : null,
+        action: 'Open Features',
+      };
+    }
+    if (reason === 'plan') {
+      return {
+        icon: 'lock' as const,
+        title: `${label} isn't on your plan`,
+        body: access.isOwner
+          ? 'Upgrade to Pro to use it.'
+          : "The owner's plan doesn't include it. Ask them to upgrade.",
+        href: access.isOwner ? '/dashboard/billing' : null,
+        action: 'See plans',
+      };
+    }
+    return {
+      icon: 'forbidden' as const,
+      title: `You can't change ${label.toLowerCase()}`,
+      body: "Your role in this business doesn't include this section. Ask an owner if you need access.",
+      href: `${ws.base}${groups[0]?.items[0]?.path ?? ''}`,
+      action: 'Open settings',
+    };
+  });
+
   const sheetOpen = $derived(page.state.sheet === 'settings-sections');
   function setSheet(open: boolean) {
     if (open && !sheetOpen) pushState('', { sheet: 'settings-sections' });
@@ -81,7 +117,7 @@
 
 {#if !ws || !access}
   {@render children()}
-{:else if groups.length === 0}
+{:else if groups.length === 0 || !access.sections.general.read}
   <StateNotice
     icon="forbidden"
     title="Settings are for owners and managers"
@@ -90,7 +126,7 @@
     action="Back to the business"
   />
 {:else}
-  <div class="grid gap-x-10 xl:grid-cols-[13rem_minmax(0,1fr)]" data-settings-shell>
+  <div class="grid gap-x-8 xl:grid-cols-[14rem_minmax(0,1fr)] 2xl:gap-x-12" data-settings-shell>
     <aside class="hidden xl:block">
       <div class="sticky top-6 flex max-h-[calc(100dvh-3rem)] flex-col overflow-y-auto pb-6">
         <SettingsRail
@@ -124,21 +160,13 @@
         </Button>
       </div>
 
-      {#if current && !readable}
+      {#if current && !readable && notice}
         <StateNotice
-          icon={access.sections[current.id].reason === 'feature_disabled' ? 'lock' : 'forbidden'}
-          title={access.sections[current.id].reason === 'feature_disabled'
-            ? `${current.label} is turned off`
-            : `You can't change ${current.label.toLowerCase()}`}
-          body={access.sections[current.id].reason === 'feature_disabled'
-            ? 'Turn the feature on in Features to set it up.'
-            : access.sections[current.id].reason === 'plan'
-              ? "Your owner's plan doesn't include this."
-              : "Your role in this business doesn't include this section. Ask an owner if you need access."}
-          href={access.sections[current.id].reason === 'feature_disabled' && access.sections.features.read
-            ? `${ws.base}/features`
-            : `${ws.base}${groups[0]?.items[0]?.path ?? ''}`}
-          action={access.sections[current.id].reason === 'feature_disabled' ? 'Open Features' : 'Open settings'}
+          icon={notice.icon}
+          title={notice.title}
+          body={notice.body}
+          href={notice.href}
+          action={notice.action}
         />
       {:else}
         {@render children()}

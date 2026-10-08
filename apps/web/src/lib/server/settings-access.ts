@@ -1,5 +1,5 @@
 import type { BusinessContext } from '@ocopus/client-core';
-import { businessRoute, can, OWNER_ROLES, type CapabilityReason, type RouteRef } from '@ocopus/domain';
+import { businessRootRoute, businessRoute, can, OWNER_ROLES, type CapabilityReason, type RouteRef } from '@ocopus/domain';
 import { capabilityContext } from '$lib/nav/tenant-nav';
 import type { SectionAccess, SettingsAccess, SettingsSectionId } from '$lib/settings/access';
 
@@ -67,7 +67,7 @@ export function settingsAccess(context: BusinessContext): SettingsAccess {
     role: context.role,
     isOwner,
     sections,
-    identityWrite: check({ method: 'PATCH', path: '/api/v1/business/:businessId' }).allowed,
+    identityWrite: check(businessRootRoute('PATCH')).allowed,
     logoWrite: check(b('logo', 'PATCH')).allowed,
     defaultsWrite: general.write,
     credentialsVerify: check(b('payment-credentials/:provider/verify', 'POST')).allowed,

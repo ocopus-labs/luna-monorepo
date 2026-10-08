@@ -1,0 +1,445 @@
+<script lang="ts">
+  import {
+    ApiError,
+    changeBusinessType,
+    fetchFeaturesView,
+    formatDate,
+    previewTypeChange,
+    settingsKeys,
+    swapFeatures,
+    toPresentedError,
+    toggleFeature,
+    type TypeChangePreview,
+  } from '@ocopus/client-core';
+  import { createQuery } from '@ocopus/client-core/svelte';
+  import {
+    LAUNCH_CONFIG,
+    getBusinessTypeConfig,
+    getDependencies,
+    getDependents,
+    getFeatureBySlug,
+    getFeatureLabel,
+    getFeatureTypeConfig,
+  } from '@ocopus/domain';
+  import {
+    Alert,
+    Badge,
+    Button,
+    ConfirmDialog,
+    Field,
+    Input,
+    RadioGroup,
+    Select,
+    Switch,
+    toast,
+  } from '@ocopus/ui';
+  import { goto } from '$app/navigation';
+  import PageHeader from '$lib/account/PageHeader.svelte';
+  import SettingsSection from '$lib/settings/SettingsBlock.svelte';
+  import { publicEnv } from '$lib/env';
+  import { settingsWorkspace } from '$lib/settings/context.svelte';
+  import FormSkeleton from '$lib/settings/FormSkeleton.svelte';
+  import ReadOnlyNote from '$lib/settings/ReadOnlyNote.svelte';
+  import SectionError from '$lib/settings/SectionError.svelte';
+
+  /**
+   * Settings › Features (PRD 16 §5.13, settings-brief §4.11). Each switch is
+   * its own confirmed action (D13): the dialog lists the cascade first, a
+   * full FREE plan offers an atomic swap (BE-25), and the nav and route gates
+   * follow without a reload. Launch-deferred features and delivery (D5) are
+   * never listed.
+   */
+  const ws = settingsWorkspace();
+  const env = publicEnv();
+  const access = $derived(ws.access);
+  const canToggle = $derived(access.sections.features.write);
+
+  const features = createQuery(() => ({
+    queryKey: settingsKeys.features(ws.businessId),
+    queryFn: () => fetchFeaturesView(ws.client, ws.businessId),
+    staleTime: 0,
+  }));
+
+  const HIDDEN = new Set<string>([...LAUNCH_CONFIG.deferredFeatures, 'delivery']);
+  const label = (slug: string) => getFeatureLabel(slug, ws.type);
+  const list = (slugs: readonly string[]) => slugs.map(label).join(', ');
+
+  const view = $derived(features.data ?? null);
+  const enabled = $derived(new Set(view?.enabledFeatures ?? []));
+  const core = $derived((view?.coreFeatures ?? []).filter((s) => !HIDDEN.has(s)));
+  const optional = $derived((view?.available ?? []).filter((f) => !f.isCore && !HIDDEN.has(f.slug)));
+  const locked = $derived.by(() => {
+    if (!view) return [];
+    const offered = new Set(view.available.map((f) => f.slug));
+    return getFeatureTypeConfig(ws.type)
+      .availableFeatures.filter((s) => !offered.has(s) && !HIDDEN.has(s) && !core.includes(s))
+      .flatMap((s) => {
+        const f = getFeatureBySlug(s);
+        return f ? [{ slug: s, label: label(s), description: f.description, tier: f.minimumTier }] : [];
+      });
+  });
+  const free = $derived(view?.tier === 'FREE');
+  const slotsFull = $derived(!!view && free && view.extraSlotsUsed >= view.extraSlots);
+  const isExtra = (slug: string) => !(view?.coreFeatures ?? []).includes(slug);
+
+  const sentence = (d: string) => (d.trim() && !/[.!?]$/.test(d.trim()) ? `${d.trim()}.` : d.trim());
+
+  function describe(f: { description: string; dependsOn: readonly string[]; minimumTier: string }) {
+    const d = f.description.trim();
+    const bits = [d && !/[.!?]$/.test(d) ? `${d}.` : d];
+    const deps = f.dependsOn.filter((d) => !HIDDEN.has(d));
+    if (deps.length) bits.push(`Needs ${list(deps)}.`);
+    if (f.minimumTier !== 'FREE') bits.push(`Requires ${f.minimumTier}.`);
+    return bits.filter(Boolean).join(' ');
+  }
+
+  // ── The confirm dialog ────────────────────────────────────────────────
+  interface Pending {
+    slug: string;
+    enable: boolean;
+    /** Swap: which enabled extra to replace. */
+    swapFor: string;
+    mode: 'confirm' | 'swap' | 'plan';
+    message: string | null;
+  }
+  let pending = $state<Pending | null>(null);
+  let dialogOpen = $state(false);
+  let busy = $state(false);
+
+  const turnsOn = $derived(
+    pending?.enable ? getDependencies(pending.slug).filter((d) => !enabled.has(d)) : [],
+  );
+  const turnsOff = $derived(
+    pending && !pending.enable ? getDependents(pending.slug).filter((d) => enabled.has(d)) : [],
+  );
+  const slotsNeeded = $derived(
+    pending?.enable ? [pending.slug, ...turnsOn].filter(isExtra).length : 0,
+  );
+  const swapOptions = $derived(
+    pending
+      ? (view?.enabledFeatures ?? [])
+          .filter((s) => isExtra(s) && s !== pending!.slug && !getDependencies(pending!.slug).includes(s))
+          .map((s) => {
+            const dependents = getDependents(s).filter((d) => enabled.has(d));
+            return {
+              value: s,
+              label: label(s),
+              description: dependents.length ? `Also turns off ${list(dependents)}` : undefined,
+            };
+          })
+      : [],
+  );
+
+  function ask(slug: string, enable: boolean) {
+    if (!canToggle) return;
+    const needed = enable ? [slug, ...getDependencies(slug).filter((d) => !enabled.has(d))].filter(isExtra).length : 0;
+    const mode = enable && free && view && view.extraSlotsUsed + needed > view.extraSlots ? 'swap' : 'confirm';
+    pending = { slug, enable, swapFor: '', mode, message: null };
+    dialogOpen = true;
+  }
+
+  async function confirm() {
+    if (!pending) return;
+    busy = true;
+    pending.message = null;
+    try {
+      const change =
+        pending.mode === 'swap'
+          ? await swapFeatures(ws.client, ws.businessId, pending.swapFor, pending.slug)
+          : await toggleFeature(ws.client, ws.businessId, pending.slug, pending.enable);
+      dialogOpen = false;
+      const on = change.enabled.map(label);
+      const off = change.disabled.map(label);
+      toast.success(
+        [on.length ? `Turned on ${on.join(', ')}` : '', off.length ? `turned off ${off.join(', ')}` : '']
+          .filter(Boolean)
+          .join('; ')
+          .replace(/^t/, 'T') || 'Features updated',
+      );
+      await ws.queryClient.invalidateQueries({ queryKey: settingsKeys.features(ws.businessId) });
+      await ws.refreshContext();
+    } catch (error) {
+      const code = error instanceof ApiError ? error.code : undefined;
+      if (code === 'FEATURE_SLOTS_EXHAUSTED' && pending.enable && pending.mode !== 'swap') {
+        pending.mode = 'swap';
+        pending.message = 'Every extra slot on your plan is in use. Choose one to replace.';
+      } else if (code === 'PLAN_FEATURE_REQUIRED') {
+        pending.mode = 'plan';
+        pending.message = toPresentedError(error).message;
+      } else {
+        pending.message = toPresentedError(error).message;
+        if (code === 'FEATURE_ALREADY_ENABLED' || code === 'FEATURE_NOT_ENABLED') {
+          await features.refetch();
+        }
+      }
+    } finally {
+      busy = false;
+    }
+  }
+
+  const dialogTitle = $derived.by(() => {
+    if (!pending) return '';
+    const name = label(pending.slug);
+    if (pending.mode === 'swap') return `Swap a feature for ${name}`;
+    if (pending.mode === 'plan') return `${name} isn't on your plan`;
+    return pending.enable ? `Turn on ${name}?` : `Turn off ${name}?`;
+  });
+
+  // ── Business type ─────────────────────────────────────────────────────
+  type LaunchType = (typeof LAUNCH_CONFIG.launchBusinessTypes)[number];
+  const typeLabel = (t: string) =>
+    getBusinessTypeConfig(t as LaunchType)?.label ?? t.replace(/_/g, ' ');
+  const typeOptions = $derived(
+    LAUNCH_CONFIG.launchBusinessTypes
+      .filter((t) => t !== ws.type)
+      .map((t) => ({ value: t, label: typeLabel(t) })),
+  );
+  let newType = $state('');
+  let preview = $state<TypeChangePreview | null>(null);
+  let previewing = $state(false);
+  let typeError = $state<string | null>(null);
+  let typeOpen = $state(false);
+  let typed = $state('');
+  let changing = $state(false);
+  const typePhrase = $derived(newType ? `Change to ${typeLabel(newType)}` : '');
+
+  async function startTypeChange() {
+    if (!newType) return;
+    previewing = true;
+    typeError = null;
+    try {
+      preview = await previewTypeChange(ws.client, ws.businessId, newType);
+      typed = '';
+      typeOpen = true;
+    } catch (error) {
+      typeError = toPresentedError(error).message;
+    } finally {
+      previewing = false;
+    }
+  }
+
+  async function applyTypeChange() {
+    if (typed.trim() !== typePhrase) return;
+    changing = true;
+    try {
+      await changeBusinessType(ws.client, ws.businessId, newType);
+      typeOpen = false;
+      toast.success(`${ws.name} is now a ${typeLabel(newType).toLowerCase()}`);
+      const target = `/${encodeURIComponent(newType)}/${encodeURIComponent(ws.slug)}/settings/features`;
+      await ws.refreshContext();
+      await goto(target, { replaceState: true });
+    } catch (error) {
+      typeError = toPresentedError(error).message;
+      typeOpen = false;
+    } finally {
+      changing = false;
+    }
+  }
+
+  const graceDate = $derived(
+    view?.graceExpiresAt ? formatDate(view.graceExpiresAt, { timeZone: ws.timezone }) : null,
+  );
+</script>
+
+<svelte:head><title>Features · Settings · {env.PUBLIC_APP_NAME}</title></svelte:head>
+
+<PageHeader title="Features" lead="Turn on what {ws.name} runs. The app's menu follows straight away." />
+
+{#if features.isError}
+  <SectionError
+    what="features"
+    message={toPresentedError(features.error).message}
+    onRetry={() => features.refetch()}
+    retrying={features.isFetching}
+  />
+{:else if !view}
+  <FormSkeleton rows={6} toggles />
+{:else}
+  {#if view.graceActive}
+    <div class="mb-8">
+      <Alert tone="warning" title="Extras are read-only">
+        Extras are read-only until {graceDate} and will be turned off unless you upgrade.
+        {#snippet actions()}
+          {#if access.isOwner}<Button variant="outline" size="sm" href="/dashboard/billing">See plans</Button>{/if}
+        {/snippet}
+      </Alert>
+    </div>
+  {/if}
+
+  <SettingsSection
+    id="plan"
+    title="Your plan"
+    description="Core features are always on. Extras use a slot on the Free plan."
+  >
+    <div class="flex flex-wrap items-center gap-3">
+      <Badge tone="primary">{view.tier}</Badge>
+      {#if free}
+        <p class="text-sm text-foreground" data-testid="feature-slots">
+          {view.extraSlotsUsed} of {view.extraSlots} extra slots used
+        </p>
+      {:else}
+        <p class="text-sm text-muted-foreground">No limit on extras.</p>
+      {/if}
+    </div>
+    <div class="flex flex-col gap-1">
+      <p class="text-sm font-medium text-foreground">Always on</p>
+      <p class="text-sm text-muted-foreground">{list(core)}</p>
+    </div>
+    {#if !canToggle}<ReadOnlyNote text="Only owners can turn features on or off." />{/if}
+  </SettingsSection>
+
+  <SettingsSection id="extras" title="Extras" description="Each switch asks before it changes anything.">
+    <ul class="flex flex-col divide-y border-y" data-testid="feature-list">
+      {#each optional as f (f.slug)}
+        {@const on = enabled.has(f.slug)}
+        <li class="flex items-start justify-between gap-6 py-4" data-feature={f.slug}>
+          <div class="flex min-w-0 flex-col gap-0.5">
+            <span class="text-sm font-medium text-foreground" id="feature-{f.slug}">{label(f.slug)}</span>
+            <span class="text-sm leading-6 text-pretty text-muted-foreground">{describe(f)}</span>
+          </div>
+          {#if canToggle}
+            <Switch
+              bind:checked={() => on, (v) => ask(f.slug, v)}
+              aria-labelledby="feature-{f.slug}"
+              class="mt-0.5"
+            />
+          {:else}
+            <Badge tone={on ? 'success' : 'neutral'}>{on ? 'On' : 'Off'}</Badge>
+          {/if}
+        </li>
+      {/each}
+      {#each locked as f (f.slug)}
+        <li class="flex items-start justify-between gap-6 py-4" data-feature={f.slug}>
+          <div class="flex min-w-0 flex-col gap-0.5">
+            <span class="text-sm font-medium text-muted-foreground">{f.label}</span>
+            <span class="text-sm leading-6 text-pretty text-muted-foreground"
+              >{sentence(f.description)} Requires {f.tier}.</span
+            >
+          </div>
+          {#if access.isOwner}
+            <Button variant="ghost" size="sm" href="/dashboard/billing">See plans</Button>
+          {:else}
+            <Badge tone="neutral">{f.tier}</Badge>
+          {/if}
+        </li>
+      {/each}
+    </ul>
+    {#if slotsFull && canToggle}
+      <p class="text-sm text-muted-foreground">
+        All extra slots are in use. Turning on another one lets you swap it for one you have.
+      </p>
+    {/if}
+  </SettingsSection>
+
+  {#if access.typeChange}
+    <SettingsSection
+      id="business-type"
+      title="Business type"
+      description="Decides which features are offered. Features the new type doesn't offer are turned off."
+    >
+      <p class="text-sm text-foreground">Currently: {typeLabel(ws.type)}</p>
+      <div class="flex flex-wrap items-end gap-3">
+        <Field.Root class="w-full max-w-xs">
+          <Field.Label>Change to</Field.Label>
+          <Select options={typeOptions} placeholder="Choose a type" bind:value={newType} />
+        </Field.Root>
+        <Button variant="outline" disabled={!newType} loading={previewing} onclick={startTypeChange}
+          >Preview the change</Button
+        >
+      </div>
+      {#if typeError}<p class="text-sm font-medium text-destructive" role="alert">{typeError}</p>{/if}
+    </SettingsSection>
+  {/if}
+{/if}
+
+<ConfirmDialog
+  bind:open={dialogOpen}
+  title={dialogTitle}
+  confirmLabel={pending?.mode === 'swap'
+    ? 'Swap'
+    : pending?.mode === 'plan'
+      ? 'Close'
+      : pending?.enable
+        ? 'Turn on'
+        : 'Turn off'}
+  tone={pending && !pending.enable ? 'destructive' : 'primary'}
+  {busy}
+  confirmDisabled={pending?.mode === 'swap' && !pending.swapFor}
+  onConfirm={() => (pending?.mode === 'plan' ? (dialogOpen = false) : confirm())}
+  onCancel={() => (pending = null)}
+>
+  {#if pending}
+    <div class="flex flex-col gap-3 text-sm leading-6 text-foreground">
+      {#if pending.mode === 'swap'}
+        <p class="text-muted-foreground">
+          The Free plan has {view?.extraSlots} extra slots and they're all in use. Choose one to turn off; both
+          changes happen together.
+        </p>
+        {#if swapOptions.length}
+          <RadioGroup
+            options={swapOptions}
+            bind:value={pending.swapFor}
+            aria-label="Feature to replace"
+          />
+        {:else}
+          <p>Nothing can be swapped out for this one.</p>
+        {/if}
+      {:else if pending.mode === 'plan'}
+        <p>{pending.message}</p>
+        {#if access.isOwner}<Button variant="outline" size="sm" href="/dashboard/billing">See plans</Button>{/if}
+      {:else if pending.enable}
+        {#if turnsOn.length}
+          <p>This also turns on <strong>{list(turnsOn)}</strong>.</p>
+        {/if}
+        {#if free && slotsNeeded > 0}
+          <p class="text-muted-foreground">
+            Uses {slotsNeeded} extra {slotsNeeded === 1 ? 'slot' : 'slots'} ({(view?.extraSlotsUsed ?? 0) +
+              slotsNeeded} of {view?.extraSlots}).
+          </p>
+        {/if}
+        {#if !turnsOn.length && !(free && slotsNeeded > 0)}
+          <p class="text-muted-foreground">It appears in the menu for everyone who can use it.</p>
+        {/if}
+      {:else}
+        {#if turnsOff.length}
+          <p>This also turns off <strong>{list(turnsOff)}</strong>, which need it.</p>
+        {/if}
+        <p class="text-muted-foreground">
+          Its pages leave the menu. Nothing is deleted; turning it back on brings it all back.
+        </p>
+      {/if}
+      {#if pending.message && pending.mode !== 'plan'}
+        <p class="font-medium text-destructive" role="alert">{pending.message}</p>
+      {/if}
+    </div>
+  {/if}
+</ConfirmDialog>
+
+<ConfirmDialog
+  bind:open={typeOpen}
+  title={typePhrase ? `${typePhrase}?` : 'Change business type?'}
+  confirmLabel={typePhrase || 'Change'}
+  tone="destructive"
+  busy={changing}
+  confirmDisabled={typed.trim() !== typePhrase}
+  onConfirm={applyTypeChange}
+>
+  {#if preview}
+    <div class="flex flex-col gap-3 text-sm leading-6">
+      {#if preview.willBeDisabled.length}
+        <p>Turns off: <strong>{preview.willBeDisabled.map((f) => label(f.slug)).join(', ')}</strong></p>
+      {/if}
+      {#if preview.willBeAdded.length}
+        <p>Turns on: <strong>{preview.willBeAdded.map((f) => label(f.slug)).join(', ')}</strong></p>
+      {/if}
+      {#if !preview.willBeDisabled.length && !preview.willBeAdded.length}
+        <p class="text-muted-foreground">No features change.</p>
+      {/if}
+      <p class="text-muted-foreground">Free plan extra slots for this type: {preview.newSlotLimit}.</p>
+      <Field.Root>
+        <Field.Label>Type “{typePhrase}” to confirm</Field.Label>
+        <Input bind:value={typed} autocomplete="off" />
+      </Field.Root>
+    </div>
+  {/if}
+</ConfirmDialog>
