@@ -67,7 +67,11 @@ export function registerPaymentTools(server: McpServer, ctx: McpContext) {
         offset: z.number().min(0).default(0).describe('Pagination offset'),
       },
       async (params) => {
+        // STAFF (no revenue figures) get their own shift only, masked, as
+        // on REST (finance-brief D12, BE-FIN-04).
+        const revenue = ctx.hasPermission('analytics:view');
         const result = await ctx.paymentService.getPayments(ctx.businessId, {
+          ...(!revenue && { scope: 'own_shift' as const, actorId: ctx.userId }),
           method: params.method as any,
           status: params.status,
           from: params.fromDate,
@@ -91,6 +95,7 @@ export function registerPaymentTools(server: McpServer, ctx: McpContext) {
         const result = await ctx.paymentService.getPaymentById(
           ctx.businessId,
           paymentId,
+          { revealContact: ctx.hasPermission('analytics:view') },
         );
         await ctx.audit('payment.read', 'payment', paymentId);
         return recordResult(result.payment, {
@@ -100,27 +105,30 @@ export function registerPaymentTools(server: McpServer, ctx: McpContext) {
       },
     );
 
-    server.tool(
-      'get-payment-summary',
-      'Get payment summary/statistics for a date (defaults to today)',
-      {
-        date: z
-          .string()
-          .optional()
-          .describe('Business day, YYYY-MM-DD; defaults to today'),
-      },
-      async ({ date }) => {
-        const result = await ctx.paymentService.getPaymentSummary(
-          ctx.businessId,
-          { date },
-        );
-        await ctx.audit('payment.summary', 'payment', null, { date });
-        return recordResult(result.summary, {
-          title: 'Payment summary',
-          max: 10,
-        });
-      },
-    );
+    // Revenue figures: MANAGER+ and ACCOUNTANT, as on REST (BE-FIN-04).
+    if (ctx.hasPermission('analytics:view')) {
+      server.tool(
+        'get-payment-summary',
+        'Get payment summary/statistics for a date (defaults to today)',
+        {
+          date: z
+            .string()
+            .optional()
+            .describe('Business day, YYYY-MM-DD; defaults to today'),
+        },
+        async ({ date }) => {
+          const result = await ctx.paymentService.getPaymentSummary(
+            ctx.businessId,
+            { date },
+          );
+          await ctx.audit('payment.summary', 'payment', null, { date });
+          return recordResult(result.summary, {
+            title: 'Payment summary',
+            max: 10,
+          });
+        },
+      );
+    }
 
     server.tool(
       'get-payments-by-order',
@@ -130,6 +138,7 @@ export function registerPaymentTools(server: McpServer, ctx: McpContext) {
         const result = await ctx.paymentService.getPaymentsByOrder(
           ctx.businessId,
           orderId,
+          { revealContact: ctx.hasPermission('analytics:view') },
         );
         await ctx.audit('payment.read_by_order', 'payment', null, { orderId });
         return paginatedTableResult(result, 'payments', {

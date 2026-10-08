@@ -15,8 +15,8 @@ import {
  * inclusive; the server resolves them with `parseFinanceRange`.
  */
 
-const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
-const DATE_KEY_MESSAGE = 'must be a YYYY-MM-DD date';
+// The regex is written inline in each @Matches (not a shared constant) so the
+// OpenAPI plugin documents it as the param's `pattern`.
 
 export class PaymentListQueryDto {
   @IsOptional()
@@ -29,12 +29,16 @@ export class PaymentListQueryDto {
 
   /** First day, inclusive (`YYYY-MM-DD`, business timezone). */
   @IsOptional()
-  @Matches(DATE_KEY, { message: `from ${DATE_KEY_MESSAGE}` })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    message: 'from must be a YYYY-MM-DD date',
+  })
   from?: string;
 
   /** Last day, inclusive (`YYYY-MM-DD`, business timezone). */
   @IsOptional()
-  @Matches(DATE_KEY, { message: `to ${DATE_KEY_MESSAGE}` })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    message: 'to must be a YYYY-MM-DD date',
+  })
   to?: string;
 
   /**
@@ -58,17 +62,23 @@ export class PaymentListQueryDto {
 export class PaymentSummaryQueryDto {
   /** First day, inclusive (`YYYY-MM-DD`). Sent with `to`. */
   @IsOptional()
-  @Matches(DATE_KEY, { message: `from ${DATE_KEY_MESSAGE}` })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    message: 'from must be a YYYY-MM-DD date',
+  })
   from?: string;
 
   /** Last day, inclusive (`YYYY-MM-DD`). Sent with `from`. */
   @IsOptional()
-  @Matches(DATE_KEY, { message: `to ${DATE_KEY_MESSAGE}` })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    message: 'to must be a YYYY-MM-DD date',
+  })
   to?: string;
 
   /** Legacy: one business day (`YYYY-MM-DD`). Ignored when `from`/`to` are sent. */
   @IsOptional()
-  @Matches(DATE_KEY, { message: `date ${DATE_KEY_MESSAGE}` })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    message: 'date must be a YYYY-MM-DD date',
+  })
   date?: string;
 
   /** Legacy rolling windows; the web app sends `from`/`to` (D14). */
@@ -87,22 +97,41 @@ export class PaymentExportQueryDto {
   status?: PaymentRowStatus;
 
   @IsOptional()
-  @Matches(DATE_KEY, { message: `from ${DATE_KEY_MESSAGE}` })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    message: 'from must be a YYYY-MM-DD date',
+  })
   from?: string;
 
   @IsOptional()
-  @Matches(DATE_KEY, { message: `to ${DATE_KEY_MESSAGE}` })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    message: 'to must be a YYYY-MM-DD date',
+  })
   to?: string;
 
   /** Legacy alias of `from`. */
   @IsOptional()
-  @Matches(DATE_KEY, { message: `startDate ${DATE_KEY_MESSAGE}` })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    message: 'startDate must be a YYYY-MM-DD date',
+  })
   startDate?: string;
 
   /** Legacy alias of `to`. */
   @IsOptional()
-  @Matches(DATE_KEY, { message: `endDate ${DATE_KEY_MESSAGE}` })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    message: 'endDate must be a YYYY-MM-DD date',
+  })
   endDate?: string;
+}
+
+/** `limit` / `offset` paging, both optional (strings on the wire, clamped). */
+export class FinancePageQueryDto {
+  @IsOptional()
+  @IsString()
+  limit?: string;
+
+  @IsOptional()
+  @IsString()
+  offset?: string;
 }
 
 export class PaymentActorDto {
@@ -199,6 +228,7 @@ export class PaymentSummaryByMethodDto {
  * be negative on a quiet day.
  */
 export class PaymentSummaryDto {
+  /** Only payments in `currency` (the business's) are counted. */
   from: string;
   to: string;
   timeZone: string;
@@ -213,7 +243,7 @@ export class PaymentSummaryDto {
   /** Customer self-reports awaiting confirmation; not counted in gross. */
   pendingSelfReportAmount: number;
   pendingSelfReportCount: number;
-  /** Gateway refunds started in the period whose outcome is still unknown. */
+  /** Gateway refunds whose outcome is still unknown, as of now (any start day). */
   pendingRefundAmount: number;
   failedCount: number;
   byMethod: PaymentSummaryByMethodDto;

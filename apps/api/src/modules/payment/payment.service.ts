@@ -40,7 +40,16 @@ import {
   requestFingerprint,
   type DayPeriod,
 } from 'src/lib/common';
-import { FINANCE_EXPORT_MAX_ROWS } from '@ocopus/domain';
+import {
+  FINANCE_EXPORT_MAX_ROWS,
+  RECEIVED_PAYMENT_STATUSES,
+  type PaymentRowStatus,
+  type RefundStatus,
+} from '@ocopus/domain';
+import type {
+  PaymentListResponseDto,
+  PaymentRefundListResponseDto,
+} from './dto/payment-finance.dto';
 import { foldPaymentSummary, toMinorUnits } from './payment-summary';
 import {
   SETTLED_PAYMENT_STATUSES,
@@ -1028,7 +1037,9 @@ export class PaymentService {
       );
     }
 
-    let outcome: Awaited<ReturnType<PaymentService['applyRefund']>>;
+    let outcome: Awaited<ReturnType<PaymentService['applyRefund']>> & {
+      drawerRecorded?: boolean;
+    };
     try {
       outcome = await this.prisma.$transaction(async (tx) => {
         const payment = await this.lockPaymentForRefund(
@@ -1087,8 +1098,10 @@ export class PaymentService {
 
         // Money handed back in cash leaves the drawer — keyed on how it was
         // refunded, not how it was paid (ORD-21) — in the same transaction.
+        // BE-FIN-24: say when there was no drawer to take it from.
+        let drawerRecorded: boolean | undefined;
         if (dto.refundMethod === 'cash') {
-          await this.cashDrawerService.recordTransaction(
+          drawerRecorded = await this.cashDrawerService.recordTransaction(
             businessId,
             {
               id: entry.id,
@@ -1104,7 +1117,7 @@ export class PaymentService {
             tx,
           );
         }
-        return applied;
+        return { ...applied, drawerRecorded };
       });
     } catch (error) {
       // A concurrent send of the same key committed first (it held the order
@@ -1136,6 +1149,9 @@ export class PaymentService {
       refundAmount: dto.amount,
       orderPaymentStatus: outcome.state.paymentStatus,
       balanceDue: outcome.state.balanceDue,
+      ...(outcome.drawerRecorded !== undefined && {
+        drawerRecorded: outcome.drawerRecorded,
+      }),
     };
   }
 
@@ -1989,7 +2005,29 @@ export class PaymentService {
     return out;
   }
 
-  async getPaymentsByOrder(businessId: string, orderId: string) {
+  /**
+   * `customerInfo` as a member may see it: the name only unless they can see
+   * revenue (MANAGER+, ACCOUNTANT). Payment rows carry whatever the till
+   * typed, phone and email included; STAFF reading a payment for the order
+   * page don't need them (PII audit on finance phase A).
+   */
+  private static withContact<T extends { customerInfo: unknown }>(
+    payment: T,
+    revealContact: boolean,
+  ): T {
+    if (revealContact) return payment;
+    const info = (payment.customerInfo ?? {}) as { name?: unknown };
+    return {
+      ...payment,
+      customerInfo: typeof info.name === 'string' ? { name: info.name } : {},
+    };
+  }
+
+  async getPaymentsByOrder(
+    businessId: string,
+    orderId: string,
+    options: { revealContact?: boolean } = {},
+  ) {
     const payments = await this.prisma.payment.findMany({
       where: { restaurantId: businessId, orderId, deletedAt: null },
       orderBy: { createdAt: 'desc' },
@@ -2000,12 +2038,19 @@ export class PaymentService {
     const figures = await this.refundFigures(businessId, payments);
 
     return {
-      payments: payments.map((p) => ({ ...p, ...figures.get(p.id) })),
+      payments: payments.map((p) => ({
+        ...PaymentService.withContact(p, options.revealContact ?? false),
+        ...figures.get(p.id),
+      })),
       totalPaid,
     };
   }
 
-  async getPaymentById(businessId: string, paymentId: string) {
+  async getPaymentById(
+    businessId: string,
+    paymentId: string,
+    options: { revealContact?: boolean } = {},
+  ) {
     const payment = await this.prisma.payment.findFirst({
       where: { id: paymentId, restaurantId: businessId, deletedAt: null },
       include: {
@@ -2027,7 +2072,12 @@ export class PaymentService {
     }
     const figures = await this.refundFigures(businessId, [payment]);
 
-    return { payment: { ...payment, ...figures.get(payment.id) } };
+    return {
+      payment: {
+        ...PaymentService.withContact(payment, options.revealContact ?? false),
+        ...figures.get(payment.id),
+      },
+    };
   }
 
   /**
@@ -2077,7 +2127,7 @@ export class PaymentService {
       scope?: 'own_shift';
       actorId?: string;
     } = {},
-  ) {
+  ): Promise<PaymentListResponseDto> {
     const { timeZone, currency } = await businessFinanceContext(
       this.prisma,
       businessId,
@@ -2175,7 +2225,7 @@ export class PaymentService {
         amount: toMinorUnits(p.amount) / 100,
         currency: p.currency,
         method: p.method,
-        status: p.status,
+        status: p.status as PaymentRowStatus,
         selfReport:
           typeof p.idempotencyKey === 'string' &&
           p.idempotencyKey.startsWith('self-report:'),
@@ -2263,6 +2313,11 @@ export class PaymentService {
         page.map((p) => ({ id: p.id, amount: p.amount, status: 'completed' })),
       );
       for (const p of page) {
+        // A failed attempt, a pending or cancelled self-report took no money:
+        // its Net is 0 so a summed Net column is what was actually held.
+        const received = (
+          RECEIVED_PAYMENT_STATUSES as readonly string[]
+        ).includes(p.status);
         const amountMinor = toMinorUnits(p.amount);
         const refundedMinor = Math.round(
           (figures.get(p.id)?.refundedAmount ?? 0) * 100,
@@ -2279,7 +2334,7 @@ export class PaymentService {
           currency: p.currency || currency,
           amount: amountMinor / 100,
           refundedAmount: refundedMinor / 100,
-          netAmount: (amountMinor - refundedMinor) / 100,
+          netAmount: received ? (amountMinor - refundedMinor) / 100 : 0,
         });
       }
       if (page.length < PAGE) break;
@@ -2336,6 +2391,9 @@ export class PaymentService {
     );
     const range = PaymentService.summaryRange(query, timeZone);
     const window = { gte: range.start, lt: range.end };
+    // One figure is money in one currency: rows taken in another (an order
+    // placed before the business changed currency) are left out, not added.
+    const inCurrency = { currency };
 
     const [paymentGroups, refundGroups, selfReports, pendingRefunds] =
       await Promise.all([
@@ -2345,6 +2403,7 @@ export class PaymentService {
             restaurantId: businessId,
             deletedAt: null,
             createdAt: window,
+            ...inCurrency,
           },
           _count: { _all: true },
           _sum: { amount: true },
@@ -2355,7 +2414,11 @@ export class PaymentService {
             restaurantId: businessId,
             status: 'completed',
             refundedAt: window,
-            payment: { restaurantId: businessId, deletedAt: null },
+            payment: {
+              restaurantId: businessId,
+              deletedAt: null,
+              ...inCurrency,
+            },
           },
           _count: { _all: true },
           _sum: { amount: true },
@@ -2367,16 +2430,22 @@ export class PaymentService {
             status: 'pending',
             idempotencyKey: { startsWith: 'self-report:' },
             createdAt: window,
+            ...inCurrency,
           },
           _count: { _all: true },
           _sum: { amount: true },
         }),
+        // Pending gateway refunds are a state, not an event: every one still
+        // waiting now, whenever it was started.
         this.prisma.refund.aggregate({
           where: {
             restaurantId: businessId,
             status: 'pending',
-            refundedAt: window,
-            payment: { restaurantId: businessId, deletedAt: null },
+            payment: {
+              restaurantId: businessId,
+              deletedAt: null,
+              ...inCurrency,
+            },
           },
           _sum: { amount: true },
         }),
@@ -2551,7 +2620,7 @@ export class PaymentService {
     businessId: string,
     paymentId: string,
     options?: { limit?: number; offset?: number },
-  ) {
+  ): Promise<PaymentRefundListResponseDto> {
     const payment = await this.prisma.payment.findFirst({
       where: { id: paymentId, restaurantId: businessId, deletedAt: null },
       select: { id: true, currency: true },
@@ -2600,6 +2669,7 @@ export class PaymentService {
     return {
       refunds: rows.map((r) => ({
         ...r,
+        status: r.status as RefundStatus,
         amount: toMinorUnits(r.amount) / 100,
         refundedByName: names.get(r.refundedBy) ?? null,
       })),

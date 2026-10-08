@@ -27,51 +27,60 @@ export function registerCashDrawerTools(server: McpServer, ctx: McpContext) {
       },
     );
 
-    server.tool(
-      'get-cash-drawer-history',
-      'List past cash drawer sessions with their opening/closing amounts and variance',
-      {
-        limit: z
-          .number()
-          .int()
-          .min(1)
-          .max(100)
-          .optional()
-          .describe('Page size (default 20)'),
-        offset: z
-          .number()
-          .int()
-          .min(0)
-          .optional()
-          .describe('Number of sessions to skip'),
-      },
-      async ({ limit, offset }) => {
-        const result = await ctx.cashDrawerService.getHistory(ctx.businessId, {
-          limit,
-          offset,
-        });
-        await ctx.audit('cash_drawer.history.read', 'cash_drawer', null);
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
-      },
-    );
+    // Drawer history is MANAGER+ / ACCOUNTANT on MCP (REST: MANAGER+).
+    if (ctx.hasPermission('analytics:view')) {
+      server.tool(
+        'get-cash-drawer-history',
+        'List past cash drawer sessions with their opening/closing amounts and variance',
+        {
+          limit: z
+            .number()
+            .int()
+            .min(1)
+            .max(100)
+            .optional()
+            .describe('Page size (default 20)'),
+          offset: z
+            .number()
+            .int()
+            .min(0)
+            .optional()
+            .describe('Number of sessions to skip'),
+        },
+        async ({ limit, offset }) => {
+          const result = await ctx.cashDrawerService.getHistory(
+            ctx.businessId,
+            {
+              limit,
+              offset,
+            },
+          );
+          await ctx.audit('cash_drawer.history.read', 'cash_drawer', null);
+          return {
+            content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+          };
+        },
+      );
+    }
 
-    server.tool(
-      'get-cash-drawer-session',
-      'Get a single cash drawer session by id, including its full transaction list and reconciliation result',
-      { sessionId: z.string().describe('The cash drawer session UUID') },
-      async ({ sessionId }) => {
-        const result = await ctx.cashDrawerService.getSessionById(
-          ctx.businessId,
-          sessionId,
-        );
-        await ctx.audit('cash_drawer.session.read', 'cash_drawer', sessionId);
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
-      },
-    );
+    // Drawer history is MANAGER+ / ACCOUNTANT on MCP (REST: MANAGER+).
+    if (ctx.hasPermission('analytics:view')) {
+      server.tool(
+        'get-cash-drawer-session',
+        'Get a single cash drawer session by id, including its full transaction list and reconciliation result',
+        { sessionId: z.string().describe('The cash drawer session UUID') },
+        async ({ sessionId }) => {
+          const result = await ctx.cashDrawerService.getSessionById(
+            ctx.businessId,
+            sessionId,
+          );
+          await ctx.audit('cash_drawer.session.read', 'cash_drawer', sessionId);
+          return {
+            content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+          };
+        },
+      );
+    }
   }
 
   if (ctx.hasPermission('billing:process_payment')) {
@@ -147,7 +156,14 @@ export function registerCashDrawerTools(server: McpServer, ctx: McpContext) {
           ),
         amount: z
           .number()
-          .describe('Transaction amount in the drawer currency'),
+          .min(-9_999_999.99)
+          .max(9_999_999.99)
+          .refine((n) => n !== 0 && Math.round(n * 100) === n * 100, {
+            message: 'Use a non-zero amount with at most 2 decimals',
+          })
+          .describe(
+            'Amount in the drawer currency (positive; only an adjustment may be negative)',
+          ),
         orderId: z.string().optional().describe('Related order UUID'),
         orderNumber: z
           .string()
@@ -167,6 +183,17 @@ export function registerCashDrawerTools(server: McpServer, ctx: McpContext) {
         paymentId,
         description,
       }) => {
+        if (amount < 0 && type !== 'adjustment') {
+          return {
+            content: [
+              {
+                type: 'text',
+                text: 'Only an adjustment may be negative. Send a positive amount; refund and payout already take cash out.',
+              },
+            ],
+            isError: true,
+          };
+        }
         const transaction: CashTransaction = {
           id: randomUUID(),
           type,
@@ -182,12 +209,15 @@ export function registerCashDrawerTools(server: McpServer, ctx: McpContext) {
           ctx.businessId,
           transaction,
         );
-        await ctx.audit(
-          'cash_drawer.transaction.record',
-          'cash_drawer',
-          transaction.id,
-          { type, amount },
-        );
+        // Nothing recorded (no open drawer): nothing to audit.
+        if (result) {
+          await ctx.audit(
+            'cash_drawer.transaction.record',
+            'cash_drawer',
+            transaction.id,
+            { type, amount },
+          );
+        }
         return {
           content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
         };

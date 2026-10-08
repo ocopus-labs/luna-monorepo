@@ -183,6 +183,50 @@ describe('getPaymentSummary — cash basis (BE-FIN-10, D2)', () => {
     expect(Object.keys(summary.byMethod)).toHaveLength(8);
   });
 
+  it('counts only payments in the business currency (no INR + USD sums)', async () => {
+    const db = createFakeMoneyDb({
+      restaurants: [IST_BIZ],
+      payments: [
+        pay('inr', '2026-10-05T10:00:00+05:30', { amount: 10_000 }),
+        pay('usd', '2026-10-05T11:00:00+05:30', {
+          amount: 50,
+          currency: 'USD',
+        }),
+      ],
+      refunds: [
+        refund('rf-usd', 'usd', '2026-10-05T12:00:00+05:30', { amount: 5 }),
+      ],
+    });
+    const { summary } = await serviceFor(db).getPaymentSummary('r-1', {
+      from: '2026-10-05',
+      to: '2026-10-05',
+    });
+    expect(summary).toMatchObject({
+      currency: 'INR',
+      grossAmount: 10_000,
+      refundedAmount: 0,
+      settledCount: 1,
+    });
+  });
+
+  it('pending gateway refunds are as of now, whatever day they started', async () => {
+    const db = createFakeMoneyDb({
+      restaurants: [IST_BIZ],
+      payments: [pay('old', '2026-10-01T10:00:00+05:30')],
+      refunds: [
+        refund('rf-p', 'old', '2026-10-01T12:00:00+05:30', {
+          amount: 40,
+          status: 'pending',
+        }),
+      ],
+    });
+    const { summary } = await serviceFor(db).getPaymentSummary('r-1', {
+      from: '2026-10-05',
+      to: '2026-10-05',
+    });
+    expect(summary.pendingRefundAmount).toBe(40);
+  });
+
   it('60 payments across pages give one summary (it is not a page total)', async () => {
     const payments = Array.from({ length: 60 }, (_, i) =>
       pay(`p${i}`, '2026-10-05T12:00:00+05:30', { amount: 10.1 }),
@@ -288,7 +332,11 @@ describe('getPayments (BE-FIN-04/-05/-25)', () => {
     const db = createFakeMoneyDb({
       restaurants: [IST_BIZ],
       payments: [
-        pay('mine', '2026-10-08T10:00:00+05:30', { processedBy: 'u-staff' }),
+        pay('mine', '2026-10-08T10:00:00+05:30', {
+          processedBy: 'u-staff',
+          gatewayPaymentId: 'pay_123',
+          receipt: { transactionReference: 'UTR 4021 8876' },
+        }),
         pay('before', '2026-10-08T08:00:00+05:30', { processedBy: 'u-staff' }),
         pay('theirs', '2026-10-08T10:30:00+05:30', { processedBy: 'u-other' }),
       ],
@@ -308,6 +356,10 @@ describe('getPayments (BE-FIN-04/-05/-25)', () => {
     expect(res.payments.map((p) => p.id)).toEqual(['mine']);
     expect(res.payments[0].customerName).toBe('R. K.');
     expect(res.payments[0].gatewayPaymentId).toBeNull();
+    expect(res.payments[0].transactionReference).toBeNull();
+    for (const key of ['customerInfo', 'receipt', 'idempotencyKey']) {
+      expect(res.payments[0]).not.toHaveProperty(key);
+    }
     expect(res).toMatchObject({
       scope: 'own_shift',
       window: { source: 'shift', end: null },
@@ -364,6 +416,47 @@ describe('exportPayments (BE-FIN-16)', () => {
     ]);
   });
 
+  it('a row that took no money (failed, pending, cancelled) has Net 0', async () => {
+    const db = createFakeMoneyDb({
+      restaurants: [IST_BIZ],
+      payments: [
+        pay('fail', '2026-10-05T10:00:00+05:30', {
+          status: 'failed',
+          amount: 1200,
+        }),
+        pay('self', '2026-10-05T10:05:00+05:30', {
+          status: 'pending',
+          amount: 600,
+        }),
+        pay('gone', '2026-10-05T10:10:00+05:30', {
+          status: 'cancelled',
+          amount: 300,
+        }),
+        pay('back', '2026-10-05T10:15:00+05:30', {
+          status: 'refunded',
+          amount: 500,
+        }),
+      ],
+      refunds: [
+        refund('rb', 'back', '2026-10-05T11:00:00+05:30', { amount: 500 }),
+      ],
+    });
+    const { rows } = await serviceFor(db).exportPayments('r-1', {});
+    const net = Object.fromEntries(
+      rows.map((r) => [r.paymentNumber, r.netAmount]),
+    );
+    expect(net).toEqual({
+      'PAY-fail': 0,
+      'PAY-self': 0,
+      'PAY-gone': 0,
+      'PAY-back': 0,
+    });
+    expect(rows.find((r) => r.paymentNumber === 'PAY-back')).toMatchObject({
+      amount: 500,
+      refundedAmount: 500,
+    });
+  });
+
   it('refuses more than the row limit with 413 EXPORT_TOO_LARGE', async () => {
     const db = createFakeMoneyDb({ restaurants: [IST_BIZ] });
     db.client.payment.count = jest.fn().mockResolvedValue(50_001);
@@ -373,6 +466,33 @@ describe('exportPayments (BE-FIN-16)', () => {
       status: 413,
       response: expect.objectContaining({ code: 'EXPORT_TOO_LARGE' }),
     });
+  });
+});
+
+describe('payment detail reads (PII)', () => {
+  const seed = () =>
+    createFakeMoneyDb({
+      restaurants: [IST_BIZ],
+      orders: [{ id: 'o-a', restaurantId: 'r-1' }],
+      payments: [pay('a', '2026-10-05T10:00:00+05:30')],
+    });
+
+  it('STAFF-level reads get the customer name only, never phone or email', async () => {
+    const db = seed();
+    const { payment } = await serviceFor(db).getPaymentById('r-1', 'a');
+    expect(payment.customerInfo).toEqual({ name: 'Rohit Kushwaha' });
+    const byOrder = await serviceFor(db).getPaymentsByOrder('r-1', 'o-a');
+    expect(byOrder.payments[0].customerInfo).toEqual({
+      name: 'Rohit Kushwaha',
+    });
+  });
+
+  it('revenue roles get the contact details', async () => {
+    const db = seed();
+    const { payment } = await serviceFor(db).getPaymentById('r-1', 'a', {
+      revealContact: true,
+    });
+    expect(payment.customerInfo).toMatchObject({ phone: '9999999999' });
   });
 });
 

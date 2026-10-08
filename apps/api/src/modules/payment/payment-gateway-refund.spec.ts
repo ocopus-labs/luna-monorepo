@@ -428,6 +428,41 @@ describe('processRefund through the gateway (ORD-05)', () => {
     expect(order()).toMatchObject({ paymentStatus: 'partially_refunded' });
   });
 
+  it('a cash refund takes the drawer lock last: orders, payments, then the drawer', async () => {
+    const { db, service } = setup({ payments: [rzpPayment()] });
+    const res = await service.processRefund('r-1', 'p-rzp', 'mgr-1', {
+      amount: 30,
+      idempotencyKey: rk(),
+      refundMethod: 'cash',
+    });
+    expect(db.lockLog).toEqual(['orders', 'payments', 'cash_drawer']);
+    expect(res).toMatchObject({ drawerRecorded: true });
+  });
+
+  it('a cash refund with no drawer open still refunds, and says the drawer did not record it (BE-FIN-24)', async () => {
+    const { db, service } = setup({
+      payments: [rzpPayment()],
+      cashDrawerSessions: [],
+    });
+    const res = await service.processRefund('r-1', 'p-rzp', 'mgr-1', {
+      amount: 30,
+      idempotencyKey: rk(),
+      refundMethod: 'cash',
+    });
+    expect(res).toMatchObject({ drawerRecorded: false, refundAmount: 30 });
+    expect(db.refunds[0]).toMatchObject({ status: 'completed' });
+  });
+
+  it('a refund that is not cash reports no drawer flag', async () => {
+    const { service } = setup({ payments: [rzpPayment()] });
+    const res = await service.processRefund('r-1', 'p-rzp', 'mgr-1', {
+      amount: 10,
+      idempotencyKey: rk(),
+      refundMethod: 'other',
+    });
+    expect(res).not.toHaveProperty('drawerRecorded');
+  });
+
   it('local refund: a pending gateway refund blocks every other refund on it (D4, BE-FIN-09)', async () => {
     const { db, service } = setup({
       payments: [rzpPayment()],

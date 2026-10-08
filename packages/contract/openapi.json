@@ -3093,9 +3093,9 @@
             "enum": [
               "label",
               "zone",
+              "window",
               "wall",
               "door",
-              "window",
               "bar_counter",
               "service_counter",
               "kitchen_pass",
@@ -5320,9 +5320,9 @@
             "enum": [
               "label",
               "zone",
+              "window",
               "wall",
               "door",
-              "window",
               "bar_counter",
               "service_counter",
               "kitchen_pass",
@@ -5416,9 +5416,9 @@
             "enum": [
               "label",
               "zone",
+              "window",
               "wall",
               "door",
-              "window",
               "bar_counter",
               "service_counter",
               "kitchen_pass",
@@ -9311,6 +9311,7 @@
             "type": "number"
           },
           "from": {
+            "description": "Only payments in `currency` (the business's) are counted.",
             "type": "string"
           },
           "grossAmount": {
@@ -9323,7 +9324,7 @@
             "type": "number"
           },
           "pendingRefundAmount": {
-            "description": "Gateway refunds started in the period whose outcome is still unknown.",
+            "description": "Gateway refunds whose outcome is still unknown, as of now (any start day).",
             "type": "number"
           },
           "pendingSelfReportAmount": {
@@ -9842,6 +9843,10 @@
         "properties": {
           "balanceDue": {
             "type": "number"
+          },
+          "drawerRecorded": {
+            "description": "Cash refunds only (BE-FIN-24): false when no cash drawer was open, so\nthis cash-out is in no drawer's reconciliation.",
+            "type": "boolean"
           },
           "gateway": {
             "description": "Set when the refund went back through a gateway.",
@@ -12403,9 +12408,9 @@
             "enum": [
               "label",
               "zone",
+              "window",
               "wall",
               "door",
-              "window",
               "bar_counter",
               "service_counter",
               "kitchen_pass",
@@ -17966,7 +17971,7 @@
           {
             "in": "query",
             "name": "limit",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -17974,7 +17979,7 @@
           {
             "in": "query",
             "name": "offset",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -25355,6 +25360,7 @@
             "name": "from",
             "required": false,
             "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
               "type": "string"
             }
           },
@@ -25364,6 +25370,7 @@
             "name": "to",
             "required": false,
             "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
               "type": "string"
             }
           },
@@ -25503,6 +25510,7 @@
             "name": "from",
             "required": false,
             "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
               "type": "string"
             }
           },
@@ -25511,6 +25519,7 @@
             "name": "to",
             "required": false,
             "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
               "type": "string"
             }
           },
@@ -25520,6 +25529,7 @@
             "name": "startDate",
             "required": false,
             "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
               "type": "string"
             }
           },
@@ -25529,6 +25539,7 @@
             "name": "endDate",
             "required": false,
             "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
               "type": "string"
             }
           }
@@ -25570,6 +25581,7 @@
             "description": ""
           }
         },
+        "summary": "Every member (the order page needs it); contact details for MANAGER+ / ACCOUNTANT only.",
         "tags": [
           "Payment"
         ]
@@ -25790,6 +25802,7 @@
             "name": "from",
             "required": false,
             "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
               "type": "string"
             }
           },
@@ -25799,6 +25812,7 @@
             "name": "to",
             "required": false,
             "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
               "type": "string"
             }
           },
@@ -25808,6 +25822,7 @@
             "name": "date",
             "required": false,
             "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
               "type": "string"
             }
           },
@@ -25902,6 +25917,7 @@
             "description": ""
           }
         },
+        "summary": "Every member (the payment sheet, the order page); contact details for MANAGER+ / ACCOUNTANT only.",
         "tags": [
           "Payment"
         ]
@@ -26009,7 +26025,7 @@
           {
             "in": "query",
             "name": "limit",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -26017,7 +26033,7 @@
           {
             "in": "query",
             "name": "offset",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }

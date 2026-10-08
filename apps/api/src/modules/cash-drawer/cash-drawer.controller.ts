@@ -21,6 +21,7 @@ import {
   DrawerHistoryResponseDto,
   DrawerSessionResponseDto,
 } from './dto';
+import { FinancePageQueryDto } from 'src/modules/payment/dto/payment-finance.dto';
 import {
   BusinessRoles,
   Sanitize,
@@ -90,10 +91,9 @@ export class CashDrawerController {
   )
   async getHistory(
     @Param('businessId') businessId: string,
-    @Query('limit') limit?: string,
-    @Query('offset') offset?: string,
+    @Query() query: FinancePageQueryDto,
   ) {
-    const pagination = clampPagination(limit, offset);
+    const pagination = clampPagination(query.limit, query.offset);
     return this.cashDrawerService.getHistory(businessId, pagination);
   }
 

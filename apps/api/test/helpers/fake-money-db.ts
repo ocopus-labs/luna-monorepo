@@ -25,7 +25,7 @@ import { Prisma } from '@prisma/client';
 
 type Row = Record<string, any>;
 type Where = Record<string, any>;
-export type LockTable = 'orders' | 'payments';
+export type LockTable = 'orders' | 'payments' | 'cash_drawer';
 
 let clock = Date.parse('2026-10-01T00:00:00.000Z');
 const tick = () => new Date((clock += 1000));
@@ -155,6 +155,7 @@ export function createFakeMoneyDb(seed: {
   const lockHooks: Record<LockTable, Array<(id: string) => void>> = {
     orders: [],
     payments: [],
+    cash_drawer: [],
   };
   const db: FakeMoneyDb = {
     orders: (seed.orders ?? []).map((o) => ({
@@ -166,6 +167,7 @@ export function createFakeMoneyDb(seed: {
     })),
     payments: (seed.payments ?? []).map((p) => ({
       deletedAt: null,
+      currency: 'INR',
       refunds: [],
       idempotencyKey: null,
       updatedAt: tick(),
@@ -284,6 +286,8 @@ export function createFakeMoneyDb(seed: {
       }
       // BE-FIN-03: the open drawer session lock (`restaurant_id = $1`).
       if (sql.includes('"cash_drawer_sessions"')) {
+        db.locks += 1;
+        db.lockLog.push('cash_drawer');
         const open = db.cashDrawerSessions.find(
           (c) => c.restaurantId === id && c.status === 'open',
         );

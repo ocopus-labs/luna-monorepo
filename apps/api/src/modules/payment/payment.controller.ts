@@ -33,6 +33,7 @@ import {
   RejectSelfReportDto,
 } from './dto';
 import {
+  FinancePageQueryDto,
   PaymentExportQueryDto,
   PaymentListQueryDto,
   PaymentListResponseDto,
@@ -239,22 +240,28 @@ export class PaymentController {
     return this.paymentService.getPaymentSummary(businessId, query);
   }
 
+  /** Every member (the order page needs it); contact details for MANAGER+ / ACCOUNTANT only. */
   @Get('order/:orderId')
   async getPaymentsByOrder(
     @Param('businessId') businessId: string,
     @Param('orderId') orderId: string,
-    @Session() session: UserSession,
+    @Req() req: { businessUser?: { role?: string } },
   ) {
-    return this.paymentService.getPaymentsByOrder(businessId, orderId);
+    return this.paymentService.getPaymentsByOrder(businessId, orderId, {
+      revealContact: canSeeRevenue(req?.businessUser?.role),
+    });
   }
 
+  /** Every member (the payment sheet, the order page); contact details for MANAGER+ / ACCOUNTANT only. */
   @Get(':paymentId')
   async getPaymentById(
     @Param('businessId') businessId: string,
     @Param('paymentId') paymentId: string,
-    @Session() session: UserSession,
+    @Req() req: { businessUser?: { role?: string } },
   ) {
-    return this.paymentService.getPaymentById(businessId, paymentId);
+    return this.paymentService.getPaymentById(businessId, paymentId, {
+      revealContact: canSeeRevenue(req?.businessUser?.role),
+    });
   }
 
   @Get(':paymentId/receipt')
@@ -379,11 +386,9 @@ export class PaymentController {
   async getRefunds(
     @Param('businessId') businessId: string,
     @Param('paymentId') paymentId: string,
-    @Session() session: UserSession,
-    @Query('limit') limit?: string,
-    @Query('offset') offset?: string,
+    @Query() query: FinancePageQueryDto,
   ) {
-    const pagination = clampPagination(limit, offset);
+    const pagination = clampPagination(query.limit, query.offset);
     return this.paymentService.getRefunds(businessId, paymentId, {
       limit: pagination.limit,
       offset: pagination.offset,

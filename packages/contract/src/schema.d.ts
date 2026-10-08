@@ -4341,6 +4341,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** Every member (the order page needs it); contact details for MANAGER+ / ACCOUNTANT only. */
         get: operations["PaymentController_getPaymentsByOrder"];
         put?: never;
         post?: never;
@@ -4467,6 +4468,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** Every member (the payment sheet, the order page); contact details for MANAGER+ / ACCOUNTANT only. */
         get: operations["PaymentController_getPaymentById"];
         put?: never;
         post?: never;
@@ -8433,7 +8435,7 @@ export interface components {
             color?: "info" | "muted" | "border" | "success" | "warning" | "foreground" | "primary" | "destructive" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | "chart-8" | null;
             height?: number;
             /** @enum {string} */
-            kind: "label" | "zone" | "wall" | "door" | "window" | "bar_counter" | "service_counter" | "kitchen_pass" | "cashier" | "pillar" | "plant" | "stairs" | "restroom" | "entrance";
+            kind: "label" | "zone" | "window" | "wall" | "door" | "bar_counter" | "service_counter" | "kitchen_pass" | "cashier" | "pillar" | "plant" | "stairs" | "restroom" | "entrance";
             /** @description Text drawn on it ("Bar", "Kitchen", "Exit"). */
             label?: string | null;
             /** @description Degrees clockwise about the centre, 0–359. */
@@ -9087,7 +9089,7 @@ export interface components {
             height: number;
             id: string;
             /** @enum {string} */
-            kind: "label" | "zone" | "wall" | "door" | "window" | "bar_counter" | "service_counter" | "kitchen_pass" | "cashier" | "pillar" | "plant" | "stairs" | "restroom" | "entrance";
+            kind: "label" | "zone" | "window" | "wall" | "door" | "bar_counter" | "service_counter" | "kitchen_pass" | "cashier" | "pillar" | "plant" | "stairs" | "restroom" | "entrance";
             label: string | null;
             restaurantId: string;
             /** @description Degrees clockwise about the centre, 0–359. */
@@ -9106,7 +9108,7 @@ export interface components {
             height: number;
             id?: string;
             /** @enum {string} */
-            kind: "label" | "zone" | "wall" | "door" | "window" | "bar_counter" | "service_counter" | "kitchen_pass" | "cashier" | "pillar" | "plant" | "stairs" | "restroom" | "entrance";
+            kind: "label" | "zone" | "window" | "wall" | "door" | "bar_counter" | "service_counter" | "kitchen_pass" | "cashier" | "pillar" | "plant" | "stairs" | "restroom" | "entrance";
             label?: string | null;
             rotation: number;
             width: number;
@@ -10279,11 +10281,12 @@ export interface components {
             byMethod: components["schemas"]["PaymentSummaryByMethodDto"];
             currency: string;
             failedCount: number;
+            /** @description Only payments in `currency` (the business's) are counted. */
             from: string;
             grossAmount: number;
             netAmount: number;
             pendingAmount: number;
-            /** @description Gateway refunds started in the period whose outcome is still unknown. */
+            /** @description Gateway refunds whose outcome is still unknown, as of now (any start day). */
             pendingRefundAmount: number;
             /** @description Customer self-reports awaiting confirmation; not counted in gross. */
             pendingSelfReportAmount: number;
@@ -10447,6 +10450,11 @@ export interface components {
         };
         RefundResponseDto: {
             balanceDue?: number;
+            /**
+             * @description Cash refunds only (BE-FIN-24): false when no cash drawer was open, so
+             *     this cash-out is in no drawer's reconciliation.
+             */
+            drawerRecorded?: boolean;
             /**
              * @description Set when the refund went back through a gateway.
              * @enum {string}
@@ -11235,7 +11243,7 @@ export interface components {
             color?: "info" | "muted" | "border" | "success" | "warning" | "foreground" | "primary" | "destructive" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | "chart-8" | null;
             height?: number;
             /** @enum {string} */
-            kind?: "label" | "zone" | "wall" | "door" | "window" | "bar_counter" | "service_counter" | "kitchen_pass" | "cashier" | "pillar" | "plant" | "stairs" | "restroom" | "entrance";
+            kind?: "label" | "zone" | "window" | "wall" | "door" | "bar_counter" | "service_counter" | "kitchen_pass" | "cashier" | "pillar" | "plant" | "stairs" | "restroom" | "entrance";
             /** @description Text drawn on it ("Bar", "Kitchen", "Exit"). */
             label?: string | null;
             /** @description Degrees clockwise about the centre, 0–359. */
@@ -14465,9 +14473,9 @@ export interface operations {
     };
     CashDrawerController_getHistory: {
         parameters: {
-            query: {
-                limit: string;
-                offset: string;
+            query?: {
+                limit?: string;
+                offset?: string;
             };
             header?: never;
             path: {
@@ -19256,9 +19264,9 @@ export interface operations {
     };
     PaymentController_getRefunds: {
         parameters: {
-            query: {
-                limit: string;
-                offset: string;
+            query?: {
+                limit?: string;
+                offset?: string;
             };
             header?: never;
             path: {

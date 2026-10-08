@@ -796,9 +796,9 @@ export const zCreateFloorFixtureDto = z.object({
     kind: z.enum([
         'label',
         'zone',
+        'window',
         'wall',
         'door',
-        'window',
         'bar_counter',
         'service_counter',
         'kitchen_pass',
@@ -1260,9 +1260,9 @@ export const zFloorFixtureResponseDto = z.object({
     kind: z.enum([
         'label',
         'zone',
+        'window',
         'wall',
         'door',
-        'window',
         'bar_counter',
         'service_counter',
         'kitchen_pass',
@@ -1341,9 +1341,9 @@ export const zFloorLayoutFixtureDto = z.object({
     kind: z.enum([
         'label',
         'zone',
+        'window',
         'wall',
         'door',
-        'window',
         'bar_counter',
         'service_counter',
         'kitchen_pass',
@@ -2654,6 +2654,7 @@ export const zRedeemPointsDto = z.object({
 
 export const zRefundResponseDto = z.object({
     balanceDue: z.number().optional(),
+    drawerRecorded: z.boolean().optional(),
     gateway: z.enum(['razorpay', 'stripe']).optional(),
     gatewayRefundId: z.string().optional(),
     gatewayRefundStatus: z.string().optional(),
@@ -3587,9 +3588,9 @@ export const zUpdateFloorFixtureDto = z.object({
     kind: z.enum([
         'label',
         'zone',
+        'window',
         'wall',
         'door',
-        'window',
         'bar_counter',
         'service_counter',
         'kitchen_pass',
@@ -4826,8 +4827,8 @@ export const zCashDrawerControllerGetHistoryPath = z.object({
 });
 
 export const zCashDrawerControllerGetHistoryQuery = z.object({
-    limit: z.string(),
-    offset: z.string()
+    limit: z.string().optional(),
+    offset: z.string().optional()
 });
 
 export const zCashDrawerControllerGetHistoryResponse = zDrawerHistoryResponseDto;
@@ -6313,8 +6314,8 @@ export const zPaymentControllerGetPaymentsQuery = z.object({
         'partially_refunded',
         'refunded'
     ]).optional(),
-    from: z.string().optional(),
-    to: z.string().optional(),
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     scope: z.enum(['own_shift']).optional(),
     limit: z.string().optional(),
     offset: z.string().optional()
@@ -6353,10 +6354,10 @@ export const zPaymentControllerExportPaymentsQuery = z.object({
         'partially_refunded',
         'refunded'
     ]).optional(),
-    from: z.string().optional(),
-    to: z.string().optional(),
-    startDate: z.string().optional(),
-    endDate: z.string().optional()
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional()
 });
 
 export const zPaymentControllerGetPaymentsByOrderPath = z.object({
@@ -6405,9 +6406,9 @@ export const zPaymentControllerGetPaymentSummaryPath = z.object({
 });
 
 export const zPaymentControllerGetPaymentSummaryQuery = z.object({
-    from: z.string().optional(),
-    to: z.string().optional(),
-    date: z.string().optional(),
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     period: z.enum([
         'today',
         'yesterday',
@@ -6450,8 +6451,8 @@ export const zPaymentControllerGetRefundsPath = z.object({
 });
 
 export const zPaymentControllerGetRefundsQuery = z.object({
-    limit: z.string(),
-    offset: z.string()
+    limit: z.string().optional(),
+    offset: z.string().optional()
 });
 
 export const zPaymentControllerGetRefundsResponse = zPaymentRefundListResponseDto;
