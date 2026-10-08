@@ -1,0 +1,301 @@
+<script lang="ts">
+  import {
+    ApiError,
+    closeDrawer,
+    toMinorUnits,
+    toPresentedError,
+    type DrawerSessionDetail,
+    type PolicyClient,
+  } from '@ocopus/client-core';
+  import {
+    denominationTotalMinor,
+    denominationsFor,
+    drawerNoteRequired,
+    DRAWER_NOTE_MAX_LENGTH,
+  } from '@ocopus/domain';
+  import {
+    Alert,
+    Button,
+    DenominationCounter,
+    Field,
+    Icon,
+    MoneyInput,
+    SegmentedControl,
+    Sheet,
+    Textarea,
+    cn,
+  } from '@ocopus/ui';
+  import { differenceView, money } from './format';
+
+  /**
+   * Close the drawer (finance-brief §5.2, FIN-FR-25/-26). Two modes, each
+   * keeping its own value: count notes and coins, or enter the total. The
+   * result line compares with the server's expected amount, except in a
+   * blind count (D7), where STAFF see what they counted and the difference
+   * only on the confirm step. A note is required at a difference of ₹100 or
+   * more (D6). The server re-checks all of it; a close that lost the race
+   * says "Someone else closed this drawer".
+   */
+  interface Props {
+    open: boolean;
+    businessId: string;
+    session: DrawerSessionDetail;
+    currency: string;
+    blind: boolean;
+    client: PolicyClient;
+    onClosed: (session: DrawerSessionDetail) => void;
+    onConflict: () => void;
+  }
+  let {
+    open = $bindable(false),
+    businessId,
+    session,
+    currency,
+    blind,
+    client,
+    onClosed,
+    onConflict,
+  }: Props = $props();
+
+  const set = $derived(denominationsFor(currency));
+  const rows = $derived(
+    (set ?? []).map((d) => ({
+      key: d.key,
+      kind: d.kind,
+      label: money(d.value, currency).replace(/\.00$/, ''),
+    })),
+  );
+
+  let mode = $state<'count' | 'total'>('count');
+  let counts = $state<Record<string, number>>({});
+  let totalText = $state('');
+  let notes = $state('');
+  let step = $state<'count' | 'confirm'>('count');
+  let busy = $state(false);
+  let error = $state<string | null>(null);
+  let noteError = $state(false);
+  let cancelRef = $state<HTMLButtonElement | null>(null);
+
+  $effect(() => {
+    if (open) {
+      mode = set ? 'count' : 'total';
+      counts = {};
+      totalText = '';
+      notes = '';
+      step = 'count';
+      error = null;
+      noteError = false;
+    }
+  });
+
+  /** What was counted, in minor units (the denomination sum is the shared domain rule the server re-checks). */
+  const countedMinor = $derived.by<number | null>(() => {
+    if (mode === 'count') return set ? denominationTotalMinor(counts, set) : null;
+    try {
+      return totalText.trim() ? Number(toMinorUnits(totalText, currency)) : null;
+    } catch {
+      return null;
+    }
+  });
+  const expectedMinor = $derived(Math.round(session.expectedAmount * 100));
+  const differenceMinor = $derived(countedMinor === null ? null : countedMinor - expectedMinor);
+  const diff = $derived(
+    differenceMinor === null ? null : differenceView(differenceMinor / 100, currency),
+  );
+  const needsNote = $derived(
+    differenceMinor !== null && drawerNoteRequired(differenceMinor / 100, currency),
+  );
+  const toneText = {
+    success: 'text-success',
+    warning: 'text-warning-soft-foreground',
+    destructive: 'text-destructive',
+    neutral: 'text-muted-foreground',
+  } as const;
+
+  function review() {
+    error = null;
+    if (countedMinor === null) {
+      error =
+        mode === 'count' ? 'Count at least one note or coin.' : 'Enter the total you counted.';
+      return;
+    }
+    // Staff counting blind see the difference only now, so the note rule waits for this step.
+    if (!blind && needsNote && !notes.trim()) {
+      noteError = true;
+      return;
+    }
+    step = 'confirm';
+    queueMicrotask(() => cancelRef?.focus());
+  }
+
+  async function submit() {
+    if (countedMinor === null || busy) return;
+    if (needsNote && !notes.trim()) {
+      noteError = true;
+      return;
+    }
+    busy = true;
+    error = null;
+    try {
+      const closed = await closeDrawer(client, businessId, {
+        actualAmount: countedMinor / 100,
+        ...(mode === 'count'
+          ? { denominations: Object.fromEntries(Object.entries(counts).filter(([, n]) => n > 0)) }
+          : {}),
+        ...(notes.trim() ? { notes: notes.trim() } : {}),
+        sessionId: session.id,
+      });
+      open = false;
+      onClosed(closed);
+    } catch (e) {
+      if (e instanceof ApiError && e.code === 'DRAWER_NOT_OPEN') {
+        open = false;
+        onConflict();
+      } else if (e instanceof ApiError && e.code === 'DRAWER_NOTE_REQUIRED') {
+        noteError = true;
+        error = toPresentedError(e).message;
+      } else {
+        error = toPresentedError(e).message;
+      }
+    } finally {
+      busy = false;
+    }
+  }
+</script>
+
+<Sheet.Root bind:open>
+  <Sheet.Content side="right" class="flex w-[min(30rem,100%)] flex-col gap-0 p-0 max-sm:w-full">
+    <header class="flex flex-col gap-1 border-b px-6 pt-6 pb-4">
+      <Sheet.Title class="text-[1.25rem] leading-7 font-semibold tracking-tight">
+        {step === 'confirm' ? 'Close the drawer?' : 'Close drawer'}
+      </Sheet.Title>
+      <Sheet.Description class="text-[0.8125rem] text-muted-foreground">
+        {#if step === 'confirm'}Check the figures. Closing can’t be undone.
+        {:else if blind}Count what’s in the drawer. You’ll see how it compares before you close.
+        {:else}Expected {money(session.expectedAmount, currency)} from the ledger.{/if}
+      </Sheet.Description>
+    </header>
+
+    {#if step === 'count'}
+      <div class="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5">
+        {#if set}
+          <SegmentedControl
+            value={mode}
+            size="touch"
+            block
+            options={[
+              { value: 'count', label: 'Count notes and coins' },
+              { value: 'total', label: 'Enter total' },
+            ]}
+            onValueChange={(v) => (mode = v === 'total' ? 'total' : 'count')}
+            aria-label="How to count"
+          />
+        {/if}
+        {#if mode === 'count' && set}
+          <DenominationCounter
+            denominations={rows}
+            bind:counts
+            lineTotal={(k, n) => money((set.find((d) => d.key === k)?.value ?? 0) * n, currency)}
+          />
+        {:else}
+          <Field.Root required>
+            <Field.Label>Counted total</Field.Label>
+            <MoneyInput bind:value={totalText} {currency} class="h-12 text-lg" />
+            {#if !set}<Field.Description
+                >{currency} has no note and coin list, so enter the total.</Field.Description
+              >{/if}
+          </Field.Root>
+        {/if}
+
+        <Field.Root
+          invalid={noteError && needsNote && !notes.trim()}
+          required={!blind && needsNote}
+        >
+          <Field.Label>Notes{!blind && needsNote ? '' : ' (optional)'}</Field.Label>
+          <Textarea
+            bind:value={notes}
+            rows={3}
+            maxlength={DRAWER_NOTE_MAX_LENGTH}
+            placeholder="Say what happened (e.g. change given from tips)"
+          />
+          {#if noteError && needsNote && !notes.trim()}
+            <Field.Error>A difference of {money(100, currency)} or more needs a note.</Field.Error>
+          {:else}
+            <Field.Description>{notes.length}/{DRAWER_NOTE_MAX_LENGTH}</Field.Description>
+          {/if}
+        </Field.Root>
+        {#if error}<Alert tone="destructive">{error}</Alert>{/if}
+      </div>
+
+      <footer class="flex flex-col gap-3 border-t px-6 py-4" aria-live="polite">
+        <p
+          class="flex flex-wrap items-baseline justify-between gap-2 text-[0.9375rem] tabular-nums"
+        >
+          <span class="text-muted-foreground"
+            >Counted <span class="font-semibold text-foreground"
+              >{countedMinor === null ? '—' : money(countedMinor / 100, currency)}</span
+            ></span
+          >
+          {#if !blind && diff}
+            <span class={cn('inline-flex items-center gap-1 font-semibold', toneText[diff.tone])}>
+              {#if diff.icon}<Icon name={diff.icon} size={16} />{/if}{diff.label}
+            </span>
+          {/if}
+        </p>
+        <div class="flex justify-end gap-2">
+          <Button variant="outline" size="touch" onclick={() => (open = false)}>Cancel</Button>
+          <Button size="touch" onclick={review}>Close drawer</Button>
+        </div>
+      </footer>
+    {:else}
+      <div class="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5">
+        <dl class="divide-y border-y text-[0.9375rem] tabular-nums">
+          <div class="flex justify-between py-3">
+            <dt class="text-muted-foreground">Expected</dt>
+            <dd class="text-foreground">{money(session.expectedAmount, currency)}</dd>
+          </div>
+          <div class="flex justify-between py-3">
+            <dt class="text-muted-foreground">Counted</dt>
+            <dd class="text-foreground">{money((countedMinor ?? 0) / 100, currency)}</dd>
+          </div>
+          <div class="flex justify-between py-3">
+            <dt class="font-medium text-foreground">Difference</dt>
+            <dd
+              class={cn(
+                'inline-flex items-center gap-1 font-semibold',
+                diff ? toneText[diff.tone] : '',
+              )}
+            >
+              {#if diff?.icon}<Icon name={diff.icon} size={16} />{/if}{diff?.label}
+            </dd>
+          </div>
+        </dl>
+        {#if blind && needsNote}
+          <Field.Root invalid={noteError && !notes.trim()} required>
+            <Field.Label>Notes</Field.Label>
+            <Textarea
+              bind:value={notes}
+              rows={3}
+              maxlength={DRAWER_NOTE_MAX_LENGTH}
+              placeholder="Say what happened (e.g. change given from tips)"
+            />
+            {#if noteError && !notes.trim()}<Field.Error
+                >A difference of {money(100, currency)} or more needs a note.</Field.Error
+              >{/if}
+          </Field.Root>
+        {:else if notes.trim()}
+          <p class="text-[0.875rem] text-muted-foreground">Note: {notes.trim()}</p>
+        {/if}
+        {#if error}<Alert tone="destructive">{error}</Alert>{/if}
+      </div>
+      <footer class="flex justify-end gap-2 border-t px-6 py-4">
+        <Button bind:ref={cancelRef} variant="outline" size="touch" onclick={() => (step = 'count')}
+          >Back</Button
+        >
+        <Button size="touch" disabled={busy} onclick={submit}
+          >{busy ? 'Closing…' : 'Close drawer'}</Button
+        >
+      </footer>
+    {/if}
+  </Sheet.Content>
+</Sheet.Root>

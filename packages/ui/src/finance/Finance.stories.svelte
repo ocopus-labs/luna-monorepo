@@ -1,0 +1,141 @@
+<script module lang="ts">
+  import { defineMeta } from '@storybook/addon-svelte-csf';
+  import DenominationCounter from './DenominationCounter.svelte';
+  import FigureStrip from './FigureStrip.svelte';
+  import LedgerTable from './LedgerTable.svelte';
+  import PeriodStepper from './PeriodStepper.svelte';
+  import StackedBar from '../charts/StackedBar.svelte';
+
+  const { Story } = defineMeta({ title: 'Finance/Components', tags: ['autodocs'] });
+
+  const VALUES: Record<string, number> = {
+    note_500: 500,
+    note_200: 200,
+    note_100: 100,
+    coin_10: 10,
+    coin_5: 5,
+  };
+</script>
+
+<script lang="ts">
+  let counts = $state<Record<string, number>>({ note_500: 12, note_100: 14, coin_5: 4 });
+</script>
+
+<Story name="FigureStrip">
+  {#snippet template()}
+    <FigureStrip
+      label="Payments, Today, 8 Oct"
+      caption="Today, 8 Oct · as of 14:05"
+      lead={{
+        id: 'net',
+        label: 'Net takings',
+        value: '₹48,250.00',
+        hint: '₹49,450.00 taken, −₹1,200.00 refunded',
+      }}
+      figures={[
+        { id: 'refunded', label: 'Refunded', value: '−₹1,200.00', hint: '4 refunds' },
+        {
+          id: 'pending',
+          label: 'Pending self-reports',
+          value: '₹600.00',
+          hint: 'awaiting confirmation',
+          pending: true,
+        },
+        { id: 'count', label: 'Payments', value: '132', hint: '2 failed' },
+      ]}
+    />
+  {/snippet}
+</Story>
+
+<Story name="FigureStrip loading">
+  {#snippet template()}
+    <FigureStrip
+      label="Payments"
+      loading
+      lead={{ id: 'net', label: 'Net takings', value: null }}
+      figures={[{ id: 'a', label: 'Refunded', value: null }]}
+    />
+  {/snippet}
+</Story>
+
+<Story name="PeriodStepper">
+  {#snippet template()}
+    <PeriodStepper
+      label="Today, 8 Oct"
+      from="2026-10-08"
+      to="2026-10-08"
+      max="2026-10-08"
+      presets={[
+        { id: 'today', label: 'Today' },
+        { id: 'yesterday', label: 'Yesterday' },
+        { id: 'this_week', label: 'This week' },
+        { id: 'this_month', label: 'This month' },
+        { id: 'last_month', label: 'Last month' },
+      ]}
+      activePreset="today"
+      nextDisabled
+      onPrev={() => {}}
+      onNext={() => {}}
+      onPreset={() => {}}
+      onCustom={() => {}}
+    />
+  {/snippet}
+</Story>
+
+<Story name="StackedBar (method mix, pending hatched)">
+  {#snippet template()}
+    <div class="max-w-3xl">
+      <StackedBar
+        label="Payments by method"
+        total={49450}
+        segments={[
+          { id: 'cash', label: 'Cash', value: 18420, display: '₹18,420.00', tone: 1 },
+          { id: 'upi', label: 'UPI', value: 22100, display: '₹22,100.00', tone: 2 },
+          { id: 'card', label: 'Card', value: 8330, display: '₹8,330.00', tone: 3 },
+          {
+            id: 'self',
+            label: 'Self-reports',
+            value: 600,
+            display: '₹600.00',
+            tone: 'warning',
+            pending: true,
+          },
+        ]}
+      />
+    </div>
+  {/snippet}
+</Story>
+
+<Story name="LedgerTable">
+  {#snippet template()}
+    <div class="max-w-xl">
+      <LedgerTable
+        caption="Reconciliation"
+        rows={[
+          { id: 'open', label: 'Opening float', amount: '₹2,000.00' },
+          { id: 'sales', label: 'Cash sales', count: '38', amount: '+₹6,420.00' },
+          { id: 'refunds', label: 'Cash refunds', count: '2', amount: '−₹600.00' },
+        ]}
+        total={{ label: 'Expected in drawer', amount: '₹7,820.00' }}
+      />
+    </div>
+  {/snippet}
+</Story>
+
+<Story name="DenominationCounter">
+  {#snippet template()}
+    <div class="max-w-md">
+      <DenominationCounter
+        denominations={[
+          { key: 'note_500', label: '₹500', kind: 'note' },
+          { key: 'note_200', label: '₹200', kind: 'note' },
+          { key: 'note_100', label: '₹100', kind: 'note' },
+          { key: 'coin_10', label: '₹10', kind: 'coin' },
+          { key: 'coin_5', label: '₹5', kind: 'coin' },
+        ]}
+        bind:counts
+        lineTotal={(k, n) => `₹${((VALUES[k] ?? 0) * n).toLocaleString('en-IN')}.00`}
+      />
+    </div>
+  {/snippet}
+</Story>
