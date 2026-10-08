@@ -602,7 +602,8 @@ export class AppointmentService {
    */
   private async assertStaffInTenant(restaurantId: string, staffId: string) {
     const staff = await this.prisma.businessUser.findFirst({
-      where: { id: staffId, restaurantId },
+      // Removed members keep their row for history (BE-TEAM-11) but take no bookings.
+      where: { id: staffId, restaurantId, status: { not: 'removed' } },
       select: { id: true },
     });
     if (!staff) {

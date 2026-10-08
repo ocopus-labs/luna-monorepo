@@ -100,6 +100,7 @@ export class ScheduleController {
   // ============ SHIFT TEMPLATE ENDPOINTS ============
 
   @Post('templates')
+  @HttpCode(HttpStatus.OK)
   @ApiOkResponse({ type: ShiftTemplateResponseDto })
   @BusinessRoles(...MANAGERS)
   async createTemplate(
@@ -170,6 +171,7 @@ export class ScheduleController {
   // ============ SHIFT ENDPOINTS ============
 
   @Post('shifts')
+  @HttpCode(HttpStatus.OK)
   @ApiOkResponse({ type: ScheduleShiftResponseDto })
   @BusinessRoles(...MANAGERS)
   async createShift(
@@ -188,6 +190,7 @@ export class ScheduleController {
   }
 
   @Post('shifts/bulk')
+  @HttpCode(HttpStatus.OK)
   @ApiOkResponse({ type: BulkShiftResultDto })
   @BusinessRoles(...MANAGERS)
   async bulkCreateShifts(
@@ -254,9 +257,18 @@ export class ScheduleController {
   async getRoster(
     @Param('businessId') businessId: string,
     @Query() query: ScheduleRangeQueryDto,
+    @CurrentBusinessUser() member: RequestBusinessUser,
   ): Promise<RosterResponseDto> {
     const { start, end } = parseRange(query);
-    const roster = await this.scheduleService.getRoster(businessId, start, end);
+    const roster = await this.scheduleService.getRoster(
+      businessId,
+      start,
+      end,
+      {
+        businessUserId: member?.id,
+        seesAllNotes: (MANAGERS as readonly string[]).includes(member?.role),
+      },
+    );
     return { roster };
   }
 
@@ -281,6 +293,7 @@ export class ScheduleController {
   // ============ LEAVE REQUEST ENDPOINTS ============
 
   @Post('leave-requests')
+  @HttpCode(HttpStatus.OK)
   @ApiOkResponse({ type: LeaveRequestResponseDto })
   @BusinessRoles(...ROSTER_READERS)
   async createLeaveRequest(

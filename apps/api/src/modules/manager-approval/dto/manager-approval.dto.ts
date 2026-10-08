@@ -9,10 +9,11 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import { ORDER_DISCOUNT_TYPES, PIN_PATTERN } from '@ocopus/domain';
+import { ORDER_DISCOUNT_TYPES } from '@ocopus/domain';
 
-/** Verifying accepts 4 to 8 digits: PINs set before BE-TEAM-28 may be longer. */
-const PIN = /^\d{4,8}$/;
+// Verifying accepts 4 to 8 digits (PINs set before BE-TEAM-28 may be
+// longer); a new PIN is 4 to 6 (`PIN_PATTERN` in @ocopus/domain). Literal
+// regexes so the swagger plugin puts them in the contract.
 const PIN_MESSAGE = 'A PIN is 4 to 8 digits';
 /** A new PIN is 4 to 6 digits (D15, BE-TEAM-28). */
 const NEW_PIN_MESSAGE = 'A PIN is 4 to 6 digits';
@@ -20,13 +21,13 @@ const NEW_PIN_MESSAGE = 'A PIN is 4 to 6 digits';
 export class SetManagerPinDto {
   /** The new PIN: 4 to 6 digits, not a repeated or sequential run. */
   @IsString()
-  @Matches(PIN_PATTERN, { message: NEW_PIN_MESSAGE })
+  @Matches(/^\d{4,6}$/, { message: NEW_PIN_MESSAGE })
   pin: string;
 
   /** Required when changing an existing PIN. */
   @IsOptional()
   @IsString()
-  @Matches(PIN, { message: PIN_MESSAGE })
+  @Matches(/^\d{4,8}$/, { message: PIN_MESSAGE })
   currentPin?: string;
 }
 
@@ -46,7 +47,7 @@ export class RequestManagerApprovalDto {
   approverMemberId: string;
 
   @IsString()
-  @Matches(PIN, { message: PIN_MESSAGE })
+  @Matches(/^\d{4,8}$/, { message: PIN_MESSAGE })
   pin: string;
 
   /** The exact discount being approved; the token is valid for it only. */
@@ -62,7 +63,7 @@ export class RequestManagerApprovalDto {
 
 export class ManagerApprovalResponseApproverDto {
   memberId: string;
-  name?: string | null;
+  name: string | null;
 }
 
 export class ManagerApprovalResponseDto {
@@ -74,7 +75,7 @@ export class ManagerApprovalResponseDto {
 
 export class ManagerApproverDto {
   memberId: string;
-  name?: string | null;
+  name: string | null;
   role: string;
   /** Too many wrong PINs; locked for a while. */
   locked: boolean;

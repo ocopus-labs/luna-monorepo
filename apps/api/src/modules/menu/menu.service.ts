@@ -781,7 +781,11 @@ export class MenuService {
 
     if (dto.eligibleStaffIds?.length) {
       const found = await this.prisma.businessUser.findMany({
-        where: { restaurantId: businessId, id: { in: dto.eligibleStaffIds } },
+        where: {
+          restaurantId: businessId,
+          id: { in: dto.eligibleStaffIds },
+          status: { not: 'removed' },
+        },
         select: { id: true },
       });
       const known = new Set(found.map((m) => m.id));

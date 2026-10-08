@@ -157,7 +157,10 @@ const makeService = (
       deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
       findFirst: jest.fn().mockResolvedValue(null),
     },
-    teamInvitation: { count: jest.fn().mockResolvedValue(0) },
+    teamInvitation: {
+      count: jest.fn().mockResolvedValue(0),
+      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
     $transaction: jest.fn((arg: unknown) =>
       typeof arg === 'function'
         ? (arg as (tx: unknown) => unknown)(prisma)
@@ -654,6 +657,19 @@ describe('BE-TEAM-11: removal keeps history', () => {
     );
   });
 
+  it('a member losing standing cancels the invitations they sent', async () => {
+    const { service, prisma } = makeService([row('bu-m2', 'u-m2', 'manager')]);
+    await service.suspend('b-1', 'bu-m2', OWNER);
+    expect(prisma.teamInvitation.updateMany).toHaveBeenCalledWith({
+      where: {
+        restaurantId: 'b-1',
+        invitedByUserId: 'u-m2',
+        status: 'pending',
+      },
+      data: { status: 'cancelled', cancelledAt: expect.any(Date) },
+    });
+  });
+
   it('suspending closes the open clock shift', async () => {
     const { service, prisma } = makeService([row('bu-s', 'u-s', 'staff')]);
     prisma.staffShift.findFirst.mockResolvedValue({
@@ -750,14 +766,14 @@ describe('BE-TEAM-29 / D8: staff see colleagues without email or permissions', (
 
   it('staff search matches names only; removed members are never listed', async () => {
     const { service, prisma } = makeService([]);
-    await service.findAll('b-1', { q: 'priya', viewerRole: 'staff' });
+    await service.findAll('b-1', { q: 'priya', includeEmailSearch: false });
     const args = prisma.businessUser.findMany.mock.calls[0][0];
     expect(args.where.status).toEqual({ not: 'removed' });
     expect(args.where.user.OR).toEqual([
       { name: { contains: 'priya', mode: 'insensitive' } },
     ]);
 
-    await service.findAll('b-1', { q: 'priya', viewerRole: 'manager' });
+    await service.findAll('b-1', { q: 'priya', includeEmailSearch: true });
     const args2 = prisma.businessUser.findMany.mock.calls[1][0];
     expect(args2.where.user.OR).toHaveLength(2);
   });

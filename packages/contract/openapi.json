@@ -582,6 +582,7 @@
             "items": {
               "$ref": "#/components/schemas/CreateShiftDto"
             },
+            "maxItems": 200,
             "minItems": 1,
             "type": "array"
           }
@@ -2052,6 +2053,7 @@
       "ClockOutDto": {
         "properties": {
           "notes": {
+            "maxLength": 500,
             "type": "string"
           }
         },
@@ -2372,6 +2374,7 @@
             "type": "string"
           },
           "reason": {
+            "maxLength": 500,
             "type": "string"
           }
         },
@@ -3280,6 +3283,7 @@
         "properties": {
           "endDate": {
             "description": "Date key, on or after `startDate`.",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
             "type": "string"
           },
           "reason": {
@@ -3288,6 +3292,7 @@
           },
           "startDate": {
             "description": "Date key, `YYYY-MM-DD`.",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
             "type": "string"
           },
           "type": {
@@ -4001,6 +4006,7 @@
         "properties": {
           "breakMinutes": {
             "description": "0–120, and shorter than the shift.",
+            "maximum": 120,
             "minimum": 0,
             "type": "number"
           },
@@ -4010,9 +4016,11 @@
           },
           "date": {
             "description": "Business date key, `YYYY-MM-DD`.",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
             "type": "string"
           },
           "endTime": {
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
             "type": "string"
           },
           "notes": {
@@ -4020,6 +4028,7 @@
             "type": "string"
           },
           "startTime": {
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
             "type": "string"
           },
           "templateId": {
@@ -4038,6 +4047,7 @@
         "properties": {
           "breakMinutes": {
             "description": "0–120, and shorter than the shift.",
+            "maximum": 120,
             "minimum": 0,
             "type": "number"
           },
@@ -4047,6 +4057,7 @@
           },
           "endTime": {
             "description": "`HH:mm`, 24 h; at or before `startTime` means it ends the next day.",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
             "type": "string"
           },
           "name": {
@@ -4055,6 +4066,7 @@
           },
           "startTime": {
             "description": "`HH:mm`, 24 h.",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
             "type": "string"
           }
         },
@@ -5474,6 +5486,7 @@
             "$ref": "#/components/schemas/InvitationBusinessDto"
           },
           "email": {
+            "description": "The invited email, only while the invitation is pending.",
             "type": "string"
           },
           "expiresAt": {
@@ -5502,7 +5515,6 @@
         },
         "required": [
           "status",
-          "email",
           "role",
           "roleLabel",
           "business",
@@ -5563,6 +5575,7 @@
           },
           "message": {
             "description": "A note included in the invitation email.",
+            "maxLength": 500,
             "type": "string"
           },
           "role": {
@@ -5975,7 +5988,8 @@
           }
         },
         "required": [
-          "memberId"
+          "memberId",
+          "name"
         ],
         "type": "object"
       },
@@ -6019,6 +6033,7 @@
         },
         "required": [
           "memberId",
+          "name",
           "role",
           "locked"
         ],
@@ -8398,8 +8413,8 @@
           },
           "status": {
             "enum": [
-              "cancelled",
               "pending",
+              "cancelled",
               "failed",
               "completed",
               "partially_refunded",
@@ -9158,6 +9173,7 @@
             "type": "string"
           },
           "pin": {
+            "pattern": "^\\d{4,8}$",
             "type": "string"
           }
         },
@@ -9589,10 +9605,12 @@
         "properties": {
           "currentPin": {
             "description": "Required when changing an existing PIN.",
+            "pattern": "^\\d{4,8}$",
             "type": "string"
           },
           "pin": {
             "description": "The new PIN: 4 to 6 digits, not a repeated or sequential run.",
+            "pattern": "^\\d{4,6}$",
             "type": "string"
           }
         },
@@ -10048,6 +10066,7 @@
         "properties": {
           "reason": {
             "description": "Why, for the audit trail (BE-TEAM-16: at most 500 characters).",
+            "maxLength": 500,
             "type": "string"
           }
         },
@@ -12297,6 +12316,7 @@
       "UpdateShiftDto": {
         "properties": {
           "breakMinutes": {
+            "maximum": 120,
             "minimum": 0,
             "type": "number"
           },
@@ -12304,9 +12324,11 @@
             "type": "string"
           },
           "date": {
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
             "type": "string"
           },
           "endTime": {
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
             "type": "string"
           },
           "notes": {
@@ -12314,6 +12336,7 @@
             "type": "string"
           },
           "startTime": {
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
             "type": "string"
           },
           "templateId": {
@@ -12327,6 +12350,7 @@
         "properties": {
           "breakMinutes": {
             "description": "0–120, and shorter than the shift.",
+            "maximum": 120,
             "minimum": 0,
             "type": "number"
           },
@@ -12336,6 +12360,7 @@
           },
           "endTime": {
             "description": "`HH:mm`, 24 h; at or before `startTime` means it ends the next day.",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
             "type": "string"
           },
           "name": {
@@ -12344,6 +12369,7 @@
           },
           "startTime": {
             "description": "`HH:mm`, 24 h.",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
             "type": "string"
           }
         },
@@ -26155,6 +26181,7 @@
             "name": "date",
             "required": true,
             "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
               "type": "string"
             }
           },
@@ -26163,6 +26190,7 @@
             "name": "startTime",
             "required": true,
             "schema": {
+              "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
               "type": "string"
             }
           },
@@ -26171,6 +26199,7 @@
             "name": "endTime",
             "required": true,
             "schema": {
+              "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
               "type": "string"
             }
           },
@@ -26219,8 +26248,8 @@
             "schema": {
               "enum": [
                 "approved",
-                "cancelled",
                 "pending",
+                "cancelled",
                 "rejected"
               ],
               "type": "string"
@@ -26231,6 +26260,7 @@
             "name": "startDate",
             "required": false,
             "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
               "type": "string"
             }
           },
@@ -26239,6 +26269,7 @@
             "name": "endDate",
             "required": false,
             "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
               "type": "string"
             }
           }
@@ -26430,6 +26461,7 @@
             "name": "startDate",
             "required": true,
             "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
               "type": "string"
             }
           },
@@ -26438,6 +26470,7 @@
             "name": "endDate",
             "required": true,
             "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
               "type": "string"
             }
           }
@@ -26476,6 +26509,7 @@
             "name": "startDate",
             "required": true,
             "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
               "type": "string"
             }
           },
@@ -26484,6 +26518,7 @@
             "name": "endDate",
             "required": true,
             "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
               "type": "string"
             }
           }
@@ -27780,7 +27815,14 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The team as CSV (name, email, role, status, joined)."
           }
         },
         "tags": [
@@ -27807,8 +27849,8 @@
             "schema": {
               "enum": [
                 "expired",
-                "cancelled",
                 "pending",
+                "cancelled",
                 "all",
                 "accepted"
               ],
@@ -28014,7 +28056,16 @@
     "/api/v1/business/{businessId}/team/roles": {
       "get": {
         "operationId": "TeamController_getRoles",
-        "parameters": [],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -28114,7 +28165,7 @@
               }
             }
           },
-          "required": true
+          "required": false
         },
         "responses": {
           "200": {
@@ -28652,7 +28703,7 @@
               }
             }
           },
-          "required": true
+          "required": false
         },
         "responses": {
           "200": {

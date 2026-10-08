@@ -9109,7 +9109,8 @@ export interface components {
         };
         InvitationPreviewDto: {
             business: components["schemas"]["InvitationBusinessDto"];
-            email: string;
+            /** @description The invited email, only while the invitation is pending. */
+            email?: string;
             /** Format: date-time */
             expiresAt: string;
             inviterName: string | null;
@@ -9263,7 +9264,7 @@ export interface components {
         };
         ManagerApprovalResponseApproverDto: {
             memberId: string;
-            name?: string | null;
+            name: string | null;
         };
         ManagerApprovalResponseDto: {
             /** @description Send as `managerApprovalToken` on the quote, create or discount request. */
@@ -9276,7 +9277,7 @@ export interface components {
             /** @description Too many wrong PINs; locked for a while. */
             locked: boolean;
             memberId: string;
-            name?: string | null;
+            name: string | null;
             role: string;
         };
         ManagerApproverListResponseDto: {
@@ -10008,7 +10009,7 @@ export interface components {
             refunds: Record<string, never>[];
             restaurantId: string;
             /** @enum {string} */
-            status: "cancelled" | "pending" | "failed" | "completed" | "partially_refunded" | "refunded";
+            status: "pending" | "cancelled" | "failed" | "completed" | "partially_refunded" | "refunded";
             /** Format: date-time */
             updatedAt: string;
         };
@@ -19756,7 +19757,7 @@ export interface operations {
     ScheduleController_getLeaveRequests: {
         parameters: {
             query?: {
-                status?: "approved" | "cancelled" | "pending" | "rejected";
+                status?: "approved" | "pending" | "cancelled" | "rejected";
                 startDate?: string;
                 endDate?: string;
             };
@@ -20694,18 +20695,21 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description The team as CSV (name, email, role, status, joined). */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "text/csv": string;
+                };
             };
         };
     };
     TeamController_listInvitations: {
         parameters: {
             query?: {
-                status?: "expired" | "cancelled" | "pending" | "all" | "accepted";
+                status?: "expired" | "pending" | "cancelled" | "all" | "accepted";
             };
             header?: never;
             path: {
@@ -20840,7 +20844,9 @@ export interface operations {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                businessId: string;
+            };
             cookie?: never;
         };
         requestBody?: never;
@@ -20906,7 +20912,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": components["schemas"]["ClockOutDto"];
             };
@@ -21197,7 +21203,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": components["schemas"]["SuspendMemberDto"];
             };

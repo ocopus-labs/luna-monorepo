@@ -14,12 +14,12 @@ import {
   UsePipes,
   ValidationPipe,
 } from '@nestjs/common';
-import { ApiOkResponse, ApiProduces } from '@nestjs/swagger';
+import { ApiBody, ApiOkResponse } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { Response } from 'express';
 import { Session } from '@thallesp/nestjs-better-auth';
 import { assignableRoles } from '@ocopus/domain';
-import { TeamService, type TeamActor } from './team.service';
+import { TeamService, seesTeamPii, type TeamActor } from './team.service';
 import { TeamInvitationService } from './team-invitation.service';
 import { TeamClockService } from './team-clock.service';
 import {
@@ -121,7 +121,7 @@ export class TeamController {
       q: query.q,
       limit: query.limit ?? 50,
       offset: query.offset ?? 0,
-      viewerRole: membership.role,
+      includeEmailSearch: seesTeamPii(membership.role),
     });
     return {
       members: members.map((m) => this.teamService.present(m, viewer)),
@@ -130,7 +130,10 @@ export class TeamController {
   }
 
   @Get('export')
-  @ApiProduces('text/csv')
+  @ApiOkResponse({
+    description: 'The team as CSV (name, email, role, status, joined).',
+    content: { 'text/csv': { schema: { type: 'string' } } },
+  })
   @BusinessRoles(USER_ROLES.SUPER_ADMIN, ...MANAGERS)
   async exportTeam(
     @Param('businessId') businessId: string,
@@ -157,7 +160,11 @@ export class TeamController {
   @Get('roles')
   @HttpCacheTTL(600)
   @ApiOkResponse({ type: TeamRolesResponseDto })
-  getRoles(): TeamRolesResponseDto {
+  getRoles(
+    // Declared so the contract carries the path parameter.
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    @Param('businessId') _businessId: string,
+  ): TeamRolesResponseDto {
     return { roles: this.teamService.getRolesInfo() };
   }
 
@@ -196,6 +203,7 @@ export class TeamController {
    * accept link; nobody is added here, and the response is the same either way.
    */
   @Post('invite')
+  @HttpCode(HttpStatus.OK)
   @BusinessRoles(...MANAGERS)
   @Throttle({ medium: { ttl: 60000, limit: 20 } })
   @ApiOkResponse({ type: TeamInvitationResponseDto })
@@ -280,6 +288,7 @@ export class TeamController {
 
   /** Clock in (BE-TEAM-12). Works in grace read-only: attendance isn't a paid write. */
   @Post('shifts/clock-in')
+  @HttpCode(HttpStatus.OK)
   @AllowGraceWrites()
   @Throttle({ short: { ttl: 1000, limit: 3 } })
   @ApiOkResponse({ type: ClockShiftResponseDto })
@@ -300,6 +309,7 @@ export class TeamController {
   @Post('shifts/clock-out')
   @AllowGraceWrites()
   @HttpCode(HttpStatus.OK)
+  @ApiBody({ type: ClockOutDto, required: false })
   @Throttle({ short: { ttl: 1000, limit: 3 } })
   @ApiOkResponse({ type: ClockShiftResponseDto })
   async clockOut(
@@ -481,6 +491,7 @@ export class TeamController {
   @Post(':id/suspend')
   @AllowInactiveBusiness()
   @HttpCode(HttpStatus.OK)
+  @ApiBody({ type: SuspendMemberDto, required: false })
   @BusinessRoles(...OWNERS)
   @ApiOkResponse({ type: TeamMemberResponseDto })
   async suspend(

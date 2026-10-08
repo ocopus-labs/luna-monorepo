@@ -680,10 +680,16 @@ export class ScheduleService {
   }
 
   /** Non-cancelled shifts in `[startDate, endDate]`, grouped by member. */
+  /**
+   * The rota for a date range. `viewer` decides whose shift notes are shown:
+   * managers see all; anyone else sees notes on their own shifts only, so a
+   * manager's remark about one person isn't read by the whole team.
+   */
   async getRoster(
     restaurantId: string,
     startDate: Date,
     endDate: Date,
+    viewer?: { businessUserId?: string; seesAllNotes: boolean },
   ): Promise<RosterEntryDto[]> {
     const shifts = await this.prisma.shift.findMany({
       where: {
@@ -707,7 +713,12 @@ export class ScheduleService {
         byMember.set(shift.businessUserId, entry);
       }
       // The member is on the entry; don't repeat it on every shift.
-      entry.shifts.push(this.toShiftDto({ ...shift, businessUser: undefined }));
+      const dto = this.toShiftDto({ ...shift, businessUser: undefined });
+      const ownShift =
+        !!viewer?.businessUserId &&
+        viewer.businessUserId === shift.businessUserId;
+      if (viewer && !viewer.seesAllNotes && !ownShift) dto.notes = null;
+      entry.shifts.push(dto);
     }
     return [...byMember.values()];
   }

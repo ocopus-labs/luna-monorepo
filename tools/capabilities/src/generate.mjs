@@ -200,6 +200,7 @@ function readMeta(decorators) {
       case 'AllowAnonymous': meta.public = true; break;
       case 'OptionalAuth': meta.optionalAuth = true; break;
       case 'AllowInactiveBusiness': meta.allowInactiveBusiness = true; break;
+      case 'AllowGraceWrites': meta.allowGraceWrites = true; break;
       case 'RequireBusinessFeature': meta.features = all(); break;
       case 'RequireFeature': meta.plan = evaluate(args[0]); break;
       case 'Throttle': meta.throttle = evaluate(args[0]); break;
@@ -255,6 +256,7 @@ for (const sf of project.getSourceFiles()) {
             features: m.features ?? [],
             plan: m.plan ?? null,
             allowInactiveBusiness: m.allowInactiveBusiness ?? false,
+            allowGraceWrites: m.allowGraceWrites ?? false,
             throttle: m.throttle ?? null,
             skipThrottle: m.skipThrottle ?? false,
             cacheTtlSeconds: m.cacheTtlSeconds ?? null,

@@ -12,6 +12,7 @@ import {
   CLOCK_AUTO_CLOSE_HOURS,
   CLOCK_CORRECTION_MAX_HOURS,
   getRoleRank,
+  isOwnerRole,
   manageRefusal,
   USER_ROLES,
 } from '@ocopus/domain';
@@ -91,7 +92,7 @@ export class TeamClockService {
   ): Promise<ClockShiftDto> {
     const businessUserId = this.requireMembership(actor);
     // A forgotten shift from yesterday shouldn't block today's clock-in.
-    await this.autoCloseStale(restaurantId, actor.userId);
+    await this.autoCloseStaleFor(restaurantId, actor.userId);
 
     let shift: StaffShift;
     try {
@@ -187,7 +188,7 @@ export class TeamClockService {
     restaurantId: string,
     actor: ClockActor,
   ): Promise<CurrentClockResponseDto> {
-    await this.autoCloseStale(restaurantId, actor.userId);
+    await this.autoCloseStaleFor(restaurantId, actor.userId);
     const since = new Date(Date.now() - NOTICE_WINDOW_MS);
     const [open, notice] = await Promise.all([
       this.prisma.staffShift.findFirst({
@@ -228,9 +229,10 @@ export class TeamClockService {
       this.prisma.staffShift.count({ where }),
     ]);
     const viewer = { own: true, manager: false };
+    const editors = await this.editorNames(rows);
     return {
       shifts: rows.map((r) =>
-        this.present(r, viewer, actor.businessUserId ?? null),
+        this.present(r, viewer, actor.businessUserId ?? null, editors),
       ),
       total,
     };
@@ -240,7 +242,7 @@ export class TeamClockService {
 
   /** Who is clocked in now (BE-TEAM-13). */
   async getActive(restaurantId: string) {
-    await this.autoCloseStale(restaurantId);
+    await this.autoCloseStaleFor(restaurantId);
     const rows = await this.prisma.staffShift.findMany({
       where: { restaurantId, status: 'active' },
       include: { user: { select: { id: true, name: true, image: true } } },
@@ -314,7 +316,7 @@ export class TeamClockService {
           }
         : {}),
     };
-    if (from || to) await this.autoCloseStale(restaurantId);
+    if (from || to) await this.autoCloseStaleFor(restaurantId);
 
     const limit = filters.limit ?? 100;
     const [rows, total] = await Promise.all([
@@ -373,6 +375,13 @@ export class TeamClockService {
       where: { restaurantId, userId: shift.userId },
       select: { id: true, role: true },
     });
+    if (!member && !isOwnerRole(actor.role)) {
+      // No membership row to rank (legacy or franchise-only data): owners only.
+      throw new ForbiddenException({
+        code: 'TEAM_OWNER_REQUIRED',
+        message: 'Only an owner can correct this clock entry.',
+      });
+    }
     if (member) {
       const franchiseRole = await franchiseRoleForBusiness(
         this.prisma,
@@ -510,13 +519,26 @@ export class TeamClockService {
   }
 
   /**
-   * Close shifts open longer than the cap at start + cap, flagged. Scoped to
-   * one business (and optionally one member) when called lazily; the cron
-   * passes nothing and sweeps every business. Returns how many it closed.
+   * Close one business's shifts open longer than the cap, at start + cap,
+   * flagged (optionally one member's). The tenant id is required, so a lazy
+   * call can never sweep every business by mistake.
    */
-  async autoCloseStale(
-    restaurantId?: string,
+  async autoCloseStaleFor(
+    restaurantId: string,
     userId?: string,
+  ): Promise<number> {
+    if (!restaurantId) throw new Error('autoCloseStaleFor needs a business');
+    return this.closeStale(restaurantId, userId ?? null);
+  }
+
+  /** The cron's sweep across every business. */
+  async sweepAllStale(): Promise<number> {
+    return this.closeStale(null, null);
+  }
+
+  private async closeStale(
+    restaurantId: string | null,
+    userId: string | null,
   ): Promise<number> {
     const hours = CLOCK_AUTO_CLOSE_HOURS;
     const rows = await this.prisma.$queryRaw<
@@ -531,8 +553,8 @@ export class TeamClockService {
           "updated_at" = CURRENT_TIMESTAMP
       WHERE "status" = 'active'
         AND "clock_in_at" < CURRENT_TIMESTAMP - make_interval(hours => ${hours}::int)
-        AND (${restaurantId ?? null}::text IS NULL OR "restaurant_id" = ${restaurantId ?? null}::text)
-        AND (${userId ?? null}::text IS NULL OR "user_id" = ${userId ?? null}::text)
+        AND (${restaurantId}::text IS NULL OR "restaurant_id" = ${restaurantId}::text)
+        AND (${userId}::text IS NULL OR "user_id" = ${userId}::text)
       RETURNING "id", "restaurant_id", "user_id"`;
     for (const row of rows) {
       await this.auditLogService.create(
@@ -555,7 +577,7 @@ export class TeamClockService {
   @Cron('*/10 * * * *')
   @CronLock('team:clock-auto-close')
   async sweepStaleShifts(): Promise<void> {
-    await this.autoCloseStale();
+    await this.sweepAllStale();
   }
 
   // ── Presentation ─────────────────────────────────────────────────────

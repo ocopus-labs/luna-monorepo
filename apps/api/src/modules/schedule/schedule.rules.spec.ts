@@ -553,6 +553,55 @@ describe('BE-TEAM-23: edit and cancel', () => {
       JSON.stringify((args as { include?: unknown }).include),
     ).not.toContain('email');
   });
+
+  it("staff see notes on their own shifts only; managers see everyone's", async () => {
+    const mk = (id: string, businessUserId: string): Shift => ({
+      id,
+      restaurantId: REST,
+      businessUserId,
+      templateId: null,
+      date: day('2026-08-11'),
+      startTime: '09:00',
+      endTime: '17:00',
+      breakMinutes: 0,
+      status: 'scheduled',
+      notes: `note for ${businessUserId}`,
+    });
+    const { service } = makeService({
+      shifts: [mk('s-own', 'bu-1'), mk('s-other', 'bu-mgr')],
+    });
+    const notesOf = (
+      roster: { shifts: { id: string; notes: string | null }[] }[],
+    ) =>
+      Object.fromEntries(
+        roster.flatMap((e) => e.shifts.map((s) => [s.id, s.notes])),
+      );
+
+    const staffView = await service.getRoster(
+      REST,
+      day('2026-08-10'),
+      day('2026-08-16'),
+      {
+        businessUserId: 'bu-1',
+        seesAllNotes: false,
+      },
+    );
+    expect(notesOf(staffView)).toEqual({
+      's-own': 'note for bu-1',
+      's-other': null,
+    });
+
+    const managerView = await service.getRoster(
+      REST,
+      day('2026-08-10'),
+      day('2026-08-16'),
+      {
+        businessUserId: 'bu-mgr',
+        seesAllNotes: true,
+      },
+    );
+    expect(notesOf(managerView)['s-own']).toBe('note for bu-1');
+  });
 });
 
 describe('BE-TEAM-24: ranges', () => {

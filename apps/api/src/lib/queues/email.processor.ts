@@ -20,10 +20,20 @@ export class EmailProcessor extends WorkerHost {
 
   async process(job: Job<EmailJobData>): Promise<void> {
     const { to, subject, html, text } = job.data;
-    this.logger.log(`Processing email job ${job.id}: ${subject} → ${to}`);
+    // Never the address itself: invitations reach people who never sign up.
+    this.logger.log(
+      `Processing email job ${job.id}: ${subject} → ${maskEmail(String(to))}`,
+    );
 
     await this.mailService.send({ to, subject, html, text });
 
     this.logger.log(`Email sent: ${job.id}`);
   }
+}
+
+/** `priya@example.com` → `p***@example.com`, for logs. */
+export function maskEmail(address: string): string {
+  const at = address.lastIndexOf('@');
+  if (at <= 0) return '***';
+  return `${address[0]}***${address.slice(at)}`;
 }

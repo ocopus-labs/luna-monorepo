@@ -16,7 +16,7 @@ import {
   ValidateIf,
 } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
-import { TEAM_TEXT_MAX, TEAM_INVITATION_STATUSES } from '@ocopus/domain';
+import { TEAM_INVITATION_STATUSES } from '@ocopus/domain';
 import {
   ASSIGNABLE_ROLES,
   TEAM_MEMBER_STATUSES,
@@ -82,14 +82,14 @@ export class SuspendMemberDto {
   /** Why, for the audit trail (BE-TEAM-16: at most 500 characters). */
   @IsString()
   @IsOptional()
-  @MaxLength(TEAM_TEXT_MAX)
+  @MaxLength(500)
   reason?: string;
 }
 
 export class ClockOutDto {
   @IsString()
   @IsOptional()
-  @MaxLength(TEAM_TEXT_MAX)
+  @MaxLength(500)
   notes?: string;
 }
 
@@ -191,6 +191,6 @@ export class CorrectClockShiftDto {
   @Transform(trim)
   @IsString()
   @IsNotEmpty()
-  @MaxLength(TEAM_TEXT_MAX)
+  @MaxLength(500)
   reason: string;
 }

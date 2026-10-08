@@ -9,7 +9,6 @@ import {
   MaxLength,
 } from 'class-validator';
 import { Transform } from 'class-transformer';
-import { TEAM_TEXT_MAX } from '@ocopus/domain';
 import { ASSIGNABLE_ROLES, AssignableRole } from '../interfaces';
 
 /** Trim and lower-case, so "Priya@x.com " and "priya@x.com" are one person (BE-TEAM-08). */
@@ -41,6 +40,6 @@ export class InviteTeamMemberDto {
   /** A note included in the invitation email. */
   @IsOptional()
   @IsString()
-  @MaxLength(TEAM_TEXT_MAX)
+  @MaxLength(500)
   message?: string;
 }

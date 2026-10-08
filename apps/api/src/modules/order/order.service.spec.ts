@@ -394,6 +394,22 @@ describe('OrderService.createOrder — appointment checkout', () => {
       expect(where.id).toEqual({ in: ['bu-1'] });
     });
 
+    it('a removed member earns nothing on a new order (BE-TEAM-11)', async () => {
+      // Removal keeps the membership row for history, so the rate lookup must
+      // exclude it; the query returning nothing then drops the id, as for a
+      // foreign one.
+      const { create, tx, prisma } = makeCreator();
+      prisma.businessUser.findMany.mockResolvedValue([]);
+
+      await create({ performedBy: ['bu-removed'] });
+
+      const [{ where }] = prisma.businessUser.findMany.mock.calls[0] as [
+        { where: Record<string, unknown> },
+      ];
+      expect(where.status).toEqual({ not: 'removed' });
+      expect(tx.staffCommission.createMany).not.toHaveBeenCalled();
+    });
+
     it('pays nothing to a staff id from another business', async () => {
       // The tenant-scoped query returns nothing for a foreign id. Dropping the
       // id — rather than merely leaving it rateless — is what stops a

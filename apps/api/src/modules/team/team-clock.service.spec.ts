@@ -392,6 +392,28 @@ describe('corrections (BE-TEAM-15)', () => {
     ).rejects.toMatchObject(code('CLOCK_SHIFT_OPEN'));
   });
 
+  it('without a membership row to rank, only an owner may correct', async () => {
+    const { service, prisma } = setup();
+    prisma.staffShift.findFirst.mockResolvedValue(closed());
+    prisma.businessUser.findFirst.mockResolvedValue(null);
+    await expect(
+      service.correct(
+        'b-1',
+        'cs-1',
+        { clockOutAt: '2026-10-05T12:00:00Z', reason: 'x' },
+        MANAGER,
+      ),
+    ).rejects.toMatchObject(code('TEAM_OWNER_REQUIRED'));
+    await expect(
+      service.correct(
+        'b-1',
+        'cs-1',
+        { clockOutAt: '2026-10-05T12:00:00Z', reason: 'x' },
+        { userId: 'u-o', role: 'restaurant_owner', businessUserId: 'bu-o' },
+      ),
+    ).resolves.toBeDefined();
+  });
+
   it('only finds entries of this business', async () => {
     const { service, prisma } = setup();
     await expect(
@@ -410,13 +432,20 @@ describe('corrections (BE-TEAM-15)', () => {
 });
 
 describe('the auto-close sweep (D7)', () => {
+  it('a lazy close always names the business', async () => {
+    const { service } = setup();
+    await expect(service.autoCloseStaleFor('')).rejects.toThrow(
+      'needs a business',
+    );
+  });
+
   it('audits each shift it closed, as the system', async () => {
     const { service, prisma, audit } = setup();
     prisma.$queryRaw.mockResolvedValue([
       { id: 'cs-1', restaurant_id: 'b-1', user_id: 'u-s' },
       { id: 'cs-2', restaurant_id: 'b-2', user_id: 'u-t' },
     ]);
-    await expect(service.autoCloseStale()).resolves.toBe(2);
+    await expect(service.sweepAllStale()).resolves.toBe(2);
     expect(audit.create).toHaveBeenCalledTimes(2);
     expect(audit.create.mock.calls[0]).toEqual([
       'b-1',

@@ -84,10 +84,14 @@ export class SubscriptionService {
   ): Promise<(Subscription & { plan: SubscriptionPlan }) | null> {
     // Find the business owner
     const owner = await this.prisma.businessUser.findFirst({
+      // Active only: a removed or suspended owner's row stays for history
+      // (BE-TEAM-11) and must not decide this business's plan.
       where: {
         restaurantId: businessId,
         role: 'restaurant_owner',
+        status: 'active',
       },
+      orderBy: { joinedAt: 'asc' },
       select: { userId: true },
     });
     // The owner membership is the source (as the business context reads it);

@@ -30,6 +30,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -50,6 +51,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -70,6 +72,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -90,6 +93,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -112,6 +116,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -134,6 +139,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -156,6 +162,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -178,6 +185,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -200,6 +208,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -222,6 +231,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -244,6 +254,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -266,6 +277,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -288,6 +300,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -310,6 +323,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -332,6 +346,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -354,6 +369,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -376,6 +392,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -398,6 +415,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -420,6 +438,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -442,6 +461,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -464,6 +484,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -486,6 +507,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -508,6 +530,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -530,6 +553,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -552,6 +576,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -574,6 +599,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -596,6 +622,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -618,6 +645,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -640,6 +668,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -662,6 +691,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -684,6 +714,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -706,6 +737,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -728,6 +760,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -750,6 +783,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -772,6 +806,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -794,6 +829,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -816,6 +852,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -838,6 +875,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -860,6 +898,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -882,6 +921,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -904,6 +944,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -926,6 +967,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -948,6 +990,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -970,6 +1013,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -992,6 +1036,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -1014,6 +1059,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -1036,6 +1082,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -1058,6 +1105,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -1080,6 +1128,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -1102,6 +1151,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -1124,6 +1174,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -1146,6 +1197,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -1168,6 +1220,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -1190,6 +1243,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -1212,6 +1266,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -1234,6 +1289,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -1256,6 +1312,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -1278,6 +1335,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -1300,6 +1358,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -1322,6 +1381,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -1344,6 +1404,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -1366,6 +1427,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -1388,6 +1450,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -1410,6 +1473,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -1432,6 +1496,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -1454,6 +1519,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -1476,6 +1542,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -1496,6 +1563,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -1516,6 +1584,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -1536,6 +1605,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -1556,6 +1626,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -1580,6 +1651,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -1600,6 +1672,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": true,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -1624,6 +1697,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -1649,6 +1723,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -1674,6 +1749,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -1699,6 +1775,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -1727,6 +1804,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -1755,6 +1833,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -1783,6 +1862,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -1811,6 +1891,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -1839,6 +1920,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -1867,6 +1949,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -1895,6 +1978,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -1923,6 +2007,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -1951,6 +2036,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -1979,6 +2065,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -1999,6 +2086,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": 600
@@ -2023,6 +2111,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -2043,6 +2132,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": 30
@@ -2063,6 +2153,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": 30
@@ -2083,6 +2174,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": 60
@@ -2107,6 +2199,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": 300
@@ -2131,6 +2224,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": 300
@@ -2155,6 +2249,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": 120
@@ -2179,6 +2274,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": 120
@@ -2203,6 +2299,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -2227,6 +2324,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -2251,6 +2349,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -2275,6 +2374,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -2299,6 +2399,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -2323,6 +2424,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -2347,6 +2449,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -2367,6 +2470,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": 60
@@ -2391,6 +2495,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": 120
@@ -2411,6 +2516,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": 120
@@ -2436,6 +2542,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": true,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -2461,6 +2568,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -2486,6 +2594,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": true,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -2511,6 +2620,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -2536,6 +2646,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -2564,6 +2675,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -2592,6 +2704,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -2620,6 +2733,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -2648,6 +2762,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -2676,6 +2791,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -2704,6 +2820,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -2732,6 +2849,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -2757,6 +2875,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -2782,6 +2901,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -2807,6 +2927,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -2832,6 +2953,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -2857,6 +2979,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -2882,6 +3005,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -2907,6 +3031,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -2933,6 +3058,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -2953,6 +3079,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -2978,6 +3105,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -3004,6 +3132,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -3032,6 +3161,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -3060,6 +3190,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -3086,6 +3217,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -3111,6 +3243,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -3136,6 +3269,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -3161,6 +3295,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -3186,6 +3321,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -3212,6 +3348,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -3238,6 +3375,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -3263,6 +3401,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -3289,6 +3428,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -3315,6 +3455,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -3341,6 +3482,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -3366,6 +3508,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -3392,6 +3535,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": 60
@@ -3418,6 +3562,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -3443,6 +3588,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -3468,6 +3614,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -3493,6 +3640,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -3518,6 +3666,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -3543,6 +3692,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -3568,6 +3718,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -3595,6 +3746,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -3623,6 +3775,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -3651,6 +3804,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -3678,6 +3832,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -3706,6 +3861,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -3733,6 +3889,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -3760,6 +3917,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -3788,6 +3946,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -3815,6 +3974,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -3842,6 +4002,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -3864,6 +4025,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -3891,6 +4053,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -3916,6 +4079,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -3938,6 +4102,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -3964,6 +4129,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -3990,6 +4156,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -4015,6 +4182,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -4041,6 +4209,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -4063,6 +4232,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -4089,6 +4259,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -4114,6 +4285,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -4136,6 +4308,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -4162,6 +4335,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -4189,6 +4363,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -4215,6 +4390,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -4237,6 +4413,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -4257,6 +4434,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": true,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -4281,6 +4459,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -4305,6 +4484,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -4329,6 +4509,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -4353,6 +4534,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -4375,6 +4557,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -4401,6 +4584,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -4427,6 +4611,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -4449,6 +4634,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -4475,6 +4661,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -4501,6 +4688,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -4527,6 +4715,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -4553,6 +4742,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -4579,6 +4769,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -4601,6 +4792,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": 30
@@ -4627,6 +4819,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -4652,6 +4845,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -4674,6 +4868,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -4700,6 +4895,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -4727,6 +4923,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -4749,6 +4946,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -4771,6 +4969,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": 60
@@ -4798,6 +4997,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -4820,6 +5020,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -4842,6 +5043,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": 60
@@ -4869,6 +5071,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -4891,6 +5094,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -4913,6 +5117,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": 30
@@ -4935,6 +5140,7 @@
       ],
       "plan": "kitchenDisplay",
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -4962,6 +5168,7 @@
       ],
       "plan": "kitchenDisplay",
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -4989,6 +5196,7 @@
       ],
       "plan": "kitchenDisplay",
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -5011,6 +5219,7 @@
       ],
       "plan": "kitchenDisplay",
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -5038,6 +5247,7 @@
       ],
       "plan": "kitchenDisplay",
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -5065,6 +5275,7 @@
       ],
       "plan": "kitchenDisplay",
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -5089,6 +5300,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -5111,6 +5323,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -5133,6 +5346,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -5160,6 +5374,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -5188,6 +5403,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -5210,6 +5426,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -5237,6 +5454,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -5259,6 +5477,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -5286,6 +5505,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -5313,6 +5533,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -5340,6 +5561,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -5367,6 +5589,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -5394,6 +5617,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -5416,6 +5640,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -5443,6 +5668,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -5469,6 +5695,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": {
         "short": {
           "ttl": 1000,
@@ -5503,6 +5730,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": {
         "short": {
           "ttl": 1000,
@@ -5536,6 +5764,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -5562,6 +5791,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -5587,6 +5817,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -5607,6 +5838,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -5630,6 +5862,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -5658,6 +5891,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -5686,6 +5920,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -5709,6 +5944,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -5737,6 +5973,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -5765,6 +6002,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -5785,6 +6023,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -5805,6 +6044,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -5825,6 +6065,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -5848,6 +6089,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -5876,6 +6118,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -5904,6 +6147,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -5932,6 +6176,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -5960,6 +6205,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -5983,6 +6229,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -6011,6 +6258,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -6039,6 +6287,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -6062,6 +6311,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -6090,6 +6340,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -6113,6 +6364,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -6141,6 +6393,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -6169,6 +6422,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -6197,6 +6451,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -6225,6 +6480,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -6253,6 +6509,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -6281,6 +6538,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -6301,6 +6559,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -6324,6 +6583,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -6352,6 +6612,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -6380,6 +6641,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -6403,6 +6665,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -6431,6 +6694,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -6451,6 +6715,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -6479,6 +6744,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -6507,6 +6773,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -6535,6 +6802,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -6563,6 +6831,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -6589,6 +6858,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -6615,6 +6885,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -6640,6 +6911,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -6665,6 +6937,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -6690,6 +6963,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -6715,6 +6989,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -6740,6 +7015,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -6765,6 +7041,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -6790,6 +7067,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -6810,6 +7088,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -6836,6 +7115,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -6861,6 +7141,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -6881,6 +7162,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -6906,6 +7188,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -6932,6 +7215,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -6952,6 +7236,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -6978,6 +7263,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -7004,6 +7290,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": {
         "short": {
           "ttl": 2000,
@@ -7038,6 +7325,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -7064,6 +7352,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -7090,6 +7379,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -7116,6 +7406,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -7142,6 +7433,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -7168,6 +7460,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -7194,6 +7487,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -7219,6 +7513,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -7245,6 +7540,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -7271,6 +7567,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -7297,6 +7594,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -7322,6 +7620,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -7347,6 +7646,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -7373,6 +7673,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -7398,6 +7699,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -7424,6 +7726,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -7450,6 +7753,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -7476,6 +7780,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -7502,6 +7807,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -7522,6 +7828,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -7542,6 +7849,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": 300
@@ -7568,6 +7876,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": 300
@@ -7588,6 +7897,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": 300
@@ -7608,6 +7918,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -7628,6 +7939,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -7653,6 +7965,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -7679,6 +7992,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": {
         "short": {
           "ttl": 1000,
@@ -7708,6 +8022,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -7728,6 +8043,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -7753,6 +8069,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -7777,6 +8094,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -7801,6 +8119,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -7826,6 +8145,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -7851,6 +8171,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -7871,6 +8192,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -7897,6 +8219,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": {
         "short": {
           "ttl": 2000,
@@ -7931,6 +8254,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -7951,6 +8275,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -7971,6 +8296,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -7996,6 +8322,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": {
         "short": {
           "ttl": 2000,
@@ -8025,6 +8352,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -8050,6 +8378,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -8070,6 +8399,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -8096,6 +8426,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": {
         "short": {
           "ttl": 2000,
@@ -8131,6 +8462,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": {
         "short": {
           "ttl": 2000,
@@ -8166,6 +8498,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": {
         "short": {
           "ttl": 2000,
@@ -8201,6 +8534,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -8227,6 +8561,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -8247,6 +8582,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -8269,6 +8605,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": 30
@@ -8295,6 +8632,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -8317,6 +8655,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -8343,6 +8682,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -8369,6 +8709,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -8395,6 +8736,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -8421,6 +8763,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -8447,6 +8790,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -8473,6 +8817,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -8498,6 +8843,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -8523,6 +8869,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -8545,6 +8892,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -8572,6 +8920,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -8599,6 +8948,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -8626,6 +8976,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -8652,6 +9003,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -8678,6 +9030,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -8700,6 +9053,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -8727,6 +9081,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -8753,6 +9108,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -8775,6 +9131,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -8802,6 +9159,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -8829,6 +9187,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -8856,6 +9215,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -8883,6 +9243,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -8910,6 +9271,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -8937,6 +9299,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -8959,6 +9322,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -8987,6 +9351,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -9014,6 +9379,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -9041,6 +9407,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -9069,6 +9436,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -9096,6 +9464,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -9121,6 +9490,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -9146,6 +9516,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -9172,6 +9543,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -9199,6 +9571,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -9226,6 +9599,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -9252,6 +9626,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -9279,6 +9654,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -9305,6 +9681,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -9331,6 +9708,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -9358,6 +9736,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -9384,6 +9763,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -9410,6 +9790,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -9436,6 +9817,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -9462,6 +9844,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -9489,6 +9872,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -9515,6 +9899,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -9541,6 +9926,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -9567,6 +9953,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -9587,6 +9974,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -9612,6 +10000,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -9634,6 +10023,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -9660,6 +10050,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -9685,6 +10076,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -9707,6 +10099,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -9733,6 +10126,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -9759,6 +10153,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -9786,6 +10181,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -9812,6 +10208,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -9839,6 +10236,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -9866,6 +10264,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -9893,6 +10292,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -9919,6 +10319,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -9941,6 +10342,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -9963,6 +10365,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -9988,6 +10391,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -10013,6 +10417,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -10039,6 +10444,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -10065,6 +10471,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -10091,6 +10498,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -10116,6 +10524,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -10141,6 +10550,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -10166,6 +10576,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -10191,6 +10602,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -10213,6 +10625,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": true,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -10238,6 +10651,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": true,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -10260,6 +10674,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": true,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -10286,6 +10701,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -10311,6 +10727,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -10336,6 +10753,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -10361,6 +10779,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -10386,6 +10805,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": true,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -10413,6 +10833,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -10439,6 +10860,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -10465,6 +10887,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -10491,6 +10914,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": {
         "medium": {
           "ttl": 60000,
@@ -10522,6 +10946,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": {
         "medium": {
           "ttl": 60000,
@@ -10549,6 +10974,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -10575,6 +11001,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -10597,6 +11024,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": 600
@@ -10623,6 +11051,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -10650,6 +11079,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -10672,6 +11102,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": true,
       "throttle": {
         "short": {
           "ttl": 1000,
@@ -10699,6 +11130,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": true,
       "throttle": {
         "short": {
           "ttl": 1000,
@@ -10726,6 +11158,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -10753,6 +11186,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -10775,6 +11209,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -10801,6 +11236,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -10828,6 +11264,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -10855,6 +11292,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -10882,6 +11320,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -10909,6 +11348,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -10936,6 +11376,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -10963,6 +11404,7 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -10983,6 +11425,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -11003,6 +11446,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -11023,6 +11467,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -11043,6 +11488,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": {
         "medium": {
           "ttl": 60000,
@@ -11068,6 +11514,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -11088,6 +11535,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -11108,6 +11556,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": {
         "medium": {
           "ttl": 60000,
@@ -11133,6 +11582,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -11153,6 +11603,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": {
         "medium": {
           "ttl": 60000,
@@ -11178,6 +11629,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -11198,6 +11650,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -11218,6 +11671,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": {
         "medium": {
           "ttl": 60000,
@@ -11243,6 +11697,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -11263,6 +11718,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -11283,6 +11739,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": {
         "short": {
           "ttl": 2000,
@@ -11312,6 +11769,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -11332,6 +11790,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": {
         "short": {
           "ttl": 2000,
@@ -11357,6 +11816,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": {
         "short": {
           "ttl": 2000,
@@ -11386,6 +11846,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": {
         "short": {
           "ttl": 2000,
@@ -11415,6 +11876,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": {
         "short": {
           "ttl": 2000,
@@ -11444,6 +11906,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -11464,6 +11927,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -11484,6 +11948,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -11504,6 +11969,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -11524,6 +11990,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -11544,6 +12011,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -11564,6 +12032,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -11584,6 +12053,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -11604,6 +12074,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -11624,6 +12095,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -11644,6 +12116,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -11664,6 +12137,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -11684,6 +12158,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -11704,6 +12179,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -11724,6 +12200,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -11744,6 +12221,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -11764,6 +12242,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -11784,6 +12263,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -11804,6 +12284,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -11824,6 +12305,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -11844,6 +12326,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -11864,6 +12347,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -11884,6 +12368,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -11904,6 +12389,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -11924,6 +12410,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -11944,6 +12431,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": {
         "short": {
           "ttl": 1000,
@@ -11973,6 +12461,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": {
         "short": {
           "ttl": 1000,
@@ -12004,6 +12493,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -12026,6 +12516,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -12048,6 +12539,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -12070,6 +12562,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -12092,6 +12585,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -12112,6 +12606,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": true,
       "cacheTtlSeconds": null
@@ -12132,6 +12627,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": true,
       "cacheTtlSeconds": null
@@ -12152,6 +12648,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": true,
       "cacheTtlSeconds": null
@@ -12172,6 +12669,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -12192,6 +12690,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": {
         "short": {
           "ttl": 5000,
@@ -12225,6 +12724,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": {
         "short": {
           "ttl": 2000,
@@ -12254,6 +12754,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": {
         "short": {
           "ttl": 2000,
@@ -12283,6 +12784,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": {
         "short": {
           "ttl": 2000,
@@ -12312,6 +12814,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": {
         "short": {
           "ttl": 2000,
@@ -12341,6 +12844,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": {
         "short": {
           "ttl": 2000,
@@ -12370,6 +12874,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -12390,6 +12895,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": {
         "short": {
           "ttl": 2000,
@@ -12419,6 +12925,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": {
         "short": {
           "ttl": 2000,
@@ -12448,6 +12955,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": {
         "short": {
           "ttl": 2000,
@@ -12477,6 +12985,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": {
         "short": {
           "ttl": 2000,
@@ -12506,6 +13015,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -12526,6 +13036,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": {
         "short": {
           "ttl": 2000,
@@ -12555,6 +13066,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": {
         "short": {
           "ttl": 2000,
@@ -12584,6 +13096,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": {
         "short": {
           "ttl": 3000,
@@ -12613,6 +13126,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": {
         "short": {
           "ttl": 5000,
@@ -12646,6 +13160,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": {
         "short": {
           "ttl": 2000,
@@ -12675,6 +13190,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": {
         "short": {
           "ttl": 5000,
@@ -12704,6 +13220,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": {
         "short": {
           "ttl": 2000,
@@ -12733,6 +13250,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": {
         "short": {
           "ttl": 5000,
@@ -12762,6 +13280,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": {
         "short": {
           "ttl": 5000,
@@ -12791,6 +13310,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": {
         "short": {
           "ttl": 5000,
@@ -12820,6 +13340,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": true,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": 60
@@ -12840,6 +13361,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -12860,6 +13382,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -12880,6 +13403,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -12900,6 +13424,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -12920,6 +13445,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": 300
@@ -12940,6 +13466,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -12960,6 +13487,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -12980,6 +13508,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -13000,6 +13529,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": {
         "long": {
           "ttl": 60000,
@@ -13025,6 +13555,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -13045,6 +13576,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -13065,6 +13597,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -13085,6 +13618,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -13105,6 +13639,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -13125,6 +13660,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -13145,6 +13681,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -13165,6 +13702,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -13185,6 +13723,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -13205,6 +13744,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -13225,6 +13765,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -13245,6 +13786,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": {
         "short": {
           "ttl": 2000,
@@ -13274,6 +13816,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -13294,6 +13837,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -13314,6 +13858,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -13334,6 +13879,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": true,
       "cacheTtlSeconds": null
@@ -13354,6 +13900,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": true,
       "cacheTtlSeconds": null
@@ -13374,6 +13921,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": true,
       "cacheTtlSeconds": null
@@ -13394,6 +13942,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": true,
       "cacheTtlSeconds": null
@@ -13414,6 +13963,7 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": true,
       "cacheTtlSeconds": null

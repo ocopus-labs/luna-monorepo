@@ -232,6 +232,23 @@ export class TeamService {
     }
   }
 
+  /**
+   * Pending invitations a member sent stop when they lose the standing that
+   * let them send it (suspended, removed, left, or a role change): an
+   * invitation must not outlive the inviter's right to grant that role.
+   */
+  private async cancelInvitationsSentBy(
+    tx: Prisma.TransactionClient,
+    restaurantId: string,
+    userId: string,
+  ): Promise<number> {
+    const res = await tx.teamInvitation.updateMany({
+      where: { restaurantId, invitedByUserId: userId, status: 'pending' },
+      data: { status: 'cancelled', cancelledAt: new Date() },
+    });
+    return res.count;
+  }
+
   /** Drop the target's cached access so the change applies on their next request. */
   private async invalidateMember(
     restaurantId: string,
@@ -264,9 +281,8 @@ export class TeamService {
    * A member as `viewer` may see them: STAFF and ACCOUNTANT get name, photo,
    * role and status only, except on their own row (D8, BE-TEAM-29).
    */
-  present(member: TeamMember, viewer?: TeamViewer): TeamMemberDto {
-    const full =
-      !viewer || seesTeamPii(viewer.role) || viewer.userId === member.userId;
+  present(member: TeamMember, viewer: TeamViewer): TeamMemberDto {
+    const full = seesTeamPii(viewer.role) || viewer.userId === member.userId;
     return {
       id: member.id,
       userId: member.userId,
@@ -295,11 +311,12 @@ export class TeamService {
       q?: string;
       limit?: number;
       offset?: number;
-      viewerRole?: string;
+      /** Match `q` on email too: only for callers who may see emails. */
+      includeEmailSearch?: boolean;
     } = {},
   ): Promise<{ members: TeamMember[]; total: number }> {
     const q = options.q?.trim();
-    const searchEmail = !options.viewerRole || seesTeamPii(options.viewerRole);
+    const searchEmail = options.includeEmailSearch === true;
     const where: Prisma.BusinessUserWhereInput = {
       restaurantId,
       status: options.status ?? { not: TEAM_MEMBER_REMOVED },
@@ -464,6 +481,9 @@ export class TeamService {
         data: updateData,
         include: MEMBER_INCLUDE,
       });
+      if (suspending || (dto.role && dto.role !== existing.role)) {
+        await this.cancelInvitationsSentBy(tx, restaurantId, existing.userId);
+      }
       if (suspending) {
         await this.clock.closeOpenFor(
           tx,
@@ -507,13 +527,19 @@ export class TeamService {
     await this.assertNotLastActiveOwner(restaurantId, existing, 'demote');
     this.assertCanGrant(actor, getRolePermissions(dto.role));
 
-    const member = await this.prisma.businessUser.update({
-      where: { id },
-      data: {
-        role: dto.role,
-        permissions: getRolePermissions(dto.role as UserRole),
-      },
-      include: MEMBER_INCLUDE,
+    const member = await this.prisma.$transaction(async (tx) => {
+      const row = await tx.businessUser.update({
+        where: { id },
+        data: {
+          role: dto.role,
+          permissions: getRolePermissions(dto.role),
+        },
+        include: MEMBER_INCLUDE,
+      });
+      if (dto.role !== existing.role) {
+        await this.cancelInvitationsSentBy(tx, restaurantId, existing.userId);
+      }
+      return row;
     });
 
     await this.auditLogService.create(
@@ -605,6 +631,7 @@ export class TeamService {
           existing.userId,
           'suspended',
         );
+        await this.cancelInvitationsSentBy(tx, restaurantId, existing.userId);
         return { member: row, closedShiftId: closed };
       },
     );
@@ -669,6 +696,7 @@ export class TeamService {
     existing: TeamMember,
     reason: 'removed',
   ): Promise<{
+    cancelledInvitations: number;
     closedClockShiftId: string | null;
     cancelledShifts: number;
     cancelledLeave: number;
@@ -706,7 +734,13 @@ export class TeamService {
       await tx.managerPin.deleteMany({
         where: { restaurantId, businessUserId: existing.id },
       });
+      const cancelledInvitations = await this.cancelInvitationsSentBy(
+        tx,
+        restaurantId,
+        existing.userId,
+      );
       return {
+        cancelledInvitations,
         closedClockShiftId,
         cancelledShifts: shifts.count,
         cancelledLeave: leave.count,

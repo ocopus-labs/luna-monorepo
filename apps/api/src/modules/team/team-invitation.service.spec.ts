@@ -138,6 +138,9 @@ function setup(opts: { seat?: boolean; users?: Inv[]; members?: Inv[] } = {}) {
         members.push(m);
         return Promise.resolve({ id: m.id });
       }),
+      count: jest.fn(({ where }) =>
+        Promise.resolve(members.filter((m) => matches(m, where)).length),
+      ),
       update: jest.fn(({ where, data }) => {
         const m = members.find((x) => x.id === where.id)!;
         Object.assign(m, data);
@@ -154,6 +157,7 @@ function setup(opts: { seat?: boolean; users?: Inv[]; members?: Inv[] } = {}) {
       findFirst: jest.fn().mockResolvedValue(null),
       findMany: jest.fn().mockResolvedValue([]),
     },
+    $executeRaw: jest.fn().mockResolvedValue(1),
     $transaction: jest.fn((cb: (tx: unknown) => unknown) => cb(prisma)),
   };
   const audit = { create: jest.fn().mockResolvedValue(undefined) };
@@ -399,17 +403,34 @@ describe('TeamInvitationService — accept', () => {
     );
   });
 
-  it('a full plan refuses at accept', async () => {
-    const { service, token, usage, members } = await invited();
-    usage.checkTeamMemberLimit.mockResolvedValue({
-      allowed: false,
-      current: 5,
-      limit: 5,
+  it('a full plan refuses at accept, counting seats under a lock in the transaction', async () => {
+    const { service, token, members, prisma } = await invited({
+      members: Array.from({ length: 5 }, (_, i) => ({
+        id: `bu-${i}`,
+        restaurantId: 'b-1',
+        userId: `u-${i}`,
+        status: 'active',
+      })),
     });
     await expect(service.accept(token, 'u-p')).rejects.toMatchObject(
       code('PLAN_LIMIT_REACHED'),
     );
-    expect(members).toHaveLength(0);
+    expect(members).toHaveLength(5);
+    expect(prisma.$executeRaw).toHaveBeenCalled();
+  });
+
+  it('a suspended business takes no new members', async () => {
+    const { service, token, prisma } = await invited();
+    const original = prisma.teamInvitation.findUnique.getMockImplementation();
+    prisma.teamInvitation.findUnique.mockImplementation(async (args: never) => {
+      const row = await original(args);
+      return row
+        ? { ...row, restaurant: { ...row.restaurant, status: 'suspended' } }
+        : row;
+    });
+    await expect(service.accept(token, 'u-p')).rejects.toMatchObject(
+      code('BUSINESS_SUSPENDED'),
+    );
   });
 
   it('a removed member coming back reuses their row', async () => {
@@ -497,16 +518,28 @@ describe('TeamInvitationService — resend, cancel, preview, list', () => {
     ).toBeUndefined();
   });
 
-  it('the preview shows the business, role and invited email, flagged expired after 7 days', async () => {
+  it('a pending preview shows the invited email and inviter', async () => {
+    const { service, email } = setup();
+    await service.create('b-1', { email: 'p@x.test', role: 'staff' }, OWNER);
+    await expect(service.preview(tokenFrom(email))).resolves.toMatchObject({
+      status: 'pending',
+      email: 'p@x.test',
+      inviterName: 'Asha',
+    });
+  });
+
+  it('the preview is flagged expired after 7 days and hides the email', async () => {
     const { service, email, invitations } = setup();
     await service.create('b-1', { email: 'p@x.test', role: 'staff' }, OWNER);
     invitations[0].expiresAt = new Date(Date.now() - 1);
-    await expect(service.preview(tokenFrom(email))).resolves.toMatchObject({
+    const preview = await service.preview(tokenFrom(email));
+    // Past pending, the link shows the outcome, not who was invited.
+    expect(preview).toMatchObject({
       status: 'expired',
-      email: 'p@x.test',
       roleLabel: 'Staff',
       business: { name: 'Acme <Cafe>' },
-      inviterName: 'Asha',
+      inviterName: null,
     });
+    expect(preview.email).toBeUndefined();
   });
 });

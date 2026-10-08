@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   assignableRoles,
+  businessRoute,
+  can,
   canAssignRole,
   isLastActiveOwner,
   isWeakPin,
@@ -149,5 +151,29 @@ describe('approval PIN rules (D15, BE-TEAM-28)', () => {
     for (const pin of ['1357', '2580', '1122', '9182']) {
       expect(isWeakPin(pin)).toBe(false);
     }
+  });
+});
+
+describe('clock in / out during feature grace (team-brief §3.1)', () => {
+  const ctx = (role: string) => ({
+    role,
+    businessType: 'restaurant',
+    businessStatus: 'active',
+    enabledFeatures: ['team'],
+    graceActive: true,
+  });
+
+  it('stays open: the routes are @AllowGraceWrites', () => {
+    for (const path of ['team/shifts/clock-in', 'team/shifts/clock-out']) {
+      expect(can(ctx('staff'), { route: businessRoute(path, 'POST'), write: true })).toEqual({
+        allowed: true,
+      });
+    }
+  });
+
+  it('other team writes are read-only in grace', () => {
+    expect(
+      can(ctx('manager'), { route: businessRoute('team/invite', 'POST'), write: true }),
+    ).toMatchObject({ allowed: false, reason: 'grace_readonly' });
   });
 });

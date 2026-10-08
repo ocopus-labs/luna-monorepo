@@ -162,7 +162,8 @@ export class InvitationBusinessDto {
 export class InvitationPreviewDto {
   @ApiProperty({ enum: TEAM_INVITATION_STATUSES })
   status: (typeof TEAM_INVITATION_STATUSES)[number];
-  email: string;
+  /** The invited email, only while the invitation is pending. */
+  email?: string;
   role: string;
   roleLabel: string;
   business: InvitationBusinessDto;

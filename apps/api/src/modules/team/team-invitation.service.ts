@@ -149,7 +149,8 @@ export class TeamInvitationService {
         select: { name: true },
       }),
     ]);
-    const businessName = escapeHtml(business?.name || 'a business');
+    const plainName = business?.name || 'a business';
+    const businessName = escapeHtml(plainName);
     const inviterName = escapeHtml(inviter?.name || 'A team admin');
     const roleName = escapeHtml(
       getRoleDisplayName(row.role as UserRole) || row.role,
@@ -158,6 +159,8 @@ export class TeamInvitationService {
     try {
       await this.emailQueue.sendNotification(row.email, {
         userName: row.email,
+        // The subject is a header (encoded by the mailer), not HTML.
+        subject: `Join ${plainName}`,
         title: `Join ${businessName}`,
         message: `${inviterName} invited you to join ${businessName} as ${roleName}. The link works for ${INVITATION_TTL_DAYS} days.${note}`,
         actionUrl: `${primaryFrontendUrl()}/invite/${token}`,
@@ -460,13 +463,16 @@ export class TeamInvitationService {
   /** `GET invitations/:token`: what the accept page shows the link holder. */
   async preview(token: string): Promise<InvitationPreviewDto> {
     const row = await this.findByToken(token);
+    const status = TeamInvitationService.statusOf(row);
     return {
-      status: TeamInvitationService.statusOf(row),
-      email: row.email,
+      status,
+      // Only while it can still be accepted: an old link (forwarded mail,
+      // history) shows the outcome, not who was invited.
+      ...(status === 'pending' ? { email: row.email } : {}),
       role: row.role,
       roleLabel: getRoleDisplayName(row.role as UserRole) || row.role,
       business: { name: row.restaurant.name, type: row.restaurant.type },
-      inviterName: row.invitedBy?.name ?? null,
+      inviterName: status === 'pending' ? (row.invitedBy?.name ?? null) : null,
       expiresAt: row.expiresAt,
     };
   }
@@ -491,7 +497,10 @@ export class TeamInvitationService {
       if (row.acceptedByUserId === userId) {
         const member = await this.team.findByUserId(row.restaurantId, userId);
         if (member && member.status !== TEAM_MEMBER_REMOVED) {
-          return { business, member: this.team.present(member) };
+          return {
+            business,
+            member: this.team.present(member, { userId, role: member.role }),
+          };
         }
       }
       throw new ConflictException({
@@ -509,6 +518,13 @@ export class TeamInvitationService {
       throw new GoneException({
         code: 'INVITATION_EXPIRED',
         message: 'This invitation has expired. Ask for a new one.',
+      });
+    }
+
+    if (row.restaurant.status !== 'active') {
+      throw new ForbiddenException({
+        code: 'BUSINESS_SUSPENDED',
+        message: `${row.restaurant.name} isn't taking new team members right now.`,
       });
     }
 
@@ -544,13 +560,34 @@ export class TeamInvitationService {
       userId,
       row.role,
     );
-    await this.assertSeatFree(row.restaurantId);
+    const seat = await this.usageTrackingService.checkTeamMemberLimit(
+      row.restaurantId,
+    );
 
     const permissions = row.permissions.length
       ? row.permissions
       : getRolePermissions(row.role as UserRole);
 
     const memberId = await this.prisma.$transaction(async (tx) => {
+      // Seats are counted at accept (BE-TEAM-01), under a per-business lock so
+      // two invitees accepting at once can't both take the last seat.
+      if (seat.limit !== -1) {
+        const lockKey = `team-seats:${row.restaurantId}`;
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
+        const used = await tx.businessUser.count({
+          where: {
+            restaurantId: row.restaurantId,
+            status: { not: TEAM_MEMBER_REMOVED },
+          },
+        });
+        if (used >= seat.limit) {
+          throw new ForbiddenException({
+            code: 'PLAN_LIMIT_REACHED',
+            message: `Team member limit reached (${used}/${seat.limit}).`,
+            details: { current: used, limit: seat.limit },
+          });
+        }
+      }
       // Conditional: a second accept (two tabs) finds nothing pending.
       const claimed = await tx.teamInvitation.updateMany({
         where: {
@@ -614,6 +651,9 @@ export class TeamInvitationService {
     );
 
     const member = await this.team.findByIdOrFail(row.restaurantId, memberId);
-    return { business, member: this.team.present(member) };
+    return {
+      business,
+      member: this.team.present(member, { userId, role: member.role }),
+    };
   }
 }

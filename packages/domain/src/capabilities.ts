@@ -44,6 +44,8 @@ export interface RouteCapability {
   /** `@RequireFeature` plan feature (subscription `features` key). */
   readonly plan: string | null;
   readonly allowInactiveBusiness: boolean;
+  /** `@AllowGraceWrites()`: writes stay open during feature grace (clock in / out). */
+  readonly allowGraceWrites?: boolean;
   readonly throttle: Readonly<Record<string, ThrottleLimit>> | null;
   readonly skipThrottle: boolean;
   readonly cacheTtlSeconds: number | null;

@@ -403,7 +403,11 @@ describe('MenuService items: every field round-trips (BE-18)', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(prisma.businessUser.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { restaurantId: BIZ, id: { in: ['bu-1', 'someone-elses'] } },
+        where: {
+          restaurantId: BIZ,
+          id: { in: ['bu-1', 'someone-elses'] },
+          status: { not: 'removed' },
+        },
       }),
     );
     await expect(

@@ -328,6 +328,7 @@ export class UsageTrackingService {
       by: ['restaurantId'],
       where: {
         restaurantId: { in: restaurants.map((r) => r.id) },
+        status: { not: TEAM_MEMBER_REMOVED },
       },
       _count: { _all: true },
     });

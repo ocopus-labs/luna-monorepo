@@ -31,6 +31,7 @@ export const BULK_SHIFT_MAX = 200;
 /** Widest roster / overtime range, in days (BE-TEAM-24). */
 export const SCHEDULE_RANGE_MAX_DAYS = 42;
 
+// Literal limits (not the constants above) so the swagger plugin puts them in the contract.
 const DATE_KEY_MESSAGE = (field: string) =>
   `${field} must be a date in YYYY-MM-DD format`;
 
@@ -42,18 +43,22 @@ export class CreateShiftTemplateDto {
 
   /** `HH:mm`, 24 h. */
   @IsString()
-  @Matches(HHMM, { message: 'startTime must be in HH:mm format' })
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, {
+    message: 'startTime must be in HH:mm format',
+  })
   startTime: string;
 
   /** `HH:mm`, 24 h; at or before `startTime` means it ends the next day. */
   @IsString()
-  @Matches(HHMM, { message: 'endTime must be in HH:mm format' })
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, {
+    message: 'endTime must be in HH:mm format',
+  })
   endTime: string;
 
   /** 0–120, and shorter than the shift. */
   @IsInt()
   @Min(0)
-  @Max(SHIFT_BREAK_MAX)
+  @Max(120)
   @IsOptional()
   @Type(() => Number)
   breakMinutes?: number;
@@ -80,21 +85,25 @@ export class CreateShiftDto {
 
   /** Business date key, `YYYY-MM-DD`. */
   @IsString()
-  @Matches(DATE_KEY, { message: DATE_KEY_MESSAGE('date') })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: DATE_KEY_MESSAGE('date') })
   date: string;
 
   @IsString()
-  @Matches(HHMM, { message: 'startTime must be in HH:mm format' })
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, {
+    message: 'startTime must be in HH:mm format',
+  })
   startTime: string;
 
   @IsString()
-  @Matches(HHMM, { message: 'endTime must be in HH:mm format' })
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, {
+    message: 'endTime must be in HH:mm format',
+  })
   endTime: string;
 
   /** 0–120, and shorter than the shift. */
   @IsInt()
   @Min(0)
-  @Max(SHIFT_BREAK_MAX)
+  @Max(120)
   @IsOptional()
   @Type(() => Number)
   breakMinutes?: number;
@@ -118,23 +127,27 @@ export class UpdateShiftDto {
   templateId?: string | null;
 
   @IsString()
-  @Matches(DATE_KEY, { message: DATE_KEY_MESSAGE('date') })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: DATE_KEY_MESSAGE('date') })
   @IsOptional()
   date?: string;
 
   @IsString()
-  @Matches(HHMM, { message: 'startTime must be in HH:mm format' })
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, {
+    message: 'startTime must be in HH:mm format',
+  })
   @IsOptional()
   startTime?: string;
 
   @IsString()
-  @Matches(HHMM, { message: 'endTime must be in HH:mm format' })
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, {
+    message: 'endTime must be in HH:mm format',
+  })
   @IsOptional()
   endTime?: string;
 
   @IsInt()
   @Min(0)
-  @Max(SHIFT_BREAK_MAX)
+  @Max(120)
   @IsOptional()
   @Type(() => Number)
   breakMinutes?: number;
@@ -149,7 +162,7 @@ export class BulkCreateShiftsDto {
   /** 1–200 shifts; each row succeeds or fails on its own. */
   @IsArray()
   @ArrayNotEmpty()
-  @ArrayMaxSize(BULK_SHIFT_MAX)
+  @ArrayMaxSize(200)
   @ValidateNested({ each: true })
   @Type(() => CreateShiftDto)
   shifts: CreateShiftDto[];
@@ -158,11 +171,11 @@ export class BulkCreateShiftsDto {
 /** `startDate`..`endDate` (inclusive date keys), at most 42 days. */
 export class ScheduleRangeQueryDto {
   @IsString()
-  @Matches(DATE_KEY, { message: DATE_KEY_MESSAGE('startDate') })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: DATE_KEY_MESSAGE('startDate') })
   startDate: string;
 
   @IsString()
-  @Matches(DATE_KEY, { message: DATE_KEY_MESSAGE('endDate') })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: DATE_KEY_MESSAGE('endDate') })
   endDate: string;
 }
 
@@ -172,15 +185,19 @@ export class ShiftConflictQueryDto {
   businessUserId: string;
 
   @IsString()
-  @Matches(DATE_KEY, { message: DATE_KEY_MESSAGE('date') })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: DATE_KEY_MESSAGE('date') })
   date: string;
 
   @IsString()
-  @Matches(HHMM, { message: 'startTime must be in HH:mm format' })
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, {
+    message: 'startTime must be in HH:mm format',
+  })
   startTime: string;
 
   @IsString()
-  @Matches(HHMM, { message: 'endTime must be in HH:mm format' })
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, {
+    message: 'endTime must be in HH:mm format',
+  })
   endTime: string;
 
   @IsString()
@@ -196,12 +213,12 @@ export class CreateLeaveRequestDto {
 
   /** Date key, `YYYY-MM-DD`. */
   @IsString()
-  @Matches(DATE_KEY, { message: DATE_KEY_MESSAGE('startDate') })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: DATE_KEY_MESSAGE('startDate') })
   startDate: string;
 
   /** Date key, on or after `startDate`. */
   @IsString()
-  @Matches(DATE_KEY, { message: DATE_KEY_MESSAGE('endDate') })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: DATE_KEY_MESSAGE('endDate') })
   endDate: string;
 
   @IsString()
@@ -217,12 +234,12 @@ export class LeaveRequestQueryDto {
   status?: LeaveStatus;
 
   @IsString()
-  @Matches(DATE_KEY, { message: DATE_KEY_MESSAGE('startDate') })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: DATE_KEY_MESSAGE('startDate') })
   @IsOptional()
   startDate?: string;
 
   @IsString()
-  @Matches(DATE_KEY, { message: DATE_KEY_MESSAGE('endDate') })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: DATE_KEY_MESSAGE('endDate') })
   @IsOptional()
   endDate?: string;
 }

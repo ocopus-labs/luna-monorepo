@@ -498,7 +498,7 @@ export const zClearGatewayAttemptDto = z.object({
 });
 
 export const zClockOutDto = z.object({
-    notes: z.string().optional()
+    notes: z.string().max(500).optional()
 });
 
 export const zClockShiftPersonDto = z.object({
@@ -577,7 +577,7 @@ export const zContactDto = z.object({
 export const zCorrectClockShiftDto = z.object({
     clockInAt: z.string().optional(),
     clockOutAt: z.string().optional(),
-    reason: z.string()
+    reason: z.string().max(500)
 });
 
 export const zCreateAddressDto = z.object({
@@ -875,9 +875,9 @@ export const zCreateInventoryItemDto = z.object({
 });
 
 export const zCreateLeaveRequestDto = z.object({
-    endDate: z.string(),
+    endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     reason: z.string().max(500).optional(),
-    startDate: z.string(),
+    startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     type: z.string().max(50)
 });
 
@@ -957,25 +957,25 @@ export const zCreateSessionDto = z.object({
 });
 
 export const zCreateShiftDto = z.object({
-    breakMinutes: z.number().gte(0).optional(),
+    breakMinutes: z.number().gte(0).lte(120).optional(),
     businessUserId: z.string(),
-    date: z.string(),
-    endTime: z.string(),
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    endTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
     notes: z.string().max(500).optional(),
-    startTime: z.string(),
+    startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
     templateId: z.string().optional()
 });
 
 export const zBulkCreateShiftsDto = z.object({
-    shifts: z.array(zCreateShiftDto).min(1)
+    shifts: z.array(zCreateShiftDto).min(1).max(200)
 });
 
 export const zCreateShiftTemplateDto = z.object({
-    breakMinutes: z.number().gte(0).optional(),
+    breakMinutes: z.number().gte(0).lte(120).optional(),
     color: z.string().max(20).optional(),
-    endTime: z.string(),
+    endTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
     name: z.string().max(100),
-    startTime: z.string()
+    startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)
 });
 
 export const zCreateStationDto = z.object({
@@ -1380,7 +1380,7 @@ export const zInvitationBusinessDto = z.object({
 
 export const zInvitationPreviewDto = z.object({
     business: zInvitationBusinessDto,
-    email: z.string(),
+    email: z.string().optional(),
     expiresAt: z.iso.datetime(),
     inviterName: z.string().nullable(),
     role: z.string(),
@@ -1406,7 +1406,7 @@ export const zInviteFranchiseUserDto = z.object({
 export const zInviteTeamMemberDto = z.object({
     customPermissions: z.array(z.string()).min(1).max(100).optional(),
     email: z.email().max(254),
-    message: z.string().optional(),
+    message: z.string().max(500).optional(),
     role: z.enum([
         'staff',
         'manager',
@@ -1488,7 +1488,7 @@ export const zManagerApprovalDiscountDto = z.object({
 
 export const zManagerApprovalResponseApproverDto = z.object({
     memberId: z.string(),
-    name: z.string().nullish()
+    name: z.string().nullable()
 });
 
 export const zManagerApprovalResponseDto = z.object({
@@ -1500,7 +1500,7 @@ export const zManagerApprovalResponseDto = z.object({
 export const zManagerApproverDto = z.object({
     locked: z.boolean(),
     memberId: z.string(),
-    name: z.string().nullish(),
+    name: z.string().nullable(),
     role: z.string()
 });
 
@@ -2275,8 +2275,8 @@ export const zPaymentDto = z.object({
     refunds: z.array(z.record(z.string(), z.unknown())),
     restaurantId: z.string(),
     status: z.enum([
-        'cancelled',
         'pending',
+        'cancelled',
         'failed',
         'completed',
         'partially_refunded',
@@ -2506,7 +2506,7 @@ export const zRequestManagerApprovalDto = z.object({
     approverMemberId: z.string(),
     discount: zManagerApprovalDiscountDto,
     orderId: z.string().optional(),
-    pin: z.string()
+    pin: z.string().regex(/^\d{4,8}$/)
 });
 
 export const zRescheduleAppointmentDto = z.object({
@@ -2652,8 +2652,8 @@ export const zSetItemStatusDto = z.object({
 });
 
 export const zSetManagerPinDto = z.object({
-    currentPin: z.string().optional(),
-    pin: z.string()
+    currentPin: z.string().regex(/^\d{4,8}$/).optional(),
+    pin: z.string().regex(/^\d{4,6}$/)
 });
 
 export const zSetStaffCommissionDto = z.object({
@@ -2862,7 +2862,7 @@ export const zSubscriptionPlansResponseDto = z.object({
 });
 
 export const zSuspendMemberDto = z.object({
-    reason: z.string().optional()
+    reason: z.string().max(500).optional()
 });
 
 export const zSwapFeaturesDto = z.object({
@@ -3637,21 +3637,21 @@ export const zUpdateSessionDto = z.object({
 });
 
 export const zUpdateShiftDto = z.object({
-    breakMinutes: z.number().gte(0).optional(),
+    breakMinutes: z.number().gte(0).lte(120).optional(),
     businessUserId: z.string().optional(),
-    date: z.string().optional(),
-    endTime: z.string().optional(),
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    endTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
     notes: z.string().max(500).optional(),
-    startTime: z.string().optional(),
+    startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
     templateId: z.string().nullish()
 });
 
 export const zUpdateShiftTemplateDto = z.object({
-    breakMinutes: z.number().gte(0).optional(),
+    breakMinutes: z.number().gte(0).lte(120).optional(),
     color: z.string().max(20).optional(),
-    endTime: z.string().optional(),
+    endTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
     name: z.string().max(100).optional(),
-    startTime: z.string().optional()
+    startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional()
 });
 
 export const zUpdateStationDto = z.object({
@@ -6388,9 +6388,9 @@ export const zScheduleControllerCheckConflictsPath = z.object({
 
 export const zScheduleControllerCheckConflictsQuery = z.object({
     businessUserId: z.string(),
-    date: z.string(),
-    startTime: z.string(),
-    endTime: z.string(),
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+    endTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
     excludeShiftId: z.string().optional()
 });
 
@@ -6403,12 +6403,12 @@ export const zScheduleControllerGetLeaveRequestsPath = z.object({
 export const zScheduleControllerGetLeaveRequestsQuery = z.object({
     status: z.enum([
         'approved',
-        'cancelled',
         'pending',
+        'cancelled',
         'rejected'
     ]).optional(),
-    startDate: z.string().optional(),
-    endDate: z.string().optional()
+    startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional()
 });
 
 export const zScheduleControllerGetLeaveRequestsResponse = zLeaveRequestListResponseDto;
@@ -6447,8 +6447,8 @@ export const zScheduleControllerGetOvertimeReportPath = z.object({
 });
 
 export const zScheduleControllerGetOvertimeReportQuery = z.object({
-    startDate: z.string(),
-    endDate: z.string()
+    startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 });
 
 export const zScheduleControllerGetOvertimeReportResponse = zOvertimeReportResponseDto;
@@ -6458,8 +6458,8 @@ export const zScheduleControllerGetRosterPath = z.object({
 });
 
 export const zScheduleControllerGetRosterQuery = z.object({
-    startDate: z.string(),
-    endDate: z.string()
+    startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 });
 
 export const zScheduleControllerGetRosterResponse = zRosterResponseDto;
@@ -6705,6 +6705,11 @@ export const zTeamControllerExportTeamPath = z.object({
     businessId: z.string()
 });
 
+/**
+ * The team as CSV (name, email, role, status, joined).
+ */
+export const zTeamControllerExportTeamResponse = z.string();
+
 export const zTeamControllerListInvitationsPath = z.object({
     businessId: z.string()
 });
@@ -6712,8 +6717,8 @@ export const zTeamControllerListInvitationsPath = z.object({
 export const zTeamControllerListInvitationsQuery = z.object({
     status: z.enum([
         'expired',
-        'cancelled',
         'pending',
+        'cancelled',
         'all',
         'accepted'
     ]).optional()
@@ -6754,6 +6759,10 @@ export const zTeamControllerGetPermissionTreePath = z.object({
 });
 
 export const zTeamControllerGetPermissionTreeResponse = zTeamPermissionTreeResponseDto;
+
+export const zTeamControllerGetRolesPath = z.object({
+    businessId: z.string()
+});
 
 export const zTeamControllerGetRolesResponse = zTeamRolesResponseDto;
 
