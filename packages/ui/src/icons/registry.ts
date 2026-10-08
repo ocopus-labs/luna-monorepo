@@ -146,6 +146,20 @@ export const ICON_REGISTRY = {
   settings: 'settings',
   store: 'shop',
   dot: 'record',
+  // Team, time clock and attendance (PRD 11)
+  'clock-in': 'play-circle',
+  'clock-out': 'stop-circle',
+  attendance: 'clipboard-check',
+  permission: 'shield-check',
+  suspend: 'user-block-rounded',
+  reactivate: 'user-check-rounded',
+  'leave-business': 'logout-3',
+  invite: 'letter',
+  // Rota and leave (PRD 11 phase C)
+  rota: 'calendar-mark',
+  leave: 'sun-fog',
+  template: 'layers-minimalistic',
+  'copy-week': 'copy',
   // Orders and the kitchen display (PRD 04)
   'sound-on': 'volume-loud',
   'sound-off': 'volume-cross',

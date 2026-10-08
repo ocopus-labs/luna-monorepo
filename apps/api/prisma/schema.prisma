@@ -11,16 +11,16 @@ datasource db {
 }
 
 model Restaurant {
-  id                    String              @id @default(uuid())
+  id                    String                  @id @default(uuid())
   name                  String
-  slug                  String              @unique
-  type                  String              @default("restaurant") // Business type: restaurant, salon, gym, cafe, retail, etc.
+  slug                  String                  @unique
+  type                  String                  @default("restaurant") // Business type: restaurant, salon, gym, cafe, retail, etc.
   logo                  String? // Cloudinary URL for business logo
   description           String? // Business description
   address               Json
   contact               Json
-  ownerId               String              @map("owner_id")
-  businessInfo          Json                @map("business_info")
+  ownerId               String                  @map("owner_id")
+  businessInfo          Json                    @map("business_info")
   subscription          Json?
   settings              Json
   // Promoted out of `settings` JSON so analytics/aggregation can read them in a
@@ -29,25 +29,26 @@ model Restaurant {
   // truth. One outlet = one currency + one business day, which is what makes
   // international franchises work: each Restaurant under a Franchise carries
   // its own.
-  currency              String              @default("INR")
-  timezone              String              @default("UTC")
-  status                String              @default("active")
+  currency              String                  @default("INR")
+  timezone              String                  @default("UTC")
+  status                String                  @default("active")
   stats                 Json?
-  enabledFeatures       String[]            @default([]) @map("enabled_features")
-  featureGraceExpiresAt DateTime?           @map("feature_grace_expires_at")
+  enabledFeatures       String[]                @default([]) @map("enabled_features")
+  featureGraceExpiresAt DateTime?               @map("feature_grace_expires_at")
   // Setup-wizard progress. `onboardingState` is untyped on purpose -- it is
   // wizard-shaped UI state (current step, skipped sections, summary strings)
   // that changes whenever the wizard does, and nothing aggregates over it.
   // `onboardingCompletedAt` is the one queryable fact: NULL means the user
   // never finished setup, which is what drives the resume banner.
-  onboardingState       Json?               @map("onboarding_state")
-  onboardingCompletedAt DateTime?           @map("onboarding_completed_at")
-  createdAt             DateTime            @default(now()) @map("created_at")
-  updatedAt             DateTime            @updatedAt @map("updated_at")
+  onboardingState       Json?                   @map("onboarding_state")
+  onboardingCompletedAt DateTime?               @map("onboarding_completed_at")
+  createdAt             DateTime                @default(now()) @map("created_at")
+  updatedAt             DateTime                @updatedAt @map("updated_at")
   analyticsDailies      AnalyticsDaily[]
   auditLogs             AuditLog[]
   businessUsers         BusinessUser[]
   managerPins           ManagerPin[]
+  teamInvitations       TeamInvitation[]
   managerApprovals      ManagerApproval[]
   gatewayAttempts       PendingGatewayAttempt[]
   qrBlocks              QrBlock[]
@@ -58,10 +59,10 @@ model Restaurant {
   menuItems             MenuItem[]
   orders                Order[]
   payments              Payment[]
-  franchiseId           String?             @map("franchise_id")
-  configSource          String              @default("local") // "local" | "franchise" | "hybrid"
-  owner                 User                @relation("RestaurantOwner", fields: [ownerId], references: [id], onDelete: Cascade)
-  franchise             Franchise?          @relation("FranchiseBusinesses", fields: [franchiseId], references: [id])
+  franchiseId           String?                 @map("franchise_id")
+  configSource          String                  @default("local") // "local" | "franchise" | "hybrid"
+  owner                 User                    @relation("RestaurantOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  franchise             Franchise?              @relation("FranchiseBusinesses", fields: [franchiseId], references: [id])
   refunds               Refund[]
   stockTransactions     StockTransaction[]
   reservations          Reservation[]
@@ -150,6 +151,7 @@ model User {
   cashDrawersOpened      CashDrawerSession[]     @relation("DrawerOpenedBy")
   cashDrawersClosed      CashDrawerSession[]     @relation("DrawerClosedBy")
   staffShifts            StaffShift[]
+  teamInvitationsSent    TeamInvitation[]        @relation("TeamInvitationInviter")
   deletionRequestedAt    DateTime?               @map("deletion_requested_at")
   consentRecords         ConsentRecord[]
   deviceTokens           DeviceToken[]
@@ -181,13 +183,18 @@ model ConsentRecord {
 }
 
 model BusinessUser {
-  id           String   @id @default(uuid())
-  restaurantId String   @map("restaurant_id")
-  userId       String   @map("user_id")
+  id           String    @id @default(uuid())
+  restaurantId String    @map("restaurant_id")
+  userId       String    @map("user_id")
   role         String
-  status       String   @default("active")
-  permissions  String[] @default([])
-  joinedAt     DateTime @default(now()) @map("joined_at")
+  status       String    @default("active")
+  permissions  String[]  @default([])
+  joinedAt     DateTime  @default(now()) @map("joined_at")
+  /// Set when the member was removed (BE-TEAM-11). Removal is soft: the row
+  /// stays with `status = 'removed'` so past rota, leave and clock history
+  /// keep their member. A removed row grants nothing (every access check
+  /// requires `active`) and is reused if the person is invited back.
+  removedAt    DateTime? @map("removed_at")
 
   /// This member's default commission: `percentage` or `flat`, or NULL for
   /// none. A per-service rate on the catalog row overrides it -- the usual
@@ -237,6 +244,40 @@ model ManagerPin {
 
   @@index([restaurantId])
   @@map("manager_pins")
+}
+
+/// An invitation to join a business (BE-TEAM-06/-07). New and existing
+/// accounts alike accept through the emailed link; nobody is added without
+/// consent. Only the token's SHA-256 is stored; a resend replaces it, so the
+/// old link stops working. `email` is normalised (trimmed, lower-case).
+/// `permissions` is the custom set chosen at invite (`[]` = role defaults).
+/// Status: pending | accepted | cancelled | expired (`expired` is also derived
+/// from `expires_at` on read). At most one pending row per (business, email):
+/// a partial unique index in SQL.
+model TeamInvitation {
+  id               String    @id @default(uuid())
+  restaurantId     String    @map("restaurant_id")
+  email            String
+  role             String
+  permissions      String[]  @default([])
+  message          String?
+  tokenHash        String    @unique @map("token_hash")
+  status           String    @default("pending")
+  invitedByUserId  String?   @map("invited_by_user_id")
+  expiresAt        DateTime  @map("expires_at")
+  sentAt           DateTime  @default(now()) @map("sent_at")
+  acceptedAt       DateTime? @map("accepted_at")
+  acceptedByUserId String?   @map("accepted_by_user_id")
+  cancelledAt      DateTime? @map("cancelled_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  invitedBy  User?      @relation("TeamInvitationInviter", fields: [invitedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([restaurantId, status])
+  @@index([email])
+  @@map("team_invitations")
 }
 
 /// A single-use manager approval issued after a correct PIN (BE-POS-03).
@@ -605,74 +646,74 @@ model EndCustomerVerification {
 }
 
 model Order {
-  id                      String            @id @default(uuid())
-  orderNumber             String            @unique @map("order_number")
-  invoiceNumber           String?           @unique @map("invoice_number")
-  restaurantId            String            @map("restaurant_id")
-  customerId              String?           @map("customer_id")
-  tableId                 String?           @map("table_id")
-  tableNumber             String?           @map("table_number")
-  staffId                 String?           @map("staff_id")
-  staffName               String?           @map("staff_name")
-  orderSource             String            @default("pos") @map("order_source")
-  orderType               String            @map("order_type")
-  orderChannel            String?           @map("order_channel") // dine_in, takeaway, delivery, online
-  deliveryAddress         String?           @map("delivery_address")
-  deliveryNotes           String?           @map("delivery_notes")
-  customerInfo            Json              @map("customer_info")
+  id                      String                 @id @default(uuid())
+  orderNumber             String                 @unique @map("order_number")
+  invoiceNumber           String?                @unique @map("invoice_number")
+  restaurantId            String                 @map("restaurant_id")
+  customerId              String?                @map("customer_id")
+  tableId                 String?                @map("table_id")
+  tableNumber             String?                @map("table_number")
+  staffId                 String?                @map("staff_id")
+  staffName               String?                @map("staff_name")
+  orderSource             String                 @default("pos") @map("order_source")
+  orderType               String                 @map("order_type")
+  orderChannel            String?                @map("order_channel") // dine_in, takeaway, delivery, online
+  deliveryAddress         String?                @map("delivery_address")
+  deliveryNotes           String?                @map("delivery_notes")
+  customerInfo            Json                   @map("customer_info")
   items                   Json
   pricing                 Json
-  discountsApplied        Json[]            @default([]) @map("discounts_applied")
-  paymentStatus           String            @default("pending") @map("payment_status")
-  balanceDue              Decimal           @default(0) @map("balance_due") @db.Decimal(10, 2)
+  discountsApplied        Json[]                 @default([]) @map("discounts_applied")
+  paymentStatus           String                 @default("pending") @map("payment_status")
+  balanceDue              Decimal                @default(0) @map("balance_due") @db.Decimal(10, 2)
   // Denormalized from Restaurant at write time. Must be stamped on create --
   // an order's currency cannot be recovered later if the outlet ever changes it.
-  currency                String            @default("INR")
+  currency                String                 @default("INR")
   // FX is not wired up yet: no rate provider exists, so these stay NULL and
   // every rollup is per-currency. They are here so that when a provider lands,
   // stamping begins immediately and blended history is stable from that day
   // forward -- converting old rows at today's rate would make last quarter's
   // revenue move on every page load. NULL means "never converted", not "1.0".
-  fxRate                  Decimal?          @map("fx_rate") @db.Decimal(18, 8)
-  baseAmount              Decimal?          @map("base_amount") @db.Decimal(10, 2)
-  status                  String            @default("active")
-  priority                String            @default("normal")
-  estimatedCompletionTime DateTime?         @map("estimated_completion_time")
-  actualCompletionTime    DateTime?         @map("actual_completion_time")
+  fxRate                  Decimal?               @map("fx_rate") @db.Decimal(18, 8)
+  baseAmount              Decimal?               @map("base_amount") @db.Decimal(10, 2)
+  status                  String                 @default("active")
+  priority                String                 @default("normal")
+  estimatedCompletionTime DateTime?              @map("estimated_completion_time")
+  actualCompletionTime    DateTime?              @map("actual_completion_time")
   feedback                Json?
   timestamps              Json
-  auditTrail              Json[]            @default([]) @map("audit_trail")
+  auditTrail              Json[]                 @default([]) @map("audit_trail")
   irn                     String?
-  irnGeneratedAt          DateTime?         @map("irn_generated_at")
-  ewayBillNumber          String?           @map("eway_bill_number")
-  einvoiceStatus          String?           @map("einvoice_status") // pending, simulated (local, legally invalid), generated, registered, failed
-  deletedAt               DateTime?         @map("deleted_at")
+  irnGeneratedAt          DateTime?              @map("irn_generated_at")
+  ewayBillNumber          String?                @map("eway_bill_number")
+  einvoiceStatus          String?                @map("einvoice_status") // pending, simulated (local, legally invalid), generated, registered, failed
+  deletedAt               DateTime?              @map("deleted_at")
   // BE-01: client idempotency key for order creation, unique per business;
   // the hash fingerprints the request so a reused key with another cart is
   // refused instead of replayed.
-  idempotencyKey          String?           @map("idempotency_key")
-  idempotencyHash         String?           @map("idempotency_hash")
+  idempotencyKey          String?                @map("idempotency_key")
+  idempotencyHash         String?                @map("idempotency_hash")
   /// BE-ORD-11 / BE-POS-09: the short number staff and customers call out
   /// (1, 2, 3 …), restarting each business-timezone day. Null on orders
   /// created before it existed; clients fall back to the order number's last part.
-  dailyNumber             Int?              @map("daily_number")
+  dailyNumber             Int?                   @map("daily_number")
   /// The business-timezone date (YYYY-MM-DD) the daily number belongs to.
-  businessDay             String?           @map("business_day")
+  businessDay             String?                @map("business_day")
   /// BE-OO-27/29: HMAC of the QR device id (`qr_did` cookie / `x-device-id`)
   /// that placed a customer_qr order; never the raw id. Null on other orders.
-  qrDeviceHash            String?           @map("qr_device_hash")
+  qrDeviceHash            String?                @map("qr_device_hash")
   /// BE-OO-28: hints for staff computed at QR place (`firstOrderOnTable`,
   /// `newDevice`, `farFromStore`, `repeatRejectedDevice`). Never block.
-  riskFlags               String[]          @default([]) @map("risk_flags")
+  riskFlags               String[]               @default([]) @map("risk_flags")
   /// BE-OO-30: the QR order total crossed `ordering.qrPrepayAbove`; staff
   /// can't accept it until it is paid.
-  prepayRequired          Boolean           @default(false) @map("prepay_required")
-  createdAt               DateTime          @default(now()) @map("created_at")
-  updatedAt               DateTime          @updatedAt @map("updated_at")
-  customer                Customer?         @relation(fields: [customerId], references: [id])
-  restaurant              Restaurant        @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
-  staff                   User?             @relation(fields: [staffId], references: [id], onDelete: Restrict)
-  table                   Table?            @relation(fields: [tableId], references: [id])
+  prepayRequired          Boolean                @default(false) @map("prepay_required")
+  createdAt               DateTime               @default(now()) @map("created_at")
+  updatedAt               DateTime               @updatedAt @map("updated_at")
+  customer                Customer?              @relation(fields: [customerId], references: [id])
+  restaurant              Restaurant             @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  staff                   User?                  @relation(fields: [staffId], references: [id], onDelete: Restrict)
+  table                   Table?                 @relation(fields: [tableId], references: [id])
   payments                Payment[]
   orderItems              OrderItem[]
   receiptDeliveries       ReceiptDelivery[]
@@ -1016,20 +1057,36 @@ model CashDrawerSession {
 // ==================== STAFF SHIFT MODELS ====================
 
 model StaffShift {
-  id           String    @id @default(uuid())
-  restaurantId String    @map("restaurant_id")
-  userId       String    @map("user_id")
-  status       String    @default("active") // active | completed
-  clockInAt    DateTime  @default(now()) @map("clock_in_at")
-  clockOutAt   DateTime? @map("clock_out_at")
-  durationMins Int?      @map("duration_mins")
-  notes        String?
-  createdAt    DateTime  @default(now()) @map("created_at")
-  updatedAt    DateTime  @updatedAt @map("updated_at")
+  id                 String    @id @default(uuid())
+  restaurantId       String    @map("restaurant_id")
+  userId             String    @map("user_id")
+  status             String    @default("active") // active | completed
+  clockInAt          DateTime  @default(now()) @map("clock_in_at")
+  clockOutAt         DateTime? @map("clock_out_at")
+  durationMins       Int?      @map("duration_mins")
+  notes              String?
+  /// How the shift was closed: `clock_out` (the member), `auto` (open longer
+  /// than CLOCK_AUTO_CLOSE_HOURS, BE-TEAM-15), `suspended` / `removed` (the
+  /// membership changed, BE-TEAM-11), `duplicate` (a pre-index double tap).
+  closedReason       String?   @map("closed_reason")
+  autoClosed         Boolean   @default(false) @map("auto_closed")
+  /// A manager's correction (BE-TEAM-15): who, when, why, and the times it
+  /// replaced (only the first correction's originals are kept).
+  editedByUserId     String?   @map("edited_by_user_id")
+  editedAt           DateTime? @map("edited_at")
+  editReason         String?   @map("edit_reason")
+  originalClockInAt  DateTime? @map("original_clock_in_at")
+  originalClockOutAt DateTime? @map("original_clock_out_at")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
 
   restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
   user       User       @relation(fields: [userId], references: [id])
 
+  // One open shift per member: a partial unique index on
+  // (restaurant_id, user_id) WHERE status = 'active', in SQL only
+  // (migration 20261010100000_team_invitations_clock), because Prisma can't
+  // express partial indexes. A concurrent clock-in hits P2002 (BE-TEAM-12).
   @@index([restaurantId, userId, status])
   @@index([restaurantId, clockInAt(sort: Desc)])
   @@map("staff_shifts")

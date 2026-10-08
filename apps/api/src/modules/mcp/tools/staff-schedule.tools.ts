@@ -1,13 +1,35 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { McpContext } from '../interfaces';
+import { LEAVE_STATUSES } from '@ocopus/domain';
 import {
   CreateShiftTemplateDto,
   CreateShiftDto,
   CreateLeaveRequestDto,
+  BULK_SHIFT_MAX,
+  SHIFT_BREAK_MAX,
+  parseDateKey,
+  parseRange,
 } from 'src/modules/schedule';
 
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/**
+ * The same limits the HTTP routes enforce (BE-TEAM-21, -22, -24): date keys
+ * parsed by their calendar prefix, ranges of at most 42 days, breaks of at
+ * most 120 minutes and at most 200 shifts per bulk call. Without these an API
+ * key could ask for an unbounded roster or a 10 000-row bulk write that the
+ * web UI can't.
+ */
+const DATE_DESCRIPTION = 'Business date, YYYY-MM-DD';
+const breakMinutes = () =>
+  z
+    .number()
+    .int()
+    .min(0)
+    .max(SHIFT_BREAK_MAX)
+    .optional()
+    .describe(`Unpaid break in minutes (0-${SHIFT_BREAK_MAX})`);
 
 export function registerStaffScheduleTools(server: McpServer, ctx: McpContext) {
   if (!ctx.hasScope('staff-schedule')) return;
@@ -32,14 +54,19 @@ export function registerStaffScheduleTools(server: McpServer, ctx: McpContext) {
       'get-shift-roster',
       'Get the staff shift roster for a date range',
       {
-        startDate: z.string().describe('Range start as an ISO date string'),
-        endDate: z.string().describe('Range end as an ISO date string'),
+        startDate: z.string().describe(`Range start. ${DATE_DESCRIPTION}`),
+        endDate: z
+          .string()
+          .describe(
+            `Range end (inclusive, at most 42 days). ${DATE_DESCRIPTION}`,
+          ),
       },
       async ({ startDate, endDate }) => {
+        const { start, end } = parseRange({ startDate, endDate });
         const result = await ctx.scheduleService.getRoster(
           ctx.businessId,
-          new Date(startDate),
-          new Date(endDate),
+          start,
+          end,
         );
         await ctx.audit('schedule.roster', 'shift', null, {
           startDate,
@@ -53,10 +80,10 @@ export function registerStaffScheduleTools(server: McpServer, ctx: McpContext) {
 
     server.tool(
       'detect-shift-conflicts',
-      'Check whether a proposed shift for a staff member overlaps an existing shift or approved leave',
+      'Check whether a proposed shift for a staff member overlaps one of their existing shifts',
       {
         businessUserId: z.string().describe('The BusinessUser UUID'),
-        date: z.string().describe('Shift date as an ISO date string'),
+        date: z.string().describe(`Shift date. ${DATE_DESCRIPTION}`),
         startTime: z
           .string()
           .regex(HHMM)
@@ -76,7 +103,7 @@ export function registerStaffScheduleTools(server: McpServer, ctx: McpContext) {
         const result = await ctx.scheduleService.detectConflicts(
           ctx.businessId,
           businessUserId,
-          new Date(date),
+          parseDateKey(date),
           startTime,
           endTime,
           excludeShiftId,
@@ -98,12 +125,7 @@ export function registerStaffScheduleTools(server: McpServer, ctx: McpContext) {
         name: z.string().max(100).describe('Template name'),
         startTime: z.string().regex(HHMM).describe('Start time in HH:mm (24h)'),
         endTime: z.string().regex(HHMM).describe('End time in HH:mm (24h)'),
-        breakMinutes: z
-          .number()
-          .int()
-          .min(0)
-          .optional()
-          .describe('Unpaid break in minutes'),
+        breakMinutes: breakMinutes(),
         color: z
           .string()
           .max(20)
@@ -135,15 +157,10 @@ export function registerStaffScheduleTools(server: McpServer, ctx: McpContext) {
           .string()
           .optional()
           .describe('Optional shift template UUID'),
-        date: z.string().describe('Shift date as an ISO date string'),
+        date: z.string().describe(`Shift date. ${DATE_DESCRIPTION}`),
         startTime: z.string().regex(HHMM).describe('Start time in HH:mm (24h)'),
         endTime: z.string().regex(HHMM).describe('End time in HH:mm (24h)'),
-        breakMinutes: z
-          .number()
-          .int()
-          .min(0)
-          .optional()
-          .describe('Unpaid break in minutes'),
+        breakMinutes: breakMinutes(),
         notes: z.string().max(500).optional().describe('Free-text notes'),
       },
       async (params) => {
@@ -175,7 +192,7 @@ export function registerStaffScheduleTools(server: McpServer, ctx: McpContext) {
                 .string()
                 .optional()
                 .describe('Optional shift template UUID'),
-              date: z.string().describe('Shift date as an ISO date string'),
+              date: z.string().describe(`Shift date. ${DATE_DESCRIPTION}`),
               startTime: z
                 .string()
                 .regex(HHMM)
@@ -184,17 +201,13 @@ export function registerStaffScheduleTools(server: McpServer, ctx: McpContext) {
                 .string()
                 .regex(HHMM)
                 .describe('End time in HH:mm (24h)'),
-              breakMinutes: z
-                .number()
-                .int()
-                .min(0)
-                .optional()
-                .describe('Unpaid break in minutes'),
+              breakMinutes: breakMinutes(),
               notes: z.string().max(500).optional().describe('Free-text notes'),
             }),
           )
           .min(1)
-          .describe('The shifts to create'),
+          .max(BULK_SHIFT_MAX)
+          .describe(`The shifts to create (1-${BULK_SHIFT_MAX})`),
       },
       async ({ shifts }) => {
         const dtos: CreateShiftDto[] = shifts;
@@ -223,17 +236,17 @@ export function registerStaffScheduleTools(server: McpServer, ctx: McpContext) {
           .optional()
           .describe('Filter to one BusinessUser UUID'),
         status: z
-          .string()
+          .enum(LEAVE_STATUSES)
           .optional()
-          .describe('Filter by status: pending, approved, rejected'),
+          .describe('Filter by status: pending, approved, rejected, cancelled'),
         startDate: z
           .string()
           .optional()
-          .describe('Range start as an ISO date string'),
+          .describe(`Overlap window start. ${DATE_DESCRIPTION}`),
         endDate: z
           .string()
           .optional()
-          .describe('Range end as an ISO date string'),
+          .describe(`Overlap window end. ${DATE_DESCRIPTION}`),
       },
       async ({ businessUserId, status, startDate, endDate }) => {
         const result = await ctx.scheduleService.getLeaveRequests(
@@ -241,8 +254,10 @@ export function registerStaffScheduleTools(server: McpServer, ctx: McpContext) {
           {
             businessUserId,
             status,
-            startDate: startDate ? new Date(startDate) : undefined,
-            endDate: endDate ? new Date(endDate) : undefined,
+            startDate: startDate
+              ? parseDateKey(startDate, 'startDate')
+              : undefined,
+            endDate: endDate ? parseDateKey(endDate, 'endDate') : undefined,
           },
         );
         await ctx.audit('schedule.list_leave_requests', 'leave_request', null, {
@@ -259,14 +274,19 @@ export function registerStaffScheduleTools(server: McpServer, ctx: McpContext) {
       'get-overtime-report',
       'Get logged staff overtime for a date range',
       {
-        startDate: z.string().describe('Range start as an ISO date string'),
-        endDate: z.string().describe('Range end as an ISO date string'),
+        startDate: z.string().describe(`Range start. ${DATE_DESCRIPTION}`),
+        endDate: z
+          .string()
+          .describe(
+            `Range end (inclusive, at most 42 days). ${DATE_DESCRIPTION}`,
+          ),
       },
       async ({ startDate, endDate }) => {
+        const { start, end } = parseRange({ startDate, endDate });
         const result = await ctx.scheduleService.getOvertimeReport(
           ctx.businessId,
-          new Date(startDate),
-          new Date(endDate),
+          start,
+          end,
         );
         await ctx.audit('schedule.overtime_report', 'overtime_log', null, {
           startDate,
@@ -293,8 +313,8 @@ export function registerStaffScheduleTools(server: McpServer, ctx: McpContext) {
           .describe('Leave type, e.g. sick, casual, unpaid'),
         startDate: z
           .string()
-          .describe('First day of leave as an ISO date string'),
-        endDate: z.string().describe('Last day of leave as an ISO date string'),
+          .describe(`First day of leave. ${DATE_DESCRIPTION}`),
+        endDate: z.string().describe(`Last day of leave. ${DATE_DESCRIPTION}`),
         reason: z.string().max(500).optional().describe('Reason for the leave'),
       },
       async ({ businessUserId, type, startDate, endDate, reason }) => {
@@ -303,6 +323,8 @@ export function registerStaffScheduleTools(server: McpServer, ctx: McpContext) {
           ctx.businessId,
           businessUserId,
           dto,
+          // The audit row names the key's owner, who filed it, not the member it's for.
+          ctx.userId,
         );
         await ctx.audit(
           'schedule.create_leave_request',

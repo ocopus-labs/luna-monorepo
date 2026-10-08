@@ -59,6 +59,22 @@ export class AnonymizationService {
 
       const idHash = this.hash(userId);
 
+      // 1b. Team invitations to this address (BE-TEAM-06): the email is PII
+      // of its own, so it goes before the user's own email is overwritten.
+      // A pending one is cancelled, since nobody can accept it any more.
+      const invitedEmail = user.email.trim().toLowerCase();
+      const redactedEmail = `deleted-${idHash}@redacted.local`;
+      await tx.teamInvitation.updateMany({
+        where: { email: invitedEmail, status: 'pending' },
+        data: { status: 'cancelled', cancelledAt: new Date() },
+      });
+      await tx.teamInvitation.updateMany({
+        where: {
+          OR: [{ email: invitedEmail }, { acceptedByUserId: userId }],
+        },
+        data: { email: redactedEmail, message: null },
+      });
+
       // 2. Anonymize user record
       await tx.user.update({
         where: { id: userId },

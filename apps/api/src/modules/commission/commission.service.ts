@@ -192,7 +192,7 @@ export class CommissionService {
     dto: SetStaffCommissionDto,
   ) {
     const member = await this.prisma.businessUser.findFirst({
-      where: { id: businessUserId, restaurantId },
+      where: { id: businessUserId, restaurantId, status: { not: 'removed' } },
       select: { id: true, commissionType: true, commissionValue: true },
     });
     if (!member) throw new NotFoundException('Team member not found');

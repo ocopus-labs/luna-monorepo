@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ForbiddenException,
   Injectable,
   Logger,
@@ -7,6 +8,8 @@ import {
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { AuditLogService, type AuditContext } from 'src/lib/common';
 import { getRoleRank, USER_ROLES } from 'src/lib/auth/roles.constants';
+import { isWeakPin, manageRefusal } from '@ocopus/domain';
+import { franchiseRoleForBusiness } from 'src/lib/common/utils/business-membership.util';
 import type { RequestManagerApprovalDto, SetManagerPinDto } from './dto';
 import {
   APPROVAL_TTL_MS,
@@ -78,6 +81,13 @@ export class ManagerApprovalService {
       });
     }
 
+    if (isWeakPin(dto.pin)) {
+      throw new BadRequestException({
+        code: 'MANAGER_PIN_WEAK',
+        message: 'Choose a less predictable PIN.',
+      });
+    }
+
     const existing = await this.prisma.managerPin.findUnique({
       where: { businessUserId: member.id },
     });
@@ -118,13 +128,64 @@ export class ManagerApprovalService {
     return { updatedAt: saved.updatedAt };
   }
 
-  /** An owner clears a member's PIN (forgotten PIN, or a manager leaving). */
+  /** The caller's own PIN state here (BE-TEAM-28). Never the hash. */
+  async getOwnStatus(businessId: string, userId: string) {
+    const member = await this.prisma.businessUser.findFirst({
+      where: { restaurantId: businessId, userId, status: 'active' },
+      select: { id: true, role: true },
+    });
+    const pin = member
+      ? await this.prisma.managerPin.findFirst({
+          where: { restaurantId: businessId, businessUserId: member.id },
+          select: { updatedAt: true, lockedUntil: true },
+        })
+      : null;
+    const locked = !!pin?.lockedUntil && pin.lockedUntil > new Date();
+    return {
+      set: !!pin,
+      setAt: pin?.updatedAt ?? null,
+      locked,
+      lockedUntil: locked ? (pin?.lockedUntil ?? null) : null,
+      allowed: !!member && isManagerOrAbove(member.role),
+    };
+  }
+
+  /**
+   * An owner clears a member's PIN (forgotten PIN, or a manager leaving).
+   * Never a more senior member's (BE-TEAM-28): a location owner can't clear a
+   * franchise owner's PIN.
+   */
   async resetPin(
     businessId: string,
     actorUserId: string,
     memberId: string,
     context?: AuditContext,
+    actorRole?: string,
   ): Promise<void> {
+    if (actorRole) {
+      const target = await this.prisma.businessUser.findFirst({
+        where: { id: memberId, restaurantId: businessId },
+        select: { userId: true, role: true },
+      });
+      if (target && target.userId !== actorUserId) {
+        const franchiseRole = await franchiseRoleForBusiness(
+          this.prisma,
+          target.userId,
+          businessId,
+        );
+        const refusal = manageRefusal(
+          { userId: actorUserId, role: actorRole },
+          { userId: target.userId, role: target.role, franchiseRole },
+          'status',
+        );
+        if (refusal === 'TEAM_TARGET_SENIOR') {
+          throw new ForbiddenException({
+            code: 'TEAM_TARGET_SENIOR',
+            message: "You can't reset a more senior member's PIN.",
+          });
+        }
+      }
+    }
     const removed = await this.prisma.managerPin.deleteMany({
       where: { businessUserId: memberId, restaurantId: businessId },
     });

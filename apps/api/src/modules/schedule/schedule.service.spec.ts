@@ -1,5 +1,6 @@
 import { ScheduleService } from './schedule.service';
 import type { PrismaService } from 'src/modules/prisma/prisma.service';
+import type { AuditLogService } from 'src/lib/common/services/audit-log.service';
 
 /**
  * Shift conflict detection, and the overnight shift it could not see.
@@ -36,8 +37,13 @@ interface ShiftRow {
 
 function makeService(existing: ShiftRow[] = []) {
   const findMany = jest.fn().mockResolvedValue(existing);
-  const prisma = { shift: { findMany } } as unknown as PrismaService;
-  const service = new ScheduleService(prisma);
+  const prisma = {
+    shift: { findMany },
+    // The member check (BE-TEAM-19): STAFF is an active member of REST.
+    businessUser: { findFirst: jest.fn().mockResolvedValue({ id: STAFF }) },
+  } as unknown as PrismaService;
+  const audit = { create: jest.fn() } as unknown as AuditLogService;
+  const service = new ScheduleService(prisma, audit);
   // `logger` is an instance field, so it has to be silenced per instance.
   const warn = jest
     .spyOn(service['logger'], 'warn')
@@ -67,7 +73,7 @@ async function conflicts(
     startTime,
     endTime,
   );
-  return found.map((s: { id: string }) => s.id);
+  return found.map((s) => s.shiftId);
 }
 
 describe('detectConflicts — same day', () => {
@@ -226,5 +232,58 @@ describe('detectConflicts — times it cannot read', () => {
     // would make it collide with everything else on the roster.
     const existing = [shift('a', TUE, '09:00', '09:00')];
     expect(await conflicts(existing, TUE, '08:00', '18:00')).toEqual([]);
+  });
+});
+
+describe('createLeaveRequest — tenant scope', () => {
+  function leaveService(member: { id: string } | null) {
+    const findFirst = jest.fn().mockResolvedValue(member);
+    const create = jest.fn().mockResolvedValue({
+      id: 'leave-1',
+      businessUserId: STAFF,
+      type: 'Annual',
+      startDate: day(MON),
+      endDate: day(TUE),
+      reason: null,
+      status: 'pending',
+      approvedBy: null,
+      approvedAt: null,
+      createdAt: new Date(),
+      businessUser: {
+        id: STAFF,
+        role: 'staff',
+        user: { id: 'u-1', name: 'P' },
+      },
+    });
+    const prisma = {
+      businessUser: { findFirst },
+      leaveRequest: { create },
+    } as unknown as PrismaService;
+    const audit = { create: jest.fn() } as unknown as AuditLogService;
+    return { service: new ScheduleService(prisma, audit), findFirst, create };
+  }
+
+  const dto = { type: 'Annual', startDate: MON, endDate: TUE };
+
+  it('files leave for an active member of this business', async () => {
+    const { service, findFirst, create } = leaveService({ id: STAFF });
+    const leave = await service.createLeaveRequest(REST, STAFF, dto, 'u-1');
+    expect(leave.startDate).toBe(MON);
+    expect(findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: STAFF, restaurantId: REST, status: 'active' },
+      }),
+    );
+    expect(create).toHaveBeenCalled();
+  });
+
+  it('refuses a member of another business, and writes nothing', async () => {
+    const { service, create } = leaveService(null);
+    await expect(
+      service.createLeaveRequest(REST, 'bu-of-business-b', dto, 'u-1'),
+    ).rejects.toMatchObject({
+      response: { code: 'SHIFT_MEMBER_INVALID' },
+    });
+    expect(create).not.toHaveBeenCalled();
   });
 });

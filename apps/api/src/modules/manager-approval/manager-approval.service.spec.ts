@@ -58,6 +58,11 @@ function world() {
       return row[k] === v;
     });
   const prisma: any = {
+    restaurant: {
+      findUnique: jest.fn().mockResolvedValue({ franchiseId: null }),
+    },
+    franchise: { findUnique: jest.fn().mockResolvedValue(null) },
+    franchiseUser: { findFirst: jest.fn().mockResolvedValue(null) },
     businessUser: {
       findFirst: jest.fn(({ where }: { where: Row }) =>
         Promise.resolve(members.find((m) => matches(m, where)) ?? null),
@@ -172,7 +177,7 @@ const DISCOUNT = { type: 'percentage' as const, value: 30 };
 
 async function withPin() {
   const w = world();
-  await w.service.setOwnPin('r-1', 'u-mgr', { pin: '4321' });
+  await w.service.setOwnPin('r-1', 'u-mgr', { pin: '2580' });
   return w;
 }
 
@@ -192,7 +197,7 @@ describe('ManagerApprovalService — PINs', () => {
   it('a manager sets their PIN; it is hashed and audited', async () => {
     const { pins, audit } = await withPin();
     expect(pins).toHaveLength(1);
-    expect(pins[0].pinHash).not.toContain('4321');
+    expect(pins[0].pinHash).not.toContain('2580');
     expect(audit.map((a) => a.action)).toEqual(['manager_pin.set']);
   });
 
@@ -209,16 +214,16 @@ describe('ManagerApprovalService — PINs', () => {
     const { service, pins } = await withPin();
     const before = pins[0].pinHash;
     await expect(
-      service.setOwnPin('r-1', 'u-mgr', { pin: '9999' }),
+      service.setOwnPin('r-1', 'u-mgr', { pin: '1357' }),
     ).rejects.toMatchObject({
       response: { code: 'MANAGER_PIN_INVALID' },
     });
     expect(pins[0].pinHash).toBe(before);
     await service.setOwnPin('r-1', 'u-mgr', {
-      pin: '9999',
-      currentPin: '4321',
+      pin: '1357',
+      currentPin: '2580',
     });
-    expect(await verifyPin('9999', pins[0].pinHash)).toBe(true);
+    expect(await verifyPin('1357', pins[0].pinHash)).toBe(true);
   });
 
   it('an owner reset removes the PIN, scoped to the business', async () => {
@@ -239,12 +244,81 @@ describe('ManagerApprovalService — PINs', () => {
   });
 });
 
+describe('ManagerApprovalService — PIN rules (BE-TEAM-28)', () => {
+  it('refuses a weak PIN with MANAGER_PIN_WEAK', async () => {
+    const { service, pins } = world();
+    for (const pin of ['1111', '1234', '4321', '000000']) {
+      await expect(
+        service.setOwnPin('r-1', 'u-mgr', { pin }),
+      ).rejects.toMatchObject({ response: { code: 'MANAGER_PIN_WEAK' } });
+    }
+    expect(pins).toHaveLength(0);
+  });
+
+  it('a new PIN is 4 to 6 digits; verifying still accepts older 8-digit PINs', async () => {
+    const { plainToInstance } = await import('class-transformer');
+    const { validate } = await import('class-validator');
+    const { SetManagerPinDto, RequestManagerApprovalDto } =
+      await import('./dto');
+    const errs = async (cls: any, body: object) =>
+      (await validate(plainToInstance(cls, body))).map((e) => e.property);
+    expect(await errs(SetManagerPinDto, { pin: '2580913' })).toContain('pin');
+    expect(await errs(SetManagerPinDto, { pin: '258091' })).toEqual([]);
+    expect(
+      await errs(RequestManagerApprovalDto, {
+        approverMemberId: 'bu-mgr',
+        pin: '25809137',
+        discount: { type: 'percentage', value: 5 },
+      }),
+    ).not.toContain('pin');
+  });
+
+  it('reads the caller’s own PIN state without the hash', async () => {
+    const { service } = await withPin();
+    const status = await service.getOwnStatus('r-1', 'u-mgr');
+    expect(status).toMatchObject({ set: true, locked: false, allowed: true });
+    expect(status.setAt).toBeInstanceOf(Date);
+    expect(JSON.stringify(status)).not.toContain('scrypt');
+    await expect(service.getOwnStatus('r-1', 'u-staff')).resolves.toMatchObject(
+      {
+        set: false,
+        allowed: false,
+      },
+    );
+  });
+
+  it('an owner cannot reset a more senior franchise owner’s PIN', async () => {
+    const w = world();
+    w.prisma.restaurant.findUnique.mockResolvedValue({ franchiseId: 'f-1' });
+    w.prisma.franchise.findUnique.mockResolvedValue({ status: 'active' });
+    w.prisma.franchiseUser.findFirst.mockImplementation(
+      ({ where }: { where: Row }) =>
+        Promise.resolve(
+          where.userId === 'u-mgr'
+            ? { role: 'franchise_owner', permissions: [] }
+            : null,
+        ),
+    );
+    await w.service.setOwnPin('r-1', 'u-mgr', { pin: '2580' });
+    await expect(
+      w.service.resetPin(
+        'r-1',
+        'u-owner',
+        'bu-mgr',
+        undefined,
+        'restaurant_owner',
+      ),
+    ).rejects.toMatchObject({ response: { code: 'TEAM_TARGET_SENIOR' } });
+    expect(w.pins).toHaveLength(1);
+  });
+});
+
 describe('ManagerApprovalService — approve', () => {
   it('a correct PIN issues a single-use token bound to the cashier and discount', async () => {
     const { service, approvals, audit } = await withPin();
     const res = await service.approve('r-1', 'u-staff', {
       approverMemberId: 'bu-mgr',
-      pin: '4321',
+      pin: '2580',
       discount: DISCOUNT,
     });
     expect(res.approver).toEqual({ memberId: 'bu-mgr', name: 'Meera' });
@@ -289,7 +363,7 @@ describe('ManagerApprovalService — approve', () => {
     await expect(
       service.approve('r-1', 'u-staff', {
         approverMemberId: 'bu-mgr',
-        pin: '4321',
+        pin: '2580',
         discount: DISCOUNT,
       }),
     ).rejects.toMatchObject({ response: { code: 'MANAGER_PIN_LOCKED' } });
@@ -301,7 +375,7 @@ describe('ManagerApprovalService — approve', () => {
       const err = await service
         .approve('r-1', 'u-staff', {
           approverMemberId,
-          pin: '4321',
+          pin: '2580',
           discount: DISCOUNT,
         })
         .catch((e: unknown) => e);
@@ -318,7 +392,7 @@ describe('approval tokens', () => {
     const w = await withPin();
     const res = await w.service.approve('r-1', 'u-staff', {
       approverMemberId: 'bu-mgr',
-      pin: '4321',
+      pin: '2580',
       discount: DISCOUNT,
     });
     return { ...w, token: res.approvalToken };

@@ -21,3 +21,4 @@ export * from './preferences';
 export * from './tables';
 export * from './floor-geometry';
 export * from './settings';
+export * from './team';

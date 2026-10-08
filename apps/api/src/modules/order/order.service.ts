@@ -300,6 +300,8 @@ export class OrderService {
       where: {
         restaurantId: businessId,
         id: { in: performedBy.filter((id): id is string => Boolean(id)) },
+        // A removed member (kept for history, BE-TEAM-11) earns nothing new.
+        status: { not: 'removed' },
       },
       select: { id: true, commissionType: true, commissionValue: true },
     });

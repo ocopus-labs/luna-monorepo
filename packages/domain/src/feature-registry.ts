@@ -193,7 +193,7 @@ export const FEATURE_REGISTRY: FeatureDefinition[] = [
     labels: { default: 'Scheduling' },
     description: 'Staff shift scheduling and rota',
     icon: 'CalendarClock',
-    routes: ['/schedule'],
+    routes: ['/team/schedule', '/team/leave'],
     sidebarGroup: 'management',
     minimumTier: 'FREE',
     dependsOn: ['team'],

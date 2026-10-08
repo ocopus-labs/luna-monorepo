@@ -58,3 +58,20 @@
     />
   {/snippet}
 </Story>
+
+<Story name="Swatches (template colour)">
+  {#snippet template()}
+    <OptionGroup
+      mode="single"
+      size="round"
+      aria-label="Colour"
+      value={cup}
+      onChange={(v) => (cup = v)}
+      options={[
+        { value: 's', label: 'Teal', swatch: 'bg-chart-1' },
+        { value: 'm', label: 'Amber', swatch: 'bg-chart-2' },
+        { value: 'l', label: 'Blue', swatch: 'bg-chart-3' },
+      ]}
+    />
+  {/snippet}
+</Story>

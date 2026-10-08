@@ -12,6 +12,7 @@ import {
 import { serverApi } from '$lib/server/api';
 import { buildShellNav } from '$lib/nav/tenant-nav';
 import { ordersAccess } from '$lib/server/orders-access';
+import { clockAccess } from '$lib/server/team-access';
 import { canonicalTenantUrl } from '$lib/tenant/paths';
 import { isOwner, planBadge, planNotice, roleLabel } from '$lib/tenant/shell-data';
 import type { LayoutServerLoad } from './$types';
@@ -75,5 +76,7 @@ export const load: LayoutServerLoad = async (event) => {
     planNotice: planNotice(context),
     // Managers hear about QR / online orders anywhere in the app (ORD-FR-49).
     approvalAlerts: ordersAccess(context).approve,
+    // The shell's time clock (team-brief §6.1): any member, `team` on.
+    clock: clockAccess(context),
   } as const;
 };

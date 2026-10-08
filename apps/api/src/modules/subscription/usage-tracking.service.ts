@@ -1,3 +1,4 @@
+import { TEAM_MEMBER_REMOVED } from '@ocopus/domain';
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { LimitCheckResult, UsageStats } from './interfaces';
@@ -256,7 +257,7 @@ export class UsageTrackingService {
 
     if (!subscription) {
       const currentCount = await this.prisma.businessUser.count({
-        where: { restaurantId },
+        where: { restaurantId, status: { not: TEAM_MEMBER_REMOVED } },
       });
       return {
         allowed: currentCount < FREE_PLAN_DEFAULTS.maxTeamMembers,
@@ -271,8 +272,9 @@ export class UsageTrackingService {
       return { allowed: true, current: 0, limit: -1 };
     }
 
+    // Removed members keep their row for history (BE-TEAM-11) but hold no seat.
     const currentCount = await this.prisma.businessUser.count({
-      where: { restaurantId },
+      where: { restaurantId, status: { not: TEAM_MEMBER_REMOVED } },
     });
 
     const allowed = currentCount < plan.maxTeamMembers;
@@ -326,6 +328,7 @@ export class UsageTrackingService {
       by: ['restaurantId'],
       where: {
         restaurantId: { in: restaurants.map((r) => r.id) },
+        status: { not: TEAM_MEMBER_REMOVED },
       },
       _count: { _all: true },
     });

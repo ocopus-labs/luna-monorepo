@@ -169,7 +169,7 @@ describe('AppointmentService', () => {
     it('checks the staff member against this restaurant specifically', async () => {
       await svc.create(REST, ACTOR, createDto());
       expect(prisma.businessUser.findFirst).toHaveBeenCalledWith({
-        where: { id: 'bu-1', restaurantId: REST },
+        where: { id: 'bu-1', restaurantId: REST, status: { not: 'removed' } },
         select: { id: true },
       });
     });

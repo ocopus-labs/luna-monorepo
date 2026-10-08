@@ -17,6 +17,10 @@ export {
   PERMISSION_KEY,
 } from './require-permission.decorator';
 export { Sanitize } from './sanitize.decorator';
+export {
+  AllowGraceWrites,
+  ALLOW_GRACE_WRITES_KEY,
+} from './allow-grace-writes.decorator';
 export { CurrentBusinessUser } from './business-user.decorator';
 export {
   RequireBusinessFeature,

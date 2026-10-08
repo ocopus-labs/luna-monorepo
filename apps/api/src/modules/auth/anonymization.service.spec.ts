@@ -203,6 +203,9 @@ describe('DataRetentionService — deletion sweep', () => {
       verification: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
       webhookEvent: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
       qrBlock: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
+      teamInvitation: {
+        deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+      },
       user: {
         findMany: jest.fn().mockResolvedValue([{ id: 'u-1' }]),
       },
@@ -236,6 +239,23 @@ describe('DataRetentionService — deletion sweep', () => {
     expect(anonymization.anonymizeUser).toHaveBeenCalledWith('u-1');
   });
 
+  it('purges team invitations that ended more than 90 days ago (BE-TEAM-06)', async () => {
+    const { service, prisma } = makeRetention({
+      businesses: [],
+      franchises: [],
+    });
+
+    await service.executeRetentionPolicies();
+
+    const [[args]] = prisma.teamInvitation.deleteMany.mock.calls as unknown as [
+      [{ where: { OR: Record<string, unknown>[] } }],
+    ];
+    expect(args.where.OR).toEqual([
+      { status: { in: ['cancelled', 'expired'] }, updatedAt: { lt: ANY_DATE } },
+      { status: 'pending', expiresAt: { lt: ANY_DATE } },
+    ]);
+  });
+
   it('skips a user who has come to own a business during the grace period', async () => {
     const { service, anonymization } = makeRetention({
       businesses: [{ id: 'b-1', name: 'Acme', slug: 'acme' }],
@@ -245,5 +265,49 @@ describe('DataRetentionService — deletion sweep', () => {
     await service.executeRetentionPolicies();
 
     expect(anonymization.anonymizeUser).not.toHaveBeenCalled();
+  });
+});
+
+describe('AnonymizationService.anonymizeUser — team invitations', () => {
+  it('cancels pending invitations to the address and redacts the email', async () => {
+    const tx = {
+      user: {
+        findUnique: jest
+          .fn()
+          .mockResolvedValue({ id: 'u-1', email: 'Priya@X.test' }),
+        update: jest.fn().mockResolvedValue({}),
+      },
+      teamInvitation: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      restaurant: { findMany: jest.fn().mockResolvedValue([]) },
+      customer: { updateMany: jest.fn() },
+      session: { deleteMany: jest.fn() },
+      account: { deleteMany: jest.fn() },
+      auditLog: { updateMany: jest.fn() },
+    };
+    const prisma = {
+      $transaction: jest.fn((cb: (t: typeof tx) => unknown) => cb(tx)),
+    };
+    const service = new AnonymizationService(prisma as never);
+
+    await service.anonymizeUser('u-1');
+
+    const calls = tx.teamInvitation.updateMany.mock.calls as unknown as [
+      { where: Record<string, unknown>; data: Record<string, unknown> },
+    ][];
+    expect(calls[0][0]).toEqual({
+      where: { email: 'priya@x.test', status: 'pending' },
+      data: { status: 'cancelled', cancelledAt: ANY_DATE },
+    });
+    expect(calls[1][0].where).toEqual({
+      OR: [{ email: 'priya@x.test' }, { acceptedByUserId: 'u-1' }],
+    });
+    expect(calls[1][0].data).toEqual({
+      email: expect.stringMatching(/^deleted-[0-9a-f]+@redacted\.local$/),
+      message: null,
+    });
+    // Before the user's own email is overwritten.
+    expect(
+      tx.teamInvitation.updateMany.mock.invocationCallOrder[1],
+    ).toBeLessThan(tx.user.update.mock.invocationCallOrder[0]);
   });
 });

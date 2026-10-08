@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import TillHarness from './fixtures/TillHarness.svelte';
+import OptionGroup from '../src/option-group/OptionGroup.svelte';
 import { expectAccessible } from './axe';
 
 describe('till primitives', () => {
@@ -86,5 +87,26 @@ describe('till primitives', () => {
     expect(
       screen.getByRole('button', { name: /^P2\W+Unavailable\W+Out of service$/ }),
     ).toBeDisabled();
+  });
+
+  it('OptionGroup swatches: the colour is drawn, the label is the radio name', async () => {
+    const onChange = vi.fn();
+    render(OptionGroup, {
+      props: {
+        mode: 'single',
+        size: 'round',
+        'aria-label': 'Colour',
+        value: 'chart-1',
+        onChange,
+        options: [
+          { value: 'chart-1', label: 'Teal', swatch: 'bg-chart-1' },
+          { value: 'chart-3', label: 'Blue', swatch: 'bg-chart-3' },
+        ],
+      },
+    });
+    expect(screen.getByRole('radio', { name: 'Teal' })).toHaveAttribute('aria-checked', 'true');
+    await userEvent.click(screen.getByRole('radio', { name: 'Blue' }));
+    expect(onChange).toHaveBeenCalledWith('chart-3');
+    await expectAccessible();
   });
 });

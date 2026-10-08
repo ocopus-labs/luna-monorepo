@@ -1,13 +1,22 @@
 import {
+  ArrayMaxSize,
   ArrayNotEmpty,
   Equals,
   IsArray,
   IsBoolean,
-  IsEnum,
+  IsIn,
+  IsInt,
+  IsISO8601,
+  IsNotEmpty,
   IsOptional,
   IsString,
+  Max,
+  MaxLength,
+  Min,
   ValidateIf,
 } from 'class-validator';
+import { Transform, Type } from 'class-transformer';
+import { TEAM_INVITATION_STATUSES } from '@ocopus/domain';
 import {
   ASSIGNABLE_ROLES,
   TEAM_MEMBER_STATUSES,
@@ -18,12 +27,15 @@ import {
 export const EMPTY_PERMISSIONS_MESSAGE =
   'To remove all access, suspend the member instead.';
 
+const trim = ({ value }: { value: unknown }) =>
+  typeof value === 'string' ? value.trim() : value;
+
 export class UpdateTeamMemberDto {
-  @IsEnum(ASSIGNABLE_ROLES)
+  @IsIn(ASSIGNABLE_ROLES)
   @IsOptional()
   role?: AssignableRole;
 
-  @IsEnum(Object.values(TEAM_MEMBER_STATUSES))
+  @IsIn(Object.values(TEAM_MEMBER_STATUSES))
   @IsOptional()
   status?: TeamMemberStatus;
 
@@ -34,13 +46,14 @@ export class UpdateTeamMemberDto {
    */
   @IsArray()
   @ArrayNotEmpty({ message: EMPTY_PERMISSIONS_MESSAGE })
+  @ArrayMaxSize(100)
   @IsString({ each: true })
   @IsOptional()
   permissions?: string[];
 }
 
 export class UpdateMemberRoleDto {
-  @IsEnum(ASSIGNABLE_ROLES)
+  @IsIn(ASSIGNABLE_ROLES)
   role: AssignableRole;
 }
 
@@ -55,6 +68,7 @@ export class UpdateMemberPermissionsDto {
   @ValidateIf((o: UpdateMemberPermissionsDto) => o.resetToRoleDefaults !== true)
   @IsArray()
   @ArrayNotEmpty({ message: EMPTY_PERMISSIONS_MESSAGE })
+  @ArrayMaxSize(100)
   @IsString({ each: true })
   permissions?: string[];
 
@@ -65,27 +79,118 @@ export class UpdateMemberPermissionsDto {
 }
 
 export class SuspendMemberDto {
+  /** Why, for the audit trail (BE-TEAM-16: at most 500 characters). */
   @IsString()
   @IsOptional()
+  @MaxLength(500)
   reason?: string;
 }
 
 export class ClockOutDto {
   @IsString()
   @IsOptional()
+  @MaxLength(500)
   notes?: string;
 }
 
-export class GetShiftHistoryDto {
-  @IsString()
+/** `GET team` filters (BE-TEAM-04): status, a name/email search, paging. */
+export class ListTeamMembersQueryDto {
   @IsOptional()
+  @IsIn(Object.values(TEAM_MEMBER_STATUSES))
+  status?: TeamMemberStatus;
+
+  /** Case-insensitive match on name (and email, for managers and owners). */
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(100)
+  q?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limit?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  offset?: number;
+}
+
+/** `GET team/invitations`. Default `pending` (expired ones included, flagged). */
+export class ListInvitationsQueryDto {
+  @IsOptional()
+  @IsIn([...TEAM_INVITATION_STATUSES, 'all'])
+  status?: (typeof TEAM_INVITATION_STATUSES)[number] | 'all';
+}
+
+/**
+ * `GET team/shifts/history` (BE-TEAM-14). `from` / `to` are instants: send the
+ * business-timezone day bounds `[dayStart, nextDayStart)`. A clock shift is
+ * in the range when it started in it. At most 62 days.
+ */
+export class GetShiftHistoryDto {
+  @IsOptional()
+  @IsISO8601()
+  from?: string;
+
+  @IsOptional()
+  @IsISO8601()
+  to?: string;
+
+  /** One member's history, by membership id. */
+  @IsOptional()
+  @IsString()
+  businessUserId?: string;
+
+  /** One member's history, by user id (older clients). */
+  @IsOptional()
+  @IsString()
   userId?: string;
 
-  @IsString()
   @IsOptional()
-  limit?: string;
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(200)
+  limit?: number;
 
-  @IsString()
   @IsOptional()
-  offset?: string;
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  offset?: number;
+}
+
+/** `GET team/shifts/mine`: the caller's own recent clock entries. */
+export class MyShiftsQueryDto {
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(20)
+  limit?: number;
+}
+
+/**
+ * A manager's correction of a clock entry (BE-TEAM-15). Send the times to
+ * change; an open shift needs `clockOutAt`. The reason is required.
+ */
+export class CorrectClockShiftDto {
+  @IsOptional()
+  @IsISO8601()
+  clockInAt?: string;
+
+  @IsOptional()
+  @IsISO8601()
+  clockOutAt?: string;
+
+  @Transform(trim)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(500)
+  reason: string;
 }

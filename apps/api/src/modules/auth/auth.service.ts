@@ -149,7 +149,7 @@ export class AuthService {
 
     // Role in the most recently joined business (kept for older clients).
     const businessUser = await this.prisma.businessUser.findFirst({
-      where: { userId },
+      where: { userId, status: 'active' },
       orderBy: { createdAt: 'desc' },
       select: { role: true },
     });
@@ -189,7 +189,7 @@ export class AuthService {
       if (!user) return null;
 
       const businessUser = await this.prisma.businessUser.findFirst({
-        where: { userId: user.id },
+        where: { userId: user.id, status: 'active' },
         orderBy: { createdAt: 'desc' },
         select: { role: true },
       });
@@ -216,7 +216,7 @@ export class AuthService {
   ): Promise<boolean> {
     try {
       const businessUser = await this.prisma.businessUser.findFirst({
-        where: { userId },
+        where: { userId, status: 'active' },
         select: { role: true, permissions: true },
       });
 
