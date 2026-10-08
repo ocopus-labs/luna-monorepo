@@ -197,15 +197,18 @@ export const zBusinessPerformanceDto = z.object({
 });
 
 export const zBusinessSettingsDto = z.object({
+    businessHours: z.record(z.string(), z.unknown()).optional(),
     currency: z.string().optional(),
     palette: z.enum([
         'ledger',
         'graphite',
         'stone'
     ]).default('ledger'),
+    paymentMethods: z.array(z.string()).optional(),
     serviceCharge: z.number().nullish(),
     taxRate: z.string().optional(),
-    timezone: z.string().optional()
+    timezone: z.string().optional(),
+    versions: z.record(z.string(), z.number()).optional()
 });
 
 export const zBusinessDto = z.object({
@@ -603,7 +606,7 @@ export const zCreateBusinessSettingsDto = z.object({
         'graphite',
         'stone'
     ]).optional(),
-    paymentMethods: z.array(z.string()).optional(),
+    paymentMethods: z.array(z.string()).min(1).optional(),
     serviceCharge: z.number().gte(0).lte(100).nullish(),
     taxRate: z.string().max(10).optional(),
     timezone: z.string().max(50)
@@ -696,9 +699,9 @@ export const zCreateExpenseDto = z.object({
     notes: z.string().max(500).optional(),
     paymentMethod: z.enum([
         'other',
+        'upi',
         'cash',
         'card',
-        'upi',
         'bank_transfer',
         'cheque'
     ]),
@@ -1072,6 +1075,14 @@ export const zEndTableSessionDto = z.object({
     notes: z.string().max(500).optional()
 });
 
+export const zExpectedSettingsVersionsDto = z.object({
+    appearance: z.number().gte(0).optional(),
+    defaults: z.number().gte(0).optional(),
+    hours: z.number().gte(0).optional(),
+    paymentMethods: z.number().gte(0).optional(),
+    serviceCharge: z.number().gte(0).optional()
+});
+
 export const zExtendTrialDto = z.object({
     days: z.number().gte(1).lte(90)
 });
@@ -1251,6 +1262,29 @@ export const zGatewayAttemptResponseDto = z.object({
     attempt: zGatewayAttemptDto.nullable()
 });
 
+export const zGatewayReadinessDto = z.object({
+    enabled: z.boolean(),
+    hasSecretKey: z.boolean(),
+    hasWebhookSecret: z.boolean(),
+    issues: z.array(z.enum([
+        'not_configured',
+        'disabled',
+        'secret_missing',
+        'webhook_secret_missing',
+        'test_mode',
+        'not_verified'
+    ])),
+    lastVerifiedAt: z.string().nullish(),
+    mode: z.enum(['test', 'live']),
+    provider: z.enum(['razorpay', 'stripe']),
+    ready: z.boolean(),
+    source: z.enum([
+        'business',
+        'platform',
+        'none'
+    ])
+});
+
 export const zGenerateCustomerPaymentQrDto = z.object({
     amount: z.number().gte(0.01).lte(500000).optional(),
     note: z.string().max(255).optional(),
@@ -1349,6 +1383,34 @@ export const zKotPayloadDto = z.object({
 export const zKotPrintResponseDto = z.object({
     kot: zKotPayloadDto,
     message: z.string()
+});
+
+export const zLoyaltyTierMultipliersViewDto = z.object({
+    bronze: z.number(),
+    gold: z.number(),
+    platinum: z.number(),
+    silver: z.number()
+});
+
+export const zLoyaltyTierThresholdsViewDto = z.object({
+    gold: z.number(),
+    platinum: z.number(),
+    silver: z.number()
+});
+
+export const zLoyaltySettingsViewDto = z.object({
+    enabled: z.boolean(),
+    minimumRedemption: z.number(),
+    pointsExpiryDays: z.number().nullish(),
+    pointsPerUnit: z.number(),
+    redemptionRate: z.number(),
+    tierMultipliers: zLoyaltyTierMultipliersViewDto,
+    tiers: zLoyaltyTierThresholdsViewDto,
+    version: z.number()
+});
+
+export const zLoyaltySettingsResponseDto = z.object({
+    settings: zLoyaltySettingsViewDto
 });
 
 export const zManagerApprovalDiscountDto = z.object({
@@ -1601,6 +1663,41 @@ export const zOnlineOrderCheckoutDto = z.object({
     items: z.array(zOnlineOrderItemDto).min(1).max(50),
     orderType: z.enum(['delivery', 'takeaway']),
     paymentMethod: z.string().max(50)
+});
+
+export const zOnlineOrderingConfigDto = z.object({
+    acceptedPaymentMethods: z.array(z.enum([
+        'cash',
+        'online',
+        'card'
+    ])),
+    acceptsDelivery: z.boolean(),
+    acceptsTakeaway: z.boolean(),
+    authEnabled: z.boolean(),
+    enabled: z.boolean(),
+    estimatedPrepTime: z.number(),
+    minOrderAmount: z.number(),
+    requirePhoneVerification: z.boolean()
+});
+
+export const zOnlineOrderingSettingsViewDto = z.object({
+    acceptedPaymentMethods: z.array(z.enum([
+        'cash',
+        'online',
+        'card'
+    ])),
+    acceptsDelivery: z.boolean(),
+    acceptsTakeaway: z.boolean(),
+    authEnabled: z.boolean(),
+    enabled: z.boolean(),
+    estimatedPrepTime: z.number(),
+    minOrderAmount: z.number(),
+    requirePhoneVerification: z.boolean(),
+    version: z.number()
+});
+
+export const zOnlineOrderingSettingsResponseDto = z.object({
+    settings: zOnlineOrderingSettingsViewDto
 });
 
 export const zOnlineQuoteDto = z.object({
@@ -2007,6 +2104,20 @@ export const zOrderQuoteResponseDto = z.object({
     pricing: zOrderPricingDto
 });
 
+export const zOrderingSettingsViewDto = z.object({
+    onlineOrdering: zOnlineOrderingConfigDto.optional(),
+    qrPrepayAbove: z.number().nullable(),
+    qrRequireSeated: z.boolean(),
+    qrTablePin: z.boolean(),
+    requirePrepayment: z.boolean(),
+    selfOrderEnabled: z.boolean(),
+    version: z.number()
+});
+
+export const zOrderingSettingsResponseDto = z.object({
+    settings: zOrderingSettingsViewDto
+});
+
 export const zPaymentCustomerInfoDto = z.object({
     email: z.string().max(255).optional(),
     name: z.string().max(255).optional(),
@@ -2021,11 +2132,11 @@ export const zCreatePaymentDto = z.object({
     idempotencyKey: z.string(),
     method: z.enum([
         'other',
-        'razorpay',
-        'stripe',
+        'upi',
         'cash',
         'card',
-        'upi',
+        'razorpay',
+        'stripe',
         'net_banking',
         'wallet'
     ]),
@@ -2043,11 +2154,11 @@ export const zPaymentDto = z.object({
     id: z.string(),
     method: z.enum([
         'other',
-        'razorpay',
-        'stripe',
+        'upi',
         'cash',
         'card',
-        'upi',
+        'razorpay',
+        'stripe',
         'net_banking',
         'wallet'
     ]),
@@ -2150,11 +2261,11 @@ export const zProcessRefundDto = z.object({
     reason: z.string().max(1000).optional(),
     refundMethod: z.enum([
         'other',
-        'razorpay',
-        'stripe',
+        'upi',
         'cash',
         'card',
-        'upi',
+        'razorpay',
+        'stripe',
         'net_banking',
         'wallet'
     ])
@@ -2402,11 +2513,11 @@ export const zSplitPaymentItemDto = z.object({
     cashReceived: z.number().gte(0).lte(999999.99).optional(),
     method: z.enum([
         'other',
-        'razorpay',
-        'stripe',
+        'upi',
         'cash',
         'card',
-        'upi',
+        'razorpay',
+        'stripe',
         'net_banking',
         'wallet'
     ]),
@@ -2508,6 +2619,11 @@ export const zSubscriptionPlansResponseDto = z.object({
 
 export const zSuspendMemberDto = z.object({
     reason: z.string().optional()
+});
+
+export const zSwapFeaturesDto = z.object({
+    disable: z.string().max(64),
+    enable: z.string().max(64)
 });
 
 export const zSyncMenuDto = z.object({
@@ -2687,6 +2803,7 @@ export const zUpdateBusinessDto = z.object({
     address: zAddressDto.optional(),
     contact: zContactDto.optional(),
     description: z.string().max(500).optional(),
+    expectedVersion: z.number().gte(0).optional(),
     logo: z.url().optional(),
     name: z.string().min(2).max(100).optional(),
     settings: zCreateBusinessSettingsDto.optional(),
@@ -2713,12 +2830,18 @@ export const zUpdateBusinessLogoDto = z.object({
 export const zUpdateBusinessSettingsDto = z.object({
     businessHours: z.record(z.string(), z.unknown()).optional(),
     currency: z.string().optional(),
+    expectedVersions: zExpectedSettingsVersionsDto.optional(),
     palette: z.enum([
         'ledger',
         'graphite',
         'stone'
     ]).optional(),
-    paymentMethods: z.array(z.string()).optional(),
+    paymentMethods: z.array(z.enum([
+        'upi',
+        'cash',
+        'card',
+        'digital'
+    ])).min(1).optional(),
     serviceCharge: z.number().gte(0).lte(100).nullish(),
     taxRate: z.string().optional(),
     timezone: z.string().optional()
@@ -2804,9 +2927,9 @@ export const zUpdateExpenseDto = z.object({
     notes: z.string().max(500).optional(),
     paymentMethod: z.enum([
         'other',
+        'upi',
         'cash',
         'card',
-        'upi',
         'bank_transfer',
         'cheque'
     ]).optional(),
@@ -2961,6 +3084,7 @@ export const zUpdateItemQuantityDto = z.object({
 
 export const zUpdateLoyaltySettingsDto = z.object({
     enabled: z.boolean().optional(),
+    expectedVersion: z.number().gte(0).optional(),
     minimumRedemption: z.number().gte(1).optional(),
     pointsExpiryDays: z.number().gte(1).lte(3650).nullish(),
     pointsPerUnit: z.number().gte(0).lte(10000).optional(),
@@ -3034,12 +3158,17 @@ export const zUpdateOnboardingStateDto = z.object({
 });
 
 export const zUpdateOnlineOrderingSettingsDto = z.object({
-    acceptedPaymentMethods: z.array(z.string()).max(10).optional(),
+    acceptedPaymentMethods: z.array(z.enum([
+        'cash',
+        'card',
+        'online'
+    ])).max(10).optional(),
     acceptsDelivery: z.boolean().optional(),
     acceptsTakeaway: z.boolean().optional(),
     authEnabled: z.boolean().optional(),
     enabled: z.boolean().optional(),
     estimatedPrepTime: z.number().gte(1).lte(300).optional(),
+    expectedVersion: z.number().gte(0).optional(),
     minOrderAmount: z.number().gte(0).lte(100000).optional(),
     requirePhoneVerification: z.boolean().optional()
 });
@@ -3058,6 +3187,7 @@ export const zUpdateOrderStatusDto = z.object({
 });
 
 export const zUpdateOrderingSettingsDto = z.object({
+    expectedVersion: z.number().gte(0).optional(),
     qrPrepayAbove: z.number().gte(0).lte(1000000).nullish(),
     qrRequireSeated: z.boolean().optional(),
     qrTablePin: z.boolean().optional(),
@@ -3209,12 +3339,49 @@ export const zUpdateTeamMemberDto = z.object({
 
 export const zUpdateUpiSettingsDto = z.object({
     enabled: z.boolean().optional(),
+    expectedVersion: z.number().gte(0).optional(),
     merchantName: z.string().max(50).optional(),
     vpa: z.string().regex(/^[\w.-]+@[\w]+$/).optional()
 });
 
 export const zUpdateUserRoleDto = z.object({
     role: z.string()
+});
+
+export const zUpiReadinessDto = z.object({
+    enabled: z.boolean(),
+    hasVpa: z.boolean(),
+    ready: z.boolean()
+});
+
+export const zPaymentsReadinessDto = z.object({
+    activeProvider: z.enum(['razorpay', 'stripe']),
+    gateways: z.array(zGatewayReadinessDto),
+    platformCollect: z.boolean(),
+    qrCheckout: z.boolean(),
+    qrPaymentPath: z.boolean(),
+    ready: z.boolean(),
+    status: z.enum([
+        'ready',
+        'test_mode',
+        'webhook_secret_missing',
+        'secret_missing',
+        'disabled',
+        'not_configured'
+    ]),
+    testModeBlocks: z.boolean(),
+    upi: zUpiReadinessDto
+});
+
+export const zUpiSettingsViewDto = z.object({
+    enabled: z.boolean(),
+    merchantName: z.string(),
+    version: z.number(),
+    vpa: z.string()
+});
+
+export const zUpiSettingsResponseDto = z.object({
+    settings: zUpiSettingsViewDto
 });
 
 export const zUploadImageDto = z.object({
@@ -3304,9 +3471,36 @@ export const zVatConfigDto = z.object({
     reverseChargeApplicable: z.boolean().optional()
 });
 
+export const zTaxSettingsViewDto = z.object({
+    defaultTaxRate: z.number(),
+    enabled: z.boolean(),
+    financialYearStart: z.number(),
+    gstConfig: zGstConfigDto.optional(),
+    invoicePrefix: z.string(),
+    legalName: z.string(),
+    regime: z.enum([
+        'gst_india',
+        'vat_eu',
+        'vat_uk',
+        'sales_tax_us',
+        'custom'
+    ]),
+    regionCode: z.string(),
+    regionName: z.string(),
+    registrationNumber: z.string(),
+    salesTaxConfig: zSalesTaxConfigDto.optional(),
+    vatConfig: zVatConfigDto.optional(),
+    version: z.number()
+});
+
+export const zTaxSettingsResponseDto = z.object({
+    settings: zTaxSettingsViewDto
+});
+
 export const zUpdateTaxSettingsDto = z.object({
     defaultTaxRate: z.number().gte(0).lte(100).optional(),
     enabled: z.boolean().optional(),
+    expectedVersion: z.number().gte(0).optional(),
     financialYearStart: z.number().gte(1).lte(12).optional(),
     gstConfig: zGstConfigDto.optional(),
     invoicePrefix: z.string().max(20).optional(),
@@ -3329,6 +3523,7 @@ export const zUpdateBusinessDtoWritable = z.object({
     address: zAddressDto.optional(),
     contact: zContactDto.optional(),
     description: z.string().max(500).optional(),
+    expectedVersion: z.number().gte(0).optional(),
     logo: z.url().optional(),
     name: z.string().min(2).max(100).optional(),
     settings: zCreateBusinessSettingsDto.optional(),
@@ -3680,6 +3875,20 @@ export const zBusinessControllerGetContextPath = z.object({
 
 export const zBusinessControllerGetContextResponse = zBusinessContextResponseDto;
 
+export const zBusinessControllerDeletePath = z.object({
+    businessId: z.string()
+});
+
+export const zBusinessControllerGetByIdPath = z.object({
+    businessId: z.string()
+});
+
+export const zBusinessControllerUpdateBody = zUpdateBusinessDtoWritable;
+
+export const zBusinessControllerUpdatePath = z.object({
+    businessId: z.string()
+});
+
 export const zAccountingControllerCreateExportBody = zCreateExportDto;
 
 export const zAccountingControllerCreateExportPath = z.object({
@@ -3874,6 +4083,10 @@ export const zApiKeyControllerListResponse = z.array(z.record(z.string(), z.unkn
 export const zApiKeyControllerCreateBody = zCreateApiKeyDto;
 
 export const zApiKeyControllerCreatePath = z.object({
+    businessId: z.string()
+});
+
+export const zApiKeyControllerGrantablePath = z.object({
     businessId: z.string()
 });
 
@@ -4385,6 +4598,12 @@ export const zBusinessControllerPreviewTypeChangePath = z.object({
     businessId: z.string()
 });
 
+export const zBusinessControllerSwapFeaturesBody = zSwapFeaturesDto;
+
+export const zBusinessControllerSwapFeaturesPath = z.object({
+    businessId: z.string()
+});
+
 export const zFloorPlanControllerListPath = z.object({
     businessId: z.string()
 });
@@ -4550,6 +4769,10 @@ export const zKitchenStationControllerFindAllPath = z.object({
     businessId: z.string()
 });
 
+export const zKitchenStationControllerFindAllQuery = z.object({
+    includeInactive: z.enum(['true', 'false']).optional()
+});
+
 export const zKitchenStationControllerCreateBody = zCreateStationDto;
 
 export const zKitchenStationControllerCreatePath = z.object({
@@ -4575,6 +4798,12 @@ export const zKitchenStationControllerUpdateBody = zUpdateStationDto;
 export const zKitchenStationControllerUpdatePath = z.object({
     businessId: z.string(),
     stationId: z.string()
+});
+
+export const zBusinessControllerUpdateLogoBody = zUpdateBusinessLogoDto;
+
+export const zBusinessControllerUpdateLogoPath = z.object({
+    businessId: z.string()
 });
 
 export const zLoyaltyControllerGetAccountTierPath = z.object({
@@ -4646,11 +4875,15 @@ export const zLoyaltyControllerGetSettingsPath = z.object({
     businessId: z.string()
 });
 
+export const zLoyaltyControllerGetSettingsResponse = zLoyaltySettingsResponseDto;
+
 export const zLoyaltyControllerUpdateSettingsBody = zUpdateLoyaltySettingsDto;
 
 export const zLoyaltyControllerUpdateSettingsPath = z.object({
     businessId: z.string()
 });
+
+export const zLoyaltyControllerUpdateSettingsResponse = zLoyaltySettingsResponseDto;
 
 export const zLoyaltyControllerGetTiersPath = z.object({
     businessId: z.string()
@@ -5021,21 +5254,29 @@ export const zOnlineOrderControllerGetOnlineOrderingSettingsPath = z.object({
     businessId: z.string()
 });
 
+export const zOnlineOrderControllerGetOnlineOrderingSettingsResponse = zOnlineOrderingSettingsResponseDto;
+
 export const zOnlineOrderControllerUpdateOnlineOrderingSettingsBody = zUpdateOnlineOrderingSettingsDto;
 
 export const zOnlineOrderControllerUpdateOnlineOrderingSettingsPath = z.object({
     businessId: z.string()
 });
 
+export const zOnlineOrderControllerUpdateOnlineOrderingSettingsResponse = zOnlineOrderingSettingsResponseDto;
+
 export const zCustomerOrderControllerGetOrderingSettingsPath = z.object({
     businessId: z.string()
 });
+
+export const zCustomerOrderControllerGetOrderingSettingsResponse = zOrderingSettingsResponseDto;
 
 export const zCustomerOrderControllerUpdateOrderingSettingsBody = zUpdateOrderingSettingsDto;
 
 export const zCustomerOrderControllerUpdateOrderingSettingsPath = z.object({
     businessId: z.string()
 });
+
+export const zCustomerOrderControllerUpdateOrderingSettingsResponse = zOrderingSettingsResponseDto;
 
 export const zOrderControllerGetOrdersPath = z.object({
     businessId: z.string()
@@ -5390,6 +5631,12 @@ export const zPaymentCredentialsControllerGetAllPath = z.object({
     businessId: z.string()
 });
 
+export const zPaymentCredentialsControllerReadinessPath = z.object({
+    businessId: z.string()
+});
+
+export const zPaymentCredentialsControllerReadinessResponse = zPaymentsReadinessDto;
+
 export const zPaymentCredentialsControllerDeletePath = z.object({
     businessId: z.string(),
     provider: z.string()
@@ -5581,11 +5828,15 @@ export const zQrControllerGetSettingsPath = z.object({
     businessId: z.string()
 });
 
+export const zQrControllerGetSettingsResponse = zUpiSettingsResponseDto;
+
 export const zQrControllerUpdateSettingsBody = zUpdateUpiSettingsDto;
 
 export const zQrControllerUpdateSettingsPath = z.object({
     businessId: z.string()
 });
+
+export const zQrControllerUpdateSettingsResponse = zUpiSettingsResponseDto;
 
 export const zQrControllerGetTableQrPath = z.object({
     businessId: z.string(),
@@ -5817,6 +6068,12 @@ export const zSearchControllerSearchQuery = z.object({
     limit: z.number()
 });
 
+export const zBusinessControllerUpdateSettingsBody = zUpdateBusinessSettingsDto;
+
+export const zBusinessControllerUpdateSettingsPath = z.object({
+    businessId: z.string()
+});
+
 export const zTableControllerFindAllPath = z.object({
     businessId: z.string()
 });
@@ -5941,11 +6198,15 @@ export const zTaxControllerGetSettingsPath = z.object({
     businessId: z.string()
 });
 
+export const zTaxControllerGetSettingsResponse = zTaxSettingsResponseDto;
+
 export const zTaxControllerUpdateSettingsBody = zUpdateTaxSettingsDto;
 
 export const zTaxControllerUpdateSettingsPath = z.object({
     businessId: z.string()
 });
+
+export const zTaxControllerUpdateSettingsResponse = zTaxSettingsResponseDto;
 
 export const zTaxControllerValidateRegistrationBody = zValidateRegistrationDto;
 
@@ -6088,32 +6349,6 @@ export const zWaitlistControllerSeatCustomerBody = zSeatWaitlistEntryDto;
 
 export const zWaitlistControllerSeatCustomerPath = z.object({
     businessId: z.string(),
-    id: z.string()
-});
-
-export const zBusinessControllerDeletePath = z.object({
-    id: z.string()
-});
-
-export const zBusinessControllerGetByIdPath = z.object({
-    id: z.string()
-});
-
-export const zBusinessControllerUpdateBody = zUpdateBusinessDtoWritable;
-
-export const zBusinessControllerUpdatePath = z.object({
-    id: z.string()
-});
-
-export const zBusinessControllerUpdateLogoBody = zUpdateBusinessLogoDto;
-
-export const zBusinessControllerUpdateLogoPath = z.object({
-    id: z.string()
-});
-
-export const zBusinessControllerUpdateSettingsBody = zUpdateBusinessSettingsDto;
-
-export const zBusinessControllerUpdateSettingsPath = z.object({
     id: z.string()
 });
 

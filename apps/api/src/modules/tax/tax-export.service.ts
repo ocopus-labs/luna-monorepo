@@ -5,6 +5,8 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
+// The file, not the barrel: keeps this service cheap to unit-test.
+import { decryptCustomerPii } from 'src/lib/crypto/customer-pii';
 import { TaxService } from './tax.service';
 import {
   loadCreditNotes,
@@ -44,7 +46,6 @@ interface OrderForExport {
 interface CustomerForExport {
   id: string;
   name: string;
-  phone: string;
   taxId: string | null;
 }
 
@@ -204,11 +205,24 @@ export class TaxExportService {
       customerIds.length > 0
         ? await this.prisma.customer.findMany({
             where: { id: { in: customerIds }, restaurantId: businessId },
-            select: { id: true, name: true, phone: true, taxId: true },
+            // Only what the return needs: name and GSTIN (no phone).
+            select: { id: true, name: true, taxId: true },
           })
         : [];
 
-    const customerMap = new Map(customers.map((c) => [c.id, c]));
+    // `taxId` is encrypted at rest (random IV): decrypt before it is printed
+    // or used as the B2B grouping key, and normalise it so one GSTIN typed
+    // two ways is still one buyer.
+    const customerMap = new Map(
+      customers.map((c) => {
+        const plain = decryptCustomerPii(c);
+        const taxId =
+          typeof plain.taxId === 'string' && plain.taxId.trim()
+            ? plain.taxId.trim().toUpperCase()
+            : null;
+        return [c.id, { id: c.id, name: plain.name, taxId }] as const;
+      }),
+    );
 
     const typedOrders: OrderForExport[] = orders.map((o) => ({
       id: o.id,
@@ -672,7 +686,7 @@ export class TaxExportService {
       for (const entry of gst.b2b) {
         for (const inv of entry.invoices) {
           lines.push(
-            `${entry.customerTaxId},${this.csvEscape(entry.customerName)},${inv.invoiceNumber},${inv.invoiceDate},${inv.taxableValue},${inv.rate},${inv.cgst},${inv.sgst},${inv.igst},${inv.total}`,
+            `${this.csvEscape(entry.customerTaxId)},${this.csvEscape(entry.customerName)},${this.csvEscape(inv.invoiceNumber)},${inv.invoiceDate},${inv.taxableValue},${inv.rate},${inv.cgst},${inv.sgst},${inv.igst},${inv.total}`,
           );
         }
       }
@@ -685,7 +699,7 @@ export class TaxExportService {
         );
         for (const inv of gst.b2cLarge) {
           lines.push(
-            `${inv.invoiceNumber},${inv.invoiceDate},${inv.placeOfSupply},${inv.taxableValue},${inv.rate},${inv.igst}`,
+            `${this.csvEscape(inv.invoiceNumber)},${inv.invoiceDate},${this.csvEscape(inv.placeOfSupply)},${inv.taxableValue},${inv.rate},${inv.igst}`,
           );
         }
         lines.push('');
@@ -721,7 +735,7 @@ export class TaxExportService {
       );
       for (const sale of vat.domesticSales) {
         lines.push(
-          `${sale.invoiceNumber},${sale.invoiceDate},${this.csvEscape(sale.customerName)},${sale.taxableValue},${sale.vatRate},${sale.vatAmount},${sale.total}`,
+          `${this.csvEscape(sale.invoiceNumber)},${sale.invoiceDate},${this.csvEscape(sale.customerName)},${sale.taxableValue},${sale.vatRate},${sale.vatAmount},${sale.total}`,
         );
       }
       lines.push('');
@@ -731,7 +745,7 @@ export class TaxExportService {
         lines.push('Customer VAT ID,Customer Name,Country,Total Value');
         for (const ec of vat.ecSalesList) {
           lines.push(
-            `${ec.customerVatId},${this.csvEscape(ec.customerName)},${ec.country},${ec.totalValue}`,
+            `${this.csvEscape(ec.customerVatId)},${this.csvEscape(ec.customerName)},${ec.country},${ec.totalValue}`,
           );
         }
       }
@@ -750,11 +764,18 @@ export class TaxExportService {
     return lines.join('\n');
   }
 
-  private csvEscape(value: string): string {
-    if (value.includes(',') || value.includes('"') || value.includes('\n')) {
-      return `"${value.replace(/"/g, '""')}"`;
+  /**
+   * One CSV cell. Quotes commas, quotes and newlines, and defuses a leading
+   * `=`, `+`, `-`, `@`, tab or CR so a spreadsheet never runs a customer name
+   * as a formula (the export is opened in Excel by accountants).
+   */
+  private csvEscape(value: string | null | undefined): string {
+    let v = value == null ? '' : String(value);
+    if (/^[=+\-@\t\r]/.test(v)) v = `'${v}`;
+    if (/[",\n\r]/.test(v)) {
+      return `"${v.replace(/"/g, '""')}"`;
     }
-    return value;
+    return v;
   }
 
   private round(value: number): number {

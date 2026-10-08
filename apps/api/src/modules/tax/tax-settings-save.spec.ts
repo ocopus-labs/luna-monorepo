@@ -1,0 +1,183 @@
+jest.mock('src/modules/prisma/prisma.service', () => ({
+  PrismaService: class PrismaService {},
+}));
+
+import { BadRequestException, ConflictException } from '@nestjs/common';
+import { TaxService } from './tax.service';
+
+/**
+ * Tax settings save (PRD 16, BE-SET-02/06). The registration number prints
+ * on every invoice, so an invalid GSTIN must be refused on save, not only by
+ * the separate Validate call; and two people editing tax settings must not
+ * silently overwrite each other (per-section version, 409 on stale).
+ */
+
+const VALID_GSTIN = '27AAPFU0939F1ZV';
+
+const makeMocks = (settings: Record<string, unknown> = {}) => {
+  const tx = {
+    $queryRawUnsafe: jest.fn().mockResolvedValue([]),
+    restaurant: {
+      findUnique: jest.fn().mockResolvedValue({ settings }),
+      update: jest.fn().mockResolvedValue({}),
+    },
+    auditLog: { create: jest.fn().mockResolvedValue({}) },
+  };
+  const prisma = {
+    restaurant: {
+      findUnique: jest.fn().mockResolvedValue({ settings }),
+      update: jest.fn(),
+    },
+    $transaction: jest.fn((cb: (t: typeof tx) => unknown) => cb(tx)),
+  };
+  const service = new TaxService(prisma as any);
+  return { service, prisma, tx };
+};
+
+describe('TaxService.updateSettings', () => {
+  it('refuses an invalid GSTIN for gst_india with TAX_REGISTRATION_INVALID and writes nothing', async () => {
+    const { service, prisma, tx } = makeMocks();
+    const err = await service
+      .updateSettings(
+        'r-1',
+        { regime: 'gst_india', registrationNumber: '27AAPFU0939F1ZX' },
+        'u-1',
+      )
+      .catch((e) => e);
+    expect(err).toBeInstanceOf(BadRequestException);
+    expect(err.getResponse()).toMatchObject({
+      code: 'TAX_REGISTRATION_INVALID',
+      details: { error: 'Invalid GSTIN checksum' },
+    });
+    expect(tx.restaurant.update).not.toHaveBeenCalled();
+    expect(tx.auditLog.create).not.toHaveBeenCalled();
+    expect(prisma.restaurant.update).not.toHaveBeenCalled();
+  });
+
+  it('refuses a malformed GSTIN format', async () => {
+    const { service, tx } = makeMocks();
+    const err = await service
+      .updateSettings(
+        'r-1',
+        { regime: 'gst_india', registrationNumber: 'NOT-A-GSTIN' },
+        'u-1',
+      )
+      .catch((e) => e);
+    expect(err.getResponse()).toMatchObject({
+      code: 'TAX_REGISTRATION_INVALID',
+    });
+    expect(tx.restaurant.update).not.toHaveBeenCalled();
+  });
+
+  it('re-checks a stored number when only the regime changes', async () => {
+    // A number that was fine as a custom id is not a GSTIN.
+    const { service, tx } = makeMocks({
+      tax: { regime: 'custom', registrationNumber: 'ABC123' },
+    });
+    const err = await service
+      .updateSettings('r-1', { regime: 'gst_india' }, 'u-1')
+      .catch((e) => e);
+    expect(err.getResponse()).toMatchObject({
+      code: 'TAX_REGISTRATION_INVALID',
+    });
+    expect(tx.restaurant.update).not.toHaveBeenCalled();
+  });
+
+  it('saves a valid GSTIN under the row lock, keeping the rest of the blob', async () => {
+    const { service, tx } = makeMocks({
+      currency: 'INR',
+      paymentCredentials: { stripe: { enabled: true } },
+      versions: { upi: 2 },
+    });
+    const result = await service.updateSettings(
+      'r-1',
+      { regime: 'gst_india', registrationNumber: VALID_GSTIN },
+      'u-1',
+    );
+
+    expect(tx.$queryRawUnsafe).toHaveBeenCalledWith(
+      'SELECT id FROM "restaurants" WHERE id = $1 FOR UPDATE',
+      'r-1',
+    );
+    expect(tx.restaurant.update).toHaveBeenCalledTimes(1);
+    const call = tx.restaurant.update.mock.calls[0][0];
+    expect(call.where).toEqual({ id: 'r-1' });
+    expect(call.data.settings).toMatchObject({
+      currency: 'INR',
+      paymentCredentials: { stripe: { enabled: true } },
+      tax: { regime: 'gst_india', registrationNumber: VALID_GSTIN },
+      versions: { upi: 2, tax: 1 },
+    });
+    expect(tx.auditLog.create).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({
+      regime: 'gst_india',
+      registrationNumber: VALID_GSTIN,
+      version: 1,
+    });
+  });
+
+  it('returns the incremented version and never stores expectedVersion', async () => {
+    const { service, tx } = makeMocks({ versions: { tax: 3 } });
+    const result = await service.updateSettings(
+      'r-1',
+      { defaultTaxRate: 5, expectedVersion: 3 },
+      'u-1',
+    );
+    expect(result.version).toBe(4);
+    expect(result).not.toHaveProperty('expectedVersion');
+    const written = tx.restaurant.update.mock.calls[0][0].data.settings;
+    expect(written.versions.tax).toBe(4);
+    expect(written.tax).not.toHaveProperty('expectedVersion');
+    expect(written.tax.defaultTaxRate).toBe(5);
+  });
+
+  it('refuses a stale expectedVersion with 409 SETTINGS_CONFLICT and writes nothing', async () => {
+    const { service, tx } = makeMocks({ versions: { tax: 3 } });
+    const err = await service
+      .updateSettings('r-1', { defaultTaxRate: 5, expectedVersion: 2 }, 'u-1')
+      .catch((e) => e);
+    expect(err).toBeInstanceOf(ConflictException);
+    expect(err.getResponse()).toMatchObject({
+      code: 'SETTINGS_CONFLICT',
+      details: { section: 'tax', currentVersion: 3 },
+    });
+    expect(tx.restaurant.update).not.toHaveBeenCalled();
+    expect(tx.auditLog.create).not.toHaveBeenCalled();
+  });
+
+  it('trims and upper-cases a pasted GSTIN, validates that, and stores that', async () => {
+    const { service, tx } = makeMocks();
+    const result = await service.updateSettings(
+      'r-1',
+      { regime: 'gst_india', registrationNumber: ' 27aapfu0939f1zv ' },
+      'u-1',
+    );
+    const written = tx.restaurant.update.mock.calls[0][0].data.settings;
+    expect(written.tax.registrationNumber).toBe(VALID_GSTIN);
+    expect(result.registrationNumber).toBe(VALID_GSTIN);
+    expect(
+      tx.auditLog.create.mock.calls[0][0].data.details.changes
+        .registrationNumber,
+    ).toBe(VALID_GSTIN);
+  });
+});
+
+describe('TaxService.getSettings', () => {
+  it('returns the version from settings.versions.tax', async () => {
+    const { service } = makeMocks({
+      tax: { regime: 'gst_india' },
+      versions: { tax: 7, upi: 2 },
+    });
+    await expect(service.getSettings('r-1')).resolves.toMatchObject({
+      regime: 'gst_india',
+      version: 7,
+    });
+  });
+
+  it('reports version 0 for a never-versioned tax section', async () => {
+    const { service } = makeMocks({ tax: { regime: 'custom' } });
+    await expect(service.getSettings('r-1')).resolves.toMatchObject({
+      version: 0,
+    });
+  });
+});

@@ -19,10 +19,10 @@ export class KitchenStationService {
     private readonly menuService: MenuService,
   ) {}
 
-  async findAll(restaurantId: string) {
+  async findAll(restaurantId: string, includeInactive = false) {
     const stations = await this.prisma.kitchenStation.findMany({
-      where: { restaurantId, isActive: true },
-      orderBy: { sortOrder: 'asc' },
+      where: includeInactive ? { restaurantId } : { restaurantId, isActive: true },
+      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
     });
 
     return { stations };

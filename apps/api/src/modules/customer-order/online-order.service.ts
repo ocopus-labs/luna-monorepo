@@ -7,7 +7,11 @@ import {
   ConflictException,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { readSettingsForUpdate } from 'src/lib/common/utils/business-settings.util';
+import {
+  assertSettingsVersion,
+  bumpSettingsVersions,
+  readSettingsForUpdate,
+} from 'src/lib/common/utils/business-settings.util';
 import { resolveAttachedModifierGroups } from 'src/lib/common/utils/item-modifier-groups.util';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { createPendingDelivery } from 'src/modules/delivery/delivery-record';
@@ -54,7 +58,7 @@ import {
   type OrderBlocker,
 } from './online-order-rules';
 import { Prisma } from '@prisma/client';
-import { resolveBusinessPalette } from '@ocopus/domain';
+import { resolveBusinessPalette, settingsVersionOf } from '@ocopus/domain';
 import { v4 as uuidv4 } from 'uuid';
 import {
   assertBusinessPubliclyUsable,
@@ -1330,7 +1334,7 @@ export class OnlineOrderService {
 
   async getOnlineOrderingSettings(
     businessId: string,
-  ): Promise<OnlineOrderingConfig> {
+  ): Promise<OnlineOrderingConfig & { version: number }> {
     const restaurant = await this.prisma.restaurant.findUnique({
       where: { id: businessId },
       select: { settings: true },
@@ -1341,14 +1345,34 @@ export class OnlineOrderService {
     }
 
     const settings = restaurant.settings as Record<string, unknown>;
-    return this.getOnlineOrderingConfig(settings);
+    return {
+      ...this.getOnlineOrderingConfig(settings),
+      version: settingsVersionOf(settings, 'onlineOrdering'),
+    };
   }
 
   async updateOnlineOrderingSettings(
     businessId: string,
-    dto: UpdateOnlineOrderingSettingsDto,
+    input: UpdateOnlineOrderingSettingsDto,
     userId: string,
-  ): Promise<OnlineOrderingConfig> {
+  ): Promise<OnlineOrderingConfig & { version: number }> {
+    const { expectedVersion, ...dto } = input;
+    if (dto.requirePhoneVerification === true) {
+      throw new BadRequestException({
+        code: 'ONLINE_ORDERING_INVALID',
+        message:
+          'Phone verification is not available yet. Customers sign in with Google or check out as guests.',
+        details: { reason: 'phone_verification_unavailable' },
+      });
+    }
+    // `online` is offered only with a gateway that settles (SET-FR-41,
+    // BE-SET-04). Checked when the store is switched on or its methods
+    // change; a stored `online` whose gateway broke later doesn't block
+    // unrelated saves (the settings page warns about it instead).
+    const readiness =
+      dto.enabled === true || dto.acceptedPaymentMethods !== undefined
+        ? await this.paymentCredentialsService.getReadiness(businessId)
+        : null;
     // Read-modify-write under the business row lock (business-settings.util):
     // the QR ordering screen writes the same `ordering` key.
     return this.prisma.$transaction(async (tx) => {
@@ -1358,25 +1382,26 @@ export class OnlineOrderService {
         ...(existingSettings?.ordering as Partial<OrderingSettings>),
       };
 
+      assertSettingsVersion(existingSettings, 'onlineOrdering', expectedVersion);
       const newOnlineConfig: OnlineOrderingConfig = {
         ...DEFAULT_ONLINE_ORDERING_CONFIG,
         ...(existingOrdering.onlineOrdering || {}),
         ...dto,
       };
+      assertOnlineOrderingConfig(newOnlineConfig, readiness);
 
       const newOrdering = {
         ...existingOrdering,
         onlineOrdering: newOnlineConfig,
       };
 
+      const nextSettings = bumpSettingsVersions(
+        { ...existingSettings, ordering: newOrdering },
+        ['onlineOrdering'],
+      );
       await tx.restaurant.update({
         where: { id: businessId },
-        data: {
-          settings: {
-            ...existingSettings,
-            ordering: newOrdering,
-          } as object,
-        },
+        data: { settings: nextSettings as object },
       });
 
       await tx.auditLog.create({
@@ -1388,7 +1413,52 @@ export class OnlineOrderService {
           details: { changes: dto } as object,
         },
       });
-      return newOnlineConfig;
+      return {
+        ...newOnlineConfig,
+        version: settingsVersionOf(nextSettings, 'onlineOrdering'),
+      };
+    });
+  }
+}
+
+/**
+ * The rules a saved storefront config must meet (BE-SET-06): an enabled store
+ * takes at least one order type and one payment method, and `online` needs a
+ * ready gateway when `readiness` was evaluated for this save.
+ */
+export function assertOnlineOrderingConfig(
+  config: OnlineOrderingConfig,
+  readiness: { ready: boolean; status: string } | null,
+): void {
+  if (config.enabled) {
+    if (!config.acceptsTakeaway && !config.acceptsDelivery) {
+      throw new BadRequestException({
+        code: 'ONLINE_ORDERING_INVALID',
+        message: 'Choose at least one order type (takeaway) to open the store.',
+        details: { reason: 'no_order_type' },
+      });
+    }
+    if (config.acceptedPaymentMethods.length === 0) {
+      throw new BadRequestException({
+        code: 'ONLINE_ORDERING_INVALID',
+        message: 'Choose at least one payment method to open the store.',
+        details: { reason: 'no_payment_method' },
+      });
+    }
+  }
+  if (
+    readiness &&
+    !readiness.ready &&
+    config.enabled &&
+    config.acceptedPaymentMethods.includes('online')
+  ) {
+    throw new ConflictException({
+      code: 'PAYMENT_GATEWAY_NOT_READY',
+      message:
+        readiness.status === 'webhook_secret_missing'
+          ? 'Pay online needs the gateway webhook secret: payments would never be confirmed. Add it in Payment credentials, or remove Pay online.'
+          : 'Pay online needs a connected payment gateway. Connect Razorpay or Stripe in Payment credentials, or remove Pay online.',
+      details: { status: readiness.status },
     });
   }
 }

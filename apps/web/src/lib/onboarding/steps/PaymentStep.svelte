@@ -10,6 +10,7 @@
     findIndianState,
     suggestedGstRate,
     suggestedRegimeFor,
+    type PaymentTender,
   } from '@ocopus/domain';
   import {
     fetchTaxRegimes,
@@ -203,7 +204,9 @@
     const saves: (() => Promise<void>)[] = [];
     if (can.savePaymentMethods) {
       saves.push(() =>
-        updateBusinessSettings(client, business.id, { paymentMethods: finalMethods })
+        updateBusinessSettings(client, business.id, {
+          paymentMethods: finalMethods as PaymentTender[],
+        })
           .then((b) => {
             wizard.business = b;
             status.methods = 'saved';

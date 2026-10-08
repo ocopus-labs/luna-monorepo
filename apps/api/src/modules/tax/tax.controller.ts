@@ -11,11 +11,15 @@ import {
   ValidationPipe,
 } from '@nestjs/common';
 import { Response } from 'express';
-import { ApiParam } from '@nestjs/swagger';
+import { ApiOkResponse, ApiParam } from '@nestjs/swagger';
 import { Session } from '@thallesp/nestjs-better-auth';
 import { TaxService } from './tax.service';
 import { TaxExportService } from './tax-export.service';
-import { UpdateTaxSettingsDto, ValidateRegistrationDto } from './dto';
+import {
+  TaxSettingsResponseDto,
+  UpdateTaxSettingsDto,
+  ValidateRegistrationDto,
+} from './dto';
 import { BusinessRoles, UserSession } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import type { TaxRegime } from './interfaces';
@@ -35,6 +39,7 @@ export class TaxController {
     USER_ROLES.RESTAURANT_OWNER,
     USER_ROLES.MANAGER,
   )
+  @ApiOkResponse({ type: TaxSettingsResponseDto })
   async getSettings(@Param('businessId') businessId: string) {
     const settings = await this.taxService.getSettings(businessId);
     return { settings };
@@ -47,6 +52,7 @@ export class TaxController {
     USER_ROLES.RESTAURANT_OWNER,
     USER_ROLES.MANAGER,
   )
+  @ApiOkResponse({ type: TaxSettingsResponseDto })
   async updateSettings(
     @Param('businessId') businessId: string,
     @Body() dto: UpdateTaxSettingsDto,
@@ -110,12 +116,14 @@ export class TaxController {
     return { summary };
   }
 
+  /** GST return data. Accountants file returns, so they export too (BE-30, Q67). */
   @Get('export')
   @BusinessRoles(
     USER_ROLES.SUPER_ADMIN,
     USER_ROLES.FRANCHISE_OWNER,
     USER_ROLES.RESTAURANT_OWNER,
     USER_ROLES.MANAGER,
+    USER_ROLES.ACCOUNTANT,
   )
   async exportReport(
     @Param('businessId') businessId: string,

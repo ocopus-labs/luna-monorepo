@@ -1124,6 +1124,11 @@
       },
       "BusinessSettingsDto": {
         "properties": {
+          "businessHours": {
+            "additionalProperties": true,
+            "description": "Weekly hours keyed `Monday`…`Sunday`.",
+            "type": "object"
+          },
           "currency": {
             "type": "string"
           },
@@ -1137,6 +1142,13 @@
             ],
             "type": "string"
           },
+          "paymentMethods": {
+            "description": "POS tenders (`cash`, `card`, `upi`, `digital`).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "serviceCharge": {
             "description": "Service charge percent; absent or 0 = none.",
             "nullable": true,
@@ -1147,6 +1159,13 @@
           },
           "timezone": {
             "type": "string"
+          },
+          "versions": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "description": "Per-section save versions for optimistic concurrency (BE-SET-02):\n`identity`, `defaults`, `hours`, `paymentMethods`, `serviceCharge`,\n`appearance`, … Missing = 0. Send the one you loaded back as\n`expectedVersion(s)`.",
+            "type": "object"
           }
         },
         "required": [
@@ -2413,10 +2432,13 @@
             "type": "string"
           },
           "paymentMethods": {
+            "description": "POS tenders from the one vocabulary (`cash`, `card`, `upi`, `digital`); at least one.",
             "items": {
               "type": "string"
             },
-            "type": "array"
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
           },
           "serviceCharge": {
             "description": "Service charge, percent of the discounted subtotal (0–100, two decimals;\n0 or null = none). Taxed like the food it is charged on (decision\n2026-10-05/06). Applies to staff (POS) orders and quotes; orders already\nplaced keep the rate they were priced with (BE-05).",
@@ -2426,6 +2448,7 @@
             "type": "number"
           },
           "taxRate": {
+            "description": "Flat tax rate, percent as a decimal string, 0–100 with at most two decimals.",
             "maxLength": 10,
             "type": "string"
           },
@@ -2683,9 +2706,9 @@
           "paymentMethod": {
             "enum": [
               "other",
+              "upi",
               "cash",
               "card",
-              "upi",
               "bank_transfer",
               "cheque"
             ],
@@ -3418,11 +3441,11 @@
           "method": {
             "enum": [
               "other",
-              "razorpay",
-              "stripe",
+              "upi",
               "cash",
               "card",
-              "upi",
+              "razorpay",
+              "stripe",
               "net_banking",
               "wallet"
             ],
@@ -4337,6 +4360,31 @@
         },
         "type": "object"
       },
+      "ExpectedSettingsVersionsDto": {
+        "properties": {
+          "appearance": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "defaults": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "hours": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "paymentMethods": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "serviceCharge": {
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
       "ExtendTrialDto": {
         "properties": {
           "days": {
@@ -4897,6 +4945,77 @@
         ],
         "type": "object"
       },
+      "GatewayReadinessDto": {
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "hasSecretKey": {
+            "type": "boolean"
+          },
+          "hasWebhookSecret": {
+            "type": "boolean"
+          },
+          "issues": {
+            "description": "Everything worth telling the owner, blocking first. `test_mode` and\n`not_verified` are warnings; the rest stop payments settling.",
+            "items": {
+              "enum": [
+                "not_configured",
+                "disabled",
+                "secret_missing",
+                "webhook_secret_missing",
+                "test_mode",
+                "not_verified"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "lastVerifiedAt": {
+            "description": "ISO time of the last successful Verify (business keys only).",
+            "nullable": true,
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "test",
+              "live"
+            ],
+            "type": "string"
+          },
+          "provider": {
+            "enum": [
+              "razorpay",
+              "stripe"
+            ],
+            "type": "string"
+          },
+          "ready": {
+            "description": "Payments settle through this gateway now (no blocking issue).",
+            "type": "boolean"
+          },
+          "source": {
+            "description": "Where the keys come from: the business's own, the platform's (platform collect), or none.",
+            "enum": [
+              "business",
+              "platform",
+              "none"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "source",
+          "mode",
+          "issues",
+          "enabled",
+          "hasSecretKey",
+          "hasWebhookSecret",
+          "ready"
+        ],
+        "type": "object"
+      },
       "GenerateCustomerPaymentQrDto": {
         "properties": {
           "amount": {
@@ -5280,6 +5399,100 @@
         "required": [
           "message",
           "kot"
+        ],
+        "type": "object"
+      },
+      "LoyaltySettingsResponseDto": {
+        "properties": {
+          "settings": {
+            "$ref": "#/components/schemas/LoyaltySettingsViewDto"
+          }
+        },
+        "required": [
+          "settings"
+        ],
+        "type": "object"
+      },
+      "LoyaltySettingsViewDto": {
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "minimumRedemption": {
+            "type": "number"
+          },
+          "pointsExpiryDays": {
+            "description": "Days until earned points expire; null = never.",
+            "nullable": true,
+            "type": "number"
+          },
+          "pointsPerUnit": {
+            "type": "number"
+          },
+          "redemptionRate": {
+            "type": "number"
+          },
+          "tierMultipliers": {
+            "$ref": "#/components/schemas/LoyaltyTierMultipliersViewDto"
+          },
+          "tiers": {
+            "$ref": "#/components/schemas/LoyaltyTierThresholdsViewDto"
+          },
+          "version": {
+            "description": "Save version of this section (BE-SET-02). Send it back as\n`expectedVersion`; a stale one is 409 SETTINGS_CONFLICT.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "enabled",
+          "pointsPerUnit",
+          "redemptionRate",
+          "minimumRedemption",
+          "tiers",
+          "tierMultipliers",
+          "version"
+        ],
+        "type": "object"
+      },
+      "LoyaltyTierMultipliersViewDto": {
+        "properties": {
+          "bronze": {
+            "type": "number"
+          },
+          "gold": {
+            "type": "number"
+          },
+          "platinum": {
+            "type": "number"
+          },
+          "silver": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "bronze",
+          "silver",
+          "gold",
+          "platinum"
+        ],
+        "type": "object"
+      },
+      "LoyaltyTierThresholdsViewDto": {
+        "properties": {
+          "gold": {
+            "type": "number"
+          },
+          "platinum": {
+            "type": "number"
+          },
+          "silver": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "silver",
+          "gold",
+          "platinum"
         ],
         "type": "object"
       },
@@ -6062,6 +6275,118 @@
           "name",
           "quantity",
           "basePrice"
+        ],
+        "type": "object"
+      },
+      "OnlineOrderingConfigDto": {
+        "properties": {
+          "acceptedPaymentMethods": {
+            "items": {
+              "enum": [
+                "cash",
+                "online",
+                "card"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "acceptsDelivery": {
+            "type": "boolean"
+          },
+          "acceptsTakeaway": {
+            "type": "boolean"
+          },
+          "authEnabled": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "estimatedPrepTime": {
+            "description": "Minutes.",
+            "type": "number"
+          },
+          "minOrderAmount": {
+            "type": "number"
+          },
+          "requirePhoneVerification": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "acceptedPaymentMethods",
+          "enabled",
+          "acceptsDelivery",
+          "acceptsTakeaway",
+          "minOrderAmount",
+          "estimatedPrepTime",
+          "authEnabled",
+          "requirePhoneVerification"
+        ],
+        "type": "object"
+      },
+      "OnlineOrderingSettingsResponseDto": {
+        "properties": {
+          "settings": {
+            "$ref": "#/components/schemas/OnlineOrderingSettingsViewDto"
+          }
+        },
+        "required": [
+          "settings"
+        ],
+        "type": "object"
+      },
+      "OnlineOrderingSettingsViewDto": {
+        "properties": {
+          "acceptedPaymentMethods": {
+            "items": {
+              "enum": [
+                "cash",
+                "online",
+                "card"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "acceptsDelivery": {
+            "type": "boolean"
+          },
+          "acceptsTakeaway": {
+            "type": "boolean"
+          },
+          "authEnabled": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "estimatedPrepTime": {
+            "description": "Minutes.",
+            "type": "number"
+          },
+          "minOrderAmount": {
+            "type": "number"
+          },
+          "requirePhoneVerification": {
+            "type": "boolean"
+          },
+          "version": {
+            "description": "Save version of this section (BE-SET-02). Send it back as\n`expectedVersion`; a stale one is 409 SETTINGS_CONFLICT.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "acceptedPaymentMethods",
+          "enabled",
+          "acceptsDelivery",
+          "acceptsTakeaway",
+          "minOrderAmount",
+          "estimatedPrepTime",
+          "authEnabled",
+          "requirePhoneVerification",
+          "version"
         ],
         "type": "object"
       },
@@ -7290,6 +7615,54 @@
         ],
         "type": "object"
       },
+      "OrderingSettingsResponseDto": {
+        "properties": {
+          "settings": {
+            "$ref": "#/components/schemas/OrderingSettingsViewDto"
+          }
+        },
+        "required": [
+          "settings"
+        ],
+        "type": "object"
+      },
+      "OrderingSettingsViewDto": {
+        "properties": {
+          "onlineOrdering": {
+            "$ref": "#/components/schemas/OnlineOrderingConfigDto"
+          },
+          "qrPrepayAbove": {
+            "description": "QR orders above this total are prepaid; null = off, 0 = every order.",
+            "nullable": true,
+            "type": "number"
+          },
+          "qrRequireSeated": {
+            "type": "boolean"
+          },
+          "qrTablePin": {
+            "type": "boolean"
+          },
+          "requirePrepayment": {
+            "type": "boolean"
+          },
+          "selfOrderEnabled": {
+            "type": "boolean"
+          },
+          "version": {
+            "description": "Save version of this section (BE-SET-02). Send it back as\n`expectedVersion`; a stale one is 409 SETTINGS_CONFLICT.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "selfOrderEnabled",
+          "requirePrepayment",
+          "qrRequireSeated",
+          "qrTablePin",
+          "qrPrepayAbove",
+          "version"
+        ],
+        "type": "object"
+      },
       "PaymentCustomerInfoDto": {
         "properties": {
           "email": {
@@ -7334,11 +7707,11 @@
           "method": {
             "enum": [
               "other",
-              "razorpay",
-              "stripe",
+              "upi",
               "cash",
               "card",
-              "upi",
+              "razorpay",
+              "stripe",
               "net_banking",
               "wallet"
             ],
@@ -7401,6 +7774,72 @@
           "refunds",
           "createdAt",
           "updatedAt"
+        ],
+        "type": "object"
+      },
+      "PaymentsReadinessDto": {
+        "properties": {
+          "activeProvider": {
+            "description": "The gateway online payments use, when one is ready.",
+            "enum": [
+              "razorpay",
+              "stripe"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "gateways": {
+            "items": {
+              "$ref": "#/components/schemas/GatewayReadinessDto"
+            },
+            "type": "array"
+          },
+          "platformCollect": {
+            "description": "The deployment lets businesses without keys collect on the platform account.",
+            "type": "boolean"
+          },
+          "qrCheckout": {
+            "description": "The platform order checkout QR customers can pay through is configured.",
+            "type": "boolean"
+          },
+          "qrPaymentPath": {
+            "description": "QR prepayment can be paid: UPI is ready or the platform order checkout is\nconfigured (the business's own gateway isn't offered on QR).",
+            "type": "boolean"
+          },
+          "ready": {
+            "description": "A gateway is ready: online payment can be offered.",
+            "type": "boolean"
+          },
+          "status": {
+            "description": "The best gateway's state (`ready` when any is).",
+            "enum": [
+              "ready",
+              "test_mode",
+              "webhook_secret_missing",
+              "secret_missing",
+              "disabled",
+              "not_configured"
+            ],
+            "type": "string"
+          },
+          "testModeBlocks": {
+            "description": "Production without `PAYMENTS_ALLOW_TEST_MODE`: test keys don't make a gateway ready.",
+            "type": "boolean"
+          },
+          "upi": {
+            "$ref": "#/components/schemas/UpiReadinessDto"
+          }
+        },
+        "required": [
+          "status",
+          "activeProvider",
+          "gateways",
+          "ready",
+          "platformCollect",
+          "upi",
+          "testModeBlocks",
+          "qrCheckout",
+          "qrPaymentPath"
         ],
         "type": "object"
       },
@@ -7616,11 +8055,11 @@
           "refundMethod": {
             "enum": [
               "other",
-              "razorpay",
-              "stripe",
+              "upi",
               "cash",
               "card",
-              "upi",
+              "razorpay",
+              "stripe",
               "net_banking",
               "wallet"
             ],
@@ -8411,11 +8850,11 @@
           "method": {
             "enum": [
               "other",
-              "razorpay",
-              "stripe",
+              "upi",
               "cash",
               "card",
-              "upi",
+              "razorpay",
+              "stripe",
               "net_banking",
               "wallet"
             ],
@@ -8678,6 +9117,25 @@
         },
         "type": "object"
       },
+      "SwapFeaturesDto": {
+        "properties": {
+          "disable": {
+            "description": "The extra feature to turn off (its dependents go with it).",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "enable": {
+            "description": "The extra feature to turn on (its dependencies come with it).",
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "disable",
+          "enable"
+        ],
+        "type": "object"
+      },
       "SyncMenuDto": {
         "properties": {
           "locationIds": {
@@ -8795,6 +9253,82 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "TaxSettingsResponseDto": {
+        "properties": {
+          "settings": {
+            "$ref": "#/components/schemas/TaxSettingsViewDto"
+          }
+        },
+        "required": [
+          "settings"
+        ],
+        "type": "object"
+      },
+      "TaxSettingsViewDto": {
+        "properties": {
+          "defaultTaxRate": {
+            "type": "number"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "financialYearStart": {
+            "description": "Month the financial year starts (1–12).",
+            "type": "number"
+          },
+          "gstConfig": {
+            "$ref": "#/components/schemas/GstConfigDto"
+          },
+          "invoicePrefix": {
+            "type": "string"
+          },
+          "legalName": {
+            "type": "string"
+          },
+          "regime": {
+            "enum": [
+              "gst_india",
+              "vat_eu",
+              "vat_uk",
+              "sales_tax_us",
+              "custom"
+            ],
+            "type": "string"
+          },
+          "regionCode": {
+            "type": "string"
+          },
+          "regionName": {
+            "type": "string"
+          },
+          "registrationNumber": {
+            "type": "string"
+          },
+          "salesTaxConfig": {
+            "$ref": "#/components/schemas/SalesTaxConfigDto"
+          },
+          "vatConfig": {
+            "$ref": "#/components/schemas/VatConfigDto"
+          },
+          "version": {
+            "description": "Save version of this section (BE-SET-02). Send it back as\n`expectedVersion`; a stale one is 409 SETTINGS_CONFLICT.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "regime",
+          "enabled",
+          "registrationNumber",
+          "legalName",
+          "regionCode",
+          "regionName",
+          "defaultTaxRate",
+          "invoicePrefix",
+          "financialYearStart",
+          "version"
+        ],
         "type": "object"
       },
       "TierDto": {
@@ -9037,6 +9571,11 @@
             "maxLength": 500,
             "type": "string"
           },
+          "expectedVersion": {
+            "description": "The `identity` section version the form loaded (BE-SET-02). When the\nname, description, address or contact changed since, 409\nSETTINGS_CONFLICT.",
+            "minimum": 0,
+            "type": "number"
+          },
           "logo": {
             "format": "uri",
             "type": "string"
@@ -9092,11 +9631,20 @@
         "properties": {
           "businessHours": {
             "additionalProperties": true,
+            "description": "Weekly hours keyed `Monday`…`Sunday`; times `HH:mm`; a close at or before\nthe open crosses midnight. Checked in the service (400\nBUSINESS_HOURS_INVALID) and stored with normalised keys.",
             "type": "object"
           },
           "currency": {
             "description": "ISO 4217, upper case (`INR`).",
             "type": "string"
+          },
+          "expectedVersions": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ExpectedSettingsVersionsDto"
+              }
+            ],
+            "description": "Optimistic concurrency per section this save touches (BE-SET-02)."
           },
           "palette": {
             "description": "Web app colour palette for this business (owners only; a manager sending\nit gets 403 ROLE_REQUIRED). Unset reads as `ledger`.",
@@ -9108,10 +9656,19 @@
             "type": "string"
           },
           "paymentMethods": {
+            "description": "POS tenders from the one vocabulary (`cash`, `card`, `upi`, `digital`); at least one.",
             "items": {
+              "enum": [
+                "upi",
+                "cash",
+                "card",
+                "digital"
+              ],
               "type": "string"
             },
-            "type": "array"
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
           },
           "serviceCharge": {
             "description": "Service charge, percent of the discounted subtotal (0–100, two decimals;\n0 or null = none). Taxed like the food it is charged on (decision\n2026-10-05/06). Applies to staff (POS) orders and quotes; orders already\nplaced keep the rate they were priced with (BE-05).",
@@ -9121,6 +9678,7 @@
             "type": "number"
           },
           "taxRate": {
+            "description": "Flat tax rate, percent as a decimal string (`\"5\"`, `\"12.5\"`), 0–100.",
             "type": "string"
           },
           "timezone": {
@@ -9364,9 +9922,9 @@
           "paymentMethod": {
             "enum": [
               "other",
+              "upi",
               "cash",
               "card",
-              "upi",
               "bank_transfer",
               "cheque"
             ],
@@ -9723,6 +10281,11 @@
           "enabled": {
             "type": "boolean"
           },
+          "expectedVersion": {
+            "description": "The section version the form loaded (BE-SET-02); a stale one is 409\nSETTINGS_CONFLICT. Omit to save unconditionally.",
+            "minimum": 0,
+            "type": "number"
+          },
           "minimumRedemption": {
             "minimum": 1,
             "type": "number"
@@ -10031,11 +10594,18 @@
       "UpdateOnlineOrderingSettingsDto": {
         "properties": {
           "acceptedPaymentMethods": {
+            "description": "From `ONLINE_PAYMENT_METHODS` (`cash`, `online`, `card`). `online` needs a ready gateway.",
             "items": {
+              "enum": [
+                "cash",
+                "card",
+                "online"
+              ],
               "type": "string"
             },
             "maxItems": 10,
-            "type": "array"
+            "type": "array",
+            "uniqueItems": true
           },
           "acceptsDelivery": {
             "type": "boolean"
@@ -10054,12 +10624,18 @@
             "minimum": 1,
             "type": "number"
           },
+          "expectedVersion": {
+            "description": "The section version the form loaded (BE-SET-02); a stale one is 409\nSETTINGS_CONFLICT. Omit to save unconditionally.",
+            "minimum": 0,
+            "type": "number"
+          },
           "minOrderAmount": {
             "maximum": 100000,
             "minimum": 0,
             "type": "number"
           },
           "requirePhoneVerification": {
+            "description": "Not available at launch (SMS deferred): `true` is 400 ONLINE_ORDERING_INVALID.",
             "type": "boolean"
           }
         },
@@ -10091,6 +10667,11 @@
       },
       "UpdateOrderingSettingsDto": {
         "properties": {
+          "expectedVersion": {
+            "description": "The section version the form loaded (BE-SET-02); a stale one is 409\nSETTINGS_CONFLICT. Omit to save unconditionally.",
+            "minimum": 0,
+            "type": "number"
+          },
           "qrPrepayAbove": {
             "description": "BE-OO-30: QR orders above this total must be paid before staff accept\nthem; `null` turns it off, `0` means every QR order. Default null.",
             "maximum": 1000000,
@@ -10502,6 +11083,11 @@
           "enabled": {
             "type": "boolean"
           },
+          "expectedVersion": {
+            "description": "The section version the form loaded (BE-SET-02); a stale one is 409\nSETTINGS_CONFLICT. Omit to save unconditionally.",
+            "minimum": 0,
+            "type": "number"
+          },
           "financialYearStart": {
             "maximum": 12,
             "minimum": 1,
@@ -10583,6 +11169,11 @@
           "enabled": {
             "type": "boolean"
           },
+          "expectedVersion": {
+            "description": "The section version the form loaded (BE-SET-02); a stale one is 409\nSETTINGS_CONFLICT. Omit to save unconditionally.",
+            "minimum": 0,
+            "type": "number"
+          },
           "merchantName": {
             "maxLength": 50,
             "type": "string"
@@ -10602,6 +11193,63 @@
         },
         "required": [
           "role"
+        ],
+        "type": "object"
+      },
+      "UpiReadinessDto": {
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "hasVpa": {
+            "description": "A VPA is saved.",
+            "type": "boolean"
+          },
+          "ready": {
+            "description": "UPI can collect: enabled with a VPA.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled",
+          "hasVpa",
+          "ready"
+        ],
+        "type": "object"
+      },
+      "UpiSettingsResponseDto": {
+        "properties": {
+          "settings": {
+            "$ref": "#/components/schemas/UpiSettingsViewDto"
+          }
+        },
+        "required": [
+          "settings"
+        ],
+        "type": "object"
+      },
+      "UpiSettingsViewDto": {
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "merchantName": {
+            "type": "string"
+          },
+          "version": {
+            "description": "Save version of this section (BE-SET-02). Send it back as\n`expectedVersion`; a stale one is 409 SETTINGS_CONFLICT.",
+            "type": "number"
+          },
+          "vpa": {
+            "description": "UPI id (`merchant@bank`); empty when not set.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled",
+          "vpa",
+          "merchantName",
+          "version"
         ],
         "type": "object"
       },
@@ -13080,6 +13728,84 @@
         ]
       }
     },
+    "/api/v1/business/{businessId}": {
+      "delete": {
+        "operationId": "BusinessController_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Delete business (soft delete). Owners.",
+        "tags": [
+          "Business"
+        ]
+      },
+      "get": {
+        "operationId": "BusinessController_getById",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Get business by ID",
+        "tags": [
+          "Business"
+        ]
+      },
+      "patch": {
+        "operationId": "BusinessController_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateBusinessDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Update the business identity (name, description, address, contact) or\nits type. Owners only (PRD 16 §2).\n\nThe param is `businessId` so `BusinessAccessGuard` resolves the\nmembership, refuses a suspended or deleted business and enforces\n`@BusinessRoles` (403 ROLE_REQUIRED) — and the capability manifest sees\nthe role floor, so the web app hides the form instead of letting a\nmanager type into it (BE-SET-01). The URL is unchanged.",
+        "tags": [
+          "Business"
+        ]
+      }
+    },
     "/api/v1/business/{businessId}/accounting/export": {
       "post": {
         "operationId": "AccountingController_createExport",
@@ -14127,7 +14853,7 @@
             "description": ""
           }
         },
-        "summary": "Owners see every key in the business; others see their own.",
+        "summary": "Owners see every key in the business; managers their own. STAFF and\nACCOUNTANT get 403 ROLE_REQUIRED (Q36): they can't hold keys, so they\nhave nothing to list.",
         "tags": [
           "ApiKey"
         ]
@@ -14167,7 +14893,16 @@
     "/api/v1/business/{businessId}/api-keys/grantable": {
       "get": {
         "operationId": "ApiKeyController_grantable",
-        "parameters": [],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": ""
@@ -16722,6 +17457,40 @@
         ]
       }
     },
+    "/api/v1/business/{businessId}/features/swap": {
+      "post": {
+        "operationId": "BusinessController_swapFeatures",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SwapFeaturesDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "Swap one extra feature for another atomically (BE-25): both change or\nneither does. For a FREE plan with every slot used.",
+        "tags": [
+          "Business"
+        ]
+      }
+    },
     "/api/v1/business/{businessId}/floor-areas": {
       "get": {
         "operationId": "FloorPlanController_list",
@@ -17572,6 +18341,18 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "includeInactive",
+            "required": false,
+            "schema": {
+              "enum": [
+                "true",
+                "false"
+              ],
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -17579,6 +18360,7 @@
             "description": ""
           }
         },
+        "summary": "Active stations; `?includeInactive=true` adds the deactivated ones so\nSettings can offer Reactivate (BE-SET-15). KDS clients omit it.",
         "tags": [
           "KitchenStation"
         ]
@@ -17734,6 +18516,40 @@
         },
         "tags": [
           "KitchenStation"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/logo": {
+      "patch": {
+        "operationId": "BusinessController_updateLogo",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateBusinessLogoDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Update business logo (owners).",
+        "tags": [
+          "Business"
         ]
       }
     },
@@ -18090,6 +18906,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoyaltySettingsResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -18121,6 +18944,13 @@
         },
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoyaltySettingsResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -20010,6 +20840,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnlineOrderingSettingsResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -20041,6 +20878,13 @@
         },
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnlineOrderingSettingsResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -20064,6 +20908,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderingSettingsResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -20095,6 +20946,13 @@
         },
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderingSettingsResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -21833,6 +22691,37 @@
         ]
       }
     },
+    "/api/v1/business/{businessId}/payment-credentials/readiness": {
+      "get": {
+        "operationId": "PaymentCredentialsController_readiness",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentsReadinessDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Payments readiness (BE-SET-03): which gateway can take online payments\nnow, what blocks the others, and whether UPI can collect. No secrets.",
+        "tags": [
+          "PaymentCredentials"
+        ]
+      }
+    },
     "/api/v1/business/{businessId}/payment-credentials/{provider}": {
       "delete": {
         "operationId": "PaymentCredentialsController_delete",
@@ -22856,6 +23745,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpiSettingsResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -22887,6 +23783,13 @@
         },
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpiSettingsResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -24182,6 +25085,40 @@
         ]
       }
     },
+    "/api/v1/business/{businessId}/settings": {
+      "patch": {
+        "operationId": "BusinessController_updateSettings",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateBusinessSettingsDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Update business settings: defaults, hours, payment methods, service\ncharge, palette. Owners and managers; the palette is owners only.\n`expectedVersions` guards each section against a concurrent save\n(409 SETTINGS_CONFLICT, BE-SET-02).",
+        "tags": [
+          "Business"
+        ]
+      }
+    },
     "/api/v1/business/{businessId}/tables": {
       "get": {
         "operationId": "TableController_findAll",
@@ -24795,6 +25732,7 @@
             "description": ""
           }
         },
+        "summary": "GST return data. Accountants file returns, so they export too (BE-30, Q67).",
         "tags": [
           "Tax"
         ]
@@ -24877,6 +25815,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaxSettingsResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -24908,6 +25853,13 @@
         },
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaxSettingsResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -25719,152 +26671,6 @@
         },
         "tags": [
           "Waitlist"
-        ]
-      }
-    },
-    "/api/v1/business/{id}": {
-      "delete": {
-        "operationId": "BusinessController_delete",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "summary": "Delete business (soft delete)",
-        "tags": [
-          "Business"
-        ]
-      },
-      "get": {
-        "operationId": "BusinessController_getById",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "summary": "Get business by ID",
-        "tags": [
-          "Business"
-        ]
-      },
-      "patch": {
-        "operationId": "BusinessController_update",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateBusinessDto"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "summary": "Update business",
-        "tags": [
-          "Business"
-        ]
-      }
-    },
-    "/api/v1/business/{id}/logo": {
-      "patch": {
-        "operationId": "BusinessController_updateLogo",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateBusinessLogoDto"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "summary": "Update business logo",
-        "tags": [
-          "Business"
-        ]
-      }
-    },
-    "/api/v1/business/{id}/settings": {
-      "patch": {
-        "operationId": "BusinessController_updateSettings",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateBusinessSettingsDto"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "summary": "Update business settings",
-        "tags": [
-          "Business"
         ]
       }
     },

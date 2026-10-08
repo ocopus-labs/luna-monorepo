@@ -1,4 +1,9 @@
-import { NotFoundException } from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
+import {
+  SETTINGS_SECTIONS,
+  settingsVersionOf,
+  type SettingsSection,
+} from '@ocopus/domain';
 import type { Prisma } from '@prisma/client';
 
 /**
@@ -42,4 +47,73 @@ export async function readSettingsForUpdate(
   });
   if (!row) throw new NotFoundException('Business not found');
   return { ...((row.settings ?? {}) as BusinessSettings) };
+}
+
+/**
+ * Optimistic concurrency per settings section (PRD 16, BE-SET-02).
+ *
+ * The row lock above stops two writers from losing each other's keys, but it
+ * cannot stop the second of two people editing the *same* section from
+ * silently overwriting the first: both forms loaded version N, both save. Each
+ * versioned write bumps `settings.versions[section]`; a save that carries the
+ * version it loaded (`expectedVersion`) is refused with 409 SETTINGS_CONFLICT
+ * when the section moved on in between. Saves without a version still bump it
+ * (older clients, onboarding), so a versioned editor sees their change too.
+ */
+export function assertSettingsVersion(
+  settings: BusinessSettings,
+  section: SettingsSection,
+  expectedVersion: number | undefined,
+): void {
+  if (expectedVersion === undefined || expectedVersion === null) return;
+  const currentVersion = settingsVersionOf(settings, section);
+  if (currentVersion !== expectedVersion) {
+    throw new ConflictException({
+      code: 'SETTINGS_CONFLICT',
+      message:
+        'Someone else saved these settings since you opened them. Reload to see their changes, then try again.',
+      details: { section, currentVersion },
+    });
+  }
+}
+
+/** The settings blob with each section's version bumped by one. */
+export function bumpSettingsVersions(
+  settings: BusinessSettings,
+  sections: readonly SettingsSection[],
+): BusinessSettings {
+  if (sections.length === 0) return settings;
+  const versions: Record<string, number> = {};
+  for (const s of SETTINGS_SECTIONS) {
+    const v = settingsVersionOf(settings, s);
+    if (v > 0) versions[s] = v;
+  }
+  for (const s of new Set(sections)) {
+    versions[s] = settingsVersionOf(settings, s) + 1;
+  }
+  return { ...settings, versions };
+}
+
+/**
+ * A business row safe to send to a client (BE-SET-05): without
+ * `settings.paymentCredentials`, which holds the gateway secrets (encrypted,
+ * but ciphertext is still a secret) and is read only through the masked
+ * `GET …/payment-credentials`. Every business response goes through this.
+ */
+export function withoutSecrets<T>(business: T): T {
+  if (!business || typeof business !== 'object') return business;
+  const row = business as Record<string, unknown>;
+  const settings = row.settings;
+  if (
+    !settings ||
+    typeof settings !== 'object' ||
+    !('paymentCredentials' in settings)
+  ) {
+    return business;
+  }
+  const { paymentCredentials: _secret, ...rest } = settings as Record<
+    string,
+    unknown
+  >;
+  return { ...row, settings: rest } as T;
 }

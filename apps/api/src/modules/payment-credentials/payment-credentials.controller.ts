@@ -15,7 +15,8 @@ import { Session } from '@thallesp/nestjs-better-auth';
 import { BusinessRoles, Sanitize, UserSession } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { PaymentCredentialsService } from './payment-credentials.service';
-import { UpdateCredentialDto } from './dto';
+import { ApiOkResponse } from '@nestjs/swagger';
+import { PaymentsReadinessDto, UpdateCredentialDto } from './dto';
 import type { PaymentProvider } from './interfaces/payment-credentials.interface';
 
 const VALID_PROVIDERS: PaymentProvider[] = ['stripe', 'razorpay', 'dodo'];
@@ -46,6 +47,24 @@ export class PaymentCredentialsController {
     const credentials =
       await this.credentialsService.getMaskedCredentials(businessId);
     return { credentials };
+  }
+
+  /**
+   * Payments readiness (BE-SET-03): which gateway can take online payments
+   * now, what blocks the others, and whether UPI can collect. No secrets.
+   */
+  @Get('readiness')
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.MANAGER,
+  )
+  @ApiOkResponse({ type: PaymentsReadinessDto })
+  async readiness(
+    @Param('businessId') businessId: string,
+  ): Promise<PaymentsReadinessDto> {
+    return this.credentialsService.getReadiness(businessId);
   }
 
   @Put(':provider')

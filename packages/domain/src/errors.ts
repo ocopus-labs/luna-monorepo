@@ -228,6 +228,38 @@ export const ERROR_CODES = {
     description:
       'Enabling the feature needs more extra-feature slots than the plan has. `details` carries `needed` and `available`.',
   },
+  FEATURE_UNKNOWN: {
+    httpStatus: 400,
+    area: 'access',
+    description: 'The feature slug is not in the feature registry.',
+  },
+  FEATURE_UNAVAILABLE_FOR_TYPE: {
+    httpStatus: 400,
+    area: 'access',
+    description:
+      'The feature is not offered for this business type. `details` = {feature, businessType}.',
+  },
+  FEATURE_ALREADY_ENABLED: {
+    httpStatus: 400,
+    area: 'access',
+    description: 'The feature is already on. Reload the features list.',
+  },
+  FEATURE_NOT_ENABLED: {
+    httpStatus: 400,
+    area: 'access',
+    description: 'The feature is already off. Reload the features list.',
+  },
+  FEATURE_CORE: {
+    httpStatus: 400,
+    area: 'access',
+    description: 'Core features of the business type are always on and cannot be turned off.',
+  },
+  FEATURE_SWAP_INVALID: {
+    httpStatus: 400,
+    area: 'access',
+    description:
+      'A feature swap needs two different extra (non-core) features: one on, one off. `details.reason` says which rule failed.',
+  },
   API_KEY_ROLE_REQUIRED: {
     httpStatus: 403,
     area: 'access',
@@ -540,6 +572,32 @@ export const ERROR_CODES = {
     description: 'Another floor area of this business already has that name.',
   },
 
+  // ── Settings ─────────────────────────────────────────────────────────
+  SETTINGS_CONFLICT: {
+    httpStatus: 409,
+    area: 'business',
+    description:
+      'Someone else saved this settings section since you loaded it (`expectedVersion` is stale). `details` = {section, currentVersion}. Reload the section, then reapply your changes.',
+  },
+  BUSINESS_HOURS_INVALID: {
+    httpStatus: 400,
+    area: 'business',
+    description:
+      '`settings.businessHours` is malformed: an unknown weekday key, a time that is not HH:mm, or an open day whose opening and closing times are equal. `details` = {day, reason}.',
+  },
+  TAX_REGISTRATION_INVALID: {
+    httpStatus: 400,
+    area: 'business',
+    description:
+      'The tax registration number (GSTIN for `gst_india`) does not pass the regime check on save. `details.error` is the validator message.',
+  },
+  ONLINE_ORDERING_INVALID: {
+    httpStatus: 400,
+    area: 'business',
+    description:
+      'The online ordering settings cannot be saved: the store is enabled without an order type or a payment method, or phone verification was turned on (SMS is not available at launch). `details.reason` names the rule.',
+  },
+
   // ── Payments ─────────────────────────────────────────────────────────
   PAYMENT_NOT_APPLIED: {
     httpStatus: 409,
@@ -561,6 +619,30 @@ export const ERROR_CODES = {
     area: 'payments',
     description:
       'A gateway charge on this order may have taken money and is not settled yet (BE-POS-06). No other payment or gateway charge is taken until it settles, definitively fails, or a manager clears it; show the guard with "Check again".',
+  },
+  PAYMENT_GATEWAY_NOT_READY: {
+    httpStatus: 409,
+    area: 'payments',
+    description:
+      'Online payment cannot be offered: no Razorpay or Stripe credential is enabled with its secret and webhook secret, and the platform does not collect for the business. `details.status` is the readiness status (`GET …/payment-credentials/readiness`).',
+  },
+  CREDENTIAL_KEY_INVALID: {
+    httpStatus: 400,
+    area: 'payments',
+    description:
+      'A gateway key does not have the prefix its field needs (`pk_`/`sk_`/`rk_`/`whsec_` for Stripe, `rzp_` for Razorpay): pasted into the wrong field or for the wrong provider. `details` = {field, provider}.',
+  },
+  CREDENTIAL_MODE_MISMATCH: {
+    httpStatus: 400,
+    area: 'payments',
+    description:
+      'The selected mode disagrees with the keys (test keys saved as live or the reverse). The mode is taken from the key prefix. `details` = {provider, keyMode, mode}.',
+  },
+  PAYMENT_PATH_REQUIRED: {
+    httpStatus: 409,
+    area: 'payments',
+    description:
+      'Prepayment for QR orders (`requirePrepayment`, or `qrPrepayAbove` set) needs a way for QR customers to pay: UPI enabled with a VPA, or the platform order checkout. `details` = {upiReady, qrCheckout}.',
   },
   GATEWAY_NOT_CONFIGURED: {
     httpStatus: 400,

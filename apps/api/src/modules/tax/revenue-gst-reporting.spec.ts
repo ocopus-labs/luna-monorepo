@@ -491,3 +491,60 @@ describe('negative net tax liability (round 2, item 8)', () => {
     expect(summary.netTaxLiabilityLabel).toBe('payable');
   });
 });
+
+/**
+ * PII audit C1/M2 (PRD 16 BE-SET-08 opens the export to accountants): the
+ * buyer's GSTIN is encrypted at rest with a random IV, so it must be
+ * decrypted before it is printed or used to group B2B invoices; and a
+ * customer name must never run as a spreadsheet formula.
+ */
+describe('tax export: encrypted buyer GSTIN and CSV safety', () => {
+  const TEST_KEY = 'b'.repeat(64);
+  let saved: string | undefined;
+  beforeAll(() => {
+    saved = process.env.FIELD_ENCRYPTION_KEY;
+    process.env.FIELD_ENCRYPTION_KEY = TEST_KEY;
+  });
+  afterAll(() => {
+    if (saved === undefined) delete process.env.FIELD_ENCRYPTION_KEY;
+    else process.env.FIELD_ENCRYPTION_KEY = saved;
+  });
+
+  it('decrypts and normalises the GSTIN, groups one buyer once, and defuses formulas', async () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { encryptField } = require('src/lib/crypto/field-encryption') as {
+      encryptField: (v: string) => string;
+    };
+    const orders: Row[] = [
+      order('a', 'paid', { customerId: 'c-1' }),
+      order('b', 'paid', { customerId: 'c-2' }),
+    ];
+    const prisma = makePrisma(orders, [], []);
+    // Two rows for the same buyer: same GSTIN, different ciphertext (random IV).
+    prisma.customer.findMany.mockResolvedValue([
+      {
+        id: 'c-1',
+        name: '=HYPERLINK("http://x","y")',
+        taxId: encryptField('29abcde1234f1z5'),
+      },
+      { id: 'c-2', name: 'Acme', taxId: encryptField(' 29ABCDE1234F1Z5 ') },
+    ]);
+    const tax = new TaxService(prisma as never);
+    const { csv, data } = await new TaxExportService(
+      prisma as never,
+      tax,
+    ).exportTaxReport('r-1', '2026-10-01', '2026-10-31', 'csv');
+
+    expect(csv).toContain('29ABCDE1234F1Z5');
+    expect(csv).not.toMatch(/[A-Za-z0-9+/]{16,}={0,2}:[A-Za-z0-9+/]{16,}/);
+    expect(csv).toContain(`"'=HYPERLINK(""http://x"",""y"")"`);
+    expect(prisma.customer.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        select: { id: true, name: true, taxId: true },
+      }),
+    );
+    const b2b = (data as unknown as { gstData?: { b2b?: unknown[] } }).gstData
+      ?.b2b;
+    if (Array.isArray(b2b)) expect(b2b).toHaveLength(1);
+  });
+});

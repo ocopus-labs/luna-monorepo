@@ -6,7 +6,12 @@ import {
   BadRequestException,
   ForbiddenException,
 } from '@nestjs/common';
-import { readSettingsForUpdate } from 'src/lib/common/utils/business-settings.util';
+import {
+  assertSettingsVersion,
+  bumpSettingsVersions,
+  readSettingsForUpdate,
+} from 'src/lib/common/utils/business-settings.util';
+import { normaliseBusinessHoursInput } from 'src/lib/common/utils/business-hours.util';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Cache } from 'cache-manager';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
@@ -38,7 +43,13 @@ import {
   getDependencies,
   planSlugToTier,
 } from './config/feature-registry';
-import { resolveBusinessPalette } from '@ocopus/domain';
+import {
+  BUSINESS_SETTINGS_FIELD_SECTIONS,
+  INDIAN_PINCODE_PATTERN,
+  resolveBusinessPalette,
+  type BusinessSettingsField,
+  type SettingsSection,
+} from '@ocopus/domain';
 import { Prisma } from '@prisma/client';
 import { initialOnboardingState } from 'src/modules/onboarding/interfaces';
 import { UsageTrackingService } from 'src/modules/subscription/usage-tracking.service';
@@ -429,6 +440,16 @@ export class BusinessService {
     // deletion) and is rejected by UpdateBusinessDto (IDT-03).
 
     if (dto.address) {
+      // India-only launch (Q71): an Indian address carries a 6-digit pincode.
+      if (
+        dto.address.country?.toUpperCase() === 'IN' &&
+        dto.address.postalCode &&
+        !INDIAN_PINCODE_PATTERN.test(dto.address.postalCode)
+      ) {
+        throw new BadRequestException(
+          'Enter a 6-digit pincode (for example 400001).',
+        );
+      }
       updateData.address = {
         street: dto.address.street,
         city: dto.address.city || '',
@@ -450,18 +471,45 @@ export class BusinessService {
       };
     }
 
-    const business = await this.prisma.$transaction(async (tx) => {
-      if (dto.settings) {
-        // MERGE, never replace, and merge into the blob as committed: the
-        // row lock makes a parallel save of another settings section wait,
-        // so neither is lost (business-settings.util).
-        const currentSettings = await readSettingsForUpdate(tx, id);
+    // Identity = what the General › Identity form edits. A type change or a
+    // nested settings write from older callers isn't identity.
+    const touchesIdentity =
+      dto.name !== undefined ||
+      dto.description !== undefined ||
+      dto.address !== undefined ||
+      dto.contact !== undefined;
+    if (dto.expectedVersion !== undefined && !touchesIdentity) {
+      throw new BadRequestException(
+        'expectedVersion applies to identity fields (name, description, address, contact).',
+      );
+    }
 
-        const mergedSettings = {
-          ...currentSettings,
-          ...dto.settings,
-          taxRate: dto.settings.taxRate || currentSettings.taxRate || '0',
-        };
+    // A nested `settings` write gets the same checks and version bumps as
+    // `PATCH …/settings` (BE-SET-06), without a version check of its own.
+    const nestedSections = dto.settings
+      ? prepareSettingsChanges(dto.settings as unknown as Record<string, unknown>)
+      : [];
+
+    const business = await this.prisma.$transaction(async (tx) => {
+      // Always under the row lock: identity is versioned in the settings
+      // blob (BE-SET-02), and a nested settings write merges into the blob
+      // as committed, so a parallel save of another section isn't lost.
+      let currentSettings = await readSettingsForUpdate(tx, id);
+      if (touchesIdentity) {
+        assertSettingsVersion(currentSettings, 'identity', dto.expectedVersion);
+        currentSettings = bumpSettingsVersions(currentSettings, ['identity']);
+        updateData.settings = currentSettings;
+      }
+
+      if (dto.settings) {
+        const mergedSettings = bumpSettingsVersions(
+          {
+            ...currentSettings,
+            ...dto.settings,
+            taxRate: dto.settings.taxRate || currentSettings.taxRate || '0',
+          },
+          nestedSections,
+        );
         updateData.settings = mergedSettings;
 
         // Mirror onto the real columns. Read from the MERGED result, not
@@ -511,14 +559,26 @@ export class BusinessService {
     dto: UpdateBusinessSettingsDto,
     userId: string,
   ): Promise<Business> {
+    const { expectedVersions, ...changes } = dto;
+    const sections = prepareSettingsChanges(changes);
+
     // Merge under the business row lock (business-settings.util).
     const updated = await this.prisma.$transaction(async (tx) => {
       const currentSettings = await readSettingsForUpdate(tx, id);
+      for (const section of new Set(sections)) {
+        assertSettingsVersion(
+          currentSettings,
+          section,
+          (expectedVersions as Record<string, number | undefined> | undefined)?.[
+            section
+          ],
+        );
+      }
 
-      const updatedSettings = {
-        ...currentSettings,
-        ...dto,
-      };
+      const updatedSettings = bumpSettingsVersions(
+        { ...currentSettings, ...changes },
+        sections,
+      );
 
       // This endpoint can change currency/timezone without going through
       // `update()`, so it needs the same column mirroring or the columns
@@ -543,7 +603,7 @@ export class BusinessService {
       'business.update_settings',
       'business',
       id,
-      { updatedFields: Object.keys(dto) },
+      { updatedFields: Object.keys(changes) },
     );
 
     await this.invalidateBusinessCaches(updated.slug);
@@ -906,71 +966,230 @@ export class BusinessService {
     };
   }
 
+  /**
+   * Feature toggles (PRD 16 §5.13, BE-SET-07). Each runs as one transaction
+   * on the locked business row: two owners toggling at once used to read the
+   * same `enabledFeatures`, and the second write dropped the first change.
+   * Every change is audit-logged, and every refusal carries a code.
+   */
   async enableFeature(businessId: string, userId: string, featureSlug: string) {
-    if (!isValidFeature(featureSlug)) {
-      throw new BadRequestException(`Unknown feature: ${featureSlug}`);
-    }
-
-    const business = await this.prisma.restaurant.findFirst({
-      where: { id: businessId },
-      // `slug` is selected for the context-cache bust below: that cache is
-      // keyed by slug, and it is what the frontend's route guard reads.
-      select: { enabledFeatures: true, type: true, slug: true },
+    const { tier } = await this.getBusinessTier(businessId);
+    const result = await this.prisma.$transaction(async (tx) => {
+      const business = await this.lockFeatureRow(tx, businessId);
+      const toEnable = this.planEnable(business, featureSlug, tier);
+      const enabledFeatures = [...business.enabledFeatures, ...toEnable];
+      await tx.restaurant.update({
+        where: { id: businessId },
+        data: { enabledFeatures },
+      });
+      await tx.auditLog.create({
+        data: {
+          restaurantId: businessId,
+          userId,
+          action: 'business.feature_enabled',
+          resource: 'business',
+          resourceId: businessId,
+          details: { feature: featureSlug, enabled: toEnable },
+        },
+      });
+      return { business, enabledFeatures, toEnable };
     });
 
-    if (!business) throw new NotFoundException('Business not found');
+    await this.afterFeatureChange(businessId, result.business.slug);
+    const label = this.featureLabel(featureSlug, result.business.type);
+    return {
+      message: `Feature "${label}" enabled`,
+      enabledFeatures: result.enabledFeatures,
+      enabled: result.toEnable,
+      disabled: [] as string[],
+    };
+  }
 
-    // Check the feature is available for this business type
+  async disableFeature(
+    businessId: string,
+    userId: string,
+    featureSlug: string,
+  ) {
+    const result = await this.prisma.$transaction(async (tx) => {
+      const business = await this.lockFeatureRow(tx, businessId);
+      const toDisable = this.planDisable(business, featureSlug);
+      const enabledFeatures = business.enabledFeatures.filter(
+        (f) => !toDisable.includes(f),
+      );
+      await tx.restaurant.update({
+        where: { id: businessId },
+        data: { enabledFeatures },
+      });
+      await tx.auditLog.create({
+        data: {
+          restaurantId: businessId,
+          userId,
+          action: 'business.feature_disabled',
+          resource: 'business',
+          resourceId: businessId,
+          details: { feature: featureSlug, disabled: toDisable },
+        },
+      });
+      return { business, enabledFeatures, toDisable };
+    });
+
+    await this.afterFeatureChange(businessId, result.business.slug);
+    const label = this.featureLabel(featureSlug, result.business.type);
+    return {
+      message: `Feature "${label}" disabled`,
+      enabledFeatures: result.enabledFeatures,
+      enabled: [] as string[],
+      disabled: result.toDisable,
+    };
+  }
+
+  /**
+   * Swap one extra feature for another in one transaction (BE-25): turn
+   * `disable` off (with its dependents), then `enable` on (with its
+   * dependencies) counting the freed slots. Either both happen or neither
+   * does, so a full FREE plan never loses a feature to a failed enable.
+   */
+  async swapFeatures(
+    businessId: string,
+    userId: string,
+    disableSlug: string,
+    enableSlug: string,
+  ) {
+    if (disableSlug === enableSlug) {
+      throw new BadRequestException({
+        code: 'FEATURE_SWAP_INVALID',
+        message: 'Choose two different features to swap.',
+        details: { reason: 'same_feature' },
+      });
+    }
+    const { tier } = await this.getBusinessTier(businessId);
+    const result = await this.prisma.$transaction(async (tx) => {
+      const business = await this.lockFeatureRow(tx, businessId);
+      const core = getFeatureTypeConfig(business.type).coreFeatures;
+      if (core.includes(disableSlug) || core.includes(enableSlug)) {
+        throw new BadRequestException({
+          code: 'FEATURE_SWAP_INVALID',
+          message: 'Core features are always on; only extras can be swapped.',
+          details: { reason: 'core_feature' },
+        });
+      }
+      const toDisable = this.planDisable(business, disableSlug);
+      if (getDependencies(enableSlug).some((d) => toDisable.includes(d))) {
+        throw new BadRequestException({
+          code: 'FEATURE_SWAP_INVALID',
+          message: `"${this.featureLabel(enableSlug, business.type)}" needs a feature this swap turns off.`,
+          details: { reason: 'dependency_removed' },
+        });
+      }
+      const remaining = business.enabledFeatures.filter(
+        (f) => !toDisable.includes(f),
+      );
+      const toEnable = this.planEnable(
+        { ...business, enabledFeatures: remaining },
+        enableSlug,
+        tier,
+      );
+      const enabledFeatures = [...remaining, ...toEnable];
+      await tx.restaurant.update({
+        where: { id: businessId },
+        data: { enabledFeatures },
+      });
+      await tx.auditLog.create({
+        data: {
+          restaurantId: businessId,
+          userId,
+          action: 'business.feature_swapped',
+          resource: 'business',
+          resourceId: businessId,
+          details: { disabled: toDisable, enabled: toEnable },
+        },
+      });
+      return { business, enabledFeatures, toDisable, toEnable };
+    });
+
+    await this.afterFeatureChange(businessId, result.business.slug);
+    const type = result.business.type;
+    return {
+      message: `Swapped "${this.featureLabel(disableSlug, type)}" for "${this.featureLabel(enableSlug, type)}"`,
+      enabledFeatures: result.enabledFeatures,
+      enabled: result.toEnable,
+      disabled: result.toDisable,
+    };
+  }
+
+  /** Lock the business row and read its feature state. */
+  private async lockFeatureRow(
+    tx: Prisma.TransactionClient,
+    businessId: string,
+  ): Promise<{ enabledFeatures: string[]; type: string; slug: string }> {
+    await tx.$queryRawUnsafe(
+      'SELECT id FROM "restaurants" WHERE id = $1 FOR UPDATE',
+      businessId,
+    );
+    const business = await tx.restaurant.findUnique({
+      where: { id: businessId },
+      // `slug` is for the context-cache bust: that cache is keyed by slug.
+      select: { enabledFeatures: true, type: true, slug: true },
+    });
+    if (!business) throw new NotFoundException('Business not found');
+    return business;
+  }
+
+  /** What enabling `featureSlug` turns on (it and its missing dependencies); throws a coded refusal. */
+  private planEnable(
+    business: { enabledFeatures: string[]; type: string },
+    featureSlug: string,
+    tier: string,
+  ): string[] {
+    if (!isValidFeature(featureSlug)) {
+      throw new BadRequestException({
+        code: 'FEATURE_UNKNOWN',
+        message: `Unknown feature: ${featureSlug}`,
+      });
+    }
     const typeConfig = getFeatureTypeConfig(business.type);
     const allTypeFeatures = [
       ...typeConfig.coreFeatures,
       ...typeConfig.availableFeatures,
     ];
     if (!allTypeFeatures.includes(featureSlug)) {
-      throw new BadRequestException(
-        `Feature "${featureSlug}" is not available for ${business.type} businesses`,
-      );
+      throw new BadRequestException({
+        code: 'FEATURE_UNAVAILABLE_FOR_TYPE',
+        message: `Feature "${featureSlug}" is not available for ${business.type} businesses`,
+        details: { feature: featureSlug, businessType: business.type },
+      });
     }
-
     if (business.enabledFeatures.includes(featureSlug)) {
-      throw new BadRequestException(
-        `Feature "${featureSlug}" is already enabled`,
-      );
-    }
-
-    // Check tier access
-    const feature = getFeatureBySlug(featureSlug);
-    const { tier } = await this.getBusinessTier(businessId);
-    const tierOrder: Record<string, number> = {
-      FREE: 0,
-      PRO: 1,
-      ENTERPRISE: 2,
-    };
-
-    if ((tierOrder[tier] || 0) < (tierOrder[feature.minimumTier] || 0)) {
-      throw new ForbiddenException({
-        code: 'PLAN_FEATURE_REQUIRED',
-        message: `Feature "${feature.labels.default}" requires ${feature.minimumTier} plan`,
-        details: { feature: featureSlug, minimumTier: feature.minimumTier },
+      throw new BadRequestException({
+        code: 'FEATURE_ALREADY_ENABLED',
+        message: `Feature "${featureSlug}" is already enabled`,
       });
     }
 
-    // Collect features to enable (requested + its dependencies)
     const toEnable = [featureSlug];
     for (const dep of getDependencies(featureSlug)) {
-      if (!business.enabledFeatures.includes(dep)) {
-        toEnable.push(dep);
+      if (!business.enabledFeatures.includes(dep)) toEnable.push(dep);
+    }
+    // A dependency can need a higher plan than the feature itself.
+    const tierOrder: Record<string, number> = { FREE: 0, PRO: 1, ENTERPRISE: 2 };
+    for (const slug of toEnable) {
+      const f = getFeatureBySlug(slug);
+      if ((tierOrder[tier] || 0) < (tierOrder[f.minimumTier] || 0)) {
+        throw new ForbiddenException({
+          code: 'PLAN_FEATURE_REQUIRED',
+          message: `Feature "${f.labels.default}" requires ${f.minimumTier} plan`,
+          details: { feature: slug, minimumTier: f.minimumTier },
+        });
       }
     }
 
-    // Check extra slots (core features don't consume slots)
+    // Extra slots (core features don't consume slots).
     const coreFeatures = typeConfig.coreFeatures;
     const enabledExtras = business.enabledFeatures.filter(
       (f) => !coreFeatures.includes(f),
     );
     const newExtras = toEnable.filter((f) => !coreFeatures.includes(f));
     const extraSlots = tier === 'FREE' ? typeConfig.freeExtraSlots : 999;
-
     if (enabledExtras.length + newExtras.length > extraSlots) {
       throw new ForbiddenException({
         code: 'FEATURE_SLOTS_EXHAUSTED',
@@ -981,84 +1200,51 @@ export class BusinessService {
         },
       });
     }
-
-    const updated = await this.prisma.restaurant.update({
-      where: { id: businessId },
-      data: { enabledFeatures: [...business.enabledFeatures, ...toEnable] },
-      select: { enabledFeatures: true },
-    });
-
-    // Both caches, not just one. `biz-features` is what the backend guard
-    // reads; `biz-ctx` is what the frontend route guard reads. Busting only the
-    // first left the API accepting the feature while the page still redirected
-    // away from it with `?feature_disabled=…`.
-    await this.invalidateFeatureCache(businessId);
-    await this.invalidateBusinessCaches(business.slug);
-
-    const label = feature.labels[business.type] || feature.labels.default;
-    return {
-      message: `Feature "${label}" enabled`,
-      enabledFeatures: updated.enabledFeatures,
-    };
+    return toEnable;
   }
 
-  async disableFeature(
-    businessId: string,
-    userId: string,
+  /** What disabling `featureSlug` turns off (it and its enabled dependents); throws a coded refusal. */
+  private planDisable(
+    business: { enabledFeatures: string[]; type: string },
     featureSlug: string,
-  ) {
+  ): string[] {
     if (!isValidFeature(featureSlug)) {
-      throw new BadRequestException(`Unknown feature: ${featureSlug}`);
+      throw new BadRequestException({
+        code: 'FEATURE_UNKNOWN',
+        message: `Unknown feature: ${featureSlug}`,
+      });
     }
-
-    const business = await this.prisma.restaurant.findFirst({
-      where: { id: businessId },
-      // `slug` is selected for the context-cache bust below. Disabling matters
-      // as much as enabling: a stale cache would keep the route reachable after
-      // the backend had already started refusing its endpoints.
-      select: { enabledFeatures: true, type: true, slug: true },
-    });
-
-    if (!business) throw new NotFoundException('Business not found');
-
-    const coreFeatures = getCoreFeatures(business.type);
-    if (coreFeatures.includes(featureSlug)) {
-      throw new BadRequestException(
-        `Cannot disable core feature "${featureSlug}" for this business type`,
-      );
+    if (getCoreFeatures(business.type).includes(featureSlug)) {
+      throw new BadRequestException({
+        code: 'FEATURE_CORE',
+        message: `Cannot disable core feature "${featureSlug}" for this business type`,
+      });
     }
-
     if (!business.enabledFeatures.includes(featureSlug)) {
-      throw new BadRequestException(`Feature "${featureSlug}" is not enabled`);
+      throw new BadRequestException({
+        code: 'FEATURE_NOT_ENABLED',
+        message: `Feature "${featureSlug}" is not enabled`,
+      });
     }
-
-    // Cascade: also disable features that depend on this one
     const toDisable = [featureSlug];
     for (const dep of getDependents(featureSlug)) {
-      if (business.enabledFeatures.includes(dep)) {
-        toDisable.push(dep);
-      }
+      if (business.enabledFeatures.includes(dep)) toDisable.push(dep);
     }
+    return toDisable;
+  }
 
-    const updated = await this.prisma.restaurant.update({
-      where: { id: businessId },
-      data: {
-        enabledFeatures: business.enabledFeatures.filter(
-          (f) => !toDisable.includes(f),
-        ),
-      },
-      select: { enabledFeatures: true },
-    });
+  private featureLabel(slug: string, type: string): string {
+    const feature = getFeatureBySlug(slug);
+    return feature?.labels[type] || feature?.labels.default || slug;
+  }
 
+  /**
+   * Both caches, not just one. `biz-features` is what the backend guard
+   * reads; `biz-ctx` is what the web route guard and nav read.
+   */
+  private async afterFeatureChange(businessId: string, slug: string) {
     await this.invalidateFeatureCache(businessId);
-    await this.invalidateBusinessCaches(business.slug);
-
-    const feature = getFeatureBySlug(featureSlug);
-    const label = feature?.labels.default || featureSlug;
-    return {
-      message: `Feature "${label}" disabled`,
-      enabledFeatures: updated.enabledFeatures,
-    };
+    await this.invalidateBusinessCaches(slug);
   }
 
   /**
@@ -1142,4 +1328,40 @@ export class BusinessService {
       data: { enabledFeatures: Array.from(newEnabled) },
     });
   }
+}
+
+/**
+ * Check a settings change set and return the sections it touches (BE-SET-02,
+ * -06). Hours are an open record on the DTOs, so they are checked here (a
+ * malformed week is a coded 400) and rewritten with `Monday`…`Sunday` keys.
+ * Mutates `changes.businessHours` in place.
+ */
+export function prepareSettingsChanges(
+  changes: Record<string, unknown>,
+): SettingsSection[] {
+  if (changes.businessHours !== undefined) {
+    const result = normaliseBusinessHoursInput(changes.businessHours);
+    if (result.ok === false) {
+      const checked = result as { day: string | null; reason: string };
+      throw new BadRequestException({
+        code: 'BUSINESS_HOURS_INVALID',
+        message:
+          checked.reason === 'same_open_close'
+            ? `${checked.day}: opening and closing times are the same.`
+            : checked.reason === 'invalid_time'
+              ? `${checked.day}: enter both times as HH:MM (24-hour).`
+              : checked.reason === 'unknown_day'
+                ? `"${checked.day}" is not a day of the week.`
+                : 'Business hours must be an object keyed by weekday.',
+        details: { day: checked.day, reason: checked.reason },
+      });
+    }
+    changes.businessHours = (result as { hours: unknown }).hours;
+  }
+  const sections = (Object.keys(changes) as BusinessSettingsField[])
+    .filter(
+      (k) => k in BUSINESS_SETTINGS_FIELD_SECTIONS && changes[k] !== undefined,
+    )
+    .map((k) => BUSINESS_SETTINGS_FIELD_SECTIONS[k] as SettingsSection);
+  return [...new Set(sections)];
 }

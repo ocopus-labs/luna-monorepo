@@ -9,7 +9,11 @@ import {
 } from '@nestjs/common';
 // The file, not the barrel: the barrel loads controllers Jest can't parse.
 import { OrderService } from 'src/modules/order/order.service';
-import { readSettingsForUpdate } from 'src/lib/common/utils/business-settings.util';
+import {
+  assertSettingsVersion,
+  bumpSettingsVersions,
+  readSettingsForUpdate,
+} from 'src/lib/common/utils/business-settings.util';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { OrderGateway } from 'src/modules/order/order.gateway';
 import { QrService } from 'src/modules/qr/qr.service';
@@ -58,6 +62,7 @@ import { isFrontendUrl } from 'src/lib/common/utils/frontend-url.util';
 import {
   resolveBusinessPalette,
   SELF_REPORT_PAYMENT_METHODS,
+  settingsVersionOf,
 } from '@ocopus/domain';
 import {
   applyCartTax,
@@ -151,7 +156,9 @@ export class CustomerOrderService {
     @Optional() private readonly orderService?: OrderService,
   ) {}
 
-  async getOrderingSettings(businessId: string): Promise<OrderingSettings> {
+  async getOrderingSettings(
+    businessId: string,
+  ): Promise<OrderingSettings & { version: number }> {
     const restaurant = await this.prisma.restaurant.findUnique({
       where: { id: businessId },
       select: { settings: true },
@@ -165,18 +172,33 @@ export class CustomerOrderService {
     return {
       ...DEFAULT_ORDERING_SETTINGS,
       ...(settings?.ordering as Partial<OrderingSettings>),
+      version: settingsVersionOf(settings, 'qrOrdering'),
     };
   }
 
   async updateOrderingSettings(
     businessId: string,
-    dto: UpdateOrderingSettingsDto,
+    input: UpdateOrderingSettingsDto,
     userId: string,
-  ): Promise<OrderingSettings> {
+  ): Promise<OrderingSettings & { version: number }> {
+    const { expectedVersion, ...dto } = input;
+    // Turning prepayment on (always, or above a total) needs a way for QR
+    // customers to pay (SET-FR-16, BE-SET-04).
+    const asksPrepayment =
+      dto.requirePrepayment === true ||
+      (dto.qrPrepayAbove !== undefined && dto.qrPrepayAbove !== null);
     // Read-modify-write under the business row lock (business-settings.util):
     // the online-ordering screen writes the same `ordering` key.
     return this.prisma.$transaction(async (tx) => {
       const existingSettings = await readSettingsForUpdate(tx, businessId);
+      assertSettingsVersion(existingSettings, 'qrOrdering', expectedVersion);
+      if (asksPrepayment) {
+        // Checked on the locked row, so a UPI change can't slip in between.
+        assertQrPaymentPath(
+          existingSettings.upi as { enabled?: boolean; vpa?: string } | null,
+          this.dodoService.isOrderPaymentConfigured(),
+        );
+      }
       const currentOrdering = {
         ...DEFAULT_ORDERING_SETTINGS,
         ...(existingSettings?.ordering as Partial<OrderingSettings>),
@@ -187,14 +209,13 @@ export class CustomerOrderService {
         ...dto,
       };
 
+      const nextSettings = bumpSettingsVersions(
+        { ...existingSettings, ordering: newOrdering },
+        ['qrOrdering'],
+      );
       await tx.restaurant.update({
         where: { id: businessId },
-        data: {
-          settings: {
-            ...existingSettings,
-            ordering: newOrdering,
-          } as object,
-        },
+        data: { settings: nextSettings as object },
       });
 
       await tx.auditLog.create({
@@ -206,7 +227,10 @@ export class CustomerOrderService {
           details: { changes: dto } as object,
         },
       });
-      return newOrdering;
+      return {
+        ...newOrdering,
+        version: settingsVersionOf(nextSettings, 'qrOrdering'),
+      };
     });
   }
 
@@ -1352,4 +1376,25 @@ export class CustomerOrderService {
 
     return { message: 'Thank you for your feedback!' };
   }
+}
+
+/**
+ * QR customers pay by UPI (self-reported, staff-confirmed) or through the
+ * platform order checkout (Dodo); the business's own Razorpay/Stripe isn't
+ * offered on the QR surface. Prepayment without either would leave every
+ * prepay-required QR order unpayable until the unpaid sweep cancels it.
+ */
+export function assertQrPaymentPath(
+  upi: { enabled?: boolean; vpa?: string } | null | undefined,
+  qrCheckout: boolean,
+): void {
+  const upiReady =
+    upi?.enabled === true && typeof upi.vpa === 'string' && !!upi.vpa.trim();
+  if (upiReady || qrCheckout) return;
+  throw new ConflictException({
+    code: 'PAYMENT_PATH_REQUIRED',
+    message:
+      'Prepayment needs a way for QR customers to pay: turn on UPI with your VPA first.',
+    details: { upiReady, qrCheckout },
+  });
 }

@@ -27,7 +27,7 @@ import { withPalette } from './business.service';
 /** Owner-chosen web palette stored in `settings.palette`. */
 
 const invalidProps = async (
-  cls: typeof UpdateBusinessSettingsDto | typeof CreateBusinessSettingsDto,
+  cls: new () => object,
   body: Record<string, unknown>,
 ) =>
   (
@@ -58,25 +58,24 @@ describe('palette DTO validation', () => {
   });
 });
 
-describe('PATCH /business/:id/settings palette role rule', () => {
+describe('PATCH /business/:businessId/settings palette role rule', () => {
   const makeController = (role: string) => {
     const businessService = {
-      findByIdWithAccess: jest
-        .fn()
-        .mockResolvedValue({ business: { id: 'b-1', status: 'active' }, role }),
       updateSettings: jest.fn().mockResolvedValue({}),
     };
     return {
       controller: new BusinessController(businessService as never, {} as never),
       businessService,
+      membership: { role } as never,
     };
   };
   const session = { user: { id: 'u-1' } } as never;
 
   it('a manager changing the palette gets 403 ROLE_REQUIRED and nothing is saved', async () => {
-    const { controller, businessService } = makeController('manager');
+    const { controller, businessService, membership } =
+      makeController('manager');
     const err = await controller
-      .updateSettings('b-1', { palette: 'stone' }, session)
+      .updateSettings('b-1', { palette: 'stone' }, session, membership)
       .catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ForbiddenException);
     expect((err as ForbiddenException).getResponse()).toMatchObject({
@@ -89,16 +88,27 @@ describe('PATCH /business/:id/settings palette role rule', () => {
   });
 
   it('a manager can still save other settings', async () => {
-    const { controller, businessService } = makeController('manager');
-    await controller.updateSettings('b-1', { timezone: 'UTC' }, session);
+    const { controller, businessService, membership } =
+      makeController('manager');
+    await controller.updateSettings(
+      'b-1',
+      { timezone: 'UTC' },
+      session,
+      membership,
+    );
     expect(businessService.updateSettings).toHaveBeenCalled();
   });
 
   it.each(['restaurant_owner', 'franchise_owner'])(
     '%s can change it',
     async (role) => {
-      const { controller, businessService } = makeController(role);
-      await controller.updateSettings('b-1', { palette: 'graphite' }, session);
+      const { controller, businessService, membership } = makeController(role);
+      await controller.updateSettings(
+        'b-1',
+        { palette: 'graphite' },
+        session,
+        membership,
+      );
       expect(businessService.updateSettings).toHaveBeenCalledWith(
         'b-1',
         { palette: 'graphite' },
