@@ -41,6 +41,7 @@
     planBadge={data.planBadge}
     planNotice={data.planNotice}
     deletion={data.deletion}
+    clock={data.clock}
   >
     {@render children()}
   </TenantShell>

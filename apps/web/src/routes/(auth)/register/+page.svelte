@@ -32,7 +32,8 @@
   const returnTo = $derived(safeReturnTo(page.url.searchParams.get('returnTo')));
 
   const name = new FormField('', validateName);
-  const email = new FormField('', validateEmail);
+  // An invitation link prefills the invited email (team-brief §5.4).
+  const email = new FormField(page.url.searchParams.get('email') ?? '', validateEmail);
   const password = new FormField('', validatePassword);
   const confirm = new FormField('', (v) => validatePasswordConfirm(password.value, v));
   const terms = new FormField(false, (v) => (v ? null : 'Accept the terms to create an account.'));

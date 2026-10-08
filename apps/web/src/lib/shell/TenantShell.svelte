@@ -16,6 +16,8 @@
   import ShellPlanes from './ShellPlanes.svelte';
   import UserMenu from './UserMenu.svelte';
   import DeletionBanner from '$lib/account/DeletionBanner.svelte';
+  import ClockControl from '$lib/team/ClockControl.svelte';
+  import type { ClockAccess } from '$lib/team/access';
   import { effectiveDeletion, type PendingDeletion } from '$lib/account/deletion.svelte';
 
   /**
@@ -40,6 +42,8 @@
     planNotice: PlanNotice | null;
     /** A pending account deletion (AUTH-FR-27). */
     deletion?: PendingDeletion | null;
+    /** The time clock (team-brief §6.1); absent with `team` off. */
+    clock?: ClockAccess | null;
     children: Snippet;
   }
 
@@ -52,6 +56,7 @@
     planBadge,
     planNotice,
     deletion = null,
+    clock = null,
     children,
   }: Props = $props();
   const pendingDeletion = $derived(effectiveDeletion(deletion));
@@ -119,6 +124,18 @@
           {@render plan()}
         </div>
         <BusinessSwitcher current={business} {roleLabel} {businesses} side="bottom" />
+        {#if clock?.enabled}
+          {#key context.business.id}
+            <ClockControl
+              businessId={context.business.id}
+              timezone={context.business.timezone}
+              access={clock}
+              showRecent={clock.history}
+              variant="rail"
+              class="px-1"
+            />
+          {/key}
+        {/if}
       </div>
     {/snippet}
     {#snippet railNav()}
@@ -139,7 +156,18 @@
         <span class="truncate font-semibold text-foreground">{business.name}</span>
       </div>
       <div class="flex shrink-0 items-center gap-2">
-        {@render plan()}
+        {#if clock?.enabled}
+          {#key context.business.id}
+            <ClockControl
+              businessId={context.business.id}
+              timezone={context.business.timezone}
+              access={clock}
+              showRecent={clock.history}
+              variant="bar"
+            />
+          {/key}
+        {/if}
+        <span class="max-sm:hidden">{@render plan()}</span>
         <UserMenu {user} {roleLabel} />
       </div>
     {/snippet}

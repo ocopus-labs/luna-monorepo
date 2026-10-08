@@ -183,6 +183,7 @@ export class TeamService {
         code: 'TEAM_PERMISSION_ESCALATION',
         message: `You cannot grant permissions you do not hold: ${exceeding.join(', ')}`,
         permissions: exceeding,
+        details: { permissions: exceeding },
       });
     }
   }
