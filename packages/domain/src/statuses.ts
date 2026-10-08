@@ -191,6 +191,14 @@ export type TeamInvitationStatus = (typeof TEAM_INVITATION_STATUSES)[number];
 /** `StaffShift.status` (clock in/out). */
 export const STAFF_CLOCK_STATUSES = ['active', 'completed'] as const;
 
+/** `Shift.status` (the rota). Cancel keeps the row (BE-TEAM-23). */
+export const SHIFT_STATUSES = ['scheduled', 'cancelled'] as const;
+export type ShiftStatus = (typeof SHIFT_STATUSES)[number];
+
+/** `LeaveRequest.status`. `cancelled` = withdrawn by the requester (BE-TEAM-25). */
+export const LEAVE_STATUSES = ['pending', 'approved', 'rejected', 'cancelled'] as const;
+export type LeaveStatus = (typeof LEAVE_STATUSES)[number];
+
 // ── Business, franchise, subscription ──────────────────────────────────
 
 /** `Restaurant.status`, as the admin endpoint accepts it. */

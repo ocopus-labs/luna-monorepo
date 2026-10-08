@@ -23,16 +23,6 @@ export const zAddBusinessToFranchiseDto = z.object({
     configSource: z.string().optional()
 });
 
-export const zAddExistingUserDto = z.object({
-    customPermissions: z.array(z.string()).optional(),
-    role: z.enum([
-        'staff',
-        'manager',
-        'accountant'
-    ]),
-    userId: z.string()
-});
-
 export const zAddFavoriteDto = z.object({
     menuItemId: z.string()
 });
@@ -511,6 +501,42 @@ export const zClockOutDto = z.object({
     notes: z.string().optional()
 });
 
+export const zClockShiftPersonDto = z.object({
+    id: z.string(),
+    image: z.string().nullish(),
+    name: z.string().nullable()
+});
+
+export const zClockShiftDto = z.object({
+    autoClosed: z.boolean(),
+    businessUserId: z.string().nullable(),
+    clockInAt: z.iso.datetime(),
+    clockOutAt: z.iso.datetime().nullable(),
+    closedReason: z.string().nullable(),
+    durationMins: z.number().nullable(),
+    editReason: z.string().nullish(),
+    edited: z.boolean(),
+    editedAt: z.iso.datetime().nullable(),
+    editedBy: zClockShiftPersonDto.nullable(),
+    id: z.string(),
+    notes: z.string().nullish(),
+    originalClockInAt: z.iso.datetime().nullable(),
+    originalClockOutAt: z.iso.datetime().nullable(),
+    status: z.string(),
+    user: zClockShiftPersonDto.optional(),
+    userId: z.string()
+});
+
+export const zClockHistoryResponseDto = z.object({
+    shifts: z.array(zClockShiftDto),
+    total: z.number()
+});
+
+export const zClockShiftResponseDto = z.object({
+    message: z.string().optional(),
+    shift: zClockShiftDto
+});
+
 export const zCloseDrawerDto = z.object({
     actualAmount: z.number().gte(0),
     denominations: z.record(z.string(), z.number()).optional(),
@@ -546,6 +572,12 @@ export const zContactDto = z.object({
     email: z.email().max(255).optional(),
     phone: z.string().max(50).optional(),
     website: z.url().max(500).optional()
+});
+
+export const zCorrectClockShiftDto = z.object({
+    clockInAt: z.string().optional(),
+    clockOutAt: z.string().optional(),
+    reason: z.string()
 });
 
 export const zCreateAddressDto = z.object({
@@ -928,22 +960,22 @@ export const zCreateShiftDto = z.object({
     breakMinutes: z.number().gte(0).optional(),
     businessUserId: z.string(),
     date: z.string(),
-    endTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+    endTime: z.string(),
     notes: z.string().max(500).optional(),
-    startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+    startTime: z.string(),
     templateId: z.string().optional()
 });
 
 export const zBulkCreateShiftsDto = z.object({
-    shifts: z.array(zCreateShiftDto)
+    shifts: z.array(zCreateShiftDto).min(1)
 });
 
 export const zCreateShiftTemplateDto = z.object({
     breakMinutes: z.number().gte(0).optional(),
     color: z.string().max(20).optional(),
-    endTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+    endTime: z.string(),
     name: z.string().max(100),
-    startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)
+    startTime: z.string()
 });
 
 export const zCreateStationDto = z.object({
@@ -966,6 +998,11 @@ export const zCreateZoneDto = z.object({
     minOrderAmount: z.number().gte(0),
     name: z.string(),
     polygon: z.array(z.string())
+});
+
+export const zCurrentClockResponseDto = z.object({
+    autoClosedNotice: zClockShiftDto.nullable(),
+    shift: zClockShiftDto.nullable()
 });
 
 export const zCustomerAddressDto = z.object({
@@ -1329,6 +1366,37 @@ export const zImpersonationStatusResponseDto = z.object({
     impersonation: zImpersonationStateDto.nullish()
 });
 
+export const zInvitationAcceptedBusinessDto = z.object({
+    id: z.string(),
+    name: z.string(),
+    slug: z.string(),
+    type: z.string()
+});
+
+export const zInvitationBusinessDto = z.object({
+    name: z.string(),
+    type: z.string()
+});
+
+export const zInvitationPreviewDto = z.object({
+    business: zInvitationBusinessDto,
+    email: z.string(),
+    expiresAt: z.iso.datetime(),
+    inviterName: z.string().nullable(),
+    role: z.string(),
+    roleLabel: z.string(),
+    status: z.enum([
+        'pending',
+        'accepted',
+        'expired',
+        'cancelled'
+    ])
+});
+
+export const zInvitationPreviewResponseDto = z.object({
+    invitation: zInvitationPreviewDto
+});
+
 export const zInviteFranchiseUserDto = z.object({
     email: z.email(),
     permissions: z.array(z.string()).optional(),
@@ -1336,9 +1404,9 @@ export const zInviteFranchiseUserDto = z.object({
 });
 
 export const zInviteTeamMemberDto = z.object({
-    customPermissions: z.array(z.string()).optional(),
-    email: z.email(),
-    message: z.string().max(500).optional(),
+    customPermissions: z.array(z.string()).min(1).max(100).optional(),
+    email: z.email().max(254),
+    message: z.string().optional(),
     role: z.enum([
         'staff',
         'manager',
@@ -1442,6 +1510,14 @@ export const zManagerApproverListResponseDto = z.object({
 
 export const zManagerPinSetResponseDto = z.object({
     updatedAt: z.iso.datetime()
+});
+
+export const zManagerPinStatusDto = z.object({
+    allowed: z.boolean(),
+    locked: z.boolean(),
+    lockedUntil: z.iso.datetime().nullable(),
+    set: z.boolean(),
+    setAt: z.iso.datetime().nullable()
 });
 
 export const zMarkAsPaidDto = z.object({
@@ -1614,6 +1690,20 @@ export const zCreateModifierGroupDto = z.object({
 
 export const zModifierGroupResponseDto = z.object({
     modifierGroup: zCatalogModifierGroup
+});
+
+export const zOnDutyEntryDto = z.object({
+    businessUserId: z.string().nullable(),
+    clockInAt: z.iso.datetime(),
+    image: z.string().nullable(),
+    name: z.string().nullable(),
+    shiftId: z.string(),
+    userId: z.string()
+});
+
+export const zOnDutyResponseDto = z.object({
+    count: z.number(),
+    shifts: z.array(zOnDutyEntryDto)
 });
 
 export const zOnboardingStateDto = z.object({
@@ -2118,6 +2208,21 @@ export const zOrderingSettingsResponseDto = z.object({
     settings: zOrderingSettingsViewDto
 });
 
+export const zOvertimeShiftRefDto = z.object({
+    date: z.string(),
+    endTime: z.string(),
+    id: z.string(),
+    startTime: z.string()
+});
+
+export const zOvertimeEntryDto = z.object({
+    approved: z.boolean(),
+    extraMinutes: z.number(),
+    id: z.string(),
+    rate: z.string().nullable(),
+    shift: zOvertimeShiftRefDto
+});
+
 export const zPaymentCustomerInfoDto = z.object({
     email: z.string().max(255).optional(),
     name: z.string().max(255).optional(),
@@ -2441,6 +2546,59 @@ export const zScanReceiveDto = z.object({
     items: z.array(zScanReceiveItemDto)
 });
 
+export const zScheduleMemberUserDto = z.object({
+    id: z.string(),
+    name: z.string().nullable()
+});
+
+export const zScheduleMemberDto = z.object({
+    id: z.string(),
+    role: z.string(),
+    user: zScheduleMemberUserDto
+});
+
+export const zLeaveRequestDto = z.object({
+    approvedAt: z.iso.datetime().nullable(),
+    approvedBy: z.string().nullable(),
+    businessUser: zScheduleMemberDto,
+    businessUserId: z.string(),
+    createdAt: z.iso.datetime(),
+    endDate: z.string(),
+    id: z.string(),
+    reason: z.string().nullable(),
+    startDate: z.string(),
+    status: z.string(),
+    type: z.string()
+});
+
+export const zLeaveRequestListResponseDto = z.object({
+    leaveRequests: z.array(zLeaveRequestDto)
+});
+
+export const zLeaveRequestResponseDto = z.object({
+    leaveRequest: zLeaveRequestDto,
+    message: z.string()
+});
+
+export const zOvertimeStaffDto = z.object({
+    businessUser: zScheduleMemberDto,
+    businessUserId: z.string(),
+    entries: z.array(zOvertimeEntryDto),
+    totalExtraHours: z.number(),
+    totalExtraMinutes: z.number()
+});
+
+export const zOvertimeReportDto = z.object({
+    endDate: z.string(),
+    staffOvertime: z.array(zOvertimeStaffDto),
+    startDate: z.string(),
+    totalOvertimeMinutes: z.number()
+});
+
+export const zOvertimeReportResponseDto = z.object({
+    report: zOvertimeReportDto
+});
+
 export const zSeatReservationDto = z.object({
     tableId: z.string().optional()
 });
@@ -2501,6 +2659,92 @@ export const zSetManagerPinDto = z.object({
 export const zSetStaffCommissionDto = z.object({
     commissionType: z.enum(['flat', 'percentage']).optional(),
     commissionValue: z.number().gte(0).nullish()
+});
+
+export const zShiftConflictDto = z.object({
+    date: z.string(),
+    endTime: z.string(),
+    shiftId: z.string(),
+    startTime: z.string()
+});
+
+export const zBulkShiftErrorDto = z.object({
+    code: z.string(),
+    conflicts: z.array(zShiftConflictDto).optional(),
+    index: z.number(),
+    message: z.string()
+});
+
+export const zConflictCheckResponseDto = z.object({
+    conflicts: z.array(zShiftConflictDto),
+    hasConflicts: z.boolean()
+});
+
+export const zShiftTemplateDeletedResponseDto = z.object({
+    message: z.string(),
+    unlinkedShifts: z.number()
+});
+
+export const zShiftTemplateDto = z.object({
+    breakMinutes: z.number(),
+    color: z.string().nullable(),
+    createdAt: z.iso.datetime(),
+    endTime: z.string(),
+    id: z.string(),
+    name: z.string(),
+    startTime: z.string(),
+    updatedAt: z.iso.datetime()
+});
+
+export const zShiftTemplateListResponseDto = z.object({
+    templates: z.array(zShiftTemplateDto)
+});
+
+export const zShiftTemplateRefDto = z.object({
+    color: z.string().nullable(),
+    id: z.string(),
+    name: z.string()
+});
+
+export const zScheduleShiftDto = z.object({
+    breakMinutes: z.number(),
+    businessUser: zScheduleMemberDto.optional(),
+    businessUserId: z.string(),
+    date: z.string(),
+    endTime: z.string(),
+    id: z.string(),
+    notes: z.string().nullable(),
+    overnight: z.boolean(),
+    startTime: z.string(),
+    status: z.string(),
+    template: zShiftTemplateRefDto.nullable(),
+    templateId: z.string().nullable()
+});
+
+export const zBulkShiftResultDto = z.object({
+    created: z.array(zScheduleShiftDto),
+    errors: z.array(zBulkShiftErrorDto),
+    message: z.string()
+});
+
+export const zRosterEntryDto = z.object({
+    businessUser: zScheduleMemberDto,
+    businessUserId: z.string(),
+    shifts: z.array(zScheduleShiftDto)
+});
+
+export const zRosterResponseDto = z.object({
+    roster: z.array(zRosterEntryDto)
+});
+
+export const zScheduleShiftResponseDto = z.object({
+    message: z.string(),
+    shift: zScheduleShiftDto
+});
+
+export const zShiftTemplateResponseDto = z.object({
+    message: z.string(),
+    template: zShiftTemplateDto
 });
 
 export const zSplitOrderDto = z.object({
@@ -2706,6 +2950,134 @@ export const zCreateTableDto = z.object({
         'high_top'
     ]).optional(),
     tableNumber: z.string()
+});
+
+export const zTeamInvitationInviterDto = z.object({
+    id: z.string(),
+    name: z.string().nullable()
+});
+
+export const zTeamInvitationDto = z.object({
+    acceptedAt: z.iso.datetime().nullable(),
+    createdAt: z.iso.datetime(),
+    email: z.string(),
+    expiresAt: z.iso.datetime(),
+    id: z.string(),
+    invitedBy: zTeamInvitationInviterDto.nullable(),
+    permissions: z.array(z.string()),
+    role: z.string(),
+    sentAt: z.iso.datetime(),
+    status: z.enum([
+        'pending',
+        'accepted',
+        'expired',
+        'cancelled'
+    ])
+});
+
+export const zTeamInvitationListResponseDto = z.object({
+    invitations: z.array(zTeamInvitationDto),
+    total: z.number()
+});
+
+export const zTeamInvitationResponseDto = z.object({
+    invitation: zTeamInvitationDto,
+    message: z.string().optional()
+});
+
+export const zTeamLeaveResponseDto = z.object({
+    left: z.boolean()
+});
+
+export const zTeamMemberPinDto = z.object({
+    locked: z.boolean(),
+    set: z.boolean(),
+    setAt: z.iso.datetime().nullable()
+});
+
+export const zTeamMemberUserDto = z.object({
+    email: z.string().optional(),
+    id: z.string(),
+    image: z.string().nullable(),
+    name: z.string().nullable()
+});
+
+export const zTeamMemberDto = z.object({
+    id: z.string(),
+    joinedAt: z.iso.datetime(),
+    permissions: z.array(z.string()).optional(),
+    pin: zTeamMemberPinDto.optional(),
+    role: z.string(),
+    status: z.string(),
+    user: zTeamMemberUserDto,
+    userId: z.string()
+});
+
+export const zInvitationAcceptResponseDto = z.object({
+    business: zInvitationAcceptedBusinessDto,
+    member: zTeamMemberDto
+});
+
+export const zTeamMemberListResponseDto = z.object({
+    members: z.array(zTeamMemberDto),
+    total: z.number()
+});
+
+export const zTeamMemberResponseDto = z.object({
+    member: zTeamMemberDto,
+    message: z.string().optional()
+});
+
+export const zTeamMessageResponseDto = z.object({
+    message: z.string()
+});
+
+export const zTeamPermissionItemDto = z.object({
+    description: z.string().optional(),
+    key: z.string(),
+    label: z.string()
+});
+
+export const zTeamPermissionCategoryDto = z.object({
+    businessLabel: z.string().optional(),
+    category: z.string(),
+    label: z.string(),
+    permissions: z.array(zTeamPermissionItemDto)
+});
+
+export const zTeamRoleInfoDto = z.object({
+    description: z.string(),
+    displayName: z.string(),
+    role: z.string()
+});
+
+export const zTeamRoleRefDto = z.object({
+    displayName: z.string(),
+    role: z.string()
+});
+
+export const zTeamPermissionTreeResponseDto = z.object({
+    assignableRoles: z.array(z.string()),
+    categories: z.array(zTeamPermissionCategoryDto),
+    roleDefaults: z.record(z.string(), z.array(z.string())),
+    roles: z.array(zTeamRoleRefDto)
+});
+
+export const zTeamRolesResponseDto = z.object({
+    roles: z.array(zTeamRoleInfoDto)
+});
+
+export const zTeamStatsDto = z.object({
+    active: z.number(),
+    byRole: z.record(z.string(), z.number()),
+    onDuty: z.number(),
+    pendingInvitations: z.number(),
+    suspended: z.number(),
+    total: z.number()
+});
+
+export const zTeamStatsResponseDto = z.object({
+    stats: zTeamStatsDto
 });
 
 export const zTierDto = z.object({
@@ -3094,7 +3466,7 @@ export const zUpdateLoyaltySettingsDto = z.object({
 });
 
 export const zUpdateMemberPermissionsDto = z.object({
-    permissions: z.array(z.string()).min(1).optional(),
+    permissions: z.array(z.string()).min(1).max(100).optional(),
     resetToRoleDefaults: z.boolean().optional()
 });
 
@@ -3264,6 +3636,24 @@ export const zUpdateSessionDto = z.object({
     title: z.string().min(1).optional()
 });
 
+export const zUpdateShiftDto = z.object({
+    breakMinutes: z.number().gte(0).optional(),
+    businessUserId: z.string().optional(),
+    date: z.string().optional(),
+    endTime: z.string().optional(),
+    notes: z.string().max(500).optional(),
+    startTime: z.string().optional(),
+    templateId: z.string().nullish()
+});
+
+export const zUpdateShiftTemplateDto = z.object({
+    breakMinutes: z.number().gte(0).optional(),
+    color: z.string().max(20).optional(),
+    endTime: z.string().optional(),
+    name: z.string().max(100).optional(),
+    startTime: z.string().optional()
+});
+
 export const zUpdateStationDto = z.object({
     categoryIds: z.array(z.string()).optional(),
     displayColor: z.string().max(7).optional(),
@@ -3324,7 +3714,7 @@ export const zUpdateTableStatusDto = z.object({
 });
 
 export const zUpdateTeamMemberDto = z.object({
-    permissions: z.array(z.string()).min(1).optional(),
+    permissions: z.array(z.string()).min(1).max(100).optional(),
     role: z.enum([
         'staff',
         'manager',
@@ -4917,6 +5307,12 @@ export const zManagerApprovalControllerListApproversPath = z.object({
 
 export const zManagerApprovalControllerListApproversResponse = zManagerApproverListResponseDto;
 
+export const zManagerApprovalControllerGetOwnStatusPath = z.object({
+    businessId: z.string()
+});
+
+export const zManagerApprovalControllerGetOwnStatusResponse = zManagerPinStatusDto;
+
 export const zManagerApprovalControllerResetPinPath = z.object({
     businessId: z.string(),
     memberId: z.string()
@@ -5995,12 +6391,27 @@ export const zScheduleControllerCheckConflictsQuery = z.object({
     date: z.string(),
     startTime: z.string(),
     endTime: z.string(),
-    excludeShiftId: z.string()
+    excludeShiftId: z.string().optional()
 });
+
+export const zScheduleControllerCheckConflictsResponse = zConflictCheckResponseDto;
 
 export const zScheduleControllerGetLeaveRequestsPath = z.object({
     businessId: z.string()
 });
+
+export const zScheduleControllerGetLeaveRequestsQuery = z.object({
+    status: z.enum([
+        'approved',
+        'cancelled',
+        'pending',
+        'rejected'
+    ]).optional(),
+    startDate: z.string().optional(),
+    endDate: z.string().optional()
+});
+
+export const zScheduleControllerGetLeaveRequestsResponse = zLeaveRequestListResponseDto;
 
 export const zScheduleControllerCreateLeaveRequestBody = zCreateLeaveRequestDto;
 
@@ -6008,15 +6419,28 @@ export const zScheduleControllerCreateLeaveRequestPath = z.object({
     businessId: z.string()
 });
 
+export const zScheduleControllerCreateLeaveRequestResponse = zLeaveRequestResponseDto;
+
 export const zScheduleControllerApproveLeaveRequestPath = z.object({
     businessId: z.string(),
     id: z.string()
 });
 
+export const zScheduleControllerApproveLeaveRequestResponse = zLeaveRequestResponseDto;
+
+export const zScheduleControllerCancelLeaveRequestPath = z.object({
+    businessId: z.string(),
+    id: z.string()
+});
+
+export const zScheduleControllerCancelLeaveRequestResponse = zLeaveRequestResponseDto;
+
 export const zScheduleControllerRejectLeaveRequestPath = z.object({
     businessId: z.string(),
     id: z.string()
 });
+
+export const zScheduleControllerRejectLeaveRequestResponse = zLeaveRequestResponseDto;
 
 export const zScheduleControllerGetOvertimeReportPath = z.object({
     businessId: z.string()
@@ -6027,6 +6451,8 @@ export const zScheduleControllerGetOvertimeReportQuery = z.object({
     endDate: z.string()
 });
 
+export const zScheduleControllerGetOvertimeReportResponse = zOvertimeReportResponseDto;
+
 export const zScheduleControllerGetRosterPath = z.object({
     businessId: z.string()
 });
@@ -6036,11 +6462,15 @@ export const zScheduleControllerGetRosterQuery = z.object({
     endDate: z.string()
 });
 
+export const zScheduleControllerGetRosterResponse = zRosterResponseDto;
+
 export const zScheduleControllerCreateShiftBody = zCreateShiftDto;
 
 export const zScheduleControllerCreateShiftPath = z.object({
     businessId: z.string()
 });
+
+export const zScheduleControllerCreateShiftResponse = zScheduleShiftResponseDto;
 
 export const zScheduleControllerBulkCreateShiftsBody = zBulkCreateShiftsDto;
 
@@ -6048,15 +6478,53 @@ export const zScheduleControllerBulkCreateShiftsPath = z.object({
     businessId: z.string()
 });
 
+export const zScheduleControllerBulkCreateShiftsResponse = zBulkShiftResultDto;
+
+export const zScheduleControllerCancelShiftPath = z.object({
+    businessId: z.string(),
+    id: z.string()
+});
+
+export const zScheduleControllerCancelShiftResponse = zScheduleShiftResponseDto;
+
+export const zScheduleControllerUpdateShiftBody = zUpdateShiftDto;
+
+export const zScheduleControllerUpdateShiftPath = z.object({
+    businessId: z.string(),
+    id: z.string()
+});
+
+export const zScheduleControllerUpdateShiftResponse = zScheduleShiftResponseDto;
+
 export const zScheduleControllerGetTemplatesPath = z.object({
     businessId: z.string()
 });
+
+export const zScheduleControllerGetTemplatesResponse = zShiftTemplateListResponseDto;
 
 export const zScheduleControllerCreateTemplateBody = zCreateShiftTemplateDto;
 
 export const zScheduleControllerCreateTemplatePath = z.object({
     businessId: z.string()
 });
+
+export const zScheduleControllerCreateTemplateResponse = zShiftTemplateResponseDto;
+
+export const zScheduleControllerDeleteTemplatePath = z.object({
+    businessId: z.string(),
+    id: z.string()
+});
+
+export const zScheduleControllerDeleteTemplateResponse = zShiftTemplateDeletedResponseDto;
+
+export const zScheduleControllerUpdateTemplateBody = zUpdateShiftTemplateDto;
+
+export const zScheduleControllerUpdateTemplatePath = z.object({
+    businessId: z.string(),
+    id: z.string()
+});
+
+export const zScheduleControllerUpdateTemplateResponse = zShiftTemplateResponseDto;
 
 export const zSearchControllerSearchPath = z.object({
     businessId: z.string()
@@ -6221,19 +6689,51 @@ export const zTeamControllerFindAllPath = z.object({
 });
 
 export const zTeamControllerFindAllQuery = z.object({
-    limit: z.string(),
-    offset: z.string()
+    status: z.enum([
+        'active',
+        'suspended',
+        'inactive'
+    ]).optional(),
+    q: z.string().max(100).optional(),
+    limit: z.number().gte(1).lte(100).optional(),
+    offset: z.number().gte(0).optional()
 });
 
-export const zTeamControllerAddExistingUserBody = zAddExistingUserDto;
-
-export const zTeamControllerAddExistingUserPath = z.object({
-    businessId: z.string()
-});
+export const zTeamControllerFindAllResponse = zTeamMemberListResponseDto;
 
 export const zTeamControllerExportTeamPath = z.object({
     businessId: z.string()
 });
+
+export const zTeamControllerListInvitationsPath = z.object({
+    businessId: z.string()
+});
+
+export const zTeamControllerListInvitationsQuery = z.object({
+    status: z.enum([
+        'expired',
+        'cancelled',
+        'pending',
+        'all',
+        'accepted'
+    ]).optional()
+});
+
+export const zTeamControllerListInvitationsResponse = zTeamInvitationListResponseDto;
+
+export const zTeamControllerCancelInvitationPath = z.object({
+    businessId: z.string(),
+    invitationId: z.string()
+});
+
+export const zTeamControllerCancelInvitationResponse = zTeamInvitationResponseDto;
+
+export const zTeamControllerResendInvitationPath = z.object({
+    businessId: z.string(),
+    invitationId: z.string()
+});
+
+export const zTeamControllerResendInvitationResponse = zTeamInvitationResponseDto;
 
 export const zTeamControllerInviteBody = zInviteTeamMemberDto;
 
@@ -6241,17 +6741,33 @@ export const zTeamControllerInvitePath = z.object({
     businessId: z.string()
 });
 
+export const zTeamControllerInviteResponse = zTeamInvitationResponseDto;
+
+export const zTeamControllerLeavePath = z.object({
+    businessId: z.string()
+});
+
+export const zTeamControllerLeaveResponse = zTeamLeaveResponseDto;
+
 export const zTeamControllerGetPermissionTreePath = z.object({
     businessId: z.string()
 });
 
-export const zTeamControllerGetRolesPath = z.object({
+export const zTeamControllerGetPermissionTreeResponse = zTeamPermissionTreeResponseDto;
+
+export const zTeamControllerGetRolesResponse = zTeamRolesResponseDto;
+
+export const zTeamControllerGetActiveShiftsPath = z.object({
     businessId: z.string()
 });
+
+export const zTeamControllerGetActiveShiftsResponse = zOnDutyResponseDto;
 
 export const zTeamControllerClockInPath = z.object({
     businessId: z.string()
 });
+
+export const zTeamControllerClockInResponse = zClockShiftResponseDto;
 
 export const zTeamControllerClockOutBody = zClockOutDto;
 
@@ -6259,33 +6775,67 @@ export const zTeamControllerClockOutPath = z.object({
     businessId: z.string()
 });
 
+export const zTeamControllerClockOutResponse = zClockShiftResponseDto;
+
 export const zTeamControllerGetCurrentShiftPath = z.object({
     businessId: z.string()
 });
+
+export const zTeamControllerGetCurrentShiftResponse = zCurrentClockResponseDto;
 
 export const zTeamControllerGetShiftHistoryPath = z.object({
     businessId: z.string()
 });
 
 export const zTeamControllerGetShiftHistoryQuery = z.object({
+    from: z.string().optional(),
+    to: z.string().optional(),
+    businessUserId: z.string().optional(),
     userId: z.string().optional(),
-    limit: z.string().optional(),
-    offset: z.string().optional()
+    limit: z.number().gte(1).lte(200).optional(),
+    offset: z.number().gte(0).optional()
 });
+
+export const zTeamControllerGetShiftHistoryResponse = zClockHistoryResponseDto;
+
+export const zTeamControllerGetMyShiftsPath = z.object({
+    businessId: z.string()
+});
+
+export const zTeamControllerGetMyShiftsQuery = z.object({
+    limit: z.number().gte(1).lte(20).optional()
+});
+
+export const zTeamControllerGetMyShiftsResponse = zClockHistoryResponseDto;
+
+export const zTeamControllerCorrectShiftBody = zCorrectClockShiftDto;
+
+export const zTeamControllerCorrectShiftPath = z.object({
+    businessId: z.string(),
+    shiftId: z.string()
+});
+
+export const zTeamControllerCorrectShiftResponse = zClockShiftResponseDto;
 
 export const zTeamControllerGetStatsPath = z.object({
     businessId: z.string()
 });
+
+export const zTeamControllerGetStatsResponse = zTeamStatsResponseDto;
 
 export const zTeamControllerRemovePath = z.object({
     businessId: z.string(),
     id: z.string()
 });
 
+export const zTeamControllerRemoveResponse = zTeamMessageResponseDto;
+
 export const zTeamControllerFindByIdPath = z.object({
     businessId: z.string(),
     id: z.string()
 });
+
+export const zTeamControllerFindByIdResponse = zTeamMemberResponseDto;
 
 export const zTeamControllerUpdateBody = zUpdateTeamMemberDto;
 
@@ -6294,6 +6844,8 @@ export const zTeamControllerUpdatePath = z.object({
     id: z.string()
 });
 
+export const zTeamControllerUpdateResponse = zTeamMemberResponseDto;
+
 export const zTeamControllerUpdatePermissionsBody = zUpdateMemberPermissionsDto;
 
 export const zTeamControllerUpdatePermissionsPath = z.object({
@@ -6301,10 +6853,14 @@ export const zTeamControllerUpdatePermissionsPath = z.object({
     id: z.string()
 });
 
+export const zTeamControllerUpdatePermissionsResponse = zTeamMemberResponseDto;
+
 export const zTeamControllerReactivatePath = z.object({
     businessId: z.string(),
     id: z.string()
 });
+
+export const zTeamControllerReactivateResponse = zTeamMemberResponseDto;
 
 export const zTeamControllerUpdateRoleBody = zUpdateMemberRoleDto;
 
@@ -6313,12 +6869,16 @@ export const zTeamControllerUpdateRolePath = z.object({
     id: z.string()
 });
 
+export const zTeamControllerUpdateRoleResponse = zTeamMemberResponseDto;
+
 export const zTeamControllerSuspendBody = zSuspendMemberDto;
 
 export const zTeamControllerSuspendPath = z.object({
     businessId: z.string(),
     id: z.string()
 });
+
+export const zTeamControllerSuspendResponse = zTeamMemberResponseDto;
 
 export const zWaitlistControllerAddToWaitlistBody = zAddToWaitlistDto;
 
@@ -6507,6 +7067,18 @@ export const zFranchiseControllerSyncMenuPath = z.object({
 export const zFranchiseControllerSyncSettingsPath = z.object({
     id: z.string()
 });
+
+export const zInvitationControllerPreviewPath = z.object({
+    token: z.string()
+});
+
+export const zInvitationControllerPreviewResponse = zInvitationPreviewResponseDto;
+
+export const zInvitationControllerAcceptPath = z.object({
+    token: z.string()
+});
+
+export const zInvitationControllerAcceptResponse = zInvitationAcceptResponseDto;
 
 export const zMailControllerSendNotificationResponse = z.record(z.string(), z.unknown());
 

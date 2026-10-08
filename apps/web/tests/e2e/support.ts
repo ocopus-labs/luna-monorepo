@@ -1,4 +1,4 @@
-import { createHmac } from 'node:crypto';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { expect, type Page } from '@playwright/test';
@@ -53,6 +53,29 @@ export async function grantFeatures(businessId: string, slugs: readonly string[]
       'update restaurants set enabled_features = array(select distinct unnest(enabled_features || $2::text[])) where id = $1',
       [businessId, slugs],
     );
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * Test-only: the invitation link's token. The API stores only its SHA-256 and
+ * sends the raw token by email, which e2e can't read, so this mints a fresh
+ * token for the invitation (as a resend would) and returns it.
+ */
+export async function inviteToken(invitationId: string): Promise<string> {
+  const token = randomBytes(32).toString('base64url');
+  const client = new pg.Client({
+    connectionString: process.env.E2E_DATABASE_URL ?? process.env.DATABASE_URL,
+  });
+  await client.connect();
+  try {
+    const res = await client.query('update team_invitations set token_hash = $2 where id = $1', [
+      invitationId,
+      createHash('sha256').update(token).digest('hex'),
+    ]);
+    if (res.rowCount !== 1) throw new Error(`No invitation ${invitationId}`);
+    return token;
   } finally {
     await client.end();
   }

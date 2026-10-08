@@ -1,0 +1,619 @@
+import {
+  ConflictException,
+  ForbiddenException,
+  GoneException,
+  Inject,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import { Cache } from 'cache-manager';
+import { createHash, randomBytes } from 'crypto';
+import { Prisma, type TeamInvitation } from '@prisma/client';
+import {
+  INVITATION_TTL_DAYS,
+  isOwnerRole,
+  TEAM_MEMBER_REMOVED,
+  type TeamInvitationStatus,
+} from '@ocopus/domain';
+import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { UsageTrackingService } from 'src/modules/subscription/usage-tracking.service';
+import { EmailQueueService } from 'src/lib/queues';
+import {
+  getRoleDisplayName,
+  getRolePermissions,
+  UserRole,
+} from 'src/lib/auth/roles.constants';
+import { AuditLogService } from 'src/lib/common/services/audit-log.service';
+import type { AuditContext } from 'src/lib/common/services/audit-log.service';
+import { invalidateMemberAccess } from 'src/lib/common/utils/access-cache.util';
+import { primaryFrontendUrl } from 'src/lib/common/utils/frontend-url.util';
+import type {
+  InvitationAcceptResponseDto,
+  InvitationPreviewDto,
+  InviteTeamMemberDto,
+  TeamInvitationDto,
+} from './dto';
+import { TeamService, type TeamActor } from './team.service';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const hashToken = (token: string) =>
+  createHash('sha256').update(token).digest('hex');
+
+const escapeHtml = (value: string) =>
+  value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
+type InvitationRow = TeamInvitation & {
+  invitedBy?: { id: string; name: string | null } | null;
+};
+
+/**
+ * Team invitations (BE-TEAM-06, -07; D3, D4).
+ *
+ *  - New and existing accounts get the same emailed link; nobody is added
+ *    without accepting, and the response never says whether an email has an
+ *    account (the old `added` vs `pending` oracle and `POST team/add` are gone).
+ *  - Only the token's SHA-256 is stored. A resend issues a new token and a new
+ *    7-day expiry, so the old link stops working; cancel kills it.
+ *  - Accept needs the signed-in account whose **verified** email is the
+ *    invited one. The seat is counted at accept (`PLAN_LIMIT_REACHED`).
+ *  - Managers see and act on staff invitations only (they can only invite
+ *    staff, BE-TEAM-05); owners see all.
+ */
+@Injectable()
+export class TeamInvitationService {
+  private readonly logger = new Logger(TeamInvitationService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly team: TeamService,
+    private readonly usageTrackingService: UsageTrackingService,
+    private readonly emailQueue: EmailQueueService,
+    private readonly auditLogService: AuditLogService,
+    @Inject(CACHE_MANAGER) private readonly cacheManager: Cache,
+  ) {}
+
+  /** `expired` once past `expiresAt`, whatever the stored status says. */
+  static statusOf(
+    row: Pick<TeamInvitation, 'status' | 'expiresAt'>,
+  ): TeamInvitationStatus {
+    if (row.status === 'pending' && row.expiresAt.getTime() <= Date.now()) {
+      return 'expired';
+    }
+    return row.status as TeamInvitationStatus;
+  }
+
+  private present(row: InvitationRow): TeamInvitationDto {
+    return {
+      id: row.id,
+      email: row.email,
+      role: row.role,
+      status: TeamInvitationService.statusOf(row),
+      permissions: row.permissions,
+      invitedBy: row.invitedBy
+        ? { id: row.invitedBy.id, name: row.invitedBy.name }
+        : null,
+      sentAt: row.sentAt,
+      expiresAt: row.expiresAt,
+      acceptedAt: row.acceptedAt,
+      createdAt: row.createdAt,
+    };
+  }
+
+  private async assertSeatFree(restaurantId: string): Promise<void> {
+    const limit =
+      await this.usageTrackingService.checkTeamMemberLimit(restaurantId);
+    if (!limit.allowed) {
+      throw new ForbiddenException({
+        code: 'PLAN_LIMIT_REACHED',
+        message: `Team member limit reached (${limit.current}/${limit.limit}).`,
+        details: { current: limit.current, limit: limit.limit },
+      });
+    }
+  }
+
+  private newToken(): { token: string; tokenHash: string; expiresAt: Date } {
+    const token = randomBytes(32).toString('base64url');
+    return {
+      token,
+      tokenHash: hashToken(token),
+      expiresAt: new Date(Date.now() + INVITATION_TTL_DAYS * DAY_MS),
+    };
+  }
+
+  /** A manager may only see or act on staff invitations. */
+  private scopeFor(actor: TeamActor): Prisma.TeamInvitationWhereInput {
+    return isOwnerRole(actor.role) ? {} : { role: 'staff' };
+  }
+
+  private async sendEmail(
+    restaurantId: string,
+    row: Pick<TeamInvitation, 'email' | 'role' | 'message' | 'expiresAt'>,
+    token: string,
+    inviterId: string,
+  ): Promise<void> {
+    const [business, inviter] = await Promise.all([
+      this.prisma.restaurant.findUnique({
+        where: { id: restaurantId },
+        select: { name: true },
+      }),
+      this.prisma.user.findUnique({
+        where: { id: inviterId },
+        select: { name: true },
+      }),
+    ]);
+    const businessName = escapeHtml(business?.name || 'a business');
+    const inviterName = escapeHtml(inviter?.name || 'A team admin');
+    const roleName = escapeHtml(
+      getRoleDisplayName(row.role as UserRole) || row.role,
+    );
+    const note = row.message ? `\n\n"${escapeHtml(row.message)}"` : '';
+    try {
+      await this.emailQueue.sendNotification(row.email, {
+        userName: row.email,
+        title: `Join ${businessName}`,
+        message: `${inviterName} invited you to join ${businessName} as ${roleName}. The link works for ${INVITATION_TTL_DAYS} days.${note}`,
+        actionUrl: `${primaryFrontendUrl()}/invite/${token}`,
+        actionText: 'Accept invitation',
+        type: 'info',
+      });
+    } catch (error) {
+      this.logger.warn(
+        `Invitation email could not be queued: ${String(error)}`,
+      );
+    }
+  }
+
+  // ── Business side ────────────────────────────────────────────────────
+
+  async create(
+    restaurantId: string,
+    dto: InviteTeamMemberDto,
+    actor: TeamActor,
+    context?: AuditContext,
+  ): Promise<TeamInvitationDto> {
+    const email = dto.email.trim().toLowerCase();
+    this.team.assertCanAssignRole(actor, dto.role);
+    const defaults = getRolePermissions(dto.role);
+    const custom = dto.customPermissions?.length
+      ? [...new Set(dto.customPermissions)]
+      : null;
+    this.team.assertCanGrant(actor, custom ?? defaults);
+    // A custom set equal to the defaults is stored as "defaults".
+    const sameAsDefaults =
+      !!custom &&
+      custom.length === defaults.length &&
+      custom.every((p) => defaults.includes(p));
+    const permissions = custom && !sameAsDefaults ? custom : [];
+
+    await this.assertSeatFree(restaurantId);
+
+    const existingUser = await this.prisma.user.findUnique({
+      where: { email },
+      select: { id: true },
+    });
+    if (existingUser) {
+      const member = await this.prisma.businessUser.findFirst({
+        where: {
+          restaurantId,
+          userId: existingUser.id,
+          status: { not: TEAM_MEMBER_REMOVED },
+        },
+        select: { id: true },
+      });
+      if (member) {
+        throw new ConflictException({
+          code: 'TEAM_ALREADY_MEMBER',
+          message: 'Already on the team.',
+        });
+      }
+      await this.team.assertFranchiseDoesNotOutrank(
+        restaurantId,
+        existingUser.id,
+        dto.role,
+      );
+    }
+
+    const pending = await this.prisma.teamInvitation.findFirst({
+      where: { restaurantId, email, status: 'pending' },
+    });
+    if (pending) {
+      if (TeamInvitationService.statusOf(pending) === 'expired') {
+        await this.prisma.teamInvitation.updateMany({
+          where: { id: pending.id, restaurantId, status: 'pending' },
+          data: { status: 'expired' },
+        });
+      } else {
+        throw this.alreadyInvited(pending.id);
+      }
+    }
+
+    const { token, tokenHash, expiresAt } = this.newToken();
+    let row: InvitationRow;
+    try {
+      row = await this.prisma.teamInvitation.create({
+        data: {
+          restaurantId,
+          email,
+          role: dto.role,
+          permissions,
+          message: dto.message?.trim() || null,
+          tokenHash,
+          invitedByUserId: actor.userId,
+          expiresAt,
+        },
+        include: { invitedBy: { select: { id: true, name: true } } },
+      });
+    } catch (error) {
+      // Two invites for one email at once: the partial unique index wins.
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        const other = await this.prisma.teamInvitation.findFirst({
+          where: { restaurantId, email, status: 'pending' },
+          select: { id: true },
+        });
+        throw this.alreadyInvited(other?.id ?? null);
+      }
+      throw error;
+    }
+
+    await this.sendEmail(restaurantId, row, token, actor.userId);
+    await this.auditLogService.create(
+      restaurantId,
+      actor.userId,
+      'INVITE_MEMBER',
+      'team_invitation',
+      row.id,
+      { role: row.role, customPermissions: permissions.length > 0 },
+      context,
+    );
+    return this.present(row);
+  }
+
+  private alreadyInvited(invitationId: string | null): ConflictException {
+    return new ConflictException({
+      code: 'TEAM_INVITATION_EXISTS',
+      message: 'Already invited. Resend the invitation from Pending invites.',
+      details: { invitationId },
+    });
+  }
+
+  async list(
+    restaurantId: string,
+    actor: TeamActor,
+    status: TeamInvitationStatus | 'all' = 'pending',
+  ): Promise<{ invitations: TeamInvitationDto[]; total: number }> {
+    const now = new Date();
+    const byStatus: Prisma.TeamInvitationWhereInput =
+      status === 'all'
+        ? {}
+        : status === 'pending'
+          ? // Pending includes the expired-but-unswept, flagged `expired`, so
+            // the inviter can resend them from the same list.
+            { status: { in: ['pending', 'expired'] } }
+          : status === 'expired'
+            ? {
+                OR: [
+                  { status: 'expired' },
+                  { status: 'pending', expiresAt: { lte: now } },
+                ],
+              }
+            : { status };
+    const where: Prisma.TeamInvitationWhereInput = {
+      restaurantId,
+      ...this.scopeFor(actor),
+      ...byStatus,
+    };
+    const [rows, total] = await Promise.all([
+      this.prisma.teamInvitation.findMany({
+        where,
+        include: { invitedBy: { select: { id: true, name: true } } },
+        orderBy: { sentAt: 'desc' },
+        take: 200,
+      }),
+      this.prisma.teamInvitation.count({ where }),
+    ]);
+    return { invitations: rows.map((r) => this.present(r)), total };
+  }
+
+  private async findForActor(
+    restaurantId: string,
+    id: string,
+    actor: TeamActor,
+  ): Promise<InvitationRow> {
+    const row = await this.prisma.teamInvitation.findFirst({
+      where: { id, restaurantId, ...this.scopeFor(actor) },
+    });
+    if (!row) {
+      throw new NotFoundException({
+        code: 'INVITATION_NOT_FOUND',
+        message: 'Invitation not found.',
+      });
+    }
+    return row;
+  }
+
+  /** New link, new 7 days; the old link stops working (D4). */
+  async resend(
+    restaurantId: string,
+    id: string,
+    actor: TeamActor,
+    context?: AuditContext,
+  ): Promise<TeamInvitationDto> {
+    const row = await this.findForActor(restaurantId, id, actor);
+    const status = TeamInvitationService.statusOf(row);
+    if (status !== 'pending' && status !== 'expired') {
+      throw new ConflictException({
+        code: 'INVITATION_NOT_PENDING',
+        message: `This invitation was ${status}.`,
+      });
+    }
+    // An expired row that was swept to `expired` may no longer be the only
+    // invitation for this email.
+    if (row.status === 'expired') {
+      const other = await this.prisma.teamInvitation.findFirst({
+        where: {
+          restaurantId,
+          email: row.email,
+          status: 'pending',
+          NOT: { id },
+        },
+        select: { id: true },
+      });
+      if (other) throw this.alreadyInvited(other.id);
+    }
+    await this.assertSeatFree(restaurantId);
+
+    const { token, tokenHash, expiresAt } = this.newToken();
+    const updated = await this.prisma.teamInvitation.update({
+      where: { id: row.id },
+      data: { tokenHash, expiresAt, sentAt: new Date(), status: 'pending' },
+      include: { invitedBy: { select: { id: true, name: true } } },
+    });
+    await this.sendEmail(restaurantId, updated, token, actor.userId);
+    await this.auditLogService.create(
+      restaurantId,
+      actor.userId,
+      'RESEND_INVITATION',
+      'team_invitation',
+      row.id,
+      {},
+      context,
+    );
+    return this.present(updated);
+  }
+
+  async cancel(
+    restaurantId: string,
+    id: string,
+    actor: TeamActor,
+    context?: AuditContext,
+  ): Promise<TeamInvitationDto> {
+    const row = await this.findForActor(restaurantId, id, actor);
+    const result = await this.prisma.teamInvitation.updateMany({
+      where: {
+        id: row.id,
+        restaurantId,
+        status: { in: ['pending', 'expired'] },
+      },
+      data: { status: 'cancelled', cancelledAt: new Date() },
+    });
+    if (result.count === 0) {
+      throw new ConflictException({
+        code: 'INVITATION_NOT_PENDING',
+        message: `This invitation was ${TeamInvitationService.statusOf(row)}.`,
+      });
+    }
+    await this.auditLogService.create(
+      restaurantId,
+      actor.userId,
+      'CANCEL_INVITATION',
+      'team_invitation',
+      row.id,
+      {},
+      context,
+    );
+    const updated = await this.prisma.teamInvitation.findFirstOrThrow({
+      where: { id: row.id, restaurantId },
+      include: { invitedBy: { select: { id: true, name: true } } },
+    });
+    return this.present(updated);
+  }
+
+  // ── Link holder side ─────────────────────────────────────────────────
+
+  private async findByToken(token: string) {
+    const row = await this.prisma.teamInvitation.findUnique({
+      where: { tokenHash: hashToken(token) },
+      include: {
+        restaurant: {
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            type: true,
+            status: true,
+          },
+        },
+        invitedBy: { select: { id: true, name: true } },
+      },
+    });
+    if (!row || row.restaurant.status === 'deleted') {
+      throw new NotFoundException({
+        code: 'INVITATION_NOT_FOUND',
+        message:
+          'This invitation link is not valid. It may have been replaced by a newer one.',
+      });
+    }
+    return row;
+  }
+
+  /** `GET invitations/:token`: what the accept page shows the link holder. */
+  async preview(token: string): Promise<InvitationPreviewDto> {
+    const row = await this.findByToken(token);
+    return {
+      status: TeamInvitationService.statusOf(row),
+      email: row.email,
+      role: row.role,
+      roleLabel: getRoleDisplayName(row.role as UserRole) || row.role,
+      business: { name: row.restaurant.name, type: row.restaurant.type },
+      inviterName: row.invitedBy?.name ?? null,
+      expiresAt: row.expiresAt,
+    };
+  }
+
+  /** `POST invitations/:token/accept` for the signed-in invitee. */
+  async accept(
+    token: string,
+    userId: string,
+    context?: AuditContext,
+  ): Promise<InvitationAcceptResponseDto> {
+    const row = await this.findByToken(token);
+    const business = {
+      id: row.restaurant.id,
+      name: row.restaurant.name,
+      slug: row.restaurant.slug,
+      type: row.restaurant.type,
+    };
+
+    const status = TeamInvitationService.statusOf(row);
+    if (status === 'accepted') {
+      // The same person opening the link again lands in the business.
+      if (row.acceptedByUserId === userId) {
+        const member = await this.team.findByUserId(row.restaurantId, userId);
+        if (member && member.status !== TEAM_MEMBER_REMOVED) {
+          return { business, member: this.team.present(member) };
+        }
+      }
+      throw new ConflictException({
+        code: 'INVITATION_ACCEPTED',
+        message: 'This invitation was already accepted.',
+      });
+    }
+    if (status === 'cancelled') {
+      throw new GoneException({
+        code: 'INVITATION_CANCELLED',
+        message: 'This invitation was cancelled. Ask for a new one.',
+      });
+    }
+    if (status === 'expired') {
+      throw new GoneException({
+        code: 'INVITATION_EXPIRED',
+        message: 'This invitation has expired. Ask for a new one.',
+      });
+    }
+
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, email: true, emailVerified: true },
+    });
+    if (!user || user.email.trim().toLowerCase() !== row.email) {
+      throw new ForbiddenException({
+        code: 'INVITATION_EMAIL_MISMATCH',
+        message: `This invitation is for ${row.email}. Sign in with that email to accept it.`,
+      });
+    }
+    if (!user.emailVerified) {
+      throw new ForbiddenException({
+        code: 'INVITATION_EMAIL_UNVERIFIED',
+        message: 'Verify your email address, then accept the invitation.',
+      });
+    }
+
+    const existing = await this.prisma.businessUser.findFirst({
+      where: { restaurantId: row.restaurantId, userId },
+      select: { id: true, status: true },
+    });
+    if (existing && existing.status !== TEAM_MEMBER_REMOVED) {
+      throw new ConflictException({
+        code: 'TEAM_ALREADY_MEMBER',
+        message: `You're already on the team at ${row.restaurant.name}.`,
+      });
+    }
+    await this.team.assertFranchiseDoesNotOutrank(
+      row.restaurantId,
+      userId,
+      row.role,
+    );
+    await this.assertSeatFree(row.restaurantId);
+
+    const permissions = row.permissions.length
+      ? row.permissions
+      : getRolePermissions(row.role as UserRole);
+
+    const memberId = await this.prisma.$transaction(async (tx) => {
+      // Conditional: a second accept (two tabs) finds nothing pending.
+      const claimed = await tx.teamInvitation.updateMany({
+        where: {
+          id: row.id,
+          restaurantId: row.restaurantId,
+          status: 'pending',
+        },
+        data: {
+          status: 'accepted',
+          acceptedAt: new Date(),
+          acceptedByUserId: userId,
+        },
+      });
+      if (claimed.count === 0) {
+        throw new ConflictException({
+          code: 'INVITATION_ACCEPTED',
+          message: 'This invitation was already accepted.',
+        });
+      }
+      // A removed member coming back reuses their row (history stays theirs).
+      if (existing) {
+        await tx.businessUser.update({
+          where: { id: existing.id },
+          data: {
+            role: row.role,
+            permissions,
+            status: 'active',
+            removedAt: null,
+            joinedAt: new Date(),
+          },
+        });
+        return existing.id;
+      }
+      const created = await tx.businessUser.create({
+        data: {
+          restaurantId: row.restaurantId,
+          userId,
+          role: row.role,
+          status: 'active',
+          permissions,
+        },
+        select: { id: true },
+      });
+      return created.id;
+    });
+
+    await this.auditLogService.create(
+      row.restaurantId,
+      userId,
+      'ACCEPT_INVITATION',
+      'team_invitation',
+      row.id,
+      { businessUserId: memberId, role: row.role, rejoined: !!existing },
+      context,
+    );
+    await invalidateMemberAccess(
+      this.cacheManager,
+      this.prisma,
+      userId,
+      row.restaurantId,
+    );
+
+    const member = await this.team.findByIdOrFail(row.restaurantId, memberId);
+    return { business, member: this.team.present(member) };
+  }
+}

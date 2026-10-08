@@ -1,4 +1,4 @@
-import { API_URL, PASSWORD, createVerifiedUser } from './support';
+import { API_URL, PASSWORD, createVerifiedUser, inviteToken } from './support';
 
 /**
  * Catalog test setup through the real API (PRD 08 release criteria): an
@@ -123,10 +123,15 @@ export async function member(
   const user = await createVerifiedUser(tag);
   const call = await apiSession(user.email);
   await consent(call);
-  const me = await call<{ user?: { id: string }; id?: string }>('GET', '/api/v1/users/me');
-  const userId = me.user?.id ?? me.id ?? '';
   await setFeature(host, 'team', true).catch((e) => console.warn('enable team:', String(e)));
-  await host.call('POST', `/api/v1/business/${host.business.id}/team/add`, { userId, role });
+  // Nobody is added without accepting (BE-TEAM-07): invite, then accept the link.
+  const { invitation } = await host.call<{ invitation: { id: string } }>(
+    'POST',
+    `/api/v1/business/${host.business.id}/team/invite`,
+    { email: user.email, role },
+  );
+  const token = await inviteToken(invitation.id);
+  await call('POST', `/api/v1/invitations/${token}/accept`);
   return user;
 }
 

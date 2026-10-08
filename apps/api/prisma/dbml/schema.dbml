@@ -29,6 +29,7 @@ Table restaurants {
   auditLogs audit_logs [not null]
   businessUsers business_users [not null]
   managerPins manager_pins [not null]
+  teamInvitations team_invitations [not null]
   managerApprovals manager_approvals [not null]
   gatewayAttempts pending_gateway_attempts [not null]
   qrBlocks qr_blocks [not null]
@@ -122,6 +123,7 @@ Table users {
   cashDrawersOpened cash_drawer_sessions [not null]
   cashDrawersClosed cash_drawer_sessions [not null]
   staffShifts staff_shifts [not null]
+  teamInvitationsSent team_invitations [not null]
   deletionRequestedAt DateTime
   consentRecords consent_records [not null]
   deviceTokens device_tokens [not null]
@@ -152,6 +154,10 @@ Table business_users {
   status String [not null, default: 'active']
   permissions String[] [not null]
   joinedAt DateTime [default: `now()`, not null]
+  removedAt DateTime [note: 'Set when the member was removed (BE-TEAM-11). Removal is soft: the row
+stays with `status = \'removed\'` so past rota, leave and clock history
+keep their member. A removed row grants nothing (every access check
+requires `active`) and is reused if the person is invited back.']
   commissionType String [note: 'This member\'s default commission: `percentage` or `flat`, or NULL for
 none. A per-service rate on the catalog row overrides it -- the usual
 salon arrangement is one rate per stylist with exceptions for particular
@@ -191,6 +197,36 @@ Table manager_pins {
 
   Note: 'A manager\'s till PIN (BE-POS-03): scrypt hash, failed-attempt counter and
 lockout. Separate from BusinessUser so no member read returns the hash.'
+}
+
+Table team_invitations {
+  id String [pk]
+  restaurantId String [not null]
+  email String [not null]
+  role String [not null]
+  permissions String[] [not null]
+  message String
+  tokenHash String [unique, not null]
+  status String [not null, default: 'pending']
+  invitedByUserId String
+  expiresAt DateTime [not null]
+  sentAt DateTime [default: `now()`, not null]
+  acceptedAt DateTime
+  acceptedByUserId String
+  cancelledAt DateTime
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  restaurant restaurants [not null]
+  invitedBy users
+
+  Note: 'An invitation to join a business (BE-TEAM-06/-07). New and existing
+accounts alike accept through the emailed link; nobody is added without
+consent. Only the token\'s SHA-256 is stored; a resend replaces it, so the
+old link stops working. `email` is normalised (trimmed, lower-case).
+`permissions` is the custom set chosen at invite (`[]` = role defaults).
+Status: pending | accepted | cancelled | expired (`expired` is also derived
+from `expires_at` on read). At most one pending row per (business, email):
+a partial unique index in SQL.'
 }
 
 Table manager_approvals {
@@ -835,6 +871,16 @@ Table staff_shifts {
   clockOutAt DateTime
   durationMins Int
   notes String
+  closedReason String [note: 'How the shift was closed: `clock_out` (the member), `auto` (open longer
+than CLOCK_AUTO_CLOSE_HOURS, BE-TEAM-15), `suspended` / `removed` (the
+membership changed, BE-TEAM-11), `duplicate` (a pre-index double tap).']
+  autoClosed Boolean [not null, default: false]
+  editedByUserId String [note: 'A manager\'s correction (BE-TEAM-15): who, when, why, and the times it
+replaced (only the first correction\'s originals are kept).']
+  editedAt DateTime
+  editReason String
+  originalClockInAt DateTime
+  originalClockOutAt DateTime
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
   restaurant restaurants [not null]
@@ -2034,6 +2080,10 @@ Ref: business_users.userId > users.id [delete: Cascade]
 Ref: manager_pins.restaurantId > restaurants.id [delete: Cascade]
 
 Ref: manager_pins.businessUserId - business_users.id [delete: Cascade]
+
+Ref: team_invitations.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: team_invitations.invitedByUserId > users.id [delete: Set Null]
 
 Ref: manager_approvals.restaurantId > restaurants.id [delete: Cascade]
 

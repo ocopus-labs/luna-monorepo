@@ -4,26 +4,30 @@ import {
   Logger,
   NotFoundException,
   BadRequestException,
-  ConflictException,
   ForbiddenException,
 } from '@nestjs/common';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Cache } from 'cache-manager';
-import { PrismaService } from 'src/modules/prisma/prisma.service';
-import { UsageTrackingService } from 'src/modules/subscription/usage-tracking.service';
-import { EmailQueueService } from 'src/lib/queues';
+import type { Prisma } from '@prisma/client';
 import {
-  InviteTeamMemberDto,
-  AddExistingUserDto,
+  canAssignRole,
+  manageRefusal,
+  TEAM_MEMBER_REMOVED,
+  type TeamChange,
+  type TeamRefusal,
+} from '@ocopus/domain';
+import { PrismaService } from 'src/modules/prisma/prisma.service';
+import {
   UpdateTeamMemberDto,
   UpdateMemberRoleDto,
   UpdateMemberPermissionsDto,
+  type TeamMemberDto,
+  type TeamStatsDto,
 } from './dto';
 import {
   TeamMember,
   TeamMemberStatus,
   TEAM_MEMBER_STATUSES,
-  AssignableRole,
   ASSIGNABLE_ROLES,
 } from './interfaces';
 import {
@@ -39,11 +43,18 @@ import {
   UserRole,
 } from 'src/lib/auth/roles.constants';
 import { getResourceLabel } from 'src/lib/auth/business-adapter';
+// Direct imports, not the `src/lib/common` barrel (ESM-only Better Auth
+// decorators; see team-clock.service.ts).
+import { AuditLogService } from 'src/lib/common/services/audit-log.service';
+import type { AuditContext } from 'src/lib/common/services/audit-log.service';
+import { franchiseRoleForBusiness } from 'src/lib/common/utils/business-membership.util';
+import { invalidateMemberAccess } from 'src/lib/common/utils/access-cache.util';
 import {
-  AuditLogService,
-  franchiseRoleForBusiness,
-  invalidateMemberAccess,
-} from 'src/lib/common';
+  dateOnlyKeyInTz,
+  formatDateOnlyInTz,
+} from 'src/lib/common/utils/date.util';
+import { generateCsv } from 'src/lib/common/utils/csv.util';
+import { TeamClockService } from './team-clock.service';
 
 /**
  * Who is making a team change: their user id plus the membership
@@ -55,125 +66,104 @@ export interface TeamActor {
   userId: string;
   role: string;
   permissions?: readonly string[];
+  /** The caller's membership id here (absent for franchise-fallback access). */
+  businessUserId?: string;
 }
 
-/** Which aspects of a membership a change touches. */
-interface MemberChange {
-  role?: boolean;
-  status?: boolean;
-  permissions?: boolean;
-  remove?: boolean;
+/** Who is reading: decides which colleague fields they get (D8, BE-TEAM-29). */
+export interface TeamViewer {
+  userId: string;
+  role: string;
 }
 
 const MANAGER_RANK = getRoleRank(USER_ROLES.MANAGER);
 
+/** Managers and above see colleagues' emails and permission lists. */
+export const seesTeamPii = (role: string) => getRoleRank(role) >= MANAGER_RANK;
+
+const MEMBER_INCLUDE = {
+  user: { select: { id: true, name: true, email: true, image: true } },
+} as const;
+
+type MemberRow = Prisma.BusinessUserGetPayload<{
+  include: typeof MEMBER_INCLUDE;
+}>;
+
+/** The bodies `manageRefusal` maps to (codes literal, for the registry check). */
+const REFUSALS: Record<TeamRefusal, { code: TeamRefusal; message: string }> = {
+  TEAM_SELF_EDIT: {
+    code: 'TEAM_SELF_EDIT',
+    message: 'You cannot change your own role, status or permissions.',
+  },
+  TEAM_TARGET_SENIOR: {
+    code: 'TEAM_TARGET_SENIOR',
+    message: 'You cannot modify a member with a more senior role.',
+  },
+  TEAM_OWNER_REQUIRED: {
+    code: 'TEAM_OWNER_REQUIRED',
+    message: 'Only a business owner can change a manager or another owner.',
+  },
+  TEAM_OWNER_FIXED: {
+    code: 'TEAM_OWNER_FIXED',
+    message:
+      'An owner holds every permission; change their role to narrow their access.',
+  },
+};
+
+/**
+ * Team members (PRD 11 §5.1–5.4, team-brief §5): the list, a member, role and
+ * permission changes, suspend / reactivate, remove and leave.
+ *
+ * The who-may-do-what rules are `manageRefusal` / `canAssignRole` from
+ * `@ocopus/domain`, which the web app uses to offer the same actions.
+ * Removal is soft (BE-TEAM-11): the row becomes `removed`, keeps past rota,
+ * leave and clock history, its open clock shift closes, future shifts and
+ * pending leave are cancelled and its approval PIN is deleted.
+ */
 @Injectable()
 export class TeamService {
   private readonly logger = new Logger(TeamService.name);
 
   constructor(
     private prisma: PrismaService,
-    private usageTrackingService: UsageTrackingService,
-    private emailQueue: EmailQueueService,
     private readonly auditLogService: AuditLogService,
+    private readonly clock: TeamClockService,
     @Inject(CACHE_MANAGER) private readonly cacheManager: Cache,
   ) {}
 
   // ==================== AUTHORIZATION RULES (IDT-02) ====================
 
   /**
-   * May `actor` change `target`'s membership in the way `change` describes?
-   *
-   *  - Nobody edits their own role, status or permissions. (Removing yourself
-   *    is allowed; the last-owner rule still applies.)
-   *  - Nobody acts on a member senior to themselves.
-   *  - Only owners (restaurant owner, franchise owner, super admin) act on a
-   *    MANAGER or above — a manager can no longer suspend or re-role another
-   *    manager through `PATCH /team/:id`.
-   *
-   * The target is ranked by the higher of their direct role and the role
-   * their franchise membership gives them here (H2). Otherwise a manager could
-   * add the franchise owner as `staff` and then suspend that row.
+   * May `actor` make `change` to `target`? Ranks the target by the higher of
+   * their direct role and their franchise role here (H2).
    */
   private async assertCanManage(
     restaurantId: string,
     actor: TeamActor,
     target: TeamMember,
-    change: MemberChange,
+    change: TeamChange,
   ): Promise<void> {
-    if (
-      target.userId === actor.userId &&
-      (change.role || change.status || change.permissions)
-    ) {
-      throw new ForbiddenException({
-        code: 'TEAM_SELF_EDIT',
-        message: 'You cannot change your own role, status or permissions.',
-      });
-    }
-
     const franchiseRole = await franchiseRoleForBusiness(
       this.prisma,
       target.userId,
       restaurantId,
     );
-    const targetRank = Math.max(
-      getRoleRank(target.role),
-      franchiseRole ? getRoleRank(franchiseRole) : 0,
+    const refusal = manageRefusal(
+      actor,
+      { userId: target.userId, role: target.role, franchiseRole },
+      change,
     );
-    if (targetRank > getRoleRank(actor.role)) {
-      throw new ForbiddenException({
-        code: 'TEAM_TARGET_SENIOR',
-        message: 'You cannot modify a member with a more senior role.',
-      });
-    }
-
-    if (targetRank >= MANAGER_RANK && !isOwnerRole(actor.role)) {
-      throw new ForbiddenException({
-        code: 'TEAM_OWNER_REQUIRED',
-        message: 'Only a business owner can change a manager or another owner.',
-      });
+    if (refusal) {
+      throw new ForbiddenException(REFUSALS[refusal]);
     }
   }
 
-  /**
-   * Refuses to add someone whose franchise access here already outranks the
-   * role being assigned (H2). The direct row would otherwise shadow their
-   * franchise role for every check that reads the row, and give a manager a
-   * row they can suspend.
-   */
-  private async assertFranchiseDoesNotOutrank(
-    restaurantId: string,
-    userId: string,
-    role: string,
-  ): Promise<void> {
-    const franchiseRole = await franchiseRoleForBusiness(
-      this.prisma,
-      userId,
-      restaurantId,
-    );
-    if (franchiseRole && getRoleRank(franchiseRole) > getRoleRank(role)) {
-      throw new ForbiddenException({
-        code: 'TEAM_FRANCHISE_OUTRANKS',
-        message: `This user already has ${franchiseRole} access to this business through the franchise.`,
-      });
-    }
-  }
-
-  /**
-   * Owners may hand out any assignable role. Everyone else may only hand out
-   * roles strictly below their own, so a manager can create staff but not
-   * another manager they would then be unable to manage.
-   */
-  private assertCanAssignRole(actor: TeamActor, role: string): void {
-    const actorRank = getRoleRank(actor.role);
-    const roleRank = getRoleRank(role);
-    const allowed = isOwnerRole(actor.role)
-      ? roleRank <= actorRank
-      : roleRank < actorRank;
-    if (!allowed) {
+  /** Owners assign any assignable role; managers only `staff` (BE-TEAM-05). */
+  assertCanAssignRole(actor: TeamActor, role: string): void {
+    if (!canAssignRole(actor.role, role)) {
       throw new ForbiddenException({
         code: 'TEAM_ROLE_ESCALATION',
-        message: `You cannot assign the ${role} role.`,
+        message: `You cannot assign the ${getRoleDisplayName(role as UserRole) || role} role.`,
       });
     }
   }
@@ -183,10 +173,7 @@ export class TeamService {
    * their effective permissions (role defaults minus anything revoked from
    * them), not by their role's defaults.
    */
-  private assertCanGrant(
-    actor: TeamActor,
-    permissions: readonly string[],
-  ): void {
+  assertCanGrant(actor: TeamActor, permissions: readonly string[]): void {
     const held = new Set(
       getEffectivePermissions(actor.role, actor.permissions),
     );
@@ -201,10 +188,29 @@ export class TeamService {
   }
 
   /**
-   * The last *active* owner can't be demoted, suspended or removed. The old
-   * checks counted owners regardless of status, so a suspended co-owner made
-   * the only working owner removable.
+   * Refuses to add someone whose franchise access here already outranks the
+   * role being assigned (H2).
    */
+  async assertFranchiseDoesNotOutrank(
+    restaurantId: string,
+    userId: string,
+    role: string,
+  ): Promise<void> {
+    const franchiseRole = await franchiseRoleForBusiness(
+      this.prisma,
+      userId,
+      restaurantId,
+    );
+    if (franchiseRole && getRoleRank(franchiseRole) > getRoleRank(role)) {
+      throw new ForbiddenException({
+        code: 'TEAM_FRANCHISE_OUTRANKS',
+        message:
+          'This person already has a higher franchise role here; they don’t need a separate role.',
+      });
+    }
+  }
+
+  /** The last *active* owner can't be demoted, suspended, removed or leave. */
   private async assertNotLastActiveOwner(
     restaurantId: string,
     target: TeamMember,
@@ -221,7 +227,7 @@ export class TeamService {
     if (activeOwners <= 1) {
       throw new ForbiddenException({
         code: 'LAST_OWNER',
-        message: `Cannot ${action} the only active business owner. Transfer ownership first.`,
+        message: `Cannot ${action} the only active business owner. Add another owner first.`,
       });
     }
   }
@@ -239,443 +245,185 @@ export class TeamService {
     );
   }
 
-  /**
-   * Get all team members for a business
-   */
-  async findAll(
-    restaurantId: string,
-    limit?: number,
-    offset?: number,
-  ): Promise<{ members: TeamMember[]; total: number }> {
-    const where = { restaurantId };
-    const [members, total] = await this.prisma.$transaction([
-      this.prisma.businessUser.findMany({
-        where,
-        include: {
-          user: {
-            select: {
-              id: true,
-              name: true,
-              email: true,
-              image: true,
-            },
-          },
-        },
-        orderBy: { joinedAt: 'asc' },
-        ...(limit !== undefined && { take: limit }),
-        ...(offset !== undefined && { skip: offset }),
-      }),
-      this.prisma.businessUser.count({ where }),
-    ]);
+  // ==================== READS ====================
 
+  private toMember(m: MemberRow): TeamMember {
     return {
-      members: members.map((m) => ({
-        id: m.id,
-        userId: m.userId,
-        restaurantId: m.restaurantId,
-        role: m.role,
-        status: m.status,
-        permissions: m.permissions,
-        joinedAt: m.joinedAt,
-        user: m.user,
-      })),
-      total,
+      id: m.id,
+      userId: m.userId,
+      restaurantId: m.restaurantId,
+      role: m.role,
+      status: m.status,
+      permissions: m.permissions,
+      joinedAt: m.joinedAt,
+      user: m.user,
     };
   }
 
   /**
-   * Get team members by status
+   * A member as `viewer` may see them: STAFF and ACCOUNTANT get name, photo,
+   * role and status only, except on their own row (D8, BE-TEAM-29).
    */
-  async findByStatus(
-    restaurantId: string,
-    status: TeamMemberStatus,
-    limit?: number,
-    offset?: number,
-  ): Promise<{ members: TeamMember[]; total: number }> {
-    const where = { restaurantId, status };
-    const [members, total] = await this.prisma.$transaction([
-      this.prisma.businessUser.findMany({
-        where,
-        include: {
-          user: {
-            select: {
-              id: true,
-              name: true,
-              email: true,
-              image: true,
-            },
-          },
-        },
-        orderBy: { joinedAt: 'asc' },
-        ...(limit !== undefined && { take: limit }),
-        ...(offset !== undefined && { skip: offset }),
-      }),
-      this.prisma.businessUser.count({ where }),
-    ]);
-
-    return {
-      members: members.map((m) => ({
-        id: m.id,
-        userId: m.userId,
-        restaurantId: m.restaurantId,
-        role: m.role,
-        status: m.status,
-        permissions: m.permissions,
-        joinedAt: m.joinedAt,
-        user: m.user,
-      })),
-      total,
-    };
-  }
-
-  /**
-   * Get a team member by ID
-   */
-  async findById(restaurantId: string, id: string): Promise<TeamMember | null> {
-    const member = await this.prisma.businessUser.findFirst({
-      where: { id, restaurantId },
-      include: {
-        user: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            image: true,
-          },
-        },
-      },
-    });
-
-    if (!member) return null;
-
+  present(member: TeamMember, viewer?: TeamViewer): TeamMemberDto {
+    const full =
+      !viewer || seesTeamPii(viewer.role) || viewer.userId === member.userId;
     return {
       id: member.id,
       userId: member.userId,
-      restaurantId: member.restaurantId,
       role: member.role,
       status: member.status,
-      permissions: member.permissions,
       joinedAt: member.joinedAt,
-      user: member.user,
+      ...(full ? { permissions: member.permissions } : {}),
+      user: {
+        id: member.user.id,
+        name: member.user.name,
+        ...(full ? { email: member.user.email } : {}),
+        image: member.user.image,
+      },
     };
   }
 
   /**
-   * Get a team member by ID or throw
+   * The team (BE-TEAM-04): optional status and a case-insensitive search on
+   * name — and email, for callers who may see emails. Removed members are
+   * never listed.
    */
+  async findAll(
+    restaurantId: string,
+    options: {
+      status?: TeamMemberStatus;
+      q?: string;
+      limit?: number;
+      offset?: number;
+      viewerRole?: string;
+    } = {},
+  ): Promise<{ members: TeamMember[]; total: number }> {
+    const q = options.q?.trim();
+    const searchEmail = !options.viewerRole || seesTeamPii(options.viewerRole);
+    const where: Prisma.BusinessUserWhereInput = {
+      restaurantId,
+      status: options.status ?? { not: TEAM_MEMBER_REMOVED },
+      ...(q
+        ? {
+            user: {
+              OR: [
+                { name: { contains: q, mode: 'insensitive' } },
+                ...(searchEmail
+                  ? [{ email: { contains: q, mode: 'insensitive' as const } }]
+                  : []),
+              ],
+            },
+          }
+        : {}),
+    };
+    const [members, total] = await this.prisma.$transaction([
+      this.prisma.businessUser.findMany({
+        where,
+        include: MEMBER_INCLUDE,
+        orderBy: [{ joinedAt: 'asc' }, { id: 'asc' }],
+        ...(options.limit !== undefined && { take: options.limit }),
+        ...(options.offset !== undefined && { skip: options.offset }),
+      }),
+      this.prisma.businessUser.count({ where }),
+    ]);
+
+    return { members: members.map((m) => this.toMember(m)), total };
+  }
+
+  async findById(restaurantId: string, id: string): Promise<TeamMember | null> {
+    const member = await this.prisma.businessUser.findFirst({
+      where: { id, restaurantId },
+      include: MEMBER_INCLUDE,
+    });
+    return member ? this.toMember(member) : null;
+  }
+
+  /** A member, or 404. Removed members read as not found. */
   async findByIdOrFail(restaurantId: string, id: string): Promise<TeamMember> {
     const member = await this.findById(restaurantId, id);
-    if (!member) {
+    if (!member || member.status === TEAM_MEMBER_REMOVED) {
       throw new NotFoundException(`Team member with ID ${id} not found`);
     }
     return member;
   }
 
-  /**
-   * Get a team member by user ID
-   */
   async findByUserId(
     restaurantId: string,
     userId: string,
   ): Promise<TeamMember | null> {
     const member = await this.prisma.businessUser.findFirst({
       where: { restaurantId, userId },
-      include: {
-        user: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            image: true,
-          },
-        },
-      },
+      include: MEMBER_INCLUDE,
     });
-
-    if (!member) return null;
-
-    return {
-      id: member.id,
-      userId: member.userId,
-      restaurantId: member.restaurantId,
-      role: member.role,
-      status: member.status,
-      permissions: member.permissions,
-      joinedAt: member.joinedAt,
-      user: member.user,
-    };
+    return member ? this.toMember(member) : null;
   }
 
-  /**
-   * Add an existing user to the team
-   */
-  async addExistingUser(
+  /** `GET team/:id`: the member, plus their PIN state for managers and owners. */
+  async getMemberView(
     restaurantId: string,
-    dto: AddExistingUserDto,
-    actor: TeamActor,
-    context?: { ipAddress?: string; userAgent?: string },
-  ): Promise<TeamMember> {
-    const inviterId = actor.userId;
-    // Check if user exists
-    const user = await this.prisma.user.findUnique({
-      where: { id: dto.userId },
-    });
-
-    if (!user) {
-      throw new NotFoundException('User not found');
-    }
-
-    // Check if already a member
-    const existing = await this.prisma.businessUser.findFirst({
-      where: { restaurantId, userId: dto.userId },
-    });
-
-    if (existing) {
-      throw new ConflictException('User is already a team member');
-    }
-
-    // Check team member limit
-    const limitCheck =
-      await this.usageTrackingService.checkTeamMemberLimit(restaurantId);
-    if (!limitCheck.allowed) {
-      throw new ForbiddenException(
-        limitCheck.message ||
-          `Team member limit reached (${limitCheck.current}/${limitCheck.limit}). Please upgrade your subscription.`,
-      );
-    }
-
-    // Get permissions for role
-    const permissions = dto.customPermissions?.length
-      ? dto.customPermissions
-      : getRolePermissions(dto.role as UserRole);
-    this.assertCanAssignRole(actor, dto.role);
-    this.assertCanGrant(actor, permissions);
-    await this.assertFranchiseDoesNotOutrank(
-      restaurantId,
-      dto.userId,
-      dto.role,
-    );
-
-    const member = await this.prisma.businessUser.create({
-      data: {
-        restaurantId,
-        userId: dto.userId,
-        role: dto.role,
-        status: TEAM_MEMBER_STATUSES.ACTIVE,
-        permissions,
-      },
-      include: {
-        user: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            image: true,
-          },
-        },
-      },
-    });
-
-    await this.auditLogService.create(
-      restaurantId,
-      inviterId,
-      'ADD_MEMBER',
-      'team',
-      member.id,
-      {
-        userId: dto.userId,
-        role: dto.role,
-        email: user.email,
-      },
-      context,
-    );
-
-    this.logger.log(`User ${user.email} added to team as ${dto.role}`);
-    await this.invalidateMember(restaurantId, dto.userId);
-
-    return {
-      id: member.id,
-      userId: member.userId,
-      restaurantId: member.restaurantId,
-      role: member.role,
-      status: member.status,
-      permissions: member.permissions,
-      joinedAt: member.joinedAt,
-      user: member.user,
-    };
-  }
-
-  /**
-   * Invite a new user by email
-   */
-  async inviteByEmail(
-    restaurantId: string,
-    dto: InviteTeamMemberDto,
-    actor: TeamActor,
-    context?: { ipAddress?: string; userAgent?: string },
-  ): Promise<{ invitation: { email: string; role: string; status: string } }> {
-    const inviterId = actor.userId;
-    // Refused before anything is sent: an invitation email for a role the
-    // inviter cannot grant would promise access that is then never given.
-    this.assertCanAssignRole(actor, dto.role);
-    this.assertCanGrant(
-      actor,
-      dto.customPermissions?.length
-        ? dto.customPermissions
-        : getRolePermissions(dto.role),
-    );
-
-    // Check team member limit before processing invite
-    const limitCheck =
-      await this.usageTrackingService.checkTeamMemberLimit(restaurantId);
-    if (!limitCheck.allowed) {
-      throw new ForbiddenException(
-        limitCheck.message ||
-          `Team member limit reached (${limitCheck.current}/${limitCheck.limit}). Please upgrade your subscription.`,
-      );
-    }
-
-    // Fetch business name and inviter info for emails
-    const [business, inviter] = await Promise.all([
-      this.prisma.restaurant.findUnique({
-        where: { id: restaurantId },
-        select: { name: true },
-      }),
-      this.prisma.user.findUnique({
-        where: { id: inviterId },
-        select: { name: true },
-      }),
-    ]);
-    const businessName = business?.name || 'the business';
-    const inviterName = inviter?.name || 'A team administrator';
-    const roleName = getRoleDisplayName(dto.role as UserRole) || dto.role;
-
-    // Check if user with email already exists
-    const existingUser = await this.prisma.user.findUnique({
-      where: { email: dto.email },
-    });
-
-    if (existingUser) {
-      // Check if already a member
-      const existingMember = await this.prisma.businessUser.findFirst({
-        where: { restaurantId, userId: existingUser.id },
+    id: string,
+    viewer: TeamViewer,
+  ): Promise<TeamMemberDto> {
+    const member = await this.findByIdOrFail(restaurantId, id);
+    const view = this.present(member, viewer);
+    if (seesTeamPii(viewer.role)) {
+      const pin = await this.prisma.managerPin.findFirst({
+        where: { restaurantId, businessUserId: member.id },
+        select: { updatedAt: true, lockedUntil: true },
       });
-
-      if (existingMember) {
-        throw new ConflictException('User is already a team member');
-      }
-
-      // Add existing user directly
-      await this.addExistingUser(
-        restaurantId,
-        {
-          userId: existingUser.id,
-          role: dto.role,
-          customPermissions: dto.customPermissions,
-        },
-        actor,
-        context,
-      );
-
-      // Send notification email to existing user
-      try {
-        await this.emailQueue.sendNotification(dto.email, {
-          userName: existingUser.name || dto.email,
-          title: `You've been added to ${businessName}`,
-          message: `${inviterName} has added you as a ${roleName} to ${businessName}. You can now access the business dashboard.${dto.message ? `\n\nMessage: "${dto.message}"` : ''}`,
-          actionUrl: '/dashboard/businesses',
-          actionText: 'Go to Dashboard',
-          type: 'success',
-        });
-      } catch (emailError) {
-        this.logger.warn(
-          `Failed to send team addition email to ${dto.email}: ${emailError}`,
-        );
-      }
-
-      return {
-        invitation: {
-          email: dto.email,
-          role: dto.role,
-          status: 'added',
-        },
+      view.pin = {
+        set: !!pin,
+        setAt: pin?.updatedAt ?? null,
+        locked: !!pin?.lockedUntil && pin.lockedUntil > new Date(),
       };
     }
+    return view;
+  }
 
-    // For new users: send invitation email to sign up
-    await this.auditLogService.create(
-      restaurantId,
-      inviterId,
-      'INVITE_MEMBER',
-      'team',
-      null,
-      {
-        email: dto.email,
-        role: dto.role,
-      },
-      context,
+  // ==================== CHANGES ====================
+
+  /** Before / after of the fields a change touched, for the audit row (BE-TEAM-27). */
+  private diff(
+    before: TeamMember,
+    after: { role: string; status: string; permissions: string[] },
+  ) {
+    const fields = (['role', 'status', 'permissions'] as const).filter(
+      (k) => JSON.stringify(before[k]) !== JSON.stringify(after[k]),
     );
-
-    try {
-      await this.emailQueue.sendNotification(dto.email, {
-        userName: dto.email,
-        title: `You're invited to join ${businessName}`,
-        message: `${inviterName} has invited you to join ${businessName} as a ${roleName}. Create an account with this email address to get started.${dto.message ? `\n\nMessage: "${dto.message}"` : ''}`,
-        actionUrl: `/register?email=${encodeURIComponent(dto.email)}`,
-        actionText: 'Create Account',
-        type: 'info',
-      });
-    } catch (emailError) {
-      this.logger.warn(
-        `Failed to send invitation email to ${dto.email}: ${emailError}`,
-      );
-    }
-
-    this.logger.log(`Invitation sent to ${dto.email} for role ${dto.role}`);
-
     return {
-      invitation: {
-        email: dto.email,
-        role: dto.role,
-        status: 'pending',
-      },
+      before: Object.fromEntries(fields.map((k) => [k, before[k]])),
+      after: Object.fromEntries(fields.map((k) => [k, after[k]])),
     };
   }
 
-  /**
-   * Update a team member
-   */
+  /** `PATCH team/:id` — the manager path (staff and accountant rows only). */
   async update(
     restaurantId: string,
     id: string,
     dto: UpdateTeamMemberDto,
     actor: TeamActor,
+    context?: AuditContext,
   ): Promise<TeamMember> {
-    const updaterId = actor.userId;
     const existing = await this.findByIdOrFail(restaurantId, id);
-
-    // Prevent updating owner
-    if (existing.role === USER_ROLES.RESTAURANT_OWNER) {
-      throw new ForbiddenException('Cannot modify the business owner');
+    for (const change of ['role', 'status', 'permissions'] as const) {
+      if (dto[change] !== undefined) {
+        await this.assertCanManage(restaurantId, actor, existing, change);
+      }
     }
 
-    await this.assertCanManage(restaurantId, actor, existing, {
-      role: !!dto.role,
-      status: !!dto.status,
-      permissions: !!dto.permissions,
-    });
-
-    const updateData: Record<string, unknown> = {};
-
+    const updateData: Prisma.BusinessUserUpdateInput = {};
     if (dto.role) {
       if (!ASSIGNABLE_ROLES.includes(dto.role)) {
         throw new BadRequestException(`Invalid role: ${dto.role}`);
       }
       this.assertCanAssignRole(actor, dto.role);
+      if (dto.role !== existing.role) {
+        await this.assertNotLastActiveOwner(restaurantId, existing, 'demote');
+      }
       updateData.role = dto.role;
-      // Update permissions based on new role unless custom ones provided
+      // A new role starts from its defaults unless a set came with it.
       if (!dto.permissions) {
-        updateData.permissions = getRolePermissions(dto.role as UserRole);
+        updateData.permissions = getRolePermissions(dto.role);
       }
     }
 
@@ -696,139 +444,101 @@ export class TeamService {
       updateData.permissions = dto.permissions;
     }
 
-    if (updateData.permissions) {
-      this.assertCanGrant(actor, updateData.permissions as string[]);
+    const role = (dto.role ?? existing.role) as UserRole;
+    if (updateData.permissions !== undefined) {
+      const granted = updateData.permissions as string[];
+      this.assertCanGrant(
+        actor,
+        granted.length ? granted : getRolePermissions(role),
+      );
     }
 
-    const member = await this.prisma.businessUser.update({
-      where: { id },
-      data: updateData,
-      include: {
-        user: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            image: true,
-          },
-        },
-      },
+    const suspending =
+      dto.status !== undefined &&
+      dto.status !== TEAM_MEMBER_STATUSES.ACTIVE &&
+      existing.status === TEAM_MEMBER_STATUSES.ACTIVE;
+
+    const member = await this.prisma.$transaction(async (tx) => {
+      const row = await tx.businessUser.update({
+        where: { id },
+        data: updateData,
+        include: MEMBER_INCLUDE,
+      });
+      if (suspending) {
+        await this.clock.closeOpenFor(
+          tx,
+          restaurantId,
+          existing.userId,
+          'suspended',
+        );
+      }
+      return row;
     });
 
     await this.auditLogService.create(
       restaurantId,
-      updaterId,
+      actor.userId,
       'UPDATE_MEMBER',
       'team',
       id,
-      {
-        updatedFields: Object.keys(dto),
-      },
+      this.diff(existing, member),
+      context,
     );
     await this.invalidateMember(restaurantId, existing.userId);
-
-    return {
-      id: member.id,
-      userId: member.userId,
-      restaurantId: member.restaurantId,
-      role: member.role,
-      status: member.status,
-      permissions: member.permissions,
-      joinedAt: member.joinedAt,
-      user: member.user,
-    };
+    return this.toMember(member);
   }
 
-  /**
-   * Update member role
-   */
+  /** `PATCH team/:id/role` — owners. The new role starts from its defaults. */
   async updateRole(
     restaurantId: string,
     id: string,
     dto: UpdateMemberRoleDto,
     actor: TeamActor,
+    context?: AuditContext,
   ): Promise<TeamMember> {
-    const updaterId = actor.userId;
     const existing = await this.findByIdOrFail(restaurantId, id);
-
-    await this.assertCanManage(restaurantId, actor, existing, { role: true });
+    await this.assertCanManage(restaurantId, actor, existing, 'role');
 
     if (!ASSIGNABLE_ROLES.includes(dto.role)) {
       throw new BadRequestException(`Invalid role: ${dto.role}`);
     }
     this.assertCanAssignRole(actor, dto.role);
-
     // Every assignable role is below owner, so any change here demotes an owner.
     await this.assertNotLastActiveOwner(restaurantId, existing, 'demote');
-
-    const permissions = getRolePermissions(dto.role as UserRole);
-    this.assertCanGrant(actor, permissions);
+    this.assertCanGrant(actor, getRolePermissions(dto.role));
 
     const member = await this.prisma.businessUser.update({
       where: { id },
-      data: { role: dto.role, permissions },
-      include: {
-        user: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            image: true,
-          },
-        },
+      data: {
+        role: dto.role,
+        permissions: getRolePermissions(dto.role as UserRole),
       },
+      include: MEMBER_INCLUDE,
     });
 
     await this.auditLogService.create(
       restaurantId,
-      updaterId,
+      actor.userId,
       'UPDATE_ROLE',
       'team',
       id,
-      {
-        previousRole: existing.role,
-        newRole: dto.role,
-      },
-    );
-
-    this.logger.log(
-      `Member ${id} role changed from ${existing.role} to ${dto.role}`,
+      this.diff(existing, member),
+      context,
     );
     await this.invalidateMember(restaurantId, existing.userId);
-
-    return {
-      id: member.id,
-      userId: member.userId,
-      restaurantId: member.restaurantId,
-      role: member.role,
-      status: member.status,
-      permissions: member.permissions,
-      joinedAt: member.joinedAt,
-      user: member.user,
-    };
+    return this.toMember(member);
   }
 
-  /**
-   * Update member permissions
-   */
+  /** `PATCH team/:id/permissions` — owners. Never `[]`; reset is explicit. */
   async updatePermissions(
     restaurantId: string,
     id: string,
     dto: UpdateMemberPermissionsDto,
     actor: TeamActor,
+    context?: AuditContext,
   ): Promise<TeamMember> {
-    const updaterId = actor.userId;
     const existing = await this.findByIdOrFail(restaurantId, id);
-
-    if (existing.role === USER_ROLES.RESTAURANT_OWNER) {
-      throw new ForbiddenException(
-        'Cannot modify the business owner permissions',
-      );
-    }
-
-    await this.assertCanManage(restaurantId, actor, existing, {
-      permissions: true,
-    });
+    await this.assertCanManage(restaurantId, actor, existing, 'permissions');
 
     // `[]` is the stored form of "role defaults"; it is only ever written by
     // an explicit reset, and the caller must hold those defaults to grant them.
@@ -847,119 +557,83 @@ export class TeamService {
     const member = await this.prisma.businessUser.update({
       where: { id },
       data: { permissions },
-      include: {
-        user: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            image: true,
-          },
-        },
-      },
+      include: MEMBER_INCLUDE,
     });
 
     await this.auditLogService.create(
       restaurantId,
-      updaterId,
+      actor.userId,
       'UPDATE_PERMISSIONS',
       'team',
       id,
-      {
-        permissions,
-        resetToRoleDefaults: reset,
-      },
+      { ...this.diff(existing, member), resetToRoleDefaults: reset },
+      context,
     );
     await this.invalidateMember(restaurantId, existing.userId);
-
-    return {
-      id: member.id,
-      userId: member.userId,
-      restaurantId: member.restaurantId,
-      role: member.role,
-      status: member.status,
-      permissions: member.permissions,
-      joinedAt: member.joinedAt,
-      user: member.user,
-    };
+    return this.toMember(member);
   }
 
   /**
-   * Suspend a team member
+   * Suspend: no sign-in to this business, the approval PIN stops working
+   * (approvals need an active member), and an open clock shift closes now.
    */
   async suspend(
     restaurantId: string,
     id: string,
     actor: TeamActor,
     reason?: string,
+    context?: AuditContext,
   ): Promise<TeamMember> {
-    const updaterId = actor.userId;
     const existing = await this.findByIdOrFail(restaurantId, id);
-
-    if (existing.role === USER_ROLES.RESTAURANT_OWNER) {
-      throw new ForbiddenException('Cannot suspend the business owner');
-    }
-
-    await this.assertCanManage(restaurantId, actor, existing, { status: true });
+    await this.assertCanManage(restaurantId, actor, existing, 'status');
     await this.assertNotLastActiveOwner(restaurantId, existing, 'suspend');
 
     if (existing.status === TEAM_MEMBER_STATUSES.SUSPENDED) {
       throw new BadRequestException('Member is already suspended');
     }
 
-    const member = await this.prisma.businessUser.update({
-      where: { id },
-      data: { status: TEAM_MEMBER_STATUSES.SUSPENDED },
-      include: {
-        user: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            image: true,
-          },
-        },
+    const { member, closedShiftId } = await this.prisma.$transaction(
+      async (tx) => {
+        const row = await tx.businessUser.update({
+          where: { id },
+          data: { status: TEAM_MEMBER_STATUSES.SUSPENDED },
+          include: MEMBER_INCLUDE,
+        });
+        const closed = await this.clock.closeOpenFor(
+          tx,
+          restaurantId,
+          existing.userId,
+          'suspended',
+        );
+        return { member: row, closedShiftId: closed };
       },
-    });
+    );
 
     await this.auditLogService.create(
       restaurantId,
-      updaterId,
+      actor.userId,
       'SUSPEND_MEMBER',
       'team',
       id,
       {
-        reason,
+        ...this.diff(existing, member),
+        hasReason: !!reason?.trim(),
+        closedClockShiftId: closedShiftId,
       },
+      context,
     );
-
-    this.logger.log(`Member ${id} suspended`);
     await this.invalidateMember(restaurantId, existing.userId);
-
-    return {
-      id: member.id,
-      userId: member.userId,
-      restaurantId: member.restaurantId,
-      role: member.role,
-      status: member.status,
-      permissions: member.permissions,
-      joinedAt: member.joinedAt,
-      user: member.user,
-    };
+    return this.toMember(member);
   }
 
-  /**
-   * Reactivate a team member
-   */
   async reactivate(
     restaurantId: string,
     id: string,
     actor: TeamActor,
+    context?: AuditContext,
   ): Promise<TeamMember> {
-    const updaterId = actor.userId;
     const existing = await this.findByIdOrFail(restaurantId, id);
-
-    await this.assertCanManage(restaurantId, actor, existing, { status: true });
+    await this.assertCanManage(restaurantId, actor, existing, 'status');
 
     if (existing.status === TEAM_MEMBER_STATUSES.ACTIVE) {
       throw new BadRequestException('Member is already active');
@@ -968,91 +642,175 @@ export class TeamService {
     const member = await this.prisma.businessUser.update({
       where: { id },
       data: { status: TEAM_MEMBER_STATUSES.ACTIVE },
-      include: {
-        user: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            image: true,
-          },
-        },
-      },
+      include: MEMBER_INCLUDE,
     });
 
     await this.auditLogService.create(
       restaurantId,
-      updaterId,
+      actor.userId,
       'REACTIVATE_MEMBER',
       'team',
       id,
-      {},
+      this.diff(existing, member),
+      context,
     );
-
-    this.logger.log(`Member ${id} reactivated`);
     await this.invalidateMember(restaurantId, existing.userId);
-
-    return {
-      id: member.id,
-      userId: member.userId,
-      restaurantId: member.restaurantId,
-      role: member.role,
-      status: member.status,
-      permissions: member.permissions,
-      joinedAt: member.joinedAt,
-      user: member.user,
-    };
+    return this.toMember(member);
   }
 
   /**
-   * Remove a team member
+   * End a membership, keeping its history (BE-TEAM-11, D11): the row becomes
+   * `removed`; its open clock shift closes; its future rostered shifts and
+   * pending leave are cancelled; its approval PIN is deleted. Past shifts,
+   * leave, clock and commission rows keep their member.
    */
+  private async endMembership(
+    restaurantId: string,
+    existing: TeamMember,
+    reason: 'removed',
+  ): Promise<{
+    closedClockShiftId: string | null;
+    cancelledShifts: number;
+    cancelledLeave: number;
+  }> {
+    const business = await this.prisma.restaurant.findUnique({
+      where: { id: restaurantId },
+      select: { timezone: true },
+    });
+    const today = dateOnlyKeyInTz(new Date(), business?.timezone || 'UTC');
+
+    return this.prisma.$transaction(async (tx) => {
+      await tx.businessUser.update({
+        where: { id: existing.id },
+        data: { status: TEAM_MEMBER_REMOVED, removedAt: new Date() },
+      });
+      const closedClockShiftId = await this.clock.closeOpenFor(
+        tx,
+        restaurantId,
+        existing.userId,
+        reason,
+      );
+      const shifts = await tx.shift.updateMany({
+        where: {
+          restaurantId,
+          businessUserId: existing.id,
+          date: { gte: today },
+          status: 'scheduled',
+        },
+        data: { status: 'cancelled' },
+      });
+      const leave = await tx.leaveRequest.updateMany({
+        where: { restaurantId, businessUserId: existing.id, status: 'pending' },
+        data: { status: 'cancelled' },
+      });
+      await tx.managerPin.deleteMany({
+        where: { restaurantId, businessUserId: existing.id },
+      });
+      return {
+        closedClockShiftId,
+        cancelledShifts: shifts.count,
+        cancelledLeave: leave.count,
+      };
+    });
+  }
+
+  /** `DELETE team/:id` — owners. Soft, history kept (BE-TEAM-11). */
   async remove(
     restaurantId: string,
     id: string,
     actor: TeamActor,
+    context?: AuditContext,
   ): Promise<void> {
-    const removerId = actor.userId;
     const existing = await this.findByIdOrFail(restaurantId, id);
-
-    await this.assertCanManage(restaurantId, actor, existing, { remove: true });
+    await this.assertCanManage(restaurantId, actor, existing, 'remove');
     await this.assertNotLastActiveOwner(restaurantId, existing, 'remove');
 
-    await this.prisma.businessUser.delete({
-      where: { id },
-    });
+    const effects = await this.endMembership(restaurantId, existing, 'removed');
 
     await this.auditLogService.create(
       restaurantId,
-      removerId,
+      actor.userId,
       'REMOVE_MEMBER',
       'team',
       id,
-      {
-        userId: existing.userId,
-        role: existing.role,
-      },
+      { userId: existing.userId, role: existing.role, ...effects },
+      context,
     );
-
     this.logger.log(`Member ${id} removed from team`);
     await this.invalidateMember(restaurantId, existing.userId);
   }
 
   /**
-   * Get available roles with info
+   * `POST team/me/leave` (BE-TEAM-10): any member leaves, unless they are the
+   * last active owner. Same effects as remove.
    */
-  getRolesInfo(): {
-    role: string;
-    displayName: string;
-    description: string;
-  }[] {
+  async leave(
+    restaurantId: string,
+    actor: TeamActor,
+    context?: AuditContext,
+  ): Promise<void> {
+    if (!actor.businessUserId) {
+      throw new ForbiddenException({
+        code: 'TEAM_NO_MEMBERSHIP',
+        message:
+          'Your access here comes from the franchise, so there is no membership to leave.',
+      });
+    }
+    const existing = await this.findByIdOrFail(
+      restaurantId,
+      actor.businessUserId,
+    );
+    await this.assertNotLastActiveOwner(restaurantId, existing, 'remove');
+
+    const effects = await this.endMembership(restaurantId, existing, 'removed');
+
+    await this.auditLogService.create(
+      restaurantId,
+      actor.userId,
+      'LEAVE_BUSINESS',
+      'team',
+      existing.id,
+      { role: existing.role, ...effects },
+      context,
+    );
+    await this.invalidateMember(restaurantId, existing.userId);
+  }
+
+  /** The team as CSV, dates in the business timezone (BE-TEAM-18). */
+  async exportCsv(
+    restaurantId: string,
+  ): Promise<{ csv: string; filename: string }> {
+    const business = await this.prisma.restaurant.findUnique({
+      where: { id: restaurantId },
+      select: { timezone: true },
+    });
+    const tz = business?.timezone || 'UTC';
+    const { members } = await this.findAll(restaurantId, {
+      limit: 10000,
+      offset: 0,
+    });
+    const rows = members.map((m) => [
+      m.user?.name || '',
+      m.user?.email || '',
+      getRoleDisplayName(m.role as UserRole) || m.role,
+      m.status,
+      formatDateOnlyInTz(new Date(m.joinedAt), tz),
+    ]);
+    return {
+      csv: generateCsv(['Name', 'Email', 'Role', 'Status', 'Joined'], rows),
+      filename: `team-${formatDateOnlyInTz(new Date(), tz)}.csv`,
+    };
+  }
+
+  // ==================== REFERENCE DATA ====================
+
+  getRolesInfo(): { role: string; displayName: string; description: string }[] {
     const roleDescriptions: Record<string, string> = {
       manager:
-        'Day-to-day operations, staff management (limited), order & payment processing',
-      staff:
-        'Basic operational access - create orders, view menu, manage tables',
+        'Runs the floor: orders, refunds within limits, the rota and the staff team.',
+      staff: 'Takes orders, runs the till and tables, and clocks in and out.',
       accountant:
-        'Financial operations - invoices, payments, expenses, reports',
+        'Reads the books: payments, invoices, expenses and reports. Can issue refunds and see revenue.',
     };
 
     return ASSIGNABLE_ROLES.map((role) => ({
@@ -1062,147 +820,40 @@ export class TeamService {
     }));
   }
 
-  /**
-   * Get team statistics
-   */
-  async getTeamStats(restaurantId: string): Promise<{
-    total: number;
-    active: number;
-    suspended: number;
-    byRole: Record<string, number>;
-  }> {
-    const { members } = await this.findAll(restaurantId);
-
-    const stats = {
-      total: members.length,
-      active: 0,
-      suspended: 0,
-      byRole: {} as Record<string, number>,
-    };
-
-    for (const member of members) {
-      if (member.status === TEAM_MEMBER_STATUSES.ACTIVE) {
-        stats.active++;
-      } else if (member.status === TEAM_MEMBER_STATUSES.SUSPENDED) {
-        stats.suspended++;
-      }
-
-      if (!stats.byRole[member.role]) {
-        stats.byRole[member.role] = 0;
-      }
-      stats.byRole[member.role]++;
-    }
-
-    return stats;
-  }
-
-  // ==================== SHIFT METHODS ====================
-
-  /**
-   * Clock in — create an active shift for the user.
-   * Throws if an active shift already exists.
-   */
-  async clockIn(restaurantId: string, userId: string): Promise<object> {
-    const existing = await this.prisma.staffShift.findFirst({
-      where: { restaurantId, userId, status: 'active' },
-    });
-
-    if (existing) {
-      throw new BadRequestException(
-        'You already have an active shift. Clock out first.',
-      );
-    }
-
-    const shift = await this.prisma.staffShift.create({
-      data: { restaurantId, userId, status: 'active' },
-    });
-
-    this.logger.log(`User ${userId} clocked in for business ${restaurantId}`);
-    return shift;
-  }
-
-  /**
-   * Clock out — close the active shift and calculate duration.
-   */
-  async clockOut(
-    restaurantId: string,
-    userId: string,
-    notes?: string,
-  ): Promise<object> {
-    const shift = await this.prisma.staffShift.findFirst({
-      where: { restaurantId, userId, status: 'active' },
-    });
-
-    if (!shift) {
-      throw new NotFoundException('No active shift found. Clock in first.');
-    }
-
-    const clockOutAt = new Date();
-    const durationMins = Math.round(
-      (clockOutAt.getTime() - shift.clockInAt.getTime()) / 60000,
-    );
-
-    const updated = await this.prisma.staffShift.update({
-      where: { id: shift.id },
-      data: { status: 'completed', clockOutAt, durationMins, notes },
-    });
-
-    this.logger.log(`User ${userId} clocked out after ${durationMins} mins`);
-    return updated;
-  }
-
-  /**
-   * Get the current active shift for the requesting user.
-   */
-  async getCurrentShift(
-    restaurantId: string,
-    userId: string,
-  ): Promise<object | null> {
-    const shift = await this.prisma.staffShift.findFirst({
-      where: { restaurantId, userId, status: 'active' },
-    });
-    return shift;
-  }
-
-  /**
-   * Get shift history for the business (optionally filtered by userId).
-   */
-  async getShiftHistory(
-    restaurantId: string,
-    userId?: string,
-    limit = 50,
-    offset = 0,
-  ): Promise<{ shifts: object[]; total: number }> {
-    const where = {
-      restaurantId,
-      ...(userId ? { userId } : {}),
-    };
-
-    const [shifts, total] = await this.prisma.$transaction([
-      this.prisma.staffShift.findMany({
-        where,
-        include: {
-          user: {
-            select: { id: true, name: true, email: true, image: true },
-          },
-        },
-        orderBy: { clockInAt: 'desc' },
-        take: limit,
-        skip: offset,
+  /** Counts from the database, never from a loaded page (TEAM-FR-03). */
+  async getTeamStats(restaurantId: string): Promise<TeamStatsDto> {
+    const [groups, pendingInvitations, onDuty] = await Promise.all([
+      this.prisma.businessUser.groupBy({
+        by: ['status', 'role'],
+        where: { restaurantId, status: { not: TEAM_MEMBER_REMOVED } },
+        _count: { _all: true },
       }),
-      this.prisma.staffShift.count({ where }),
+      this.prisma.teamInvitation.count({
+        where: {
+          restaurantId,
+          status: 'pending',
+          expiresAt: { gt: new Date() },
+        },
+      }),
+      this.clock.countActive(restaurantId),
     ]);
 
-    return { shifts, total };
-  }
-
-  /**
-   * Count staff currently on duty (active shift) for a business.
-   */
-  async getOnDutyCount(restaurantId: string): Promise<number> {
-    return this.prisma.staffShift.count({
-      where: { restaurantId, status: 'active' },
-    });
+    const stats: TeamStatsDto = {
+      total: 0,
+      active: 0,
+      suspended: 0,
+      byRole: {},
+      pendingInvitations,
+      onDuty,
+    };
+    for (const g of groups) {
+      const n = g._count._all;
+      stats.total += n;
+      if (g.status === TEAM_MEMBER_STATUSES.ACTIVE) stats.active += n;
+      if (g.status === TEAM_MEMBER_STATUSES.SUSPENDED) stats.suspended += n;
+      stats.byRole[g.role] = (stats.byRole[g.role] ?? 0) + n;
+    }
+    return stats;
   }
 
   /**
@@ -1218,7 +869,6 @@ export class TeamService {
     roleDefaults: Record<string, string[]>;
     roles: { role: string; displayName: string }[];
   }> {
-    // Get business type
     const business = await this.prisma.restaurant.findUnique({
       where: { id: restaurantId },
       select: { type: true },
@@ -1229,7 +879,6 @@ export class TeamService {
     // and those verticals silently fell through to raw resource names.
     const businessType = business?.type || 'restaurant';
 
-    // Category metadata for human-readable labels and descriptions
     const categoryMeta: Record<
       string,
       {
@@ -1344,7 +993,6 @@ export class TeamService {
       },
     };
 
-    // Build categories from PERMISSIONS, skipping platform/franchise/user/business-type-specific
     const skipCategories = [
       'PLATFORM',
       'FRANCHISE',
@@ -1389,13 +1037,11 @@ export class TeamService {
         };
       });
 
-    // Build role defaults
     const roleDefaults: Record<string, string[]> = {};
     for (const [role, perms] of Object.entries(ROLE_PERMISSIONS)) {
       roleDefaults[role] = perms;
     }
 
-    // Build roles list (assignable roles only)
     const roles = ASSIGNABLE_ROLES.map((role) => ({
       role,
       displayName: getRoleDisplayName(role as UserRole),

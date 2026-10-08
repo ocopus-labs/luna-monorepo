@@ -19,11 +19,10 @@ export function registerTeamTools(server: McpServer, ctx: McpContext) {
         offset: z.number().min(0).default(0).describe('Pagination offset'),
       },
       async ({ limit, offset }) => {
-        const result = await ctx.teamService.findAll(
-          ctx.businessId,
+        const result = await ctx.teamService.findAll(ctx.businessId, {
           limit,
           offset,
-        );
+        });
         await ctx.audit('team.list', 'team', null);
         return {
           content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],

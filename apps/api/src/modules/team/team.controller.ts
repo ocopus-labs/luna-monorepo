@@ -11,38 +11,55 @@ import {
   Res,
   HttpCode,
   HttpStatus,
-  Logger,
   UsePipes,
   ValidationPipe,
 } from '@nestjs/common';
+import { ApiOkResponse, ApiProduces } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { Response } from 'express';
 import { Session } from '@thallesp/nestjs-better-auth';
-import { TeamService } from './team.service';
+import { assignableRoles } from '@ocopus/domain';
+import { TeamService, type TeamActor } from './team.service';
+import { TeamInvitationService } from './team-invitation.service';
+import { TeamClockService } from './team-clock.service';
 import {
   InviteTeamMemberDto,
-  AddExistingUserDto,
   UpdateTeamMemberDto,
   UpdateMemberRoleDto,
   UpdateMemberPermissionsDto,
   SuspendMemberDto,
   ClockOutDto,
   GetShiftHistoryDto,
+  ListTeamMembersQueryDto,
+  ListInvitationsQueryDto,
+  MyShiftsQueryDto,
+  CorrectClockShiftDto,
+  TeamMemberListResponseDto,
+  TeamMemberResponseDto,
+  TeamMessageResponseDto,
+  TeamLeaveResponseDto,
+  TeamStatsResponseDto,
+  TeamRolesResponseDto,
+  TeamPermissionTreeResponseDto,
+  TeamInvitationResponseDto,
+  TeamInvitationListResponseDto,
+  ClockShiftResponseDto,
+  CurrentClockResponseDto,
+  ClockHistoryResponseDto,
+  OnDutyResponseDto,
 } from './dto';
 import {
+  AllowGraceWrites,
   AllowInactiveBusiness,
   BusinessRoles,
   CurrentBusinessUser,
-  generateCsv,
   HttpCacheTTL,
   RequireBusinessFeature,
   Sanitize,
-  clampPagination,
   UserSession,
   type RequestBusinessUser,
 } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
-import { TeamMemberStatus } from './interfaces';
-import type { TeamActor } from './team.service';
 
 /** The caller, as the team rules see them: who they are and what they hold. */
 function actorOf(
@@ -53,366 +70,493 @@ function actorOf(
     userId: session.user.id,
     role: membership.role,
     permissions: membership.permissions,
+    businessUserId: membership.id,
   };
 }
 
+const contextOf = (req: {
+  ip?: string;
+  headers?: Record<string, unknown>;
+}) => ({
+  ipAddress: req.ip,
+  userAgent: req.headers?.['user-agent'] as string | undefined,
+});
+
+const OWNERS = [
+  USER_ROLES.RESTAURANT_OWNER,
+  USER_ROLES.FRANCHISE_OWNER,
+] as const;
+const MANAGERS = [...OWNERS, USER_ROLES.MANAGER] as const;
+
+/**
+ * Team members, invitations and the time clock (PRD 11, team-brief §5–6).
+ *
+ * Reads are never cached server-side (BE-TEAM-09): after a suspend or role
+ * change the next list read must show it. Static routes are declared before
+ * `:id`.
+ */
 @Controller('business/:businessId/team')
 @UsePipes(new ValidationPipe({ transform: true }))
 @Sanitize()
 @RequireBusinessFeature('team')
 export class TeamController {
-  private readonly logger = new Logger(TeamController.name);
-
-  constructor(private teamService: TeamService) {}
+  constructor(
+    private readonly teamService: TeamService,
+    private readonly invitations: TeamInvitationService,
+    private readonly clock: TeamClockService,
+  ) {}
 
   @Get()
   @AllowInactiveBusiness()
-  @HttpCacheTTL(60)
+  @ApiOkResponse({ type: TeamMemberListResponseDto })
   async findAll(
     @Param('businessId') businessId: string,
-    @Query('status') status: TeamMemberStatus | undefined,
-    @Query('limit') limit?: string,
-    @Query('offset') offset?: string,
-    @Session() session?: UserSession,
-  ) {
-    const pagination = clampPagination(limit, offset);
-
-    if (status) {
-      const result = await this.teamService.findByStatus(
-        businessId,
-        status,
-        pagination.limit,
-        pagination.offset,
-      );
-      return result;
-    }
-
-    const result = await this.teamService.findAll(
-      businessId,
-      pagination.limit,
-      pagination.offset,
-    );
-    return result;
+    @Query() query: ListTeamMembersQueryDto,
+    @Session() session: UserSession,
+    @CurrentBusinessUser() membership: RequestBusinessUser,
+  ): Promise<TeamMemberListResponseDto> {
+    const viewer = { userId: session.user.id, role: membership.role };
+    const { members, total } = await this.teamService.findAll(businessId, {
+      status: query.status,
+      q: query.q,
+      limit: query.limit ?? 50,
+      offset: query.offset ?? 0,
+      viewerRole: membership.role,
+    });
+    return {
+      members: members.map((m) => this.teamService.present(m, viewer)),
+      total,
+    };
   }
 
   @Get('export')
-  @BusinessRoles(
-    USER_ROLES.SUPER_ADMIN,
-    USER_ROLES.FRANCHISE_OWNER,
-    USER_ROLES.RESTAURANT_OWNER,
-    USER_ROLES.MANAGER,
-  )
+  @ApiProduces('text/csv')
+  @BusinessRoles(USER_ROLES.SUPER_ADMIN, ...MANAGERS)
   async exportTeam(
     @Param('businessId') businessId: string,
-    @Res() res?: Response,
+    @Res() res: Response,
   ) {
-    const result = await this.teamService.findAll(businessId, 10000, 0);
-    const members = result.members || [];
-
-    const headers = ['Name', 'Email', 'Role', 'Status', 'Joined Date'];
-    const rows = members.map((m: any) => [
-      m.user?.name || '',
-      m.user?.email || '',
-      m.role || '',
-      m.status || '',
-      m.joinedAt ? new Date(m.joinedAt).toISOString().split('T')[0] : '',
-    ]);
-
-    const csv = generateCsv(headers, rows);
+    const { csv, filename } = await this.teamService.exportCsv(businessId);
     res.set({
       'Content-Type': 'text/csv',
-      'Content-Disposition': `attachment; filename="team-${new Date().toISOString().split('T')[0]}.csv"`,
+      'Content-Disposition': `attachment; filename="${filename}"`,
+      'Cache-Control': 'private, no-store',
     });
     return res.send(csv);
   }
 
   @Get('stats')
-  @HttpCacheTTL(30)
-  @BusinessRoles(
-    USER_ROLES.RESTAURANT_OWNER,
-    USER_ROLES.FRANCHISE_OWNER,
-    USER_ROLES.MANAGER,
-  )
+  @BusinessRoles(...MANAGERS)
+  @ApiOkResponse({ type: TeamStatsResponseDto })
   async getStats(
     @Param('businessId') businessId: string,
-    @Session() session: UserSession,
-  ) {
-    const stats = await this.teamService.getTeamStats(businessId);
-    return { stats };
+  ): Promise<TeamStatsResponseDto> {
+    return { stats: await this.teamService.getTeamStats(businessId) };
   }
 
   @Get('roles')
   @HttpCacheTTL(600)
-  async getRoles(
-    @Param('businessId') businessId: string,
-    @Session() session: UserSession,
-  ) {
-    const roles = this.teamService.getRolesInfo();
-    return { roles };
+  @ApiOkResponse({ type: TeamRolesResponseDto })
+  getRoles(): TeamRolesResponseDto {
+    return { roles: this.teamService.getRolesInfo() };
   }
 
+  /** The permission tree in the business's words (BE-TEAM-03: franchise owners too). */
   @Get('permissions')
-  @HttpCacheTTL(300)
-  @BusinessRoles(USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER)
+  @BusinessRoles(...MANAGERS)
+  @ApiOkResponse({ type: TeamPermissionTreeResponseDto })
   async getPermissionTree(
     @Param('businessId') businessId: string,
-    @Session() session: UserSession,
-  ) {
-    return this.teamService.getPermissionTree(businessId);
+    @CurrentBusinessUser() membership: RequestBusinessUser,
+  ): Promise<TeamPermissionTreeResponseDto> {
+    const tree = await this.teamService.getPermissionTree(businessId);
+    return { ...tree, assignableRoles: assignableRoles(membership.role) };
   }
 
-  @Get(':id')
-  async findById(
+  // ==================== INVITATIONS ====================
+
+  @Get('invitations')
+  @BusinessRoles(...MANAGERS)
+  @ApiOkResponse({ type: TeamInvitationListResponseDto })
+  listInvitations(
     @Param('businessId') businessId: string,
-    @Param('id') id: string,
+    @Query() query: ListInvitationsQueryDto,
     @Session() session: UserSession,
-  ) {
-    const member = await this.teamService.findByIdOrFail(businessId, id);
-    return { member };
+    @CurrentBusinessUser() membership: RequestBusinessUser,
+  ): Promise<TeamInvitationListResponseDto> {
+    return this.invitations.list(
+      businessId,
+      actorOf(session, membership),
+      query.status ?? 'pending',
+    );
   }
 
+  /**
+   * Invite by email (BE-TEAM-06/-07). New and existing accounts both get an
+   * accept link; nobody is added here, and the response is the same either way.
+   */
   @Post('invite')
-  @BusinessRoles(
-    USER_ROLES.RESTAURANT_OWNER,
-    USER_ROLES.FRANCHISE_OWNER,
-    USER_ROLES.MANAGER,
-  )
+  @BusinessRoles(...MANAGERS)
+  @Throttle({ medium: { ttl: 60000, limit: 20 } })
+  @ApiOkResponse({ type: TeamInvitationResponseDto })
   async invite(
     @Param('businessId') businessId: string,
     @Body() dto: InviteTeamMemberDto,
     @Session() session: UserSession,
     @CurrentBusinessUser() membership: RequestBusinessUser,
     @Req() req: any,
-  ) {
-    const result = await this.teamService.inviteByEmail(
+  ): Promise<TeamInvitationResponseDto> {
+    const invitation = await this.invitations.create(
       businessId,
       dto,
       actorOf(session, membership),
-      { ipAddress: req.ip, userAgent: req.headers['user-agent'] },
+      contextOf(req),
     );
-
-    return {
-      message:
-        result.invitation.status === 'added'
-          ? 'User added to team successfully'
-          : 'Invitation sent successfully',
-      ...result,
-    };
+    return { message: 'Invitation sent', invitation };
   }
 
-  @Post('add')
-  @BusinessRoles(
-    USER_ROLES.RESTAURANT_OWNER,
-    USER_ROLES.FRANCHISE_OWNER,
-    USER_ROLES.MANAGER,
-  )
-  async addExistingUser(
+  @Post('invitations/:invitationId/resend')
+  @HttpCode(HttpStatus.OK)
+  @BusinessRoles(...MANAGERS)
+  @Throttle({ medium: { ttl: 60000, limit: 10 } })
+  @ApiOkResponse({ type: TeamInvitationResponseDto })
+  async resendInvitation(
     @Param('businessId') businessId: string,
-    @Body() dto: AddExistingUserDto,
+    @Param('invitationId') invitationId: string,
     @Session() session: UserSession,
     @CurrentBusinessUser() membership: RequestBusinessUser,
     @Req() req: any,
-  ) {
-    const member = await this.teamService.addExistingUser(
+  ): Promise<TeamInvitationResponseDto> {
+    const invitation = await this.invitations.resend(
       businessId,
-      dto,
+      invitationId,
       actorOf(session, membership),
-      { ipAddress: req.ip, userAgent: req.headers['user-agent'] },
+      contextOf(req),
     );
-
-    return {
-      message: 'Team member added successfully',
-      member,
-    };
+    return { message: 'Invitation sent again', invitation };
   }
 
+  @Delete('invitations/:invitationId')
+  @HttpCode(HttpStatus.OK)
+  @BusinessRoles(...MANAGERS)
+  @ApiOkResponse({ type: TeamInvitationResponseDto })
+  async cancelInvitation(
+    @Param('businessId') businessId: string,
+    @Param('invitationId') invitationId: string,
+    @Session() session: UserSession,
+    @CurrentBusinessUser() membership: RequestBusinessUser,
+    @Req() req: any,
+  ): Promise<TeamInvitationResponseDto> {
+    const invitation = await this.invitations.cancel(
+      businessId,
+      invitationId,
+      actorOf(session, membership),
+      contextOf(req),
+    );
+    return { message: 'Invitation cancelled', invitation };
+  }
+
+  // ==================== LEAVE ====================
+
+  /** Any member leaves the business (BE-TEAM-10); not the last active owner. */
+  @Post('me/leave')
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: TeamLeaveResponseDto })
+  async leave(
+    @Param('businessId') businessId: string,
+    @Session() session: UserSession,
+    @CurrentBusinessUser() membership: RequestBusinessUser,
+    @Req() req: any,
+  ): Promise<TeamLeaveResponseDto> {
+    await this.teamService.leave(
+      businessId,
+      actorOf(session, membership),
+      contextOf(req),
+    );
+    return { left: true };
+  }
+
+  // ==================== TIME CLOCK ====================
+
+  /** Clock in (BE-TEAM-12). Works in grace read-only: attendance isn't a paid write. */
+  @Post('shifts/clock-in')
+  @AllowGraceWrites()
+  @Throttle({ short: { ttl: 1000, limit: 3 } })
+  @ApiOkResponse({ type: ClockShiftResponseDto })
+  async clockIn(
+    @Param('businessId') businessId: string,
+    @Session() session: UserSession,
+    @CurrentBusinessUser() membership: RequestBusinessUser,
+    @Req() req: any,
+  ): Promise<ClockShiftResponseDto> {
+    const shift = await this.clock.clockIn(
+      businessId,
+      actorOf(session, membership),
+      contextOf(req),
+    );
+    return { message: 'Clocked in', shift };
+  }
+
+  @Post('shifts/clock-out')
+  @AllowGraceWrites()
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ short: { ttl: 1000, limit: 3 } })
+  @ApiOkResponse({ type: ClockShiftResponseDto })
+  async clockOut(
+    @Param('businessId') businessId: string,
+    @Body() dto: ClockOutDto,
+    @Session() session: UserSession,
+    @CurrentBusinessUser() membership: RequestBusinessUser,
+    @Req() req: any,
+  ): Promise<ClockShiftResponseDto> {
+    const shift = await this.clock.clockOut(
+      businessId,
+      actorOf(session, membership),
+      dto.notes,
+      contextOf(req),
+    );
+    return { message: 'Clocked out', shift };
+  }
+
+  @Get('shifts/current')
+  @ApiOkResponse({ type: CurrentClockResponseDto })
+  getCurrentShift(
+    @Param('businessId') businessId: string,
+    @Session() session: UserSession,
+    @CurrentBusinessUser() membership: RequestBusinessUser,
+  ): Promise<CurrentClockResponseDto> {
+    return this.clock.getCurrent(businessId, actorOf(session, membership));
+  }
+
+  /** The caller's own recent clock entries. */
+  @Get('shifts/mine')
+  @ApiOkResponse({ type: ClockHistoryResponseDto })
+  getMyShifts(
+    @Param('businessId') businessId: string,
+    @Query() query: MyShiftsQueryDto,
+    @Session() session: UserSession,
+    @CurrentBusinessUser() membership: RequestBusinessUser,
+  ): Promise<ClockHistoryResponseDto> {
+    return this.clock.getMine(
+      businessId,
+      actorOf(session, membership),
+      query.limit ?? 5,
+    );
+  }
+
+  /** Who is on duty now (BE-TEAM-13). */
+  @Get('shifts/active')
+  @BusinessRoles(USER_ROLES.SUPER_ADMIN, ...MANAGERS)
+  @ApiOkResponse({ type: OnDutyResponseDto })
+  getActiveShifts(
+    @Param('businessId') businessId: string,
+  ): Promise<OnDutyResponseDto> {
+    return this.clock.getActive(businessId);
+  }
+
+  /** Attendance history by business-day bounds and member (BE-TEAM-14). */
+  @Get('shifts/history')
+  @BusinessRoles(USER_ROLES.SUPER_ADMIN, ...MANAGERS)
+  @ApiOkResponse({ type: ClockHistoryResponseDto })
+  getShiftHistory(
+    @Param('businessId') businessId: string,
+    @Query() query: GetShiftHistoryDto,
+  ): Promise<ClockHistoryResponseDto> {
+    return this.clock.getHistory(businessId, query);
+  }
+
+  /** A manager corrects a clock entry, with a reason (BE-TEAM-15). */
+  @Patch('shifts/:shiftId')
+  @BusinessRoles(...MANAGERS)
+  @ApiOkResponse({ type: ClockShiftResponseDto })
+  async correctShift(
+    @Param('businessId') businessId: string,
+    @Param('shiftId') shiftId: string,
+    @Body() dto: CorrectClockShiftDto,
+    @Session() session: UserSession,
+    @CurrentBusinessUser() membership: RequestBusinessUser,
+    @Req() req: any,
+  ): Promise<ClockShiftResponseDto> {
+    const shift = await this.clock.correct(
+      businessId,
+      shiftId,
+      dto,
+      actorOf(session, membership),
+      contextOf(req),
+    );
+    return { message: 'Clock entry corrected', shift };
+  }
+
+  // ==================== MEMBERS ====================
+
+  @Get(':id')
+  @AllowInactiveBusiness()
+  @ApiOkResponse({ type: TeamMemberResponseDto })
+  async findById(
+    @Param('businessId') businessId: string,
+    @Param('id') id: string,
+    @Session() session: UserSession,
+    @CurrentBusinessUser() membership: RequestBusinessUser,
+  ): Promise<TeamMemberResponseDto> {
+    const member = await this.teamService.getMemberView(businessId, id, {
+      userId: session.user.id,
+      role: membership.role,
+    });
+    return { member };
+  }
+
+  /** The manager path: staff and accountant rows only (owners use the routes below). */
   @Patch(':id')
-  @BusinessRoles(
-    USER_ROLES.RESTAURANT_OWNER,
-    USER_ROLES.FRANCHISE_OWNER,
-    USER_ROLES.MANAGER,
-  )
+  @BusinessRoles(...MANAGERS)
+  @ApiOkResponse({ type: TeamMemberResponseDto })
   async update(
     @Param('businessId') businessId: string,
     @Param('id') id: string,
     @Body() dto: UpdateTeamMemberDto,
     @Session() session: UserSession,
     @CurrentBusinessUser() membership: RequestBusinessUser,
-  ) {
+    @Req() req: any,
+  ): Promise<TeamMemberResponseDto> {
     const member = await this.teamService.update(
       businessId,
       id,
       dto,
       actorOf(session, membership),
+      contextOf(req),
     );
-
     return {
-      message: 'Team member updated successfully',
-      member,
+      message: 'Team member updated',
+      member: this.view(member, session, membership),
     };
   }
 
   @Patch(':id/role')
-  @BusinessRoles(USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER)
+  @BusinessRoles(...OWNERS)
+  @ApiOkResponse({ type: TeamMemberResponseDto })
   async updateRole(
     @Param('businessId') businessId: string,
     @Param('id') id: string,
     @Body() dto: UpdateMemberRoleDto,
     @Session() session: UserSession,
     @CurrentBusinessUser() membership: RequestBusinessUser,
-  ) {
+    @Req() req: any,
+  ): Promise<TeamMemberResponseDto> {
     const member = await this.teamService.updateRole(
       businessId,
       id,
       dto,
       actorOf(session, membership),
+      contextOf(req),
     );
-
     return {
-      message: 'Role updated successfully',
-      member,
+      message: 'Role updated',
+      member: this.view(member, session, membership),
     };
   }
 
   @Patch(':id/permissions')
-  @BusinessRoles(USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER)
+  @BusinessRoles(...OWNERS)
+  @ApiOkResponse({ type: TeamMemberResponseDto })
   async updatePermissions(
     @Param('businessId') businessId: string,
     @Param('id') id: string,
     @Body() dto: UpdateMemberPermissionsDto,
     @Session() session: UserSession,
     @CurrentBusinessUser() membership: RequestBusinessUser,
-  ) {
+    @Req() req: any,
+  ): Promise<TeamMemberResponseDto> {
     const member = await this.teamService.updatePermissions(
       businessId,
       id,
       dto,
       actorOf(session, membership),
+      contextOf(req),
     );
-
     return {
-      message: 'Permissions updated successfully',
-      member,
+      message: 'Access updated',
+      member: this.view(member, session, membership),
     };
   }
 
   @Post(':id/suspend')
   @AllowInactiveBusiness()
-  @BusinessRoles(USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER)
+  @HttpCode(HttpStatus.OK)
+  @BusinessRoles(...OWNERS)
+  @ApiOkResponse({ type: TeamMemberResponseDto })
   async suspend(
     @Param('businessId') businessId: string,
     @Param('id') id: string,
     @Body() dto: SuspendMemberDto,
     @Session() session: UserSession,
     @CurrentBusinessUser() membership: RequestBusinessUser,
-  ) {
+    @Req() req: any,
+  ): Promise<TeamMemberResponseDto> {
     const member = await this.teamService.suspend(
       businessId,
       id,
       actorOf(session, membership),
       dto.reason,
+      contextOf(req),
     );
-
     return {
       message: 'Team member suspended',
-      member,
+      member: this.view(member, session, membership),
     };
   }
 
   @Post(':id/reactivate')
-  @BusinessRoles(USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER)
+  @HttpCode(HttpStatus.OK)
+  @BusinessRoles(...OWNERS)
+  @ApiOkResponse({ type: TeamMemberResponseDto })
   async reactivate(
     @Param('businessId') businessId: string,
     @Param('id') id: string,
     @Session() session: UserSession,
     @CurrentBusinessUser() membership: RequestBusinessUser,
-  ) {
+    @Req() req: any,
+  ): Promise<TeamMemberResponseDto> {
     const member = await this.teamService.reactivate(
       businessId,
       id,
       actorOf(session, membership),
+      contextOf(req),
     );
-
     return {
       message: 'Team member reactivated',
-      member,
+      member: this.view(member, session, membership),
     };
   }
 
+  /** Remove: soft, keeps history, cancels future shifts (BE-TEAM-11, D11). */
   @Delete(':id')
   @AllowInactiveBusiness()
   @HttpCode(HttpStatus.OK)
-  @BusinessRoles(USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER)
+  @BusinessRoles(...OWNERS)
+  @ApiOkResponse({ type: TeamMessageResponseDto })
   async remove(
     @Param('businessId') businessId: string,
     @Param('id') id: string,
     @Session() session: UserSession,
     @CurrentBusinessUser() membership: RequestBusinessUser,
-  ) {
-    await this.teamService.remove(businessId, id, actorOf(session, membership));
-
-    return {
-      message: 'Team member removed successfully',
-    };
-  }
-
-  // ==================== SHIFT ENDPOINTS ====================
-
-  @Post('shifts/clock-in')
-  async clockIn(
-    @Param('businessId') businessId: string,
-    @Session() session: UserSession,
-  ) {
-    const shift = await this.teamService.clockIn(businessId, session.user.id);
-    return { message: 'Clocked in successfully', shift };
-  }
-
-  @Post('shifts/clock-out')
-  async clockOut(
-    @Param('businessId') businessId: string,
-    @Body() dto: ClockOutDto,
-    @Session() session: UserSession,
-  ) {
-    const shift = await this.teamService.clockOut(
+    @Req() req: any,
+  ): Promise<TeamMessageResponseDto> {
+    await this.teamService.remove(
       businessId,
-      session.user.id,
-      dto.notes,
+      id,
+      actorOf(session, membership),
+      contextOf(req),
     );
-    return { message: 'Clocked out successfully', shift };
+    return { message: 'Team member removed' };
   }
 
-  @Get('shifts/current')
-  async getCurrentShift(
-    @Param('businessId') businessId: string,
-    @Session() session: UserSession,
+  private view(
+    member: Parameters<TeamService['present']>[0],
+    session: UserSession,
+    membership: RequestBusinessUser,
   ) {
-    const shift = await this.teamService.getCurrentShift(
-      businessId,
-      session.user.id,
-    );
-    return { shift };
-  }
-
-  @Get('shifts/history')
-  @BusinessRoles(
-    USER_ROLES.SUPER_ADMIN,
-    USER_ROLES.FRANCHISE_OWNER,
-    USER_ROLES.RESTAURANT_OWNER,
-    USER_ROLES.MANAGER,
-  )
-  async getShiftHistory(
-    @Param('businessId') businessId: string,
-    @Query() query: GetShiftHistoryDto,
-    @Session() session: UserSession,
-  ) {
-    const limit = Math.min(100, Math.max(1, Number(query.limit) || 50));
-    const offset = Math.max(0, Number(query.offset) || 0);
-    const result = await this.teamService.getShiftHistory(
-      businessId,
-      query.userId,
-      limit,
-      offset,
-    );
-    return result;
+    return this.teamService.present(member, {
+      userId: session.user.id,
+      role: membership.role,
+    });
   }
 }

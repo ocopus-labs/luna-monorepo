@@ -12,7 +12,7 @@
     "api/auth/(.*)",
     "api/customer-auth/(.*)"
   ],
-  "routeCount": 536,
+  "routeCount": 550,
   "routes": [
     {
       "method": "GET",
@@ -5568,6 +5568,31 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/business/:businessId/manager-pin/status",
+      "routePath": "/business/:businessId/manager-pin/status",
+      "controller": "ManagerApprovalController",
+      "handler": "getOwnStatus",
+      "file": "src/modules/manager-approval/manager-approval.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/business/:businessId/menu",
       "routePath": "/business/:businessId/menu",
       "controller": "MenuController",
@@ -9233,6 +9258,33 @@
     },
     {
       "method": "PATCH",
+      "path": "/api/v1/business/:businessId/schedule/leave-requests/:id/cancel",
+      "routePath": "/business/:businessId/schedule/leave-requests/:id/cancel",
+      "controller": "ScheduleController",
+      "handler": "cancelLeaveRequest",
+      "file": "src/modules/schedule/schedule.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "restaurant_owner",
+        "franchise_owner",
+        "manager",
+        "staff"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "scheduling"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "PATCH",
       "path": "/api/v1/business/:businessId/schedule/leave-requests/:id/reject",
       "routePath": "/business/:businessId/schedule/leave-requests/:id/reject",
       "controller": "ScheduleController",
@@ -9337,6 +9389,58 @@
       "cacheTtlSeconds": null
     },
     {
+      "method": "DELETE",
+      "path": "/api/v1/business/:businessId/schedule/shifts/:id",
+      "routePath": "/business/:businessId/schedule/shifts/:id",
+      "controller": "ScheduleController",
+      "handler": "cancelShift",
+      "file": "src/modules/schedule/schedule.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "restaurant_owner",
+        "franchise_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "scheduling"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/business/:businessId/schedule/shifts/:id",
+      "routePath": "/business/:businessId/schedule/shifts/:id",
+      "controller": "ScheduleController",
+      "handler": "updateShift",
+      "file": "src/modules/schedule/schedule.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "restaurant_owner",
+        "franchise_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "scheduling"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
       "method": "POST",
       "path": "/api/v1/business/:businessId/schedule/shifts/bulk",
       "routePath": "/business/:businessId/schedule/shifts/bulk",
@@ -9395,6 +9499,58 @@
       "routePath": "/business/:businessId/schedule/templates",
       "controller": "ScheduleController",
       "handler": "createTemplate",
+      "file": "src/modules/schedule/schedule.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "restaurant_owner",
+        "franchise_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "scheduling"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/business/:businessId/schedule/templates/:id",
+      "routePath": "/business/:businessId/schedule/templates/:id",
+      "controller": "ScheduleController",
+      "handler": "deleteTemplate",
+      "file": "src/modules/schedule/schedule.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "restaurant_owner",
+        "franchise_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "scheduling"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/business/:businessId/schedule/templates/:id",
+      "routePath": "/business/:businessId/schedule/templates/:id",
+      "controller": "ScheduleController",
+      "handler": "updateTemplate",
       "file": "src/modules/schedule/schedule.controller.ts",
       "mounted": true,
       "public": false,
@@ -10059,7 +10215,7 @@
       "allowInactiveBusiness": true,
       "throttle": null,
       "skipThrottle": false,
-      "cacheTtlSeconds": 60
+      "cacheTtlSeconds": null
     },
     {
       "method": "DELETE",
@@ -10103,7 +10259,7 @@
         "team"
       ],
       "plan": null,
-      "allowInactiveBusiness": false,
+      "allowInactiveBusiness": true,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -10235,11 +10391,38 @@
       "cacheTtlSeconds": null
     },
     {
-      "method": "POST",
-      "path": "/api/v1/business/:businessId/team/add",
-      "routePath": "/business/:businessId/team/add",
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/team/export",
+      "routePath": "/business/:businessId/team/export",
       "controller": "TeamController",
-      "handler": "addExistingUser",
+      "handler": "exportTeam",
+      "file": "src/modules/team/team.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "restaurant_owner",
+        "franchise_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "team"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/team/invitations",
+      "routePath": "/business/:businessId/team/invitations",
+      "controller": "TeamController",
+      "handler": "listInvitations",
       "file": "src/modules/team/team.controller.ts",
       "mounted": true,
       "public": false,
@@ -10261,19 +10444,18 @@
       "cacheTtlSeconds": null
     },
     {
-      "method": "GET",
-      "path": "/api/v1/business/:businessId/team/export",
-      "routePath": "/business/:businessId/team/export",
+      "method": "DELETE",
+      "path": "/api/v1/business/:businessId/team/invitations/:invitationId",
+      "routePath": "/business/:businessId/team/invitations/:invitationId",
       "controller": "TeamController",
-      "handler": "exportTeam",
+      "handler": "cancelInvitation",
       "file": "src/modules/team/team.controller.ts",
       "mounted": true,
       "public": false,
       "optionalAuth": false,
       "roles": [
-        "super_admin",
-        "franchise_owner",
         "restaurant_owner",
+        "franchise_owner",
         "manager"
       ],
       "platformRoles": null,
@@ -10284,6 +10466,37 @@
       "plan": null,
       "allowInactiveBusiness": false,
       "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/team/invitations/:invitationId/resend",
+      "routePath": "/business/:businessId/team/invitations/:invitationId/resend",
+      "controller": "TeamController",
+      "handler": "resendInvitation",
+      "file": "src/modules/team/team.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "restaurant_owner",
+        "franchise_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "team"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "throttle": {
+        "medium": {
+          "ttl": 60000,
+          "limit": 10
+        }
+      },
       "skipThrottle": false,
       "cacheTtlSeconds": null
     },
@@ -10309,6 +10522,33 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "throttle": {
+        "medium": {
+          "ttl": 60000,
+          "limit": 20
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/team/me/leave",
+      "routePath": "/business/:businessId/team/me/leave",
+      "controller": "TeamController",
+      "handler": "leave",
+      "file": "src/modules/team/team.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "team"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -10325,6 +10565,7 @@
       "optionalAuth": false,
       "roles": [
         "restaurant_owner",
+        "franchise_owner",
         "manager"
       ],
       "platformRoles": null,
@@ -10336,7 +10577,7 @@
       "allowInactiveBusiness": false,
       "throttle": null,
       "skipThrottle": false,
-      "cacheTtlSeconds": 300
+      "cacheTtlSeconds": null
     },
     {
       "method": "GET",
@@ -10361,6 +10602,59 @@
       "cacheTtlSeconds": 600
     },
     {
+      "method": "PATCH",
+      "path": "/api/v1/business/:businessId/team/shifts/:shiftId",
+      "routePath": "/business/:businessId/team/shifts/:shiftId",
+      "controller": "TeamController",
+      "handler": "correctShift",
+      "file": "src/modules/team/team.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "restaurant_owner",
+        "franchise_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "team"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/team/shifts/active",
+      "routePath": "/business/:businessId/team/shifts/active",
+      "controller": "TeamController",
+      "handler": "getActiveShifts",
+      "file": "src/modules/team/team.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "restaurant_owner",
+        "franchise_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "team"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
       "method": "POST",
       "path": "/api/v1/business/:businessId/team/shifts/clock-in",
       "routePath": "/business/:businessId/team/shifts/clock-in",
@@ -10378,7 +10672,12 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
-      "throttle": null,
+      "throttle": {
+        "short": {
+          "ttl": 1000,
+          "limit": 3
+        }
+      },
       "skipThrottle": false,
       "cacheTtlSeconds": null
     },
@@ -10400,7 +10699,12 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
-      "throttle": null,
+      "throttle": {
+        "short": {
+          "ttl": 1000,
+          "limit": 3
+        }
+      },
       "skipThrottle": false,
       "cacheTtlSeconds": null
     },
@@ -10438,10 +10742,32 @@
       "optionalAuth": false,
       "roles": [
         "super_admin",
-        "franchise_owner",
         "restaurant_owner",
+        "franchise_owner",
         "manager"
       ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "team"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/team/shifts/mine",
+      "routePath": "/business/:businessId/team/shifts/mine",
+      "controller": "TeamController",
+      "handler": "getMyShifts",
+      "file": "src/modules/team/team.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
       "platformRoles": null,
       "permissions": null,
       "features": [
@@ -10477,7 +10803,7 @@
       "allowInactiveBusiness": false,
       "throttle": null,
       "skipThrottle": false,
-      "cacheTtlSeconds": 30
+      "cacheTtlSeconds": null
     },
     {
       "method": "POST",
@@ -11599,6 +11925,64 @@
       "plan": null,
       "allowInactiveBusiness": false,
       "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/invitations/:token",
+      "routePath": "/invitations/:token",
+      "controller": "InvitationController",
+      "handler": "preview",
+      "file": "src/modules/team/invitation.controller.ts",
+      "mounted": true,
+      "public": true,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "throttle": {
+        "short": {
+          "ttl": 1000,
+          "limit": 3
+        },
+        "medium": {
+          "ttl": 60000,
+          "limit": 30
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/invitations/:token/accept",
+      "routePath": "/invitations/:token/accept",
+      "controller": "InvitationController",
+      "handler": "accept",
+      "file": "src/modules/team/invitation.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "throttle": {
+        "short": {
+          "ttl": 1000,
+          "limit": 2
+        },
+        "medium": {
+          "ttl": 60000,
+          "limit": 10
+        }
+      },
       "skipThrottle": false,
       "cacheTtlSeconds": null
     },

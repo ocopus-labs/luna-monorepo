@@ -59,7 +59,13 @@ describe('ScheduleController — filing leave', () => {
 
     await controller.createLeaveRequest(REST, leaveDto, member());
 
-    expect(createLeaveRequest).toHaveBeenCalledWith(REST, 'bu-1', leaveDto);
+    expect(createLeaveRequest).toHaveBeenCalledWith(
+      REST,
+      'bu-1',
+      leaveDto,
+      undefined,
+      expect.any(Object),
+    );
   });
 
   it('refuses when there is no membership row to file against', async () => {
@@ -86,13 +92,7 @@ describe('ScheduleController — reading leave', () => {
   it('scopes a staff member to their own requests', async () => {
     const { controller, getLeaveRequests } = makeController();
 
-    await controller.getLeaveRequests(
-      REST,
-      undefined,
-      undefined,
-      undefined,
-      member(),
-    );
+    await controller.getLeaveRequests(REST, {}, member());
 
     expect(getLeaveRequests).toHaveBeenCalledWith(REST, {
       businessUserId: 'bu-1',
@@ -104,13 +104,7 @@ describe('ScheduleController — reading leave', () => {
     async (role) => {
       const { controller, getLeaveRequests } = makeController();
 
-      await controller.getLeaveRequests(
-        REST,
-        undefined,
-        undefined,
-        undefined,
-        member({ role }),
-      );
+      await controller.getLeaveRequests(REST, {}, member({ role }));
 
       expect(optionsOf(getLeaveRequests).businessUserId).toBeUndefined();
     },
@@ -123,13 +117,7 @@ describe('ScheduleController — reading leave', () => {
     const { controller, getLeaveRequests } = makeController();
 
     await expect(
-      controller.getLeaveRequests(
-        REST,
-        undefined,
-        undefined,
-        undefined,
-        member({ id: undefined }),
-      ),
+      controller.getLeaveRequests(REST, {}, member({ id: undefined })),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(getLeaveRequests).not.toHaveBeenCalled();
   });
@@ -139,15 +127,13 @@ describe('ScheduleController — reading leave', () => {
 
     await controller.getLeaveRequests(
       REST,
-      'pending',
-      '2026-08-01',
-      '2026-08-31',
+      { status: 'pending', startDate: '2026-08-01', endDate: '2026-08-31' },
       member({ role: 'manager' }),
     );
 
     const options = optionsOf(getLeaveRequests);
     expect(options.status).toBe('pending');
-    expect(options.startDate).toEqual(new Date('2026-08-01'));
-    expect(options.endDate).toEqual(new Date('2026-08-31'));
+    expect(options.startDate).toEqual(new Date('2026-08-01T00:00:00.000Z'));
+    expect(options.endDate).toEqual(new Date('2026-08-31T00:00:00.000Z'));
   });
 });

@@ -28,13 +28,15 @@ import { ForbiddenException } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import {
-  AddExistingUserDto,
+  ClockOutDto,
   InviteTeamMemberDto,
+  SuspendMemberDto,
   UpdateMemberPermissionsDto,
   UpdateMemberRoleDto,
   UpdateTeamMemberDto,
 } from './dto';
 import { TeamService, type TeamActor } from './team.service';
+import { TeamClockService } from './team-clock.service';
 import { USER_ROLES, getRolePermissions } from 'src/lib/auth/roles.constants';
 import { accessCacheKeys } from 'src/lib/common/utils/access-cache.util';
 
@@ -105,7 +107,7 @@ const makeService = (
       return Promise.resolve();
     }),
   };
-  const prisma = {
+  const prisma: Record<string, any> = {
     businessUser: {
       findFirst: jest.fn(({ where }: { where: { id?: string } }) =>
         Promise.resolve(where.id ? (byId.get(where.id) ?? null) : null),
@@ -115,6 +117,7 @@ const makeService = (
           Promise.resolve({ ...byId.get(where.id), ...data }),
       ),
       delete: jest.fn().mockResolvedValue(undefined),
+      groupBy: jest.fn().mockResolvedValue([]),
       create: jest.fn(({ data }: { data: Partial<Row> }) =>
         Promise.resolve({
           ...row('bu-new', String(data.userId), String(data.role)),
@@ -135,6 +138,7 @@ const makeService = (
       findUnique: jest.fn().mockResolvedValue({
         slug: 'acme',
         name: 'Acme',
+        timezone: 'Asia/Kolkata',
         franchiseId: franchised ? 'f-1' : null,
       }),
       findMany: jest.fn().mockResolvedValue([]),
@@ -142,6 +146,23 @@ const makeService = (
     franchise: {
       findUnique: jest.fn().mockResolvedValue({ status: 'active' }),
     },
+    staffShift: {
+      findFirst: jest.fn().mockResolvedValue(null),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      count: jest.fn().mockResolvedValue(0),
+    },
+    shift: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
+    leaveRequest: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
+    managerPin: {
+      deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+      findFirst: jest.fn().mockResolvedValue(null),
+    },
+    teamInvitation: { count: jest.fn().mockResolvedValue(0) },
+    $transaction: jest.fn((arg: unknown) =>
+      typeof arg === 'function'
+        ? (arg as (tx: unknown) => unknown)(prisma)
+        : Promise.all(arg as unknown[]),
+    ),
     franchiseUser: {
       findMany: jest.fn().mockResolvedValue([]),
       findFirst: jest.fn(({ where }: { where: { userId: string } }) =>
@@ -153,21 +174,15 @@ const makeService = (
       ),
     },
   };
-  const usage = {
-    checkTeamMemberLimit: jest.fn().mockResolvedValue({ allowed: true }),
-  };
-  const emailQueue = {
-    sendNotification: jest.fn().mockResolvedValue(undefined),
-  };
   const audit = { create: jest.fn().mockResolvedValue(undefined) };
+  const clock = new TeamClockService(prisma as never, audit as never);
   const service = new TeamService(
     prisma as never,
-    usage as never,
-    emailQueue as never,
     audit as never,
+    clock,
     cacheManager as never,
   );
-  return { service, prisma, cacheManager, store };
+  return { service, prisma, cacheManager, store, audit };
 };
 
 const code = (c: string) => ({
@@ -291,54 +306,6 @@ describe('TeamService — escalation (IDT-02)', () => {
       service.update('b-1', 'bu-s', { role: 'manager' }, MANAGER),
     ).rejects.toMatchObject(code('TEAM_ROLE_ESCALATION'));
   });
-
-  it('a manager cannot invite a manager, or an accountant with refund rights', async () => {
-    const { service } = makeService([]);
-
-    await expect(
-      service.inviteByEmail(
-        'b-1',
-        { email: 'a@x.test', role: 'manager' },
-        MANAGER,
-      ),
-    ).rejects.toMatchObject(code('TEAM_ROLE_ESCALATION'));
-    await expect(
-      service.inviteByEmail(
-        'b-1',
-        { email: 'a@x.test', role: 'accountant' },
-        MANAGER,
-      ),
-    ).rejects.toMatchObject(code('TEAM_PERMISSION_ESCALATION'));
-  });
-
-  it('a manager cannot add staff carrying custom owner-level permissions', async () => {
-    const { service, prisma } = makeService([]);
-
-    await expect(
-      service.addExistingUser(
-        'b-1',
-        {
-          userId: 'u-new',
-          role: 'staff',
-          customPermissions: ['staff:manage', 'billing:refund'],
-        },
-        MANAGER,
-      ),
-    ).rejects.toMatchObject(code('TEAM_PERMISSION_ESCALATION'));
-    expect(prisma.businessUser.create).not.toHaveBeenCalled();
-  });
-
-  it('an owner can add a manager', async () => {
-    const { service } = makeService([]);
-
-    await expect(
-      service.addExistingUser(
-        'b-1',
-        { userId: 'u-new', role: 'manager' },
-        OWNER,
-      ),
-    ).resolves.toMatchObject({ role: 'manager' });
-  });
 });
 
 describe('TeamService — last active owner', () => {
@@ -352,7 +319,7 @@ describe('TeamService — last active owner', () => {
     await expect(service.remove('b-1', 'bu-o', fo)).rejects.toMatchObject(
       code('LAST_OWNER'),
     );
-    expect(prisma.businessUser.delete).not.toHaveBeenCalled();
+    expect(prisma.businessUser.update).not.toHaveBeenCalled();
   });
 
   it('counts only active owners', async () => {
@@ -388,7 +355,13 @@ describe('TeamService — last active owner', () => {
     );
 
     await expect(service.remove('b-1', 'bu-o', OWNER)).resolves.toBeUndefined();
-    expect(prisma.businessUser.delete).toHaveBeenCalled();
+    expect(prisma.businessUser.delete).not.toHaveBeenCalled();
+    expect(prisma.businessUser.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'bu-o' },
+        data: expect.objectContaining({ status: 'removed' }),
+      }),
+    );
   });
 
   it('a restaurant owner cannot remove a more senior franchise owner', async () => {
@@ -453,19 +426,6 @@ describe('TeamService — access-cache invalidation (IDT-10)', () => {
     expect(store.has(switcherKey)).toBe(false);
   });
 
-  it('adding a member drops their switcher list', async () => {
-    const { service, store } = makeService([]);
-    store.set(accessCacheKeys.userBusinesses('u-new'), []);
-
-    await service.addExistingUser(
-      'b-1',
-      { userId: 'u-new', role: 'staff' },
-      OWNER,
-    );
-
-    expect(store.has(accessCacheKeys.userBusinesses('u-new'))).toBe(false);
-  });
-
   it('a refused change invalidates nothing', async () => {
     const { service, cacheManager } = makeService([
       row('bu-mgr', 'u-mgr', 'manager'),
@@ -480,33 +440,6 @@ describe('TeamService — access-cache invalidation (IDT-10)', () => {
 });
 
 describe('TeamService — franchise owners cannot be shadowed (H2)', () => {
-  it('a manager cannot add the franchise owner as staff', async () => {
-    const { service, prisma } = makeService([], 1, {
-      'u-new': 'franchise_owner',
-    });
-
-    await expect(
-      service.addExistingUser(
-        'b-1',
-        { userId: 'u-new', role: 'staff' },
-        MANAGER,
-      ),
-    ).rejects.toMatchObject(code('TEAM_FRANCHISE_OUTRANKS'));
-    expect(prisma.businessUser.create).not.toHaveBeenCalled();
-  });
-
-  it('nor invite them by email', async () => {
-    const { service } = makeService([], 1, { 'u-new': 'franchise_owner' });
-
-    await expect(
-      service.inviteByEmail(
-        'b-1',
-        { email: 'new@x.test', role: 'staff' },
-        MANAGER,
-      ),
-    ).rejects.toMatchObject(code('TEAM_FRANCHISE_OUTRANKS'));
-  });
-
   it('a manager cannot suspend an existing staff row held by the franchise owner', async () => {
     const { service, prisma } = makeService(
       [row('bu-fo', 'u-fo', 'staff')],
@@ -521,18 +454,6 @@ describe('TeamService — franchise owners cannot be shadowed (H2)', () => {
       ForbiddenException,
     );
     expect(prisma.businessUser.update).not.toHaveBeenCalled();
-  });
-
-  it('a franchise viewer can still be added as staff', async () => {
-    const { service } = makeService([], 1, { 'u-new': 'viewer' });
-
-    await expect(
-      service.addExistingUser(
-        'b-1',
-        { userId: 'u-new', role: 'staff' },
-        MANAGER,
-      ),
-    ).resolves.toMatchObject({ role: 'staff' });
   });
 });
 
@@ -626,7 +547,6 @@ describe('Team role DTOs reject the removed viewer role (2026-10-07)', () => {
 
   it.each([
     ['InviteTeamMemberDto', InviteTeamMemberDto, { email: 'a@b.co' }],
-    ['AddExistingUserDto', AddExistingUserDto, { userId: 'u-1' }],
     ['UpdateMemberRoleDto', UpdateMemberRoleDto, {}],
     ['UpdateTeamMemberDto', UpdateTeamMemberDto, {}],
   ] as const)('%s refuses role "viewer"', async (_name, cls, base) => {
@@ -643,5 +563,262 @@ describe('Team role DTOs reject the removed viewer role (2026-10-07)', () => {
       service.updateRole('b-1', 'bu-s', { role: 'viewer' } as never, OWNER),
     ).rejects.toThrow();
     expect(prisma.businessUser.update).not.toHaveBeenCalled();
+  });
+});
+
+describe('BE-TEAM-05: managers assign staff only', () => {
+  it('a manager cannot make a staff member an accountant, even with a narrow set', async () => {
+    const { service, prisma } = makeService([row('bu-s', 'u-s', 'staff')]);
+
+    await expect(
+      service.update(
+        'b-1',
+        'bu-s',
+        { role: 'accountant', permissions: ['operations:read'] },
+        MANAGER,
+      ),
+    ).rejects.toMatchObject(code('TEAM_ROLE_ESCALATION'));
+    expect(prisma.businessUser.update).not.toHaveBeenCalled();
+  });
+
+  it('an owner can', async () => {
+    const { service } = makeService([row('bu-s', 'u-s', 'staff')]);
+    await expect(
+      service.update('b-1', 'bu-s', { role: 'accountant' }, OWNER),
+    ).resolves.toMatchObject({ role: 'accountant' });
+  });
+});
+
+describe('BE-TEAM-11: removal keeps history', () => {
+  it('soft-removes, closes the open clock shift, cancels future shifts and pending leave, drops the PIN', async () => {
+    const { service, prisma, audit } = makeService([
+      row('bu-s', 'u-s', 'staff'),
+    ]);
+    prisma.staffShift.findFirst.mockResolvedValue({
+      id: 'cs-1',
+      clockInAt: new Date(Date.now() - 2 * 3600_000),
+    });
+    prisma.shift.updateMany.mockResolvedValue({ count: 3 });
+    prisma.leaveRequest.updateMany.mockResolvedValue({ count: 1 });
+
+    await service.remove('b-1', 'bu-s', OWNER);
+
+    expect(prisma.businessUser.delete).not.toHaveBeenCalled();
+    expect(prisma.businessUser.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          status: 'removed',
+          removedAt: expect.any(Date),
+        }),
+      }),
+    );
+    expect(prisma.staffShift.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'cs-1', restaurantId: 'b-1', status: 'active' },
+        data: expect.objectContaining({
+          status: 'completed',
+          closedReason: 'removed',
+        }),
+      }),
+    );
+    // Only scheduled shifts from today (business timezone) on; past rows stay.
+    const shiftArgs = prisma.shift.updateMany.mock.calls[0][0];
+    expect(shiftArgs.where).toMatchObject({
+      restaurantId: 'b-1',
+      businessUserId: 'bu-s',
+      status: 'scheduled',
+      date: { gte: expect.any(Date) },
+    });
+    expect(shiftArgs.data).toEqual({ status: 'cancelled' });
+    expect(prisma.leaveRequest.updateMany).toHaveBeenCalledWith({
+      where: { restaurantId: 'b-1', businessUserId: 'bu-s', status: 'pending' },
+      data: { status: 'cancelled' },
+    });
+    expect(prisma.managerPin.deleteMany).toHaveBeenCalledWith({
+      where: { restaurantId: 'b-1', businessUserId: 'bu-s' },
+    });
+    const removed = audit.create.mock.calls.find(
+      (c: unknown[]) => c[2] === 'REMOVE_MEMBER',
+    );
+    expect(removed?.[5]).toMatchObject({
+      cancelledShifts: 3,
+      cancelledLeave: 1,
+      closedClockShiftId: 'cs-1',
+    });
+  });
+
+  it('a removed member reads as not found', async () => {
+    const { service } = makeService([row('bu-r', 'u-r', 'staff', 'removed')]);
+    await expect(service.findByIdOrFail('b-1', 'bu-r')).rejects.toThrow(
+      'not found',
+    );
+  });
+
+  it('suspending closes the open clock shift', async () => {
+    const { service, prisma } = makeService([row('bu-s', 'u-s', 'staff')]);
+    prisma.staffShift.findFirst.mockResolvedValue({
+      id: 'cs-2',
+      clockInAt: new Date(Date.now() - 3600_000),
+    });
+
+    await service.suspend('b-1', 'bu-s', OWNER, 'late again');
+
+    expect(prisma.staffShift.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ closedReason: 'suspended' }),
+      }),
+    );
+  });
+});
+
+describe('BE-TEAM-10: leave the business', () => {
+  it('any member can leave', async () => {
+    const { service, prisma } = makeService([row('bu-s', 'u-s', 'staff')]);
+    const staff: TeamActor = {
+      userId: 'u-s',
+      role: 'staff',
+      businessUserId: 'bu-s',
+    };
+
+    await expect(service.leave('b-1', staff)).resolves.toBeUndefined();
+    expect(prisma.businessUser.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: 'removed' }),
+      }),
+    );
+  });
+
+  it('the last active owner cannot leave', async () => {
+    const { service } = makeService(
+      [row('bu-o', 'u-owner', 'restaurant_owner')],
+      1,
+    );
+    await expect(
+      service.leave('b-1', { ...OWNER, businessUserId: 'bu-o' }),
+    ).rejects.toMatchObject(code('LAST_OWNER'));
+  });
+
+  it('franchise-only access has no membership to leave', async () => {
+    const { service } = makeService([]);
+    await expect(
+      service.leave('b-1', { userId: 'u-fo', role: 'franchise_owner' }),
+    ).rejects.toMatchObject(code('TEAM_NO_MEMBERSHIP'));
+  });
+});
+
+describe('BE-TEAM-27: member changes audit before and after', () => {
+  it('UPDATE_MEMBER records the changed fields with old and new values', async () => {
+    const { service, audit } = makeService([row('bu-s', 'u-s', 'staff')]);
+
+    await service.update('b-1', 'bu-s', { status: 'suspended' }, MANAGER);
+
+    const call = audit.create.mock.calls.find(
+      (c: unknown[]) => c[2] === 'UPDATE_MEMBER',
+    );
+    expect(call?.[5]).toEqual({
+      before: { status: 'active' },
+      after: { status: 'suspended' },
+    });
+  });
+});
+
+describe('BE-TEAM-29 / D8: staff see colleagues without email or permissions', () => {
+  const member = row('bu-x', 'u-x', 'manager');
+
+  it('staff and accountants get name, photo, role and status only', () => {
+    const { service } = makeService([]);
+    for (const role of ['staff', 'accountant']) {
+      const view = service.present(member, { userId: 'u-me', role });
+      expect(view.user.email).toBeUndefined();
+      expect(view.permissions).toBeUndefined();
+      expect(view).toMatchObject({ role: 'manager', status: 'active' });
+    }
+  });
+
+  it('their own row is complete', () => {
+    const { service } = makeService([]);
+    const view = service.present(member, { userId: 'u-x', role: 'staff' });
+    expect(view.user.email).toBe('u-x@x.test');
+  });
+
+  it('managers and owners see emails and permissions', () => {
+    const { service } = makeService([]);
+    const view = service.present(member, { userId: 'u-me', role: 'manager' });
+    expect(view.user.email).toBe('u-x@x.test');
+    expect(view.permissions).toBeDefined();
+  });
+
+  it('staff search matches names only; removed members are never listed', async () => {
+    const { service, prisma } = makeService([]);
+    await service.findAll('b-1', { q: 'priya', viewerRole: 'staff' });
+    const args = prisma.businessUser.findMany.mock.calls[0][0];
+    expect(args.where.status).toEqual({ not: 'removed' });
+    expect(args.where.user.OR).toEqual([
+      { name: { contains: 'priya', mode: 'insensitive' } },
+    ]);
+
+    await service.findAll('b-1', { q: 'priya', viewerRole: 'manager' });
+    const args2 = prisma.businessUser.findMany.mock.calls[1][0];
+    expect(args2.where.user.OR).toHaveLength(2);
+  });
+});
+
+describe('Team stats come from the database (TEAM-FR-03)', () => {
+  it('counts by status and role, plus pending invitations and on duty', async () => {
+    const { service, prisma } = makeService([]);
+    prisma.businessUser.groupBy.mockResolvedValue([
+      { status: 'active', role: 'staff', _count: { _all: 4 } },
+      { status: 'suspended', role: 'staff', _count: { _all: 1 } },
+      { status: 'active', role: 'manager', _count: { _all: 2 } },
+    ]);
+    prisma.teamInvitation.count.mockResolvedValue(2);
+    prisma.staffShift.count.mockResolvedValue(3);
+
+    await expect(service.getTeamStats('b-1')).resolves.toEqual({
+      total: 7,
+      active: 6,
+      suspended: 1,
+      byRole: { staff: 5, manager: 2 },
+      pendingInvitations: 2,
+      onDuty: 3,
+    });
+    expect(prisma.businessUser.groupBy.mock.calls[0][0].where).toEqual({
+      restaurantId: 'b-1',
+      status: { not: 'removed' },
+    });
+  });
+});
+
+describe('Request DTO hygiene (BE-TEAM-08, -16)', () => {
+  it('normalises the invite email', () => {
+    const dto = plainToInstance(InviteTeamMemberDto, {
+      email: '  Priya@Example.COM ',
+      role: 'staff',
+    });
+    expect(dto.email).toBe('priya@example.com');
+  });
+
+  it('caps the suspend reason and clock notes at 500', async () => {
+    const long = 'x'.repeat(501);
+    expect(
+      await validate(plainToInstance(SuspendMemberDto, { reason: long })),
+    ).not.toEqual([]);
+    expect(
+      await validate(plainToInstance(ClockOutDto, { notes: long })),
+    ).not.toEqual([]);
+    expect(
+      await validate(plainToInstance(ClockOutDto, { notes: 'ok' })),
+    ).toEqual([]);
+  });
+
+  it('refuses an empty custom permission list at invite', async () => {
+    const errors = await validate(
+      plainToInstance(InviteTeamMemberDto, {
+        email: 'a@b.co',
+        role: 'staff',
+        customPermissions: [],
+      }),
+    );
+    expect(errors.map((e) => e.property)).toContain('customPermissions');
   });
 });

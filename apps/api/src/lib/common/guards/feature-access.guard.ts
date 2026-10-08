@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { BUSINESS_FEATURE_KEY } from '../decorators/require-business-feature.decorator';
+import { ALLOW_GRACE_WRITES_KEY } from '../decorators/allow-grace-writes.decorator';
 
 @Injectable()
 export class FeatureAccessGuard implements CanActivate {
@@ -52,7 +53,11 @@ export class FeatureAccessGuard implements CanActivate {
     const graceExpiresAt = restaurant.featureGraceExpiresAt;
     if (graceExpiresAt && new Date(graceExpiresAt) > new Date()) {
       const method = request.method?.toUpperCase();
-      if (method && method !== 'GET') {
+      const graceWrites = this.reflector.getAllAndOverride<boolean | undefined>(
+        ALLOW_GRACE_WRITES_KEY,
+        [context.getHandler(), context.getClass()],
+      );
+      if (method && method !== 'GET' && !graceWrites) {
         throw new ForbiddenException({
           code: 'FEATURE_GRACE_READONLY',
           feature: requiredFeature,

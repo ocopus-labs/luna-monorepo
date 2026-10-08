@@ -9,15 +9,18 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import { ORDER_DISCOUNT_TYPES } from '@ocopus/domain';
+import { ORDER_DISCOUNT_TYPES, PIN_PATTERN } from '@ocopus/domain';
 
+/** Verifying accepts 4 to 8 digits: PINs set before BE-TEAM-28 may be longer. */
 const PIN = /^\d{4,8}$/;
 const PIN_MESSAGE = 'A PIN is 4 to 8 digits';
+/** A new PIN is 4 to 6 digits (D15, BE-TEAM-28). */
+const NEW_PIN_MESSAGE = 'A PIN is 4 to 6 digits';
 
 export class SetManagerPinDto {
-  /** The new PIN: 4 to 8 digits. */
+  /** The new PIN: 4 to 6 digits, not a repeated or sequential run. */
   @IsString()
-  @Matches(PIN, { message: PIN_MESSAGE })
+  @Matches(PIN_PATTERN, { message: NEW_PIN_MESSAGE })
   pin: string;
 
   /** Required when changing an existing PIN. */
@@ -83,4 +86,15 @@ export class ManagerApproverListResponseDto {
 
 export class ManagerPinSetResponseDto {
   updatedAt: Date;
+}
+
+/** `GET …/manager-pin/status`: the caller's own PIN state (BE-TEAM-28). */
+export class ManagerPinStatusDto {
+  set: boolean;
+  /** When it was last set or changed. */
+  setAt: Date | null;
+  locked: boolean;
+  lockedUntil: Date | null;
+  /** Managers and owners with a membership here may hold a PIN. */
+  allowed: boolean;
 }

@@ -195,32 +195,6 @@
         ],
         "type": "object"
       },
-      "AddExistingUserDto": {
-        "properties": {
-          "customPermissions": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "role": {
-            "enum": [
-              "staff",
-              "manager",
-              "accountant"
-            ],
-            "type": "string"
-          },
-          "userId": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "userId",
-          "role"
-        ],
-        "type": "object"
-      },
       "AddFavoriteDto": {
         "properties": {
           "menuItemId": {
@@ -604,9 +578,11 @@
       "BulkCreateShiftsDto": {
         "properties": {
           "shifts": {
+            "description": "1–200 shifts; each row succeeds or fails on its own.",
             "items": {
               "$ref": "#/components/schemas/CreateShiftDto"
             },
+            "minItems": 1,
             "type": "array"
           }
         },
@@ -674,6 +650,57 @@
         "required": [
           "itemIds",
           "status"
+        ],
+        "type": "object"
+      },
+      "BulkShiftErrorDto": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "conflicts": {
+            "items": {
+              "$ref": "#/components/schemas/ShiftConflictDto"
+            },
+            "type": "array"
+          },
+          "index": {
+            "description": "Index into the request's `shifts`.",
+            "type": "number"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "code",
+          "message"
+        ],
+        "type": "object"
+      },
+      "BulkShiftResultDto": {
+        "properties": {
+          "created": {
+            "items": {
+              "$ref": "#/components/schemas/ScheduleShiftDto"
+            },
+            "type": "array"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/BulkShiftErrorDto"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "created",
+          "errors"
         ],
         "type": "object"
       },
@@ -2004,12 +2031,163 @@
         ],
         "type": "object"
       },
+      "ClockHistoryResponseDto": {
+        "properties": {
+          "shifts": {
+            "items": {
+              "$ref": "#/components/schemas/ClockShiftDto"
+            },
+            "type": "array"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "shifts",
+          "total"
+        ],
+        "type": "object"
+      },
       "ClockOutDto": {
         "properties": {
           "notes": {
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "ClockShiftDto": {
+        "properties": {
+          "autoClosed": {
+            "description": "Closed by the 16-hour sweep (D7); a manager should check it.",
+            "type": "boolean"
+          },
+          "businessUserId": {
+            "description": "The member's membership id here, when they still have one.",
+            "nullable": true,
+            "type": "string"
+          },
+          "clockInAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "clockOutAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "closedReason": {
+            "description": "clock_out | auto | suspended | removed | corrected | duplicate",
+            "nullable": true,
+            "type": "string"
+          },
+          "durationMins": {
+            "nullable": true,
+            "type": "number"
+          },
+          "editReason": {
+            "description": "Managers only.",
+            "nullable": true,
+            "type": "string"
+          },
+          "edited": {
+            "description": "A manager corrected it (BE-TEAM-15).",
+            "type": "boolean"
+          },
+          "editedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "editedBy": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ClockShiftPersonDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "id": {
+            "type": "string"
+          },
+          "notes": {
+            "description": "Own entries and managers only.",
+            "nullable": true,
+            "type": "string"
+          },
+          "originalClockInAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "originalClockOutAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "status": {
+            "description": "active | completed",
+            "type": "string"
+          },
+          "user": {
+            "$ref": "#/components/schemas/ClockShiftPersonDto"
+          },
+          "userId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "userId",
+          "businessUserId",
+          "status",
+          "clockInAt",
+          "clockOutAt",
+          "durationMins",
+          "closedReason",
+          "autoClosed",
+          "edited",
+          "editedAt",
+          "editedBy",
+          "originalClockInAt",
+          "originalClockOutAt"
+        ],
+        "type": "object"
+      },
+      "ClockShiftPersonDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "image": {
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "ClockShiftResponseDto": {
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "shift": {
+            "$ref": "#/components/schemas/ClockShiftDto"
+          }
+        },
+        "required": [
+          "shift"
+        ],
         "type": "object"
       },
       "CloseDrawerDto": {
@@ -2127,6 +2305,24 @@
         ],
         "type": "object"
       },
+      "ConflictCheckResponseDto": {
+        "properties": {
+          "conflicts": {
+            "items": {
+              "$ref": "#/components/schemas/ShiftConflictDto"
+            },
+            "type": "array"
+          },
+          "hasConflicts": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "hasConflicts",
+          "conflicts"
+        ],
+        "type": "object"
+      },
       "ConsentChoiceDto": {
         "properties": {
           "granted": {
@@ -2165,6 +2361,23 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "CorrectClockShiftDto": {
+        "properties": {
+          "clockInAt": {
+            "type": "string"
+          },
+          "clockOutAt": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
         "type": "object"
       },
       "CreateAddressDto": {
@@ -3066,6 +3279,7 @@
       "CreateLeaveRequestDto": {
         "properties": {
           "endDate": {
+            "description": "Date key, on or after `startDate`.",
             "type": "string"
           },
           "reason": {
@@ -3073,6 +3287,7 @@
             "type": "string"
           },
           "startDate": {
+            "description": "Date key, `YYYY-MM-DD`.",
             "type": "string"
           },
           "type": {
@@ -3785,17 +4000,19 @@
       "CreateShiftDto": {
         "properties": {
           "breakMinutes": {
+            "description": "0–120, and shorter than the shift.",
             "minimum": 0,
             "type": "number"
           },
           "businessUserId": {
+            "description": "The `BusinessUser` id; must be an active member of this business.",
             "type": "string"
           },
           "date": {
+            "description": "Business date key, `YYYY-MM-DD`.",
             "type": "string"
           },
           "endTime": {
-            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
             "type": "string"
           },
           "notes": {
@@ -3803,7 +4020,6 @@
             "type": "string"
           },
           "startTime": {
-            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
             "type": "string"
           },
           "templateId": {
@@ -3821,6 +4037,7 @@
       "CreateShiftTemplateDto": {
         "properties": {
           "breakMinutes": {
+            "description": "0–120, and shorter than the shift.",
             "minimum": 0,
             "type": "number"
           },
@@ -3829,7 +4046,7 @@
             "type": "string"
           },
           "endTime": {
-            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "description": "`HH:mm`, 24 h; at or before `startTime` means it ends the next day.",
             "type": "string"
           },
           "name": {
@@ -3837,7 +4054,7 @@
             "type": "string"
           },
           "startTime": {
-            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "description": "`HH:mm`, 24 h.",
             "type": "string"
           }
         },
@@ -4015,6 +4232,34 @@
           "deliveryFee",
           "minOrderAmount",
           "estimatedMinutes"
+        ],
+        "type": "object"
+      },
+      "CurrentClockResponseDto": {
+        "properties": {
+          "autoClosedNotice": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ClockShiftDto"
+              }
+            ],
+            "description": "The caller's latest auto-closed shift from the last 7 days that no\nmanager has corrected yet, for the one-time notice (team-brief §6.1).",
+            "nullable": true,
+            "type": "object"
+          },
+          "shift": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ClockShiftDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          }
+        },
+        "required": [
+          "shift",
+          "autoClosedNotice"
         ],
         "type": "object"
       },
@@ -5170,6 +5415,113 @@
         ],
         "type": "object"
       },
+      "InvitationAcceptResponseDto": {
+        "properties": {
+          "business": {
+            "$ref": "#/components/schemas/InvitationAcceptedBusinessDto"
+          },
+          "member": {
+            "$ref": "#/components/schemas/TeamMemberDto"
+          }
+        },
+        "required": [
+          "business",
+          "member"
+        ],
+        "type": "object"
+      },
+      "InvitationAcceptedBusinessDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "type"
+        ],
+        "type": "object"
+      },
+      "InvitationBusinessDto": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "type"
+        ],
+        "type": "object"
+      },
+      "InvitationPreviewDto": {
+        "properties": {
+          "business": {
+            "$ref": "#/components/schemas/InvitationBusinessDto"
+          },
+          "email": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "inviterName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "roleLabel": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "accepted",
+              "expired",
+              "cancelled"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "email",
+          "role",
+          "roleLabel",
+          "business",
+          "inviterName",
+          "expiresAt"
+        ],
+        "type": "object"
+      },
+      "InvitationPreviewResponseDto": {
+        "properties": {
+          "invitation": {
+            "$ref": "#/components/schemas/InvitationPreviewDto"
+          }
+        },
+        "required": [
+          "invitation"
+        ],
+        "type": "object"
+      },
       "InviteFranchiseUserDto": {
         "properties": {
           "email": {
@@ -5195,20 +5547,26 @@
       "InviteTeamMemberDto": {
         "properties": {
           "customPermissions": {
+            "description": "A narrower set than the role's defaults (\"Customise access\"). Omit for the\nrole defaults; never empty. Limited to permissions the inviter holds.",
             "items": {
               "type": "string"
             },
+            "maxItems": 100,
+            "minItems": 1,
             "type": "array"
           },
           "email": {
+            "description": "The invitee's email; trimmed and lower-cased.",
             "format": "email",
+            "maxLength": 254,
             "type": "string"
           },
           "message": {
-            "maxLength": 500,
+            "description": "A note included in the invitation email.",
             "type": "string"
           },
           "role": {
+            "description": "Owners: manager, staff or accountant. Managers: staff only (BE-TEAM-05).",
             "enum": [
               "staff",
               "manager",
@@ -5399,6 +5757,95 @@
         "required": [
           "message",
           "kot"
+        ],
+        "type": "object"
+      },
+      "LeaveRequestDto": {
+        "properties": {
+          "approvedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "approvedBy": {
+            "description": "User id of whoever approved or rejected it.",
+            "nullable": true,
+            "type": "string"
+          },
+          "businessUser": {
+            "$ref": "#/components/schemas/ScheduleMemberDto"
+          },
+          "businessUserId": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "endDate": {
+            "description": "Date key (inclusive).",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "reason": {
+            "nullable": true,
+            "type": "string"
+          },
+          "startDate": {
+            "description": "Date key.",
+            "type": "string"
+          },
+          "status": {
+            "description": "`pending` | `approved` | `rejected` | `cancelled`.",
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "businessUserId",
+          "type",
+          "startDate",
+          "endDate",
+          "reason",
+          "status",
+          "approvedBy",
+          "approvedAt",
+          "createdAt",
+          "businessUser"
+        ],
+        "type": "object"
+      },
+      "LeaveRequestListResponseDto": {
+        "properties": {
+          "leaveRequests": {
+            "items": {
+              "$ref": "#/components/schemas/LeaveRequestDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "leaveRequests"
+        ],
+        "type": "object"
+      },
+      "LeaveRequestResponseDto": {
+        "properties": {
+          "leaveRequest": {
+            "$ref": "#/components/schemas/LeaveRequestDto"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "leaveRequest"
         ],
         "type": "object"
       },
@@ -5600,6 +6047,39 @@
         },
         "required": [
           "updatedAt"
+        ],
+        "type": "object"
+      },
+      "ManagerPinStatusDto": {
+        "properties": {
+          "allowed": {
+            "description": "Managers and owners with a membership here may hold a PIN.",
+            "type": "boolean"
+          },
+          "locked": {
+            "type": "boolean"
+          },
+          "lockedUntil": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "set": {
+            "type": "boolean"
+          },
+          "setAt": {
+            "description": "When it was last set or changed.",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "set",
+          "setAt",
+          "locked",
+          "lockedUntil",
+          "allowed"
         ],
         "type": "object"
       },
@@ -6115,6 +6595,59 @@
         },
         "required": [
           "subscription"
+        ],
+        "type": "object"
+      },
+      "OnDutyEntryDto": {
+        "properties": {
+          "businessUserId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "clockInAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "image": {
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "nullable": true,
+            "type": "string"
+          },
+          "shiftId": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "shiftId",
+          "businessUserId",
+          "userId",
+          "name",
+          "image",
+          "clockInAt"
+        ],
+        "type": "object"
+      },
+      "OnDutyResponseDto": {
+        "properties": {
+          "count": {
+            "type": "number"
+          },
+          "shifts": {
+            "items": {
+              "$ref": "#/components/schemas/OnDutyEntryDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "shifts"
         ],
         "type": "object"
       },
@@ -7663,6 +8196,124 @@
         ],
         "type": "object"
       },
+      "OvertimeEntryDto": {
+        "properties": {
+          "approved": {
+            "type": "boolean"
+          },
+          "extraMinutes": {
+            "type": "number"
+          },
+          "id": {
+            "type": "string"
+          },
+          "rate": {
+            "nullable": true,
+            "type": "string"
+          },
+          "shift": {
+            "$ref": "#/components/schemas/OvertimeShiftRefDto"
+          }
+        },
+        "required": [
+          "id",
+          "shift",
+          "extraMinutes",
+          "rate",
+          "approved"
+        ],
+        "type": "object"
+      },
+      "OvertimeReportDto": {
+        "properties": {
+          "endDate": {
+            "type": "string"
+          },
+          "staffOvertime": {
+            "items": {
+              "$ref": "#/components/schemas/OvertimeStaffDto"
+            },
+            "type": "array"
+          },
+          "startDate": {
+            "type": "string"
+          },
+          "totalOvertimeMinutes": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "startDate",
+          "endDate",
+          "totalOvertimeMinutes",
+          "staffOvertime"
+        ],
+        "type": "object"
+      },
+      "OvertimeReportResponseDto": {
+        "properties": {
+          "report": {
+            "$ref": "#/components/schemas/OvertimeReportDto"
+          }
+        },
+        "required": [
+          "report"
+        ],
+        "type": "object"
+      },
+      "OvertimeShiftRefDto": {
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "endTime": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "startTime": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "date",
+          "startTime",
+          "endTime"
+        ],
+        "type": "object"
+      },
+      "OvertimeStaffDto": {
+        "properties": {
+          "businessUser": {
+            "$ref": "#/components/schemas/ScheduleMemberDto"
+          },
+          "businessUserId": {
+            "type": "string"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/OvertimeEntryDto"
+            },
+            "type": "array"
+          },
+          "totalExtraHours": {
+            "type": "number"
+          },
+          "totalExtraMinutes": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "businessUserId",
+          "businessUser",
+          "totalExtraMinutes",
+          "totalExtraHours",
+          "entries"
+        ],
+        "type": "object"
+      },
       "PaymentCustomerInfoDto": {
         "properties": {
           "email": {
@@ -8561,6 +9212,43 @@
         ],
         "type": "object"
       },
+      "RosterEntryDto": {
+        "properties": {
+          "businessUser": {
+            "$ref": "#/components/schemas/ScheduleMemberDto"
+          },
+          "businessUserId": {
+            "type": "string"
+          },
+          "shifts": {
+            "description": "This member's non-cancelled shifts in the range, by date then start.",
+            "items": {
+              "$ref": "#/components/schemas/ScheduleShiftDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "businessUserId",
+          "businessUser",
+          "shifts"
+        ],
+        "type": "object"
+      },
+      "RosterResponseDto": {
+        "properties": {
+          "roster": {
+            "items": {
+              "$ref": "#/components/schemas/RosterEntryDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "roster"
+        ],
+        "type": "object"
+      },
       "SalesTaxConfigDto": {
         "properties": {
           "nexusStates": {
@@ -8661,6 +9349,122 @@
         "required": [
           "barcode",
           "quantity"
+        ],
+        "type": "object"
+      },
+      "ScheduleMemberDto": {
+        "properties": {
+          "id": {
+            "description": "`BusinessUser` id.",
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "user": {
+            "$ref": "#/components/schemas/ScheduleMemberUserDto"
+          }
+        },
+        "required": [
+          "id",
+          "role",
+          "user"
+        ],
+        "type": "object"
+      },
+      "ScheduleMemberUserDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "ScheduleShiftDto": {
+        "properties": {
+          "breakMinutes": {
+            "type": "number"
+          },
+          "businessUser": {
+            "$ref": "#/components/schemas/ScheduleMemberDto"
+          },
+          "businessUserId": {
+            "type": "string"
+          },
+          "date": {
+            "description": "Date key, `YYYY-MM-DD`.",
+            "type": "string"
+          },
+          "endTime": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "notes": {
+            "nullable": true,
+            "type": "string"
+          },
+          "overnight": {
+            "description": "End at or before start: the shift ends the next day.",
+            "type": "boolean"
+          },
+          "startTime": {
+            "type": "string"
+          },
+          "status": {
+            "description": "`scheduled` | `cancelled`.",
+            "type": "string"
+          },
+          "template": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ShiftTemplateRefDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "templateId": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "businessUserId",
+          "templateId",
+          "date",
+          "startTime",
+          "endTime",
+          "breakMinutes",
+          "status",
+          "notes",
+          "overnight",
+          "template"
+        ],
+        "type": "object"
+      },
+      "ScheduleShiftResponseDto": {
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "shift": {
+            "$ref": "#/components/schemas/ScheduleShiftDto"
+          }
+        },
+        "required": [
+          "message",
+          "shift"
         ],
         "type": "object"
       },
@@ -8788,7 +9592,7 @@
             "type": "string"
           },
           "pin": {
-            "description": "The new PIN: 4 to 8 digits.",
+            "description": "The new PIN: 4 to 6 digits, not a repeated or sequential run.",
             "type": "string"
           }
         },
@@ -8814,6 +9618,137 @@
             "type": "number"
           }
         },
+        "type": "object"
+      },
+      "ShiftConflictDto": {
+        "properties": {
+          "date": {
+            "description": "Date key of the clashing shift.",
+            "type": "string"
+          },
+          "endTime": {
+            "type": "string"
+          },
+          "shiftId": {
+            "type": "string"
+          },
+          "startTime": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "shiftId",
+          "date",
+          "startTime",
+          "endTime"
+        ],
+        "type": "object"
+      },
+      "ShiftTemplateDeletedResponseDto": {
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "unlinkedShifts": {
+            "description": "Shifts that pointed at the template and were unlinked.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "message",
+          "unlinkedShifts"
+        ],
+        "type": "object"
+      },
+      "ShiftTemplateDto": {
+        "properties": {
+          "breakMinutes": {
+            "type": "number"
+          },
+          "color": {
+            "nullable": true,
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "endTime": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "startTime": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "startTime",
+          "endTime",
+          "breakMinutes",
+          "color",
+          "createdAt",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "ShiftTemplateListResponseDto": {
+        "properties": {
+          "templates": {
+            "items": {
+              "$ref": "#/components/schemas/ShiftTemplateDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "templates"
+        ],
+        "type": "object"
+      },
+      "ShiftTemplateRefDto": {
+        "properties": {
+          "color": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "color"
+        ],
+        "type": "object"
+      },
+      "ShiftTemplateResponseDto": {
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "template": {
+            "$ref": "#/components/schemas/ShiftTemplateDto"
+          }
+        },
+        "required": [
+          "message",
+          "template"
+        ],
         "type": "object"
       },
       "SplitOrderDto": {
@@ -9112,6 +10047,7 @@
       "SuspendMemberDto": {
         "properties": {
           "reason": {
+            "description": "Why, for the audit trail (BE-TEAM-16: at most 500 characters).",
             "type": "string"
           }
         },
@@ -9328,6 +10264,451 @@
           "invoicePrefix",
           "financialYearStart",
           "version"
+        ],
+        "type": "object"
+      },
+      "TeamInvitationDto": {
+        "properties": {
+          "acceptedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "invitedBy": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TeamInvitationInviterDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "permissions": {
+            "description": "The custom set chosen at invite; `[]` = role defaults.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "role": {
+            "type": "string"
+          },
+          "sentAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "description": "`expired` once past `expiresAt`, even before a sweep.",
+            "enum": [
+              "pending",
+              "accepted",
+              "expired",
+              "cancelled"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "id",
+          "email",
+          "role",
+          "permissions",
+          "invitedBy",
+          "sentAt",
+          "expiresAt",
+          "acceptedAt",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "TeamInvitationInviterDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "TeamInvitationListResponseDto": {
+        "properties": {
+          "invitations": {
+            "items": {
+              "$ref": "#/components/schemas/TeamInvitationDto"
+            },
+            "type": "array"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "invitations",
+          "total"
+        ],
+        "type": "object"
+      },
+      "TeamInvitationResponseDto": {
+        "properties": {
+          "invitation": {
+            "$ref": "#/components/schemas/TeamInvitationDto"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "invitation"
+        ],
+        "type": "object"
+      },
+      "TeamLeaveResponseDto": {
+        "properties": {
+          "left": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "left"
+        ],
+        "type": "object"
+      },
+      "TeamMemberDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "joinedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "permissions": {
+            "description": "The stored list (`[]` = role defaults). Managers and owners, and the\ncaller's own row only. Use the role defaults from `GET team/permissions`\nto compute effective access.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "pin": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TeamMemberPinDto"
+              }
+            ],
+            "description": "`GET team/:id` for managers and owners."
+          },
+          "role": {
+            "type": "string"
+          },
+          "status": {
+            "description": "active | suspended | inactive | removed",
+            "type": "string"
+          },
+          "user": {
+            "$ref": "#/components/schemas/TeamMemberUserDto"
+          },
+          "userId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "userId",
+          "role",
+          "status",
+          "joinedAt",
+          "user"
+        ],
+        "type": "object"
+      },
+      "TeamMemberListResponseDto": {
+        "properties": {
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/TeamMemberDto"
+            },
+            "type": "array"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "members",
+          "total"
+        ],
+        "type": "object"
+      },
+      "TeamMemberPinDto": {
+        "properties": {
+          "locked": {
+            "type": "boolean"
+          },
+          "set": {
+            "type": "boolean"
+          },
+          "setAt": {
+            "description": "When the PIN was last set or changed.",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "set",
+          "setAt",
+          "locked"
+        ],
+        "type": "object"
+      },
+      "TeamMemberResponseDto": {
+        "properties": {
+          "member": {
+            "$ref": "#/components/schemas/TeamMemberDto"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "member"
+        ],
+        "type": "object"
+      },
+      "TeamMemberUserDto": {
+        "properties": {
+          "email": {
+            "description": "Managers and owners, and the caller's own row only.",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "image": {
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "image"
+        ],
+        "type": "object"
+      },
+      "TeamMessageResponseDto": {
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "type": "object"
+      },
+      "TeamPermissionCategoryDto": {
+        "properties": {
+          "businessLabel": {
+            "description": "The business's own word for the resource (\"Orders\"), when it differs.",
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "permissions": {
+            "items": {
+              "$ref": "#/components/schemas/TeamPermissionItemDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "category",
+          "label",
+          "permissions"
+        ],
+        "type": "object"
+      },
+      "TeamPermissionItemDto": {
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label"
+        ],
+        "type": "object"
+      },
+      "TeamPermissionTreeResponseDto": {
+        "properties": {
+          "assignableRoles": {
+            "description": "The roles the caller may assign (BE-TEAM-05).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/TeamPermissionCategoryDto"
+            },
+            "type": "array"
+          },
+          "roleDefaults": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "object"
+          },
+          "roles": {
+            "items": {
+              "$ref": "#/components/schemas/TeamRoleRefDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "roleDefaults",
+          "categories",
+          "roles",
+          "assignableRoles"
+        ],
+        "type": "object"
+      },
+      "TeamRoleInfoDto": {
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "displayName",
+          "description"
+        ],
+        "type": "object"
+      },
+      "TeamRoleRefDto": {
+        "properties": {
+          "displayName": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "displayName"
+        ],
+        "type": "object"
+      },
+      "TeamRolesResponseDto": {
+        "properties": {
+          "roles": {
+            "items": {
+              "$ref": "#/components/schemas/TeamRoleInfoDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "roles"
+        ],
+        "type": "object"
+      },
+      "TeamStatsDto": {
+        "properties": {
+          "active": {
+            "type": "number"
+          },
+          "byRole": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object"
+          },
+          "onDuty": {
+            "description": "Open clock shifts right now.",
+            "type": "number"
+          },
+          "pendingInvitations": {
+            "description": "Pending, unexpired invitations.",
+            "type": "number"
+          },
+          "suspended": {
+            "type": "number"
+          },
+          "total": {
+            "description": "Members, excluding removed ones.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "byRole",
+          "total",
+          "active",
+          "suspended",
+          "pendingInvitations",
+          "onDuty"
+        ],
+        "type": "object"
+      },
+      "TeamStatsResponseDto": {
+        "properties": {
+          "stats": {
+            "$ref": "#/components/schemas/TeamStatsDto"
+          }
+        },
+        "required": [
+          "stats"
         ],
         "type": "object"
       },
@@ -10321,6 +11702,7 @@
             "items": {
               "type": "string"
             },
+            "maxItems": 100,
             "minItems": 1,
             "type": "array"
           },
@@ -10912,6 +12294,61 @@
         },
         "type": "object"
       },
+      "UpdateShiftDto": {
+        "properties": {
+          "breakMinutes": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "businessUserId": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string"
+          },
+          "endTime": {
+            "type": "string"
+          },
+          "notes": {
+            "maxLength": 500,
+            "type": "string"
+          },
+          "startTime": {
+            "type": "string"
+          },
+          "templateId": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "UpdateShiftTemplateDto": {
+        "properties": {
+          "breakMinutes": {
+            "description": "0–120, and shorter than the shift.",
+            "minimum": 0,
+            "type": "number"
+          },
+          "color": {
+            "maxLength": 20,
+            "type": "string"
+          },
+          "endTime": {
+            "description": "`HH:mm`, 24 h; at or before `startTime` means it ends the next day.",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "startTime": {
+            "description": "`HH:mm`, 24 h.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "UpdateStationDto": {
         "properties": {
           "categoryIds": {
@@ -11142,6 +12579,7 @@
             "items": {
               "type": "string"
             },
+            "maxItems": 100,
             "minItems": 1,
             "type": "array"
           },
@@ -19126,6 +20564,37 @@
         ]
       }
     },
+    "/api/v1/business/{businessId}/manager-pin/status": {
+      "get": {
+        "operationId": "ManagerApprovalController_getOwnStatus",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagerPinStatusDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The caller's own PIN state: set, when, locked (BE-TEAM-28).",
+        "tags": [
+          "ManagerApproval"
+        ]
+      }
+    },
     "/api/v1/business/{businessId}/manager-pin/{memberId}": {
       "delete": {
         "operationId": "ManagerApprovalController_resetPin",
@@ -24708,7 +26177,7 @@
           {
             "in": "query",
             "name": "excludeShiftId",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -24716,6 +26185,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictCheckResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -24735,10 +26211,47 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "approved",
+                "cancelled",
+                "pending",
+                "rejected"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "startDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "endDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveRequestListResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -24769,7 +26282,14 @@
           "required": true
         },
         "responses": {
-          "201": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveRequestResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -24801,9 +26321,55 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveRequestResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "tags": [
+          "Schedule"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/schedule/leave-requests/{id}/cancel": {
+      "patch": {
+        "operationId": "ScheduleController_cancelLeaveRequest",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveRequestResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The requester withdraws their own pending request.",
         "tags": [
           "Schedule"
         ]
@@ -24832,6 +26398,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveRequestResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -24871,6 +26444,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OvertimeReportResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -24910,6 +26490,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RosterResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -24942,7 +26529,14 @@
           "required": true
         },
         "responses": {
-          "201": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleShiftResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -24975,7 +26569,99 @@
           "required": true
         },
         "responses": {
-          "201": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkShiftResultDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Schedule"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/schedule/shifts/{id}": {
+      "delete": {
+        "operationId": "ScheduleController_cancelShift",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleShiftResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Cancels the shift (kept with `status: 'cancelled'`); twice → 409 SHIFT_NOT_EDITABLE.",
+        "tags": [
+          "Schedule"
+        ]
+      },
+      "patch": {
+        "operationId": "ScheduleController_updateShift",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateShiftDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleShiftResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -24999,6 +26685,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShiftTemplateListResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -25029,7 +26722,99 @@
           "required": true
         },
         "responses": {
-          "201": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShiftTemplateResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Schedule"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/schedule/templates/{id}": {
+      "delete": {
+        "operationId": "ScheduleController_deleteTemplate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShiftTemplateDeletedResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Deletes the template; shifts that used it keep their times (unlinked).",
+        "tags": [
+          "Schedule"
+        ]
+      },
+      "patch": {
+        "operationId": "ScheduleController_updateTemplate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateShiftTemplateDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShiftTemplateResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -25922,56 +27707,56 @@
           },
           {
             "in": "query",
-            "name": "limit",
-            "required": true,
+            "name": "status",
+            "required": false,
             "schema": {
+              "enum": [
+                "active",
+                "suspended",
+                "inactive"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Case-insensitive match on name (and email, for managers and owners).",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "offset",
-            "required": true,
+            "name": "limit",
+            "required": false,
             "schema": {
-              "type": "string"
+              "maximum": 100,
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "minimum": 0,
+              "type": "number"
             }
           }
         ],
         "responses": {
           "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "Team"
-        ]
-      }
-    },
-    "/api/v1/business/{businessId}/team/add": {
-      "post": {
-        "operationId": "TeamController_addExistingUser",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "businessId",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AddExistingUserDto"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamMemberListResponseDto"
+                }
               }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
+            },
             "description": ""
           }
         },
@@ -25995,6 +27780,127 @@
         ],
         "responses": {
           "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Team"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/team/invitations": {
+      "get": {
+        "operationId": "TeamController_listInvitations",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "expired",
+                "cancelled",
+                "pending",
+                "all",
+                "accepted"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamInvitationListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Team"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/team/invitations/{invitationId}": {
+      "delete": {
+        "operationId": "TeamController_cancelInvitation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "invitationId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamInvitationResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Team"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/team/invitations/{invitationId}/resend": {
+      "post": {
+        "operationId": "TeamController_resendInvitation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "invitationId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamInvitationResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -26027,7 +27933,45 @@
           "required": true
         },
         "responses": {
-          "201": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamInvitationResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Invite by email (BE-TEAM-06/-07). New and existing accounts both get an\naccept link; nobody is added here, and the response is the same either way.",
+        "tags": [
+          "Team"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/team/me/leave": {
+      "post": {
+        "operationId": "TeamController_leave",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamLeaveResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -26051,9 +27995,17 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamPermissionTreeResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "summary": "The permission tree in the business's words (BE-TEAM-03: franchise owners too).",
         "tags": [
           "Team"
         ]
@@ -26062,6 +28014,27 @@
     "/api/v1/business/{businessId}/team/roles": {
       "get": {
         "operationId": "TeamController_getRoles",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamRolesResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Team"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/team/shifts/active": {
+      "get": {
+        "operationId": "TeamController_getActiveShifts",
         "parameters": [
           {
             "in": "path",
@@ -26074,9 +28047,17 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnDutyResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "summary": "Who is on duty now (BE-TEAM-13).",
         "tags": [
           "Team"
         ]
@@ -26096,7 +28077,14 @@
           }
         ],
         "responses": {
-          "201": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClockShiftResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -26129,7 +28117,14 @@
           "required": true
         },
         "responses": {
-          "201": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClockShiftResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -26153,6 +28148,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrentClockResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -26175,6 +28177,32 @@
           },
           {
             "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "One member's history, by membership id.",
+            "in": "query",
+            "name": "businessUserId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "One member's history, by user id (older clients).",
+            "in": "query",
             "name": "userId",
             "required": false,
             "schema": {
@@ -26186,7 +28214,9 @@
             "name": "limit",
             "required": false,
             "schema": {
-              "type": "string"
+              "maximum": 200,
+              "minimum": 1,
+              "type": "number"
             }
           },
           {
@@ -26194,15 +28224,114 @@
             "name": "offset",
             "required": false,
             "schema": {
-              "type": "string"
+              "minimum": 0,
+              "type": "number"
             }
           }
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClockHistoryResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "summary": "Attendance history by business-day bounds and member (BE-TEAM-14).",
+        "tags": [
+          "Team"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/team/shifts/mine": {
+      "get": {
+        "operationId": "TeamController_getMyShifts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "maximum": 20,
+              "minimum": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClockHistoryResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The caller's own recent clock entries.",
+        "tags": [
+          "Team"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/team/shifts/{shiftId}": {
+      "patch": {
+        "operationId": "TeamController_correctShift",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "shiftId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CorrectClockShiftDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClockShiftResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "A manager corrects a clock entry, with a reason (BE-TEAM-15).",
         "tags": [
           "Team"
         ]
@@ -26223,6 +28352,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamStatsResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -26254,9 +28390,17 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamMessageResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "summary": "Remove: soft, keeps history, cancels future shifts (BE-TEAM-11, D11).",
         "tags": [
           "Team"
         ]
@@ -26283,6 +28427,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamMemberResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -26322,9 +28473,17 @@
         },
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamMemberResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "summary": "The manager path: staff and accountant rows only (owners use the routes below).",
         "tags": [
           "Team"
         ]
@@ -26363,6 +28522,13 @@
         },
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamMemberResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -26393,7 +28559,14 @@
           }
         ],
         "responses": {
-          "201": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamMemberResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -26435,6 +28608,13 @@
         },
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamMemberResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -26475,7 +28655,14 @@
           "required": true
         },
         "responses": {
-          "201": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamMemberResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -27649,6 +29836,66 @@
         },
         "tags": [
           "Franchise"
+        ]
+      }
+    },
+    "/api/v1/invitations/{token}": {
+      "get": {
+        "operationId": "InvitationController_preview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationPreviewResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Invitation"
+        ]
+      }
+    },
+    "/api/v1/invitations/{token}/accept": {
+      "post": {
+        "operationId": "InvitationController_accept",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationAcceptResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Invitation"
         ]
       }
     },
