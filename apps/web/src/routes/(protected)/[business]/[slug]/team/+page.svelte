@@ -32,6 +32,7 @@
   import MemberSheet from '$lib/team/MemberSheet.svelte';
   import { activeOwners, memberActions } from '$lib/team/rules';
   import StatusDialogs, { type PendingAction } from '$lib/team/StatusDialogs.svelte';
+  import { rosterQuery, upcomingRange } from '$lib/team/schedule';
   import {
     getTeamWorkspace,
     invitationsQuery,
@@ -120,6 +121,13 @@
 
   const openMember = (id: string) => setParams({ member: id });
   let action = $state<PendingAction | null>(null);
+  // The remove dialog states how many upcoming shifts get cancelled (BE-TEAM-11).
+  const upcoming = createQuery(() => rosterQuery(w, upcomingRange(w.today()), action?.kind === 'remove'));
+  const removeUpcoming = $derived(
+    action?.kind === 'remove' && upcoming.data
+      ? (upcoming.data.find((e) => e.businessUserId === action?.member.id)?.shifts.length ?? 0)
+      : null,
+  );
 
   // ── Invitations ──
   let cancelTarget = $state<TeamInvitation | null>(null);
@@ -405,6 +413,7 @@
 <StatusDialogs
   {w}
   bind:action
+  upcomingShifts={removeUpcoming}
   onDone={(kind) => {
     if (kind === 'remove') setParams({ member: null });
   }}

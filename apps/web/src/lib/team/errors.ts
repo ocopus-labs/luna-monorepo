@@ -65,6 +65,28 @@ export function teamErrorMessage(
         return 'That isn’t your current PIN.';
       case 'MANAGER_PIN_LOCKED':
         return 'Too many wrong PINs. Try again in 15 minutes, or ask an owner to reset it.';
+      case 'SHIFT_MEMBER_INVALID':
+        return 'That person isn’t an active member of the team any more.';
+      case 'SHIFT_CONFLICT':
+        return 'This overlaps another shift for the same person.';
+      case 'SHIFT_ZERO_LENGTH':
+        return 'A shift needs a start and an end.';
+      case 'SHIFT_BREAK_TOO_LONG':
+        return 'The break must be shorter than the shift, and at most 120 minutes.';
+      case 'SHIFT_NOT_EDITABLE':
+        return 'This shift was cancelled meanwhile.';
+      case 'LEAVE_NOT_PENDING': {
+        const status = (details as { status?: string }).status;
+        return status === 'approved'
+          ? 'Already approved.'
+          : status === 'rejected'
+            ? 'Already rejected.'
+            : status === 'cancelled'
+              ? 'Withdrawn by the person who asked.'
+              : 'This request was already decided.';
+      }
+      case 'LEAVE_SELF_APPROVAL':
+        return 'Ask another manager or an owner to decide your own leave.';
       case 'INVITATION_NOT_PENDING':
         return 'This invitation is no longer pending.';
       default:

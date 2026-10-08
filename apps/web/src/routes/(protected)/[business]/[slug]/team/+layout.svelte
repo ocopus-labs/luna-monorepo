@@ -10,6 +10,7 @@
   import { publicEnv } from '$lib/env';
   import { teamPage } from '$lib/team/access';
   import InviteDialog from '$lib/team/InviteDialog.svelte';
+  import { leaveQuery } from '$lib/team/schedule';
   import {
     businessToday,
     onDutyQuery,
@@ -21,8 +22,9 @@
   /**
    * The Team workspace (team-brief §4, D1): one "Team" header with the
    * stats strip (MANAGER+, from `GET team/stats` + on duty, never from the
-   * loaded page) and route tabs Members · Attendance. Tabs hide per role;
-   * with one tab left the bar hides. Rota and Leave land with phase C.
+   * loaded page) and route tabs Members · Attendance · Rota · Leave. Tabs
+   * hide per role and feature (Rota and Leave need `scheduling`); with one
+   * tab left the bar hides. The Leave tab counts pending requests (MANAGER+).
    */
   let { data, children }: LayoutProps = $props();
   const t = $derived(teamPage(data));
@@ -44,6 +46,9 @@
 
   const stats = createQuery(() => ({ ...teamStatsQuery(workspace), enabled: !!t?.access.stats }));
   const onDuty = createQuery(() => ({ ...onDutyQuery(workspace), enabled: !!t?.access.onDuty }));
+  const pendingLeave = createQuery(() => ({
+    ...leaveQuery(workspace, { status: 'pending' }, !!t?.access.schedule.decideLeave),
+  }));
 
   const base = $derived(t ? `${t.tenant}/team` : '');
   const path = $derived(page.url.pathname.replace(/\/+$/, ''));
@@ -60,6 +65,21 @@
                   count: onDuty.data ? onDuty.data.count : null,
                   countLabel: 'on duty',
                   current: path === `${base}/attendance`,
+                },
+              ]
+            : []),
+          ...(t.access.schedule.rota
+            ? [{ href: `${base}/schedule`, label: 'Rota', current: path === `${base}/schedule` }]
+            : []),
+          ...(t.access.schedule.leave
+            ? [
+                {
+                  href: `${base}/leave`,
+                  label: 'Leave',
+                  count: t.access.schedule.decideLeave && pendingLeave.data ? pendingLeave.data.length || null : null,
+                  countLabel: 'pending',
+                  attention: true,
+                  current: path === `${base}/leave`,
                 },
               ]
             : []),

@@ -234,3 +234,56 @@ describe('detectConflicts — times it cannot read', () => {
     expect(await conflicts(existing, TUE, '08:00', '18:00')).toEqual([]);
   });
 });
+
+describe('createLeaveRequest — tenant scope', () => {
+  function leaveService(member: { id: string } | null) {
+    const findFirst = jest.fn().mockResolvedValue(member);
+    const create = jest.fn().mockResolvedValue({
+      id: 'leave-1',
+      businessUserId: STAFF,
+      type: 'Annual',
+      startDate: day(MON),
+      endDate: day(TUE),
+      reason: null,
+      status: 'pending',
+      approvedBy: null,
+      approvedAt: null,
+      createdAt: new Date(),
+      businessUser: {
+        id: STAFF,
+        role: 'staff',
+        user: { id: 'u-1', name: 'P' },
+      },
+    });
+    const prisma = {
+      businessUser: { findFirst },
+      leaveRequest: { create },
+    } as unknown as PrismaService;
+    const audit = { create: jest.fn() } as unknown as AuditLogService;
+    return { service: new ScheduleService(prisma, audit), findFirst, create };
+  }
+
+  const dto = { type: 'Annual', startDate: MON, endDate: TUE };
+
+  it('files leave for an active member of this business', async () => {
+    const { service, findFirst, create } = leaveService({ id: STAFF });
+    const leave = await service.createLeaveRequest(REST, STAFF, dto, 'u-1');
+    expect(leave.startDate).toBe(MON);
+    expect(findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: STAFF, restaurantId: REST, status: 'active' },
+      }),
+    );
+    expect(create).toHaveBeenCalled();
+  });
+
+  it('refuses a member of another business, and writes nothing', async () => {
+    const { service, create } = leaveService(null);
+    await expect(
+      service.createLeaveRequest(REST, 'bu-of-business-b', dto, 'u-1'),
+    ).rejects.toMatchObject({
+      response: { code: 'SHIFT_MEMBER_INVALID' },
+    });
+    expect(create).not.toHaveBeenCalled();
+  });
+});

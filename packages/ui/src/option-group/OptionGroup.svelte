@@ -5,6 +5,11 @@
     /** A muted second line (the price delta, "+₹40"); omit when free. */
     detail?: string;
     disabled?: boolean;
+    /**
+     * Round options only: a colour class (`bg-chart-3`) drawn as a swatch in
+     * place of the label, which stays the accessible name (template colours).
+     */
+    swatch?: string;
   }
 </script>
 
@@ -79,7 +84,10 @@
 </script>
 
 {#snippet body(option: OptionChoice, on: boolean)}
-  {#if size === 'round'}
+  {#if size === 'round' && option.swatch}
+    <span class={cn('size-5 rounded-full', option.swatch)} aria-hidden="true"></span>
+    <span class="sr-only">{option.label}</span>
+  {:else if size === 'round'}
     {option.label}
   {:else}
     <span class="text-[0.9375rem] leading-5 font-medium">{option.label}</span>

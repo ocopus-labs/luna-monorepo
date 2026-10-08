@@ -24,12 +24,12 @@ export * from './schedule-response.dto';
 export const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 /** A business date key, `YYYY-MM-DD` (never a full instant: BE-TEAM-21). */
 export const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
-/** Longest break a shift or template may carry (BE-TEAM-21). */
-export const SHIFT_BREAK_MAX = 120;
-/** Most shifts one bulk request may carry (BE-TEAM-22). */
-export const BULK_SHIFT_MAX = 200;
-/** Widest roster / overtime range, in days (BE-TEAM-24). */
-export const SCHEDULE_RANGE_MAX_DAYS = 42;
+/** Break, bulk and range limits (BE-TEAM-21, -22, -24), shared with the web app. */
+export {
+  SHIFT_BREAK_MAX,
+  BULK_SHIFT_MAX,
+  SCHEDULE_RANGE_MAX_DAYS,
+} from '@ocopus/domain';
 
 // Literal limits (not the constants above) so the swagger plugin puts them in the contract.
 const DATE_KEY_MESSAGE = (field: string) =>

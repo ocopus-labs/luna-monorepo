@@ -155,6 +155,11 @@ export const ICON_REGISTRY = {
   reactivate: 'user-check-rounded',
   'leave-business': 'logout-3',
   invite: 'letter',
+  // Rota and leave (PRD 11 phase C)
+  rota: 'calendar-mark',
+  leave: 'sun-fog',
+  template: 'layers-minimalistic',
+  'copy-week': 'copy',
   // Orders and the kitchen display (PRD 04)
   'sound-on': 'volume-loud',
   'sound-off': 'volume-cross',
