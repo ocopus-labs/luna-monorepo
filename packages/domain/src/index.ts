@@ -20,3 +20,4 @@ export * from './palettes';
 export * from './preferences';
 export * from './tables';
 export * from './floor-geometry';
+export * from './delivery';
