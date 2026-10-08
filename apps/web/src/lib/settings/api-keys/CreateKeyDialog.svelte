@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { scopeLabel } from './labels';
   import {
     ApiError,
     createApiKey,
@@ -52,12 +53,12 @@
 
   const labels = $derived(RESOURCE_LABELS[ws.type] ?? RESOURCE_LABELS.restaurant ?? {});
   const groups = $derived.by(() => {
-    const map = new Map<string, string[]>();
+    const byResource: Record<string, string[]> = {};
     for (const p of grantable.data?.permissions ?? []) {
       const resource = p.split(':')[0] ?? p;
-      map.set(resource, [...(map.get(resource) ?? []), p]);
+      (byResource[resource] ??= []).push(p);
     }
-    return [...map.entries()].map(([resource, perms]) => ({
+    return Object.entries(byResource).map(([resource, perms]) => ({
       resource,
       label:
         (labels as Record<string, string>)[resource] ??
@@ -66,6 +67,8 @@
     }));
   });
   const selectable = $derived((grantable.data?.scopes ?? []).filter((s) => s !== 'destructive'));
+  // "Select all" never includes `destructive`; one test for label and action.
+  const allScopes = $derived(selectable.length > 0 && selectable.every((s) => scopes.includes(s)));
 
   const errors = $derived({
     name: !name.trim() ? 'Give the key a name.' : name.length > 100 ? 'Keep it to 100 characters.' : '',
@@ -161,15 +164,21 @@
           </Field.Root>
         </div>
 
-        <fieldset class="flex flex-col gap-2">
-          <div class="flex items-center justify-between gap-3">
-            <legend class="text-sm font-medium text-foreground">Scopes</legend>
+        <fieldset
+          class="flex flex-col gap-2"
+          aria-describedby={shown.scopes ? 'key-scopes-error' : undefined}
+        >
+          <legend class="float-left text-sm font-medium text-foreground">Scopes</legend>
+          <div class="flex justify-end">
             <Button
               variant="ghost"
               size="sm"
-              onclick={() => (scopes = scopes.length >= selectable.length ? [] : [...selectable])}
+              onclick={() =>
+                (scopes = allScopes
+                  ? scopes.filter((s) => s === 'destructive')
+                  : [...new Set([...scopes, ...selectable])])}
             >
-              {scopes.filter((s) => s !== 'destructive').length >= selectable.length ? 'Clear' : 'Select all'}
+              {allScopes ? 'Clear' : 'Select all'}
             </Button>
           </div>
           <div class="grid grid-cols-2 gap-x-4 gap-y-1 sm:grid-cols-3">
@@ -179,18 +188,21 @@
                   checked={scopes.includes(scope)}
                   onCheckedChange={(v) => (scopes = toggle(scopes, scope, v === true))}
                 />
-                <Field.Label class="text-sm font-normal">
-                  {scope === 'destructive' ? 'Destructive actions' : scope.replace(/-/g, ' ')}
-                </Field.Label>
+                <Field.Label class="text-sm font-normal">{scopeLabel(scope)}</Field.Label>
               </Field.Root>
             {/each}
           </div>
-          {#if shown.scopes}<p class="text-sm font-medium text-destructive">{shown.scopes}</p>{/if}
+          {#if shown.scopes}<p id="key-scopes-error" class="text-sm font-medium text-destructive">
+              {shown.scopes}
+            </p>{/if}
         </fieldset>
 
-        <fieldset class="flex flex-col gap-2">
-          <div class="flex items-center justify-between gap-3">
-            <legend class="text-sm font-medium text-foreground">Permissions</legend>
+        <fieldset
+          class="flex flex-col gap-2"
+          aria-describedby={shown.permissions ? 'key-perms-error' : undefined}
+        >
+          <legend class="float-left text-sm font-medium text-foreground">Permissions</legend>
+          <div class="flex justify-end">
             <Button
               variant="ghost"
               size="sm"
@@ -221,7 +233,9 @@
               </div>
             {/each}
           </div>
-          {#if shown.permissions}<p class="text-sm font-medium text-destructive">{shown.permissions}</p>{/if}
+          {#if shown.permissions}<p id="key-perms-error" class="text-sm font-medium text-destructive">
+              {shown.permissions}
+            </p>{/if}
         </fieldset>
 
         {#if failure}<p class="text-sm font-medium text-destructive" role="alert">{failure}</p>{/if}

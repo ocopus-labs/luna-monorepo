@@ -59,7 +59,7 @@ test.describe('role gates', () => {
 
     // An owner-only URL renders the forbidden state, not a form.
     await open(page, '/appearance');
-    await expect(page.getByRole('heading', { name: /You can't change appearance/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /You can't open appearance/ })).toBeVisible();
     await expect(page.getByTestId('settings-save')).toHaveCount(0);
   });
 

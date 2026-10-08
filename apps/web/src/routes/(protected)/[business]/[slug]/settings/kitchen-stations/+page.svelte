@@ -151,7 +151,7 @@
   lead="Which kitchen station prints each order ticket. Every category should reach one."
 >
   {#snippet actions()}
-    {#if canEdit && stations.data}
+    {#if canEdit && stations.data && active.length > 0}
       <Button onclick={() => openSheet(null)}>Add station</Button>
     {/if}
   {/snippet}
@@ -159,10 +159,10 @@
 
 {#if grace}
   <div class="pb-6">
-    <Alert tone="warning" title="Read-only during the grace period">
+    <Alert tone="warning" title="Extras are read-only">
       Kitchen stations can't be changed until the plan is renewed.
       {#snippet actions()}
-        <Button variant="outline" size="sm" href="/dashboard/billing">See plans</Button>
+        {#if ws.access.isOwner}<Button variant="outline" size="sm" href="/dashboard/billing">See plans</Button>{/if}
       {/snippet}
     </Alert>
   </div>
@@ -206,7 +206,7 @@
       icon="kitchen"
       align="start"
       title="No kitchen stations yet"
-      description="Add one per counter — Tandoor, Bar, Desserts — and pick the categories it prints."
+      description="Add one per counter, like Tandoor, Bar or Desserts, and pick the categories it prints."
     >
       {#snippet actions()}
         {#if canEdit}<Button onclick={() => openSheet(null)}>Add station</Button>{/if}
@@ -230,7 +230,7 @@
               </span>
             </div>
             {#if canEdit}
-              <div class="flex items-center gap-1">
+              <div class="flex items-center gap-2">
                 <IconButton
                   icon="arrow-up"
                   label="Move {station.name} up"

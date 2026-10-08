@@ -211,13 +211,13 @@ export function readinessSentence(status: PaymentsReadinessView['status']): stri
     case 'ready':
       return 'Online payments are ready';
     case 'webhook_secret_missing':
-      return "Webhook secret missing — payments won't be confirmed";
+      return "Webhook secret missing, so payments won't be confirmed";
     case 'secret_missing':
       return 'Secret key missing';
     case 'disabled':
       return 'Gateway is switched off';
     case 'test_mode':
-      return "Test keys only — real payments won't be taken";
+      return "Test keys only: real payments won't be taken";
     default:
       return 'No payment gateway connected';
   }

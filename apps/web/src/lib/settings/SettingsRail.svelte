@@ -6,8 +6,9 @@
   /**
    * The settings section rail (settings-brief §1.1, §2): grouped rows with a
    * quiet icon, a muted fill on the active one, and a "needs attention"
-   * marker (dot + words, never colour alone) on the rows a launch essential
-   * points at. "N of M launch essentials" heads it.
+   * marker on the rows a launch essential points at: a dot for needs
+   * attention and a check for ready (different shapes, never colour alone;
+   * the words are for screen readers). "N of M launch essentials" heads it.
    */
   interface Props {
     groups: readonly RailGroup[];
@@ -16,7 +17,8 @@
     essentials: readonly Essential[];
     /** Which rail row each essential marks. */
     marks: Partial<Record<SettingsSectionId, 'ready' | 'attention'>>;
-    onNavigate?: () => void;
+    /** Called on a row click (the mobile sheet replaces history with it). */
+    onNavigate?: (event: MouseEvent, href: string) => void;
     label?: string;
   }
 
@@ -51,7 +53,7 @@
             <a
               href="{base}{item.path}"
               aria-current={current ? 'page' : undefined}
-              onclick={() => onNavigate?.()}
+              onclick={(event) => onNavigate?.(event, `${base}${item.path}`)}
               class={cn(
                 'flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors',
                 'outline-none focus-visible:ring-2 focus-visible:ring-ring',

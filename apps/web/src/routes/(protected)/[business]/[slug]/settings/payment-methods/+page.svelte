@@ -1,7 +1,6 @@
 <script lang="ts">
   import {
     fetchUpiSettingsView,
-    readinessSentence,
     saveBusinessSettings,
     settingsKeys,
     toPresentedError,
@@ -11,11 +10,11 @@
   import { PAYMENT_TENDERS, PAYMENT_TENDER_LABELS, type PaymentTender } from '@ocopus/domain';
   import { Field, Icon, Switch } from '@ocopus/ui';
   import PageHeader from '$lib/account/PageHeader.svelte';
-  import SettingsSection from '$lib/settings/SettingsBlock.svelte';
+  import SettingsBlock from '$lib/settings/SettingsBlock.svelte';
   import { publicEnv } from '$lib/env';
   import { MANAGERS_PLUS } from '$lib/settings/access';
   import ConflictAlert from '$lib/settings/ConflictAlert.svelte';
-  import { businessQuery, readinessQuery, settingsWorkspace } from '$lib/settings/context.svelte';
+  import { businessQuery, settingsWorkspace } from '$lib/settings/context.svelte';
   import FormSkeleton from '$lib/settings/FormSkeleton.svelte';
   import { PageForms, SectionForm } from '$lib/settings/form.svelte';
   import ReadOnlyNote from '$lib/settings/ReadOnlyNote.svelte';
@@ -31,7 +30,6 @@
   const ws = settingsWorkspace();
   const env = publicEnv();
   const business = businessQuery(ws);
-  const readiness = readinessQuery(ws);
   const upi = createQuery(() => ({
     queryKey: settingsKeys.upi(ws.businessId),
     queryFn: () => fetchUpiSettingsView(ws.client, ws.businessId),
@@ -86,17 +84,6 @@
             href: `${ws.base}/payments`,
           };
     }
-    if (t === 'digital') {
-      const r = readiness.data;
-      if (!r) return null;
-      return r.ready
-        ? { ok: true, text: readinessSentence(r.status), href: null }
-        : {
-            ok: false,
-            text: `Online card payments need a payment gateway. ${readinessSentence(r.status)}.`,
-            href: ws.access.sections.credentials.read ? `${ws.base}/payments/credentials` : null,
-          };
-    }
     return null;
   }
 </script>
@@ -113,7 +100,7 @@
     retrying={business.isFetching}
   />
 {:else}
-  <SettingsSection
+  <SettingsBlock
     id="tenders"
     title="At the till"
     description="Only the methods you switch on appear on the POS payment screen."
@@ -123,7 +110,9 @@
     {:else}
       {@const draft = tenders.draft}
       <ConflictAlert form={tenders} />
-      <ul class="flex flex-col divide-y border-y" aria-label="Payment methods">
+      <fieldset aria-describedby={errors.tenders ? 'tenders-error' : undefined}>
+        <legend class="sr-only">Payment methods</legend>
+      <ul class="flex flex-col divide-y border-y">
         {#each PAYMENT_TENDERS as t (t)}
           {@const line = setupLine(t)}
           <li class="py-4">
@@ -163,23 +152,24 @@
           </li>
         {/each}
       </ul>
+      </fieldset>
       {#if errors.tenders}
-        <p class="text-sm font-medium text-destructive" role="alert">{errors.tenders}</p>
+        <p id="tenders-error" class="text-sm font-medium text-destructive" role="alert">{errors.tenders}</p>
       {/if}
       {#if !tenders.editable}<ReadOnlyNote text={MANAGERS_PLUS} />{/if}
     {/if}
-  </SettingsSection>
+  </SettingsBlock>
 
-  <SettingsSection
+  <SettingsBlock
     id="currency"
     title="Currency"
     description="Prices, bills and reports use this currency."
   >
     <p class="text-sm text-foreground">Indian Rupee (INR)</p>
-  </SettingsSection>
+  </SettingsBlock>
 
   {#if ws.access.sections.payments.read || ws.access.sections.credentials.read}
-    <SettingsSection
+    <SettingsBlock
       id="related"
       title="Online and UPI"
       description="Where UPI collection and online payment gateways are set up."
@@ -206,7 +196,7 @@
           </li>
         {/if}
       </ul>
-    </SettingsSection>
+    </SettingsBlock>
   {/if}
 
   <SaveBar {forms} />

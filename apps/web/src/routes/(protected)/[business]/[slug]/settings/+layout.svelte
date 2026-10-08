@@ -95,7 +95,7 @@
     }
     return {
       icon: 'forbidden' as const,
-      title: `You can't change ${label.toLowerCase()}`,
+      title: `You can't open ${label.toLowerCase()}`,
       body: "Your role in this business doesn't include this section. Ask an owner if you need access.",
       href: `${ws.base}${groups[0]?.items[0]?.path ?? ''}`,
       action: 'Open settings',
@@ -107,11 +107,12 @@
     if (open && !sheetOpen) pushState('', { sheet: 'settings-sections' });
     else if (!open && sheetOpen) history.back();
   }
-  function navigateFromSheet(event: MouseEvent) {
-    const anchor = (event.target as HTMLElement | null)?.closest('a');
-    if (!anchor || event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+  // From the sheet, a section replaces the sheet's history entry, so Back
+  // goes to the previous page rather than reopening the sheet.
+  function navigateFromSheet(event: MouseEvent, href: string) {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
     event.preventDefault();
-    void goto(anchor.getAttribute('href') ?? ws?.base ?? '/', { replaceState: true, state: {} });
+    void goto(href, { replaceState: true, state: {} });
   }
 </script>
 
@@ -180,8 +181,7 @@
         <Sheet.Title>Settings</Sheet.Title>
         <Sheet.Description>{ws.name}</Sheet.Description>
       </Sheet.Header>
-      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-      <div class="min-h-0 overflow-y-auto pb-6" onclick={navigateFromSheet}>
+      <div class="min-h-0 overflow-y-auto pb-6">
         <SettingsRail
           {groups}
           base={ws.base}
@@ -189,6 +189,7 @@
           {essentials}
           {marks}
           label="Settings sections"
+          onNavigate={navigateFromSheet}
         />
       </div>
     </Sheet.Content>

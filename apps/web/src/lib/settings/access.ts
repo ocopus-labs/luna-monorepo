@@ -207,3 +207,11 @@ export function visibleRail(access: SettingsAccess): RailGroup[] {
 /** "Only owners can change this." from the write roles of a section. */
 export const OWNERS_ONLY = 'Only owners can change this.';
 export const MANAGERS_PLUS = 'Only owners and managers can change this.';
+export const FEATURES_OWNERS = 'Only owners can turn features on or off.';
+
+/** Plan tiers as people read them. */
+export const TIER_LABELS: Readonly<Record<string, string>> = {
+  FREE: 'Free',
+  PRO: 'Pro',
+  ENTERPRISE: 'Enterprise',
+};

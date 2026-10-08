@@ -107,7 +107,7 @@ describe('launchEssentials (SET-FR-67)', () => {
       ['hours', false],
       ['serviceCharge', true],
     ]);
-    expect(items[0].detail).toBe("Webhook secret missing — payments won't be confirmed");
+    expect(items[0].detail).toBe("Webhook secret missing, so payments won't be confirmed");
     expect(items[3].detail).toBe('No service charge');
   });
 

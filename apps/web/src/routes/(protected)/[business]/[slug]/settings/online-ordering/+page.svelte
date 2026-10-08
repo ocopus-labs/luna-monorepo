@@ -28,7 +28,7 @@
   } from '@ocopus/ui';
   import { browser } from '$app/environment';
   import PageHeader from '$lib/account/PageHeader.svelte';
-  import SettingsSection from '$lib/settings/SettingsBlock.svelte';
+  import SettingsBlock from '$lib/settings/SettingsBlock.svelte';
   import { publicEnv } from '$lib/env';
   import { MANAGERS_PLUS } from '$lib/settings/access';
   import ConflictAlert from '$lib/settings/ConflictAlert.svelte';
@@ -187,7 +187,7 @@
 {:else}
   {@const d = form.draft}
   {@const ro = !form.editable}
-  <SettingsSection
+  <SettingsBlock
     id="store"
     title="Store"
     description="Open the storefront and choose how customers check out."
@@ -222,15 +222,14 @@
       </li>
     </ul>
 
-    <div class="flex flex-col gap-2">
-      <p class="text-sm font-medium text-foreground" id="auth-label">Customer sign-in</p>
+    <Field.Root disabled={ro}>
+      <Field.Label>Customer sign-in</Field.Label>
       <RadioGroup
         options={AUTH_OPTIONS}
         bind:value={() => (d.authEnabled ? 'google' : 'guest'), (v) => (d.authEnabled = v === 'google')}
-        aria-labelledby="auth-label"
         disabled={ro}
       />
-    </div>
+    </Field.Root>
 
     <div class="grid gap-5 sm:grid-cols-2">
       <Field.Root invalid={!!fe.minOrderAmount} disabled={ro}>
@@ -247,14 +246,16 @@
       </Field.Root>
     </div>
     {#if ro}<ReadOnlyNote text={MANAGERS_PLUS} />{/if}
-  </SettingsSection>
+  </SettingsBlock>
 
-  <SettingsSection
+  <SettingsBlock
     id="payments"
     title="Payment methods"
     description="How customers can pay for an online order."
   >
-    <ul class="flex flex-col divide-y border-y" aria-label="Payment methods">
+    <fieldset aria-describedby={fe.methods ? 'online-methods-error' : undefined}>
+      <legend class="sr-only">Payment methods</legend>
+    <ul class="flex flex-col divide-y border-y">
       {#each ONLINE_PAYMENT_METHODS as m (m)}
         {@const blocked = m === 'online' && !gatewayReady && !d.methods.includes('online')}
         <li class="py-4">
@@ -281,13 +282,16 @@
         </li>
       {/each}
     </ul>
-    {#if fe.methods}<p class="text-sm font-medium text-destructive" role="alert">{fe.methods}</p>{/if}
-  </SettingsSection>
+    </fieldset>
+    {#if fe.methods}<p id="online-methods-error" class="text-sm font-medium text-destructive" role="alert">
+        {fe.methods}
+      </p>{/if}
+  </SettingsBlock>
 
-  <SettingsSection
+  <SettingsBlock
     id="pricing"
     title="Pricing"
-    description="Online prices are your menu prices; the server works out every total."
+    description="Online prices are your menu prices."
   >
     <RateInEffect
       tax={tax.data ?? null}
@@ -295,9 +299,9 @@
       href={access.sections.tax.read ? `${ws.base}/tax` : null}
     />
     <p class="text-sm text-muted-foreground">Online orders carry no service charge.</p>
-  </SettingsSection>
+  </SettingsBlock>
 
-  <SettingsSection
+  <SettingsBlock
     id="share"
     title="Share your store"
     description="Put the link on social profiles and the QR on flyers and the counter."
@@ -309,7 +313,7 @@
     <div class="flex flex-wrap items-center gap-2">
       <CopyButton value={storeUrl} label="Copy link" size="sm" variant="outline" />
       <Button variant="outline" size="sm" href={storeUrl} target="_blank" rel="noopener">
-        <Icon name="arrow-up-right" size={16} /> Open
+        <Icon name="arrow-up-right" size={16} /> Open store <span class="sr-only">(opens in a new tab)</span>
       </Button>
     </div>
     <div class="flex flex-wrap items-end gap-4" bind:this={qrWrap}>
@@ -318,7 +322,7 @@
         <Icon name="download" size={16} /> Download PNG
       </Button>
     </div>
-  </SettingsSection>
+  </SettingsBlock>
 
   <SaveBar {forms} />
 {/if}

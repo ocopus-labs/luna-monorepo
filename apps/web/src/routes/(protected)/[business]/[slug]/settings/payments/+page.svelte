@@ -15,7 +15,7 @@
   import { Button, Field, Icon, Input, MoneyInput, Switch } from '@ocopus/ui';
   import type { Snippet } from 'svelte';
   import PageHeader from '$lib/account/PageHeader.svelte';
-  import SettingsSection from '$lib/settings/SettingsBlock.svelte';
+  import SettingsBlock from '$lib/settings/SettingsBlock.svelte';
   import { publicEnv } from '$lib/env';
   import { MANAGERS_PLUS } from '$lib/settings/access';
   import ConflictAlert from '$lib/settings/ConflictAlert.svelte';
@@ -69,8 +69,8 @@
       validate: (d) => {
         const e: Record<string, string> = {};
         const vpa = d.vpa.trim();
-        if (d.enabled && !vpa) e.vpa = 'Enter your UPI id to turn UPI on.';
-        else if (vpa && !UPI_VPA_PATTERN.test(vpa)) e.vpa = 'Enter a UPI id like yourshop@okhdfcbank.';
+        if (d.enabled && !vpa) e.vpa = 'Enter your UPI ID to turn UPI on.';
+        else if (vpa && !UPI_VPA_PATTERN.test(vpa)) e.vpa = 'Enter a UPI ID like yourshop@okhdfcbank.';
         if (d.merchantName.length > 50) e.merchantName = 'Keep it to 50 characters.';
         return e;
       },
@@ -186,13 +186,13 @@
 
 <PageHeader
   title="UPI and QR ordering"
-  lead="Collect UPI payments with your own UPI id, and set the rules for ordering from a table QR."
+  lead="Collect UPI payments with your own UPI ID, and set the rules for ordering from a table QR."
 />
 
-<SettingsSection
+<SettingsBlock
   id="upi"
   title="UPI"
-  description="Customers pay straight to your UPI id from any UPI app; staff confirm the payment."
+  description="Customers pay straight to your UPI ID from any UPI app; staff confirm the payment."
 >
   {#if upiQuery.isError}
     <SectionError
@@ -215,7 +215,7 @@
       )}
     </ul>
     <Field.Root invalid={!!ue.vpa} disabled={!upi.editable}>
-      <Field.Label>UPI id</Field.Label>
+      <Field.Label>UPI ID</Field.Label>
       <Input
         bind:value={upi.draft.vpa}
         placeholder="yourshop@okhdfcbank"
@@ -224,7 +224,7 @@
         class="max-w-md"
         disabled={!upi.editable}
       />
-      <Field.Description>The VPA payments go to. Check it with a ₹1 test before turning UPI on.</Field.Description>
+      <Field.Description>The UPI ID payments go to. Check it with a {formatMoney('1.00', ws.currency)} test before turning UPI on.</Field.Description>
       <Field.Error message={ue.vpa} />
     </Field.Root>
     <Field.Root invalid={!!ue.merchantName} disabled={!upi.editable}>
@@ -236,9 +236,9 @@
       <div class="flex flex-col items-start gap-3">
         {#if testQr}
           <figure class="flex flex-col items-start gap-2">
-            <img src={testQr} alt="UPI test QR for ₹1.00 to {upiQuery.data.vpa}" class="size-44 rounded-lg border" />
+            <img src={testQr} alt="UPI test QR for {formatMoney('1.00', ws.currency)} to {upiQuery.data.vpa}" class="size-44 rounded-lg border" />
             <figcaption class="text-sm text-muted-foreground">
-              Test amount {formatMoney('1.00', ws.currency)}. Scan it with your phone to check the UPI id.
+              Test amount {formatMoney('1.00', ws.currency)}. Scan it with your phone to check the UPI ID.
             </figcaption>
           </figure>
         {:else}
@@ -251,9 +251,9 @@
     {/if}
     {#if !upi.editable}<ReadOnlyNote text={MANAGERS_PLUS} />{/if}
   {/if}
-</SettingsSection>
+</SettingsBlock>
 
-<SettingsSection
+<SettingsBlock
   id="qr-ordering"
   title="QR ordering"
   description="Rules for orders placed by scanning a table's QR code. QR orders carry no service charge."
@@ -281,7 +281,7 @@
     {#snippet prepayNote()}
       {#if !path}
         <p class="mt-1 text-sm text-warning-soft-foreground" data-testid="prepay-blocked">
-          Prepayment needs UPI with your UPI id, so customers can pay from their phone.
+          Prepayment needs UPI with your UPI ID, so customers can pay from their phone.
           <a href="#upi" class="text-primary underline underline-offset-4">Set up UPI</a>
         </p>
       {:else if upiOnlyPath && asksPrepayment}
@@ -339,6 +339,6 @@
     </Field.Root>
     {#if !qr.editable}<ReadOnlyNote text={MANAGERS_PLUS} />{/if}
   {/if}
-</SettingsSection>
+</SettingsBlock>
 
 <SaveBar {forms} />

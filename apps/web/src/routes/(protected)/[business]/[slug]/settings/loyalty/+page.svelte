@@ -11,13 +11,14 @@
   import { createQuery } from '@ocopus/client-core/svelte';
   import { Alert, Field, Input, MoneyInput, RadioGroup, Switch } from '@ocopus/ui';
   import PageHeader from '$lib/account/PageHeader.svelte';
-  import SettingsSection from '$lib/settings/SettingsBlock.svelte';
+  import SettingsBlock from '$lib/settings/SettingsBlock.svelte';
   import { publicEnv } from '$lib/env';
   import ConflictAlert from '$lib/settings/ConflictAlert.svelte';
   import { settingsWorkspace } from '$lib/settings/context.svelte';
   import FormSkeleton from '$lib/settings/FormSkeleton.svelte';
   import { PageForms, SectionForm } from '$lib/settings/form.svelte';
   import ReadOnlyNote from '$lib/settings/ReadOnlyNote.svelte';
+  import { MANAGERS_PLUS } from '$lib/settings/access';
   import ReadOnlyRow from '$lib/settings/ReadOnlyRow.svelte';
   import SaveBar from '$lib/settings/SaveBar.svelte';
   import SectionError from '$lib/settings/SectionError.svelte';
@@ -135,13 +136,13 @@
   />
 {:else}
   {#if ws.access.graceReadOnly}
-    <Alert tone="warning" title="Read-only for now" class="mb-6">
+    <Alert tone="warning" title="Extras are read-only" class="mb-6">
       Extras are read-only during the plan grace period. Loyalty keeps running; changes wait until
       the plan is upgraded.
     </Alert>
   {/if}
 
-  <SettingsSection
+  <SettingsBlock
     id="programme"
     title="Programme"
     description="Points are earned on the subtotal after discounts, reversed if the order is cancelled and reversed pro rata on refunds."
@@ -152,12 +153,12 @@
       {@const d = form.draft}
       <div class="grid gap-x-8 gap-y-3 sm:grid-cols-2">
         <ReadOnlyRow label="Programme" value={d.enabled ? 'On' : 'Off'} />
-        <ReadOnlyRow label="Points per ₹1" value={d.pointsPerUnit} />
+        <ReadOnlyRow label="Points per {formatMoney('1', ws.currency)}" value={d.pointsPerUnit} />
         <ReadOnlyRow label="Value of one point" value={formatMoney(d.redemptionRate, ws.currency)} />
         <ReadOnlyRow label="Minimum to redeem" value="{d.minimumRedemption} points" />
         <ReadOnlyRow label="Expiry" value={d.expiry === 'never' ? 'Never' : `After ${d.expiryDays} days`} />
       </div>
-      {#if !ws.access.graceReadOnly}<ReadOnlyNote text="Only owners and managers can change this." />{/if}
+      {#if !ws.access.graceReadOnly}<ReadOnlyNote text={MANAGERS_PLUS} />{/if}
     {:else}
       {@const d = form.draft}
       <ConflictAlert form={form} />
@@ -173,7 +174,7 @@
 
       <div class="grid gap-5 sm:grid-cols-3">
         <Field.Root invalid={!!errors.pointsPerUnit}>
-          <Field.Label>Points per ₹1 spent</Field.Label>
+          <Field.Label>Points per {formatMoney('1', ws.currency)} spent</Field.Label>
           <Input bind:value={form.draft.pointsPerUnit} inputmode="decimal" />
           <Field.Error message={errors.pointsPerUnit} />
         </Field.Root>
@@ -183,9 +184,8 @@
           <Field.Error message={errors.redemptionRate} />
         </Field.Root>
         <Field.Root invalid={!!errors.minimumRedemption}>
-          <Field.Label>Minimum to redeem</Field.Label>
+          <Field.Label>Minimum points to redeem</Field.Label>
           <Input bind:value={form.draft.minimumRedemption} inputmode="numeric" />
-          <Field.Description>Points</Field.Description>
           <Field.Error message={errors.minimumRedemption} />
         </Field.Root>
       </div>
@@ -193,11 +193,11 @@
         <p class="text-sm leading-6 text-muted-foreground" data-testid="loyalty-example">{example}</p>
       {/if}
     {/if}
-  </SettingsSection>
+  </SettingsBlock>
 
   {#if form.loaded && form.draft && form.editable}
     {@const d = form.draft}
-    <SettingsSection
+    <SettingsBlock
       id="expiry"
       title="Points expiry"
       description="Points expire oldest first, checked nightly; balances never go negative."
@@ -216,11 +216,11 @@
           <Field.Error message={errors.expiryDays} />
         </Field.Root>
       {/if}
-    </SettingsSection>
+    </SettingsBlock>
   {/if}
 
   <p class="mt-6 text-sm text-muted-foreground">
-    Tiers and promotions are managed in the Loyalty area.
+    Tiers and promotions are managed in <a href="{ws.tenant}/loyalty" class="text-primary underline underline-offset-4">Loyalty</a>.
   </p>
 
   <SaveBar {forms} />

@@ -3,7 +3,7 @@
   import { BUSINESS_PALETTES, type BusinessPalette } from '@ocopus/domain';
   import { Field, RadioGroup } from '@ocopus/ui';
   import PageHeader from '$lib/account/PageHeader.svelte';
-  import SettingsSection from '$lib/settings/SettingsBlock.svelte';
+  import SettingsBlock from '$lib/settings/SettingsBlock.svelte';
   import { publicEnv } from '$lib/env';
   import ConflictAlert from '$lib/settings/ConflictAlert.svelte';
   import { businessQuery, settingsWorkspace } from '$lib/settings/context.svelte';
@@ -74,7 +74,7 @@
     retrying={business.isFetching}
   />
 {:else}
-  <SettingsSection
+  <SettingsBlock
     id="palette"
     title="Palette"
     description="Pick one to preview it here. It changes for the whole team when you save."
@@ -85,7 +85,7 @@
       {@const draft = look.draft}
       <ConflictAlert form={look} />
       <Field.Root disabled={!look.editable}>
-        <Field.Label>Palette</Field.Label>
+        <Field.Label class="sr-only">Palette</Field.Label>
         <RadioGroup
           variant="card"
           columns={1}
@@ -112,7 +112,7 @@
         </Field.Description>
       </Field.Root>
     {/if}
-  </SettingsSection>
+  </SettingsBlock>
 
   <SaveBar {forms} />
 {/if}

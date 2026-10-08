@@ -23,6 +23,7 @@
     ConfirmDialog,
     CopyButton,
     Field,
+    Icon,
     Input,
     PasswordInput,
     SegmentedControl,
@@ -30,7 +31,7 @@
     toast,
     type BadgeTone,
   } from '@ocopus/ui';
-  import SettingsSection from '$lib/settings/SettingsBlock.svelte';
+  import SettingsBlock from '$lib/settings/SettingsBlock.svelte';
   import ConflictAlert from '$lib/settings/ConflictAlert.svelte';
   import type { SettingsWorkspace } from '$lib/settings/context.svelte';
   import FormSkeleton from '$lib/settings/FormSkeleton.svelte';
@@ -72,7 +73,7 @@
   // svelte-ignore state_referenced_locally
   const publicField = provider === 'razorpay' ? 'keyId' : 'publishableKey';
   // svelte-ignore state_referenced_locally
-  const publicLabel = provider === 'razorpay' ? 'Key id' : 'Publishable key';
+  const publicLabel = provider === 'razorpay' ? 'Key ID' : 'Publishable key';
   const editable = $derived(ws.access.sections.credentials.write);
 
   const toDraft = (c: MaskedCredential): Draft => ({
@@ -108,7 +109,7 @@
       validate: (d) => {
         const e = keyErrors(d);
         if (d.enabled) {
-          if (provider === 'razorpay' && !d.publicKey.trim()) e.publicKey = 'Paste the key id to turn Razorpay on.';
+          if (provider === 'razorpay' && !d.publicKey.trim()) e.publicKey = 'Paste the key ID to turn Razorpay on.';
           if (!credential?.hasSecretKey && !d.secretKey.trim())
             e.secretKey = `Paste the secret key to turn ${name} on.`;
         }
@@ -162,8 +163,8 @@
   const issueText: Record<string, string> = {
     disabled: 'Switched off',
     secret_missing: 'Secret key missing',
-    webhook_secret_missing: "Webhook secret missing — payments won't be confirmed",
-    test_mode: "Test mode — real payments won't be taken",
+    webhook_secret_missing: "Webhook secret missing, so payments won't be confirmed",
+    test_mode: "Test mode: real payments won't be taken",
     not_verified: 'Not verified yet',
   };
   const issues = $derived(
@@ -211,7 +212,7 @@
   const isBusiness = $derived(credential?.source === 'business');
 </script>
 
-<SettingsSection
+<SettingsBlock
   id="gateway-{provider}"
   title={name}
   description={provider === 'razorpay'
@@ -279,7 +280,6 @@
             { value: 'live', label: 'Live' },
           ]}
           bind:value={form.draft.mode}
-          aria-label="{name} mode"
           class="self-start"
         />
         <Field.Description
@@ -356,14 +356,14 @@
             variant="outline"
           />
         </div>
-        {#if originIsDevFallback}
+        {#if originIsDevFallback && import.meta.env.DEV}
           <p class="text-xs text-muted-foreground">
-            Development address. In production set PUBLIC_BACKEND_URL so this shows your API address.
+            Development address (set PUBLIC_BACKEND_URL in production).
           </p>
         {/if}
       {:else}
         <p class="text-sm text-warning-soft-foreground" role="status">
-          Webhook URL unavailable — ask your administrator to set PUBLIC_BACKEND_URL.
+          The webhook address isn't available yet. Contact support to set it up.
         </p>
       {/if}
       <ul class="flex flex-wrap gap-2" aria-label="Events to subscribe to">
@@ -385,7 +385,7 @@
           >
         {/if}
         {#if ws.access.credentialsDelete && isBusiness}
-          <Button variant="ghost" size="sm" class="text-destructive" onclick={() => (confirmDelete = true)}
+          <Button variant="destructive-ghost" size="sm" onclick={() => (confirmDelete = true)}
             >Delete keys</Button
           >
         {/if}
@@ -394,13 +394,17 @@
             class="text-sm {verifyResult.ok ? 'text-success-soft-foreground' : 'text-destructive'}"
             role="status"
           >
-            {verifyResult.text}
+            <Icon
+              name={verifyResult.ok ? 'check-circle' : 'x-circle'}
+              size={16}
+              class="mr-1 inline align-[-3px]"
+            />{verifyResult.text}
           </p>
         {/if}
       </div>
     {/if}
   {/if}
-</SettingsSection>
+</SettingsBlock>
 
 <ConfirmDialog
   bind:open={confirmDelete}

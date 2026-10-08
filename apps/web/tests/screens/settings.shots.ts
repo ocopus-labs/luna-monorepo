@@ -92,7 +92,27 @@ test('settings screens', async ({ browser }) => {
   ]);
   // Kitchen routing is a Pro feature; needs E2E_SUPER_ADMIN_EMAIL/PASSWORD.
   if (!(await upgradeToPro(host).catch(() => false))) console.warn('not on Pro: kitchen shows the plan gate');
-  await seedMenu(host).catch((e) => console.warn('menu seed failed', e));
+  const menu = await seedMenu(host).catch((e) => {
+    console.warn('menu seed failed', e);
+    return null;
+  });
+  if (menu) {
+    const cat = (n: string) => menu.categories.find((c) => c.name === n)?.id;
+    const st = `/api/v1/business/${host.business.id}/kitchen-stations`;
+    const add = (name: string, displayColor: string, names: string[], sortOrder: number) =>
+      host
+        .call<{ station?: { id: string } }>('POST', st, {
+          name,
+          displayColor,
+          sortOrder,
+          categoryIds: names.map(cat).filter(Boolean),
+        })
+        .catch((e) => (console.warn('station seed failed', e), null));
+    await add('Tandoor', '#c2410c', ['Starters', 'Breads'], 0);
+    await add('Bar', '#2563eb', ['Drinks'], 1);
+    const old = await add('Dessert counter', '#9333ea', [], 2);
+    if (old?.station?.id) await host.call('DELETE', `${st}/${old.station.id}`).catch(() => {});
+  }
   const manager = states.some((s) => s.as === 'manager' && (!only || only.some((o) => s.name.startsWith(o))))
     ? await member(host, 'shots-settings-mgr', 'manager')
     : null;

@@ -21,9 +21,9 @@
     toast,
   } from '@ocopus/ui';
   import PageHeader from '$lib/account/PageHeader.svelte';
-  import SettingsSection from '$lib/settings/SettingsBlock.svelte';
+  import SettingsBlock from '$lib/settings/SettingsBlock.svelte';
   import { imageToDataUrl, timezoneOptions } from '$lib/onboarding/essentials';
-  import { OWNERS_ONLY } from '$lib/settings/access';
+  import { MANAGERS_PLUS, OWNERS_ONLY } from '$lib/settings/access';
   import ConflictAlert from '$lib/settings/ConflictAlert.svelte';
   import { businessQuery, settingsWorkspace, taxQuery } from '$lib/settings/context.svelte';
   import FormSkeleton from '$lib/settings/FormSkeleton.svelte';
@@ -212,7 +212,7 @@
     retrying={business.isFetching}
   />
 {:else}
-  <SettingsSection
+  <SettingsBlock
     id="identity"
     title="Identity"
     description="Name, address and contact, printed on receipts and shown on your online store."
@@ -292,13 +292,13 @@
           <Input bind:value={identity.draft.website} type="url" placeholder="https://" />
           <Field.Error message={ie.website} />
         </Field.Root>
-        <p class="text-sm text-muted-foreground">Country: India</p>
+        <ReadOnlyRow label="Country" value="India" />
       </div>
     {/if}
-  </SettingsSection>
+  </SettingsBlock>
 
   {#if access.logoWrite || business.data?.logo}
-    <SettingsSection
+    <SettingsBlock
       id="logo"
       title="Logo"
       description="Shown in the app, on receipts and on your online store. Saved as soon as you choose it."
@@ -338,16 +338,23 @@
         </p>
         {#if logoError}<p class="text-sm font-medium text-destructive" role="alert">{logoError}</p>{/if}
       {/if}
-    </SettingsSection>
+    </SettingsBlock>
   {/if}
 
-  <SettingsSection
+  <SettingsBlock
     id="defaults"
     title="Defaults"
     description="The business clock and the fallback tax rate. Dates on every screen use this time zone."
   >
     {#if !defaults.loaded || !defaults.draft}
       <FormSkeleton rows={2} />
+    {:else if !defaults.editable}
+      <div class="grid gap-x-8 gap-y-3 sm:grid-cols-2">
+        <ReadOnlyRow label="Time zone" value={defaults.draft.timezone} />
+        <ReadOnlyRow label="Flat tax rate" value="{defaults.draft.taxRate}%" />
+      </div>
+      <RateInEffect tax={tax.data ?? null} flatRate={business.data?.taxRate} href={null} />
+      <ReadOnlyNote text={MANAGERS_PLUS} />
     {:else}
       <ConflictAlert form={defaults} />
       <Field.Root invalid={!!de.timezone}>
@@ -386,9 +393,9 @@
         href={access.sections.tax.read ? `${ws.base}/tax` : null}
       />
     {/if}
-  </SettingsSection>
+  </SettingsBlock>
 
-  <SettingsSection
+  <SettingsBlock
     id="type"
     title="Business type"
     description="Decides which features are offered and how the menu and orders are named."
@@ -405,7 +412,7 @@
     {:else}
       <FormSkeleton rows={1} />
     {/if}
-  </SettingsSection>
+  </SettingsBlock>
 
   <SaveBar {forms} />
 {/if}

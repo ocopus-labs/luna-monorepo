@@ -14,13 +14,14 @@
 <script lang="ts">
   import { RadioGroup as RadioGroupPrimitive } from 'bits-ui';
   import Icon from '../icons/Icon.svelte';
+  import { getFieldContext, mergeDescribedBy } from '../field/context';
   import { cn } from '../utils';
 
   /**
    * A short set of exclusive choices drawn as one track with the chosen
    * segment raised (order type, tender). It is a radio group underneath:
    * one tab stop, arrow keys move and select, and the group needs a name
-   * (`aria-label` or `aria-labelledby`). `size="touch"` is 48 px tall.
+   * (`aria-label`, `aria-labelledby`, or a surrounding `Field.Root` + `Field.Label`). `size="touch"` is 48 px tall.
    */
   interface Props {
     value?: string;
@@ -34,6 +35,7 @@
     disabled?: boolean;
     'aria-label'?: string;
     'aria-labelledby'?: string;
+    'aria-describedby'?: string;
     class?: string;
   }
 
@@ -47,17 +49,24 @@
     disabled,
     'aria-label': ariaLabel,
     'aria-labelledby': labelledBy,
+    'aria-describedby': describedBy,
     class: className,
   }: Props = $props();
+
+  // Inside a Field the label, description and error name and describe the group.
+  const field = getFieldContext();
 </script>
 
 <RadioGroupPrimitive.Root
   bind:value
   {onValueChange}
-  {disabled}
+  disabled={disabled ?? field?.disabled}
   orientation="horizontal"
+  id={field?.controlId}
   aria-label={ariaLabel}
-  aria-labelledby={ariaLabel ? undefined : labelledBy}
+  aria-labelledby={ariaLabel ? undefined : (labelledBy ?? field?.labelId)}
+  aria-describedby={mergeDescribedBy(field, describedBy)}
+  aria-invalid={field?.invalid || undefined}
   class={cn(
     'inline-flex max-w-full gap-1 overflow-x-auto rounded-xl bg-muted p-1',
     block && 'flex w-full',

@@ -194,6 +194,7 @@ Every input is a `Field` with its label, description and error linked; switches 
 | BE-SET-15 | Kitchen stations: the list only returned active stations, so a deactivated one could never be reactivated from the UI. | `GET …/kitchen-stations?includeInactive=true`. | **fixed** |
 | BE-SET-16 | Settings GET/PUT responses were undocumented, so `version` wasn't in the contract; `GET /business/{id}` and `PATCH /business/{businessId}` were two OpenAPI paths for one URL. | `@ApiOkResponse` DTOs with `version` for tax, UPI, QR ordering, online store and loyalty; the GET is `:businessId` (`@AllowInactiveBusiness`). | **fixed** |
 | BE-SET-17 | A stored `online` method or QR prepayment isn't re-checked when the gateway or UPI later breaks. | The settings pages warn from readiness; checkout still asserts the gateway at payment time. | **deferred** |
+| BE-SET-18 | A business that never saved its store settings defaults to `acceptedPaymentMethods: ['cash','online']`, so switching the store on with no gateway is a 409 until Pay online is unticked. | The page warns and disables Pay online; changing the server default to `['cash']` would alter stores that rely on it today. | **deferred** — default — confirm |
 
 ---
 
@@ -214,7 +215,7 @@ Every input is a `Field` with its label, description and error linked; switches 
 | D2 | Routes | The old app's paths, so links in docs and the onboarding review keep working. |
 | D3 | Concurrency | Optimistic per-section versions; a conflict asks you to reload (no field-level merge). |
 | D4 | Service charge | POS orders only, one percent; no service charge on online or QR orders (user, 2026-10-07). Per-order-type overrides not built. **default — confirm** |
-| D5 | Delivery | Hidden everywhere in settings (no zones, drivers, fee, delivery toggle). A stored `acceptsDelivery` is preserved, not shown. |
+| D5 | Delivery | Hidden everywhere in settings (no zones, drivers, fee, delivery toggle, no Delivery row in Features). A stored `acceptsDelivery` is preserved, not shown. Delivery is **not** in `LAUNCH_CONFIG.deferredFeatures`, so the nav and POS still offer it where enabled; adding it there hides it app-wide. **default — confirm** |
 | D6 | Tax export, accounting, GST summary, assistant usage | Left to the finance (PRD 13) and assistant (PRD 15) domains; staff and accountants therefore have no Settings entry yet. **default — confirm** |
 | D7 | Receipts and printing | No receipt-customisation API exists; "Kitchen routing" covers KOT routing. **default — confirm** |
 | D8 | Loyalty tiers and promotions | Programme settings here; tiers and promotions in the Loyalty area (PRD 10). **default — confirm** |
@@ -223,4 +224,6 @@ Every input is a `Field` with its label, description and error linked; switches 
 | D11 | Webhook URL | `PUBLIC_BACKEND_URL`, else the API origin in development; nothing in production without it. |
 | D12 | Unsaved-changes guard | A dialog with Stay focused (not `window.confirm`). |
 | D13 | Instant actions | Logo upload, feature switches and gateway Verify apply at once and say so; everything else waits for Save. |
+| D15 | Who opens Settings | Owners and managers (the `PATCH …/settings` floor). Staff and accountants get "Settings are for owners and managers" even though the features list is readable by any member. |
+| D16 | Layout widths | Settings rail 14 rem beside the app rail from `xl`; label column 11 rem (13 rem from `2xl`) so fields keep ~440 px at 1280. Below `xl` the rail is a section sheet. |
 | D14 | Mode-mismatched gateway key | The mode follows the key: the form switches its mode to match the pasted key (and says so); the server refuses an explicit mismatch. Wrong provider is an error. In production, test keys don't count as ready unless the deployment sets `PAYMENTS_ALLOW_TEST_MODE`. |

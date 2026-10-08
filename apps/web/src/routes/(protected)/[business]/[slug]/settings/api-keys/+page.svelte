@@ -12,13 +12,13 @@
   import { Badge, Button, ConfirmDialog, CopyButton, Dialog, Skeleton, toast } from '@ocopus/ui';
   import { page } from '$app/state';
   import PageHeader from '$lib/account/PageHeader.svelte';
-  import SettingsSection from '$lib/settings/SettingsBlock.svelte';
+  import SettingsBlock from '$lib/settings/SettingsBlock.svelte';
+  import { scopeLabel } from '$lib/settings/api-keys/labels';
   import { publicEnv } from '$lib/env';
   import CreateKeyDialog from '$lib/settings/api-keys/CreateKeyDialog.svelte';
   import KeyReveal from '$lib/settings/api-keys/KeyReveal.svelte';
   import { settingsWorkspace } from '$lib/settings/context.svelte';
   import SectionError from '$lib/settings/SectionError.svelte';
-  import StateNotice from '$lib/section/StateNotice.svelte';
 
   /**
    * Settings › API keys (PRD 16 §5.14, settings-brief §4.12). Owners see and
@@ -112,31 +112,31 @@
     retrying={keys.isFetching}
   />
 {:else if !keys.data}
-  <div class="flex flex-col divide-y border-y" aria-busy="true">
-    {#each [0, 1, 2] as i (i)}
-      <div class="flex items-center gap-6 py-4">
-        <div class="flex flex-1 flex-col gap-2"><Skeleton class="h-4 w-40" /><Skeleton class="h-4 w-64" /></div>
-        <Skeleton class="h-9 w-20 rounded-lg" />
-      </div>
-    {/each}
-  </div>
+  <SettingsBlock id="active-keys" title="Active keys">
+    <div class="flex flex-col divide-y border-y" aria-busy="true">
+      <span class="sr-only">Loading API keys…</span>
+      {#each [0, 1, 2] as i (i)}
+        <div class="flex items-center gap-6 py-4" aria-hidden="true">
+          <div class="flex flex-1 flex-col gap-2"><Skeleton class="h-4 w-40" /><Skeleton class="h-4 w-64 max-w-full" /></div>
+          <Skeleton class="h-9 w-20 rounded-lg" />
+        </div>
+      {/each}
+    </div>
+  </SettingsBlock>
 {:else}
-  <SettingsSection
+  <SettingsBlock
     id="active-keys"
     title="Active keys"
-    description={owner ? `Active keys: ${active.length} / ${MAX}` : `Your active keys: ${active.length} / ${MAX}`}
+    description={owner ? `${active.length} of ${MAX} in use.` : `${active.length} of ${MAX} in use (yours).`}
   >
     {#if active.length === 0}
-      <StateNotice
-        level={3}
-        icon="key"
-        title="No keys yet"
-        body={access.apiKeysCreate
-          ? 'Create one when you connect an integration or an assistant.'
+      <p class="text-sm text-muted-foreground" data-testid="no-keys">
+        {access.apiKeysCreate
+          ? 'No keys yet. Create one when you connect an integration or an assistant.'
           : owner
-            ? 'Keys you create appear here.'
-            : 'Keys you create appear here; your owner sees every key.'}
-      />
+            ? 'No keys yet.'
+            : 'No keys yet. Your owner sees every key in the business.'}
+      </p>
     {:else}
       {@render rows(active, true)}
     {/if}
@@ -148,16 +148,15 @@
         {#if owner}<Button variant="outline" size="sm" href="/dashboard/billing">See plans</Button>{/if}
       </div>
     {/if}
-    {#if actionError}<p class="text-sm font-medium text-destructive" role="alert">{actionError}</p>{/if}
-  </SettingsSection>
+  </SettingsBlock>
 
   {#if revoked.length}
-    <SettingsSection id="revoked-keys" title="Revoked" description="These no longer work.">
+    <SettingsBlock id="revoked-keys" title="Revoked" description="These no longer work.">
       {@render rows(revoked, false)}
-    </SettingsSection>
+    </SettingsBlock>
   {/if}
 
-  <SettingsSection
+  <SettingsBlock
     id="mcp"
     title="Connect an assistant"
     description="Point an MCP client at this address and give it one of your keys."
@@ -167,10 +166,9 @@
       <CopyButton value={mcpUrl} label="Copy" variant="outline" size="sm" />
     </div>
     <p class="text-sm text-muted-foreground">
-      Scopes for features that are off are dropped at call time; during a grace period gated scopes are
-      read-only.
+      A key can't use features that are turned off. During a plan grace period it can only read.
     </p>
-  </SettingsSection>
+  </SettingsBlock>
 {/if}
 
 {#snippet rows(list: ApiKeyRow[], live: boolean)}
@@ -183,7 +181,7 @@
             <span class="font-mono text-xs text-muted-foreground">{k.keyPrefix}…</span>
           </div>
           <div class="flex flex-wrap gap-1">
-            {#each k.scopes.slice(0, 3) as s (s)}<Badge tone="neutral">{s}</Badge>{/each}
+            {#each k.scopes.slice(0, 3) as s (s)}<Badge tone="neutral">{scopeLabel(s)}</Badge>{/each}
             {#if k.scopes.length > 3}<Badge tone="outline">+{k.scopes.length - 3}</Badge>{/if}
           </div>
           <p class="text-xs leading-5 text-muted-foreground">
@@ -199,16 +197,17 @@
                 variant="outline"
                 size="sm"
                 onclick={() => {
+                  actionError = null;
                   rotating = k;
                   rotateOpen = true;
                 }}>Rotate</Button
               >
             {/if}
             <Button
-              variant="ghost"
+              variant="destructive-ghost"
               size="sm"
-              class="text-destructive"
               onclick={() => {
+                actionError = null;
                 revoking = k;
                 revokeOpen = true;
               }}>Revoke</Button
@@ -230,7 +229,9 @@
   tone="destructive"
   {busy}
   onConfirm={revoke}
-/>
+>
+  {#if actionError}<p class="text-sm font-medium text-destructive" role="alert">{actionError}</p>{/if}
+</ConfirmDialog>
 
 <ConfirmDialog
   bind:open={rotateOpen}
@@ -239,7 +240,9 @@
   confirmLabel="Rotate key"
   {busy}
   onConfirm={rotate}
-/>
+>
+  {#if actionError}<p class="text-sm font-medium text-destructive" role="alert">{actionError}</p>{/if}
+</ConfirmDialog>
 
 <Dialog.Root
   open={!!rotatedKey}

@@ -15,7 +15,7 @@
   import { GSTIN_PATTERN, INDIAN_STATES } from '@ocopus/domain';
   import { Alert, Badge, Button, Field, Icon, Input, Select, Switch } from '@ocopus/ui';
   import PageHeader from '$lib/account/PageHeader.svelte';
-  import SettingsSection from '$lib/settings/SettingsBlock.svelte';
+  import SettingsBlock from '$lib/settings/SettingsBlock.svelte';
   import { publicEnv } from '$lib/env';
   import { MANAGERS_PLUS } from '$lib/settings/access';
   import ConflictAlert from '$lib/settings/ConflictAlert.svelte';
@@ -112,7 +112,7 @@
         const e: Record<string, string> = {};
         if (!d.enabled) return e;
         if (unknownRegime({ enabled: true, regime: d.regime }))
-          e.regime = `Unknown tax regime '${d.regime}' — choose GST.`;
+          e.regime = `Unknown tax regime '${d.regime}'. Choose GST.`;
         const gstin = d.registrationNumber.trim();
         if (gstin && !GSTIN_PATTERN.test(gstin))
           e.registrationNumber = 'Enter the 15-character GSTIN, for example 29ABCDE1234F1Z5.';
@@ -243,7 +243,7 @@
 
 <PageHeader
   title="Tax and charges"
-  lead="GST on every bill and the service charge on POS orders. The server prices each order with these."
+  lead="GST on every bill and the service charge on POS orders."
 />
 
 {#if tax.data || business.data}
@@ -252,7 +252,7 @@
   </div>
 {/if}
 
-<SettingsSection
+<SettingsBlock
   id="gst"
   title="GST"
   description="Your GST registration, printed on every invoice. Items with their own rate keep it."
@@ -288,7 +288,7 @@
     {@const d = gstForm.draft}
     <ConflictAlert form={gstForm} />
     {#if stored && d.regime === stored}
-      <Alert tone="destructive" title="Unknown tax regime '{stored}' — choose GST" role="alert">
+      <Alert tone="destructive" title="Unknown tax regime '{stored}'. Choose GST." role="alert">
         This regime isn't offered here, so nothing can be saved until you switch to GST.
         {#snippet actions()}
           <Button variant="outline" size="sm" onclick={() => (d.regime = 'gst_india')}>Use GST</Button>
@@ -374,8 +374,7 @@
           <Field.Root>
             <Field.Label>Default GST rate</Field.Label>
             <Select options={rateOptions} bind:value={d.defaultTaxRate} />
-            <Field.Description>Most restaurants charge 5%.</Field.Description>
-          </Field.Root>
+                      </Field.Root>
           <Field.Root>
             <Field.Label>Financial year starts</Field.Label>
             <Select options={monthOptions} bind:value={d.financialYearStart} />
@@ -428,9 +427,9 @@
       Orders placed before a change keep the tax they were priced with.
     </p>
   {/if}
-</SettingsSection>
+</SettingsBlock>
 
-<SettingsSection
+<SettingsBlock
   id="service-charge"
   title="Service charge"
   description="A percentage added to POS bills. Online and QR orders carry no service charge."
@@ -465,8 +464,7 @@
         class="max-w-32"
       />
       <Field.Description>
-        Added to POS bills after discounts and taxed with the order. Online and QR orders carry no
-        service charge. Enter 0 for none.
+        Added to POS bills after discounts and taxed with the order. Enter 0 for none.
       </Field.Description>
       <Field.Error message={ce.percent} />
     </Field.Root>
@@ -477,6 +475,6 @@
       </p>
     {/if}
   {/if}
-</SettingsSection>
+</SettingsBlock>
 
 <SaveBar {forms} />

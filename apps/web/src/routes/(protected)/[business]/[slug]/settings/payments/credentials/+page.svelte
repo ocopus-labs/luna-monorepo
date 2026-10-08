@@ -55,7 +55,7 @@
 {#if missingWebhook}
   <div class="mb-6" data-testid="readiness-strip">
     <Alert tone="warning" title={readinessSentence('webhook_secret_missing')} role="alert">
-      Paste the webhook signing secret below. Stripe payments only settle by webhook.
+      Paste the webhook signing secret below. Without it, gateway payments are never confirmed.
     </Alert>
   </div>
 {:else if readiness.data && !readiness.data.ready}

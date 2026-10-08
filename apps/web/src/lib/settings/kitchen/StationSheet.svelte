@@ -128,15 +128,9 @@
           <Field.Error message={nameError} />
         </Field.Root>
 
-        <div class="flex flex-col gap-2">
-          <p id="station-colour" class="text-sm font-medium text-foreground">Colour</p>
-          <RadioGroup
-            options={colourOptions}
-            bind:value={colour}
-            variant="card"
-            columns={2}
-            aria-labelledby="station-colour"
-          >
+        <Field.Root>
+          <Field.Label>Colour</Field.Label>
+          <RadioGroup options={colourOptions} bind:value={colour} variant="card" columns={2}>
             {#snippet trailing(option)}
               <span
                 class="size-4 shrink-0 rounded-full ring-1 ring-border"
@@ -145,8 +139,8 @@
               ></span>
             {/snippet}
           </RadioGroup>
-          <p class="text-sm text-muted-foreground">Marks this station's tickets on the kitchen display.</p>
-        </div>
+          <Field.Description>Marks this station's tickets on the kitchen display.</Field.Description>
+        </Field.Root>
 
         <fieldset class="flex flex-col gap-2" aria-describedby={categoryError ? 'station-cat-error' : undefined}>
           <legend class="pb-2 text-sm font-medium text-foreground">Categories</legend>

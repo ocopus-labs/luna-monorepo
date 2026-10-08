@@ -13,7 +13,7 @@
   import { WEEKDAYS, type Weekday } from '@ocopus/domain';
   import { Alert, Button, Field, Icon, Switch, TimeInput } from '@ocopus/ui';
   import PageHeader from '$lib/account/PageHeader.svelte';
-  import SettingsSection from '$lib/settings/SettingsBlock.svelte';
+  import SettingsBlock from '$lib/settings/SettingsBlock.svelte';
   import { publicEnv } from '$lib/env';
   import { MANAGERS_PLUS } from '$lib/settings/access';
   import ConflictAlert from '$lib/settings/ConflictAlert.svelte';
@@ -128,7 +128,7 @@
     retrying={business.isFetching}
   />
 {:else}
-  <SettingsSection
+  <SettingsBlock
     id="weekly"
     title="Weekly hours"
     description="One window a day. A closing time before the opening time runs past midnight."
@@ -169,7 +169,7 @@
             <li class="flex flex-col gap-3 py-3.5 2xl:flex-row 2xl:items-center 2xl:gap-6">
               <Field.Root
                 orientation="horizontal"
-                class="w-40 shrink-0 flex-nowrap items-center gap-3"
+                class="w-36 shrink-0 flex-nowrap items-center gap-3"
               >
                 <Switch
                   bind:checked={() => !d.closed, (open) => setDay(day, { closed: !open })}
@@ -181,22 +181,30 @@
                 <p class="text-sm text-muted-foreground 2xl:flex-1">Closed</p>
               {:else}
                 <div class="flex flex-1 flex-col gap-1.5">
-                  <div class="flex items-center gap-2">
-                    <Field.Root invalid={!!errors[day]} class="w-32">
+                  <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <Field.Root invalid={!!errors[day]} class="w-32 shrink-0">
                       <Field.Label class="sr-only">{day} opens</Field.Label>
-                      <TimeInput bind:value={() => d.open, (v) => setDay(day, { open: v })} />
+                      <TimeInput
+                        bind:value={() => d.open, (v) => setDay(day, { open: v })}
+                        aria-describedby={errors[day] ? `hours-${day}-error` : undefined}
+                      />
                     </Field.Root>
                     <span class="text-sm text-muted-foreground" aria-hidden="true">to</span>
-                    <Field.Root invalid={!!errors[day]} class="w-32">
+                    <Field.Root invalid={!!errors[day]} class="w-32 shrink-0">
                       <Field.Label class="sr-only">{day} closes</Field.Label>
-                      <TimeInput bind:value={() => d.close, (v) => setDay(day, { close: v })} />
+                      <TimeInput
+                        bind:value={() => d.close, (v) => setDay(day, { close: v })}
+                        aria-describedby={errors[day] ? `hours-${day}-error` : undefined}
+                      />
                     </Field.Root>
                     {#if overnight(d.open, d.close)}
                       <span class="text-xs text-muted-foreground">next day</span>
                     {/if}
                   </div>
                   {#if errors[day]}
-                    <p class="text-sm font-medium text-destructive" role="alert">{errors[day]}</p>
+                    <p id="hours-{day}-error" class="text-sm font-medium text-destructive" role="alert">
+                      {errors[day]}
+                    </p>
                   {/if}
                 </div>
               {/if}
@@ -222,7 +230,7 @@
         <ReadOnlyNote text={MANAGERS_PLUS} />
       {/if}
     {/if}
-  </SettingsSection>
+  </SettingsBlock>
 
   <SaveBar {forms} />
 {/if}

@@ -35,11 +35,12 @@
   } from '@ocopus/ui';
   import { goto } from '$app/navigation';
   import PageHeader from '$lib/account/PageHeader.svelte';
-  import SettingsSection from '$lib/settings/SettingsBlock.svelte';
+  import SettingsBlock from '$lib/settings/SettingsBlock.svelte';
   import { publicEnv } from '$lib/env';
   import { settingsWorkspace } from '$lib/settings/context.svelte';
   import FormSkeleton from '$lib/settings/FormSkeleton.svelte';
   import ReadOnlyNote from '$lib/settings/ReadOnlyNote.svelte';
+  import { FEATURES_OWNERS, TIER_LABELS as TIER } from '$lib/settings/access';
   import SectionError from '$lib/settings/SectionError.svelte';
 
   /**
@@ -89,7 +90,7 @@
     const bits = [d && !/[.!?]$/.test(d) ? `${d}.` : d];
     const deps = f.dependsOn.filter((d) => !HIDDEN.has(d));
     if (deps.length) bits.push(`Needs ${list(deps)}.`);
-    if (f.minimumTier !== 'FREE') bits.push(`Requires ${f.minimumTier}.`);
+    if (f.minimumTier !== 'FREE') bits.push(`Requires the ${TIER[f.minimumTier]} plan.`);
     return bits.filter(Boolean).join(' ');
   }
 
@@ -266,13 +267,13 @@
     </div>
   {/if}
 
-  <SettingsSection
+  <SettingsBlock
     id="plan"
     title="Your plan"
     description="Core features are always on. Extras use a slot on the Free plan."
   >
     <div class="flex flex-wrap items-center gap-3">
-      <Badge tone="primary">{view.tier}</Badge>
+      <Badge tone="primary">{TIER[view.tier]}</Badge>
       {#if free}
         <p class="text-sm text-foreground" data-testid="feature-slots">
           {view.extraSlotsUsed} of {view.extraSlots} extra slots used
@@ -285,10 +286,10 @@
       <p class="text-sm font-medium text-foreground">Always on</p>
       <p class="text-sm text-muted-foreground">{list(core)}</p>
     </div>
-    {#if !canToggle}<ReadOnlyNote text="Only owners can turn features on or off." />{/if}
-  </SettingsSection>
+    {#if !canToggle}<ReadOnlyNote text={FEATURES_OWNERS} />{/if}
+  </SettingsBlock>
 
-  <SettingsSection id="extras" title="Extras" description="Each switch asks before it changes anything.">
+  <SettingsBlock id="extras" title="Extras">
     <ul class="flex flex-col divide-y border-y" data-testid="feature-list">
       {#each optional as f (f.slug)}
         {@const on = enabled.has(f.slug)}
@@ -313,13 +314,13 @@
           <div class="flex min-w-0 flex-col gap-0.5">
             <span class="text-sm font-medium text-muted-foreground">{f.label}</span>
             <span class="text-sm leading-6 text-pretty text-muted-foreground"
-              >{sentence(f.description)} Requires {f.tier}.</span
+              >{sentence(f.description)} Requires the {TIER[f.tier]} plan.</span
             >
           </div>
           {#if access.isOwner}
             <Button variant="ghost" size="sm" href="/dashboard/billing">See plans</Button>
           {:else}
-            <Badge tone="neutral">{f.tier}</Badge>
+            <Badge tone="neutral">{TIER[f.tier]}</Badge>
           {/if}
         </li>
       {/each}
@@ -329,10 +330,10 @@
         All extra slots are in use. Turning on another one lets you swap it for one you have.
       </p>
     {/if}
-  </SettingsSection>
+  </SettingsBlock>
 
   {#if access.typeChange}
-    <SettingsSection
+    <SettingsBlock
       id="business-type"
       title="Business type"
       description="Decides which features are offered. Features the new type doesn't offer are turned off."
@@ -348,7 +349,7 @@
         >
       </div>
       {#if typeError}<p class="text-sm font-medium text-destructive" role="alert">{typeError}</p>{/if}
-    </SettingsSection>
+    </SettingsBlock>
   {/if}
 {/if}
 
