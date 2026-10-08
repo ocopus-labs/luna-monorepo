@@ -20,6 +20,26 @@ export const publicEnvSchema = z.object({
   PUBLIC_API_BASE: optionalUrl.default(''),
   PUBLIC_APP_NAME: z.string().trim().min(1).default('Ocopus'),
   PUBLIC_SUPPORT_EMAIL: z.union([z.literal(''), z.email()]).default(''),
+  /**
+   * Map tiles for the delivery pin (PRD 06 ONL-FR-65), a Leaflet URL template.
+   * Defaults to OpenStreetMap's public tiles: fine for dev, not for heavy
+   * commercial traffic; point it at a paid host (MapTiler, Stadia, Protomaps)
+   * before scaling. Config only.
+   */
+  PUBLIC_MAP_TILE_URL: z
+    .string()
+    .trim()
+    .refine((v) => v === '' || /^https:\/\/.+\{z\}.+\{x\}.+\{y\}/.test(v), {
+      message: 'must be an https tile URL template with {z}, {x} and {y}',
+    })
+    .transform((v) => v || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png')
+    .default('https://tile.openstreetmap.org/{z}/{x}/{y}.png'),
+  /** Attribution shown on the map, required by the tile host's terms. */
+  PUBLIC_MAP_TILE_ATTRIBUTION: z
+    .string()
+    .trim()
+    .transform((v) => v || '© OpenStreetMap contributors')
+    .default('© OpenStreetMap contributors'),
 });
 
 export const serverEnvSchema = z.object({

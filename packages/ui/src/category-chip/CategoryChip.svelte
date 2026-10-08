@@ -65,6 +65,12 @@
       {count === 1 ? 'item' : 'items'}
     </span>
   {:else}
+    <Icon
+      name={icon}
+      variant="duotone"
+      size={20}
+      class={selected ? 'text-accent-foreground' : 'text-primary'}
+    />
     <span class="text-sm font-semibold">{label}</span>
     <span
       class={cn(

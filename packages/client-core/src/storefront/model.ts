@@ -1,0 +1,685 @@
+/**
+ * Storefront and QR ordering data (PRD 06 §6). The API's public responses
+ * aren't typed in the contract (they return objects, not DTO classes), so
+ * each one is parsed here, defensively, into the shape the pages use. Money
+ * stays in major units as numbers (`formatMoney` takes them); nothing here is
+ * ever summed into a total the customer is charged: totals come from the
+ * server quote.
+ */
+
+type Json = Record<string, unknown>;
+
+const obj = (v: unknown): Json => (v && typeof v === 'object' ? (v as Json) : {});
+const str = (v: unknown, d = ''): string => (typeof v === 'string' ? v : d);
+const strOrNull = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
+const num = (v: unknown, d = 0): number => {
+  const n = typeof v === 'string' ? Number(v) : v;
+  return typeof n === 'number' && Number.isFinite(n) ? n : d;
+};
+const numOrNull = (v: unknown): number | null => {
+  if (v === null || v === undefined || v === '') return null;
+  const n = num(v, Number.NaN);
+  return Number.isFinite(n) ? n : null;
+};
+const bool = (v: unknown): boolean => v === true;
+const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+
+// ─────────────────────────────── Menu ───────────────────────────────
+
+export interface MenuOptionChoice {
+  readonly id: string;
+  readonly name: string;
+  readonly price: number;
+  readonly isAvailable: boolean;
+  readonly isDefault: boolean;
+}
+
+/** One block of choices on the item sheet. */
+export interface MenuOptionGroup {
+  /** `size` / `spice` / `addons` for the item's own options; else the library group id. */
+  readonly id: string;
+  readonly name: string;
+  /** Which request slot the picks go to (library groups submit as add-ons). */
+  readonly slot: 'size' | 'spiceLevel' | 'addOns';
+  readonly min: number;
+  readonly max: number;
+  readonly options: readonly MenuOptionChoice[];
+}
+
+export interface MenuItem {
+  readonly id: string;
+  readonly categoryId: string;
+  readonly name: string;
+  readonly description: string;
+  readonly price: number;
+  readonly image: string | null;
+  /** `true` veg, `false` non-veg, `null` unmarked. */
+  readonly veg: boolean | null;
+  readonly tags: readonly string[];
+  readonly isAvailable: boolean;
+  readonly avgRating: number | null;
+  readonly reviewCount: number;
+  readonly groups: readonly MenuOptionGroup[];
+  /** Free-text removals the item offers ("onion"). */
+  readonly removals: readonly string[];
+}
+
+export interface StoreMenuCategory {
+  readonly id: string;
+  readonly name: string;
+  readonly description: string;
+  readonly items: readonly MenuItem[];
+}
+
+export interface StoreMenu {
+  readonly categories: readonly StoreMenuCategory[];
+}
+
+function parseChoices(list: unknown): MenuOptionChoice[] {
+  return arr(list)
+    .map((o) => {
+      const r = obj(o);
+      return {
+        id: str(r.id),
+        name: str(r.name),
+        price: num(r.price),
+        isAvailable: r.isAvailable !== false,
+        isDefault: bool(r.isDefault),
+      };
+    })
+    .filter((o) => o.id && o.name);
+}
+
+function parseGroups(item: Json): MenuOptionGroup[] {
+  const own = obj(item.modifiers);
+  const groups: MenuOptionGroup[] = [];
+  const sizes = parseChoices(own.sizes);
+  if (sizes.length) {
+    groups.push({ id: 'size', name: 'Size', slot: 'size', min: 1, max: 1, options: sizes });
+  }
+  const spice = parseChoices(own.spiceLevels);
+  if (spice.length) {
+    groups.push({ id: 'spice', name: 'Spice level', slot: 'spiceLevel', min: 0, max: 1, options: spice });
+  }
+  const addOns = parseChoices(own.addOns);
+  if (addOns.length) {
+    groups.push({ id: 'addons', name: 'Add-ons', slot: 'addOns', min: 0, max: addOns.length, options: addOns });
+  }
+  for (const g of arr(item.modifierGroups)) {
+    const r = obj(g);
+    const options = parseChoices(r.options);
+    if (!options.length) continue;
+    const required = bool(r.required);
+    const multi = bool(r.multiSelect);
+    const min = num(r.minSelections, required ? 1 : 0);
+    const max = num(r.maxSelections, multi ? options.length : 1);
+    groups.push({
+      id: str(r.id),
+      name: str(r.name, 'Options'),
+      slot: 'addOns',
+      min,
+      max: Math.max(1, Math.min(max, options.length)),
+      options,
+    });
+  }
+  return groups;
+}
+
+export function parseStoreMenu(raw: unknown): StoreMenu {
+  const categories = arr(obj(raw).categories).map((c) => {
+    const cat = obj(c);
+    const id = str(cat.id);
+    return {
+      id,
+      name: str(cat.name, 'Menu'),
+      description: str(cat.description),
+      items: arr(cat.items).map((i): MenuItem => {
+        const item = obj(i);
+        const own = obj(item.modifiers);
+        return {
+          id: str(item.id),
+          categoryId: str(item.categoryId, id),
+          name: str(item.name),
+          description: str(item.description),
+          price: num(item.price),
+          image: strOrNull(item.image),
+          veg: typeof item.isVeg === 'boolean' ? item.isVeg : null,
+          tags: arr(item.tags).filter((t): t is string => typeof t === 'string'),
+          isAvailable: item.isAvailable !== false,
+          avgRating: typeof item.avgRating === 'number' ? item.avgRating : null,
+          reviewCount: num(item.reviewCount),
+          groups: parseGroups(item),
+          removals: arr(own.removals).filter((t): t is string => typeof t === 'string'),
+        };
+      }),
+    };
+  });
+  return { categories: categories.filter((c) => c.items.length > 0) };
+}
+
+// ─────────────────────────────── Config ───────────────────────────────
+
+export interface StoreState {
+  readonly isOpen: boolean;
+  readonly nextOpenAt: string | null;
+  readonly closesAt: string | null;
+}
+
+export type OnlineOrderType = 'takeaway' | 'delivery';
+
+export interface StoreConfig {
+  readonly business: {
+    readonly id: string;
+    readonly name: string;
+    readonly slug: string;
+    readonly logo: string | null;
+    readonly description: string;
+    readonly currency: string;
+    readonly timezone: string;
+    readonly palette: string;
+  };
+  readonly store: StoreState;
+  readonly orderTypes: readonly OnlineOrderType[];
+  readonly minOrderAmount: number;
+  readonly acceptedPaymentMethods: readonly string[];
+  readonly estimatedPrepTime: number;
+  readonly authEnabled: boolean;
+  readonly requirePhoneVerification: boolean;
+  readonly hasDeliveryZones: boolean;
+  readonly gateways: {
+    readonly stripe: { readonly enabled: boolean; readonly publishableKey: string | null; readonly test: boolean };
+    readonly razorpay: { readonly enabled: boolean; readonly keyId: string | null; readonly test: boolean };
+    readonly dodo: { readonly enabled: boolean };
+  };
+}
+
+export function parseStoreConfig(raw: unknown): StoreConfig {
+  const r = obj(raw);
+  const b = obj(r.business);
+  const s = obj(r.store);
+  const o = obj(r.onlineOrdering);
+  const g = obj(r.paymentGateways);
+  const stripe = obj(g.stripe);
+  const rzp = obj(g.razorpay);
+  const orderTypes: OnlineOrderType[] = [];
+  if (o.acceptsTakeaway !== false) orderTypes.push('takeaway');
+  if (o.acceptsDelivery === true) orderTypes.push('delivery');
+  return {
+    business: {
+      id: str(b.id),
+      name: str(b.name),
+      slug: str(b.slug),
+      logo: strOrNull(b.logo),
+      description: str(b.description),
+      currency: str(b.currency, 'INR'),
+      timezone: str(b.timezone, 'Asia/Kolkata'),
+      palette: str(b.palette, 'ledger'),
+    },
+    store: {
+      isOpen: s.isOpen !== false,
+      nextOpenAt: strOrNull(s.nextOpenAt),
+      closesAt: strOrNull(s.closesAt),
+    },
+    orderTypes,
+    minOrderAmount: num(o.minOrderAmount),
+    acceptedPaymentMethods: arr(o.acceptedPaymentMethods).filter(
+      (m): m is string => typeof m === 'string',
+    ),
+    estimatedPrepTime: num(o.estimatedPrepTime, 20),
+    authEnabled: bool(o.authEnabled),
+    requirePhoneVerification: bool(o.requirePhoneVerification),
+    hasDeliveryZones: arr(r.deliveryZones).length > 0,
+    gateways: {
+      stripe: {
+        enabled: bool(stripe.enabled) && !!strOrNull(stripe.publishableKey),
+        publishableKey: strOrNull(stripe.publishableKey),
+        test: stripe.mode !== 'live',
+      },
+      razorpay: {
+        enabled: bool(rzp.enabled) && !!strOrNull(rzp.keyId),
+        keyId: strOrNull(rzp.keyId),
+        test: rzp.mode !== 'live',
+      },
+      dodo: { enabled: bool(obj(g.dodo).enabled) },
+    },
+  };
+}
+
+/** QR self-order business info (`GET /public/order/:slug`). */
+export interface TableInfo {
+  readonly business: StoreConfig['business'];
+  readonly requirePrepayment: boolean;
+  readonly upi: boolean;
+  readonly dodo: boolean;
+  /** `null` when no table was asked about. */
+  readonly table: {
+    readonly tableNumber: string;
+    readonly valid: boolean;
+    /** Seated by staff (BE-OO-25); false = "Ask a staff member to seat you". */
+    readonly seated: boolean;
+    /** The table PIN is needed to order (BE-OO-26). */
+    readonly pinRequired: boolean;
+    /** QR ordering paused on this table after spam (BE-OO-29). */
+    readonly paused: boolean;
+  } | null;
+  /** Orders above this total are prepaid before the restaurant accepts them (BE-OO-30); null = off. */
+  readonly prepayAbove: number | null;
+}
+
+export function parseTableInfo(raw: unknown): TableInfo {
+  const r = obj(raw);
+  const b = obj(r.business);
+  const pm = obj(b.paymentMethods);
+  const t = r.table ? obj(r.table) : null;
+  return {
+    business: {
+      id: str(b.id),
+      name: str(b.name),
+      slug: str(b.slug),
+      logo: strOrNull(b.logo),
+      description: str(b.description),
+      currency: str(b.currency, 'INR'),
+      timezone: 'Asia/Kolkata',
+      palette: str(b.palette, 'ledger'),
+    },
+    requirePrepayment: bool(obj(b.ordering).requirePrepayment),
+    upi: bool(pm.upi),
+    dodo: bool(pm.dodo),
+    table: t
+      ? {
+          tableNumber: str(t.tableNumber),
+          valid: t.status === 'ok',
+          seated: t.seated !== false,
+          pinRequired: t.pinRequired === true,
+          paused: t.paused === true,
+        }
+      : null,
+    prepayAbove: (() => {
+      const o = obj(b.ordering);
+      return o.qrPrepayAbove === null || o.qrPrepayAbove === undefined ? null : num(o.qrPrepayAbove);
+    })(),
+  };
+}
+
+// ─────────────────────────────── Quote ───────────────────────────────
+
+export interface QuotePricing {
+  readonly subtotal: number;
+  readonly discountAmount: number;
+  readonly serviceCharge: number;
+  readonly taxAmount: number;
+  readonly deliveryFee: number;
+  readonly total: number;
+}
+
+export interface QuoteBlocker {
+  readonly code: string;
+  readonly message: string;
+  readonly details: Json;
+}
+
+export type QuoteCoupon =
+  | {
+      readonly code: string;
+      readonly applied: true;
+      readonly discountAmount: number;
+      readonly freeDelivery: boolean;
+      readonly description: string | null;
+      readonly checkedAtPlace: boolean;
+    }
+  | { readonly code: string; readonly applied: false; readonly reason: string };
+
+export interface StoreQuote {
+  readonly currency: string;
+  readonly lines: readonly { readonly index: number; readonly unitPrice: number; readonly totalPrice: number }[];
+  readonly pricing: QuotePricing;
+  readonly coupon: QuoteCoupon | null;
+  readonly delivery: {
+    readonly zoneName: string | null;
+    readonly fee: number;
+    readonly feeWaived: boolean;
+    readonly estimatedMinutes: number | null;
+  } | null;
+  readonly blockers: readonly QuoteBlocker[];
+  readonly canPlace: boolean;
+}
+
+export function parseStorePricing(raw: unknown): QuotePricing {
+  const p = obj(raw);
+  return {
+    subtotal: num(p.subtotal),
+    discountAmount: num(p.discountAmount),
+    serviceCharge: num(p.serviceCharge),
+    taxAmount: num(p.taxAmount),
+    deliveryFee: num(p.deliveryFee),
+    total: num(p.total),
+  };
+}
+
+export function parseStoreQuote(raw: unknown): StoreQuote {
+  const r = obj(raw);
+  const c = r.coupon ? obj(r.coupon) : null;
+  const d = r.delivery ? obj(r.delivery) : null;
+  return {
+    currency: str(r.currency, 'INR'),
+    lines: arr(r.lines).map((l) => {
+      const x = obj(l);
+      return { index: num(x.index), unitPrice: num(x.unitPrice), totalPrice: num(x.totalPrice) };
+    }),
+    pricing: parseStorePricing(r.pricing),
+    coupon: c
+      ? c.applied === true
+        ? {
+            code: str(c.code),
+            applied: true,
+            discountAmount: num(c.discountAmount),
+            freeDelivery: bool(c.freeDelivery),
+            description: strOrNull(c.description),
+            checkedAtPlace: bool(c.checkedAtPlace),
+          }
+        : { code: str(c.code), applied: false, reason: str(c.reason, 'This code can’t be used') }
+      : null,
+    delivery: d
+      ? {
+          zoneName: strOrNull(d.zoneName),
+          fee: num(d.fee),
+          feeWaived: bool(d.feeWaived),
+          estimatedMinutes: typeof d.estimatedMinutes === 'number' ? d.estimatedMinutes : null,
+        }
+      : null,
+    blockers: arr(r.blockers).map((b) => {
+      const x = obj(b);
+      return { code: str(x.code), message: str(x.message), details: obj(x.details) };
+    }),
+    canPlace: r.canPlace !== false && arr(r.blockers).length === 0,
+  };
+}
+
+// ─────────────────────────────── Placed order / tracker ───────────────────────────────
+
+export interface PlacedOrder {
+  readonly orderId: string;
+  readonly orderNumber: string;
+  readonly dailyNumber: number | null;
+  readonly trackingToken: string;
+  readonly total: number;
+  readonly replay: boolean;
+}
+
+export function parsePlaced(raw: unknown): PlacedOrder {
+  const r = obj(raw);
+  const o = obj(r.order);
+  return {
+    orderId: str(o.id),
+    orderNumber: str(o.orderNumber),
+    dailyNumber: typeof o.dailyNumber === 'number' ? o.dailyNumber : null,
+    trackingToken: str(r.trackingToken),
+    total: num(obj(o.pricing).total),
+    replay: r.idempotentReplay === true,
+  };
+}
+
+export interface TrackedLine {
+  readonly name: string;
+  readonly quantity: number;
+  readonly totalPrice: number;
+  readonly options: string;
+  readonly cancelled: boolean;
+}
+
+export interface TrackedOrder {
+  readonly id: string;
+  readonly orderNumber: string;
+  readonly dailyNumber: number | null;
+  readonly status: string;
+  readonly paymentStatus: string;
+  readonly awaitingConfirmation: boolean;
+  readonly currency: string;
+  readonly balanceDue: number;
+  readonly orderType: string;
+  readonly paymentMethod: string | null;
+  readonly tableNumber: string | null;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+  readonly cancelledBy: 'customer' | 'system' | 'restaurant' | null;
+  readonly feedbackSubmitted: boolean;
+  readonly canCancel: boolean;
+  readonly canPayOnline: boolean;
+  readonly canSelfReport: boolean;
+  readonly expired: boolean;
+  readonly expiresAt: string | null;
+  readonly isTerminal: boolean;
+  readonly deliveryTrackingToken: string | null;
+  /** The drop area (~110 m), for the tracker map; delivery only. */
+  readonly deliveryArea: { readonly lat: number; readonly lng: number } | null;
+  readonly deliveryEstimatedMinutes: number | null;
+  readonly courier: { readonly name: string; readonly phone: string | null } | null;
+  readonly pricing: QuotePricing;
+  readonly lines: readonly TrackedLine[];
+  readonly business: {
+    readonly name: string;
+    readonly slug: string;
+    readonly logo: string | null;
+    readonly palette: string;
+  } | null;
+}
+
+/** "Large · Cheese · no onion" for a stored order line. */
+export function optionsSummary(modifiers: unknown): string {
+  const m = obj(modifiers);
+  const parts: string[] = [];
+  const name = (o: unknown) => str(obj(o).name);
+  if (m.size) parts.push(name(m.size));
+  if (m.spiceLevel) parts.push(name(m.spiceLevel));
+  for (const a of arr(m.addOns)) parts.push(name(a));
+  for (const r of arr(m.removals)) if (typeof r === 'string') parts.push(`no ${r}`);
+  return parts.filter(Boolean).join(' · ');
+}
+
+export function parseTrackedOrder(raw: unknown): TrackedOrder {
+  const r = obj(raw);
+  const o = obj(r.order);
+  const b = r.business ? obj(r.business) : null;
+  const by = o.cancelledBy;
+  return {
+    id: str(o.id),
+    orderNumber: str(o.orderNumber),
+    dailyNumber: typeof o.dailyNumber === 'number' ? o.dailyNumber : null,
+    status: str(o.status),
+    paymentStatus: str(o.paymentStatus, 'pending'),
+    awaitingConfirmation: bool(o.paymentAwaitingVerification),
+    currency: str(o.currency, 'INR'),
+    balanceDue: num(o.balanceDue),
+    orderType: str(o.orderType),
+    paymentMethod: strOrNull(o.paymentMethod),
+    tableNumber: strOrNull(o.tableNumber),
+    createdAt: str(o.createdAt),
+    updatedAt: str(o.updatedAt),
+    cancelledBy: by === 'customer' || by === 'system' || by === 'restaurant' ? by : null,
+    feedbackSubmitted: bool(o.feedbackSubmitted),
+    canCancel: bool(o.canCancel),
+    canPayOnline: bool(o.canPayOnline),
+    canSelfReport: bool(o.canSelfReport),
+    expired: bool(o.expired),
+    expiresAt: strOrNull(o.expiresAt),
+    isTerminal: bool(o.isTerminal),
+    deliveryTrackingToken: strOrNull(o.deliveryTrackingToken),
+    deliveryArea: (() => {
+      const a = o.deliveryArea ? obj(o.deliveryArea) : null;
+      const lat = a ? numOrNull(a.lat) : null;
+      const lng = a ? numOrNull(a.lng) : null;
+      return lat !== null && lng !== null ? { lat, lng } : null;
+    })(),
+    deliveryEstimatedMinutes: numOrNull(o.deliveryEstimatedMinutes),
+    courier: o.courier
+      ? { name: str(obj(o.courier).name, 'Your rider'), phone: strOrNull(obj(o.courier).phone) }
+      : null,
+    pricing: parseStorePricing(o.pricing),
+    lines: arr(o.items).map((i) => {
+      const x = obj(i);
+      return {
+        name: str(x.name),
+        quantity: num(x.quantity, 1),
+        totalPrice: num(x.totalPrice),
+        options: optionsSummary(x.modifiers),
+        cancelled: x.status === 'cancelled',
+      };
+    }),
+    business: b
+      ? { name: str(b.name), slug: str(b.slug), logo: strOrNull(b.logo), palette: str(b.palette, 'ledger') }
+      : null,
+  };
+}
+
+// ─────────────────────────────── Account ───────────────────────────────
+
+export interface CustomerProfile {
+  readonly id: string;
+  readonly name: string;
+  readonly email: string | null;
+  readonly image: string | null;
+  /** Last 4 digits only (ONL-FR-52). */
+  readonly phoneLast4: string | null;
+  readonly deletionRequestedAt: string | null;
+}
+
+export function parseCustomerProfile(raw: unknown): CustomerProfile {
+  const r = obj(raw);
+  const phone = strOrNull(r.phoneNumber);
+  return {
+    id: str(r.id),
+    name: str(r.name),
+    email: strOrNull(r.email),
+    image: strOrNull(r.image),
+    phoneLast4: phone ? phone.replace(/\D/g, '').slice(-4) : null,
+    deletionRequestedAt: strOrNull(r.deletionRequestedAt),
+  };
+}
+
+export interface CustomerAddress {
+  readonly id: string;
+  readonly label: string | null;
+  readonly line1: string;
+  readonly line2: string | null;
+  readonly landmark: string | null;
+  readonly city: string;
+  readonly state: string | null;
+  readonly pincode: string;
+  readonly lat: number | null;
+  readonly lng: number | null;
+  readonly isDefault: boolean;
+}
+
+export function parseAddresses(raw: unknown): CustomerAddress[] {
+  const list = Array.isArray(raw) ? raw : arr(obj(raw).addresses);
+  return list.map((a) => {
+    const r = obj(a);
+    return {
+      id: str(r.id),
+      label: strOrNull(r.label),
+      line1: str(r.line1),
+      line2: strOrNull(r.line2),
+      landmark: strOrNull(r.landmark),
+      city: str(r.city),
+      state: strOrNull(r.state),
+      pincode: str(r.pincode),
+      lat: numOrNull(r.latitude),
+      lng: numOrNull(r.longitude),
+      isDefault: bool(r.isDefault),
+    };
+  });
+}
+
+/** One line of text for an address. */
+export function addressText(a: Pick<CustomerAddress, 'line1' | 'line2' | 'landmark' | 'city' | 'pincode'>): string {
+  return [a.line1, a.line2, a.landmark, a.city, a.pincode].filter(Boolean).join(', ');
+}
+
+export interface AccountOrder {
+  readonly id: string;
+  readonly orderNumber: string;
+  readonly dailyNumber: number | null;
+  readonly status: string;
+  readonly paymentStatus: string;
+  readonly currency: string;
+  readonly createdAt: string;
+  readonly total: number;
+  readonly pricing: QuotePricing;
+  readonly lines: readonly TrackedLine[];
+  readonly trackingToken: string | null;
+  readonly restaurant: { readonly name: string; readonly slug: string } | null;
+}
+
+export function parseAccountOrders(raw: unknown): { orders: AccountOrder[]; nextCursor: string | null } {
+  const r = obj(raw);
+  return {
+    orders: arr(r.orders).map((x) => {
+      const o = obj(x);
+      const rest = o.restaurant ? obj(o.restaurant) : null;
+      const pricing = parseStorePricing(o.pricing);
+      return {
+        id: str(o.id),
+        orderNumber: str(o.orderNumber),
+        dailyNumber: typeof o.dailyNumber === 'number' ? o.dailyNumber : null,
+        status: str(o.status),
+        paymentStatus: str(o.paymentStatus),
+        currency: str(o.currency, 'INR'),
+        createdAt: str(o.createdAt),
+        total: pricing.total,
+        pricing,
+        lines: arr(o.items).map((i) => {
+          const it = obj(i);
+          return {
+            name: str(it.name),
+            quantity: num(it.quantity, 1),
+            totalPrice: num(it.totalPrice),
+            options: optionsSummary(it.modifiers),
+            cancelled: it.status === 'cancelled',
+          };
+        }),
+        trackingToken: strOrNull(o.trackingToken),
+        restaurant: rest ? { name: str(rest.name), slug: str(rest.slug) } : null,
+      };
+    }),
+    nextCursor: strOrNull(r.nextCursor),
+  };
+}
+
+export interface LoyaltyBalance {
+  readonly restaurantName: string;
+  readonly restaurantSlug: string;
+  readonly points: number;
+  readonly tier: string | null;
+}
+
+export function parseLoyalty(raw: unknown): LoyaltyBalance[] {
+  return arr(raw).map((x) => {
+    const r = obj(x);
+    return {
+      restaurantName: str(r.restaurantName),
+      restaurantSlug: str(r.restaurantSlug),
+      points: num(r.points),
+      tier: strOrNull(r.tier),
+    };
+  });
+}
+
+export interface CustomerSession {
+  readonly id: string;
+  readonly userAgent: string | null;
+  readonly updatedAt: string;
+  readonly current: boolean;
+}
+
+export function parseCustomerSessions(raw: unknown): CustomerSession[] {
+  const list = Array.isArray(raw) ? raw : arr(obj(raw).sessions);
+  return list.map((x) => {
+    const r = obj(x);
+    return {
+      id: str(r.id),
+      userAgent: strOrNull(r.userAgent),
+      updatedAt: str(r.updatedAt),
+      current: bool(r.current),
+    };
+  });
+}

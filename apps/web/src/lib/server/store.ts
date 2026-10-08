@@ -1,0 +1,47 @@
+import { ApiError, createCustomerClient, type PolicyClient } from '@ocopus/client-core';
+import { isBusinessPalette } from '@ocopus/domain';
+import type { RequestEvent } from '@sveltejs/kit';
+import { serverConfig } from './env';
+
+/**
+ * Server side of the storefront and QR routes (PRD 06). These are public:
+ * the loads never read a staff or customer session (PRD 00 §5.1); they fetch
+ * the business's public config and menu so the first paint is the real menu
+ * (PRD 06 §8 performance: menu and config SSR'd).
+ */
+export function serverStoreClient(event: Pick<RequestEvent, 'fetch' | 'getClientAddress'>): PolicyClient {
+  const { apiOrigin } = serverConfig();
+  let clientAddress: string | undefined;
+  try {
+    clientAddress = event.getClientAddress();
+  } catch {
+    clientAddress = undefined;
+  }
+  return createCustomerClient({
+    baseUrl: apiOrigin,
+    fetch: (req) => event.fetch(req),
+    ...(clientAddress && { headers: { 'x-forwarded-for': clientAddress } }),
+  });
+}
+
+/** Why a store page can't show its menu (ONL-FR-01, -41). */
+export type StoreUnavailable = 'not-found' | 'disabled' | 'suspended' | 'unreachable';
+
+export function classifyStoreError(err: unknown): StoreUnavailable {
+  if (err instanceof ApiError) {
+    if (err.status === 404) return 'not-found';
+    if (err.code === 'ONLINE_ORDERING_DISABLED' || err.code === 'SELF_ORDER_DISABLED') return 'disabled';
+    if (err.code === 'BUSINESS_SUSPENDED' || err.status === 403) return 'suspended';
+    if (err.status === 400) return 'disabled';
+  }
+  return 'unreachable';
+}
+
+/** Paint the first response in the business's palette (no flash). */
+export function adoptPalette(locals: App.Locals, palette: string): string | undefined {
+  if (isBusinessPalette(palette)) {
+    locals.palette = palette;
+    return palette;
+  }
+  return undefined;
+}

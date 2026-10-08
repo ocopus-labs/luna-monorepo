@@ -1,0 +1,201 @@
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type { Page } from '@playwright/test';
+import { owner, setFeature, type Owner } from './catalog-fixtures';
+import { grantFeatures } from './support';
+
+/**
+ * Online ordering and QR fixtures through the real API (PRD 06 release
+ * criteria): a restaurant with online ordering (takeaway + delivery, cash and
+ * Razorpay accepted), QR self-ordering, a menu with photos, sizes, add-ons, a
+ * linked group, a sold-out item, and two tables.
+ *
+ * Photos: the item images point at `https://food.qa.example/…`, which
+ * `routeFood(page)` serves from `tests/assets/food` (Unsplash photos), so no
+ * test depends on the network.
+ */
+
+const here = dirname(fileURLToPath(import.meta.url));
+const FOOD = join(here, '..', 'assets', 'food');
+export const FOOD_HOST = 'https://food.qa.example';
+
+export async function routeFood(page: Page): Promise<void> {
+  await page.route(`${FOOD_HOST}/**`, (route) => {
+    const name = new URL(route.request().url()).pathname.replace(/^\//, '');
+    try {
+      return route.fulfill({ body: readFileSync(join(FOOD, name)), contentType: 'image/jpeg' });
+    } catch {
+      return route.fulfill({ status: 404 });
+    }
+  });
+  // Map tiles: a quiet grey tile, so tests don't hit OpenStreetMap.
+  await page.route('https://tile.openstreetmap.org/**', (route) =>
+    route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="#e8e8e6"/><path d="M0 128h256M128 0v256" stroke="#fff" stroke-width="6"/></svg>',
+    }),
+  );
+}
+
+export interface StoreSeed {
+  host: Owner;
+  slug: string;
+  items: Record<string, string>;
+  tables: { id: string; tableNumber: string }[];
+}
+
+interface Created {
+  [key: string]: unknown;
+  item?: { id: string };
+  category?: { id: string };
+  modifierGroup?: { id: string };
+  table?: { id: string };
+  id?: string;
+}
+
+const idOf = (r: Created, key: 'item' | 'category' | 'modifierGroup' | 'table') =>
+  (r[key] as { id: string } | undefined)?.id ?? (r.id as string);
+
+export async function storeOwner(tag: string, name = 'The Kitchen'): Promise<StoreSeed> {
+  const host = await owner(tag, name);
+  const biz = `/api/v1/business/${host.business.id}`;
+  await host.call('PUT', `${biz}/online-ordering/settings`, {
+    enabled: true,
+    acceptsTakeaway: true,
+    acceptsDelivery: true,
+    minOrderAmount: 0,
+    acceptedPaymentMethods: ['cash', 'razorpay'],
+    estimatedPrepTime: 25,
+    authEnabled: false,
+  });
+  await host.call('PUT', `${biz}/ordering/settings`, { selfOrderEnabled: true, requirePrepayment: false });
+  // Tables through Settings (it fits the free plan); QR ordering directly,
+  // past the free plan's extra-feature slots.
+  await setFeature(host, 'tables', true);
+  await grantFeatures(host.business.id, ['qr-ordering']);
+
+  const post = (path: string, body: unknown) => host.call<Created>('POST', `${biz}/menu${path}`, body);
+  const img = (n: string) => `${FOOD_HOST}/${n}.jpg`;
+  const cat = async (name: string) => idOf(await post('/categories', { name, requiresKitchen: true }), 'category');
+  const bowls = await cat('Bowls');
+  const mains = await cat('Mains');
+  const coffee = await cat('Coffee');
+  const desserts = await cat('Desserts');
+
+  const sauces = idOf(
+    await post('/modifier-groups', {
+      name: 'Dressing',
+      required: true,
+      multiSelect: false,
+      options: [
+        { name: 'Lemon herb', price: 0, sortOrder: 0 },
+        { name: 'Tahini', price: 20, sortOrder: 1 },
+      ],
+    }),
+    'modifierGroup',
+  );
+
+  const item = async (body: Record<string, unknown>) => idOf(await post('/items', body), 'item');
+  const items: Record<string, string> = {
+    quinoa: await item({
+      name: 'Quinoa power bowl',
+      description: 'Quinoa, roasted peppers, chickpeas, avocado, greens and pumpkin seeds.',
+      price: 320,
+      categoryId: bowls,
+      isVegetarian: true,
+      image: img('bowl'),
+      modifiers: {
+        sizes: [
+          { name: 'Regular', price: 0, sortOrder: 0, isDefault: true },
+          { name: 'Large', price: 80, sortOrder: 1 },
+        ],
+        addOns: [{ name: 'Paneer cubes', price: 60, sortOrder: 0 }],
+        removals: ['onion'],
+      },
+    }),
+    salad: await item({
+      name: 'Asparagus salad',
+      description: 'Grilled asparagus, rocket, cherry tomatoes, parmesan.',
+      price: 280,
+      categoryId: bowls,
+      isVegetarian: true,
+      image: img('salad'),
+    }),
+    paneer: await item({
+      name: 'Paneer tikka',
+      description: 'Charred cottage cheese, mint chutney, pickled onions.',
+      price: 290,
+      categoryId: mains,
+      isVegetarian: true,
+      image: img('paneer'),
+    }),
+    biryani: await item({
+      name: 'Chicken dum biryani',
+      description: 'Basmati, slow-cooked chicken, saffron, fried onions, raita.',
+      price: 360,
+      categoryId: mains,
+      isVegetarian: false,
+      image: img('biryani'),
+    }),
+    dosa: await item({
+      name: 'Masala dosa',
+      description: 'Crisp rice crêpe, potato masala, sambar and three chutneys.',
+      price: 180,
+      categoryId: mains,
+      isVegetarian: true,
+      image: img('dosa'),
+    }),
+    noodles: await item({
+      name: 'Hakka noodles',
+      price: 220,
+      categoryId: mains,
+      isVegetarian: true,
+      image: img('noodles'),
+      isAvailable: false,
+    }),
+    latte: await item({
+      name: 'Cafe latte',
+      price: 160,
+      categoryId: coffee,
+      isVegetarian: true,
+      image: img('coffee'),
+    }),
+    chai: await item({ name: 'Masala chai', price: 60, categoryId: coffee, isVegetarian: true, image: img('chai') }),
+    cake: await item({
+      name: 'Chocolate fudge cake',
+      price: 210,
+      categoryId: desserts,
+      isVegetarian: true,
+      image: img('cake'),
+    }),
+  };
+  await host.call('PUT', `${biz}/menu/items/${items.salad}/modifier-groups`, { modifierGroupIds: [sauces] });
+
+  const tables: StoreSeed['tables'] = [];
+  for (const n of ['12', '14']) {
+    const r = await host.call<Created>('POST', `${biz}/tables`, {
+      tableNumber: n,
+      displayName: `Table ${n}`,
+      capacity: 4,
+      position: { x: 0, y: 0, section: 'Inside' },
+    });
+    tables.push({ id: idOf(r, 'table'), tableNumber: n });
+  }
+  return { host, slug: host.business.slug, items, tables };
+}
+
+/** Seat a table through the staff tables flow (the QR seated gate, BE-OO-25). */
+export async function seatTable(seed: StoreSeed, tableId: string): Promise<void> {
+  const biz = `/api/v1/business/${seed.host.business.id}`;
+  await seed.host
+    .call('POST', `${biz}/tables/${tableId}/session/start`, { partySize: 2 })
+    .catch((e) => console.warn('seat table:', String(e)));
+}
+
+/** The seeded table at `i` (throws if the seed is short). */
+export function tableAt(seed: StoreSeed, i = 0): { id: string; tableNumber: string } {
+  const t = seed.tables[i];
+  if (!t) throw new Error(`no seeded table ${i}`);
+  return t;
+}

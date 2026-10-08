@@ -19,6 +19,52 @@ export interface StorageKeyDef {
 }
 
 export const STORAGE_KEYS = {
+  /**
+   * The online storefront cart, one per slug (PRD 06 ONL-FR-02): menu item
+   * and option ids, quantities, the order type and a coupon code. No contact
+   * details. Survives the Google sign-in round trip; 7 days.
+   */
+  storeCart: {
+    name: 'store-cart',
+    storage: 'local',
+    scope: 'device',
+    pii: false,
+    clearOn: 'never',
+    maxAgeMs: 7 * 24 * 60 * 60 * 1000,
+  },
+  /**
+   * A random id for this browser, sent on QR ordering calls so the
+   * restaurant's limits and spam blocks can tell devices apart (BE-OO-27).
+   * Not personal data; never cleared.
+   */
+  storeDevice: {
+    name: 'store-device',
+    storage: 'local',
+    scope: 'device',
+    pii: false,
+    clearOn: 'never',
+  },
+  /** The QR table cart, one per slug + table, for the tab only (ONL-FR-02). */
+  tableCart: {
+    name: 'table-cart',
+    storage: 'session',
+    scope: 'device',
+    pii: false,
+    clearOn: 'never',
+  },
+  /**
+   * A checkout attempt per slug (ONL-FR-26..28): idempotency key, order id,
+   * tracking token, gateway step. No PII. Cleared on customer sign-out and
+   * when the order is settled; ignored after 2 days.
+   */
+  storeAttempt: {
+    name: 'store-attempt',
+    storage: 'local',
+    scope: 'device',
+    pii: false,
+    clearOn: 'never',
+    maxAgeMs: 2 * 24 * 60 * 60 * 1000,
+  },
   /** Pre-create wizard draft (PRD 02 ONB-FR-25). Business contact data only. */
   onboardingDraft: {
     name: 'onboarding-wizard',

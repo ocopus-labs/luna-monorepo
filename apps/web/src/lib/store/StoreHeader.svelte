@@ -1,0 +1,126 @@
+<script lang="ts">
+  import type { Snippet } from 'svelte';
+  import { Icon, IconButton, Input, cn } from '@ocopus/ui';
+
+  /**
+   * The U01 header block: the restaurant's wordmark (or logo) big on a dark,
+   * rounded block, the cart pill in the business accent on the right, a status
+   * line, and the search field inside the block. Dark in both themes: near
+   * black in light mode, the card surface on a near-black page in dark mode.
+   */
+  interface Props {
+    name: string;
+    logo: string | null;
+    /** "Open · closes 11 pm · ~25 min". */
+    status?: string;
+    /** The status line's dot. */
+    tone?: 'open' | 'closed' | 'none';
+    cartCount?: number;
+    onCart?: () => void;
+    /** Show the search field (menu pages). */
+    search?: boolean;
+    query?: string;
+    back?: { href: string; label: string };
+    /** Under the status line (e.g. "Your account"). */
+    subtitle?: string;
+    children?: Snippet;
+    class?: string;
+  }
+
+  let {
+    name,
+    logo,
+    status,
+    tone = 'none',
+    cartCount = 0,
+    onCart,
+    search = false,
+    query = $bindable(''),
+    back,
+    subtitle,
+    children,
+    class: className,
+  }: Props = $props();
+</script>
+
+<header
+  class={cn(
+    'rounded-b-[2rem] bg-foreground pt-[max(1.25rem,env(safe-area-inset-top))] pb-6 text-background dark:bg-muted dark:text-foreground',
+    className,
+  )}
+>
+  <div class="mx-auto flex w-full max-w-[75rem] flex-col px-5">
+    <div class="flex min-h-12 items-center gap-3">
+      {#if back}
+        <a
+          href={back.href}
+          class="-ml-2 flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-background/10 dark:hover:bg-muted"
+          aria-label={back.label}
+        >
+          <Icon name="arrow-left" size={24} />
+        </a>
+      {/if}
+      <div class="flex min-w-0 flex-1 items-center gap-3">
+        {#if logo}
+          <img
+            src={logo}
+            alt=""
+            class="size-10 shrink-0 rounded-xl bg-background/10 object-cover"
+            width="40"
+            height="40"
+          />
+        {/if}
+        <svelte:element
+          this={subtitle ? 'p' : 'h1'}
+          class="truncate text-[1.625rem] leading-8 font-semibold tracking-[-0.02em]"
+        >
+          {name}
+        </svelte:element>
+      </div>
+      {#if onCart}
+        <IconButton
+          label={cartCount > 0 ? `Cart, ${cartCount} ${cartCount === 1 ? 'item' : 'items'}` : 'Cart'}
+          variant="primary"
+          class="h-11 w-auto min-w-11 gap-1.5 rounded-xl px-3 font-semibold"
+          onclick={onCart}
+        >
+          <Icon name="cart" size={20} />
+          {#if cartCount > 0}<span class="tabular-nums">{cartCount}</span>{/if}
+        </IconButton>
+      {/if}
+    </div>
+
+    {#if status}
+      <p class="mt-1 flex items-center gap-2 text-sm text-background/70 dark:text-muted-foreground">
+        {#if tone !== 'none'}
+          <span
+            class={cn('size-2 shrink-0 rounded-full', tone === 'open' ? 'bg-success' : 'bg-warning')}
+            aria-hidden="true"
+          ></span>
+        {/if}
+        <span>{status}</span>
+      </p>
+    {/if}
+    {#if subtitle}
+      <h1 class="mt-3 text-xl font-semibold">{subtitle}</h1>
+    {/if}
+
+    {#if search}
+      <div class="relative mt-4">
+        <Icon
+          name="search"
+          size={20}
+          class="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-background/60 dark:text-muted-foreground"
+        />
+        <Input
+          type="search"
+          bind:value={query}
+          aria-label="Search the menu"
+          placeholder="Search for something tasty…"
+          class="h-12 rounded-2xl border-transparent bg-background/10 pl-11 text-base text-background shadow-none placeholder:text-background/55 focus-visible:bg-background/15 dark:bg-background/60 dark:text-foreground dark:placeholder:text-muted-foreground"
+        />
+      </div>
+    {/if}
+    {@render children?.()}
+  </div>
+</header>
