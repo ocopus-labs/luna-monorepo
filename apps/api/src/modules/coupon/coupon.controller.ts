@@ -11,6 +11,7 @@ import {
   UsePipes,
   ValidationPipe,
 } from '@nestjs/common';
+import { ApiOkResponse } from '@nestjs/swagger';
 import { BusinessRoles, RequireBusinessFeature } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { CouponService } from './coupon.service';
@@ -20,6 +21,13 @@ import {
   ListCouponsQueryDto,
   UpdateCouponDto,
 } from './dto/coupon.dto';
+import {
+  ApplicableCouponsResponseDto,
+  CouponDeletedResponseDto,
+  CouponDetailResponseDto,
+  CouponListResponseDto,
+  CouponViewDto,
+} from './dto/coupon-response.dto';
 
 const MANAGE_ROLES = [
   USER_ROLES.SUPER_ADMIN,
@@ -39,6 +47,7 @@ export class CouponController {
   constructor(private readonly service: CouponService) {}
 
   @Get()
+  @ApiOkResponse({ type: CouponListResponseDto })
   @BusinessRoles(...MANAGE_ROLES)
   list(
     @Param('businessId') businessId: string,
@@ -49,12 +58,14 @@ export class CouponController {
 
   /** The POS code picker: live coupons accepted at the till. */
   @Get('applicable')
+  @ApiOkResponse({ type: ApplicableCouponsResponseDto })
   @BusinessRoles(...MANAGE_ROLES, USER_ROLES.STAFF)
   async applicable(@Param('businessId') businessId: string) {
     return { coupons: await this.service.listApplicable(businessId) };
   }
 
   @Get(':id')
+  @ApiOkResponse({ type: CouponDetailResponseDto })
   @BusinessRoles(...MANAGE_ROLES)
   get(
     @Param('businessId') businessId: string,
@@ -64,6 +75,7 @@ export class CouponController {
   }
 
   @Post()
+  @ApiOkResponse({ type: CouponViewDto })
   @BusinessRoles(...MANAGE_ROLES)
   create(
     @Param('businessId') businessId: string,
@@ -73,6 +85,7 @@ export class CouponController {
   }
 
   @Patch(':id')
+  @ApiOkResponse({ type: CouponViewDto })
   @BusinessRoles(...MANAGE_ROLES)
   update(
     @Param('businessId') businessId: string,
@@ -84,6 +97,7 @@ export class CouponController {
 
   /** Archive (no new redemptions, history kept) or unarchive. */
   @Post(':id/archive')
+  @ApiOkResponse({ type: CouponViewDto })
   @BusinessRoles(...MANAGE_ROLES)
   archive(
     @Param('businessId') businessId: string,
@@ -95,6 +109,7 @@ export class CouponController {
 
   /** Only a coupon that was never used; otherwise 409 COUPON_IN_USE. */
   @Delete(':id')
+  @ApiOkResponse({ type: CouponDeletedResponseDto })
   @BusinessRoles(...MANAGE_ROLES)
   remove(
     @Param('businessId') businessId: string,

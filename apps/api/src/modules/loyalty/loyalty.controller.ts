@@ -25,6 +25,18 @@ import {
   UpdatePromotionDto,
 } from './dto';
 import {
+  LoyaltyAdjustResponseDto,
+  LoyaltyLeaderboardResponseDto,
+  LoyaltyLedgerResponseDto,
+  LoyaltyOverviewResponseDto,
+  LoyaltyPromotionResponseDto,
+  LoyaltyPromotionsResponseDto,
+  LoyaltyReferralResponseDto,
+  LoyaltySummaryResponseDto,
+  LoyaltyTierProgressResponseDto,
+  LoyaltyTiersResponseDto,
+} from './dto/loyalty-response.dto';
+import {
   BusinessRoles,
   clampPagination,
   RequireBusinessFeature,
@@ -105,6 +117,7 @@ export class LoyaltyController {
 
   /** Balance, tier, next tier and expiring points. Never creates an account. */
   @Get('customers/:customerId')
+  @ApiOkResponse({ type: LoyaltySummaryResponseDto })
   @BusinessRoles(...MEMBER_READERS)
   async getSummary(
     @Param('businessId') businessId: string,
@@ -116,6 +129,7 @@ export class LoyaltyController {
   }
 
   @Get('customers/:customerId/transactions')
+  @ApiOkResponse({ type: LoyaltyLedgerResponseDto })
   @BusinessRoles(...MEMBER_READERS)
   async getTransactions(
     @Param('businessId') businessId: string,
@@ -129,6 +143,7 @@ export class LoyaltyController {
 
   /** The customer's referral code, if one exists (no writes). */
   @Get('customers/:customerId/referral')
+  @ApiOkResponse({ type: LoyaltyReferralResponseDto })
   @BusinessRoles(...MEMBER_READERS)
   async getReferral(
     @Param('businessId') businessId: string,
@@ -156,6 +171,7 @@ export class LoyaltyController {
   }
 
   @Post('customers/:customerId/adjust')
+  @ApiOkResponse({ type: LoyaltyAdjustResponseDto })
   @BusinessRoles(...MANAGERS)
   async adjustPoints(
     @Param('businessId') businessId: string,
@@ -175,6 +191,7 @@ export class LoyaltyController {
   }
 
   @Get('leaderboard')
+  @ApiOkResponse({ type: LoyaltyLeaderboardResponseDto })
   @BusinessRoles(...MANAGERS)
   async getLeaderboard(
     @Param('businessId') businessId: string,
@@ -195,6 +212,7 @@ export class LoyaltyController {
    * ACCOUNTANT gets the figures.
    */
   @Get('overview')
+  @ApiOkResponse({ type: LoyaltyOverviewResponseDto })
   @BusinessRoles(...MANAGERS, USER_ROLES.ACCOUNTANT)
   async getOverview(
     @Param('businessId') businessId: string,
@@ -212,6 +230,7 @@ export class LoyaltyController {
   // ==================== TIERS ====================
 
   @Put('tiers')
+  @ApiOkResponse({ type: LoyaltyTiersResponseDto })
   @BusinessRoles(...MANAGERS)
   async configureTiers(
     @Param('businessId') businessId: string,
@@ -221,12 +240,14 @@ export class LoyaltyController {
   }
 
   @Get('tiers')
+  @ApiOkResponse({ type: LoyaltyTiersResponseDto })
   @BusinessRoles(...PROGRAMME_READERS)
   async getTiers(@Param('businessId') businessId: string) {
     return { tiers: await this.loyaltyService.getTiers(businessId) };
   }
 
   @Get('accounts/:customerId/tier')
+  @ApiOkResponse({ type: LoyaltyTierProgressResponseDto })
   @BusinessRoles(...MEMBER_READERS)
   async getAccountTier(
     @Param('businessId') businessId: string,
@@ -268,6 +289,7 @@ export class LoyaltyController {
   // ==================== PROMOTIONS ====================
 
   @Post('promotions')
+  @ApiOkResponse({ type: LoyaltyPromotionResponseDto })
   @BusinessRoles(...MANAGERS)
   async createPromotion(
     @Param('businessId') businessId: string,
@@ -279,6 +301,7 @@ export class LoyaltyController {
   }
 
   @Patch('promotions/:id')
+  @ApiOkResponse({ type: LoyaltyPromotionResponseDto })
   @BusinessRoles(...MANAGERS)
   async updatePromotion(
     @Param('businessId') businessId: string,
@@ -292,6 +315,7 @@ export class LoyaltyController {
 
   /** `?all=true`: every promotion with its status; otherwise active ones. */
   @Get('promotions')
+  @ApiOkResponse({ type: LoyaltyPromotionsResponseDto })
   @BusinessRoles(...PROGRAMME_READERS)
   async getPromotions(
     @Param('businessId') businessId: string,
