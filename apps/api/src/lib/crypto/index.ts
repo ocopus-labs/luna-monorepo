@@ -34,6 +34,7 @@ export {
 } from './field-encryption';
 export {
   redactCustomerCopies,
+  withdrawAndZeroForErase,
   ERASED_CUSTOMER_INFO,
 } from './customer-copies';
 export { backfillCustomerPhoneIndex } from './customer-phone-backfill';

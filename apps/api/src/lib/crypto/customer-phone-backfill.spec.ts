@@ -152,7 +152,7 @@ describe('backfillCustomerPhoneIndex (keys ON)', () => {
     expect(data).not.toHaveProperty('phoneIndex');
   });
 
-  it('a collision with another row of the same business → duplicates, no write', async () => {
+  it('a collision with another row of the same business → duplicates, flagged with last 4, never indexed', async () => {
     const db = makeDb(
       [row({ id: 'c-2' })],
       [{ id: 'c-1', restaurantId: 'r-1', phoneIndex: blindIndex(E164) }],
@@ -169,7 +169,10 @@ describe('backfillCustomerPhoneIndex (keys ON)', () => {
       },
       select: { id: true },
     });
-    expect(db.customer.update).not.toHaveBeenCalled();
+    expect(db.customer.update).toHaveBeenCalledWith({
+      where: { id: 'c-2' },
+      data: { phoneLast4: '3210', phoneNeedsReview: true },
+    });
   });
 
   it('the same phone in another business is not a collision', async () => {

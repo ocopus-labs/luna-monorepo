@@ -118,6 +118,7 @@ const makeMocks = () => {
     campaignRecipient: { count: jest.fn().mockResolvedValue(0) },
     loyaltyReferral: { count: jest.fn().mockResolvedValue(0) },
     loyaltyTransaction: { count: jest.fn().mockResolvedValue(0) },
+    customerConsentEvent: { count: jest.fn().mockResolvedValue(0) },
     refund: { findMany: jest.fn().mockResolvedValue([]) },
     auditLog: { create: jest.fn().mockResolvedValue({}) },
     $queryRaw: jest.fn().mockResolvedValue([]),

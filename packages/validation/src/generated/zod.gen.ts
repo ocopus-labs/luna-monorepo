@@ -1193,6 +1193,18 @@ export const zCustomerListResponseDto = z.object({
     total: z.number()
 });
 
+export const zCustomerLookupDto = z.object({
+    id: z.string(),
+    name: z.string(),
+    phone: z.string(),
+    phoneMasked: z.string(),
+    status: z.string()
+});
+
+export const zCustomerLookupResponseDto = z.object({
+    customer: zCustomerLookupDto
+});
+
 export const zCustomerLoyaltySummaryDto = z.object({
     lifetimePoints: z.number(),
     points: z.number(),
@@ -6861,7 +6873,7 @@ export const zCustomerControllerLookupPath = z.object({
     businessId: z.string()
 });
 
-export const zCustomerControllerLookupResponse = zCustomerRecordResponseDto;
+export const zCustomerControllerLookupResponse = zCustomerLookupResponseDto;
 
 export const zCustomerControllerMergeBody = zMergeCustomersDto;
 
@@ -6889,13 +6901,6 @@ export const zCustomerControllerSearchPath = z.object({
 });
 
 export const zCustomerControllerSearchResponse = zCustomerListResponseDto;
-
-export const zCustomerControllerFindByPhonePath = z.object({
-    businessId: z.string(),
-    phone: z.string()
-});
-
-export const zCustomerControllerFindByPhoneResponse = zCustomerRecordResponseDto;
 
 export const zSegmentControllerFindAllPath = z.object({
     businessId: z.string()

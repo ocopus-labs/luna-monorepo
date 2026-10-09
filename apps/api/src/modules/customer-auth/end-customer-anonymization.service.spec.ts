@@ -59,11 +59,14 @@ const makeService = (
 };
 
 /** Every `$executeRaw` the erase made, rebuilt as SQL text + values. */
-const statements = (fn: jest.Mock) =>
+const allStatements = (fn: jest.Mock) =>
   fn.mock.calls.map((call) => {
     const [strings, ...values] = call as [TemplateStringsArray, ...unknown[]];
     return Prisma.sql(strings, ...(values as Prisma.Sql[]));
   });
+/** Just the PII erases (`eraseCustomerPii`), not the consent/loyalty side. */
+const statements = (fn: jest.Mock) =>
+  allStatements(fn).filter((q) => q.text.includes('md5("id")'));
 
 describe('EndCustomerAnonymizationService', () => {
   const saved = {
@@ -179,6 +182,26 @@ describe('EndCustomerAnonymizationService', () => {
       expect(tx.customer.findMany).not.toHaveBeenCalled();
       for (const q of statements(tx.$executeRaw))
         expect(q.values).not.toContain('c-walk');
+    });
+
+    it('withdraws granted consent (erasure events) and zeroes loyalty before erasing', async () => {
+      const { service, tx } = makeService();
+      tx.endCustomer.findUnique.mockResolvedValue({
+        id: 'ec-1',
+        email: 'jane@example.com',
+        phoneNumber: '+919876543210',
+        phoneNumberVerified: false,
+      });
+      await service.anonymizeEndCustomer('ec-1');
+      const sql = allStatements(tx.$executeRaw).map((q) => q.text);
+      const withdraw = sql.findIndex((t) => t.includes('INSERT INTO "customer_consent_events"'));
+      const zero = sql.findIndex((t) => t.includes('INSERT INTO "loyalty_transactions"'));
+      const erase = sql.findIndex((t) => t.includes('md5("id")'));
+      expect(withdraw).toBeGreaterThanOrEqual(0);
+      expect(sql[withdraw]).toContain("'erasure'");
+      expect(zero).toBeGreaterThan(withdraw);
+      expect(sql[zero]).toContain('ON CONFLICT ("idempotency_key") DO NOTHING');
+      expect(erase).toBeGreaterThan(zero);
     });
 
     it('a verified phone also erases unlinked walk-in rows with that phone index, per business', async () => {

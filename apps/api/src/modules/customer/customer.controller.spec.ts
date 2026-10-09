@@ -54,7 +54,6 @@ const ALL_ROUTES = [
   'consentNotice',
   'mergePreview',
   'merge',
-  'findByPhone',
   'findById',
   'listOrders',
   'listConsents',

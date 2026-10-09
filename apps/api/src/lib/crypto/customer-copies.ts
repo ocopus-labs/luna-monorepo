@@ -56,3 +56,51 @@ export async function redactCustomerCopies(
     receipts: receipts.count,
   };
 }
+
+/**
+ * The non-PII side of erasure for bulk paths (owner-account and end-customer
+ * erasure; BE-CUS-13, -30, brief §10): every `granted` consent goes to
+ * `withdrawn` with an `erasure` event (the events stay as proof), and every
+ * positive loyalty balance is zeroed with one `erase` ledger row
+ * (`erase:<customerId>`, idempotent). The per-customer DSR erase does the
+ * same through `CustomerConsentService` and its own ledger write.
+ */
+export async function withdrawAndZeroForErase(
+  tx: Pick<Prisma.TransactionClient, '$executeRaw'>,
+  scope: { restaurantIds: string[] } | { endCustomerId: string } | { restaurantId: string; customerIds: string[] },
+): Promise<void> {
+  let ids: Prisma.Sql;
+  if ('customerIds' in scope) {
+    if (scope.customerIds.length === 0) return;
+    ids = Prisma.sql`SELECT "id" FROM "customers" WHERE "restaurant_id" = ${scope.restaurantId} AND "id" IN (${Prisma.join(scope.customerIds)})`;
+  } else if ('restaurantIds' in scope) {
+    if (scope.restaurantIds.length === 0) return;
+    ids = Prisma.sql`SELECT "id" FROM "customers" WHERE "restaurant_id" IN (${Prisma.join(scope.restaurantIds)})`;
+  } else {
+    ids = Prisma.sql`SELECT "id" FROM "customers" WHERE "end_customer_id" = ${scope.endCustomerId}`;
+  }
+  await tx.$executeRaw`
+    INSERT INTO "customer_consent_events"
+      ("id", "restaurant_id", "customer_id", "channel", "purpose", "from_state",
+       "to_state", "source", "notice_version", "created_at")
+    SELECT gen_random_uuid()::text, c."restaurant_id", c."customer_id", c."channel",
+           c."purpose", c."state", 'withdrawn', 'erasure', c."notice_version", NOW()
+    FROM "customer_consents" c
+    WHERE c."state" = 'granted' AND c."customer_id" IN (${ids})`;
+  await tx.$executeRaw`
+    UPDATE "customer_consents"
+    SET "state" = 'withdrawn', "source" = 'erasure', "updated_by" = NULL, "updated_at" = NOW()
+    WHERE "state" = 'granted' AND "customer_id" IN (${ids})`;
+  await tx.$executeRaw`
+    INSERT INTO "loyalty_transactions"
+      ("id", "loyalty_account_id", "type", "points", "balance", "idempotency_key",
+       "description", "expired", "created_at")
+    SELECT gen_random_uuid()::text, a."id", 'erase', -a."points", 0,
+           'erase:' || a."customer_id", 'Customer erased', false, NOW()
+    FROM "loyalty_accounts" a
+    WHERE a."points" > 0 AND a."customer_id" IN (${ids})
+    ON CONFLICT ("idempotency_key") DO NOTHING`;
+  await tx.$executeRaw`
+    UPDATE "loyalty_accounts" SET "points" = 0, "updated_at" = NOW()
+    WHERE "points" > 0 AND "customer_id" IN (${ids})`;
+}

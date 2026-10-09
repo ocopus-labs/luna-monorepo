@@ -12,7 +12,7 @@
     "api/auth/(.*)",
     "api/customer-auth/(.*)"
   ],
-  "routeCount": 596,
+  "routeCount": 595,
   "routes": [
     {
       "method": "GET",
@@ -3739,7 +3739,12 @@
       "plan": null,
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
-      "throttle": null,
+      "throttle": {
+        "medium": {
+          "ttl": 60000,
+          "limit": 60
+        }
+      },
       "skipThrottle": false,
       "cacheTtlSeconds": null
     },
@@ -3801,33 +3806,6 @@
       "routePath": "/business/:businessId/customers/search",
       "controller": "CustomerController",
       "handler": "search",
-      "file": "src/modules/customer/customer.controller.ts",
-      "mounted": true,
-      "public": false,
-      "optionalAuth": false,
-      "roles": [
-        "super_admin",
-        "franchise_owner",
-        "restaurant_owner",
-        "manager",
-        "staff"
-      ],
-      "platformRoles": null,
-      "permissions": null,
-      "features": [],
-      "plan": null,
-      "allowInactiveBusiness": false,
-      "allowGraceWrites": false,
-      "throttle": null,
-      "skipThrottle": false,
-      "cacheTtlSeconds": null
-    },
-    {
-      "method": "GET",
-      "path": "/api/v1/business/:businessId/customers/search/phone/:phone",
-      "routePath": "/business/:businessId/customers/search/phone/:phone",
-      "controller": "CustomerController",
-      "handler": "findByPhone",
       "file": "src/modules/customer/customer.controller.ts",
       "mounted": true,
       "public": false,

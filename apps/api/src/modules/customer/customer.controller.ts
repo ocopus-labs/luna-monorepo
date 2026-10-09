@@ -38,6 +38,7 @@ import {
   CustomerDataExportDto,
   CustomerInsightsResponseDto,
   CustomerListResponseDto,
+  CustomerLookupResponseDto,
   CustomerOrdersResponseDto,
   CustomerProfileResponseDto,
   CustomerRecordResponseDto,
@@ -162,9 +163,16 @@ export class CustomerController {
   /** POS: find one customer by phone (body, not URL). */
   @Post('lookup')
   @HttpCode(HttpStatus.OK)
-  @ApiOkResponse({ type: CustomerRecordResponseDto })
-  async lookup(@Param('businessId') businessId: string, @Body() dto: PhoneLookupDto) {
-    return this.customerService.findByPhone(businessId, dto.phone);
+  @Throttle({ medium: { ttl: 60_000, limit: 60 } })
+  @ApiOkResponse({ type: CustomerLookupResponseDto })
+  async lookup(
+    @Param('businessId') businessId: string,
+    @Body() dto: PhoneLookupDto,
+    @Session() session: UserSession,
+    @CurrentBusinessUser() bu: RequestBusinessUser,
+    @Req() req: any,
+  ) {
+    return this.customerService.lookupByPhone(businessId, dto.phone, viewerOf(session, bu), ctxOf(req));
   }
 
   /**
@@ -275,16 +283,6 @@ export class CustomerController {
     @Req() req: any,
   ) {
     return this.mergeService.merge(businessId, dto, viewerOf(session, bu), ctxOf(req));
-  }
-
-  /** @deprecated The phone is in the URL; use `POST …/lookup`. Kept for one release. */
-  @Get('search/phone/:phone')
-  @ApiOkResponse({ type: CustomerRecordResponseDto })
-  async findByPhone(
-    @Param('businessId') businessId: string,
-    @Param('phone') phone: string,
-  ) {
-    return this.customerService.findByPhone(businessId, phone);
   }
 
   /** The profile. Opening it is audited (`customer.view`) and throttled. */

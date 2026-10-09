@@ -294,3 +294,16 @@ export class CustomerDataExportDto {
   orders: CustomerOrderRowDto[];
   appointments: Record<string, unknown>[];
 }
+
+export class CustomerLookupDto {
+  id: string;
+  name: string;
+  status: string;
+  /** The E.164 number that was looked up. */
+  phone: string;
+  phoneMasked: string;
+}
+
+export class CustomerLookupResponseDto {
+  customer: CustomerLookupDto;
+}

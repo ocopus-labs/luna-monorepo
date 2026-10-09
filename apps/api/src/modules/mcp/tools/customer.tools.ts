@@ -134,7 +134,16 @@ export function registerCustomerTools(server: McpServer, ctx: McpContext) {
           limit: params.limit,
           offset: params.offset,
         });
-        await ctx.audit('customer.list', 'customer', null, { filters: params });
+        // Filters only: a search term may be a full phone or email (§10).
+        await ctx.audit('customer.list', 'customer', null, {
+          filters: {
+            status: params.status ?? null,
+            tags: params.tags ?? null,
+            searched: !!params.search,
+            limit: params.limit,
+            offset: params.offset,
+          },
+        });
         const rows = seesFullContact(ctx)
           ? result
           : { ...result, customers: result.customers.map(maskCustomerRow) };
@@ -391,7 +400,7 @@ export function registerCustomerTools(server: McpServer, ctx: McpContext) {
           'customer.create',
           'customer',
           result?.customer?.id ?? null,
-          { name: params.name },
+          { fields: ['name', 'phone', ...(params.email ? ['email'] : [])] },
         );
         return recordResult(result?.customer, {
           ...CUSTOMER_COLUMNS,
@@ -488,7 +497,10 @@ export function registerCustomerTools(server: McpServer, ctx: McpContext) {
         notes: z.string().optional().describe('Free-form notes'),
         tags: z.array(z.string()).optional().describe('Tags to attach'),
         taxId: z.string().optional().describe('Tax identification number'),
-        status: z.string().optional().describe('Status: active or inactive'),
+        status: z
+          .enum(['active', 'inactive'])
+          .optional()
+          .describe('Status: active or inactive (erase and merge are separate, manager-only actions)'),
       },
       async (params) => {
         const result = await ctx.customerService.update(

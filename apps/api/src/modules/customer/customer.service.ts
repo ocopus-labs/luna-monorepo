@@ -2,6 +2,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  BadRequestException,
   ConflictException,
   GoneException,
   PayloadTooLargeException,
@@ -74,6 +75,13 @@ export class CustomerService {
 
   private decryptCustomer<T extends Record<string, any>>(customer: T): T {
     return decryptCustomerPii(customer);
+  }
+
+  /** A record for a response: decrypted, without the blind indexes. */
+  private publicRecord<T extends Record<string, any>>(customer: T) {
+    const { phoneIndex: _p, emailIndex: _e, stripeCustomerId: _s, ...rest } =
+      this.decryptCustomer(customer);
+    return rest;
   }
 
   private async business(businessId: string): Promise<BusinessFacts> {
@@ -357,7 +365,7 @@ export class CustomerService {
 
     return {
       message: 'Customer created successfully',
-      customer: this.decryptCustomer(customer),
+      customer: this.publicRecord(customer),
       consentRecorded: recordConsent,
     };
   }
@@ -518,6 +526,51 @@ export class CustomerService {
     return { customer: this.decryptCustomer(customer) };
   }
 
+  /**
+   * The till's lookup (`POST …/lookup`): who has this number, as the narrow
+   * shape the POS needs (id, name, the E.164 the cashier typed, masked
+   * phone). The full record needs an opened profile, which is audited (D8);
+   * the lookup is audited too, by id only.
+   */
+  async lookupByPhone(
+    businessId: string,
+    phone: string,
+    viewer: CustomerViewer,
+    context?: { ipAddress?: string; userAgent?: string },
+  ) {
+    const resolved = resolveCustomerPhoneOrThrow(phone);
+    const customer = await this.prisma.customer.findFirst({
+      where: {
+        restaurantId: businessId,
+        ...customerPhoneWhere(resolved),
+        status: { in: LISTED },
+      },
+      select: { id: true, name: true, status: true, phoneLast4: true },
+    });
+    if (!customer) this.notFound();
+    await this.prisma.auditLog.create({
+      data: {
+        restaurantId: businessId,
+        userId: viewer.userId,
+        action: 'customer.lookup',
+        resource: 'customer',
+        resourceId: customer.id,
+        details: { role: viewer.role } as object,
+        ipAddress: context?.ipAddress,
+        userAgent: context?.userAgent,
+      },
+    });
+    return {
+      customer: {
+        id: customer.id,
+        name: customer.name,
+        status: customer.status,
+        phone: resolved.e164,
+        phoneMasked: maskPhoneLast4(customer.phoneLast4),
+      },
+    };
+  }
+
   /** The profile's Orders section: the latest orders, no PII. */
   async listOrders(businessId: string, customerId: string, limit = 10) {
     await this.loadLive(businessId, customerId);
@@ -560,7 +613,7 @@ export class CustomerService {
       where: { id: customerId, restaurantId: businessId },
       include: {
         orders: {
-          where: { deletedAt: null },
+          where: { restaurantId: businessId, deletedAt: null },
           orderBy: { createdAt: 'desc' },
           take: 50,
         },
@@ -618,6 +671,12 @@ export class CustomerService {
         code: 'CUSTOMER_ERASED',
         message: 'This customer was erased and can no longer be edited.',
       });
+    }
+
+    // Erased and merged are reached only through erase/merge (M+), never by
+    // editing a status (BE-CUS-15/17): refuse them here for every caller.
+    if (dto.status !== undefined && !LISTED.includes(dto.status)) {
+      throw new BadRequestException('Status must be active or inactive.');
     }
 
     let phoneE164: string | undefined;
@@ -682,7 +741,7 @@ export class CustomerService {
 
     return {
       message: 'Customer updated successfully',
-      customer: this.decryptCustomer(customer),
+      customer: this.publicRecord(customer),
     };
   }
 
@@ -703,7 +762,7 @@ export class CustomerService {
     });
     if (!existing) this.notFound();
 
-    const [orders, appointments, recipients, referrals, ledger, mergedFrom] =
+    const [orders, appointments, recipients, referrals, ledger, mergedFrom, consentEvents] =
       await Promise.all([
         this.prisma.order.count({ where: { restaurantId: businessId, customerId } }),
         this.prisma.appointment.count({ where: { restaurantId: businessId, customerId } }),
@@ -722,12 +781,17 @@ export class CustomerService {
         this.prisma.customer.count({
           where: { restaurantId: businessId, mergedIntoId: customerId },
         }),
+        // Consent events are the DPDP §6(10) proof and cascade on delete,
+        // so a customer with any consent history is erased, never deleted.
+        this.prisma.customerConsentEvent.count({
+          where: { restaurantId: businessId, customerId },
+        }),
       ]);
-    if (orders + appointments + recipients + referrals + ledger + mergedFrom > 0) {
+    if (orders + appointments + recipients + referrals + ledger + mergedFrom + consentEvents > 0) {
       throw new ConflictException({
         code: 'CUSTOMER_HAS_ACTIVITY',
         message: 'This customer has history. Erase their personal data instead.',
-        details: { orders, appointments, recipients, referrals, ledger, mergedFrom },
+        details: { orders, appointments, recipients, referrals, ledger, mergedFrom, consentEvents },
       });
     }
 

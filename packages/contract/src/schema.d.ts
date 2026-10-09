@@ -2148,22 +2148,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/business/{businessId}/customers/search/phone/{phone}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["CustomerController_findByPhone"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/business/{businessId}/customers/segments": {
         parameters: {
             query?: never;
@@ -9750,6 +9734,17 @@ export interface components {
             tierName: string | null;
             /** @description Completed orders. */
             visits: number;
+        };
+        CustomerLookupDto: {
+            id: string;
+            name: string;
+            /** @description The E.164 number that was looked up. */
+            phone: string;
+            phoneMasked: string;
+            status: string;
+        };
+        CustomerLookupResponseDto: {
+            customer: components["schemas"]["CustomerLookupDto"];
         };
         CustomerLoyaltySummaryDto: {
             lifetimePoints: number;
@@ -17421,7 +17416,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CustomerRecordResponseDto"];
+                    "application/json": components["schemas"]["CustomerLookupResponseDto"];
                 };
             };
         };
@@ -17496,28 +17491,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CustomerListResponseDto"];
-                };
-            };
-        };
-    };
-    CustomerController_findByPhone: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                businessId: string;
-                phone: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CustomerRecordResponseDto"];
                 };
             };
         };

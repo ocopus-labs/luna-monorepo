@@ -7,7 +7,11 @@ import {
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { createHash } from 'crypto';
 import { Prisma } from '@prisma/client';
-import { eraseCustomerPii, redactCustomerCopies } from 'src/lib/crypto';
+import {
+  eraseCustomerPii,
+  redactCustomerCopies,
+  withdrawAndZeroForErase,
+} from 'src/lib/crypto';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 
 /** Days between a deletion request and anonymisation. */
@@ -102,6 +106,7 @@ export class AnonymizationService {
         // business had two customers (BE-CUS-13). The order/payment/delivery
         // copies of their contact details go too (BE-CUS-15).
         await redactCustomerCopies(tx, { restaurantIds: businessIds });
+        await withdrawAndZeroForErase(tx, { restaurantIds: businessIds });
         await eraseCustomerPii(tx, { restaurantIds: businessIds }, null);
       }
 

@@ -36,42 +36,6 @@ export const mergeKeys = {
   in: (mergeId: string, n: number) => `merge:${mergeId}:in:${n}`,
 };
 
-interface Credit {
-  points: number;
-  live: number;
-  expiresAt: Date | null;
-  createdAt: Date;
-}
-
-/**
- * Which of a duplicate's credit rows its balance still stands on, newest
- * first (the same attribution `expireAccountPoints` uses: spent points come
- * off the oldest credits). Each surviving chunk keeps its `expiresAt` and
- * `createdAt`, so expiry on the survivor behaves exactly as it would have on
- * the duplicate. Anything the credits don't explain (legacy rows) comes back
- * as one chunk with no expiry.
- */
-export function attributeBalance(
-  balance: number,
-  credits: Credit[],
-): Array<{ points: number; expiresAt: Date | null; createdAt: Date | null }> {
-  const out: Array<{ points: number; expiresAt: Date | null; createdAt: Date | null }> = [];
-  let left = Math.max(0, balance);
-  for (let i = credits.length - 1; i >= 0 && left > 0; i--) {
-    const take = Math.min(credits[i].live, left);
-    if (take > 0) {
-      out.unshift({
-        points: take,
-        expiresAt: credits[i].expiresAt,
-        createdAt: credits[i].createdAt,
-      });
-      left -= take;
-    }
-  }
-  if (left > 0) out.push({ points: left, expiresAt: null, createdAt: null });
-  return out;
-}
-
 /** The default side per field: the survivor's value unless it is empty. */
 function pickSide(
   field: CustomerMergeField,
@@ -312,6 +276,16 @@ export class CustomerMergeService {
 
     const s = decryptCustomerPii(sRow);
     const d = decryptCustomerPii(dRow);
+    // A stored value that failed to decrypt reads as '' in production; never
+    // re-encrypt that over the survivor's real data.
+    for (const [row, plain] of [
+      [sRow, s],
+      [dRow, d],
+    ] as const) {
+      for (const f of ['phone', 'email', 'taxId'] as const) {
+        if (row[f] && !plain[f]) this.invalid('One of these records can’t be read. Contact support before merging.');
+      }
+    }
     const choices: Record<string, Side> = {};
     for (const f of CUSTOMER_MERGE_FIELDS) {
       choices[f] = pickSide(f, dto.fieldChoices, s, d);
@@ -432,11 +406,15 @@ export class CustomerMergeService {
   }
 
   /**
-   * Move the duplicate's balance to the survivor. With no survivor account
-   * the duplicate's account (and its whole ledger) is simply re-pointed.
-   * Otherwise the duplicate posts `merge_out` to zero and the survivor posts
-   * one `merge_in` per still-unspent credit, each keeping its expiry date.
-   * Lifetime points add; the higher tier is kept.
+   * Move the duplicate's points to the survivor (§8, D16). With no survivor
+   * account the duplicate's account is simply re-pointed. Otherwise every
+   * ledger row of the duplicate moves to the survivor's account unchanged
+   * (dates, expiry, order ids, keys), so later refund reversals, earn dedupe
+   * and expiry all find them where the points now are, and expiry nets
+   * reversals exactly as before. Two zero-point markers (`merge_out` on the
+   * duplicate, `merge_in` on the survivor) record the move in each ledger.
+   * Balance and lifetime add (a negative balance moves too); the higher tier
+   * is kept.
    */
   private async mergeLoyalty(
     tx: Tx,
@@ -470,58 +448,37 @@ export class CustomerMergeService {
       tx.loyaltyAccount.findUniqueOrThrow({ where: { id: sAcc.id } }),
       tx.loyaltyAccount.findUniqueOrThrow({ where: { id: dAcc.id } }),
     ]);
-    const credits = await tx.loyaltyTransaction.findMany({
-      where: { loyaltyAccountId: dNow.id, points: { gt: 0 }, expired: false },
-      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    const moved = await tx.loyaltyTransaction.updateMany({
+      where: { loyaltyAccountId: dNow.id },
+      data: { loyaltyAccountId: sNow.id },
     });
-    const chunks = attributeBalance(
-      dNow.points,
-      credits.map((c) => ({
-        points: c.points,
-        live: c.points,
-        expiresAt: c.expiresAt,
-        createdAt: c.createdAt,
-      })),
-    );
+    const note = `${dNow.points} points and ${moved.count} ledger rows`;
+    await tx.loyaltyTransaction.create({
+      data: {
+        loyaltyAccountId: dNow.id,
+        type: 'merge_out',
+        points: 0,
+        balance: 0,
+        idempotencyKey: mergeKeys.out(mergeId),
+        description: `Merged into another customer (${note})`,
+        createdBy: viewer.userId,
+      },
+    });
+    await tx.loyaltyTransaction.create({
+      data: {
+        loyaltyAccountId: sNow.id,
+        type: 'merge_in',
+        points: 0,
+        balance: sNow.points + dNow.points,
+        idempotencyKey: mergeKeys.in(mergeId, 0),
+        description: `Merged from duplicate (${note})`,
+        createdBy: viewer.userId,
+      },
+    });
 
-    if (dNow.points > 0) {
-      await tx.loyaltyTransaction.create({
-        data: {
-          loyaltyAccountId: dNow.id,
-          type: 'merge_out',
-          points: -dNow.points,
-          balance: 0,
-          idempotencyKey: mergeKeys.out(mergeId),
-          description: 'Merged into another customer',
-          createdBy: viewer.userId,
-        },
-      });
-    }
-    let balance = sNow.points;
-    for (let i = 0; i < chunks.length; i++) {
-      balance += chunks[i].points;
-      await tx.loyaltyTransaction.create({
-        data: {
-          loyaltyAccountId: sNow.id,
-          type: 'merge_in',
-          points: chunks[i].points,
-          balance,
-          idempotencyKey: mergeKeys.in(mergeId, i),
-          description: 'Merged from duplicate',
-          createdBy: viewer.userId,
-          expiresAt: chunks[i].expiresAt,
-          // Keeps FIFO order for expiry: these points are as old as the
-          // credits they came from.
-          ...(chunks[i].createdAt ? { createdAt: chunks[i].createdAt! } : {}),
-        },
-      });
-    }
-
-    const higherTierId = (() => {
-      const sMin = sAcc.loyaltyTier?.minPoints ?? -1;
-      const dMin = dAcc.loyaltyTier?.minPoints ?? -1;
-      return dMin > sMin ? dAcc.tierId : (sAcc.tierId ?? dAcc.tierId);
-    })();
+    const sMin = sAcc.loyaltyTier?.minPoints ?? -1;
+    const dMin = dAcc.loyaltyTier?.minPoints ?? -1;
+    const higherTierId = dMin > sMin ? dAcc.tierId : (sAcc.tierId ?? dAcc.tierId);
     const higherTierName =
       TIER_ORDER.indexOf(dNow.tier) > TIER_ORDER.indexOf(sNow.tier) ? dNow.tier : sNow.tier;
 

@@ -369,12 +369,16 @@ describe('AnonymizationService.anonymizeUser — owner customers (BE-CUS-13)', (
 
     // No shared-value updateMany on customers any more.
     expect(tx.customer.updateMany).not.toHaveBeenCalled();
-    expect(tx.$executeRaw).toHaveBeenCalledTimes(1);
-    const [strings, ...values] = tx.$executeRaw.mock.calls[0] as [
-      TemplateStringsArray,
-      ...unknown[],
-    ];
-    const q = Prisma.sql(strings, ...(values as Prisma.Sql[]));
+    const all = tx.$executeRaw.mock.calls.map((call: unknown[]) => {
+      const [strings, ...values] = call as [TemplateStringsArray, ...unknown[]];
+      return Prisma.sql(strings, ...(values as Prisma.Sql[]));
+    });
+    const erases = all.filter((x: Prisma.Sql) => x.text.includes('md5("id")'));
+    expect(erases).toHaveLength(1);
+    const q = erases[0];
+    // Consent is withdrawn and points zeroed for the same businesses first.
+    expect(all.some((x: Prisma.Sql) => x.text.includes('"customer_consents"'))).toBe(true);
+    expect(all.some((x: Prisma.Sql) => x.text.includes('"loyalty_accounts"'))).toBe(true);
     expect(q.text).toContain(`"phone" = 'REDACTED-' || md5("id")`);
     expect(q.text).toMatch(/WHERE "restaurant_id" IN \(\$\d+,\$\d+\)/);
     expect(q.values).toEqual(expect.arrayContaining(['r-1', 'r-2']));

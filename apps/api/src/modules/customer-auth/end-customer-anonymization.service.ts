@@ -5,6 +5,7 @@ import {
   customerPhoneIndex,
   eraseCustomerPii,
   redactCustomerCopies,
+  withdrawAndZeroForErase,
 } from '../../lib/crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { TenantContext } from '../../lib/tenant';
@@ -100,8 +101,10 @@ export class EndCustomerAnonymizationService {
         await redactCustomerCopies(tx, { endCustomerId });
         for (const [restaurantId, ids] of walkInIds) {
           await redactCustomerCopies(tx, { restaurantId, customerIds: ids });
+          await withdrawAndZeroForErase(tx, { restaurantId, customerIds: ids });
           await eraseCustomerPii(tx, { restaurantId, customerIds: ids }, null);
         }
+        await withdrawAndZeroForErase(tx, { endCustomerId });
         await eraseCustomerPii(tx, { endCustomerId }, null);
 
         // 2b. Saved addresses are the account's own PII.

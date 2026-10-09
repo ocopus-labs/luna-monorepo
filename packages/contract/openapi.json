@@ -5392,6 +5392,45 @@
         ],
         "type": "object"
       },
+      "CustomerLookupDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "description": "The E.164 number that was looked up.",
+            "type": "string"
+          },
+          "phoneMasked": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "status",
+          "phone",
+          "phoneMasked"
+        ],
+        "type": "object"
+      },
+      "CustomerLookupResponseDto": {
+        "properties": {
+          "customer": {
+            "$ref": "#/components/schemas/CustomerLookupDto"
+          }
+        },
+        "required": [
+          "customer"
+        ],
+        "type": "object"
+      },
       "CustomerLoyaltySummaryDto": {
         "properties": {
           "lifetimePoints": {
@@ -25666,7 +25705,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CustomerRecordResponseDto"
+                  "$ref": "#/components/schemas/CustomerLookupResponseDto"
                 }
               }
             },
@@ -25803,44 +25842,6 @@
           }
         },
         "summary": "Search by name or by the full phone or email. A POST so the term never\nlands in a URL, an access log or the browser history (D9).",
-        "tags": [
-          "Customer"
-        ]
-      }
-    },
-    "/api/v1/business/{businessId}/customers/search/phone/{phone}": {
-      "get": {
-        "operationId": "CustomerController_findByPhone",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "businessId",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "phone",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CustomerRecordResponseDto"
-                }
-              }
-            },
-            "description": ""
-          }
-        },
         "tags": [
           "Customer"
         ]

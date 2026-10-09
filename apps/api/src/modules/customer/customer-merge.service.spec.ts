@@ -1,7 +1,6 @@
 import { HttpException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import {
-  attributeBalance,
   CustomerMergeService,
   mergeKeys,
 } from './customer-merge.service';
@@ -114,6 +113,7 @@ function makeMocks(w: World = {}) {
       update: jest.fn().mockResolvedValue({}),
     },
     loyaltyTransaction: {
+      updateMany: jest.fn().mockResolvedValue({ count: 3 }),
       findMany: jest.fn().mockResolvedValue(
         w.credits ?? [
           {
@@ -154,71 +154,6 @@ const dto = (over: Record<string, unknown> = {}) =>
     idempotencyKey: 'merge-key-1',
     ...over,
   }) as any;
-
-describe('attributeBalance', () => {
-  const credits = [
-    {
-      points: 1000,
-      live: 1000,
-      expiresAt: d('2027-01-01T00:00:00Z'),
-      createdAt: d('2026-01-01T00:00:00Z'),
-    },
-    {
-      points: 500,
-      live: 500,
-      expiresAt: d('2027-03-01T00:00:00Z'),
-      createdAt: d('2026-03-01T00:00:00Z'),
-    },
-    {
-      points: 300,
-      live: 300,
-      expiresAt: d('2027-05-01T00:00:00Z'),
-      createdAt: d('2026-05-01T00:00:00Z'),
-    },
-  ];
-
-  it('balance 1550 stands on the newest credits; the oldest is partly spent', () => {
-    // 1,800 credited, 250 spent → spent from the oldest (FIFO).
-    expect(attributeBalance(1550, credits)).toEqual([
-      {
-        points: 750,
-        expiresAt: credits[0].expiresAt,
-        createdAt: credits[0].createdAt,
-      },
-      {
-        points: 500,
-        expiresAt: credits[1].expiresAt,
-        createdAt: credits[1].createdAt,
-      },
-      {
-        points: 300,
-        expiresAt: credits[2].expiresAt,
-        createdAt: credits[2].createdAt,
-      },
-    ]);
-  });
-
-  it('chunks sum to the balance exactly', () => {
-    for (const bal of [1, 299, 300, 301, 1550, 1800]) {
-      expect(
-        attributeBalance(bal, credits).reduce((s, c) => s + c.points, 0),
-      ).toBe(bal);
-    }
-  });
-
-  it('a surplus the credits do not explain → one chunk with no expiry', () => {
-    expect(attributeBalance(2000, credits).at(-1)).toEqual({
-      points: 200,
-      expiresAt: null,
-      createdAt: null,
-    });
-  });
-
-  it('zero or negative balance → []', () => {
-    expect(attributeBalance(0, credits)).toEqual([]);
-    expect(attributeBalance(-5, credits)).toEqual([]);
-  });
-});
 
 describe('CustomerMergeService.merge', () => {
   const saved = {
@@ -456,42 +391,33 @@ describe('CustomerMergeService.merge', () => {
       expect(res.replayed).toBe(false);
     });
 
-    it('loyalty: 1,250 + 300 → survivor +300 with keyed merge_out / merge_in rows keeping expiry', async () => {
+    it('loyalty: 1,250 + 300 → the duplicate ledger moves to the survivor account, with keyed markers', async () => {
       const { service, tx } = makeMocks();
       const res = await service.merge('r-1', dto(), MANAGER);
       const mergeId = res.mergeId;
 
-      const rows = tx.loyaltyTransaction.create.mock.calls.map(
-        (c) => c[0].data,
-      );
+      // Every duplicate row (earns with their expiry and order ids, reversals)
+      // moves as-is, so a later refund reverses against the survivor.
+      expect(tx.loyaltyTransaction.updateMany).toHaveBeenCalledWith({
+        where: { loyaltyAccountId: 'la-d' },
+        data: { loyaltyAccountId: 'la-s' },
+      });
+      const rows = tx.loyaltyTransaction.create.mock.calls.map((c) => c[0].data);
       expect(rows).toEqual([
         expect.objectContaining({
           loyaltyAccountId: 'la-d',
           type: 'merge_out',
-          points: -300,
-          balance: 0,
+          points: 0,
           idempotencyKey: mergeKeys.out(mergeId),
         }),
         expect.objectContaining({
           loyaltyAccountId: 'la-s',
           type: 'merge_in',
-          points: 200,
-          balance: 1450,
-          idempotencyKey: `merge:${mergeId}:in:0`,
-          expiresAt: d('2027-01-01T00:00:00Z'),
-          createdAt: d('2026-01-01T00:00:00Z'),
-        }),
-        expect.objectContaining({
-          loyaltyAccountId: 'la-s',
-          type: 'merge_in',
-          points: 100,
+          points: 0,
           balance: 1550,
-          idempotencyKey: `merge:${mergeId}:in:1`,
-          expiresAt: d('2027-06-01T00:00:00Z'),
+          idempotencyKey: mergeKeys.in(mergeId, 0),
         }),
       ]);
-      expect(mergeKeys.out(mergeId)).toBe(`merge:${mergeId}:out`);
-
       expect(tx.loyaltyAccount.update).toHaveBeenCalledWith({
         where: { id: 'la-s' },
         data: {
@@ -510,7 +436,24 @@ describe('CustomerMergeService.merge', () => {
         customerId: { in: [S, D] },
       });
       expect(res.moved).toMatchObject({ loyaltyPoints: 300 });
-      expect(res.replayed).toBe(false);
+    });
+
+    it('a negative duplicate balance moves too, so balance and ledger agree', async () => {
+      const { service, tx } = makeMocks();
+      tx.loyaltyAccount.findUniqueOrThrow.mockImplementation(({ where }: any) =>
+        Promise.resolve(
+          where.id === 'la-s'
+            ? { id: 'la-s', points: 1250, lifetimePoints: 2000, tier: 'silver' }
+            : { id: 'la-d', points: -40, lifetimePoints: 100, tier: 'bronze' },
+        ),
+      );
+      await service.merge('r-1', dto(), MANAGER);
+      expect(tx.loyaltyAccount.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'la-s' },
+          data: expect.objectContaining({ points: { increment: -40 } }),
+        }),
+      );
     });
 
     it('no survivor account → the duplicate account is re-pointed, no ledger rows', async () => {

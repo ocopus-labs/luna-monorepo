@@ -1,5 +1,9 @@
 import { Prisma } from '@prisma/client';
-import { decryptField, isCiphertextEnvelope } from './field-encryption';
+import {
+  decryptField,
+  isCiphertextEnvelope,
+  isEncryptionEnabled,
+} from './field-encryption';
 import { buildEncryptedCustomerPii, phoneLast4 } from './customer-pii';
 import { normalizePhone } from '../common/utils/phone.util';
 
@@ -78,6 +82,8 @@ export async function backfillCustomerPhoneIndex(
       const next = buildEncryptedCustomerPii({ phone: e164 });
       const clean =
         plain === e164 &&
+        // A legacy plaintext phone with a matching index still needs encrypting.
+        (!isEncryptionEnabled() || isCiphertextEnvelope(row.phone)) &&
         row.phoneIndex === next.phoneIndex &&
         row.phoneLast4 === next.phoneLast4 &&
         !row.phoneNeedsReview;
@@ -95,7 +101,15 @@ export async function backfillCustomerPhoneIndex(
           select: { id: true },
         });
         if (holder) {
+          // Left unindexed (the index is unique) but given its last 4 and a
+          // review flag, so the duplicates queue can pair it for a merge.
           report.duplicates++;
+          if (!opts.dryRun) {
+            await db.customer.update({
+              where: { id: row.id },
+              data: { phoneLast4: next.phoneLast4 as string, phoneNeedsReview: true },
+            });
+          }
           continue;
         }
       }
