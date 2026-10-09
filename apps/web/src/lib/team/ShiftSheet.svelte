@@ -122,12 +122,14 @@
   const overnight = $derived(isOvernight(start, end));
   const breakN = $derived(Number.parseInt(breakMins || '0', 10));
   const timesError = $derived.by(() => {
-    if (!/^\d{2}:\d{2}$/.test(start) || !/^\d{2}:\d{2}$/.test(end)) return 'Give a start and an end time.';
+    if (!/^\d{2}:\d{2}$/.test(start) || !/^\d{2}:\d{2}$/.test(end))
+      return 'Give a start and an end time.';
     if (start === end) return 'A shift needs a start and an end.';
     return null;
   });
   const breakError = $derived.by(() => {
-    if (!Number.isFinite(breakN) || breakN < 0 || breakN > SHIFT_BREAK_MAX) return `A break is 0 to ${SHIFT_BREAK_MAX} minutes.`;
+    if (!Number.isFinite(breakN) || breakN < 0 || breakN > SHIFT_BREAK_MAX)
+      return `A break is 0 to ${SHIFT_BREAK_MAX} minutes.`;
     if (length !== null && breakN >= length) return 'The break must be shorter than the shift.';
     return null;
   });
@@ -141,7 +143,13 @@
       conflicts = [];
       return;
     }
-    const args = { businessUserId: memberId, date, startTime: start, endTime: end, excludeShiftId: editing?.id };
+    const args = {
+      businessUserId: memberId,
+      date,
+      startTime: start,
+      endTime: end,
+      excludeShiftId: editing?.id,
+    };
     const mine = ++seq;
     checking = true;
     const t = setTimeout(async () => {
@@ -161,7 +169,8 @@
   async function save(event: SubmitEvent) {
     event.preventDefault();
     touched = true;
-    if (busy || readOnly || !memberId || !date || timesError || breakError || conflicts.length > 0) return;
+    if (busy || readOnly || !memberId || !date || timesError || breakError || conflicts.length > 0)
+      return;
     busy = true;
     formError = null;
     const body = {
@@ -181,8 +190,13 @@
         });
         toast.success('Shift saved');
       } else {
-        await createShift(w.client, w.page.businessId, { ...body, ...(templateId ? { templateId } : {}) });
-        toast.success('Shift added', { description: `${formatDayKey(date)} · ${shiftTimesLong(start, end)}` });
+        await createShift(w.client, w.page.businessId, {
+          ...body,
+          ...(templateId ? { templateId } : {}),
+        });
+        toast.success('Shift added', {
+          description: `${formatDayKey(date)} · ${shiftTimesLong(start, end)}`,
+        });
       }
       open = false;
       await refreshSchedule(queryClient, w.page.businessId);
@@ -200,7 +214,9 @@
     cancelling = true;
     try {
       await cancelShift(w.client, w.page.businessId, editing.id);
-      toast.success('Shift cancelled', { description: `${formatDayKey(editing.date)} · ${shiftTimesLong(editing.startTime, editing.endTime)}` });
+      toast.success('Shift cancelled', {
+        description: `${formatDayKey(editing.date)} · ${shiftTimesLong(editing.startTime, editing.endTime)}`,
+      });
       confirmCancel = false;
       open = false;
       await refreshSchedule(queryClient, w.page.businessId);
@@ -218,7 +234,10 @@
     ...templates.map((t) => ({ value: t.id, label: `${t.name} · ${t.startTime}–${t.endTime}` })),
   ]);
   const title = $derived(readOnly ? 'Shift' : editing ? 'Edit shift' : 'Add shift');
-  const memberName = $derived(members.find((m) => m.value === memberId)?.label ?? (draft?.kind === 'edit' ? draft.memberName : ''));
+  const memberName = $derived(
+    members.find((m) => m.value === memberId)?.label ??
+      (draft?.kind === 'edit' ? draft.memberName : ''),
+  );
 </script>
 
 <Sheet.Root bind:open>
@@ -227,7 +246,8 @@
       <Sheet.Header class="border-b px-6 pt-6 pb-4">
         <Sheet.Title>{title}</Sheet.Title>
         <Sheet.Description>
-          {#if readOnly && editing}{memberName} · {formatDayKey(editing.date)}{:else}Times are in the business’s time zone.{/if}
+          {#if readOnly && editing}{memberName} · {formatDayKey(editing.date)}{:else}Times are in
+            the business’s time zone.{/if}
         </Sheet.Description>
       </Sheet.Header>
 
@@ -237,22 +257,39 @@
             <div class="flex items-center justify-between gap-4 py-3">
               <dt class="text-muted-foreground">Time</dt>
               <dd class="font-semibold text-foreground tabular-nums">
-                {shiftTimesLong(editing.startTime, editing.endTime)}{#if editing.overnight}<span class="ml-1 text-muted-foreground">+1</span>{/if}
+                {shiftTimesLong(editing.startTime, editing.endTime)}{#if editing.overnight}<span
+                    class="ml-1 text-muted-foreground">+1</span
+                  >{/if}
               </dd>
             </div>
             {#if editing.template}
               <div class="flex items-center justify-between gap-4 py-3">
                 <dt class="text-muted-foreground">Template</dt>
-                <dd class="flex items-center gap-2 text-foreground"><span class={cn('h-3.5 w-0.75 rounded-full', toneBar(editing.template.color))} aria-hidden="true"></span>{editing.template.name}</dd>
+                <dd class="flex items-center gap-2 text-foreground">
+                  <span
+                    class={cn('h-3.5 w-0.75 rounded-full', toneBar(editing.template.color))}
+                    aria-hidden="true"
+                  ></span>{editing.template.name}
+                </dd>
               </div>
             {/if}
             <div class="flex items-center justify-between gap-4 py-3">
               <dt class="text-muted-foreground">Break</dt>
-              <dd class="text-foreground tabular-nums">{editing.breakMinutes ? `${editing.breakMinutes} min` : 'None'}</dd>
+              <dd class="text-foreground tabular-nums">
+                {editing.breakMinutes ? `${editing.breakMinutes} min` : 'None'}
+              </dd>
             </div>
             <div class="flex items-center justify-between gap-4 py-3">
               <dt class="text-muted-foreground">Scheduled</dt>
-              <dd class="text-foreground tabular-nums">{hoursLabel(Math.max(0, (shiftLength(editing.startTime, editing.endTime) ?? 0) - (editing.breakMinutes ?? 0)))}</dd>
+              <dd class="text-foreground tabular-nums">
+                {hoursLabel(
+                  Math.max(
+                    0,
+                    (shiftLength(editing.startTime, editing.endTime) ?? 0) -
+                      (editing.breakMinutes ?? 0),
+                  ),
+                )}
+              </dd>
             </div>
             {#if editing.notes}
               <div class="flex flex-col gap-1 py-3">
@@ -262,13 +299,20 @@
             {/if}
           </dl>
           {#if manage && w.page.access.schedule.graceReadOnly}
-            <p class="text-[0.8125rem] text-muted-foreground">The rota is read-only while the plan is in its grace period.</p>
+            <p class="text-[0.8125rem] text-muted-foreground">
+              The rota is read-only while the plan is in its grace period.
+            </p>
           {/if}
         {:else}
           <Field.Root invalid={!!memberError} required>
             <Field.Label>Who</Field.Label>
             {#key formKey}
-              <Combobox bind:value={memberId} options={members} placeholder="Search the team…" emptyText="Nobody by that name" />
+              <Combobox
+                bind:value={memberId}
+                options={members}
+                placeholder="Search the team…"
+                emptyText="Nobody by that name"
+              />
             {/key}
             {#if memberError}<Field.Error>{memberError}</Field.Error>{/if}
           </Field.Root>
@@ -276,7 +320,9 @@
           <Field.Root invalid={!!dateError} required>
             <Field.Label>Day</Field.Label>
             <Input type="date" bind:value={date} />
-            {#if dateError}<Field.Error>{dateError}</Field.Error>{:else if date}<Field.Description>{formatDayKey(date)}</Field.Description>{/if}
+            {#if dateError}<Field.Error>{dateError}</Field.Error>{:else if date}<Field.Description
+                >{formatDayKey(date)}</Field.Description
+              >{/if}
           </Field.Root>
 
           {#if templates.length > 0}
@@ -311,25 +357,47 @@
 
           <Field.Root invalid={!!breakError}>
             <Field.Label>Break (minutes)</Field.Label>
-            <Input type="number" inputmode="numeric" min={0} max={SHIFT_BREAK_MAX} step={5} bind:value={breakMins} class="w-28 tabular-nums" />
-            {#if breakError}<Field.Error>{breakError}</Field.Error>{:else}<Field.Description>Unpaid, up to {SHIFT_BREAK_MAX}.</Field.Description>{/if}
+            <Input
+              type="number"
+              inputmode="numeric"
+              min={0}
+              max={SHIFT_BREAK_MAX}
+              step={5}
+              bind:value={breakMins}
+              class="w-28 tabular-nums"
+            />
+            {#if breakError}<Field.Error>{breakError}</Field.Error>{:else}<Field.Description
+                >Unpaid, up to {SHIFT_BREAK_MAX}.</Field.Description
+              >{/if}
           </Field.Root>
 
           <Field.Root>
             <Field.Label>Notes</Field.Label>
-            <Textarea bind:value={notes} rows={2} maxlength={TEAM_TEXT_MAX} placeholder="Opening, cover the bar" />
+            <Textarea
+              bind:value={notes}
+              rows={2}
+              maxlength={TEAM_TEXT_MAX}
+              placeholder="Opening, cover the bar"
+            />
             <Field.Description>Only managers and this person see notes.</Field.Description>
           </Field.Root>
 
           {#if conflicts.length > 0}
-            <Alert tone="destructive" title="Clashes with {conflicts.length === 1 ? 'a shift' : `${conflicts.length} shifts`}">
+            <Alert
+              tone="destructive"
+              title="Clashes with {conflicts.length === 1
+                ? 'a shift'
+                : `${conflicts.length} shifts`}"
+            >
               <ul class="mt-1 flex flex-col gap-0.5 tabular-nums">
                 {#each conflicts as c (c.shiftId)}<li>{conflictLabel(c)}</li>{/each}
               </ul>
               <p class="mt-1.5">Change the times or the day; overlapping shifts can’t be saved.</p>
             </Alert>
           {:else if checking}
-            <p class="flex items-center gap-2 text-[0.8125rem] text-muted-foreground" role="status"><Spinner class="size-3.5" />Checking for clashes…</p>
+            <p class="flex items-center gap-2 text-[0.8125rem] text-muted-foreground" role="status">
+              <Spinner class="size-3.5" />Checking for clashes…
+            </p>
           {/if}
           {#if formError}<Alert tone="destructive">{formError}</Alert>{/if}
         {/if}
@@ -337,15 +405,26 @@
 
       <div class="flex items-center gap-2 border-t px-6 py-4">
         {#if readOnly}
-          <Button type="button" variant="outline" class="ml-auto" onclick={() => (open = false)}>Close</Button>
+          <Button type="button" variant="outline" class="ml-auto" onclick={() => (open = false)}
+            >Close</Button
+          >
         {:else}
           {#if editing}
-            <Button type="button" variant="destructive-ghost" class="-ml-3" onclick={() => (confirmCancel = true)}>
+            <Button
+              type="button"
+              variant="destructive-ghost"
+              class="-ml-3"
+              onclick={() => (confirmCancel = true)}
+            >
               <Icon name="trash" size={16} />Cancel shift
             </Button>
           {/if}
-          <Button type="button" variant="outline" class="ml-auto" onclick={() => (open = false)}>Close</Button>
-          <Button type="submit" loading={busy} disabled={conflicts.length > 0}>{editing ? 'Save' : 'Add shift'}</Button>
+          <Button type="button" variant="outline" class="ml-auto" onclick={() => (open = false)}
+            >Close</Button
+          >
+          <Button type="submit" loading={busy} disabled={conflicts.length > 0}
+            >{editing ? 'Save' : 'Add shift'}</Button
+          >
         {/if}
       </div>
     </form>
@@ -356,7 +435,10 @@
   <ConfirmDialog
     bind:open={confirmCancel}
     title="Cancel this shift?"
-    description="{memberName} · {formatDayKey(editing.date)} · {shiftTimesLong(editing.startTime, editing.endTime)}. It leaves the rota; the record is kept."
+    description="{memberName} · {formatDayKey(editing.date)} · {shiftTimesLong(
+      editing.startTime,
+      editing.endTime,
+    )}. It leaves the rota; the record is kept."
     confirmLabel="Cancel shift"
     cancelLabel="Keep it"
     tone="destructive"

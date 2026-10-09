@@ -21,12 +21,19 @@ export function tileMoney(minor: bigint | null, currency: string): string {
 }
 
 /** `HH:mm` now, in the business timezone. */
-export const nowTime = (timeZone: string, now = Date.now()) => formatTime(now, { timeZone }).slice(0, 5);
+export const nowTime = (timeZone: string, now = Date.now()) =>
+  formatTime(now, { timeZone }).slice(0, 5);
 
 export const dayLabel = (key: string) => formatDayKey(key);
 
 export const tableTone = (t: TableView): CanvasTone =>
-  t.status === 'occupied' ? 'seated' : t.status === 'reserved' ? 'booked' : isTableOut(t.status) ? 'out' : 'free';
+  t.status === 'occupied'
+    ? 'seated'
+    : t.status === 'reserved'
+      ? 'booked'
+      : isTableOut(t.status)
+        ? 'out'
+        : 'free';
 
 export const statusWord = (status: string) => statusLabel(TABLE_STATUS_META, status);
 
@@ -65,13 +72,17 @@ export function floorTable(
   const guests = t.session?.guests ?? null;
   if (tone === 'seated') {
     const time = f.minutes !== null ? compactMinutes(f.minutes) : 'Seated';
-    const bill = f.noOrder ? 'no order yet' : `${tileMoney(t.session?.totalMinor ?? null, currency)} running`;
+    const bill = f.noOrder
+      ? 'no order yet'
+      : `${tileMoney(t.session?.totalMinor ?? null, currency)} running`;
     lines = [guests ? `${time} · ${guests}/${t.capacity}` : time];
     // Well past the turn: needs attention (brief §4.2).
     if (f.turn !== null && f.turn >= 1.5) tone = 'attention';
     description = `${t.name}, seated${f.minutes !== null ? ` ${f.minutes} minutes` : ''}${guests ? `, ${guests} of ${t.capacity} seats` : ''}, ${bill}${f.over ? ', past its turn time' : ''}`;
   } else if (tone === 'booked') {
-    const late = f.next ? lateMinutes(f.next.status, reservationStartMs(f.next, timeZone), now) : null;
+    const late = f.next
+      ? lateMinutes(f.next.status, reservationStartMs(f.next, timeZone), now)
+      : null;
     if (late !== null) tone = 'attention';
     lines = [f.next ? (late !== null ? `${f.next.time} · late` : f.next.time) : 'Booked'];
     description = `${t.name}, booked${f.next ? ` ${f.next.time} for ${f.next.partySize}` : ''}${late !== null ? `, ${late} minutes late` : ''}`;
@@ -105,7 +116,8 @@ export function floorTable(
 }
 
 /** "42m", "1h 12". */
-export const compactMinutes = (m: number): string => (m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}`);
+export const compactMinutes = (m: number): string =>
+  m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}`;
 
 /**
  * A floor area as the canvas draws it. The room photo is laid over the
@@ -118,7 +130,14 @@ export function canvasAreaOf(area: FloorAreaView): CanvasArea {
     height: area.height,
     grid: area.grid,
     background: bg
-      ? { url: bg.url, opacity: bg.opacity, x: bg.offsetX, y: bg.offsetY, width: area.width * bg.scale, height: area.height * bg.scale }
+      ? {
+          url: bg.url,
+          opacity: bg.opacity,
+          x: bg.offsetX,
+          y: bg.offsetY,
+          width: area.width * bg.scale,
+          height: area.height * bg.scale,
+        }
       : null,
   };
 }

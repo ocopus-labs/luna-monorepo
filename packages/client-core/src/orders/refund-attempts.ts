@@ -21,6 +21,8 @@ export interface RefundAttempt {
   readonly amountMinor: bigint;
   readonly method: string;
   readonly reason: string;
+  /** Lines returned to stock, part of the body the key was minted for. */
+  readonly restock?: readonly { orderLineId: string; qty: number }[];
   /** The last request ended without a definitive response. */
   readonly unknown: boolean;
 }
@@ -38,6 +40,7 @@ export interface RefundAttemptStore {
     amountMinor: bigint;
     method: string;
     reason: string;
+    restock?: readonly { orderLineId: string; qty: number }[];
   }): RefundAttempt;
   /** The request ended without a definitive response (timeout, network, 5xx). */
   markUnknown(paymentId: string): void;
@@ -53,6 +56,12 @@ export class RefundAttemptLockedError extends Error {
   }
 }
 
+const restockKey = (r: readonly { orderLineId: string; qty: number }[] | undefined) =>
+  (r ?? [])
+    .map((l) => `${l.orderLineId}:${l.qty}`)
+    .sort()
+    .join(',');
+
 export function createRefundAttemptStore(mint: () => string = newAttemptKey): RefundAttemptStore {
   const attempts = new Map<string, RefundAttempt>();
   return {
@@ -63,7 +72,8 @@ export function createRefundAttemptStore(mint: () => string = newAttemptKey): Re
         const same =
           open.amountMinor === input.amountMinor &&
           open.method === input.method &&
-          open.reason === input.reason;
+          open.reason === input.reason &&
+          restockKey(open.restock) === restockKey(input.restock);
         if (same) return open;
         if (open.unknown) throw new RefundAttemptLockedError(open);
       }

@@ -3,7 +3,11 @@
  * third-party QR service (SET-FR-42). Always dark modules on white with a
  * quiet zone, whatever the theme, so printed copies scan.
  */
-export async function downloadQrPng(svg: SVGSVGElement, filename: string, size = 1024): Promise<void> {
+export async function downloadQrPng(
+  svg: SVGSVGElement,
+  filename: string,
+  size = 1024,
+): Promise<void> {
   const clone = svg.cloneNode(true) as SVGSVGElement;
   clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
   clone.setAttribute('width', String(size));

@@ -26,7 +26,13 @@
     label?: string;
   }
 
-  let { value, onChange, readonly = false, class: className = 'h-56', label = 'Delivery location' }: Props = $props();
+  let {
+    value,
+    onChange,
+    readonly = false,
+    class: className = 'h-56',
+    label = 'Delivery location',
+  }: Props = $props();
 
   const INDIA = { lat: 22.5, lng: 79 };
   const NUDGE = 0.00018; // ~20 m
@@ -83,7 +89,12 @@
         iconAnchor: [18, 40],
       });
       if (value || readonly) {
-        marker = L.marker(start, { icon, draggable: !readonly, keyboard: false, interactive: !readonly }).addTo(map);
+        marker = L.marker(start, {
+          icon,
+          draggable: !readonly,
+          keyboard: false,
+          interactive: !readonly,
+        }).addTo(map);
       }
       if (!readonly) {
         const ensure = (at: LatLng) => {
@@ -161,7 +172,9 @@
         <Spinner label="Loading the map" />
       </div>
     {:else if !readonly && !value}
-      <p class="pointer-events-none absolute inset-x-3 top-3 z-[500] rounded-full bg-background/95 px-4 py-2 text-center text-sm font-medium shadow-sm">
+      <p
+        class="pointer-events-none absolute inset-x-3 top-3 z-[500] rounded-full bg-background/95 px-4 py-2 text-center text-sm font-medium shadow-sm"
+      >
         Tap the map where we should deliver
       </p>
     {/if}
@@ -177,7 +190,9 @@
       {/if}
     </div>
     {#if tilesFailed}
-      <p class="text-sm text-muted-foreground">The map isn’t loading. “Use my location” still works.</p>
+      <p class="text-sm text-muted-foreground">
+        The map isn’t loading. “Use my location” still works.
+      </p>
     {/if}
     {#if locateError}<p class="text-sm text-destructive" role="alert">{locateError}</p>{/if}
   {/if}

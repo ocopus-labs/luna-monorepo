@@ -38,7 +38,14 @@
     class?: string;
   }
 
-  let { businessId, timezone, access, variant = 'rail', showRecent = true, class: className }: Props = $props();
+  let {
+    businessId,
+    timezone,
+    access,
+    variant = 'rail',
+    showRecent = true,
+    class: className,
+  }: Props = $props();
 
   const client = browserStaffClient();
   const queryClient = useQueryClient();
@@ -88,14 +95,17 @@
     if (event.key !== 'c' && event.key !== 'C') return;
     if (event.metaKey || event.ctrlKey || event.altKey || !shift || !root?.offsetParent) return;
     const target = event.target as HTMLElement | null;
-    if (target?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')) return;
+    if (target?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]'))
+      return;
     event.preventDefault();
     open = !open;
   }
 
   const shift = $derived(current.data?.shift ?? null);
   const notice = $derived(current.data?.autoClosedNotice ?? null);
-  const elapsed = $derived(shift ? formatDuration(minutesBetween(shift.clockInAt, now.current)) : '');
+  const elapsed = $derived(
+    shift ? formatDuration(minutesBetween(shift.clockInAt, now.current)) : '',
+  );
   const big = $derived(variant === 'till');
 
   function patch(next: Partial<CurrentClock>) {
@@ -108,7 +118,8 @@
   }
 
   const raced = (failure: unknown) =>
-    failure instanceof ApiError && (failure.code === 'SHIFT_ALREADY_OPEN' || failure.code === 'NO_OPEN_SHIFT');
+    failure instanceof ApiError &&
+    (failure.code === 'SHIFT_ALREADY_OPEN' || failure.code === 'NO_OPEN_SHIFT');
 
   async function doClockIn() {
     if (busy || !online) return;
@@ -134,7 +145,9 @@
       open = false;
       notes = '';
       toast.success(`Clocked out · ${formatDuration(done.durationMins)} worked`, {
-        description: done.autoClosed ? 'Over 16 hours: capped and flagged for a manager to check.' : undefined,
+        description: done.autoClosed
+          ? 'Over 16 hours: capped and flagged for a manager to check.'
+          : undefined,
       });
       void queryClient.invalidateQueries({ queryKey: teamKeys.clock(businessId) });
       void queryClient.invalidateQueries({ queryKey: teamKeys.onDuty(businessId) });
@@ -162,7 +175,9 @@
 {#if access.enabled}
   <div class={cn('min-w-0', className)} data-clock bind:this={root}>
     {#if current.isPending}
-      <Skeleton class={cn('rounded-full', big ? 'h-12 w-32' : 'h-11 w-28', variant === 'rail' && 'w-full')} />
+      <Skeleton
+        class={cn('rounded-full', big ? 'h-12 w-32' : 'h-11 w-28', variant === 'rail' && 'w-full')}
+      />
     {:else if current.isError && !current.data}
       <Button
         variant="outline"
@@ -174,7 +189,12 @@
         <span data-rail-text>Clock unavailable</span>
       </Button>
     {:else if !online && !shift}
-      <Button variant="outline" class={pill} disabled title="Offline: clock in when you’re back online">
+      <Button
+        variant="outline"
+        class={pill}
+        disabled
+        title="Offline: clock in when you’re back online"
+      >
         <Icon name="wifi-off" size={16} />
         <span data-rail-text>Clock in · offline</span>
       </Button>
@@ -187,7 +207,9 @@
         aria-label={variant === 'bar' ? 'Clock in' : undefined}
       >
         <Icon name="clock-in" size={big ? 20 : 16} class="text-primary" />
-        <span data-rail-text class={cn(variant === 'bar' && 'max-sm:sr-only')}>{busy ? 'Clocking in…' : 'Clock in'}</span>
+        <span data-rail-text class={cn(variant === 'bar' && 'max-sm:sr-only')}
+          >{busy ? 'Clocking in…' : 'Clock in'}</span
+        >
       </Button>
     {:else}
       <Popover.Root bind:open>
@@ -200,11 +222,14 @@
               aria-label="On shift for {elapsed}. Open the clock"
             >
               <span class="relative flex size-2.5 shrink-0" aria-hidden="true">
-                <span class="absolute inset-0 rounded-full bg-primary motion-safe:animate-ping opacity-40"></span>
+                <span
+                  class="absolute inset-0 rounded-full bg-primary opacity-40 motion-safe:animate-ping"
+                ></span>
                 <span class="relative size-2.5 rounded-full bg-primary"></span>
               </span>
               <span data-rail-text class="text-foreground">
-                <span class={cn(variant === 'bar' && 'max-sm:hidden')}>On shift ·&nbsp;</span>{elapsed}
+                <span class={cn(variant === 'bar' && 'max-sm:hidden')}>On shift ·&nbsp;</span
+                >{elapsed}
               </span>
             </Button>
           {/snippet}
@@ -220,13 +245,18 @@
             <p class="text-[0.8125rem] text-muted-foreground">
               Started {clockTime(shift.clockInAt, timezone)} · {dayLabel(shift.clockInAt, timezone)}
             </p>
-            <p class="text-[2rem] leading-10 font-semibold tracking-[-0.02em] text-foreground tabular-nums">{elapsed}</p>
+            <p
+              class="text-[2rem] leading-10 font-semibold tracking-[-0.02em] text-foreground tabular-nums"
+            >
+              {elapsed}
+            </p>
           </div>
           {#if notice}
             <div class="px-5 pt-3">
               <Alert tone="warning">
                 Your shift on {dayLabel(notice.clockInAt, timezone)} was closed automatically at
-                {notice.clockOutAt ? clockTime(notice.clockOutAt, timezone) : '—'}. Ask a manager to correct it.
+                {notice.clockOutAt ? clockTime(notice.clockOutAt, timezone) : '—'}. Ask a manager to
+                correct it.
               </Alert>
             </div>
           {/if}
@@ -238,12 +268,20 @@
             }}
           >
             <Field.Root>
-              <Field.Label>Notes for this shift <span class="font-normal text-muted-foreground">(optional)</span></Field.Label>
+              <Field.Label
+                >Notes for this shift <span class="font-normal text-muted-foreground"
+                  >(optional)</span
+                ></Field.Label
+              >
               <Textarea bind:value={notes} rows={2} maxlength={TEAM_TEXT_MAX} />
             </Field.Root>
             <Button type="submit" size="touch" block loading={busy} disabled={!online}>
               <Icon name="clock-out" size={20} />
-              {busy ? 'Clocking out…' : online ? 'Clock out' : 'Offline: clock out when you’re back online'}
+              {busy
+                ? 'Clocking out…'
+                : online
+                  ? 'Clock out'
+                  : 'Offline: clock out when you’re back online'}
             </Button>
           </form>
           {#if showRecent && access.history}
@@ -256,19 +294,27 @@
               {:else if recent.isError}
                 <p class="mt-2 text-[0.8125rem] text-muted-foreground">
                   Couldn’t load your shifts.
-                  <Button variant="link" class="h-auto p-0" onclick={() => recent.refetch()}>Retry</Button>
+                  <Button variant="link" class="h-auto p-0" onclick={() => recent.refetch()}
+                    >Retry</Button
+                  >
                 </p>
               {:else if (recent.data ?? []).filter((s) => s.status !== 'active').length === 0}
-                <p class="mt-2 text-[0.8125rem] text-muted-foreground">This is your first shift here.</p>
+                <p class="mt-2 text-[0.8125rem] text-muted-foreground">
+                  This is your first shift here.
+                </p>
               {:else}
                 <ul class="mt-2 flex flex-col divide-y text-[0.8125rem]">
                   {#each (recent.data ?? []).filter((s) => s.status !== 'active') as s (s.id)}
                     <li class="flex items-baseline justify-between gap-3 py-2 tabular-nums">
                       <span class="text-foreground">{dayLabel(s.clockInAt, timezone)}</span>
                       <span class="text-muted-foreground">
-                        {clockTime(s.clockInAt, timezone)} – {s.clockOutAt ? clockTime(s.clockOutAt, timezone) : '—'}{nextDayMark(s.clockInAt, s.clockOutAt, timezone)}
+                        {clockTime(s.clockInAt, timezone)} – {s.clockOutAt
+                          ? clockTime(s.clockOutAt, timezone)
+                          : '—'}{nextDayMark(s.clockInAt, s.clockOutAt, timezone)}
                       </span>
-                      <span class="font-medium text-foreground">{formatDuration(s.durationMins)}</span>
+                      <span class="font-medium text-foreground"
+                        >{formatDuration(s.durationMins)}</span
+                      >
                     </li>
                   {/each}
                 </ul>

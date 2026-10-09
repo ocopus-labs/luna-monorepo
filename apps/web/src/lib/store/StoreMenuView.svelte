@@ -88,7 +88,9 @@
   });
   const recommended = $derived.by(() => {
     const available = allItems.filter((i) => i.isAvailable);
-    const tagged = available.filter((i) => i.tags.some((t) => /best|popular|chef|recommend/i.test(t)));
+    const tagged = available.filter((i) =>
+      i.tags.some((t) => /best|popular|chef|recommend/i.test(t)),
+    );
     const rated = available
       .filter((i) => !tagged.includes(i) && i.avgRating !== null)
       .sort((a, b) => (b.avgRating ?? 0) - (a.avgRating ?? 0));
@@ -133,7 +135,9 @@
   function goTo(categoryId: string) {
     activeCategory = categoryId;
     query = '';
-    document.getElementById(`cat-${categoryId}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    document
+      .getElementById(`cat-${categoryId}`)
+      ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   function viewAll() {
@@ -141,7 +145,9 @@
   }
 
   const pillTotal = $derived(
-    cart.quote ? money(cart.quote.pricing.total, currency) : `${money(cart.roughSubtotal, currency)} + taxes`,
+    cart.quote
+      ? money(cart.quote.pricing.total, currency)
+      : `${money(cart.roughSubtotal, currency)} + taxes`,
   );
 </script>
 
@@ -182,7 +188,9 @@
     class="lg:[&_[aria-label^='Cart']]:hidden"
   />
 
-  <div class="mx-auto grid w-full max-w-[75rem] gap-10 px-5 pt-5 pb-36 lg:grid-cols-[minmax(0,1fr)_22.5rem] lg:pb-16">
+  <div
+    class="mx-auto grid w-full max-w-[75rem] gap-10 px-5 pt-5 pb-36 lg:grid-cols-[minmax(0,1fr)_22.5rem] lg:pb-16"
+  >
     <main class="min-w-0">
       {@render top?.()}
       {@render notice?.()}
@@ -190,18 +198,30 @@
       {#if results}
         <section aria-labelledby="results-title" class="mt-2">
           <h2 id="results-title" class="text-lg font-semibold">
-            {results.length === 0 ? `Nothing matches “${query.trim()}”` : `Results for “${query.trim()}”`}
+            {results.length === 0
+              ? `Nothing matches “${query.trim()}”`
+              : `Results for “${query.trim()}”`}
           </h2>
           {#if results.length > 0}
-            <div class="mt-1 divide-y divide-border md:grid md:grid-cols-2 md:gap-x-10 md:divide-y-0">
+            <div
+              class="mt-1 divide-y divide-border md:grid md:grid-cols-2 md:gap-x-10 md:divide-y-0"
+            >
               {#each results as item (item.id)}
                 <div class="md:border-b md:border-border">
-                  <MenuItemRow {item} {currency} count={itemCount(cart.cart, item.id)} onAdd={open} onDecrease={decrease} />
+                  <MenuItemRow
+                    {item}
+                    {currency}
+                    count={itemCount(cart.cart, item.id)}
+                    onAdd={open}
+                    onDecrease={decrease}
+                  />
                 </div>
               {/each}
             </div>
           {:else}
-            <p class="mt-2 text-sm text-muted-foreground">Try a dish name, or browse the menu below.</p>
+            <p class="mt-2 text-sm text-muted-foreground">
+              Try a dish name, or browse the menu below.
+            </p>
           {/if}
         </section>
       {:else}
@@ -227,11 +247,16 @@
           <section aria-labelledby="cats-title" class="mb-8">
             <div class="flex items-center justify-between">
               <h2 id="cats-title" class="text-[1.0625rem] font-semibold">Top categories</h2>
-              <Button variant="link" size="sm" class="gap-1 px-0 text-muted-foreground" onclick={viewAll}>
+              <Button
+                variant="link"
+                size="sm"
+                class="gap-1 px-0 text-muted-foreground"
+                onclick={viewAll}
+              >
                 View all <Icon name="arrow-right" size={16} />
               </Button>
             </div>
-            <div class="-mx-5 mt-3 flex gap-2 overflow-x-auto px-5 pb-2 [scrollbar-width:none]">
+            <div class="-mx-5 mt-3 flex [scrollbar-width:none] gap-2 overflow-x-auto px-5 pb-2">
               {#each menu.categories as c (c.id)}
                 <CategoryChip
                   label={c.name}
@@ -254,7 +279,9 @@
             </div>
             <ul class="mt-3 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
               {#each recommended as item (item.id)}
-                <li class="relative flex flex-col rounded-[1.75rem] bg-muted/70 p-3 pb-4 dark:bg-muted/50">
+                <li
+                  class="relative flex flex-col rounded-[1.75rem] bg-muted/70 p-3 pb-4 dark:bg-muted/50"
+                >
                   <div class="flex justify-center pt-1">
                     {#if item.image}
                       <img
@@ -274,9 +301,13 @@
                       </span>
                     {/if}
                   </div>
-                  <p class="mt-3 line-clamp-2 min-h-10 text-sm leading-5 font-medium">{item.name}</p>
+                  <p class="mt-3 line-clamp-2 min-h-10 text-sm leading-5 font-medium">
+                    {item.name}
+                  </p>
                   <div class="mt-2 flex items-center justify-between gap-2">
-                    <p class="text-[0.9375rem] font-semibold tabular-nums">{menuMoney(item.price, currency)}</p>
+                    <p class="text-[0.9375rem] font-semibold tabular-nums">
+                      {menuMoney(item.price, currency)}
+                    </p>
                     <IconButton
                       label={`Add ${item.name}`}
                       icon="plus"
@@ -293,16 +324,26 @@
 
         <div id="full-menu" class="scroll-mt-4">
           {#if menu.categories.length === 0}
-            <EmptyState icon="menu" title="The menu isn’t ready yet" description="Check back soon." />
+            <EmptyState
+              icon="menu"
+              title="The menu isn’t ready yet"
+              description="Check back soon."
+            />
           {/if}
           {#each menu.categories as c (c.id)}
             <section id={`cat-${c.id}`} aria-labelledby={`cat-h-${c.id}`} class="scroll-mt-4 pb-6">
               <h2 id={`cat-h-${c.id}`} class="flex items-baseline gap-2 pt-2 text-lg font-semibold">
                 {c.name}
-                <span class="text-sm font-normal text-muted-foreground tabular-nums">{c.items.length}</span>
+                <span class="text-sm font-normal text-muted-foreground tabular-nums"
+                  >{c.items.length}</span
+                >
               </h2>
-              {#if c.description}<p class="mt-1 text-sm text-muted-foreground">{c.description}</p>{/if}
-              <div class="mt-1 divide-y divide-border md:grid md:grid-cols-2 md:gap-x-10 md:divide-y-0">
+              {#if c.description}<p class="mt-1 text-sm text-muted-foreground">
+                  {c.description}
+                </p>{/if}
+              <div
+                class="mt-1 divide-y divide-border md:grid md:grid-cols-2 md:gap-x-10 md:divide-y-0"
+              >
                 {#each c.items as item (item.id)}
                   <div class="md:border-b md:border-border">
                     <MenuItemRow
@@ -323,7 +364,9 @@
     </main>
 
     <aside class="hidden lg:block" aria-labelledby="rail-title">
-      <div class="sticky top-6 flex max-h-[calc(100dvh-3rem)] flex-col rounded-[1.75rem] border border-border bg-card p-5">
+      <div
+        class="sticky top-6 flex max-h-[calc(100dvh-3rem)] flex-col rounded-[1.75rem] border border-border bg-card p-5"
+      >
         <h2 id="rail-title" class="text-lg font-semibold">Your order</h2>
         <div class="mt-2 min-h-0 flex-1 overflow-y-auto">{@render cartBody(true)}</div>
         {#if cart.count > 0}
@@ -342,13 +385,19 @@
   </div>
 
   {#if cart.count > 0}
-    <div class="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-4 pb-[max(1rem,env(safe-area-inset-bottom))] lg:hidden">
+    <div
+      class="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-4 pb-[max(1rem,env(safe-area-inset-bottom))] lg:hidden"
+    >
       <Button
         size="touch"
         class="pointer-events-auto h-14 w-full max-w-md justify-between rounded-full bg-foreground px-6 text-background shadow-lg hover:bg-foreground/90 dark:bg-primary dark:text-primary-foreground"
         onclick={() => (cartOpen = true)}
       >
-        <span class="font-semibold">{checkoutDisabled ? checkoutLabel : `View cart · ${cart.count} ${cart.count === 1 ? 'item' : 'items'}`}</span>
+        <span class="font-semibold"
+          >{checkoutDisabled
+            ? checkoutLabel
+            : `View cart · ${cart.count} ${cart.count === 1 ? 'item' : 'items'}`}</span
+        >
         <span class="tabular-nums">{pillTotal}</span>
       </Button>
     </div>
@@ -358,7 +407,10 @@
 <ItemSheet item={sheetItem} bind:open={sheetOpen} {currency} onAdd={(line) => cart.add(line)} />
 
 <Sheet.Root bind:open={cartOpen}>
-  <Sheet.Content side="bottom" class="flex max-h-[92dvh] flex-col p-0 md:inset-x-auto md:left-1/2 md:w-[min(36rem,calc(100%-3rem))] md:-translate-x-1/2 md:rounded-t-[1.75rem]">
+  <Sheet.Content
+    side="bottom"
+    class="flex max-h-[92dvh] flex-col p-0 md:inset-x-auto md:left-1/2 md:w-[min(36rem,calc(100%-3rem))] md:-translate-x-1/2 md:rounded-t-[1.75rem]"
+  >
     <div class="mx-auto mt-2 h-1.5 w-10 rounded-full bg-border" aria-hidden="true"></div>
     <Sheet.Header class="px-5 pt-3">
       <Sheet.Title class="text-xl font-semibold">Your order</Sheet.Title>

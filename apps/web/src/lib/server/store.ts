@@ -9,7 +9,9 @@ import { serverConfig } from './env';
  * the business's public config and menu so the first paint is the real menu
  * (PRD 06 §8 performance: menu and config SSR'd).
  */
-export function serverStoreClient(event: Pick<RequestEvent, 'fetch' | 'getClientAddress'>): PolicyClient {
+export function serverStoreClient(
+  event: Pick<RequestEvent, 'fetch' | 'getClientAddress'>,
+): PolicyClient {
   const { apiOrigin } = serverConfig();
   let clientAddress: string | undefined;
   try {
@@ -30,7 +32,8 @@ export type StoreUnavailable = 'not-found' | 'disabled' | 'suspended' | 'unreach
 export function classifyStoreError(err: unknown): StoreUnavailable {
   if (err instanceof ApiError) {
     if (err.status === 404) return 'not-found';
-    if (err.code === 'ONLINE_ORDERING_DISABLED' || err.code === 'SELF_ORDER_DISABLED') return 'disabled';
+    if (err.code === 'ONLINE_ORDERING_DISABLED' || err.code === 'SELF_ORDER_DISABLED')
+      return 'disabled';
     if (err.code === 'BUSINESS_SUSPENDED' || err.status === 403) return 'suspended';
     if (err.status === 400) return 'disabled';
   }

@@ -31,6 +31,21 @@ export class MailConfigService {
     return this.configService.get<string>('APP_NAME', 'POS Platform');
   }
 
+  /**
+   * `MAIL_DELIVERY=off` stops every outbound email (dev/e2e runs that would
+   * otherwise burn the Resend quota). Anything else, or unset, sends.
+   */
+  get deliveryEnabled(): boolean {
+    return (
+      this.configService.get<string>('MAIL_DELIVERY', 'send').toLowerCase() !==
+      'off'
+    );
+  }
+
+  get isProduction(): boolean {
+    return this.configService.get<string>('NODE_ENV') === 'production';
+  }
+
   isConfigured(): boolean {
     return !!this.apiKey;
   }

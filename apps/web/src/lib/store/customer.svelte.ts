@@ -63,7 +63,10 @@ export async function loadCustomer(): Promise<void> {
 /** Google sign-in, returning to this page (ONL-FR-23: same-origin only). */
 export async function signInWithGoogle(returnPath: string, fallback: string): Promise<void> {
   const target = safeReturnTo(returnPath, fallback);
-  const url = await startGoogleSignIn(publicEnv().PUBLIC_API_BASE, `${window.location.origin}${target}`);
+  const url = await startGoogleSignIn(
+    publicEnv().PUBLIC_API_BASE,
+    `${window.location.origin}${target}`,
+  );
   window.location.assign(url);
 }
 

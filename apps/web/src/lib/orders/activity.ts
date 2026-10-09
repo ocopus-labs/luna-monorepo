@@ -17,31 +17,66 @@ export interface ActivityLine {
 
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 
-export function describeActivity(e: OrderAuditEntry, order: OrderView, currencyFmt: (n: unknown) => string): ActivityLine {
+export function describeActivity(
+  e: OrderAuditEntry,
+  order: OrderView,
+  currencyFmt: (n: unknown) => string,
+): ActivityLine {
   const d = e.details;
   const by = e.actorKind;
   const actor =
-    e.actorName ?? (e.action.includes('auto_status') ? null : by === 'customer' ? 'Customer' : by === 'system' ? null : 'Staff member');
-  const item = (id: unknown) => order.lines.find((l) => l.id === id)?.name ?? (typeof d.itemName === 'string' ? d.itemName : 'an item');
+    e.actorName ??
+    (e.action.includes('auto_status')
+      ? null
+      : by === 'customer'
+        ? 'Customer'
+        : by === 'system'
+          ? null
+          : 'Staff member');
+  const item = (id: unknown) =>
+    order.lines.find((l) => l.id === id)?.name ??
+    (typeof d.itemName === 'string' ? d.itemName : 'an item');
   const a = e.action.replace(/^order\./, '');
   const reason = typeof d.reason === 'string' ? d.reason : null;
 
-  if (a === 'create') return { actor, text: by === 'customer' ? 'placed the order by QR' : 'created the order', detail: null, money: false };
+  if (a === 'create')
+    return {
+      actor,
+      text: by === 'customer' ? 'placed the order by QR' : 'created the order',
+      detail: null,
+      money: false,
+    };
   if (a.startsWith('auto_status_')) {
-    return { actor: null, text: `Moved to ${lower(orderStatus(a.slice('auto_status_'.length)).label)} by the kitchen`, detail: null, money: false };
+    return {
+      actor: null,
+      text: `Moved to ${lower(orderStatus(a.slice('auto_status_'.length)).label)} by the kitchen`,
+      detail: null,
+      money: false,
+    };
   }
   if (a.startsWith('status_')) {
     const to = a.slice('status_'.length);
     if (to === 'active') return { actor, text: 'accepted the order', detail: null, money: false };
-    if (to === 'cancelled') return { actor, text: 'cancelled the order', detail: reason, money: false };
-    return { actor, text: `marked the order ${lower(orderStatus(to).label)}`, detail: null, money: false };
+    if (to === 'cancelled')
+      return { actor, text: 'cancelled the order', detail: reason, money: false };
+    return {
+      actor,
+      text: `marked the order ${lower(orderStatus(to).label)}`,
+      detail: null,
+      money: false,
+    };
   }
   switch (a) {
     case 'completed':
     case 'ready':
     case 'serving':
     case 'preparing':
-      return { actor, text: `marked the order ${lower(orderStatus(a).label)}`, detail: null, money: false };
+      return {
+        actor,
+        text: `marked the order ${lower(orderStatus(a).label)}`,
+        detail: null,
+        money: false,
+      };
     case 'cancelled':
       return { actor, text: 'cancelled the order', detail: reason, money: false };
     case 'item_status_updated':
@@ -52,11 +87,23 @@ export function describeActivity(e: OrderAuditEntry, order: OrderView, currencyF
         money: false,
       };
     case 'items_added': {
-      const names = Array.isArray(d.newItemNames) ? (d.newItemNames as string[]).join(', ') : `${d.itemsAdded ?? ''} items`;
-      return { actor, text: `added ${names}`, detail: d.afterPayment ? 'After payment' : null, money: false };
+      const names = Array.isArray(d.newItemNames)
+        ? (d.newItemNames as string[]).join(', ')
+        : `${d.itemsAdded ?? ''} items`;
+      return {
+        actor,
+        text: `added ${names}`,
+        detail: d.afterPayment ? 'After payment' : null,
+        money: false,
+      };
     }
     case 'item_quantity_updated':
-      return { actor, text: `changed ${item(d.itemId)} to ${d.newQuantity}`, detail: null, money: false };
+      return {
+        actor,
+        text: `changed ${item(d.itemId)} to ${d.newQuantity}`,
+        detail: null,
+        money: false,
+      };
     case 'item_removed':
       return { actor, text: `removed ${item(d.itemId)}`, detail: null, money: false };
     case 'item_cancelled':
@@ -75,7 +122,12 @@ export function describeActivity(e: OrderAuditEntry, order: OrderView, currencyF
         money: true,
       };
     case 'payment_received':
-      return { actor, text: `recorded a payment${d.amount !== undefined ? ` of ${currencyFmt(d.amount)}` : ''}`, detail: null, money: true };
+      return {
+        actor,
+        text: `recorded a payment${d.amount !== undefined ? ` of ${currencyFmt(d.amount)}` : ''}`,
+        detail: null,
+        money: true,
+      };
     case 'gateway_guard_cleared':
       // ORD-FR-72: the audited manual clear, with its reason.
       return {
@@ -85,7 +137,12 @@ export function describeActivity(e: OrderAuditEntry, order: OrderView, currencyF
         money: true,
       };
     case 'refund_required':
-      return { actor: null, text: `A refund of ${currencyFmt(d.refundDue)} is due`, detail: null, money: true };
+      return {
+        actor: null,
+        text: `A refund of ${currencyFmt(d.refundDue)} is due`,
+        detail: null,
+        money: true,
+      };
     case 'transferred':
       return {
         actor,
@@ -104,6 +161,11 @@ export function describeActivity(e: OrderAuditEntry, order: OrderView, currencyF
     case 'merged_out':
       return { actor, text: 'merged this order into another', detail: null, money: false };
     default:
-      return { actor, text: lower(a.replace(/[._]/g, ' ')), detail: reason, money: /payment|refund/.test(a) };
+      return {
+        actor,
+        text: lower(a.replace(/[._]/g, ' ')),
+        detail: reason,
+        money: /payment|refund/.test(a),
+      };
   }
 }

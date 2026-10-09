@@ -4,13 +4,18 @@
   export interface BarListItem {
     id: string;
     label: string;
-    /** The bar's basis (a server figure). */
+    /** The bar's basis (a server figure). Negative only in a diverging list. */
     value: number;
-    /** Preformatted value ("₹6,420.00"). */
+    /** Preformatted value ("₹6,420.00", "−₹81.84"). */
     display: string;
     tone: ChartTone;
     /** A muted note under the label ("14 expenses"). */
     hint?: string | null;
+    /**
+     * Diverging lists: the muted figure right of the value (a server
+     * percentage, "−2.3 %"), in place of the computed share.
+     */
+    aside?: string | null;
   }
 </script>
 
@@ -26,20 +31,33 @@
    * bars are decoration. Items come sorted from the server; nothing is
    * summed here except the share, which is display geometry against the
    * server's `total`.
+   *
+   * `diverging` (inventory-brief §5.5, D22: variance by category): bars grow
+   * left of a centre line for negative values and right for positive ones,
+   * scaled to the largest |value|; the right-hand figure is the item's
+   * `aside` instead of a share.
    */
   interface Props {
     label: string;
     items: readonly BarListItem[];
-    /** The whole the shares are of (a server total). */
-    total: number;
+    /** The whole the shares are of (a server total). Ignored when diverging. */
+    total?: number;
+    diverging?: boolean;
     class?: string;
   }
 
-  let { label, items, total, class: className }: Props = $props();
+  let { label, items, total = 0, diverging = false, class: className }: Props = $props();
 
+  const maxAbs = $derived(items.reduce((m, i) => Math.max(m, Math.abs(i.value)), 0));
   const rows = $derived(
     items.map((i) => {
-      const share = total > 0 ? Math.max(0, Math.min(1, i.value / total)) : 0;
+      const share = diverging
+        ? maxAbs > 0
+          ? Math.min(1, Math.abs(i.value) / maxAbs)
+          : 0
+        : total > 0
+          ? Math.max(0, Math.min(1, i.value / total))
+          : 0;
       return { ...i, share };
     }),
   );
@@ -66,15 +84,42 @@
         </span>
         <span class="flex shrink-0 items-baseline gap-3 tabular-nums">
           <span class="font-medium text-foreground">{r.display}</span>
-          <span class="w-10 text-right text-xs text-muted-foreground">{pct(r.share)}</span>
+          {#if diverging}
+            {#if r.aside}
+              <span class="w-14 text-right text-xs text-muted-foreground">{r.aside}</span>
+            {/if}
+          {:else}
+            <span class="w-10 text-right text-xs text-muted-foreground">{pct(r.share)}</span>
+          {/if}
         </span>
       </div>
-      <div class="h-1.5 w-full overflow-hidden rounded-full bg-muted" aria-hidden="true">
-        <div
-          class={cn('h-full rounded-full bg-current', chartToneClass(r.tone))}
-          style:width={`${r.share * 100}%`}
-        ></div>
-      </div>
+      {#if diverging}
+        <div class="grid h-1.5 w-full grid-cols-2 gap-px" aria-hidden="true" data-diverging>
+          <div class="flex justify-end overflow-hidden rounded-l-full bg-muted">
+            {#if r.value < 0}
+              <div
+                class={cn('h-full rounded-l-full bg-current', chartToneClass(r.tone))}
+                style:width={`${r.share * 100}%`}
+              ></div>
+            {/if}
+          </div>
+          <div class="flex overflow-hidden rounded-r-full bg-muted">
+            {#if r.value > 0}
+              <div
+                class={cn('h-full rounded-r-full bg-current', chartToneClass(r.tone))}
+                style:width={`${r.share * 100}%`}
+              ></div>
+            {/if}
+          </div>
+        </div>
+      {:else}
+        <div class="h-1.5 w-full overflow-hidden rounded-full bg-muted" aria-hidden="true">
+          <div
+            class={cn('h-full rounded-full bg-current', chartToneClass(r.tone))}
+            style:width={`${r.share * 100}%`}
+          ></div>
+        </div>
+      {/if}
     </li>
   {/each}
 </ul>

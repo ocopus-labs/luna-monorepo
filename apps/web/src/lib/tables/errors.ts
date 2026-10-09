@@ -19,7 +19,8 @@ export function writeMessage(failure: unknown): string {
       default:
         break;
     }
-    if (failure.status === 409 && !failure.code) return toPresentedError(failure).message || 'Changed by someone else — updated.';
+    if (failure.status === 409 && !failure.code)
+      return toPresentedError(failure).message || 'Changed by someone else — updated.';
   }
   return toPresentedError(failure).message;
 }

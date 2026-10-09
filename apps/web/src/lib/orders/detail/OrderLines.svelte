@@ -48,7 +48,8 @@
     lockedForStaff: boolean;
     onChanged: () => void;
   }
-  let { order, businessId, client, canItemStatus, canEdit, lockedForStaff, onChanged }: Props = $props();
+  let { order, businessId, client, canItemStatus, canEdit, lockedForStaff, onChanged }: Props =
+    $props();
 
   let selected = $state<string | null>(null);
   const busy = new SvelteSet<string>();
@@ -114,9 +115,13 @@
     {@const isSel = selected === line.id}
     {@const forward = nextItemStep(line.status)}
     {@const back = previousItemStep(line.status)}
-    {@const canServe = canItemStatus && canMoveItem(line.status, 'served', order.status) && line.status === 'ready'}
+    {@const canServe =
+      canItemStatus && canMoveItem(line.status, 'served', order.status) && line.status === 'ready'}
     <li class={cn('relative', isSel && 'bg-muted/50')}>
-      {#if isSel}<span class="absolute inset-y-0 left-0 w-[3px] rounded-r bg-primary" aria-hidden="true"></span>{/if}
+      {#if isSel}<span
+          class="absolute inset-y-0 left-0 w-[3px] rounded-r bg-primary"
+          aria-hidden="true"
+        ></span>{/if}
       <div class="flex items-start gap-3 py-3 pr-1 pl-3">
         <Button
           variant="ghost"
@@ -125,31 +130,55 @@
           disabled={cancelled}
           onclick={() => (selected = isSel ? null : line.id)}
         >
-          <span class="w-6 shrink-0 text-[0.9375rem] font-semibold tabular-nums {cancelled ? 'text-muted-foreground' : ''}">{line.quantity}</span>
+          <span
+            class="w-6 shrink-0 text-[0.9375rem] font-semibold tabular-nums {cancelled
+              ? 'text-muted-foreground'
+              : ''}">{line.quantity}</span
+          >
           <span class="flex min-w-0 flex-1 flex-col">
-            <span class="text-[0.9375rem] font-medium {cancelled ? 'text-muted-foreground line-through' : 'text-foreground'}">{line.name}</span>
-            {#if line.options.length > 0}<span class="text-[0.8125rem] text-muted-foreground">{line.options.join(' · ')}</span>{/if}
-            {#if line.notes}<span class="text-[0.8125rem] font-medium text-warning">Note: {line.notes}</span>{/if}
+            <span
+              class="text-[0.9375rem] font-medium {cancelled
+                ? 'text-muted-foreground line-through'
+                : 'text-foreground'}">{line.name}</span
+            >
+            {#if line.options.length > 0}<span class="text-[0.8125rem] text-muted-foreground"
+                >{line.options.join(' · ')}</span
+              >{/if}
+            {#if line.notes}<span class="text-[0.8125rem] font-medium text-warning"
+                >Note: {line.notes}</span
+              >{/if}
             {#if cancelled}
               <span class="text-[0.8125rem] text-destructive"
-                >Cancelled{line.cancellationReason ? ` · ${ORDER_ITEM_CANCEL_REASON_LABELS[line.cancellationReason] ?? line.cancellationReason}` : ''}</span
+                >Cancelled{line.cancellationReason
+                  ? ` · ${ORDER_ITEM_CANCEL_REASON_LABELS[line.cancellationReason] ?? line.cancellationReason}`
+                  : ''}</span
               >
             {/if}
           </span>
         </Button>
         <span class="flex shrink-0 flex-col items-end gap-1">
-          <span class="text-[0.9375rem] tabular-nums {cancelled ? 'text-muted-foreground line-through' : 'text-foreground'}"
-            >{money(line.totalMinor, order.currency)}</span
+          <span
+            class="text-[0.9375rem] tabular-nums {cancelled
+              ? 'text-muted-foreground line-through'
+              : 'text-foreground'}">{money(line.totalMinor, order.currency)}</span
           >
           {#if !cancelled}
             <span class="flex items-center gap-1.5 text-[0.8125rem] text-muted-foreground">
-              <ItemStatusGlyph status={line.status} busy={busy.has(line.id)} class="size-4 [&_svg]:size-4 [&>span]:size-4" />{st.label}
+              <ItemStatusGlyph
+                status={line.status}
+                busy={busy.has(line.id)}
+                class="size-4 [&_svg]:size-4 [&>span]:size-4"
+              />{st.label}
             </span>
           {/if}
         </span>
         {#if canServe && !isSel}
-          <Button variant="outline" size="sm" class="mt-0.5 shrink-0" disabled={busy.has(line.id)} onclick={() => move(line, 'served')}
-            >Mark served</Button
+          <Button
+            variant="outline"
+            size="sm"
+            class="mt-0.5 shrink-0"
+            disabled={busy.has(line.id)}
+            onclick={() => move(line, 'served')}>Mark served</Button
           >
         {/if}
       </div>
@@ -165,15 +194,27 @@
             />
           {/if}
           {#if canItemStatus && kitchen && forward}
-            <Button variant="outline" size="md" disabled={busy.has(line.id)} onclick={() => move(line, forward)}>
+            <Button
+              variant="outline"
+              size="md"
+              disabled={busy.has(line.id)}
+              onclick={() => move(line, forward)}
+            >
               {forward === 'preparing' ? 'Start' : 'Mark ready'}
             </Button>
           {/if}
           {#if canServe}
-            <Button size="md" disabled={busy.has(line.id)} onclick={() => move(line, 'served')}>Mark served</Button>
+            <Button size="md" disabled={busy.has(line.id)} onclick={() => move(line, 'served')}
+              >Mark served</Button
+            >
           {/if}
           {#if canItemStatus && kitchen && back}
-            <Button variant="ghost" size="md" disabled={busy.has(line.id)} onclick={() => move(line, back)}>Back</Button>
+            <Button
+              variant="ghost"
+              size="md"
+              disabled={busy.has(line.id)}
+              onclick={() => move(line, back)}>Back</Button
+            >
           {/if}
           {#if editable && line.status !== 'served'}
             <Button
@@ -188,7 +229,9 @@
             >
           {/if}
           {#if lockedForStaff}
-            <span class="text-[0.8125rem] text-muted-foreground">A manager must change a paid order.</span>
+            <span class="text-[0.8125rem] text-muted-foreground"
+              >A manager must change a paid order.</span
+            >
           {/if}
         </div>
       {/if}
@@ -210,7 +253,10 @@
     mode="single"
     aria-label="Reason"
     layout="grid"
-    options={ORDER_ITEM_CANCEL_REASONS.map((r) => ({ value: r, label: ORDER_ITEM_CANCEL_REASON_LABELS[r] ?? r }))}
+    options={ORDER_ITEM_CANCEL_REASONS.map((r) => ({
+      value: r,
+      label: ORDER_ITEM_CANCEL_REASON_LABELS[r] ?? r,
+    }))}
     value={cancelReason}
     onChange={(v) => (cancelReason = v as OrderItemCancelReason)}
   />

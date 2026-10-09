@@ -84,7 +84,7 @@
 <Sheet.Root bind:open>
   <Sheet.Content
     side="bottom"
-    class="flex h-[94dvh] max-h-[94dvh] flex-col gap-0 rounded-t-[1.75rem] p-0 md:h-auto md:max-h-[88dvh] md:inset-x-auto md:bottom-6 md:left-1/2 md:w-[min(36rem,calc(100%-3rem))] md:-translate-x-1/2 md:rounded-2xl md:border"
+    class="flex h-[94dvh] max-h-[94dvh] flex-col gap-0 rounded-t-[1.75rem] p-0 md:inset-x-auto md:bottom-6 md:left-1/2 md:h-auto md:max-h-[88dvh] md:w-[min(36rem,calc(100%-3rem))] md:-translate-x-1/2 md:rounded-2xl md:border"
   >
     {#if item}
       <div class="absolute inset-x-0 top-2 z-10 flex justify-center" aria-hidden="true">
@@ -101,7 +101,9 @@
           </div>
         {/if}
         <div class={cn('px-5 pb-2', item.image ? 'pt-5' : 'pt-9')}>
-          <Sheet.Title class="text-[1.375rem] leading-7 font-semibold tracking-[-0.01em] text-pretty">
+          <Sheet.Title
+            class="text-[1.375rem] leading-7 font-semibold tracking-[-0.01em] text-pretty"
+          >
             {item.name}
           </Sheet.Title>
           <p class="mt-1 text-base font-medium text-muted-foreground tabular-nums">
@@ -119,7 +121,11 @@
               <li>
                 <Badge tone="neutral" class="h-8 gap-1.5 rounded-full px-3 text-sm capitalize">
                   <Icon
-                    name={/spic|hot/i.test(tag) ? 'warning' : /best|popular|chef/i.test(tag) ? 'favourite' : 'tag'}
+                    name={/spic|hot/i.test(tag)
+                      ? 'warning'
+                      : /best|popular|chef/i.test(tag)
+                        ? 'favourite'
+                        : 'tag'}
                     variant="duotone"
                     size={16}
                     class="text-primary"
@@ -147,7 +153,13 @@
           >
             <div class="flex items-baseline justify-between gap-3">
               <h3 id={`g-${group.id}`} class="text-base font-semibold">{group.name}</h3>
-              <Badge tone={problem ? 'destructive' : group.min > 0 && !problems[group.id] ? 'success' : 'neutral'}>
+              <Badge
+                tone={problem
+                  ? 'destructive'
+                  : group.min > 0 && !problems[group.id]
+                    ? 'success'
+                    : 'neutral'}
+              >
                 {problem ?? groupRule(group)}
               </Badge>
             </div>
@@ -188,9 +200,13 @@
                         onCheckedChange={() => (selection = toggleChoice(group, selection, o.id))}
                       />
                       <Field.Label class="flex-1 cursor-pointer text-sm font-medium">
-                        {o.name}{#if !o.isAvailable}<span class="ml-1 text-muted-foreground">· Sold out</span>{/if}
+                        {o.name}{#if !o.isAvailable}<span class="ml-1 text-muted-foreground"
+                            >· Sold out</span
+                          >{/if}
                       </Field.Label>
-                      <span class="text-sm text-muted-foreground tabular-nums">{priceDelta(o.price)}</span>
+                      <span class="text-sm text-muted-foreground tabular-nums"
+                        >{priceDelta(o.price)}</span
+                      >
                     </Field.Root>
                   </li>
                 {/each}
