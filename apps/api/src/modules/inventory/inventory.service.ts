@@ -511,7 +511,14 @@ export class InventoryService {
         qtyBase: dec(r.qtyBase).toFixed(3),
         stockAfterBase: r.stockAfterBase?.toFixed(3) ?? null,
         reasonCode: r.reasonCode,
-        note: r.sourceType === 'manual' ? r.reason : null,
+        // Manual notes, and the PO / prep reference on receive and production
+        // rows ("Received on PO-0001"); never an order's internal text.
+        note:
+          r.sourceType === 'manual' ||
+          r.sourceType === 'po_receipt_line' ||
+          r.sourceType === 'production'
+            ? r.reason
+            : null,
         sourceType: r.sourceType,
         orderId: r.orderId,
         orderNumber: r.orderId ? (numberOf.get(r.orderId) ?? null) : null,
