@@ -585,6 +585,96 @@
         ],
         "type": "object"
       },
+      "AutoReorderRuleDto": {
+        "properties": {
+          "displayUnit": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "inventoryItemId": {
+            "type": "string"
+          },
+          "itemActive": {
+            "type": "boolean"
+          },
+          "itemName": {
+            "type": "string"
+          },
+          "reorderPoint": {
+            "type": "string"
+          },
+          "reorderQuantity": {
+            "type": "string"
+          },
+          "supplier": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PurchaseOrderSupplierDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "warnings": {
+            "description": "Why the rule won't run: item archived, supplier archived.",
+            "items": {
+              "enum": [
+                "item_inactive",
+                "supplier_inactive"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "inventoryItemId",
+          "itemName",
+          "itemActive",
+          "displayUnit",
+          "reorderPoint",
+          "reorderQuantity",
+          "enabled",
+          "supplier",
+          "warnings"
+        ],
+        "type": "object"
+      },
+      "AutoReorderRuleListResponseDto": {
+        "properties": {
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/AutoReorderRuleDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "rules"
+        ],
+        "type": "object"
+      },
+      "AutoReorderRuleResponseDto": {
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "rule": {
+            "$ref": "#/components/schemas/AutoReorderRuleDto"
+          }
+        },
+        "required": [
+          "message",
+          "rule"
+        ],
+        "type": "object"
+      },
       "BanUserDto": {
         "properties": {
           "expiresIn": {
@@ -2915,16 +3005,26 @@
       },
       "CreateAutoReorderRuleDto": {
         "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
           "inventoryItemId": {
             "type": "string"
           },
           "reorderPoint": {
+            "maximum": 1000000,
             "minimum": 0,
             "type": "number"
           },
           "reorderQuantity": {
+            "maximum": 1000000,
             "minimum": 0.001,
             "type": "number"
+          },
+          "supplierId": {
+            "description": "The supplier the draft goes to; null/absent = no default (draft without supplier).",
+            "nullable": true,
+            "type": "string"
           }
         },
         "required": [
@@ -4289,6 +4389,13 @@
       "CreatePurchaseOrderDto": {
         "properties": {
           "expectedDate": {
+            "description": "On or after `orderDate`.",
+            "maxLength": 40,
+            "type": "string"
+          },
+          "idempotencyKey": {
+            "description": "A retry with the same key returns the first PO (INV-FR-23).",
+            "maxLength": 100,
             "type": "string"
           },
           "items": {
@@ -4299,19 +4406,27 @@
             "type": "array"
           },
           "notes": {
-            "maxLength": 500,
             "type": "string"
           },
           "orderDate": {
+            "description": "Business-tz date (`YYYY-MM-DD`); default today. An ISO instant is read in the business's zone.",
+            "maxLength": 40,
+            "type": "string"
+          },
+          "status": {
+            "description": "`sent` saves and sends in one call (Q23). Default `draft`.",
+            "enum": [
+              "sent",
+              "draft"
+            ],
             "type": "string"
           },
           "supplierId": {
+            "description": "An active supplier of this business. Required to send.",
             "type": "string"
           }
         },
         "required": [
-          "supplierId",
-          "orderDate",
           "items"
         ],
         "type": "object"
@@ -4322,18 +4437,26 @@
             "type": "string"
           },
           "quantity": {
+            "description": "In `unit` (the purchase unit): 4 (bags), 10 (kg). 3 dp.",
+            "maximum": 1000000,
             "minimum": 0.001,
             "type": "number"
           },
+          "unit": {
+            "description": "A standard unit of the item's family (kg, g, L, pc, dozen…) or one of its\ncustom units (\"Bag\"). Default: the item's purchase unit, else its display\nunit.",
+            "maxLength": 30,
+            "type": "string"
+          },
           "unitPrice": {
+            "description": "Agreed price per `unit`. Default: the item's average cost per `unit`.\nTotals are always the server's (quantity × price, half-up to the paisa).",
+            "maximum": 10000000,
             "minimum": 0,
             "type": "number"
           }
         },
         "required": [
           "inventoryItemId",
-          "quantity",
-          "unitPrice"
+          "quantity"
         ],
         "type": "object"
       },
@@ -4633,6 +4756,62 @@
         },
         "required": [
           "orderId"
+        ],
+        "type": "object"
+      },
+      "CreateSupplierDto": {
+        "properties": {
+          "address": {
+            "nullable": true,
+            "type": "string"
+          },
+          "categories": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "contactPerson": {
+            "nullable": true,
+            "type": "string"
+          },
+          "email": {
+            "format": "email",
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "notes": {
+            "nullable": true,
+            "type": "string"
+          },
+          "paymentTerms": {
+            "nullable": true,
+            "type": "string"
+          },
+          "phone": {
+            "nullable": true,
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "inactive"
+            ],
+            "type": "string"
+          },
+          "taxId": {
+            "description": "GSTIN (15 characters) at launch; uppercased before the check.",
+            "maxLength": 20,
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
         ],
         "type": "object"
       },
@@ -7737,8 +7916,17 @@
           "ownerNotifyValue": {
             "type": "number"
           },
+          "prepYieldTolerancePct": {
+            "type": "number"
+          },
+          "receivingOverMaxPct": {
+            "type": "number"
+          },
           "receivingToleranceEnforced": {
             "type": "boolean"
+          },
+          "receivingTolerancePct": {
+            "type": "number"
           },
           "requireApprovalOutsideTolerance": {
             "type": "boolean"
@@ -7766,6 +7954,9 @@
           "requireApprovalOutsideTolerance",
           "blindCountsForStaff",
           "receivingToleranceEnforced",
+          "receivingTolerancePct",
+          "receivingOverMaxPct",
+          "prepYieldTolerancePct",
           "varianceTargetPct",
           "ownerNotifyValue",
           "tolerances",
@@ -11866,6 +12057,169 @@
         ],
         "type": "object"
       },
+      "PrepItemListResponseDto": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PrepItemSummaryDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "PrepItemSummaryDto": {
+        "properties": {
+          "ingredientCount": {
+            "type": "number"
+          },
+          "item": {
+            "$ref": "#/components/schemas/InventoryItemDto"
+          },
+          "lastProducedAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "yieldBase": {
+            "description": "null = no recipe yet (can't be produced).",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "item",
+          "yieldBase",
+          "ingredientCount",
+          "lastProducedAt"
+        ],
+        "type": "object"
+      },
+      "PrepRecipeDto": {
+        "properties": {
+          "batchCost": {
+            "description": "Ingredients of one batch at today's average cost; MGR+/ACCT only.",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/PrepRecipeLineDto"
+            },
+            "type": "array"
+          },
+          "plannedUnitCostBase": {
+            "description": "batchCost ÷ yieldBase, per base unit; MGR+/ACCT only.",
+            "type": "string"
+          },
+          "version": {
+            "type": "number"
+          },
+          "yieldBase": {
+            "description": "One batch's yield, base units.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "yieldBase",
+          "lines"
+        ],
+        "type": "object"
+      },
+      "PrepRecipeLineDto": {
+        "properties": {
+          "archived": {
+            "type": "boolean"
+          },
+          "baseUnit": {
+            "type": "string"
+          },
+          "displayUnit": {
+            "type": "string"
+          },
+          "grossBase": {
+            "description": "Gross per batch (net ÷ yield), base units.",
+            "type": "string"
+          },
+          "inventoryItemId": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "lineCost": {
+            "description": "Per batch; MGR+/ACCT only.",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "qty": {
+            "type": "string"
+          },
+          "qtyBase": {
+            "description": "Net per batch, base units.",
+            "type": "string"
+          },
+          "stockBase": {
+            "description": "On hand now, base units.",
+            "type": "string"
+          },
+          "trackStock": {
+            "type": "boolean"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "yieldPct": {
+            "type": "string"
+          },
+          "yieldPctOverride": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "inventoryItemId",
+          "name",
+          "kind",
+          "baseUnit",
+          "displayUnit",
+          "archived",
+          "trackStock",
+          "qty",
+          "unit",
+          "qtyBase",
+          "grossBase",
+          "yieldPct",
+          "yieldPctOverride",
+          "stockBase"
+        ],
+        "type": "object"
+      },
+      "PrepRecipeResponseDto": {
+        "properties": {
+          "recipe": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PrepRecipeDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          }
+        },
+        "required": [
+          "recipe"
+        ],
+        "type": "object"
+      },
       "PreviewCouponDto": {
         "properties": {
           "code": {
@@ -11949,6 +12303,551 @@
           "amount",
           "refundMethod",
           "idempotencyKey"
+        ],
+        "type": "object"
+      },
+      "ProduceBatchDto": {
+        "properties": {
+          "actualYield": {
+            "description": "What actually came out, in `actualYieldUnit`. Default: the planned yield.",
+            "maximum": 10000000,
+            "minimum": 0.001,
+            "type": "number"
+          },
+          "actualYieldUnit": {
+            "description": "Default: the prep item's display unit.",
+            "maxLength": 30,
+            "type": "string"
+          },
+          "batches": {
+            "description": "×1 = one recipe yield. Up to 3 dp.",
+            "minimum": 0.001,
+            "type": "number"
+          },
+          "idempotencyKey": {
+            "description": "A retry with the same key returns the first batch without producing twice.",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "note": {
+            "description": "Required when the yield is outside the prep-yield tolerance (\"Reduced longer\").",
+            "maxLength": 500,
+            "type": "string"
+          }
+        },
+        "required": [
+          "batches"
+        ],
+        "type": "object"
+      },
+      "ProduceBatchResponseDto": {
+        "properties": {
+          "batch": {
+            "$ref": "#/components/schemas/ProductionBatchDto"
+          },
+          "idempotentReplay": {
+            "type": "boolean"
+          },
+          "item": {
+            "$ref": "#/components/schemas/InventoryItemDto"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "batch",
+          "item"
+        ],
+        "type": "object"
+      },
+      "ProductionBatchDto": {
+        "properties": {
+          "actualYieldBase": {
+            "type": "string"
+          },
+          "baseUnit": {
+            "type": "string"
+          },
+          "batches": {
+            "type": "string"
+          },
+          "displayUnit": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "ingredientsValue": {
+            "description": "MGR+/ACCT only.",
+            "type": "string"
+          },
+          "note": {
+            "nullable": true,
+            "type": "string"
+          },
+          "outsideTolerance": {
+            "description": "Outside the prep-yield tolerance.",
+            "type": "boolean"
+          },
+          "plannedYieldBase": {
+            "type": "string"
+          },
+          "prepItemId": {
+            "type": "string"
+          },
+          "prepItemName": {
+            "type": "string"
+          },
+          "producedAt": {
+            "type": "string"
+          },
+          "producedBy": {
+            "type": "string"
+          },
+          "recipeVersion": {
+            "type": "number"
+          },
+          "unitCostBase": {
+            "type": "string"
+          },
+          "yieldVariancePct": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "prepItemId",
+          "prepItemName",
+          "baseUnit",
+          "displayUnit",
+          "recipeVersion",
+          "batches",
+          "plannedYieldBase",
+          "actualYieldBase",
+          "yieldVariancePct",
+          "outsideTolerance",
+          "note",
+          "producedBy",
+          "producedAt"
+        ],
+        "type": "object"
+      },
+      "ProductionBatchListResponseDto": {
+        "properties": {
+          "batches": {
+            "items": {
+              "$ref": "#/components/schemas/ProductionBatchDto"
+            },
+            "type": "array"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "batches",
+          "total"
+        ],
+        "type": "object"
+      },
+      "PurchaseOrderDto": {
+        "properties": {
+          "cancelledAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "closedLineCount": {
+            "type": "number"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "expectedDate": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "lineCount": {
+            "type": "number"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/PurchaseOrderLineDto"
+            },
+            "type": "array"
+          },
+          "notes": {
+            "nullable": true,
+            "type": "string"
+          },
+          "number": {
+            "type": "number"
+          },
+          "orderDate": {
+            "type": "string"
+          },
+          "orderNumber": {
+            "description": "As printed: `PO-0001` (older POs keep their original number).",
+            "type": "string"
+          },
+          "receipts": {
+            "description": "Detail only (newest first); empty on the list.",
+            "items": {
+              "$ref": "#/components/schemas/PurchaseReceiptDto"
+            },
+            "type": "array"
+          },
+          "receivedValue": {
+            "description": "Σ received value (receipts, as billed), null for STAFF.",
+            "nullable": true,
+            "type": "string"
+          },
+          "sentAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "manual",
+              "auto_reorder"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "cancelled",
+              "received",
+              "sent",
+              "partially_received",
+              "draft"
+            ],
+            "type": "string"
+          },
+          "supplier": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PurchaseOrderSupplierDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "totalAmount": {
+            "description": "Σ ordered line totals, null for STAFF.",
+            "nullable": true,
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "orderNumber",
+          "status",
+          "source",
+          "supplier",
+          "orderDate",
+          "expectedDate",
+          "notes",
+          "totalAmount",
+          "receivedValue",
+          "lineCount",
+          "closedLineCount",
+          "createdBy",
+          "createdAt",
+          "updatedAt",
+          "sentAt",
+          "cancelledAt",
+          "lines",
+          "receipts"
+        ],
+        "type": "object"
+      },
+      "PurchaseOrderLineDto": {
+        "properties": {
+          "baseUnit": {
+            "enum": [
+              "g",
+              "ml",
+              "pc"
+            ],
+            "type": "string"
+          },
+          "closeNote": {
+            "nullable": true,
+            "type": "string"
+          },
+          "closeReason": {
+            "nullable": true,
+            "type": "string"
+          },
+          "closed": {
+            "type": "boolean"
+          },
+          "closedShort": {
+            "type": "boolean"
+          },
+          "displayUnit": {
+            "type": "string"
+          },
+          "factorBase": {
+            "description": "Base units in one `unit`.",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "inventoryItemId": {
+            "type": "string"
+          },
+          "itemActive": {
+            "type": "boolean"
+          },
+          "lineTotal": {
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "qtyBase": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string"
+          },
+          "receivedBase": {
+            "type": "string"
+          },
+          "receivedQuantity": {
+            "type": "string"
+          },
+          "remainingBase": {
+            "description": "max(ordered − received, 0), base units.",
+            "type": "string"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "trackStock": {
+            "type": "boolean"
+          },
+          "unit": {
+            "description": "The purchase unit the line was ordered in (\"Bag\", \"kg\").",
+            "type": "string"
+          },
+          "unitPrice": {
+            "description": "Per `unit`.",
+            "nullable": true,
+            "type": "string"
+          },
+          "variancePct": {
+            "description": "(received − ordered) ÷ ordered × 100, 2 dp; null before anything arrives.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "inventoryItemId",
+          "name",
+          "sku",
+          "baseUnit",
+          "displayUnit",
+          "itemActive",
+          "trackStock",
+          "unit",
+          "factorBase",
+          "quantity",
+          "qtyBase",
+          "receivedQuantity",
+          "receivedBase",
+          "remainingBase",
+          "variancePct",
+          "closed",
+          "closedShort",
+          "closeReason",
+          "closeNote",
+          "unitPrice",
+          "lineTotal"
+        ],
+        "type": "object"
+      },
+      "PurchaseOrderListResponseDto": {
+        "properties": {
+          "orders": {
+            "items": {
+              "$ref": "#/components/schemas/PurchaseOrderDto"
+            },
+            "type": "array"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "orders",
+          "total"
+        ],
+        "type": "object"
+      },
+      "PurchaseOrderResponseDto": {
+        "properties": {
+          "idempotentReplay": {
+            "description": "A retried create/receive with the same key: nothing new was written.",
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          },
+          "purchaseOrder": {
+            "$ref": "#/components/schemas/PurchaseOrderDto"
+          }
+        },
+        "required": [
+          "purchaseOrder"
+        ],
+        "type": "object"
+      },
+      "PurchaseOrderSupplierDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "inactive"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "status"
+        ],
+        "type": "object"
+      },
+      "PurchaseReceiptDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/PurchaseReceiptLineDto"
+            },
+            "type": "array"
+          },
+          "note": {
+            "nullable": true,
+            "type": "string"
+          },
+          "receivedAt": {
+            "type": "string"
+          },
+          "receivedBy": {
+            "type": "string"
+          },
+          "value": {
+            "description": "Σ line values (as billed), null for STAFF.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "receivedAt",
+          "receivedBy",
+          "note",
+          "value",
+          "lines"
+        ],
+        "type": "object"
+      },
+      "PurchaseReceiptLineDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "inventoryItemId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "nullable": true,
+            "type": "string"
+          },
+          "purchaseOrderItemId": {
+            "type": "string"
+          },
+          "qty": {
+            "type": "string"
+          },
+          "qtyBase": {
+            "type": "string"
+          },
+          "reasonCode": {
+            "nullable": true,
+            "type": "string"
+          },
+          "receivedTotalBase": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "unitCost": {
+            "nullable": true,
+            "type": "string"
+          },
+          "value": {
+            "nullable": true,
+            "type": "string"
+          },
+          "variancePct": {
+            "type": "string"
+          },
+          "verdict": {
+            "enum": [
+              "within",
+              "short_open",
+              "short_closed",
+              "over"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "purchaseOrderItemId",
+          "inventoryItemId",
+          "name",
+          "unit",
+          "qty",
+          "qtyBase",
+          "receivedTotalBase",
+          "variancePct",
+          "verdict",
+          "reasonCode",
+          "note",
+          "unitCost",
+          "value"
         ],
         "type": "object"
       },
@@ -12061,11 +12960,32 @@
       },
       "ReceiveItemDto": {
         "properties": {
+          "closeShort": {
+            "description": "Close the line even though it is short beyond tolerance (MGR+, needs a reason).",
+            "type": "boolean"
+          },
+          "note": {
+            "maxLength": 500,
+            "type": "string"
+          },
           "purchaseOrderItemId": {
             "type": "string"
           },
+          "reasonCode": {
+            "description": "Over-delivery or close-short reason (`RECEIVE_OVER_REASONS` / `RECEIVE_SHORT_REASONS`).",
+            "maxLength": 40,
+            "type": "string"
+          },
           "receivedQuantity": {
-            "minimum": 0.001,
+            "description": "What arrived now, as weighed or counted, in the line's purchase unit\n(3 dp). 0 only together with `closeShort` (nothing more is coming).",
+            "maximum": 1000000,
+            "minimum": 0,
+            "type": "number"
+          },
+          "unitCost": {
+            "description": "Actual price per purchase unit, if it differs from the PO (MGR+; STAFF\nreceive at the PO price). Updates the weighted average.",
+            "maximum": 10000000,
+            "minimum": 0,
             "type": "number"
           }
         },
@@ -12078,7 +12998,7 @@
       "ReceiveItemsDto": {
         "properties": {
           "idempotencyKey": {
-            "description": "A retry with the same key returns the PO without receiving twice (BE-INV-01).",
+            "description": "A retry with the same key returns the first result without receiving twice (BE-INV-01).",
             "maxLength": 100,
             "type": "string"
           },
@@ -12088,10 +13008,44 @@
             },
             "minItems": 1,
             "type": "array"
+          },
+          "note": {
+            "description": "Delivery note (\"Invoice 4471, van 2\").",
+            "maxLength": 500,
+            "type": "string"
           }
         },
         "required": [
           "items"
+        ],
+        "type": "object"
+      },
+      "ReceivePurchaseOrderResponseDto": {
+        "properties": {
+          "idempotentReplay": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          },
+          "purchaseOrder": {
+            "$ref": "#/components/schemas/PurchaseOrderDto"
+          },
+          "receipt": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PurchaseReceiptDto"
+              }
+            ],
+            "description": "The receipt this call wrote (or the first one, on a replay).",
+            "nullable": true,
+            "type": "object"
+          }
+        },
+        "required": [
+          "message",
+          "purchaseOrder",
+          "receipt"
         ],
         "type": "object"
       },
@@ -12933,6 +13887,32 @@
         ],
         "type": "object"
       },
+      "SavePrepRecipeDto": {
+        "properties": {
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/RecipeLineInputDto"
+            },
+            "type": "array"
+          },
+          "yieldQty": {
+            "description": "Batch yield in `yieldUnit` (\"5\" L).",
+            "maximum": 1000000,
+            "minimum": 0.001,
+            "type": "number"
+          },
+          "yieldUnit": {
+            "description": "A unit of the prep item; default its display unit.",
+            "maxLength": 30,
+            "type": "string"
+          }
+        },
+        "required": [
+          "yieldQty",
+          "lines"
+        ],
+        "type": "object"
+      },
       "SaveReportDto": {
         "properties": {
           "config": {
@@ -12953,11 +13933,21 @@
       },
       "ScanReceiveDto": {
         "properties": {
+          "idempotencyKey": {
+            "maxLength": 100,
+            "type": "string"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/ScanReceiveItemDto"
             },
+            "minItems": 1,
             "type": "array"
+          },
+          "note": {
+            "description": "Where it came from (\"Bought at the market\"). Required for STAFF.",
+            "maxLength": 500,
+            "type": "string"
           }
         },
         "required": [
@@ -12968,9 +13958,11 @@
       "ScanReceiveItemDto": {
         "properties": {
           "barcode": {
+            "maxLength": 64,
             "type": "string"
           },
           "quantity": {
+            "description": "In the item's display unit; at most {@link MAX_SCAN_QUANTITY} per scan.",
             "minimum": 0.001,
             "type": "number"
           }
@@ -12984,15 +13976,21 @@
       "ScanReceiveResponseDto": {
         "properties": {
           "errors": {
+            "description": "Barcodes with no active item (\"No item found for barcode: …\").",
             "items": {
               "type": "string"
             },
             "type": "array"
           },
+          "idempotentReplay": {
+            "description": "A retry with the same key: nothing new was posted.",
+            "type": "boolean"
+          },
           "message": {
             "type": "string"
           },
           "received": {
+            "description": "Scans posted.",
             "type": "number"
           }
         },
@@ -13167,6 +14165,14 @@
               "type": "string"
             },
             "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "SendPurchaseOrderDto": {
+        "properties": {
+          "supplierId": {
+            "type": "string"
           }
         },
         "type": "object"
@@ -14407,6 +15413,113 @@
         },
         "required": [
           "plans"
+        ],
+        "type": "object"
+      },
+      "SupplierDto": {
+        "properties": {
+          "address": {
+            "nullable": true,
+            "type": "string"
+          },
+          "categories": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "contactPerson": {
+            "nullable": true,
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "email": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "notes": {
+            "nullable": true,
+            "type": "string"
+          },
+          "paymentTerms": {
+            "nullable": true,
+            "type": "string"
+          },
+          "phone": {
+            "nullable": true,
+            "type": "string"
+          },
+          "purchaseOrderCount": {
+            "description": "Purchase orders that name it.",
+            "type": "number"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "inactive"
+            ],
+            "type": "string"
+          },
+          "taxId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "contactPerson",
+          "phone",
+          "email",
+          "address",
+          "categories",
+          "paymentTerms",
+          "taxId",
+          "notes",
+          "status",
+          "purchaseOrderCount",
+          "createdAt",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "SupplierListResponseDto": {
+        "properties": {
+          "suppliers": {
+            "items": {
+              "$ref": "#/components/schemas/SupplierDto"
+            },
+            "type": "array"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "suppliers",
+          "total"
+        ],
+        "type": "object"
+      },
+      "SupplierResponseDto": {
+        "properties": {
+          "supplier": {
+            "$ref": "#/components/schemas/SupplierDto"
+          }
+        },
+        "required": [
+          "supplier"
         ],
         "type": "object"
       },
@@ -16562,8 +17675,26 @@
             "minimum": 0,
             "type": "number"
           },
+          "prepYieldTolerancePct": {
+            "description": "± % of planned yield a prep batch may land without a note (0–50).",
+            "maximum": 50,
+            "minimum": 0,
+            "type": "number"
+          },
+          "receivingOverMaxPct": {
+            "description": "Most a PO line may be over-delivered, % (0–100).",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "number"
+          },
           "receivingToleranceEnforced": {
             "type": "boolean"
+          },
+          "receivingTolerancePct": {
+            "description": "± % of the ordered quantity that closes a weighed PO line (0–20).",
+            "maximum": 20,
+            "minimum": 0,
+            "type": "number"
           },
           "requireApprovalOutsideTolerance": {
             "type": "boolean"
@@ -17142,6 +18273,37 @@
         },
         "type": "object"
       },
+      "UpdatePurchaseOrderDto": {
+        "properties": {
+          "expectedDate": {
+            "description": "null clears it.",
+            "maxLength": 40,
+            "nullable": true,
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CreatePurchaseOrderItemDto"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "notes": {
+            "nullable": true,
+            "type": "string"
+          },
+          "orderDate": {
+            "maxLength": 40,
+            "type": "string"
+          },
+          "supplierId": {
+            "description": "null clears it (a draft may have no supplier).",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "UpdateReservationDto": {
         "properties": {
           "customerEmail": {
@@ -17323,6 +18485,58 @@
           "sortOrder": {
             "minimum": 0,
             "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "UpdateSupplierDto": {
+        "properties": {
+          "address": {
+            "nullable": true,
+            "type": "string"
+          },
+          "categories": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "contactPerson": {
+            "nullable": true,
+            "type": "string"
+          },
+          "email": {
+            "format": "email",
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "notes": {
+            "nullable": true,
+            "type": "string"
+          },
+          "paymentTerms": {
+            "nullable": true,
+            "type": "string"
+          },
+          "phone": {
+            "nullable": true,
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "inactive"
+            ],
+            "type": "string"
+          },
+          "taxId": {
+            "maxLength": 20,
+            "nullable": true,
+            "type": "string"
           }
         },
         "type": "object"
@@ -17784,6 +18998,15 @@
           "ownerType": {
             "type": "string"
           },
+          "prepItemId": {
+            "description": "A prep item made from this ingredient (owner `prep_item`).",
+            "nullable": true,
+            "type": "string"
+          },
+          "prepItemName": {
+            "nullable": true,
+            "type": "string"
+          },
           "qty": {
             "type": "string"
           },
@@ -17805,6 +19028,8 @@
           "optionId",
           "optionName",
           "mode",
+          "prepItemId",
+          "prepItemName",
           "qty",
           "unit",
           "qtyBase"
@@ -18145,8 +19370,8 @@
           "status": {
             "description": "outside, within, not_counted",
             "enum": [
-              "outside",
               "within",
+              "outside",
               "not_counted"
             ],
             "type": "string"
@@ -25699,6 +26924,7 @@
             "description": "CSV"
           }
         },
+        "summary": "CSV of the stock list (BE-INV-28): MGR+ and ACCOUNTANT. On hand in the\nbase unit and in the display unit; value from the server (on hand ×\naverage, half-up to the paisa). More rows than the cap is a 413\n`EXPORT_TOO_LARGE` (narrow by category or status), never a silent cut.",
         "tags": [
           "Inventory"
         ]
@@ -25808,6 +27034,91 @@
         "summary": "The refund dialog's \"Return to stock\" rows (MANAGER+, like refunds).",
         "tags": [
           "Count"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/inventory/prep/batches": {
+      "get": {
+        "operationId": "ProductionController_batches",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "prepItemId",
+            "required": false,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductionBatchListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Production"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/inventory/prep/items": {
+      "get": {
+        "operationId": "ProductionController_prepItems",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrepItemListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Production"
         ]
       }
     },
@@ -26415,6 +27726,138 @@
         },
         "tags": [
           "Inventory"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/inventory/{id}/produce": {
+      "post": {
+        "operationId": "ProductionController_produce",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProduceBatchDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProduceBatchResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Production"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/inventory/{id}/recipe": {
+      "get": {
+        "operationId": "ProductionController_getRecipe",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrepRecipeResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Production"
+        ]
+      },
+      "put": {
+        "operationId": "ProductionController_saveRecipe",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavePrepRecipeDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrepRecipeResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Production"
         ]
       }
     },
@@ -32150,15 +33593,52 @@
           {
             "in": "query",
             "name": "status",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
           },
           {
             "in": "query",
+            "name": "supplierId",
+            "required": false,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "PO number or supplier name (contains).",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only POs with a line for this inventory item.",
+            "in": "query",
+            "name": "inventoryItemId",
+            "required": false,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "limit",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -32166,7 +33646,7 @@
           {
             "in": "query",
             "name": "offset",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -32174,10 +33654,16 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseOrderListResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
-        "summary": "Uncached (BE-INV-11): a receive must show on the next read.",
         "tags": [
           "PurchaseOrder"
         ]
@@ -32206,6 +33692,13 @@
         },
         "responses": {
           "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseOrderResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -32229,6 +33722,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutoReorderRuleListResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -32260,6 +33760,13 @@
         },
         "responses": {
           "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutoReorderRuleResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -32291,6 +33798,59 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseOrderResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "PurchaseOrder"
+        ]
+      },
+      "patch": {
+        "operationId": "PurchaseOrderController_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePurchaseOrderDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseOrderResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -32322,6 +33882,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseOrderResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -32363,6 +33930,13 @@
         },
         "responses": {
           "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceivePurchaseOrderResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -32392,8 +33966,25 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendPurchaseOrderDto"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseOrderResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -34153,6 +35744,220 @@
         "summary": "Update business settings: defaults, hours, payment methods, service\ncharge, palette. Owners and managers; the palette is owners only.\n`expectedVersions` guards each section against a concurrent save\n(409 SETTINGS_CONFLICT, BE-SET-02).",
         "tags": [
           "Business"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/suppliers": {
+      "get": {
+        "operationId": "SupplierController_list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Supplier"
+        ]
+      },
+      "post": {
+        "operationId": "SupplierController_create",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSupplierDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Supplier"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/suppliers/{id}": {
+      "delete": {
+        "operationId": "SupplierController_remove",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Supplier"
+        ]
+      },
+      "get": {
+        "operationId": "SupplierController_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Supplier"
+        ]
+      },
+      "patch": {
+        "operationId": "SupplierController_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSupplierDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Supplier"
         ]
       }
     },

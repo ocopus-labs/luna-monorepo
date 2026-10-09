@@ -12,7 +12,7 @@
     "api/auth/(.*)",
     "api/customer-auth/(.*)"
   ],
-  "routeCount": 575,
+  "routeCount": 586,
   "routes": [
     {
       "method": "GET",
@@ -4999,6 +4999,86 @@
     },
     {
       "method": "POST",
+      "path": "/api/v1/business/:businessId/inventory/:id/produce",
+      "routePath": "/business/:businessId/inventory/:id/produce",
+      "controller": "ProductionController",
+      "handler": "produce",
+      "file": "src/modules/inventory/production.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "restaurant_owner",
+        "franchise_owner",
+        "manager",
+        "staff"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "inventory"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/inventory/:id/recipe",
+      "routePath": "/business/:businessId/inventory/:id/recipe",
+      "controller": "ProductionController",
+      "handler": "getRecipe",
+      "file": "src/modules/inventory/production.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "inventory"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/business/:businessId/inventory/:id/recipe",
+      "routePath": "/business/:businessId/inventory/:id/recipe",
+      "controller": "ProductionController",
+      "handler": "saveRecipe",
+      "file": "src/modules/inventory/production.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "restaurant_owner",
+        "franchise_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "inventory"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
       "path": "/api/v1/business/:businessId/inventory/:id/transaction",
       "routePath": "/business/:businessId/inventory/:id/transaction",
       "controller": "InventoryController",
@@ -5388,6 +5468,52 @@
         "franchise_owner",
         "manager"
       ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "inventory"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/inventory/prep/batches",
+      "routePath": "/business/:businessId/inventory/prep/batches",
+      "controller": "ProductionController",
+      "handler": "batches",
+      "file": "src/modules/inventory/production.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "inventory"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/inventory/prep/items",
+      "routePath": "/business/:businessId/inventory/prep/items",
+      "controller": "ProductionController",
+      "handler": "prepItems",
+      "file": "src/modules/inventory/production.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
       "platformRoles": null,
       "permissions": null,
       "features": [
@@ -9331,6 +9457,7 @@
       "public": false,
       "optionalAuth": false,
       "roles": [
+        "super_admin",
         "restaurant_owner",
         "franchise_owner",
         "manager"
@@ -9372,6 +9499,34 @@
     },
     {
       "method": "PATCH",
+      "path": "/api/v1/business/:businessId/purchase-orders/:id",
+      "routePath": "/business/:businessId/purchase-orders/:id",
+      "controller": "PurchaseOrderController",
+      "handler": "update",
+      "file": "src/modules/purchase-order/purchase-order.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "restaurant_owner",
+        "franchise_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "inventory"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "PATCH",
       "path": "/api/v1/business/:businessId/purchase-orders/:id/cancel",
       "routePath": "/business/:businessId/purchase-orders/:id/cancel",
       "controller": "PurchaseOrderController",
@@ -9381,6 +9536,7 @@
       "public": false,
       "optionalAuth": false,
       "roles": [
+        "super_admin",
         "restaurant_owner",
         "franchise_owner",
         "manager"
@@ -9408,9 +9564,11 @@
       "public": false,
       "optionalAuth": false,
       "roles": [
+        "super_admin",
         "restaurant_owner",
         "franchise_owner",
-        "manager"
+        "manager",
+        "staff"
       ],
       "platformRoles": null,
       "permissions": null,
@@ -9435,6 +9593,7 @@
       "public": false,
       "optionalAuth": false,
       "roles": [
+        "super_admin",
         "restaurant_owner",
         "franchise_owner",
         "manager"
@@ -9462,6 +9621,7 @@
       "public": false,
       "optionalAuth": false,
       "roles": [
+        "super_admin",
         "restaurant_owner",
         "franchise_owner",
         "manager"
@@ -9489,6 +9649,7 @@
       "public": false,
       "optionalAuth": false,
       "roles": [
+        "super_admin",
         "restaurant_owner",
         "franchise_owner",
         "manager"
@@ -10708,6 +10869,136 @@
       "platformRoles": null,
       "permissions": null,
       "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/suppliers",
+      "routePath": "/business/:businessId/suppliers",
+      "controller": "SupplierController",
+      "handler": "list",
+      "file": "src/modules/purchase-order/supplier.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "inventory"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/suppliers",
+      "routePath": "/business/:businessId/suppliers",
+      "controller": "SupplierController",
+      "handler": "create",
+      "file": "src/modules/purchase-order/supplier.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "restaurant_owner",
+        "franchise_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "inventory"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/business/:businessId/suppliers/:id",
+      "routePath": "/business/:businessId/suppliers/:id",
+      "controller": "SupplierController",
+      "handler": "remove",
+      "file": "src/modules/purchase-order/supplier.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "restaurant_owner",
+        "franchise_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "inventory"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/suppliers/:id",
+      "routePath": "/business/:businessId/suppliers/:id",
+      "controller": "SupplierController",
+      "handler": "get",
+      "file": "src/modules/purchase-order/supplier.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "inventory"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/business/:businessId/suppliers/:id",
+      "routePath": "/business/:businessId/suppliers/:id",
+      "controller": "SupplierController",
+      "handler": "update",
+      "file": "src/modules/purchase-order/supplier.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "restaurant_owner",
+        "franchise_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "inventory"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,

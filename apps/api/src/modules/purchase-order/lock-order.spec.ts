@@ -1,11 +1,5 @@
 // Lock-order tests (review 6, V-03): inventory rows are updated in id order
 // so two transactions touching the same items can't deadlock.
-jest.mock('src/lib/common', () => ({
-  AuditLogService: class AuditLogService {},
-}));
-jest.mock('src/lib/common/utils/number-generator.util', () => ({
-  generatePurchaseOrderNumber: () => 'PO-1',
-}));
 jest.mock('src/modules/prisma/prisma.service', () => ({
   PrismaService: class PrismaService {},
 }));
@@ -13,7 +7,9 @@ jest.mock('src/modules/prisma/prisma.service', () => ({
 import { Prisma } from '@prisma/client';
 import { postMovements } from 'src/modules/inventory/stock-ledger';
 import { PurchaseOrderService } from './purchase-order.service';
+import { SupplierService } from './supplier.service';
 import { createFakeStockDb } from '../../../test/helpers/fake-stock-db';
+import { createFakePoDb } from '../../../test/helpers/fake-po-db';
 
 describe('inventory lock order', () => {
   it('the ledger updates rows in inventory-id order whatever the input order', async () => {
@@ -40,7 +36,7 @@ describe('inventory lock order', () => {
   });
 
   it('purchase-order receive updates inventory rows in id order', async () => {
-    const db = createFakeStockDb({
+    const db = createFakePoDb({
       items: ['inv-z', 'inv-a', 'inv-m'].map((id) => ({
         id,
         restaurantId: 'r-1',
@@ -49,60 +45,29 @@ describe('inventory lock order', () => {
         baseUnit: 'pc',
       })),
       restaurants: [{ id: 'r-1', enabledFeatures: ['inventory'] }],
-    });
-    const po = {
-      id: 'po-1',
-      restaurantId: 'r-1',
-      orderNumber: 'PO-1',
-      status: 'sent',
-      items: [
+      suppliers: [{ id: 's-1', restaurantId: 'r-1', name: 'Supplier' }],
+      pos: [
         {
-          id: 'poi-1',
-          inventoryItemId: 'inv-z',
-          quantity: new Prisma.Decimal(10),
-          receivedQuantity: new Prisma.Decimal(0),
-          unitPrice: new Prisma.Decimal(5),
-          factorBase: new Prisma.Decimal(1),
-        },
-        {
-          id: 'poi-2',
-          inventoryItemId: 'inv-a',
-          quantity: new Prisma.Decimal(10),
-          receivedQuantity: new Prisma.Decimal(0),
-          unitPrice: new Prisma.Decimal(5),
-          factorBase: new Prisma.Decimal(1),
-        },
-        {
-          id: 'poi-3',
-          inventoryItemId: 'inv-m',
-          quantity: new Prisma.Decimal(10),
-          receivedQuantity: new Prisma.Decimal(0),
-          unitPrice: new Prisma.Decimal(5),
-          factorBase: new Prisma.Decimal(1),
+          id: 'po-1',
+          restaurantId: 'r-1',
+          status: 'sent',
+          supplierId: 's-1',
+          lines: ['inv-z', 'inv-a', 'inv-m'].map((id, n) => ({
+            id: `poi-${n + 1}`,
+            inventoryItemId: id,
+            quantity: '10',
+            unitPrice: '5',
+            unit: 'piece',
+            factorBase: '1',
+          })),
         },
       ],
-    };
-    const c = db.client;
-    c.purchaseOrder = {
-      findFirst: jest.fn().mockResolvedValue(po),
-      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
-    };
-    c.purchaseOrderItem = {
-      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
-      findMany: jest.fn().mockResolvedValue(
-        po.items.map((i) => ({
-          quantity: i.quantity,
-          receivedQuantity: new Prisma.Decimal(1),
-        })),
-      ),
-    };
-    c.recipeLine.findMany = jest.fn().mockResolvedValue([]);
-    c.purchaseReceipt = { findFirst: jest.fn(), create: jest.fn() };
+    });
     const service = new PurchaseOrderService(
-      c,
-      { create: jest.fn() } as never,
+      db.client,
       { recompute: jest.fn().mockResolvedValue([]) } as never,
       { emit: jest.fn() } as never,
+      new SupplierService(db.client),
     );
 
     await service.receiveItems(
@@ -115,8 +80,7 @@ describe('inventory lock order', () => {
           { purchaseOrderItemId: 'poi-3', receivedQuantity: 1 },
         ],
       },
-      'u-1',
-      'User',
+      { userId: 'u-1', name: 'User', role: 'manager' },
     );
 
     expect(db.updateOrder).toEqual(['inv-a', 'inv-m', 'inv-z']);
