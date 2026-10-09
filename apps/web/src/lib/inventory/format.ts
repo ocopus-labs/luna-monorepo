@@ -1,6 +1,7 @@
 import {
   INVENTORY_CATEGORIES,
   INVENTORY_KIND_LABELS,
+  RECEIVE_REASON_LABELS,
   STOCK_MOVEMENT_LABELS,
   STOCK_REASON_LABELS,
   STOCK_STATUS_LABELS,
@@ -71,13 +72,24 @@ export function movementWhat(m: StockMovementRow): string {
   const parts: string[] = [m.reasonCode === 'void_after_prep' ? 'Void after prep' : kind];
   if (m.orderNumber) parts.push(`Order ${m.orderNumber}`);
   if (m.lineCount > 1) parts.push(`${m.lineCount} lines`);
-  if (m.reasonCode && m.reasonCode !== 'void_after_prep')
-    parts.push(STOCK_REASON_LABELS[m.reasonCode] ?? m.reasonCode);
+  // "Received · PO-0001", "Used in prep · Makhani gravy" (ledger reasons).
+  const ref = movementRef(m);
+  if (ref) parts.push(ref);
+  if (m.reasonCode && m.reasonCode !== 'void_after_prep') parts.push(reasonLabel(m.reasonCode));
   if (m.stockOverride) parts.push('sold over stock');
   return parts.join(' · ');
 }
 
-export const reasonLabel = (code: string) => STOCK_REASON_LABELS[code] ?? code;
+export const reasonLabel = (code: string) =>
+  STOCK_REASON_LABELS[code] ?? RECEIVE_REASON_LABELS[code] ?? code;
+
+/** The PO or prep item a receive / production row names, from its ledger reason. */
+export function movementRef(m: Pick<StockMovementRow, 'kind' | 'note'>): string | null {
+  if (!m.note) return null;
+  if (m.kind === 'receive') return /^Received on (.+)$/.exec(m.note)?.[1] ?? null;
+  if (m.kind === 'production_out') return /^Used for (.+)$/.exec(m.note)?.[1] ?? null;
+  return null;
+}
 
 /** The quick stock dialogs (§5.1). */
 export type MovementKind = 'add' | 'waste' | 'adjust';

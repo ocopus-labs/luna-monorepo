@@ -8,6 +8,11 @@
     currency?: string;
     locale?: string;
     allowNegative?: boolean;
+    /**
+     * Decimal places allowed, overriding the currency's (a supplier price per
+     * gram is quoted to 4 dp: ₹0.0425). Totals stay at the currency's digits.
+     */
+    decimals?: number;
     ref?: HTMLInputElement | null;
   };
 </script>
@@ -31,6 +36,7 @@
     currency = 'INR',
     locale = 'en-IN',
     allowNegative = false,
+    decimals,
     ref = $bindable(null),
     id,
     class: className,
@@ -45,7 +51,7 @@
   }: MoneyInputProps = $props();
 
   const field = getFieldContext();
-  const digits = $derived(moneyMinorDigits(currency));
+  const digits = $derived(decimals ?? moneyMinorDigits(currency));
   const symbol = $derived(moneySymbol(currency, locale));
   const label = $derived(
     ariaLabel ? `${ariaLabel} (${currency})` : field ? undefined : `Amount (${currency})`,

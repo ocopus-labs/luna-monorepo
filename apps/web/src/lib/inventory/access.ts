@@ -42,6 +42,24 @@ export interface InventoryAccess {
   readonly variance: boolean;
   /** The wastage log (STAFF+, ₹ for cost roles). */
   readonly wastage: boolean;
+  /** Purchase orders list and detail (every member; prices for cost roles). */
+  readonly purchaseOrders: boolean;
+  /** Create, edit, send and cancel POs (MANAGER+). */
+  readonly managePurchasing: boolean;
+  /** Receive a sent PO (MANAGER+ and STAFF, D14). */
+  readonly receive: boolean;
+  /** Close a PO line short (MANAGER+). */
+  readonly closeShort: boolean;
+  /** Suppliers list and sheet (every member). */
+  readonly suppliers: boolean;
+  /** Create, edit, archive, delete suppliers (MANAGER+). */
+  readonly manageSuppliers: boolean;
+  /** Prep items and batches (every member). */
+  readonly prep: boolean;
+  /** Produce a prep batch (STAFF+). */
+  readonly produce: boolean;
+  /** Edit a prep item's batch recipe (MANAGER+). */
+  readonly editPrepRecipe: boolean;
 }
 
 export interface InventoryPage {
