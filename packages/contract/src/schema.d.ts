@@ -20563,7 +20563,12 @@ export interface operations {
     };
     LoyaltyController_getOverview: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description First day of the period (`YYYY-MM-DD`, business timezone). */
+                from?: string;
+                /** @description Last day of the period, inclusive. */
+                to?: string;
+            };
             header?: never;
             path: {
                 businessId: string;

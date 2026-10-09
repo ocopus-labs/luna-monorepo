@@ -94,7 +94,7 @@ describe('server documents', () => {
         order: { id: 'o1', orderNumber: 'ORD-1', dailyNumber: 7, invoiceNumber: null, orderType: 'takeaway', status: 'active', paymentStatus: 'paid', tableNumber: null, staffName: 'Asha', currency: 'INR', createdAt: '2026-10-07T10:00:00.000Z' },
         lines: [{ name: 'Masala dosa', quantity: 1, unitPrice: 160, totalPrice: 160, modifiers: ['Large'], removals: ['onion'] }],
         discounts: [{ type: 'percentage', value: 10, amount: 16 }],
-        pricing: { subtotal: 160, discountAmount: 16, serviceCharge: 0, deliveryFee: 0, taxAmount: 7.2, taxLines: [{ name: 'CGST', amount: 3.6 }, { name: 'SGST', amount: 3.6 }], total: 151.2 },
+        pricing: { subtotal: 160, discountAmount: 16, pointsDiscount: 0, pointsRedeemed: 0, couponCode: null, serviceCharge: 0, deliveryFee: 0, taxAmount: 7.2, taxLines: [{ name: 'CGST', amount: 3.6 }, { name: 'SGST', amount: 3.6 }], total: 151.2 },
         payments: [{ id: 'p1', paymentNumber: 'P1', method: 'cash', status: 'completed', amount: 151.2, cashReceived: 200, change: 48.8, refundedAmount: 0, createdAt: '' }],
         totals: { paid: 151.2, refunded: 0, netPaid: 151.2, tips: 0, balanceDue: 0 },
       },

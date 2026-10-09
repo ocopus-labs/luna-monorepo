@@ -8,5 +8,6 @@ export {
   CreatePromotionDto,
   UpdatePromotionDto,
   PromotionConditionsDto,
+  LoyaltyOverviewQueryDto,
 } from './create-promotion.dto';
 export * from './loyalty-settings-response.dto';

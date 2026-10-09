@@ -9,6 +9,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  Matches,
   Max,
   MaxLength,
   Min,
@@ -65,3 +66,17 @@ export class CreatePromotionDto {
 }
 
 export class UpdatePromotionDto extends PartialType(CreatePromotionDto) {}
+
+export class LoyaltyOverviewQueryDto {
+  /** First day of the period (`YYYY-MM-DD`, business timezone). */
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  from?: string;
+
+  /** Last day of the period, inclusive. */
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  to?: string;
+}

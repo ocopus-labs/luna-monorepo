@@ -14,7 +14,6 @@ import {
 } from '@nestjs/common';
 import { Session } from '@thallesp/nestjs-better-auth';
 import { ApiOkResponse } from '@nestjs/swagger';
-import { IsOptional, IsString, Matches } from 'class-validator';
 import { LoyaltyService } from './loyalty.service';
 import {
   AdjustPointsDto,
@@ -23,6 +22,7 @@ import {
   LoyaltySettingsResponseDto,
   UpdateLoyaltySettingsDto,
   UpdatePromotionDto,
+  LoyaltyOverviewQueryDto,
 } from './dto';
 import {
   LoyaltyAdjustResponseDto,
@@ -66,20 +66,6 @@ const PROGRAMME_READERS = [
   USER_ROLES.STAFF,
   USER_ROLES.ACCOUNTANT,
 ] as const;
-
-export class LoyaltyOverviewQueryDto {
-  /** First day of the period (`YYYY-MM-DD`, business timezone). */
-  @IsOptional()
-  @IsString()
-  @Matches(/^\d{4}-\d{2}-\d{2}$/)
-  from?: string;
-
-  /** Last day of the period, inclusive. */
-  @IsOptional()
-  @IsString()
-  @Matches(/^\d{4}-\d{2}-\d{2}$/)
-  to?: string;
-}
 
 /**
  * Loyalty (customers-brief §3, §5.4, BE-CUS-39): every route has roles, and
