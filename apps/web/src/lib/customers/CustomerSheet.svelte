@@ -228,7 +228,8 @@
       </div>
     {:else}
       <header class="flex flex-col gap-3 border-b px-6 pt-6 pb-5">
-        <div class="flex items-start justify-between gap-3">
+        <!-- pr-12 keeps the actions clear of the sheet's close button -->
+        <div class="flex items-start justify-between gap-3 pr-12">
           <div class="flex min-w-0 flex-col gap-1">
             <Sheet.Title class="truncate text-xl font-semibold tracking-tight text-foreground"
               >{erased ? 'Erased customer' : c.name}</Sheet.Title

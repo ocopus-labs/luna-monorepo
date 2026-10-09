@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { customersFixture, type CustomersFixture } from './customers-fixtures';
 import { expectNoA11yViolations, passConsent, settle, signIn } from './support';
 
@@ -20,9 +20,17 @@ test.beforeAll(async () => {
 const list = () => `${f.host.business.base}/customers`;
 const local10 = (e164: string) => e164.slice(3);
 
+/** One sign-in per user for the whole file (sign-in is rate limited). */
+const sessions = new Map<string, Awaited<ReturnType<BrowserContext['cookies']>>>();
 async function as(page: Page, email: string) {
-  await signIn(page, email);
-  await passConsent(page);
+  const saved = sessions.get(email);
+  if (saved) {
+    await page.context().addCookies(saved);
+  } else {
+    await signIn(page, email);
+    await passConsent(page);
+    sessions.set(email, await page.context().cookies());
+  }
   await page.goto(list());
   await settle(page);
   await page.waitForLoadState('networkidle');
