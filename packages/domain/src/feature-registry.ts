@@ -143,8 +143,13 @@ export const FEATURE_REGISTRY: FeatureDefinition[] = [
     labels: { default: 'Expenses' },
     description: 'Expense tracking and reports',
     icon: 'DollarSign',
+    // Day · Month · Range · Approvals (finance-brief D1). The old daily /
+    // monthly / reports paths 308 to their new homes.
     routes: [
       '/expenses',
+      '/expenses/month',
+      '/expenses/range',
+      '/expenses/approvals',
       '/expenses/daily',
       '/expenses/monthly',
       '/expenses/reports',

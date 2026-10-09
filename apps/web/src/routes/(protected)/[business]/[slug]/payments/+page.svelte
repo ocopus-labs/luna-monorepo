@@ -35,10 +35,10 @@
     chartToneClass,
     Select,
     Skeleton,
-    StackedBar,
     cn,
     type Figure,
   } from '@ocopus/ui';
+  import { StackedBar } from '@ocopus/ui/charts';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { publicEnv } from '$lib/env';
@@ -429,7 +429,9 @@
                         </span>
                       </th>
                       <td class="py-2.5 text-right text-muted-foreground">{r.m.count}</td>
-                      <td class="py-2.5 text-right text-foreground max-sm:hidden">{money(r.m.gross, cur)}</td>
+                      <td class="py-2.5 text-right text-foreground max-sm:hidden"
+                        >{money(r.m.gross, cur)}</td
+                      >
                       <td class="py-2.5 text-right text-muted-foreground max-sm:hidden"
                         >{r.m.refunds > 0 ? minus(r.m.refunds, cur) : '—'}</td
                       >

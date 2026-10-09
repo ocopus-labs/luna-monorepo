@@ -4,97 +4,216 @@ import {
   NotFoundException,
   BadRequestException,
   ConflictException,
+  ForbiddenException,
+  PayloadTooLargeException,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { canDecideExpense, FINANCE_EXPORT_MAX_ROWS } from '@ocopus/domain';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import {
   CreateExpenseCategoryDto,
   UpdateExpenseCategoryDto,
   CreateExpenseDto,
   UpdateExpenseDto,
+  UpdateExpenseRecurrenceDto,
+  ExpenseRowDto,
+  ExpenseListResponseDto,
+  ExpensePendingResponseDto,
+  ExpenseSummaryDto,
+  ExpenseCategoryRowDto,
 } from './dto';
+import { EXPENSE_STATUSES } from './interfaces';
+import { isDateKey } from 'src/lib/common/decorators/is-date-key.decorator';
 import {
-  Expense,
-  ExpenseCategory,
-  ExpenseStatus,
-  EXPENSE_STATUSES,
-  ExpenseSummary,
-} from './interfaces';
-import { AuditLogService } from 'src/lib/common';
+  approvalColumns,
+  approvalContext,
+  decideApproval,
+} from './expense-approval';
+import {
+  businessFinanceContext,
+  parseOptionalFinanceRange,
+  type FinanceRange,
+} from 'src/lib/common/utils/finance-range.util';
+import {
+  EXPENSE_INCLUDE,
+  type ExpenseWithRefs,
+  dateFromKey,
+  dateKeyOf,
+  foldExpenseSummary,
+  foldStatusCounts,
+  parseStatusList,
+  toExpenseRow,
+} from './expense-summary';
 
+type AuditContext = { ipAddress?: string; userAgent?: string };
+type Tx = Prisma.TransactionClient;
+
+const ALL_STATUSES = Object.values(EXPENSE_STATUSES) as string[];
+
+/** Expense date window on the stored calendar date (D9), both ends inclusive. */
+function dateWindow(range: FinanceRange | null) {
+  return range
+    ? {
+        expenseDate: {
+          gte: dateFromKey(range.from),
+          lte: dateFromKey(range.to),
+        },
+      }
+    : {};
+}
+
+function statusChanged(status: string | undefined) {
+  return new ConflictException({
+    code: 'EXPENSE_STATUS_CHANGED',
+    message:
+      'This expense changed since you opened it. Reload it and try again.',
+    details: { status: status ?? null },
+  });
+}
+
+/** 400 for a key that isn't a real calendar date (`2026-02-31`), never a rolled date. */
+function assertDateKey(value: string | null | undefined, field: string): void {
+  if (value === null || value === undefined) return;
+  if (!isDateKey(value)) {
+    throw new BadRequestException(
+      `${field} must be a real calendar date written YYYY-MM-DD`,
+    );
+  }
+}
+
+function recurringInvalid(message: string) {
+  return new BadRequestException({
+    code: 'EXPENSE_RECURRING_INVALID',
+    message,
+  });
+}
+
+/**
+ * Expenses and their categories (PRD 13 §5.3, finance-brief phase B).
+ *
+ * - Dates are calendar dates (D9): `YYYY-MM-DD` in, `YYYY-MM-DD` out, ranges
+ *   validated by `parseFinanceRange` (BE-FIN-05).
+ * - Status transitions are conditional writes on the status (and `updatedAt`)
+ *   that was read, so two approvers, or an edit racing an approval, can't
+ *   both win (BE-FIN-12); the audit row is in the same transaction.
+ * - Nobody approves their own expense (BE-FIN-11, D8); only pending or
+ *   rejected expenses can be deleted (BE-FIN-14).
+ * - Totals exclude rejected spend and are SQL aggregates (BE-FIN-08).
+ * - Every query is scoped by `restaurantId`.
+ */
 @Injectable()
 export class ExpenseService {
   private readonly logger = new Logger(ExpenseService.name);
 
-  constructor(
-    private prisma: PrismaService,
-    private readonly auditLogService: AuditLogService,
-  ) {}
+  constructor(private prisma: PrismaService) {}
 
   // ============ CATEGORY METHODS ============
+
+  private toCategoryRow(c: {
+    id: string;
+    name: string;
+    description: string | null;
+    color: string;
+    icon: string | null;
+    isActive: boolean;
+    createdAt: Date;
+    updatedAt: Date;
+    _count?: { expenses: number };
+  }): ExpenseCategoryRowDto {
+    return {
+      id: c.id,
+      name: c.name,
+      description: c.description ?? null,
+      color: c.color,
+      icon: c.icon ?? null,
+      isActive: c.isActive,
+      expenseCount: c._count?.expenses ?? 0,
+      createdAt: c.createdAt,
+      updatedAt: c.updatedAt,
+    };
+  }
 
   async createCategory(
     restaurantId: string,
     dto: CreateExpenseCategoryDto,
     userId: string,
-    context?: { ipAddress?: string; userAgent?: string },
-  ): Promise<ExpenseCategory> {
-    const category = await this.prisma.expenseCategory.create({
-      data: {
+    context?: AuditContext,
+  ): Promise<ExpenseCategoryRowDto> {
+    return this.prisma.$transaction(async (tx) => {
+      const category = await tx.expenseCategory.create({
+        data: {
+          restaurantId,
+          name: dto.name.trim(),
+          description: dto.description,
+          color: dto.color,
+          icon: dto.icon,
+          isActive: true,
+        },
+      });
+      await this.audit(
+        tx,
         restaurantId,
-        name: dto.name,
-        description: dto.description,
-        color: dto.color,
-        icon: dto.icon,
-        isActive: true,
-      },
+        userId,
+        'CREATE',
+        'expense_category',
+        category.id,
+        { name: category.name },
+        context,
+      );
+      return this.toCategoryRow(category);
     });
-
-    await this.auditLogService.create(
-      restaurantId,
-      userId,
-      'CREATE',
-      'expense_category',
-      category.id,
-      {
-        name: category.name,
-      },
-      context,
-    );
-
-    return category;
   }
 
   async findAllCategories(
     restaurantId: string,
     activeOnly: boolean = true,
-  ): Promise<ExpenseCategory[]> {
-    return this.prisma.expenseCategory.findMany({
+  ): Promise<ExpenseCategoryRowDto[]> {
+    const rows = await this.prisma.expenseCategory.findMany({
       where: {
         restaurantId,
         ...(activeOnly ? { isActive: true } : {}),
       },
-      orderBy: { name: 'asc' },
+      include: { _count: { select: { expenses: true } } },
+      orderBy: [{ isActive: 'desc' }, { name: 'asc' }],
     });
-  }
-
-  async findCategoryById(
-    restaurantId: string,
-    id: string,
-  ): Promise<ExpenseCategory | null> {
-    return this.prisma.expenseCategory.findFirst({
-      where: { id, restaurantId },
-    });
+    return rows.map((r) => this.toCategoryRow(r));
   }
 
   async findCategoryByIdOrFail(
     restaurantId: string,
     id: string,
-  ): Promise<ExpenseCategory> {
-    const category = await this.findCategoryById(restaurantId, id);
+  ): Promise<ExpenseCategoryRowDto> {
+    const category = await this.prisma.expenseCategory.findFirst({
+      where: { id, restaurantId },
+      include: { _count: { select: { expenses: true } } },
+    });
     if (!category) {
       throw new NotFoundException(`Expense category with ID ${id} not found`);
     }
-    return category;
+    return this.toCategoryRow(category);
+  }
+
+  /** An active category of this business, or 404 / 400 EXPENSE_CATEGORY_INACTIVE. */
+  private async assertUsableCategory(
+    db: Tx | PrismaService,
+    restaurantId: string,
+    categoryId: string,
+  ): Promise<void> {
+    const category = await db.expenseCategory.findFirst({
+      where: { id: categoryId, restaurantId },
+      select: { isActive: true },
+    });
+    if (!category) {
+      throw new NotFoundException(
+        `Expense category with ID ${categoryId} not found`,
+      );
+    }
+    if (!category.isActive) {
+      throw new BadRequestException({
+        code: 'EXPENSE_CATEGORY_INACTIVE',
+        message: 'That category is hidden. Pick another one.',
+      });
+    }
   }
 
   async updateCategory(
@@ -102,225 +221,652 @@ export class ExpenseService {
     id: string,
     dto: UpdateExpenseCategoryDto,
     userId: string,
-    context?: { ipAddress?: string; userAgent?: string },
-  ): Promise<ExpenseCategory> {
-    await this.findCategoryByIdOrFail(restaurantId, id);
-
-    const category = await this.prisma.expenseCategory.update({
-      where: { id },
-      data: dto,
+    context?: AuditContext,
+  ): Promise<ExpenseCategoryRowDto> {
+    const data: Prisma.ExpenseCategoryUpdateManyMutationInput = {
+      ...(dto.name !== undefined && { name: dto.name.trim() }),
+      ...(dto.description !== undefined && { description: dto.description }),
+      ...(dto.color !== undefined && { color: dto.color }),
+      ...(dto.icon !== undefined && { icon: dto.icon }),
+      ...(dto.isActive !== undefined && { isActive: dto.isActive }),
+    };
+    return this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.expenseCategory.updateMany({
+        where: { id, restaurantId },
+        data,
+      });
+      if (count === 0) {
+        throw new NotFoundException(`Expense category with ID ${id} not found`);
+      }
+      await this.audit(
+        tx,
+        restaurantId,
+        userId,
+        'UPDATE',
+        'expense_category',
+        id,
+        { updatedFields: Object.keys(data) },
+        context,
+      );
+      const row = await tx.expenseCategory.findFirstOrThrow({
+        where: { id, restaurantId },
+        include: { _count: { select: { expenses: true } } },
+      });
+      return this.toCategoryRow(row);
     });
-
-    await this.auditLogService.create(
-      restaurantId,
-      userId,
-      'UPDATE',
-      'expense_category',
-      id,
-      {
-        updatedFields: Object.keys(dto),
-      },
-      context,
-    );
-
-    return category;
   }
 
+  /**
+   * Delete a category: hidden (soft) when expenses use it, deleted otherwise.
+   */
   async deleteCategory(
     restaurantId: string,
     id: string,
     userId: string,
-    context?: { ipAddress?: string; userAgent?: string },
-  ): Promise<void> {
-    await this.findCategoryByIdOrFail(restaurantId, id);
-
-    // Check if there are expenses using this category
-    const expenseCount = await this.prisma.expense.count({
-      where: { categoryId: id },
+    context?: AuditContext,
+  ): Promise<{ outcome: 'hidden' | 'deleted' }> {
+    return this.prisma.$transaction(async (tx) => {
+      const category = await tx.expenseCategory.findFirst({
+        where: { id, restaurantId },
+        select: { id: true, name: true },
+      });
+      if (!category) {
+        throw new NotFoundException(`Expense category with ID ${id} not found`);
+      }
+      const expenseCount = await tx.expense.count({
+        where: { categoryId: id, restaurantId },
+      });
+      let outcome: 'hidden' | 'deleted';
+      if (expenseCount > 0) {
+        await tx.expenseCategory.updateMany({
+          where: { id, restaurantId },
+          data: { isActive: false },
+        });
+        outcome = 'hidden';
+      } else {
+        await tx.expenseCategory.deleteMany({ where: { id, restaurantId } });
+        outcome = 'deleted';
+      }
+      await this.audit(
+        tx,
+        restaurantId,
+        userId,
+        'DELETE',
+        'expense_category',
+        id,
+        { name: category.name, outcome, expenseCount },
+        context,
+      );
+      return { outcome };
     });
-
-    if (expenseCount > 0) {
-      // Soft delete - mark as inactive
-      await this.prisma.expenseCategory.update({
-        where: { id },
-        data: { isActive: false },
-      });
-    } else {
-      // Hard delete if no expenses
-      await this.prisma.expenseCategory.delete({
-        where: { id },
-      });
-    }
-
-    await this.auditLogService.create(
-      restaurantId,
-      userId,
-      'DELETE',
-      'expense_category',
-      id,
-      {},
-      context,
-    );
   }
 
   // ============ EXPENSE METHODS ============
 
+  /** Validate repeat settings against the expense date (BE-FIN-13). */
+  private recurrenceFields(input: {
+    isRecurring?: boolean;
+    recurringFrequency?: string | null;
+    recurringEndDate?: string | null;
+    expenseDate: string;
+  }): {
+    isRecurring: boolean;
+    recurringFrequency: string | null;
+    recurringEndDate: Date | null;
+  } {
+    if (!input.isRecurring) {
+      return {
+        isRecurring: false,
+        recurringFrequency: null,
+        recurringEndDate: null,
+      };
+    }
+    if (!input.recurringFrequency) {
+      throw recurringInvalid('Choose how often this expense repeats.');
+    }
+    if (input.recurringEndDate && input.recurringEndDate < input.expenseDate) {
+      throw recurringInvalid(
+        'The repeat end date must be on or after the expense date.',
+      );
+    }
+    return {
+      isRecurring: true,
+      recurringFrequency: input.recurringFrequency,
+      recurringEndDate: input.recurringEndDate
+        ? dateFromKey(input.recurringEndDate)
+        : null,
+    };
+  }
+
+  /**
+   * Add an expense. Who approves it follows D8 (`decideApproval`): an owner's
+   * is saved approved, a manager's waits for an owner, a staff member's for
+   * any manager or owner. `actorRole` is the caller's business role (the
+   * controller knows it); without it the membership is read.
+   */
   async create(
     restaurantId: string,
     dto: CreateExpenseDto,
     userId: string,
-    context?: { ipAddress?: string; userAgent?: string },
-  ): Promise<Expense> {
-    // Validate category exists
-    await this.findCategoryByIdOrFail(restaurantId, dto.categoryId);
-
-    const expense = await this.prisma.expense.create({
-      data: {
-        restaurantId,
-        categoryId: dto.categoryId,
-        title: dto.title,
-        description: dto.description,
-        amount: dto.amount,
-        currency: dto.currency || 'INR',
-        expenseDate: dto.expenseDate,
-        paymentMethod: dto.paymentMethod,
-        vendorName: dto.vendorName,
-        vendorContact: dto.vendorContact,
-        receiptUrl: dto.receiptUrl,
-        receiptNumber: dto.receiptNumber,
-        taxAmount: dto.taxAmount,
-        taxPercentage: dto.taxPercentage,
-        isRecurring: dto.isRecurring || false,
-        recurringFrequency: dto.recurringFrequency,
-        recurringEndDate: dto.recurringEndDate,
-        tags: dto.tags || [],
-        notes: dto.notes,
-        status: EXPENSE_STATUSES.PENDING,
-        createdBy: userId,
-      },
+    context?: AuditContext,
+    actorRole?: string | null,
+  ): Promise<ExpenseRowDto> {
+    assertDateKey(dto.expenseDate, 'expenseDate');
+    assertDateKey(dto.recurringEndDate, 'recurringEndDate');
+    const { currency } = await businessFinanceContext(
+      this.prisma,
+      restaurantId,
+    );
+    const recurrence = this.recurrenceFields({
+      isRecurring: dto.isRecurring,
+      recurringFrequency: dto.recurringFrequency,
+      recurringEndDate: dto.recurringEndDate,
+      expenseDate: dto.expenseDate,
     });
 
-    await this.auditLogService.create(
-      restaurantId,
-      userId,
-      'CREATE',
-      'expense',
-      expense.id,
-      {
-        title: expense.title,
-        amount: Number(expense.amount),
-      },
-      context,
-    );
+    return this.prisma.$transaction(async (tx) => {
+      await this.assertUsableCategory(tx, restaurantId, dto.categoryId);
+      const who = await approvalContext(tx, restaurantId, userId, actorRole);
+      const decision = decideApproval(who.role, who.otherApprovers);
+      const expense = await tx.expense.create({
+        data: {
+          restaurantId,
+          categoryId: dto.categoryId,
+          title: dto.title.trim(),
+          description: dto.description,
+          amount: new Prisma.Decimal(dto.amount).toDecimalPlaces(2),
+          // Always the business's currency (BE-FIN-32): totals are per currency.
+          currency,
+          expenseDate: dateFromKey(dto.expenseDate),
+          paymentMethod: dto.paymentMethod,
+          vendorName: dto.vendorName,
+          vendorContact: dto.vendorContact,
+          receiptUrl: dto.receiptUrl,
+          receiptNumber: dto.receiptNumber,
+          taxAmount:
+            dto.taxAmount === undefined
+              ? undefined
+              : new Prisma.Decimal(dto.taxAmount).toDecimalPlaces(2),
+          taxPercentage: dto.taxPercentage,
+          ...recurrence,
+          tags: dto.tags || [],
+          notes: dto.notes,
+          ...approvalColumns(decision, userId, new Date()),
+          createdBy: userId,
+        },
+        include: EXPENSE_INCLUDE,
+      });
 
-    this.logger.log(
-      `Expense ${expense.title} created for restaurant ${restaurantId}`,
-    );
+      await this.audit(
+        tx,
+        restaurantId,
+        userId,
+        'CREATE',
+        'expense',
+        expense.id,
+        {
+          title: expense.title,
+          amount: expense.amount.toFixed(2),
+          currency,
+          expenseDate: dto.expenseDate,
+          categoryId: expense.categoryId,
+          isRecurring: expense.isRecurring,
+          status: expense.status,
+          pendingApprover: expense.pendingApprover,
+          autoApproved: decision.autoApproved,
+        },
+        context,
+      );
 
-    return expense;
+      return toExpenseRow(expense);
+    });
   }
 
+  private async listWhere(
+    restaurantId: string,
+    options: {
+      categoryId?: string;
+      from?: string;
+      to?: string;
+      createdBy?: string;
+    },
+  ): Promise<{
+    where: Prisma.ExpenseWhereInput;
+    currency: string;
+    range: FinanceRange | null;
+  }> {
+    const { timeZone, currency } = await businessFinanceContext(
+      this.prisma,
+      restaurantId,
+    );
+    const range = parseOptionalFinanceRange(options.from, options.to, timeZone);
+    const where: Prisma.ExpenseWhereInput = {
+      restaurantId,
+      ...(options.categoryId && { categoryId: options.categoryId }),
+      ...(options.createdBy && { createdBy: options.createdBy }),
+      ...dateWindow(range),
+    };
+    return { where, currency, range };
+  }
+
+  /**
+   * One page of expenses, newest date first, with per-status counts for the
+   * same filters (the tabs). `status` is one status or a comma list.
+   */
   async findAll(
     restaurantId: string,
-    options?: {
+    options: {
       categoryId?: string;
-      status?: ExpenseStatus;
-      startDate?: Date;
-      endDate?: Date;
+      status?: string;
+      from?: string;
+      to?: string;
       createdBy?: string;
       limit?: number;
       offset?: number;
-    },
-  ): Promise<{ expenses: Expense[]; total: number }> {
-    const where: Record<string, unknown> = { restaurantId };
+    } = {},
+  ): Promise<ExpenseListResponseDto> {
+    const { where, currency } = await this.listWhere(restaurantId, options);
+    const statuses = parseStatusList(options.status).filter((s) =>
+      ALL_STATUSES.includes(s),
+    );
+    const listWhere: Prisma.ExpenseWhereInput = {
+      ...where,
+      ...(statuses.length && { status: { in: statuses } }),
+    };
 
-    if (options?.categoryId) where.categoryId = options.categoryId;
-    if (options?.status) where.status = options.status;
-    if (options?.createdBy) where.createdBy = options.createdBy;
-    if (options?.startDate || options?.endDate) {
-      where.expenseDate = {};
-      if (options.startDate)
-        (where.expenseDate as Record<string, Date>).gte = options.startDate;
-      if (options.endDate)
-        (where.expenseDate as Record<string, Date>).lte = options.endDate;
-    }
+    const [rows, total, groups] = await Promise.all([
+      this.prisma.expense.findMany({
+        where: listWhere,
+        include: EXPENSE_INCLUDE,
+        orderBy: [
+          { expenseDate: 'desc' },
+          { createdAt: 'desc' },
+          { id: 'desc' },
+        ],
+        ...(options.limit !== undefined && { take: options.limit }),
+        ...(options.offset !== undefined && { skip: options.offset }),
+      }),
+      this.prisma.expense.count({ where: listWhere }),
+      this.prisma.expense.groupBy({
+        by: ['status'],
+        where,
+        _count: { _all: true },
+      }),
+    ]);
 
-    const [expenses, total] = await this.prisma.$transaction([
+    return {
+      expenses: rows.map(toExpenseRow),
+      total,
+      counts: foldStatusCounts(
+        groups.map((g) => ({ status: g.status, count: g._count._all })),
+      ),
+      currency,
+    };
+  }
+
+  /** The approval queue, oldest first (BE-FIN-33). */
+  async findPending(
+    restaurantId: string,
+    options: { limit?: number; offset?: number } = {},
+  ): Promise<ExpensePendingResponseDto> {
+    const { currency } = await businessFinanceContext(
+      this.prisma,
+      restaurantId,
+    );
+    const where: Prisma.ExpenseWhereInput = {
+      restaurantId,
+      status: EXPENSE_STATUSES.PENDING,
+    };
+    const [rows, total] = await Promise.all([
       this.prisma.expense.findMany({
         where,
-        include: {
-          category: true,
-          creator: { select: { id: true, name: true, email: true } },
-          approver: { select: { id: true, name: true, email: true } },
-        },
-        orderBy: { expenseDate: 'desc' },
-        ...(options?.limit !== undefined && { take: options.limit }),
-        ...(options?.offset !== undefined && { skip: options.offset }),
+        include: EXPENSE_INCLUDE,
+        orderBy: [{ expenseDate: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
+        ...(options.limit !== undefined && { take: options.limit }),
+        ...(options.offset !== undefined && { skip: options.offset }),
       }),
       this.prisma.expense.count({ where }),
     ]);
-
-    return { expenses, total };
+    return { expenses: rows.map(toExpenseRow), total, currency };
   }
 
-  async findById(restaurantId: string, id: string): Promise<Expense | null> {
-    return this.prisma.expense.findFirst({
+  private async findRow(
+    db: Tx | PrismaService,
+    restaurantId: string,
+    id: string,
+  ): Promise<ExpenseWithRefs | null> {
+    return db.expense.findFirst({
       where: { id, restaurantId },
-      include: {
-        category: true,
-        creator: { select: { id: true, name: true, email: true } },
-        approver: { select: { id: true, name: true, email: true } },
-      },
+      include: EXPENSE_INCLUDE,
     });
   }
 
-  async findByIdOrFail(restaurantId: string, id: string): Promise<Expense> {
-    const expense = await this.findById(restaurantId, id);
-    if (!expense) {
-      throw new NotFoundException(`Expense with ID ${id} not found`);
-    }
-    return expense;
+  private async findRowOrFail(
+    db: Tx | PrismaService,
+    restaurantId: string,
+    id: string,
+  ): Promise<ExpenseWithRefs> {
+    const row = await this.findRow(db, restaurantId, id);
+    if (!row) throw new NotFoundException(`Expense with ID ${id} not found`);
+    return row;
   }
 
+  async findByIdOrFail(
+    restaurantId: string,
+    id: string,
+  ): Promise<ExpenseRowDto> {
+    return toExpenseRow(
+      await this.findRowOrFail(this.prisma, restaurantId, id),
+    );
+  }
+
+  /** 409 when the client's `expectedUpdatedAt` is stale. */
+  private assertExpectedVersion(
+    row: { updatedAt: Date; status: string },
+    expectedUpdatedAt?: string,
+  ): void {
+    if (!expectedUpdatedAt) return;
+    const expected = Date.parse(expectedUpdatedAt);
+    if (!Number.isFinite(expected) || expected !== row.updatedAt.getTime()) {
+      throw statusChanged(row.status);
+    }
+  }
+
+  /**
+   * Write `data` only if the row still has the status and version that were
+   * read; otherwise 409 EXPENSE_STATUS_CHANGED with the row unchanged.
+   */
+  private async conditionalUpdate(
+    tx: Tx,
+    restaurantId: string,
+    row: { id: string; status: string; updatedAt: Date },
+    data: Prisma.ExpenseUncheckedUpdateManyInput,
+  ): Promise<ExpenseWithRefs> {
+    const { count } = await tx.expense.updateMany({
+      where: {
+        id: row.id,
+        restaurantId,
+        status: row.status,
+        updatedAt: row.updatedAt,
+      },
+      data,
+    });
+    if (count === 0) {
+      const now = await tx.expense.findFirst({
+        where: { id: row.id, restaurantId },
+        select: { status: true },
+      });
+      if (!now)
+        throw new NotFoundException(`Expense with ID ${row.id} not found`);
+      throw statusChanged(now.status);
+    }
+    return this.findRowOrFail(tx, restaurantId, row.id);
+  }
+
+  /**
+   * Edit a pending or approved expense (BE-FIN-12, -13): an explicit field
+   * whitelist, the repeat validated against the (possibly new) date, a
+   * conditional write. The edit re-runs D8 for the editor: an owner's edit
+   * keeps it approved (or approves it); a manager's sends it back to pending
+   * for an owner. Paid and rejected expenses can't be edited.
+   */
   async update(
     restaurantId: string,
     id: string,
     dto: UpdateExpenseDto,
     userId: string,
-    context?: { ipAddress?: string; userAgent?: string },
-  ): Promise<Expense> {
-    const existing = await this.findByIdOrFail(restaurantId, id);
+    context?: AuditContext,
+    actorRole?: string | null,
+  ): Promise<ExpenseRowDto> {
+    return this.prisma.$transaction(async (tx) => {
+      const existing = await this.findRowOrFail(tx, restaurantId, id);
+      if (
+        existing.status !== EXPENSE_STATUSES.PENDING &&
+        existing.status !== EXPENSE_STATUSES.APPROVED
+      ) {
+        throw new ConflictException({
+          code: 'EXPENSE_STATUS_CHANGED',
+          message: 'Only pending or approved expenses can be edited.',
+          details: { status: existing.status },
+        });
+      }
+      this.assertExpectedVersion(existing, dto.expectedUpdatedAt);
+      if (dto.categoryId && dto.categoryId !== existing.categoryId) {
+        await this.assertUsableCategory(tx, restaurantId, dto.categoryId);
+      }
 
-    if (existing.status !== EXPENSE_STATUSES.PENDING) {
-      throw new BadRequestException('Only pending expenses can be updated');
-    }
+      assertDateKey(dto.expenseDate, 'expenseDate');
+      assertDateKey(dto.recurringEndDate, 'recurringEndDate');
+      const expenseDate = dto.expenseDate ?? dateKeyOf(existing.expenseDate);
+      // A generated copy can't move onto a date another copy of the same
+      // template already holds (unique per template and date).
+      if (
+        existing.recurringSourceId &&
+        dto.expenseDate &&
+        dto.expenseDate !== dateKeyOf(existing.expenseDate)
+      ) {
+        const clash = await tx.expense.findFirst({
+          where: {
+            restaurantId,
+            recurringSourceId: existing.recurringSourceId,
+            expenseDate: dateFromKey(dto.expenseDate),
+            id: { not: existing.id },
+          },
+          select: { id: true },
+        });
+        if (clash) {
+          throw recurringInvalid(
+            'Another copy of this repeating expense is already on that date.',
+          );
+        }
+      }
+      const touchesRecurrence =
+        dto.isRecurring !== undefined ||
+        dto.recurringFrequency !== undefined ||
+        dto.recurringEndDate !== undefined ||
+        dto.expenseDate !== undefined;
+      const recurrence = touchesRecurrence
+        ? this.recurrenceFields({
+            isRecurring: dto.isRecurring ?? existing.isRecurring,
+            recurringFrequency:
+              dto.recurringFrequency ?? existing.recurringFrequency,
+            recurringEndDate:
+              dto.recurringEndDate ?? dateKeyOf(existing.recurringEndDate),
+            expenseDate,
+          })
+        : {};
 
-    // Validate category if being changed
-    if (dto.categoryId) {
-      await this.findCategoryByIdOrFail(restaurantId, dto.categoryId);
-    }
+      const data: Prisma.ExpenseUncheckedUpdateManyInput = {
+        ...(dto.categoryId !== undefined && { categoryId: dto.categoryId }),
+        ...(dto.title !== undefined && { title: dto.title.trim() }),
+        ...(dto.description !== undefined && { description: dto.description }),
+        ...(dto.amount !== undefined && {
+          amount: new Prisma.Decimal(dto.amount).toDecimalPlaces(2),
+        }),
+        ...(dto.expenseDate !== undefined && {
+          expenseDate: dateFromKey(dto.expenseDate),
+        }),
+        ...(dto.paymentMethod !== undefined && {
+          paymentMethod: dto.paymentMethod,
+        }),
+        ...(dto.vendorName !== undefined && { vendorName: dto.vendorName }),
+        ...(dto.vendorContact !== undefined && {
+          vendorContact: dto.vendorContact,
+        }),
+        ...(dto.receiptUrl !== undefined && { receiptUrl: dto.receiptUrl }),
+        ...(dto.receiptNumber !== undefined && {
+          receiptNumber: dto.receiptNumber,
+        }),
+        ...(dto.taxAmount !== undefined && {
+          taxAmount: new Prisma.Decimal(dto.taxAmount).toDecimalPlaces(2),
+        }),
+        ...(dto.taxPercentage !== undefined && {
+          taxPercentage: dto.taxPercentage,
+        }),
+        ...(dto.tags !== undefined && { tags: dto.tags }),
+        ...(dto.notes !== undefined && { notes: dto.notes }),
+        ...recurrence,
+      };
+      const who = await approvalContext(tx, restaurantId, userId, actorRole);
+      const decision = decideApproval(who.role, who.otherApprovers);
+      Object.assign(data, approvalColumns(decision, userId, new Date()));
 
-    const expense = await this.prisma.expense.update({
-      where: { id },
-      data: dto,
-      include: {
-        category: true,
-      },
+      const updated = await this.conditionalUpdate(
+        tx,
+        restaurantId,
+        existing,
+        data,
+      );
+      await this.audit(
+        tx,
+        restaurantId,
+        userId,
+        'UPDATE',
+        'expense',
+        id,
+        {
+          updatedFields: Object.keys(data),
+          before: {
+            amount: existing.amount.toFixed(2),
+            expenseDate: dateKeyOf(existing.expenseDate),
+            categoryId: existing.categoryId,
+          },
+          after: {
+            amount: updated.amount.toFixed(2),
+            expenseDate: dateKeyOf(updated.expenseDate),
+            categoryId: updated.categoryId,
+          },
+          statusBefore: existing.status,
+          status: updated.status,
+          pendingApprover: updated.pendingApprover,
+          autoApproved: decision.autoApproved,
+        },
+        context,
+      );
+      return toExpenseRow(updated);
     });
+  }
 
-    await this.auditLogService.create(
-      restaurantId,
-      userId,
-      'UPDATE',
-      'expense',
-      id,
-      {
-        updatedFields: Object.keys(dto),
-      },
-      context,
-    );
+  /**
+   * Stop or shorten a repeating expense (BE-FIN-13, FIN-FR-35): any repeating
+   * template that isn't rejected, approved ones included. Past copies stay.
+   */
+  async updateRecurrence(
+    restaurantId: string,
+    id: string,
+    dto: UpdateExpenseRecurrenceDto,
+    userId: string,
+    context?: AuditContext,
+  ): Promise<ExpenseRowDto> {
+    return this.prisma.$transaction(async (tx) => {
+      const existing = await this.findRowOrFail(tx, restaurantId, id);
+      if (!existing.isRecurring) {
+        throw recurringInvalid('This expense does not repeat.');
+      }
+      if (existing.status === EXPENSE_STATUSES.REJECTED) {
+        throw recurringInvalid('A rejected expense does not repeat.');
+      }
+      if (dto.isRecurring === true && dto.recurringEndDate === undefined) {
+        // Nothing to change: it already repeats.
+        return toExpenseRow(existing);
+      }
+      const expenseDate = dateKeyOf(existing.expenseDate);
+      if (dto.recurringEndDate && dto.recurringEndDate < expenseDate) {
+        throw recurringInvalid(
+          'The repeat end date must be on or after the expense date.',
+        );
+      }
+      const data: Prisma.ExpenseUncheckedUpdateManyInput = {
+        ...(dto.isRecurring === false && { isRecurring: false }),
+        ...(dto.recurringEndDate !== undefined && {
+          recurringEndDate: dto.recurringEndDate
+            ? dateFromKey(dto.recurringEndDate)
+            : null,
+        }),
+      };
+      const { count } = await tx.expense.updateMany({
+        where: {
+          id,
+          restaurantId,
+          isRecurring: true,
+          status: { not: EXPENSE_STATUSES.REJECTED },
+        },
+        data,
+      });
+      if (count === 0) throw statusChanged(existing.status);
+      await this.audit(
+        tx,
+        restaurantId,
+        userId,
+        dto.isRecurring === false ? 'STOP_RECURRING' : 'UPDATE_RECURRING',
+        'expense',
+        id,
+        {
+          title: existing.title,
+          recurringFrequency: existing.recurringFrequency,
+          recurringEndDate:
+            dto.recurringEndDate ?? dateKeyOf(existing.recurringEndDate),
+          stopped: dto.isRecurring === false,
+        },
+        context,
+      );
+      return toExpenseRow(await this.findRowOrFail(tx, restaurantId, id));
+    });
+  }
 
-    return expense;
+  /**
+   * D8 / BE-FIN-11: who may decide on a pending expense. A manager's waits
+   * for an owner (403 EXPENSE_APPROVER_REQUIRED for anyone else), and nobody
+   * decides on an expense they added or edited (403 EXPENSE_SELF_APPROVAL).
+   * Owners never meet the second rule for their own: those are saved
+   * approved.
+   */
+  private async assertMayDecide(
+    tx: Tx,
+    restaurantId: string,
+    expense: { id: string; createdBy: string; pendingApprover: string | null },
+    userId: string,
+    actorRole?: string | null,
+  ): Promise<void> {
+    const approver =
+      expense.pendingApprover === 'owner' ? 'owner' : 'manager_or_owner';
+    const role =
+      actorRole ??
+      (
+        await tx.businessUser.findFirst({
+          where: { restaurantId, userId, status: 'active' },
+          select: { role: true },
+        })
+      )?.role;
+    if (role && !canDecideExpense(role, approver)) {
+      throw new ForbiddenException({
+        code: 'EXPENSE_APPROVER_REQUIRED',
+        message: 'An owner needs to approve or reject a manager’s expense.',
+        details: { pendingApprover: approver },
+      });
+    }
+    // An author is whoever added it or edited it since: otherwise a manager
+    // could raise a colleague's amount and approve it themselves.
+    let author = expense.createdBy === userId;
+    if (!author) {
+      const edit = await tx.auditLog.findFirst({
+        where: {
+          restaurantId,
+          resource: 'expense',
+          resourceId: expense.id,
+          action: 'UPDATE',
+          userId,
+        },
+        select: { id: true },
+      });
+      author = !!edit;
+    }
+    if (!author) return;
+    throw new ForbiddenException({
+      code: 'EXPENSE_SELF_APPROVAL',
+      message:
+        'Someone else needs to approve or reject expenses you added or edited.',
+    });
   }
 
   async approve(
@@ -328,40 +874,39 @@ export class ExpenseService {
     id: string,
     userId: string,
     notes?: string,
-    context?: { ipAddress?: string; userAgent?: string },
-  ): Promise<Expense> {
-    const expense = await this.findByIdOrFail(restaurantId, id);
+    context?: AuditContext,
+    expectedUpdatedAt?: string,
+    actorRole?: string | null,
+  ): Promise<ExpenseRowDto> {
+    return this.prisma.$transaction(async (tx) => {
+      const expense = await this.findRowOrFail(tx, restaurantId, id);
+      if (expense.status !== EXPENSE_STATUSES.PENDING)
+        throw statusChanged(expense.status);
+      this.assertExpectedVersion(expense, expectedUpdatedAt);
+      await this.assertMayDecide(tx, restaurantId, expense, userId, actorRole);
 
-    if (expense.status !== EXPENSE_STATUSES.PENDING) {
-      throw new BadRequestException('Only pending expenses can be approved');
-    }
-
-    const updated = await this.prisma.expense.update({
-      where: { id },
-      data: {
+      const updated = await this.conditionalUpdate(tx, restaurantId, expense, {
+        pendingApprover: null,
         status: EXPENSE_STATUSES.APPROVED,
         approvedBy: userId,
         approvedAt: new Date(),
-        notes: notes || expense.notes,
-      },
-      include: {
-        category: true,
-      },
+        ...(notes ? { notes } : {}),
+      });
+      await this.audit(
+        tx,
+        restaurantId,
+        userId,
+        'APPROVE',
+        'expense',
+        id,
+        {
+          title: expense.title,
+          amount: expense.amount.toFixed(2),
+        },
+        context,
+      );
+      return toExpenseRow(updated);
     });
-
-    await this.auditLogService.create(
-      restaurantId,
-      userId,
-      'APPROVE',
-      'expense',
-      id,
-      {
-        title: expense.title,
-      },
-      context,
-    );
-
-    return updated;
   }
 
   async reject(
@@ -369,41 +914,42 @@ export class ExpenseService {
     id: string,
     userId: string,
     reason: string,
-    context?: { ipAddress?: string; userAgent?: string },
-  ): Promise<Expense> {
-    const expense = await this.findByIdOrFail(restaurantId, id);
+    context?: AuditContext,
+    expectedUpdatedAt?: string,
+    actorRole?: string | null,
+  ): Promise<ExpenseRowDto> {
+    const trimmed = reason?.trim();
+    if (!trimmed) throw new BadRequestException('Give a reason for rejecting.');
+    return this.prisma.$transaction(async (tx) => {
+      const expense = await this.findRowOrFail(tx, restaurantId, id);
+      if (expense.status !== EXPENSE_STATUSES.PENDING)
+        throw statusChanged(expense.status);
+      this.assertExpectedVersion(expense, expectedUpdatedAt);
+      await this.assertMayDecide(tx, restaurantId, expense, userId, actorRole);
 
-    if (expense.status !== EXPENSE_STATUSES.PENDING) {
-      throw new BadRequestException('Only pending expenses can be rejected');
-    }
-
-    const updated = await this.prisma.expense.update({
-      where: { id },
-      data: {
+      const updated = await this.conditionalUpdate(tx, restaurantId, expense, {
+        pendingApprover: null,
         status: EXPENSE_STATUSES.REJECTED,
         approvedBy: userId,
         approvedAt: new Date(),
-        notes: reason,
-      },
-      include: {
-        category: true,
-      },
+        rejectionReason: trimmed,
+      });
+      await this.audit(
+        tx,
+        restaurantId,
+        userId,
+        'REJECT',
+        'expense',
+        id,
+        {
+          title: expense.title,
+          amount: expense.amount.toFixed(2),
+          reason: trimmed,
+        },
+        context,
+      );
+      return toExpenseRow(updated);
     });
-
-    await this.auditLogService.create(
-      restaurantId,
-      userId,
-      'REJECT',
-      'expense',
-      id,
-      {
-        title: expense.title,
-        reason,
-      },
-      context,
-    );
-
-    return updated;
   }
 
   async markAsPaid(
@@ -411,136 +957,268 @@ export class ExpenseService {
     id: string,
     userId: string,
     notes?: string,
-    context?: { ipAddress?: string; userAgent?: string },
-  ): Promise<Expense> {
-    const expense = await this.findByIdOrFail(restaurantId, id);
+    context?: AuditContext,
+    expectedUpdatedAt?: string,
+  ): Promise<ExpenseRowDto> {
+    return this.prisma.$transaction(async (tx) => {
+      const expense = await this.findRowOrFail(tx, restaurantId, id);
+      if (expense.status !== EXPENSE_STATUSES.APPROVED) {
+        throw new ConflictException({
+          code: 'EXPENSE_STATUS_CHANGED',
+          message: 'Only approved expenses can be marked as paid.',
+          details: { status: expense.status },
+        });
+      }
+      this.assertExpectedVersion(expense, expectedUpdatedAt);
 
-    if (expense.status !== EXPENSE_STATUSES.APPROVED) {
-      throw new BadRequestException(
-        'Only approved expenses can be marked as paid',
-      );
-    }
-
-    const updated = await this.prisma.expense.update({
-      where: { id },
-      data: {
+      const updated = await this.conditionalUpdate(tx, restaurantId, expense, {
         status: EXPENSE_STATUSES.PAID,
-        notes: notes || expense.notes,
-      },
-      include: {
-        category: true,
-      },
+        paidBy: userId,
+        paidAt: new Date(),
+        ...(notes ? { notes } : {}),
+      });
+      await this.audit(
+        tx,
+        restaurantId,
+        userId,
+        'MARK_PAID',
+        'expense',
+        id,
+        {
+          title: expense.title,
+          amount: expense.amount.toFixed(2),
+        },
+        context,
+      );
+      return toExpenseRow(updated);
     });
-
-    await this.auditLogService.create(
-      restaurantId,
-      userId,
-      'MARK_PAID',
-      'expense',
-      id,
-      {
-        title: expense.title,
-      },
-      context,
-    );
-
-    return updated;
   }
 
+  /**
+   * Delete a pending or rejected expense (BE-FIN-14, D8). Approved and paid
+   * expenses are in the books: 409 EXPENSE_NOT_DELETABLE. The audit row keeps
+   * the full before-values.
+   */
   async delete(
     restaurantId: string,
     id: string,
     userId: string,
-    context?: { ipAddress?: string; userAgent?: string },
+    context?: AuditContext,
   ): Promise<void> {
-    const expense = await this.findByIdOrFail(restaurantId, id);
+    const deletable: string[] = [
+      EXPENSE_STATUSES.PENDING,
+      EXPENSE_STATUSES.REJECTED,
+    ];
+    await this.prisma.$transaction(async (tx) => {
+      const expense = await this.findRowOrFail(tx, restaurantId, id);
+      const notDeletable = (status: string) =>
+        new ConflictException({
+          code: 'EXPENSE_NOT_DELETABLE',
+          message:
+            'Approved and paid expenses are in the books and can’t be deleted.',
+          details: { status },
+        });
+      if (!deletable.includes(expense.status))
+        throw notDeletable(expense.status);
 
-    if (expense.status === EXPENSE_STATUSES.PAID) {
-      throw new BadRequestException('Paid expenses cannot be deleted');
-    }
+      const { count } = await tx.expense.deleteMany({
+        where: { id, restaurantId, status: { in: deletable } },
+      });
+      if (count === 0) {
+        const now = await tx.expense.findFirst({
+          where: { id, restaurantId },
+          select: { status: true },
+        });
+        if (!now)
+          throw new NotFoundException(`Expense with ID ${id} not found`);
+        throw notDeletable(now.status);
+      }
 
-    await this.prisma.expense.delete({
-      where: { id },
+      await this.audit(
+        tx,
+        restaurantId,
+        userId,
+        'DELETE',
+        'expense',
+        id,
+        {
+          before: {
+            title: expense.title,
+            amount: expense.amount.toFixed(2),
+            currency: expense.currency,
+            expenseDate: dateKeyOf(expense.expenseDate),
+            categoryId: expense.categoryId,
+            categoryName: expense.category?.name ?? null,
+            status: expense.status,
+            paymentMethod: expense.paymentMethod,
+            vendorName: expense.vendorName,
+            receiptNumber: expense.receiptNumber,
+            createdBy: expense.createdBy,
+            isRecurring: expense.isRecurring,
+            recurringSourceId: expense.recurringSourceId,
+            rejectionReason: expense.rejectionReason,
+          },
+        },
+        context,
+      );
     });
 
-    await this.auditLogService.create(
-      restaurantId,
-      userId,
-      'DELETE',
-      'expense',
-      id,
-      {
-        title: expense.title,
-      },
-      context,
-    );
-
-    this.logger.log(
-      `Expense ${expense.title} deleted from restaurant ${restaurantId}`,
-    );
+    this.logger.log(`Expense ${id} deleted from restaurant ${restaurantId}`);
   }
 
+  /**
+   * Totals for a range (BE-FIN-08): SQL aggregates in the business currency,
+   * rejected spend apart. No range = all time.
+   */
   async getSummary(
     restaurantId: string,
-    startDate?: Date,
-    endDate?: Date,
-  ): Promise<ExpenseSummary> {
-    const where: Record<string, unknown> = { restaurantId };
-    if (startDate || endDate) {
-      where.expenseDate = {};
-      if (startDate)
-        (where.expenseDate as Record<string, Date>).gte = startDate;
-      if (endDate) (where.expenseDate as Record<string, Date>).lte = endDate;
-    }
-
-    const expenses = await this.prisma.expense.findMany({
-      where,
-      include: { category: true },
-    });
-
-    const summary: ExpenseSummary = {
-      totalAmount: 0,
-      pendingAmount: 0,
-      approvedAmount: 0,
-      paidAmount: 0,
-      categoryBreakdown: {},
-      monthlyTrend: [],
+    from?: string,
+    to?: string,
+  ): Promise<ExpenseSummaryDto> {
+    const { timeZone, currency } = await businessFinanceContext(
+      this.prisma,
+      restaurantId,
+    );
+    const range = parseOptionalFinanceRange(from, to, timeZone);
+    const where: Prisma.ExpenseWhereInput = {
+      restaurantId,
+      currency,
+      ...dateWindow(range),
+    };
+    const counted: Prisma.ExpenseWhereInput = {
+      ...where,
+      status: { not: EXPENSE_STATUSES.REJECTED },
     };
 
-    const monthlyMap = new Map<string, number>();
+    const [byStatus, byCategory, byDay] = await Promise.all([
+      this.prisma.expense.groupBy({
+        by: ['status'],
+        where,
+        _sum: { amount: true },
+        _count: { _all: true },
+      }),
+      this.prisma.expense.groupBy({
+        by: ['categoryId'],
+        where: counted,
+        _sum: { amount: true },
+        _count: { _all: true },
+      }),
+      this.prisma.expense.groupBy({
+        by: ['expenseDate', 'status'],
+        where: counted,
+        _sum: { amount: true },
+      }),
+    ]);
 
-    for (const expense of expenses) {
-      const amount = Number(expense.amount);
-      summary.totalAmount += amount;
+    const categoryIds = byCategory.map((c) => c.categoryId);
+    const categories = categoryIds.length
+      ? await this.prisma.expenseCategory.findMany({
+          where: { restaurantId, id: { in: categoryIds } },
+          select: { id: true, name: true, color: true },
+        })
+      : [];
 
-      switch (expense.status) {
-        case EXPENSE_STATUSES.PENDING:
-          summary.pendingAmount += amount;
-          break;
-        case EXPENSE_STATUSES.APPROVED:
-          summary.approvedAmount += amount;
-          break;
-        case EXPENSE_STATUSES.PAID:
-          summary.paidAmount += amount;
-          break;
-      }
+    return foldExpenseSummary({
+      from: range?.from ?? null,
+      to: range?.to ?? null,
+      currency,
+      asOf: new Date().toISOString(),
+      byStatus: byStatus.map((g) => ({
+        status: g.status,
+        amount: g._sum.amount,
+        count: g._count._all,
+      })),
+      byCategory: byCategory.map((g) => ({
+        categoryId: g.categoryId,
+        amount: g._sum.amount,
+        count: g._count._all,
+      })),
+      byDay: byDay.map((g) => ({
+        expenseDate: g.expenseDate,
+        status: g.status,
+        amount: g._sum.amount,
+      })),
+      categories: new Map(categories.map((c) => [c.id, c])),
+    });
+  }
 
-      // Category breakdown
-      const categoryName = expense.category?.name || 'Unknown';
-      if (!summary.categoryBreakdown[categoryName]) {
-        summary.categoryBreakdown[categoryName] = 0;
-      }
-      summary.categoryBreakdown[categoryName] += amount;
-
-      // Monthly trend
-      const monthKey = expense.expenseDate.toISOString().substring(0, 7);
-      monthlyMap.set(monthKey, (monthlyMap.get(monthKey) || 0) + amount);
+  /**
+   * Every expense matching the filters for a CSV (BE-FIN-16): paged reads,
+   * 413 EXPORT_TOO_LARGE past the row limit, never a silent cap.
+   */
+  async exportExpenses(
+    restaurantId: string,
+    options: {
+      categoryId?: string;
+      status?: string;
+      from?: string;
+      to?: string;
+    },
+  ): Promise<{
+    rows: ExpenseRowDto[];
+    range: FinanceRange | null;
+    timeZone: string;
+  }> {
+    const { timeZone } = await businessFinanceContext(
+      this.prisma,
+      restaurantId,
+    );
+    const { where, range } = await this.listWhere(restaurantId, options);
+    const statuses = parseStatusList(options.status).filter((s) =>
+      ALL_STATUSES.includes(s),
+    );
+    const exportWhere: Prisma.ExpenseWhereInput = {
+      ...where,
+      ...(statuses.length && { status: { in: statuses } }),
+    };
+    const rowCount = await this.prisma.expense.count({ where: exportWhere });
+    if (rowCount > FINANCE_EXPORT_MAX_ROWS) {
+      throw new PayloadTooLargeException({
+        code: 'EXPORT_TOO_LARGE',
+        message: `This export has ${rowCount} expenses, more than the ${FINANCE_EXPORT_MAX_ROWS} one file can hold. Narrow the range.`,
+        details: { limit: FINANCE_EXPORT_MAX_ROWS, rows: rowCount },
+      });
     }
 
-    summary.monthlyTrend = Array.from(monthlyMap.entries())
-      .map(([month, amount]) => ({ month, amount }))
-      .sort((a, b) => a.month.localeCompare(b.month));
+    const rows: ExpenseRowDto[] = [];
+    const PAGE = 1000;
+    let cursor: string | undefined;
+    for (;;) {
+      const page = await this.prisma.expense.findMany({
+        where: exportWhere,
+        include: EXPENSE_INCLUDE,
+        orderBy: [{ expenseDate: 'asc' }, { id: 'asc' }],
+        take: PAGE,
+        ...(cursor && { skip: 1, cursor: { id: cursor } }),
+      });
+      for (const e of page) rows.push(toExpenseRow(e));
+      if (page.length < PAGE) break;
+      cursor = page[page.length - 1].id;
+    }
+    return { rows, range, timeZone };
+  }
 
-    return summary;
+  private async audit(
+    tx: Tx,
+    restaurantId: string,
+    userId: string,
+    action: string,
+    resource: string,
+    resourceId: string,
+    details: Record<string, unknown>,
+    context?: AuditContext,
+  ): Promise<void> {
+    await tx.auditLog.create({
+      data: {
+        restaurantId,
+        userId,
+        action,
+        resource,
+        resourceId,
+        details: details as Prisma.InputJsonObject,
+        ipAddress: context?.ipAddress,
+        userAgent: context?.userAgent,
+      },
+    });
   }
 }

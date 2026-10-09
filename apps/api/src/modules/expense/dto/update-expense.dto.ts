@@ -1,125 +1,82 @@
 import {
   IsString,
   IsOptional,
-  IsNumber,
-  IsBoolean,
-  IsEnum,
-  IsDate,
-  IsArray,
-  Min,
-  MaxLength,
-  IsUrl,
   IsNotEmpty,
+  IsBoolean,
+  IsISO8601,
+  Matches,
+  MaxLength,
+  ValidateIf,
 } from 'class-validator';
-import { Type } from 'class-transformer';
-import {
-  PAYMENT_METHODS,
-  RECURRING_FREQUENCIES,
-  EXPENSE_STATUSES,
-  PaymentMethod,
-  RecurringFrequency,
-  ExpenseStatus,
-} from '../interfaces';
+import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
+import { IsDateKey } from 'src/lib/common/decorators/is-date-key.decorator';
+import { EXPENSE_REJECT_REASON_MAX_LENGTH } from '@ocopus/domain';
+import { CreateExpenseDto } from './create-expense.dto';
 
-export class UpdateExpenseDto {
-  @IsString()
+/**
+ * Edit a pending expense (MANAGER+). Only these fields are written; anything
+ * else in the body is ignored (BE-FIN-13). Approved templates change their
+ * repeat through `PATCH …/:id/recurring` instead.
+ */
+export class UpdateExpenseDto extends PartialType(CreateExpenseDto) {
+  /**
+   * The `updatedAt` the editor read. When sent and the row changed since,
+   * the edit is refused with 409 `EXPENSE_STATUS_CHANGED`.
+   */
+  @ApiPropertyOptional({ format: 'date-time' })
   @IsOptional()
-  categoryId?: string;
+  @IsISO8601()
+  expectedUpdatedAt?: string;
+}
 
-  @IsString()
+/**
+ * Stop or shorten a repeating expense (BE-FIN-13, FIN-FR-35). Allowed on any
+ * repeating template that isn't rejected, approved ones included: past copies
+ * stay, no new ones are added.
+ */
+export class UpdateExpenseRecurrenceDto {
+  /** `false` stops repeating. */
   @IsOptional()
-  @MaxLength(100)
-  title?: string;
-
-  @IsString()
-  @IsOptional()
-  @MaxLength(500)
-  description?: string;
-
-  @IsNumber()
-  @Min(0.01)
-  @Type(() => Number)
-  @IsOptional()
-  amount?: number;
-
-  @IsDate()
-  @Type(() => Date)
-  @IsOptional()
-  expenseDate?: Date;
-
-  @IsEnum(PAYMENT_METHODS)
-  @IsOptional()
-  paymentMethod?: PaymentMethod;
-
-  @IsString()
-  @IsOptional()
-  @MaxLength(100)
-  vendorName?: string;
-
-  @IsString()
-  @IsOptional()
-  @MaxLength(50)
-  vendorContact?: string;
-
-  @IsUrl()
-  @IsOptional()
-  receiptUrl?: string;
-
-  @IsString()
-  @IsOptional()
-  @MaxLength(50)
-  receiptNumber?: string;
-
-  @IsNumber()
-  @IsOptional()
-  @Min(0)
-  @Type(() => Number)
-  taxAmount?: number;
-
-  @IsNumber()
-  @IsOptional()
-  @Min(0)
-  @Type(() => Number)
-  taxPercentage?: number;
-
   @IsBoolean()
-  @IsOptional()
   isRecurring?: boolean;
 
-  @IsEnum(Object.values(RECURRING_FREQUENCIES))
+  /** New last day (`YYYY-MM-DD`, on or after the expense date), or null for none. */
   @IsOptional()
-  recurringFrequency?: RecurringFrequency;
+  @ValidateIf((_, v) => v !== null)
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    message: 'recurringEndDate must be a YYYY-MM-DD date',
+  })
+  @IsDateKey()
+  recurringEndDate?: string | null;
+}
 
-  @IsDate()
+/** Guard against acting on a row someone changed since it was read. */
+export class ExpenseDecisionDto {
+  /** The `updatedAt` the reviewer saw; a later edit is 409 `EXPENSE_STATUS_CHANGED`. */
+  @ApiPropertyOptional({ format: 'date-time' })
   @IsOptional()
-  @Type(() => Date)
-  recurringEndDate?: Date;
+  @IsISO8601()
+  expectedUpdatedAt?: string;
+}
 
-  @IsArray()
-  @IsString({ each: true })
-  @IsOptional()
-  tags?: string[];
-
+export class ApproveExpenseDto extends ExpenseDecisionDto {
   @IsString()
   @IsOptional()
   @MaxLength(500)
   notes?: string;
 }
 
-export class ApproveExpenseDto {
-  @IsString()
-  @IsOptional()
-  notes?: string;
-}
-
-export class RejectExpenseDto {
+export class RejectExpenseDto extends ExpenseDecisionDto {
+  @ApiProperty({ minLength: 1, maxLength: EXPENSE_REJECT_REASON_MAX_LENGTH })
   @IsString()
   @IsNotEmpty()
+  @MaxLength(EXPENSE_REJECT_REASON_MAX_LENGTH)
   reason: string;
 }
 
-export class MarkAsPaidDto {
+export class MarkAsPaidDto extends ExpenseDecisionDto {
   @IsString()
   @IsOptional()
+  @MaxLength(500)
   notes?: string;
 }

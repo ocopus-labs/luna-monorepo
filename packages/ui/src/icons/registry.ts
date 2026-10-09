@@ -175,6 +175,9 @@ export const ICON_REGISTRY = {
   'text-size': 'text-field',
   served: 'plate',
   approval: 'clipboard-check',
+  // Finance: expenses (finance-brief §5.3)
+  repeat: 'repeat',
+  'stop-repeat': 'stop-circle',
   'nav-menu': 'hamburger-menu',
   // Tables, reservations and waitlist (tables-brief §12)
   'floor-plan': 'map',

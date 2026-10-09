@@ -73,7 +73,8 @@ export const zAppointmentServiceLineDto = z.object({
 });
 
 export const zApproveExpenseDto = z.object({
-    notes: z.string().optional()
+    expectedUpdatedAt: z.iso.datetime().optional(),
+    notes: z.string().max(500).optional()
 });
 
 export const zArmGatewayAttemptDto = z.object({
@@ -716,18 +717,17 @@ export const zCreateDriverDto = z.object({
 });
 
 export const zCreateExpenseCategoryDto = z.object({
-    color: z.string(),
+    color: z.string().regex(/^(chart-[1-8]|#[0-9a-fA-F]{6})$/),
     description: z.string().max(200).optional(),
-    icon: z.string().optional(),
+    icon: z.string().max(50).optional(),
     name: z.string().max(50)
 });
 
 export const zCreateExpenseDto = z.object({
-    amount: z.number().gte(0.01),
-    categoryId: z.string(),
-    currency: z.string().optional(),
+    amount: z.number().gte(0.01).lte(99999999.99),
+    categoryId: z.string().min(1),
     description: z.string().max(500).optional(),
-    expenseDate: z.iso.datetime(),
+    expenseDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     isRecurring: z.boolean().optional(),
     notes: z.string().max(500).optional(),
     paymentMethod: z.enum([
@@ -739,18 +739,18 @@ export const zCreateExpenseDto = z.object({
         'cheque'
     ]),
     receiptNumber: z.string().max(50).optional(),
-    receiptUrl: z.url().optional(),
-    recurringEndDate: z.iso.datetime().optional(),
+    receiptUrl: z.url().max(2048).optional(),
+    recurringEndDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     recurringFrequency: z.enum([
         'daily',
         'weekly',
         'monthly',
         'yearly'
     ]).optional(),
-    tags: z.array(z.string()).optional(),
-    taxAmount: z.number().gte(0).optional(),
-    taxPercentage: z.number().gte(0).optional(),
-    title: z.string().max(100),
+    tags: z.array(z.string().max(40)).max(20).optional(),
+    taxAmount: z.number().gte(0).lte(99999999.99).optional(),
+    taxPercentage: z.number().gte(0).lte(100).optional(),
+    title: z.string().min(1).max(100),
     vendorContact: z.string().max(50).optional(),
     vendorName: z.string().max(100).optional()
 });
@@ -1221,6 +1221,169 @@ export const zExpectedSettingsVersionsDto = z.object({
     serviceCharge: z.number().gte(0).optional()
 });
 
+export const zExpenseCategoryDeleteResponseDto = z.object({
+    message: z.string(),
+    outcome: z.enum(['deleted', 'hidden'])
+});
+
+export const zExpenseCategoryRefDto = z.object({
+    color: z.string(),
+    id: z.string(),
+    isActive: z.boolean(),
+    name: z.string()
+});
+
+export const zExpenseCategoryRowDto = z.object({
+    color: z.string(),
+    createdAt: z.iso.datetime(),
+    description: z.string().nullable(),
+    expenseCount: z.number(),
+    icon: z.string().nullable(),
+    id: z.string(),
+    isActive: z.boolean(),
+    name: z.string(),
+    updatedAt: z.iso.datetime()
+});
+
+export const zExpenseCategoryListResponseDto = z.object({
+    categories: z.array(zExpenseCategoryRowDto)
+});
+
+export const zExpenseCategoryMutationResponseDto = z.object({
+    category: zExpenseCategoryRowDto,
+    message: z.string()
+});
+
+export const zExpenseCategoryResponseDto = z.object({
+    category: zExpenseCategoryRowDto
+});
+
+export const zExpenseCategoryTotalDto = z.object({
+    amount: z.number(),
+    categoryId: z.string(),
+    color: z.string(),
+    count: z.number(),
+    name: z.string()
+});
+
+export const zExpenseMessageResponseDto = z.object({
+    message: z.string()
+});
+
+export const zExpenseMonthTotalDto = z.object({
+    amount: z.number(),
+    approvedAmount: z.number(),
+    month: z.string(),
+    paidAmount: z.number(),
+    pendingAmount: z.number()
+});
+
+export const zExpensePersonDto = z.object({
+    id: z.string(),
+    name: z.string().nullable()
+});
+
+export const zExpenseRowDto = z.object({
+    amount: z.number(),
+    approvedAt: z.iso.datetime().nullable(),
+    approvedBy: zExpensePersonDto.nullable(),
+    category: zExpenseCategoryRefDto,
+    categoryId: z.string(),
+    createdAt: z.iso.datetime(),
+    createdBy: zExpensePersonDto,
+    currency: z.string(),
+    description: z.string().nullable(),
+    expenseDate: z.string(),
+    id: z.string(),
+    isRecurring: z.boolean(),
+    notes: z.string().nullable(),
+    paidAt: z.iso.datetime().nullable(),
+    paidBy: zExpensePersonDto.nullable(),
+    paymentMethod: z.enum([
+        'other',
+        'upi',
+        'cash',
+        'card',
+        'bank_transfer',
+        'cheque'
+    ]),
+    pendingApprover: z.enum(['owner', 'manager_or_owner']),
+    receiptNumber: z.string().nullable(),
+    receiptUrl: z.string().nullable(),
+    recurringEndDate: z.string().nullable(),
+    recurringFrequency: z.enum([
+        'daily',
+        'weekly',
+        'monthly',
+        'yearly'
+    ]),
+    recurringSourceId: z.string().nullable(),
+    rejectionReason: z.string().nullable(),
+    status: z.enum([
+        'approved',
+        'pending',
+        'paid',
+        'rejected'
+    ]),
+    tags: z.array(z.string()),
+    taxAmount: z.number().nullable(),
+    taxPercentage: z.number().nullable(),
+    title: z.string(),
+    updatedAt: z.iso.datetime(),
+    vendorContact: z.string().nullable(),
+    vendorName: z.string().nullable()
+});
+
+export const zExpenseMutationResponseDto = z.object({
+    expense: zExpenseRowDto,
+    message: z.string()
+});
+
+export const zExpensePendingResponseDto = z.object({
+    currency: z.string(),
+    expenses: z.array(zExpenseRowDto),
+    total: z.number()
+});
+
+export const zExpenseResponseDto = z.object({
+    expense: zExpenseRowDto
+});
+
+export const zExpenseStatusCountsDto = z.object({
+    all: z.number(),
+    approved: z.number(),
+    paid: z.number(),
+    pending: z.number(),
+    rejected: z.number()
+});
+
+export const zExpenseListResponseDto = z.object({
+    counts: zExpenseStatusCountsDto,
+    currency: z.string(),
+    expenses: z.array(zExpenseRowDto),
+    total: z.number()
+});
+
+export const zExpenseSummaryDto = z.object({
+    approvedAmount: z.number(),
+    asOf: z.string(),
+    categories: z.array(zExpenseCategoryTotalDto),
+    categoryBreakdown: z.record(z.string(), z.number()),
+    counts: zExpenseStatusCountsDto,
+    currency: z.string(),
+    from: z.string().nullable(),
+    monthlyTrend: z.array(zExpenseMonthTotalDto),
+    paidAmount: z.number(),
+    pendingAmount: z.number(),
+    rejectedAmount: z.number(),
+    to: z.string().nullable(),
+    totalAmount: z.number()
+});
+
+export const zExpenseSummaryResponseDto = z.object({
+    summary: zExpenseSummaryDto
+});
+
 export const zExtendTrialDto = z.object({
     days: z.number().gte(1).lte(90)
 });
@@ -1622,7 +1785,8 @@ export const zManagerPinStatusDto = z.object({
 });
 
 export const zMarkAsPaidDto = z.object({
-    notes: z.string().optional()
+    expectedUpdatedAt: z.iso.datetime().optional(),
+    notes: z.string().max(500).optional()
 });
 
 export const zMenuImportItemDto = z.object({
@@ -2678,7 +2842,8 @@ export const zRegisterDeviceTokenDto = z.object({
 });
 
 export const zRejectExpenseDto = z.object({
-    reason: z.string()
+    expectedUpdatedAt: z.iso.datetime().optional(),
+    reason: z.string().min(1).max(500)
 });
 
 export const zRejectOrderDto = z.object({
@@ -3515,17 +3680,19 @@ export const zUpdateDriverDto = z.object({
 });
 
 export const zUpdateExpenseCategoryDto = z.object({
-    color: z.string().optional(),
+    color: z.string().regex(/^(chart-[1-8]|#[0-9a-fA-F]{6})$/).optional(),
     description: z.string().max(200).optional(),
-    icon: z.string().optional(),
+    icon: z.string().max(50).optional(),
+    isActive: z.boolean().optional(),
     name: z.string().max(50).optional()
 });
 
 export const zUpdateExpenseDto = z.object({
-    amount: z.number().gte(0.01).optional(),
-    categoryId: z.string().optional(),
+    amount: z.number().gte(0.01).lte(99999999.99).optional(),
+    categoryId: z.string().min(1).optional(),
     description: z.string().max(500).optional(),
-    expenseDate: z.iso.datetime().optional(),
+    expectedUpdatedAt: z.iso.datetime().optional(),
+    expenseDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     isRecurring: z.boolean().optional(),
     notes: z.string().max(500).optional(),
     paymentMethod: z.enum([
@@ -3537,20 +3704,25 @@ export const zUpdateExpenseDto = z.object({
         'cheque'
     ]).optional(),
     receiptNumber: z.string().max(50).optional(),
-    receiptUrl: z.url().optional(),
-    recurringEndDate: z.iso.datetime().optional(),
+    receiptUrl: z.url().max(2048).optional(),
+    recurringEndDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     recurringFrequency: z.enum([
         'daily',
         'weekly',
         'monthly',
         'yearly'
     ]).optional(),
-    tags: z.array(z.string()).optional(),
-    taxAmount: z.number().gte(0).optional(),
-    taxPercentage: z.number().gte(0).optional(),
-    title: z.string().max(100).optional(),
+    tags: z.array(z.string().max(40)).max(20).optional(),
+    taxAmount: z.number().gte(0).lte(99999999.99).optional(),
+    taxPercentage: z.number().gte(0).lte(100).optional(),
+    title: z.string().min(1).max(100).optional(),
     vendorContact: z.string().max(50).optional(),
     vendorName: z.string().max(100).optional()
+});
+
+export const zUpdateExpenseRecurrenceDto = z.object({
+    isRecurring: z.boolean().optional(),
+    recurringEndDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullish()
 });
 
 export const zUpdateFloorAreaDto = z.object({
@@ -5051,9 +5223,17 @@ export const zExpenseControllerFindAllPath = z.object({
 });
 
 export const zExpenseControllerFindAllQuery = z.object({
-    limit: z.string(),
-    offset: z.string()
+    categoryId: z.string().optional(),
+    status: z.string().regex(/^(pending|approved|paid|rejected)(,(pending|approved|paid|rejected))*$/).optional(),
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    limit: z.string().optional(),
+    offset: z.string().optional()
 });
+
+export const zExpenseControllerFindAllResponse = zExpenseListResponseDto;
 
 export const zExpenseControllerCreateBody = zCreateExpenseDto;
 
@@ -5061,9 +5241,17 @@ export const zExpenseControllerCreatePath = z.object({
     businessId: z.string()
 });
 
+export const zExpenseControllerCreateResponse = zExpenseMutationResponseDto;
+
 export const zExpenseControllerFindAllCategoriesPath = z.object({
     businessId: z.string()
 });
+
+export const zExpenseControllerFindAllCategoriesQuery = z.object({
+    all: z.enum(['true', 'false']).optional()
+});
+
+export const zExpenseControllerFindAllCategoriesResponse = zExpenseCategoryListResponseDto;
 
 export const zExpenseControllerCreateCategoryBody = zCreateExpenseCategoryDto;
 
@@ -5071,15 +5259,21 @@ export const zExpenseControllerCreateCategoryPath = z.object({
     businessId: z.string()
 });
 
+export const zExpenseControllerCreateCategoryResponse = zExpenseCategoryMutationResponseDto;
+
 export const zExpenseControllerDeleteCategoryPath = z.object({
     businessId: z.string(),
     id: z.string()
 });
 
+export const zExpenseControllerDeleteCategoryResponse = zExpenseCategoryDeleteResponseDto;
+
 export const zExpenseControllerFindCategoryByIdPath = z.object({
     businessId: z.string(),
     id: z.string()
 });
+
+export const zExpenseControllerFindCategoryByIdResponse = zExpenseCategoryResponseDto;
 
 export const zExpenseControllerUpdateCategoryBody = zUpdateExpenseCategoryDto;
 
@@ -5088,33 +5282,63 @@ export const zExpenseControllerUpdateCategoryPath = z.object({
     id: z.string()
 });
 
+export const zExpenseControllerUpdateCategoryResponse = zExpenseCategoryMutationResponseDto;
+
 export const zExpenseControllerExportExpensesPath = z.object({
     businessId: z.string()
 });
 
 export const zExpenseControllerExportExpensesQuery = z.object({
-    categoryId: z.string(),
-    startDate: z.string(),
-    endDate: z.string()
+    categoryId: z.string().optional(),
+    status: z.string().regex(/^(pending|approved|paid|rejected)(,(pending|approved|paid|rejected))*$/).optional(),
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional()
 });
+
+/**
+ * CSV of the matching expenses.
+ */
+export const zExpenseControllerExportExpensesResponse = z.string();
 
 export const zExpenseControllerGetPendingPath = z.object({
     businessId: z.string()
 });
 
+export const zExpenseControllerGetPendingQuery = z.object({
+    limit: z.string().optional(),
+    offset: z.string().optional()
+});
+
+export const zExpenseControllerGetPendingResponse = zExpensePendingResponseDto;
+
 export const zExpenseControllerGetSummaryPath = z.object({
     businessId: z.string()
 });
+
+export const zExpenseControllerGetSummaryQuery = z.object({
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional()
+});
+
+export const zExpenseControllerGetSummaryResponse = zExpenseSummaryResponseDto;
 
 export const zExpenseControllerDeletePath = z.object({
     businessId: z.string(),
     id: z.string()
 });
 
+export const zExpenseControllerDeleteResponse = zExpenseMessageResponseDto;
+
 export const zExpenseControllerFindByIdPath = z.object({
     businessId: z.string(),
     id: z.string()
 });
+
+export const zExpenseControllerFindByIdResponse = zExpenseResponseDto;
 
 export const zExpenseControllerUpdateBody = zUpdateExpenseDto;
 
@@ -5123,12 +5347,16 @@ export const zExpenseControllerUpdatePath = z.object({
     id: z.string()
 });
 
+export const zExpenseControllerUpdateResponse = zExpenseMutationResponseDto;
+
 export const zExpenseControllerApproveBody = zApproveExpenseDto;
 
 export const zExpenseControllerApprovePath = z.object({
     businessId: z.string(),
     id: z.string()
 });
+
+export const zExpenseControllerApproveResponse = zExpenseMutationResponseDto;
 
 export const zExpenseControllerMarkAsPaidBody = zMarkAsPaidDto;
 
@@ -5137,12 +5365,25 @@ export const zExpenseControllerMarkAsPaidPath = z.object({
     id: z.string()
 });
 
+export const zExpenseControllerMarkAsPaidResponse = zExpenseMutationResponseDto;
+
+export const zExpenseControllerUpdateRecurrenceBody = zUpdateExpenseRecurrenceDto;
+
+export const zExpenseControllerUpdateRecurrencePath = z.object({
+    businessId: z.string(),
+    id: z.string()
+});
+
+export const zExpenseControllerUpdateRecurrenceResponse = zExpenseMutationResponseDto;
+
 export const zExpenseControllerRejectBody = zRejectExpenseDto;
 
 export const zExpenseControllerRejectPath = z.object({
     businessId: z.string(),
     id: z.string()
 });
+
+export const zExpenseControllerRejectResponse = zExpenseMutationResponseDto;
 
 export const zBusinessControllerGetFeaturesPath = z.object({
     businessId: z.string()

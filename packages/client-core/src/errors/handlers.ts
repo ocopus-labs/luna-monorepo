@@ -124,6 +124,23 @@ export const ERROR_HANDLERS = {
   },
   FINANCE_RANGE_INVALID: { kind: 'inline' },
   EXPORT_TOO_LARGE: { kind: 'inline' },
+  EXPENSE_SELF_APPROVAL: {
+    kind: 'inline',
+    message: 'Someone else needs to approve expenses you added or edited',
+  },
+  EXPENSE_STATUS_CHANGED: {
+    kind: 'conflict',
+    message: 'This expense changed since you opened it. Reload and try again',
+  },
+  EXPENSE_NOT_DELETABLE: {
+    kind: 'inline',
+    message: 'Approved and paid expenses are in the books and can’t be deleted',
+  },
+  EXPENSE_RECURRING_INVALID: { kind: 'inline' },
+  EXPENSE_CATEGORY_INACTIVE: {
+    kind: 'inline',
+    message: 'That category is hidden. Pick another one',
+  },
   GATEWAY_REFUND_PENDING: { kind: 'pending', message: 'Refund submitted, awaiting the gateway' },
   GATEWAY_REFUND_FAILED: { kind: 'inline' },
   PAYMENT_NOT_APPLIED: { kind: 'payment-blocked' },

@@ -399,7 +399,13 @@
       },
       "ApproveExpenseDto": {
         "properties": {
+          "expectedUpdatedAt": {
+            "description": "The `updatedAt` the reviewer saw; a later edit is 409 `EXPENSE_STATUS_CHANGED`.",
+            "format": "date-time",
+            "type": "string"
+          },
           "notes": {
+            "maxLength": 500,
             "type": "string"
           }
         },
@@ -2880,6 +2886,7 @@
       "CreateExpenseCategoryDto": {
         "properties": {
           "color": {
+            "pattern": "^(chart-[1-8]|#[0-9a-fA-F]{6})$",
             "type": "string"
           },
           "description": {
@@ -2887,6 +2894,7 @@
             "type": "string"
           },
           "icon": {
+            "maxLength": 50,
             "type": "string"
           },
           "name": {
@@ -2903,14 +2911,12 @@
       "CreateExpenseDto": {
         "properties": {
           "amount": {
+            "maximum": 99999999.99,
             "minimum": 0.01,
             "type": "number"
           },
           "categoryId": {
-            "type": "string"
-          },
-          "currency": {
-            "description": "ISO 4217, upper case (`INR`).",
+            "minLength": 1,
             "type": "string"
           },
           "description": {
@@ -2918,10 +2924,12 @@
             "type": "string"
           },
           "expenseDate": {
-            "format": "date-time",
+            "description": "The day on the receipt, `YYYY-MM-DD` (D9).",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
             "type": "string"
           },
           "isRecurring": {
+            "description": "Repeat this expense: a new pending copy is added on each due date.",
             "type": "boolean"
           },
           "notes": {
@@ -2944,14 +2952,18 @@
             "type": "string"
           },
           "receiptUrl": {
+            "description": "A link to the receipt (there is no upload endpoint; finance-brief §2.3).",
             "format": "uri",
+            "maxLength": 2048,
             "type": "string"
           },
           "recurringEndDate": {
-            "format": "date-time",
+            "description": "Last day a copy may be added (`YYYY-MM-DD`, on or after `expenseDate`).",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
             "type": "string"
           },
           "recurringFrequency": {
+            "description": "Required when `isRecurring`.",
             "enum": [
               "daily",
               "weekly",
@@ -2962,20 +2974,25 @@
           },
           "tags": {
             "items": {
+              "maxLength": 40,
               "type": "string"
             },
+            "maxItems": 20,
             "type": "array"
           },
           "taxAmount": {
+            "maximum": 99999999.99,
             "minimum": 0,
             "type": "number"
           },
           "taxPercentage": {
+            "maximum": 100,
             "minimum": 0,
             "type": "number"
           },
           "title": {
             "maxLength": 100,
+            "minLength": 1,
             "type": "string"
           },
           "vendorContact": {
@@ -5099,6 +5116,607 @@
         },
         "type": "object"
       },
+      "ExpenseCategoryDeleteResponseDto": {
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "outcome": {
+            "description": "`hidden` when expenses use it (soft delete), `deleted` otherwise.",
+            "enum": [
+              "deleted",
+              "hidden"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "outcome"
+        ],
+        "type": "object"
+      },
+      "ExpenseCategoryListResponseDto": {
+        "properties": {
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/ExpenseCategoryRowDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "categories"
+        ],
+        "type": "object"
+      },
+      "ExpenseCategoryMutationResponseDto": {
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/ExpenseCategoryRowDto"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "category"
+        ],
+        "type": "object"
+      },
+      "ExpenseCategoryRefDto": {
+        "properties": {
+          "color": {
+            "description": "`chart-1` … `chart-8`, or a legacy `#rrggbb`.",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "color",
+          "isActive"
+        ],
+        "type": "object"
+      },
+      "ExpenseCategoryResponseDto": {
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/ExpenseCategoryRowDto"
+          }
+        },
+        "required": [
+          "category"
+        ],
+        "type": "object"
+      },
+      "ExpenseCategoryRowDto": {
+        "properties": {
+          "color": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "description": {
+            "nullable": true,
+            "type": "string"
+          },
+          "expenseCount": {
+            "description": "Expenses filed under it (a delete hides it instead when > 0).",
+            "type": "number"
+          },
+          "icon": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "color",
+          "icon",
+          "isActive",
+          "expenseCount",
+          "createdAt",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "ExpenseCategoryTotalDto": {
+        "properties": {
+          "amount": {
+            "description": "Pending + approved + paid in the range; rejected never counts (BE-FIN-08).",
+            "type": "number"
+          },
+          "categoryId": {
+            "type": "string"
+          },
+          "color": {
+            "type": "string"
+          },
+          "count": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "categoryId",
+          "name",
+          "color",
+          "amount",
+          "count"
+        ],
+        "type": "object"
+      },
+      "ExpenseListResponseDto": {
+        "properties": {
+          "counts": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ExpenseStatusCountsDto"
+              }
+            ],
+            "description": "Counts per status for the same filters, ignoring `status` (the tabs)."
+          },
+          "currency": {
+            "type": "string"
+          },
+          "expenses": {
+            "items": {
+              "$ref": "#/components/schemas/ExpenseRowDto"
+            },
+            "type": "array"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "expenses",
+          "total",
+          "counts",
+          "currency"
+        ],
+        "type": "object"
+      },
+      "ExpenseMessageResponseDto": {
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "type": "object"
+      },
+      "ExpenseMonthTotalDto": {
+        "properties": {
+          "amount": {
+            "description": "Pending + approved + paid.",
+            "type": "number"
+          },
+          "approvedAmount": {
+            "type": "number"
+          },
+          "month": {
+            "description": "`YYYY-MM`.",
+            "type": "string"
+          },
+          "paidAmount": {
+            "type": "number"
+          },
+          "pendingAmount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "month",
+          "amount",
+          "pendingAmount",
+          "approvedAmount",
+          "paidAmount"
+        ],
+        "type": "object"
+      },
+      "ExpenseMutationResponseDto": {
+        "properties": {
+          "expense": {
+            "$ref": "#/components/schemas/ExpenseRowDto"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "expense"
+        ],
+        "type": "object"
+      },
+      "ExpensePendingResponseDto": {
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "expenses": {
+            "description": "Oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/ExpenseRowDto"
+            },
+            "type": "array"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "expenses",
+          "total",
+          "currency"
+        ],
+        "type": "object"
+      },
+      "ExpensePersonDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "ExpenseResponseDto": {
+        "properties": {
+          "expense": {
+            "$ref": "#/components/schemas/ExpenseRowDto"
+          }
+        },
+        "required": [
+          "expense"
+        ],
+        "type": "object"
+      },
+      "ExpenseRowDto": {
+        "properties": {
+          "amount": {
+            "type": "number"
+          },
+          "approvedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "approvedBy": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ExpensePersonDto"
+              }
+            ],
+            "description": "Who approved or rejected it.",
+            "nullable": true,
+            "type": "object"
+          },
+          "category": {
+            "$ref": "#/components/schemas/ExpenseCategoryRefDto"
+          },
+          "categoryId": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/ExpensePersonDto"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "description": {
+            "nullable": true,
+            "type": "string"
+          },
+          "expenseDate": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "isRecurring": {
+            "description": "A repeating template.",
+            "type": "boolean"
+          },
+          "notes": {
+            "nullable": true,
+            "type": "string"
+          },
+          "paidAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "paidBy": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ExpensePersonDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "paymentMethod": {
+            "enum": [
+              "other",
+              "upi",
+              "cash",
+              "card",
+              "bank_transfer",
+              "cheque"
+            ],
+            "type": "string"
+          },
+          "pendingApprover": {
+            "description": "Who has to decide on a pending expense (D8): `owner` for a manager's,\n`manager_or_owner` for a staff member's. Null unless pending.",
+            "enum": [
+              "owner",
+              "manager_or_owner"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "receiptNumber": {
+            "nullable": true,
+            "type": "string"
+          },
+          "receiptUrl": {
+            "nullable": true,
+            "type": "string"
+          },
+          "recurringEndDate": {
+            "nullable": true,
+            "type": "string"
+          },
+          "recurringFrequency": {
+            "enum": [
+              "daily",
+              "weekly",
+              "monthly",
+              "yearly"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "recurringSourceId": {
+            "description": "Set on a copy the scheduler added from a template (\"Auto-generated\").",
+            "nullable": true,
+            "type": "string"
+          },
+          "rejectionReason": {
+            "nullable": true,
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "approved",
+              "pending",
+              "paid",
+              "rejected"
+            ],
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "taxAmount": {
+            "nullable": true,
+            "type": "number"
+          },
+          "taxPercentage": {
+            "nullable": true,
+            "type": "number"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "vendorContact": {
+            "nullable": true,
+            "type": "string"
+          },
+          "vendorName": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "categoryId",
+          "category",
+          "title",
+          "description",
+          "amount",
+          "currency",
+          "expenseDate",
+          "paymentMethod",
+          "vendorName",
+          "vendorContact",
+          "receiptUrl",
+          "receiptNumber",
+          "taxAmount",
+          "taxPercentage",
+          "isRecurring",
+          "recurringFrequency",
+          "recurringEndDate",
+          "recurringSourceId",
+          "tags",
+          "status",
+          "notes",
+          "rejectionReason",
+          "pendingApprover",
+          "createdBy",
+          "createdAt",
+          "approvedBy",
+          "approvedAt",
+          "paidBy",
+          "paidAt",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "ExpenseStatusCountsDto": {
+        "properties": {
+          "all": {
+            "type": "number"
+          },
+          "approved": {
+            "type": "number"
+          },
+          "paid": {
+            "type": "number"
+          },
+          "pending": {
+            "type": "number"
+          },
+          "rejected": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "all",
+          "pending",
+          "approved",
+          "paid",
+          "rejected"
+        ],
+        "type": "object"
+      },
+      "ExpenseSummaryDto": {
+        "properties": {
+          "approvedAmount": {
+            "type": "number"
+          },
+          "asOf": {
+            "type": "string"
+          },
+          "categories": {
+            "description": "By category, largest first, rejected excluded.",
+            "items": {
+              "$ref": "#/components/schemas/ExpenseCategoryTotalDto"
+            },
+            "type": "array"
+          },
+          "categoryBreakdown": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "description": "Legacy: category name → amount (same figures as `categories`).",
+            "type": "object"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/ExpenseStatusCountsDto"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "from": {
+            "description": "Null when no range was sent (all time).",
+            "nullable": true,
+            "type": "string"
+          },
+          "monthlyTrend": {
+            "description": "By calendar month of the expense date, oldest first, rejected excluded.",
+            "items": {
+              "$ref": "#/components/schemas/ExpenseMonthTotalDto"
+            },
+            "type": "array"
+          },
+          "paidAmount": {
+            "type": "number"
+          },
+          "pendingAmount": {
+            "type": "number"
+          },
+          "rejectedAmount": {
+            "type": "number"
+          },
+          "to": {
+            "nullable": true,
+            "type": "string"
+          },
+          "totalAmount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "categoryBreakdown",
+          "from",
+          "to",
+          "currency",
+          "asOf",
+          "totalAmount",
+          "pendingAmount",
+          "approvedAmount",
+          "paidAmount",
+          "rejectedAmount",
+          "counts",
+          "categories",
+          "monthlyTrend"
+        ],
+        "type": "object"
+      },
+      "ExpenseSummaryResponseDto": {
+        "properties": {
+          "summary": {
+            "$ref": "#/components/schemas/ExpenseSummaryDto"
+          }
+        },
+        "required": [
+          "summary"
+        ],
+        "type": "object"
+      },
       "ExtendTrialDto": {
         "properties": {
           "days": {
@@ -6557,7 +7175,13 @@
       },
       "MarkAsPaidDto": {
         "properties": {
+          "expectedUpdatedAt": {
+            "description": "The `updatedAt` the reviewer saw; a later edit is 409 `EXPENSE_STATUS_CHANGED`.",
+            "format": "date-time",
+            "type": "string"
+          },
           "notes": {
+            "maxLength": 500,
             "type": "string"
           }
         },
@@ -9915,7 +10539,14 @@
       },
       "RejectExpenseDto": {
         "properties": {
+          "expectedUpdatedAt": {
+            "description": "The `updatedAt` the reviewer saw; a later edit is 409 `EXPENSE_STATUS_CHANGED`.",
+            "format": "date-time",
+            "type": "string"
+          },
           "reason": {
+            "maxLength": 500,
+            "minLength": 1,
             "type": "string"
           }
         },
@@ -12232,6 +12863,7 @@
       "UpdateExpenseCategoryDto": {
         "properties": {
           "color": {
+            "pattern": "^(chart-[1-8]|#[0-9a-fA-F]{6})$",
             "type": "string"
           },
           "description": {
@@ -12239,7 +12871,12 @@
             "type": "string"
           },
           "icon": {
+            "maxLength": 50,
             "type": "string"
+          },
+          "isActive": {
+            "description": "Hide or show the category in pickers.",
+            "type": "boolean"
           },
           "name": {
             "maxLength": 50,
@@ -12251,21 +12888,30 @@
       "UpdateExpenseDto": {
         "properties": {
           "amount": {
+            "maximum": 99999999.99,
             "minimum": 0.01,
             "type": "number"
           },
           "categoryId": {
+            "minLength": 1,
             "type": "string"
           },
           "description": {
             "maxLength": 500,
             "type": "string"
           },
-          "expenseDate": {
+          "expectedUpdatedAt": {
+            "description": "The `updatedAt` the editor read. When sent and the row changed since,\nthe edit is refused with 409 `EXPENSE_STATUS_CHANGED`.",
             "format": "date-time",
             "type": "string"
           },
+          "expenseDate": {
+            "description": "The day on the receipt, `YYYY-MM-DD` (D9).",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "type": "string"
+          },
           "isRecurring": {
+            "description": "Repeat this expense: a new pending copy is added on each due date.",
             "type": "boolean"
           },
           "notes": {
@@ -12288,14 +12934,18 @@
             "type": "string"
           },
           "receiptUrl": {
+            "description": "A link to the receipt (there is no upload endpoint; finance-brief §2.3).",
             "format": "uri",
+            "maxLength": 2048,
             "type": "string"
           },
           "recurringEndDate": {
-            "format": "date-time",
+            "description": "Last day a copy may be added (`YYYY-MM-DD`, on or after `expenseDate`).",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
             "type": "string"
           },
           "recurringFrequency": {
+            "description": "Required when `isRecurring`.",
             "enum": [
               "daily",
               "weekly",
@@ -12306,20 +12956,25 @@
           },
           "tags": {
             "items": {
+              "maxLength": 40,
               "type": "string"
             },
+            "maxItems": 20,
             "type": "array"
           },
           "taxAmount": {
+            "maximum": 99999999.99,
             "minimum": 0,
             "type": "number"
           },
           "taxPercentage": {
+            "maximum": 100,
             "minimum": 0,
             "type": "number"
           },
           "title": {
             "maxLength": 100,
+            "minLength": 1,
             "type": "string"
           },
           "vendorContact": {
@@ -12328,6 +12983,21 @@
           },
           "vendorName": {
             "maxLength": 100,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "UpdateExpenseRecurrenceDto": {
+        "properties": {
+          "isRecurring": {
+            "description": "`false` stops repeating.",
+            "type": "boolean"
+          },
+          "recurringEndDate": {
+            "description": "New last day (`YYYY-MM-DD`, on or after the expense date), or null for none.",
+            "nullable": true,
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
             "type": "string"
           }
         },
@@ -19176,8 +19846,66 @@
           },
           {
             "in": "query",
+            "name": "categoryId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "One status or a comma list: `pending`, `approved`, `paid`, `rejected`.",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "pattern": "^(pending|approved|paid|rejected)(,(pending|approved|paid|rejected))*$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "First day, inclusive (`YYYY-MM-DD`). Sent with `to`.",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last day, inclusive (`YYYY-MM-DD`). Sent with `from`.",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Legacy alias of `from`.",
+            "in": "query",
+            "name": "startDate",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Legacy alias of `to`.",
+            "in": "query",
+            "name": "endDate",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "limit",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -19185,7 +19913,7 @@
           {
             "in": "query",
             "name": "offset",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -19193,9 +19921,17 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpenseListResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "summary": "A page of expenses (newest date first) with per-status counts for the\ntabs. `from`/`to` are inclusive calendar dates (BE-FIN-05, D9).",
         "tags": [
           "Expense"
         ]
@@ -19224,6 +19960,13 @@
         },
         "responses": {
           "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpenseMutationResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -19243,13 +19986,33 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "all",
+            "required": false,
+            "schema": {
+              "enum": [
+                "true",
+                "false"
+              ],
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpenseCategoryListResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "summary": "Active categories; `all=true` includes hidden ones (the categories dialog).",
         "tags": [
           "Expense"
         ]
@@ -19278,6 +20041,13 @@
         },
         "responses": {
           "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpenseCategoryMutationResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -19309,9 +20079,17 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpenseCategoryDeleteResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "summary": "Hidden (soft) when expenses use it, deleted otherwise.",
         "tags": [
           "Expense"
         ]
@@ -19338,6 +20116,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpenseCategoryResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -19377,6 +20162,13 @@
         },
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpenseCategoryMutationResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -19400,34 +20192,73 @@
           {
             "in": "query",
             "name": "categoryId",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
           },
           {
+            "description": "One status or a comma list (`approved,paid` is what the books hold).",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "pattern": "^(pending|approved|paid|rejected)(,(pending|approved|paid|rejected))*$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Legacy alias of `from`.",
             "in": "query",
             "name": "startDate",
-            "required": true,
+            "required": false,
             "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
               "type": "string"
             }
           },
           {
+            "description": "Legacy alias of `to`.",
             "in": "query",
             "name": "endDate",
-            "required": true,
+            "required": false,
             "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
               "type": "string"
             }
           }
         ],
         "responses": {
           "200": {
-            "description": ""
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "CSV of the matching expenses."
           }
         },
-        "summary": "ACCOUNTANT downloads every finance export (finance-brief D3, BE-FIN-17).",
+        "summary": "CSV of expenses (BE-FIN-16): every matching row (413 `EXPORT_TOO_LARGE`\npast the limit), `status` as a comma list, calendar dates, currency\ncolumn. ACCOUNTANT may download it (D3).",
         "tags": [
           "Expense"
         ]
@@ -19444,13 +20275,37 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpensePendingResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "summary": "The approval queue, oldest first, paged (BE-FIN-33).",
         "tags": [
           "Expense"
         ]
@@ -19467,13 +20322,61 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "description": "First day, inclusive (`YYYY-MM-DD`). Sent with `to`; omit both for all time.",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Legacy alias of `from`.",
+            "in": "query",
+            "name": "startDate",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Legacy alias of `to`.",
+            "in": "query",
+            "name": "endDate",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpenseSummaryResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "summary": "Totals for a range (BE-FIN-08): pending + approved + paid, rejected\napart, by category and by month. Omit `from`/`to` for all time.",
         "tags": [
           "Expense"
         ]
@@ -19502,9 +20405,17 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpenseMessageResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "summary": "Pending or rejected only (409 EXPENSE_NOT_DELETABLE otherwise, D8).",
         "tags": [
           "Expense"
         ]
@@ -19531,6 +20442,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpenseResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -19570,9 +20488,17 @@
         },
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpenseMutationResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "summary": "Edit a pending expense (whitelisted fields, conditional write).",
         "tags": [
           "Expense"
         ]
@@ -19607,13 +20533,21 @@
               }
             }
           },
-          "required": true
+          "required": false
         },
         "responses": {
-          "201": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpenseMutationResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "summary": "Approve a pending expense; never your own (403 EXPENSE_SELF_APPROVAL).",
         "tags": [
           "Expense"
         ]
@@ -19648,13 +20582,69 @@
               }
             }
           },
-          "required": true
+          "required": false
         },
         "responses": {
-          "201": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpenseMutationResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "tags": [
+          "Expense"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/expenses/{id}/recurring": {
+      "patch": {
+        "operationId": "ExpenseController_updateRecurrence",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateExpenseRecurrenceDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpenseMutationResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Stop or shorten a repeating expense, approved ones included (BE-FIN-13).",
         "tags": [
           "Expense"
         ]
@@ -19692,10 +20682,18 @@
           "required": true
         },
         "responses": {
-          "201": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpenseMutationResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "summary": "Reject a pending expense with a reason; never your own.",
         "tags": [
           "Expense"
         ]

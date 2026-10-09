@@ -14,3 +14,9 @@ Assets bundled into the apps that carry attribution requirements.
 - **What:** the UI font (`@fontsource-variable/inter`).
 - **Author:** Rasmus Andersson.
 - **License:** [SIL Open Font License 1.1](https://openfontlicense.org/).
+
+## EvilCharts SV (charts)
+
+- **What:** the bar-chart components vendored into `packages/ui/src/charts/evilcharts` (bar chart, chart container, tooltip, legend, brush, background, dither), the Svelte 5 port of [EvilCharts](https://github.com/legions-developer/evilcharts) by [miel](https://github.com/mielsense) ([evilcharts-sv](https://github.com/mielsense/evilcharts-sv)). Drawn with [LayerChart](https://github.com/techniq/layerchart) (MIT), an npm dependency of `@ocopus/ui`.
+- **License:** MIT. The full notice is `packages/ui/src/charts/NOTICE.md` (and the upstream copy `packages/ui/src/charts/evilcharts/UPSTREAM-NOTICE.md`).
+- **Where we credit it:** this file, `docs/DEPENDENCIES.md`, and the in-app credits page (`/credits`).

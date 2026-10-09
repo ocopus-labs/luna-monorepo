@@ -137,6 +137,7 @@ model User {
   businessUsers          BusinessUser[]
   expensesApproved       Expense[]               @relation("ExpenseApprover")
   expensesCreated        Expense[]               @relation("ExpenseCreator")
+  expensesPaid           Expense[]               @relation("ExpensePayer")
   orders                 Order[]
   payments               Payment[]               @relation("ProcessedPayments")
   ownedRestaurants       Restaurant[]            @relation("RestaurantOwner")
@@ -1404,7 +1405,9 @@ model Expense {
   description        String?
   amount             Decimal         @db.Decimal(10, 2)
   currency           String          @default("INR")
-  expenseDate        DateTime        @map("expense_date")
+  /// A calendar date (the day on the receipt), not an instant (finance-brief
+  /// D9): compared as `YYYY-MM-DD` keys so it never shifts with the timezone.
+  expenseDate        DateTime        @map("expense_date") @db.Date
   paymentMethod      String          @map("payment_method")
   vendorName         String?         @map("vendor_name")
   vendorContact      String?         @map("vendor_contact")
@@ -1414,11 +1417,21 @@ model Expense {
   taxPercentage      Decimal?        @map("tax_percentage") @db.Decimal(5, 2)
   isRecurring        Boolean         @default(false) @map("is_recurring")
   recurringFrequency String?         @map("recurring_frequency")
-  recurringEndDate   DateTime?       @map("recurring_end_date")
+  recurringEndDate   DateTime?       @map("recurring_end_date") @db.Date
+  /// The repeating template this row was generated from (BE-FIN-15). Unique
+  /// with `expenseDate`, so a scheduler re-run can't add a period twice.
+  recurringSourceId  String?         @map("recurring_source_id")
   tags               String[]        @default([])
   status             String          @default("pending")
+  /// Who approved or rejected it, and when (the reviewer, either way).
   approvedBy         String?         @map("approved_by")
   approvedAt         DateTime?       @map("approved_at")
+  rejectionReason    String?         @map("rejection_reason")
+  /// Who has to decide on a pending expense (D8): `owner` for a manager's,
+  /// `manager_or_owner` for a staff member's. Null once decided.
+  pendingApprover    String?         @map("pending_approver")
+  paidBy             String?         @map("paid_by")
+  paidAt             DateTime?       @map("paid_at")
   notes              String?
   createdBy          String          @map("created_by")
   createdAt          DateTime        @default(now()) @map("created_at")
@@ -1426,8 +1439,12 @@ model Expense {
   approver           User?           @relation("ExpenseApprover", fields: [approvedBy], references: [id])
   category           ExpenseCategory @relation(fields: [categoryId], references: [id])
   creator            User            @relation("ExpenseCreator", fields: [createdBy], references: [id])
+  payer              User?           @relation("ExpensePayer", fields: [paidBy], references: [id])
   restaurant         Restaurant      @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  recurringSource    Expense?        @relation("ExpenseRecurrence", fields: [recurringSourceId], references: [id], onDelete: SetNull)
+  occurrences        Expense[]       @relation("ExpenseRecurrence")
 
+  @@unique([recurringSourceId, expenseDate])
   @@index([restaurantId, expenseDate(sort: Desc)])
   @@index([categoryId])
   @@index([status])

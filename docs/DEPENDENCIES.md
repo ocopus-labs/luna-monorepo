@@ -15,6 +15,7 @@ release, see below); `pnpm audit --prod` clean.
 - **Icons: Solar** (`@iconify-json/solar` and `@iconify/utils`, devDependencies of `@ocopus/ui`). Licensed by 480 Design under CC BY 4.0, which requires attribution: see `THIRD_PARTY_NOTICES.md` and the `/credits` page.
   - `pnpm --filter @ocopus/ui icons:generate` compiles only the glyphs named in `packages/ui/src/icons/registry.ts` into `glyphs.generated.ts`. There is no runtime fetch.
   - Lucide was removed. The `ocopus-guards` lint fails on any Lucide import.
+- **Charts: EvilCharts SV** (MIT), vendored as source into `packages/ui/src/charts/evilcharts` (the registry items, not an npm package), drawn with `layerchart` 2.x plus `@humanspeak/svelte-motion` and `d3-shape` (dependencies of `@ocopus/ui`). Charts load from the `@ocopus/ui/charts` entry only, so LayerChart is not in pages without a chart. Notice and our edits: `packages/ui/src/charts/NOTICE.md`.
 - **Font: Inter** (`@fontsource-variable/inter`, OFL 1.1), self-hosted.
 
 ## Security overrides
