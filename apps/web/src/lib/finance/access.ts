@@ -46,6 +46,30 @@ export interface ExpensesAccess {
   readonly canEnableFeature: boolean;
 }
 
+/** GST (finance-brief §5.4). */
+export interface GstAccess {
+  readonly read: boolean;
+  readonly reason: CapabilityReason | null;
+  /** Tax on with the `gst_india` regime; otherwise the page explains GST. */
+  readonly registered: boolean;
+  readonly exportCsv: boolean;
+  /** May open Settings → Tax (MANAGER+). */
+  readonly settings: boolean;
+}
+
+/** Exports (finance-brief §5.5): one flag per section. */
+export interface ExportsAccess {
+  readonly read: boolean;
+  readonly reason: CapabilityReason | null;
+  readonly gst: boolean;
+  readonly taxReturn: boolean;
+  readonly payments: boolean;
+  readonly expenses: boolean;
+  readonly accounting: boolean;
+  readonly generate: boolean;
+  readonly taxSettings: boolean;
+}
+
 export interface FinancePage {
   readonly businessId: string;
   readonly businessName: string;
@@ -54,6 +78,8 @@ export interface FinancePage {
   readonly currency: string;
   readonly userId: string;
   readonly role: string;
+  /** Month (1–12) the financial year starts in. */
+  readonly fyStartMonth: number;
 }
 
 export function financePage(data: {
@@ -67,6 +93,7 @@ export function financePage(data: {
       slug: string;
       timezone: string;
       currency: string;
+      fyStartMonth?: number;
     };
   };
   user?: { id: string };
@@ -81,5 +108,6 @@ export function financePage(data: {
     currency: b.currency,
     userId: data.user.id,
     role: data.context.role,
+    fyStartMonth: b.fyStartMonth ?? 1,
   };
 }

@@ -1,4 +1,5 @@
 import {
+  NAV_ITEMS,
   bottomNavItems,
   resolveNav,
   type CapabilityContext,
@@ -41,7 +42,9 @@ export function capabilityContext(ctx: BusinessContext): CapabilityContext {
 
 export function buildShellNav(ctx: BusinessContext): ShellNav {
   const base = tenantBase(ctx.business.type, ctx.business.slug);
-  const resolved = resolveNav(capabilityContext(ctx));
+  // GST exists only for a GST-registered business (finance-brief §2.1).
+  const items = NAV_ITEMS.filter((item) => item.id !== 'gst' || ctx.business.gst);
+  const resolved = resolveNav(capabilityContext(ctx), items);
   const withHref = (item: ResolvedNavItem): ShellNavItem => ({
     ...item,
     href: `${base}${item.path}`,

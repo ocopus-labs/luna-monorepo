@@ -225,7 +225,7 @@ test('accountant reads and exports, and adds nothing', async ({ page }) => {
   await settle(page);
   await expect(page.getByRole('heading', { name: 'By category' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Add expense' })).toHaveCount(0);
-  const href = await page.getByRole('link', { name: 'Export' }).getAttribute('href');
+  const href = await page.getByRole('link', { name: 'Export', exact: true }).getAttribute('href');
   expect(href).toContain('/expenses/export?');
   expect(href).toContain('status=approved%2Cpaid');
 });

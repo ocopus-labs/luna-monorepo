@@ -262,6 +262,23 @@ export const NAV_ITEMS: readonly NavItem[] = [
     route: biz('expenses'),
   },
   {
+    id: 'gst',
+    group: 'finance',
+    label: 'GST',
+    path: '/gst',
+    icon: 'ReceiptIndianRupee',
+    // The shell shows it only for a GST-registered business (finance-brief §2.1).
+    route: biz('tax/gst-summary'),
+  },
+  {
+    id: 'exports',
+    group: 'finance',
+    label: 'Exports',
+    path: '/exports',
+    icon: 'FileDown',
+    route: biz('accounting/exports'),
+  },
+  {
     id: 'analytics',
     group: 'finance',
     label: 'Analytics',
