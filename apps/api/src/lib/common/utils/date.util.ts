@@ -318,6 +318,12 @@ export function formatDateOnlyInTz(instant: Date, timeZone: string): string {
   return `${p.year}-${mm}-${dd}`;
 }
 
+/** Wall-clock `HH:mm` (24 h) of `instant` in `timeZone`, e.g. for CSV exports. */
+export function formatTimeInTz(instant: Date, timeZone: string): string {
+  const p = zonedPartsOf(instant, timeZone);
+  return `${String(p.hour).padStart(2, '0')}:${String(p.minute).padStart(2, '0')}`;
+}
+
 /**
  * The value to write to (or look up in) a Postgres `DATE` column for the
  * calendar day `instant` falls on in `timeZone`.

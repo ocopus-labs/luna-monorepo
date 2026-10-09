@@ -26,6 +26,7 @@ export type ErrorArea =
   | 'tables'
   | 'payments'
   | 'refunds'
+  | 'finance'
   | 'customer'
   | 'assistant'
   | 'socket';
@@ -800,6 +801,120 @@ export const ERROR_CODES = {
     httpStatus: 422,
     area: 'refunds',
     description: 'The gateway refused the refund.',
+  },
+
+  // ── Finance: cash drawer, payment reports (PRD 13) ───────────────────
+  DRAWER_ALREADY_OPEN: {
+    httpStatus: 409,
+    area: 'finance',
+    description:
+      'A cash drawer session is already open for this business (one drawer per business). `details.sessionId` is the open session.',
+  },
+  DRAWER_NOT_OPEN: {
+    httpStatus: 409,
+    area: 'finance',
+    description:
+      'No cash drawer session is open, or the one the client meant (`sessionId`) was closed by someone else first.',
+  },
+  DRAWER_COUNT_MISMATCH: {
+    httpStatus: 400,
+    area: 'finance',
+    description:
+      'The close count is invalid: an unknown denomination, a negative or fractional count, or notes and coins that do not add up to `actualAmount`.',
+  },
+  DRAWER_NOTE_REQUIRED: {
+    httpStatus: 400,
+    area: 'finance',
+    description:
+      'The counted cash differs from the expected amount by at least the variance threshold and no close note was given. `details` = {threshold, difference}.',
+  },
+  FINANCE_RANGE_INVALID: {
+    httpStatus: 400,
+    area: 'finance',
+    description:
+      'A finance date range is not two `YYYY-MM-DD` dates with `from <= to` spanning at most 366 days.',
+  },
+  EXPORT_TOO_LARGE: {
+    httpStatus: 413,
+    area: 'finance',
+    description:
+      'The export would exceed the row limit. `details` = {limit, rows}; narrow the range.',
+  },
+
+  // ── Finance: GST and exports (PRD 13 §5.4–5.5, finance-brief phase C) ─
+  TAX_NOT_ENABLED: {
+    httpStatus: 409,
+    area: 'finance',
+    description:
+      'The business has tax turned off, so there is no tax return to export. An owner or manager turns it on in Settings → Tax.',
+  },
+  GST_NOT_ENABLED: {
+    httpStatus: 409,
+    area: 'finance',
+    description:
+      'The GST summary is for a GST-registered business: tax is off or the regime is not `gst_india`. `details.regime` is the current regime.',
+  },
+  ACCOUNTING_PROVIDER_UNSUPPORTED: {
+    httpStatus: 400,
+    area: 'finance',
+    description:
+      'The accounting export provider is not one of `ACCOUNTING_PROVIDER_IDS`. `details.supported` lists them.',
+  },
+  ACCOUNTING_EXPORT_NOT_READY: {
+    httpStatus: 409,
+    area: 'finance',
+    description:
+      'The accounting export is still generating or has failed, so there is no file yet. `details.status` is its state.',
+  },
+  ACCOUNTING_EXPORT_FAILED: {
+    httpStatus: 500,
+    area: 'finance',
+    description:
+      'Building the accounting export file failed; the export row is kept as `failed` with the reason. `details.exportId` is the row.',
+  },
+  PDF_RENDER_FAILED: {
+    httpStatus: 500,
+    area: 'finance',
+    description:
+      'Rendering a PDF (invoice or report) failed. The request fails; the API keeps running.',
+  },
+
+  // ── Finance: expenses (PRD 13 §5.3, finance-brief phase B) ───────────
+  EXPENSE_SELF_APPROVAL: {
+    httpStatus: 403,
+    area: 'finance',
+    description:
+      'Someone else has to approve or reject this expense: the caller added or edited it (D8). Owners never hit this: their own expenses are saved approved.',
+  },
+  EXPENSE_APPROVER_REQUIRED: {
+    httpStatus: 403,
+    area: 'finance',
+    description:
+      'A manager’s expense is approved or rejected by an owner (D8). `details.pendingApprover` says who.',
+  },
+  EXPENSE_STATUS_CHANGED: {
+    httpStatus: 409,
+    area: 'finance',
+    description:
+      'The expense changed since it was read (its status moved on, or it was edited after `expectedUpdatedAt`). Re-read it before acting. `details.status` is the current status.',
+  },
+  EXPENSE_NOT_DELETABLE: {
+    httpStatus: 409,
+    area: 'finance',
+    description:
+      'Only pending or rejected expenses can be deleted; approved and paid ones are in the books (D8). `details.status` is the current status.',
+  },
+  EXPENSE_RECURRING_INVALID: {
+    httpStatus: 400,
+    area: 'finance',
+    description:
+      'The repeat settings are invalid: a repeating expense needs a frequency, its end date must be on or after the expense date, and only a repeating, non-rejected expense can have its repeat changed.',
+  },
+  EXPENSE_CATEGORY_INACTIVE: {
+    httpStatus: 400,
+    area: 'finance',
+    description:
+      'The expense category is hidden (deleted while in use). Pick an active category.',
   },
 
   // ── Customer storefront ──────────────────────────────────────────────

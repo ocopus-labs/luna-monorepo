@@ -57,8 +57,12 @@ function cmp(actual: any, expected: any): boolean {
 }
 
 function makePrisma(orders: Row[], payments: Row[], refunds: Row[]) {
-  const orderMatches = (o: Row, where: Row) =>
-    Object.entries(where).every(([k, v]) => cmp(o[k], v));
+  const orderMatches = (o: Row, where: Row): boolean =>
+    Object.entries(where).every(([k, v]) =>
+      k === 'OR'
+        ? (v as Row[]).some((cond) => orderMatches(o, cond))
+        : cmp(o[k], v),
+    );
   return {
     restaurant: {
       findUnique: jest.fn().mockResolvedValue({
@@ -134,8 +138,13 @@ const order = (id: string, paymentStatus: string, extra: Row = {}) => ({
   status: 'completed',
   paymentStatus,
   deletedAt: null,
+  currency: 'INR',
   customerId: 'c-1',
   createdAt: day(3),
+  // Only settled orders were ever invoiced (D10).
+  invoicedAt: ['paid', 'partially_refunded', 'refunded'].includes(paymentStatus)
+    ? (extra.createdAt ?? day(3))
+    : null,
   items: [],
   customerInfo: {},
   pricing: {
@@ -434,7 +443,11 @@ describe('credit notes only for invoiced orders (round 2, item 1)', () => {
       expect.objectContaining({
         where: expect.objectContaining({
           payment: {
+            restaurantId: 'r-1',
             order: {
+              restaurantId: 'r-1',
+              deletedAt: null,
+              currency: 'INR',
               OR: [
                 { invoiceNumber: { not: null } },
                 {
@@ -456,6 +469,7 @@ describe('negative net tax liability (round 2, item 8)', () => {
     // Invoiced last month; refunded in full this month.
     const orders: Row[] = [order('old', 'refunded', { createdAt: day(1) })];
     orders[0].createdAt = new Date(Date.UTC(2026, 8, 20));
+    orders[0].invoicedAt = orders[0].createdAt;
     const payments = [{ id: 'p-old', orderId: 'old' }];
     const refunds: Row[] = [
       {
@@ -525,9 +539,9 @@ describe('tax export: encrypted buyer GSTIN and CSV safety', () => {
       {
         id: 'c-1',
         name: '=HYPERLINK("http://x","y")',
-        taxId: encryptField('29abcde1234f1z5'),
+        taxId: encryptField('29aaacr5055k1z3'),
       },
-      { id: 'c-2', name: 'Acme', taxId: encryptField(' 29ABCDE1234F1Z5 ') },
+      { id: 'c-2', name: 'Acme', taxId: encryptField(' 29AAACR5055K1Z3 ') },
     ]);
     const tax = new TaxService(prisma as never);
     const { csv, data } = await new TaxExportService(
@@ -535,7 +549,7 @@ describe('tax export: encrypted buyer GSTIN and CSV safety', () => {
       tax,
     ).exportTaxReport('r-1', '2026-10-01', '2026-10-31', 'csv');
 
-    expect(csv).toContain('29ABCDE1234F1Z5');
+    expect(csv).toContain('29AAACR5055K1Z3');
     expect(csv).not.toMatch(/[A-Za-z0-9+/]{16,}={0,2}:[A-Za-z0-9+/]{16,}/);
     expect(csv).toContain(`"'=HYPERLINK(""http://x"",""y"")"`);
     expect(prisma.customer.findMany).toHaveBeenCalledWith(

@@ -314,6 +314,10 @@ export const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
     PERMISSIONS.INVENTORY.READ,
     PERMISSIONS.SCHEDULING.READ,
     PERMISSIONS.SCHEDULING.RESERVE,
+    // Staff read and add expenses (finance-brief §3), so the assistant/MCP
+    // tools match the REST routes; approving stays MANAGER+.
+    PERMISSIONS.EXPENSE.READ,
+    PERMISSIONS.EXPENSE.CREATE,
     // Business-type specific
     PERMISSIONS.RESTAURANT.MANAGE_TABLES,
     PERMISSIONS.SALON.MANAGE_APPOINTMENTS,
@@ -321,16 +325,13 @@ export const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
   ],
 
   [USER_ROLES.ACCOUNTANT]: [
-    // Accountant handles financial operations
+    // Accountant is read-only plus exports (finance-brief D3, BE-FIN-17): the
+    // API refuses every accountant write on payments, the drawer and
+    // expenses, so no default grants one the permission editor would offer.
     PERMISSIONS.OPERATIONS.READ,
     PERMISSIONS.BILLING.READ_INVOICE,
     PERMISSIONS.BILLING.VIEW_REPORTS,
-    PERMISSIONS.BILLING.PROCESS_PAYMENT,
-    PERMISSIONS.BILLING.REFUND,
     PERMISSIONS.EXPENSE.READ,
-    PERMISSIONS.EXPENSE.CREATE,
-    PERMISSIONS.EXPENSE.APPROVE,
-    PERMISSIONS.EXPENSE.REJECT,
     PERMISSIONS.ANALYTICS.VIEW,
     PERMISSIONS.ANALYTICS.EXPORT,
   ],

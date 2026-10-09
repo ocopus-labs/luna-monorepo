@@ -109,6 +109,7 @@ Table users {
   businessUsers business_users [not null]
   expensesApproved expenses [not null]
   expensesCreated expenses [not null]
+  expensesPaid expenses [not null]
   orders orders [not null]
   payments payments [not null]
   ownedRestaurants restaurants [not null]
@@ -540,7 +541,9 @@ Table end_customer_verifications {
 Table orders {
   id String [pk]
   orderNumber String [unique, not null]
-  invoiceNumber String [unique]
+  invoiceNumber String [note: 'Unique per business (two businesses may both use the INV prefix).']
+  invoicedAt DateTime [note: 'D10 / BE-FIN-20: the moment the order became fully paid (when its
+invoice number is assigned), the GST invoice date. Null until then.']
   restaurantId String [not null]
   customerId String
   tableId String
@@ -601,6 +604,7 @@ can\'t accept it until it is paid.']
 
   indexes {
     (restaurantId, idempotencyKey) [unique]
+    (restaurantId, invoiceNumber) [unique]
     (restaurantId, businessDay, dailyNumber) [unique]
   }
 }
@@ -1133,7 +1137,8 @@ Table expenses {
   description String
   amount Decimal [not null]
   currency String [not null, default: 'INR']
-  expenseDate DateTime [not null]
+  expenseDate DateTime [not null, note: 'A calendar date (the day on the receipt), not an instant (finance-brief
+D9): compared as `YYYY-MM-DD` keys so it never shifts with the timezone.']
   paymentMethod String [not null]
   vendorName String
   vendorContact String
@@ -1144,10 +1149,17 @@ Table expenses {
   isRecurring Boolean [not null, default: false]
   recurringFrequency String
   recurringEndDate DateTime
+  recurringSourceId String [note: 'The repeating template this row was generated from (BE-FIN-15). Unique
+with `expenseDate`, so a scheduler re-run can\'t add a period twice.']
   tags String[] [not null]
   status String [not null, default: 'pending']
-  approvedBy String
+  approvedBy String [note: 'Who approved or rejected it, and when (the reviewer, either way).']
   approvedAt DateTime
+  rejectionReason String
+  pendingApprover String [note: 'Who has to decide on a pending expense (D8): `owner` for a manager\'s,
+`manager_or_owner` for a staff member\'s. Null once decided.']
+  paidBy String
+  paidAt DateTime
   notes String
   createdBy String [not null]
   createdAt DateTime [default: `now()`, not null]
@@ -1155,7 +1167,14 @@ Table expenses {
   approver users
   category expense_categories [not null]
   creator users [not null]
+  payer users
   restaurant restaurants [not null]
+  recurringSource expenses
+  occurrences expenses [not null]
+
+  indexes {
+    (recurringSourceId, expenseDate) [unique]
+  }
 }
 
 Table audit_logs {
@@ -1921,6 +1940,8 @@ Table accounting_exports {
   error String
   createdBy String [not null]
   createdAt DateTime [default: `now()`, not null]
+  downloadedAt DateTime [note: 'BE-FIN-19: a ready export downloads any number of times; these record it.']
+  downloadCount Int [not null, default: 0]
   restaurant restaurants [not null]
 }
 
@@ -2201,7 +2222,11 @@ Ref: expenses.categoryId > expense_categories.id
 
 Ref: expenses.createdBy > users.id
 
+Ref: expenses.paidBy > users.id
+
 Ref: expenses.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: expenses.recurringSourceId - expenses.id [delete: Set Null]
 
 Ref: audit_logs.restaurantId > restaurants.id [delete: Cascade]
 

@@ -138,6 +138,9 @@ export const ICON_REGISTRY = {
   cash: 'banknote',
   receipts: 'bill-list',
   reports: 'document-text',
+  // Finance phase C: GST return and the exports page.
+  tax: 'bill-check',
+  exports: 'file-download',
   analytics: 'graph-up',
   reservations: 'calendar-mark',
   scheduling: 'calendar',
@@ -175,6 +178,9 @@ export const ICON_REGISTRY = {
   'text-size': 'text-field',
   served: 'plate',
   approval: 'clipboard-check',
+  // Finance: expenses (finance-brief §5.3)
+  repeat: 'repeat',
+  'stop-repeat': 'stop-circle',
   'nav-menu': 'hamburger-menu',
   // Tables, reservations and waitlist (tables-brief §12)
   'floor-plan': 'map',

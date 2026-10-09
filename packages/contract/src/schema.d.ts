@@ -1152,6 +1152,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** The file, any number of times (BE-FIN-19); each download is audited. */
         get: operations["AccountingController_downloadExport"];
         put?: never;
         post?: never;
@@ -1845,6 +1846,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** Every member reads the open session and its ledger (finance-brief §3). */
         get: operations["CashDrawerController_getCurrentSession"];
         put?: never;
         post?: never;
@@ -2303,6 +2305,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * A page of expenses (newest date first) with per-status counts for the
+         *     tabs. `from`/`to` are inclusive calendar dates (BE-FIN-05, D9).
+         */
         get: operations["ExpenseController_findAll"];
         put?: never;
         post: operations["ExpenseController_create"];
@@ -2319,6 +2325,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** Active categories; `all=true` includes hidden ones (the categories dialog). */
         get: operations["ExpenseController_findAllCategories"];
         put?: never;
         post: operations["ExpenseController_createCategory"];
@@ -2338,6 +2345,7 @@ export interface paths {
         get: operations["ExpenseController_findCategoryById"];
         put?: never;
         post?: never;
+        /** Hidden (soft) when expenses use it, deleted otherwise. */
         delete: operations["ExpenseController_deleteCategory"];
         options?: never;
         head?: never;
@@ -2351,6 +2359,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * CSV of expenses (BE-FIN-16): every matching row (413 `EXPORT_TOO_LARGE`
+         *     past the limit), `status` as a comma list, calendar dates, currency
+         *     column. ACCOUNTANT may download it (D3).
+         */
         get: operations["ExpenseController_exportExpenses"];
         put?: never;
         post?: never;
@@ -2367,6 +2380,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** The approval queue, oldest first, paged (BE-FIN-33). */
         get: operations["ExpenseController_getPending"];
         put?: never;
         post?: never;
@@ -2383,6 +2397,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * Totals for a range (BE-FIN-08): pending + approved + paid, rejected
+         *     apart, by category and by month. Omit `from`/`to` for all time.
+         */
         get: operations["ExpenseController_getSummary"];
         put?: never;
         post?: never;
@@ -2402,9 +2420,11 @@ export interface paths {
         get: operations["ExpenseController_findById"];
         put?: never;
         post?: never;
+        /** Pending or rejected only (409 EXPENSE_NOT_DELETABLE otherwise, D8). */
         delete: operations["ExpenseController_delete"];
         options?: never;
         head?: never;
+        /** Edit a pending expense (whitelisted fields, conditional write). */
         patch: operations["ExpenseController_update"];
         trace?: never;
     };
@@ -2417,6 +2437,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Approve a pending expense; never your own (403 EXPENSE_SELF_APPROVAL). */
         post: operations["ExpenseController_approve"];
         delete?: never;
         options?: never;
@@ -2440,6 +2461,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/expenses/{id}/recurring": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Stop or shorten a repeating expense, approved ones included (BE-FIN-13). */
+        patch: operations["ExpenseController_updateRecurrence"];
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/expenses/{id}/reject": {
         parameters: {
             query?: never;
@@ -2449,6 +2487,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Reject a pending expense with a reason; never your own. */
         post: operations["ExpenseController_reject"];
         delete?: never;
         options?: never;
@@ -4296,6 +4335,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * The payment list (BE-FIN-04). MANAGER+ and ACCOUNTANT see every payment;
+         *     STAFF only with `scope=own_shift` (D12): their own payments since
+         *     clock-in, customers masked. STAFF without it get 403 ROLE_REQUIRED.
+         */
         get: operations["PaymentController_getPayments"];
         put?: never;
         post: operations["PaymentController_createPayment"];
@@ -4312,6 +4356,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * CSV of payments (BE-FIN-16): every matching row (paged reads, 413
+         *     `EXPORT_TOO_LARGE` past the limit), with refunded and net amounts,
+         *     currency and order type, dated in the business timezone. ACCOUNTANT may
+         *     download it (D3).
+         */
         get: operations["PaymentController_exportPayments"];
         put?: never;
         post?: never;
@@ -4328,6 +4378,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** Every member (the order page needs it); contact details for MANAGER+ / ACCOUNTANT only. */
         get: operations["PaymentController_getPaymentsByOrder"];
         put?: never;
         post?: never;
@@ -4433,6 +4484,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * Cash-basis summary for a labelled period (BE-FIN-10, D2). MANAGER+ and
+         *     ACCOUNTANT only (BE-FIN-04). Uncached: the page refetches it after a
+         *     refund and must see it.
+         */
         get: operations["PaymentController_getPaymentSummary"];
         put?: never;
         post?: never;
@@ -4449,6 +4505,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** Every member (the payment sheet, the order page); contact details for MANAGER+ / ACCOUNTANT only. */
         get: operations["PaymentController_getPaymentById"];
         put?: never;
         post?: never;
@@ -5418,7 +5475,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** GST return data. Accountants file returns, so they export too (BE-30, Q67). */
+        /**
+         * The tax return as JSON (preview) or CSV (download). Accountants file
+         *     returns, so they export too (BE-30, Q67, D3). The filename comes from the
+         *     parsed range (BE-FIN-31); each export leaves an audit row (BE-FIN-30).
+         */
         get: operations["TaxController_exportReport"];
         put?: never;
         post?: never;
@@ -5435,6 +5496,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * The month's (or any range's) GST return in brief (finance-brief §5.4):
+         *     invoices dated by when they were fully paid, credit notes by when they
+         *     were refunded, net liability. Accountants read it without tax settings
+         *     (FIN-FR-47). 409 `GST_NOT_ENABLED` for a business not on GST.
+         */
         get: operations["TaxController_getGstSummary"];
         put?: never;
         post?: never;
@@ -7507,6 +7574,47 @@ export interface components {
             refunds: components["schemas"]["MetricValueDto"];
             revenue: components["schemas"]["MetricValueDto"];
         };
+        AccountingExportDto: {
+            /** Format: date-time */
+            createdAt: string;
+            createdBy: string;
+            /** @description The creator's name, when they are still in this business. */
+            createdByName: string | null;
+            downloadCount: number;
+            /**
+             * Format: date-time
+             * @description Last download; the file can be downloaded again (BE-FIN-19).
+             */
+            downloadedAt: string | null;
+            /**
+             * Format: date-time
+             * @description Legacy: the stored last day.
+             */
+            endDate: string;
+            /** @description Why it failed (`failed` only). */
+            error: string | null;
+            /** @description `xml`, `csv` or `iif`. */
+            format: string;
+            /** @description First day, inclusive (`YYYY-MM-DD`, business timezone). */
+            from: string;
+            id: string;
+            /** @enum {string} */
+            provider: "tally" | "zoho" | "generic" | "quickbooks" | "xero";
+            recordCount: number | null;
+            /**
+             * Format: date-time
+             * @description Legacy: the stored first day.
+             */
+            startDate: string;
+            /** @enum {string} */
+            status: "generating" | "ready" | "downloaded" | "failed";
+            /** @description Last day, inclusive. */
+            to: string;
+        };
+        AccountingExportListResponseDto: {
+            exports: components["schemas"]["AccountingExportDto"][];
+            total: number;
+        };
         ActivityEventDto: {
             amount?: number;
             businessName: string;
@@ -7601,6 +7709,11 @@ export interface components {
             staffId?: string;
         };
         ApproveExpenseDto: {
+            /**
+             * Format: date-time
+             * @description The `updatedAt` the reviewer saw; a later edit is 409 `EXPENSE_STATUS_CHANGED`.
+             */
+            expectedUpdatedAt?: string;
             notes?: string;
         };
         ArmGatewayAttemptDto: {
@@ -7840,6 +7953,8 @@ export interface components {
             paymentMethods?: string[];
             /** @description Service charge percent; absent or 0 = none. */
             serviceCharge?: number | null;
+            /** @description Tax settings; only these two fields are typed here. */
+            tax?: components["schemas"]["BusinessTaxFlagsDto"];
             taxRate?: string;
             timezone?: string;
             /**
@@ -7900,6 +8015,13 @@ export interface components {
             staffCount: number;
             todayOrders: number;
             todayRevenue: number;
+        };
+        BusinessTaxFlagsDto: {
+            enabled?: boolean;
+            /** @description Month (1–12) the financial year starts in; India: 4 (April). */
+            financialYearStart?: number;
+            /** @description `gst_india`, `vat_eu`, `vat_uk`, `sales_tax_us` or `custom`. */
+            regime?: string;
         };
         CancelItemDto: {
             note?: string;
@@ -8133,11 +8255,28 @@ export interface components {
             shift: components["schemas"]["ClockShiftDto"];
         };
         CloseDrawerDto: {
+            /** @description Cash counted in the drawer, in major units, at most 2 decimal places. */
             actualAmount: number;
+            /**
+             * @description Count per denomination key from `@ocopus/domain` `DENOMINATION_SETS`
+             *     (`{"note_500": 4, "coin_2": 3}`). Whole counts ≥ 0; the face values must
+             *     add up to `actualAmount`, else 400 `DRAWER_COUNT_MISMATCH` (BE-FIN-23).
+             */
             denominations?: {
                 [key: string]: number;
             };
+            /**
+             * @description Required when the difference is at least the variance threshold
+             *     (finance-brief D6), else 400 `DRAWER_NOTE_REQUIRED`.
+             */
             notes?: string;
+            /**
+             * Format: uuid
+             * @description The session the client counted. When it is no longer the open one
+             *     (someone closed it, maybe opened another), the close is refused with 409
+             *     `DRAWER_NOT_OPEN` instead of closing a session nobody counted.
+             */
+            sessionId?: string;
         };
         ComboComponentDto: {
             /** @description Another item of this business's menu; never the combo itself. */
@@ -8184,6 +8323,10 @@ export interface components {
             clockInAt?: string;
             clockOutAt?: string;
             reason: string;
+        };
+        CreateAccountingExportResponseDto: {
+            export: components["schemas"]["AccountingExportDto"];
+            message: string;
         };
         CreateAddressDto: {
             city: string;
@@ -8343,21 +8486,26 @@ export interface components {
         CreateExpenseDto: {
             amount: number;
             categoryId: string;
-            /** @description ISO 4217, upper case (`INR`). */
-            currency?: string;
             description?: string;
-            /** Format: date-time */
+            /** @description The day on the receipt, `YYYY-MM-DD` (D9). */
             expenseDate: string;
+            /** @description Repeat this expense: a new pending copy is added on each due date. */
             isRecurring?: boolean;
             notes?: string;
             /** @enum {string} */
             paymentMethod: "other" | "upi" | "cash" | "card" | "bank_transfer" | "cheque";
             receiptNumber?: string;
-            /** Format: uri */
+            /**
+             * Format: uri
+             * @description A link to the receipt (there is no upload endpoint; finance-brief §2.3).
+             */
             receiptUrl?: string;
-            /** Format: date-time */
+            /** @description Last day a copy may be added (`YYYY-MM-DD`, on or after `expenseDate`). */
             recurringEndDate?: string;
-            /** @enum {string} */
+            /**
+             * @description Required when `isRecurring`.
+             * @enum {string}
+             */
             recurringFrequency?: "daily" | "weekly" | "monthly" | "yearly";
             tags?: string[];
             taxAmount?: number;
@@ -8367,8 +8515,11 @@ export interface components {
             vendorName?: string;
         };
         CreateExportDto: {
+            /** @description Last day, inclusive (`YYYY-MM-DD`). */
             endDate: string;
-            provider: string;
+            /** @enum {string} */
+            provider: "generic" | "quickbooks" | "tally" | "xero" | "zoho";
+            /** @description First day, inclusive (`YYYY-MM-DD`). */
             startDate: string;
         };
         CreateFloorAreaDto: {
@@ -8398,7 +8549,7 @@ export interface components {
             color?: "info" | "muted" | "border" | "success" | "warning" | "foreground" | "primary" | "destructive" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | "chart-8" | null;
             height?: number;
             /** @enum {string} */
-            kind: "label" | "zone" | "wall" | "door" | "window" | "bar_counter" | "service_counter" | "kitchen_pass" | "cashier" | "pillar" | "plant" | "stairs" | "restroom" | "entrance";
+            kind: "label" | "zone" | "window" | "wall" | "door" | "bar_counter" | "service_counter" | "kitchen_pass" | "cashier" | "pillar" | "plant" | "stairs" | "restroom" | "entrance";
             /** @description Text drawn on it ("Bar", "Kitchen", "Exit"). */
             label?: string | null;
             /** @description Degrees clockwise about the centre, 0–359. */
@@ -8584,6 +8735,11 @@ export interface components {
         CreatePaymentResponseDto: {
             /** @description Cash change due back, when cash received exceeds the amount. */
             change?: number;
+            /**
+             * @description Cash payments only (BE-FIN-24): false when no cash drawer was open, so
+             *     this cash is in no drawer's reconciliation.
+             */
+            drawerRecorded?: boolean;
             message: string;
             /** @enum {string} */
             orderPaymentStatus: "pending" | "partially_refunded" | "refunded" | "partial" | "paid";
@@ -8757,6 +8913,16 @@ export interface components {
             autoClosedNotice: components["schemas"]["ClockShiftDto"] | null;
             shift: components["schemas"]["ClockShiftDto"] | null;
         };
+        CurrentDrawerResponseDto: {
+            /** @description When these figures were computed (ISO). */
+            asOf: string;
+            currency: string;
+            /** @description The most recent closed session, shown on the "Drawer closed" state. */
+            lastClosed: components["schemas"]["DrawerLastCloseDto"] | null;
+            session: components["schemas"]["DrawerSessionDetailDto"] | null;
+            /** @description A close at or above this difference needs a note (D6). */
+            varianceNoteThreshold: number;
+        };
         CustomerAddressDto: {
             city?: string;
             postalCode?: string;
@@ -8863,6 +9029,108 @@ export interface components {
             type: "fixed" | "percentage";
             value: number;
         };
+        DrawerHistoryResponseDto: {
+            sessions: components["schemas"]["DrawerSessionDto"][];
+            total: number;
+        };
+        DrawerLastCloseDto: {
+            /** Format: date-time */
+            closedAt: string | null;
+            closedBy: components["schemas"]["DrawerUserDto"] | null;
+            difference: number | null;
+            id: string;
+        };
+        DrawerMovementDto: {
+            /** @description Signed: positive into the drawer, negative out of it. */
+            amount: number;
+            /** @enum {string} */
+            direction: "out" | "in";
+            id: string;
+            /** @enum {string} */
+            kind: "refund" | "sale" | "split_sale" | "payout" | "adjustment";
+            orderId: string | null;
+            orderNumber: string | null;
+            paymentId: string | null;
+            performedAt: string;
+            performedBy: components["schemas"]["DrawerUserDto"] | null;
+        };
+        DrawerSessionDetailDto: {
+            actualAmount: number | null;
+            /** Format: date-time */
+            closedAt: string | null;
+            closedBy: components["schemas"]["DrawerUserDto"] | null;
+            currency: string;
+            denominations: {
+                [key: string]: number;
+            } | null;
+            /** @description actual − expected: negative is short, positive is over. */
+            difference: number | null;
+            /** @description Stored at close; for an open session, the live expected amount. */
+            expectedAmount: number;
+            id: string;
+            /** @description Every cash movement, newest first. */
+            movements: components["schemas"]["DrawerMovementDto"][];
+            notes: string | null;
+            /** Format: date-time */
+            openedAt: string;
+            openedBy: components["schemas"]["DrawerUserDto"] | null;
+            openingAmount: number;
+            /** @enum {string} */
+            status: "open" | "closed";
+            totals: components["schemas"]["DrawerTotalsDto"];
+        };
+        DrawerSessionDto: {
+            actualAmount: number | null;
+            /** Format: date-time */
+            closedAt: string | null;
+            closedBy: components["schemas"]["DrawerUserDto"] | null;
+            currency: string;
+            denominations: {
+                [key: string]: number;
+            } | null;
+            /** @description actual − expected: negative is short, positive is over. */
+            difference: number | null;
+            /** @description Stored at close; for an open session, the live expected amount. */
+            expectedAmount: number;
+            id: string;
+            notes: string | null;
+            /** Format: date-time */
+            openedAt: string;
+            openedBy: components["schemas"]["DrawerUserDto"] | null;
+            openingAmount: number;
+            /** @enum {string} */
+            status: "open" | "closed";
+            totals: components["schemas"]["DrawerTotalsDto"];
+        };
+        DrawerSessionResponseDto: {
+            message?: string;
+            session: components["schemas"]["DrawerSessionDetailDto"];
+        };
+        DrawerTotalsDto: {
+            /** @description Signed corrections recorded against the drawer. */
+            adjustmentsCount: number;
+            adjustmentsTotal: number;
+            cashInCount: number;
+            cashInTotal: number;
+            cashOutCount: number;
+            cashOutTotal: number;
+            /** @description opening + cash in − cash out. */
+            expectedAmount: number;
+            openingAmount: number;
+            /** @description Cash paid out of the drawer (not offered in the web app yet). */
+            payoutsCount: number;
+            payoutsTotal: number;
+            /** @description Cash refunds handed back from the drawer. */
+            refundsCount: number;
+            refundsTotal: number;
+            /** @description Cash sales (full and split) recorded into the drawer. */
+            salesCount: number;
+            salesTotal: number;
+        };
+        DrawerUserDto: {
+            id: string;
+            name: string | null;
+        };
         EndTableSessionDto: {
             notes?: string;
         };
@@ -8872,6 +9140,168 @@ export interface components {
             hours?: number;
             paymentMethods?: number;
             serviceCharge?: number;
+        };
+        ExpenseCategoryDeleteResponseDto: {
+            message: string;
+            /**
+             * @description `hidden` when expenses use it (soft delete), `deleted` otherwise.
+             * @enum {string}
+             */
+            outcome: "deleted" | "hidden";
+        };
+        ExpenseCategoryListResponseDto: {
+            categories: components["schemas"]["ExpenseCategoryRowDto"][];
+        };
+        ExpenseCategoryMutationResponseDto: {
+            category: components["schemas"]["ExpenseCategoryRowDto"];
+            message: string;
+        };
+        ExpenseCategoryRefDto: {
+            /** @description `chart-1` … `chart-8`, or a legacy `#rrggbb`. */
+            color: string;
+            id: string;
+            isActive: boolean;
+            name: string;
+        };
+        ExpenseCategoryResponseDto: {
+            category: components["schemas"]["ExpenseCategoryRowDto"];
+        };
+        ExpenseCategoryRowDto: {
+            color: string;
+            /** Format: date-time */
+            createdAt: string;
+            description: string | null;
+            /** @description Expenses filed under it (a delete hides it instead when > 0). */
+            expenseCount: number;
+            icon: string | null;
+            id: string;
+            isActive: boolean;
+            name: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        ExpenseCategoryTotalDto: {
+            /** @description Pending + approved + paid in the range; rejected never counts (BE-FIN-08). */
+            amount: number;
+            categoryId: string;
+            color: string;
+            count: number;
+            name: string;
+        };
+        ExpenseListResponseDto: {
+            /** @description Counts per status for the same filters, ignoring `status` (the tabs). */
+            counts: components["schemas"]["ExpenseStatusCountsDto"];
+            currency: string;
+            expenses: components["schemas"]["ExpenseRowDto"][];
+            total: number;
+        };
+        ExpenseMessageResponseDto: {
+            message: string;
+        };
+        ExpenseMonthTotalDto: {
+            /** @description Pending + approved + paid. */
+            amount: number;
+            approvedAmount: number;
+            /** @description `YYYY-MM`. */
+            month: string;
+            paidAmount: number;
+            pendingAmount: number;
+        };
+        ExpenseMutationResponseDto: {
+            expense: components["schemas"]["ExpenseRowDto"];
+            message: string;
+        };
+        ExpensePendingResponseDto: {
+            currency: string;
+            /** @description Oldest first. */
+            expenses: components["schemas"]["ExpenseRowDto"][];
+            total: number;
+        };
+        ExpensePersonDto: {
+            id: string;
+            name: string | null;
+        };
+        ExpenseResponseDto: {
+            expense: components["schemas"]["ExpenseRowDto"];
+        };
+        ExpenseRowDto: {
+            amount: number;
+            /** Format: date-time */
+            approvedAt: string | null;
+            /** @description Who approved or rejected it. */
+            approvedBy: components["schemas"]["ExpensePersonDto"] | null;
+            category: components["schemas"]["ExpenseCategoryRefDto"];
+            categoryId: string;
+            /** Format: date-time */
+            createdAt: string;
+            createdBy: components["schemas"]["ExpensePersonDto"];
+            currency: string;
+            description: string | null;
+            expenseDate: string;
+            id: string;
+            /** @description A repeating template. */
+            isRecurring: boolean;
+            notes: string | null;
+            /** Format: date-time */
+            paidAt: string | null;
+            paidBy: components["schemas"]["ExpensePersonDto"] | null;
+            /** @enum {string} */
+            paymentMethod: "other" | "upi" | "cash" | "card" | "bank_transfer" | "cheque";
+            /**
+             * @description Who has to decide on a pending expense (D8): `owner` for a manager's,
+             *     `manager_or_owner` for a staff member's. Null unless pending.
+             * @enum {string|null}
+             */
+            pendingApprover: "owner" | "manager_or_owner" | null;
+            receiptNumber: string | null;
+            receiptUrl: string | null;
+            recurringEndDate: string | null;
+            /** @enum {string|null} */
+            recurringFrequency: "daily" | "weekly" | "monthly" | "yearly" | null;
+            /** @description Set on a copy the scheduler added from a template ("Auto-generated"). */
+            recurringSourceId: string | null;
+            rejectionReason: string | null;
+            /** @enum {string} */
+            status: "approved" | "pending" | "paid" | "rejected";
+            tags: string[];
+            taxAmount: number | null;
+            taxPercentage: number | null;
+            title: string;
+            /** Format: date-time */
+            updatedAt: string;
+            vendorContact: string | null;
+            vendorName: string | null;
+        };
+        ExpenseStatusCountsDto: {
+            all: number;
+            approved: number;
+            paid: number;
+            pending: number;
+            rejected: number;
+        };
+        ExpenseSummaryDto: {
+            approvedAmount: number;
+            asOf: string;
+            /** @description By category, largest first, rejected excluded. */
+            categories: components["schemas"]["ExpenseCategoryTotalDto"][];
+            /** @description Legacy: category name → amount (same figures as `categories`). */
+            categoryBreakdown: {
+                [key: string]: number;
+            };
+            counts: components["schemas"]["ExpenseStatusCountsDto"];
+            currency: string;
+            /** @description Null when no range was sent (all time). */
+            from: string | null;
+            /** @description By calendar month of the expense date, oldest first, rejected excluded. */
+            monthlyTrend: components["schemas"]["ExpenseMonthTotalDto"][];
+            paidAmount: number;
+            pendingAmount: number;
+            rejectedAmount: number;
+            to: string | null;
+            totalAmount: number;
+        };
+        ExpenseSummaryResponseDto: {
+            summary: components["schemas"]["ExpenseSummaryDto"];
         };
         ExtendTrialDto: {
             days: number;
@@ -8935,7 +9365,7 @@ export interface components {
             height: number;
             id: string;
             /** @enum {string} */
-            kind: "label" | "zone" | "wall" | "door" | "window" | "bar_counter" | "service_counter" | "kitchen_pass" | "cashier" | "pillar" | "plant" | "stairs" | "restroom" | "entrance";
+            kind: "label" | "zone" | "window" | "wall" | "door" | "bar_counter" | "service_counter" | "kitchen_pass" | "cashier" | "pillar" | "plant" | "stairs" | "restroom" | "entrance";
             label: string | null;
             restaurantId: string;
             /** @description Degrees clockwise about the centre, 0–359. */
@@ -8954,7 +9384,7 @@ export interface components {
             height: number;
             id?: string;
             /** @enum {string} */
-            kind: "label" | "zone" | "wall" | "door" | "window" | "bar_counter" | "service_counter" | "kitchen_pass" | "cashier" | "pillar" | "plant" | "stairs" | "restroom" | "entrance";
+            kind: "label" | "zone" | "window" | "wall" | "door" | "bar_counter" | "service_counter" | "kitchen_pass" | "cashier" | "pillar" | "plant" | "stairs" | "restroom" | "entrance";
             label?: string | null;
             rotation: number;
             width: number;
@@ -9067,6 +9497,125 @@ export interface components {
             compositionScheme?: boolean;
             eInvoiceEnabled?: boolean;
             placeOfSupply?: string;
+        };
+        GstCreditNoteRowDto: {
+            components: {
+                [key: string]: number;
+            };
+            /** @description The invoice the credit note is against. */
+            invoiceNumber: string;
+            orderId: string;
+            /** @description `YYYY-MM-DD`, business timezone. */
+            refundDate: string;
+            refundId: string;
+            refundedAt: string;
+            taxableValue: number;
+            totalTax: number;
+            /** @description Credit-note value, tax inclusive. */
+            value: number;
+        };
+        GstCreditNotesDto: {
+            componentTotals: {
+                [key: string]: number;
+            };
+            count: number;
+            notes: components["schemas"]["GstCreditNoteRowDto"][];
+            taxableValue: number;
+            totalTax: number;
+            value: number;
+        };
+        GstFiguresDto: {
+            cgst: number;
+            igst: number;
+            /** @description Components other than CGST/SGST/IGST (cess), summed. */
+            otherTax: number;
+            sgst: number;
+            taxableValue: number;
+            totalTax: number;
+        };
+        GstHsnRowDto: {
+            cgst: number;
+            description: string;
+            hsnCode: string;
+            igst: number;
+            /** @description Components other than CGST/SGST/IGST (cess), summed. */
+            otherTax: number;
+            /** @description Sum of line quantities. */
+            quantity: number;
+            rate: number;
+            sgst: number;
+            taxableValue: number;
+            totalTax: number;
+        };
+        GstPeriodDto: {
+            /** @description Legacy name of `to`. */
+            endDate: string;
+            from: string;
+            /** @description Legacy name of `from`. */
+            startDate: string;
+            timeZone: string;
+            to: string;
+        };
+        GstRateSlabDto: {
+            cgst: number;
+            igst: number;
+            /** @description Invoices with at least one line at this rate. */
+            invoiceCount: number;
+            /** @description Legacy name of `invoiceCount`. */
+            orderCount: number;
+            /** @description Components other than CGST/SGST/IGST (cess), summed. */
+            otherTax: number;
+            rate: number;
+            sgst: number;
+            taxableValue: number;
+            totalTax: number;
+        };
+        GstSummaryDto: {
+            asOf: string;
+            cgstCollected: number;
+            creditNotes: components["schemas"]["GstCreditNotesDto"];
+            currency: string;
+            hsnSummary: components["schemas"]["GstHsnRowDto"][];
+            igstCollected: number;
+            invoiceValue: number;
+            /** @description Invoices minus credit notes. */
+            net: components["schemas"]["GstFiguresDto"];
+            /** @description Tax on invoices minus tax on credit notes; negative is carried forward. */
+            netTaxLiability: number;
+            /** @enum {string} */
+            netTaxLiabilityLabel: "payable" | "adjustment carried forward";
+            /** @description Invoices: settled orders dated by when they were fully paid (D10). */
+            orderCount: number;
+            otherTaxCollected: number;
+            period: components["schemas"]["GstPeriodDto"];
+            rateSummary: components["schemas"]["GstRateSlabDto"][];
+            sgstCollected: number;
+            supplies: components["schemas"]["GstSuppliesDto"];
+            totalTaxCollected: number;
+            /** @description After discount, service charge included (BE-FIN-06). */
+            totalTaxableValue: number;
+        };
+        GstSummaryResponseDto: {
+            summary: components["schemas"]["GstSummaryDto"];
+        };
+        GstSuppliesDto: {
+            /** @description Invoices to buyers with a GSTIN (GSTR-1 B2B). */
+            b2b: components["schemas"]["GstSupplyBucketDto"];
+            /** @description Inter-state invoices to unregistered buyers above the B2CL limit. */
+            b2cLarge: components["schemas"]["GstSupplyBucketDto"];
+            /** @description Everything else to unregistered buyers, in aggregate. */
+            b2cSmall: components["schemas"]["GstSupplyBucketDto"];
+        };
+        GstSupplyBucketDto: {
+            cgst: number;
+            igst: number;
+            invoiceCount: number;
+            invoiceValue: number;
+            /** @description Components other than CGST/SGST/IGST (cess), summed. */
+            otherTax: number;
+            sgst: number;
+            taxableValue: number;
+            totalTax: number;
         };
         ImpersonationStateDto: {
             active: boolean;
@@ -9301,6 +9850,11 @@ export interface components {
             setAt: string | null;
         };
         MarkAsPaidDto: {
+            /**
+             * Format: date-time
+             * @description The `updatedAt` the reviewer saw; a later edit is 409 `EXPENSE_STATUS_CHANGED`.
+             */
+            expectedUpdatedAt?: string;
             notes?: string;
         };
         MenuImportDto: {
@@ -9561,6 +10115,7 @@ export interface components {
             orderId: string;
         };
         OpenDrawerDto: {
+            /** @description The counted float, in major units, at most 2 decimal places. */
             openingAmount: number;
         };
         OrderAuditEntryDto: {
@@ -9983,6 +10538,10 @@ export interface components {
             totalExtraHours: number;
             totalExtraMinutes: number;
         };
+        PaymentActorDto: {
+            id: string;
+            name: string | null;
+        };
         PaymentCustomerInfoDto: {
             email?: string;
             name?: string;
@@ -10012,6 +10571,138 @@ export interface components {
             status: "pending" | "cancelled" | "failed" | "completed" | "partially_refunded" | "refunded";
             /** Format: date-time */
             updatedAt: string;
+        };
+        PaymentListResponseDto: {
+            /** @description Counts per status for the same filters, ignoring `status` (the tabs). */
+            counts: components["schemas"]["PaymentStatusCountsDto"];
+            currency: string;
+            payments: components["schemas"]["PaymentListRowDto"][];
+            /** @enum {string} */
+            scope?: "own_shift";
+            total: number;
+            /** @description Set for `scope=own_shift`. */
+            window?: components["schemas"]["PaymentListWindowDto"];
+        };
+        PaymentListRowDto: {
+            amount: number;
+            /** Format: date-time */
+            createdAt: string;
+            currency: string;
+            /** @description Masked (initials) in the `own_shift` scope. */
+            customerName: string | null;
+            gateway: string | null;
+            gatewayPaymentId: string | null;
+            id: string;
+            method: string;
+            orderId: string;
+            orderNumber: string;
+            paymentNumber: string;
+            /** @description Gateway refunds still pending; while > 0 nothing else may be refunded (D4). */
+            pendingRefundAmount: number;
+            /** Format: date-time */
+            processedAt: string | null;
+            processedBy: components["schemas"]["PaymentActorDto"] | null;
+            /** @description What a refund may still return: 0 unless the payment holds money. */
+            refundableAmount: number;
+            /** @description Completed refunds. */
+            refundedAmount: number;
+            /** @description A customer's "I paid" report awaiting staff confirmation. */
+            selfReport: boolean;
+            /** @enum {string} */
+            status: "pending" | "cancelled" | "failed" | "completed" | "partially_refunded" | "refunded";
+            transactionReference: string | null;
+        };
+        PaymentListWindowDto: {
+            /**
+             * Format: date-time
+             * @description Null when the window is open-ended (a shift still running).
+             */
+            end: string | null;
+            /** @enum {string} */
+            source: "shift" | "business_day";
+            /** Format: date-time */
+            start: string;
+        };
+        PaymentMethodSummaryDto: {
+            /** @description Alias of `net`, kept for one release. */
+            amount: number;
+            /** @description Payments taken by this method in the period (money received). */
+            count: number;
+            gross: number;
+            net: number;
+            /** @description Completed refunds made in the period by this method. */
+            refunds: number;
+        };
+        PaymentRefundListResponseDto: {
+            currency: string;
+            refunds: components["schemas"]["PaymentRefundRowDto"][];
+            total: number;
+        };
+        PaymentRefundRowDto: {
+            amount: number;
+            /** Format: date-time */
+            createdAt: string;
+            failureReason: string | null;
+            gateway: string | null;
+            id: string;
+            method: string;
+            paymentId: string;
+            reason: string;
+            /** Format: date-time */
+            refundedAt: string;
+            /** @description User id of who refunded. */
+            refundedBy: string;
+            refundedByName: string | null;
+            /** @enum {string} */
+            status: "pending" | "failed" | "completed";
+        };
+        PaymentStatusCountsDto: {
+            all: number;
+            cancelled: number;
+            completed: number;
+            failed: number;
+            partially_refunded: number;
+            pending: number;
+            refunded: number;
+        };
+        PaymentSummaryByMethodDto: {
+            card: components["schemas"]["PaymentMethodSummaryDto"];
+            cash: components["schemas"]["PaymentMethodSummaryDto"];
+            net_banking: components["schemas"]["PaymentMethodSummaryDto"];
+            /** @description Includes methods the API doesn't recognise (legacy `dodo`, raw gateway names). */
+            other: components["schemas"]["PaymentMethodSummaryDto"];
+            razorpay: components["schemas"]["PaymentMethodSummaryDto"];
+            stripe: components["schemas"]["PaymentMethodSummaryDto"];
+            upi: components["schemas"]["PaymentMethodSummaryDto"];
+            wallet: components["schemas"]["PaymentMethodSummaryDto"];
+        };
+        PaymentSummaryDto: {
+            asOf: string;
+            byMethod: components["schemas"]["PaymentSummaryByMethodDto"];
+            currency: string;
+            failedCount: number;
+            /** @description Only payments in `currency` (the business's) are counted. */
+            from: string;
+            grossAmount: number;
+            netAmount: number;
+            pendingAmount: number;
+            /** @description Gateway refunds whose outcome is still unknown, as of now (any start day). */
+            pendingRefundAmount: number;
+            /** @description Customer self-reports awaiting confirmation; not counted in gross. */
+            pendingSelfReportAmount: number;
+            pendingSelfReportCount: number;
+            refundCount: number;
+            refundedAmount: number;
+            /** @description Payments that took money in the period (completed, partly or fully refunded since). */
+            settledCount: number;
+            timeZone: string;
+            to: string;
+            /** @description Aliases kept for one release: `totalAmount` = net, `totalPayments` = settledCount, `pendingAmount` = pendingSelfReportAmount. */
+            totalAmount: number;
+            totalPayments: number;
+        };
+        PaymentSummaryResponseDto: {
+            summary: components["schemas"]["PaymentSummaryDto"];
         };
         PaymentsReadinessDto: {
             /**
@@ -10104,6 +10795,7 @@ export interface components {
              *     `IDEMPOTENCY_KEY_REUSED`.
              */
             idempotencyKey: string;
+            /** @description Optional, at most 500 characters (BE-FIN-34). */
             reason?: string;
             /** @enum {string} */
             refundMethod: "other" | "upi" | "cash" | "card" | "razorpay" | "stripe" | "net_banking" | "wallet";
@@ -10159,6 +10851,11 @@ export interface components {
         RefundResponseDto: {
             balanceDue?: number;
             /**
+             * @description Cash refunds only (BE-FIN-24): false when no cash drawer was open, so
+             *     this cash-out is in no drawer's reconciliation.
+             */
+            drawerRecorded?: boolean;
+            /**
              * @description Set when the refund went back through a gateway.
              * @enum {string}
              */
@@ -10183,6 +10880,11 @@ export interface components {
             token: string;
         };
         RejectExpenseDto: {
+            /**
+             * Format: date-time
+             * @description The `updatedAt` the reviewer saw; a later edit is 409 `EXPENSE_STATUS_CHANGED`.
+             */
+            expectedUpdatedAt?: string;
             reason: string;
         };
         RejectOrderDto: {
@@ -10561,6 +11263,50 @@ export interface components {
             minPartySize?: number;
             notes?: string;
         };
+        TaxReportBusinessInfoDto: {
+            legalName: string;
+            regionCode: string;
+            regionName: string;
+            registrationNumber: string;
+        };
+        TaxReportDto: {
+            businessInfo: components["schemas"]["TaxReportBusinessInfoDto"];
+            componentTotals: {
+                [key: string]: number;
+            };
+            creditNotes: components["schemas"]["GstCreditNotesDto"];
+            currency: string;
+            /** @description GST only. */
+            hsnSummary?: components["schemas"]["GstHsnRowDto"][];
+            net: components["schemas"]["GstFiguresDto"];
+            netTaxLiability: number;
+            /** @enum {string} */
+            netTaxLiabilityLabel: "payable" | "adjustment carried forward";
+            period: components["schemas"]["TaxReportPeriodDto"];
+            rateSummary: components["schemas"]["TaxReportRateDto"][];
+            regime: string;
+            regimeName: string;
+            /** @description GST only: the GSTR-1 split. Read totals here, not from `b2cLarge`/`b2cSmall`. */
+            supplies?: components["schemas"]["GstSuppliesDto"];
+            totalGrossValue: number;
+            totalInvoices: number;
+            totalTaxCollected: number;
+            totalTaxableValue: number;
+        };
+        TaxReportPeriodDto: {
+            from: string;
+            timeZone: string;
+            to: string;
+        };
+        TaxReportRateDto: {
+            invoiceCount: number;
+            rate: number;
+            taxAmount: number;
+            taxableValue: number;
+        };
+        TaxReportResponseDto: {
+            report: components["schemas"]["TaxReportDto"];
+        };
         TaxSettingsResponseDto: {
             settings: components["schemas"]["TaxSettingsViewDto"];
         };
@@ -10893,24 +11639,39 @@ export interface components {
             color?: string;
             description?: string;
             icon?: string;
+            /** @description Hide or show the category in pickers. */
+            isActive?: boolean;
             name?: string;
         };
         UpdateExpenseDto: {
             amount?: number;
             categoryId?: string;
             description?: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description The `updatedAt` the editor read. When sent and the row changed since,
+             *     the edit is refused with 409 `EXPENSE_STATUS_CHANGED`.
+             */
+            expectedUpdatedAt?: string;
+            /** @description The day on the receipt, `YYYY-MM-DD` (D9). */
             expenseDate?: string;
+            /** @description Repeat this expense: a new pending copy is added on each due date. */
             isRecurring?: boolean;
             notes?: string;
             /** @enum {string} */
             paymentMethod?: "other" | "upi" | "cash" | "card" | "bank_transfer" | "cheque";
             receiptNumber?: string;
-            /** Format: uri */
+            /**
+             * Format: uri
+             * @description A link to the receipt (there is no upload endpoint; finance-brief §2.3).
+             */
             receiptUrl?: string;
-            /** Format: date-time */
+            /** @description Last day a copy may be added (`YYYY-MM-DD`, on or after `expenseDate`). */
             recurringEndDate?: string;
-            /** @enum {string} */
+            /**
+             * @description Required when `isRecurring`.
+             * @enum {string}
+             */
             recurringFrequency?: "daily" | "weekly" | "monthly" | "yearly";
             tags?: string[];
             taxAmount?: number;
@@ -10918,6 +11679,12 @@ export interface components {
             title?: string;
             vendorContact?: string;
             vendorName?: string;
+        };
+        UpdateExpenseRecurrenceDto: {
+            /** @description `false` stops repeating. */
+            isRecurring?: boolean;
+            /** @description New last day (`YYYY-MM-DD`, on or after the expense date), or null for none. */
+            recurringEndDate?: string | null;
         };
         UpdateFloorAreaDto: {
             /**
@@ -10946,7 +11713,7 @@ export interface components {
             color?: "info" | "muted" | "border" | "success" | "warning" | "foreground" | "primary" | "destructive" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | "chart-8" | null;
             height?: number;
             /** @enum {string} */
-            kind?: "label" | "zone" | "wall" | "door" | "window" | "bar_counter" | "service_counter" | "kitchen_pass" | "cashier" | "pillar" | "plant" | "stairs" | "restroom" | "entrance";
+            kind?: "label" | "zone" | "window" | "wall" | "door" | "bar_counter" | "service_counter" | "kitchen_pass" | "cashier" | "pillar" | "plant" | "stairs" | "restroom" | "entrance";
             /** @description Text drawn on it ("Bar", "Kitchen", "Exit"). */
             label?: string | null;
             /** @description Degrees clockwise about the centre, 0–359. */
@@ -13072,15 +13839,17 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CreateAccountingExportResponseDto"];
+                };
             };
         };
     };
     AccountingController_getExports: {
         parameters: {
-            query: {
-                limit: string;
-                offset: string;
+            query?: {
+                limit?: string;
+                offset?: string;
             };
             header?: never;
             path: {
@@ -13094,7 +13863,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["AccountingExportListResponseDto"];
+                };
             };
         };
     };
@@ -13110,11 +13881,16 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description The export file (Tally XML, CSV, or QuickBooks IIF). */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/xml": string;
+                    "text/csv": string;
+                    "text/plain": string;
+                };
             };
         };
     };
@@ -14143,11 +14919,13 @@ export interface operations {
             };
         };
         responses: {
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["DrawerSessionResponseDto"];
+                };
             };
         };
     };
@@ -14166,15 +14944,17 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CurrentDrawerResponseDto"];
+                };
             };
         };
     };
     CashDrawerController_getHistory: {
         parameters: {
-            query: {
-                limit: string;
-                offset: string;
+            query?: {
+                limit?: string;
+                offset?: string;
             };
             header?: never;
             path: {
@@ -14188,7 +14968,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["DrawerHistoryResponseDto"];
+                };
             };
         };
     };
@@ -14211,7 +14993,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["DrawerSessionResponseDto"];
+                };
             };
         };
     };
@@ -14231,7 +15015,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["DrawerSessionResponseDto"];
+                };
             };
         };
     };
@@ -14935,9 +15721,20 @@ export interface operations {
     };
     ExpenseController_findAll: {
         parameters: {
-            query: {
-                limit: string;
-                offset: string;
+            query?: {
+                categoryId?: string;
+                /** @description One status or a comma list: `pending`, `approved`, `paid`, `rejected`. */
+                status?: string;
+                /** @description First day, inclusive (`YYYY-MM-DD`). Sent with `to`. */
+                from?: string;
+                /** @description Last day, inclusive (`YYYY-MM-DD`). Sent with `from`. */
+                to?: string;
+                /** @description Legacy alias of `from`. */
+                startDate?: string;
+                /** @description Legacy alias of `to`. */
+                endDate?: string;
+                limit?: string;
+                offset?: string;
             };
             header?: never;
             path: {
@@ -14951,7 +15748,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ExpenseListResponseDto"];
+                };
             };
         };
     };
@@ -14974,13 +15773,17 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ExpenseMutationResponseDto"];
+                };
             };
         };
     };
     ExpenseController_findAllCategories: {
         parameters: {
-            query?: never;
+            query?: {
+                all?: "true" | "false";
+            };
             header?: never;
             path: {
                 businessId: string;
@@ -14993,7 +15796,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ExpenseCategoryListResponseDto"];
+                };
             };
         };
     };
@@ -15016,7 +15821,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ExpenseCategoryMutationResponseDto"];
+                };
             };
         };
     };
@@ -15036,7 +15843,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ExpenseCategoryResponseDto"];
+                };
             };
         };
     };
@@ -15056,7 +15865,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ExpenseCategoryDeleteResponseDto"];
+                };
             };
         };
     };
@@ -15080,16 +15891,24 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ExpenseCategoryMutationResponseDto"];
+                };
             };
         };
     };
     ExpenseController_exportExpenses: {
         parameters: {
-            query: {
-                categoryId: string;
-                startDate: string;
-                endDate: string;
+            query?: {
+                categoryId?: string;
+                /** @description One status or a comma list (`approved,paid` is what the books hold). */
+                status?: string;
+                from?: string;
+                to?: string;
+                /** @description Legacy alias of `from`. */
+                startDate?: string;
+                /** @description Legacy alias of `to`. */
+                endDate?: string;
             };
             header?: never;
             path: {
@@ -15099,17 +15918,23 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description CSV of the matching expenses. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "text/csv": string;
+                };
             };
         };
     };
     ExpenseController_getPending: {
         parameters: {
-            query?: never;
+            query?: {
+                limit?: string;
+                offset?: string;
+            };
             header?: never;
             path: {
                 businessId: string;
@@ -15122,13 +15947,24 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ExpensePendingResponseDto"];
+                };
             };
         };
     };
     ExpenseController_getSummary: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description First day, inclusive (`YYYY-MM-DD`). Sent with `to`; omit both for all time. */
+                from?: string;
+                /** @description Last day, inclusive (`YYYY-MM-DD`). */
+                to?: string;
+                /** @description Legacy alias of `from`. */
+                startDate?: string;
+                /** @description Legacy alias of `to`. */
+                endDate?: string;
+            };
             header?: never;
             path: {
                 businessId: string;
@@ -15141,7 +15977,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ExpenseSummaryResponseDto"];
+                };
             };
         };
     };
@@ -15161,7 +15999,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ExpenseResponseDto"];
+                };
             };
         };
     };
@@ -15181,7 +16021,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ExpenseMessageResponseDto"];
+                };
             };
         };
     };
@@ -15205,7 +16047,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ExpenseMutationResponseDto"];
+                };
             };
         };
     };
@@ -15219,17 +16063,19 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": components["schemas"]["ApproveExpenseDto"];
             };
         };
         responses: {
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ExpenseMutationResponseDto"];
+                };
             };
         };
     };
@@ -15243,17 +16089,45 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": components["schemas"]["MarkAsPaidDto"];
             };
         };
         responses: {
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ExpenseMutationResponseDto"];
+                };
+            };
+        };
+    };
+    ExpenseController_updateRecurrence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateExpenseRecurrenceDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseMutationResponseDto"];
+                };
             };
         };
     };
@@ -15273,11 +16147,13 @@ export interface operations {
             };
         };
         responses: {
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ExpenseMutationResponseDto"];
+                };
             };
         };
     };
@@ -18611,12 +19487,21 @@ export interface operations {
     };
     PaymentController_getPayments: {
         parameters: {
-            query: {
-                status: string;
-                fromDate: string;
-                toDate: string;
-                limit: string;
-                offset: string;
+            query?: {
+                method?: "other" | "upi" | "cash" | "card" | "razorpay" | "stripe" | "net_banking" | "wallet";
+                status?: "pending" | "cancelled" | "failed" | "completed" | "partially_refunded" | "refunded";
+                /** @description First day, inclusive (`YYYY-MM-DD`, business timezone). */
+                from?: string;
+                /** @description Last day, inclusive (`YYYY-MM-DD`, business timezone). */
+                to?: string;
+                /**
+                 * @description `own_shift`: only the caller's payments since their clock-in (else the
+                 *     business day), customer details masked. Required for STAFF (D12); other
+                 *     roles may use it too. Ignores `from`/`to`.
+                 */
+                scope?: "own_shift";
+                limit?: string;
+                offset?: string;
             };
             header?: never;
             path: {
@@ -18630,7 +19515,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["PaymentListResponseDto"];
+                };
             };
         };
     };
@@ -18661,10 +19548,15 @@ export interface operations {
     };
     PaymentController_exportPayments: {
         parameters: {
-            query: {
-                status: string;
-                startDate: string;
-                endDate: string;
+            query?: {
+                method?: "other" | "upi" | "cash" | "card" | "razorpay" | "stripe" | "net_banking" | "wallet";
+                status?: "pending" | "cancelled" | "failed" | "completed" | "partially_refunded" | "refunded";
+                from?: string;
+                to?: string;
+                /** @description Legacy alias of `from`. */
+                startDate?: string;
+                /** @description Legacy alias of `to`. */
+                endDate?: string;
             };
             header?: never;
             path: {
@@ -18825,9 +19717,15 @@ export interface operations {
     };
     PaymentController_getPaymentSummary: {
         parameters: {
-            query: {
-                date: string;
-                period: string;
+            query?: {
+                /** @description First day, inclusive (`YYYY-MM-DD`). Sent with `to`. */
+                from?: string;
+                /** @description Last day, inclusive (`YYYY-MM-DD`). Sent with `from`. */
+                to?: string;
+                /** @description Legacy: one business day (`YYYY-MM-DD`). Ignored when `from`/`to` are sent. */
+                date?: string;
+                /** @description Legacy rolling windows; the web app sends `from`/`to` (D14). */
+                period?: "today" | "yesterday" | "week" | "month" | "quarter" | "year";
             };
             header?: never;
             path: {
@@ -18841,7 +19739,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["PaymentSummaryResponseDto"];
+                };
             };
         };
     };
@@ -18933,9 +19833,9 @@ export interface operations {
     };
     PaymentController_getRefunds: {
         parameters: {
-            query: {
-                limit: string;
-                offset: string;
+            query?: {
+                limit?: string;
+                offset?: string;
             };
             header?: never;
             path: {
@@ -18950,7 +19850,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["PaymentRefundListResponseDto"];
+                };
             };
         };
     };
@@ -20523,9 +21425,40 @@ export interface operations {
     TaxController_exportReport: {
         parameters: {
             query: {
+                /** @description First day, inclusive (`YYYY-MM-DD`). */
                 from: string;
+                /** @description Last day, inclusive (`YYYY-MM-DD`). */
                 to: string;
-                format: string;
+                /** @description `json` (preview) or `csv` (download). Default `json`. */
+                format?: "json" | "csv";
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `format=json`: the return; `format=csv`: the same as a CSV file. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxReportResponseDto"];
+                    "text/csv": string;
+                };
+            };
+        };
+    };
+    TaxController_getGstSummary: {
+        parameters: {
+            query: {
+                /** @description First day, inclusive (`YYYY-MM-DD`). */
+                from: string;
+                /** @description Last day, inclusive (`YYYY-MM-DD`). */
+                to: string;
             };
             header?: never;
             path: {
@@ -20540,30 +21473,8 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": components["schemas"]["GstSummaryResponseDto"];
                 };
-            };
-        };
-    };
-    TaxController_getGstSummary: {
-        parameters: {
-            query: {
-                startDate: string;
-                endDate: string;
-            };
-            header?: never;
-            path: {
-                businessId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
         };
     };
@@ -20709,7 +21620,7 @@ export interface operations {
     TeamController_listInvitations: {
         parameters: {
             query?: {
-                status?: "expired" | "pending" | "cancelled" | "all" | "accepted";
+                status?: "expired" | "pending" | "cancelled" | "accepted" | "all";
             };
             header?: never;
             path: {

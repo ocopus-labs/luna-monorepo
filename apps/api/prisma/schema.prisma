@@ -137,6 +137,7 @@ model User {
   businessUsers          BusinessUser[]
   expensesApproved       Expense[]               @relation("ExpenseApprover")
   expensesCreated        Expense[]               @relation("ExpenseCreator")
+  expensesPaid           Expense[]               @relation("ExpensePayer")
   orders                 Order[]
   payments               Payment[]               @relation("ProcessedPayments")
   ownedRestaurants       Restaurant[]            @relation("RestaurantOwner")
@@ -648,7 +649,11 @@ model EndCustomerVerification {
 model Order {
   id                      String                 @id @default(uuid())
   orderNumber             String                 @unique @map("order_number")
-  invoiceNumber           String?                @unique @map("invoice_number")
+  /// Unique per business (two businesses may both use the INV prefix).
+  invoiceNumber           String?                @map("invoice_number")
+  /// D10 / BE-FIN-20: the moment the order became fully paid (when its
+  /// invoice number is assigned), the GST invoice date. Null until then.
+  invoicedAt              DateTime?              @map("invoiced_at")
   restaurantId            String                 @map("restaurant_id")
   customerId              String?                @map("customer_id")
   tableId                 String?                @map("table_id")
@@ -723,6 +728,7 @@ model Order {
   gatewayAttempt          PendingGatewayAttempt?
 
   @@unique([restaurantId, idempotencyKey])
+  @@unique([restaurantId, invoiceNumber])
   @@unique([restaurantId, businessDay, dailyNumber])
   @@index([restaurantId, createdAt(sort: Desc)])
   @@index([orderNumber])
@@ -739,6 +745,7 @@ model Order {
   @@index([restaurantId, deletedAt, createdAt(sort: Desc)])
   @@index([restaurantId, actualCompletionTime(sort: Desc)])
   @@index([restaurantId, qrDeviceHash])
+  @@index([restaurantId, invoicedAt])
   @@map("orders")
 }
 
@@ -1049,6 +1056,10 @@ model CashDrawerSession {
   openedBy   User       @relation("DrawerOpenedBy", fields: [openedById], references: [id])
   closedBy   User?      @relation("DrawerClosedBy", fields: [closedById], references: [id])
 
+  // One open session per business (BE-FIN-02): a partial unique index on
+  // (restaurant_id) WHERE status = 'open', in SQL only (migration
+  // 20261011100000_cash_drawer_one_open), because Prisma can't express
+  // partial indexes. A concurrent open hits P2002 -> 409 DRAWER_ALREADY_OPEN.
   @@index([restaurantId, status])
   @@index([restaurantId, openedAt(sort: Desc)])
   @@map("cash_drawer_sessions")
@@ -1400,7 +1411,9 @@ model Expense {
   description        String?
   amount             Decimal         @db.Decimal(10, 2)
   currency           String          @default("INR")
-  expenseDate        DateTime        @map("expense_date")
+  /// A calendar date (the day on the receipt), not an instant (finance-brief
+  /// D9): compared as `YYYY-MM-DD` keys so it never shifts with the timezone.
+  expenseDate        DateTime        @map("expense_date") @db.Date
   paymentMethod      String          @map("payment_method")
   vendorName         String?         @map("vendor_name")
   vendorContact      String?         @map("vendor_contact")
@@ -1410,11 +1423,21 @@ model Expense {
   taxPercentage      Decimal?        @map("tax_percentage") @db.Decimal(5, 2)
   isRecurring        Boolean         @default(false) @map("is_recurring")
   recurringFrequency String?         @map("recurring_frequency")
-  recurringEndDate   DateTime?       @map("recurring_end_date")
+  recurringEndDate   DateTime?       @map("recurring_end_date") @db.Date
+  /// The repeating template this row was generated from (BE-FIN-15). Unique
+  /// with `expenseDate`, so a scheduler re-run can't add a period twice.
+  recurringSourceId  String?         @map("recurring_source_id")
   tags               String[]        @default([])
   status             String          @default("pending")
+  /// Who approved or rejected it, and when (the reviewer, either way).
   approvedBy         String?         @map("approved_by")
   approvedAt         DateTime?       @map("approved_at")
+  rejectionReason    String?         @map("rejection_reason")
+  /// Who has to decide on a pending expense (D8): `owner` for a manager's,
+  /// `manager_or_owner` for a staff member's. Null once decided.
+  pendingApprover    String?         @map("pending_approver")
+  paidBy             String?         @map("paid_by")
+  paidAt             DateTime?       @map("paid_at")
   notes              String?
   createdBy          String          @map("created_by")
   createdAt          DateTime        @default(now()) @map("created_at")
@@ -1422,8 +1445,12 @@ model Expense {
   approver           User?           @relation("ExpenseApprover", fields: [approvedBy], references: [id])
   category           ExpenseCategory @relation(fields: [categoryId], references: [id])
   creator            User            @relation("ExpenseCreator", fields: [createdBy], references: [id])
+  payer              User?           @relation("ExpensePayer", fields: [paidBy], references: [id])
   restaurant         Restaurant      @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  recurringSource    Expense?        @relation("ExpenseRecurrence", fields: [recurringSourceId], references: [id], onDelete: SetNull)
+  occurrences        Expense[]       @relation("ExpenseRecurrence")
 
+  @@unique([recurringSourceId, expenseDate])
   @@index([restaurantId, expenseDate(sort: Desc)])
   @@index([categoryId])
   @@index([status])
@@ -2527,6 +2554,9 @@ model AccountingExport {
   error        String?
   createdBy    String   @map("created_by")
   createdAt    DateTime @default(now()) @map("created_at")
+  /// BE-FIN-19: a ready export downloads any number of times; these record it.
+  downloadedAt  DateTime? @map("downloaded_at")
+  downloadCount Int       @default(0) @map("download_count")
 
   restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
 

@@ -1,36 +1,68 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
+import { EXPENSE_PAYMENT_METHODS } from '@ocopus/domain';
 import { McpContext } from '../interfaces';
+import { isDateKey } from 'src/lib/common/decorators/is-date-key.decorator';
 
+const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
+const STATUS_LIST =
+  /^(pending|approved|paid|rejected)(,(pending|approved|paid|rejected))*$/;
+
+/**
+ * Expense tools. Same rules as REST (finance-brief §3, D3, D8, D9):
+ * - reads need `expense:read` (every role that holds it may read);
+ * - adding needs `expense:create`, which ACCOUNTANT never holds (effective
+ *   permissions are capped by the role), so the accountant stays read-only;
+ * - dates are calendar dates (`YYYY-MM-DD`), ranges are validated by the
+ *   service (`FINANCE_RANGE_INVALID`), and the currency is the business's.
+ * Approving, rejecting, paying and deleting have no MCP tool.
+ */
 export function registerExpenseTools(server: McpServer, ctx: McpContext) {
   if (!ctx.hasScope('expenses')) return;
 
   if (ctx.hasPermission('expense:read')) {
     server.tool(
       'list-expenses',
-      'List expenses with optional filters (category, status, date range)',
+      'List expenses, newest date first, with optional filters (category, status, inclusive date range)',
       {
         categoryId: z.string().optional().describe('Filter by category ID'),
         status: z
           .string()
+          .regex(STATUS_LIST)
           .optional()
-          .describe('Filter by status: pending, approved, rejected, paid'),
-        startDate: z.string().optional().describe('Start date (ISO 8601)'),
-        endDate: z.string().optional().describe('End date (ISO 8601)'),
+          .describe(
+            'Status or comma list: pending, approved, paid, rejected (e.g. "approved,paid")',
+          ),
+        from: z
+          .string()
+          .regex(DATE_KEY)
+          .optional()
+          .describe('First day, YYYY-MM-DD, inclusive (send with `to`)'),
+        to: z
+          .string()
+          .regex(DATE_KEY)
+          .optional()
+          .describe('Last day, YYYY-MM-DD, inclusive (send with `from`)'),
         limit: z
           .number()
+          .int()
           .min(1)
           .max(100)
           .default(20)
           .describe('Number of results'),
-        offset: z.number().min(0).default(0).describe('Pagination offset'),
+        offset: z
+          .number()
+          .int()
+          .min(0)
+          .default(0)
+          .describe('Pagination offset'),
       },
       async (params) => {
         const result = await ctx.expenseService.findAll(ctx.businessId, {
           categoryId: params.categoryId,
-          status: params.status as any,
-          startDate: params.startDate ? new Date(params.startDate) : undefined,
-          endDate: params.endDate ? new Date(params.endDate) : undefined,
+          status: params.status,
+          from: params.from,
+          to: params.to,
           limit: params.limit,
           offset: params.offset,
         });
@@ -43,21 +75,26 @@ export function registerExpenseTools(server: McpServer, ctx: McpContext) {
 
     server.tool(
       'get-expense-summary',
-      'Get expense summary/statistics for a date range',
+      'Expense totals for an inclusive date range: pending + approved + paid, rejected apart, by category and month',
       {
-        startDate: z.string().optional().describe('Start date (ISO 8601)'),
-        endDate: z.string().optional().describe('End date (ISO 8601)'),
+        from: z
+          .string()
+          .regex(DATE_KEY)
+          .optional()
+          .describe('First day, YYYY-MM-DD (omit both for all time)'),
+        to: z
+          .string()
+          .regex(DATE_KEY)
+          .optional()
+          .describe('Last day, YYYY-MM-DD'),
       },
-      async ({ startDate, endDate }) => {
+      async ({ from, to }) => {
         const result = await ctx.expenseService.getSummary(
           ctx.businessId,
-          startDate ? new Date(startDate) : undefined,
-          endDate ? new Date(endDate) : undefined,
+          from,
+          to,
         );
-        await ctx.audit('expense.summary', 'expense', null, {
-          startDate,
-          endDate,
-        });
+        await ctx.audit('expense.summary', 'expense', null, { from, to });
         return {
           content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
         };
@@ -66,7 +103,7 @@ export function registerExpenseTools(server: McpServer, ctx: McpContext) {
 
     server.tool(
       'list-expense-categories',
-      'List all expense categories',
+      'List the active expense categories',
       {},
       async () => {
         const result = await ctx.expenseService.findAllCategories(
@@ -83,18 +120,29 @@ export function registerExpenseTools(server: McpServer, ctx: McpContext) {
   if (ctx.hasPermission('expense:create')) {
     server.tool(
       'create-expense',
-      'Record a new expense',
+      'Record a new expense. An owner’s is approved straight away; a manager’s waits for an owner, a staff member’s for a manager or owner',
       {
-        title: z.string().max(200).describe('Expense title'),
+        title: z.string().min(1).max(100).describe('Expense title'),
         categoryId: z.string().describe('Expense category ID'),
-        amount: z.number().min(0.01).max(999999.99).describe('Amount'),
-        expenseDate: z.string().describe('Date of expense (ISO 8601)'),
+        amount: z
+          .number()
+          .min(0.01)
+          .max(99_999_999.99)
+          .refine((n) => Math.abs(Math.round(n * 100) - n * 100) < 1e-6, {
+            message: 'At most 2 decimal places',
+          })
+          .describe('Amount in the business currency'),
+        expenseDate: z
+          .string()
+          .regex(DATE_KEY)
+          .refine(isDateKey, { message: 'Not a real calendar date' })
+          .describe('The day on the receipt, YYYY-MM-DD'),
         paymentMethod: z
-          .enum(['cash', 'card', 'upi', 'bank_transfer', 'other'])
+          .enum(EXPENSE_PAYMENT_METHODS)
           .describe('Payment method'),
-        description: z.string().optional().describe('Description'),
-        vendorName: z.string().optional().describe('Vendor name'),
-        receiptNumber: z.string().optional().describe('Receipt number'),
+        description: z.string().max(500).optional().describe('Description'),
+        vendorName: z.string().max(100).optional().describe('Vendor name'),
+        receiptNumber: z.string().max(50).optional().describe('Receipt number'),
       },
       async (params) => {
         const result = await ctx.expenseService.create(
@@ -108,12 +156,13 @@ export function registerExpenseTools(server: McpServer, ctx: McpContext) {
             description: params.description,
             vendorName: params.vendorName,
             receiptNumber: params.receiptNumber,
-          } as any,
+          },
           ctx.userId,
         );
         await ctx.audit('expense.create', 'expense', result.id, {
           title: params.title,
           amount: params.amount,
+          expenseDate: params.expenseDate,
         });
         return {
           content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],

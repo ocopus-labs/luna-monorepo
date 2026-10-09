@@ -11,10 +11,16 @@ import {
   Res,
   HttpCode,
   HttpStatus,
-  Logger,
   UsePipes,
   ValidationPipe,
 } from '@nestjs/common';
+import {
+  ApiBody,
+  ApiCreatedResponse,
+  ApiOkResponse,
+  ApiProduces,
+  ApiQuery,
+} from '@nestjs/swagger';
 import { Response } from 'express';
 import { Session } from '@thallesp/nestjs-better-auth';
 import { ExpenseService } from './expense.service';
@@ -23,9 +29,24 @@ import {
   UpdateExpenseCategoryDto,
   CreateExpenseDto,
   UpdateExpenseDto,
+  UpdateExpenseRecurrenceDto,
   ApproveExpenseDto,
   RejectExpenseDto,
   MarkAsPaidDto,
+  ExpenseListQueryDto,
+  ExpenseSummaryQueryDto,
+  ExpenseExportQueryDto,
+  ExpensePageQueryDto,
+  ExpenseListResponseDto,
+  ExpensePendingResponseDto,
+  ExpenseResponseDto,
+  ExpenseMutationResponseDto,
+  ExpenseMessageResponseDto,
+  ExpenseSummaryResponseDto,
+  ExpenseCategoryListResponseDto,
+  ExpenseCategoryResponseDto,
+  ExpenseCategoryMutationResponseDto,
+  ExpenseCategoryDeleteResponseDto,
 } from './dto';
 import {
   BusinessRoles,
@@ -35,64 +56,105 @@ import {
   clampPagination,
   UserSession,
 } from 'src/lib/common';
+import { formatDateOnlyInTz } from 'src/lib/common/utils/date.util';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
-import { ExpenseStatus } from './interfaces';
 
+/** Add an expense: everyone who works the floor, never the accountant (D3). */
+const EXPENSE_CREATE_ROLES = [
+  USER_ROLES.SUPER_ADMIN,
+  USER_ROLES.FRANCHISE_OWNER,
+  USER_ROLES.RESTAURANT_OWNER,
+  USER_ROLES.MANAGER,
+  USER_ROLES.STAFF,
+] as const;
+
+/** Edit, approve, reject, the queue, categories: MANAGER+ (BE-FIN-29 adds SA). */
+const EXPENSE_MANAGE_ROLES = [
+  USER_ROLES.SUPER_ADMIN,
+  USER_ROLES.FRANCHISE_OWNER,
+  USER_ROLES.RESTAURANT_OWNER,
+  USER_ROLES.MANAGER,
+] as const;
+
+/** Mark paid, delete: owners. */
+const EXPENSE_OWNER_ROLES = [
+  USER_ROLES.SUPER_ADMIN,
+  USER_ROLES.FRANCHISE_OWNER,
+  USER_ROLES.RESTAURANT_OWNER,
+] as const;
+
+/** Export: MANAGER+ and ACCOUNTANT (D3). */
+const EXPENSE_EXPORT_ROLES = [
+  ...EXPENSE_MANAGE_ROLES,
+  USER_ROLES.ACCOUNTANT,
+] as const;
+
+type AuditRequest = {
+  businessUser?: { role?: string };
+  ip?: string;
+  headers?: Record<string, string | string[] | undefined>;
+};
+
+const ctxOf = (req: AuditRequest) => {
+  const ua = req?.headers?.['user-agent'];
+  return {
+    ipAddress: req?.ip,
+    userAgent: Array.isArray(ua) ? ua[0] : ua,
+  };
+};
+
+/**
+ * Expenses (PRD 13 §5.3). Reads are open to every member of a business with
+ * the `expenses` feature; writes per the role matrix in finance-brief §3
+ * (ACCOUNTANT is read-only and may export, D3).
+ */
 @Controller('business/:businessId/expenses')
 @UsePipes(new ValidationPipe({ transform: true }))
 @Sanitize()
 @RequireBusinessFeature('expenses')
 export class ExpenseController {
-  private readonly logger = new Logger(ExpenseController.name);
-
   constructor(private expenseService: ExpenseService) {}
 
   // ============ CATEGORY ENDPOINTS ============
 
   @Post('categories')
-  @BusinessRoles(
-    USER_ROLES.RESTAURANT_OWNER,
-    USER_ROLES.FRANCHISE_OWNER,
-    USER_ROLES.MANAGER,
-  )
+  @ApiCreatedResponse({ type: ExpenseCategoryMutationResponseDto })
+  @BusinessRoles(...EXPENSE_MANAGE_ROLES)
   async createCategory(
     @Param('businessId') businessId: string,
     @Body() dto: CreateExpenseCategoryDto,
     @Session() session: UserSession,
-    @Req() req: any,
+    @Req() req: AuditRequest,
   ) {
     const category = await this.expenseService.createCategory(
       businessId,
       dto,
       session.user.id,
-      { ipAddress: req.ip, userAgent: req.headers['user-agent'] },
+      ctxOf(req),
     );
-
-    return {
-      message: 'Expense category created successfully',
-      category,
-    };
+    return { message: 'Expense category created', category };
   }
 
+  /** Active categories; `all=true` includes hidden ones (the categories dialog). */
   @Get('categories')
+  @ApiOkResponse({ type: ExpenseCategoryListResponseDto })
+  @ApiQuery({ name: 'all', required: false, enum: ['true', 'false'] })
   async findAllCategories(
     @Param('businessId') businessId: string,
-    @Query('all') all: string | undefined,
-    @Session() session: UserSession,
+    @Query('all') all?: string,
   ) {
     const categories = await this.expenseService.findAllCategories(
       businessId,
       all !== 'true',
     );
-
     return { categories };
   }
 
   @Get('categories/:id')
+  @ApiOkResponse({ type: ExpenseCategoryResponseDto })
   async findCategoryById(
     @Param('businessId') businessId: string,
     @Param('id') id: string,
-    @Session() session: UserSession,
   ) {
     const category = await this.expenseService.findCategoryByIdOrFail(
       businessId,
@@ -102,323 +164,362 @@ export class ExpenseController {
   }
 
   @Patch('categories/:id')
-  @BusinessRoles(
-    USER_ROLES.RESTAURANT_OWNER,
-    USER_ROLES.FRANCHISE_OWNER,
-    USER_ROLES.MANAGER,
-  )
+  @ApiOkResponse({ type: ExpenseCategoryMutationResponseDto })
+  @BusinessRoles(...EXPENSE_MANAGE_ROLES)
   async updateCategory(
     @Param('businessId') businessId: string,
     @Param('id') id: string,
     @Body() dto: UpdateExpenseCategoryDto,
     @Session() session: UserSession,
-    @Req() req: any,
+    @Req() req: AuditRequest,
   ) {
     const category = await this.expenseService.updateCategory(
       businessId,
       id,
       dto,
       session.user.id,
-      { ipAddress: req.ip, userAgent: req.headers['user-agent'] },
+      ctxOf(req),
     );
-
-    return {
-      message: 'Expense category updated successfully',
-      category,
-    };
+    return { message: 'Expense category updated', category };
   }
 
+  /** Hidden (soft) when expenses use it, deleted otherwise. */
   @Delete('categories/:id')
   @HttpCode(HttpStatus.OK)
-  @BusinessRoles(USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER)
+  @ApiOkResponse({ type: ExpenseCategoryDeleteResponseDto })
+  @BusinessRoles(...EXPENSE_OWNER_ROLES)
   async deleteCategory(
     @Param('businessId') businessId: string,
     @Param('id') id: string,
     @Session() session: UserSession,
-    @Req() req: any,
+    @Req() req: AuditRequest,
   ) {
-    await this.expenseService.deleteCategory(businessId, id, session.user.id, {
-      ipAddress: req.ip,
-      userAgent: req.headers['user-agent'],
-    });
-
+    const { outcome } = await this.expenseService.deleteCategory(
+      businessId,
+      id,
+      session.user.id,
+      ctxOf(req),
+    );
     return {
-      message: 'Expense category deleted successfully',
+      message:
+        outcome === 'hidden'
+          ? 'Expense category hidden: expenses still use it'
+          : 'Expense category deleted',
+      outcome,
     };
   }
 
   // ============ EXPENSE ENDPOINTS ============
 
   @Post()
-  @BusinessRoles(
-    USER_ROLES.RESTAURANT_OWNER,
-    USER_ROLES.FRANCHISE_OWNER,
-    USER_ROLES.MANAGER,
-    USER_ROLES.STAFF,
-  )
+  @ApiCreatedResponse({ type: ExpenseMutationResponseDto })
+  @BusinessRoles(...EXPENSE_CREATE_ROLES)
   async create(
     @Param('businessId') businessId: string,
     @Body() dto: CreateExpenseDto,
     @Session() session: UserSession,
-    @Req() req: any,
+    @Req() req: AuditRequest,
   ) {
     const expense = await this.expenseService.create(
       businessId,
       dto,
       session.user.id,
-      {
-        ipAddress: req.ip,
-        userAgent: req.headers['user-agent'],
-      },
+      ctxOf(req),
+      req?.businessUser?.role,
     );
-
     return {
-      message: 'Expense created successfully',
+      message:
+        expense.status === 'approved'
+          ? 'Expense added and approved'
+          : 'Expense added',
       expense,
     };
   }
 
+  /**
+   * A page of expenses (newest date first) with per-status counts for the
+   * tabs. `from`/`to` are inclusive calendar dates (BE-FIN-05, D9).
+   */
   @Get()
+  @ApiOkResponse({ type: ExpenseListResponseDto })
   async findAll(
     @Param('businessId') businessId: string,
-    @Query('categoryId') categoryId: string | undefined,
-    @Query('status') status: ExpenseStatus | undefined,
-    @Query('startDate') startDate: string | undefined,
-    @Query('endDate') endDate: string | undefined,
-    @Query('limit') limit?: string,
-    @Query('offset') offset?: string,
-    @Session() session?: UserSession,
+    @Query() query: ExpenseListQueryDto,
   ) {
-    const pagination = clampPagination(limit, offset);
-    const result = await this.expenseService.findAll(businessId, {
-      categoryId,
-      status,
-      startDate: startDate ? new Date(startDate) : undefined,
-      endDate: endDate ? new Date(endDate) : undefined,
+    const pagination = clampPagination(query.limit, query.offset);
+    return this.expenseService.findAll(businessId, {
+      categoryId: query.categoryId,
+      status: query.status,
+      from: query.from ?? query.startDate,
+      to: query.to ?? query.endDate,
       limit: pagination.limit,
       offset: pagination.offset,
     });
-
-    return result;
   }
 
+  /**
+   * CSV of expenses (BE-FIN-16): every matching row (413 `EXPORT_TOO_LARGE`
+   * past the limit), `status` as a comma list, calendar dates, currency
+   * column. ACCOUNTANT may download it (D3).
+   */
   @Get('export')
-  @BusinessRoles(
-    USER_ROLES.SUPER_ADMIN,
-    USER_ROLES.FRANCHISE_OWNER,
-    USER_ROLES.RESTAURANT_OWNER,
-    USER_ROLES.MANAGER,
-  )
+  @ApiProduces('text/csv')
+  @ApiOkResponse({
+    description: 'CSV of the matching expenses.',
+    content: { 'text/csv': { schema: { type: 'string' } } },
+  })
+  @BusinessRoles(...EXPENSE_EXPORT_ROLES)
   async exportExpenses(
     @Param('businessId') businessId: string,
-    @Query('categoryId') categoryId?: string,
-    @Query('status') status?: ExpenseStatus,
-    @Query('startDate') startDate?: string,
-    @Query('endDate') endDate?: string,
-    @Res() res?: Response,
+    @Query() query: ExpenseExportQueryDto,
+    @Session() session: UserSession,
+    @Req() req: AuditRequest,
+    @Res() res: Response,
   ) {
-    const result = await this.expenseService.findAll(businessId, {
-      categoryId,
-      status,
-      startDate: startDate ? new Date(startDate) : undefined,
-      endDate: endDate ? new Date(endDate) : undefined,
-      limit: 10000,
-      offset: 0,
-    });
+    const { rows, range, timeZone } = await this.expenseService.exportExpenses(
+      businessId,
+      {
+        categoryId: query.categoryId,
+        status: query.status,
+        from: query.from ?? query.startDate,
+        to: query.to ?? query.endDate,
+      },
+    );
 
-    const expenses = result.expenses || [];
     const headers = [
       'Date',
       'Title',
       'Category',
       'Vendor',
+      'Receipt no.',
+      'Payment method',
+      'Status',
+      'Currency',
       'Amount',
       'Tax',
-      'Payment Method',
-      'Status',
+      'Added by',
+      'Approved by',
+      'Repeats',
     ];
-    const rows = expenses.map((e: any) => [
-      e.expenseDate ? new Date(e.expenseDate).toISOString().split('T')[0] : '',
-      e.title || '',
-      e.category?.name || '',
-      e.vendorName || '',
-      e.amount ?? 0,
-      e.taxAmount ?? 0,
-      e.paymentMethod || '',
-      e.status || '',
+    const csvRows = rows.map((e) => [
+      e.expenseDate,
+      e.title,
+      e.category.name,
+      e.vendorName ?? '',
+      e.receiptNumber ?? '',
+      e.paymentMethod,
+      e.status,
+      e.currency,
+      e.amount.toFixed(2),
+      e.taxAmount === null ? '' : e.taxAmount.toFixed(2),
+      e.createdBy.name ?? '',
+      e.status === 'approved' || e.status === 'paid'
+        ? (e.approvedBy?.name ?? '')
+        : '',
+      e.isRecurring ? (e.recurringFrequency ?? '') : '',
     ]);
 
-    const csv = generateCsv(headers, rows);
+    const csv = generateCsv(headers, csvRows);
+    // BE-FIN-30: who exported which range, never the rows themselves.
+    await this.expenseService.recordExport({
+      restaurantId: businessId,
+      userId: session.user.id,
+      kind: 'expenses',
+      from: range?.from ?? null,
+      to: range?.to ?? null,
+      format: 'csv',
+      rows: rows.length,
+      ...ctxOf(req),
+    });
+    const stamp = range
+      ? `${range.from}_to_${range.to}`
+      : formatDateOnlyInTz(new Date(), timeZone);
     res.set({
-      'Content-Type': 'text/csv',
-      'Content-Disposition': `attachment; filename="expenses-${new Date().toISOString().split('T')[0]}.csv"`,
+      'Content-Type': 'text/csv; charset=utf-8',
+      'Content-Disposition': `attachment; filename="expenses-${stamp}.csv"`,
+      'Cache-Control': 'no-store',
     });
     return res.send(csv);
   }
 
+  /**
+   * Totals for a range (BE-FIN-08): pending + approved + paid, rejected
+   * apart, by category and by month. Omit `from`/`to` for all time.
+   */
   @Get('summary')
+  @ApiOkResponse({ type: ExpenseSummaryResponseDto })
   async getSummary(
     @Param('businessId') businessId: string,
-    @Query('startDate') startDate: string | undefined,
-    @Query('endDate') endDate: string | undefined,
-    @Session() session: UserSession,
+    @Query() query: ExpenseSummaryQueryDto,
   ) {
     const summary = await this.expenseService.getSummary(
       businessId,
-      startDate ? new Date(startDate) : undefined,
-      endDate ? new Date(endDate) : undefined,
+      query.from ?? query.startDate,
+      query.to ?? query.endDate,
     );
-
     return { summary };
   }
 
+  /** The approval queue, oldest first, paged (BE-FIN-33). */
   @Get('pending')
-  @BusinessRoles(
-    USER_ROLES.RESTAURANT_OWNER,
-    USER_ROLES.FRANCHISE_OWNER,
-    USER_ROLES.MANAGER,
-  )
+  @ApiOkResponse({ type: ExpensePendingResponseDto })
+  @BusinessRoles(...EXPENSE_MANAGE_ROLES)
   async getPending(
     @Param('businessId') businessId: string,
-    @Session() session: UserSession,
+    @Query() query: ExpensePageQueryDto,
   ) {
-    const expenses = await this.expenseService.findAll(businessId, {
-      status: 'pending',
-    });
-
-    return { expenses };
+    const pagination = clampPagination(query.limit, query.offset);
+    return this.expenseService.findPending(businessId, pagination);
   }
 
   @Get(':id')
+  @ApiOkResponse({ type: ExpenseResponseDto })
   async findById(
     @Param('businessId') businessId: string,
     @Param('id') id: string,
-    @Session() session: UserSession,
   ) {
     const expense = await this.expenseService.findByIdOrFail(businessId, id);
     return { expense };
   }
 
+  /** Edit a pending expense (whitelisted fields, conditional write). */
   @Patch(':id')
-  @BusinessRoles(
-    USER_ROLES.RESTAURANT_OWNER,
-    USER_ROLES.FRANCHISE_OWNER,
-    USER_ROLES.MANAGER,
-  )
+  @ApiOkResponse({ type: ExpenseMutationResponseDto })
+  @BusinessRoles(...EXPENSE_MANAGE_ROLES)
   async update(
     @Param('businessId') businessId: string,
     @Param('id') id: string,
     @Body() dto: UpdateExpenseDto,
     @Session() session: UserSession,
-    @Req() req: any,
+    @Req() req: AuditRequest,
   ) {
     const expense = await this.expenseService.update(
       businessId,
       id,
       dto,
       session.user.id,
-      { ipAddress: req.ip, userAgent: req.headers['user-agent'] },
+      ctxOf(req),
+      req?.businessUser?.role,
     );
+    return { message: 'Expense updated', expense };
+  }
 
+  /** Stop or shorten a repeating expense, approved ones included (BE-FIN-13). */
+  @Patch(':id/recurring')
+  @ApiOkResponse({ type: ExpenseMutationResponseDto })
+  @BusinessRoles(...EXPENSE_MANAGE_ROLES)
+  async updateRecurrence(
+    @Param('businessId') businessId: string,
+    @Param('id') id: string,
+    @Body() dto: UpdateExpenseRecurrenceDto,
+    @Session() session: UserSession,
+    @Req() req: AuditRequest,
+  ) {
+    const expense = await this.expenseService.updateRecurrence(
+      businessId,
+      id,
+      dto,
+      session.user.id,
+      ctxOf(req),
+    );
     return {
-      message: 'Expense updated successfully',
+      message:
+        dto.isRecurring === false
+          ? 'Expense no longer repeats'
+          : 'Repeat updated',
       expense,
     };
   }
 
+  /** Approve a pending expense; never your own (403 EXPENSE_SELF_APPROVAL). */
   @Post(':id/approve')
-  @BusinessRoles(
-    USER_ROLES.RESTAURANT_OWNER,
-    USER_ROLES.FRANCHISE_OWNER,
-    USER_ROLES.MANAGER,
-  )
+  @HttpCode(HttpStatus.OK)
+  @ApiBody({ type: ApproveExpenseDto, required: false })
+  @ApiOkResponse({ type: ExpenseMutationResponseDto })
+  @BusinessRoles(...EXPENSE_MANAGE_ROLES)
   async approve(
     @Param('businessId') businessId: string,
     @Param('id') id: string,
     @Body() dto: ApproveExpenseDto,
     @Session() session: UserSession,
-    @Req() req: any,
+    @Req() req: AuditRequest,
   ) {
     const expense = await this.expenseService.approve(
       businessId,
       id,
       session.user.id,
       dto.notes,
-      { ipAddress: req.ip, userAgent: req.headers['user-agent'] },
+      ctxOf(req),
+      dto.expectedUpdatedAt,
+      req?.businessUser?.role,
     );
-
-    return {
-      message: 'Expense approved successfully',
-      expense,
-    };
+    return { message: 'Expense approved', expense };
   }
 
+  /** Reject a pending expense with a reason; never your own. */
   @Post(':id/reject')
-  @BusinessRoles(
-    USER_ROLES.RESTAURANT_OWNER,
-    USER_ROLES.FRANCHISE_OWNER,
-    USER_ROLES.MANAGER,
-  )
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: ExpenseMutationResponseDto })
+  @BusinessRoles(...EXPENSE_MANAGE_ROLES)
   async reject(
     @Param('businessId') businessId: string,
     @Param('id') id: string,
     @Body() dto: RejectExpenseDto,
     @Session() session: UserSession,
-    @Req() req: any,
+    @Req() req: AuditRequest,
   ) {
     const expense = await this.expenseService.reject(
       businessId,
       id,
       session.user.id,
       dto.reason,
-      { ipAddress: req.ip, userAgent: req.headers['user-agent'] },
+      ctxOf(req),
+      dto.expectedUpdatedAt,
+      req?.businessUser?.role,
     );
-
-    return {
-      message: 'Expense rejected',
-      expense,
-    };
+    return { message: 'Expense rejected', expense };
   }
 
   @Post(':id/mark-paid')
-  @BusinessRoles(USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER)
+  @HttpCode(HttpStatus.OK)
+  @ApiBody({ type: MarkAsPaidDto, required: false })
+  @ApiOkResponse({ type: ExpenseMutationResponseDto })
+  @BusinessRoles(...EXPENSE_OWNER_ROLES)
   async markAsPaid(
     @Param('businessId') businessId: string,
     @Param('id') id: string,
     @Body() dto: MarkAsPaidDto,
     @Session() session: UserSession,
-    @Req() req: any,
+    @Req() req: AuditRequest,
   ) {
     const expense = await this.expenseService.markAsPaid(
       businessId,
       id,
       session.user.id,
       dto.notes,
-      { ipAddress: req.ip, userAgent: req.headers['user-agent'] },
+      ctxOf(req),
+      dto.expectedUpdatedAt,
     );
-
-    return {
-      message: 'Expense marked as paid',
-      expense,
-    };
+    return { message: 'Expense marked as paid', expense };
   }
 
+  /** Pending or rejected only (409 EXPENSE_NOT_DELETABLE otherwise, D8). */
   @Delete(':id')
   @HttpCode(HttpStatus.OK)
-  @BusinessRoles(USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER)
+  @ApiOkResponse({ type: ExpenseMessageResponseDto })
+  @BusinessRoles(...EXPENSE_OWNER_ROLES)
   async delete(
     @Param('businessId') businessId: string,
     @Param('id') id: string,
     @Session() session: UserSession,
-    @Req() req: any,
+    @Req() req: AuditRequest,
   ) {
-    await this.expenseService.delete(businessId, id, session.user.id, {
-      ipAddress: req.ip,
-      userAgent: req.headers['user-agent'],
-    });
-
-    return {
-      message: 'Expense deleted successfully',
-    };
+    await this.expenseService.delete(
+      businessId,
+      id,
+      session.user.id,
+      ctxOf(req),
+    );
+    return { message: 'Expense deleted' };
   }
 }

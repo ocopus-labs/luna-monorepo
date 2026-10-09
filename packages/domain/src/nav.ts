@@ -240,7 +240,9 @@ export const NAV_ITEMS: readonly NavItem[] = [
     label: 'Payments',
     path: '/payments',
     icon: 'Wallet',
-    route: biz('payments'),
+    // The summary, not the list: STAFF may read the list only as their own
+    // shift (D12) and get no Payments entry, which the summary's roles say.
+    route: biz('payments/summary'),
   },
   {
     id: 'cash-drawer',
@@ -258,6 +260,23 @@ export const NAV_ITEMS: readonly NavItem[] = [
     icon: 'Receipt',
     feature: 'expenses',
     route: biz('expenses'),
+  },
+  {
+    id: 'gst',
+    group: 'finance',
+    label: 'GST',
+    path: '/gst',
+    icon: 'ReceiptIndianRupee',
+    // The shell shows it only for a GST-registered business (finance-brief §2.1).
+    route: biz('tax/gst-summary'),
+  },
+  {
+    id: 'exports',
+    group: 'finance',
+    label: 'Exports',
+    path: '/exports',
+    icon: 'FileDown',
+    route: biz('accounting/exports'),
   },
   {
     id: 'analytics',

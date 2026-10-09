@@ -6,6 +6,7 @@ import {
   supersedePendingSelfReport,
 } from './order-payment.util';
 import { clearGatewayAttempts } from './gateway-attempt.util';
+import { invoicedAtStamp } from './order-payment-state.util';
 
 /**
  * Apply money a payment gateway has actually captured (Razorpay, Stripe, Dodo)
@@ -254,6 +255,7 @@ export async function settleGatewayPayment(
           paymentStatus,
           auditTrail: auditTrail as Prisma.InputJsonValue[],
           ...(invoiceNumber && { invoiceNumber }),
+          ...(becamePaid ? invoicedAtStamp(paymentStatus, fresh) : {}),
         },
       });
 

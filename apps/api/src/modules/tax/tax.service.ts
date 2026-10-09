@@ -3,6 +3,7 @@ import {
   Logger,
   NotFoundException,
   BadRequestException,
+  ConflictException,
 } from '@nestjs/common';
 import {
   assertSettingsVersion,
@@ -12,50 +13,63 @@ import {
 import { settingsVersionOf } from '@ocopus/domain';
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
-import type { TaxSettings, TaxRegime, TaxBreakdown } from './interfaces';
+import type { TaxSettings, TaxRegime } from './interfaces';
 import { DEFAULT_TAX_SETTINGS } from './interfaces';
 import { REGIME_CONFIGS } from './utils/regime-config';
 import { validateRegistrationNumber } from './utils/tax-validators';
 import { assignInvoiceNumberInTx } from './utils/invoice-number';
+import { loadCreditNotes, type CreditNoteSummary } from './utils/credit-notes';
 import {
-  loadCreditNotes,
-  netTaxLiabilityLabel,
-  type CreditNoteSummary,
-} from './utils/credit-notes';
-import { INVOICED_PAYMENT_STATUSES } from 'src/lib/payments';
+  buildGstReturn,
+  type GstFigures,
+  type GstHsnRow,
+  type GstRateSlab,
+  type GstReturn,
+} from './utils/gst-return';
+import { loadBuyers, loadReturnInvoices } from './utils/return-data';
+import {
+  businessFinanceContext,
+  parseFinanceRange,
+  type FinanceRange,
+} from 'src/lib/common/utils/finance-range.util';
+import { financialYearFor } from './utils/invoice-number';
 
-export interface GstHsnSummaryEntry {
-  hsnCode: string;
-  description: string;
-  quantity: number;
-  taxableValue: number;
-  rate: number;
-  cgst: number;
-  sgst: number;
-  igst: number;
-  totalTax: number;
-}
+export type GstHsnSummaryEntry = GstHsnRow;
 
+/** The GST summary for a period (finance-brief §5.4, FIN-FR-47..50). */
 export interface GstSummary {
-  period: { startDate: string; endDate: string };
+  period: {
+    /** Legacy names of `from` / `to`. */
+    startDate: string;
+    endDate: string;
+    /** First and last day, inclusive, `YYYY-MM-DD` in `timeZone`. */
+    from: string;
+    to: string;
+    timeZone: string;
+  };
+  currency: string;
+  /** When these figures were computed. */
+  asOf: string;
+  /** Invoices: settled orders dated by `invoicedAt` (D10). */
   orderCount: number;
+  invoiceValue: number;
+  /** After discount, service charge included (BE-FIN-06). */
   totalTaxableValue: number;
   cgstCollected: number;
   sgstCollected: number;
   igstCollected: number;
+  /** Components other than CGST/SGST/IGST (cess). */
+  otherTaxCollected: number;
   totalTaxCollected: number;
-  rateSummary: Array<{
-    rate: number;
-    taxableValue: number;
-    cgst: number;
-    sgst: number;
-    igst: number;
-    totalTax: number;
-    orderCount: number;
-  }>;
+  /** Per line rate (BE-FIN-27). */
+  rateSummary: Array<GstRateSlab & { orderCount: number }>;
   hsnSummary: GstHsnSummaryEntry[];
+  /** GSTR-1 split: registered buyers, B2C large, B2C small. */
+  supplies: GstReturn['supplies'];
   /** Completed refunds in the period, reported as credit notes. */
   creditNotes: CreditNoteSummary;
+  /** Invoices minus credit notes. */
+  net: GstFigures;
   /** Tax on invoices minus tax on credit notes (may be negative). */
   netTaxLiability: number;
   /** 'adjustment carried forward' when netTaxLiability is negative. */
@@ -201,7 +215,11 @@ export class TaxService {
       throw new BadRequestException('Tax is not enabled for this business');
     }
 
-    const fy = this.getCurrentFinancialYear(taxSettings.financialYearStart);
+    const { timeZone } = await businessFinanceContext(this.prisma, businessId);
+    const fy = this.getCurrentFinancialYear(
+      taxSettings.financialYearStart,
+      timeZone,
+    );
     const prefix = taxSettings.invoicePrefix || 'INV';
 
     const result = await this.prisma.$transaction(async (tx) => {
@@ -242,20 +260,9 @@ export class TaxService {
     return assignInvoiceNumberInTx(tx, businessId);
   }
 
-  getCurrentFinancialYear(startMonth: number): string {
-    const now = new Date();
-    const currentMonth = now.getMonth() + 1; // 1-based
-    const currentYear = now.getFullYear();
-
-    if (startMonth === 1) {
-      return String(currentYear);
-    }
-
-    // For non-January starts (e.g., April for India)
-    if (currentMonth >= startMonth) {
-      return `${currentYear}-${String(currentYear + 1).slice(2)}`;
-    }
-    return `${currentYear - 1}-${String(currentYear).slice(2)}`;
+  /** The current financial year, in the business timezone when given (D10). */
+  getCurrentFinancialYear(startMonth: number, timeZone?: string): string {
+    return financialYearFor(startMonth, new Date(), timeZone);
   }
 
   private formatInvoiceNumber(prefix: string, fy: string, seq: number): string {
@@ -265,182 +272,93 @@ export class TaxService {
 
   async getGstSummary(
     businessId: string,
-    startDate: string,
-    endDate: string,
+    from: string | undefined,
+    to: string | undefined,
   ): Promise<GstSummary> {
-    if (!startDate || !endDate) {
-      throw new BadRequestException('startDate and endDate are required');
-    }
-
-    const from = new Date(startDate);
-    const to = new Date(endDate);
-    to.setHours(23, 59, 59, 999);
-
-    if (isNaN(from.getTime()) || isNaN(to.getTime())) {
-      throw new BadRequestException('Invalid date range');
-    }
-
-    const restaurant = await this.prisma.restaurant.findUnique({
-      where: { id: businessId },
-      select: { id: true },
-    });
-    if (!restaurant) {
-      throw new NotFoundException('Business not found');
-    }
-
-    // Invoices: every settled order, refunded or not, at invoice value.
-    // Refunds are reported separately as credit notes (below).
-    const orders = await this.prisma.order.findMany({
-      where: {
-        restaurantId: businessId,
-        paymentStatus: { in: [...INVOICED_PAYMENT_STATUSES] },
-        createdAt: { gte: from, lte: to },
-        deletedAt: null,
-      },
-      select: {
-        id: true,
-        pricing: true,
-      },
-    });
-
-    let totalTaxableValue = 0;
-    let cgstCollected = 0;
-    let sgstCollected = 0;
-    let igstCollected = 0;
-    let totalTaxCollected = 0;
-
-    const rateMap = new Map<
-      number,
-      {
-        taxableValue: number;
-        cgst: number;
-        sgst: number;
-        igst: number;
-        totalTax: number;
-        orderCount: number;
-      }
-    >();
-
-    const hsnMap = new Map<string, GstHsnSummaryEntry>();
-
-    for (const order of orders) {
-      const pricing = order.pricing as unknown as {
-        subtotal: number;
-        taxRate: number;
-        taxAmount: number;
-        total: number;
-        taxBreakdown?: TaxBreakdown;
-      };
-
-      if (!pricing) continue;
-
-      const subtotal = pricing.subtotal || 0;
-      const taxAmount = pricing.taxAmount || 0;
-      const breakdown = pricing.taxBreakdown;
-
-      totalTaxableValue += subtotal;
-      totalTaxCollected += taxAmount;
-
-      const componentTotals = breakdown?.componentTotals || {};
-      const cgst = componentTotals['CGST'] || 0;
-      const sgst = componentTotals['SGST'] || 0;
-      const igst = componentTotals['IGST'] || 0;
-
-      cgstCollected += cgst;
-      sgstCollected += sgst;
-      igstCollected += igst;
-
-      const rate = pricing.taxRate || 0;
-      const existing = rateMap.get(rate);
-      if (existing) {
-        existing.taxableValue += subtotal;
-        existing.cgst += cgst;
-        existing.sgst += sgst;
-        existing.igst += igst;
-        existing.totalTax += taxAmount;
-        existing.orderCount += 1;
-      } else {
-        rateMap.set(rate, {
-          taxableValue: subtotal,
-          cgst,
-          sgst,
-          igst,
-          totalTax: taxAmount,
-          orderCount: 1,
-        });
-      }
-
-      // HSN breakdown from tax breakdown items
-      if (breakdown?.items) {
-        for (const item of breakdown.items) {
-          const hsnCode = item.taxCode || 'NA';
-          let hsnEntry = hsnMap.get(hsnCode);
-          if (!hsnEntry) {
-            hsnEntry = {
-              hsnCode,
-              description: item.itemName,
-              quantity: 0,
-              taxableValue: 0,
-              rate: item.taxRate,
-              cgst: 0,
-              sgst: 0,
-              igst: 0,
-              totalTax: 0,
-            };
-            hsnMap.set(hsnCode, hsnEntry);
-          }
-          hsnEntry.quantity += 1;
-          hsnEntry.taxableValue += item.taxableValue;
-          for (const comp of item.components) {
-            if (comp.name === 'CGST') hsnEntry.cgst += comp.amount;
-            else if (comp.name === 'SGST') hsnEntry.sgst += comp.amount;
-            else if (comp.name === 'IGST') hsnEntry.igst += comp.amount;
-          }
-          hsnEntry.totalTax += item.totalTax;
-        }
-      }
-    }
-
-    const round = (v: number) => Math.round(v * 100) / 100;
-    const creditNotes = await loadCreditNotes(
+    const { timeZone, currency } = await businessFinanceContext(
       this.prisma,
       businessId,
-      from,
-      to,
     );
+    const range = parseFinanceRange(from, to, timeZone);
+    const settings = await this.getSettings(businessId);
+    if (!settings.enabled || settings.regime !== 'gst_india') {
+      throw new ConflictException({
+        code: 'GST_NOT_ENABLED',
+        message:
+          'GST is for GST-registered businesses. Turn on GST in Settings → Tax.',
+        details: { regime: settings.enabled ? settings.regime : null },
+      });
+    }
 
+    const ret = await this.loadGstReturn(businessId, range, settings, currency);
     return {
-      period: { startDate, endDate },
-      creditNotes,
-      netTaxLiability: round(totalTaxCollected - creditNotes.totalTax),
-      netTaxLiabilityLabel: netTaxLiabilityLabel(
-        round(totalTaxCollected - creditNotes.totalTax),
-      ),
-      orderCount: orders.length,
-      totalTaxableValue: round(totalTaxableValue),
-      cgstCollected: round(cgstCollected),
-      sgstCollected: round(sgstCollected),
-      igstCollected: round(igstCollected),
-      totalTaxCollected: round(totalTaxCollected),
-      rateSummary: Array.from(rateMap.entries())
-        .map(([rate, data]) => ({
-          rate,
-          taxableValue: round(data.taxableValue),
-          cgst: round(data.cgst),
-          sgst: round(data.sgst),
-          igst: round(data.igst),
-          totalTax: round(data.totalTax),
-          orderCount: data.orderCount,
-        }))
-        .sort((a, b) => a.rate - b.rate),
-      hsnSummary: Array.from(hsnMap.values()).map((h) => ({
-        ...h,
-        taxableValue: round(h.taxableValue),
-        cgst: round(h.cgst),
-        sgst: round(h.sgst),
-        igst: round(h.igst),
-        totalTax: round(h.totalTax),
+      period: {
+        startDate: range.from,
+        endDate: range.to,
+        from: range.from,
+        to: range.to,
+        timeZone,
+      },
+      currency,
+      asOf: new Date().toISOString(),
+      orderCount: ret.invoices.invoiceCount,
+      invoiceValue: ret.invoices.invoiceValue,
+      totalTaxableValue: ret.invoices.taxableValue,
+      cgstCollected: ret.invoices.cgst,
+      sgstCollected: ret.invoices.sgst,
+      igstCollected: ret.invoices.igst,
+      otherTaxCollected: ret.invoices.otherTax,
+      totalTaxCollected: ret.invoices.totalTax,
+      rateSummary: ret.rateSummary.map((r) => ({
+        ...r,
+        orderCount: r.invoiceCount,
       })),
+      hsnSummary: ret.hsnSummary,
+      supplies: ret.supplies,
+      creditNotes: ret.creditNotes,
+      net: ret.net,
+      netTaxLiability: ret.netTaxLiability,
+      netTaxLiabilityLabel: ret.netTaxLiabilityLabel,
     };
+  }
+
+  /**
+   * The GST return for `range` (BE-FIN-21): the one aggregation the summary
+   * and the tax export both serialise, so they agree to the paisa. Invoices
+   * are settled orders in the business currency dated by `invoicedAt` (D10;
+   * an order not yet stamped falls back to its creation); buyers' GSTINs are
+   * decrypted only to split B2B from B2C.
+   */
+  async loadGstReturn(
+    businessId: string,
+    range: FinanceRange,
+    settings: TaxSettings,
+    currency: string,
+  ): Promise<GstReturn> {
+    const invoices = await loadReturnInvoices(
+      this.prisma,
+      businessId,
+      range,
+      currency,
+    );
+    const buyers = await loadBuyers(
+      this.prisma,
+      businessId,
+      invoices.map((o) => o.customerId),
+    );
+    const creditNotes = await loadCreditNotes(this.prisma, businessId, {
+      start: range.start,
+      end: range.end,
+      timeZone: range.timeZone,
+      currency,
+    });
+    return buildGstReturn({
+      invoices,
+      creditNotes,
+      buyers,
+      timeZone: range.timeZone,
+      placeOfSupply:
+        settings.gstConfig?.placeOfSupply || settings.regionCode || '',
+    });
   }
 }

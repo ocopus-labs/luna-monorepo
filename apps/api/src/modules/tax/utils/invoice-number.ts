@@ -1,6 +1,10 @@
 import type { Prisma } from '@prisma/client';
 import type { TaxSettings } from '../interfaces';
 import { DEFAULT_TAX_SETTINGS } from '../interfaces';
+import {
+  formatDateOnlyInTz,
+  isValidTimeZone,
+} from 'src/lib/common/utils/date.util';
 
 /**
  * Invoice-number allocation as a pure function over a transaction client, so
@@ -9,9 +13,27 @@ import { DEFAULT_TAX_SETTINGS } from '../interfaces';
  * transaction without depending on TaxService (ORD-24).
  */
 
-export function financialYearFor(startMonth: number, now = new Date()): string {
-  const currentMonth = now.getMonth() + 1; // 1-based
-  const currentYear = now.getFullYear();
+/**
+ * The financial year containing `now`, in the business's timezone (D10): an
+ * invoice at 00:10 IST on 1 April belongs to the new year even though the
+ * server's clock (UTC) still says 31 March. Without a zone the server's local
+ * calendar is used (legacy callers only).
+ */
+export function financialYearFor(
+  startMonth: number,
+  now = new Date(),
+  timeZone?: string,
+): string {
+  let currentYear: number;
+  let currentMonth: number; // 1-based
+  if (timeZone && isValidTimeZone(timeZone)) {
+    const key = formatDateOnlyInTz(now, timeZone);
+    currentYear = Number(key.slice(0, 4));
+    currentMonth = Number(key.slice(5, 7));
+  } else {
+    currentYear = now.getFullYear();
+    currentMonth = now.getMonth() + 1;
+  }
   if (startMonth === 1) return String(currentYear);
   // For non-January starts (e.g., April for India)
   if (currentMonth >= startMonth) {
@@ -39,7 +61,7 @@ export async function assignInvoiceNumberInTx(
 ): Promise<string | null> {
   const restaurant = await tx.restaurant.findUnique({
     where: { id: businessId },
-    select: { settings: true },
+    select: { settings: true, timezone: true },
   });
   if (!restaurant) return null;
   const settings = restaurant.settings as Record<string, unknown> | null;
@@ -49,7 +71,11 @@ export async function assignInvoiceNumberInTx(
   };
   if (!taxSettings.enabled) return null;
 
-  const fy = financialYearFor(taxSettings.financialYearStart);
+  const fy = financialYearFor(
+    taxSettings.financialYearStart,
+    new Date(),
+    restaurant.timezone ?? undefined,
+  );
   const prefix = taxSettings.invoicePrefix || 'INV';
   const counter = await tx.invoiceCounter.upsert({
     where: {

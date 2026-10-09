@@ -1,1 +1,1 @@
-export { CreateExportDto } from './create-export.dto';
+export * from './create-export.dto';

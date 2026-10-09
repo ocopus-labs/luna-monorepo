@@ -5,12 +5,23 @@ import {
   Body,
   Param,
   Query,
+  HttpCode,
+  HttpStatus,
+  ParseUUIDPipe,
   UsePipes,
   ValidationPipe,
 } from '@nestjs/common';
 import { Session } from '@thallesp/nestjs-better-auth';
+import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
 import { CashDrawerService } from './cash-drawer.service';
-import { OpenDrawerDto, CloseDrawerDto } from './dto';
+import {
+  OpenDrawerDto,
+  CloseDrawerDto,
+  CurrentDrawerResponseDto,
+  DrawerHistoryResponseDto,
+  DrawerSessionResponseDto,
+} from './dto';
+import { FinancePageQueryDto } from 'src/modules/payment/dto/payment-finance.dto';
 import {
   BusinessRoles,
   Sanitize,
@@ -26,6 +37,7 @@ export class CashDrawerController {
   constructor(private readonly cashDrawerService: CashDrawerService) {}
 
   @Post('open')
+  @ApiCreatedResponse({ type: DrawerSessionResponseDto })
   @BusinessRoles(
     USER_ROLES.SUPER_ADMIN,
     USER_ROLES.FRANCHISE_OWNER,
@@ -41,7 +53,9 @@ export class CashDrawerController {
     return this.cashDrawerService.openDrawer(businessId, session.user.id, dto);
   }
 
+  /** Every member reads the open session and its ledger (finance-brief §3). */
   @Get('current')
+  @ApiOkResponse({ type: CurrentDrawerResponseDto })
   async getCurrentSession(
     @Param('businessId') businessId: string,
     @Session() session: UserSession,
@@ -50,6 +64,8 @@ export class CashDrawerController {
   }
 
   @Post('close')
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: DrawerSessionResponseDto })
   @BusinessRoles(
     USER_ROLES.SUPER_ADMIN,
     USER_ROLES.FRANCHISE_OWNER,
@@ -66,6 +82,7 @@ export class CashDrawerController {
   }
 
   @Get('history')
+  @ApiOkResponse({ type: DrawerHistoryResponseDto })
   @BusinessRoles(
     USER_ROLES.SUPER_ADMIN,
     USER_ROLES.FRANCHISE_OWNER,
@@ -74,14 +91,14 @@ export class CashDrawerController {
   )
   async getHistory(
     @Param('businessId') businessId: string,
-    @Query('limit') limit?: string,
-    @Query('offset') offset?: string,
+    @Query() query: FinancePageQueryDto,
   ) {
-    const pagination = clampPagination(limit, offset);
+    const pagination = clampPagination(query.limit, query.offset);
     return this.cashDrawerService.getHistory(businessId, pagination);
   }
 
   @Get(':sessionId')
+  @ApiOkResponse({ type: DrawerSessionResponseDto })
   @BusinessRoles(
     USER_ROLES.SUPER_ADMIN,
     USER_ROLES.FRANCHISE_OWNER,
@@ -90,7 +107,7 @@ export class CashDrawerController {
   )
   async getSessionById(
     @Param('businessId') businessId: string,
-    @Param('sessionId') sessionId: string,
+    @Param('sessionId', ParseUUIDPipe) sessionId: string,
     @Session() session: UserSession,
   ) {
     return this.cashDrawerService.getSessionById(businessId, sessionId);

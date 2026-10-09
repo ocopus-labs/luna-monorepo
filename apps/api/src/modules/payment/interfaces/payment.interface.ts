@@ -74,10 +74,36 @@ export interface Receipt {
   change?: number;
 }
 
+/** Cash-basis summary (BE-FIN-10, D2); mirrors `PaymentSummaryDto`. */
 export interface PaymentSummary {
-  totalPayments: number;
-  totalAmount: number;
-  byMethod: Record<PaymentMethod, { count: number; amount: number }>;
-  pendingAmount: number;
+  from: string;
+  to: string;
+  timeZone: string;
+  currency: string;
+  asOf: string;
+  grossAmount: number;
   refundedAmount: number;
+  netAmount: number;
+  settledCount: number;
+  refundCount: number;
+  pendingSelfReportAmount: number;
+  pendingSelfReportCount: number;
+  pendingRefundAmount: number;
+  failedCount: number;
+  byMethod: Record<
+    PaymentMethod,
+    {
+      count: number;
+      gross: number;
+      refunds: number;
+      net: number;
+      amount: number;
+    }
+  >;
+  /** Alias of `netAmount`, kept for one release. */
+  totalAmount: number;
+  /** Alias of `settledCount`, kept for one release. */
+  totalPayments: number;
+  /** Alias of `pendingSelfReportAmount`, kept for one release. */
+  pendingAmount: number;
 }
