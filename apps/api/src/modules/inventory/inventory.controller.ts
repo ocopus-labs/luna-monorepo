@@ -226,7 +226,9 @@ export class InventoryController {
         item.kind,
         item.stockBase,
         item.baseUnit,
-        factor ? dec(item.stockBase).div(factor).toDecimalPlaces(3).toFixed(3) : '',
+        factor
+          ? dec(item.stockBase).div(factor).toDecimalPlaces(3).toFixed(3)
+          : '',
         item.displayUnit,
         item.parBase,
         item.avgCostBase ?? '',
@@ -241,7 +243,11 @@ export class InventoryController {
         userId: session.user.id,
         action: 'inventory.export',
         resource: 'inventory_export',
-        details: { rows: rows.length, category: category ?? null, status: status ?? null } as object,
+        details: {
+          rows: rows.length,
+          category: category ?? null,
+          status: status ?? null,
+        } as object,
         ipAddress: req?.ip,
         userAgent: req?.headers?.['user-agent'],
       },

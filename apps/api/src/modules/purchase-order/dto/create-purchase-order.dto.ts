@@ -7,7 +7,6 @@ import {
   IsNumber,
   IsOptional,
   IsString,
-
   Max,
   MaxLength,
   Min,
@@ -143,7 +142,14 @@ export class SendPurchaseOrderDto {
 /** `GET …/purchase-orders`. */
 export class PurchaseOrderListQueryDto {
   @IsOptional()
-  @IsIn(['draft', 'sent', 'partially_received', 'received', 'cancelled', 'open'])
+  @IsIn([
+    'draft',
+    'sent',
+    'partially_received',
+    'received',
+    'cancelled',
+    'open',
+  ])
   status?: string;
 
   @IsOptional()
@@ -175,4 +181,3 @@ export class PurchaseOrderListQueryDto {
   @IsString()
   offset?: string;
 }
-

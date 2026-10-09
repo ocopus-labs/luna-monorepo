@@ -454,7 +454,9 @@ export class RecipeService {
             : null,
           mode: l.recipe.mode,
           prepItemId:
-            l.recipe.ownerType === 'prep_item' ? l.recipe.inventoryItemId : null,
+            l.recipe.ownerType === 'prep_item'
+              ? l.recipe.inventoryItemId
+              : null,
           prepItemName:
             l.recipe.ownerType === 'prep_item' && l.recipe.inventoryItemId
               ? (prepName.get(l.recipe.inventoryItemId) ?? null)

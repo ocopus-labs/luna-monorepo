@@ -1195,7 +1195,11 @@ export class InventoryService {
     restaurantId: string,
     dto: ScanReceiveDto,
     actor: InventoryActor,
-  ): Promise<{ received: number; errors: string[]; idempotentReplay?: boolean }> {
+  ): Promise<{
+    received: number;
+    errors: string[];
+    idempotentReplay?: boolean;
+  }> {
     if (!allowedManualMovements(actor.role).includes('add')) {
       throw new ForbiddenException({
         code: 'STOCK_ACTION_NOT_ALLOWED',
@@ -1227,12 +1231,20 @@ export class InventoryService {
         continue;
       }
       if (!item.trackStock) {
-        errors.push(`${item.name} doesn't track stock (barcode ${scan.barcode})`);
+        errors.push(
+          `${item.name} doesn't track stock (barcode ${scan.barcode})`,
+        );
         continue;
       }
-      const base = toBase(scan.quantity, item.displayUnit, item.baseUnit as BaseUnit, item.units, {
-        field: 'quantity',
-      });
+      const base = toBase(
+        scan.quantity,
+        item.displayUnit,
+        item.baseUnit as BaseUnit,
+        item.units,
+        {
+          field: 'quantity',
+        },
+      );
       qtyOf.set(item.id, (qtyOf.get(item.id) ?? ZERO).add(base));
     }
     const ids = [...qtyOf.keys()].sort();
@@ -1256,7 +1268,8 @@ export class InventoryService {
         },
       });
       if (open) {
-        const name = found.find((f) => f.id === open.inventoryItemId)?.name ?? 'This item';
+        const name =
+          found.find((f) => f.id === open.inventoryItemId)?.name ?? 'This item';
         throw new ConflictException({
           code: 'RECEIVE_USE_PO',
           message: `${name} is on ${open.purchaseOrder.orderNumber}. Receive it against that order.`,
@@ -1273,7 +1286,10 @@ export class InventoryService {
       dto.idempotencyKey ? `scan:${dto.idempotencyKey}:${id}` : null;
     if (dto.idempotencyKey) {
       const prior = await this.prisma.stockTransaction.count({
-        where: { restaurantId, idempotencyKey: { in: ids.map((id) => keyOf(id)!) } },
+        where: {
+          restaurantId,
+          idempotencyKey: { in: ids.map((id) => keyOf(id)!) },
+        },
       });
       if (prior) return { received: 0, errors, idempotentReplay: true };
     }
@@ -1302,7 +1318,11 @@ export class InventoryService {
             userId: actor.userId,
             action: 'inventory.scan_received',
             resource: 'inventory',
-            details: { items: ids.length, scans: dto.items.length, note } as object,
+            details: {
+              items: ids.length,
+              scans: dto.items.length,
+              note,
+            } as object,
             ipAddress: actor.context?.ipAddress,
             userAgent: actor.context?.userAgent,
           },
@@ -1321,7 +1341,8 @@ export class InventoryService {
       }
       throw err;
     }
-    if (flags.enabled) emitCatalogStockState(this.eventEmitter, restaurantId, changes);
+    if (flags.enabled)
+      emitCatalogStockState(this.eventEmitter, restaurantId, changes);
     return { received: ids.length, errors };
   }
 

@@ -431,6 +431,7 @@ model InventoryItem {
   recipeLines        RecipeLine[]
   countLines         StockCountLine[]
   productionBatches  ProductionBatch[]
+  receiptLines       PurchaseReceiptLine[]
 
   @@unique([restaurantId, sku])
   @@unique([restaurantId, id])
@@ -2838,6 +2839,7 @@ model PurchaseReceiptLine {
   createdAt           DateTime          @default(now()) @map("created_at")
   receipt             PurchaseReceipt   @relation(fields: [restaurantId, receiptId], references: [restaurantId, id], onDelete: Cascade)
   purchaseOrderItem   PurchaseOrderItem @relation(fields: [restaurantId, purchaseOrderItemId], references: [restaurantId, id], onDelete: Cascade)
+  inventoryItem       InventoryItem     @relation(fields: [restaurantId, inventoryItemId], references: [restaurantId, id], onDelete: NoAction)
 
   @@index([restaurantId, receiptId])
   @@index([restaurantId, purchaseOrderItemId])

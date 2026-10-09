@@ -158,7 +158,9 @@ export class ProductionService {
       lines,
       ...(canSeeCost && {
         batchCost: batchCost.toFixed(2),
-        plannedUnitCostBase: producedUnitCost(batchCost, r.yieldBase).toFixed(6),
+        plannedUnitCostBase: producedUnitCost(batchCost, r.yieldBase).toFixed(
+          6,
+        ),
       }),
     };
   }
@@ -178,7 +180,8 @@ export class ProductionService {
       if (frontier.includes(prepItemId)) {
         throw new UnprocessableEntityException({
           code: 'RECIPE_CYCLE',
-          message: 'A prep item can’t be made from itself, even through another prep item.',
+          message:
+            'A prep item can’t be made from itself, even through another prep item.',
         });
       }
       if (depth > MAX_RECIPE_DEPTH) {
@@ -233,7 +236,8 @@ export class ProductionService {
         if (dup >= 0) {
           throw new UnprocessableEntityException({
             code: 'RECIPE_INGREDIENT_INVALID',
-            message: 'The same ingredient is in this recipe twice. Combine the rows.',
+            message:
+              'The same ingredient is in this recipe twice. Combine the rows.',
             details: { lineIndex: dup, reason: 'duplicate' },
           });
         }
@@ -252,13 +256,20 @@ export class ProductionService {
           if (!ing) {
             throw new UnprocessableEntityException({
               code: 'RECIPE_INGREDIENT_INVALID',
-              message: 'That ingredient no longer exists or is archived. Pick another.',
+              message:
+                'That ingredient no longer exists or is archived. Pick another.',
               details: { lineIndex, inventoryItemId: l.inventoryItemId },
             });
           }
-          const qtyBase = toBase(l.qty, l.unit, ing.baseUnit as BaseUnit, ing.units, {
-            lineIndex,
-          });
+          const qtyBase = toBase(
+            l.qty,
+            l.unit,
+            ing.baseUnit as BaseUnit,
+            ing.units,
+            {
+              lineIndex,
+            },
+          );
           if (qtyBase.lte(0)) {
             throw new UnprocessableEntityException({
               code: 'RECIPE_INGREDIENT_INVALID',
@@ -273,7 +284,9 @@ export class ProductionService {
             unit: l.unit.trim(),
             qtyBase: qtyBase.toFixed(3),
             yieldPctOverride:
-              l.yieldPctOverride != null ? dec(l.yieldPctOverride).toFixed(2) : null,
+              l.yieldPctOverride != null
+                ? dec(l.yieldPctOverride).toFixed(2)
+                : null,
             sortOrder: lineIndex,
           };
         });
@@ -296,14 +309,17 @@ export class ProductionService {
           dec(existing.yieldBase ?? 0).eq(yieldBase) &&
           existing.lines.length === lines.length &&
           lines.every((l) => {
-            const e = existing.lines.find((x) => x.inventoryItemId === l.inventoryItemId);
+            const e = existing.lines.find(
+              (x) => x.inventoryItemId === l.inventoryItemId,
+            );
             return (
               e &&
               dec(e.qtyBase).toFixed(3) === l.qtyBase &&
               e.unit === l.unit &&
               dec(e.qty).toFixed(3) === l.qty &&
-              (e.yieldPctOverride ? dec(e.yieldPctOverride).toFixed(2) : null) ===
-                l.yieldPctOverride &&
+              (e.yieldPctOverride
+                ? dec(e.yieldPctOverride).toFixed(2)
+                : null) === l.yieldPctOverride &&
               e.sortOrder === l.sortOrder
             );
           });
@@ -357,15 +373,22 @@ export class ProductionService {
       // in" changed: nothing to restate. Kept for symmetry with item saves.
       return [];
     });
-    if (flags.enabled) emitCatalogStockState(this.eventEmitter, restaurantId, changes);
-    return this.getRecipe(restaurantId, prepItemId, canSeeStockCost(actor.role));
+    if (flags.enabled)
+      emitCatalogStockState(this.eventEmitter, restaurantId, changes);
+    return this.getRecipe(
+      restaurantId,
+      prepItemId,
+      canSeeStockCost(actor.role),
+    );
   }
 
   // ── Production ───────────────────────────────────────────────────────
 
   private static batchView(
     b: Prisma.ProductionBatchGetPayload<{
-      include: { prepItem: { select: { name: true; baseUnit: true; displayUnit: true } } };
+      include: {
+        prepItem: { select: { name: true; baseUnit: true; displayUnit: true } };
+      };
     }>,
     canSeeCost: boolean,
     tolerancePct: number,
@@ -381,7 +404,11 @@ export class ProductionService {
       plannedYieldBase: dec(b.plannedYieldBase).toFixed(3),
       actualYieldBase: dec(b.actualYieldBase).toFixed(3),
       yieldVariancePct: dec(b.yieldVariancePct).toFixed(2),
-      outsideTolerance: yieldNeedsNote(b.plannedYieldBase, b.actualYieldBase, tolerancePct),
+      outsideTolerance: yieldNeedsNote(
+        b.plannedYieldBase,
+        b.actualYieldBase,
+        tolerancePct,
+      ),
       note: b.note,
       producedBy: b.producedBy,
       producedAt: b.producedAt.toISOString(),
@@ -405,7 +432,11 @@ export class ProductionService {
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.productionBatch.findMany({
         where,
-        include: { prepItem: { select: { name: true, baseUnit: true, displayUnit: true } } },
+        include: {
+          prepItem: {
+            select: { name: true, baseUnit: true, displayUnit: true },
+          },
+        },
         orderBy: { producedAt: 'desc' },
         take: opts.limit,
         skip: opts.offset,
@@ -414,7 +445,11 @@ export class ProductionService {
     ]);
     return {
       batches: rows.map((b) =>
-        ProductionService.batchView(b, canSeeCost, flags.settings.prepYieldTolerancePct),
+        ProductionService.batchView(
+          b,
+          canSeeCost,
+          flags.settings.prepYieldTolerancePct,
+        ),
       ),
       total,
     };
@@ -434,8 +469,16 @@ export class ProductionService {
     const ids = items.map((i) => i.id);
     const [recipes, last] = await Promise.all([
       this.prisma.recipe.findMany({
-        where: { restaurantId, ownerType: 'prep_item', inventoryItemId: { in: ids } },
-        select: { inventoryItemId: true, yieldBase: true, _count: { select: { lines: true } } },
+        where: {
+          restaurantId,
+          ownerType: 'prep_item',
+          inventoryItemId: { in: ids },
+        },
+        select: {
+          inventoryItemId: true,
+          yieldBase: true,
+          _count: { select: { lines: true } },
+        },
       }),
       this.prisma.productionBatch.groupBy({
         by: ['prepItemId'],
@@ -461,15 +504,27 @@ export class ProductionService {
     prepItemId: string,
     dto: ProduceBatchDto,
     actor: InventoryActor,
-  ): Promise<{ batch: ProductionBatchDto; item: InventoryItemDto; idempotentReplay?: boolean }> {
+  ): Promise<{
+    batch: ProductionBatchDto;
+    item: InventoryItemDto;
+    idempotentReplay?: boolean;
+  }> {
     const canSeeCost = canSeeStockCost(actor.role);
     const requestHash = requestFingerprint({ prepItemId, ...dto });
     if (dto.idempotencyKey) {
-      const prior = await this.replay(restaurantId, dto.idempotencyKey, requestHash, canSeeCost);
+      const prior = await this.replay(
+        restaurantId,
+        dto.idempotencyKey,
+        requestHash,
+        canSeeCost,
+      );
       if (prior) return prior;
     }
     const flags = await loadInventoryFlags(this.prisma, restaurantId);
-    let outcome: { batchId: string; changes: Awaited<ReturnType<StockAvailabilityService['recompute']>> };
+    let outcome: {
+      batchId: string;
+      changes: Awaited<ReturnType<StockAvailabilityService['recompute']>>;
+    };
     try {
       outcome = await this.prisma.$transaction(async (tx) => {
         const item = await this.prepItemOrFail(tx, restaurantId, prepItemId);
@@ -492,7 +547,10 @@ export class ProductionService {
         // Lock every row this batch writes, in id order (V-03), so the
         // averages read below are the ones the movements will use.
         const lockIds = [
-          ...new Set([prepItemId, ...recipe.lines.map((l) => l.inventoryItemId)]),
+          ...new Set([
+            prepItemId,
+            ...recipe.lines.map((l) => l.inventoryItemId),
+          ]),
         ].sort();
         await tx.$queryRaw`SELECT "id" FROM "inventory_items" WHERE "restaurant_id" = ${restaurantId} AND "id" IN (${Prisma.join(lockIds)}) ORDER BY "id" FOR UPDATE`;
         const fresh = await tx.inventoryItem.findMany({
@@ -549,7 +607,9 @@ export class ProductionService {
         for (const o of outs) {
           const row = now.get(o.inventoryItemId);
           const avg = dec(row?.avgCostBase ?? 0);
-          ingredientsValue = ingredientsValue.add(movementValue(o.grossBase, avg));
+          ingredientsValue = ingredientsValue.add(
+            movementValue(o.grossBase, avg),
+          );
           if (!row?.trackStock || o.grossBase.isZero()) continue;
           movements.push({
             inventoryItemId: o.inventoryItemId,
@@ -630,26 +690,42 @@ export class ProductionService {
       });
     } catch (err) {
       if (dto.idempotencyKey && isUniqueViolation(err)) {
-        const prior = await this.replay(restaurantId, dto.idempotencyKey, requestHash, canSeeCost);
+        const prior = await this.replay(
+          restaurantId,
+          dto.idempotencyKey,
+          requestHash,
+          canSeeCost,
+        );
         if (prior) return prior;
       }
       throw err;
     }
-    if (flags.enabled) emitCatalogStockState(this.eventEmitter, restaurantId, outcome.changes);
+    if (flags.enabled)
+      emitCatalogStockState(this.eventEmitter, restaurantId, outcome.changes);
     return {
       batch: await this.batchById(restaurantId, outcome.batchId, canSeeCost),
       item: await this.inventory.getItem(restaurantId, prepItemId, canSeeCost),
     };
   }
 
-  private async batchById(restaurantId: string, id: string, canSeeCost: boolean) {
+  private async batchById(
+    restaurantId: string,
+    id: string,
+    canSeeCost: boolean,
+  ) {
     const b = await this.prisma.productionBatch.findFirst({
       where: { id, restaurantId },
-      include: { prepItem: { select: { name: true, baseUnit: true, displayUnit: true } } },
+      include: {
+        prepItem: { select: { name: true, baseUnit: true, displayUnit: true } },
+      },
     });
     if (!b) throw new NotFoundException('Batch not found');
     const flags = await loadInventoryFlags(this.prisma, restaurantId);
-    return ProductionService.batchView(b, canSeeCost, flags.settings.prepYieldTolerancePct);
+    return ProductionService.batchView(
+      b,
+      canSeeCost,
+      flags.settings.prepYieldTolerancePct,
+    );
   }
 
   private async replay(
@@ -666,12 +742,17 @@ export class ProductionService {
     if (prior.requestHash && prior.requestHash !== requestHash) {
       throw new ConflictException({
         code: 'IDEMPOTENCY_KEY_REUSED',
-        message: 'This key was already used for another batch. Start a new one.',
+        message:
+          'This key was already used for another batch. Start a new one.',
       });
     }
     return {
       batch: await this.batchById(restaurantId, prior.id, canSeeCost),
-      item: await this.inventory.getItem(restaurantId, prior.prepItemId, canSeeCost),
+      item: await this.inventory.getItem(
+        restaurantId,
+        prior.prepItemId,
+        canSeeCost,
+      ),
       idempotentReplay: true as const,
     };
   }

@@ -7,6 +7,8 @@ const agentActor = (ctx: McpContext) => ({
   userId: ctx.userId,
   name: ctx.userName,
   role: null,
+  // Prices are costs (D19): only a key that may see them gets them.
+  canSeeCost: ctx.hasPermission('inventory:view_cost'),
 });
 
 export function registerPurchaseOrderTools(server: McpServer, ctx: McpContext) {
@@ -32,11 +34,11 @@ export function registerPurchaseOrderTools(server: McpServer, ctx: McpContext) {
         offset: z.number().min(0).default(0).describe('Pagination offset'),
       },
       async ({ status, limit, offset }) => {
-        const result = await ctx.purchaseOrderService.findAll(ctx.businessId, {
-          status,
-          limit,
-          offset,
-        });
+        const result = await ctx.purchaseOrderService.findAll(
+          ctx.businessId,
+          { status, limit, offset },
+          ctx.hasPermission('inventory:view_cost'),
+        );
         await ctx.audit('purchase_order.list', 'purchase_order', null, {
           status,
           limit,
@@ -56,6 +58,7 @@ export function registerPurchaseOrderTools(server: McpServer, ctx: McpContext) {
         const result = await ctx.purchaseOrderService.findById(
           ctx.businessId,
           poId,
+          ctx.hasPermission('inventory:view_cost'),
         );
         await ctx.audit('purchase_order.read', 'purchase_order', poId);
         return {
@@ -64,24 +67,27 @@ export function registerPurchaseOrderTools(server: McpServer, ctx: McpContext) {
       },
     );
 
-    server.tool(
-      'list-auto-reorder-rules',
-      'List the automatic reorder rules configured for inventory items',
-      {},
-      async () => {
-        const result = await ctx.purchaseOrderService.findAutoReorderRules(
-          ctx.businessId,
-        );
-        await ctx.audit(
-          'purchase_order.list_auto_reorder_rules',
-          'purchase_order',
-          null,
-        );
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
-      },
-    );
+    // Reorder rules are a manager screen (REST: MANAGER+).
+    if (ctx.hasPermission('inventory:update')) {
+      server.tool(
+        'list-auto-reorder-rules',
+        'List the automatic reorder rules configured for inventory items',
+        {},
+        async () => {
+          const result = await ctx.purchaseOrderService.findAutoReorderRules(
+            ctx.businessId,
+          );
+          await ctx.audit(
+            'purchase_order.list_auto_reorder_rules',
+            'purchase_order',
+            null,
+          );
+          return {
+            content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+          };
+        },
+      );
+    }
   }
 
   if (ctx.hasPermission('inventory:create')) {
@@ -96,7 +102,9 @@ export function registerPurchaseOrderTools(server: McpServer, ctx: McpContext) {
         orderDate: z
           .string()
           .optional()
-          .describe('Order date (YYYY-MM-DD, business time zone); default today'),
+          .describe(
+            'Order date (YYYY-MM-DD, business time zone); default today',
+          ),
         expectedDate: z
           .string()
           .optional()
@@ -206,10 +214,21 @@ export function registerPurchaseOrderTools(server: McpServer, ctx: McpContext) {
                 .min(0.001)
                 .describe('Quantity actually received, in the line unit'),
               reasonCode: z
-                .enum(['pack_size', 'weighed_heavier', 'supplier_extra', 'other'])
+                .enum([
+                  'pack_size',
+                  'weighed_heavier',
+                  'supplier_extra',
+                  'other',
+                ])
                 .optional()
-                .describe('Required when more arrived than the tolerance allows'),
-              note: z.string().max(500).optional().describe('Required for other'),
+                .describe(
+                  'Required when more arrived than the tolerance allows',
+                ),
+              note: z
+                .string()
+                .max(500)
+                .optional()
+                .describe('Required for other'),
             }),
           )
           .min(1)

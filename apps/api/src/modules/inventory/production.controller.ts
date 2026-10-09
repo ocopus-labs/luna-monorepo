@@ -41,7 +41,10 @@ const MANAGERS = [
   USER_ROLES.MANAGER,
 ] as const;
 
-const actorOf = (session: UserSession, req: InventoryRequest): InventoryActor => ({
+const actorOf = (
+  session: UserSession,
+  req: InventoryRequest,
+): InventoryActor => ({
   userId: session.user.id,
   name: session.user.name || 'Unknown',
   role: req?.businessUser?.role,
