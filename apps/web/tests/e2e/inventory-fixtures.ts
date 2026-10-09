@@ -55,6 +55,7 @@ export async function inventoryOwner(tag: string, name = 'QA Stock Cafe'): Promi
     'pos',
     'orders',
     'qr-ordering',
+    'team',
     'tables',
   ]);
   return host;
