@@ -31,7 +31,14 @@
     toast,
   } from '@ocopus/ui';
   import type { InventoryAccess, InventoryPage } from './access';
-  import { categoryLabel, kindLabel, movementWhat, stockStatus, type MovementKind } from './format';
+  import {
+    categoryLabel,
+    kindLabel,
+    movementRef,
+    movementWhat,
+    stockStatus,
+    type MovementKind,
+  } from './format';
   import ItemForm from './ItemForm.svelte';
   import MovementDialog from './MovementDialog.svelte';
 
@@ -232,7 +239,24 @@
                 ><Icon name="tune" size={16} />Adjust</Button
               >
             {/if}
+            {#if access.managePurchasing && it.kind !== 'prep'}
+              <Button
+                variant="outline"
+                href="{p.tenant}/inventory/purchase-orders/new?items={it.id}"
+                ><Icon name="cart" size={16} />Add to PO</Button
+              >
+            {/if}
           </div>
+        {/if}
+        {#if it.kind === 'prep' && access.prep}
+          <p class="text-sm text-muted-foreground">
+            Made in the kitchen from its batch recipe.
+            <Button
+              variant="link"
+              href="{p.tenant}/inventory/prep?item={it.id}"
+              class="h-auto min-h-11 px-0 align-baseline">Recipe and batches</Button
+            >
+          </p>
         {/if}
       </header>
 
@@ -294,7 +318,17 @@
               <ul class="divide-y" aria-label="Recipes using {it.name}">
                 {#each rows as u (u.recipeId)}
                   <li class="flex items-center justify-between gap-3 py-1">
-                    {#if u.menuItemId}
+                    {#if u.prepItemId}
+                      <Button
+                        variant="link"
+                        href="{p.tenant}/inventory?item={u.prepItemId}"
+                        class="h-auto min-h-11 justify-start px-0 text-left font-medium"
+                      >
+                        {u.prepItemName ?? 'A prep item'}<span
+                          class="font-normal text-muted-foreground">&nbsp;· prep, per batch</span
+                        >
+                      </Button>
+                    {:else if u.menuItemId}
                       <Button
                         variant="link"
                         href="{p.tenant}/menu/items/{u.menuItemId}"
@@ -354,7 +388,7 @@
                         {:else}{movementWhat(m)}{/if}
                       </span>
                       <span class="text-xs text-muted-foreground"
-                        >{clock(m.performedAt)} · {m.performedBy}{m.note
+                        >{clock(m.performedAt)} · {m.performedBy}{m.note && !movementRef(m)
                           ? ` · ${m.note}`
                           : ''}</span
                       >

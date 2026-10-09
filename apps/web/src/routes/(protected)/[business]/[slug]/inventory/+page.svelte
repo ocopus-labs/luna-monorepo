@@ -1,11 +1,13 @@
 <script lang="ts">
   import {
     daysLeftLabel,
+    exportInventoryCsv,
     fetchInventoryList,
     fetchInventoryStats,
+    toPresentedError,
     formatMoney,
     formatQuantity,
-    inventoryExportPath,
+    dateKey,
     inventoryKeys,
     signedMoneyLabel,
     unitCostLabel,
@@ -27,11 +29,11 @@
     Skeleton,
     Tooltip,
     cn,
+    toast,
     type Figure,
   } from '@ocopus/ui';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
-  import { publicEnv } from '$lib/env';
   import { inventoryPage } from '$lib/inventory/access';
   import {
     CATEGORY_LABELS,
@@ -224,10 +226,36 @@
   const firstRow = $derived(total === 0 ? 0 : (pageNo - 1) * PAGE_SIZE + 1);
   const lastRow = $derived(Math.min(total, pageNo * PAGE_SIZE));
   const filtered = $derived(!!(status || category || kind || q));
-  const exportHref = $derived(
-    p && access?.exportCsv
-      ? `${publicEnv().PUBLIC_API_BASE}${inventoryExportPath(p.businessId, { category, status })}`
-      : '',
+  let exporting = $state(false);
+  async function exportCsv() {
+    if (!p || exporting) return;
+    exporting = true;
+    try {
+      const blob = await exportInventoryCsv(client, p.businessId, { category, status });
+      const name = `inventory-${dateKey(Date.now(), { timeZone: p.timezone })}.csv`;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      document.body.append(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      toast.success('Export ready', { description: name });
+    } catch (e) {
+      // 413 EXPORT_TOO_LARGE carries its own words ("Export by category").
+      toast.error('Couldn’t export stock', { description: toPresentedError(e).message });
+    } finally {
+      exporting = false;
+    }
+  }
+  // Low and Out: order what's on this page in one PO (MANAGER+).
+  const reorderIds = $derived(
+    status === 'low_stock' || status === 'out_of_stock'
+      ? (list.data?.items ?? [])
+          .filter((i) => i.trackStock && i.kind !== 'prep' && i.isActive)
+          .map((i) => i.id)
+      : [],
   );
   const qty = (base: string, b: string, d: string) => formatQuantity(base, b, d);
 </script>
@@ -269,8 +297,8 @@
     >
       {#snippet actions()}
         {#if access.exportCsv}
-          <Button href={exportHref} download variant="outline" class="max-sm:hidden"
-            ><Icon name="download" size={16} />Export</Button
+          <Button variant="outline" class="max-sm:hidden" disabled={exporting} onclick={exportCsv}
+            ><Icon name="download" size={16} />{exporting ? 'Exporting…' : 'Export'}</Button
           >
         {/if}
         {#if access.manage}
@@ -386,6 +414,24 @@
           {/if}
         {/snippet}
         {#snippet data(d)}
+          {#if access.managePurchasing && reorderIds.length > 0}
+            <div
+              class="flex flex-wrap items-center justify-between gap-3 border-b pb-3 text-sm text-muted-foreground"
+            >
+              <span
+                >{reorderIds.length} item{reorderIds.length === 1 ? '' : 's'} on this page{status ===
+                'out_of_stock'
+                  ? ' are out'
+                  : ' are low'}.</span
+              >
+              <Button
+                variant="outline"
+                size="sm"
+                href="{p.tenant}/inventory/purchase-orders/new?items={reorderIds.join(',')}"
+                ><Icon name="cart" size={16} />Add to a PO</Button
+              >
+            </div>
+          {/if}
           <div class="overflow-x-auto max-md:hidden">
             <table
               class={cn('w-full border-collapse text-[0.875rem]', list.isFetching && 'opacity-70')}

@@ -58,6 +58,10 @@
     blindCountsForStaff: boolean;
     varianceTargetPct: string;
     ownerNotifyValue: string;
+    receivingToleranceEnforced: boolean;
+    receivingTolerancePct: string;
+    receivingOverMaxPct: string;
+    prepYieldTolerancePct: string;
     tolerances: Record<ToleranceGroup, { pct: string; absBase: string }>;
   }
   const toDraft = (s: InventorySettingsView): Draft => ({
@@ -71,6 +75,10 @@
     blindCountsForStaff: s.blindCountsForStaff,
     varianceTargetPct: String(s.varianceTargetPct),
     ownerNotifyValue: String(s.ownerNotifyValue),
+    receivingToleranceEnforced: s.receivingToleranceEnforced,
+    receivingTolerancePct: String(s.receivingTolerancePct),
+    receivingOverMaxPct: String(s.receivingOverMaxPct),
+    prepYieldTolerancePct: String(s.prepYieldTolerancePct),
     tolerances: Object.fromEntries(
       TOLERANCE_GROUPS.map((g) => {
         const own = s.tolerances[g];
@@ -111,6 +119,10 @@
         const on = d.ownerNotifyValue.trim();
         if (!/^\d+(\.\d{1,2})?$/.test(on) || Number(on) > 10_000_000)
           e.ownerNotifyValue = 'Enter an amount, or 0 to never alert.';
+        const pct = (v: string, max: number) => /^\d+(\.\d)?$/.test(v.trim()) && Number(v) <= max;
+        if (!pct(d.receivingTolerancePct, 20)) e.receivingTolerancePct = 'Enter 0 to 20.';
+        if (!pct(d.receivingOverMaxPct, 100)) e.receivingOverMaxPct = 'Enter 0 to 100.';
+        if (!pct(d.prepYieldTolerancePct, 50)) e.prepYieldTolerancePct = 'Enter 0 to 50.';
         for (const g of TOLERANCE_GROUPS) {
           const t = d.tolerances[g];
           if (!DEC.test(t.pct.trim()) || Number(t.pct) > 50) e[`tol.${g}.pct`] = '0 to 50.';
@@ -134,6 +146,10 @@
           varianceTargetPct: Number(d.varianceTargetPct),
           // Whole rupees: the alert is a round threshold.
           ownerNotifyValue: Math.round(Number(d.ownerNotifyValue)),
+          receivingToleranceEnforced: d.receivingToleranceEnforced,
+          receivingTolerancePct: Number(d.receivingTolerancePct),
+          receivingOverMaxPct: Number(d.receivingOverMaxPct),
+          prepYieldTolerancePct: Number(d.prepYieldTolerancePct),
           tolerances: Object.fromEntries(
             TOLERANCE_GROUPS.map((g) => {
               const t = d.tolerances[g];
@@ -401,6 +417,96 @@
               >A posted count this far off in total, either way. 0 never alerts.</Field.Description
             >
             <Field.Error message={errors.ownerNotifyValue} />
+          </Field.Root>
+        </div>
+      </div>
+    {/if}
+  </SettingsBlock>
+
+  <SettingsBlock
+    id="receiving"
+    title="Receiving and prep"
+    description="Deliveries are weighed, and batches rarely come out exactly as the recipe says. These bands decide what closes on its own and what needs a reason or a note."
+  >
+    {#if !form.loaded || !form.draft}
+      <FormSkeleton rows={4} />
+    {:else if !form.editable}
+      <div class="grid gap-x-8 gap-y-3 sm:grid-cols-2">
+        <ReadOnlyRow
+          label="Receiving tolerance"
+          value={form.draft.receivingToleranceEnforced
+            ? `±${form.draft.receivingTolerancePct}% closes a line, up to +${form.draft.receivingOverMaxPct}% over`
+            : 'Off'}
+        />
+        <ReadOnlyRow
+          label="Prep yield"
+          value="±{form.draft.prepYieldTolerancePct}% without a note"
+        />
+      </div>
+    {:else}
+      {@const d = form.draft}
+      <div class="flex flex-col divide-y">
+        <Field.Root
+          orientation="horizontal"
+          class="flex-nowrap items-start justify-between gap-6 pb-4"
+        >
+          <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+            <Field.Label class="text-sm font-medium text-foreground"
+              >Receiving tolerance</Field.Label
+            >
+            <Field.Description>
+              {d.receivingToleranceEnforced
+                ? 'On. A line weighed close to what was ordered closes itself; a bigger delivery than the limit is refused until the order is raised.'
+                : 'Off. A line closes only when all of it arrives or someone closes it short, and over-deliveries have no limit (they still need a reason).'}
+            </Field.Description>
+          </div>
+          <Switch
+            bind:checked={
+              () => d.receivingToleranceEnforced,
+              (v) => (form.draft = { ...d, receivingToleranceEnforced: v })
+            }
+            class="mt-0.5"
+          />
+        </Field.Root>
+        <div class="grid gap-5 py-4 sm:grid-cols-2">
+          <Field.Root invalid={!!errors.receivingTolerancePct}>
+            <Field.Label>Closes a weighed line within (± %)</Field.Label>
+            <Input
+              bind:value={form.draft.receivingTolerancePct}
+              inputmode="decimal"
+              class="tabular-nums"
+              disabled={!d.receivingToleranceEnforced}
+            />
+            <Field.Description
+              >9.85 kg of 10 kg is −1.5 %: inside 2 %, so the line closes. Things counted in pieces
+              are exact.</Field.Description
+            >
+            <Field.Error message={errors.receivingTolerancePct} />
+          </Field.Root>
+          <Field.Root invalid={!!errors.receivingOverMaxPct}>
+            <Field.Label>Accept over-deliveries up to (+ %)</Field.Label>
+            <Input
+              bind:value={form.draft.receivingOverMaxPct}
+              inputmode="decimal"
+              class="tabular-nums"
+              disabled={!d.receivingToleranceEnforced}
+            />
+            <Field.Description>With a reason. More than this is refused.</Field.Description>
+            <Field.Error message={errors.receivingOverMaxPct} />
+          </Field.Root>
+        </div>
+        <div class="grid gap-5 pt-4 sm:grid-cols-2">
+          <Field.Root invalid={!!errors.prepYieldTolerancePct}>
+            <Field.Label>Prep yield without a note (± %)</Field.Label>
+            <Input
+              bind:value={form.draft.prepYieldTolerancePct}
+              inputmode="decimal"
+              class="tabular-nums"
+            />
+            <Field.Description
+              >A batch that comes out further from the recipe than this asks why.</Field.Description
+            >
+            <Field.Error message={errors.prepYieldTolerancePct} />
           </Field.Root>
         </div>
       </div>
