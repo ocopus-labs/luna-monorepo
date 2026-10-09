@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type BrowserContext, type Download, type Page } from '@playwright/test';
 import { apiSession } from './catalog-fixtures';
 import { inventoryFixture, member, type InventoryFixture } from './inventory-fixtures';
 import {
@@ -9,7 +9,7 @@ import {
   seedPrepRecipe,
   seedPurchasing,
 } from './inventory-purchasing-fixtures';
-import { API_URL } from './support';
+import { API_URL, expectNoA11yViolations, passConsent, settle, signIn } from './support';
 import { proPlan } from './team-fixtures';
 
 /**
@@ -18,12 +18,13 @@ import { proPlan } from './team-fixtures';
  * batches with a yield note, and the CSV export. API checks first (they pin
  * the money path), then the screens.
  */
-test.describe.configure({ mode: 'serial' });
+test.describe.configure({ mode: 'serial', timeout: 240_000 });
 
 let f: InventoryFixture;
 let seeded: Awaited<ReturnType<typeof seedPurchasing>>;
 let staff: { email: string };
 let acct: { email: string };
+let mgr: { email: string };
 const biz = () => f.host.business.id;
 const lineOf = (po: { lines: { inventoryItemId: string; id: string }[] }, itemId: string) =>
   po.lines.find((l) => l.inventoryItemId === itemId)!;
@@ -41,6 +42,7 @@ test.beforeAll(async () => {
   await proPlan(f.host);
   staff = await member(f.host, 'e2e-po-staff', 'staff');
   acct = await member(f.host, 'e2e-po-acct', 'accountant');
+  mgr = await member(f.host, 'e2e-po-mgr', 'manager');
   seeded = await seedPurchasing(f.host, f.stock);
   await seedPrepRecipe(f.host, f.stock);
 });
@@ -53,7 +55,11 @@ test('API: 9.85 kg of 10 kg is within tolerance and closes the line (§9.3 C)', 
   ]);
   const after = await stockOf(f.stock.paneer);
   expect(Number(after.stockBase) - Number(before.stockBase)).toBeCloseTo(9850, 3);
-  expect(receipt?.lines[0]).toMatchObject({ verdict: 'within', variancePct: '-1.50', value: '3743.00' });
+  expect(receipt?.lines[0]).toMatchObject({
+    verdict: 'within',
+    variancePct: '-1.50',
+    value: '3743.00',
+  });
   const l = lineOf(purchaseOrder, f.stock.paneer) as unknown as { closed: boolean };
   expect(l.closed).toBe(true);
   expect(purchaseOrder.status).toBe('partially_received');
@@ -70,7 +76,12 @@ test('API: short stays open, then closes short with a reason; STAFF can receive 
   expect(first.purchaseOrder.totalAmount).toBeNull();
   await expect(
     receive(staffCall, biz(), seeded.sent.id, [
-      { purchaseOrderItemId: line.id, receivedQuantity: 0, closeShort: true, reasonCode: 'supplier_short' },
+      {
+        purchaseOrderItemId: line.id,
+        receivedQuantity: 0,
+        closeShort: true,
+        reasonCode: 'supplier_short',
+      },
     ]),
   ).rejects.toThrow(/403|STOCK_ACTION_NOT_ALLOWED|manager/i);
   await expect(
@@ -79,7 +90,12 @@ test('API: short stays open, then closes short with a reason; STAFF can receive 
     ]),
   ).rejects.toThrow(/RECEIVE_REASON_REQUIRED|closed short/i);
   const closed = await receive(f.host.call, biz(), seeded.sent.id, [
-    { purchaseOrderItemId: line.id, receivedQuantity: 0, closeShort: true, reasonCode: 'supplier_short' },
+    {
+      purchaseOrderItemId: line.id,
+      receivedQuantity: 0,
+      closeShort: true,
+      reasonCode: 'supplier_short',
+    },
   ]);
   const l = lineOf(closed.purchaseOrder, f.stock.mozzarella) as unknown as {
     closedShort: boolean;
@@ -142,9 +158,9 @@ test('API: per-business PO numbers, send needs a supplier, a supplier on a PO ca
   const bare = await createPo(f.host.call, biz(), {
     items: [{ inventoryItemId: f.stock.onion, quantity: 5, unit: 'kg' }],
   });
-  await expect(
-    f.host.call('PATCH', `${poBase(biz())}/${bare.id}/send`, {}),
-  ).rejects.toThrow(/PO_SUPPLIER_REQUIRED|supplier/i);
+  await expect(f.host.call('PATCH', `${poBase(biz())}/${bare.id}/send`, {})).rejects.toThrow(
+    /PO_SUPPLIER_REQUIRED|supplier/i,
+  );
   const sent = await f.host.call<{ purchaseOrder: { status: string } }>(
     'PATCH',
     `${poBase(biz())}/${bare.id}/send`,
@@ -195,12 +211,189 @@ test('API: export is for managers and the accountant, with display-unit columns'
 
 /** A session cookie for raw fetches (CSV is not JSON). */
 async function cookieOf(email: string): Promise<string> {
-  const res = await fetch(`${API_URL}/api/auth/sign-in/email`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', origin: 'http://localhost:5173' },
-    body: JSON.stringify({ email, password: 'qa-e2e-pass-2026' }),
-  });
-  return (res.headers.getSetCookie?.() ?? [])
-    .map((c) => c.split(';')[0])
-    .join('; ');
+  let res: Response;
+  // Better Auth limits sign-ins per IP; wait the window out like apiSession.
+  for (let attempt = 0; ; attempt++) {
+    res = await fetch(`${API_URL}/api/auth/sign-in/email`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: 'http://localhost:5173' },
+      body: JSON.stringify({ email, password: 'qa-e2e-pass-2026' }),
+    });
+    if (res.status !== 429 || attempt >= 6) break;
+    await new Promise((r) => setTimeout(r, 10_000));
+  }
+  if (!res.ok) throw new Error(`sign-in: ${res.status}`);
+  return (res.headers.getSetCookie?.() ?? []).map((c) => c.split(';')[0]).join('; ');
 }
+
+// ── Screens ─────────────────────────────────────────────────────────────
+
+const inv = () => `${f.host.business.base}/inventory`;
+
+/** Signed-in sessions, one sign-in per user (Better Auth rate-limits sign-ins per IP). */
+const sessions = new Map<string, Awaited<ReturnType<BrowserContext['storageState']>>>();
+
+async function login(page: Page, email: string) {
+  const saved = sessions.get(email);
+  if (saved) {
+    await page.context().addCookies(saved.cookies);
+    return;
+  }
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await signIn(page, email);
+      break;
+    } catch (error) {
+      if (attempt >= 8) throw error;
+      await page.waitForTimeout(20_000);
+    }
+  }
+  await passConsent(page);
+  sessions.set(email, await page.context().storageState());
+}
+
+async function pickCombo(page: Page, placeholder: string, text: string, option: RegExp) {
+  // Bits' combobox opens on typing, not on a programmatic fill.
+  await page.getByPlaceholder(placeholder).click();
+  await page.keyboard.type(text, { delay: 40 });
+  await page.getByRole('option', { name: option }).first().click();
+}
+
+/** A sent PO for one line, made through the API. */
+async function sentPo(itemId: string, quantity: number, unit: string, unitPrice: number) {
+  return createPo(f.host.call, biz(), {
+    supplierId: seeded.farms.id,
+    status: 'sent',
+    items: [{ inventoryItemId: itemId, quantity, unit, unitPrice }],
+  });
+}
+
+async function openReceive(page: Page, poId: string) {
+  await page.goto(`${inv()}/purchase-orders/${poId}`);
+  await settle(page);
+  const sheet = page.getByRole('dialog', { name: /^Receive PO-/ });
+  await expect(async () => {
+    await page.getByRole('button', { name: 'Receive delivery' }).first().click();
+    await expect(sheet).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 20_000 });
+  return sheet;
+}
+
+test('UI: a manager adds a supplier (GSTIN checked), then raises and sends a PO', async ({
+  page,
+}) => {
+  await login(page, mgr.email);
+  await page.goto(`${inv()}/suppliers`);
+  await settle(page);
+  const d = page.getByRole('dialog', { name: 'New supplier' });
+  // A click before hydration does nothing; try until the dialog opens.
+  await expect(async () => {
+    await page.getByRole('button', { name: 'Add supplier' }).first().click();
+    await expect(d).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 20_000 });
+  await d.getByLabel('Name').fill('Green Valley Vegetables');
+  await d.getByLabel('GSTIN').fill('27aapfu0939f1z');
+  await d.getByRole('button', { name: 'Add supplier' }).click();
+  await expect(d.getByText('Enter a valid 15-character GSTIN.')).toBeVisible();
+  await d.getByLabel('GSTIN').fill('27AAPFU0939F1ZV');
+  await d.getByRole('button', { name: 'Add supplier' }).click();
+  await expect(d).toBeHidden();
+  await expect(page.getByText('Green Valley Vegetables').first()).toBeVisible();
+
+  await page.goto(`${inv()}/purchase-orders/new`);
+  await settle(page);
+  await pickCombo(page, 'Search suppliers', 'Green', /Green Valley Vegetables/);
+  await pickCombo(page, 'Search stock items to add', 'Onion', /Onion/);
+  await page.getByLabel('Quantity of Onion').fill('20');
+  await page.getByRole('button', { name: /Save & send/ }).click();
+  const confirm = page.getByRole('alertdialog').or(page.getByRole('dialog')).first();
+  await confirm.waitFor();
+  await confirm.getByRole('button', { name: 'Save & send' }).click();
+  await expect(page).toHaveURL(/\/purchase-orders\/[0-9a-f-]{36}$/);
+  await expect(page.getByRole('heading', { level: 1, name: /^PO-\d{4}$/ })).toBeVisible();
+  await expect(page.getByText('Sent', { exact: true }).first()).toBeVisible();
+  await expectNoA11yViolations(page);
+});
+
+test('UI: receive 9.85 of 10 kg: within tolerance, the line closes', async ({ page }) => {
+  const po = await sentPo(f.stock.paneer, 10, 'kg', 380);
+  await login(page, mgr.email);
+  const sheet = await openReceive(page, po.id);
+  await sheet.getByLabel('Arrived (kg)').fill('9.85');
+  await expect(sheet.getByText(/within tolerance · line will close/)).toBeVisible();
+  await expect(sheet.getByText('−1.5 %')).toBeVisible();
+  await expectNoA11yViolations(page);
+  await sheet.getByRole('button', { name: 'Receive', exact: true }).click();
+  await expect(sheet).toBeHidden();
+  await expect(page.getByText(/received in full/).first()).toBeVisible();
+  expect((await getPo(f.host.call, biz(), po.id)).status).toBe('received');
+});
+
+test('UI: 9.7 kg is short (keep open or close short); 11.2 kg is refused', async ({ page }) => {
+  const po = await sentPo(f.stock.paneer, 10, 'kg', 380);
+  await login(page, mgr.email);
+  const sheet = await openReceive(page, po.id);
+  const qty = sheet.getByLabel('Arrived (kg)');
+  await qty.fill('9.7');
+  await expect(sheet.getByText('−3.0 % short')).toBeVisible();
+  await expect(sheet.getByRole('radio', { name: 'Keep open for the rest' })).toBeChecked();
+  await sheet.getByRole('radio', { name: 'Close short' }).click();
+  await expect(sheet.getByRole('button', { name: /^Reason/ })).toBeVisible();
+  await qty.fill('11.2');
+  await expect(sheet.getByText(/Raise the PO quantity first/)).toBeVisible();
+  await sheet.getByRole('button', { name: 'Receive', exact: true }).click();
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByRole('button', { name: 'Receive', exact: true })).toBeDisabled();
+  expect((await getPo(f.host.call, biz(), po.id)).receipts).toHaveLength(0);
+});
+
+test('UI: STAFF see no prices on a PO and can not close a line short', async ({ page }) => {
+  const po = await sentPo(f.stock.mozzarella, 5, 'kg', 520);
+  await login(page, staff.email);
+  await page.goto(`${inv()}/purchase-orders/${po.id}`);
+  await settle(page);
+  await expect(page.getByRole('heading', { level: 1, name: po.orderNumber })).toBeVisible();
+  await expect(page.getByText('₹520')).toHaveCount(0);
+  await expect(page.getByRole('columnheader', { name: /Price/ })).toHaveCount(0);
+  const sheet = await openReceive(page, po.id);
+  await sheet.getByLabel('Arrived (kg)').fill('4');
+  await expect(sheet.getByText(/short/).first()).toBeVisible();
+  await expect(sheet.getByRole('radio', { name: 'Close short' })).toHaveCount(0);
+  await expect(sheet.getByText('A manager can close it short.')).toBeVisible();
+  await expect(sheet.getByLabel(/^Price per/)).toHaveCount(0);
+});
+
+test('UI: a prep batch 6 % short asks for a note, then is made', async ({ page }) => {
+  await login(page, mgr.email);
+  await page.goto(`${inv()}/prep`);
+  await settle(page);
+  const d = page.getByRole('dialog', { name: 'Produce Makhani gravy' });
+  await expect(async () => {
+    await page.getByRole('button', { name: 'Produce' }).first().click();
+    await expect(d).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 20_000 });
+  await d.getByText('Takes from stock').waitFor();
+  await d.getByLabel('Actual yield').fill('4.7');
+  await expect(d.getByText(/Outside ±5 %/)).toBeVisible();
+  await d.getByRole('button', { name: 'Produce' }).click();
+  await expect(d).toBeVisible();
+  await d.getByLabel(/^Note/).fill('Reduced longer');
+  await d.getByRole('button', { name: 'Produce' }).click();
+  await expect(d).toBeHidden();
+  await expect(page.getByText(/Made 4\.7 L Makhani gravy/)).toBeVisible();
+});
+
+test('UI: the accountant exports stock as CSV', async ({ page }) => {
+  await login(page, acct.email);
+  await page.goto(inv());
+  await settle(page);
+  // A click before hydration does nothing; click until the file comes.
+  let file: Download | null = null;
+  for (let i = 0; i < 10 && !file; i++) {
+    const next = page.waitForEvent('download', { timeout: 3_000 }).catch(() => null);
+    await page.getByRole('button', { name: 'Export' }).first().click();
+    file = await next;
+  }
+  if (!file) throw new Error('no download');
+  expect(file.suggestedFilename()).toMatch(/^inventory-\d{4}-\d{2}-\d{2}\.csv$/);
+});

@@ -313,7 +313,7 @@
     void save(false);
   }}
 >
-  <section aria-labelledby="po-who" class="grid gap-6 md:grid-cols-[14rem_minmax(0,1fr)]">
+  <section aria-labelledby="po-who" class="grid gap-6 xl:grid-cols-[14rem_minmax(0,1fr)]">
     <div class="flex flex-col gap-1">
       <h2 id="po-who" class="text-base font-semibold text-foreground">Supplier and dates</h2>
       <p class="text-sm text-muted-foreground">Who it’s from and when you expect it.</p>
@@ -348,7 +348,7 @@
 
   <section
     aria-labelledby="po-lines"
-    class="grid gap-6 border-t pt-8 md:grid-cols-[14rem_minmax(0,1fr)]"
+    class="grid gap-6 border-t pt-8 xl:grid-cols-[14rem_minmax(0,1fr)]"
   >
     <div class="flex flex-col gap-1">
       <h2 id="po-lines" class="text-base font-semibold text-foreground">What to order</h2>
@@ -372,24 +372,27 @@
       {:else}
         {#if loadError}<Alert tone="warning">{loadError}</Alert>{/if}
         {#if lines.length}
-          <ul class="divide-y border-y" aria-label="Lines">
+          <ul class="@container divide-y border-y" aria-label="Lines">
             {#each lines as line, i (line.key)}
               {@const qErr = touched ? qtyProblem(line) : null}
               {@const errs = lineErrors[i]}
               <li
-                class="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-3 py-4 sm:grid-cols-[minmax(0,1fr)_7rem_7.5rem_auto] lg:grid-cols-[minmax(0,1fr)_7rem_7.5rem_9rem_auto]"
+                class="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-3 py-4 @md:grid-cols-[minmax(0,1fr)_7rem_7.5rem_auto] @xl:grid-cols-[minmax(0,1fr)_7rem_7.5rem_9rem_auto]"
               >
-                <div class="flex min-w-0 flex-col gap-0.5 pt-2.5 max-sm:col-start-1">
+                <div class="flex min-w-0 flex-col gap-0.5 pt-2.5 @max-md:col-start-1">
                   <span class="truncate text-[0.9375rem] font-medium text-foreground"
                     >{line.item.name}</span
                   >
                   <span class="text-xs text-muted-foreground tabular-nums"
-                    >{formatQuantity(line.item.stockBase, line.item.baseUnit, line.item.displayUnit)} on
-                    hand</span
+                    >{formatQuantity(
+                      line.item.stockBase,
+                      line.item.baseUnit,
+                      line.item.displayUnit,
+                    )} on hand</span
                   >
                   {#if errs?.item}<span class="text-xs text-destructive">{errs.item}</span>{/if}
                 </div>
-                <Field.Root invalid={!!qErr} class="max-sm:col-span-2 max-sm:row-start-2">
+                <Field.Root invalid={!!qErr} class="@max-md:col-span-2 @max-md:row-start-2">
                   <Field.Label class="sr-only">Quantity of {line.item.name}</Field.Label>
                   <Input
                     bind:value={line.qty}
@@ -400,7 +403,7 @@
                   />
                   <Field.Error message={qErr ?? undefined} />
                 </Field.Root>
-                <Field.Root invalid={!!errs?.unit} class="max-sm:row-start-2">
+                <Field.Root invalid={!!errs?.unit} class="@max-md:row-start-2">
                   <Field.Label class="sr-only">Unit for {line.item.name}</Field.Label>
                   <Select
                     bind:value={() => line.unit, (v) => ((line.unit = v), touch())}
@@ -409,8 +412,9 @@
                   <Field.Error message={errs?.unit} />
                 </Field.Root>
                 {#if access.seeCost}
-                  <Field.Root class="max-lg:col-span-2 max-lg:row-start-3 lg:col-auto">
-                    <Field.Label class="sr-only">Price per {line.unit} of {line.item.name}</Field.Label
+                  <Field.Root class="@max-xl:col-span-2 @max-xl:row-start-3 @xl:col-auto">
+                    <Field.Label class="sr-only"
+                      >Price per {line.unit} of {line.item.name}</Field.Label
                     >
                     <MoneyInput
                       bind:value={line.price}
@@ -424,7 +428,7 @@
                   icon="trash"
                   label="Remove {line.item.name}"
                   variant="ghost"
-                  class="col-start-2 row-start-1 sm:col-start-auto sm:row-start-auto"
+                  class="col-start-2 row-start-1 @md:col-start-auto @md:row-start-auto"
                   onclick={() => remove(line.key)}
                 />
               </li>
@@ -463,7 +467,7 @@
 
   <section
     aria-labelledby="po-notes"
-    class="grid gap-6 border-t pt-8 md:grid-cols-[14rem_minmax(0,1fr)]"
+    class="grid gap-6 border-t pt-8 xl:grid-cols-[14rem_minmax(0,1fr)]"
   >
     <div class="flex flex-col gap-1">
       <h2 id="po-notes" class="text-base font-semibold text-foreground">Notes</h2>

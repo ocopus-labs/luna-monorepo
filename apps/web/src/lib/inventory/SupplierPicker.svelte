@@ -57,19 +57,30 @@
     }
     return rows;
   });
+  // The combobox reads its label once, on mount: a supplier preset by the URL
+  // (`?supplier=`) only has a label after the list loads, so mount it again then.
+  // Latched: once it has mounted with its label, typing a new search (which
+  // may leave the picked supplier out of the list) must not remount it.
+  const presetPending = !!value;
+  let labelled = $state(!presetPending);
+  $effect(() => {
+    if (!labelled && options.some((o) => o.value === value)) labelled = true;
+  });
 </script>
 
 <div class="flex items-start gap-2">
-  <Combobox
-    bind:value
-    {options}
-    {id}
-    aria-describedby={describedBy}
-    placeholder="Search suppliers"
-    emptyText={q ? `No supplier called “${q}”` : 'No suppliers yet'}
-    onSearch={(text) => (q = text.trim())}
-    class="min-w-0 flex-1"
-  />
+  {#key labelled}
+    <Combobox
+      bind:value
+      {options}
+      {id}
+      aria-describedby={describedBy}
+      placeholder="Search suppliers"
+      emptyText={q ? `No supplier called “${q}”` : 'No suppliers yet'}
+      onSearch={(text) => (q = text.trim())}
+      class="min-w-0 flex-1"
+    />
+  {/key}
   {#if canCreate}
     <Button variant="outline" onclick={() => (creating = true)} class="shrink-0"
       ><Icon name="plus" size={16} />New supplier</Button
