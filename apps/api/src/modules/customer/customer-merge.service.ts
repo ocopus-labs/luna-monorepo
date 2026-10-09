@@ -46,10 +46,13 @@ function pickSide(
   const explicit = choices?.[field];
   if (explicit) return explicit;
   const empty = (v: unknown) =>
-    v == null || v === '' || (typeof v === 'object' && Object.keys(v).length === 0);
-  return empty(survivor[field]) && !empty(duplicate[field]) ? 'duplicate' : 'survivor';
+    v == null ||
+    v === '' ||
+    (typeof v === 'object' && Object.keys(v).length === 0);
+  return empty(survivor[field]) && !empty(duplicate[field])
+    ? 'duplicate'
+    : 'survivor';
 }
-
 
 /**
  * Customer merge (customers-brief §5.2, BE-CUS-17, D16): manager-only,
@@ -68,12 +71,20 @@ export class CustomerMergeService {
 
   /** Side-by-side comparison for the dialog's step 2 (decrypted; M+ only). */
   async preview(businessId: string, survivorId: string, duplicateId: string) {
-    if (survivorId === duplicateId) this.invalid('Pick two different customers.');
+    if (survivorId === duplicateId)
+      this.invalid('Pick two different customers.');
     const rows = await this.prisma.customer.findMany({
-      where: { restaurantId: businessId, id: { in: [survivorId, duplicateId] } },
+      where: {
+        restaurantId: businessId,
+        id: { in: [survivorId, duplicateId] },
+      },
       include: {
         loyaltyAccount: {
-          select: { points: true, lifetimePoints: true, loyaltyTier: { select: { name: true } } },
+          select: {
+            points: true,
+            lifetimePoints: true,
+            loyaltyTier: { select: { name: true } },
+          },
         },
         consents: { select: { channel: true, state: true } },
       },
@@ -81,7 +92,10 @@ export class CustomerMergeService {
     const s = rows.find((r) => r.id === survivorId);
     const d = rows.find((r) => r.id === duplicateId);
     if (!s || !d) {
-      throw new NotFoundException({ code: 'CUSTOMER_NOT_FOUND', message: 'Customer not found' });
+      throw new NotFoundException({
+        code: 'CUSTOMER_NOT_FOUND',
+        message: 'Customer not found',
+      });
     }
     for (const r of [s, d]) {
       if (r.status === 'erased' || r.status === 'merged') {
@@ -92,7 +106,11 @@ export class CustomerMergeService {
       loadCustomerAggregates(this.prisma, businessId, [s.id, d.id]),
       this.prisma.order.groupBy({
         by: ['customerId'],
-        where: { restaurantId: businessId, customerId: { in: [s.id, d.id] }, deletedAt: null },
+        where: {
+          restaurantId: businessId,
+          customerId: { in: [s.id, d.id] },
+          deletedAt: null,
+        },
         _count: { _all: true },
       }),
       this.prisma.order.count({
@@ -124,7 +142,8 @@ export class CustomerMergeService {
         spendNet: aggs.get(r.id)?.spendNet ?? 0,
         points: r.loyaltyAccount?.points ?? 0,
         tierName: r.loyaltyAccount?.loyaltyTier?.name ?? null,
-        emailConsent: (r.consents.find((c) => c.channel === 'email')?.state ?? null) as ConsentState | null,
+        emailConsent: (r.consents.find((c) => c.channel === 'email')?.state ??
+          null) as ConsentState | null,
       };
     };
     const survivor = side(s);
@@ -135,9 +154,13 @@ export class CustomerMergeService {
       result: {
         orders: survivor.orders + duplicate.orders,
         points: survivor.points + duplicate.points,
-        emailConsent: mergedConsentState(survivor.emailConsent, duplicate.emailConsent),
+        emailConsent: mergedConsentState(
+          survivor.emailConsent,
+          duplicate.emailConsent,
+        ),
         emailConsentFrom:
-          mergedConsentState(survivor.emailConsent, duplicate.emailConsent) === survivor.emailConsent
+          mergedConsentState(survivor.emailConsent, duplicate.emailConsent) ===
+          survivor.emailConsent
             ? 'survivor'
             : 'duplicate',
         tags: [...new Set([...survivor.tags, ...duplicate.tags])],
@@ -175,7 +198,8 @@ export class CustomerMergeService {
   ) {
     const replay = await this.findReplay(this.prisma, businessId, dto);
     if (replay) return replay;
-    if (dto.survivorId === dto.duplicateId) this.invalid('Pick two different customers.');
+    if (dto.survivorId === dto.duplicateId)
+      this.invalid('Pick two different customers.');
 
     try {
       return await this.prisma.$transaction(
@@ -184,7 +208,10 @@ export class CustomerMergeService {
       );
     } catch (err) {
       // A concurrent replay with the same key won the insert.
-      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+      if (
+        err instanceof Prisma.PrismaClientKnownRequestError &&
+        err.code === 'P2002'
+      ) {
         const again = await this.findReplay(this.prisma, businessId, dto);
         if (again) return again;
       }
@@ -206,7 +233,10 @@ export class CustomerMergeService {
       },
     });
     if (!prior) return null;
-    if (prior.survivorId !== dto.survivorId || prior.mergedId !== dto.duplicateId) {
+    if (
+      prior.survivorId !== dto.survivorId ||
+      prior.mergedId !== dto.duplicateId
+    ) {
       throw new ConflictException({
         code: 'IDEMPOTENCY_KEY_REUSED',
         message: 'This merge key was already used for different customers.',
@@ -239,12 +269,18 @@ export class CustomerMergeService {
     if (replay) return replay;
 
     const rows = await tx.customer.findMany({
-      where: { restaurantId: businessId, id: { in: [dto.survivorId, dto.duplicateId] } },
+      where: {
+        restaurantId: businessId,
+        id: { in: [dto.survivorId, dto.duplicateId] },
+      },
     });
     const sRow = rows.find((r) => r.id === dto.survivorId);
     const dRow = rows.find((r) => r.id === dto.duplicateId);
     if (!sRow || !dRow) {
-      throw new NotFoundException({ code: 'CUSTOMER_NOT_FOUND', message: 'Customer not found' });
+      throw new NotFoundException({
+        code: 'CUSTOMER_NOT_FOUND',
+        message: 'Customer not found',
+      });
     }
     for (const r of [sRow, dRow]) {
       if (r.status === 'erased' || r.status === 'merged') {
@@ -254,7 +290,8 @@ export class CustomerMergeService {
     if (await this.referralBetween(tx, businessId, sRow.id, dRow.id)) {
       throw new ConflictException({
         code: 'CUSTOMER_MERGE_REFERRAL_CONFLICT',
-        message: 'One of these customers referred the other, so they cannot be merged.',
+        message:
+          'One of these customers referred the other, so they cannot be merged.',
       });
     }
     const open = await tx.order.count({
@@ -282,7 +319,10 @@ export class CustomerMergeService {
       [dRow, d],
     ] as const) {
       for (const f of ['phone', 'email', 'taxId'] as const) {
-        if (row[f] && !plain[f]) this.invalid('One of these records can’t be read. Contact support before merging.');
+        if (row[f] && !plain[f])
+          this.invalid(
+            'One of these records can’t be read. Contact support before merging.',
+          );
       }
     }
     const choices: Record<string, Side> = {};
@@ -302,12 +342,18 @@ export class CustomerMergeService {
         endCustomerId: null,
       },
     });
-    await eraseCustomerPii(tx, { restaurantId: businessId, customerIds: [dRow.id] }, viewer.userId);
+    await eraseCustomerPii(
+      tx,
+      { restaurantId: businessId, customerIds: [dRow.id] },
+      viewer.userId,
+    );
 
     // 2. The survivor: chosen contact fields, union of tags, joined notes.
     const pick = <K extends CustomerMergeField>(f: K) =>
       (choices[f] === 'duplicate' ? d : s)[f];
-    const notes = [s.notes, d.notes].filter((n): n is string => !!n && !!n.trim());
+    const notes = [s.notes, d.notes].filter(
+      (n): n is string => !!n && !!n.trim(),
+    );
     await tx.customer.update({
       where: { id: sRow.id, restaurantId: businessId },
       data: {
@@ -361,10 +407,23 @@ export class CustomerMergeService {
         });
 
     // 4. Points add up; expiry dates survive (BE-CUS-17, §8).
-    const loyalty = await this.mergeLoyalty(tx, businessId, sRow.id, dRow.id, mergeId, viewer);
+    const loyalty = await this.mergeLoyalty(
+      tx,
+      businessId,
+      sRow.id,
+      dRow.id,
+      mergeId,
+      viewer,
+    );
 
     // 5. Consent: most restrictive per channel (D16).
-    const consent = await this.consents.mergeInto(tx, businessId, sRow.id, dRow.id, viewer);
+    const consent = await this.consents.mergeInto(
+      tx,
+      businessId,
+      sRow.id,
+      dRow.id,
+      viewer,
+    );
 
     const moved = {
       orders: orders.count,
@@ -429,7 +488,10 @@ export class CustomerMergeService {
     viewer: CustomerViewer,
   ): Promise<{ points: number }> {
     const accounts = await tx.loyaltyAccount.findMany({
-      where: { restaurantId: businessId, customerId: { in: [survivorId, duplicateId] } },
+      where: {
+        restaurantId: businessId,
+        customerId: { in: [survivorId, duplicateId] },
+      },
       include: { loyaltyTier: { select: { minPoints: true } } },
       orderBy: { id: 'asc' },
     });
@@ -486,7 +548,8 @@ export class CustomerMergeService {
 
     const sMin = sAcc.loyaltyTier?.minPoints ?? -1;
     const dMin = dAcc.loyaltyTier?.minPoints ?? -1;
-    const higherTierId = dMin > sMin ? dAcc.tierId : (sAcc.tierId ?? dAcc.tierId);
+    const higherTierId =
+      dMin > sMin ? dAcc.tierId : (sAcc.tierId ?? dAcc.tierId);
 
     await tx.loyaltyAccount.update({
       where: { id: sNow.id },

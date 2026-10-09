@@ -1,9 +1,6 @@
 import { HttpException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import {
-  CustomerMergeService,
-  mergeKeys,
-} from './customer-merge.service';
+import { CustomerMergeService, mergeKeys } from './customer-merge.service';
 import { blindIndex, decryptField, encryptField } from 'src/lib/crypto';
 
 /**
@@ -403,7 +400,9 @@ describe('CustomerMergeService.merge', () => {
         where: { loyaltyAccountId: 'la-d' },
         data: { loyaltyAccountId: 'la-s' },
       });
-      const rows = tx.loyaltyTransaction.create.mock.calls.map((c) => c[0].data);
+      const rows = tx.loyaltyTransaction.create.mock.calls.map(
+        (c) => c[0].data,
+      );
       expect(rows).toEqual([
         expect.objectContaining({
           loyaltyAccountId: 'la-d',

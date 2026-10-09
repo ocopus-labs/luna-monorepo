@@ -301,7 +301,9 @@ export class OrderService {
 
   private coupons(): CouponService {
     if (!this.couponService) {
-      throw new ServiceUnavailableException('Coupons are not available right now.');
+      throw new ServiceUnavailableException(
+        'Coupons are not available right now.',
+      );
     }
     return this.couponService;
   }
@@ -594,7 +596,8 @@ export class OrderService {
         rate: loyaltyRedemption.rate,
         maxPctOfBill: loyaltyRedemption.maxPctOfBill,
       });
-      if (loyaltyRedemption.points > cap.maxPoints) loyaltyRedemption = undefined;
+      if (loyaltyRedemption.points > cap.maxPoints)
+        loyaltyRedemption = undefined;
     }
     const priced = priceOrder({
       lines: toPricingLines(items, 0),
@@ -914,7 +917,8 @@ export class OrderService {
     if (dto.couponCode && dto.discount) {
       throw new ConflictException({
         code: 'COUPON_DISCOUNT_LOCKED',
-        message: 'A coupon and a manual discount can’t be combined. Remove one.',
+        message:
+          'A coupon and a manual discount can’t be combined. Remove one.',
       });
     }
     if (dto.couponCode) {
@@ -948,7 +952,9 @@ export class OrderService {
       };
     }
     if (dto.discount) {
-      return { discount: { type: dto.discount.type, value: dto.discount.value } };
+      return {
+        discount: { type: dto.discount.type, value: dto.discount.value },
+      };
     }
     return {};
   }
@@ -994,7 +1000,12 @@ export class OrderService {
 
   /** Coupon and points can change only while nothing has been paid. */
   private static assertPromotionsEditable(
-    order: { status: string; paymentStatus: string; updatedAt: Date; pricing: unknown },
+    order: {
+      status: string;
+      paymentStatus: string;
+      updatedAt: Date;
+      pricing: unknown;
+    },
     expectedUpdatedAt: string | undefined,
     code: 'LOYALTY_REDEMPTION_LOCKED' | 'COUPON_NOT_APPLICABLE',
   ) {
@@ -1002,11 +1013,13 @@ export class OrderService {
       code === 'LOYALTY_REDEMPTION_LOCKED'
         ? new ConflictException({
             code: 'LOYALTY_REDEMPTION_LOCKED',
-            message: 'This order is paid or closed, so its points can’t change.',
+            message:
+              'This order is paid or closed, so its points can’t change.',
           })
         : new ConflictException({
             code: 'COUPON_NOT_APPLICABLE',
-            message: 'This order is paid or closed, so its coupon can’t change.',
+            message:
+              'This order is paid or closed, so its coupon can’t change.',
           });
     if (
       expectedUpdatedAt &&
@@ -1017,7 +1030,9 @@ export class OrderService {
         message: 'This order changed on another screen. Refresh and try again.',
       });
     }
-    const open = ['active', 'preparing', 'ready', 'serving'].includes(order.status);
+    const open = ['active', 'preparing', 'ready', 'serving'].includes(
+      order.status,
+    );
     if (!open || order.paymentStatus !== 'pending') throw locked();
     // Priced before per-line tax: no coupon or points re-pricing for it.
     if (!(order.pricing as OrderPricing | null)?.taxContext) throw locked();
@@ -1061,14 +1076,18 @@ export class OrderService {
             businessId,
             orderId,
             redemption: prev,
-            reason: dto.points > 0 ? 'redemption changed' : 'redemption removed',
+            reason:
+              dto.points > 0 ? 'redemption changed' : 'redemption removed',
             userId: staffId,
           });
         }
         const items = (existing.items as unknown as OrderItem[]).filter(
           (i) => i.status !== 'cancelled',
         );
-        let next = this.repriceFrom({ ...pricing, loyaltyRedemption: undefined }, items);
+        let next = this.repriceFrom(
+          { ...pricing, loyaltyRedemption: undefined },
+          items,
+        );
         if (dto.points > 0) {
           const priorRedeems = await tx.loyaltyTransaction.count({
             where: { restaurantId: businessId, orderId, type: 'redeem' },
@@ -1087,7 +1106,8 @@ export class OrderService {
         }
         const auditTrail = existing.auditTrail as unknown as OrderAuditEntry[];
         auditTrail.push({
-          action: dto.points > 0 ? 'order.points_redeemed' : 'order.points_removed',
+          action:
+            dto.points > 0 ? 'order.points_redeemed' : 'order.points_removed',
           performedBy: staffId,
           performedAt: new Date().toISOString(),
           details: {
@@ -1143,10 +1163,16 @@ export class OrderService {
         if (!code && !pricing.coupon && !OrderService.hasCouponLine(existing)) {
           return { order: existing, changed: false };
         }
-        if (code && !pricing.coupon && pricing.discountType && Number(pricing.discountAmount) > 0) {
+        if (
+          code &&
+          !pricing.coupon &&
+          pricing.discountType &&
+          Number(pricing.discountAmount) > 0
+        ) {
           throw new ConflictException({
             code: 'COUPON_DISCOUNT_LOCKED',
-            message: 'A manual discount is applied. Remove it before adding a coupon.',
+            message:
+              'A manual discount is applied. Remove it before adding a coupon.',
           });
         }
         const items = (existing.items as unknown as OrderItem[]).filter(
@@ -1165,13 +1191,17 @@ export class OrderService {
           (existing.discountsApplied as unknown as OrderDiscount[]) ?? []
         ).filter((d) => !d.couponId);
         if (code) {
-          const res = await this.coupons().validateAndCompute(businessId, code, {
-            subtotal: next.subtotal,
-            orderType: existing.orderType,
-            channel: 'pos',
-            audience: 'staff',
-            customerId: existing.customerId,
-          });
+          const res = await this.coupons().validateAndCompute(
+            businessId,
+            code,
+            {
+              subtotal: next.subtotal,
+              orderType: existing.orderType,
+              channel: 'pos',
+              audience: 'staff',
+              customerId: existing.customerId,
+            },
+          );
           next = this.repriceFrom({ ...base, coupon: res.terms }, items);
           // recordRedemption re-checks against the order's stored subtotal,
           // which a coupon doesn't change.
@@ -1320,7 +1350,9 @@ export class OrderService {
           )
         : null;
 
-    const subtotal = roundMoney(lines.reduce((sum, l) => sum + l.totalPrice, 0));
+    const subtotal = roundMoney(
+      lines.reduce((sum, l) => sum + l.totalPrice, 0),
+    );
     const promos = await this.resolveTillPromotions(businessId, dto, subtotal);
     const priceWith = (pointsValue?: number) =>
       priceOrder({
@@ -1971,7 +2003,9 @@ export class OrderService {
           userId: staffId,
         });
         if (
-          Math.abs(spent.value - Number(pricing.loyaltyRedemption?.value ?? 0)) > 0.005
+          Math.abs(
+            spent.value - Number(pricing.loyaltyRedemption?.value ?? 0),
+          ) > 0.005
         ) {
           throw new ConflictException({
             code: 'ORDER_CHANGED',
@@ -2461,16 +2495,31 @@ export class OrderService {
     tx: Prisma.TransactionClient,
     order: { id: string; restaurantId: string },
     staffId: string,
-    data: { pricing: OrderPricing; auditTrail: OrderAuditEntry[] },
+    data: {
+      pricing: OrderPricing;
+      auditTrail: OrderAuditEntry[];
+      discountsApplied?: OrderDiscount[];
+    },
   ): Promise<void> {
     const before = await tx.order.findFirst({
       where: { id: order.id, restaurantId: order.restaurantId },
-      select: { pricing: true },
+      select: { pricing: true, discountsApplied: true },
     });
     const prev = (before?.pricing ?? {}) as unknown as OrderPricing;
     const now = new Date().toISOString();
+    // The receipt prints `discountsApplied`: its coupon line follows the
+    // coupon (dropped with it, or re-amounted on a re-price).
+    const lines = (data.discountsApplied ??
+      (before?.discountsApplied as unknown as OrderDiscount[] | undefined) ??
+      []) as OrderDiscount[];
     if (prev.coupon && !data.pricing.coupon) {
-      await releaseCouponsForOrderTx(tx, order.restaurantId, order.id, 'removed');
+      data.discountsApplied = lines.filter((d) => !d.couponId);
+      await releaseCouponsForOrderTx(
+        tx,
+        order.restaurantId,
+        order.id,
+        'removed',
+      );
       data.auditTrail.push({
         action: 'order.coupon_dropped',
         performedBy: 'system',
@@ -2491,6 +2540,15 @@ export class OrderService {
         order.restaurantId,
         order.id,
         data.pricing.discountAmount,
+      );
+      data.discountsApplied = lines.map((d) =>
+        d.couponId
+          ? {
+              ...d,
+              value: data.pricing.discountAmount,
+              amount: data.pricing.discountAmount,
+            }
+          : d,
       );
     }
     if (prev.loyaltyRedemption && !data.pricing.loyaltyRedemption) {
@@ -2542,7 +2600,10 @@ export class OrderService {
         orderId,
         redemption: lr,
         reason: 'order cancelled',
-        userId: staffId && staffId !== 'system' && staffId !== 'customer' ? staffId : null,
+        userId:
+          staffId && staffId !== 'system' && staffId !== 'customer'
+            ? staffId
+            : null,
       });
     }
   }
@@ -2552,7 +2613,6 @@ export class OrderService {
     const lines = (order.discountsApplied ?? []) as OrderDiscount[];
     return Array.isArray(lines) && lines.some((d) => Boolean(d?.couponId));
   }
-
 
   /**
    * Write an order's new items/pricing (plus whatever else `data` carries)
@@ -2578,7 +2638,13 @@ export class OrderService {
     // Coupon and points follow the re-price, in this transaction: what
     // dropped off is given back; a cancelled order gives everything back.
     if (data.status === 'cancelled') {
-      await this.releaseOrderPromotionsTx(tx, order.restaurantId, order.id, staffId, 'order_cancelled');
+      await this.releaseOrderPromotionsTx(
+        tx,
+        order.restaurantId,
+        order.id,
+        staffId,
+        'order_cancelled',
+      );
     } else if (!opts.promotionsSettled) {
       await this.settleRepricedPromotionsTx(tx, order, staffId, data);
     }
@@ -3835,8 +3901,8 @@ export class OrderService {
     });
 
     if (result.orderCancelled || result.derived) {
-      // Same event the normal status path emits, so coupon release and
-      // loyalty reversal listeners run for an order cancelled item by item.
+      // Same event the normal status path emits (notifications, delivery).
+      // The coupon use and points were given back in the transaction.
       this.eventEmitter.emit(
         'order.status_changed',
         new OrderStatusChangedEvent(
@@ -4225,7 +4291,8 @@ export class OrderService {
         // `discountAmount` must not be re-read as a fixed discount here, or
         // both halves would get it.
         const keepPct =
-          existingPricing.discountType === 'percentage' && !existingPricing.coupon;
+          existingPricing.discountType === 'percentage' &&
+          !existingPricing.coupon;
         const newPricing = this.repriceFrom(
           {
             ...existingPricing,
@@ -4383,6 +4450,17 @@ export class OrderService {
           actor,
         );
 
+        // No stacking with a coupon (BE-CUS-22): remove the coupon first.
+        // Checked before the manager cap, so the cashier hears the real reason.
+        if (
+          (existing.pricing as unknown as OrderPricing | null)?.coupon ||
+          OrderService.hasCouponLine(existing)
+        ) {
+          throw new ConflictException({
+            code: 'COUPON_DISCOUNT_LOCKED',
+            message: 'A coupon is applied. Remove the coupon first.',
+          });
+        }
         const items = existing.items as unknown as OrderItem[];
         const activeItems = items.filter((i) => i.status !== 'cancelled');
         const subtotal = roundMoney(
@@ -4406,13 +4484,6 @@ export class OrderService {
           : null;
 
         const existingPricing = existing.pricing as unknown as OrderPricing;
-        // No stacking with a coupon (BE-CUS-22): remove the coupon first.
-        if (existingPricing.coupon || OrderService.hasCouponLine(existing)) {
-          throw new ConflictException({
-            code: 'COUPON_DISCOUNT_LOCKED',
-            message: 'A coupon is applied. Remove the coupon first.',
-          });
-        }
         // The new discount replaces the previous one (it is not stacked).
         const pricing = this.repriceFrom(
           {

@@ -106,6 +106,22 @@ export class EndCustomerDataExportService {
           })
         : [];
 
+      // Coupon uses made signed in (never the keyed phone hash).
+      const couponUses = await this.prisma.couponRedemption.findMany({
+        where: { endCustomerId },
+        select: {
+          restaurantId: true,
+          orderId: true,
+          discountAmount: true,
+          releasedAt: true,
+          releaseReason: true,
+          createdAt: true,
+          coupon: { select: { code: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 10000,
+      });
+
       this.logger.log(
         `Generated data export for end-customer ${endCustomerId}`,
       );
@@ -120,6 +136,18 @@ export class EndCustomerDataExportService {
           records: profiles.map((p) => decryptCustomerPii(p)),
         },
         orders: { count: orders.length, records: orders },
+        couponRedemptions: {
+          count: couponUses.length,
+          records: couponUses.map((r) => ({
+            restaurantId: r.restaurantId,
+            code: r.coupon.code,
+            orderId: r.orderId,
+            discountAmount: Number(r.discountAmount),
+            releasedAt: r.releasedAt,
+            releaseReason: r.releaseReason,
+            createdAt: r.createdAt,
+          })),
+        },
       };
     });
   }

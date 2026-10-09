@@ -832,6 +832,9 @@ export class OrderController {
    * LOYALTY_BELOW_MINIMUM_REDEMPTION, LOYALTY_REDEMPTION_CAP,
    * LOYALTY_ONCE_PER_DAY, LOYALTY_REDEMPTION_LOCKED, ORDER_CHANGED.
    */
+  // No @RequireBusinessFeature on purpose (here and on …/coupon): applying is
+  // refused in the service when the feature is off, but REMOVING must still
+  // work so points and coupon uses can always be given back (D17).
   @Patch(':orderId/loyalty-redemption')
   @ApiOkResponse({ type: OrderPromotionResponseDto })
   @BusinessRoles(

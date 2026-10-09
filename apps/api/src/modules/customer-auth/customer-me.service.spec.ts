@@ -236,7 +236,10 @@ describe('CustomerMeService', () => {
     });
 
     describe('BE-DR-06 tracking token', () => {
-      const orderRow = (customerInfo: Record<string, unknown>, status = 'active') => ({
+      const orderRow = (
+        customerInfo: Record<string, unknown>,
+        status = 'active',
+      ) => ({
         id: 'o-1',
         orderNumber: 'ON-1',
         status,

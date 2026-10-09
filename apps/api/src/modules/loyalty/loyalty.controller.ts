@@ -136,7 +136,10 @@ export class LoyaltyController {
     @Param('customerId', ParseUUIDPipe) customerId: string,
   ) {
     return {
-      referral: await this.loyaltyService.getReferralCode(businessId, customerId),
+      referral: await this.loyaltyService.getReferralCode(
+        businessId,
+        customerId,
+      ),
     };
   }
 
@@ -152,7 +155,8 @@ export class LoyaltyController {
       code: 'ENDPOINT_REMOVED',
       message:
         'Points are redeemed on an order: PATCH /business/:businessId/orders/:orderId/loyalty-redemption.',
-      replacement: 'PATCH /api/v1/business/{businessId}/orders/{orderId}/loyalty-redemption',
+      replacement:
+        'PATCH /api/v1/business/{businessId}/orders/{orderId}/loyalty-redemption',
     });
   }
 
@@ -173,7 +177,12 @@ export class LoyaltyController {
       session.user.id,
       dto.idempotencyKey,
     );
-    return { account: { points: account.points, lifetimePoints: account.lifetimePoints } };
+    return {
+      account: {
+        points: account.points,
+        lifetimePoints: account.lifetimePoints,
+      },
+    };
   }
 
   @Get('leaderboard')
@@ -222,7 +231,9 @@ export class LoyaltyController {
     @Param('businessId') businessId: string,
     @Body() dto: ConfigureTiersDto,
   ) {
-    return { tiers: await this.loyaltyService.configureTiers(businessId, dto.tiers) };
+    return {
+      tiers: await this.loyaltyService.configureTiers(businessId, dto.tiers),
+    };
   }
 
   @Get('tiers')

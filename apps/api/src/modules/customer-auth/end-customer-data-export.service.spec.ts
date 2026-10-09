@@ -14,6 +14,7 @@ const makeService = () => {
     customer: { findMany: jest.fn().mockResolvedValue([]) },
     order: { findMany: jest.fn().mockResolvedValue([]) },
     endCustomerAddress: { findMany: jest.fn().mockResolvedValue([]) },
+    couponRedemption: { findMany: jest.fn().mockResolvedValue([]) },
   };
   const service = new EndCustomerDataExportService(prisma as any);
   return { service, prisma };

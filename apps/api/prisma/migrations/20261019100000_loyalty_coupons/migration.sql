@@ -34,19 +34,33 @@ ALTER TABLE "loyalty_accounts" ADD COLUMN "last_redeemed_on" DATE;
 -- ── loyalty_tiers / promotions: one tier model (D7, BE-CUS-05) ───────────
 ALTER TABLE "loyalty_tiers" ALTER COLUMN "multiplier" TYPE DECIMAL(4, 2);
 ALTER TABLE "loyalty_promotions" ALTER COLUMN "multiplier" TYPE DECIMAL(4, 2);
+-- Data the new constraints would refuse: a 0.00 multiplier earns nothing
+-- (treated as x1), and case-duplicate names get a numbered suffix.
+UPDATE "loyalty_tiers" SET "multiplier" = 1 WHERE "multiplier" < 0.01;
+UPDATE "loyalty_tiers" t
+SET "name" = t."name" || ' ' || d.rn
+FROM (
+  SELECT "id", row_number() OVER (PARTITION BY "restaurant_id", lower("name") ORDER BY "created_at", "id") AS rn
+  FROM "loyalty_tiers"
+) d
+WHERE d."id" = t."id" AND d.rn > 1;
 ALTER TABLE "loyalty_tiers"
   ADD CONSTRAINT "loyalty_tiers_multiplier_check" CHECK ("multiplier" >= 0.01 AND "multiplier" <= 10);
 CREATE UNIQUE INDEX "loyalty_tiers_restaurant_id_lower_name_key"
   ON "loyalty_tiers" ("restaurant_id", lower("name"));
 
--- Seed Silver 0 / Gold 2,000 / Platinum 5,000 for every business that has a
--- loyalty programme (accounts, settings or the feature) and no tiers yet.
--- Gold and Platinum keep the multipliers the old settings-based tiers used
--- (settings.loyalty.tierMultipliers), so earn rates don't move; Silver is the
--- base tier at x1.00.
+-- Existing programmes keep their earn rates: the settings-based tiers the
+-- old earn path used (thresholds `settings.loyalty.tiers`, multipliers
+-- `settings.loyalty.tierMultipliers`, over the old defaults Bronze 0 x1 /
+-- Silver 500 x1.25 / Gold 2,000 x1.5 / Platinum 5,000 x2) become rows, for
+-- every business with a programme (accounts, settings or the feature) and
+-- no tier rows yet. A business that already had custom tier rows keeps them.
+-- New programmes are seeded by the API (Silver 0 / Gold 2,000 / Platinum
+-- 5,000 at x1, customers-brief Q6).
 WITH programmes AS (
   SELECT r."id",
-         r."settings" -> 'loyalty' -> 'tierMultipliers' AS m
+         r."settings" -> 'loyalty' -> 'tierMultipliers' AS m,
+         r."settings" -> 'loyalty' -> 'tiers' AS th
   FROM "restaurants" r
   WHERE NOT EXISTS (SELECT 1 FROM "loyalty_tiers" t WHERE t."restaurant_id" = r."id")
     AND (
@@ -57,12 +71,17 @@ WITH programmes AS (
 )
 INSERT INTO "loyalty_tiers" ("id", "restaurant_id", "name", "min_points", "multiplier", "sort_order", "created_at", "updated_at")
 SELECT gen_random_uuid()::TEXT, p."id", s.name, s.min_points,
-       LEAST(10, GREATEST(1, COALESCE(s.mult, 1))), s.sort_order, NOW(), NOW()
+       LEAST(10, GREATEST(0.01, s.mult)), s.sort_order, NOW(), NOW()
 FROM programmes p
 CROSS JOIN LATERAL (VALUES
-  ('Silver',   0,    1.00::NUMERIC,                               0),
-  ('Gold',     2000, NULLIF(p.m ->> 'gold', '')::NUMERIC,         1),
-  ('Platinum', 5000, NULLIF(p.m ->> 'platinum', '')::NUMERIC,     2)
+  ('Bronze',   0,
+     COALESCE(NULLIF(p.m ->> 'bronze', '')::NUMERIC, 1.00), 0),
+  ('Silver',   COALESCE(NULLIF(p.th ->> 'silver', '')::NUMERIC::INT, 500),
+     COALESCE(NULLIF(p.m ->> 'silver', '')::NUMERIC, 1.25), 1),
+  ('Gold',     COALESCE(NULLIF(p.th ->> 'gold', '')::NUMERIC::INT, 2000),
+     COALESCE(NULLIF(p.m ->> 'gold', '')::NUMERIC, 1.50), 2),
+  ('Platinum', COALESCE(NULLIF(p.th ->> 'platinum', '')::NUMERIC::INT, 5000),
+     COALESCE(NULLIF(p.m ->> 'platinum', '')::NUMERIC, 2.00), 3)
 ) AS s(name, min_points, mult, sort_order);
 
 -- Every account gets the highest tier its lifetime points qualify for, or

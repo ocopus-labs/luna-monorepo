@@ -44,7 +44,10 @@ export class CustomerDsrService {
       where: { id: customerId, restaurantId: businessId },
     });
     if (!c) {
-      throw new NotFoundException({ code: 'CUSTOMER_NOT_FOUND', message: 'Customer not found' });
+      throw new NotFoundException({
+        code: 'CUSTOMER_NOT_FOUND',
+        message: 'Customer not found',
+      });
     }
     if (c.status === 'merged') {
       throw new GoneException({
@@ -75,49 +78,63 @@ export class CustomerDsrService {
   ) {
     const row = await this.load(businessId, customerId);
     const c = decryptCustomerPii(row);
-    const [business, consent, account, orders, appointments] = await Promise.all([
-      this.prisma.restaurant.findUnique({
-        where: { id: businessId },
-        select: { name: true },
-      }),
-      this.consents.list(businessId, customerId),
-      this.prisma.loyaltyAccount.findFirst({
-        where: { restaurantId: businessId, customerId },
-        include: {
-          loyaltyTier: { select: { name: true } },
-          transactions: {
-            orderBy: { createdAt: 'asc' },
-            select: {
-              type: true,
-              points: true,
-              balance: true,
-              orderId: true,
-              description: true,
-              expiresAt: true,
-              createdAt: true,
+    const [business, consent, account, orders, appointments, coupons] =
+      await Promise.all([
+        this.prisma.restaurant.findUnique({
+          where: { id: businessId },
+          select: { name: true },
+        }),
+        this.consents.list(businessId, customerId),
+        this.prisma.loyaltyAccount.findFirst({
+          where: { restaurantId: businessId, customerId },
+          include: {
+            loyaltyTier: { select: { name: true } },
+            transactions: {
+              orderBy: { createdAt: 'asc' },
+              select: {
+                type: true,
+                points: true,
+                balance: true,
+                orderId: true,
+                description: true,
+                expiresAt: true,
+                createdAt: true,
+              },
             },
           },
-        },
-      }),
-      this.prisma.order.findMany({
-        where: { restaurantId: businessId, customerId, deletedAt: null },
-        orderBy: { createdAt: 'asc' },
-        select: {
-          id: true,
-          orderNumber: true,
-          orderType: true,
-          status: true,
-          paymentStatus: true,
-          pricing: true,
-          createdAt: true,
-        },
-      }),
-      this.prisma.appointment.findMany({
-        where: { restaurantId: businessId, customerId },
-        orderBy: { createdAt: 'asc' },
-        select: { id: true, status: true, createdAt: true },
-      }),
-    ]);
+        }),
+        this.prisma.order.findMany({
+          where: { restaurantId: businessId, customerId, deletedAt: null },
+          orderBy: { createdAt: 'asc' },
+          select: {
+            id: true,
+            orderNumber: true,
+            orderType: true,
+            status: true,
+            paymentStatus: true,
+            pricing: true,
+            createdAt: true,
+          },
+        }),
+        this.prisma.appointment.findMany({
+          where: { restaurantId: businessId, customerId },
+          orderBy: { createdAt: 'asc' },
+          select: { id: true, status: true, createdAt: true },
+        }),
+        // Coupon uses linked to the customer (never the keyed phone hash).
+        this.prisma.couponRedemption.findMany({
+          where: { restaurantId: businessId, customerId },
+          orderBy: { createdAt: 'asc' },
+          select: {
+            orderId: true,
+            discountAmount: true,
+            releasedAt: true,
+            releaseReason: true,
+            createdAt: true,
+            coupon: { select: { code: true } },
+          },
+        }),
+      ]);
 
     await this.prisma.auditLog.create({
       data: {
@@ -163,10 +180,20 @@ export class CustomerDsrService {
         orderType: o.orderType,
         status: o.status,
         paymentStatus: o.paymentStatus,
-        total: roundMoney(Number((o.pricing as { total?: unknown } | null)?.total ?? 0)),
+        total: roundMoney(
+          Number((o.pricing as { total?: unknown } | null)?.total ?? 0),
+        ),
         createdAt: o.createdAt,
       })),
       appointments,
+      couponRedemptions: coupons.map((r) => ({
+        code: r.coupon.code,
+        orderId: r.orderId,
+        discountAmount: roundMoney(Number(r.discountAmount)),
+        releasedAt: r.releasedAt,
+        releaseReason: r.releaseReason,
+        createdAt: r.createdAt,
+      })),
     };
   }
 
@@ -194,17 +221,49 @@ export class CustomerDsrService {
     const result = await this.prisma.$transaction(
       async (tx) => {
         await tx.$queryRaw`SELECT "id" FROM "customers" WHERE "id" = ${customerId} AND "restaurant_id" = ${businessId} FOR UPDATE`;
-        const withdrawn = await this.consents.withdrawAllForErase(tx, businessId, customerId, viewer);
-        const pointsZeroed = await this.zeroLoyalty(tx, businessId, customerId, viewer);
+        const withdrawn = await this.consents.withdrawAllForErase(
+          tx,
+          businessId,
+          customerId,
+          viewer,
+        );
+        const pointsZeroed = await this.zeroLoyalty(
+          tx,
+          businessId,
+          customerId,
+          viewer,
+        );
         const copies = await this.redactCopies(tx, businessId, [customerId]);
-        await eraseCustomerPii(tx, { restaurantId: businessId, customerIds: [customerId] }, viewer.userId);
+        // The keyed phone hash on coupon uses would still link the person,
+        // and a manager's free-text adjust reason may name them.
+        await tx.couponRedemption.updateMany({
+          where: { restaurantId: businessId, customerId },
+          data: { customerKey: null },
+        });
+        await tx.loyaltyTransaction.updateMany({
+          where: {
+            restaurantId: businessId,
+            type: 'adjust',
+            account: { customerId },
+          },
+          data: { description: 'Adjusted' },
+        });
+        await eraseCustomerPii(
+          tx,
+          { restaurantId: businessId, customerIds: [customerId] },
+          viewer.userId,
+        );
         // The end-customer account (customer-auth) is the person's own; the
         // link goes so their next order doesn't re-attach this record.
         await tx.customer.update({
           where: { id: customerId, restaurantId: businessId },
           data: { endCustomerId: null },
         });
-        const summary = { consentsWithdrawn: withdrawn, pointsZeroed, ...copies };
+        const summary = {
+          consentsWithdrawn: withdrawn,
+          pointsZeroed,
+          ...copies,
+        };
         await tx.auditLog.create({
           data: {
             restaurantId: businessId,
@@ -236,7 +295,9 @@ export class CustomerDsrService {
     });
     if (!account) return 0;
     await tx.$queryRaw`SELECT "id" FROM "loyalty_accounts" WHERE "id" = ${account.id} FOR UPDATE`;
-    const now = await tx.loyaltyAccount.findUniqueOrThrow({ where: { id: account.id } });
+    const now = await tx.loyaltyAccount.findUniqueOrThrow({
+      where: { id: account.id },
+    });
     if (now.points > 0) {
       await tx.loyaltyTransaction.create({
         data: {
@@ -251,7 +312,10 @@ export class CustomerDsrService {
           createdBy: viewer.userId,
         },
       });
-      await tx.loyaltyAccount.update({ where: { id: now.id }, data: { points: 0 } });
+      await tx.loyaltyAccount.update({
+        where: { id: now.id },
+        data: { points: 0 },
+      });
     }
     return now.points;
   }
@@ -266,7 +330,12 @@ export class CustomerDsrService {
     tx: Tx,
     businessId: string,
     customerIds: string[],
-  ): Promise<{ orders: number; payments: number; deliveries: number; receipts: number }> {
+  ): Promise<{
+    orders: number;
+    payments: number;
+    deliveries: number;
+    receipts: number;
+  }> {
     return redactCustomerCopies(tx, { restaurantId: businessId, customerIds });
   }
 }

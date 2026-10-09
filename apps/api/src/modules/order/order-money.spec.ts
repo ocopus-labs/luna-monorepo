@@ -614,7 +614,11 @@ describe('#6 order status (ORD-14, ORD-16, ORD-11)', () => {
     expect(loyalty.earnOnCompletionTx).toHaveBeenCalledWith(
       expect.anything(),
       'r-1',
-      expect.objectContaining({ id: 'o-1', customerId: 'c-1', status: 'completed' }),
+      expect.objectContaining({
+        id: 'o-1',
+        customerId: 'c-1',
+        status: 'completed',
+      }),
     );
     expect(loyalty.awardPointsForOrder).not.toHaveBeenCalled();
     expect(db.lockLog).toEqual(['orders', 'orders']);

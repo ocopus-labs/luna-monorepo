@@ -8,6 +8,7 @@ import {
   ConflictException,
   ServiceUnavailableException,
   UnprocessableEntityException,
+  ForbiddenException,
 } from '@nestjs/common';
 import {
   assertSettingsVersion,
@@ -1227,9 +1228,12 @@ export class OnlineOrderService {
               couponResult.coupon.perCustomerLimit != null),
         };
       } catch (error) {
+        // A refused code (or coupons switched off, FEATURE_DISABLED) is a
+        // quote line, not a failed quote.
         if (
           !(error instanceof BadRequestException) &&
-          !(error instanceof UnprocessableEntityException)
+          !(error instanceof UnprocessableEntityException) &&
+          !(error instanceof ForbiddenException)
         ) {
           throw error;
         }

@@ -186,9 +186,7 @@ export class CouponService {
         customerId: r.customer?.id ?? null,
         // A name only: never a phone, never ciphertext. Erased → a label.
         customerName:
-          r.customer?.status === 'erased'
-            ? null
-            : (r.customer?.name ?? null),
+          r.customer?.status === 'erased' ? null : (r.customer?.name ?? null),
         discountAmount: money2(r.discountAmount),
         releasedAt: r.releasedAt,
         releaseReason: r.releaseReason as CouponReleaseReason | null,
@@ -200,7 +198,10 @@ export class CouponService {
     if (c.archivedAt) return 'archived';
     if (!c.active) return 'inactive';
     if (c.validUntil && now > c.validUntil) return 'expired';
-    if (c.totalRedemptionLimit != null && c.redemptionCount >= c.totalRedemptionLimit) {
+    if (
+      c.totalRedemptionLimit != null &&
+      c.redemptionCount >= c.totalRedemptionLimit
+    ) {
       return 'expired';
     }
     if (c.validFrom && now < c.validFrom) return 'scheduled';
@@ -251,7 +252,9 @@ export class CouponService {
           validFrom: window.validFrom ?? null,
           validUntil: window.validUntil ?? null,
           active: dto.active ?? true,
-          channels: dto.channels?.length ? [...new Set(dto.channels)] : undefined,
+          channels: dto.channels?.length
+            ? [...new Set(dto.channels)]
+            : undefined,
           // D10: a per-customer or first-order rule needs a known customer.
           requiresCustomer:
             dto.perCustomerLimit != null || dto.firstOrderOnly === true,
@@ -293,20 +296,40 @@ export class CouponService {
         where: { id, restaurantId },
         data: {
           ...(dto.code !== undefined ? { code: normalizeCode(dto.code) } : {}),
-          ...(dto.description !== undefined ? { description: dto.description } : {}),
-          ...(dto.discountType !== undefined ? { discountType: dto.discountType } : {}),
-          ...(dto.discountValue !== undefined ? { discountValue: dto.discountValue } : {}),
-          ...(dto.maxDiscount !== undefined ? { maxDiscount: dto.maxDiscount } : {}),
-          ...(dto.minOrderValue !== undefined ? { minOrderValue: dto.minOrderValue } : {}),
-          ...(dto.firstOrderOnly !== undefined ? { firstOrderOnly: dto.firstOrderOnly } : {}),
+          ...(dto.description !== undefined
+            ? { description: dto.description }
+            : {}),
+          ...(dto.discountType !== undefined
+            ? { discountType: dto.discountType }
+            : {}),
+          ...(dto.discountValue !== undefined
+            ? { discountValue: dto.discountValue }
+            : {}),
+          ...(dto.maxDiscount !== undefined
+            ? { maxDiscount: dto.maxDiscount }
+            : {}),
+          ...(dto.minOrderValue !== undefined
+            ? { minOrderValue: dto.minOrderValue }
+            : {}),
+          ...(dto.firstOrderOnly !== undefined
+            ? { firstOrderOnly: dto.firstOrderOnly }
+            : {}),
           ...(dto.totalRedemptionLimit !== undefined
             ? { totalRedemptionLimit: dto.totalRedemptionLimit }
             : {}),
-          ...(dto.perCustomerLimit !== undefined ? { perCustomerLimit: dto.perCustomerLimit } : {}),
-          ...(dto.validFrom !== undefined ? { validFrom: window.validFrom ?? null } : {}),
-          ...(dto.validUntil !== undefined ? { validUntil: window.validUntil ?? null } : {}),
+          ...(dto.perCustomerLimit !== undefined
+            ? { perCustomerLimit: dto.perCustomerLimit }
+            : {}),
+          ...(dto.validFrom !== undefined
+            ? { validFrom: window.validFrom ?? null }
+            : {}),
+          ...(dto.validUntil !== undefined
+            ? { validUntil: window.validUntil ?? null }
+            : {}),
           ...(dto.active !== undefined ? { active: dto.active } : {}),
-          ...(dto.channels !== undefined ? { channels: [...new Set(dto.channels)] } : {}),
+          ...(dto.channels !== undefined
+            ? { channels: [...new Set(dto.channels)] }
+            : {}),
           requiresCustomer: perCustomerLimit != null || firstOrderOnly,
         },
       });
@@ -314,7 +337,10 @@ export class CouponService {
     } catch (e) {
       throw CouponService.codeExists(e);
     }
-    return CouponService.view(await this.getOwned(restaurantId, id), new Date());
+    return CouponService.view(
+      await this.getOwned(restaurantId, id),
+      new Date(),
+    );
   }
 
   /**
@@ -337,7 +363,10 @@ export class CouponService {
       await this.prisma.coupon.deleteMany({ where: { id, restaurantId } });
     } catch (e) {
       // A redemption landed in between: the RESTRICT FK refuses the delete.
-      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2003') {
+      if (
+        e instanceof Prisma.PrismaClientKnownRequestError &&
+        e.code === 'P2003'
+      ) {
         throw new ConflictException({
           code: 'COUPON_IN_USE',
           message: 'This coupon has been used. Archive it instead.',
@@ -354,11 +383,17 @@ export class CouponService {
       where: { id, restaurantId },
       data: { archivedAt: archived ? new Date() : null },
     });
-    return CouponService.view(await this.getOwned(restaurantId, id), new Date());
+    return CouponService.view(
+      await this.getOwned(restaurantId, id),
+      new Date(),
+    );
   }
 
   private static codeExists(e: unknown): unknown {
-    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+    if (
+      e instanceof Prisma.PrismaClientKnownRequestError &&
+      e.code === 'P2002'
+    ) {
       return new ConflictException({
         code: 'COUPON_CODE_EXISTS',
         message: 'Another coupon already uses this code.',
@@ -402,21 +437,27 @@ export class CouponService {
 
   private assertValidDefinition(dto: CreateCouponDto | UpdateCouponDto) {
     if (dto.discountType === 'percent' && (dto.discountValue ?? 0) > 100) {
-      throw new UnprocessableEntityException('Percentage discount cannot exceed 100%');
+      throw new UnprocessableEntityException(
+        'Percentage discount cannot exceed 100%',
+      );
     }
     if (
       (dto.discountType === 'flat' || dto.discountType === 'percent') &&
       dto.discountValue !== undefined &&
       dto.discountValue <= 0
     ) {
-      throw new UnprocessableEntityException('Discount value must be greater than 0');
+      throw new UnprocessableEntityException(
+        'Discount value must be greater than 0',
+      );
     }
     if (
       dto.validFrom &&
       dto.validUntil &&
       new Date(dto.validFrom) > new Date(dto.validUntil)
     ) {
-      throw new UnprocessableEntityException('validFrom must be before validUntil');
+      throw new UnprocessableEntityException(
+        'validFrom must be before validUntil',
+      );
     }
   }
 
@@ -453,7 +494,13 @@ export class CouponService {
       where: { restaurantId, code: normalizeCode(code) },
     });
     if (!coupon || !coupon.active || coupon.archivedAt) {
-      refuse({ code: 'COUPON_INVALID', message: "This code doesn't exist or isn't active." }, audience);
+      refuse(
+        {
+          code: 'COUPON_INVALID',
+          message: "This code doesn't exist or isn't active.",
+        },
+        audience,
+      );
     }
     this.checkRules(coupon, ctx, audience);
 
@@ -468,7 +515,13 @@ export class CouponService {
         where: { couponId: coupon.id, releasedAt: null, OR: who },
       });
       if (used >= limit) {
-        refuse({ code: 'COUPON_ALREADY_USED', message: 'This customer has already used this coupon.' }, audience);
+        refuse(
+          {
+            code: 'COUPON_ALREADY_USED',
+            message: 'This customer has already used this coupon.',
+          },
+          audience,
+        );
       }
     }
     const terms = couponTermsOf(coupon);
@@ -476,20 +529,58 @@ export class CouponService {
   }
 
   /** Window, channel, order type, minimum, first order, cap, known customer. */
-  private checkRules(coupon: Coupon, ctx: CouponContext, audience: 'public' | 'staff') {
+  private checkRules(
+    coupon: Coupon,
+    ctx: CouponContext,
+    audience: 'public' | 'staff',
+  ) {
     const now = new Date();
     if (coupon.validFrom && now < coupon.validFrom) {
-      refuse({ code: 'COUPON_NOT_STARTED', message: 'This coupon is not active yet.' }, audience);
+      refuse(
+        {
+          code: 'COUPON_NOT_STARTED',
+          message: 'This coupon is not active yet.',
+        },
+        audience,
+      );
     }
     if (coupon.validUntil && now > coupon.validUntil) {
-      refuse({ code: 'COUPON_EXPIRED', message: 'This coupon has expired.' }, audience);
+      refuse(
+        { code: 'COUPON_EXPIRED', message: 'This coupon has expired.' },
+        audience,
+      );
     }
     const channel = ctx.channel ?? 'online';
     if (!(coupon.channels ?? []).includes(channel)) {
-      refuse({ code: 'COUPON_CHANNEL_UNAVAILABLE', message: `This coupon isn't accepted here (${channel}).` }, audience);
+      refuse(
+        {
+          code: 'COUPON_CHANNEL_UNAVAILABLE',
+          message: `This coupon isn't accepted here (${channel}).`,
+        },
+        audience,
+      );
     }
-    if (coupon.discountType === 'free_delivery' && ctx.orderType !== 'delivery') {
-      refuse({ code: 'COUPON_DELIVERY_ONLY', message: 'This coupon applies to delivery orders only.' }, audience);
+    // The till doesn't waive a zone fee: free delivery is an online code.
+    if (coupon.discountType === 'free_delivery' && channel === 'pos') {
+      refuse(
+        {
+          code: 'COUPON_CHANNEL_UNAVAILABLE',
+          message: "Free-delivery codes can't be used at the till.",
+        },
+        audience,
+      );
+    }
+    if (
+      coupon.discountType === 'free_delivery' &&
+      ctx.orderType !== 'delivery'
+    ) {
+      refuse(
+        {
+          code: 'COUPON_DELIVERY_ONLY',
+          message: 'This coupon applies to delivery orders only.',
+        },
+        audience,
+      );
     }
     const terms = couponTermsOf(coupon);
     if (!meetsCouponMinimum(terms, ctx.subtotal)) {
@@ -502,22 +593,50 @@ export class CouponService {
         audience,
       );
     }
-    if (coupon.requiresCustomer || coupon.firstOrderOnly || coupon.perCustomerLimit != null) {
+    if (
+      coupon.requiresCustomer ||
+      coupon.firstOrderOnly ||
+      coupon.perCustomerLimit != null
+    ) {
       if (channel === 'pos' && !ctx.customerId) {
-        refuse({ code: 'COUPON_CUSTOMER_REQUIRED', message: 'Attach the customer to the order to use this coupon.' }, audience);
+        refuse(
+          {
+            code: 'COUPON_CUSTOMER_REQUIRED',
+            message: 'Attach the customer to the order to use this coupon.',
+          },
+          audience,
+        );
       }
       if (channel !== 'pos' && !ctx.endCustomerId) {
-        refuse({ code: 'COUPON_SIGN_IN_REQUIRED', message: 'Sign in to use this coupon.' }, audience);
+        refuse(
+          {
+            code: 'COUPON_SIGN_IN_REQUIRED',
+            message: 'Sign in to use this coupon.',
+          },
+          audience,
+        );
       }
     }
     if (coupon.firstOrderOnly && ctx.isFirstOrder === false) {
-      refuse({ code: 'COUPON_FIRST_ORDER_ONLY', message: 'This coupon is only valid on a first order.' }, audience);
+      refuse(
+        {
+          code: 'COUPON_FIRST_ORDER_ONLY',
+          message: 'This coupon is only valid on a first order.',
+        },
+        audience,
+      );
     }
     if (
       coupon.totalRedemptionLimit != null &&
       coupon.redemptionCount >= coupon.totalRedemptionLimit
     ) {
-      refuse({ code: 'COUPON_LIMIT_REACHED', message: 'This coupon has reached its usage limit.' }, audience);
+      refuse(
+        {
+          code: 'COUPON_LIMIT_REACHED',
+          message: 'This coupon has reached its usage limit.',
+        },
+        audience,
+      );
     }
   }
 
@@ -563,14 +682,26 @@ export class CouponService {
         })
       : null;
     if (!coupon || !coupon.active || coupon.archivedAt) {
-      refuse({ code: 'COUPON_INVALID', message: "This code doesn't exist or isn't active." }, audience);
+      refuse(
+        {
+          code: 'COUPON_INVALID',
+          message: "This code doesn't exist or isn't active.",
+        },
+        audience,
+      );
     }
     if (!input.orderId) {
-      throw new UnprocessableEntityException('A coupon must be redeemed against an order');
+      throw new UnprocessableEntityException(
+        'A coupon must be redeemed against an order',
+      );
     }
 
     const stacked = await tx.couponRedemption.findFirst({
-      where: { orderId: input.orderId, releasedAt: null },
+      where: {
+        restaurantId: input.restaurantId,
+        orderId: input.orderId,
+        releasedAt: null,
+      },
       select: { id: true },
     });
     if (stacked) {
@@ -582,14 +713,22 @@ export class CouponService {
 
     const order = await tx.order.findFirst({
       where: { id: input.orderId, restaurantId: input.restaurantId },
-      select: { pricing: true, orderType: true, customerId: true, customerInfo: true },
+      select: {
+        pricing: true,
+        orderType: true,
+        customerId: true,
+        customerInfo: true,
+      },
     });
-    if (!order) throw new NotFoundException('Order not found for coupon redemption');
+    if (!order)
+      throw new NotFoundException('Order not found for coupon redemption');
     const subtotal = Number(
       (order.pricing as { subtotal?: number } | null)?.subtotal ?? NaN,
     );
     if (!Number.isFinite(subtotal)) {
-      throw new UnprocessableEntityException('Order has no subtotal to apply a coupon');
+      throw new UnprocessableEntityException(
+        'Order has no subtotal to apply a coupon',
+      );
     }
     const customerId = input.customerId ?? order.customerId ?? null;
     this.checkRules(
@@ -614,7 +753,13 @@ export class CouponService {
 
     if (coupon.firstOrderOnly) {
       if (!order.customerId) {
-        refuse({ code: 'COUPON_FIRST_ORDER_ONLY', message: 'This coupon is only valid on a first order.' }, audience);
+        refuse(
+          {
+            code: 'COUPON_FIRST_ORDER_ONLY',
+            message: 'This coupon is only valid on a first order.',
+          },
+          audience,
+        );
       }
       // FOR NO KEY UPDATE, not FOR UPDATE: the order row inserted in this
       // transaction holds FOR KEY SHARE on the customer through its FK; NO KEY
@@ -633,7 +778,13 @@ export class CouponService {
         },
       });
       if (prior > 0) {
-        refuse({ code: 'COUPON_FIRST_ORDER_ONLY', message: 'This coupon is only valid on a first order.' }, audience);
+        refuse(
+          {
+            code: 'COUPON_FIRST_ORDER_ONLY',
+            message: 'This coupon is only valid on a first order.',
+          },
+          audience,
+        );
       }
     }
 
@@ -651,7 +802,13 @@ export class CouponService {
         where: { couponId: coupon.id, releasedAt: null, OR: who },
       });
       if (used >= limit) {
-        refuse({ code: 'COUPON_ALREADY_USED', message: 'This customer has already used this coupon.' }, audience);
+        refuse(
+          {
+            code: 'COUPON_ALREADY_USED',
+            message: 'This customer has already used this coupon.',
+          },
+          audience,
+        );
       }
     }
 
@@ -666,7 +823,13 @@ export class CouponService {
       data: { redemptionCount: { increment: 1 } },
     });
     if (bumped.count === 0) {
-      refuse({ code: 'COUPON_LIMIT_REACHED', message: 'This coupon has reached its usage limit.' }, audience);
+      refuse(
+        {
+          code: 'COUPON_LIMIT_REACHED',
+          message: 'This coupon has reached its usage limit.',
+        },
+        audience,
+      );
     }
 
     try {
@@ -682,7 +845,10 @@ export class CouponService {
         },
       });
     } catch (e) {
-      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+      if (
+        e instanceof Prisma.PrismaClientKnownRequestError &&
+        e.code === 'P2002'
+      ) {
         throw new ConflictException({
           code: 'COUPON_ONE_PER_ORDER',
           message: 'Only one coupon can be applied per order.',
@@ -716,7 +882,12 @@ export class CouponService {
     orderId: string,
     discountAmount: number,
   ) {
-    return syncCouponRedemptionAmountTx(tx, restaurantId, orderId, discountAmount);
+    return syncCouponRedemptionAmountTx(
+      tx,
+      restaurantId,
+      orderId,
+      discountAmount,
+    );
   }
 }
 
@@ -791,4 +962,3 @@ export function couponCustomerKey(phone: string): string {
 export function normalizeCode(code: string): string {
   return code.trim().toUpperCase();
 }
-

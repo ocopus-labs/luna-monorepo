@@ -3,7 +3,10 @@ import { z } from 'zod';
 import { McpContext } from '../interfaces';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
-import { CreatePromotionDto, UpdateLoyaltySettingsDto } from 'src/modules/loyalty';
+import {
+  CreatePromotionDto,
+  UpdateLoyaltySettingsDto,
+} from 'src/modules/loyalty';
 import { LOYALTY_PROMOTION_TYPES } from '@ocopus/domain';
 
 export function registerLoyaltyTools(server: McpServer, ctx: McpContext) {
@@ -169,16 +172,24 @@ export function registerLoyaltyTools(server: McpServer, ctx: McpContext) {
       'create-loyalty-promotion',
       'Create a loyalty promotion (bonus points or a points multiplier) between two business-timezone days. The best single active promotion applies to each earn (no stacking).',
       {
-        name: z.string().min(1).max(80).describe('Display name of the promotion'),
+        name: z
+          .string()
+          .min(1)
+          .max(80)
+          .describe('Display name of the promotion'),
         type: z
           .enum(LOYALTY_PROMOTION_TYPES)
           .describe('Promotion type: bonus_points or multiplier'),
         startDate: z
           .string()
-          .describe('First day (YYYY-MM-DD, business timezone) or an ISO instant'),
+          .describe(
+            'First day (YYYY-MM-DD, business timezone) or an ISO instant',
+          ),
         endDate: z
           .string()
-          .describe('Last day, inclusive (YYYY-MM-DD, business timezone) or an ISO instant'),
+          .describe(
+            'Last day, inclusive (YYYY-MM-DD, business timezone) or an ISO instant',
+          ),
         minOrderAmount: z
           .number()
           .min(0)
@@ -281,7 +292,10 @@ export function registerLoyaltyTools(server: McpServer, ctx: McpContext) {
       'update-loyalty-settings',
       'Update loyalty program settings. Only the fields you pass are changed; omitted fields keep their current values. Validated exactly like the REST settings form.',
       {
-        enabled: z.boolean().optional().describe('Turn the loyalty program on or off'),
+        enabled: z
+          .boolean()
+          .optional()
+          .describe('Turn the loyalty program on or off'),
         pointsPerUnit: z
           .number()
           .min(0)
@@ -315,12 +329,17 @@ export function registerLoyaltyTools(server: McpServer, ctx: McpContext) {
             oncePerDay: z.boolean().optional(),
           })
           .optional()
-          .describe('Paying with points at the till: on/off, cap as % of the bill, once a day'),
+          .describe(
+            'Paying with points at the till: on/off, cap as % of the bill, once a day',
+          ),
       },
       async (args) => {
         // The REST DTO is the one rulebook (BE-CUS-33).
         const dto = plainToInstance(UpdateLoyaltySettingsDto, args);
-        const errors = await validate(dto, { whitelist: true, forbidNonWhitelisted: true });
+        const errors = await validate(dto, {
+          whitelist: true,
+          forbidNonWhitelisted: true,
+        });
         if (errors.length > 0) {
           return {
             isError: true,
@@ -350,9 +369,12 @@ export function registerLoyaltyTools(server: McpServer, ctx: McpContext) {
   if (ctx.canDestruct() && ctx.hasPermission('loyalty:redeem')) {
     server.tool(
       'redeem-loyalty-points',
-      'Pay part of an unpaid order with the attached customer\'s points (0 removes them). The server prices and caps it, and the points come back if the order is cancelled or refunded. There is no standalone redeem.',
+      "Pay part of an unpaid order with the attached customer's points (0 removes them). The server prices and caps it, and the points come back if the order is cancelled or refunded. There is no standalone redeem.",
       {
-        orderId: z.string().uuid().describe('The unpaid order (it must have a customer)'),
+        orderId: z
+          .string()
+          .uuid()
+          .describe('The unpaid order (it must have a customer)'),
         points: z
           .number()
           .int()
@@ -368,7 +390,10 @@ export function registerLoyaltyTools(server: McpServer, ctx: McpContext) {
           { points },
         );
         await ctx.audit('loyalty.points.redeem', 'order', orderId, { points });
-        const pricing = (result.order?.pricing ?? {}) as Record<string, unknown>;
+        const pricing = (result.order?.pricing ?? {}) as Record<
+          string,
+          unknown
+        >;
         return {
           content: [
             {

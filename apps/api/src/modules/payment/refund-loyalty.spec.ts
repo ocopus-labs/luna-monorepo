@@ -1,0 +1,324 @@
+/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument -- fake-db rows and jest mock args are untyped */
+/**
+ * Refunds give back what the charge's promotions created (BE-CUS-21), in the
+ * refund's own transaction:
+ *  - loyalty is settled (`settleRefundsTx`: earn reversed and points given
+ *    back pro rata) after the refund row is written, in the same transaction;
+ *  - a bill refunded IN FULL gives its coupon use back (`order_refunded`);
+ *    a partial refund keeps it, until the refunds add up to the whole bill;
+ *  - with no loyalty service wired the refund still goes through.
+ * The real coupon release helper writes to small in-memory coupon tables.
+ */
+jest.mock('src/modules/inventory', () => ({
+  RefundRestockService: class RefundRestockService {},
+}));
+jest.mock('./razorpay/razorpay.service', () => ({
+  RazorpayService: class RazorpayService {},
+}));
+jest.mock('./gateways/stripe.gateway', () => ({
+  StripeGateway: class StripeGateway {},
+}));
+jest.mock('src/modules/tax', () => ({ TaxService: class TaxService {} }));
+jest.mock('src/modules/cash-drawer', () => ({
+  CashDrawerService: class CashDrawerService {},
+}));
+jest.mock('src/modules/loyalty/loyalty.service', () => ({
+  LoyaltyService: class LoyaltyService {},
+}));
+jest.mock('src/modules/prisma/prisma.service', () => ({
+  PrismaService: class PrismaService {},
+}));
+jest.mock('src/lib/common', () => ({
+  ...jest.requireActual('src/lib/common/utils/idempotency.util'),
+  generatePaymentNumber: () => 'PAY-TEST',
+  generateReceiptNumber: () => 'RCPT-TEST',
+}));
+
+import { Logger } from '@nestjs/common';
+import { PaymentService } from './payment.service';
+import { createFakeMoneyDb } from '../../../test/helpers/fake-money-db';
+
+const TERMS = {
+  couponId: 'cp-1',
+  code: 'SAVE20',
+  type: 'flat',
+  value: 20,
+  maxDiscount: null,
+  minOrderValue: 0,
+};
+
+const seedOrder = (extra: Record<string, unknown> = {}) => ({
+  id: 'o-1',
+  restaurantId: 'r-1',
+  orderNumber: 'ORD-1',
+  paymentStatus: 'paid',
+  status: 'completed',
+  balanceDue: 0,
+  invoiceNumber: null,
+  customerId: 'cust-1',
+  pricing: {
+    subtotal: 120,
+    discountType: 'fixed',
+    discountValue: 20,
+    discountAmount: 20,
+    taxRate: 0,
+    taxAmount: 0,
+    total: 100,
+    coupon: TERMS,
+  },
+  discountsApplied: [
+    {
+      id: 'd-1',
+      couponId: 'cp-1',
+      code: 'SAVE20',
+      type: 'fixed',
+      value: 20,
+      amount: 20,
+    },
+  ],
+  ...extra,
+});
+
+const payment = () => ({
+  id: 'p-1',
+  restaurantId: 'r-1',
+  orderId: 'o-1',
+  orderNumber: 'ORD-1',
+  paymentNumber: 'PAY-1',
+  amount: 100,
+  method: 'cash',
+  status: 'completed',
+  refunds: [],
+});
+
+function setup(opts: { order?: any; withLoyalty?: boolean } = {}) {
+  const db = createFakeMoneyDb({
+    orders: [opts.order ?? seedOrder()],
+    payments: [payment()],
+    restaurants: [{ id: 'r-1', settings: {} }],
+  });
+
+  // Number every transaction; `txNow()` is the one a write happens in.
+  let txSeq = 0;
+  let current: number | null = null;
+  const realTx = db.client.$transaction;
+  db.client.$transaction = async (cb: any) => {
+    current = ++txSeq;
+    try {
+      return await realTx(cb);
+    } finally {
+      current = null;
+    }
+  };
+  const txNow = () => current;
+  const refundWrites: Array<{ tx: number | null; id: string }> = [];
+  const realRefundCreate = db.client.refund.create;
+  db.client.refund.create = async (args: any) => {
+    const row = await realRefundCreate(args);
+    refundWrites.push({ tx: txNow(), id: row.id });
+    return row;
+  };
+
+  const redemptions = [
+    {
+      id: 'cr-1',
+      restaurantId: 'r-1',
+      couponId: 'cp-1',
+      orderId: 'o-1',
+      releasedAt: null as Date | null,
+      releaseReason: null as string | null,
+    },
+  ];
+  const coupon = { id: 'cp-1', restaurantId: 'r-1', redemptionCount: 1 };
+  const couponWrites: Array<{ tx: number | null }> = [];
+  const isLive = (where: any) => (r: any) =>
+    r.restaurantId === where.restaurantId &&
+    (where.orderId === undefined || r.orderId === where.orderId) &&
+    (where.id === undefined || r.id === where.id) &&
+    r.releasedAt == null;
+  db.client.couponRedemption = {
+    findMany: ({ where }: any) =>
+      Promise.resolve(redemptions.filter(isLive(where))),
+    updateMany: ({ where, data }: any) => {
+      const rows = redemptions.filter(isLive(where));
+      rows.forEach((r) => Object.assign(r, data));
+      couponWrites.push({ tx: txNow() });
+      return Promise.resolve({ count: rows.length });
+    },
+  };
+  db.client.coupon = {
+    updateMany: ({ where, data }: any) => {
+      const hit =
+        where.id === coupon.id &&
+        where.restaurantId === coupon.restaurantId &&
+        coupon.redemptionCount > (where.redemptionCount?.gt ?? -Infinity);
+      if (hit) coupon.redemptionCount -= data.redemptionCount.decrement;
+      couponWrites.push({ tx: txNow() });
+      return Promise.resolve({ count: hit ? 1 : 0 });
+    },
+  };
+
+  const settled: Array<{ tx: number | null; refundRows: number }> = [];
+  const loyalty = {
+    settleRefundsTx: jest.fn(() => {
+      settled.push({ tx: txNow(), refundRows: db.refunds.length });
+      return Promise.resolve({ reversed: null, released: 0 });
+    }),
+  };
+  const service = new PaymentService(
+    db.client,
+    {
+      generateInvoiceNumber: jest.fn().mockRejectedValue(new Error('off')),
+      generateInvoiceNumberInTx: jest.fn().mockResolvedValue(null),
+    } as never,
+    { recordTransaction: jest.fn().mockResolvedValue(true) } as never,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    opts.withLoyalty === false ? undefined : (loyalty as never),
+  );
+  return {
+    db,
+    service,
+    loyalty,
+    settled,
+    refundWrites,
+    redemptions,
+    coupon,
+    couponWrites,
+  };
+}
+
+let keySeq = 0;
+const cash = (amount: number) =>
+  ({
+    amount,
+    reason: 'customer complaint',
+    refundMethod: 'cash',
+    idempotencyKey: `rf-loyalty-${++keySeq}`,
+  }) as never;
+
+beforeEach(() => {
+  jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+  jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+  jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
+});
+afterEach(() => jest.restoreAllMocks());
+
+describe('cash refund settles loyalty in the refund transaction (BE-CUS-21)', () => {
+  it('calls settleRefundsTx once, in the same transaction, after the refund row is written', async () => {
+    const { db, service, loyalty, settled, refundWrites } = setup();
+
+    await service.processRefund('r-1', 'p-1', 'mgr-1', cash(40));
+
+    expect(db.refunds).toHaveLength(1);
+    expect(loyalty.settleRefundsTx).toHaveBeenCalledTimes(1);
+    expect(loyalty.settleRefundsTx).toHaveBeenCalledWith(
+      expect.anything(),
+      'r-1',
+      'o-1',
+    );
+    expect(refundWrites).toHaveLength(1);
+    expect(settled).toEqual([{ tx: refundWrites[0].tx, refundRows: 1 }]);
+    expect(settled[0].tx).toEqual(expect.any(Number));
+  });
+
+  it('a replay with the same key does not settle again', async () => {
+    const { service, loyalty } = setup();
+    const dto = cash(40);
+    await service.processRefund('r-1', 'p-1', 'mgr-1', dto);
+    const again = await service.processRefund('r-1', 'p-1', 'mgr-1', dto);
+    expect(again).toMatchObject({ idempotentReplay: true });
+    expect(loyalty.settleRefundsTx).toHaveBeenCalledTimes(1);
+  });
+
+  it('a loyalty failure rolls the refund back (all or nothing)', async () => {
+    const { db, service, loyalty } = setup();
+    loyalty.settleRefundsTx.mockRejectedValueOnce(new Error('ledger down'));
+    await expect(
+      service.processRefund('r-1', 'p-1', 'mgr-1', cash(40)),
+    ).rejects.toThrow('ledger down');
+    expect(db.refunds).toHaveLength(0);
+    expect(db.payments[0].refunds).toHaveLength(0);
+  });
+});
+
+describe('coupon use on refunds', () => {
+  it('a full refund releases the coupon with order_refunded, in the refund transaction', async () => {
+    const { db, service, redemptions, coupon, couponWrites, refundWrites } =
+      setup();
+
+    await service.processRefund('r-1', 'p-1', 'mgr-1', cash(100));
+
+    expect(db.orders[0].paymentStatus).toBe('refunded');
+    expect(redemptions[0]).toMatchObject({
+      releaseReason: 'order_refunded',
+      releasedAt: expect.any(Date),
+    });
+    expect(coupon.redemptionCount).toBe(0);
+    expect(couponWrites.length).toBeGreaterThan(0);
+    expect(couponWrites.every((w) => w.tx === refundWrites[0].tx)).toBe(true);
+  });
+
+  it('a partial refund keeps the coupon use', async () => {
+    const { db, service, redemptions, coupon, couponWrites } = setup();
+
+    await service.processRefund('r-1', 'p-1', 'mgr-1', cash(40));
+
+    expect(db.orders[0].paymentStatus).toBe('partially_refunded');
+    expect(redemptions[0].releasedAt).toBeNull();
+    expect(coupon.redemptionCount).toBe(1);
+    expect(couponWrites).toEqual([]);
+  });
+
+  it('partial refunds that add up to the whole bill release it on the last one, once', async () => {
+    const { service, redemptions, coupon } = setup();
+
+    await service.processRefund('r-1', 'p-1', 'mgr-1', cash(40));
+    expect(redemptions[0].releasedAt).toBeNull();
+    await service.processRefund('r-1', 'p-1', 'mgr-1', cash(60));
+
+    expect(redemptions[0]).toMatchObject({ releaseReason: 'order_refunded' });
+    expect(coupon.redemptionCount).toBe(0);
+  });
+
+  it('an online coupon order (a coupon line, no stored terms) is released on a full refund too', async () => {
+    const o = seedOrder();
+    delete (o.pricing as any).coupon;
+    const { service, redemptions, coupon } = setup({ order: o });
+    await service.processRefund('r-1', 'p-1', 'mgr-1', cash(100));
+    expect(redemptions[0]).toMatchObject({ releaseReason: 'order_refunded' });
+    expect(coupon.redemptionCount).toBe(0);
+  });
+
+  it('an order without a coupon touches no coupon rows on a full refund', async () => {
+    const o = seedOrder({
+      pricing: {
+        subtotal: 100,
+        discountAmount: 0,
+        taxRate: 0,
+        taxAmount: 0,
+        total: 100,
+      },
+      discountsApplied: [],
+    });
+    const { service, couponWrites } = setup({ order: o });
+    await service.processRefund('r-1', 'p-1', 'mgr-1', cash(100));
+    expect(couponWrites).toEqual([]);
+  });
+});
+
+describe('without the loyalty service wired', () => {
+  it('still refunds, and a full refund still releases the coupon', async () => {
+    const { db, service, redemptions, coupon } = setup({ withLoyalty: false });
+
+    const res = await service.processRefund('r-1', 'p-1', 'mgr-1', cash(100));
+
+    expect(res).toMatchObject({ message: 'Refund processed successfully' });
+    expect(db.refunds).toHaveLength(1);
+    expect(db.orders[0].paymentStatus).toBe('refunded');
+    expect(redemptions[0]).toMatchObject({ releaseReason: 'order_refunded' });
+    expect(coupon.redemptionCount).toBe(0);
+  });
+});

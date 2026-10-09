@@ -134,7 +134,10 @@ export function computeEarnPoints(
   const a = D(amount).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
   if (a.lte(0)) return 0;
   const exact = a.mul(D(pointsPerUnit)).mul(D(multiplier));
-  return Math.max(0, exact.toDecimalPlaces(0, Prisma.Decimal.ROUND_DOWN).toNumber());
+  return Math.max(
+    0,
+    exact.toDecimalPlaces(0, Prisma.Decimal.ROUND_DOWN).toNumber(),
+  );
 }
 
 /**
@@ -152,7 +155,10 @@ export function releasedPointsFor(points: number, fraction: number): number {
   if (fraction >= 1) return points;
   return Math.min(
     points,
-    D(points).mul(D(fraction)).toDecimalPlaces(0, Prisma.Decimal.ROUND_DOWN).toNumber(),
+    D(points)
+      .mul(D(fraction))
+      .toDecimalPlaces(0, Prisma.Decimal.ROUND_DOWN)
+      .toNumber(),
   );
 }
 
@@ -187,7 +193,8 @@ export function bestPromotion(
   let best: AppliedPromotion | null = null;
   for (const p of promotions) {
     const min = Number(
-      (p.conditions as { minOrderAmount?: unknown } | null)?.minOrderAmount ?? 0,
+      (p.conditions as { minOrderAmount?: unknown } | null)?.minOrderAmount ??
+        0,
     );
     if (Number.isFinite(min) && min > 0 && base < min) continue;
     let extra = 0;

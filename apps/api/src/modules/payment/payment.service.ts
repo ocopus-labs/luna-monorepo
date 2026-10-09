@@ -197,12 +197,41 @@ export class PaymentService {
     businessId: string,
     order: { id: string; pricing: unknown; discountsApplied?: unknown },
     orderPaymentStatus: string | undefined,
+    opts: { lenient?: boolean } = {},
   ): Promise<void> {
-    if (this.loyalty) {
+    if (this.loyalty && opts.lenient) {
+      // The gateway already returned the money: a loyalty failure must not
+      // roll back recording it. Savepoint; the refund cron settles it later.
+      await tx.$executeRawUnsafe('SAVEPOINT refund_loyalty');
+      try {
+        await this.loyalty.settleRefundsTx(tx, businessId, order.id);
+        await tx.$executeRawUnsafe('RELEASE SAVEPOINT refund_loyalty');
+      } catch (err) {
+        await tx.$executeRawUnsafe('ROLLBACK TO SAVEPOINT refund_loyalty');
+        this.logger.error(
+          `Loyalty refund settlement deferred for order ${order.id}: ${(err as Error).name}`,
+        );
+        await tx.auditLog.create({
+          data: {
+            restaurantId: businessId,
+            userId: null,
+            action: 'loyalty.refund_settle_pending',
+            resource: 'order',
+            resourceId: order.id,
+            details: { reason: 'settle_failed' } as object,
+          },
+        });
+      }
+    } else if (this.loyalty) {
       await this.loyalty.settleRefundsTx(tx, businessId, order.id);
     }
     if (orderPaymentStatus === 'refunded' && orderHasCoupon(order)) {
-      await releaseCouponsForOrderTx(tx, businessId, order.id, 'order_refunded');
+      await releaseCouponsForOrderTx(
+        tx,
+        businessId,
+        order.id,
+        'order_refunded',
+      );
     }
   }
 
@@ -1794,6 +1823,7 @@ export class PaymentService {
         businessId,
         locked.order,
         applied.state.paymentStatus,
+        { lenient: true },
       );
       return { ...applied, alreadyFinalised: false, stockStates };
     });
