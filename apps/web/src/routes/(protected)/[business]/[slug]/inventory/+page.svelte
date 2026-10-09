@@ -176,7 +176,12 @@
       value: s ? String(s.countNeededCount) : null,
       tone: s && s.countNeededCount > 0 ? 'destructive' : 'default',
     },
-    { id: 'stale', label: 'Not counted in 14 days', value: s ? String(s.notCountedCount) : null },
+    {
+      id: 'stale',
+      label: 'Not counted',
+      value: s ? String(s.notCountedCount) : null,
+      hint: 'in 14 days',
+    },
   ]);
 
   const tabHref = (st: string | null) => {
