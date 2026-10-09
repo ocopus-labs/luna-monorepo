@@ -4,6 +4,9 @@ import {
   CONSUMING_ORDER_STATUSES,
   consumptionPerUnit,
   dec,
+  roundCost,
+  ZERO,
+  type Decimal,
   optionIdsOf,
   planReconcile,
   snapshotOf,
@@ -194,7 +197,9 @@ export class OrderConsumptionService {
       where: {
         restaurantId,
         orderLineId: { in: lines.map((l) => l.id) },
-        kind: { in: ['sale', 'sale_reversal', 'waste'] },
+        // Refund restocks too: what went back on a refund is never
+        // reversed a second time (BE-INV-19).
+        kind: { in: ['sale', 'sale_reversal', 'waste', 'return_restock'] },
       },
       select: {
         orderLineId: true,
@@ -202,8 +207,27 @@ export class OrderConsumptionService {
         kind: true,
         reasonCode: true,
         qtyBase: true,
+        unitCostBase: true,
       },
     });
+    // What each (line, ingredient) cost when it was sold, from the unit cost
+    // stored on its sale rows (not re-derived from paisa-rounded values): a
+    // cancelled sale comes back at that cost, not at today's average.
+    const saleCost = new Map<string, { qty: Decimal; cost: Decimal }>();
+    for (const p of posted) {
+      if (p.kind !== 'sale') continue;
+      const k = `${p.orderLineId}\u0000${p.inventoryItemId}`;
+      const acc = saleCost.get(k) ?? { qty: ZERO, cost: ZERO };
+      const q = dec(p.qtyBase);
+      saleCost.set(k, {
+        qty: acc.qty.add(q),
+        cost: acc.cost.add(q.mul(dec(p.unitCostBase ?? 0))),
+      });
+    }
+    const costOf = (lineId: string, itemId: string): Decimal | null => {
+      const c = saleCost.get(`${lineId}\u0000${itemId}`);
+      return c && !c.qty.isZero() ? roundCost(c.cost.div(c.qty)) : null;
+    };
     const plan = planReconcile(
       lines,
       posted.map((p) => ({
@@ -214,6 +238,16 @@ export class OrderConsumptionService {
       { allowNewConsumption: flags.consumes },
     );
     if (!plan.length) return { ...NOTHING, snapshotted };
+    // A void-after-prep is a reversal and a waste of the same quantity: both
+    // at the current average, so the pair nets to zero in value and leaves
+    // the average where it was. Only a real return blends in at sale cost.
+    const voided = new Set(
+      plan
+        .filter((r) => r.kind === 'waste')
+        .map((r) => `${r.orderLineId}\u0000${r.inventoryItemId}`),
+    );
+    const isReturn = (r: { orderLineId: string; inventoryItemId: string }) =>
+      !voided.has(`${r.orderLineId}\u0000${r.inventoryItemId}`);
 
     await postMovements(
       tx,
@@ -222,6 +256,11 @@ export class OrderConsumptionService {
         inventoryItemId: r.inventoryItemId,
         kind: r.kind,
         qtyBase: r.qtyBase,
+        unitCostBase:
+          r.kind === 'sale_reversal' && isReturn(r)
+            ? costOf(r.orderLineId, r.inventoryItemId)
+            : null,
+        keepLastCost: true,
         sourceType: 'order_line' as const,
         sourceId: r.orderLineId,
         orderId,

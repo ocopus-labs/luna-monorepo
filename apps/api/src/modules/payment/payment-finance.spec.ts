@@ -2,6 +2,11 @@
 // (BE-FIN-10, D2), list ranges in the business timezone (BE-FIN-05), refund
 // figures per row (BE-FIN-25), the STAFF own-shift scope (BE-FIN-04, D12)
 // and the export limit (BE-FIN-16), on the in-memory money db.
+// payment.service imports RefundRestockService from the inventory barrel,
+// which loads controllers/guards the stubbed src/lib/common lacks.
+jest.mock('src/modules/inventory', () => ({
+  RefundRestockService: class RefundRestockService {},
+}));
 jest.mock('./razorpay/razorpay.service', () => ({
   RazorpayService: class RazorpayService {},
 }));

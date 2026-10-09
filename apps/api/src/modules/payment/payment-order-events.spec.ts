@@ -1,5 +1,10 @@
 // BE-ORD-03: payment writes announce the order after they commit, and the
 // order listener turns that into `order:updated` for the business room.
+// payment.service imports RefundRestockService from the inventory barrel,
+// which loads controllers/guards the stubbed src/lib/common lacks.
+jest.mock('src/modules/inventory', () => ({
+  RefundRestockService: class RefundRestockService {},
+}));
 jest.mock('./razorpay/razorpay.service', () => ({
   RazorpayService: class RazorpayService {},
 }));

@@ -149,4 +149,113 @@ export function registerInventoryTools(server: McpServer, ctx: McpContext) {
       return recordResult(result, { title: 'Inventory statistics', max: 10 });
     },
   );
+
+  // ── Counts, variance and wastage (phase B, read-only) ────────────────
+
+  const counts = ctx.countService;
+  if (counts) {
+    server.tool(
+      'list-stock-counts',
+      'List stock counts (newest first) with their status and, for managers, the posted variance.',
+      {
+        status: z
+          .enum(['counting', 'submitted', 'posted', 'cancelled'])
+          .optional()
+          .describe('Filter by status'),
+        limit: z.number().min(1).max(100).default(20),
+        offset: z.number().min(0).default(0),
+      },
+      async (params) => {
+        // The REST route serves STAFF, managers and the accountant; the
+        // variance field follows inventory:view_cost (D19).
+        const result = await counts.list(
+          ctx.businessId,
+          { status: params.status, limit: params.limit, offset: params.offset },
+          canSeeCost ? 'manager' : 'staff',
+        );
+        await ctx.audit('inventory.counts.list', 'stock_count', null, {
+          filters: params,
+        });
+        return paginatedTableResult(result, 'counts', {
+          prefer: [
+            'number',
+            'type',
+            'status',
+            'startedBy',
+            'startedAt',
+            'outsideCount',
+            ...(canSeeCost ? ['varianceValue'] : []),
+          ],
+          title: 'Stock counts',
+          max: 7,
+        });
+      },
+    );
+  }
+
+  const variance = ctx.varianceService;
+  if (variance) {
+    server.tool(
+      'get-wastage',
+      'Waste logged in a period (default this week): item, quantity, reason and, for managers, the value.',
+      {
+        from: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/)
+          .optional(),
+        to: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/)
+          .optional(),
+        limit: z.number().min(1).max(100).default(50),
+        offset: z.number().min(0).default(0),
+      },
+      async (params) => {
+        const result = await variance.wastage(
+          ctx.businessId,
+          params,
+          canSeeCost,
+        );
+        await ctx.audit('inventory.wastage', 'inventory', null, {
+          filters: params,
+        });
+        return recordResult(result, { title: 'Wastage', max: 6 });
+      },
+    );
+
+    // The variance report is OWN/FO/MGR/ACCT on REST: the same as cost access.
+    if (canSeeCost) {
+      server.tool(
+        'get-variance-report',
+        'Theoretical vs actual stock usage (AvT) for a period, by category and item, with recipe coverage. Default: between the last two posted counts.',
+        {
+          from: z
+            .string()
+            .regex(/^\d{4}-\d{2}-\d{2}$/)
+            .optional(),
+          to: z
+            .string()
+            .regex(/^\d{4}-\d{2}-\d{2}$/)
+            .optional(),
+          category: z.string().max(50).optional(),
+        },
+        async (params) => {
+          const result = await variance.report(
+            ctx.businessId,
+            {
+              from: params.from,
+              to: params.to,
+              category: params.category,
+              // Registered only with inventory:view_cost (OWN/FO/MGR/ACCT).
+            },
+            'manager',
+          );
+          await ctx.audit('inventory.variance', 'inventory', null, {
+            filters: params,
+          });
+          return recordResult(result, { title: 'Variance report', max: 8 });
+        },
+      );
+    }
+  }
 }

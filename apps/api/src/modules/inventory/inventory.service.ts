@@ -43,6 +43,8 @@ import {
   type CatalogStockStateChange,
 } from 'src/lib/events/inventory.events';
 import { isUniqueViolation } from 'src/lib/common/utils/idempotency.util';
+import { businessFinanceContext } from 'src/lib/common/utils/finance-range.util';
+import { formatDateOnlyInTz } from 'src/lib/common/utils/date.util';
 import type {
   CreateInventoryItemDto,
   InventoryItemDto,
@@ -188,7 +190,8 @@ export class InventoryService {
       gatesAvailability: item.gatesAvailability,
       restockOnReturn: item.restockOnReturn,
       trackExpiry: item.trackExpiry,
-      expiryDate: item.expiryDate?.toISOString() ?? null,
+      // A @db.Date: UTC midnight of the business-tz calendar date.
+      expiryDate: item.expiryDate?.toISOString().slice(0, 10) ?? null,
       isActive: item.isActive,
       lastCountedAt: item.lastCountedAt?.toISOString() ?? null,
       dailyUsageBase: daily ? roundQty(daily).toFixed(3) : null,
@@ -361,7 +364,15 @@ export class InventoryService {
     daysAhead = 7,
     canSeeCost = false,
   ) {
-    const futureDate = new Date(Date.now() + daysAhead * DAY_MS);
+    // Business-tz calendar dates (BE-INV-23): today's key + N days.
+    const { timeZone } = await businessFinanceContext(
+      this.prisma,
+      restaurantId,
+    );
+    const futureDate = new Date(
+      Date.parse(`${formatDateOnlyInTz(new Date(), timeZone)}T00:00:00Z`) +
+        daysAhead * DAY_MS,
+    );
     const rows = await this.prisma.inventoryItem.findMany({
       where: {
         restaurantId,
@@ -382,7 +393,14 @@ export class InventoryService {
     canSeeCost: boolean,
   ): Promise<InventoryStatsDto> {
     const since = new Date(Date.now() - USAGE_DAYS * DAY_MS);
-    const expiryCutoff = new Date(Date.now() + 7 * DAY_MS);
+    const { timeZone } = await businessFinanceContext(
+      this.prisma,
+      restaurantId,
+    );
+    const expiryCutoff = new Date(
+      Date.parse(`${formatDateOnlyInTz(new Date(), timeZone)}T00:00:00Z`) +
+        7 * DAY_MS,
+    );
     const [agg] = await this.prisma.$queryRaw<
       {
         total: number;
@@ -616,7 +634,9 @@ export class InventoryService {
           gatesAvailability: dto.gatesAvailability ?? kind !== 'supply',
           restockOnReturn: dto.restockOnReturn ?? kind === 'retail',
           trackExpiry: dto.trackExpiry || false,
-          expiryDate: dto.expiryDate || null,
+          expiryDate: dto.expiryDate
+            ? new Date(`${dto.expiryDate}T00:00:00Z`)
+            : null,
           isActive: true,
           ...InventoryService.legacyColumns({
             stockBase: ZERO,
@@ -780,7 +800,10 @@ export class InventoryService {
       if (dto.restockOnReturn !== undefined)
         data.restockOnReturn = dto.restockOnReturn;
       if (dto.trackExpiry !== undefined) data.trackExpiry = dto.trackExpiry;
-      if (dto.expiryDate !== undefined) data.expiryDate = dto.expiryDate;
+      if (dto.expiryDate !== undefined)
+        data.expiryDate = dto.expiryDate
+          ? new Date(`${dto.expiryDate}T00:00:00Z`)
+          : null;
       if (dto.barcode !== undefined) data.barcode = dto.barcode || null;
       if (dto.barcodeFormat !== undefined)
         data.barcodeFormat = dto.barcodeFormat || null;

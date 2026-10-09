@@ -9,6 +9,8 @@ import {
   Max,
   MaxLength,
   IsISO8601,
+  IsInt,
+  ArrayMaxSize,
   Length,
   Matches,
 } from 'class-validator';
@@ -145,6 +147,19 @@ export class CreateSplitPaymentDto {
   customerInfo?: PaymentCustomerInfoDto;
 }
 
+/** One order line put back on the shelf with a refund (BE-INV-19). */
+export class RefundRestockLineDto {
+  @IsString()
+  @MaxLength(64)
+  orderLineId: string;
+
+  /** Units of the line to return, at most what is left to return. */
+  @IsInt()
+  @Min(1)
+  @Max(10_000)
+  qty: number;
+}
+
 export class ProcessRefundDto {
   @IsNumber()
   @Min(0.01)
@@ -173,6 +188,20 @@ export class ProcessRefundDto {
     message: 'idempotencyKey may contain letters, digits and _ . : - only',
   })
   idempotencyKey: string;
+
+  /**
+   * "Return to stock" (BE-INV-19): order lines whose stock items go back on
+   * the shelf, posted as `return_restock` inside the refund's transaction
+   * (or when a gateway refund completes). Needs the `inventory` feature
+   * (403 `FEATURE_DISABLED`); a line not on the order, with no stock item,
+   * or more than is left to return is 422 `RESTOCK_LINE_INVALID`.
+   */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(200)
+  @ValidateNested({ each: true })
+  @Type(() => RefundRestockLineDto)
+  restock?: RefundRestockLineDto[];
 }
 
 export class UpdatePaymentStatusDto {

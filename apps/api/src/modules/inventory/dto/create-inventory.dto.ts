@@ -2,7 +2,6 @@ import {
   ArrayMaxSize,
   IsArray,
   IsBoolean,
-  IsDate,
   IsEnum,
   IsIn,
   IsNotEmpty,
@@ -13,6 +12,7 @@ import {
   MaxLength,
   Min,
   ValidateNested,
+  Matches,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import {
@@ -24,6 +24,7 @@ import {
   type InventoryCategory,
   type InventoryKind,
 } from '@ocopus/domain';
+import { IsDateKey } from 'src/lib/common/decorators/is-date-key.decorator';
 
 /** Display units the item form offers (the standard units). */
 export const DISPLAY_UNIT_VALUES = Object.keys(STANDARD_UNITS);
@@ -192,10 +193,11 @@ export class CreateInventoryItemDto {
   @IsOptional()
   trackExpiry?: boolean;
 
-  @IsDate()
+  /** A calendar date in the business's time zone, YYYY-MM-DD (BE-INV-23). */
   @IsOptional()
-  @Type(() => Date)
-  expiryDate?: Date;
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'expiryDate must be YYYY-MM-DD' })
+  @IsDateKey()
+  expiryDate?: string;
 
   @IsString()
   @IsOptional()

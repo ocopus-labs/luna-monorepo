@@ -56,6 +56,7 @@ model Restaurant {
   expenseCategories     ExpenseCategory[]
   expenses              Expense[]
   inventoryItems        InventoryItem[]
+  stockCounts           StockCount[]
   menuItems             MenuItem[]
   orders                Order[]
   payments              Payment[]
@@ -388,7 +389,8 @@ model InventoryItem {
   /// Legacy, stockBase x avgCostBase.
   totalValue        Decimal    @map("total_value") @db.Decimal(14, 2)
   trackExpiry       Boolean    @default(false) @map("track_expiry")
-  expiryDate        DateTime?  @map("expiry_date")
+  /// Business-tz calendar date (BE-INV-23).
+  expiryDate        DateTime?  @map("expiry_date") @db.Date
   /// No longer written (BE-INV-12); the ledger is `stock_transactions`.
   transactions      Json[]     @default([])
   status            String     @default("in_stock")
@@ -426,6 +428,7 @@ model InventoryItem {
   autoReorderRules   AutoReorderRule[]
   units              InventoryItemUnit[]
   recipeLines        RecipeLine[]
+  countLines         StockCountLine[]
 
   @@unique([restaurantId, sku])
   @@unique([restaurantId, id])
@@ -519,6 +522,87 @@ model CatalogStockState {
 
   @@id([restaurantId, menuItemId, optionId])
   @@map("catalog_stock_state")
+}
+
+/// A stock count (inventory-brief 6.5): full, cycle or spot.
+model StockCount {
+  id             String           @id @default(uuid())
+  restaurantId   String           @map("restaurant_id")
+  /// Per-business counter, shown as "Count 12".
+  number         Int
+  /// full, cycle, spot
+  type           String
+  /// `{categories?, itemIds?, notCountedDays?}` as asked for.
+  scope          Json             @default("{}")
+  /// STAFF never see expected on a blind count (D13).
+  blind          Boolean          @default(true)
+  /// counting, submitted, posted, cancelled
+  status         String           @default("counting")
+  notes          String?
+  startedById    String?          @map("started_by_id")
+  startedBy      String           @map("started_by")
+  startedAt      DateTime         @default(now()) @map("started_at") @db.Timestamptz(3)
+  submittedById  String?          @map("submitted_by_id")
+  submittedBy    String?          @map("submitted_by")
+  submittedAt    DateTime?        @map("submitted_at") @db.Timestamptz(3)
+  postedById     String?          @map("posted_by_id")
+  postedBy       String?          @map("posted_by")
+  postedAt       DateTime?        @map("posted_at") @db.Timestamptz(3)
+  cancelledById  String?          @map("cancelled_by_id")
+  cancelledAt    DateTime?        @map("cancelled_at") @db.Timestamptz(3)
+  /// The client key of the start request (a retry returns this count).
+  idempotencyKey String?          @map("idempotency_key")
+  /// The client key of the post request (a retry returns the posted count).
+  postKey        String?          @map("post_key")
+  /// Set at post: Σ line values and the out-of-band line count.
+  varianceValue  Decimal?         @map("variance_value") @db.Decimal(14, 2)
+  outsideCount   Int?             @map("outside_count")
+  ownerNotified  Boolean          @default(false) @map("owner_notified")
+  createdAt      DateTime         @default(now()) @map("created_at")
+  updatedAt      DateTime         @updatedAt @map("updated_at")
+  restaurant     Restaurant       @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  lines          StockCountLine[]
+
+  @@unique([restaurantId, id])
+  @@unique([restaurantId, number])
+  @@unique([restaurantId, idempotencyKey])
+  @@index([restaurantId, status, startedAt(sort: Desc)])
+  @@map("stock_counts")
+}
+
+/// One item on a count. Expected is taken at `countedAt` (D20); the review
+/// figures are frozen at post.
+model StockCountLine {
+  id              String        @id @default(uuid())
+  restaurantId    String        @map("restaurant_id")
+  countId         String        @map("count_id")
+  inventoryItemId String        @map("inventory_item_id")
+  /// Null = not counted (left out of the post, never zero; D20).
+  countedBase     Decimal?      @map("counted_base") @db.Decimal(14, 3)
+  /// As entered: `[{unit:"case",qty:"2"},{unit:"kg",qty:"3.4"}]`.
+  countedEntry    Json?         @map("counted_entry")
+  countedById     String?       @map("counted_by_id")
+  countedBy       String?       @map("counted_by")
+  countedAt       DateTime?     @map("counted_at") @db.Timestamptz(3)
+  expectedBase    Decimal?      @map("expected_base") @db.Decimal(14, 3)
+  usageBase       Decimal?      @map("usage_base") @db.Decimal(14, 3)
+  bandBase        Decimal?      @map("band_base") @db.Decimal(14, 3)
+  /// The band's % of usage as applied at post.
+  tolerancePct    Decimal?      @map("tolerance_pct") @db.Decimal(5, 2)
+  varianceBase    Decimal?      @map("variance_base") @db.Decimal(14, 3)
+  unitCostBase    Decimal?      @map("unit_cost_base") @db.Decimal(14, 6)
+  varianceValue   Decimal?      @map("variance_value") @db.Decimal(14, 2)
+  withinTolerance Boolean?      @map("within_tolerance")
+  reasonCode      String?       @map("reason_code")
+  note            String?
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+  count           StockCount    @relation(fields: [restaurantId, countId], references: [restaurantId, id], onDelete: Cascade)
+  inventoryItem   InventoryItem @relation(fields: [restaurantId, inventoryItemId], references: [restaurantId, id], onDelete: NoAction)
+
+  @@unique([countId, inventoryItemId])
+  @@index([restaurantId, inventoryItemId])
+  @@map("stock_count_lines")
 }
 
 model StockTransaction {
@@ -1062,6 +1146,9 @@ model Refund {
   /// fingerprints the request so a reused key with another body is refused.
   clientKey        String?    @map("client_key")
   clientKeyHash    String?    @map("client_key_hash")
+  /// Stock to return with this refund (BE-INV-19): `[{orderLineId, qty}]`,
+  /// posted as `return_restock` when the refund completes.
+  restock          Json?
   payment          Payment    @relation(fields: [paymentId], references: [id], onDelete: Cascade)
   restaurant       Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
 

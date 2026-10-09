@@ -45,3 +45,20 @@ export function emitCatalogStockState(
     // Listeners are fire-and-forget.
   }
 }
+
+/**
+ * Emitted after commit when a posted count's |total variance| reaches the
+ * owner threshold; the notification listener pushes it to the owners (D13).
+ */
+export const COUNT_VARIANCE_ALERT_EVENT = 'inventory.count_variance_alert';
+
+export class CountVarianceAlertEvent {
+  constructor(
+    public readonly restaurantId: string,
+    public readonly countId: string,
+    public readonly countNumber: number,
+    /** Σ variance ₹, signed decimal string. */
+    public readonly varianceValue: string,
+    public readonly postedBy: string,
+  ) {}
+}

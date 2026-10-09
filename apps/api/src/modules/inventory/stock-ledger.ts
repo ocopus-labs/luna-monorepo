@@ -42,6 +42,17 @@ export interface MovementInput {
    * are valued at the average at the moment of the movement.
    */
   unitCostBase?: Decimal | null;
+  /**
+   * Value an outgoing row at this cost instead of the current average (it
+   * leaves the average alone): a void-after-prep waste is valued at the cost
+   * its sale took, so the reversal and the waste net to zero.
+   */
+  valueCostBase?: Decimal | null;
+  /**
+   * A return at the cost it left with (sale reversal, refund restock): it
+   * blends into the average but is not a purchase, so `last_cost_base` stays.
+   */
+  keepLastCost?: boolean;
   sourceType:
     'order_line' | 'po_receipt_line' | 'count_line' | 'production' | 'manual';
   sourceId?: string | null;
@@ -54,6 +65,10 @@ export interface MovementInput {
   reason?: string | null;
   reference?: string | null;
   stockOverride?: boolean;
+  /** Count lines: inside or outside the band (D13). */
+  withinTolerance?: boolean | null;
+  /** Count lines: the manager who posted the count. */
+  approvedById?: string | null;
   performedById?: string | null;
   performedBy: string;
   idempotencyKey?: string | null;
@@ -138,12 +153,14 @@ export async function postMovements(
       WITH p AS (
         SELECT ${m.inventoryItemId}::text AS id, ${restaurantId}::text AS rid,
                ${qty}::numeric AS qty, ${cost}::numeric AS cost,
-               ${!!m.floorAtZero}::boolean AS floor
+               ${!!m.floorAtZero}::boolean AS floor,
+               ${!!m.keepLastCost}::boolean AS keep_last
       )
       UPDATE "inventory_items" i SET
         "stock_base" = ${NEW_STOCK},
         "avg_cost_base" = ${NEW_AVG},
-        "last_cost_base" = coalesce(p.cost, i."last_cost_base"),
+        "last_cost_base" = CASE WHEN p.keep_last THEN i."last_cost_base"
+                                ELSE coalesce(p.cost, i."last_cost_base") END,
         "current_stock" = round(${NEW_STOCK} / ${DISPLAY_FACTOR_SQL}, 3),
         "total_value" = round(${NEW_STOCK} * ${NEW_AVG}, 2),
         "cost_per_unit" = round(${NEW_AVG} * ${DISPLAY_FACTOR_SQL}, 2),
@@ -183,7 +200,11 @@ export async function postMovements(
     const prev = dec(rows[0].prev_stock);
     // Outgoing rows are valued at the average at the moment (unchanged by
     // them); incoming rows at their own cost when given.
-    const unitCost = incoming ? dec(cost!) : dec(rows[0].avg_cost_base);
+    const unitCost = incoming
+      ? dec(cost!)
+      : m.valueCostBase != null && m.qtyBase.lt(0)
+        ? roundCost(m.valueCostBase)
+        : dec(rows[0].avg_cost_base);
     const value = movementValue(qty, unitCost);
 
     const row = await tx.stockTransaction.create({
@@ -210,6 +231,8 @@ export async function postMovements(
         recipeVersion: m.recipeVersion ?? null,
         reasonCode: m.reasonCode ?? null,
         stockOverride: m.stockOverride ?? false,
+        withinTolerance: m.withinTolerance ?? null,
+        approvedById: m.approvedById ?? null,
         performedById: m.performedById ?? null,
         idempotencyKey: m.idempotencyKey ?? null,
       },

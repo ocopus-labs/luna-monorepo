@@ -1,0 +1,211 @@
+// Reorder suggestions from recipe usage (BE-INV-30): the dishes come from
+// recipe_lines and are named from the menu blob (never "Unknown"), usage is
+// the ledger's sale + sale_reversal rows over 14 days, and every quantity is
+// in the item's display unit.
+jest.mock('src/modules/prisma/prisma.service', () => ({
+  PrismaService: class PrismaService {},
+}));
+jest.mock('src/lib/locks', () => ({
+  CronLock: () => () => undefined,
+}));
+
+import { Prisma } from '@prisma/client';
+import { PredictionService } from './prediction.service';
+
+const D = (v: string) => new Prisma.Decimal(v);
+const NOW = new Date('2026-10-09T10:00:00Z');
+
+const item = (
+  id: string,
+  displayUnit: string,
+  stockBase: string,
+  parBase: string,
+) => ({
+  id,
+  name: id[0].toUpperCase() + id.slice(1),
+  sku: `SKU-${id}`,
+  displayUnit,
+  stockBase: D(stockBase),
+  parBase: D(parBase),
+});
+
+function setup() {
+  const prisma = {
+    recipeLine: {
+      findMany: jest.fn().mockResolvedValue([
+        {
+          inventoryItemId: 'flour',
+          recipe: { menuItemId: 'm-paratha', ownerType: 'catalog_item' },
+        },
+        {
+          inventoryItemId: 'flour',
+          recipe: { menuItemId: 'm-naan', ownerType: 'catalog_item' },
+        },
+        // Two recipes for one dish (base + option): named once.
+        {
+          inventoryItemId: 'flour',
+          recipe: { menuItemId: 'm-naan', ownerType: 'catalog_option' },
+        },
+        // A prep recipe has no dish; a dish gone from the menu has no name.
+        {
+          inventoryItemId: 'flour',
+          recipe: { menuItemId: null, ownerType: 'prep_item' },
+        },
+        {
+          inventoryItemId: 'flour',
+          recipe: { menuItemId: 'm-gone', ownerType: 'catalog_item' },
+        },
+        {
+          inventoryItemId: 'cans',
+          recipe: { menuItemId: 'm-coke', ownerType: 'catalog_item' },
+        },
+        {
+          inventoryItemId: 'milk',
+          recipe: { menuItemId: 'm-chai', ownerType: 'catalog_item' },
+        },
+        {
+          inventoryItemId: 'sugar',
+          recipe: { menuItemId: 'm-chai', ownerType: 'catalog_item' },
+        },
+      ]),
+    },
+    inventoryItem: {
+      findMany: jest.fn().mockResolvedValue([
+        // 5 kg on hand, par 2 kg.
+        item('flour', 'kg', '5000', '2000'),
+        // 3 cans, par 24.
+        item('cans', 'piece', '3', '24'),
+        // 100 L of milk: 100 days at 1 L/day, above par.
+        item('milk', 'L', '100000', '0'),
+        // Not used in 14 days.
+        item('sugar', 'kg', '100', '1000'),
+      ]),
+    },
+    stockTransaction: {
+      groupBy: jest.fn().mockResolvedValue([
+        // −15 kg sold, +1 kg returned → 14 kg used over 14 days.
+        { inventoryItemId: 'flour', _sum: { qtyBase: D('-14000') } },
+        { inventoryItemId: 'cans', _sum: { qtyBase: D('-28') } },
+        { inventoryItemId: 'milk', _sum: { qtyBase: D('-14000') } },
+      ]),
+    },
+    menuItem: {
+      findFirst: jest.fn().mockResolvedValue({
+        categories: {
+          items: [
+            { id: 'm-paratha', name: 'Paratha' },
+            { id: 'm-naan', name: 'Butter naan' },
+            { id: 'm-coke', name: 'Coke can' },
+            { id: 'm-chai', name: 'Masala chai' },
+          ],
+          categories: [],
+        },
+      }),
+    },
+  };
+  const service = new PredictionService(prisma as any);
+  return { service, prisma };
+}
+
+beforeEach(() => {
+  jest.useFakeTimers({
+    now: NOW,
+    doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'],
+  });
+});
+afterEach(() => jest.useRealTimers());
+
+describe('PredictionService.getReorderSuggestions (BE-INV-30)', () => {
+  it('reads usage from sale + sale_reversal ledger rows over 14 days, tenant scoped', async () => {
+    const { service, prisma } = setup();
+    await service.getReorderSuggestions('r-1');
+    expect(prisma.recipeLine.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ restaurantId: 'r-1' }),
+      }),
+    );
+    expect(prisma.stockTransaction.groupBy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        by: ['inventoryItemId'],
+        where: {
+          restaurantId: 'r-1',
+          inventoryItemId: { in: ['flour', 'cans', 'milk', 'sugar'] },
+          kind: { in: ['sale', 'sale_reversal'] },
+          performedAt: { gte: new Date('2026-09-25T10:00:00Z') },
+        },
+        _sum: { qtyBase: true },
+      }),
+    );
+    expect(prisma.inventoryItem.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          restaurantId: 'r-1',
+          id: { in: ['flour', 'cans', 'milk', 'sugar'] },
+        },
+      }),
+    );
+    expect(prisma.menuItem.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { restaurantId: 'r-1' } }),
+    );
+  });
+
+  it('kg item, 14 days × 1,000 g/day → 1 kg/day; quantities in kg; dishes named from the menu', async () => {
+    const { service } = setup();
+    const out = await service.getReorderSuggestions('r-1');
+    const flour = out.find((s) => s.inventoryItemId === 'flour')!;
+    expect(flour).toEqual({
+      inventoryItemId: 'flour',
+      name: 'Flour',
+      sku: 'SKU-flour',
+      unit: 'kg',
+      currentStock: 5,
+      minimumStock: 2,
+      avgDailyConsumption: 1,
+      estimatedDaysRemaining: 5,
+      // 14 days above par: 2 + 14 − 5 = 11 kg.
+      suggestedOrderQuantity: 11,
+      linkedMenuItems: ['Butter naan', 'Paratha'],
+    });
+    expect(out.flatMap((s) => s.linkedMenuItems)).not.toContain('Unknown');
+  });
+
+  it('pieces: 2 cans/day with 3 left → 1.5 days, order 24 + 28 − 3 = 49; most urgent first', async () => {
+    const { service } = setup();
+    const out = await service.getReorderSuggestions('r-1');
+    expect(out.map((s) => s.inventoryItemId)).toEqual(['cans', 'flour']);
+    expect(out[0]).toMatchObject({
+      unit: 'piece',
+      currentStock: 3,
+      minimumStock: 24,
+      avgDailyConsumption: 2,
+      estimatedDaysRemaining: 1.5,
+      suggestedOrderQuantity: 49,
+      linkedMenuItems: ['Coke can'],
+    });
+  });
+
+  it('skips items with no usage (sugar, below par but unused) and items with plenty (milk)', async () => {
+    const { service } = setup();
+    const ids = (await service.getReorderSuggestions('r-1')).map(
+      (s) => s.inventoryItemId,
+    );
+    expect(ids).not.toContain('sugar');
+    expect(ids).not.toContain('milk');
+  });
+
+  it('net returns ≥ sales (usage ≤ 0) is no usage', async () => {
+    const { service, prisma } = setup();
+    prisma.stockTransaction.groupBy.mockResolvedValue([
+      { inventoryItemId: 'flour', _sum: { qtyBase: D('500') } },
+      { inventoryItemId: 'cans', _sum: { qtyBase: D('0') } },
+    ]);
+    await expect(service.getReorderSuggestions('r-1')).resolves.toEqual([]);
+  });
+
+  it('no recipe lines: no suggestions and no further reads', async () => {
+    const { service, prisma } = setup();
+    prisma.recipeLine.findMany.mockResolvedValue([]);
+    await expect(service.getReorderSuggestions('r-1')).resolves.toEqual([]);
+    expect(prisma.stockTransaction.groupBy).not.toHaveBeenCalled();
+  });
+});

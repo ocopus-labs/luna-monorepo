@@ -37,6 +37,7 @@ Table restaurants {
   expenseCategories expense_categories [not null]
   expenses expenses [not null]
   inventoryItems inventory_items [not null]
+  stockCounts stock_counts [not null]
   menuItems menu_items [not null]
   orders orders [not null]
   payments payments [not null]
@@ -315,7 +316,7 @@ Table inventory_items {
   costPerUnit Decimal [not null, note: 'Legacy, per display unit, from `avgCostBase`.']
   totalValue Decimal [not null, note: 'Legacy, stockBase x avgCostBase.']
   trackExpiry Boolean [not null, default: false]
-  expiryDate DateTime
+  expiryDate DateTime [note: 'Business-tz calendar date (BE-INV-23).']
   transactions Json[] [not null, note: 'No longer written (BE-INV-12); the ledger is `stock_transactions`.']
   status String [not null, default: 'in_stock']
   isActive Boolean [not null, default: true]
@@ -343,6 +344,7 @@ Table inventory_items {
   autoReorderRules auto_reorder_rules [not null]
   units inventory_item_units [not null]
   recipeLines recipe_lines [not null]
+  countLines stock_count_lines [not null]
 
   indexes {
     (restaurantId, sku) [unique]
@@ -424,6 +426,78 @@ Table catalog_stock_state {
 
   Note: 'Stock-derived availability of a dish or option (auto-86, brief 6.6). Kept
 in step inside every movement\'s transaction.'
+}
+
+Table stock_counts {
+  id String [pk]
+  restaurantId String [not null]
+  number Int [not null, note: 'Per-business counter, shown as "Count 12".']
+  type String [not null, note: 'full, cycle, spot']
+  scope Json [not null, default: '{}', note: '`{categories?, itemIds?, notCountedDays?}` as asked for.']
+  blind Boolean [not null, default: true, note: 'STAFF never see expected on a blind count (D13).']
+  status String [not null, default: 'counting', note: 'counting, submitted, posted, cancelled']
+  notes String
+  startedById String
+  startedBy String [not null]
+  startedAt DateTime [default: `now()`, not null]
+  submittedById String
+  submittedBy String
+  submittedAt DateTime
+  postedById String
+  postedBy String
+  postedAt DateTime
+  cancelledById String
+  cancelledAt DateTime
+  idempotencyKey String [note: 'The client key of the start request (a retry returns this count).']
+  postKey String [note: 'The client key of the post request (a retry returns the posted count).']
+  varianceValue Decimal [note: 'Set at post: Σ line values and the out-of-band line count.']
+  outsideCount Int
+  ownerNotified Boolean [not null, default: false]
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  restaurant restaurants [not null]
+  lines stock_count_lines [not null]
+
+  indexes {
+    (restaurantId, id) [unique]
+    (restaurantId, number) [unique]
+    (restaurantId, idempotencyKey) [unique]
+  }
+
+  Note: 'A stock count (inventory-brief 6.5): full, cycle or spot.'
+}
+
+Table stock_count_lines {
+  id String [pk]
+  restaurantId String [not null]
+  countId String [not null]
+  inventoryItemId String [not null]
+  countedBase Decimal [note: 'Null = not counted (left out of the post, never zero; D20).']
+  countedEntry Json [note: 'As entered: `[{unit:"case",qty:"2"},{unit:"kg",qty:"3.4"}]`.']
+  countedById String
+  countedBy String
+  countedAt DateTime
+  expectedBase Decimal
+  usageBase Decimal
+  bandBase Decimal
+  tolerancePct Decimal [note: 'The band\'s % of usage as applied at post.']
+  varianceBase Decimal
+  unitCostBase Decimal
+  varianceValue Decimal
+  withinTolerance Boolean
+  reasonCode String
+  note String
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  count stock_counts [not null]
+  inventoryItem inventory_items [not null]
+
+  indexes {
+    (countId, inventoryItemId) [unique]
+  }
+
+  Note: 'One item on a count. Expected is taken at `countedAt` (D20); the review
+figures are frozen at post.'
 }
 
 Table stock_transactions {
@@ -857,6 +931,8 @@ refund-reversal reconciler.']
 with it returns this refund instead of recording another. The hash
 fingerprints the request so a reused key with another body is refused.']
   clientKeyHash String
+  restock Json [note: 'Stock to return with this refund (BE-INV-19): `[{orderLineId, qty}]`,
+posted as `return_restock` when the refund completes.']
   payment payments [not null]
   restaurant restaurants [not null]
 
@@ -2257,6 +2333,12 @@ Ref: recipes.restaurantId > restaurants.id [delete: Cascade]
 Ref: recipe_lines.(restaurantId, recipeId) > recipes.(restaurantId, id) [delete: Cascade]
 
 Ref: recipe_lines.(restaurantId, inventoryItemId) > inventory_items.(restaurantId, id) [delete: No Action]
+
+Ref: stock_counts.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: stock_count_lines.(restaurantId, countId) > stock_counts.(restaurantId, id) [delete: Cascade]
+
+Ref: stock_count_lines.(restaurantId, inventoryItemId) > inventory_items.(restaurantId, id) [delete: No Action]
 
 Ref: stock_transactions.inventoryItemId > inventory_items.id [delete: Cascade]
 
