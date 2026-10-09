@@ -84,7 +84,12 @@ function setup() {
     {} as never,
     {} as never,
     { getSettings: jest.fn().mockResolvedValue({ enabled: false }) } as never,
-    {} as never,
+    {
+      reconcile: jest
+        .fn()
+        .mockResolvedValue({ snapshotted: 0, posted: 0, stockStates: [] }),
+      checkLines: jest.fn().mockResolvedValue({ overridden: [] }),
+    } as never, // orderConsumption
     menu as never,
     events as never,
     {} as never,

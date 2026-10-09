@@ -128,6 +128,11 @@ export const INVENTORY_CATEGORIES = [
   'packaging',
   'cleaning',
   'equipment',
+  // Service verticals (BE-INV-29): salon retail stock, back-bar products used
+  // on clients, and consumables (gloves, foils).
+  'retail',
+  'professional',
+  'consumables',
   'other',
 ] as const;
 export type InventoryCategory = (typeof INVENTORY_CATEGORIES)[number];

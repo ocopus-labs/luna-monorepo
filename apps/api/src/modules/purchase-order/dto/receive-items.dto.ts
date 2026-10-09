@@ -5,6 +5,8 @@ import {
   IsArray,
   ValidateNested,
   ArrayMinSize,
+  IsOptional,
+  MaxLength,
   Min,
 } from 'class-validator';
 import { Type } from 'class-transformer';
@@ -26,4 +28,10 @@ export class ReceiveItemsDto {
   @ValidateNested({ each: true })
   @Type(() => ReceiveItemDto)
   items: ReceiveItemDto[];
+
+  /** A retry with the same key returns the PO without receiving twice (BE-INV-01). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  idempotencyKey?: string;
 }

@@ -2,6 +2,7 @@ import { assignDailyNumber } from 'src/lib/common/utils/daily-number.util';
 import {
   Injectable,
   Logger,
+  Optional,
   NotFoundException,
   BadRequestException,
   ConflictException,
@@ -30,7 +31,10 @@ import {
   RazorpayService,
   RazorpaySettlementService,
 } from 'src/modules/payment';
-import { priceOrder, toPricingLines } from 'src/modules/tax/utils/order-pricing';
+import {
+  priceOrder,
+  toPricingLines,
+} from 'src/modules/tax/utils/order-pricing';
 import {
   CONTACT_RESTAURANT_MESSAGE,
   markPaymentStarted,
@@ -41,9 +45,14 @@ import {
   type StoreOpenState,
 } from 'src/lib/common/utils/store-hours.util';
 import type { BusinessHours } from 'src/lib/common/utils/business-hours.util';
+import { StockAvailabilityService } from 'src/modules/inventory/stock-availability.service';
 import {
   applyCartTax,
+  assertCartStock,
+  publicOrderItems,
   loadCustomerMenu,
+  publicStockOf,
+  withPublicStock,
   quoteLines,
   resolveCartItems,
 } from './customer-cart-pricing';
@@ -110,6 +119,7 @@ export class OnlineOrderService {
     private readonly customerLinker: CustomerLinkerService,
     private readonly couponService: CouponService,
     private readonly razorpaySettlement: RazorpaySettlementService,
+    @Optional() private readonly stockGate?: StockAvailabilityService,
   ) {}
 
   // ==================== Helpers ====================
@@ -183,7 +193,7 @@ export class OnlineOrderService {
   async getOnlineMenu(slug: string) {
     const restaurant = await this.prisma.restaurant.findUnique({
       where: { slug },
-      select: { status: true, id: true, settings: true },
+      select: { status: true, id: true, settings: true, enabledFeatures: true },
     });
 
     // Suspended / deleted businesses are closed to the public (M4).
@@ -232,6 +242,7 @@ export class OnlineOrderService {
       ]),
     );
 
+    const stock = await publicStockOf(this.stockGate, restaurant, 'online');
     const categories = cats
       .filter((cat: any) => cat.isActive !== false)
       .map((cat: any) => ({
@@ -259,6 +270,8 @@ export class OnlineOrderService {
             isAvailable: item.isAvailable !== false,
             ...(ratingMap.get(item.id) ?? { avgRating: null, reviewCount: 0 }),
           }))
+          // Stock-based sold-out (auto-86), when inventory drives online.
+          .map((item: any) => withPublicStock(item, stock))
           // Available first, the menu's order kept within each group.
           .sort(
             (a: any, b: any) => Number(b.isAvailable) - Number(a.isAvailable),
@@ -750,6 +763,14 @@ export class OnlineOrderService {
       dto.items,
       this.logger,
     );
+    // Out by stock: the storefront blocks it (409 ITEM_OUT_OF_STOCK, D5).
+    await assertCartStock(
+      this.stockGate,
+      restaurant.id,
+      'online',
+      orderItems,
+      menuItemMap,
+    );
 
     const orderNumber = generateOrderNumber();
     const now = new Date().toISOString();
@@ -1014,7 +1035,7 @@ export class OnlineOrderService {
         dailyNumber: order.dailyNumber ?? null,
         status: order.status,
         paymentStatus: order.paymentStatus,
-        items: order.items,
+        items: publicOrderItems(order.items),
         pricing: order.pricing,
         discountsApplied: order.discountsApplied,
         orderType: order.orderType,
@@ -1074,7 +1095,7 @@ export class OnlineOrderService {
         dailyNumber: order.dailyNumber ?? null,
         status: order.status,
         paymentStatus: order.paymentStatus,
-        items: order.items,
+        items: publicOrderItems(order.items),
         pricing: order.pricing,
         discountsApplied: order.discountsApplied,
         orderType: order.orderType,
@@ -1144,6 +1165,14 @@ export class OnlineOrderService {
       menuJson,
       dto.items,
       this.logger,
+    );
+    // Out by stock: the storefront blocks it (409 ITEM_OUT_OF_STOCK, D5).
+    await assertCartStock(
+      this.stockGate,
+      restaurant.id,
+      'online',
+      orderItems,
+      menuItemMap,
     );
     const subtotal = orderItems.reduce((sum, item) => sum + item.totalPrice, 0);
 
@@ -1382,7 +1411,11 @@ export class OnlineOrderService {
         ...(existingSettings?.ordering as Partial<OrderingSettings>),
       };
 
-      assertSettingsVersion(existingSettings, 'onlineOrdering', expectedVersion);
+      assertSettingsVersion(
+        existingSettings,
+        'onlineOrdering',
+        expectedVersion,
+      );
       const newOnlineConfig: OnlineOrderingConfig = {
         ...DEFAULT_ONLINE_ORDERING_CONFIG,
         ...(existingOrdering.onlineOrdering || {}),

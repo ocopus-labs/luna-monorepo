@@ -1,150 +1,199 @@
 import {
-  Controller,
-  Post,
-  Get,
-  Patch,
-  Delete,
   Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  NotFoundException,
   Param,
+  Patch,
+  Post,
+  Put,
   Query,
   Req,
   Res,
-  HttpCode,
-  HttpStatus,
-  Logger,
   UsePipes,
   ValidationPipe,
-  ForbiddenException,
-  NotFoundException,
 } from '@nestjs/common';
+import {
+  ApiCreatedResponse,
+  ApiOkResponse,
+  ApiProduces,
+} from '@nestjs/swagger';
 import { Response } from 'express';
 import { Session } from '@thallesp/nestjs-better-auth';
-import { InventoryService } from './inventory.service';
 import {
+  canSeeStockCost,
+  INVENTORY_KINDS,
+  type InventoryKind,
+} from '@ocopus/domain';
+import { InventoryService, type InventoryActor } from './inventory.service';
+import type { InventoryRequest } from './inventory-request';
+import { InventorySettingsService } from './inventory-settings.service';
+import { RecipeService } from './recipe.service';
+import { StockAvailabilityService } from './stock-availability.service';
+import { loadInventoryFlags } from './inventory-flags';
+import { PrismaService } from 'src/modules/prisma/prisma.service';
+import {
+  CatalogStockStatesResponseDto,
   CreateInventoryItemDto,
-  UpdateInventoryItemDto,
-  StockTransactionDto,
+  InventoryItemListDto,
+  InventoryMessageResponseDto,
+  RecomputeAvailabilityResponseDto,
+  ScanReceiveResponseDto,
+  InventoryExpiringQueryDto,
+  InventoryExportQueryDto,
+  InventoryListQueryDto,
+  StockMovementQueryDto,
+  InventoryItemResponseDto,
+  InventoryListResponseDto,
+  InventoryMutationResponseDto,
+  InventorySettingsResponseDto,
+  InventoryStatsResponseDto,
   ScanReceiveDto,
+  StockMovementDto,
+  StockMovementListResponseDto,
+  StockMovementResultDto,
+  StockTransactionDto,
+  UpdateInventoryItemDto,
+  UpdateInventorySettingsDto,
+  UsedInResponseDto,
 } from './dto';
 import {
   BusinessRoles,
+  clampPagination,
   generateCsv,
-  HttpCacheTTL,
   RequireBusinessFeature,
   Sanitize,
-  clampPagination,
   UserSession,
 } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
-import { InventoryStatus } from './interfaces';
+import { emitCatalogStockState } from 'src/lib/events/inventory.events';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 
+const MANAGERS = [
+  USER_ROLES.SUPER_ADMIN,
+  USER_ROLES.RESTAURANT_OWNER,
+  USER_ROLES.FRANCHISE_OWNER,
+  USER_ROLES.MANAGER,
+] as const;
+
+const roleOf = (req: InventoryRequest): string | undefined =>
+  req?.businessUser?.role;
+
+const actorOf = (
+  session: UserSession,
+  req: InventoryRequest,
+): InventoryActor => ({
+  userId: session.user.id,
+  name: session.user.name || 'Unknown',
+  role: roleOf(req),
+  context: { ipAddress: req?.ip, userAgent: req?.headers?.['user-agent'] },
+});
+
+/**
+ * Stock items, movements, settings (inventory-brief §3, §5.1). Every read is
+ * uncached (BE-INV-11: a movement must show on the next read). Cost and
+ * value fields are left out of every response for STAFF (D19).
+ */
 @Controller('business/:businessId/inventory')
-@UsePipes(new ValidationPipe({ transform: true }))
+@UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 @Sanitize()
 @RequireBusinessFeature('inventory')
 export class InventoryController {
-  private readonly logger = new Logger(InventoryController.name);
-
-  constructor(private inventoryService: InventoryService) {}
+  constructor(
+    private readonly inventoryService: InventoryService,
+    private readonly settingsService: InventorySettingsService,
+    private readonly recipeService: RecipeService,
+    private readonly availability: StockAvailabilityService,
+    private readonly prisma: PrismaService,
+    private readonly eventEmitter: EventEmitter2,
+  ) {}
 
   @Post()
-  @BusinessRoles(
-    USER_ROLES.RESTAURANT_OWNER,
-    USER_ROLES.FRANCHISE_OWNER,
-    USER_ROLES.MANAGER,
-  )
+  @ApiCreatedResponse({ type: InventoryMutationResponseDto })
+  @BusinessRoles(...MANAGERS)
   async create(
     @Param('businessId') businessId: string,
     @Body() dto: CreateInventoryItemDto,
     @Session() session: UserSession,
-    @Req() req: any,
+    @Req() req: InventoryRequest,
   ) {
     const item = await this.inventoryService.create(
       businessId,
       dto,
-      session.user.id,
-      {
-        ipAddress: req.ip,
-        userAgent: req.headers['user-agent'],
-      },
+      actorOf(session, req),
     );
-
-    return {
-      message: 'Inventory item created successfully',
-      item,
-    };
+    return { message: 'Inventory item created successfully', item };
   }
 
   @Get()
-  @HttpCacheTTL(30)
+  @ApiOkResponse({ type: InventoryListResponseDto })
   async findAll(
     @Param('businessId') businessId: string,
-    @Query('category') category: string | undefined,
-    @Query('status') status: InventoryStatus | undefined,
-    @Query('active') active: string | undefined,
-    @Query('lowStock') lowStock: string | undefined,
-    @Query('limit') limit?: string,
-    @Query('offset') offset?: string,
-    @Session() session?: UserSession,
+    @Req() req: InventoryRequest,
+    @Query() query: InventoryListQueryDto,
   ) {
-    const pagination = clampPagination(limit, offset);
-    const result = await this.inventoryService.findAll(businessId, {
-      category,
-      status,
-      isActive: active !== undefined ? active === 'true' : undefined,
-      lowStock: lowStock === 'true',
-      limit: pagination.limit,
-      offset: pagination.offset,
-    });
-
-    return result;
+    const { category, status, kind, q, active, lowStock } = query;
+    const pagination = clampPagination(query.limit, query.offset);
+    return this.inventoryService.findAll(
+      businessId,
+      {
+        category,
+        status,
+        kind: (INVENTORY_KINDS as readonly string[]).includes(kind ?? '')
+          ? (kind as InventoryKind)
+          : undefined,
+        q: q?.slice(0, 100),
+        isActive: active !== undefined ? active === 'true' : true,
+        lowStock: lowStock === 'true',
+        limit: pagination.limit,
+        offset: pagination.offset,
+      },
+      canSeeStockCost(roleOf(req)),
+    );
   }
 
   @Get('export')
-  @BusinessRoles(
-    USER_ROLES.SUPER_ADMIN,
-    USER_ROLES.FRANCHISE_OWNER,
-    USER_ROLES.RESTAURANT_OWNER,
-    USER_ROLES.MANAGER,
-  )
+  @ApiProduces('text/csv')
+  @ApiOkResponse({ schema: { type: 'string' }, description: 'CSV' })
+  @BusinessRoles(...MANAGERS, USER_ROLES.ACCOUNTANT)
   async exportInventory(
     @Param('businessId') businessId: string,
-    @Query('category') category?: string,
-    @Query('status') status?: InventoryStatus,
-    @Res() res?: Response,
+    @Res() res: Response,
+    @Query() query: InventoryExportQueryDto,
   ) {
-    const result = await this.inventoryService.findAll(businessId, {
-      category,
-      status,
-      limit: 10000,
-      offset: 0,
-    });
-
-    const items = result.items || [];
+    const { category, status } = query;
+    const { items } = await this.inventoryService.findAll(
+      businessId,
+      { category, status, isActive: true, limit: 10000, offset: 0 },
+      true,
+    );
     const headers = [
       'SKU',
       'Name',
       'Category',
-      'Current Stock',
-      'Min Stock',
-      'Unit',
-      'Cost/Unit',
-      'Total Value',
+      'Kind',
+      'On hand',
+      'Base unit',
+      'Par',
+      'Avg cost per base unit',
+      'Value',
       'Status',
     ];
-    const rows = items.map((item: any) => [
-      item.sku || '',
-      item.name || '',
-      item.category || '',
-      item.currentStock ?? 0,
-      item.minimumStock ?? 0,
-      item.unit || '',
-      item.costPerUnit ?? 0,
-      ((item.currentStock ?? 0) * (item.costPerUnit ?? 0)).toFixed(2),
-      item.status ||
-        (item.currentStock < item.minimumStock ? 'low_stock' : 'in_stock'),
+    const rows = items.map((item) => [
+      item.sku,
+      item.name,
+      item.category,
+      item.kind,
+      item.stockBase,
+      item.baseUnit,
+      item.parBase,
+      item.avgCostBase ?? '',
+      item.value ?? '',
+      item.status,
     ]);
-
     const csv = generateCsv(headers, rows);
     res.set({
       'Content-Type': 'text/csv',
@@ -154,82 +203,137 @@ export class InventoryController {
   }
 
   @Get('stats')
-  @HttpCacheTTL(30)
+  @ApiOkResponse({ type: InventoryStatsResponseDto })
   async getStats(
     @Param('businessId') businessId: string,
-    @Session() session: UserSession,
+    @Req() req: InventoryRequest,
   ) {
-    const stats = await this.inventoryService.getInventoryStats(businessId);
+    const stats = await this.inventoryService.getInventoryStats(
+      businessId,
+      canSeeStockCost(roleOf(req)),
+    );
     return { stats };
   }
 
   @Get('low-stock')
-  @HttpCacheTTL(60)
+  @ApiOkResponse({ type: InventoryItemListDto })
   async getLowStock(
     @Param('businessId') businessId: string,
-    @Session() session: UserSession,
+    @Req() req: InventoryRequest,
   ) {
-    const items = await this.inventoryService.getLowStockItems(businessId);
+    const items = await this.inventoryService.getLowStockItems(
+      businessId,
+      canSeeStockCost(roleOf(req)),
+    );
     return { items };
   }
 
   @Get('expiring')
-  @HttpCacheTTL(60)
+  @ApiOkResponse({ type: InventoryItemListDto })
   async getExpiring(
     @Param('businessId') businessId: string,
-    @Query('days') days: string | undefined,
-    @Session() session: UserSession,
+    @Req() req: InventoryRequest,
+    @Query() query: InventoryExpiringQueryDto,
   ) {
-    const daysAhead = days ? parseInt(days, 10) : 7;
+    const n = Math.min(
+      90,
+      Math.max(1, Number.parseInt(query.days ?? '7', 10) || 7),
+    );
     const items = await this.inventoryService.getExpiringItems(
       businessId,
-      daysAhead,
+      n,
+      canSeeStockCost(roleOf(req)),
     );
     return { items };
   }
 
+  /** Stock-derived dish/option states for POS and menus (no costs). */
+  @Get('stock-states')
+  @ApiOkResponse({ type: CatalogStockStatesResponseDto })
+  async getStockStates(@Param('businessId') businessId: string) {
+    const states = await this.availability.statesFor(businessId);
+    return {
+      states: [...states.entries()].map(([key, s]) => {
+        const [menuItemId, optionId] = key.split('\u0000');
+        return { menuItemId, optionId, state: s.state, portions: s.portions };
+      }),
+    };
+  }
+
+  /** Restate every dish from current stock (brief §6.10.5). */
+  @Post('recompute-availability')
+  @ApiCreatedResponse({ type: RecomputeAvailabilityResponseDto })
+  @BusinessRoles(...MANAGERS)
+  async recomputeAvailability(@Param('businessId') businessId: string) {
+    const flags = await loadInventoryFlags(this.prisma, businessId);
+    const changes = await this.prisma.$transaction((tx) =>
+      this.availability.recompute(
+        tx,
+        businessId,
+        { all: true },
+        flags.settings.lowPortionThreshold,
+      ),
+    );
+    emitCatalogStockState(this.eventEmitter, businessId, changes);
+    return { changed: changes.length };
+  }
+
+  @Get('settings')
+  @ApiOkResponse({ type: InventorySettingsResponseDto })
+  async getSettings(@Param('businessId') businessId: string) {
+    return this.settingsService.get(businessId);
+  }
+
+  @Put('settings')
+  @ApiOkResponse({ type: InventorySettingsResponseDto })
+  @BusinessRoles(...MANAGERS)
+  async updateSettings(
+    @Param('businessId') businessId: string,
+    @Body() dto: UpdateInventorySettingsDto,
+    @Session() session: UserSession,
+    @Req() req: InventoryRequest,
+  ) {
+    return this.settingsService.update(businessId, dto, session.user.id, {
+      ipAddress: req?.ip,
+      userAgent: req?.headers?.['user-agent'],
+    });
+  }
+
   @Get('lookup')
+  @ApiOkResponse({ type: InventoryItemResponseDto })
   async lookupByBarcode(
     @Param('businessId') businessId: string,
-    @Query('barcode') barcode: string,
-    @Session() session: UserSession,
+    @Req() req: InventoryRequest,
+    @Query('barcode') barcode?: string,
   ) {
-    if (!barcode) {
+    if (!barcode)
       throw new NotFoundException('Barcode query parameter is required');
-    }
-
-    const item = await this.inventoryService.findByBarcode(businessId, barcode);
-
-    if (!item) {
+    const row = await this.inventoryService.findByBarcode(businessId, barcode);
+    if (!row)
       throw new NotFoundException(
         `No inventory item found for barcode: ${barcode}`,
       );
-    }
-
-    return { item };
+    return {
+      item: this.inventoryService.toDto(row, {
+        canSeeCost: canSeeStockCost(roleOf(req)),
+      }),
+    };
   }
 
   @Post('scan-receive')
-  @BusinessRoles(
-    USER_ROLES.RESTAURANT_OWNER,
-    USER_ROLES.FRANCHISE_OWNER,
-    USER_ROLES.MANAGER,
-    USER_ROLES.STAFF,
-  )
+  @ApiCreatedResponse({ type: ScanReceiveResponseDto })
+  @BusinessRoles(...MANAGERS, USER_ROLES.STAFF)
   async scanReceive(
     @Param('businessId') businessId: string,
     @Body() dto: ScanReceiveDto,
     @Session() session: UserSession,
-    @Req() req: any,
+    @Req() req: InventoryRequest,
   ) {
     const result = await this.inventoryService.scanReceive(
       businessId,
       dto.items,
-      session.user.id,
-      session.user.name || 'Unknown',
-      { ipAddress: req.ip, userAgent: req.headers['user-agent'] },
+      actorOf(session, req),
     );
-
     return {
       message: `Received ${result.received} item(s)${result.errors.length > 0 ? ` with ${result.errors.length} error(s)` : ''}`,
       received: result.received,
@@ -237,120 +341,159 @@ export class InventoryController {
     };
   }
 
-  @Get(':id')
-  async findById(
-    @Param('businessId') businessId: string,
-    @Param('id') id: string,
-    @Session() session: UserSession,
-  ) {
-    const item = await this.inventoryService.findByIdOrFail(businessId, id);
-    return { item };
-  }
-
   @Get('sku/:sku')
+  @ApiOkResponse({ type: InventoryItemResponseDto })
   async findBySku(
     @Param('businessId') businessId: string,
     @Param('sku') sku: string,
-    @Session() session: UserSession,
+    @Req() req: InventoryRequest,
   ) {
-    const item = await this.inventoryService.findBySku(businessId, sku);
-    if (!item) {
-      throw new ForbiddenException('Item not found');
-    }
+    const row = await this.inventoryService.findBySku(businessId, sku);
+    if (!row) throw new NotFoundException('Item not found');
+    return {
+      item: this.inventoryService.toDto(row, {
+        canSeeCost: canSeeStockCost(roleOf(req)),
+      }),
+    };
+  }
 
+  @Get(':id')
+  @ApiOkResponse({ type: InventoryItemResponseDto })
+  async findById(
+    @Param('businessId') businessId: string,
+    @Param('id') id: string,
+    @Req() req: InventoryRequest,
+  ) {
+    const item = await this.inventoryService.getItem(
+      businessId,
+      id,
+      canSeeStockCost(roleOf(req)),
+    );
     return { item };
   }
 
   @Patch(':id')
-  @BusinessRoles(
-    USER_ROLES.RESTAURANT_OWNER,
-    USER_ROLES.FRANCHISE_OWNER,
-    USER_ROLES.MANAGER,
-  )
+  @ApiOkResponse({ type: InventoryMutationResponseDto })
+  @BusinessRoles(...MANAGERS)
   async update(
     @Param('businessId') businessId: string,
     @Param('id') id: string,
     @Body() dto: UpdateInventoryItemDto,
     @Session() session: UserSession,
-    @Req() req: any,
+    @Req() req: InventoryRequest,
   ) {
     const item = await this.inventoryService.update(
       businessId,
       id,
       dto,
-      session.user.id,
-      {
-        ipAddress: req.ip,
-        userAgent: req.headers['user-agent'],
-      },
+      actorOf(session, req),
     );
-
-    return {
-      message: 'Inventory item updated successfully',
-      item,
-    };
+    return { message: 'Inventory item updated successfully', item };
   }
 
+  /** "Used in": the recipe lines naming this item (read-only, links to the catalog). */
+  @Get(':id/used-in')
+  @ApiOkResponse({ type: UsedInResponseDto })
+  async usedIn(
+    @Param('businessId') businessId: string,
+    @Param('id') id: string,
+  ) {
+    return this.recipeService.usedIn(businessId, id);
+  }
+
+  @Get(':id/movements')
+  @ApiOkResponse({ type: StockMovementListResponseDto })
+  async getMovements(
+    @Param('businessId') businessId: string,
+    @Param('id') id: string,
+    @Req() req: InventoryRequest,
+    @Query() query: StockMovementQueryDto,
+  ) {
+    const kind = query.kind;
+    const p = clampPagination(query.limit, query.offset);
+    return this.inventoryService.getMovements(
+      businessId,
+      id,
+      { limit: p.limit, offset: p.offset, kind: kind?.slice(0, 30) },
+      canSeeStockCost(roleOf(req)),
+    );
+  }
+
+  /** Legacy alias of `GET :id/movements` (one release). */
   @Get(':id/transactions')
+  @ApiOkResponse({ type: StockMovementListResponseDto })
   async getTransactionHistory(
     @Param('businessId') businessId: string,
     @Param('id') id: string,
-    @Session() session: UserSession,
-    @Query('limit') limit?: string,
-    @Query('offset') offset?: string,
+    @Req() req: InventoryRequest,
+    @Query() query: StockMovementQueryDto,
   ) {
-    const pagination = clampPagination(limit, offset);
-    return this.inventoryService.getTransactionHistory(businessId, id, {
-      limit: pagination.limit,
-      offset: pagination.offset,
-    });
+    const p = clampPagination(query.limit, query.offset);
+    return this.inventoryService.getMovements(
+      businessId,
+      id,
+      { limit: p.limit, offset: p.offset },
+      canSeeStockCost(roleOf(req)),
+    );
   }
 
+  @Post(':id/movements')
+  @ApiCreatedResponse({ type: StockMovementResultDto })
+  @BusinessRoles(...MANAGERS, USER_ROLES.STAFF)
+  async postMovement(
+    @Param('businessId') businessId: string,
+    @Param('id') id: string,
+    @Body() dto: StockMovementDto,
+    @Session() session: UserSession,
+    @Req() req: InventoryRequest,
+  ) {
+    const result = await this.inventoryService.postMovement(
+      businessId,
+      id,
+      dto,
+      actorOf(session, req),
+    );
+    return {
+      message: result.movement ? 'Stock updated' : 'No change',
+      ...result,
+    };
+  }
+
+  /** Legacy alias of `POST :id/movements` (one release), same role rules. */
   @Post(':id/transaction')
-  @BusinessRoles(
-    USER_ROLES.RESTAURANT_OWNER,
-    USER_ROLES.FRANCHISE_OWNER,
-    USER_ROLES.MANAGER,
-    USER_ROLES.STAFF,
-  )
+  @ApiCreatedResponse({ type: StockMovementResultDto })
+  @BusinessRoles(...MANAGERS, USER_ROLES.STAFF)
   async processTransaction(
     @Param('businessId') businessId: string,
     @Param('id') id: string,
     @Body() dto: StockTransactionDto,
     @Session() session: UserSession,
-    @Req() req: any,
+    @Req() req: InventoryRequest,
   ) {
-    const item = await this.inventoryService.processStockTransaction(
+    const result = await this.inventoryService.processStockTransaction(
       businessId,
       id,
       dto,
-      session.user.id,
-      session.user.name || 'Unknown',
-      { ipAddress: req.ip, userAgent: req.headers['user-agent'] },
+      actorOf(session, req),
     );
-
-    return {
-      message: 'Stock transaction processed successfully',
-      item,
-    };
+    return { message: 'Stock transaction processed successfully', ...result };
   }
 
   @Delete(':id')
   @HttpCode(HttpStatus.OK)
-  @BusinessRoles(USER_ROLES.RESTAURANT_OWNER, USER_ROLES.FRANCHISE_OWNER)
+  @ApiOkResponse({ type: InventoryMessageResponseDto })
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.FRANCHISE_OWNER,
+  )
   async delete(
     @Param('businessId') businessId: string,
     @Param('id') id: string,
     @Session() session: UserSession,
-    @Req() req: any,
+    @Req() req: InventoryRequest,
   ) {
-    await this.inventoryService.delete(businessId, id, session.user.id, {
-      ipAddress: req.ip,
-      userAgent: req.headers['user-agent'],
-    });
-
-    return {
-      message: 'Inventory item deleted successfully',
-    };
+    await this.inventoryService.delete(businessId, id, actorOf(session, req));
+    return { message: 'Inventory item archived' };
   }
 }

@@ -32,6 +32,8 @@ export const SETTINGS_SECTIONS = [
   'onlineOrdering',
   /** `settings.loyalty` (`PUT …/loyalty/settings`). */
   'loyalty',
+  /** `settings.inventory` (`PUT …/inventory/settings`). */
+  'inventory',
 ] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 

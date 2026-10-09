@@ -46,6 +46,7 @@
   import type { DraftForm } from './form.svelte';
   import ImageField from './ImageField.svelte';
   import OptionListEditor from './OptionListEditor.svelte';
+  import RecipeSection from './recipe/RecipeSection.svelte';
 
   /**
    * The item editor (PRD 08 §5.3), one page for create and edit: settings-style
@@ -67,6 +68,8 @@
     defaultTaxRate: number | null;
     /** Fields a previous save didn't keep (shown as an error). */
     dropped?: readonly string[];
+    /** The item was created but its recipe save failed (kept on screen, not a toast). */
+    recipeUnsaved?: string | null;
     /** Ids that still exist, to flag combo parts deleted elsewhere; null = unknown. */
     knownItemIds?: ReadonlySet<string> | null;
   }
@@ -79,6 +82,7 @@
     modifierGroups,
     defaultTaxRate,
     dropped = [],
+    recipeUnsaved = null,
     knownItemIds = null,
   }: Props = $props();
 
@@ -91,6 +95,9 @@
   let formRef = $state<HTMLFormElement | null>(null);
   let uploading = $state(false);
   let deleteOpen = $state(false);
+  // Inventory on (D24): the Recipe section, saved after the item.
+  let recipeSection = $state<RecipeSection | null>(null);
+  const recipeDirty = () => recipeSection?.isDirty() ?? false;
 
   const categoryOptions = $derived(
     categories.map((c) => ({
@@ -187,7 +194,11 @@
   async function save() {
     form.formError = null;
     for (const c of d.comboComponents) if (isDeleted(c.menuItemId)) c.deleted = true;
-    if (!form.validate(formRef)) return;
+    const recipeOk = recipeSection?.validate() ?? true;
+    if (!form.validate(formRef) || !recipeOk) {
+      if (!recipeOk) form.formError = 'Check the recipe rows marked in red.';
+      return;
+    }
     if (!(await checkBarcode())) {
       form.validate(formRef);
       return;
@@ -197,18 +208,26 @@
       const draft = form.snapshot();
       if (item) {
         const patch = updateItemPatch(form.original, draft, flags);
-        if (Object.keys(patch).length === 0) {
+        if (Object.keys(patch).length === 0 && !recipeDirty()) {
           form.rebase(draft);
           return;
         }
-        const saved = await updateCatalogItem(client, catalog.businessId, item.id, patch);
-        await settleItems(queryClient, catalog.businessId, [saved]);
-        const lost = droppedFields(patch, saved);
+        let name = item.name;
+        let lost: string[] = [];
+        if (Object.keys(patch).length > 0) {
+          const saved = await updateCatalogItem(client, catalog.businessId, item.id, patch);
+          await settleItems(queryClient, catalog.businessId, [saved]);
+          lost = droppedFields(patch, saved);
+          name = saved.name;
+        }
         form.rebase(draft);
+        const recipeError = await recipeSection?.save(item.id);
         if (lost.length > 0) {
           form.formError = `Saved, but these weren't stored: ${lost.join(', ')}. Try again or contact support.`;
+        } else if (recipeError) {
+          form.formError = recipeError;
         } else {
-          toast.success(`${saved.name} saved`);
+          toast.success(`${name} saved`);
         }
       } else {
         const body = createItemBody(draft, flags);
@@ -216,8 +235,16 @@
         await settleItems(queryClient, catalog.businessId, [saved]);
         const lost = droppedFields(body, saved);
         form.rebase(draft);
-        const query = lost.length ? `?dropped=${encodeURIComponent(lost.join(','))}` : '';
-        if (!lost.length) toast.success(`${saved.name} added`);
+        const recipeError = await recipeSection?.save(saved.id);
+        // The item exists now, so the page moves to it; a failed recipe save
+        // stays on screen there (with the reason) rather than a passing toast.
+        const query = [
+          ...(lost.length ? [`dropped=${encodeURIComponent(lost.join(','))}`] : []),
+          ...(recipeError ? [`recipe=${encodeURIComponent(recipeError)}`] : []),
+        ]
+          .join('&')
+          .replace(/^(?=.)/, '?');
+        if (!lost.length && !recipeError) toast.success(`${saved.name} added`);
         await goto(`${catalog.base}/items/${saved.id}${query}`, { replaceState: true });
       }
     } catch (failure) {
@@ -243,7 +270,7 @@
 
   // Leaving with unsaved changes asks first (account-area brief §4).
   beforeNavigate((navigation) => {
-    if (form.dirty && !form.busy && !readOnly && navigation.type !== 'leave') {
+    if ((form.dirty || recipeDirty()) && !form.busy && !readOnly && navigation.type !== 'leave') {
       if (!confirm('Discard your unsaved changes?')) navigation.cancel();
     }
   });
@@ -263,6 +290,11 @@
   {#if dropped.length > 0}
     <Alert tone="destructive" title="Some fields weren't stored" class="mb-6">
       Saved, but these weren't stored: {dropped.join(', ')}. Edit them again or contact support.
+    </Alert>
+  {/if}
+  {#if recipeUnsaved}
+    <Alert tone="destructive" title="The item was added, but its recipe wasn't saved" class="mb-6">
+      {recipeUnsaved} Add the ingredients again in Recipe and save.
     </Alert>
   {/if}
   <div class="mb-6 empty:hidden"><FormAlert message={form.formError} /></div>
@@ -439,6 +471,10 @@
         {/if}
       </div>
     </SettingsSection>
+
+    {#if catalog.stock}
+      <RecipeSection bind:this={recipeSection} {catalog} {item} />
+    {/if}
 
     {#if modifierGroups}
       <SettingsSection
@@ -657,8 +693,8 @@
       class="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 -mx-4 mt-4 flex items-center justify-end gap-3 border-t bg-background/95 px-4 py-3 backdrop-blur sm:-mx-8 sm:px-8 md:bottom-0 lg:-mx-12 lg:px-12"
     >
       <p class="mr-auto text-sm text-muted-foreground" aria-live="polite">
-        {#if uploading}Uploading photo…{:else if form.dirty}Unsaved changes{:else if item}All
-          changes saved{/if}
+        {#if uploading}Uploading photo…{:else if form.dirty || recipeSection?.isDirty()}Unsaved
+          changes{:else if item}All changes saved{/if}
       </p>
       <Button variant="ghost" href="{catalog.base}/items">Cancel</Button>
       <Button type="submit" loading={form.busy} disabled={uploading}>

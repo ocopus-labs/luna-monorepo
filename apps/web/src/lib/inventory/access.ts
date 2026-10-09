@@ -1,0 +1,68 @@
+import type { CapabilityReason } from '@ocopus/domain';
+import { tenantBase } from '$lib/tenant/paths';
+
+/**
+ * What the caller may do in Inventory (inventory-brief §3), as plain flags
+ * from `$lib/server/inventory-access` (the capability map stays on the
+ * server). Costs follow the role (D19): the API leaves cost fields out for
+ * STAFF, and `seeCost` hides the columns that would be empty.
+ */
+export interface InventoryAccess {
+  /** The `inventory` feature is on and the caller may read stock. */
+  readonly read: boolean;
+  readonly reason: CapabilityReason | null;
+  /** The feature is in its grace period: reads stay, writes are disabled. */
+  readonly graceReadOnly: boolean;
+  /** Create / edit items, units, yield (MANAGER+). */
+  readonly manage: boolean;
+  /** Archive an item (owners). */
+  readonly archive: boolean;
+  /** Post a movement at all (STAFF+: add, waste). */
+  readonly move: boolean;
+  /** Remove / adjust, and enter a cost on add (MANAGER+). */
+  readonly adjust: boolean;
+  /** Costs, values, food cost (OWN/FO/MGR/ACCT). */
+  readonly seeCost: boolean;
+  readonly exportCsv: boolean;
+  /** Settings → Inventory (MANAGER+). */
+  readonly settings: boolean;
+  /** Edit catalog recipes (MANAGER+). */
+  readonly editRecipes: boolean;
+  /** May switch the feature on (owners, Settings → Features). */
+  readonly canEnableFeature: boolean;
+}
+
+export interface InventoryPage {
+  readonly businessId: string;
+  readonly businessName: string;
+  readonly tenant: string;
+  readonly timezone: string;
+  readonly currency: string;
+  readonly role: string;
+}
+
+export function inventoryPage(data: {
+  outcome: string;
+  context?: {
+    role: string;
+    business: {
+      id: string;
+      name: string;
+      type: string;
+      slug: string;
+      timezone: string;
+      currency: string;
+    };
+  };
+}): InventoryPage | null {
+  if (data.outcome !== 'ok' || !data.context) return null;
+  const b = data.context.business;
+  return {
+    businessId: b.id,
+    businessName: b.name,
+    tenant: tenantBase(b.type, b.slug),
+    timezone: b.timezone,
+    currency: b.currency,
+    role: data.context.role,
+  };
+}

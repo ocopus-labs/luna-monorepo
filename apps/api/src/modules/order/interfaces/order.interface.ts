@@ -47,6 +47,18 @@ export interface OrderItem {
   cancellationNote?: string;
   cancelledBy?: string;
   cancelledAt?: string;
+  /**
+   * What one unit of the line takes from stock, pinned when the line is
+   * first committed (inventory-brief §8, recipe version pinning). Absent
+   * until then, or when inventory isn't consuming.
+   */
+  stock?: import('src/lib/inventory').StockSnapshot;
+  /** Sold over an out-of-stock state on POS after a confirm (audited, D5). */
+  stockOverride?: boolean;
+  /** Cancelled once the kitchen had started it: its stock is waste (D3). */
+  cancelledAfterPrep?: boolean;
+  /** When the kitchen first moved the line out of `pending` (D3). */
+  prepStartedAt?: string;
 }
 
 export interface OrderPricing {

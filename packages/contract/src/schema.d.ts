@@ -2750,6 +2750,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/inventory/recompute-availability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restate every dish from current stock (brief §6.10.5). */
+        post: operations["InventoryController_recomputeAvailability"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/inventory/scan-receive": {
         parameters: {
             query?: never;
@@ -2760,6 +2777,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["InventoryController_scanReceive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/inventory/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["InventoryController_getSettings"];
+        put: operations["InventoryController_updateSettings"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2798,6 +2831,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/inventory/stock-states": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Stock-derived dish/option states for POS and menus (no costs). */
+        get: operations["InventoryController_getStockStates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/inventory/{id}": {
         parameters: {
             query?: never;
@@ -2814,6 +2864,22 @@ export interface paths {
         patch: operations["InventoryController_update"];
         trace?: never;
     };
+    "/api/v1/business/{businessId}/inventory/{id}/movements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["InventoryController_getMovements"];
+        put?: never;
+        post: operations["InventoryController_postMovement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/inventory/{id}/transaction": {
         parameters: {
             query?: never;
@@ -2823,6 +2889,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Legacy alias of `POST :id/movements` (one release), same role rules. */
         post: operations["InventoryController_processTransaction"];
         delete?: never;
         options?: never;
@@ -2837,7 +2904,25 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** Legacy alias of `GET :id/movements` (one release). */
         get: operations["InventoryController_getTransactionHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/inventory/{id}/used-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** "Used in": the recipe lines naming this item (read-only, links to the catalog). */
+        get: operations["InventoryController_usedIn"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3387,6 +3472,23 @@ export interface paths {
         patch: operations["MenuController_updateItem"];
         trace?: never;
     };
+    "/api/v1/business/{businessId}/menu/items/{itemId}/costing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Live food cost and margin from the current average costs (BE-INV-09). */
+        get: operations["RecipeController_getCosting"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/menu/items/{itemId}/modifier-groups": {
         parameters: {
             query?: never;
@@ -3414,6 +3516,22 @@ export interface paths {
         put?: never;
         post?: never;
         delete: operations["MenuController_detachItemModifierGroup"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/menu/items/{itemId}/recipe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["RecipeController_getItemRecipe"];
+        put: operations["RecipeController_saveItemRecipe"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -3483,6 +3601,38 @@ export interface paths {
         patch: operations["MenuController_updateModifierGroup"];
         trace?: never;
     };
+    "/api/v1/business/{businessId}/menu/modifier-groups/{groupId}/options/{optionId}/recipe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["RecipeController_saveGroupOptionRecipe"];
+        post?: never;
+        delete: operations["RecipeController_deleteGroupOptionRecipe"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/menu/modifier-groups/{groupId}/recipes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["RecipeController_getGroupRecipes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/menu/pos-layout": {
         parameters: {
             query?: never;
@@ -3509,6 +3659,23 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["MenuController_publishMenu"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/menu/recipes/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Recipe coverage, review flags, stock state and (cost roles) food cost per item. */
+        get: operations["RecipeController_summary"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4570,6 +4737,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** Uncached (BE-INV-11): a receive must show on the next read. */
         get: operations["PurchaseOrderController_findAll"];
         put?: never;
         post: operations["PurchaseOrderController_create"];
@@ -8072,10 +8240,11 @@ export interface components {
             durationMinutes?: number;
             eligibleResourceIds?: string[];
             eligibleStaffIds?: string[];
-            /** @description Derived from `ingredients`; display only. */
+            /** @deprecated */
             foodCost?: number;
             id: string;
             image?: string;
+            /** @deprecated */
             ingredients?: components["schemas"]["CatalogItemIngredient"][];
             isAvailable: boolean;
             isCombo?: boolean;
@@ -8164,6 +8333,32 @@ export interface components {
             name: string;
             sortOrder: number;
             updatedAt: string;
+        };
+        CatalogRecipeSummaryResponseDto: {
+            items: components["schemas"]["CatalogRecipeSummaryRowDto"][];
+        };
+        CatalogRecipeSummaryRowDto: {
+            /** @description Cost roles only. */
+            foodCost?: string | null;
+            foodCostPct?: string | null;
+            hasRecipe: boolean;
+            menuItemId: string;
+            needsReview: boolean;
+            portions: number | null;
+            /** @enum {string} */
+            stockState: "out" | "ok" | "low";
+            stopWhenOut: boolean;
+        };
+        CatalogStockStateDto: {
+            menuItemId: string;
+            /** @description '' for the dish itself. */
+            optionId: string;
+            portions: number | null;
+            /** @enum {string} */
+            state: "out" | "ok" | "low";
+        };
+        CatalogStockStatesResponseDto: {
+            states: components["schemas"]["CatalogStockStateDto"][];
         };
         CategoriesMutationResponseDto: {
             categories: components["schemas"]["CatalogCategory"][];
@@ -8585,17 +8780,44 @@ export interface components {
             barcode?: string;
             barcodeFormat?: string;
             /** @enum {string} */
-            category: "other" | "raw_materials" | "beverages" | "dairy" | "meat" | "seafood" | "vegetables" | "fruits" | "spices" | "condiments" | "packaging" | "cleaning" | "equipment";
-            costPerUnit: number;
-            currentStock: number;
+            category: "retail" | "other" | "raw_materials" | "beverages" | "dairy" | "meat" | "seafood" | "vegetables" | "fruits" | "spices" | "condiments" | "packaging" | "cleaning" | "equipment" | "professional" | "consumables";
+            /** @description Legacy alias of `unitCost`. */
+            costPerUnit?: number;
+            /** @description Legacy: opening stock in the display unit. */
+            currentStock?: number;
+            /** @description kg, g, l, ml, piece, dozen, box… Sets the base family. */
+            displayUnit?: string;
             /** Format: date-time */
             expiryDate?: string;
-            minimumStock: number;
-            name: string;
-            sku: string;
-            trackExpiry?: boolean;
+            /** @description Off: never takes a dish out of stock (default off for Supply). */
+            gatesAvailability?: boolean;
             /** @enum {string} */
-            unit: "kg" | "g" | "mg" | "l" | "ml" | "piece" | "dozen" | "box" | "pack" | "bottle" | "can" | "bag";
+            kind?: "retail" | "raw" | "prep" | "supply";
+            /** @description Legacy alias of `parLevel`. */
+            minimumStock?: number;
+            name: string;
+            /** @description Opening stock in any of the item's units; posts an `add` movement. */
+            openingStock?: components["schemas"]["QuantityInputDto"];
+            /** @description Par (low-stock) level in the display unit. */
+            parLevel?: number;
+            /** @description Return to stock on refund (default on for Retail). */
+            restockOnReturn?: boolean;
+            /** @description Omitted: generated (`INV-…`). */
+            sku?: string;
+            /** @description Count tolerance override: absolute, in the display unit. */
+            toleranceAbs?: number | null;
+            /** @description Count tolerance override: % of usage (null = category default). */
+            tolerancePct?: number | null;
+            trackExpiry?: boolean;
+            /** @description Off: costed in recipes, never moved or counted (water, salt). */
+            trackStock?: boolean;
+            /** @description Legacy alias of `displayUnit`. */
+            unit?: string;
+            /** @description ₹ per display unit ("₹380.00 per kg"). */
+            unitCost?: number;
+            units?: components["schemas"]["InventoryUnitInputDto"][];
+            /** @description Usable share after trim/peel, 1–100 (default 100). */
+            yieldPct?: number;
         };
         CreateLeaveRequestDto: {
             /** @description Date key, on or after `startDate`. */
@@ -8627,6 +8849,7 @@ export interface components {
              *     the image.
              */
             image?: string | null;
+            /** @deprecated */
             ingredients?: components["schemas"]["MenuItemIngredientDto"][] | null;
             /** @description Defaults to true. */
             isAvailable?: boolean;
@@ -9492,6 +9715,10 @@ export interface components {
             amount: number;
             transactionNote?: string;
         };
+        GroupRecipesResponseDto: {
+            groupId: string;
+            options: components["schemas"]["OptionRecipeDto"][];
+        };
         GstConfigDto: {
             autoGenerateEinvoice?: boolean;
             compositionScheme?: boolean;
@@ -9642,6 +9869,135 @@ export interface components {
         IncompleteOnboardingListDto: {
             businesses: components["schemas"]["IncompleteOnboardingBusinessDto"][];
         };
+        InventoryAvailabilityDto: {
+            /**
+             * @description Online storefront: `block`, `warn` or `off`.
+             * @enum {string}
+             */
+            online?: "warn" | "off" | "block";
+            /**
+             * @description POS: `warn` (confirm to sell) or `off`.
+             * @enum {string}
+             */
+            pos?: "warn" | "off";
+            /**
+             * @description QR table ordering: `block`, `warn` or `off`.
+             * @enum {string}
+             */
+            qr?: "warn" | "off" | "block";
+        };
+        InventoryAvailabilitySettingsDto: {
+            /** @enum {string} */
+            online: "warn" | "off" | "block";
+            /** @enum {string} */
+            pos: "warn" | "off";
+            /** @enum {string} */
+            qr: "warn" | "off" | "block";
+        };
+        InventoryItemDto: {
+            /** @description Cost roles only: ₹ per base unit (weighted average). */
+            avgCostBase?: string;
+            barcode: string | null;
+            barcodeFormat: string | null;
+            /** @enum {string} */
+            baseUnit: "g" | "ml" | "pc";
+            category: string;
+            createdAt: string;
+            /** @description Average daily recipe usage over 14 days (base units), null without sales. */
+            dailyUsageBase: string | null;
+            /** @description On hand ÷ daily usage, 1 dp; null without sales. */
+            daysLeft: string | null;
+            displayUnit: string;
+            expiryDate: string | null;
+            gatesAvailability: boolean;
+            id: string;
+            isActive: boolean;
+            /** @enum {string} */
+            kind: "retail" | "raw" | "prep" | "supply";
+            lastCostBase?: string | null;
+            lastCountedAt: string | null;
+            name: string;
+            parBase: string;
+            restockOnReturn: boolean;
+            sku: string;
+            /** @enum {string} */
+            status: "in_stock" | "low_stock" | "out_of_stock" | "count_needed";
+            /** @description On hand, base units; negative = oversold ("Count needed"). */
+            stockBase: string;
+            toleranceAbsBase: string | null;
+            /** @description null = the category default. */
+            tolerancePct: string | null;
+            trackExpiry: boolean;
+            trackStock: boolean;
+            units: components["schemas"]["InventoryItemUnitDto"][];
+            updatedAt: string;
+            /** @description Cost roles only: on hand × average, to the paisa. */
+            value?: string;
+            yieldPct: string;
+        };
+        InventoryItemListDto: {
+            items: components["schemas"]["InventoryItemDto"][];
+        };
+        InventoryItemResponseDto: {
+            item: components["schemas"]["InventoryItemDto"];
+        };
+        InventoryItemUnitDto: {
+            /** @description Base units in one of it ("Bag" = "25000.000000" g). */
+            factorBase: string;
+            id: string;
+            isCountDefault: boolean;
+            isPurchaseDefault: boolean;
+            name: string;
+        };
+        InventoryListResponseDto: {
+            items: components["schemas"]["InventoryItemDto"][];
+            total: number;
+        };
+        InventoryMessageResponseDto: {
+            message: string;
+        };
+        InventoryMutationResponseDto: {
+            item: components["schemas"]["InventoryItemDto"];
+            message: string;
+        };
+        InventorySettingsResponseDto: {
+            availability: components["schemas"]["InventoryAvailabilitySettingsDto"];
+            blindCountsForStaff: boolean;
+            deductFromSales: boolean;
+            foodCostTargetPct: number;
+            lowPortionThreshold: number;
+            receivingToleranceEnforced: boolean;
+            requireApprovalOutsideTolerance: boolean;
+            version: number;
+        };
+        InventoryStatsDto: {
+            activeItems: number;
+            categoryBreakdown: {
+                [key: string]: number;
+            };
+            /** @description Negative on hand, or never counted. */
+            countNeededCount: number;
+            expiringCount: number;
+            lowStockCount: number;
+            /** @description Not counted in the last 14 days (or never). */
+            notCountedCount: number;
+            outOfStockCount: number;
+            /** @description Cost roles only: Σ on hand × average, rounded per row in SQL. */
+            stockValue?: string;
+            totalItems: number;
+        };
+        InventoryStatsResponseDto: {
+            stats: components["schemas"]["InventoryStatsDto"];
+        };
+        InventoryUnitInputDto: {
+            isCountDefault?: boolean;
+            isPurchaseDefault?: boolean;
+            name: string;
+            /** @description How many `unit` one of it holds. */
+            qty: number;
+            /** @description A standard unit of the item's family. */
+            unit: string;
+        };
         InvitationAcceptResponseDto: {
             business: components["schemas"]["InvitationAcceptedBusinessDto"];
             member: components["schemas"]["TeamMemberDto"];
@@ -9696,6 +10052,31 @@ export interface components {
              */
             role: "staff" | "manager" | "accountant";
         };
+        ItemCostingDto: {
+            foodCost: string;
+            foodCostPct: string | null;
+            /** @description Above the business target. */
+            high: boolean;
+            margin: string;
+            options: components["schemas"]["OptionCostDto"][];
+            price: string;
+            /** @enum {string} */
+            source: "recipe" | "none" | "components";
+            targetPct: number;
+        };
+        ItemCostingResponseDto: {
+            foodCost: string;
+            foodCostPct: string | null;
+            /** @description Above the business target. */
+            high: boolean;
+            margin: string;
+            menuItemId: string;
+            options: components["schemas"]["OptionCostDto"][];
+            price: string;
+            /** @enum {string} */
+            source: "recipe" | "none" | "components";
+            targetPct: number;
+        };
         ItemModifierGroupsDto: {
             item: components["schemas"]["CatalogItem"];
             /** @description The attached groups, resolved, in the item's order. */
@@ -9714,6 +10095,15 @@ export interface components {
             size?: components["schemas"]["OrderItemModifierDto"];
             specialInstructions?: string;
             spiceLevel?: components["schemas"]["OrderItemModifierDto"];
+        };
+        ItemRecipeResponseDto: {
+            base: components["schemas"]["RecipeDto"] | null;
+            /** @description Cost roles only. */
+            costing?: components["schemas"]["ItemCostingDto"];
+            menuItemId: string;
+            needsReview: boolean;
+            options: components["schemas"]["OptionRecipeDto"][];
+            stopWhenOut: boolean;
         };
         KotItemDto: {
             id: string;
@@ -10118,6 +10508,26 @@ export interface components {
             /** @description The counted float, in major units, at most 2 decimal places. */
             openingAmount: number;
         };
+        OptionCostDto: {
+            /** @description What choosing it adds to the food cost (negative for a smaller size). */
+            costDelta: string;
+            mode: string;
+            optionId: string;
+        };
+        OptionRecipeDto: {
+            id: string;
+            lines: components["schemas"]["RecipeLineDto"][];
+            /** @enum {string} */
+            mode: "replace" | "scale" | "base" | "add";
+            needsReview: boolean;
+            optionId: string | null;
+            optionName: string;
+            scaleFactor: string | null;
+            /** @enum {string} */
+            slot?: "size" | "spiceLevel" | "addOn";
+            updatedAt: string;
+            version: number;
+        };
         OrderAuditEntryDto: {
             action: string;
             details?: {
@@ -10177,7 +10587,7 @@ export interface components {
             items: Record<string, never>[];
             orderNumber: string;
             /** @enum {string} */
-            orderSource: "pos" | "appointment" | "customer_qr" | "online";
+            orderSource: "pos" | "appointment" | "online" | "customer_qr";
             /** @enum {string} */
             orderType: "delivery" | "online" | "dine_in" | "takeaway";
             /** @enum {string} */
@@ -10206,7 +10616,7 @@ export interface components {
             staffId?: string | null;
             staffName?: string | null;
             /** @enum {string} */
-            status: "active" | "ready" | "cancelled" | "completed" | "refunded" | "pending_approval" | "preparing" | "serving";
+            status: "active" | "ready" | "cancelled" | "completed" | "refunded" | "preparing" | "serving" | "pending_approval";
             table?: {
                 [key: string]: unknown;
             } | null;
@@ -10253,7 +10663,7 @@ export interface components {
             items: Record<string, never>[];
             orderNumber: string;
             /** @enum {string} */
-            orderSource: "pos" | "appointment" | "customer_qr" | "online";
+            orderSource: "pos" | "appointment" | "online" | "customer_qr";
             /** @enum {string} */
             orderType: "delivery" | "online" | "dine_in" | "takeaway";
             /** @enum {string} */
@@ -10275,7 +10685,7 @@ export interface components {
             staffId?: string | null;
             staffName?: string | null;
             /** @enum {string} */
-            status: "active" | "ready" | "cancelled" | "completed" | "refunded" | "pending_approval" | "preparing" | "serving";
+            status: "active" | "ready" | "cancelled" | "completed" | "refunded" | "preparing" | "serving" | "pending_approval";
             tableId?: string | null;
             tableNumber?: string | null;
             /** Format: date-time */
@@ -10291,6 +10701,12 @@ export interface components {
             modifiers?: components["schemas"]["ItemModifiersDto"];
             name: string;
             quantity: number;
+            /**
+             * @description POS only: sell this line although stock says it is out (the cashier
+             *     confirmed). Without it an out line is a 409 `ITEM_OUT_OF_STOCK` with
+             *     `overridable: true`. Audited on the line and its ledger rows.
+             */
+            stockOverride?: boolean;
         };
         OrderItemModifierDto: {
             id: string;
@@ -10800,6 +11216,10 @@ export interface components {
             /** @enum {string} */
             refundMethod: "other" | "upi" | "cash" | "card" | "razorpay" | "stripe" | "net_banking" | "wallet";
         };
+        QuantityInputDto: {
+            qty: number;
+            unit: string;
+        };
         QuickGroupListResponseDto: {
             groups: components["schemas"]["CatalogQuickGroup"][];
         };
@@ -10838,7 +11258,56 @@ export interface components {
             receivedQuantity: number;
         };
         ReceiveItemsDto: {
+            /** @description A retry with the same key returns the PO without receiving twice (BE-INV-01). */
+            idempotencyKey?: string;
             items: components["schemas"]["ReceiveItemDto"][];
+        };
+        RecipeDto: {
+            id: string;
+            lines: components["schemas"]["RecipeLineDto"][];
+            /** @enum {string} */
+            mode: "replace" | "scale" | "base" | "add";
+            needsReview: boolean;
+            optionId: string | null;
+            scaleFactor: string | null;
+            updatedAt: string;
+            version: number;
+        };
+        RecipeLineDto: {
+            archived: boolean;
+            baseUnit: string;
+            displayUnit: string;
+            /** @description Drawn from stock per portion (net ÷ yield). */
+            grossBase: string;
+            id: string;
+            inventoryItemId: string;
+            kind: string;
+            /** @description Cost roles only, per portion. */
+            lineCost?: string;
+            name: string;
+            qty: string;
+            /** @description Net per portion, base units. */
+            qtyBase: string;
+            trackStock: boolean;
+            unit: string;
+            yieldPct: string;
+            yieldPctOverride: string | null;
+        };
+        RecipeLineInputDto: {
+            inventoryItemId: string;
+            /** @description In `unit`; up to 3 dp. */
+            qty: number;
+            /** @description A unit of the ingredient's family (g, kg…) or one of its own units ("Cup"). */
+            unit: string;
+            /** @description Use this yield here instead of the ingredient's ("already peeled": 100). */
+            yieldPctOverride?: number | null;
+        };
+        RecipeLinesDto: {
+            lines: components["schemas"]["RecipeLineInputDto"][];
+        };
+        RecomputeAvailabilityResponseDto: {
+            /** @description Dish/option states that changed. */
+            changed: number;
         };
         RecordConsentDto: {
             consents: components["schemas"]["ConsentChoiceDto"][];
@@ -10985,6 +11454,29 @@ export interface components {
             fixtures: components["schemas"]["FloorLayoutFixtureDto"][];
             tables: components["schemas"]["FloorLayoutTableDto"][];
         };
+        SaveGroupOptionRecipeDto: {
+            lines: components["schemas"]["RecipeLineInputDto"][];
+            /** @enum {string} */
+            mode: "replace" | "add";
+        };
+        SaveItemRecipeDto: {
+            base?: components["schemas"]["RecipeLinesDto"] | null;
+            options?: components["schemas"]["SaveOptionRecipeDto"][];
+            /** @description "Stop selling when out" (default on). */
+            stopWhenOut?: boolean;
+        };
+        SaveOptionRecipeDto: {
+            /** @description `add` / `replace` only. */
+            lines?: components["schemas"]["RecipeLineInputDto"][];
+            /**
+             * @description `scale` the base (sizes), `replace` it (own recipe), or `add` lines (add-ons).
+             * @enum {string}
+             */
+            mode: "replace" | "scale" | "add";
+            optionId: string;
+            /** @description `scale` only: ×1.5 for Large. */
+            scaleFactor?: number | null;
+        };
         SavePOSLayoutDto: {
             tabs: components["schemas"]["PosTabDto"][];
         };
@@ -10999,6 +11491,11 @@ export interface components {
         ScanReceiveItemDto: {
             barcode: string;
             quantity: number;
+        };
+        ScanReceiveResponseDto: {
+            errors: string[];
+            message: string;
+            received: number;
         };
         ScheduleMemberDto: {
             /** @description `BusinessUser` id. */
@@ -11148,12 +11645,63 @@ export interface components {
             orderId?: string;
             orderNumber?: string;
         };
+        StockMovementDto: {
+            /** @description A retry with the same key returns the first result and moves nothing. */
+            idempotencyKey?: string;
+            /** @enum {string} */
+            kind: "add" | "waste" | "remove" | "adjust";
+            note?: string;
+            /**
+             * @description add/waste/remove: how much (> 0). adjust: the new on-hand ("Set on hand
+             *     to"), ≥ 0; the API posts the difference.
+             */
+            qty: number;
+            reasonCode?: string;
+            /** @description Any of the item's units (standard or custom). Default: its display unit. */
+            unit?: string;
+            /** @description `add` only, MANAGER+: ₹ per `unit`; updates the weighted average. */
+            unitCost?: number;
+        };
+        StockMovementListResponseDto: {
+            movements: components["schemas"]["StockMovementRowDto"][];
+            total: number;
+        };
+        StockMovementResultDto: {
+            /** @description A retry of an earlier movement with the same idempotency key. */
+            idempotentReplay?: boolean;
+            item: components["schemas"]["InventoryItemDto"];
+            message: string;
+            movement: components["schemas"]["StockMovementRowDto"] | null;
+        };
+        StockMovementRowDto: {
+            id: string;
+            /** @enum {string} */
+            kind: "add" | "sale" | "sale_reversal" | "waste" | "remove" | "adjust" | "receive" | "count_variance" | "production_in" | "production_out" | "return_restock";
+            /** @description Sale rows of one order collapse into one ("Order 1042 · 2 lines"). */
+            lineCount: number;
+            note: string | null;
+            orderId: string | null;
+            orderNumber: string | null;
+            performedAt: string;
+            performedBy: string;
+            /** @description Signed base units (out < 0). Collapsed sale rows carry their sum. */
+            qtyBase: string;
+            reasonCode: string | null;
+            sourceType: string | null;
+            /** @description On hand after the (last collapsed) row. */
+            stockAfterBase: string | null;
+            stockOverride: boolean;
+            /** @description Cost roles only. */
+            unitCostBase?: string | null;
+            value?: string | null;
+        };
         StockTransactionDto: {
             quantity: number;
             reason?: string;
+            reasonCode?: string;
             reference?: string;
             /** @enum {string} */
-            type: "add" | "remove" | "adjust" | "waste" | "transfer";
+            type: "add" | "waste" | "remove" | "adjust" | "transfer";
         };
         SubmitReviewDto: {
             comment?: string;
@@ -11754,23 +12302,52 @@ export interface components {
             barcode?: string;
             barcodeFormat?: string;
             /** @enum {string} */
-            category?: "other" | "raw_materials" | "beverages" | "dairy" | "meat" | "seafood" | "vegetables" | "fruits" | "spices" | "condiments" | "packaging" | "cleaning" | "equipment";
+            category?: "retail" | "other" | "raw_materials" | "beverages" | "dairy" | "meat" | "seafood" | "vegetables" | "fruits" | "spices" | "condiments" | "packaging" | "cleaning" | "equipment" | "professional" | "consumables";
+            /** @description Legacy alias of `unitCost`. */
             costPerUnit?: number;
+            displayUnit?: string;
             /** Format: date-time */
             expiryDate?: string;
-            isActive?: boolean;
+            gatesAvailability?: boolean;
+            /** @enum {string} */
+            kind?: "retail" | "raw" | "prep" | "supply";
+            /** @description Legacy alias of `parLevel`. */
             minimumStock?: number;
             name?: string;
+            parLevel?: number;
+            restockOnReturn?: boolean;
             sku?: string;
-            /** @enum {string} */
-            status?: "low_stock" | "out_of_stock" | "in_stock" | "discontinued";
+            toleranceAbs?: number | null;
+            tolerancePct?: number | null;
             trackExpiry?: boolean;
-            /** @enum {string} */
-            unit?: "kg" | "g" | "mg" | "l" | "ml" | "piece" | "dozen" | "box" | "pack" | "bottle" | "can" | "bag";
+            trackStock?: boolean;
+            /** @description Legacy alias of `displayUnit`. */
+            unit?: string;
+            /**
+             * @description Sets the average cost (₹ per display unit) directly: a correction, not a
+             *     receipt. Audited.
+             */
+            unitCost?: number;
+            /** @description Replaces the item's custom units when present. */
+            units?: components["schemas"]["InventoryUnitInputDto"][];
+            yieldPct?: number;
+        };
+        UpdateInventorySettingsDto: {
+            availability?: components["schemas"]["InventoryAvailabilityDto"];
+            blindCountsForStaff?: boolean;
+            deductFromSales?: boolean;
+            /** @description The version loaded; a stale one is 409 SETTINGS_CONFLICT. */
+            expectedVersion?: number;
+            foodCostTargetPct?: number;
+            lowPortionThreshold?: number;
+            receivingToleranceEnforced?: boolean;
+            requireApprovalOutsideTolerance?: boolean;
         };
         UpdateItemQuantityDto: {
             itemId: string;
             quantity: number;
+            /** @description POS: raise the quantity although stock says the dish is out (confirmed). */
+            stockOverride?: boolean;
         };
         UpdateLoyaltySettingsDto: {
             enabled?: boolean;
@@ -11817,6 +12394,7 @@ export interface components {
              *     the image.
              */
             image?: string | null;
+            /** @deprecated */
             ingredients?: components["schemas"]["MenuItemIngredientDto"][] | null;
             isAvailable?: boolean;
             isCombo?: boolean | null;
@@ -12185,6 +12763,21 @@ export interface components {
             teamMemberLimit: number | null;
             /** @description Members across every business the user owns. */
             teamMembersCount: number;
+        };
+        UsedInResponseDto: {
+            items: components["schemas"]["UsedInRowDto"][];
+        };
+        UsedInRowDto: {
+            menuItemId: string | null;
+            menuItemName: string | null;
+            mode: string;
+            optionId: string | null;
+            optionName: string | null;
+            ownerType: string;
+            qty: string;
+            qtyBase: string;
+            recipeId: string;
+            unit: string;
         };
         UserPreferencesDto: {
             /** @enum {string} */
@@ -16497,9 +17090,19 @@ export interface operations {
     };
     InventoryController_findAll: {
         parameters: {
-            query: {
-                limit: string;
-                offset: string;
+            query?: {
+                category?: string;
+                /** @description in_stock, low_stock, out_of_stock, count_needed, discontinued. */
+                status?: string;
+                kind?: string;
+                /** @description Name (contains), SKU (prefix) or exact barcode (BE-INV-22). */
+                q?: string;
+                /** @description `false` lists archived items. Default: active only. */
+                active?: string;
+                /** @description Legacy: low or out. */
+                lowStock?: string;
+                limit?: string;
+                offset?: string;
             };
             header?: never;
             path: {
@@ -16513,7 +17116,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["InventoryListResponseDto"];
+                };
             };
         };
     };
@@ -16536,13 +17141,17 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["InventoryMutationResponseDto"];
+                };
             };
         };
     };
     InventoryController_getExpiring: {
         parameters: {
-            query?: never;
+            query?: {
+                days?: string;
+            };
             header?: never;
             path: {
                 businessId: string;
@@ -16555,14 +17164,17 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["InventoryItemListDto"];
+                };
             };
         };
     };
     InventoryController_exportInventory: {
         parameters: {
-            query: {
-                category: string;
+            query?: {
+                category?: string;
+                status?: string;
             };
             header?: never;
             path: {
@@ -16572,11 +17184,14 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description CSV */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "text/csv": string;
+                };
             };
         };
     };
@@ -16597,7 +17212,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["InventoryItemResponseDto"];
+                };
             };
         };
     };
@@ -16616,7 +17233,30 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["InventoryItemListDto"];
+                };
+            };
+        };
+    };
+    InventoryController_recomputeAvailability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecomputeAvailabilityResponseDto"];
+                };
             };
         };
     };
@@ -16639,7 +17279,55 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ScanReceiveResponseDto"];
+                };
+            };
+        };
+    };
+    InventoryController_getSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InventorySettingsResponseDto"];
+                };
+            };
+        };
+    };
+    InventoryController_updateSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateInventorySettingsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InventorySettingsResponseDto"];
+                };
             };
         };
     };
@@ -16659,7 +17347,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["InventoryItemResponseDto"];
+                };
             };
         };
     };
@@ -16678,7 +17368,30 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["InventoryStatsResponseDto"];
+                };
+            };
+        };
+    };
+    InventoryController_getStockStates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogStockStatesResponseDto"];
+                };
             };
         };
     };
@@ -16698,7 +17411,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["InventoryItemResponseDto"];
+                };
             };
         };
     };
@@ -16718,7 +17433,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["InventoryMessageResponseDto"];
+                };
             };
         };
     };
@@ -16742,7 +17459,62 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["InventoryMutationResponseDto"];
+                };
+            };
+        };
+    };
+    InventoryController_getMovements: {
+        parameters: {
+            query?: {
+                limit?: string;
+                offset?: string;
+                /** @description One ledger kind (sale, waste, add…). */
+                kind?: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockMovementListResponseDto"];
+                };
+            };
+        };
+    };
+    InventoryController_postMovement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StockMovementDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockMovementResultDto"];
+                };
             };
         };
     };
@@ -16766,15 +17538,19 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["StockMovementResultDto"];
+                };
             };
         };
     };
     InventoryController_getTransactionHistory: {
         parameters: {
-            query: {
-                limit: string;
-                offset: string;
+            query?: {
+                limit?: string;
+                offset?: string;
+                /** @description One ledger kind (sale, waste, add…). */
+                kind?: string;
             };
             header?: never;
             path: {
@@ -16789,7 +17565,31 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["StockMovementListResponseDto"];
+                };
+            };
+        };
+    };
+    InventoryController_usedIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsedInResponseDto"];
+                };
             };
         };
     };
@@ -17884,6 +18684,28 @@ export interface operations {
             };
         };
     };
+    RecipeController_getCosting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemCostingResponseDto"];
+                };
+            };
+        };
+    };
     MenuController_getItemModifierGroups: {
         parameters: {
             query?: never;
@@ -17977,6 +18799,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ItemModifierGroupsResponseDto"];
+                };
+            };
+        };
+    };
+    RecipeController_getItemRecipe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemRecipeResponseDto"];
+                };
+            };
+        };
+    };
+    RecipeController_saveItemRecipe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveItemRecipeDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemRecipeResponseDto"];
                 };
             };
         };
@@ -18142,6 +19012,78 @@ export interface operations {
             };
         };
     };
+    RecipeController_saveGroupOptionRecipe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                groupId: string;
+                optionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveGroupOptionRecipeDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupRecipesResponseDto"];
+                };
+            };
+        };
+    };
+    RecipeController_deleteGroupOptionRecipe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                groupId: string;
+                optionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupRecipesResponseDto"];
+                };
+            };
+        };
+    };
+    RecipeController_getGroupRecipes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                groupId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupRecipesResponseDto"];
+                };
+            };
+        };
+    };
     MenuController_getPOSLayout: {
         parameters: {
             query?: never;
@@ -18205,6 +19147,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MenuPublishResponseDto"];
+                };
+            };
+        };
+    };
+    RecipeController_summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogRecipeSummaryResponseDto"];
                 };
             };
         };
@@ -18467,7 +19430,7 @@ export interface operations {
                 /** @description Default 20; values above 100 are clamped to 100. */
                 limit?: number;
                 offset?: number;
-                status?: "active" | "ready" | "cancelled" | "completed" | "refunded" | "pending_approval" | "preparing" | "serving";
+                status?: "active" | "ready" | "cancelled" | "completed" | "refunded" | "preparing" | "serving" | "pending_approval";
                 /** @description BE-47: `pending`, `partial`, `paid`, `partially_refunded`, `refunded`. */
                 paymentStatus?: "pending" | "partially_refunded" | "refunded" | "partial" | "paid";
                 orderType?: "delivery" | "online" | "dine_in" | "takeaway";
@@ -18741,7 +19704,7 @@ export interface operations {
     OrderController_getOrdersSummary: {
         parameters: {
             query?: {
-                status?: "active" | "ready" | "cancelled" | "completed" | "refunded" | "pending_approval" | "preparing" | "serving";
+                status?: "active" | "ready" | "cancelled" | "completed" | "refunded" | "preparing" | "serving" | "pending_approval";
                 /** @description BE-47: `pending`, `partial`, `paid`, `partially_refunded`, `refunded`. */
                 paymentStatus?: "pending" | "partially_refunded" | "refunded" | "partial" | "paid";
                 orderType?: "delivery" | "online" | "dine_in" | "takeaway";

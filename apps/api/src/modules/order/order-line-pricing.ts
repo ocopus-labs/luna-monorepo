@@ -25,11 +25,6 @@ export interface PricingMenuItem extends ModifierMenuItem {
   categoryId?: string;
   isCombo?: boolean;
   comboComponents?: { menuItemId: string; name?: string; quantity: number }[];
-  ingredients?: {
-    inventoryItemId: string;
-    quantityUsed: number;
-    unit: string;
-  }[];
 }
 
 export interface PricingMenu {
@@ -150,53 +145,4 @@ export function priceSubmittedLines(
       ...(resolved.modifiers && { modifiers: resolved.modifiers }),
     };
   });
-}
-
-export interface InventoryDeduction {
-  inventoryItemId: string;
-  quantity: number;
-  unit: string;
-}
-
-const MAX_COMBO_DEPTH = 3;
-
-/**
- * Stock to deduct for the non-cancelled lines of an order. An item uses its
- * own recipe; a combo without its own recipe uses its components' recipes ×
- * component quantity (nested combos up to three levels).
- */
-export function inventoryDeductionsFor(
-  lines: ReadonlyArray<{
-    menuItemId?: string;
-    quantity: number;
-    status?: string;
-  }>,
-  menuItems: ReadonlyArray<PricingMenuItem>,
-): InventoryDeduction[] {
-  const byId = new Map(menuItems.map((mi) => [mi.id, mi]));
-  const out: InventoryDeduction[] = [];
-  const add = (itemId: string, quantity: number, depth: number) => {
-    const menuItem = byId.get(itemId);
-    if (!menuItem) return;
-    if (menuItem.ingredients?.length) {
-      for (const ing of menuItem.ingredients) {
-        out.push({
-          inventoryItemId: ing.inventoryItemId,
-          quantity: Number(ing.quantityUsed) * quantity,
-          unit: ing.unit,
-        });
-      }
-      return;
-    }
-    if (menuItem.isCombo && depth < MAX_COMBO_DEPTH) {
-      for (const c of menuItem.comboComponents ?? []) {
-        add(c.menuItemId, quantity * (Number(c.quantity) || 1), depth + 1);
-      }
-    }
-  };
-  for (const line of lines) {
-    if (line.status === 'cancelled' || !line.menuItemId) continue;
-    add(line.menuItemId, line.quantity, 0);
-  }
-  return out;
 }

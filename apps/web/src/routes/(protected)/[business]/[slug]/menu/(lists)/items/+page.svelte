@@ -3,7 +3,9 @@
     fetchCatalogCategories,
     fetchCatalogItems,
     catalogKeys,
+    fetchRecipeSummary,
     formatMoney,
+    inventoryKeys,
     toPresentedError,
     toSectionState,
     toggleItemAvailability,
@@ -16,6 +18,7 @@
     Button,
     DataTable,
     Icon,
+    Select,
     Switch,
     createDataTable,
     renderSnippet,
@@ -25,6 +28,7 @@
     type ColumnDef,
     type TableUrlOptions,
   } from '@ocopus/ui';
+  import { untrack } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
@@ -60,13 +64,21 @@
   };
   const view = $derived(searchParamsToTableState(page.url.searchParams, URL_STATE));
   const filterValue = (id: string) => view.columnFilters.find((f) => f.id === id)?.value;
+  // Recipe coverage (inventory on, D16): a filter over the server summary.
+  // It narrows one large page (the API's 200 maximum), so paging is off while it's set.
+  const stock = $derived(catalog.stock);
+  const recipeFilter = $derived(
+    stock && ['has', 'none'].includes(page.url.searchParams.get('recipe') ?? '')
+      ? (page.url.searchParams.get('recipe') as 'has' | 'none')
+      : null,
+  );
   const query = $derived.by(() => {
     const categoryId = filterValue('categoryId');
     const isAvailable = filterValue('isAvailable');
     const q = access.search ? (view.globalFilter ?? '').trim() : '';
     return {
-      limit: view.pagination.pageSize,
-      offset: view.pagination.pageIndex * view.pagination.pageSize,
+      limit: recipeFilter ? 200 : view.pagination.pageSize,
+      offset: recipeFilter ? 0 : view.pagination.pageIndex * view.pagination.pageSize,
       ...(typeof categoryId === 'string' && categoryId ? { categoryId } : {}),
       ...(q ? { q } : {}),
       ...(typeof isAvailable === 'boolean' ? { isAvailable } : {}),
@@ -83,6 +95,31 @@
     placeholderData: (previous: CatalogItemPage | undefined) => previous,
   }));
 
+  const summary = createQuery(() => ({
+    queryKey: inventoryKeys.recipeSummary(businessId),
+    queryFn: () => fetchRecipeSummary(client, businessId),
+    enabled: !!stock,
+  }));
+  const coverage = $derived(new Map((summary.data ?? []).map((r) => [r.menuItemId, r] as const)));
+  const shown = $derived.by(() => {
+    const all = (items.data?.items ?? []) as CatalogItem[];
+    if (!recipeFilter) return all;
+    // A filter that couldn't be checked claims no match (never the whole list).
+    if (!summary.data) return [];
+    return all.filter((i) => (coverage.get(i.id)?.hasRecipe ?? false) === (recipeFilter === 'has'));
+  });
+  function setRecipeFilter(v: string) {
+    const url = new URL(page.url);
+    if (v) url.searchParams.set('recipe', v);
+    else url.searchParams.delete('recipe');
+    url.searchParams.delete('page');
+    void goto(`${url.pathname}${url.search}`, {
+      keepFocus: true,
+      noScroll: true,
+      replaceState: true,
+    });
+  }
+
   const categoryName = $derived(
     new Map((categories.data ?? []).map((c) => [c.id, c.name] as const)),
   );
@@ -95,6 +132,8 @@
   // ── Columns: cells are snippets, filters come from the column meta ─────
   const selectable = $derived(access.bulkAvailability || access.bulkPrice);
   // Options are a getter, so the category filter exists before categories load.
+  // Read once: the inventory flags come from the layout and don't change here.
+  const showFoodCost = untrack(() => !!catalog.stock?.seeCost);
   const columns: ColumnDef<CatalogItem>[] = [
     {
       id: 'name',
@@ -130,6 +169,22 @@
       meta: { numeric: true, label: 'Price', exportValue: (i: CatalogItem) => i.price },
       cell: ({ row }) => formatMoney(row.original.price, catalog.currency),
     },
+    ...(showFoodCost
+      ? [
+          {
+            id: 'foodCost',
+            header: 'Food cost',
+            meta: {
+              numeric: true,
+              label: 'Food cost',
+              headerClass: 'max-md:hidden',
+              cellClass: 'max-md:hidden',
+              exportValue: (i: CatalogItem) => coverage.get(i.id)?.foodCost ?? '',
+            },
+            cell: ({ row }) => renderSnippet(foodCostCell, row.original),
+          } satisfies ColumnDef<CatalogItem>,
+        ]
+      : []),
     {
       id: 'isAvailable',
       accessorKey: 'isAvailable',
@@ -151,10 +206,10 @@
 
   const model = createDataTable<CatalogItem>({
     get data() {
-      return (items.data?.items ?? []) as CatalogItem[];
+      return shown;
     },
     get rowCount() {
-      return items.data?.total ?? 0;
+      return recipeFilter ? shown.length : (items.data?.total ?? 0);
     },
     columns,
     getRowId: (i) => i.id,
@@ -229,6 +284,10 @@
         <VegMark veg={item.isVegetarian} />
         <span class="truncate font-medium">{item.name}</span>
         {#if item.isCombo}<Badge tone="outline" class="h-5 px-1.5">Combo</Badge>{/if}
+        {#if stock && summary.data && !coverage.get(item.id)?.hasRecipe}<Badge
+            tone="neutral"
+            class="h-5 px-1.5">No recipe</Badge
+          >{/if}
       </span>
       <span class="truncate text-xs text-muted-foreground">
         <span class="lg:hidden">{categoryName.get(item.categoryId) ?? ''}</span>
@@ -238,7 +297,22 @@
   </span>
 {/snippet}
 
+{#snippet foodCostCell(item: CatalogItem)}
+  {@const r = coverage.get(item.id)}
+  {#if r?.foodCost}
+    <span class="tabular-nums"
+      >{formatMoney(r.foodCost, catalog.currency)}<span class="text-muted-foreground"
+        >{r.foodCostPct ? ` · ${r.foodCostPct.replace(/\.0$/, '')} %` : ''}</span
+      ></span
+    >
+  {:else}
+    <span class="text-muted-foreground">—</span>
+  {/if}
+{/snippet}
+
 {#snippet availabilityCell(item: CatalogItem)}
+  {@const out = item.isAvailable && coverage.get(item.id)?.stockState === 'out'}
+  {#if out}<Badge tone="warning" class="mr-2 align-middle">Out (stock)</Badge>{/if}
   {#if access.toggleAvailability}
     <span class="inline-flex items-center gap-2">
       {#if !item.isAvailable}
@@ -294,6 +368,26 @@
     skeletonRows={8}
   >
     {#snippet toolbarEnd()}
+      {#if stock}
+        <Select
+          value={recipeFilter ?? ''}
+          options={[
+            { value: '', label: 'Recipe: Any' },
+            { value: 'has', label: 'Has recipe' },
+            { value: 'none', label: 'No recipe' },
+          ]}
+          onValueChange={setRecipeFilter}
+          aria-label="Recipe"
+          class="w-40"
+        />
+        {#if summary.isError}
+          <Button variant="link" size="sm" onclick={() => summary.refetch()}
+            >Recipe data didn’t load. Retry</Button
+          >
+        {:else if recipeFilter && (items.data?.total ?? 0) > 200}
+          <span class="text-xs text-muted-foreground">Filtering the first 200 items</span>
+        {/if}
+      {/if}
       {#if access.editItems && !noCategories}
         {@const categoryId = filterValue('categoryId')}
         <Button

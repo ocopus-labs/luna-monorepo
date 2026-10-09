@@ -47,8 +47,7 @@ import {
   ComboComponent,
   POSLayout,
 } from './interfaces';
-import { InventoryService } from '../inventory/inventory.service';
-import type { LinkedMenuItem } from '../inventory/interfaces';
+import { RecipeService } from '../inventory/recipe.service';
 import { AuditLogService } from 'src/lib/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { MENU_TEMPLATES } from './config/menu-templates';
@@ -61,7 +60,7 @@ export class MenuService {
   constructor(
     private prisma: PrismaService,
     private cloudinaryService: CloudinaryService,
-    private inventoryService: InventoryService,
+    private readonly recipeService: RecipeService,
     private readonly auditLogService: AuditLogService,
     private readonly eventEmitter: EventEmitter2,
   ) {}
@@ -93,133 +92,6 @@ export class MenuService {
 
     // If it's already a URL, return as-is
     return imageData;
-  }
-
-  /**
-   * Resolve ingredient DTOs into full MenuItemIngredient objects
-   */
-  private async resolveIngredients(
-    businessId: string,
-    ingredientDtos: MenuItemIngredientDto[],
-  ): Promise<{ ingredients: MenuItemIngredient[]; foodCost: number }> {
-    if (ingredientDtos.length === 0) {
-      return { ingredients: [], foodCost: 0 };
-    }
-
-    // Batch fetch all inventory items at once (fixes N+1 query)
-    const inventoryIds = ingredientDtos.map((d) => d.inventoryItemId);
-    const inventoryItems = await this.prisma.inventoryItem.findMany({
-      where: { id: { in: inventoryIds }, restaurantId: businessId },
-    });
-    const inventoryMap = new Map(inventoryItems.map((i) => [i.id, i]));
-
-    const ingredients: MenuItemIngredient[] = [];
-    let foodCost = 0;
-
-    for (const dto of ingredientDtos) {
-      const invItem = inventoryMap.get(dto.inventoryItemId);
-
-      if (!invItem) {
-        throw new BadRequestException(
-          `Inventory item "${dto.inventoryItemId}" not found`,
-        );
-      }
-
-      if (!invItem.isActive) {
-        throw new BadRequestException(
-          `Inventory item "${invItem.name}" is inactive and cannot be linked`,
-        );
-      }
-
-      const costPerUnit = Number(invItem.costPerUnit);
-      ingredients.push({
-        inventoryItemId: invItem.id,
-        inventoryItemName: invItem.name,
-        quantityUsed: dto.quantityUsed,
-        unit: dto.unit,
-        costPerUnit,
-      });
-
-      foodCost += dto.quantityUsed * costPerUnit;
-    }
-
-    return { ingredients, foodCost: Math.round(foodCost * 100) / 100 };
-  }
-
-  /**
-   * Sync the linkedMenuItems reverse-index on inventory items
-   * Batch-fetches all affected items, processes in memory, batch-updates in a transaction
-   */
-  private async syncLinkedMenuItems(
-    businessId: string,
-    menuItemId: string,
-    menuItemName: string,
-    newIngredients: MenuItemIngredient[],
-    oldIngredients: MenuItemIngredient[],
-  ): Promise<void> {
-    const oldIds = new Set(oldIngredients.map((i) => i.inventoryItemId));
-    const newIds = new Set(newIngredients.map((i) => i.inventoryItemId));
-
-    // Single query: fetch ALL affected inventory items at once
-    const allAffectedIds = [...new Set([...oldIds, ...newIds])];
-    if (allAffectedIds.length === 0) return;
-
-    try {
-      const inventoryItems = await this.prisma.inventoryItem.findMany({
-        where: { id: { in: allAffectedIds }, restaurantId: businessId },
-      });
-      const itemMap = new Map(inventoryItems.map((i) => [i.id, i]));
-
-      // Process updates in memory
-      const updates: { id: string; linkedMenuItems: object[] }[] = [];
-
-      // Handle removed ingredients
-      for (const invId of [...oldIds].filter((id) => !newIds.has(id))) {
-        const invItem = itemMap.get(invId);
-        if (!invItem) continue;
-        const linked = (invItem.linkedMenuItems ||
-          []) as unknown as LinkedMenuItem[];
-        updates.push({
-          id: invId,
-          linkedMenuItems: linked.filter((l) => l.menuItemId !== menuItemId),
-        });
-      }
-
-      // Handle added/updated ingredients
-      for (const ingredient of newIngredients) {
-        const invItem = itemMap.get(ingredient.inventoryItemId);
-        if (!invItem) continue;
-        const linked = (invItem.linkedMenuItems ||
-          []) as unknown as LinkedMenuItem[];
-        const filtered = linked.filter((l) => l.menuItemId !== menuItemId);
-        filtered.push({
-          menuItemId,
-          itemName: menuItemName,
-          quantityUsed: ingredient.quantityUsed,
-          unit: ingredient.unit,
-        });
-        updates.push({
-          id: ingredient.inventoryItemId,
-          linkedMenuItems: filtered as object[],
-        });
-      }
-
-      // Single transaction for all updates
-      if (updates.length > 0) {
-        await this.prisma.$transaction(
-          updates.map((u) =>
-            this.prisma.inventoryItem.update({
-              where: { id: u.id },
-              data: { linkedMenuItems: u.linkedMenuItems },
-            }),
-          ),
-        );
-      }
-    } catch (err) {
-      this.logger.warn(
-        `Failed to sync linkedMenuItems for menu item ${menuItemId}: ${err}`,
-      );
-    }
   }
 
   /**
@@ -711,7 +583,10 @@ export class MenuService {
       modifierGroups: ModifierGroup[];
       previous?: MenuItem;
     },
-  ): Promise<{ ingredientsChanged: boolean }> {
+  ): Promise<{
+    ingredients?:
+      { inventoryItemId: string; quantityUsed: number; unit: string }[] | null;
+  }> {
     const target = item as unknown as Record<string, unknown>;
 
     if (dto.image === null) {
@@ -748,23 +623,22 @@ export class MenuService {
       );
     }
 
-    let ingredientsChanged = false;
-    if (
-      dto.ingredients === null ||
-      (dto.ingredients !== undefined && dto.ingredients.length === 0)
-    ) {
-      ingredientsChanged = !!menu.previous?.ingredients?.length;
-      delete target.ingredients;
-      delete target.foodCost;
-    } else if (dto.ingredients !== undefined) {
-      const resolved = await this.resolveIngredients(
-        businessId,
-        dto.ingredients,
-      );
-      item.ingredients = resolved.ingredients;
-      item.foodCost = resolved.foodCost;
-      ingredientsChanged = true;
-    }
+    // Recipes live in `recipes` now (inventory-brief §6.3, BE-INV-09): the
+    // blob's `ingredients` / `foodCost` are no longer written (food cost is
+    // computed on read). A legacy `ingredients` body becomes the base recipe
+    // after the item is saved.
+    delete target.ingredients;
+    delete target.foodCost;
+    const ingredients =
+      dto.ingredients === undefined
+        ? undefined
+        : dto.ingredients === null
+          ? null
+          : dto.ingredients.map((i) => ({
+              inventoryItemId: i.inventoryItemId,
+              quantityUsed: i.quantityUsed,
+              unit: i.unit,
+            }));
 
     // CAT-33: one barcode per business. Only checked when the body sets one,
     // so a duplicate already in the data doesn't block unrelated edits.
@@ -813,7 +687,7 @@ export class MenuService {
       }
     }
 
-    return { ingredientsChanged };
+    return { ingredients };
   }
 
   private assertModifierGroupsExist(
@@ -903,23 +777,23 @@ export class MenuService {
     newItem.isAvailable ??= true;
     newItem.sortOrder ??= categoryItems.length + 1;
 
-    await this.resolveItemFields(businessId, newItem, dto, {
-      items,
-      modifierGroups,
-    });
+    const { ingredients } = await this.resolveItemFields(
+      businessId,
+      newItem,
+      dto,
+      { items, modifierGroups },
+    );
 
     items.push(newItem);
 
     await this.saveMenuData(menuRecord.id, { items });
 
-    // Sync reverse-index on inventory items
-    if (newItem.ingredients?.length) {
-      await this.syncLinkedMenuItems(
+    if (ingredients?.length) {
+      await this.recipeService.saveLegacyIngredients(
         businessId,
         newItem.id,
-        newItem.name,
-        newItem.ingredients,
-        [],
+        ingredients,
+        userId,
       );
     }
 
@@ -974,7 +848,7 @@ export class MenuService {
 
     const previous = items[itemIndex];
     const updatedItem = applyDiff({ ...previous }, dto, ITEM_PLAIN_FIELDS);
-    const { ingredientsChanged } = await this.resolveItemFields(
+    const { ingredients } = await this.resolveItemFields(
       businessId,
       updatedItem,
       dto,
@@ -984,18 +858,17 @@ export class MenuService {
 
     items[itemIndex] = updatedItem;
 
-    await this.saveMenuData(menuRecord.id, { items });
-
-    // Sync reverse-index on inventory items if ingredients changed
-    if (ingredientsChanged) {
-      await this.syncLinkedMenuItems(
+    // The legacy recipe first: a 422 (unit, ingredient) leaves the item as it was.
+    if (ingredients !== undefined) {
+      await this.recipeService.saveLegacyIngredients(
         businessId,
         itemId,
-        updatedItem.name,
-        updatedItem.ingredients ?? [],
-        previous.ingredients ?? [],
+        ingredients,
+        userId,
       );
     }
+
+    await this.saveMenuData(menuRecord.id, { items });
 
     await this.auditLogService.create(
       businessId,
@@ -1029,19 +902,6 @@ export class MenuService {
       throw new NotFoundException(`Menu item with ID ${itemId} not found`);
     }
 
-    const deletedItem = items[itemIndex];
-
-    // Clean up reverse-index on inventory items
-    if (deletedItem.ingredients?.length) {
-      await this.syncLinkedMenuItems(
-        businessId,
-        itemId,
-        deletedItem.name,
-        [],
-        deletedItem.ingredients,
-      );
-    }
-
     items = items.filter((i) => i.id !== itemId);
     const now = new Date().toISOString();
     const groups = menuData?.groups?.map((g) =>
@@ -1058,6 +918,8 @@ export class MenuService {
     await this.prisma.staffFavorite.deleteMany({
       where: { restaurantId: businessId, menuItemId: itemId },
     });
+    // Its recipes and stock states go with it.
+    await this.recipeService.deleteForMenuItem(businessId, itemId);
     await this.auditLogService.create(
       businessId,
       userId,
@@ -1510,6 +1372,9 @@ export class MenuService {
       );
     }
 
+    const removedOptionIds = (modifierGroups[groupIndex].options ?? []).map(
+      (o) => o.id,
+    );
     modifierGroups = modifierGroups.filter((g) => g.id !== groupId);
     const now = new Date().toISOString();
     let detached = 0;
@@ -1527,6 +1392,8 @@ export class MenuService {
       modifierGroups,
       ...(detached > 0 && { items: nextItems }),
     });
+    // Its options' shared recipes go with it.
+    await this.recipeService.deleteForOptions(businessId, removedOptionIds);
     await this.auditLogService.create(
       businessId,
       userId,

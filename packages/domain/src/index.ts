@@ -23,3 +23,4 @@ export * from './floor-geometry';
 export * from './settings';
 export * from './team';
 export * from './finance';
+export * from './inventory';

@@ -27,6 +27,7 @@ export type ErrorArea =
   | 'payments'
   | 'refunds'
   | 'finance'
+  | 'inventory'
   | 'customer'
   | 'assistant'
   | 'socket';
@@ -984,6 +985,73 @@ export const ERROR_CODES = {
     httpStatus: 400,
     area: 'assistant',
     description: 'Feedback can only target an assistant message.',
+  },
+
+  // ── Inventory (inventory-brief §7) ───────────────────────────────────
+  ITEM_OUT_OF_STOCK: {
+    httpStatus: 409,
+    area: 'inventory',
+    description:
+      'A line is out of stock by its recipe: QR/online when the channel blocks; POS unless the line carries `stockOverride` (details: lineIndex, menuItemId, optionId, overridable — true on POS, where resending with stockOverride sells it; limitingItemId on POS only).',
+  },
+  UNIT_INCOMPATIBLE: {
+    httpStatus: 422,
+    area: 'inventory',
+    description: "A quantity's unit is not in the ingredient's unit family or its custom units.",
+  },
+  UNIT_FAMILY_LOCKED: {
+    httpStatus: 422,
+    area: 'inventory',
+    description: 'The base unit family of an item with stock or recipe lines cannot change.',
+  },
+  RECIPE_INGREDIENT_INVALID: {
+    httpStatus: 422,
+    area: 'inventory',
+    description:
+      'A recipe line names an ingredient that is unknown, archived or another business’s (details: lineIndex).',
+  },
+  RECIPE_OPTION_INVALID: {
+    httpStatus: 422,
+    area: 'inventory',
+    description:
+      'An option recipe names an option the item (or modifier group) does not have, or a mode that needs lines has none.',
+  },
+  INVENTORY_ITEM_INVALID: {
+    httpStatus: 422,
+    area: 'inventory',
+    description:
+      'A purchase-order line names an unknown, archived or foreign inventory item (details: index).',
+  },
+  STOCK_ACTION_NOT_ALLOWED: {
+    httpStatus: 403,
+    area: 'inventory',
+    description:
+      'The caller’s role may not post this movement kind (STAFF: add and waste only) or set a cost.',
+  },
+  REASON_REQUIRED: {
+    httpStatus: 422,
+    area: 'inventory',
+    description: 'Waste, remove and adjust need a reason code; `other` needs a note.',
+  },
+  STOCK_WOULD_GO_NEGATIVE: {
+    httpStatus: 422,
+    area: 'inventory',
+    description: 'A manual waste or remove would take on-hand below zero (details: onHandBase).',
+  },
+  STOCK_UNTRACKED: {
+    httpStatus: 422,
+    area: 'inventory',
+    description: 'The item does not track stock (`trackStock: false`), so it takes no movements.',
+  },
+  RECEIVE_DUPLICATE_LINE: {
+    httpStatus: 422,
+    area: 'inventory',
+    description: 'A receive body names the same purchase-order line twice.',
+  },
+  PO_STATUS_CHANGED: {
+    httpStatus: 409,
+    area: 'inventory',
+    description: 'The purchase order changed status under the write; reload it.',
   },
 
   // ── Socket acks only ─────────────────────────────────────────────────

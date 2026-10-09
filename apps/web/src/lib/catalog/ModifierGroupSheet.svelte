@@ -10,12 +10,13 @@
   } from '@ocopus/client-core';
   import { useQueryClient } from '@ocopus/client-core/svelte';
   import { modifierGroupDraftSchema, type ModifierGroupDraft } from '@ocopus/validation';
-  import { Button, Field, Input, Sheet, Switch, toast } from '@ocopus/ui';
+  import { Button, ConfirmDialog, Field, Input, Sheet, Switch, toast } from '@ocopus/ui';
   import FormAlert from '$lib/auth/FormAlert.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { CatalogPage } from './access';
   import { DraftForm } from './form.svelte';
   import OptionListEditor from './OptionListEditor.svelte';
+  import GroupOptionRecipes from './recipe/GroupOptionRecipes.svelte';
 
   /**
    * Create or edit a library modifier group (CAT-FR-34): the selection rule
@@ -38,6 +39,8 @@
       : null,
   );
   let formRef = $state<HTMLFormElement | null>(null);
+  let optionRecipes = $state<GroupOptionRecipes | null>(null);
+  let discardOpen = $state(false);
 
   function summary(d: ModifierGroupDraft): string {
     const n = d.options.length;
@@ -61,6 +64,12 @@
         ? await updateModifierGroup(client, catalog.businessId, group.id, body)
         : await createModifierGroup(client, catalog.businessId, body);
       await invalidateCatalog(queryClient, catalog.businessId);
+      // Option recipes (inventory on) save after the group, per option.
+      const recipeError = (await optionRecipes?.save()) ?? null;
+      if (recipeError) {
+        f.formError = `The group saved, but: ${recipeError}`;
+        return;
+      }
       toast.success(group ? `${saved.name} saved` : `${saved.name} added`);
       open = false;
     } catch (failure) {
@@ -71,7 +80,19 @@
   }
 </script>
 
-<Sheet.Root bind:open>
+<Sheet.Root
+  bind:open={
+    () => open,
+    (v) => {
+      // Unsaved option recipes: ask before they're dropped.
+      if (!v && optionRecipes?.isDirty()) {
+        discardOpen = true;
+        return;
+      }
+      open = v;
+    }
+  }
+>
   <Sheet.Content side="right" class="flex w-[min(36rem,100%)] flex-col gap-0 p-0">
     <Sheet.Header class="border-b px-6 py-5 pr-14">
       <Sheet.Title>{group ? `Edit ${group.name}` : 'New modifier group'}</Sheet.Title>
@@ -157,6 +178,9 @@
               example="Butter naan"
             />
           </div>
+          {#if catalog.stock && group}
+            <GroupOptionRecipes bind:this={optionRecipes} {catalog} {group} />
+          {/if}
         </div>
         <Sheet.Footer class="border-t px-6 py-4">
           <Sheet.Close>
@@ -170,3 +194,16 @@
     {/if}
   </Sheet.Content>
 </Sheet.Root>
+
+<ConfirmDialog
+  bind:open={discardOpen}
+  title="Discard the option recipe changes?"
+  description="The stock you set for this group's options hasn't been saved."
+  confirmLabel="Discard"
+  cancelLabel="Keep editing"
+  tone="destructive"
+  onConfirm={() => {
+    discardOpen = false;
+    open = false;
+  }}
+/>

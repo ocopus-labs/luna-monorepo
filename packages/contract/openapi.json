@@ -1689,7 +1689,7 @@
             "type": "array"
           },
           "foodCost": {
-            "description": "Derived from `ingredients`; display only.",
+            "deprecated": true,
             "type": "number"
           },
           "id": {
@@ -1699,6 +1699,7 @@
             "type": "string"
           },
           "ingredients": {
+            "deprecated": true,
             "items": {
               "$ref": "#/components/schemas/CatalogItemIngredient"
             },
@@ -2037,6 +2038,110 @@
           "isActive",
           "createdAt",
           "updatedAt"
+        ],
+        "type": "object"
+      },
+      "CatalogRecipeSummaryResponseDto": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogRecipeSummaryRowDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "CatalogRecipeSummaryRowDto": {
+        "properties": {
+          "foodCost": {
+            "description": "Cost roles only.",
+            "nullable": true,
+            "type": "string"
+          },
+          "foodCostPct": {
+            "nullable": true,
+            "type": "string"
+          },
+          "hasRecipe": {
+            "type": "boolean"
+          },
+          "menuItemId": {
+            "type": "string"
+          },
+          "needsReview": {
+            "type": "boolean"
+          },
+          "portions": {
+            "nullable": true,
+            "type": "number"
+          },
+          "stockState": {
+            "enum": [
+              "out",
+              "ok",
+              "low"
+            ],
+            "type": "string"
+          },
+          "stopWhenOut": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "menuItemId",
+          "hasRecipe",
+          "needsReview",
+          "stopWhenOut",
+          "stockState",
+          "portions"
+        ],
+        "type": "object"
+      },
+      "CatalogStockStateDto": {
+        "properties": {
+          "menuItemId": {
+            "type": "string"
+          },
+          "optionId": {
+            "description": "'' for the dish itself.",
+            "type": "string"
+          },
+          "portions": {
+            "nullable": true,
+            "type": "number"
+          },
+          "state": {
+            "enum": [
+              "out",
+              "ok",
+              "low"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "menuItemId",
+          "optionId",
+          "state",
+          "portions"
+        ],
+        "type": "object"
+      },
+      "CatalogStockStatesResponseDto": {
+        "properties": {
+          "states": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogStockStateDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "states"
         ],
         "type": "object"
       },
@@ -3397,6 +3502,7 @@
           },
           "category": {
             "enum": [
+              "retail",
               "other",
               "raw_materials",
               "beverages",
@@ -3409,23 +3515,45 @@
               "condiments",
               "packaging",
               "cleaning",
-              "equipment"
+              "equipment",
+              "professional",
+              "consumables"
             ],
             "type": "string"
           },
           "costPerUnit": {
+            "description": "Legacy alias of `unitCost`.",
             "minimum": 0,
             "type": "number"
           },
           "currentStock": {
+            "description": "Legacy: opening stock in the display unit.",
             "minimum": 0,
             "type": "number"
+          },
+          "displayUnit": {
+            "description": "kg, g, l, ml, piece, dozen, box… Sets the base family.",
+            "type": "string"
           },
           "expiryDate": {
             "format": "date-time",
             "type": "string"
           },
+          "gatesAvailability": {
+            "description": "Off: never takes a dish out of stock (default off for Supply).",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "retail",
+              "raw",
+              "prep",
+              "supply"
+            ],
+            "type": "string"
+          },
           "minimumStock": {
+            "description": "Legacy alias of `parLevel`.",
             "minimum": 0,
             "type": "number"
           },
@@ -3433,39 +3561,77 @@
             "maxLength": 100,
             "type": "string"
           },
+          "openingStock": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/QuantityInputDto"
+              }
+            ],
+            "description": "Opening stock in any of the item's units; posts an `add` movement."
+          },
+          "parLevel": {
+            "description": "Par (low-stock) level in the display unit.",
+            "maximum": 100000000,
+            "minimum": 0,
+            "type": "number"
+          },
+          "restockOnReturn": {
+            "description": "Return to stock on refund (default on for Retail).",
+            "type": "boolean"
+          },
           "sku": {
+            "description": "Omitted: generated (`INV-…`).",
             "maxLength": 50,
             "type": "string"
+          },
+          "toleranceAbs": {
+            "description": "Count tolerance override: absolute, in the display unit.",
+            "maximum": 1000000,
+            "minimum": 0,
+            "nullable": true,
+            "type": "number"
+          },
+          "tolerancePct": {
+            "description": "Count tolerance override: % of usage (null = category default).",
+            "maximum": 100,
+            "minimum": 0,
+            "nullable": true,
+            "type": "number"
           },
           "trackExpiry": {
             "type": "boolean"
           },
+          "trackStock": {
+            "description": "Off: costed in recipes, never moved or counted (water, salt).",
+            "type": "boolean"
+          },
           "unit": {
-            "enum": [
-              "kg",
-              "g",
-              "mg",
-              "l",
-              "ml",
-              "piece",
-              "dozen",
-              "box",
-              "pack",
-              "bottle",
-              "can",
-              "bag"
-            ],
+            "description": "Legacy alias of `displayUnit`.",
             "type": "string"
+          },
+          "unitCost": {
+            "description": "₹ per display unit (\"₹380.00 per kg\").",
+            "maximum": 10000000,
+            "minimum": 0,
+            "type": "number"
+          },
+          "units": {
+            "items": {
+              "$ref": "#/components/schemas/InventoryUnitInputDto"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "yieldPct": {
+            "description": "Usable share after trim/peel, 1–100 (default 100).",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "number"
           }
         },
         "required": [
           "name",
-          "sku",
-          "category",
-          "currentStock",
-          "minimumStock",
-          "unit",
-          "costPerUnit"
+          "category"
         ],
         "type": "object"
       },
@@ -3578,6 +3744,7 @@
             "type": "string"
           },
           "ingredients": {
+            "deprecated": true,
             "items": {
               "$ref": "#/components/schemas/MenuItemIngredientDto"
             },
@@ -6559,6 +6726,24 @@
         ],
         "type": "object"
       },
+      "GroupRecipesResponseDto": {
+        "properties": {
+          "groupId": {
+            "type": "string"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/OptionRecipeDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "groupId",
+          "options"
+        ],
+        "type": "object"
+      },
       "GstConfigDto": {
         "properties": {
           "autoGenerateEinvoice": {
@@ -7090,6 +7275,453 @@
         ],
         "type": "object"
       },
+      "InventoryAvailabilityDto": {
+        "properties": {
+          "online": {
+            "description": "Online storefront: `block`, `warn` or `off`.",
+            "enum": [
+              "warn",
+              "off",
+              "block"
+            ],
+            "type": "string"
+          },
+          "pos": {
+            "description": "POS: `warn` (confirm to sell) or `off`.",
+            "enum": [
+              "warn",
+              "off"
+            ],
+            "type": "string"
+          },
+          "qr": {
+            "description": "QR table ordering: `block`, `warn` or `off`.",
+            "enum": [
+              "warn",
+              "off",
+              "block"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "InventoryAvailabilitySettingsDto": {
+        "properties": {
+          "online": {
+            "enum": [
+              "warn",
+              "off",
+              "block"
+            ],
+            "type": "string"
+          },
+          "pos": {
+            "enum": [
+              "warn",
+              "off"
+            ],
+            "type": "string"
+          },
+          "qr": {
+            "enum": [
+              "warn",
+              "off",
+              "block"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "pos",
+          "qr",
+          "online"
+        ],
+        "type": "object"
+      },
+      "InventoryItemDto": {
+        "properties": {
+          "avgCostBase": {
+            "description": "Cost roles only: ₹ per base unit (weighted average).",
+            "type": "string"
+          },
+          "barcode": {
+            "nullable": true,
+            "type": "string"
+          },
+          "barcodeFormat": {
+            "nullable": true,
+            "type": "string"
+          },
+          "baseUnit": {
+            "enum": [
+              "g",
+              "ml",
+              "pc"
+            ],
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "dailyUsageBase": {
+            "description": "Average daily recipe usage over 14 days (base units), null without sales.",
+            "nullable": true,
+            "type": "string"
+          },
+          "daysLeft": {
+            "description": "On hand ÷ daily usage, 1 dp; null without sales.",
+            "nullable": true,
+            "type": "string"
+          },
+          "displayUnit": {
+            "type": "string"
+          },
+          "expiryDate": {
+            "nullable": true,
+            "type": "string"
+          },
+          "gatesAvailability": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "retail",
+              "raw",
+              "prep",
+              "supply"
+            ],
+            "type": "string"
+          },
+          "lastCostBase": {
+            "nullable": true,
+            "type": "string"
+          },
+          "lastCountedAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "parBase": {
+            "type": "string"
+          },
+          "restockOnReturn": {
+            "type": "boolean"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "in_stock",
+              "low_stock",
+              "out_of_stock",
+              "count_needed"
+            ],
+            "type": "string"
+          },
+          "stockBase": {
+            "description": "On hand, base units; negative = oversold (\"Count needed\").",
+            "type": "string"
+          },
+          "toleranceAbsBase": {
+            "nullable": true,
+            "type": "string"
+          },
+          "tolerancePct": {
+            "description": "null = the category default.",
+            "nullable": true,
+            "type": "string"
+          },
+          "trackExpiry": {
+            "type": "boolean"
+          },
+          "trackStock": {
+            "type": "boolean"
+          },
+          "units": {
+            "items": {
+              "$ref": "#/components/schemas/InventoryItemUnitDto"
+            },
+            "type": "array"
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "value": {
+            "description": "Cost roles only: on hand × average, to the paisa.",
+            "type": "string"
+          },
+          "yieldPct": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "sku",
+          "barcode",
+          "barcodeFormat",
+          "category",
+          "kind",
+          "baseUnit",
+          "displayUnit",
+          "units",
+          "stockBase",
+          "parBase",
+          "status",
+          "yieldPct",
+          "tolerancePct",
+          "toleranceAbsBase",
+          "trackStock",
+          "gatesAvailability",
+          "restockOnReturn",
+          "trackExpiry",
+          "expiryDate",
+          "isActive",
+          "lastCountedAt",
+          "dailyUsageBase",
+          "daysLeft",
+          "createdAt",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "InventoryItemListDto": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InventoryItemDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "InventoryItemResponseDto": {
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/InventoryItemDto"
+          }
+        },
+        "required": [
+          "item"
+        ],
+        "type": "object"
+      },
+      "InventoryItemUnitDto": {
+        "properties": {
+          "factorBase": {
+            "description": "Base units in one of it (\"Bag\" = \"25000.000000\" g).",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "isCountDefault": {
+            "type": "boolean"
+          },
+          "isPurchaseDefault": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "factorBase",
+          "isPurchaseDefault",
+          "isCountDefault"
+        ],
+        "type": "object"
+      },
+      "InventoryListResponseDto": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InventoryItemDto"
+            },
+            "type": "array"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
+      "InventoryMessageResponseDto": {
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "type": "object"
+      },
+      "InventoryMutationResponseDto": {
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/InventoryItemDto"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "item"
+        ],
+        "type": "object"
+      },
+      "InventorySettingsResponseDto": {
+        "properties": {
+          "availability": {
+            "$ref": "#/components/schemas/InventoryAvailabilitySettingsDto"
+          },
+          "blindCountsForStaff": {
+            "type": "boolean"
+          },
+          "deductFromSales": {
+            "type": "boolean"
+          },
+          "foodCostTargetPct": {
+            "type": "number"
+          },
+          "lowPortionThreshold": {
+            "type": "number"
+          },
+          "receivingToleranceEnforced": {
+            "type": "boolean"
+          },
+          "requireApprovalOutsideTolerance": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "deductFromSales",
+          "availability",
+          "lowPortionThreshold",
+          "foodCostTargetPct",
+          "requireApprovalOutsideTolerance",
+          "blindCountsForStaff",
+          "receivingToleranceEnforced",
+          "version"
+        ],
+        "type": "object"
+      },
+      "InventoryStatsDto": {
+        "properties": {
+          "activeItems": {
+            "type": "number"
+          },
+          "categoryBreakdown": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object"
+          },
+          "countNeededCount": {
+            "description": "Negative on hand, or never counted.",
+            "type": "number"
+          },
+          "expiringCount": {
+            "type": "number"
+          },
+          "lowStockCount": {
+            "type": "number"
+          },
+          "notCountedCount": {
+            "description": "Not counted in the last 14 days (or never).",
+            "type": "number"
+          },
+          "outOfStockCount": {
+            "type": "number"
+          },
+          "stockValue": {
+            "description": "Cost roles only: Σ on hand × average, rounded per row in SQL.",
+            "type": "string"
+          },
+          "totalItems": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "totalItems",
+          "activeItems",
+          "lowStockCount",
+          "outOfStockCount",
+          "countNeededCount",
+          "notCountedCount",
+          "expiringCount",
+          "categoryBreakdown"
+        ],
+        "type": "object"
+      },
+      "InventoryStatsResponseDto": {
+        "properties": {
+          "stats": {
+            "$ref": "#/components/schemas/InventoryStatsDto"
+          }
+        },
+        "required": [
+          "stats"
+        ],
+        "type": "object"
+      },
+      "InventoryUnitInputDto": {
+        "properties": {
+          "isCountDefault": {
+            "type": "boolean"
+          },
+          "isPurchaseDefault": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "qty": {
+            "description": "How many `unit` one of it holds.",
+            "maximum": 1000000,
+            "minimum": 0.001,
+            "type": "number"
+          },
+          "unit": {
+            "description": "A standard unit of the item's family.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "qty",
+          "unit"
+        ],
+        "type": "object"
+      },
       "InvitationAcceptResponseDto": {
         "properties": {
           "business": {
@@ -7257,6 +7889,108 @@
         ],
         "type": "object"
       },
+      "ItemCostingDto": {
+        "properties": {
+          "foodCost": {
+            "type": "string"
+          },
+          "foodCostPct": {
+            "nullable": true,
+            "type": "string"
+          },
+          "high": {
+            "description": "Above the business target.",
+            "type": "boolean"
+          },
+          "margin": {
+            "type": "string"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/OptionCostDto"
+            },
+            "type": "array"
+          },
+          "price": {
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "recipe",
+              "none",
+              "components"
+            ],
+            "type": "string"
+          },
+          "targetPct": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "price",
+          "foodCost",
+          "foodCostPct",
+          "margin",
+          "targetPct",
+          "high",
+          "source",
+          "options"
+        ],
+        "type": "object"
+      },
+      "ItemCostingResponseDto": {
+        "properties": {
+          "foodCost": {
+            "type": "string"
+          },
+          "foodCostPct": {
+            "nullable": true,
+            "type": "string"
+          },
+          "high": {
+            "description": "Above the business target.",
+            "type": "boolean"
+          },
+          "margin": {
+            "type": "string"
+          },
+          "menuItemId": {
+            "type": "string"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/OptionCostDto"
+            },
+            "type": "array"
+          },
+          "price": {
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "recipe",
+              "none",
+              "components"
+            ],
+            "type": "string"
+          },
+          "targetPct": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "price",
+          "foodCost",
+          "foodCostPct",
+          "margin",
+          "targetPct",
+          "high",
+          "source",
+          "options",
+          "menuItemId"
+        ],
+        "type": "object"
+      },
       "ItemModifierGroupsDto": {
         "properties": {
           "item": {
@@ -7330,6 +8064,50 @@
             "$ref": "#/components/schemas/OrderItemModifierDto"
           }
         },
+        "type": "object"
+      },
+      "ItemRecipeResponseDto": {
+        "properties": {
+          "base": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RecipeDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "costing": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ItemCostingDto"
+              }
+            ],
+            "description": "Cost roles only."
+          },
+          "menuItemId": {
+            "type": "string"
+          },
+          "needsReview": {
+            "type": "boolean"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/OptionRecipeDto"
+            },
+            "type": "array"
+          },
+          "stopWhenOut": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "menuItemId",
+          "stopWhenOut",
+          "needsReview",
+          "base",
+          "options"
+        ],
         "type": "object"
       },
       "KotItemDto": {
@@ -8681,6 +9459,88 @@
         ],
         "type": "object"
       },
+      "OptionCostDto": {
+        "properties": {
+          "costDelta": {
+            "description": "What choosing it adds to the food cost (negative for a smaller size).",
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "optionId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "optionId",
+          "mode",
+          "costDelta"
+        ],
+        "type": "object"
+      },
+      "OptionRecipeDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/RecipeLineDto"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "enum": [
+              "replace",
+              "scale",
+              "base",
+              "add"
+            ],
+            "type": "string"
+          },
+          "needsReview": {
+            "type": "boolean"
+          },
+          "optionId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "optionName": {
+            "type": "string"
+          },
+          "scaleFactor": {
+            "nullable": true,
+            "type": "string"
+          },
+          "slot": {
+            "enum": [
+              "size",
+              "spiceLevel",
+              "addOn"
+            ],
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "optionId",
+          "mode",
+          "scaleFactor",
+          "version",
+          "needsReview",
+          "updatedAt",
+          "lines",
+          "optionName"
+        ],
+        "type": "object"
+      },
       "OrderAuditEntryDto": {
         "properties": {
           "action": {
@@ -8822,8 +9682,8 @@
             "enum": [
               "pos",
               "appointment",
-              "customer_qr",
-              "online"
+              "online",
+              "customer_qr"
             ],
             "type": "string"
           },
@@ -8914,9 +9774,9 @@
               "cancelled",
               "completed",
               "refunded",
-              "pending_approval",
               "preparing",
-              "serving"
+              "serving",
+              "pending_approval"
             ],
             "type": "string"
           },
@@ -9041,8 +9901,8 @@
             "enum": [
               "pos",
               "appointment",
-              "customer_qr",
-              "online"
+              "online",
+              "customer_qr"
             ],
             "type": "string"
           },
@@ -9106,9 +9966,9 @@
               "cancelled",
               "completed",
               "refunded",
-              "pending_approval",
               "preparing",
-              "serving"
+              "serving",
+              "pending_approval"
             ],
             "type": "string"
           },
@@ -9184,6 +10044,10 @@
             "maximum": 999,
             "minimum": 1,
             "type": "number"
+          },
+          "stockOverride": {
+            "description": "POS only: sell this line although stock says it is out (the cashier\nconfirmed). Without it an out line is a 409 `ITEM_OUT_OF_STOCK` with\n`overridable: true`. Audited on the line and its ledger rows.",
+            "type": "boolean"
           }
         },
         "required": [
@@ -10900,6 +11764,23 @@
         ],
         "type": "object"
       },
+      "QuantityInputDto": {
+        "properties": {
+          "qty": {
+            "maximum": 100000000,
+            "minimum": 0,
+            "type": "number"
+          },
+          "unit": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "qty",
+          "unit"
+        ],
+        "type": "object"
+      },
       "QuickGroupListResponseDto": {
         "properties": {
           "groups": {
@@ -11008,6 +11889,11 @@
       },
       "ReceiveItemsDto": {
         "properties": {
+          "idempotencyKey": {
+            "description": "A retry with the same key returns the PO without receiving twice (BE-INV-01).",
+            "maxLength": 100,
+            "type": "string"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/ReceiveItemDto"
@@ -11018,6 +11904,184 @@
         },
         "required": [
           "items"
+        ],
+        "type": "object"
+      },
+      "RecipeDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/RecipeLineDto"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "enum": [
+              "replace",
+              "scale",
+              "base",
+              "add"
+            ],
+            "type": "string"
+          },
+          "needsReview": {
+            "type": "boolean"
+          },
+          "optionId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "scaleFactor": {
+            "nullable": true,
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "optionId",
+          "mode",
+          "scaleFactor",
+          "version",
+          "needsReview",
+          "updatedAt",
+          "lines"
+        ],
+        "type": "object"
+      },
+      "RecipeLineDto": {
+        "properties": {
+          "archived": {
+            "type": "boolean"
+          },
+          "baseUnit": {
+            "type": "string"
+          },
+          "displayUnit": {
+            "type": "string"
+          },
+          "grossBase": {
+            "description": "Drawn from stock per portion (net ÷ yield).",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "inventoryItemId": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "lineCost": {
+            "description": "Cost roles only, per portion.",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "qty": {
+            "type": "string"
+          },
+          "qtyBase": {
+            "description": "Net per portion, base units.",
+            "type": "string"
+          },
+          "trackStock": {
+            "type": "boolean"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "yieldPct": {
+            "type": "string"
+          },
+          "yieldPctOverride": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "inventoryItemId",
+          "name",
+          "kind",
+          "baseUnit",
+          "displayUnit",
+          "archived",
+          "trackStock",
+          "qty",
+          "unit",
+          "qtyBase",
+          "grossBase",
+          "yieldPct",
+          "yieldPctOverride"
+        ],
+        "type": "object"
+      },
+      "RecipeLineInputDto": {
+        "properties": {
+          "inventoryItemId": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "qty": {
+            "description": "In `unit`; up to 3 dp.",
+            "maximum": 1000000,
+            "minimum": 0.001,
+            "type": "number"
+          },
+          "unit": {
+            "description": "A unit of the ingredient's family (g, kg…) or one of its own units (\"Cup\").",
+            "maxLength": 30,
+            "type": "string"
+          },
+          "yieldPctOverride": {
+            "description": "Use this yield here instead of the ingredient's (\"already peeled\": 100).",
+            "maximum": 100,
+            "minimum": 1,
+            "nullable": true,
+            "type": "number"
+          }
+        },
+        "required": [
+          "inventoryItemId",
+          "qty",
+          "unit"
+        ],
+        "type": "object"
+      },
+      "RecipeLinesDto": {
+        "properties": {
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/RecipeLineInputDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "lines"
+        ],
+        "type": "object"
+      },
+      "RecomputeAvailabilityResponseDto": {
+        "properties": {
+          "changed": {
+            "description": "Dish/option states that changed.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "changed"
         ],
         "type": "object"
       },
@@ -11477,6 +12541,89 @@
         ],
         "type": "object"
       },
+      "SaveGroupOptionRecipeDto": {
+        "properties": {
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/RecipeLineInputDto"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "enum": [
+              "replace",
+              "add"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode",
+          "lines"
+        ],
+        "type": "object"
+      },
+      "SaveItemRecipeDto": {
+        "properties": {
+          "base": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RecipeLinesDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/SaveOptionRecipeDto"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "stopWhenOut": {
+            "description": "\"Stop selling when out\" (default on).",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "SaveOptionRecipeDto": {
+        "properties": {
+          "lines": {
+            "description": "`add` / `replace` only.",
+            "items": {
+              "$ref": "#/components/schemas/RecipeLineInputDto"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "description": "`scale` the base (sizes), `replace` it (own recipe), or `add` lines (add-ons).",
+            "enum": [
+              "replace",
+              "scale",
+              "add"
+            ],
+            "type": "string"
+          },
+          "optionId": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "scaleFactor": {
+            "description": "`scale` only: ×1.5 for Large.",
+            "maximum": 100,
+            "minimum": 0.001,
+            "nullable": true,
+            "type": "number"
+          }
+        },
+        "required": [
+          "optionId",
+          "mode"
+        ],
+        "type": "object"
+      },
       "SavePOSLayoutDto": {
         "properties": {
           "tabs": {
@@ -11537,6 +12684,28 @@
         "required": [
           "barcode",
           "quantity"
+        ],
+        "type": "object"
+      },
+      "ScanReceiveResponseDto": {
+        "properties": {
+          "errors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "received": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "message",
+          "received",
+          "errors"
         ],
         "type": "object"
       },
@@ -12013,24 +13182,212 @@
         },
         "type": "object"
       },
+      "StockMovementDto": {
+        "properties": {
+          "idempotencyKey": {
+            "description": "A retry with the same key returns the first result and moves nothing.",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "add",
+              "waste",
+              "remove",
+              "adjust"
+            ],
+            "type": "string"
+          },
+          "note": {
+            "maxLength": 500,
+            "type": "string"
+          },
+          "qty": {
+            "description": "add/waste/remove: how much (> 0). adjust: the new on-hand (\"Set on hand\nto\"), ≥ 0; the API posts the difference.",
+            "maximum": 100000000,
+            "minimum": 0,
+            "type": "number"
+          },
+          "reasonCode": {
+            "type": "string"
+          },
+          "unit": {
+            "description": "Any of the item's units (standard or custom). Default: its display unit.",
+            "type": "string"
+          },
+          "unitCost": {
+            "description": "`add` only, MANAGER+: ₹ per `unit`; updates the weighted average.",
+            "maximum": 10000000,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "kind",
+          "qty"
+        ],
+        "type": "object"
+      },
+      "StockMovementListResponseDto": {
+        "properties": {
+          "movements": {
+            "items": {
+              "$ref": "#/components/schemas/StockMovementRowDto"
+            },
+            "type": "array"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "movements",
+          "total"
+        ],
+        "type": "object"
+      },
+      "StockMovementResultDto": {
+        "properties": {
+          "idempotentReplay": {
+            "description": "A retry of an earlier movement with the same idempotency key.",
+            "type": "boolean"
+          },
+          "item": {
+            "$ref": "#/components/schemas/InventoryItemDto"
+          },
+          "message": {
+            "type": "string"
+          },
+          "movement": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StockMovementRowDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          }
+        },
+        "required": [
+          "message",
+          "item",
+          "movement"
+        ],
+        "type": "object"
+      },
+      "StockMovementRowDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "add",
+              "sale",
+              "sale_reversal",
+              "waste",
+              "remove",
+              "adjust",
+              "receive",
+              "count_variance",
+              "production_in",
+              "production_out",
+              "return_restock"
+            ],
+            "type": "string"
+          },
+          "lineCount": {
+            "description": "Sale rows of one order collapse into one (\"Order 1042 · 2 lines\").",
+            "type": "number"
+          },
+          "note": {
+            "nullable": true,
+            "type": "string"
+          },
+          "orderId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "orderNumber": {
+            "nullable": true,
+            "type": "string"
+          },
+          "performedAt": {
+            "type": "string"
+          },
+          "performedBy": {
+            "type": "string"
+          },
+          "qtyBase": {
+            "description": "Signed base units (out < 0). Collapsed sale rows carry their sum.",
+            "type": "string"
+          },
+          "reasonCode": {
+            "nullable": true,
+            "type": "string"
+          },
+          "sourceType": {
+            "nullable": true,
+            "type": "string"
+          },
+          "stockAfterBase": {
+            "description": "On hand after the (last collapsed) row.",
+            "nullable": true,
+            "type": "string"
+          },
+          "stockOverride": {
+            "type": "boolean"
+          },
+          "unitCostBase": {
+            "description": "Cost roles only.",
+            "nullable": true,
+            "type": "string"
+          },
+          "value": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "qtyBase",
+          "stockAfterBase",
+          "reasonCode",
+          "note",
+          "sourceType",
+          "orderId",
+          "orderNumber",
+          "lineCount",
+          "stockOverride",
+          "performedBy",
+          "performedAt"
+        ],
+        "type": "object"
+      },
       "StockTransactionDto": {
         "properties": {
           "quantity": {
-            "minimum": 0.001,
+            "minimum": 0,
             "type": "number"
           },
           "reason": {
+            "maxLength": 500,
+            "type": "string"
+          },
+          "reasonCode": {
             "type": "string"
           },
           "reference": {
+            "maxLength": 200,
             "type": "string"
           },
           "type": {
             "enum": [
               "add",
+              "waste",
               "remove",
               "adjust",
-              "waste",
               "transfer"
             ],
             "type": "string"
@@ -13967,6 +15324,7 @@
           },
           "category": {
             "enum": [
+              "retail",
               "other",
               "raw_materials",
               "beverages",
@@ -13979,22 +15337,38 @@
               "condiments",
               "packaging",
               "cleaning",
-              "equipment"
+              "equipment",
+              "professional",
+              "consumables"
             ],
             "type": "string"
           },
           "costPerUnit": {
+            "description": "Legacy alias of `unitCost`.",
             "minimum": 0,
             "type": "number"
+          },
+          "displayUnit": {
+            "type": "string"
           },
           "expiryDate": {
             "format": "date-time",
             "type": "string"
           },
-          "isActive": {
+          "gatesAvailability": {
             "type": "boolean"
           },
+          "kind": {
+            "enum": [
+              "retail",
+              "raw",
+              "prep",
+              "supply"
+            ],
+            "type": "string"
+          },
           "minimumStock": {
+            "description": "Legacy alias of `parLevel`.",
             "minimum": 0,
             "type": "number"
           },
@@ -14002,38 +15376,93 @@
             "maxLength": 100,
             "type": "string"
           },
+          "parLevel": {
+            "maximum": 100000000,
+            "minimum": 0,
+            "type": "number"
+          },
+          "restockOnReturn": {
+            "type": "boolean"
+          },
           "sku": {
             "maxLength": 50,
             "type": "string"
           },
-          "status": {
-            "enum": [
-              "low_stock",
-              "out_of_stock",
-              "in_stock",
-              "discontinued"
-            ],
-            "type": "string"
+          "toleranceAbs": {
+            "maximum": 1000000,
+            "minimum": 0,
+            "nullable": true,
+            "type": "number"
+          },
+          "tolerancePct": {
+            "maximum": 100,
+            "minimum": 0,
+            "nullable": true,
+            "type": "number"
           },
           "trackExpiry": {
             "type": "boolean"
           },
+          "trackStock": {
+            "type": "boolean"
+          },
           "unit": {
-            "enum": [
-              "kg",
-              "g",
-              "mg",
-              "l",
-              "ml",
-              "piece",
-              "dozen",
-              "box",
-              "pack",
-              "bottle",
-              "can",
-              "bag"
-            ],
+            "description": "Legacy alias of `displayUnit`.",
             "type": "string"
+          },
+          "unitCost": {
+            "description": "Sets the average cost (₹ per display unit) directly: a correction, not a\nreceipt. Audited.",
+            "maximum": 10000000,
+            "minimum": 0,
+            "type": "number"
+          },
+          "units": {
+            "description": "Replaces the item's custom units when present.",
+            "items": {
+              "$ref": "#/components/schemas/InventoryUnitInputDto"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "yieldPct": {
+            "maximum": 100,
+            "minimum": 1,
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "UpdateInventorySettingsDto": {
+        "properties": {
+          "availability": {
+            "$ref": "#/components/schemas/InventoryAvailabilityDto"
+          },
+          "blindCountsForStaff": {
+            "type": "boolean"
+          },
+          "deductFromSales": {
+            "type": "boolean"
+          },
+          "expectedVersion": {
+            "description": "The version loaded; a stale one is 409 SETTINGS_CONFLICT.",
+            "minimum": 0,
+            "type": "number"
+          },
+          "foodCostTargetPct": {
+            "maximum": 100,
+            "minimum": 1,
+            "type": "number"
+          },
+          "lowPortionThreshold": {
+            "maximum": 1000,
+            "minimum": 0,
+            "type": "number"
+          },
+          "receivingToleranceEnforced": {
+            "type": "boolean"
+          },
+          "requireApprovalOutsideTolerance": {
+            "type": "boolean"
           }
         },
         "type": "object"
@@ -14047,6 +15476,10 @@
             "maximum": 999,
             "minimum": 1,
             "type": "number"
+          },
+          "stockOverride": {
+            "description": "POS: raise the quantity although stock says the dish is out (confirmed).",
+            "type": "boolean"
           }
         },
         "required": [
@@ -14207,6 +15640,7 @@
             "type": "string"
           },
           "ingredients": {
+            "deprecated": true,
             "items": {
               "$ref": "#/components/schemas/MenuItemIngredientDto"
             },
@@ -15196,6 +16630,71 @@
           "teamMemberLimit",
           "periodStart",
           "periodEnd"
+        ],
+        "type": "object"
+      },
+      "UsedInResponseDto": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/UsedInRowDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "UsedInRowDto": {
+        "properties": {
+          "menuItemId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "menuItemName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "optionId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "optionName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "ownerType": {
+            "type": "string"
+          },
+          "qty": {
+            "type": "string"
+          },
+          "qtyBase": {
+            "type": "string"
+          },
+          "recipeId": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "recipeId",
+          "ownerType",
+          "menuItemId",
+          "menuItemName",
+          "optionId",
+          "optionName",
+          "mode",
+          "qty",
+          "unit",
+          "qtyBase"
         ],
         "type": "object"
       },
@@ -22135,8 +23634,62 @@
           },
           {
             "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "maxLength": 50,
+              "type": "string"
+            }
+          },
+          {
+            "description": "in_stock, low_stock, out_of_stock, count_needed, discontinued.",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Name (contains), SKU (prefix) or exact barcode (BE-INV-22).",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "description": "`false` lists archived items. Default: active only.",
+            "in": "query",
+            "name": "active",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Legacy: low or out.",
+            "in": "query",
+            "name": "lowStock",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "limit",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -22144,7 +23697,7 @@
           {
             "in": "query",
             "name": "offset",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -22152,6 +23705,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryListResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -22183,6 +23743,13 @@
         },
         "responses": {
           "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryMutationResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -22202,10 +23769,25 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryItemListDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -22229,7 +23811,16 @@
           {
             "in": "query",
             "name": "category",
-            "required": true,
+            "required": false,
+            "schema": {
+              "maxLength": 50,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -22237,7 +23828,14 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "CSV"
           }
         },
         "tags": [
@@ -22268,6 +23866,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryItemResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -22291,9 +23896,47 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryItemListDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "tags": [
+          "Inventory"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/inventory/recompute-availability": {
+      "post": {
+        "operationId": "InventoryController_recomputeAvailability",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecomputeAvailabilityResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Restate every dish from current stock (brief §6.10.5).",
         "tags": [
           "Inventory"
         ]
@@ -22324,6 +23967,81 @@
         },
         "responses": {
           "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScanReceiveResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Inventory"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/inventory/settings": {
+      "get": {
+        "operationId": "InventoryController_getSettings",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventorySettingsResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Inventory"
+        ]
+      },
+      "put": {
+        "operationId": "InventoryController_updateSettings",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateInventorySettingsDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventorySettingsResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -22355,6 +24073,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryItemResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -22378,9 +24103,47 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryStatsResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "tags": [
+          "Inventory"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/inventory/stock-states": {
+      "get": {
+        "operationId": "InventoryController_getStockStates",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogStockStatesResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Stock-derived dish/option states for POS and menus (no costs).",
         "tags": [
           "Inventory"
         ]
@@ -22409,6 +24172,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryMessageResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -22438,6 +24208,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryItemResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -22477,6 +24254,123 @@
         },
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryMutationResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Inventory"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/inventory/{id}/movements": {
+      "get": {
+        "operationId": "InventoryController_getMovements",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "One ledger kind (sale, waste, add…).",
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "maxLength": 30,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockMovementListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Inventory"
+        ]
+      },
+      "post": {
+        "operationId": "InventoryController_postMovement",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StockMovementDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockMovementResultDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -22518,9 +24412,17 @@
         },
         "responses": {
           "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockMovementResultDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "summary": "Legacy alias of `POST :id/movements` (one release), same role rules.",
         "tags": [
           "Inventory"
         ]
@@ -22549,7 +24451,7 @@
           {
             "in": "query",
             "name": "limit",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -22557,6 +24459,55 @@
           {
             "in": "query",
             "name": "offset",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "One ledger kind (sale, waste, add…).",
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "maxLength": 30,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockMovementListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Legacy alias of `GET :id/movements` (one release).",
+        "tags": [
+          "Inventory"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/inventory/{id}/used-in": {
+      "get": {
+        "operationId": "InventoryController_usedIn",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
             "required": true,
             "schema": {
               "type": "string"
@@ -22565,9 +24516,17 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsedInResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "summary": "\"Used in\": the recipe lines naming this item (read-only, links to the catalog).",
         "tags": [
           "Inventory"
         ]
@@ -24313,6 +26272,45 @@
         ]
       }
     },
+    "/api/v1/business/{businessId}/menu/items/{itemId}/costing": {
+      "get": {
+        "operationId": "RecipeController_getCosting",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemCostingResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Live food cost and margin from the current average costs (BE-INV-09).",
+        "tags": [
+          "Recipe"
+        ]
+      }
+    },
     "/api/v1/business/{businessId}/menu/items/{itemId}/modifier-groups": {
       "get": {
         "operationId": "MenuController_getItemModifierGroups",
@@ -24486,6 +26484,90 @@
         },
         "tags": [
           "Menu"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/menu/items/{itemId}/recipe": {
+      "get": {
+        "operationId": "RecipeController_getItemRecipe",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemRecipeResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Recipe"
+        ]
+      },
+      "put": {
+        "operationId": "RecipeController_saveItemRecipe",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveItemRecipeDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemRecipeResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Recipe"
         ]
       }
     },
@@ -24753,6 +26835,144 @@
         ]
       }
     },
+    "/api/v1/business/{businessId}/menu/modifier-groups/{groupId}/options/{optionId}/recipe": {
+      "delete": {
+        "operationId": "RecipeController_deleteGroupOptionRecipe",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "groupId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "optionId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupRecipesResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Recipe"
+        ]
+      },
+      "put": {
+        "operationId": "RecipeController_saveGroupOptionRecipe",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "groupId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "optionId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveGroupOptionRecipeDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupRecipesResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Recipe"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/menu/modifier-groups/{groupId}/recipes": {
+      "get": {
+        "operationId": "RecipeController_getGroupRecipes",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "groupId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupRecipesResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Recipe"
+        ]
+      }
+    },
     "/api/v1/business/{businessId}/menu/pos-layout": {
       "get": {
         "operationId": "MenuController_getPOSLayout",
@@ -24848,6 +27068,37 @@
         },
         "tags": [
           "Menu"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/menu/recipes/summary": {
+      "get": {
+        "operationId": "RecipeController_summary",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogRecipeSummaryResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Recipe coverage, review flags, stock state and (cost roles) food cost per item.",
+        "tags": [
+          "Recipe"
         ]
       }
     },
@@ -25277,9 +27528,9 @@
                 "cancelled",
                 "completed",
                 "refunded",
-                "pending_approval",
                 "preparing",
-                "serving"
+                "serving",
+                "pending_approval"
               ],
               "type": "string"
             }
@@ -25790,9 +28041,9 @@
                 "cancelled",
                 "completed",
                 "refunded",
-                "pending_approval",
                 "preparing",
-                "serving"
+                "serving",
+                "pending_approval"
               ],
               "type": "string"
             }
@@ -27887,6 +30138,7 @@
             "description": ""
           }
         },
+        "summary": "Uncached (BE-INV-11): a receive must show on the next read.",
         "tags": [
           "PurchaseOrder"
         ]

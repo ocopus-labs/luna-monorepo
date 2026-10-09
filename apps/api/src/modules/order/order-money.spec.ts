@@ -182,7 +182,12 @@ function setup(
     categories: [],
     modifierGroups: [],
   };
-  const inventory = { deductForOrder: jest.fn() };
+  const inventory = {
+    reconcile: jest
+      .fn()
+      .mockResolvedValue({ snapshotted: 0, posted: 0, stockStates: [] }),
+    checkLines: jest.fn().mockResolvedValue({ overridden: [] }),
+  };
   const events = { emit: jest.fn() };
   const gateway = {
     emitOrderUpdated: jest.fn(),
@@ -564,7 +569,7 @@ describe('#4 createOrder: tax and service charge from settings, ids within the t
 });
 
 describe('#6 order status (ORD-14, ORD-16, ORD-11)', () => {
-  it('two completions: the second waits for the lock, sees completed and is refused; inventory deducted once', async () => {
+  it('two completions: the second waits for the lock, sees completed and is refused; stock reconciled once', async () => {
     const { db, service, order, inventory, loyalty } = setup({
       orders: [seedOrder({ customerId: 'c-1' })],
     });
@@ -577,14 +582,16 @@ describe('#6 order status (ORD-14, ORD-16, ORD-11)', () => {
       } as never),
     ).rejects.toBeInstanceOf(ConflictException);
 
-    expect(inventory.deductForOrder).toHaveBeenCalledTimes(1);
+    // Reconciled under the lock of the write that won; the refused one never
+    // reaches it (and reconcile is idempotent anyway, order-inventory.spec).
+    expect(inventory.reconcile).toHaveBeenCalledTimes(1);
     expect(order().status).toBe('completed');
     // No inline loyalty award: the order.completed job is the only path.
     expect(loyalty.awardPointsForOrder).not.toHaveBeenCalled();
     expect(db.lockLog).toEqual(['orders', 'orders']);
   });
 
-  it('concurrent: the other completion commits while we wait for the lock → 409, no double deduction', async () => {
+  it('concurrent: the other completion commits while we wait for the lock → 409, no stock write', async () => {
     const { db, service, inventory, order } = setup();
     db.onLock('orders', () => Object.assign(order(), { status: 'completed' }));
     await expect(
@@ -592,7 +599,7 @@ describe('#6 order status (ORD-14, ORD-16, ORD-11)', () => {
         status: 'completed',
       } as never),
     ).rejects.toBeInstanceOf(ConflictException);
-    expect(inventory.deductForOrder).not.toHaveBeenCalled();
+    expect(inventory.reconcile).not.toHaveBeenCalled();
   });
 
   it('cancelling (or rejecting) an order with money held is refused until it is refunded', async () => {

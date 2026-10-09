@@ -174,16 +174,21 @@ function makeService(seed: MenuData = blob()) {
   const cloudinary = {
     uploadImage: jest.fn().mockResolvedValue({ url: 'https://cdn/x.webp' }),
   };
+  const recipes = {
+    saveLegacyIngredients: jest.fn().mockResolvedValue(undefined),
+    deleteForMenuItem: jest.fn().mockResolvedValue(undefined),
+    deleteForOptions: jest.fn().mockResolvedValue(undefined),
+  };
   const service = new MenuService(
     prisma as any,
     cloudinary as any,
-    {} as any,
+    recipes as any,
     audit as any,
     { emit: jest.fn() } as any,
   );
   const stored = () => db.categories;
   const storedItem = (id: string) => stored().items.find((i) => i.id === id);
-  return { service, prisma, audit, stored, storedItem };
+  return { service, prisma, audit, stored, storedItem, recipes };
 }
 
 /** Every optional field the editor can send, set to a non-default value. */
@@ -224,7 +229,7 @@ const FULL_OPTIONALS = {
 /** What each optional field reads back as (resolved fields differ). */
 function expectFullOptionals(item: MenuItem) {
   expect(item).toMatchObject({
-    ...FULL_OPTIONALS,
+    ...BLOB_OPTIONALS,
     comboComponents: [{ menuItemId: 'item-2', name: 'Fries', quantity: 2 }],
     modifiers: {
       sizes: [{ id: expect.any(String), name: 'Large', price: 30 }],
@@ -233,18 +238,14 @@ function expectFullOptionals(item: MenuItem) {
       addOns: [{ id: expect.any(String), name: 'Bacon', price: 40.5 }],
       removals: ['Onion'],
     },
-    ingredients: [
-      {
-        inventoryItemId: 'inv-flour',
-        inventoryItemName: 'Flour',
-        quantityUsed: 0.25,
-        unit: 'kg',
-        costPerUnit: 40,
-      },
-    ],
-    foodCost: 10,
   });
+  // Recipes live in `recipes` now (BE-INV-09): never in the blob.
+  expect(item).not.toHaveProperty('ingredients');
+  expect(item).not.toHaveProperty('foodCost');
 }
+
+/** Every optional field the blob stores (ingredients go to recipes). */
+const { ingredients: _ingredients, ...BLOB_OPTIONALS } = FULL_OPTIONALS;
 
 describe('MenuService items: every field round-trips (BE-18)', () => {
   it('the field lists cover every DTO field', () => {
@@ -283,7 +284,7 @@ describe('MenuService items: every field round-trips (BE-18)', () => {
     expect(await service.getItemById(BIZ, created.id)).toEqual(created);
   });
 
-  it.each(Object.entries(FULL_OPTIONALS).map(([key, value]) => [key, value]))(
+  it.each(Object.entries(BLOB_OPTIONALS).map(([key, value]) => [key, value]))(
     'update sets %s and reads it back',
     async (key, value) => {
       const { service } = makeService();
@@ -299,7 +300,7 @@ describe('MenuService items: every field round-trips (BE-18)', () => {
     },
   );
 
-  it.each(Object.keys(FULL_OPTIONALS))(
+  it.each(Object.keys(BLOB_OPTIONALS))(
     'update with %s: null clears it and the clear persists',
     async (key) => {
       const { service } = makeService();
@@ -326,21 +327,29 @@ describe('MenuService items: every field round-trips (BE-18)', () => {
     },
   );
 
-  it('clearing ingredients also drops foodCost', async () => {
-    const { service } = makeService();
-    await service.updateItem(
+  it('legacy ingredients become the base recipe, never the blob (BE-INV-09)', async () => {
+    const { service, recipes } = makeService();
+    const updated = await service.updateItem(
       BIZ,
       'item-1',
       { ingredients: FULL_OPTIONALS.ingredients } as UpdateMenuItemDto,
       'u-1',
     );
-    const cleared = await service.updateItem(
+    expect(recipes.saveLegacyIngredients).toHaveBeenCalledWith(
       BIZ,
       'item-1',
-      { ingredients: null },
+      [{ inventoryItemId: 'inv-flour', quantityUsed: 0.25, unit: 'kg' }],
       'u-1',
     );
-    expect(cleared).not.toHaveProperty('foodCost');
+    expect(updated).not.toHaveProperty('ingredients');
+    expect(updated).not.toHaveProperty('foodCost');
+    await service.updateItem(BIZ, 'item-1', { ingredients: null }, 'u-1');
+    expect(recipes.saveLegacyIngredients).toHaveBeenLastCalledWith(
+      BIZ,
+      'item-1',
+      null,
+      'u-1',
+    );
   });
 
   it('a body cannot overwrite the id or createdAt', async () => {

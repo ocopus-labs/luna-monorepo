@@ -397,6 +397,10 @@
         if (typeof d.lineIndex === 'number') cart.requestQuote(0);
         placeError = { title: 'Something in your order changed', body: err.message };
         return;
+      case 'ITEM_OUT_OF_STOCK':
+        cart.requestQuote(0);
+        placeError = { title: 'Something just sold out', body: err.message };
+        return;
       case 'PHONE_VERIFICATION_REQUIRED':
         placeError = { title: 'Online ordering is unavailable', body: 'Please contact the restaurant.' };
         return;

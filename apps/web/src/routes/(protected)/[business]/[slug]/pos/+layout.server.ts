@@ -2,6 +2,7 @@ import { error } from '@sveltejs/kit';
 import { fetchPosSettings, tendersFromSettings } from '@ocopus/client-core';
 import { serverApi } from '$lib/server/api';
 import { posAccess } from '$lib/server/pos-access';
+import { inventoryEnabled } from '$lib/server/inventory-access';
 import type { LayoutServerLoad } from './$types';
 
 /**
@@ -13,7 +14,7 @@ import type { LayoutServerLoad } from './$types';
  */
 export const load: LayoutServerLoad = async (event) => {
   const data = await event.parent();
-  if (data.outcome !== 'ok') return { pos: null, tenders: [] };
+  if (data.outcome !== 'ok') return { pos: null, tenders: [], stock: false };
   const access = posAccess(data.context);
   if (!access.sell && (access.reason === 'deferred' || access.reason === 'unbacked')) {
     error(404, { message: "This page doesn't exist.", kind: 'not-found' });
@@ -24,6 +25,8 @@ export const load: LayoutServerLoad = async (event) => {
   return {
     pos: access,
     tenders: access.pay ? tendersFromSettings(settings?.paymentMethods ?? null) : [],
+    // Stock states on tiles, only with the `inventory` feature on (D24).
+    stock: access.sell && inventoryEnabled(data.context),
     // The till takes the whole plane (no page padding, rail from xl).
     shellFocus: access.sell,
   };

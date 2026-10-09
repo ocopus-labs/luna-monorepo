@@ -1,5 +1,12 @@
 import type { BusinessContext } from '@ocopus/client-core';
-import { businessRootRoute, businessRoute, can, OWNER_ROLES, type CapabilityReason, type RouteRef } from '@ocopus/domain';
+import {
+  businessRootRoute,
+  businessRoute,
+  can,
+  OWNER_ROLES,
+  type CapabilityReason,
+  type RouteRef,
+} from '@ocopus/domain';
 import { capabilityContext } from '$lib/nav/tenant-nav';
 import type { SectionAccess, SettingsAccess, SettingsSectionId } from '$lib/settings/access';
 
@@ -29,9 +36,10 @@ export function settingsAccess(context: BusinessContext): SettingsAccess {
 
   const general = section(settingsWrite, settingsWrite);
   // The palette is owners only (ROLE_REQUIRED for managers), on the same route.
-  const appearance: SectionAccess = general.read && isOwner
-    ? { read: true, reason: null, write: true }
-    : { read: false, reason: general.read ? 'role' : general.reason, write: false };
+  const appearance: SectionAccess =
+    general.read && isOwner
+      ? { read: true, reason: null, write: true }
+      : { read: false, reason: general.read ? 'role' : general.reason, write: false };
 
   const kitchen = section(b('kitchen-stations'), b('kitchen-stations', 'POST'));
   const kitchenWriteCheck = check(b('kitchen-stations', 'POST'));
@@ -51,12 +59,11 @@ export function settingsAccess(context: BusinessContext): SettingsAccess {
     credentials: section(b('payment-credentials'), b('payment-credentials/:provider', 'PUT')),
     payments: section(b('qr/settings'), b('qr/settings', 'PUT')),
     tax: section(b('tax/settings'), b('tax/settings', 'PUT')),
-    'online-ordering': section(
-      b('online-ordering/settings'),
-      b('online-ordering/settings', 'PUT'),
-    ),
+    'online-ordering': section(b('online-ordering/settings'), b('online-ordering/settings', 'PUT')),
     'kitchen-stations': kitchen,
     loyalty: section(b('loyalty/settings'), b('loyalty/settings', 'PUT')),
+    // MANAGER+ only (the read route admits every member; the write route is the gate).
+    inventory: section(b('inventory/settings', 'PUT'), b('inventory/settings', 'PUT')),
     features: section(b('features'), b('features/enable', 'POST')),
     'api-keys': apiKeys,
   };

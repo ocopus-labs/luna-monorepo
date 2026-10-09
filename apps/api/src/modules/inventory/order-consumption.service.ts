@@ -1,0 +1,261 @@
+import { Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import {
+  CONSUMING_ORDER_STATUSES,
+  consumptionPerUnit,
+  dec,
+  optionIdsOf,
+  planReconcile,
+  snapshotOf,
+  type ConsumptionMenuItem,
+  type ReconcileLine,
+  type StockSnapshot,
+} from 'src/lib/inventory';
+import type { CatalogStockStateChange } from 'src/lib/events/inventory.events';
+import { loadInventoryFlags } from './inventory-flags';
+import { loadCatalogRecipes, recipeBookOf } from './recipe-book';
+import { postMovements } from './stock-ledger';
+import {
+  StockAvailabilityService,
+  type SellableLine,
+  type SellableMenuItem,
+} from './stock-availability.service';
+import type { AvailabilityChannel } from '@ocopus/domain';
+
+/** The fields of an order line (OrderItem JSON) consumption reads/writes. */
+export interface ConsumableLine {
+  id: string;
+  menuItemId?: string | null;
+  quantity: number;
+  status: string;
+  modifiers?: unknown;
+  /** Pinned per-unit consumption (set on first commit). */
+  stock?: StockSnapshot | null;
+  /** Sold over an out-of-stock state on POS (audited). */
+  stockOverride?: boolean;
+  /** Cancelled once the kitchen had started it (D3). */
+  cancelledAfterPrep?: boolean;
+}
+
+export interface ReconcileResult {
+  /** Order lines with a new snapshot (the caller already wrote them back). */
+  snapshotted: number;
+  /** Ledger rows posted. */
+  posted: number;
+  /** Availability changes to emit after commit. */
+  stockStates: CatalogStockStateChange[];
+}
+
+const NOTHING: ReconcileResult = { snapshotted: 0, posted: 0, stockStates: [] };
+
+/**
+ * `reconcileOrderConsumption` (inventory-brief §8, BE-INV-07, BE-INV-32):
+ * called inside the order's locked transaction after every write that
+ * changes its lines or status. Idempotent by construction.
+ */
+@Injectable()
+export class OrderConsumptionService {
+  constructor(private readonly availability: StockAvailabilityService) {}
+
+  /** The channel gate before an order write (auto-86, D5); see StockAvailabilityService. */
+  checkLines(
+    restaurantId: string,
+    channel: AvailabilityChannel,
+    lines: readonly SellableLine[],
+    menuItems: ReadonlyMap<string, SellableMenuItem>,
+  ): Promise<{ overridden: number[] }> {
+    return this.availability.checkLines(
+      restaurantId,
+      channel,
+      lines,
+      menuItems,
+    );
+  }
+
+  /**
+   * `removed`: lines deleted from the order by this write (their consumption
+   * is reversed, or turned into waste when they had been started).
+   */
+  async reconcile(
+    tx: Prisma.TransactionClient,
+    restaurantId: string,
+    orderId: string,
+    actor: { userId: string | null; name: string | null },
+    removed: readonly ConsumableLine[] = [],
+  ): Promise<ReconcileResult> {
+    const flags = await loadInventoryFlags(tx, restaurantId);
+    const order = await tx.order.findFirst({
+      where: { id: orderId, restaurantId },
+      select: {
+        status: true,
+        items: true,
+        timestamps: true,
+        orderNumber: true,
+        staffName: true,
+        orderSource: true,
+      },
+    });
+    if (!order) return NOTHING;
+    const items = (order.items ?? []) as unknown as ConsumableLine[];
+    const all = [...items, ...removed];
+    const orderConsumes = CONSUMING_ORDER_STATUSES.includes(order.status);
+
+    // Feature off / deduct off and nothing was ever taken: no reads, no writes.
+    if (!flags.consumes && !all.some((l) => l.stock)) return NOTHING;
+
+    // Pin a snapshot on every newly committed line (recipe version pinning).
+    let snapshotted = 0;
+    // An order completed (or recalled) before inventory pinned its lines was
+    // deducted by the old completion path, or not at all while consumption
+    // was off: never take its stock now.
+    const legacyDone =
+      order.status === 'completed' ||
+      !!(order.timestamps as { recalledAt?: unknown } | null)?.recalledAt;
+    if (flags.consumes && orderConsumes && !legacyDone) {
+      const toPin = items.filter(
+        (l) => !l.stock && l.status !== 'cancelled' && l.menuItemId,
+      );
+      if (toPin.length) {
+        const menu = await tx.menuItem.findFirst({
+          where: { restaurantId },
+          orderBy: { createdAt: 'asc' },
+          select: { categories: true },
+        });
+        const menuItems = new Map<string, ConsumptionMenuItem>(
+          (
+            ((menu?.categories as { items?: ConsumptionMenuItem[] } | null)
+              ?.items ?? []) as ConsumptionMenuItem[]
+          ).map((mi) => [mi.id, mi]),
+        );
+        // Combo components are recipe owners too.
+        const ids = new Set<string>();
+        const collect = (id: string, depth: number) => {
+          if (ids.has(id) || depth > 3) return;
+          ids.add(id);
+          for (const c of menuItems.get(id)?.comboComponents ?? [])
+            collect(c.menuItemId, depth + 1);
+        };
+        const optionIds = new Set<string>();
+        for (const l of toPin) {
+          collect(l.menuItemId!, 0);
+          for (const o of optionIdsOf(l.modifiers)) optionIds.add(o);
+        }
+        const book = recipeBookOf(
+          await loadCatalogRecipes(tx, restaurantId, {
+            menuItemIds: [...ids],
+            optionIds: [...optionIds],
+          }),
+        );
+        const now = new Date();
+        for (const l of toPin) {
+          l.stock = snapshotOf(
+            consumptionPerUnit(
+              { menuItemId: l.menuItemId, optionIds: optionIdsOf(l.modifiers) },
+              menuItems,
+              book,
+            ),
+            now,
+          );
+          snapshotted++;
+        }
+      }
+    }
+
+    const lines: ReconcileLine[] = all
+      .filter((l) => l.stock)
+      .map((l) => {
+        const isRemoved = removed.includes(l);
+        // A served line stays eaten even if the order is cancelled after.
+        const consumes =
+          !isRemoved &&
+          ((orderConsumes && l.status !== 'cancelled') ||
+            (order.status === 'cancelled' && l.status === 'served'));
+        return {
+          id: l.id,
+          quantity: Number(l.quantity) || 0,
+          consumes,
+          // The caller stamps `cancelledAfterPrep` on a cancelled or
+          // removed line the kitchen had started (D3).
+          wastedAfterPrep: !consumes && !!l.cancelledAfterPrep,
+          snapshot: l.stock,
+          stockOverride: !!l.stockOverride,
+        };
+      });
+
+    if (snapshotted) {
+      await tx.order.updateMany({
+        where: { id: orderId, restaurantId },
+        data: { items: items as unknown as Prisma.InputJsonValue[] },
+      });
+    }
+    if (!lines.length) return { ...NOTHING, snapshotted };
+
+    const posted = await tx.stockTransaction.findMany({
+      where: {
+        restaurantId,
+        orderLineId: { in: lines.map((l) => l.id) },
+        kind: { in: ['sale', 'sale_reversal', 'waste'] },
+      },
+      select: {
+        orderLineId: true,
+        inventoryItemId: true,
+        kind: true,
+        reasonCode: true,
+        qtyBase: true,
+      },
+    });
+    const plan = planReconcile(
+      lines,
+      posted.map((p) => ({
+        ...p,
+        orderLineId: p.orderLineId!,
+        qtyBase: dec(p.qtyBase),
+      })),
+      { allowNewConsumption: flags.consumes },
+    );
+    if (!plan.length) return { ...NOTHING, snapshotted };
+
+    await postMovements(
+      tx,
+      restaurantId,
+      plan.map((r) => ({
+        inventoryItemId: r.inventoryItemId,
+        kind: r.kind,
+        qtyBase: r.qtyBase,
+        sourceType: 'order_line' as const,
+        sourceId: r.orderLineId,
+        orderId,
+        orderLineId: r.orderLineId,
+        recipeId: r.recipeId,
+        recipeVersion: r.recipeVersion,
+        reasonCode: r.reasonCode,
+        reason:
+          r.kind === 'sale'
+            ? `Order ${order.orderNumber}`
+            : r.kind === 'waste'
+              ? `Void after prep · order ${order.orderNumber}`
+              : `Returned · order ${order.orderNumber}`,
+        stockOverride: r.stockOverride,
+        performedById: actor.userId,
+        performedBy:
+          actor.name ??
+          order.staffName ??
+          (order.orderSource === 'customer_qr' || order.orderSource === 'online'
+            ? 'Customer order'
+            : 'System'),
+      })),
+    );
+
+    const stockStates = flags.enabled
+      ? await this.availability.recompute(
+          tx,
+          restaurantId,
+          {
+            inventoryItemIds: [...new Set(plan.map((r) => r.inventoryItemId))],
+          },
+          flags.settings.lowPortionThreshold,
+        )
+      : [];
+    return { snapshotted, posted: plan.length, stockStates };
+  }
+}

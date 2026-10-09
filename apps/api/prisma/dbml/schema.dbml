@@ -46,6 +46,7 @@ Table restaurants {
   franchise franchises
   refunds refunds [not null]
   stockTransactions stock_transactions [not null]
+  recipes recipes [not null]
   reservations reservations [not null]
   tables tables [not null]
   floorAreas floor_areas [not null]
@@ -308,36 +309,129 @@ Table inventory_items {
   barcode String
   barcodeFormat String
   category String [not null]
-  currentStock Decimal [not null]
-  minimumStock Decimal [not null]
-  unit String [not null]
-  costPerUnit Decimal [not null]
-  totalValue Decimal [not null]
+  currentStock Decimal [not null, note: 'Legacy, written in step from `stockBase` (in the display unit) for one release.']
+  minimumStock Decimal [not null, note: 'Legacy, written in step from `parBase`.']
+  unit String [not null, note: 'Legacy; equals `displayUnit`.']
+  costPerUnit Decimal [not null, note: 'Legacy, per display unit, from `avgCostBase`.']
+  totalValue Decimal [not null, note: 'Legacy, stockBase x avgCostBase.']
   trackExpiry Boolean [not null, default: false]
   expiryDate DateTime
-  transactions Json[] [not null]
+  transactions Json[] [not null, note: 'No longer written (BE-INV-12); the ledger is `stock_transactions`.']
   status String [not null, default: 'in_stock']
   isActive Boolean [not null, default: true]
-  linkedMenuItems Json[] [not null]
-  alerts Json[] [not null]
+  linkedMenuItems Json[] [not null, note: 'No longer written (BE-INV-09); "used in" reads `recipe_lines`.']
+  alerts Json[] [not null, note: 'No longer written (BE-INV-12).']
+  kind String [not null, default: 'raw', note: 'raw, prep, retail, supply (inventory-brief 6.1)']
+  baseUnit String [not null, default: 'pc', note: 'g, ml, pc: every quantity of this item is stored in it.']
+  displayUnit String [not null, default: 'piece', note: 'kg, g, l, ml, piece, dozen...: how quantities are shown.']
+  stockBase Decimal [not null, default: 0]
+  parBase Decimal [not null, default: 0]
+  avgCostBase Decimal [not null, default: 0, note: 'Per base unit, weighted average (D10).']
+  lastCostBase Decimal
+  yieldPct Decimal [not null, default: 100]
+  tolerancePct Decimal
+  toleranceAbsBase Decimal
+  trackStock Boolean [not null, default: true, note: 'Off: costed in recipes, never moved, counted or gating (D24).']
+  gatesAvailability Boolean [not null, default: true, note: 'Off: moves, but never takes a dish out of stock (supply items).']
+  restockOnReturn Boolean [not null, default: false]
+  lastCountedAt DateTime
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
   restaurant restaurants [not null]
   stockTransactions stock_transactions [not null]
   purchaseOrderItems purchase_order_items [not null]
   autoReorderRules auto_reorder_rules [not null]
+  units inventory_item_units [not null]
+  recipeLines recipe_lines [not null]
 
   indexes {
     (restaurantId, sku) [unique]
+    (restaurantId, id) [unique]
   }
+}
+
+Table inventory_item_units {
+  id String [pk]
+  restaurantId String [not null]
+  inventoryItemId String [not null]
+  name String [not null]
+  factorBase Decimal [not null]
+  isPurchaseDefault Boolean [not null, default: false]
+  isCountDefault Boolean [not null, default: false]
+  createdAt DateTime [default: `now()`, not null]
+  inventoryItem inventory_items [not null]
+
+  Note: 'A pack or kitchen measure of one item ("Bag" = 25000 g, "Cup" = 120 g).'
+}
+
+Table recipes {
+  id String [pk]
+  restaurantId String [not null]
+  ownerType String [not null, note: 'catalog_item, catalog_option, prep_item']
+  menuItemId String [note: 'Id inside the menu blob; null for a library modifier-group option.']
+  optionId String
+  inventoryItemId String
+  mode String [not null, default: 'base', note: 'base, scale, add, replace']
+  scaleFactor Decimal
+  yieldBase Decimal
+  version Int [not null, default: 1]
+  needsReview Boolean [not null, default: false, note: 'Backfilled from the menu JSON with a unit outside the ingredient\'s family.']
+  stopWhenOut Boolean [not null, default: true, note: 'Item-level "Stop selling when out" (base recipe only, D24).']
+  updatedBy String
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  restaurant restaurants [not null]
+  lines recipe_lines [not null]
+
+  indexes {
+    (restaurantId, id) [unique]
+  }
+
+  Note: 'What one portion of a catalog item / option (or one batch of a prep item)
+takes from stock. Replaces `MenuItem.ingredients[]` in the menu JSON.'
+}
+
+Table recipe_lines {
+  id String [pk]
+  restaurantId String [not null]
+  recipeId String [not null]
+  inventoryItemId String [not null]
+  qty Decimal [not null, note: 'As entered, in `unit`.']
+  unit String [not null]
+  qtyBase Decimal [not null, note: 'Net, in the ingredient\'s base unit (converted on write).']
+  yieldPctOverride Decimal
+  sortOrder Int [not null, default: 0]
+  recipe recipes [not null]
+  inventoryItem inventory_items [not null]
+
+  indexes {
+    (recipeId, inventoryItemId) [unique]
+  }
+}
+
+Table catalog_stock_state {
+  restaurantId String [not null]
+  menuItemId String [not null, default: '']
+  optionId String [not null, default: '']
+  portions Decimal [not null]
+  state String [not null, note: 'ok, low, out']
+  limitingItemId String
+  updatedAt DateTime [default: `now()`, not null]
+
+  indexes {
+    (restaurantId, menuItemId, optionId) [pk]
+  }
+
+  Note: 'Stock-derived availability of a dish or option (auto-86, brief 6.6). Kept
+in step inside every movement\'s transaction.'
 }
 
 Table stock_transactions {
   id String [pk]
   inventoryItemId String [not null]
   restaurantId String [not null]
-  type String [not null]
-  quantity Decimal [not null]
+  type String [not null, note: 'Legacy (add, remove, waste, adjust); `kind` is the ledger kind.']
+  quantity Decimal [not null, note: 'Legacy: |qtyBase|.']
   previousStock Decimal [not null]
   newStock Decimal [not null]
   reason String
@@ -345,6 +439,23 @@ Table stock_transactions {
   performedBy String [not null]
   performedAt DateTime [default: `now()`, not null]
   createdAt DateTime [default: `now()`, not null]
+  kind String [not null, default: 'adjust', note: 'Ledger kind (inventory-brief 6.4): sale, sale_reversal, waste, add...']
+  qtyBase Decimal [not null, default: 0, note: 'Signed, base units: out < 0.']
+  stockAfterBase Decimal [note: 'On hand after this row, base units.']
+  unitCostBase Decimal
+  value Decimal [note: 'Signed, rounded half-up to the paisa per row.']
+  sourceType String
+  sourceId String
+  orderId String
+  orderLineId String
+  recipeId String
+  recipeVersion Int
+  reasonCode String
+  stockOverride Boolean [not null, default: false]
+  withinTolerance Boolean
+  performedById String
+  approvedById String
+  idempotencyKey String
   inventoryItem inventory_items [not null]
   restaurant restaurants [not null]
 }
@@ -1899,17 +2010,38 @@ Table purchase_orders {
   updatedAt DateTime [not null]
   restaurant restaurants [not null]
   items purchase_order_items [not null]
+  receipts purchase_receipts [not null]
+
+  indexes {
+    (restaurantId, id) [unique]
+  }
 }
 
 Table purchase_order_items {
   id String [pk]
+  restaurantId String [not null, note: 'Tenant of the line; composite FK to the item (BE-INV-02).']
   purchaseOrderId String [not null]
   inventoryItemId String [not null]
   quantity Decimal [not null]
   unitPrice Decimal [not null]
   receivedQuantity Decimal [not null, default: 0]
+  unit String [note: 'The unit the line was ordered in, and base units in one of it (fixed at creation).']
+  factorBase Decimal
   purchaseOrder purchase_orders [not null]
   inventoryItem inventory_items [not null]
+}
+
+Table purchase_receipts {
+  id String [pk]
+  restaurantId String [not null]
+  purchaseOrderId String [not null]
+  idempotencyKey String
+  requestHash String
+  receivedBy String [not null]
+  receivedAt DateTime [default: `now()`, not null]
+  purchaseOrder purchase_orders [not null]
+
+  Note: 'One receive of a PO (BE-INV-01), keyed by the client\'s idempotency key.'
 }
 
 Table auto_reorder_rules {
@@ -2117,6 +2249,14 @@ Ref: franchise_users.userId > users.id [delete: Cascade]
 Ref: menu_items.restaurantId > restaurants.id [delete: Cascade]
 
 Ref: inventory_items.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: inventory_item_units.(restaurantId, inventoryItemId) > inventory_items.(restaurantId, id) [delete: Cascade]
+
+Ref: recipes.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: recipe_lines.(restaurantId, recipeId) > recipes.(restaurantId, id) [delete: Cascade]
+
+Ref: recipe_lines.(restaurantId, inventoryItemId) > inventory_items.(restaurantId, id) [delete: No Action]
 
 Ref: stock_transactions.inventoryItemId > inventory_items.id [delete: Cascade]
 
@@ -2346,9 +2486,11 @@ Ref: deliveries.zoneId > delivery_zones.id
 
 Ref: purchase_orders.restaurantId > restaurants.id [delete: Cascade]
 
-Ref: purchase_order_items.purchaseOrderId > purchase_orders.id [delete: Cascade]
+Ref: purchase_order_items.(restaurantId, purchaseOrderId) > purchase_orders.(restaurantId, id) [delete: Cascade]
 
-Ref: purchase_order_items.inventoryItemId > inventory_items.id
+Ref: purchase_order_items.(restaurantId, inventoryItemId) > inventory_items.(restaurantId, id)
+
+Ref: purchase_receipts.(restaurantId, purchaseOrderId) > purchase_orders.(restaurantId, id) [delete: Cascade]
 
 Ref: auto_reorder_rules.restaurantId > restaurants.id [delete: Cascade]
 

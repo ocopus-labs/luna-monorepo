@@ -20,13 +20,27 @@ import {
 } from './dto';
 import {
   BusinessRoles,
-  HttpCacheTTL,
   RequireBusinessFeature,
   Sanitize,
   clampPagination,
   UserSession,
 } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
+import { canSeeStockCost } from '@ocopus/domain';
+
+/**
+ * PO prices are costs (D19): STAFF read quantities and status only.
+ */
+function withoutCosts<
+  T extends { totalAmount: unknown; items: Array<{ unitPrice: unknown }> },
+>(po: T, canSeeCost: boolean): T {
+  if (canSeeCost) return po;
+  return {
+    ...po,
+    totalAmount: null,
+    items: po.items.map((i) => ({ ...i, unitPrice: null })),
+  };
+}
 
 @Controller('business/:businessId/purchase-orders')
 @UsePipes(new ValidationPipe({ transform: true }))
@@ -65,20 +79,26 @@ export class PurchaseOrderController {
     };
   }
 
+  /** Uncached (BE-INV-11): a receive must show on the next read. */
   @Get()
-  @HttpCacheTTL(30)
   async findAll(
     @Param('businessId') businessId: string,
+    @Req() req: { businessUser?: { role?: string | null } },
     @Query('status') status?: string,
     @Query('limit') limit?: string,
     @Query('offset') offset?: string,
   ) {
     const pagination = clampPagination(limit, offset);
-    return this.purchaseOrderService.findAll(businessId, {
+    const result = await this.purchaseOrderService.findAll(businessId, {
       status,
       limit: pagination.limit,
       offset: pagination.offset,
     });
+    const see = canSeeStockCost(req?.businessUser?.role);
+    return {
+      ...result,
+      orders: result.orders.map((o) => withoutCosts(o, see)),
+    };
   }
 
   @Get('auto-reorder/rules')
@@ -125,12 +145,18 @@ export class PurchaseOrderController {
   async findById(
     @Param('businessId') businessId: string,
     @Param('id') id: string,
+    @Req() req: { businessUser?: { role?: string | null } },
   ) {
     const purchaseOrder = await this.purchaseOrderService.findById(
       businessId,
       id,
     );
-    return { purchaseOrder };
+    return {
+      purchaseOrder: withoutCosts(
+        purchaseOrder,
+        canSeeStockCost(req?.businessUser?.role),
+      ),
+    };
   }
 
   @Patch(':id/send')

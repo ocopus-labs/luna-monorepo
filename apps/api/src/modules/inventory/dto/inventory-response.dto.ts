@@ -1,0 +1,287 @@
+/**
+ * Response shapes for inventory (inventory-brief §5.1, BE-INV-20), for the
+ * OpenAPI document. Quantities are decimal strings in the item's base unit
+ * (g, ml, pc); money is a decimal string in the business currency. Cost and
+ * value fields are present only for roles that see costs (D19): STAFF get
+ * the same shapes without them.
+ */
+import type {
+  BaseUnit,
+  InventoryKind,
+  StockMovementKind,
+  StockStatus,
+} from '@ocopus/domain';
+
+export class InventoryItemUnitDto {
+  id: string;
+  name: string;
+  /** Base units in one of it ("Bag" = "25000.000000" g). */
+  factorBase: string;
+  isPurchaseDefault: boolean;
+  isCountDefault: boolean;
+}
+
+export class InventoryItemDto {
+  id: string;
+  name: string;
+  sku: string;
+  barcode: string | null;
+  barcodeFormat: string | null;
+  category: string;
+  kind: InventoryKind;
+  baseUnit: BaseUnit;
+  displayUnit: string;
+  units: InventoryItemUnitDto[];
+  /** On hand, base units; negative = oversold ("Count needed"). */
+  stockBase: string;
+  parBase: string;
+  status: StockStatus;
+  yieldPct: string;
+  /** null = the category default. */
+  tolerancePct: string | null;
+  toleranceAbsBase: string | null;
+  trackStock: boolean;
+  gatesAvailability: boolean;
+  restockOnReturn: boolean;
+  trackExpiry: boolean;
+  expiryDate: string | null;
+  isActive: boolean;
+  lastCountedAt: string | null;
+  /** Average daily recipe usage over 14 days (base units), null without sales. */
+  dailyUsageBase: string | null;
+  /** On hand ÷ daily usage, 1 dp; null without sales. */
+  daysLeft: string | null;
+  /** Cost roles only: ₹ per base unit (weighted average). */
+  avgCostBase?: string;
+  lastCostBase?: string | null;
+  /** Cost roles only: on hand × average, to the paisa. */
+  value?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export class InventoryListResponseDto {
+  items: InventoryItemDto[];
+  total: number;
+}
+
+export class InventoryItemResponseDto {
+  item: InventoryItemDto;
+}
+
+export class InventoryMutationResponseDto {
+  message: string;
+  item: InventoryItemDto;
+}
+
+export class InventoryStatsDto {
+  totalItems: number;
+  activeItems: number;
+  lowStockCount: number;
+  outOfStockCount: number;
+  /** Negative on hand, or never counted. */
+  countNeededCount: number;
+  /** Not counted in the last 14 days (or never). */
+  notCountedCount: number;
+  expiringCount: number;
+  categoryBreakdown: Record<string, number>;
+  /** Cost roles only: Σ on hand × average, rounded per row in SQL. */
+  stockValue?: string;
+}
+
+export class InventoryStatsResponseDto {
+  stats: InventoryStatsDto;
+}
+
+export class StockMovementRowDto {
+  id: string;
+  kind: StockMovementKind;
+  /** Signed base units (out < 0). Collapsed sale rows carry their sum. */
+  qtyBase: string;
+  /** On hand after the (last collapsed) row. */
+  stockAfterBase: string | null;
+  reasonCode: string | null;
+  note: string | null;
+  sourceType: string | null;
+  orderId: string | null;
+  orderNumber: string | null;
+  /** Sale rows of one order collapse into one ("Order 1042 · 2 lines"). */
+  lineCount: number;
+  stockOverride: boolean;
+  performedBy: string;
+  performedAt: string;
+  /** Cost roles only. */
+  unitCostBase?: string | null;
+  value?: string | null;
+}
+
+export class StockMovementListResponseDto {
+  movements: StockMovementRowDto[];
+  total: number;
+}
+
+export class StockMovementResultDto {
+  message: string;
+  item: InventoryItemDto;
+  movement: StockMovementRowDto | null;
+  /** A retry of an earlier movement with the same idempotency key. */
+  idempotentReplay?: boolean;
+}
+
+export class UsedInRowDto {
+  recipeId: string;
+  ownerType: string;
+  menuItemId: string | null;
+  menuItemName: string | null;
+  optionId: string | null;
+  optionName: string | null;
+  mode: string;
+  qty: string;
+  unit: string;
+  qtyBase: string;
+}
+
+export class UsedInResponseDto {
+  items: UsedInRowDto[];
+}
+
+export class CatalogStockStateDto {
+  menuItemId: string;
+  /** '' for the dish itself. */
+  optionId: string;
+  state: 'ok' | 'low' | 'out';
+  portions: number | null;
+}
+
+export class CatalogStockStatesResponseDto {
+  states: CatalogStockStateDto[];
+}
+
+export class InventoryAvailabilitySettingsDto {
+  pos: 'warn' | 'off';
+  qr: 'block' | 'warn' | 'off';
+  online: 'block' | 'warn' | 'off';
+}
+
+export class InventorySettingsResponseDto {
+  deductFromSales: boolean;
+  availability: InventoryAvailabilitySettingsDto;
+  lowPortionThreshold: number;
+  foodCostTargetPct: number;
+  requireApprovalOutsideTolerance: boolean;
+  blindCountsForStaff: boolean;
+  receivingToleranceEnforced: boolean;
+  version: number;
+}
+
+// ── Recipes ────────────────────────────────────────────────────────────
+
+export class RecipeLineDto {
+  id: string;
+  inventoryItemId: string;
+  name: string;
+  kind: string;
+  baseUnit: string;
+  displayUnit: string;
+  archived: boolean;
+  trackStock: boolean;
+  qty: string;
+  unit: string;
+  /** Net per portion, base units. */
+  qtyBase: string;
+  /** Drawn from stock per portion (net ÷ yield). */
+  grossBase: string;
+  yieldPct: string;
+  yieldPctOverride: string | null;
+  /** Cost roles only, per portion. */
+  lineCost?: string;
+}
+
+export class RecipeDto {
+  id: string;
+  optionId: string | null;
+  mode: 'base' | 'scale' | 'add' | 'replace';
+  scaleFactor: string | null;
+  version: number;
+  needsReview: boolean;
+  updatedAt: string;
+  lines: RecipeLineDto[];
+}
+
+export class OptionRecipeDto extends RecipeDto {
+  optionName: string;
+  slot?: 'size' | 'spiceLevel' | 'addOn';
+}
+
+export class OptionCostDto {
+  optionId: string;
+  mode: string;
+  /** What choosing it adds to the food cost (negative for a smaller size). */
+  costDelta: string;
+}
+
+export class ItemCostingDto {
+  price: string;
+  foodCost: string;
+  foodCostPct: string | null;
+  margin: string;
+  targetPct: number;
+  /** Above the business target. */
+  high: boolean;
+  source: 'recipe' | 'components' | 'none';
+  options: OptionCostDto[];
+}
+
+export class ItemCostingResponseDto extends ItemCostingDto {
+  menuItemId: string;
+}
+
+export class ItemRecipeResponseDto {
+  menuItemId: string;
+  stopWhenOut: boolean;
+  needsReview: boolean;
+  base: RecipeDto | null;
+  options: OptionRecipeDto[];
+  /** Cost roles only. */
+  costing?: ItemCostingDto;
+}
+
+export class GroupRecipesResponseDto {
+  groupId: string;
+  options: OptionRecipeDto[];
+}
+
+export class CatalogRecipeSummaryRowDto {
+  menuItemId: string;
+  hasRecipe: boolean;
+  needsReview: boolean;
+  stopWhenOut: boolean;
+  stockState: 'ok' | 'low' | 'out';
+  portions: number | null;
+  /** Cost roles only. */
+  foodCost?: string | null;
+  foodCostPct?: string | null;
+}
+
+export class CatalogRecipeSummaryResponseDto {
+  items: CatalogRecipeSummaryRowDto[];
+}
+
+export class InventoryItemListDto {
+  items: InventoryItemDto[];
+}
+
+export class RecomputeAvailabilityResponseDto {
+  /** Dish/option states that changed. */
+  changed: number;
+}
+
+export class ScanReceiveResponseDto {
+  message: string;
+  received: number;
+  errors: string[];
+}
+
+export class InventoryMessageResponseDto {
+  message: string;
+}

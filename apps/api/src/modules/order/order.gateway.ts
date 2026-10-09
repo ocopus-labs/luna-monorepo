@@ -21,6 +21,11 @@ import {
 } from 'src/lib/common/utils';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import {
+  CATALOG_STOCK_STATE_EVENT,
+  CATALOG_STOCK_STATE_SOCKET_EVENT,
+  type CatalogStockStateEvent,
+} from 'src/lib/events/inventory.events';
+import {
   FLOOR_UPDATED_SOCKET_EVENT,
   TABLE_UPDATED_SOCKET_EVENT,
   type FloorUpdatedPayload,
@@ -279,6 +284,18 @@ export class OrderGateway implements OnGatewayConnection, OnGatewayDisconnect {
     this.server
       ?.to(`business:${businessId}`)
       .emit(FLOOR_UPDATED_SOCKET_EVENT, payload);
+  }
+
+  /**
+   * Stock-derived availability (inventory-brief §5.3): `catalog:stock_state
+   * {changes: [{menuItemId, optionId, state, portions}]}` on the business
+   * room after the movement committed. No costs; POS patches tiles in place.
+   */
+  @OnEvent(CATALOG_STOCK_STATE_EVENT)
+  handleCatalogStockState(event: CatalogStockStateEvent) {
+    this.server
+      ?.to(`business:${event.businessId}`)
+      .emit(CATALOG_STOCK_STATE_SOCKET_EVENT, { changes: event.changes });
   }
 
   @OnEvent('menu.published')
