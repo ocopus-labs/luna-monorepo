@@ -93,3 +93,26 @@ export function fromMinorUnits(minor: bigint, currency: string): string {
   const fraction = digits === 0 ? '' : `.${abs.slice(-digits)}`;
   return `${negative ? '-' : ''}${whole}${fraction}`;
 }
+
+/**
+ * Loyalty points: an integer with `en-IN` grouping and the unit, and a true
+ * minus for negatives (`1,250 pts`, `−200 pts`), never colour alone
+ * (customers-brief, rules that don't bend).
+ */
+export function formatPoints(points: number, options: { locale?: string; signed?: boolean } = {}): string {
+  if (!Number.isFinite(points)) return '—';
+  const n = Math.trunc(points);
+  const grouped = new Intl.NumberFormat(options.locale ?? LAUNCH_CONFIG.defaultLocale, {
+    maximumFractionDigits: 0,
+  }).format(Math.abs(n));
+  const sign = n < 0 ? '−' : options.signed && n > 0 ? '+' : '';
+  return `${sign}${grouped} pts`;
+}
+
+/** A count with `en-IN` grouping (`2,418`, `1,84,300`). */
+export function formatCount(n: number, options: { locale?: string } = {}): string {
+  if (!Number.isFinite(n)) return '—';
+  return new Intl.NumberFormat(options.locale ?? LAUNCH_CONFIG.defaultLocale, {
+    maximumFractionDigits: 0,
+  }).format(n);
+}

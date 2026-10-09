@@ -34,7 +34,7 @@ export function posAccess(context: BusinessContext): PosAccess {
     orderTypes,
     tables,
     customers:
-      allowed(businessRoute('customers/search/phone/:phone')) &&
+      allowed(businessRoute('customers/lookup', 'POST')) &&
       allowed(businessRoute('customers', 'POST')),
     managerApproval:
       POS_API.managerApproval &&

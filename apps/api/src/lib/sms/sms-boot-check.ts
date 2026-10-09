@@ -26,27 +26,34 @@ export function resolveSmsSenderName(env: Env = process.env): SmsSenderName {
 }
 
 /**
- * Customer phone OTP sign-in is on unless `CUSTOMER_PHONE_OTP=off`. Honoured by
- * the customer auth config (sendOTP refuses) and by the boot check below.
+ * Whether customer phone OTP sign-in may run. Off when `CUSTOMER_PHONE_OTP=off`,
+ * and also off — fail closed — in production when the only sender is the
+ * console one: it can't deliver a code, and the code must never reach a log
+ * line instead (BE-CUS-10). Honoured by the customer auth config (sendOTP
+ * refuses with `CUSTOMER_PHONE_OTP_DISABLED`).
  */
 export function isCustomerPhoneOtpEnabled(env: Env = process.env): boolean {
-  return (env.CUSTOMER_PHONE_OTP ?? '').trim().toLowerCase() !== 'off';
+  if ((env.CUSTOMER_PHONE_OTP ?? '').trim().toLowerCase() === 'off') return false;
+  if (env.NODE_ENV === 'production' && resolveSmsSenderName(env) === 'console') {
+    return false;
+  }
+  return true;
 }
 
 /**
- * In production the console sender would write OTP codes to the log instead of
- * sending them, so boot fails unless customer phone OTP is switched off.
+ * The boot-time line for the SMS setup, or null when there is nothing to say.
+ * Production with the console sender boots (staff sign-in, POS and email are
+ * unaffected) but phone OTP is refused until a real provider is wired (BE-23).
  */
-export function assertSmsSenderConfigured(env: Env = process.env): void {
-  if (env.NODE_ENV !== 'production') return;
-  if (!isCustomerPhoneOtpEnabled(env)) return;
-  if (resolveSmsSenderName(env) === 'console') {
-    throw new Error(
-      'SMS_PROVIDER_NOT_CONFIGURED: SMS_SENDER resolves to the console sender in production, ' +
-        'which cannot deliver customer OTP codes. Configure a real SMS provider, ' +
-        'or set CUSTOMER_PHONE_OTP=off to disable customer phone sign-in.',
-    );
-  }
+export function smsSenderBootWarning(env: Env = process.env): string | null {
+  if (env.NODE_ENV !== 'production') return null;
+  if ((env.CUSTOMER_PHONE_OTP ?? '').trim().toLowerCase() === 'off') return null;
+  if (resolveSmsSenderName(env) !== 'console') return null;
+  return (
+    'SMS_PROVIDER_NOT_CONFIGURED: SMS_SENDER resolves to the console sender in production, ' +
+    'which cannot deliver customer OTP codes, so customer phone sign-in is disabled. ' +
+    'Configure a real SMS provider (BE-23), or set CUSTOMER_PHONE_OTP=off to silence this.'
+  );
 }
 
 /**

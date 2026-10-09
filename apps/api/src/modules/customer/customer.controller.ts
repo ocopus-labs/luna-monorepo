@@ -30,11 +30,11 @@ import {
   MergeCustomersDto,
   MergePreviewQueryDto,
   PhoneLookupDto,
-  RecordConsentDto,
+  RecordCustomerConsentDto,
   SearchCustomersDto,
   UpdateCustomerDto,
-  ConsentListResponseDto,
-  ConsentNoticeDto,
+  CustomerConsentListResponseDto,
+  CustomerConsentNoticeDto,
   CustomerDataExportDto,
   CustomerInsightsResponseDto,
   CustomerListResponseDto,
@@ -46,7 +46,7 @@ import {
   EraseResultResponseDto,
   MergePreviewResponseDto,
   MergeResultResponseDto,
-  RecordConsentResponseDto,
+  RecordCustomerConsentResponseDto,
 } from './dto';
 import {
   BusinessRoles,
@@ -248,7 +248,7 @@ export class CustomerController {
 
   /** The notice shown before recording email consent, for this business. */
   @Get('consent-notice')
-  @ApiOkResponse({ type: ConsentNoticeDto })
+  @ApiOkResponse({ type: CustomerConsentNoticeDto })
   async consentNotice(@Param('businessId') businessId: string) {
     return this.consentService.notice(businessId);
   }
@@ -312,7 +312,7 @@ export class CustomerController {
 
   /** Consent state and history; PII-free, so STAFF read it too. */
   @Get(':customerId/consents')
-  @ApiOkResponse({ type: ConsentListResponseDto })
+  @ApiOkResponse({ type: CustomerConsentListResponseDto })
   async listConsents(
     @Param('businessId') businessId: string,
     @Param('customerId', ParseUUIDPipe) customerId: string,
@@ -323,11 +323,11 @@ export class CustomerController {
   @Post(':customerId/consents')
   @HttpCode(HttpStatus.OK)
   @BusinessRoles(...CUSTOMER_MANAGER_ROLES)
-  @ApiOkResponse({ type: RecordConsentResponseDto })
+  @ApiOkResponse({ type: RecordCustomerConsentResponseDto })
   async recordConsent(
     @Param('businessId') businessId: string,
     @Param('customerId', ParseUUIDPipe) customerId: string,
-    @Body() dto: RecordConsentDto,
+    @Body() dto: RecordCustomerConsentDto,
     @Session() session: UserSession,
     @CurrentBusinessUser() bu: RequestBusinessUser,
     @Req() req: any,

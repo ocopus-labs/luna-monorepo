@@ -372,7 +372,11 @@ export async function startTableSession(
 
 // ── Customers (STAFF+; PII stays in memory) ─────────────────────────────
 
-/** Exact phone lookup; `null` when nobody has that number. */
+/**
+ * Exact phone lookup; `null` when nobody has that number. The server
+ * normalises any common form to E.164 (BE-CUS-12), and the phone travels in
+ * the body so it never lands in a URL or an access log (D9).
+ */
 export async function findCustomerByPhone(
   client: PolicyClient,
   businessId: string,
@@ -381,8 +385,9 @@ export async function findCustomerByPhone(
   try {
     return parsePosCustomer(
       await unwrap(
-        client.api.GET('/api/v1/business/{businessId}/customers/search/phone/{phone}', {
-          params: { path: { businessId, phone } },
+        client.api.POST('/api/v1/business/{businessId}/customers/lookup', {
+          ...biz(businessId),
+          body: { phone },
         }),
       ),
     );

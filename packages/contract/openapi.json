@@ -2694,124 +2694,6 @@
         ],
         "type": "object"
       },
-      "ConsentEventDto": {
-        "properties": {
-          "actorName": {
-            "nullable": true,
-            "type": "string"
-          },
-          "actorRole": {
-            "nullable": true,
-            "type": "string"
-          },
-          "channel": {
-            "type": "string"
-          },
-          "createdAt": {
-            "type": "string"
-          },
-          "fromState": {
-            "nullable": true,
-            "type": "string"
-          },
-          "id": {
-            "type": "string"
-          },
-          "noticeVersion": {
-            "type": "string"
-          },
-          "source": {
-            "type": "string"
-          },
-          "toState": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "channel",
-          "fromState",
-          "toState",
-          "source",
-          "noticeVersion",
-          "actorName",
-          "actorRole",
-          "createdAt"
-        ],
-        "type": "object"
-      },
-      "ConsentListResponseDto": {
-        "properties": {
-          "consents": {
-            "items": {
-              "$ref": "#/components/schemas/ConsentStateDto"
-            },
-            "type": "array"
-          },
-          "events": {
-            "items": {
-              "$ref": "#/components/schemas/ConsentEventDto"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "consents",
-          "events"
-        ],
-        "type": "object"
-      },
-      "ConsentNoticeDto": {
-        "properties": {
-          "text": {
-            "type": "string"
-          },
-          "version": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "version",
-          "text"
-        ],
-        "type": "object"
-      },
-      "ConsentStateDto": {
-        "properties": {
-          "channel": {
-            "type": "string"
-          },
-          "noticeVersion": {
-            "type": "string"
-          },
-          "purpose": {
-            "type": "string"
-          },
-          "source": {
-            "type": "string"
-          },
-          "state": {
-            "type": "string"
-          },
-          "updatedAt": {
-            "type": "string"
-          },
-          "updatedByName": {
-            "nullable": true,
-            "type": "string"
-          }
-        },
-        "required": [
-          "channel",
-          "purpose",
-          "state",
-          "source",
-          "noticeVersion",
-          "updatedAt",
-          "updatedByName"
-        ],
-        "type": "object"
-      },
       "ContactDto": {
         "properties": {
           "email": {
@@ -5126,6 +5008,124 @@
         },
         "type": "object"
       },
+      "CustomerConsentEventDto": {
+        "properties": {
+          "actorName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "actorRole": {
+            "nullable": true,
+            "type": "string"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "fromState": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "noticeVersion": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "toState": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "channel",
+          "fromState",
+          "toState",
+          "source",
+          "noticeVersion",
+          "actorName",
+          "actorRole",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "CustomerConsentListResponseDto": {
+        "properties": {
+          "consents": {
+            "items": {
+              "$ref": "#/components/schemas/CustomerConsentStateDto"
+            },
+            "type": "array"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/CustomerConsentEventDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "consents",
+          "events"
+        ],
+        "type": "object"
+      },
+      "CustomerConsentNoticeDto": {
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "text"
+        ],
+        "type": "object"
+      },
+      "CustomerConsentStateDto": {
+        "properties": {
+          "channel": {
+            "type": "string"
+          },
+          "noticeVersion": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "updatedByName": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "channel",
+          "purpose",
+          "state",
+          "source",
+          "noticeVersion",
+          "updatedAt",
+          "updatedByName"
+        ],
+        "type": "object"
+      },
       "CustomerDataExportDto": {
         "properties": {
           "appointments": {
@@ -5139,7 +5139,7 @@
             "type": "string"
           },
           "consent": {
-            "$ref": "#/components/schemas/ConsentListResponseDto"
+            "$ref": "#/components/schemas/CustomerConsentListResponseDto"
           },
           "exportedAt": {
             "type": "string"
@@ -14343,6 +14343,24 @@
       },
       "RecordConsentDto": {
         "properties": {
+          "consents": {
+            "items": {
+              "$ref": "#/components/schemas/ConsentChoiceDto"
+            },
+            "type": "array"
+          },
+          "version": {
+            "description": "Privacy-policy version the user consented against; defaults server-side.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "consents"
+        ],
+        "type": "object"
+      },
+      "RecordCustomerConsentDto": {
+        "properties": {
           "attestation": {
             "description": "The customer agreed to the notice shown, by a clear affirmative action.\nRequired to grant (422 `CONSENT_ATTESTATION_REQUIRED`).",
             "type": "boolean"
@@ -14384,20 +14402,20 @@
         ],
         "type": "object"
       },
-      "RecordConsentResponseDto": {
+      "RecordCustomerConsentResponseDto": {
         "properties": {
           "changed": {
             "type": "boolean"
           },
           "consents": {
             "items": {
-              "$ref": "#/components/schemas/ConsentStateDto"
+              "$ref": "#/components/schemas/CustomerConsentStateDto"
             },
             "type": "array"
           },
           "events": {
             "items": {
-              "$ref": "#/components/schemas/ConsentEventDto"
+              "$ref": "#/components/schemas/CustomerConsentEventDto"
             },
             "type": "array"
           }
@@ -25459,7 +25477,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ConsentNoticeDto"
+                  "$ref": "#/components/schemas/CustomerConsentNoticeDto"
                 }
               }
             },
@@ -26178,7 +26196,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ConsentListResponseDto"
+                  "$ref": "#/components/schemas/CustomerConsentListResponseDto"
                 }
               }
             },
@@ -26214,7 +26232,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RecordConsentDto"
+                "$ref": "#/components/schemas/RecordCustomerConsentDto"
               }
             }
           },
@@ -26225,7 +26243,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RecordConsentResponseDto"
+                  "$ref": "#/components/schemas/RecordCustomerConsentResponseDto"
                 }
               }
             },

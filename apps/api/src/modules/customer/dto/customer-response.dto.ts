@@ -145,7 +145,7 @@ export class CustomerOrdersResponseDto {
   total: number;
 }
 
-export class ConsentStateDto {
+export class CustomerConsentStateDto {
   channel: string;
   purpose: string;
   state: string;
@@ -155,7 +155,7 @@ export class ConsentStateDto {
   updatedByName: string | null;
 }
 
-export class ConsentEventDto {
+export class CustomerConsentEventDto {
   id: string;
   channel: string;
   fromState: string | null;
@@ -167,16 +167,16 @@ export class ConsentEventDto {
   createdAt: string;
 }
 
-export class ConsentListResponseDto {
-  consents: ConsentStateDto[];
-  events: ConsentEventDto[];
+export class CustomerConsentListResponseDto {
+  consents: CustomerConsentStateDto[];
+  events: CustomerConsentEventDto[];
 }
 
-export class RecordConsentResponseDto extends ConsentListResponseDto {
+export class RecordCustomerConsentResponseDto extends CustomerConsentListResponseDto {
   changed: boolean;
 }
 
-export class ConsentNoticeDto {
+export class CustomerConsentNoticeDto {
   version: string;
   text: string;
 }
@@ -289,7 +289,7 @@ export class CustomerDataExportDto {
   exportedAt: string;
   business: string | null;
   profile: Record<string, unknown>;
-  consent: ConsentListResponseDto;
+  consent: CustomerConsentListResponseDto;
   loyalty: Record<string, unknown> | null;
   orders: CustomerOrderRowDto[];
   appointments: Record<string, unknown>[];

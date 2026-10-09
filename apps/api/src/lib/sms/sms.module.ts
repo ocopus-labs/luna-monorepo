@@ -7,7 +7,7 @@ function resolveSmsSenderClass() {
   switch (resolveSmsSenderName()) {
     case 'console':
       // Production refuses to boot on this sender while customer phone OTP is
-      // on (assertSmsSenderConfigured in main.ts validateEnv, BE-CUS-10).
+      // on (fail closed: isCustomerPhoneOtpEnabled, BE-CUS-10).
       return ConsoleSmsSender;
     // Real providers (msg91, twilio) slot in here behind additional cases.
     default:

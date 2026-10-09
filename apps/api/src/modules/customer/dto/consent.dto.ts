@@ -1,7 +1,7 @@
 import { IsBoolean, IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
 import { CONSENT_CHANNELS, CONSENT_STAFF_SOURCES } from '@ocopus/domain';
 
-export class RecordConsentDto {
+export class RecordCustomerConsentDto {
   /** Only `email` is accepted at launch (422 `CONSENT_CHANNEL_UNAVAILABLE`). */
   @IsIn([...CONSENT_CHANNELS])
   channel: (typeof CONSENT_CHANNELS)[number];

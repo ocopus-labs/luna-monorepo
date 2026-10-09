@@ -16,7 +16,7 @@ import {
   type ConsentState,
 } from '@ocopus/domain';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
-import { RecordConsentDto } from './dto';
+import { RecordCustomerConsentDto } from './dto';
 import type { CustomerViewer } from './customer-view';
 
 type Tx = Prisma.TransactionClient;
@@ -144,7 +144,7 @@ export class CustomerConsentService {
   async record(
     restaurantId: string,
     customerId: string,
-    dto: RecordConsentDto,
+    dto: RecordCustomerConsentDto,
     viewer: CustomerViewer,
     context?: { ipAddress?: string; userAgent?: string },
   ) {

@@ -19,7 +19,7 @@ import {
 } from './lib/common/utils/global-prefix';
 import { RedisIoAdapter } from './lib/realtime/redis-io.adapter';
 import { assertPiiKeysConsistent } from './lib/crypto/pii-keys';
-import { assertSmsSenderConfigured } from './lib/sms/sms-boot-check';
+import { smsSenderBootWarning } from './lib/sms/sms-boot-check';
 
 dotenv.config();
 
@@ -85,10 +85,11 @@ function validateEnv() {
   // the other silently breaks phone dedupe. Throws PII_KEYS_INCOMPLETE.
   assertPiiKeysConsistent(process.env);
 
-  // The console SMS sender writes OTPs to the log instead of sending them, so
-  // production refuses it unless CUSTOMER_PHONE_OTP=off (BE-CUS-10). Throws
-  // SMS_PROVIDER_NOT_CONFIGURED.
-  assertSmsSenderConfigured(process.env);
+  // The console SMS sender can't deliver OTPs and never logs them, so in
+  // production customer phone sign-in is refused until a real provider is
+  // wired (fail closed, BE-CUS-10). Say so loudly at boot.
+  const smsWarning = smsSenderBootWarning(process.env);
+  if (smsWarning) logger.error(smsWarning);
 
   const missingRecommended = RECOMMENDED_ENV_VARS.filter(
     (key) => !process.env[key],

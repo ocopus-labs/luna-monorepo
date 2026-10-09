@@ -99,7 +99,7 @@ export class CustomerService {
     throw new ConflictException({
       code: 'CUSTOMER_PHONE_EXISTS',
       message: 'A customer with this phone number already exists',
-      customerId,
+      details: { customerId },
     });
   }
 
@@ -411,7 +411,7 @@ export class CustomerService {
       throw new GoneException({
         code: 'CUSTOMER_MERGED',
         message: 'This customer was merged into another.',
-        mergedInto: customer.mergedIntoId,
+        details: { mergedInto: customer.mergedIntoId },
       });
     }
     return customer;
@@ -727,7 +727,7 @@ export class CustomerService {
       throw new ConflictException({
         code: 'CUSTOMER_HAS_ACTIVITY',
         message: 'This customer has history. Erase their personal data instead.',
-        activity: { orders, appointments, recipients, referrals, ledger, mergedFrom },
+        details: { orders, appointments, recipients, referrals, ledger, mergedFrom },
       });
     }
 

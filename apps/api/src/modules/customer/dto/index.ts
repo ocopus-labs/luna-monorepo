@@ -4,7 +4,7 @@ export {
   CustomerListQueryDto,
   SearchCustomersDto,
 } from './search-customers.dto';
-export { RecordConsentDto } from './consent.dto';
+export { RecordCustomerConsentDto } from './consent.dto';
 export {
   MergeCustomersDto,
   MergeFieldChoicesDto,

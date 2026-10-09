@@ -1,6 +1,11 @@
 import { Logger } from '@nestjs/common';
 import { backfillCustomerPhoneIndex } from './customer-phone-backfill';
-import { blindIndex, decryptField, encryptField, isCiphertextEnvelope } from './field-encryption';
+import {
+  blindIndex,
+  decryptField,
+  encryptField,
+  isCiphertextEnvelope,
+} from './field-encryption';
 
 /**
  * The phone-index backfill (customers-brief §6.9, BE-CUS-14). Legacy rows were
@@ -25,17 +30,30 @@ interface Row {
 }
 
 /** A paged `findMany` over `rows` (id > cursor, take), and a holder lookup. */
-function makeDb(rows: Row[], holders: Array<{ restaurantId: string; phoneIndex: string; id: string }> = []) {
+function makeDb(
+  rows: Row[],
+  holders: Array<{ restaurantId: string; phoneIndex: string; id: string }> = [],
+) {
   return {
     customer: {
-      findMany: jest.fn(({ where, take }: { where: { id?: { gt: string } }; take: number }) => {
-        const after = where.id?.gt;
-        return Promise.resolve(
-          rows.filter((r) => !after || r.id > after).slice(0, take),
-        );
-      }),
+      findMany: jest.fn(
+        ({ where, take }: { where: { id?: { gt: string } }; take: number }) => {
+          const after = where.id?.gt;
+          return Promise.resolve(
+            rows.filter((r) => !after || r.id > after).slice(0, take),
+          );
+        },
+      ),
       findFirst: jest.fn(
-        ({ where }: { where: { restaurantId: string; phoneIndex: string; id: { not: string } } }) =>
+        ({
+          where,
+        }: {
+          where: {
+            restaurantId: string;
+            phoneIndex: string;
+            id: { not: string };
+          };
+        }) =>
           Promise.resolve(
             holders.find(
               (h) =>
@@ -79,33 +97,41 @@ describe('backfillCustomerPhoneIndex (keys ON)', () => {
   it.each([
     ['plaintext', () => '9876543210'],
     ['encrypted', () => encryptField('9876543210')],
-  ])('a legacy %s 9876543210 row → E.164 ciphertext + index + last4', async (_label, phone) => {
-    const db = makeDb([row({ phone: phone() })]);
+  ])(
+    'a legacy %s 9876543210 row → E.164 ciphertext + index + last4',
+    async (_label, phone) => {
+      const db = makeDb([row({ phone: phone() })]);
 
-    const report = await backfillCustomerPhoneIndex(db as never);
+      const report = await backfillCustomerPhoneIndex(db as never);
 
-    expect(report).toMatchObject({ scanned: 1, updated: 1, alreadyClean: 0, needsReview: 0, duplicates: 0 });
-    expect(db.customer.update).toHaveBeenCalledTimes(1);
-    const { where, data } = db.customer.update.mock.calls[0][0] as {
-      where: { id: string };
-      data: Record<string, unknown>;
-    };
-    expect(where).toEqual({ id: 'c-1' });
-    expect(isCiphertextEnvelope(data.phone as string)).toBe(true);
-    expect(decryptField(data.phone as string)).toBe(E164);
-    // Now findable by the same key every lookup computes.
-    expect(data.phoneIndex).toBe(blindIndex(E164));
-    expect(data.phoneLast4).toBe('3210');
-    expect(data.phoneNeedsReview).toBe(false);
-  });
+      expect(report).toMatchObject({
+        scanned: 1,
+        updated: 1,
+        alreadyClean: 0,
+        needsReview: 0,
+        duplicates: 0,
+      });
+      expect(db.customer.update).toHaveBeenCalledTimes(1);
+      const { where, data } = db.customer.update.mock.calls[0][0] as {
+        where: { id: string };
+        data: Record<string, unknown>;
+      };
+      expect(where).toEqual({ id: 'c-1' });
+      expect(isCiphertextEnvelope(data.phone as string)).toBe(true);
+      expect(decryptField(data.phone as string)).toBe(E164);
+      // Now findable by the same key every lookup computes.
+      expect(data.phoneIndex).toBe(blindIndex(E164));
+      expect(data.phoneLast4).toBe('3210');
+      expect(data.phoneNeedsReview).toBe(false);
+    },
+  );
 
   it('a dry run counts the same but writes nothing', async () => {
-    const db = makeDb([
-      row({ id: 'c-1' }),
-      row({ id: 'c-2', phone: '12ab' }),
-    ]);
+    const db = makeDb([row({ id: 'c-1' }), row({ id: 'c-2', phone: '12ab' })]);
 
-    const report = await backfillCustomerPhoneIndex(db as never, { dryRun: true });
+    const report = await backfillCustomerPhoneIndex(db as never, {
+      dryRun: true,
+    });
 
     expect(report).toMatchObject({ scanned: 2, updated: 1, needsReview: 1 });
     expect(db.customer.update).not.toHaveBeenCalled();
@@ -127,24 +153,30 @@ describe('backfillCustomerPhoneIndex (keys ON)', () => {
   });
 
   it('a collision with another row of the same business → duplicates, no write', async () => {
-    const db = makeDb([row({ id: 'c-2' })], [
-      { id: 'c-1', restaurantId: 'r-1', phoneIndex: blindIndex(E164) },
-    ]);
+    const db = makeDb(
+      [row({ id: 'c-2' })],
+      [{ id: 'c-1', restaurantId: 'r-1', phoneIndex: blindIndex(E164) }],
+    );
 
     const report = await backfillCustomerPhoneIndex(db as never);
 
     expect(report).toMatchObject({ duplicates: 1, updated: 0 });
     expect(db.customer.findFirst).toHaveBeenCalledWith({
-      where: { restaurantId: 'r-1', phoneIndex: blindIndex(E164), id: { not: 'c-2' } },
+      where: {
+        restaurantId: 'r-1',
+        phoneIndex: blindIndex(E164),
+        id: { not: 'c-2' },
+      },
       select: { id: true },
     });
     expect(db.customer.update).not.toHaveBeenCalled();
   });
 
   it('the same phone in another business is not a collision', async () => {
-    const db = makeDb([row({ id: 'c-2', restaurantId: 'r-2' })], [
-      { id: 'c-1', restaurantId: 'r-1', phoneIndex: blindIndex(E164) },
-    ]);
+    const db = makeDb(
+      [row({ id: 'c-2', restaurantId: 'r-2' })],
+      [{ id: 'c-1', restaurantId: 'r-1', phoneIndex: blindIndex(E164) }],
+    );
     const report = await backfillCustomerPhoneIndex(db as never);
     expect(report).toMatchObject({ duplicates: 0, updated: 1 });
   });
@@ -172,7 +204,9 @@ describe('backfillCustomerPhoneIndex (keys ON)', () => {
       process.env.FIELD_ENCRYPTION_KEY = TEST_ENC_KEY;
       return ct;
     })();
-    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const warn = jest
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => undefined);
     const db = makeDb([row({ phone: otherKeyCt })]);
 
     const report = await backfillCustomerPhoneIndex(db as never);
@@ -189,18 +223,33 @@ describe('backfillCustomerPhoneIndex (keys ON)', () => {
       row({ id: 'c-3', phone: '098765 43212' }),
     ]);
 
-    const report = await backfillCustomerPhoneIndex(db as never, { batchSize: 2 });
+    const report = await backfillCustomerPhoneIndex(db as never, {
+      batchSize: 2,
+    });
 
     expect(report.scanned).toBe(3);
     expect(report.updated).toBe(3);
     expect(report.lastId).toBe('c-3');
-    const wheres = db.customer.findMany.mock.calls.map((c) => (c[0] as { where: object }).where);
+    const wheres = db.customer.findMany.mock.calls.map(
+      (c) => (c[0] as { where: object }).where,
+    );
     expect(wheres[0]).toEqual({ status: { in: ['active', 'inactive'] } });
-    expect(wheres[1]).toEqual({ status: { in: ['active', 'inactive'] }, id: { gt: 'c-2' } });
+    expect(wheres[1]).toEqual({
+      status: { in: ['active', 'inactive'] },
+      id: { gt: 'c-2' },
+    });
 
     // Counts and the resume cursor; never a phone, an index or a ciphertext.
     expect(Object.keys(report).sort()).toEqual(
-      ['alreadyClean', 'decryptFailed', 'duplicates', 'lastId', 'needsReview', 'scanned', 'updated'].sort(),
+      [
+        'alreadyClean',
+        'decryptFailed',
+        'duplicates',
+        'lastId',
+        'needsReview',
+        'scanned',
+        'updated',
+      ].sort(),
     );
     expect(JSON.stringify(report)).not.toMatch(/9876|\+91/);
   });

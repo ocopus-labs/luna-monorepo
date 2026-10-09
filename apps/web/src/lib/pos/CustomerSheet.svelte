@@ -54,10 +54,9 @@
     phoneError = null;
     busy = true;
     try {
-      // Stored numbers may be E.164 or the bare 10 digits; try both.
-      found =
-        (await findCustomerByPhone(client, businessId, normalised)) ??
-        (await findCustomerByPhone(client, businessId, normalised.slice(3)));
+      // The server normalises to E.164 the same way it indexes, so one
+      // lookup finds the customer whatever form was stored (BE-CUS-12).
+      found = await findCustomerByPhone(client, businessId, normalised);
       step = found ? 'found' : 'new';
     } catch (error) {
       failure = toPresentedError(error).message;

@@ -14,7 +14,11 @@ import {
   resolveCustomerPhone,
   resolveCustomerPhoneOrThrow,
 } from './customer-pii';
-import { blindIndex, decryptField, isCiphertextEnvelope } from './field-encryption';
+import {
+  blindIndex,
+  decryptField,
+  isCiphertextEnvelope,
+} from './field-encryption';
 
 /**
  * The one phone → lookup-key path (BE-CUS-12), the blind-index contract that
@@ -101,9 +105,12 @@ describe('phone helpers (key-independent)', () => {
     });
   });
 
-  it.each([null, undefined, '', '   '])('resolveCustomerPhone(%j) is null', (v) => {
-    expect(resolveCustomerPhone(v)).toBeNull();
-  });
+  it.each([null, undefined, '', '   '])(
+    'resolveCustomerPhone(%j) is null',
+    (v) => {
+      expect(resolveCustomerPhone(v)).toBeNull();
+    },
+  );
 
   it('phoneLast4 takes digits only, null under four', () => {
     expect(phoneLast4('+91 98765-43210')).toBe('3210');
@@ -112,7 +119,9 @@ describe('phone helpers (key-independent)', () => {
   });
 
   it('normalizeCustomerEmail lowercases and trims, null when empty', () => {
-    expect(normalizeCustomerEmail('  Jane@Example.COM ')).toBe('jane@example.com');
+    expect(normalizeCustomerEmail('  Jane@Example.COM ')).toBe(
+      'jane@example.com',
+    );
     expect(normalizeCustomerEmail('   ')).toBeNull();
     expect(normalizeCustomerEmail(null)).toBeNull();
   });
@@ -192,7 +201,9 @@ describe('customer PII — keys ON', () => {
   });
 
   it('buildEncryptedCustomerPii writes only the keys it was given (partial update)', () => {
-    expect(Object.keys(buildEncryptedCustomerPii({ taxId: null }))).toEqual(['taxId']);
+    expect(Object.keys(buildEncryptedCustomerPii({ taxId: null }))).toEqual([
+      'taxId',
+    ]);
     expect(buildEncryptedCustomerPii({})).toEqual({});
   });
 });
@@ -209,11 +220,16 @@ describe('customer PII — keys OFF (dev)', () => {
   });
 
   it('customerEmailWhere compares the lowercased plaintext email', () => {
-    expect(customerEmailWhere('Jane@Example.com')).toEqual({ email: 'jane@example.com' });
+    expect(customerEmailWhere('Jane@Example.com')).toEqual({
+      email: 'jane@example.com',
+    });
   });
 
   it('buildEncryptedCustomerPii stores canonical plaintext with null indexes', () => {
-    const data = buildEncryptedCustomerPii({ phone: '9876543210', email: 'A@B.co' });
+    const data = buildEncryptedCustomerPii({
+      phone: '9876543210',
+      email: 'A@B.co',
+    });
     expect(data).toEqual({
       phone: E164,
       phoneIndex: null,
@@ -241,18 +257,43 @@ describe('eraseCustomerPii', () => {
     // Per-row, computed in SQL: two rows can never share a placeholder (the
     // BE-CUS-13 failure was one shared value for every row).
     expect(q.text).toContain(`"phone" = 'REDACTED-' || md5("id")`);
-    for (const col of ['email', 'tax_id', 'address', 'notes', 'phone_index', 'email_index', 'phone_last4', 'stripe_customer_id']) {
+    for (const col of [
+      'email',
+      'tax_id',
+      'address',
+      'notes',
+      'phone_index',
+      'email_index',
+      'phone_last4',
+      'stripe_customer_id',
+    ]) {
       expect(q.text).toMatch(new RegExp(`"${col}" = NULL`));
     }
-    expect(q.text).toMatch(/"status" = CASE WHEN "status" = 'merged' THEN 'merged' ELSE 'erased' END/);
+    expect(q.text).toMatch(
+      /"status" = CASE WHEN "status" = 'merged' THEN 'merged' ELSE 'erased' END/,
+    );
     // Tenant-bounded.
-    expect(q.text).toMatch(/WHERE "restaurant_id" = \$\d+ AND "id" IN \(\$\d+,\$\d+\)/);
-    expect(q.values).toEqual(expect.arrayContaining([ERASED_CUSTOMER_NAME, 'u-9', 'r-1', 'c-1', 'c-2']));
+    expect(q.text).toMatch(
+      /WHERE "restaurant_id" = \$\d+ AND "id" IN \(\$\d+,\$\d+\)/,
+    );
+    expect(q.values).toEqual(
+      expect.arrayContaining([
+        ERASED_CUSTOMER_NAME,
+        'u-9',
+        'r-1',
+        'c-1',
+        'c-2',
+      ]),
+    );
   });
 
-  it('restaurantIds mode bounds by the owner\'s businesses', async () => {
+  it("restaurantIds mode bounds by the owner's businesses", async () => {
     const tx = { $executeRaw: exec() };
-    await eraseCustomerPii(tx as never, { restaurantIds: ['r-1', 'r-2'] }, null);
+    await eraseCustomerPii(
+      tx as never,
+      { restaurantIds: ['r-1', 'r-2'] },
+      null,
+    );
     const q = sqlOf(tx.$executeRaw.mock.calls[0] as unknown[]);
     expect(q.text).toMatch(/WHERE "restaurant_id" IN \(\$\d+,\$\d+\)/);
     expect(q.values).toEqual(expect.arrayContaining(['r-1', 'r-2']));
@@ -304,7 +345,9 @@ describe('findOrCreateCustomerByPhone', () => {
         createdBy: 'qr',
       });
       expect(found).toEqual({ id: 'c-1' });
-      expect(db.customer.findFirst).toHaveBeenCalledWith({ where: expectedWhere() });
+      expect(db.customer.findFirst).toHaveBeenCalledWith({
+        where: expectedWhere(),
+      });
       expect(db.customer.create).not.toHaveBeenCalled();
     });
 
@@ -312,7 +355,9 @@ describe('findOrCreateCustomerByPhone', () => {
       const db = {
         customer: {
           findFirst: jest.fn().mockResolvedValue(null),
-          create: jest.fn(({ data }: { data: object }) => Promise.resolve({ id: 'c-new', ...data })),
+          create: jest.fn(({ data }: { data: object }) =>
+            Promise.resolve({ id: 'c-new', ...data }),
+          ),
         },
       };
       await findOrCreateCustomerByPhone(db as never, {
@@ -322,7 +367,9 @@ describe('findOrCreateCustomerByPhone', () => {
         createdBy: 'online',
         email: 'Asha@X.in',
       });
-      const data = (db.customer.create.mock.calls[0][0] as { data: Record<string, unknown> }).data;
+      const data = (
+        db.customer.create.mock.calls[0][0] as { data: Record<string, unknown> }
+      ).data;
       expect(data).toMatchObject({
         restaurantId: 'r-1',
         name: 'Asha',
@@ -332,7 +379,9 @@ describe('findOrCreateCustomerByPhone', () => {
       });
       expect(on ? decryptField(data.phone as string) : data.phone).toBe(E164);
       expect(on ? isCiphertextEnvelope(data.phone as string) : true).toBe(true);
-      expect(on ? decryptField(data.email as string) : data.email).toBe('asha@x.in');
+      expect(on ? decryptField(data.email as string) : data.email).toBe(
+        'asha@x.in',
+      );
     });
 
     it('a lost create race (P2002) re-reads and returns the winner', async () => {
@@ -352,7 +401,9 @@ describe('findOrCreateCustomerByPhone', () => {
         createdBy: 'qr',
       });
       expect(got).toEqual({ id: 'c-winner' });
-      expect(db.customer.findFirst).toHaveBeenNthCalledWith(2, { where: expectedWhere() });
+      expect(db.customer.findFirst).toHaveBeenNthCalledWith(2, {
+        where: expectedWhere(),
+      });
     });
   });
 

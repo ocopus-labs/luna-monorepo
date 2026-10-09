@@ -306,7 +306,7 @@ export class CustomerMergeService {
       throw new ConflictException({
         code: 'CUSTOMER_HAS_OPEN_ORDERS',
         message: 'The duplicate has an open order. Finish or cancel it first.',
-        openOrders: open,
+        details: { openOrders: open },
       });
     }
 

@@ -645,38 +645,6 @@ export const zConsentChoiceDto = z.object({
     ])
 });
 
-export const zConsentEventDto = z.object({
-    actorName: z.string().nullable(),
-    actorRole: z.string().nullable(),
-    channel: z.string(),
-    createdAt: z.string(),
-    fromState: z.string().nullable(),
-    id: z.string(),
-    noticeVersion: z.string(),
-    source: z.string(),
-    toState: z.string()
-});
-
-export const zConsentNoticeDto = z.object({
-    text: z.string(),
-    version: z.string()
-});
-
-export const zConsentStateDto = z.object({
-    channel: z.string(),
-    noticeVersion: z.string(),
-    purpose: z.string(),
-    source: z.string(),
-    state: z.string(),
-    updatedAt: z.string(),
-    updatedByName: z.string().nullable()
-});
-
-export const zConsentListResponseDto = z.object({
-    consents: z.array(zConsentStateDto),
-    events: z.array(zConsentEventDto)
-});
-
 export const zContactDto = z.object({
     email: z.email().max(255).optional(),
     phone: z.string().max(50).optional(),
@@ -1149,6 +1117,38 @@ export const zCreateCustomerDto = z.object({
     taxId: z.string().optional()
 });
 
+export const zCustomerConsentEventDto = z.object({
+    actorName: z.string().nullable(),
+    actorRole: z.string().nullable(),
+    channel: z.string(),
+    createdAt: z.string(),
+    fromState: z.string().nullable(),
+    id: z.string(),
+    noticeVersion: z.string(),
+    source: z.string(),
+    toState: z.string()
+});
+
+export const zCustomerConsentNoticeDto = z.object({
+    text: z.string(),
+    version: z.string()
+});
+
+export const zCustomerConsentStateDto = z.object({
+    channel: z.string(),
+    noticeVersion: z.string(),
+    purpose: z.string(),
+    source: z.string(),
+    state: z.string(),
+    updatedAt: z.string(),
+    updatedByName: z.string().nullable()
+});
+
+export const zCustomerConsentListResponseDto = z.object({
+    consents: z.array(zCustomerConsentStateDto),
+    events: z.array(zCustomerConsentEventDto)
+});
+
 export const zCustomerEmailConsentDto = z.object({
     source: z.string(),
     state: z.string(),
@@ -1235,7 +1235,7 @@ export const zCustomerOrderRowDto = z.object({
 export const zCustomerDataExportDto = z.object({
     appointments: z.array(z.record(z.string(), z.unknown())),
     business: z.string().nullable(),
-    consent: zConsentListResponseDto,
+    consent: zCustomerConsentListResponseDto,
     exportedAt: z.string(),
     loyalty: z.record(z.string(), z.unknown()).nullable(),
     orders: z.array(zCustomerOrderRowDto),
@@ -3803,6 +3803,11 @@ export const zRecomputeAvailabilityResponseDto = z.object({
 });
 
 export const zRecordConsentDto = z.object({
+    consents: z.array(zConsentChoiceDto),
+    version: z.string().optional()
+});
+
+export const zRecordCustomerConsentDto = z.object({
     attestation: z.boolean().optional(),
     channel: z.enum([
         'email',
@@ -3818,10 +3823,10 @@ export const zRecordConsentDto = z.object({
     state: z.enum(['granted', 'withdrawn'])
 });
 
-export const zRecordConsentResponseDto = z.object({
+export const zRecordCustomerConsentResponseDto = z.object({
     changed: z.boolean(),
-    consents: z.array(zConsentStateDto),
-    events: z.array(zConsentEventDto)
+    consents: z.array(zCustomerConsentStateDto),
+    events: z.array(zCustomerConsentEventDto)
 });
 
 export const zRedeemPointsDto = z.object({
@@ -6811,7 +6816,7 @@ export const zCustomerControllerConsentNoticePath = z.object({
     businessId: z.string()
 });
 
-export const zCustomerControllerConsentNoticeResponse = zConsentNoticeDto;
+export const zCustomerControllerConsentNoticeResponse = zCustomerConsentNoticeDto;
 
 export const zCustomerControllerDuplicatesPath = z.object({
     businessId: z.string()
@@ -6955,16 +6960,16 @@ export const zCustomerControllerListConsentsPath = z.object({
     customerId: z.string()
 });
 
-export const zCustomerControllerListConsentsResponse = zConsentListResponseDto;
+export const zCustomerControllerListConsentsResponse = zCustomerConsentListResponseDto;
 
-export const zCustomerControllerRecordConsentBody = zRecordConsentDto;
+export const zCustomerControllerRecordConsentBody = zRecordCustomerConsentDto;
 
 export const zCustomerControllerRecordConsentPath = z.object({
     businessId: z.string(),
     customerId: z.string()
 });
 
-export const zCustomerControllerRecordConsentResponse = zRecordConsentResponseDto;
+export const zCustomerControllerRecordConsentResponse = zRecordCustomerConsentResponseDto;
 
 export const zCustomerControllerDataExportPath = z.object({
     businessId: z.string(),

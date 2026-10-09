@@ -50,7 +50,7 @@ export class CustomerDsrService {
       throw new GoneException({
         code: 'CUSTOMER_MERGED',
         message: 'This customer was merged into another.',
-        mergedInto: c.mergedIntoId,
+        details: { mergedInto: c.mergedIntoId },
       });
     }
     if (c.status === 'erased') {

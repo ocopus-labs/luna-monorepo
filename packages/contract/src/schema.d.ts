@@ -8919,34 +8919,6 @@ export interface components {
             /** @enum {string} */
             type: "analytics" | "essential" | "marketing" | "data_processing";
         };
-        ConsentEventDto: {
-            actorName: string | null;
-            actorRole: string | null;
-            channel: string;
-            createdAt: string;
-            fromState: string | null;
-            id: string;
-            noticeVersion: string;
-            source: string;
-            toState: string;
-        };
-        ConsentListResponseDto: {
-            consents: components["schemas"]["ConsentStateDto"][];
-            events: components["schemas"]["ConsentEventDto"][];
-        };
-        ConsentNoticeDto: {
-            text: string;
-            version: string;
-        };
-        ConsentStateDto: {
-            channel: string;
-            noticeVersion: string;
-            purpose: string;
-            source: string;
-            state: string;
-            updatedAt: string;
-            updatedByName: string | null;
-        };
         ContactDto: {
             /** Format: email */
             email?: string;
@@ -9678,10 +9650,38 @@ export interface components {
             state?: string;
             street?: string;
         };
+        CustomerConsentEventDto: {
+            actorName: string | null;
+            actorRole: string | null;
+            channel: string;
+            createdAt: string;
+            fromState: string | null;
+            id: string;
+            noticeVersion: string;
+            source: string;
+            toState: string;
+        };
+        CustomerConsentListResponseDto: {
+            consents: components["schemas"]["CustomerConsentStateDto"][];
+            events: components["schemas"]["CustomerConsentEventDto"][];
+        };
+        CustomerConsentNoticeDto: {
+            text: string;
+            version: string;
+        };
+        CustomerConsentStateDto: {
+            channel: string;
+            noticeVersion: string;
+            purpose: string;
+            source: string;
+            state: string;
+            updatedAt: string;
+            updatedByName: string | null;
+        };
         CustomerDataExportDto: {
             appointments: Record<string, never>[];
             business: string | null;
-            consent: components["schemas"]["ConsentListResponseDto"];
+            consent: components["schemas"]["CustomerConsentListResponseDto"];
             exportedAt: string;
             loyalty: {
                 [key: string]: unknown;
@@ -12320,6 +12320,11 @@ export interface components {
             changed: number;
         };
         RecordConsentDto: {
+            consents: components["schemas"]["ConsentChoiceDto"][];
+            /** @description Privacy-policy version the user consented against; defaults server-side. */
+            version?: string;
+        };
+        RecordCustomerConsentDto: {
             /**
              * @description The customer agreed to the notice shown, by a clear affirmative action.
              *     Required to grant (422 `CONSENT_ATTESTATION_REQUIRED`).
@@ -12340,10 +12345,10 @@ export interface components {
             /** @enum {string} */
             state: "granted" | "withdrawn";
         };
-        RecordConsentResponseDto: {
+        RecordCustomerConsentResponseDto: {
             changed: boolean;
-            consents: components["schemas"]["ConsentStateDto"][];
-            events: components["schemas"]["ConsentEventDto"][];
+            consents: components["schemas"]["CustomerConsentStateDto"][];
+            events: components["schemas"]["CustomerConsentEventDto"][];
         };
         RedeemPointsDto: {
             points: number;
@@ -17320,7 +17325,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ConsentNoticeDto"];
+                    "application/json": components["schemas"]["CustomerConsentNoticeDto"];
                 };
             };
         };
@@ -17748,7 +17753,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ConsentListResponseDto"];
+                    "application/json": components["schemas"]["CustomerConsentListResponseDto"];
                 };
             };
         };
@@ -17765,7 +17770,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["RecordConsentDto"];
+                "application/json": components["schemas"]["RecordCustomerConsentDto"];
             };
         };
         responses: {
@@ -17774,7 +17779,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RecordConsentResponseDto"];
+                    "application/json": components["schemas"]["RecordCustomerConsentResponseDto"];
                 };
             };
         };

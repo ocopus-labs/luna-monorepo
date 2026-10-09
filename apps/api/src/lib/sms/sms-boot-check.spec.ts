@@ -1,5 +1,5 @@
 import {
-  assertSmsSenderConfigured,
+  smsSenderBootWarning,
   isCustomerPhoneOtpEnabled,
   resolveSmsSenderName,
   shouldConsoleLogSmsBody,
@@ -12,46 +12,25 @@ describe('sms boot check', () => {
     expect(resolveSmsSenderName({ SMS_SENDER: 'twilio' })).toBe('console');
   });
 
-  it('fails production boot on the console sender', () => {
-    expect(() => assertSmsSenderConfigured({ NODE_ENV: 'production' })).toThrow(
-      /^SMS_PROVIDER_NOT_CONFIGURED/,
-    );
-    expect(() =>
-      assertSmsSenderConfigured({
-        NODE_ENV: 'production',
-        SMS_SENDER: 'console',
-      }),
-    ).toThrow(/SMS_PROVIDER_NOT_CONFIGURED/);
+  it('fails closed in production on the console sender: phone OTP off, boot warns', () => {
+    const prod = { NODE_ENV: 'production' };
+    expect(isCustomerPhoneOtpEnabled(prod)).toBe(false);
+    expect(isCustomerPhoneOtpEnabled({ ...prod, SMS_SENDER: 'console' })).toBe(false);
+    expect(smsSenderBootWarning(prod)).toMatch(/^SMS_PROVIDER_NOT_CONFIGURED/);
   });
 
-  it('allows production boot when customer phone OTP is off', () => {
-    expect(() =>
-      assertSmsSenderConfigured({
-        NODE_ENV: 'production',
-        CUSTOMER_PHONE_OTP: 'off',
-      }),
-    ).not.toThrow();
-    expect(() =>
-      assertSmsSenderConfigured({
-        NODE_ENV: 'production',
-        CUSTOMER_PHONE_OTP: ' OFF ',
-      }),
-    ).not.toThrow();
+  it('says nothing in production when phone OTP is explicitly off', () => {
+    expect(
+      smsSenderBootWarning({ NODE_ENV: 'production', CUSTOMER_PHONE_OTP: ' OFF ' }),
+    ).toBeNull();
   });
 
-  it('never blocks boot outside production', () => {
-    expect(() => assertSmsSenderConfigured({})).not.toThrow();
-    expect(() =>
-      assertSmsSenderConfigured({ NODE_ENV: 'development' }),
-    ).not.toThrow();
-  });
-
-  it('treats phone OTP as on unless explicitly off', () => {
+  it('keeps phone OTP on outside production unless explicitly off', () => {
     expect(isCustomerPhoneOtpEnabled({})).toBe(true);
+    expect(isCustomerPhoneOtpEnabled({ NODE_ENV: 'development' })).toBe(true);
     expect(isCustomerPhoneOtpEnabled({ CUSTOMER_PHONE_OTP: 'on' })).toBe(true);
-    expect(isCustomerPhoneOtpEnabled({ CUSTOMER_PHONE_OTP: 'off' })).toBe(
-      false,
-    );
+    expect(isCustomerPhoneOtpEnabled({ CUSTOMER_PHONE_OTP: 'off' })).toBe(false);
+    expect(smsSenderBootWarning({})).toBeNull();
   });
 
   it('lets the console sender log the body only in dev with the opt-in flag', () => {

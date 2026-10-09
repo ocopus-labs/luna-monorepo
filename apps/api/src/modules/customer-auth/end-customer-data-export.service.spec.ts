@@ -134,7 +134,9 @@ describe('EndCustomerDataExportService.generateExport', () => {
 
       const result = await service.generateExport('ec-1');
 
-      expect(result.businessProfiles.records[0]).toMatchObject({
+      expect(
+        (result.businessProfiles as { records: unknown[] }).records[0],
+      ).toMatchObject({
         phone: '+919876543210',
         email: 'jane@example.com',
       });

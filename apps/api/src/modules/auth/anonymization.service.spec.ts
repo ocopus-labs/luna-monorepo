@@ -1,4 +1,5 @@
 import { ConflictException, HttpException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import {
   AnonymizationService,
   DELETION_GRACE_PERIOD_DAYS,
@@ -309,5 +310,107 @@ describe('AnonymizationService.anonymizeUser — team invitations', () => {
     expect(
       tx.teamInvitation.updateMany.mock.invocationCallOrder[1],
     ).toBeLessThan(tx.user.update.mock.invocationCallOrder[0]);
+  });
+});
+
+describe('AnonymizationService.anonymizeUser — owner customers (BE-CUS-13)', () => {
+  /**
+   * The old path wrote ONE `REDACTED-<hash>` phone into every customer row
+   * with a single `customer.updateMany`, which violated the per-business phone
+   * unique and rolled the whole erasure back as soon as a business had two
+   * customers. The mock passed because it never enforced the constraint. What
+   * matters is that the placeholder is computed per row in SQL, so assert the
+   * statement, not a mock's return value.
+   */
+  function makeTx(businessIds: string[]) {
+    return {
+      user: {
+        findUnique: jest
+          .fn()
+          .mockResolvedValue({ id: 'u-1', email: 'o@x.test' }),
+        update: jest.fn().mockResolvedValue({}),
+      },
+      teamInvitation: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
+      restaurant: {
+        findMany: jest
+          .fn()
+          .mockResolvedValue(businessIds.map((id) => ({ id }))),
+      },
+      customer: { updateMany: jest.fn() },
+      order: {
+        findMany: jest.fn().mockResolvedValue([
+          { id: 'o-1', restaurantId: 'r-1' },
+          { id: 'o-2', restaurantId: 'r-2' },
+        ]),
+        updateMany: jest.fn().mockResolvedValue({ count: 2 }),
+      },
+      payment: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
+      delivery: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
+      receiptDelivery: {
+        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+      },
+      $executeRaw: jest.fn().mockResolvedValue(6),
+      session: { deleteMany: jest.fn() },
+      account: { deleteMany: jest.fn() },
+      auditLog: { updateMany: jest.fn() },
+    };
+  }
+  const run = async (tx: ReturnType<typeof makeTx>) => {
+    const prisma = {
+      $transaction: jest.fn((cb: (t: typeof tx) => unknown) => cb(tx)),
+    };
+    await new AnonymizationService(prisma as never).anonymizeUser('u-1');
+  };
+
+  it('two businesses: one per-row md5 erase over both, never a shared placeholder', async () => {
+    const tx = makeTx(['r-1', 'r-2']);
+
+    await run(tx);
+
+    // No shared-value updateMany on customers any more.
+    expect(tx.customer.updateMany).not.toHaveBeenCalled();
+    expect(tx.$executeRaw).toHaveBeenCalledTimes(1);
+    const [strings, ...values] = tx.$executeRaw.mock.calls[0] as [
+      TemplateStringsArray,
+      ...unknown[],
+    ];
+    const q = Prisma.sql(strings, ...(values as Prisma.Sql[]));
+    expect(q.text).toContain(`"phone" = 'REDACTED-' || md5("id")`);
+    expect(q.text).toMatch(/WHERE "restaurant_id" IN \(\$\d+,\$\d+\)/);
+    expect(q.values).toEqual(expect.arrayContaining(['r-1', 'r-2']));
+    // The per-row expression is the only phone value; nothing user-derived.
+    expect(
+      q.values.filter((v) => typeof v === 'string' && v.startsWith('REDACTED')),
+    ).toEqual([]);
+  });
+
+  it('redacts order/payment copies for those businesses before the customer rows', async () => {
+    const tx = makeTx(['r-1', 'r-2']);
+
+    await run(tx);
+
+    expect(tx.order.findMany.mock.calls[0][0]).toMatchObject({
+      where: {
+        restaurantId: { in: ['r-1', 'r-2'] },
+        customerId: { not: null },
+      },
+    });
+    expect(tx.order.updateMany.mock.calls[0][0]).toMatchObject({
+      where: { restaurantId: { in: ['r-1', 'r-2'] } },
+      data: {
+        customerInfo: { name: 'Erased customer' },
+        deliveryAddress: null,
+      },
+    });
+    expect(tx.order.updateMany.mock.invocationCallOrder[0]).toBeLessThan(
+      tx.$executeRaw.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('owns no business: no customer erase at all', async () => {
+    const tx = makeTx([]);
+    await run(tx);
+    expect(tx.$executeRaw).not.toHaveBeenCalled();
+    expect(tx.order.findMany).not.toHaveBeenCalled();
   });
 });
