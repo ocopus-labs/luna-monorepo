@@ -240,11 +240,16 @@ export function registerInventoryTools(server: McpServer, ctx: McpContext) {
           category: z.string().max(50).optional(),
         },
         async (params) => {
-          const result = await variance.report(ctx.businessId, {
-            from: params.from,
-            to: params.to,
-            category: params.category,
-          });
+          const result = await variance.report(
+            ctx.businessId,
+            {
+              from: params.from,
+              to: params.to,
+              category: params.category,
+              // Registered only with inventory:view_cost (OWN/FO/MGR/ACCT).
+            },
+            'manager',
+          );
           await ctx.audit('inventory.variance', 'inventory', null, {
             filters: params,
           });

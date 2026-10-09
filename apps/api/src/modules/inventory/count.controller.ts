@@ -186,8 +186,9 @@ export class CountController {
   report(
     @Param('businessId') businessId: string,
     @Query() query: VarianceQueryDto,
+    @Req() req: InventoryRequest,
   ) {
-    return this.variance.report(businessId, query);
+    return this.variance.report(businessId, query, req?.businessUser?.role);
   }
 
   @Get('wastage')

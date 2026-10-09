@@ -1,5 +1,13 @@
 // Load PaymentModule's real controller classes (and its real controller
 // registration order) without their heavy runtime deps.
+// payment.service imports RefundRestockService from the inventory barrel,
+// which loads controllers/guards the stubbed src/lib/common lacks.
+jest.mock('src/modules/inventory', () => ({
+  RefundRestockService: class RefundRestockService {},
+}));
+jest.mock('src/modules/inventory/inventory.module', () => ({
+  InventoryModule: class InventoryModule {},
+}));
 jest.mock('@thallesp/nestjs-better-auth', () => ({
   AllowAnonymous: () => () => undefined,
   Session: () => () => undefined,

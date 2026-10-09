@@ -38,6 +38,8 @@ import { ConflictException, Logger } from '@nestjs/common';
 import { OrderService } from './order.service';
 import { OrderConsumptionService } from 'src/modules/inventory/order-consumption.service';
 import { StockAvailabilityService } from 'src/modules/inventory/stock-availability.service';
+import { postMovements } from 'src/modules/inventory/stock-ledger';
+import { dec } from 'src/lib/inventory';
 import { createFakeMoneyDb } from '../../../test/helpers/fake-money-db';
 import {
   createFakeStockDb,
@@ -778,5 +780,84 @@ describe('auto-86 (BE-INV-08, D5)', () => {
     });
     await t.restate();
     await expect(t.create([t.line('m-tikka')])).resolves.toBeDefined();
+  });
+});
+
+describe('returns come back at the cost the sale took (phase A follow-up)', () => {
+  // Sold 120 g at avg ₹0.38 (−₹45.60); then 4,880 g received at ₹0.42 moves
+  // the average to (4,880 × 0.38 + 4,880 × 0.42) / 9,760 = ₹0.40.
+  async function soldThenRepriced() {
+    const t = setup();
+    const { order } = await t.create([t.line('m-tikka', 1), t.line('m-water')]);
+    await postMovements(t.stock.client, 'r-1', [
+      {
+        inventoryItemId: 'paneer',
+        kind: 'receive',
+        qtyBase: dec('4880'),
+        unitCostBase: dec('0.42'),
+        sourceType: 'manual',
+        performedBy: 'Asha',
+      },
+    ]);
+    expect(t.stock.avgOf('paneer')).toBe('0.400000');
+    const lineId = t.linesOf(order.id)[0].id;
+    return { t, order, lineId };
+  }
+
+  it("cancelling a pending line: the reversal is valued at the sale's ₹0.38, not today's ₹0.40", async () => {
+    const { t, order, lineId } = await soldThenRepriced();
+    await t.service.cancelItem(
+      'r-1',
+      order.id,
+      'u-1',
+      lineId,
+      { reason: 'customer_changed_mind' } as never,
+      MANAGER,
+    );
+    const sale = t.stock.ledger.find((r) => r.kind === 'sale')!;
+    const back = t.stock.ledger.find((r) => r.kind === 'sale_reversal')!;
+    expect(sale).toMatchObject({ unitCostBase: '0.380000', value: '-45.60' });
+    expect(back).toMatchObject({
+      orderLineId: lineId,
+      qtyBase: '120.000',
+      unitCostBase: '0.380000',
+      value: '45.60',
+    });
+    expect(t.stock.stockOf('paneer')).toBe('9880.000');
+    // Blended into the average at 0.38: (9,760 × 0.40 + 120 × 0.38) / 9,880.
+    expect(t.stock.avgOf('paneer')).toBe('0.399757');
+    // A return is not a purchase: the last cost stays the receipt's.
+    expect(t.stock.lastCostOf('paneer')).toBe('0.420000');
+  });
+
+  it('cancelled after prep: the void-after-prep waste is valued at the same cost, so the pair nets to zero', async () => {
+    const { t, order, lineId } = await soldThenRepriced();
+    await t.service.updateItemStatus(
+      'r-1',
+      order.id,
+      'u-1',
+      lineId,
+      'preparing',
+    );
+    await t.service.cancelItem(
+      'r-1',
+      order.id,
+      'u-1',
+      lineId,
+      { reason: 'kitchen_error' } as never,
+      MANAGER,
+    );
+    const back = t.stock.ledger.find((r) => r.kind === 'sale_reversal')!;
+    const waste = t.stock.ledger.find((r) => r.kind === 'waste')!;
+    expect(back).toMatchObject({ unitCostBase: '0.380000', value: '45.60' });
+    expect(waste).toMatchObject({
+      reasonCode: 'void_after_prep',
+      qtyBase: '-120.000',
+      unitCostBase: '0.380000',
+      value: '-45.60',
+    });
+    expect(dec(back.value).add(dec(waste.value)).toFixed(2)).toBe('0.00');
+    // The food really went: stock as after the sale plus the receipt.
+    expect(t.stock.stockOf('paneer')).toBe('9760.000');
   });
 });

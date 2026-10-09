@@ -1,6 +1,6 @@
-import { Injectable } from '@nestjs/common';
+import { ForbiddenException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { type BaseUnit } from '@ocopus/domain';
+import { canReadVariance, type BaseUnit } from '@ocopus/domain';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import {
   businessFinanceContext,
@@ -122,7 +122,16 @@ export class VarianceService {
   async report(
     restaurantId: string,
     q: { from?: string; to?: string; category?: string },
+    role: string | null | undefined,
   ): Promise<VarianceReportDto> {
+    // OWN/FO/MGR/ACCT only (§3), whoever calls it.
+    if (!canReadVariance(role)) {
+      throw new ForbiddenException({
+        code: 'ROLE_REQUIRED',
+        message:
+          'The variance report is for managers, owners and the accountant.',
+      });
+    }
     const { timeZone } = await businessFinanceContext(
       this.prisma,
       restaurantId,
@@ -473,7 +482,12 @@ export class VarianceService {
         count: g._count._all,
         value: dec(g._sum.value ?? 0).neg(),
       }))
-      .sort((a, b) => b.value.cmp(a.value) || b.count - a.count);
+      // Without costs, the order must not hint at which reason costs most.
+      .sort((a, b) =>
+        canSeeCost
+          ? b.value.cmp(a.value) || b.count - a.count
+          : b.count - a.count || a.reasonCode.localeCompare(b.reasonCode),
+      );
     const totalValue = byReason.reduce((s, g) => s.add(g.value), ZERO);
     return {
       range: { from: range.from, to: range.to, timeZone, preset, exact: false },

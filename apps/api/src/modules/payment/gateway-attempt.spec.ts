@@ -1,5 +1,10 @@
 // Real Stripe/Razorpay POS controllers, settlement, PaymentService and the
 // gateway-attempt service against the in-memory money db (BE-POS-06).
+// payment.service imports RefundRestockService from the inventory barrel,
+// which loads controllers/guards the stubbed src/lib/common lacks.
+jest.mock('src/modules/inventory', () => ({
+  RefundRestockService: class RefundRestockService {},
+}));
 jest.mock('@thallesp/nestjs-better-auth', () => ({
   AllowAnonymous: () => () => undefined,
   Session: () => () => undefined,

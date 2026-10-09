@@ -1,4 +1,9 @@
 // Same barrel stubs as payment.service.spec.ts so PaymentService loads alone.
+// payment.service imports RefundRestockService from the inventory barrel,
+// which loads controllers/guards the stubbed src/lib/common lacks.
+jest.mock('src/modules/inventory', () => ({
+  RefundRestockService: class RefundRestockService {},
+}));
 jest.mock('./razorpay/razorpay.service', () => ({
   RazorpayService: class RazorpayService {},
 }));
