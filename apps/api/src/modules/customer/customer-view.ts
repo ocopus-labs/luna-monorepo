@@ -1,31 +1,19 @@
 import { Prisma } from '@prisma/client';
 import {
+  CUSTOMER_MANAGER_ROLES,
   REVENUE_PAYMENT_STATUSES,
   maskEmailAddress,
   maskPhoneLast4,
 } from '@ocopus/domain';
-import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { roundMoney } from 'src/lib/payments/order-payment.util';
 
 /**
- * Roles that see full customer contact details in lists and can manage
- * customers (merge, erase, export, consent). STAFF see masked lists (D8).
+ * Managers (SA/FO/OWNER/MANAGER) see full contact details in lists and can
+ * merge, erase, export and record consent; STAFF see masked lists (D8). The
+ * role lists live in `@ocopus/domain` so REST and MCP agree (BE-CUS-16).
  */
-export const CUSTOMER_MANAGER_ROLE_LIST: readonly string[] = [
-  USER_ROLES.SUPER_ADMIN,
-  USER_ROLES.FRANCHISE_OWNER,
-  USER_ROLES.RESTAURANT_OWNER,
-  USER_ROLES.MANAGER,
-];
-
-/** Roles that may read customer PII at all (the controller floor). */
-export const CUSTOMER_READ_ROLE_LIST: readonly string[] = [
-  ...CUSTOMER_MANAGER_ROLE_LIST,
-  USER_ROLES.STAFF,
-];
-
 export function isCustomerManager(role: string | null | undefined): boolean {
-  return !!role && CUSTOMER_MANAGER_ROLE_LIST.includes(role);
+  return !!role && (CUSTOMER_MANAGER_ROLES as readonly string[]).includes(role);
 }
 
 /** Who is asking, as the service needs it. */

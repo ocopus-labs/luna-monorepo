@@ -16,6 +16,7 @@ import {
   ValidationPipe,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
+import { ApiOkResponse } from '@nestjs/swagger';
 import { Response } from 'express';
 import { Session } from '@thallesp/nestjs-better-auth';
 import { CustomerService } from './customer.service';
@@ -32,6 +33,20 @@ import {
   RecordConsentDto,
   SearchCustomersDto,
   UpdateCustomerDto,
+  ConsentListResponseDto,
+  ConsentNoticeDto,
+  CustomerDataExportDto,
+  CustomerInsightsResponseDto,
+  CustomerListResponseDto,
+  CustomerOrdersResponseDto,
+  CustomerProfileResponseDto,
+  CustomerRecordResponseDto,
+  CustomerStatsResponseDto,
+  DuplicatePairsResponseDto,
+  EraseResultResponseDto,
+  MergePreviewResponseDto,
+  MergeResultResponseDto,
+  RecordConsentResponseDto,
 } from './dto';
 import {
   BusinessRoles,
@@ -44,16 +59,17 @@ import type { RequestBusinessUser } from 'src/lib/common/types/business-user.typ
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import type { CustomerViewer } from './customer-view';
 
-/**
- * Roles that may see a customer's personal data.
+/*
+ * CUSTOMER_PII_ROLES (SA/FO/OWNER/MANAGER/STAFF): STAFF is included on
+ * purpose, because the POS picker looks customers up at the till. They see
+ * masked contact details in lists (≤ 25 a page) and full details only on an
+ * opened profile, which is audited (customers-brief D8, BE-CUS-23). ACCOUNTANT
+ * is excluded: its remit is the shape of the business, not the people in it.
  *
- * STAFF is included deliberately: the POS customer picker looks a customer up
- * by phone at the till, and STAFF create and update them. They see masked
- * contact details in lists (≤ 25 a page) and full details only on an opened
- * profile, which is audited (customers-brief D8, BE-CUS-23).
- *
- * ACCOUNTANT is excluded just as deliberately: its remit is the shape of the
- * business, not the names and phone numbers of the people in it.
+ * CUSTOMER_MANAGER_ROLES (SA/FO/OWNER/MANAGER): merge, erase, export, consent
+ * writes and delete are not till work (§3). They equal the `@ocopus/domain`
+ * lists of the same names (customer.controller.spec asserts it); they are
+ * spelled out here because the capability generator reads them statically.
  */
 const CUSTOMER_PII_ROLES = [
   USER_ROLES.SUPER_ADMIN,
@@ -63,7 +79,6 @@ const CUSTOMER_PII_ROLES = [
   USER_ROLES.STAFF,
 ] as const;
 
-/** Merge, erase, export, consent writes, delete: not till work (§3). */
 const CUSTOMER_MANAGER_ROLES = [
   USER_ROLES.SUPER_ADMIN,
   USER_ROLES.FRANCHISE_OWNER,
@@ -104,6 +119,7 @@ export class CustomerController {
   ) {}
 
   @Post()
+  @ApiOkResponse({ type: CustomerRecordResponseDto })
   async create(
     @Param('businessId') businessId: string,
     @Body() dto: CreateCustomerDto,
@@ -116,6 +132,7 @@ export class CustomerController {
 
   /** Filters and paging only; a search term goes in `POST …/search` (D9). */
   @Get()
+  @ApiOkResponse({ type: CustomerListResponseDto })
   async list(
     @Param('businessId') businessId: string,
     @Query() query: CustomerListQueryDto,
@@ -131,6 +148,7 @@ export class CustomerController {
    */
   @Post('search')
   @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: CustomerListResponseDto })
   async search(
     @Param('businessId') businessId: string,
     @Body() dto: SearchCustomersDto,
@@ -144,6 +162,7 @@ export class CustomerController {
   /** POS: find one customer by phone (body, not URL). */
   @Post('lookup')
   @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: CustomerRecordResponseDto })
   async lookup(@Param('businessId') businessId: string, @Body() dto: PhoneLookupDto) {
     return this.customerService.findByPhone(businessId, dto.phone);
   }
@@ -154,6 +173,7 @@ export class CustomerController {
    */
   @Get('stats')
   @BusinessRoles(...CUSTOMER_PII_ROLES, USER_ROLES.ACCOUNTANT)
+  @ApiOkResponse({ type: CustomerStatsResponseDto })
   async getStats(@Param('businessId') businessId: string) {
     return this.customerService.getStats(businessId);
   }
@@ -163,6 +183,7 @@ export class CustomerController {
    * (no phone). Not cached: a cached copy outlived customer edits (BE-CUS-37).
    */
   @Get('insights')
+  @ApiOkResponse({ type: CustomerInsightsResponseDto })
   async getInsights(@Param('businessId') businessId: string) {
     return this.customerService.getCustomerInsights(businessId);
   }
@@ -171,6 +192,7 @@ export class CustomerController {
   @Get('export')
   @BusinessRoles(...CUSTOMER_MANAGER_ROLES)
   @Throttle({ medium: { ttl: 60_000, limit: 5 } })
+  @ApiOkResponse({ schema: { type: 'string' }, description: 'CSV' })
   async exportCsv(
     @Param('businessId') businessId: string,
     @Query() query: CustomerListQueryDto,
@@ -219,18 +241,21 @@ export class CustomerController {
   /** Possible duplicate pairs (names and last-4 only). */
   @Get('duplicates')
   @BusinessRoles(...CUSTOMER_MANAGER_ROLES)
+  @ApiOkResponse({ type: DuplicatePairsResponseDto })
   async duplicates(@Param('businessId') businessId: string) {
     return this.customerService.duplicates(businessId);
   }
 
   /** The notice shown before recording email consent, for this business. */
   @Get('consent-notice')
+  @ApiOkResponse({ type: ConsentNoticeDto })
   async consentNotice(@Param('businessId') businessId: string) {
     return this.consentService.notice(businessId);
   }
 
   @Get('merge/preview')
   @BusinessRoles(...CUSTOMER_MANAGER_ROLES)
+  @ApiOkResponse({ type: MergePreviewResponseDto })
   async mergePreview(
     @Param('businessId') businessId: string,
     @Query() query: MergePreviewQueryDto,
@@ -241,6 +266,7 @@ export class CustomerController {
   @Post('merge')
   @HttpCode(HttpStatus.OK)
   @BusinessRoles(...CUSTOMER_MANAGER_ROLES)
+  @ApiOkResponse({ type: MergeResultResponseDto })
   async merge(
     @Param('businessId') businessId: string,
     @Body() dto: MergeCustomersDto,
@@ -253,6 +279,7 @@ export class CustomerController {
 
   /** @deprecated The phone is in the URL; use `POST …/lookup`. Kept for one release. */
   @Get('search/phone/:phone')
+  @ApiOkResponse({ type: CustomerRecordResponseDto })
   async findByPhone(
     @Param('businessId') businessId: string,
     @Param('phone') phone: string,
@@ -263,6 +290,7 @@ export class CustomerController {
   /** The profile. Opening it is audited (`customer.view`) and throttled. */
   @Get(':customerId')
   @Throttle({ medium: { ttl: 60_000, limit: 60 } })
+  @ApiOkResponse({ type: CustomerProfileResponseDto })
   async findById(
     @Param('businessId') businessId: string,
     @Param('customerId', ParseUUIDPipe) customerId: string,
@@ -274,6 +302,7 @@ export class CustomerController {
   }
 
   @Get(':customerId/orders')
+  @ApiOkResponse({ type: CustomerOrdersResponseDto })
   async listOrders(
     @Param('businessId') businessId: string,
     @Param('customerId', ParseUUIDPipe) customerId: string,
@@ -283,6 +312,7 @@ export class CustomerController {
 
   /** Consent state and history; PII-free, so STAFF read it too. */
   @Get(':customerId/consents')
+  @ApiOkResponse({ type: ConsentListResponseDto })
   async listConsents(
     @Param('businessId') businessId: string,
     @Param('customerId', ParseUUIDPipe) customerId: string,
@@ -293,6 +323,7 @@ export class CustomerController {
   @Post(':customerId/consents')
   @HttpCode(HttpStatus.OK)
   @BusinessRoles(...CUSTOMER_MANAGER_ROLES)
+  @ApiOkResponse({ type: RecordConsentResponseDto })
   async recordConsent(
     @Param('businessId') businessId: string,
     @Param('customerId', ParseUUIDPipe) customerId: string,
@@ -308,6 +339,7 @@ export class CustomerController {
   @Get(':customerId/data-export')
   @BusinessRoles(...CUSTOMER_MANAGER_ROLES)
   @Throttle({ medium: { ttl: 60_000, limit: 5 } })
+  @ApiOkResponse({ type: CustomerDataExportDto })
   async dataExport(
     @Param('businessId') businessId: string,
     @Param('customerId', ParseUUIDPipe) customerId: string,
@@ -326,6 +358,7 @@ export class CustomerController {
   @Post(':customerId/erase')
   @HttpCode(HttpStatus.OK)
   @BusinessRoles(...CUSTOMER_MANAGER_ROLES)
+  @ApiOkResponse({ type: EraseResultResponseDto })
   async erase(
     @Param('businessId') businessId: string,
     @Param('customerId', ParseUUIDPipe) customerId: string,
@@ -344,6 +377,7 @@ export class CustomerController {
   }
 
   @Patch(':customerId')
+  @ApiOkResponse({ type: CustomerRecordResponseDto })
   async update(
     @Param('businessId') businessId: string,
     @Param('customerId', ParseUUIDPipe) customerId: string,

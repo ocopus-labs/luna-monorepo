@@ -645,6 +645,38 @@ export const zConsentChoiceDto = z.object({
     ])
 });
 
+export const zConsentEventDto = z.object({
+    actorName: z.string().nullable(),
+    actorRole: z.string().nullable(),
+    channel: z.string(),
+    createdAt: z.string(),
+    fromState: z.string().nullable(),
+    id: z.string(),
+    noticeVersion: z.string(),
+    source: z.string(),
+    toState: z.string()
+});
+
+export const zConsentNoticeDto = z.object({
+    text: z.string(),
+    version: z.string()
+});
+
+export const zConsentStateDto = z.object({
+    channel: z.string(),
+    noticeVersion: z.string(),
+    purpose: z.string(),
+    source: z.string(),
+    state: z.string(),
+    updatedAt: z.string(),
+    updatedByName: z.string().nullable()
+});
+
+export const zConsentListResponseDto = z.object({
+    consents: z.array(zConsentStateDto),
+    events: z.array(zConsentEventDto)
+});
+
 export const zContactDto = z.object({
     email: z.email().max(255).optional(),
     phone: z.string().max(50).optional(),
@@ -1101,7 +1133,7 @@ export const zCurrentClockResponseDto = z.object({
 
 export const zCustomerAddressDto = z.object({
     city: z.string().max(100).optional(),
-    postalCode: z.string().max(20).optional(),
+    postalCode: z.string().regex(/^\d{6}$/).optional(),
     state: z.string().max(100).optional(),
     street: z.string().max(255).optional()
 });
@@ -1109,11 +1141,62 @@ export const zCustomerAddressDto = z.object({
 export const zCreateCustomerDto = z.object({
     address: zCustomerAddressDto.optional(),
     email: z.email().max(255).optional(),
+    marketingConsent: z.boolean().optional(),
     name: z.string().max(255),
     notes: z.string().max(2000).optional(),
     phone: z.string().max(20),
-    tags: z.array(z.string()).optional(),
-    taxId: z.string().max(50).optional()
+    tags: z.array(z.string().max(40)).max(20).optional(),
+    taxId: z.string().optional()
+});
+
+export const zCustomerEmailConsentDto = z.object({
+    source: z.string(),
+    state: z.string(),
+    updatedAt: z.string()
+});
+
+export const zCustomerFiguresDto = z.object({
+    avgOrder: z.number(),
+    firstVisitAt: z.string().nullable(),
+    lastVisitAt: z.string().nullable(),
+    orders: z.number(),
+    spendNet: z.number()
+});
+
+export const zCustomerListRowDto = z.object({
+    createdAt: z.string(),
+    email: z.string().nullable(),
+    emailConsent: z.string().nullable(),
+    emailMasked: z.string(),
+    erasedAt: z.string().nullable(),
+    hasEmail: z.boolean(),
+    id: z.string(),
+    lastVisitAt: z.string().nullable(),
+    name: z.string(),
+    phone: z.string().nullable(),
+    phoneMasked: z.string(),
+    points: z.number().nullable(),
+    spendNet: z.number(),
+    status: z.string(),
+    tags: z.array(z.string()),
+    tierName: z.string().nullable(),
+    visits: z.number()
+});
+
+export const zCustomerListResponseDto = z.object({
+    contactMasked: z.boolean(),
+    customers: z.array(zCustomerListRowDto),
+    limit: z.number(),
+    loyaltyOn: z.boolean(),
+    offset: z.number(),
+    searchKind: z.string().nullable(),
+    total: z.number()
+});
+
+export const zCustomerLoyaltySummaryDto = z.object({
+    lifetimePoints: z.number(),
+    points: z.number(),
+    tierName: z.string().nullable()
 });
 
 export const zCustomerOrderItemModifierDto = z.object({
@@ -1139,14 +1222,100 @@ export const zCustomerOrderItemDto = z.object({
     quantity: z.number().gte(1).lte(50)
 });
 
+export const zCustomerOrderRowDto = z.object({
+    createdAt: z.string(),
+    id: z.string(),
+    orderNumber: z.string(),
+    orderType: z.string(),
+    paymentStatus: z.string(),
+    status: z.string(),
+    total: z.number()
+});
+
+export const zCustomerDataExportDto = z.object({
+    appointments: z.array(z.record(z.string(), z.unknown())),
+    business: z.string().nullable(),
+    consent: zConsentListResponseDto,
+    exportedAt: z.string(),
+    loyalty: z.record(z.string(), z.unknown()).nullable(),
+    orders: z.array(zCustomerOrderRowDto),
+    profile: z.record(z.string(), z.unknown())
+});
+
+export const zCustomerOrdersResponseDto = z.object({
+    orders: z.array(zCustomerOrderRowDto),
+    total: z.number()
+});
+
 export const zCustomerPaymentDto = z.object({
     amount: z.number().gte(0.01).lte(500000),
     method: z.string().max(50),
     transactionReference: z.string().max(255).optional()
 });
 
+export const zCustomerProfileRecordDto = z.object({
+    address: zCustomerAddressDto.nullable(),
+    createdAt: z.string(),
+    email: z.string().nullable(),
+    erasedAt: z.string().nullable(),
+    id: z.string(),
+    name: z.string(),
+    notes: z.string().nullable(),
+    phone: z.string().nullable(),
+    phoneMasked: z.string(),
+    status: z.string(),
+    tags: z.array(z.string()),
+    taxId: z.string().nullable(),
+    updatedAt: z.string()
+});
+
+export const zCustomerProfileResponseDto = z.object({
+    canManage: z.boolean(),
+    customer: zCustomerProfileRecordDto,
+    emailConsent: zCustomerEmailConsentDto.nullable(),
+    figures: zCustomerFiguresDto,
+    loyalty: zCustomerLoyaltySummaryDto.nullable(),
+    loyaltyOn: z.boolean()
+});
+
 export const zCustomerQuoteDto = z.object({
     items: z.array(zCustomerOrderItemDto).min(1).max(50)
+});
+
+export const zCustomerRecordDto = z.object({
+    address: zCustomerAddressDto.nullable(),
+    createdAt: z.string(),
+    email: z.string().nullable(),
+    id: z.string(),
+    name: z.string(),
+    notes: z.string().nullable(),
+    phone: z.string(),
+    restaurantId: z.string(),
+    status: z.string(),
+    tags: z.array(z.string()),
+    taxId: z.string().nullable(),
+    updatedAt: z.string()
+});
+
+export const zCustomerRecordResponseDto = z.object({
+    consentRecorded: z.boolean().optional(),
+    customer: zCustomerRecordDto,
+    message: z.string().optional()
+});
+
+export const zCustomerStatsDto = z.object({
+    active: z.number(),
+    emailSubscribers: z.number(),
+    inactive: z.number(),
+    loyaltyMembers: z.number().nullable(),
+    newThisMonth: z.number(),
+    possibleDuplicates: z.number(),
+    returning90dPct: z.number(),
+    total: z.number()
+});
+
+export const zCustomerStatsResponseDto = z.object({
+    stats: zCustomerStatsDto
 });
 
 export const zDataExportResponseDto = z.object({
@@ -1302,8 +1471,40 @@ export const zDrawerSessionResponseDto = z.object({
     session: zDrawerSessionDetailDto
 });
 
+export const zDuplicateCustomerRefDto = z.object({
+    createdAt: z.string(),
+    id: z.string(),
+    name: z.string(),
+    phoneMasked: z.string()
+});
+
+export const zDuplicatePairDto = z.object({
+    a: zDuplicateCustomerRefDto,
+    b: zDuplicateCustomerRefDto,
+    reason: z.string()
+});
+
+export const zDuplicatePairsResponseDto = z.object({
+    pairs: z.array(zDuplicatePairDto)
+});
+
 export const zEndTableSessionDto = z.object({
     notes: z.string().max(500).optional()
+});
+
+export const zEraseCustomerDto = z.object({
+    confirmName: z.string().max(255)
+});
+
+export const zEraseResultResponseDto = z.object({
+    consentsWithdrawn: z.number(),
+    customerId: z.string(),
+    deliveries: z.number(),
+    erased: z.boolean(),
+    orders: z.number(),
+    payments: z.number(),
+    pointsZeroed: z.number(),
+    receipts: z.number()
 });
 
 export const zExpectedSettingsVersionsDto = z.object({
@@ -2229,8 +2430,78 @@ export const zMenuSeedResponseDto = z.object({
     message: z.string()
 });
 
+export const zMergeBlockersDto = z.object({
+    openOrders: z.number(),
+    referralBetween: z.boolean()
+});
+
+export const zMergeFieldChoicesDto = z.object({
+    address: z.enum(['duplicate', 'survivor']).optional(),
+    email: z.enum(['duplicate', 'survivor']).optional(),
+    name: z.enum(['duplicate', 'survivor']).optional(),
+    phone: z.enum(['duplicate', 'survivor']).optional(),
+    taxId: z.enum(['duplicate', 'survivor']).optional()
+});
+
+export const zMergeCustomersDto = z.object({
+    duplicateId: z.uuid(),
+    fieldChoices: zMergeFieldChoicesDto.optional(),
+    idempotencyKey: z.string().min(8).max(100),
+    survivorId: z.uuid()
+});
+
+export const zMergeMovedDto = z.object({
+    appointments: z.number(),
+    consentChannels: z.number(),
+    loyaltyPoints: z.number(),
+    orders: z.number(),
+    recipients: z.number(),
+    referrals: z.number()
+});
+
 export const zMergeOrderDto = z.object({
     sourceOrderId: z.string()
+});
+
+export const zMergeOutcomeDto = z.object({
+    emailConsent: z.string().nullable(),
+    emailConsentFrom: z.string(),
+    orders: z.number(),
+    points: z.number(),
+    tags: z.array(z.string())
+});
+
+export const zMergeResultResponseDto = z.object({
+    mergeId: z.string(),
+    mergedId: z.string(),
+    moved: zMergeMovedDto,
+    replayed: z.boolean(),
+    survivorId: z.string()
+});
+
+export const zMergeSideDto = z.object({
+    address: zCustomerAddressDto.nullable(),
+    createdAt: z.string(),
+    email: z.string().nullable(),
+    emailConsent: z.string().nullable(),
+    id: z.string(),
+    name: z.string(),
+    notes: z.string().nullable(),
+    orders: z.number(),
+    phone: z.string(),
+    phoneMasked: z.string(),
+    points: z.number(),
+    spendNet: z.number(),
+    tags: z.array(z.string()),
+    taxId: z.string().nullable(),
+    tierName: z.string().nullable()
+});
+
+export const zMergePreviewResponseDto = z.object({
+    blockers: zMergeBlockersDto,
+    duplicate: zMergeSideDto,
+    result: zMergeOutcomeDto,
+    survivor: zMergeSideDto
 });
 
 export const zMessageFeedbackDto = z.object({
@@ -3082,6 +3353,10 @@ export const zPeakHourPointDto = z.object({
     orders: z.number()
 });
 
+export const zPhoneLookupDto = z.object({
+    phone: z.string().max(20)
+});
+
 export const zPlanFeaturesDto = z.object({
     analytics: z.enum(['basic', 'advanced']),
     api: z.boolean(),
@@ -3528,8 +3803,25 @@ export const zRecomputeAvailabilityResponseDto = z.object({
 });
 
 export const zRecordConsentDto = z.object({
-    consents: z.array(zConsentChoiceDto),
-    version: z.string().optional()
+    attestation: z.boolean().optional(),
+    channel: z.enum([
+        'email',
+        'sms',
+        'whatsapp'
+    ]),
+    noticeVersion: z.string().max(64).optional(),
+    source: z.enum([
+        'staff_in_person',
+        'staff_phone',
+        'staff_written'
+    ]).optional(),
+    state: z.enum(['granted', 'withdrawn'])
+});
+
+export const zRecordConsentResponseDto = z.object({
+    changed: z.boolean(),
+    consents: z.array(zConsentStateDto),
+    events: z.array(zConsentEventDto)
 });
 
 export const zRedeemPointsDto = z.object({
@@ -3798,6 +4090,23 @@ export const zOvertimeReportDto = z.object({
 
 export const zOvertimeReportResponseDto = z.object({
     report: zOvertimeReportDto
+});
+
+export const zSearchCustomersDto = z.object({
+    consent: z.enum([
+        'none',
+        'subscribed',
+        'unsubscribed'
+    ]).optional(),
+    limit: z.number().gte(1).lte(100).optional(),
+    offset: z.number().gte(0).optional(),
+    status: z.enum([
+        'active',
+        'inactive',
+        'erased'
+    ]).optional(),
+    tag: z.string().max(40).optional(),
+    term: z.string().max(255)
 });
 
 export const zSeatReservationDto = z.object({
@@ -4692,6 +5001,24 @@ export const zInventorySettingsResponseDto = z.object({
     version: z.number()
 });
 
+export const zTopCustomerDto = z.object({
+    id: z.string(),
+    lastOrderDate: z.string(),
+    name: z.string(),
+    orderCount: z.number(),
+    totalSpent: z.number()
+});
+
+export const zCustomerInsightsResponseDto = z.object({
+    avgClv: z.number(),
+    maxClv: z.number(),
+    newThisMonth: z.number(),
+    repeatCustomers: z.number(),
+    retentionRate: z.number(),
+    topCustomers: z.array(zTopCustomerDto),
+    totalCustomers: z.number()
+});
+
 export const zTopItemDto = z.object({
     businessName: z.string(),
     name: z.string(),
@@ -4856,8 +5183,8 @@ export const zUpdateCustomerDto = z.object({
     notes: z.string().max(2000).optional(),
     phone: z.string().max(20).optional(),
     status: z.string().optional(),
-    tags: z.array(z.string()).optional(),
-    taxId: z.string().max(50).optional()
+    tags: z.array(z.string().max(40)).max(20).optional(),
+    taxId: z.string().optional()
 });
 
 export const zUpdateDeliveryStatusDto = z.object({
@@ -5356,8 +5683,8 @@ export const zUpdateTeamMemberDto = z.object({
     ]).optional(),
     status: z.enum([
         'active',
-        'suspended',
-        'inactive'
+        'inactive',
+        'suspended'
     ]).optional()
 });
 
@@ -6450,17 +6777,27 @@ export const zCouponControllerUpdatePath = z.object({
     id: z.string()
 });
 
-export const zCustomerControllerFindAllPath = z.object({
+export const zCustomerControllerListPath = z.object({
     businessId: z.string()
 });
 
-export const zCustomerControllerFindAllQuery = z.object({
-    search: z.string(),
-    status: z.string(),
-    tags: z.string(),
-    limit: z.string(),
-    offset: z.string()
+export const zCustomerControllerListQuery = z.object({
+    status: z.enum([
+        'active',
+        'inactive',
+        'erased'
+    ]).optional(),
+    tag: z.string().max(40).optional(),
+    consent: z.enum([
+        'none',
+        'subscribed',
+        'unsubscribed'
+    ]).optional(),
+    limit: z.number().gte(1).lte(100).optional(),
+    offset: z.number().gte(0).optional()
 });
+
+export const zCustomerControllerListResponse = zCustomerListResponseDto;
 
 export const zCustomerControllerCreateBody = zCreateCustomerDto;
 
@@ -6468,23 +6805,92 @@ export const zCustomerControllerCreatePath = z.object({
     businessId: z.string()
 });
 
+export const zCustomerControllerCreateResponse = zCustomerRecordResponseDto;
+
+export const zCustomerControllerConsentNoticePath = z.object({
+    businessId: z.string()
+});
+
+export const zCustomerControllerConsentNoticeResponse = zConsentNoticeDto;
+
+export const zCustomerControllerDuplicatesPath = z.object({
+    businessId: z.string()
+});
+
+export const zCustomerControllerDuplicatesResponse = zDuplicatePairsResponseDto;
+
 export const zCustomerControllerExportCsvPath = z.object({
     businessId: z.string()
 });
 
 export const zCustomerControllerExportCsvQuery = z.object({
-    status: z.string(),
-    search: z.string()
+    status: z.enum([
+        'active',
+        'inactive',
+        'erased'
+    ]).optional(),
+    tag: z.string().max(40).optional(),
+    consent: z.enum([
+        'none',
+        'subscribed',
+        'unsubscribed'
+    ]).optional(),
+    limit: z.number().gte(1).lte(100).optional(),
+    offset: z.number().gte(0).optional()
 });
+
+/**
+ * CSV
+ */
+export const zCustomerControllerExportCsvResponse = z.string();
 
 export const zCustomerControllerGetInsightsPath = z.object({
     businessId: z.string()
 });
 
+export const zCustomerControllerGetInsightsResponse = zCustomerInsightsResponseDto;
+
+export const zCustomerControllerLookupBody = zPhoneLookupDto;
+
+export const zCustomerControllerLookupPath = z.object({
+    businessId: z.string()
+});
+
+export const zCustomerControllerLookupResponse = zCustomerRecordResponseDto;
+
+export const zCustomerControllerMergeBody = zMergeCustomersDto;
+
+export const zCustomerControllerMergePath = z.object({
+    businessId: z.string()
+});
+
+export const zCustomerControllerMergeResponse = zMergeResultResponseDto;
+
+export const zCustomerControllerMergePreviewPath = z.object({
+    businessId: z.string()
+});
+
+export const zCustomerControllerMergePreviewQuery = z.object({
+    survivorId: z.uuid(),
+    duplicateId: z.uuid()
+});
+
+export const zCustomerControllerMergePreviewResponse = zMergePreviewResponseDto;
+
+export const zCustomerControllerSearchBody = zSearchCustomersDto;
+
+export const zCustomerControllerSearchPath = z.object({
+    businessId: z.string()
+});
+
+export const zCustomerControllerSearchResponse = zCustomerListResponseDto;
+
 export const zCustomerControllerFindByPhonePath = z.object({
     businessId: z.string(),
     phone: z.string()
 });
+
+export const zCustomerControllerFindByPhoneResponse = zCustomerRecordResponseDto;
 
 export const zSegmentControllerFindAllPath = z.object({
     businessId: z.string()
@@ -6521,6 +6927,8 @@ export const zCustomerControllerGetStatsPath = z.object({
     businessId: z.string()
 });
 
+export const zCustomerControllerGetStatsResponse = zCustomerStatsResponseDto;
+
 export const zCustomerControllerDeletePath = z.object({
     businessId: z.string(),
     customerId: z.string()
@@ -6531,6 +6939,8 @@ export const zCustomerControllerFindByIdPath = z.object({
     customerId: z.string()
 });
 
+export const zCustomerControllerFindByIdResponse = zCustomerProfileResponseDto;
+
 export const zCustomerControllerUpdateBody = zUpdateCustomerDto;
 
 export const zCustomerControllerUpdatePath = z.object({
@@ -6538,10 +6948,46 @@ export const zCustomerControllerUpdatePath = z.object({
     customerId: z.string()
 });
 
-export const zCustomerControllerFindWithOrdersPath = z.object({
+export const zCustomerControllerUpdateResponse = zCustomerRecordResponseDto;
+
+export const zCustomerControllerListConsentsPath = z.object({
     businessId: z.string(),
     customerId: z.string()
 });
+
+export const zCustomerControllerListConsentsResponse = zConsentListResponseDto;
+
+export const zCustomerControllerRecordConsentBody = zRecordConsentDto;
+
+export const zCustomerControllerRecordConsentPath = z.object({
+    businessId: z.string(),
+    customerId: z.string()
+});
+
+export const zCustomerControllerRecordConsentResponse = zRecordConsentResponseDto;
+
+export const zCustomerControllerDataExportPath = z.object({
+    businessId: z.string(),
+    customerId: z.string()
+});
+
+export const zCustomerControllerDataExportResponse = zCustomerDataExportDto;
+
+export const zCustomerControllerEraseBody = zEraseCustomerDto;
+
+export const zCustomerControllerErasePath = z.object({
+    businessId: z.string(),
+    customerId: z.string()
+});
+
+export const zCustomerControllerEraseResponse = zEraseResultResponseDto;
+
+export const zCustomerControllerListOrdersPath = z.object({
+    businessId: z.string(),
+    customerId: z.string()
+});
+
+export const zCustomerControllerListOrdersResponse = zCustomerOrdersResponseDto;
 
 export const zDeliveryControllerGetActiveDeliveriesPath = z.object({
     businessId: z.string()
@@ -6785,6 +7231,8 @@ export const zBusinessControllerDisableFeatureBody = z.object({
         'inventory',
         'expenses',
         'loyalty',
+        'coupons',
+        'campaigns',
         'team',
         'analytics',
         'delivery',
@@ -6816,6 +7264,8 @@ export const zBusinessControllerEnableFeatureBody = z.object({
         'inventory',
         'expenses',
         'loyalty',
+        'coupons',
+        'campaigns',
         'team',
         'analytics',
         'delivery',
@@ -8995,8 +9445,8 @@ export const zTeamControllerFindAllPath = z.object({
 export const zTeamControllerFindAllQuery = z.object({
     status: z.enum([
         'active',
-        'suspended',
-        'inactive'
+        'inactive',
+        'suspended'
     ]).optional(),
     q: z.string().max(100).optional(),
     limit: z.number().gte(1).lte(100).optional(),

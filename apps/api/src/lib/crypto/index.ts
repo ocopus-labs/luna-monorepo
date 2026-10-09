@@ -36,3 +36,5 @@ export {
   redactCustomerCopies,
   ERASED_CUSTOMER_INFO,
 } from './customer-copies';
+export { backfillCustomerPhoneIndex } from './customer-phone-backfill';
+export type { PhoneBackfillReport } from './customer-phone-backfill';

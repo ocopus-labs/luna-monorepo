@@ -12,3 +12,4 @@ export {
 } from './merge-customers.dto';
 export { EraseCustomerDto } from './erase-customer.dto';
 export { PhoneLookupDto } from './phone-lookup.dto';
+export * from './customer-response.dto';
