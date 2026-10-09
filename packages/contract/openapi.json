@@ -26910,6 +26910,24 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "description": "The same filters as the stock list, so the file holds what's on screen.",
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
           }
         ],
         "responses": {
