@@ -14,6 +14,7 @@
     type PosMenu,
   } from '@ocopus/client-core';
   import {
+    Badge,
     Button,
     CategoryChip,
     DropdownMenu,
@@ -63,6 +64,8 @@
     onFavorite: (item: PosItem, on: boolean) => void;
     onToggleAvailability: (item: PosItem) => void;
     gridRef?: HTMLElement | null;
+    /** Stock words for a tile ("Out · stock", "5 left"), when inventory is on. */
+    stockOf?: (itemId: string) => { tone: 'out' | 'low'; text: string } | null;
   }
 
   let {
@@ -83,6 +86,7 @@
     onFavorite,
     onToggleAvailability,
     gridRef = $bindable(null),
+    stockOf = () => null,
   }: Props = $props();
 
   const tabs = $derived(posTabs(menu, favorites));
@@ -386,9 +390,11 @@
                   >
                 </span>
                 <span class="text-[0.8125rem] text-muted-foreground">
-                  {#if !item.isAvailable}Sold out{:else if q.text}{q.text === 'from'
-                      ? 'Choose size'
-                      : q.text}{/if}
+                  {#if !item.isAvailable}Sold out{:else if stockOf(item.id)}<span
+                      class={stockOf(item.id)?.tone === 'out'
+                        ? 'font-medium text-warning-soft-foreground'
+                        : 'text-foreground'}>{stockOf(item.id)?.text}</span
+                    >{:else if q.text}{q.text === 'from' ? 'Choose size' : q.text}{/if}
                 </span>
               </span>
               {#if item.isAvailable && !(plain && count > 0)}
@@ -450,6 +456,7 @@
             >
               {#snippet leading()}<VegMark veg={item.isVegetarian} />{/snippet}
               {#snippet actions()}{@render tileMenu(item)}{/snippet}
+              {#snippet badge()}{@render stockBadge(item)}{/snippet}
             </ItemTile>
           </div>
         {/if}
@@ -457,6 +464,13 @@
     </div>
   {/if}
 </div>
+
+{#snippet stockBadge(item: PosItem)}
+  {@const st = item.isAvailable ? stockOf(item.id) : null}
+  {#if st}
+    <Badge tone={st.tone === 'out' ? 'warning' : 'neutral'} class="h-5 px-2">{st.text}</Badge>
+  {/if}
+{/snippet}
 
 <style>
   .pos-fade-edges {

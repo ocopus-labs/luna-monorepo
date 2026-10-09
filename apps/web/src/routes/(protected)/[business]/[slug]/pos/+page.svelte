@@ -31,6 +31,7 @@
     <PosRegister
       page={pos}
       tenders={data.tenders}
+      stockOn={data.stock === true}
       initialTableId={tableParam}
       initialRoundOrderId={addToParam}
       nav={data.outcome === 'ok' && data.nav ? data.nav : { groups: [], bottom: [] }}

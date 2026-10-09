@@ -68,6 +68,7 @@
       : null,
   );
   const dropped = $derived((page.url.searchParams.get('dropped') ?? '').split(',').filter(Boolean));
+  const recipeUnsaved = $derived(page.url.searchParams.get('recipe'));
 </script>
 
 <svelte:head><title>{item.data?.name ?? 'Item'} · Menu · {catalog.businessName}</title></svelte:head
@@ -111,6 +112,7 @@
           defaultTaxRate={tax.data?.enabled ? tax.data.defaultTaxRate : null}
           knownItemIds={known.data ? new Set(known.data.items.map((i) => i.id)) : null}
           {dropped}
+          {recipeUnsaved}
         />
       {:else if categories.isError}
         <StateNotice

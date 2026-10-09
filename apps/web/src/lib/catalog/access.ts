@@ -1,5 +1,6 @@
 import type { BusinessContext } from '@ocopus/client-core';
 import type { CapabilityReason } from '@ocopus/domain';
+import type { InventoryAccess } from '$lib/inventory/access';
 import { tenantBase } from '$lib/tenant/paths';
 
 /**
@@ -42,12 +43,15 @@ export interface CatalogPage {
   readonly base: string;
   readonly currency: string;
   readonly access: CatalogAccess;
+  /** Inventory flags when the feature is on; null hides recipes, food cost and stock (D24). */
+  readonly stock: InventoryAccess | null;
 }
 
 export function catalogPage(data: {
   outcome: string;
   context?: BusinessContext;
   catalog?: CatalogAccess | null;
+  inventory?: InventoryAccess | null;
 }): CatalogPage | null {
   if (data.outcome !== 'ok' || !data.context || !data.catalog) return null;
   const b = data.context.business;
@@ -59,6 +63,7 @@ export function catalogPage(data: {
     base: `${tenant}/menu`,
     currency: b.currency,
     access: data.catalog,
+    stock: data.inventory ?? null,
   };
 }
 

@@ -96,6 +96,20 @@ export const ERROR_HANDLERS = {
   PLAN_FEATURE_REQUIRED: { kind: 'plan-required' },
   // Business create at the plan's location limit (PRD 02 ONB-FR-02).
   LOCATION_LIMIT_REACHED: { kind: 'plan-required' },
+  // Inventory (inventory-brief §7). Shown where the action was taken; the
+  // server message names the item, unit or reason.
+  ITEM_OUT_OF_STOCK: { kind: 'conflict' },
+  UNIT_INCOMPATIBLE: { kind: 'validation' },
+  UNIT_FAMILY_LOCKED: { kind: 'inline' },
+  RECIPE_INGREDIENT_INVALID: { kind: 'validation' },
+  RECIPE_OPTION_INVALID: { kind: 'validation' },
+  INVENTORY_ITEM_INVALID: { kind: 'validation' },
+  STOCK_ACTION_NOT_ALLOWED: { kind: 'inline' },
+  REASON_REQUIRED: { kind: 'validation' },
+  STOCK_WOULD_GO_NEGATIVE: { kind: 'inline' },
+  STOCK_UNTRACKED: { kind: 'inline' },
+  RECEIVE_DUPLICATE_LINE: { kind: 'validation' },
+  PO_STATUS_CHANGED: { kind: 'conflict' },
   FEATURE_DISABLED: { kind: 'feature-disabled' },
   FEATURE_GRACE_READONLY: { kind: 'grace-readonly' },
   RATE_LIMITED: { kind: 'rate-limited' },
