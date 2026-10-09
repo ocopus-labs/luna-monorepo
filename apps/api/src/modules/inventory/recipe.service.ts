@@ -243,7 +243,6 @@ export class RecipeService {
     const flags = await loadInventoryFlags(this.prisma, restaurantId);
     const target = flags.settings.foodCostTargetPct;
     const price = dec(item.price ?? 0);
-    let recipes = own;
     // A combo without its own recipe costs as its components.
     const base = own.find((r) => r.ownerType === 'catalog_item' && !r.optionId);
     let foodCost = ZERO;
@@ -259,7 +258,7 @@ export class RecipeService {
       );
       source = 'recipe';
     } else if (item.isCombo && item.comboComponents?.length) {
-      recipes = await loadCatalogRecipes(this.prisma, restaurantId, {
+      const recipes = await loadCatalogRecipes(this.prisma, restaurantId, {
         menuItemIds: item.comboComponents.map((c) => c.menuItemId),
         optionIds: [],
       });
