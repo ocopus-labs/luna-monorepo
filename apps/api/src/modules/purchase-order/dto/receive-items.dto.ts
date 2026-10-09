@@ -36,7 +36,7 @@ export class ReceiveItemDto {
    * receive at the PO price). Updates the weighted average.
    */
   @IsOptional()
-  @IsNumber({ maxDecimalPlaces: 2 })
+  @IsNumber({ maxDecimalPlaces: 4 })
   @Min(0)
   @Max(10_000_000)
   @Type(() => Number)

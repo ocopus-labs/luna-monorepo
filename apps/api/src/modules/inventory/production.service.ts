@@ -326,7 +326,7 @@ export class ProductionService {
         if (!same) {
           const recipe = existing
             ? await tx.recipe.update({
-                where: { id: existing.id },
+                where: { id: existing.id, restaurantId },
                 data: {
                   yieldBase: yieldBase.toFixed(3),
                   version: { increment: 1 },

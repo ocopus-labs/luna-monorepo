@@ -110,6 +110,13 @@ export function registerPurchaseOrderTools(server: McpServer, ctx: McpContext) {
           .optional()
           .describe('Expected delivery date as an ISO date string'),
         notes: z.string().max(500).optional().describe('Free-text notes'),
+        idempotencyKey: z
+          .string()
+          .max(100)
+          .optional()
+          .describe(
+            'Any unique string for this action; send the same one again when retrying so it is not done twice',
+          ),
         items: z
           .array(
             z.object({
@@ -129,10 +136,17 @@ export function registerPurchaseOrderTools(server: McpServer, ctx: McpContext) {
           .min(1)
           .describe('Line items on the purchase order'),
       },
-      async ({ supplierId, orderDate, expectedDate, notes, items }) => {
+      async ({
+        supplierId,
+        orderDate,
+        expectedDate,
+        notes,
+        items,
+        idempotencyKey,
+      }) => {
         const result = await ctx.purchaseOrderService.create(
           ctx.businessId,
-          { supplierId, orderDate, expectedDate, notes, items },
+          { supplierId, orderDate, expectedDate, notes, items, idempotencyKey },
           agentActor(ctx),
         );
         await ctx.audit('purchase_order.create', 'purchase_order', null, {
@@ -203,6 +217,13 @@ export function registerPurchaseOrderTools(server: McpServer, ctx: McpContext) {
       'Record received quantities against a sent purchase order. IRREVERSIBLE: raises inventory stock levels and writes stock transactions that cannot be undone through this API.',
       {
         poId: z.string().describe('The purchase order UUID'),
+        idempotencyKey: z
+          .string()
+          .max(100)
+          .optional()
+          .describe(
+            'Any unique string for this action; send the same one again when retrying so it is not done twice',
+          ),
         items: z
           .array(
             z.object({
@@ -234,11 +255,11 @@ export function registerPurchaseOrderTools(server: McpServer, ctx: McpContext) {
           .min(1)
           .describe('Line items being received'),
       },
-      async ({ poId, items }) => {
+      async ({ poId, items, idempotencyKey }) => {
         const result = await ctx.purchaseOrderService.receiveItems(
           ctx.businessId,
           poId,
-          { items },
+          { items, idempotencyKey },
           agentActor(ctx),
         );
         await ctx.audit(

@@ -2733,7 +2733,7 @@ model PurchaseOrder {
   /// Business-tz calendar date.
   orderDate      DateTime  @map("order_date") @db.Date
   expectedDate   DateTime? @map("expected_date") @db.Date
-  totalAmount    Decimal   @default(0) @map("total_amount") @db.Decimal(10, 2)
+  totalAmount    Decimal   @default(0) @map("total_amount") @db.Decimal(14, 2)
   notes          String?
   createdBy      String    @map("created_by")
   idempotencyKey String?   @map("idempotency_key")
@@ -2769,7 +2769,7 @@ model PurchaseOrderItem {
   /// In `unit` (the purchase unit: 4 bags).
   quantity         Decimal   @db.Decimal(10, 3)
   /// Per `unit`.
-  unitPrice        Decimal   @map("unit_price") @db.Decimal(10, 2)
+  unitPrice        Decimal   @map("unit_price") @db.Decimal(14, 4)
   /// In `unit`.
   receivedQuantity Decimal   @default(0) @map("received_quantity") @db.Decimal(10, 3)
   /// The unit the line was ordered in, and base units in one of it (fixed at creation).
@@ -2825,13 +2825,13 @@ model PurchaseReceiptLine {
   qty                 Decimal           @db.Decimal(14, 3)
   qtyBase             Decimal           @map("qty_base") @db.Decimal(14, 3)
   /// Per purchase unit, as billed.
-  unitCost            Decimal           @map("unit_cost") @db.Decimal(14, 2)
+  unitCost            Decimal           @map("unit_cost") @db.Decimal(14, 4)
   unitCostBase        Decimal           @map("unit_cost_base") @db.Decimal(14, 6)
   value               Decimal           @db.Decimal(14, 2)
   /// The line's received total after this receive, base units.
   receivedTotalBase   Decimal           @map("received_total_base") @db.Decimal(14, 3)
   /// (received total - ordered) / ordered x 100, 2 dp.
-  variancePct         Decimal           @map("variance_pct") @db.Decimal(7, 2)
+  variancePct         Decimal           @map("variance_pct") @db.Decimal(9, 2)
   /// within, short_open, short_closed, over
   verdict             String
   reasonCode          String?           @map("reason_code")

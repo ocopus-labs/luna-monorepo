@@ -43,7 +43,10 @@ import {
   emitCatalogStockState,
   type CatalogStockStateChange,
 } from 'src/lib/events/inventory.events';
-import { isUniqueViolation } from 'src/lib/common/utils/idempotency.util';
+import {
+  isUniqueViolation,
+  requestFingerprint,
+} from 'src/lib/common/utils/idempotency.util';
 import { businessFinanceContext } from 'src/lib/common/utils/finance-range.util';
 import { formatDateOnlyInTz } from 'src/lib/common/utils/date.util';
 import type {
@@ -1284,15 +1287,33 @@ export class InventoryService {
 
     const keyOf = (id: string) =>
       dto.idempotencyKey ? `scan:${dto.idempotencyKey}:${id}` : null;
-    if (dto.idempotencyKey) {
-      const prior = await this.prisma.stockTransaction.count({
+    // The body's fingerprint rides on every row of the receive (source_id),
+    // so a retry is told apart from a different request under the same key.
+    const requestHash = requestFingerprint({
+      items: dto.items,
+      note: dto.note ?? null,
+    });
+    const replayOf = async () => {
+      if (!dto.idempotencyKey) return null;
+      const prior = await this.prisma.stockTransaction.findMany({
         where: {
           restaurantId,
-          idempotencyKey: { in: ids.map((id) => keyOf(id)!) },
+          idempotencyKey: { startsWith: `scan:${dto.idempotencyKey}:` },
         },
+        select: { sourceId: true },
       });
-      if (prior) return { received: 0, errors, idempotentReplay: true };
-    }
+      if (!prior.length) return null;
+      if (prior.some((r) => r.sourceId !== requestHash)) {
+        throw new ConflictException({
+          code: 'IDEMPOTENCY_KEY_REUSED',
+          message:
+            'This scan key was already used for different scans. Start a new receive.',
+        });
+      }
+      return { received: prior.length, errors, idempotentReplay: true };
+    };
+    const prior = await replayOf();
+    if (prior) return prior;
     const flags = await loadInventoryFlags(this.prisma, restaurantId);
     let changes: CatalogStockStateChange[];
     try {
@@ -1309,6 +1330,7 @@ export class InventoryService {
             reason: note ?? 'Barcode scan',
             performedById: actor.userId,
             performedBy: actor.name,
+            sourceId: requestHash,
             idempotencyKey: keyOf(id),
           })),
         );
@@ -1337,7 +1359,8 @@ export class InventoryService {
     } catch (err) {
       // Two sends of one key at once: the loser hits the unique index.
       if (dto.idempotencyKey && isUniqueViolation(err)) {
-        return { received: 0, errors, idempotentReplay: true };
+        const raced = await replayOf();
+        if (raced) return raced;
       }
       throw err;
     }

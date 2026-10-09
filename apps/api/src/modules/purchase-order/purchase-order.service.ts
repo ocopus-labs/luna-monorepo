@@ -30,6 +30,7 @@ import {
   receiveVerdict,
   roundCost,
   roundMoney,
+  roundPrice,
   roundQty,
   unitFactor,
   ZERO,
@@ -131,6 +132,14 @@ const nested = <T extends { restaurantId: string }>(
   return rest;
 };
 
+/** A line to resolve: a DTO line, or an internal one with a Decimal quantity. */
+type PoLineInput = Omit<CreatePurchaseOrderItemDto, 'quantity'> & {
+  quantity: number | Decimal;
+};
+
+/** The most one PO may total (the `total_amount` column, 14,2). */
+const MAX_PO_TOTAL = '999999999999.99';
+
 const dateKey = (d: Date | null): string | null =>
   d ? d.toISOString().slice(0, 10) : null;
 
@@ -186,7 +195,7 @@ export class PurchaseOrderService {
       closedShort: l.closedShort,
       closeReason: l.closeReason,
       closeNote: l.closeNote,
-      unitPrice: canSeeCost ? dec(l.unitPrice).toFixed(2) : null,
+      unitPrice: canSeeCost ? dec(l.unitPrice).toFixed(4) : null,
       lineTotal: canSeeCost
         ? roundMoney(dec(l.quantity).mul(dec(l.unitPrice))).toFixed(2)
         : null,
@@ -218,7 +227,7 @@ export class PurchaseOrderService {
         verdict: l.verdict as ReceiveVerdict,
         reasonCode: l.reasonCode,
         note: l.note,
-        unitCost: canSeeCost ? dec(l.unitCost).toFixed(2) : null,
+        unitCost: canSeeCost ? dec(l.unitCost).toFixed(4) : null,
         value: canSeeCost ? dec(l.value).toFixed(2) : null,
       })),
     };
@@ -319,7 +328,7 @@ export class PurchaseOrderService {
   private async resolveLines(
     db: Pick<Prisma.TransactionClient, 'inventoryItem'>,
     restaurantId: string,
-    items: readonly CreatePurchaseOrderItemDto[],
+    items: readonly PoLineInput[],
   ) {
     const ids = [...new Set(items.map((i) => i.inventoryItemId))];
     const found = await db.inventoryItem.findMany({
@@ -374,16 +383,23 @@ export class PurchaseOrderService {
         (u) => u.name.trim().toLowerCase() === unit.toLowerCase(),
       );
       const qty = roundQty(dec(it.quantity));
+      if (roundQty(qty.mul(factor)).lte(0)) {
+        throw new UnprocessableEntityException({
+          code: 'UNIT_INCOMPATIBLE',
+          message: 'That quantity is too small for this unit.',
+          details: { index, field: 'quantity' },
+        });
+      }
       const price =
         it.unitPrice != null
-          ? roundMoney(dec(it.unitPrice))
-          : roundMoney(dec(item.avgCostBase).mul(factor));
+          ? roundPrice(dec(it.unitPrice))
+          : roundPrice(dec(item.avgCostBase).mul(factor));
       total = total.add(roundMoney(qty.mul(price)));
       return {
         restaurantId,
         inventoryItemId: item.id,
         quantity: qty.toFixed(3),
-        unitPrice: price.toFixed(2),
+        unitPrice: price.toFixed(4),
         receivedQuantity: '0',
         unit: custom
           ? custom.name
@@ -395,6 +411,13 @@ export class PurchaseOrderService {
         sortOrder: index,
       };
     });
+    if (total.gt(MAX_PO_TOTAL)) {
+      throw new UnprocessableEntityException({
+        code: 'INVENTORY_ITEM_INVALID',
+        message: 'This order is too large for one purchase order. Split it.',
+        details: { field: 'items' },
+      });
+    }
     return { lines, totalAmount: roundMoney(total).toFixed(2) };
   }
 
@@ -540,6 +563,7 @@ export class PurchaseOrderService {
     businessId: string,
     dto: CreatePurchaseOrderDto,
     actor: PurchaseActor,
+    attempt = 0,
   ): Promise<{ purchaseOrder: PurchaseOrderDto; idempotentReplay?: boolean }> {
     const requestHash = requestFingerprint(dto);
     if (dto.idempotencyKey) {
@@ -637,7 +661,11 @@ export class PurchaseOrderService {
           );
           if (prior) return prior;
         }
-        return this.create(businessId, dto, actor);
+        if (attempt < 3) return this.create(businessId, dto, actor, attempt + 1);
+        throw new ConflictException({
+          code: 'PO_STATUS_CHANGED',
+          message: 'Another purchase order was saved at the same moment. Try again.',
+        });
       }
       throw err;
     }
@@ -1057,7 +1085,7 @@ export class PurchaseOrderService {
               });
             }
           }
-          const unitCost = roundMoney(dec(r.unitCost ?? line.unitPrice));
+          const unitCost = roundPrice(dec(r.unitCost ?? line.unitPrice));
           const unitCostBase = roundCost(unitCost.div(factor));
           const value = roundMoney(qty.mul(unitCost));
           const closes = v.closes;
@@ -1085,7 +1113,8 @@ export class PurchaseOrderService {
               }),
             },
           });
-          await tx.purchaseReceiptLine.create({
+          const receiptLine = await tx.purchaseReceiptLine.create({
+            select: { id: true },
             data: {
               restaurantId: businessId,
               receiptId: receipt.id,
@@ -1093,7 +1122,7 @@ export class PurchaseOrderService {
               inventoryItemId: line.inventoryItemId,
               qty: qty.toFixed(3),
               qtyBase: qtyBase.toFixed(3),
-              unitCost: unitCost.toFixed(2),
+              unitCost: unitCost.toFixed(4),
               unitCostBase: unitCostBase.toFixed(6),
               value: value.toFixed(2),
               receivedTotalBase: v.receivedTotalBase.toFixed(3),
@@ -1110,7 +1139,7 @@ export class PurchaseOrderService {
             qtyBase,
             unitCostBase,
             sourceType: 'po_receipt_line',
-            sourceId: line.id,
+            sourceId: receiptLine.id,
             reason: `Received on ${po.orderNumber}`,
             reference: poId,
             withinTolerance: v.verdict === 'within',
@@ -1413,6 +1442,7 @@ export class PurchaseOrderService {
             displayUnit: true,
             baseUnit: true,
             isActive: true,
+            units: { select: { name: true, factorBase: true } },
           },
         },
         supplier: { select: { id: true, status: true } },
@@ -1435,6 +1465,7 @@ export class PurchaseOrderService {
         where: {
           restaurantId: businessId,
           inventoryItemId: { in: businessRules.map((r) => r.inventoryItemId) },
+          closedAt: null,
           purchaseOrder: {
             restaurantId: businessId,
             status: {
@@ -1449,13 +1480,19 @@ export class PurchaseOrderService {
         select: { inventoryItemId: true },
       });
       const onOrder = new Set(open.map((o) => o.inventoryItemId));
-      const groups = new Map<string, CreatePurchaseOrderItemDto[]>();
+      const groups = new Map<string, PoLineInput[]>();
       for (const rule of businessRules) {
-        const factor =
-          unitFactor(
-            rule.inventoryItem.displayUnit,
-            rule.inventoryItem.baseUnit as BaseUnit,
-          ) ?? dec(1);
+        const factor = unitFactor(
+          rule.inventoryItem.displayUnit,
+          rule.inventoryItem.baseUnit as BaseUnit,
+          rule.inventoryItem.units,
+        );
+        if (!factor) {
+          this.logger.warn(
+            `Auto-reorder skipped item ${rule.inventoryItemId}: unknown display unit ${rule.inventoryItem.displayUnit}`,
+          );
+          continue;
+        }
         const pointBase = dec(rule.reorderPoint).mul(factor);
         if (dec(rule.inventoryItem.stockBase).gt(pointBase)) continue;
         if (onOrder.has(rule.inventoryItemId)) {
@@ -1469,7 +1506,7 @@ export class PurchaseOrderService {
         const list = groups.get(supplierKey) ?? [];
         list.push({
           inventoryItemId: rule.inventoryItemId,
-          quantity: dec(rule.reorderQuantity).toNumber(),
+          quantity: dec(rule.reorderQuantity),
           unit: rule.inventoryItem.displayUnit,
         });
         groups.set(supplierKey, list);
@@ -1499,7 +1536,7 @@ export class PurchaseOrderService {
   private async createAutoReorderDraft(
     businessId: string,
     supplierId: string | null,
-    items: CreatePurchaseOrderItemDto[],
+    items: PoLineInput[],
   ) {
     const timeZone = await this.timeZoneOf(businessId);
     await this.prisma.$transaction(async (tx) => {

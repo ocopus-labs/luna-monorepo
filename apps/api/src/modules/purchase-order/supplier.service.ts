@@ -264,7 +264,19 @@ export class SupplierService {
           details: { purchaseOrders: pos, reorderRules: rules },
         });
       }
-      await tx.supplier.deleteMany({ where: { id, restaurantId } });
+      await tx.supplier
+        .deleteMany({ where: { id, restaurantId } })
+        .catch((err: unknown) => {
+          // A PO named it after the count (the FK is RESTRICT).
+          if ((err as { code?: string })?.code === 'P2003') {
+            throw new ConflictException({
+              code: 'SUPPLIER_HAS_PURCHASE_ORDERS',
+              message: `${row.name} is now on a purchase order. Archive it instead.`,
+              details: { purchaseOrders: 1, reorderRules: 0 },
+            });
+          }
+          throw err;
+        });
       await tx.auditLog.create({
         data: {
           restaurantId,
