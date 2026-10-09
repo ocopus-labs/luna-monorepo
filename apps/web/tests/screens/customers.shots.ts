@@ -175,7 +175,7 @@ const shots: Shot[] = [
     widths: [375, 1280],
     as: 'manager',
     act: async (p, c) => {
-      await p.route('**/customers?*', (r) => setTimeout(() => void r.continue(), 15_000));
+      await p.route('**/customers?*', (r) => setTimeout(() => void r.continue().catch(() => {}), 15_000));
       await p.goto(`${list(c)}?status=active`);
       await p.waitForTimeout(800);
     },

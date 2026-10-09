@@ -43,6 +43,7 @@
     consentRowState,
     contactText,
     day,
+    formatPhone,
     money,
     orderStatusLabel,
     orderTypeLabel,
@@ -291,7 +292,7 @@
             </div>
           {/if}
         </div>
-        <dl class="grid grid-cols-3 gap-x-4 gap-y-3 pt-1 sm:grid-cols-5">
+        <dl class="grid grid-cols-3 gap-x-4 gap-y-3 pt-1">
           {#snippet fig(label: string, value: string)}
             <div class="flex min-w-0 flex-col gap-0.5">
               <dt class="text-xs text-muted-foreground">{label}</dt>
@@ -328,13 +329,14 @@
                         {value}
                         aria-label="Copy {label.toLowerCase()}"
                         variant="ghost"
-                        size="icon-sm"
+                        size="sm"
+                        class="shrink-0 px-2"
                       />
                     {/if}
                   </dd>
                 </div>
               {/snippet}
-              {@render contact('Phone', contactText(c.phone) ?? (c.phoneMasked || null), true)}
+              {@render contact('Phone', formatPhone(contactText(c.phone)) ?? (c.phoneMasked || null), true)}
               {@render contact('Email', contactText(c.email), true)}
               {@render contact('Address', address)}
               {#if c.taxId}{@render contact('GSTIN', contactText(c.taxId), true)}{/if}

@@ -53,3 +53,13 @@ export function customerInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   return ((parts[0]?.[0] ?? '') + (parts.length > 1 ? (parts.at(-1)?.[0] ?? '') : '')).toUpperCase() || '?';
 }
+
+/**
+ * A phone for reading: Indian E.164 grouped as `+91 98765 43210`; anything
+ * else is returned unchanged (masked forms, other countries).
+ */
+export function formatPhone(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const m = /^\+91(\d{5})(\d{5})$/.exec(value);
+  return m ? `+91 ${m[1]} ${m[2]}` : value;
+}

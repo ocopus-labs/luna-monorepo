@@ -256,10 +256,10 @@
           </div>
         {/snippet}
         {@render line('Orders', `${pv.survivor.orders} + ${pv.duplicate.orders} → ${pv.result.orders}`)}
-        {@render line(
+        {#if pv.survivor.points || pv.duplicate.points}{@render line(
           'Points',
           `${formatPoints(pv.survivor.points)} + ${formatPoints(pv.duplicate.points)} → ${formatPoints(pv.result.points)}`,
-        )}
+        )}{/if}
         {#if pv.survivor.tierName || pv.duplicate.tierName}
           {@render line('Tier', 'The higher of the two')}
         {/if}

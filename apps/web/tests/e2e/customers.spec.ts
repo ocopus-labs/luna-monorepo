@@ -19,6 +19,8 @@ test.beforeAll(async () => {
 
 const list = () => `${f.host.business.base}/customers`;
 const local10 = (e164: string) => e164.slice(3);
+/** How the UI groups an Indian number: `+91 98765 43210`. */
+const shown = (e164: string) => `+91 ${e164.slice(3, 8)} ${e164.slice(8)}`;
 
 /** One sign-in per user for the whole file (sign-in is rate limited). */
 const sessions = new Map<string, Awaited<ReturnType<BrowserContext['cookies']>>>();
@@ -50,13 +52,13 @@ test('STAFF: masked list, full phone on an opened profile, no manager actions', 
   await expect(page.getByRole('heading', { name: 'Customers', level: 1 })).toBeVisible();
   await expect(page.getByText(/partly hidden in the list/)).toBeVisible();
   const table = page.locator('table');
-  await expect(table.getByText(f.asha.phone)).toHaveCount(0);
+  await expect(table.getByText(shown(f.asha.phone))).toHaveCount(0);
   await expect(table.getByText('•••• 3210').first()).toBeVisible();
   await expect(page.getByRole('button', { name: 'More customer actions' })).toHaveCount(0);
 
   await table.getByRole('button', { name: /^Ravi Kumar/ }).click();
   const sheet = page.getByRole('dialog', { name: 'Ravi Kumar' });
-  await expect(sheet.getByText(f.ravi.phone)).toBeVisible();
+  await expect(sheet.getByText(shown(f.ravi.phone))).toBeVisible();
   await expect(sheet.getByRole('button', { name: /More for/ })).toHaveCount(0);
   await expect(sheet.getByRole('button', { name: 'Record consent' })).toHaveCount(0);
   await expectNoA11yViolations(page);

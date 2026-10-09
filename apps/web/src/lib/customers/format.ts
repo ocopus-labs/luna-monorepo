@@ -3,6 +3,7 @@ import {
   consentSourceLabel,
   contactText,
   formatDate,
+  formatPhone,
   formatMoney,
 } from '@ocopus/client-core';
 import type { ConsentRowState } from '@ocopus/ui';
@@ -34,11 +35,11 @@ export function consentDetail(
   return `since ${day(c.updatedAt, p)}${by} (${consentSourceLabel(c.source)})`;
 }
 
-export { consentDisplay, contactText };
+export { consentDisplay, contactText, formatPhone };
 
 /** Phone for a row: full for managers, masked for STAFF, "—" when none. */
 export function phoneCell(row: { phone: string | null; phoneMasked: string }): string {
-  return contactText(row.phone) ?? (row.phoneMasked || '—');
+  return formatPhone(contactText(row.phone)) ?? (row.phoneMasked || '—');
 }
 
 /** An order type in words. */

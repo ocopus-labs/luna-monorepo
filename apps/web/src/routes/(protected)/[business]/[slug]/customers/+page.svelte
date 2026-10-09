@@ -224,8 +224,8 @@
   </div>
 {:else}
   <div class="flex flex-col gap-6 pb-24 sm:pb-8">
-    <header class="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-      <div class="flex min-w-0 flex-col gap-1">
+    <header class="flex items-start justify-between gap-4 sm:items-end">
+      <div class="flex min-w-0 flex-1 flex-col gap-1">
         <h1 class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground">
           {noun}
         </h1>
@@ -233,7 +233,7 @@
           Who they are, what they’ve had, and whether they said yes to hearing from you.
         </p>
       </div>
-      <div class="flex items-center gap-2">
+      <div class="flex shrink-0 items-center gap-2">
         {#if exportHref || access.duplicates}
           <DropdownMenu.Root>
             <DropdownMenu.Trigger>
@@ -411,7 +411,7 @@
                   <th scope="col" class="py-2 pr-3 font-medium">Phone</th>
                   <th scope="col" class="py-2 pr-3 font-medium">Last visit</th>
                   <th scope="col" class="py-2 pr-3 text-right font-medium max-lg:hidden">Visits</th>
-                  <th scope="col" class="py-2 pr-3 text-right font-medium">Spend</th>
+                  <th scope="col" class="py-2 pr-6 text-right font-medium">Spend</th>
                   {#if d.loyaltyOn}
                     <th scope="col" class="py-2 pr-3 text-right font-medium">Points</th>
                     <th scope="col" class="py-2 pr-3 font-medium max-lg:hidden">Tier</th>
@@ -456,7 +456,7 @@
                     <td class="py-3 pr-3 text-right text-muted-foreground tabular-nums max-lg:hidden"
                       >{row.visits}</td
                     >
-                    <td class="py-3 pr-3 text-right font-medium text-foreground tabular-nums"
+                    <td class="py-3 pr-6 text-right font-medium text-foreground tabular-nums"
                       >{money(row.spendNet, p.currency)}</td
                     >
                     {#if d.loyaltyOn}
