@@ -6169,14 +6169,14 @@ export const zInventoryControllerFindAllPath = z.object({
 });
 
 export const zInventoryControllerFindAllQuery = z.object({
-    category: z.string(),
-    status: z.string(),
-    kind: z.string(),
-    q: z.string(),
-    active: z.string(),
-    lowStock: z.string(),
-    limit: z.string(),
-    offset: z.string()
+    category: z.string().max(50).optional(),
+    status: z.string().optional(),
+    kind: z.string().optional(),
+    q: z.string().max(100).optional(),
+    active: z.string().optional(),
+    lowStock: z.string().optional(),
+    limit: z.string().optional(),
+    offset: z.string().optional()
 });
 
 export const zInventoryControllerFindAllResponse = zInventoryListResponseDto;
@@ -6194,7 +6194,7 @@ export const zInventoryControllerGetExpiringPath = z.object({
 });
 
 export const zInventoryControllerGetExpiringQuery = z.object({
-    days: z.string()
+    days: z.string().optional()
 });
 
 export const zInventoryControllerExportInventoryPath = z.object({
@@ -6202,8 +6202,8 @@ export const zInventoryControllerExportInventoryPath = z.object({
 });
 
 export const zInventoryControllerExportInventoryQuery = z.object({
-    category: z.string(),
-    status: z.string()
+    category: z.string().max(50).optional(),
+    status: z.string().optional()
 });
 
 export const zInventoryControllerLookupByBarcodePath = z.object({
@@ -6290,9 +6290,9 @@ export const zInventoryControllerGetMovementsPath = z.object({
 });
 
 export const zInventoryControllerGetMovementsQuery = z.object({
-    limit: z.string(),
-    offset: z.string(),
-    kind: z.string()
+    limit: z.string().optional(),
+    offset: z.string().optional(),
+    kind: z.string().max(30).optional()
 });
 
 export const zInventoryControllerGetMovementsResponse = zStockMovementListResponseDto;
@@ -6321,8 +6321,9 @@ export const zInventoryControllerGetTransactionHistoryPath = z.object({
 });
 
 export const zInventoryControllerGetTransactionHistoryQuery = z.object({
-    limit: z.string(),
-    offset: z.string()
+    limit: z.string().optional(),
+    offset: z.string().optional(),
+    kind: z.string().max(30).optional()
 });
 
 export const zInventoryControllerGetTransactionHistoryResponse = zStockMovementListResponseDto;

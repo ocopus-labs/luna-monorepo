@@ -161,6 +161,11 @@ CREATE TABLE IF NOT EXISTS "recipes" (
     CONSTRAINT "recipes_prep_item_fkey" FOREIGN KEY ("restaurant_id", "inventory_item_id")
         REFERENCES "inventory_items"("restaurant_id", "id") ON DELETE CASCADE ON UPDATE CASCADE
 );
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'recipes_restaurant_id_id_key') THEN
+        ALTER TABLE "recipes" ADD CONSTRAINT "recipes_restaurant_id_id_key" UNIQUE ("restaurant_id", "id");
+    END IF;
+END $$;
 CREATE UNIQUE INDEX IF NOT EXISTS "recipes_owner_key"
     ON "recipes"("restaurant_id", "owner_type", "menu_item_id", "option_id") NULLS NOT DISTINCT;
 CREATE UNIQUE INDEX IF NOT EXISTS "recipes_prep_item_key"
@@ -181,8 +186,9 @@ CREATE TABLE IF NOT EXISTS "recipe_lines" (
     CONSTRAINT "recipe_lines_pkey" PRIMARY KEY ("id"),
     CONSTRAINT "recipe_lines_qty_check" CHECK ("qty" > 0 AND "qty_base" > 0),
     CONSTRAINT "recipe_lines_yield_check" CHECK ("yield_pct_override" IS NULL OR ("yield_pct_override" >= 1 AND "yield_pct_override" <= 100)),
-    CONSTRAINT "recipe_lines_recipe_id_fkey" FOREIGN KEY ("recipe_id")
-        REFERENCES "recipes"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+    -- A line's tenant is its recipe's tenant (composite key).
+    CONSTRAINT "recipe_lines_restaurant_id_recipe_id_fkey" FOREIGN KEY ("restaurant_id", "recipe_id")
+        REFERENCES "recipes"("restaurant_id", "id") ON DELETE CASCADE ON UPDATE CASCADE,
     -- Same tenant at the database level: a line can't name another
     -- business's ingredient. NO ACTION (not RESTRICT) so a tenant delete that
     -- cascades through both tables still succeeds.
@@ -190,6 +196,15 @@ CREATE TABLE IF NOT EXISTS "recipe_lines" (
         FOREIGN KEY ("restaurant_id", "inventory_item_id")
         REFERENCES "inventory_items"("restaurant_id", "id") ON DELETE NO ACTION ON UPDATE CASCADE
 );
+-- Re-runs over an earlier draft of this table get the composite key too.
+ALTER TABLE "recipe_lines" DROP CONSTRAINT IF EXISTS "recipe_lines_recipe_id_fkey";
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'recipe_lines_restaurant_id_recipe_id_fkey') THEN
+        ALTER TABLE "recipe_lines" ADD CONSTRAINT "recipe_lines_restaurant_id_recipe_id_fkey"
+            FOREIGN KEY ("restaurant_id", "recipe_id")
+            REFERENCES "recipes"("restaurant_id", "id") ON DELETE CASCADE ON UPDATE CASCADE;
+    END IF;
+END $$;
 CREATE UNIQUE INDEX IF NOT EXISTS "recipe_lines_recipe_id_inventory_item_id_key"
     ON "recipe_lines"("recipe_id", "inventory_item_id");
 CREATE INDEX IF NOT EXISTS "recipe_lines_restaurant_id_inventory_item_id_idx"
@@ -304,6 +319,18 @@ WHERE r."needs_review" = true
 
 DROP TABLE IF EXISTS pg_temp."_inv_menu_lines";
 
+-- The blob's `ingredients` (with per-ingredient costs) and `foodCost` are
+-- now recipes and a computed read (BE-INV-09); left in the JSON they would
+-- reach STAFF through GET …/menu (D19). Strip them from every item.
+UPDATE "menu_items" m
+SET "categories" = jsonb_set(
+        m."categories", '{items}',
+        (SELECT coalesce(jsonb_agg((it.value - 'ingredients' - 'foodCost') ORDER BY it.ordinality), '[]'::jsonb)
+         FROM jsonb_array_elements(m."categories"->'items') WITH ORDINALITY AS it(value, ordinality)))
+WHERE jsonb_typeof(m."categories"->'items') = 'array'
+  AND EXISTS (SELECT 1 FROM jsonb_array_elements(m."categories"->'items') AS x(v)
+              WHERE x.v ? 'ingredients' OR x.v ? 'foodCost');
+
 -- ── 4. stock_transactions: the ledger ─────────────────────────────────
 ALTER TABLE "stock_transactions"
     ALTER COLUMN "quantity" TYPE DECIMAL(14,3),
@@ -346,7 +373,8 @@ SET "kind" = CASE
     "source_type" = CASE WHEN t."type" = 'remove' AND t."reason" LIKE 'Auto-deduct for order %'
         THEN 'order_line' ELSE 'manual' END
 FROM "inventory_items" i
-WHERE i."id" = t."inventory_item_id" AND t."qty_base" = 0 AND t."source_type" IS NULL;
+WHERE i."id" = t."inventory_item_id" AND i."restaurant_id" = t."restaurant_id"
+  AND t."qty_base" = 0 AND t."source_type" IS NULL;
 
 DO $$ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'stock_transactions_kind_check') THEN
@@ -393,6 +421,21 @@ DO $$ BEGIN
             ADD CONSTRAINT "purchase_order_items_restaurant_id_inventory_item_id_fkey"
             FOREIGN KEY ("restaurant_id", "inventory_item_id")
             REFERENCES "inventory_items"("restaurant_id", "id") ON DELETE RESTRICT ON UPDATE CASCADE;
+    END IF;
+END $$;
+-- A line's tenant is its PO's tenant (composite key).
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'purchase_orders_restaurant_id_id_key') THEN
+        ALTER TABLE "purchase_orders" ADD CONSTRAINT "purchase_orders_restaurant_id_id_key" UNIQUE ("restaurant_id", "id");
+    END IF;
+END $$;
+ALTER TABLE "purchase_order_items" DROP CONSTRAINT IF EXISTS "purchase_order_items_purchase_order_id_fkey";
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'purchase_order_items_restaurant_id_purchase_order_id_fkey') THEN
+        ALTER TABLE "purchase_order_items"
+            ADD CONSTRAINT "purchase_order_items_restaurant_id_purchase_order_id_fkey"
+            FOREIGN KEY ("restaurant_id", "purchase_order_id")
+            REFERENCES "purchase_orders"("restaurant_id", "id") ON DELETE CASCADE ON UPDATE CASCADE;
     END IF;
 END $$;
 CREATE INDEX IF NOT EXISTS "purchase_order_items_restaurant_id_inventory_item_id_idx"

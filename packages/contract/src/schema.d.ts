@@ -4737,6 +4737,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** Uncached (BE-INV-11): a receive must show on the next read. */
         get: operations["PurchaseOrderController_findAll"];
         put?: never;
         post: operations["PurchaseOrderController_create"];
@@ -17069,15 +17070,19 @@ export interface operations {
     };
     InventoryController_findAll: {
         parameters: {
-            query: {
-                category: string;
-                status: string;
-                kind: string;
-                q: string;
-                active: string;
-                lowStock: string;
-                limit: string;
-                offset: string;
+            query?: {
+                category?: string;
+                /** @description in_stock, low_stock, out_of_stock, count_needed, discontinued. */
+                status?: string;
+                kind?: string;
+                /** @description Name (contains), SKU (prefix) or exact barcode (BE-INV-22). */
+                q?: string;
+                /** @description `false` lists archived items. Default: active only. */
+                active?: string;
+                /** @description Legacy: low or out. */
+                lowStock?: string;
+                limit?: string;
+                offset?: string;
             };
             header?: never;
             path: {
@@ -17124,8 +17129,8 @@ export interface operations {
     };
     InventoryController_getExpiring: {
         parameters: {
-            query: {
-                days: string;
+            query?: {
+                days?: string;
             };
             header?: never;
             path: {
@@ -17145,9 +17150,9 @@ export interface operations {
     };
     InventoryController_exportInventory: {
         parameters: {
-            query: {
-                category: string;
-                status: string;
+            query?: {
+                category?: string;
+                status?: string;
             };
             header?: never;
             path: {
@@ -17429,10 +17434,11 @@ export interface operations {
     };
     InventoryController_getMovements: {
         parameters: {
-            query: {
-                limit: string;
-                offset: string;
-                kind: string;
+            query?: {
+                limit?: string;
+                offset?: string;
+                /** @description One ledger kind (sale, waste, add…). */
+                kind?: string;
             };
             header?: never;
             path: {
@@ -17507,9 +17513,11 @@ export interface operations {
     };
     InventoryController_getTransactionHistory: {
         parameters: {
-            query: {
-                limit: string;
-                offset: string;
+            query?: {
+                limit?: string;
+                offset?: string;
+                /** @description One ledger kind (sale, waste, add…). */
+                kind?: string;
             };
             header?: never;
             path: {

@@ -9029,7 +9029,7 @@
       "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
-      "cacheTtlSeconds": 30
+      "cacheTtlSeconds": null
     },
     {
       "method": "POST",

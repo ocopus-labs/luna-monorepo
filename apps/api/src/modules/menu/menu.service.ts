@@ -858,8 +858,7 @@ export class MenuService {
 
     items[itemIndex] = updatedItem;
 
-    await this.saveMenuData(menuRecord.id, { items });
-
+    // The legacy recipe first: a 422 (unit, ingredient) leaves the item as it was.
     if (ingredients !== undefined) {
       await this.recipeService.saveLegacyIngredients(
         businessId,
@@ -868,6 +867,8 @@ export class MenuService {
         userId,
       );
     }
+
+    await this.saveMenuData(menuRecord.id, { items });
 
     await this.auditLogService.create(
       businessId,

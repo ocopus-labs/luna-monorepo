@@ -19,3 +19,9 @@ export {
   UpdateInventorySettingsDto,
 } from './inventory-settings.dto';
 export * from './inventory-response.dto';
+export {
+  InventoryListQueryDto,
+  StockMovementQueryDto,
+  InventoryExportQueryDto,
+  InventoryExpiringQueryDto,
+} from './inventory-query.dto';

@@ -34,6 +34,10 @@ import { PrismaService } from 'src/modules/prisma/prisma.service';
 import {
   CatalogStockStatesResponseDto,
   CreateInventoryItemDto,
+  InventoryExpiringQueryDto,
+  InventoryExportQueryDto,
+  InventoryListQueryDto,
+  StockMovementQueryDto,
   InventoryItemResponseDto,
   InventoryListResponseDto,
   InventoryMutationResponseDto,
@@ -121,16 +125,10 @@ export class InventoryController {
   async findAll(
     @Param('businessId') businessId: string,
     @Req() req: InventoryRequest,
-    @Query('category') category?: string,
-    @Query('status') status?: string,
-    @Query('kind') kind?: string,
-    @Query('q') q?: string,
-    @Query('active') active?: string,
-    @Query('lowStock') lowStock?: string,
-    @Query('limit') limit?: string,
-    @Query('offset') offset?: string,
+    @Query() query: InventoryListQueryDto,
   ) {
-    const pagination = clampPagination(limit, offset);
+    const { category, status, kind, q, active, lowStock } = query;
+    const pagination = clampPagination(query.limit, query.offset);
     return this.inventoryService.findAll(
       businessId,
       {
@@ -154,9 +152,9 @@ export class InventoryController {
   async exportInventory(
     @Param('businessId') businessId: string,
     @Res() res: Response,
-    @Query('category') category?: string,
-    @Query('status') status?: string,
+    @Query() query: InventoryExportQueryDto,
   ) {
+    const { category, status } = query;
     const { items } = await this.inventoryService.findAll(
       businessId,
       { category, status, isActive: true, limit: 10000, offset: 0 },
@@ -223,9 +221,12 @@ export class InventoryController {
   async getExpiring(
     @Param('businessId') businessId: string,
     @Req() req: InventoryRequest,
-    @Query('days') days?: string,
+    @Query() query: InventoryExpiringQueryDto,
   ) {
-    const n = Math.min(90, Math.max(1, Number.parseInt(days ?? '7', 10) || 7));
+    const n = Math.min(
+      90,
+      Math.max(1, Number.parseInt(query.days ?? '7', 10) || 7),
+    );
     const items = await this.inventoryService.getExpiringItems(
       businessId,
       n,
@@ -392,11 +393,10 @@ export class InventoryController {
     @Param('businessId') businessId: string,
     @Param('id') id: string,
     @Req() req: InventoryRequest,
-    @Query('limit') limit?: string,
-    @Query('offset') offset?: string,
-    @Query('kind') kind?: string,
+    @Query() query: StockMovementQueryDto,
   ) {
-    const p = clampPagination(limit, offset);
+    const kind = query.kind;
+    const p = clampPagination(query.limit, query.offset);
     return this.inventoryService.getMovements(
       businessId,
       id,
@@ -412,10 +412,9 @@ export class InventoryController {
     @Param('businessId') businessId: string,
     @Param('id') id: string,
     @Req() req: InventoryRequest,
-    @Query('limit') limit?: string,
-    @Query('offset') offset?: string,
+    @Query() query: StockMovementQueryDto,
   ) {
-    const p = clampPagination(limit, offset);
+    const p = clampPagination(query.limit, query.offset);
     return this.inventoryService.getMovements(
       businessId,
       id,

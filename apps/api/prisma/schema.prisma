@@ -479,6 +479,7 @@ model Recipe {
   restaurant      Restaurant   @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
   lines           RecipeLine[]
 
+  @@unique([restaurantId, id])
   @@index([restaurantId, menuItemId])
   @@index([restaurantId, optionId])
   @@map("recipes")
@@ -496,7 +497,7 @@ model RecipeLine {
   qtyBase          Decimal       @map("qty_base") @db.Decimal(14, 3)
   yieldPctOverride Decimal?      @map("yield_pct_override") @db.Decimal(5, 2)
   sortOrder        Int           @default(0) @map("sort_order")
-  recipe           Recipe        @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  recipe           Recipe        @relation(fields: [restaurantId, recipeId], references: [restaurantId, id], onDelete: Cascade)
   inventoryItem    InventoryItem @relation(fields: [restaurantId, inventoryItemId], references: [restaurantId, id], onDelete: NoAction)
 
   @@unique([recipeId, inventoryItemId])
@@ -2645,6 +2646,7 @@ model PurchaseOrder {
   restaurant Restaurant          @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
   items      PurchaseOrderItem[]
 
+  @@unique([restaurantId, id])
   @@index([restaurantId, status])
   @@index([orderDate(sort: Desc)])
   @@map("purchase_orders")
@@ -2660,7 +2662,7 @@ model PurchaseOrderItem {
   unitPrice        Decimal @map("unit_price") @db.Decimal(10, 2)
   receivedQuantity Decimal @default(0) @map("received_quantity") @db.Decimal(10, 3)
 
-  purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  purchaseOrder PurchaseOrder @relation(fields: [restaurantId, purchaseOrderId], references: [restaurantId, id], onDelete: Cascade)
   inventoryItem InventoryItem @relation(fields: [restaurantId, inventoryItemId], references: [restaurantId, id])
 
   @@index([purchaseOrderId])

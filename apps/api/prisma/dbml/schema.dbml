@@ -383,6 +383,10 @@ Table recipes {
   restaurant restaurants [not null]
   lines recipe_lines [not null]
 
+  indexes {
+    (restaurantId, id) [unique]
+  }
+
   Note: 'What one portion of a catalog item / option (or one batch of a prep item)
 takes from stock. Replaces `MenuItem.ingredients[]` in the menu JSON.'
 }
@@ -2006,6 +2010,10 @@ Table purchase_orders {
   updatedAt DateTime [not null]
   restaurant restaurants [not null]
   items purchase_order_items [not null]
+
+  indexes {
+    (restaurantId, id) [unique]
+  }
 }
 
 Table purchase_order_items {
@@ -2230,7 +2238,7 @@ Ref: inventory_item_units.(restaurantId, inventoryItemId) > inventory_items.(res
 
 Ref: recipes.restaurantId > restaurants.id [delete: Cascade]
 
-Ref: recipe_lines.recipeId > recipes.id [delete: Cascade]
+Ref: recipe_lines.(restaurantId, recipeId) > recipes.(restaurantId, id) [delete: Cascade]
 
 Ref: recipe_lines.(restaurantId, inventoryItemId) > inventory_items.(restaurantId, id) [delete: No Action]
 
@@ -2462,7 +2470,7 @@ Ref: deliveries.zoneId > delivery_zones.id
 
 Ref: purchase_orders.restaurantId > restaurants.id [delete: Cascade]
 
-Ref: purchase_order_items.purchaseOrderId > purchase_orders.id [delete: Cascade]
+Ref: purchase_order_items.(restaurantId, purchaseOrderId) > purchase_orders.(restaurantId, id) [delete: Cascade]
 
 Ref: purchase_order_items.(restaurantId, inventoryItemId) > inventory_items.(restaurantId, id)
 

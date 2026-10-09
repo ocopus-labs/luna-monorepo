@@ -273,7 +273,8 @@ export class StockAvailabilityService {
           menuItemId: line.menuItemId,
           optionId: hit.optionId,
           overridable: verdict === 'warn',
-          limitingItemId: hit.limitingItemId,
+          // Staff only: customers never see an ingredient id.
+          ...(channel === 'pos' && { limitingItemId: hit.limitingItemId }),
         },
       });
     }

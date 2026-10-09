@@ -862,16 +862,27 @@ export class RecipeService {
       | null,
     userId: string,
   ) {
-    await this.prisma.$transaction(async (tx) => {
+    // Recipes are an inventory feature (BE-INV-32): with it off, the legacy
+    // field is ignored rather than writing recipes nobody can see.
+    const flags = await loadInventoryFlags(this.prisma, restaurantId);
+    if (!flags.enabled) return;
+    const changes = await this.prisma.$transaction(async (tx) => {
       const where = {
         restaurantId,
         ownerType: 'catalog_item',
         menuItemId,
         optionId: null,
       };
+      const restate = () =>
+        this.availability.recompute(
+          tx,
+          restaurantId,
+          { menuItemIds: [menuItemId] },
+          flags.settings.lowPortionThreshold,
+        );
       if (!ingredients?.length) {
         await tx.recipe.deleteMany({ where });
-        return;
+        return restate();
       }
       const lines = await this.resolveLines(
         tx,
@@ -889,7 +900,9 @@ export class RecipeService {
         { mode: 'base', scaleFactor: null, lines },
         userId,
       );
+      return restate();
     });
+    emitCatalogStockState(this.eventEmitter, restaurantId, changes);
   }
 
   /** A catalog item was deleted: its recipes and states go with it. */

@@ -23569,15 +23569,17 @@
           {
             "in": "query",
             "name": "category",
-            "required": true,
+            "required": false,
             "schema": {
+              "maxLength": 50,
               "type": "string"
             }
           },
           {
+            "description": "in_stock, low_stock, out_of_stock, count_needed, discontinued.",
             "in": "query",
             "name": "status",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -23585,31 +23587,35 @@
           {
             "in": "query",
             "name": "kind",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
           },
           {
+            "description": "Name (contains), SKU (prefix) or exact barcode (BE-INV-22).",
             "in": "query",
             "name": "q",
-            "required": true,
+            "required": false,
             "schema": {
+              "maxLength": 100,
               "type": "string"
             }
           },
           {
+            "description": "`false` lists archived items. Default: active only.",
             "in": "query",
             "name": "active",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
           },
           {
+            "description": "Legacy: low or out.",
             "in": "query",
             "name": "lowStock",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -23617,7 +23623,7 @@
           {
             "in": "query",
             "name": "limit",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -23625,7 +23631,7 @@
           {
             "in": "query",
             "name": "offset",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -23701,7 +23707,7 @@
           {
             "in": "query",
             "name": "days",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -23732,15 +23738,16 @@
           {
             "in": "query",
             "name": "category",
-            "required": true,
+            "required": false,
             "schema": {
+              "maxLength": 50,
               "type": "string"
             }
           },
           {
             "in": "query",
             "name": "status",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -24177,7 +24184,7 @@
           {
             "in": "query",
             "name": "limit",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -24185,16 +24192,18 @@
           {
             "in": "query",
             "name": "offset",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
           },
           {
+            "description": "One ledger kind (sale, waste, add…).",
             "in": "query",
             "name": "kind",
-            "required": true,
+            "required": false,
             "schema": {
+              "maxLength": 30,
               "type": "string"
             }
           }
@@ -24334,7 +24343,7 @@
           {
             "in": "query",
             "name": "limit",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -24342,8 +24351,18 @@
           {
             "in": "query",
             "name": "offset",
-            "required": true,
+            "required": false,
             "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "One ledger kind (sale, waste, add…).",
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "maxLength": 30,
               "type": "string"
             }
           }
@@ -30011,6 +30030,7 @@
             "description": ""
           }
         },
+        "summary": "Uncached (BE-INV-11): a receive must show on the next read.",
         "tags": [
           "PurchaseOrder"
         ]
