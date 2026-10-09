@@ -35,7 +35,7 @@ const WIDTHS = (process.env.WIDTHS?.split(',').map(Number) ?? [375, 768, 1024, 1
 const THEMES = (process.env.THEMES?.split(',') ?? ['light', 'dark']) as ('light' | 'dark')[];
 const HEIGHT: Record<number, number> = { 375: 812, 768: 1024, 1024: 768, 1280: 800 };
 const ALL = [375, 768, 1024, 1280];
-const MINE = /^fn(09|1[0-6])/;
+const MINE = /^fn(09|1[0-3]|16[ab])/;
 
 type Who = 'manager' | 'owner' | 'owner2';
 
