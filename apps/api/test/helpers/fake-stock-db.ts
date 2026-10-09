@@ -195,6 +195,7 @@ export function createFakeStockDb(seed: {
   const client: any = {
     $queryRaw: jest.fn(queryRaw),
     $queryRawUnsafe: jest.fn(async () => [{}]),
+    $executeRaw: jest.fn(async () => 1),
     $transaction: jest.fn(async (arg: any) =>
       typeof arg === 'function' ? arg(client) : Promise.all(arg),
     ),

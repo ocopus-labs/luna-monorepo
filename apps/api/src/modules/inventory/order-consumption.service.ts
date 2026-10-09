@@ -6,7 +6,6 @@ import {
   dec,
   optionIdsOf,
   planReconcile,
-  PREPARED_LINE_STATUSES,
   snapshotOf,
   type ConsumptionMenuItem,
   type ReconcileLine,
@@ -90,6 +89,7 @@ export class OrderConsumptionService {
       select: {
         status: true,
         items: true,
+        timestamps: true,
         orderNumber: true,
         staffName: true,
         orderSource: true,
@@ -105,7 +105,13 @@ export class OrderConsumptionService {
 
     // Pin a snapshot on every newly committed line (recipe version pinning).
     let snapshotted = 0;
-    if (flags.consumes && orderConsumes) {
+    // An order completed (or recalled) before inventory pinned its lines was
+    // deducted by the old completion path, or not at all while consumption
+    // was off: never take its stock now.
+    const legacyDone =
+      order.status === 'completed' ||
+      !!(order.timestamps as { recalledAt?: unknown } | null)?.recalledAt;
+    if (flags.consumes && orderConsumes && !legacyDone) {
       const toPin = items.filter(
         (l) => !l.stock && l.status !== 'cancelled' && l.menuItemId,
       );
@@ -168,11 +174,9 @@ export class OrderConsumptionService {
           id: l.id,
           quantity: Number(l.quantity) || 0,
           consumes,
-          wastedAfterPrep:
-            !consumes &&
-            (isRemoved
-              ? PREPARED_LINE_STATUSES.includes(l.status)
-              : l.status === 'cancelled' && !!l.cancelledAfterPrep),
+          // The caller stamps `cancelledAfterPrep` on a cancelled or
+          // removed line the kitchen had started (D3).
+          wastedAfterPrep: !consumes && !!l.cancelledAfterPrep,
           snapshot: l.stock,
           stockOverride: !!l.stockOverride,
         };

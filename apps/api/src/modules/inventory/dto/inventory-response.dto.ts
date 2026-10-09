@@ -266,3 +266,22 @@ export class CatalogRecipeSummaryRowDto {
 export class CatalogRecipeSummaryResponseDto {
   items: CatalogRecipeSummaryRowDto[];
 }
+
+export class InventoryItemListDto {
+  items: InventoryItemDto[];
+}
+
+export class RecomputeAvailabilityResponseDto {
+  /** Dish/option states that changed. */
+  changed: number;
+}
+
+export class ScanReceiveResponseDto {
+  message: string;
+  received: number;
+  errors: string[];
+}
+
+export class InventoryMessageResponseDto {
+  message: string;
+}

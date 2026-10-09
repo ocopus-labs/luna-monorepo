@@ -339,6 +339,30 @@ export class OrderService {
   }
 
   /**
+   * D3: a line's stock becomes waste once the kitchen started it. A line
+   * created `ready` (no kitchen: a bottled drink) hasn't been started, so
+   * cancelling or removing it returns its stock; `prepStartedAt` is stamped
+   * when the kitchen moves a line out of `pending`.
+   */
+  private static markKitchenStart(item: OrderItem, from: string): void {
+    if (
+      from === 'pending' &&
+      !item.prepStartedAt &&
+      item.status !== 'cancelled'
+    ) {
+      item.prepStartedAt = new Date().toISOString();
+    }
+  }
+
+  static kitchenStarted(item: OrderItem): boolean {
+    return (
+      item.status === 'preparing' ||
+      item.status === 'served' ||
+      !!item.prepStartedAt
+    );
+  }
+
+  /**
    * {@link reconcileStock} after a re-priced write, returning the written
    * result with the order re-read when the reconcile pinned new snapshots.
    */
@@ -2249,7 +2273,7 @@ export class OrderService {
           for (const item of items) {
             if (item.status !== 'cancelled' && item.status !== 'served') {
               // The kitchen had started it: what it used is waste (D3).
-              if (item.status === 'preparing' || item.status === 'ready') {
+              if (OrderService.kitchenStarted(item)) {
                 item.cancelledAfterPrep = true;
               }
               item.status = 'cancelled';
@@ -2594,6 +2618,25 @@ export class OrderService {
           actor,
         );
 
+        // More of an out dish is the same till decision as a new line (D5).
+        if (dto.quantity > item.quantity) {
+          const { overridden } = await this.orderConsumption.checkLines(
+            businessId,
+            'pos',
+            [
+              {
+                lineIndex: 0,
+                menuItemId: item.menuItemId,
+                name: item.name,
+                optionIds: optionIdsOf(item.modifiers),
+                stockOverride: dto.stockOverride === true,
+              },
+            ],
+            new Map(),
+          );
+          if (overridden.length) item.stockOverride = true;
+        }
+
         const oldQuantity = item.quantity;
         item.quantity = dto.quantity;
         item.totalPrice = roundMoney(
@@ -2683,6 +2726,7 @@ export class OrderService {
           );
         }
         item.status = status;
+        OrderService.markKitchenStart(item, oldStatus);
 
         const auditTrail = existing.auditTrail as unknown as OrderAuditEntry[];
         auditTrail.push({
@@ -2777,6 +2821,7 @@ export class OrderService {
           }
           const oldStatus = item.status;
           item.status = status;
+          OrderService.markKitchenStart(item, oldStatus);
           updatedItemIds.push(id);
           auditTrail.push({
             action: 'order.item_status_updated',
@@ -2910,7 +2955,12 @@ export class OrderService {
             pricing,
             auditTrail,
           }),
-          [itemToRemove],
+          [
+            {
+              ...itemToRemove,
+              cancelledAfterPrep: OrderService.kitchenStarted(itemToRemove),
+            },
+          ],
         );
       },
     );
@@ -2970,9 +3020,7 @@ export class OrderService {
         const auditTrail = existing.auditTrail as unknown as OrderAuditEntry[];
 
         // The kitchen had started it: what it used is waste (D3).
-        if (item.status === 'preparing' || item.status === 'ready') {
-          item.cancelledAfterPrep = true;
-        }
+        if (OrderService.kitchenStarted(item)) item.cancelledAfterPrep = true;
         item.status = 'cancelled';
         item.cancellationReason = dto.reason;
         item.cancellationNote = dto.note;

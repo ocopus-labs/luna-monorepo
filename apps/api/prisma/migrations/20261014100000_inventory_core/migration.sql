@@ -440,3 +440,35 @@ DO $$ BEGIN
 END $$;
 CREATE INDEX IF NOT EXISTS "purchase_order_items_restaurant_id_inventory_item_id_idx"
     ON "purchase_order_items"("restaurant_id", "inventory_item_id");
+
+-- The unit a PO line was ordered in, fixed at creation: a later change of the
+-- item's display unit must not change what the line means (5 kg stays 5 kg).
+ALTER TABLE "purchase_order_items"
+    ADD COLUMN IF NOT EXISTS "unit" TEXT,
+    ADD COLUMN IF NOT EXISTS "factor_base" DECIMAL(14,6);
+UPDATE "purchase_order_items" AS poi
+SET "unit" = i."display_unit",
+    "factor_base" = coalesce(pg_temp.inv_factor(i."display_unit"), 1)
+FROM "inventory_items" i
+WHERE i."id" = poi."inventory_item_id" AND i."restaurant_id" = poi."restaurant_id"
+  AND poi."factor_base" IS NULL;
+
+-- One row per receive (BE-INV-01): the client's idempotency key, unique per
+-- tenant, and a hash of the lines so a reused key with another body is a 409.
+CREATE TABLE IF NOT EXISTS "purchase_receipts" (
+    "id" TEXT NOT NULL,
+    "restaurant_id" TEXT NOT NULL,
+    "purchase_order_id" TEXT NOT NULL,
+    "idempotency_key" TEXT,
+    "request_hash" TEXT,
+    "received_by" TEXT NOT NULL,
+    "received_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "purchase_receipts_pkey" PRIMARY KEY ("id"),
+    CONSTRAINT "purchase_receipts_restaurant_id_purchase_order_id_fkey"
+        FOREIGN KEY ("restaurant_id", "purchase_order_id")
+        REFERENCES "purchase_orders"("restaurant_id", "id") ON DELETE CASCADE ON UPDATE CASCADE
+);
+CREATE UNIQUE INDEX IF NOT EXISTS "purchase_receipts_restaurant_id_idempotency_key_key"
+    ON "purchase_receipts"("restaurant_id", "idempotency_key") WHERE "idempotency_key" IS NOT NULL;
+CREATE INDEX IF NOT EXISTS "purchase_receipts_restaurant_id_purchase_order_id_idx"
+    ON "purchase_receipts"("restaurant_id", "purchase_order_id");

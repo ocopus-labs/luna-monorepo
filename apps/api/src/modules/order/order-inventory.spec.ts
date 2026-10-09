@@ -76,6 +76,13 @@ const menu = {
       categoryId: 'c-1',
     },
     {
+      id: 'm-coke',
+      name: 'Coke can',
+      price: 40,
+      isAvailable: true,
+      categoryId: 'c-2',
+    },
+    {
       id: 'm-off',
       name: 'Sold out',
       price: 50,
@@ -83,7 +90,10 @@ const menu = {
       categoryId: 'c-1',
     },
   ],
-  categories: [{ id: 'c-1', name: 'Mains', requiresKitchen: true }],
+  categories: [
+    { id: 'c-1', name: 'Mains', requiresKitchen: true },
+    { id: 'c-2', name: 'Drinks', requiresKitchen: false },
+  ],
   modifierGroups: [],
 };
 
@@ -110,6 +120,15 @@ const recipesSeed = (): FakeRecipe[] => [
       { inventoryItemId: 'dough', qtyBase: '250' },
       { inventoryItemId: 'mozzarella', qtyBase: '80' },
     ],
+  },
+  {
+    id: 'r-coke',
+    restaurantId: 'r-1',
+    ownerType: 'catalog_item',
+    menuItemId: 'm-coke',
+    optionId: null,
+    mode: 'base',
+    lines: [{ inventoryItemId: 'cans', qtyBase: '1' }],
   },
   {
     id: 'r-large',
@@ -168,6 +187,13 @@ function setup(
         restaurantId: 'r-1',
         stockBase: opts.stock?.mozzarella ?? '4000',
       },
+      {
+        id: 'cans',
+        restaurantId: 'r-1',
+        stockBase: '24',
+        baseUnit: 'pc',
+        displayUnit: 'piece',
+      },
     ],
     recipes: recipesSeed(),
     restaurants: [{ id: 'r-1', enabledFeatures: features, settings }],
@@ -186,6 +212,7 @@ function setup(
     c[k] = stock.client[k];
   }
   c.$queryRaw = stock.client.$queryRaw;
+  c.$executeRaw = stock.client.$executeRaw;
   c.order.create = ({ data }: any) => {
     const row = {
       id: `o-${db.orders.length + 1}`,
@@ -510,6 +537,86 @@ describe('order ↔ stock lifecycle (§8)', () => {
     expect(t.stock.stockOf('paneer')).toBe('4880.000');
   });
 
+  it('a no-kitchen line (created ready) returns its stock on remove and cancel, never waste', async () => {
+    const t = setup();
+    const { order } = await t.create([
+      t.line('m-coke', 2),
+      t.line('m-coke', 1),
+      t.line('m-tikka'),
+    ]);
+    const [a, b] = t.linesOf(order.id);
+    expect(a.status).toBe('ready');
+    expect(t.stock.stockOf('cans')).toBe('21.000');
+    await t.service.removeItemFromOrder('r-1', order.id, 'u-1', a.id);
+    await t.service.cancelItem(
+      'r-1',
+      order.id,
+      'u-1',
+      b.id,
+      { reason: 'customer_changed_mind' } as never,
+      MANAGER,
+    );
+    expect(t.stock.stockOf('cans')).toBe('24.000');
+    expect(t.stock.ledger.filter((r) => r.kind === 'waste')).toHaveLength(0);
+  });
+
+  it('a line the kitchen moved to ready is waste when cancelled', async () => {
+    const t = setup();
+    const { order } = await t.create([t.line('m-tikka'), t.line('m-water')]);
+    const id = t.linesOf(order.id)[0].id;
+    await t.service.updateItemStatus('r-1', order.id, 'u-1', id, 'ready');
+    await t.service.cancelItem(
+      'r-1',
+      order.id,
+      'u-1',
+      id,
+      { reason: 'kitchen_error' } as never,
+      MANAGER,
+    );
+    expect(t.stock.stockOf('paneer')).toBe('4880.000');
+    expect(t.stock.ledger.filter((r) => r.kind === 'waste')).toHaveLength(1);
+  });
+
+  it('an order recalled before its lines were pinned is never deducted on a re-complete', async () => {
+    const t = setup();
+    t.db.orders.push({
+      id: 'o-old',
+      restaurantId: 'r-1',
+      orderNumber: 'ORD-OLD',
+      status: 'ready',
+      paymentStatus: 'pending',
+      items: [
+        {
+          id: 'old-1',
+          menuItemId: 'm-tikka',
+          name: 'Paneer Tikka',
+          quantity: 1,
+          basePrice: 299,
+          totalPrice: 299,
+          status: 'ready',
+        },
+      ],
+      pricing: {
+        subtotal: 299,
+        total: 299,
+        taxAmount: 0,
+        taxRate: 0,
+        discountAmount: 0,
+      },
+      timestamps: { recalledAt: '2026-10-09T00:00:00.000Z' },
+      auditTrail: [],
+      deletedAt: null,
+    });
+    await t.service.updateOrderStatus(
+      'r-1',
+      'o-old',
+      'u-1',
+      { status: 'completed' } as never,
+      MANAGER,
+    );
+    expect(t.stock.ledger).toHaveLength(0);
+  });
+
   it('an item with no recipe moves nothing', async () => {
     const t = setup();
     await t.create([t.line('m-water', 3)]);
@@ -642,6 +749,26 @@ describe('auto-86 (BE-INV-08, D5)', () => {
         ],
       }),
     );
+  });
+
+  it('raising the quantity of an out dish needs the same confirm', async () => {
+    const t = setup({ stock: { paneer: '240' } });
+    const { order } = await t.create([t.line('m-tikka', 2)]);
+    const id = t.linesOf(order.id)[0].id;
+    await expect(
+      t.service.updateItemQuantity('r-1', order.id, 'u-1', {
+        itemId: id,
+        quantity: 3,
+      } as never),
+    ).rejects.toMatchObject({
+      response: { code: 'ITEM_OUT_OF_STOCK', details: { overridable: true } },
+    });
+    await t.service.updateItemQuantity('r-1', order.id, 'u-1', {
+      itemId: id,
+      quantity: 3,
+      stockOverride: true,
+    } as never);
+    expect(t.stock.stockOf('paneer')).toBe('-120.000');
   });
 
   it('availability off for POS: nothing is checked', async () => {

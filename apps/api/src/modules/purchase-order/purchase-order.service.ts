@@ -15,6 +15,10 @@ import { generatePurchaseOrderNumber } from 'src/lib/common/utils/number-generat
 import { AuditLogService } from 'src/lib/common';
 import { PURCHASE_ORDER_STATUSES, STANDARD_UNITS } from '@ocopus/domain';
 import { dec, roundCost, roundMoney, roundQty, ZERO } from 'src/lib/inventory';
+import {
+  isUniqueViolation,
+  requestFingerprint,
+} from 'src/lib/common/utils/idempotency.util';
 import { emitCatalogStockState } from 'src/lib/events/inventory.events';
 import { loadInventoryFlags } from 'src/modules/inventory/inventory-flags';
 import { postMovements } from 'src/modules/inventory/stock-ledger';
@@ -68,11 +72,11 @@ export class PurchaseOrderService {
   private async assertItemsOwned(
     businessId: string,
     ids: readonly string[],
-  ): Promise<void> {
+  ): Promise<Map<string, string>> {
     const unique = [...new Set(ids)];
     const found = await this.prisma.inventoryItem.findMany({
       where: { id: { in: unique }, restaurantId: businessId, isActive: true },
-      select: { id: true },
+      select: { id: true, displayUnit: true },
     });
     const ok = new Set(found.map((f) => f.id));
     const index = ids.findIndex((id) => !ok.has(id));
@@ -84,6 +88,7 @@ export class PurchaseOrderService {
         details: { index },
       });
     }
+    return new Map(found.map((f) => [f.id, f.displayUnit.toLowerCase()]));
   }
 
   async create(
@@ -92,7 +97,7 @@ export class PurchaseOrderService {
     userId: string,
     context?: { ipAddress?: string; userAgent?: string },
   ) {
-    await this.assertItemsOwned(
+    const owned = await this.assertItemsOwned(
       businessId,
       dto.items.map((i) => i.inventoryItemId),
     );
@@ -117,13 +122,20 @@ export class PurchaseOrderService {
         notes: dto.notes || null,
         createdBy: userId,
         items: {
-          create: dto.items.map((item) => ({
-            restaurantId: businessId,
-            inventoryItemId: item.inventoryItemId,
-            quantity: item.quantity,
-            unitPrice: item.unitPrice,
-            receivedQuantity: 0,
-          })),
+          create: dto.items.map((item) => {
+            // The line keeps the unit it was ordered in (a later display-
+            // unit change can't turn 5 kg into 5 g).
+            const unit = owned.get(item.inventoryItemId)!;
+            return {
+              restaurantId: businessId,
+              inventoryItemId: item.inventoryItemId,
+              quantity: item.quantity,
+              unitPrice: item.unitPrice,
+              receivedQuantity: 0,
+              unit,
+              factorBase: STANDARD_UNITS[unit]?.factor ?? '1',
+            };
+          }),
         },
       },
       include: PO_INCLUDE,
@@ -257,161 +269,177 @@ export class PurchaseOrderService {
       }
       seen.add(r.purchaseOrderItemId);
     }
-    const keyOf = (poItemId: string) =>
-      dto.idempotencyKey
-        ? `po:${poId}:${dto.idempotencyKey}:${poItemId}`
-        : null;
+    const requestHash = requestFingerprint({ poId, items: dto.items });
 
     const flags = await loadInventoryFlags(this.prisma, businessId);
-    const result = await this.prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT "id" FROM "purchase_orders" WHERE "id" = ${poId} AND "restaurant_id" = ${businessId} FOR UPDATE`;
-      const po = await tx.purchaseOrder.findFirst({
-        where: { id: poId, restaurantId: businessId },
-        include: { items: true },
-      });
-      if (!po) throw new NotFoundException(`Purchase order ${poId} not found`);
+    const result = await this.prisma
+      .$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT "id" FROM "purchase_orders" WHERE "id" = ${poId} AND "restaurant_id" = ${businessId} FOR UPDATE`;
+        const po = await tx.purchaseOrder.findFirst({
+          where: { id: poId, restaurantId: businessId },
+          include: { items: true },
+        });
+        if (!po)
+          throw new NotFoundException(`Purchase order ${poId} not found`);
 
-      // A retry of a receive that went through: same lines, same quantities.
-      if (dto.idempotencyKey) {
-        const prior = await tx.stockTransaction.findMany({
-          where: {
-            restaurantId: businessId,
-            idempotencyKey: {
-              in: dto.items.map((r) => keyOf(r.purchaseOrderItemId)!),
+        // A retry of a receive that went through: the receipt row (unique
+        // per tenant and key) says so; another body under the same key is a 409.
+        if (dto.idempotencyKey) {
+          const prior = await tx.purchaseReceipt.findFirst({
+            where: {
+              restaurantId: businessId,
+              idempotencyKey: dto.idempotencyKey,
             },
-          },
-          select: { idempotencyKey: true, sourceId: true, quantity: true },
-        });
-        if (prior.length) {
-          const same =
-            prior.length === dto.items.length &&
-            dto.items.every((r) =>
-              prior.some((p) => p.sourceId === r.purchaseOrderItemId),
-            );
-          if (!same) {
-            throw new ConflictException({
-              code: 'IDEMPOTENCY_KEY_REUSED',
-              message:
-                'This receive key was already used for different lines. Start a new receive.',
-            });
+            select: { purchaseOrderId: true, requestHash: true },
+          });
+          if (prior) {
+            if (
+              prior.purchaseOrderId !== poId ||
+              prior.requestHash !== requestHash
+            ) {
+              throw new ConflictException({
+                code: 'IDEMPOTENCY_KEY_REUSED',
+                message:
+                  'This receive key was already used for a different delivery. Start a new receive.',
+              });
+            }
+            return { replay: true, stockStates: [] as never[] };
           }
-          return { replay: true, stockStates: [] as never[] };
         }
-      }
 
-      if (
-        po.status !== PO_STATUSES.SENT &&
-        po.status !== PO_STATUSES.PARTIALLY_RECEIVED
-      ) {
-        throw new BadRequestException(
-          `Cannot receive items for a purchase order with status "${po.status}". Order must be sent or partially received.`,
-        );
-      }
-
-      const items = await tx.inventoryItem.findMany({
-        where: {
-          restaurantId: businessId,
-          id: { in: po.items.map((i) => i.inventoryItemId) },
-        },
-        select: { id: true, displayUnit: true, trackStock: true },
-      });
-      const itemOf = new Map(items.map((i) => [i.id, i]));
-      const movements: Parameters<typeof postMovements>[2][number][] = [];
-      for (const r of dto.items) {
-        const line = po.items.find((i) => i.id === r.purchaseOrderItemId);
-        if (!line) {
+        if (
+          po.status !== PO_STATUSES.SENT &&
+          po.status !== PO_STATUSES.PARTIALLY_RECEIVED
+        ) {
           throw new BadRequestException(
-            `Purchase order item ${r.purchaseOrderItemId} not found in this order`,
+            `Cannot receive items for a purchase order with status "${po.status}". Order must be sent or partially received.`,
           );
         }
-        const qty = roundQty(dec(r.receivedQuantity));
-        const next = dec(line.receivedQuantity).add(qty);
-        if (next.gt(dec(line.quantity))) {
-          throw new BadRequestException(
-            `Received quantity (${next.toFixed()}) exceeds ordered quantity (${dec(line.quantity).toFixed()}) for this line`,
-          );
-        }
-        // Increment on the locked row; never set from a snapshot.
-        await tx.purchaseOrderItem.updateMany({
+
+        const items = await tx.inventoryItem.findMany({
           where: {
-            id: line.id,
-            purchaseOrderId: poId,
             restaurantId: businessId,
+            id: { in: po.items.map((i) => i.inventoryItemId) },
           },
-          data: { receivedQuantity: { increment: qty.toFixed(3) } },
+          select: { id: true, trackStock: true },
         });
-        const item = itemOf.get(line.inventoryItemId);
-        if (!item?.trackStock) continue;
-        const factor = dec(
-          STANDARD_UNITS[item.displayUnit.toLowerCase()]?.factor ?? '1',
-        );
-        movements.push({
-          inventoryItemId: line.inventoryItemId,
-          kind: 'receive',
-          qtyBase: roundQty(qty.mul(factor)),
-          unitCostBase: roundCost(dec(line.unitPrice).div(factor)),
-          sourceType: 'po_receipt_line',
-          sourceId: line.id,
-          reason: `Received from PO ${po.orderNumber}`,
-          reference: poId,
-          performedById: userId,
-          performedBy: userName,
-          idempotencyKey: keyOf(line.id),
+        const itemOf = new Map(items.map((i) => [i.id, i]));
+        const movements: Parameters<typeof postMovements>[2][number][] = [];
+        for (const r of dto.items) {
+          const line = po.items.find((i) => i.id === r.purchaseOrderItemId);
+          if (!line) {
+            throw new BadRequestException(
+              `Purchase order item ${r.purchaseOrderItemId} not found in this order`,
+            );
+          }
+          const qty = roundQty(dec(r.receivedQuantity));
+          const next = dec(line.receivedQuantity).add(qty);
+          if (next.gt(dec(line.quantity))) {
+            throw new BadRequestException(
+              `Received quantity (${next.toFixed()}) exceeds ordered quantity (${dec(line.quantity).toFixed()}) for this line`,
+            );
+          }
+          // Increment on the locked row; never set from a snapshot.
+          await tx.purchaseOrderItem.updateMany({
+            where: {
+              id: line.id,
+              purchaseOrderId: poId,
+              restaurantId: businessId,
+            },
+            data: { receivedQuantity: { increment: qty.toFixed(3) } },
+          });
+          const item = itemOf.get(line.inventoryItemId);
+          if (!item?.trackStock) continue;
+          // The unit fixed on the line when the PO was raised.
+          const factor = dec(line.factorBase ?? '1');
+          movements.push({
+            inventoryItemId: line.inventoryItemId,
+            kind: 'receive',
+            qtyBase: roundQty(qty.mul(factor)),
+            unitCostBase: roundCost(dec(line.unitPrice).div(factor)),
+            sourceType: 'po_receipt_line',
+            sourceId: line.id,
+            reason: `Received from PO ${po.orderNumber}`,
+            reference: poId,
+            performedById: userId,
+            performedBy: userName,
+          });
+        }
+        await tx.purchaseReceipt.create({
+          data: {
+            restaurantId: businessId,
+            purchaseOrderId: poId,
+            idempotencyKey: dto.idempotencyKey ?? null,
+            requestHash,
+            receivedBy: userId,
+          },
         });
-      }
-      await postMovements(tx, businessId, movements);
+        await postMovements(tx, businessId, movements);
 
-      const after = await tx.purchaseOrderItem.findMany({
-        where: { purchaseOrderId: poId, restaurantId: businessId },
-        select: { quantity: true, receivedQuantity: true },
-      });
-      const done = after.every((i) =>
-        dec(i.receivedQuantity).gte(dec(i.quantity)),
-      );
-      const moved = await tx.purchaseOrder.updateMany({
-        where: {
-          id: poId,
-          restaurantId: businessId,
-          status: { in: [PO_STATUSES.SENT, PO_STATUSES.PARTIALLY_RECEIVED] },
-        },
-        data: {
-          status: done ? PO_STATUSES.RECEIVED : PO_STATUSES.PARTIALLY_RECEIVED,
-        },
-      });
-      if (moved.count !== 1) {
-        throw new ConflictException({
-          code: 'PO_STATUS_CHANGED',
-          message:
-            'This purchase order changed while you were receiving it. Reload it.',
+        const after = await tx.purchaseOrderItem.findMany({
+          where: { purchaseOrderId: poId, restaurantId: businessId },
+          select: { quantity: true, receivedQuantity: true },
         });
-      }
-      await tx.auditLog.create({
-        data: {
-          restaurantId: businessId,
-          userId,
-          action: 'UPDATE',
-          resource: 'purchase_order',
-          resourceId: poId,
-          details: {
-            action: 'receive_items',
-            orderNumber: po.orderNumber,
-            receivedCount: dto.items.length,
-            newStatus: done
+        const done = after.every((i) =>
+          dec(i.receivedQuantity).gte(dec(i.quantity)),
+        );
+        const moved = await tx.purchaseOrder.updateMany({
+          where: {
+            id: poId,
+            restaurantId: businessId,
+            status: { in: [PO_STATUSES.SENT, PO_STATUSES.PARTIALLY_RECEIVED] },
+          },
+          data: {
+            status: done
               ? PO_STATUSES.RECEIVED
               : PO_STATUSES.PARTIALLY_RECEIVED,
-          } as object,
-          ipAddress: context?.ipAddress,
-          userAgent: context?.userAgent,
-        },
+          },
+        });
+        if (moved.count !== 1) {
+          throw new ConflictException({
+            code: 'PO_STATUS_CHANGED',
+            message:
+              'This purchase order changed while you were receiving it. Reload it.',
+          });
+        }
+        await tx.auditLog.create({
+          data: {
+            restaurantId: businessId,
+            userId,
+            action: 'UPDATE',
+            resource: 'purchase_order',
+            resourceId: poId,
+            details: {
+              action: 'receive_items',
+              orderNumber: po.orderNumber,
+              receivedCount: dto.items.length,
+              newStatus: done
+                ? PO_STATUSES.RECEIVED
+                : PO_STATUSES.PARTIALLY_RECEIVED,
+            } as object,
+            ipAddress: context?.ipAddress,
+            userAgent: context?.userAgent,
+          },
+        });
+        const stockStates = await this.availability.recompute(
+          tx,
+          businessId,
+          { inventoryItemIds: movements.map((m) => m.inventoryItemId) },
+          flags.settings.lowPortionThreshold,
+        );
+        return { replay: false, stockStates };
+      })
+      .catch((err: unknown) => {
+        // The same key on another PO at the same moment: the unique index.
+        if (dto.idempotencyKey && isUniqueViolation(err)) {
+          throw new ConflictException({
+            code: 'IDEMPOTENCY_KEY_REUSED',
+            message:
+              'This receive key was already used for a different delivery. Start a new receive.',
+          });
+        }
+        throw err;
       });
-      const stockStates = await this.availability.recompute(
-        tx,
-        businessId,
-        { inventoryItemIds: movements.map((m) => m.inventoryItemId) },
-        flags.settings.lowPortionThreshold,
-      );
-      return { replay: false, stockStates };
-    });
 
     if (flags.enabled)
       emitCatalogStockState(this.eventEmitter, businessId, result.stockStates);

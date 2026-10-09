@@ -430,6 +430,11 @@ export class UpdateItemQuantityDto {
   @Min(1)
   @Max(999)
   quantity: number;
+
+  /** POS: raise the quantity although stock says the dish is out (confirmed). */
+  @IsOptional()
+  @IsBoolean()
+  stockOverride?: boolean;
 }
 
 export class CancelItemDto {

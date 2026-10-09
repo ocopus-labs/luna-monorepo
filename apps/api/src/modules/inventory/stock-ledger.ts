@@ -184,7 +184,7 @@ export async function postMovements(
     // Outgoing rows are valued at the average at the moment (unchanged by
     // them); incoming rows at their own cost when given.
     const unitCost = incoming ? dec(cost!) : dec(rows[0].avg_cost_base);
-    const value = movementValue(m.qtyBase, unitCost);
+    const value = movementValue(qty, unitCost);
 
     const row = await tx.stockTransaction.create({
       data: {

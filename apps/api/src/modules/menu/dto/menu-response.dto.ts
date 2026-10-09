@@ -80,8 +80,19 @@ export class CatalogItem implements MenuItem {
   modifiers?: CatalogItemModifiers;
   /** Attached library modifier groups, in display order (BE-43). */
   modifierGroupIds?: string[];
+  /**
+   * @deprecated No longer stored (inventory phase A): recipes are
+   * `GET …/menu/items/:itemId/recipe`, food cost `…/costing` and
+   * `…/menu/recipes/summary`. Absent on every item.
+   */
+  @ApiProperty({
+    deprecated: true,
+    required: false,
+    type: () => [CatalogItemIngredient],
+  })
   ingredients?: CatalogItemIngredient[];
-  /** Derived from `ingredients`; display only. */
+  /** @deprecated Computed on read now: `…/menu/items/:itemId/costing`. Absent. */
+  @ApiProperty({ deprecated: true, required: false })
   foodCost?: number;
   taxCode?: string;
   taxCategory?: string;

@@ -57,6 +57,8 @@ export interface OrderItem {
   stockOverride?: boolean;
   /** Cancelled once the kitchen had started it: its stock is waste (D3). */
   cancelledAfterPrep?: boolean;
+  /** When the kitchen first moved the line out of `pending` (D3). */
+  prepStartedAt?: string;
 }
 
 export interface OrderPricing {

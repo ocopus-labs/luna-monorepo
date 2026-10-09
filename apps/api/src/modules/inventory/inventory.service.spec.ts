@@ -332,19 +332,19 @@ describe('InventoryService.update (BE-INV-10)', () => {
     t.c.$queryRaw = jest.fn().mockResolvedValue([]);
     t.c.recipeLine.count = jest.fn().mockResolvedValue(0);
     t.c.stockTransaction.count = jest.fn().mockResolvedValue(0);
-    t.c.inventoryItem.update = jest.fn();
+    t.c.inventoryItem.updateMany = jest.fn().mockResolvedValue({ count: 1 });
     await expect(
       t.service.update('r-1', 'flour', { displayUnit: 'l' }, MANAGER),
     ).rejects.toMatchObject({
       response: { code: 'UNIT_FAMILY_LOCKED' },
     });
-    expect(t.c.inventoryItem.update).not.toHaveBeenCalled();
+    expect(t.c.inventoryItem.updateMany).not.toHaveBeenCalled();
   });
 
   it('a display-unit change in the family is free, and status is never client-set', async () => {
     const t = setup('1000');
     t.c.$queryRaw = jest.fn().mockResolvedValue([]);
-    t.c.inventoryItem.update = jest.fn();
+    t.c.inventoryItem.updateMany = jest.fn().mockResolvedValue({ count: 1 });
     await t.service
       .update(
         'r-1',
@@ -353,7 +353,7 @@ describe('InventoryService.update (BE-INV-10)', () => {
         MANAGER,
       )
       .catch(() => undefined);
-    const data = t.c.inventoryItem.update.mock.calls[0][0].data;
+    const data = t.c.inventoryItem.updateMany.mock.calls[0][0].data;
     expect(data.displayUnit).toBe('g');
     expect(data.status).toBe('low_stock');
     expect(data.currentStock).toBe('1000.000');

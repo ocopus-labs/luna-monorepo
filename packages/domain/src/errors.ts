@@ -992,7 +992,7 @@ export const ERROR_CODES = {
     httpStatus: 409,
     area: 'inventory',
     description:
-      'A line is out of stock by its recipe: QR/online when the channel blocks; POS unless the line carries `stockOverride` (details: lineIndex, menuItemId, optionId).',
+      'A line is out of stock by its recipe: QR/online when the channel blocks; POS unless the line carries `stockOverride` (details: lineIndex, menuItemId, optionId, overridable — true on POS, where resending with stockOverride sells it; limitingItemId on POS only).',
   },
   UNIT_INCOMPATIBLE: {
     httpStatus: 422,

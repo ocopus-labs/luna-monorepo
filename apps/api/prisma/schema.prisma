@@ -2645,6 +2645,7 @@ model PurchaseOrder {
 
   restaurant Restaurant          @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
   items      PurchaseOrderItem[]
+  receipts   PurchaseReceipt[]
 
   @@unique([restaurantId, id])
   @@index([restaurantId, status])
@@ -2653,14 +2654,17 @@ model PurchaseOrder {
 }
 
 model PurchaseOrderItem {
-  id               String  @id @default(uuid())
+  id               String   @id @default(uuid())
   /// Tenant of the line; composite FK to the item (BE-INV-02).
-  restaurantId     String  @map("restaurant_id")
-  purchaseOrderId  String  @map("purchase_order_id")
-  inventoryItemId  String  @map("inventory_item_id")
-  quantity         Decimal @db.Decimal(10, 3)
-  unitPrice        Decimal @map("unit_price") @db.Decimal(10, 2)
-  receivedQuantity Decimal @default(0) @map("received_quantity") @db.Decimal(10, 3)
+  restaurantId     String   @map("restaurant_id")
+  purchaseOrderId  String   @map("purchase_order_id")
+  inventoryItemId  String   @map("inventory_item_id")
+  quantity         Decimal  @db.Decimal(10, 3)
+  unitPrice        Decimal  @map("unit_price") @db.Decimal(10, 2)
+  receivedQuantity Decimal  @default(0) @map("received_quantity") @db.Decimal(10, 3)
+  /// The unit the line was ordered in, and base units in one of it (fixed at creation).
+  unit             String?
+  factorBase       Decimal? @map("factor_base") @db.Decimal(14, 6)
 
   purchaseOrder PurchaseOrder @relation(fields: [restaurantId, purchaseOrderId], references: [restaurantId, id], onDelete: Cascade)
   inventoryItem InventoryItem @relation(fields: [restaurantId, inventoryItemId], references: [restaurantId, id])
@@ -2668,6 +2672,21 @@ model PurchaseOrderItem {
   @@index([purchaseOrderId])
   @@index([restaurantId, inventoryItemId])
   @@map("purchase_order_items")
+}
+
+/// One receive of a PO (BE-INV-01), keyed by the client's idempotency key.
+model PurchaseReceipt {
+  id              String        @id @default(uuid())
+  restaurantId    String        @map("restaurant_id")
+  purchaseOrderId String        @map("purchase_order_id")
+  idempotencyKey  String?       @map("idempotency_key")
+  requestHash     String?       @map("request_hash")
+  receivedBy      String        @map("received_by")
+  receivedAt      DateTime      @default(now()) @map("received_at")
+  purchaseOrder   PurchaseOrder @relation(fields: [restaurantId, purchaseOrderId], references: [restaurantId, id], onDelete: Cascade)
+
+  @@index([restaurantId, purchaseOrderId])
+  @@map("purchase_receipts")
 }
 
 model AutoReorderRule {

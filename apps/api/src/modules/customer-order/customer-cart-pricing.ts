@@ -316,3 +316,22 @@ export function withPublicStock<
   }
   return out;
 }
+
+/**
+ * Order lines as a customer sees them: without the stock snapshot (recipe
+ * quantities and ingredient ids) or the staff-only stock flags.
+ */
+export function publicOrderItems(items: unknown): unknown {
+  if (!Array.isArray(items)) return items;
+  return items.map((i: unknown) => {
+    if (!i || typeof i !== 'object') return i;
+    const {
+      stock: _stock,
+      stockOverride: _override,
+      cancelledAfterPrep: _cap,
+      prepStartedAt: _prep,
+      ...rest
+    } = i as Record<string, unknown>;
+    return rest;
+  });
+}

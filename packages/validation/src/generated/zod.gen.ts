@@ -1863,6 +1863,10 @@ export const zInventoryItemDto = z.object({
     yieldPct: z.string()
 });
 
+export const zInventoryItemListDto = z.object({
+    items: z.array(zInventoryItemDto)
+});
+
 export const zInventoryItemResponseDto = z.object({
     item: zInventoryItemDto
 });
@@ -1870,6 +1874,10 @@ export const zInventoryItemResponseDto = z.object({
 export const zInventoryListResponseDto = z.object({
     items: z.array(zInventoryItemDto),
     total: z.number()
+});
+
+export const zInventoryMessageResponseDto = z.object({
+    message: z.string()
 });
 
 export const zInventoryMutationResponseDto = z.object({
@@ -3262,6 +3270,10 @@ export const zRecipeLinesDto = z.object({
     lines: z.array(zRecipeLineInputDto)
 });
 
+export const zRecomputeAvailabilityResponseDto = z.object({
+    changed: z.number()
+});
+
 export const zRecordConsentDto = z.object({
     consents: z.array(zConsentChoiceDto),
     version: z.string().optional()
@@ -3417,6 +3429,12 @@ export const zScanReceiveItemDto = z.object({
 
 export const zScanReceiveDto = z.object({
     items: z.array(zScanReceiveItemDto)
+});
+
+export const zScanReceiveResponseDto = z.object({
+    errors: z.array(z.string()),
+    message: z.string(),
+    received: z.number()
 });
 
 export const zScheduleMemberUserDto = z.object({
@@ -4443,7 +4461,8 @@ export const zUpdateInventorySettingsDto = z.object({
 
 export const zUpdateItemQuantityDto = z.object({
     itemId: z.string(),
-    quantity: z.number().gte(1).lte(999)
+    quantity: z.number().gte(1).lte(999),
+    stockOverride: z.boolean().optional()
 });
 
 export const zUpdateLoyaltySettingsDto = z.object({
@@ -6197,6 +6216,8 @@ export const zInventoryControllerGetExpiringQuery = z.object({
     days: z.string().optional()
 });
 
+export const zInventoryControllerGetExpiringResponse = zInventoryItemListDto;
+
 export const zInventoryControllerExportInventoryPath = z.object({
     businessId: z.string()
 });
@@ -6205,6 +6226,11 @@ export const zInventoryControllerExportInventoryQuery = z.object({
     category: z.string().max(50).optional(),
     status: z.string().optional()
 });
+
+/**
+ * CSV
+ */
+export const zInventoryControllerExportInventoryResponse = z.string();
 
 export const zInventoryControllerLookupByBarcodePath = z.object({
     businessId: z.string()
@@ -6220,15 +6246,21 @@ export const zInventoryControllerGetLowStockPath = z.object({
     businessId: z.string()
 });
 
+export const zInventoryControllerGetLowStockResponse = zInventoryItemListDto;
+
 export const zInventoryControllerRecomputeAvailabilityPath = z.object({
     businessId: z.string()
 });
+
+export const zInventoryControllerRecomputeAvailabilityResponse = zRecomputeAvailabilityResponseDto;
 
 export const zInventoryControllerScanReceiveBody = zScanReceiveDto;
 
 export const zInventoryControllerScanReceivePath = z.object({
     businessId: z.string()
 });
+
+export const zInventoryControllerScanReceiveResponse = zScanReceiveResponseDto;
 
 export const zInventoryControllerGetSettingsPath = z.object({
     businessId: z.string()
@@ -6267,6 +6299,8 @@ export const zInventoryControllerDeletePath = z.object({
     businessId: z.string(),
     id: z.string()
 });
+
+export const zInventoryControllerDeleteResponse = zInventoryMessageResponseDto;
 
 export const zInventoryControllerFindByIdPath = z.object({
     businessId: z.string(),

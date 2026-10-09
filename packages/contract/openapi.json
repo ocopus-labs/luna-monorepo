@@ -1689,7 +1689,7 @@
             "type": "array"
           },
           "foodCost": {
-            "description": "Derived from `ingredients`; display only.",
+            "deprecated": true,
             "type": "number"
           },
           "id": {
@@ -1699,6 +1699,7 @@
             "type": "string"
           },
           "ingredients": {
+            "deprecated": true,
             "items": {
               "$ref": "#/components/schemas/CatalogItemIngredient"
             },
@@ -3743,6 +3744,7 @@
             "type": "string"
           },
           "ingredients": {
+            "deprecated": true,
             "items": {
               "$ref": "#/components/schemas/MenuItemIngredientDto"
             },
@@ -7496,6 +7498,20 @@
         ],
         "type": "object"
       },
+      "InventoryItemListDto": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InventoryItemDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "InventoryItemResponseDto": {
         "properties": {
           "item": {
@@ -7550,6 +7566,17 @@
         "required": [
           "items",
           "total"
+        ],
+        "type": "object"
+      },
+      "InventoryMessageResponseDto": {
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
         ],
         "type": "object"
       },
@@ -12046,6 +12073,18 @@
         ],
         "type": "object"
       },
+      "RecomputeAvailabilityResponseDto": {
+        "properties": {
+          "changed": {
+            "description": "Dish/option states that changed.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "changed"
+        ],
+        "type": "object"
+      },
       "RecordConsentDto": {
         "properties": {
           "consents": {
@@ -12645,6 +12684,28 @@
         "required": [
           "barcode",
           "quantity"
+        ],
+        "type": "object"
+      },
+      "ScanReceiveResponseDto": {
+        "properties": {
+          "errors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "received": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "message",
+          "received",
+          "errors"
         ],
         "type": "object"
       },
@@ -15415,6 +15476,10 @@
             "maximum": 999,
             "minimum": 1,
             "type": "number"
+          },
+          "stockOverride": {
+            "description": "POS: raise the quantity although stock says the dish is out (confirmed).",
+            "type": "boolean"
           }
         },
         "required": [
@@ -15575,6 +15640,7 @@
             "type": "string"
           },
           "ingredients": {
+            "deprecated": true,
             "items": {
               "$ref": "#/components/schemas/MenuItemIngredientDto"
             },
@@ -23676,7 +23742,7 @@
           "required": true
         },
         "responses": {
-          "200": {
+          "201": {
             "content": {
               "application/json": {
                 "schema": {
@@ -23715,6 +23781,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryItemListDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -23755,7 +23828,14 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "CSV"
           }
         },
         "tags": [
@@ -23816,6 +23896,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryItemListDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -23839,6 +23926,13 @@
         ],
         "responses": {
           "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecomputeAvailabilityResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -23873,6 +23967,13 @@
         },
         "responses": {
           "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScanReceiveResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -24071,6 +24172,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryMessageResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -24255,7 +24363,7 @@
           "required": true
         },
         "responses": {
-          "200": {
+          "201": {
             "content": {
               "application/json": {
                 "schema": {
@@ -24303,7 +24411,7 @@
           "required": true
         },
         "responses": {
-          "200": {
+          "201": {
             "content": {
               "application/json": {
                 "schema": {

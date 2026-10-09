@@ -62,6 +62,7 @@ describe('inventory lock order', () => {
           quantity: new Prisma.Decimal(10),
           receivedQuantity: new Prisma.Decimal(0),
           unitPrice: new Prisma.Decimal(5),
+          factorBase: new Prisma.Decimal(1),
         },
         {
           id: 'poi-2',
@@ -69,6 +70,7 @@ describe('inventory lock order', () => {
           quantity: new Prisma.Decimal(10),
           receivedQuantity: new Prisma.Decimal(0),
           unitPrice: new Prisma.Decimal(5),
+          factorBase: new Prisma.Decimal(1),
         },
         {
           id: 'poi-3',
@@ -76,6 +78,7 @@ describe('inventory lock order', () => {
           quantity: new Prisma.Decimal(10),
           receivedQuantity: new Prisma.Decimal(0),
           unitPrice: new Prisma.Decimal(5),
+          factorBase: new Prisma.Decimal(1),
         },
       ],
     };
@@ -86,16 +89,15 @@ describe('inventory lock order', () => {
     };
     c.purchaseOrderItem = {
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
-      findMany: jest
-        .fn()
-        .mockResolvedValue(
-          po.items.map((i) => ({
-            quantity: i.quantity,
-            receivedQuantity: new Prisma.Decimal(1),
-          })),
-        ),
+      findMany: jest.fn().mockResolvedValue(
+        po.items.map((i) => ({
+          quantity: i.quantity,
+          receivedQuantity: new Prisma.Decimal(1),
+        })),
+      ),
     };
     c.recipeLine.findMany = jest.fn().mockResolvedValue([]);
+    c.purchaseReceipt = { findFirst: jest.fn(), create: jest.fn() };
     const service = new PurchaseOrderService(
       c,
       { create: jest.fn() } as never,

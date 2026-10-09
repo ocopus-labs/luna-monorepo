@@ -43,6 +43,8 @@ function setup(line: { quantity?: number; received?: number } = {}) {
     quantity: D(line.quantity ?? 10),
     receivedQuantity: D(line.received ?? 0),
     unitPrice: D(380),
+    unit: 'kg',
+    factorBase: D(1000),
   };
   const po = {
     id: 'po-1',
@@ -52,6 +54,21 @@ function setup(line: { quantity?: number; received?: number } = {}) {
     items: [poItem],
   };
   const c = db.client;
+  const receipts: any[] = [];
+  c.purchaseReceipt = {
+    findFirst: jest.fn(
+      async ({ where }: any) =>
+        receipts.find(
+          (r) =>
+            r.restaurantId === where.restaurantId &&
+            r.idempotencyKey === where.idempotencyKey,
+        ) ?? null,
+    ),
+    create: jest.fn(async ({ data }: any) => {
+      receipts.push(data);
+      return data;
+    }),
+  };
   c.purchaseOrder = {
     findFirst: jest.fn(async ({ include }: any) =>
       include?.items?.include
@@ -87,7 +104,7 @@ function setup(line: { quantity?: number; received?: number } = {}) {
     { recompute: jest.fn().mockResolvedValue([]) } as never,
     { emit: jest.fn() } as never,
   );
-  return { db, service, po, poItem, c };
+  return { db, service, po, poItem, c, receipts };
 }
 
 describe('PurchaseOrderService.receiveItems (BE-INV-01)', () => {
@@ -185,6 +202,67 @@ describe('PurchaseOrderService.receiveItems (BE-INV-01)', () => {
     await t.service.receiveItems('r-A', 'po-1', body, 'u-1', 'Asha');
     expect(t.db.stockOf('paneer')).toBe('4000.000');
     expect(t.db.ledger).toHaveLength(1);
+  });
+
+  it('the same key with another body is a 409 IDEMPOTENCY_KEY_REUSED', async () => {
+    const t = setup();
+    await t.service.receiveItems(
+      'r-A',
+      'po-1',
+      {
+        items: [{ purchaseOrderItemId: 'poi-1', receivedQuantity: 4 }],
+        idempotencyKey: 'rcv-1',
+      },
+      'u-1',
+      'Asha',
+    );
+    await expect(
+      t.service.receiveItems(
+        'r-A',
+        'po-1',
+        {
+          items: [{ purchaseOrderItemId: 'poi-1', receivedQuantity: 5 }],
+          idempotencyKey: 'rcv-1',
+        },
+        'u-1',
+        'Asha',
+      ),
+    ).rejects.toMatchObject({ response: { code: 'IDEMPOTENCY_KEY_REUSED' } });
+    expect(t.db.stockOf('paneer')).toBe('4000.000');
+  });
+
+  it('a retry of an untracked line still receives once (the receipt row is the key)', async () => {
+    const t = setup();
+    t.c.inventoryItem.findMany = jest
+      .fn()
+      .mockResolvedValue([{ id: 'paneer', trackStock: false }]);
+    const body = {
+      items: [{ purchaseOrderItemId: 'poi-1', receivedQuantity: 4 }],
+      idempotencyKey: 'rcv-2',
+    };
+    await t.service.receiveItems('r-A', 'po-1', body, 'u-1', 'Asha');
+    await t.service.receiveItems('r-A', 'po-1', body, 'u-1', 'Asha');
+    expect(t.poItem.receivedQuantity.toFixed(0)).toBe('4');
+    expect(t.db.ledger).toHaveLength(0);
+  });
+
+  it('converts with the unit fixed on the line, not the item’s current display unit', async () => {
+    const t = setup();
+    // The item now displays in g; the line was raised in kg.
+    t.c.inventoryItem.findMany = jest
+      .fn()
+      .mockResolvedValue([
+        { id: 'paneer', trackStock: true, displayUnit: 'g' },
+      ]);
+    await t.service.receiveItems(
+      'r-A',
+      'po-1',
+      { items: [{ purchaseOrderItemId: 'poi-1', receivedQuantity: 5 }] },
+      'u-1',
+      'Asha',
+    );
+    expect(t.db.stockOf('paneer')).toBe('5000.000');
+    expect(t.db.avgOf('paneer')).toBe('0.380000');
   });
 
   it('a status write that lost the race is a 409 PO_STATUS_CHANGED', async () => {

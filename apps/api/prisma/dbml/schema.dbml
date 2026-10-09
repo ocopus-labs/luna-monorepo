@@ -2010,6 +2010,7 @@ Table purchase_orders {
   updatedAt DateTime [not null]
   restaurant restaurants [not null]
   items purchase_order_items [not null]
+  receipts purchase_receipts [not null]
 
   indexes {
     (restaurantId, id) [unique]
@@ -2024,8 +2025,23 @@ Table purchase_order_items {
   quantity Decimal [not null]
   unitPrice Decimal [not null]
   receivedQuantity Decimal [not null, default: 0]
+  unit String [note: 'The unit the line was ordered in, and base units in one of it (fixed at creation).']
+  factorBase Decimal
   purchaseOrder purchase_orders [not null]
   inventoryItem inventory_items [not null]
+}
+
+Table purchase_receipts {
+  id String [pk]
+  restaurantId String [not null]
+  purchaseOrderId String [not null]
+  idempotencyKey String
+  requestHash String
+  receivedBy String [not null]
+  receivedAt DateTime [default: `now()`, not null]
+  purchaseOrder purchase_orders [not null]
+
+  Note: 'One receive of a PO (BE-INV-01), keyed by the client\'s idempotency key.'
 }
 
 Table auto_reorder_rules {
@@ -2473,6 +2489,8 @@ Ref: purchase_orders.restaurantId > restaurants.id [delete: Cascade]
 Ref: purchase_order_items.(restaurantId, purchaseOrderId) > purchase_orders.(restaurantId, id) [delete: Cascade]
 
 Ref: purchase_order_items.(restaurantId, inventoryItemId) > inventory_items.(restaurantId, id)
+
+Ref: purchase_receipts.(restaurantId, purchaseOrderId) > purchase_orders.(restaurantId, id) [delete: Cascade]
 
 Ref: auto_reorder_rules.restaurantId > restaurants.id [delete: Cascade]
 

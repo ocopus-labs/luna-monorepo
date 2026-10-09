@@ -25,7 +25,7 @@ import { loadInventoryFlags } from './inventory-flags';
 
 type Db = Pick<
   Prisma.TransactionClient,
-  'recipe' | 'recipeLine' | 'catalogStockState' | 'restaurant'
+  'recipe' | 'recipeLine' | 'catalogStockState' | 'restaurant' | '$executeRaw'
 >;
 
 export interface StockStateEntry {
@@ -97,6 +97,13 @@ export class StockAvailabilityService {
     if (!scope.all && menuItemIds.size === 0 && libraryOptionIds.size === 0)
       return [];
 
+    // One restate at a time per business: two sales on different
+    // ingredients of the same dish would otherwise each read the other's
+    // stock before it commits, and the last write would keep a stale state.
+    // Taken last in the caller's transaction, after its row locks; the stock
+    // reads below run after it, so they see what committed.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`catalog_stock_state:${restaurantId}`}))`;
+
     const recipes = await loadCatalogRecipes(
       tx,
       restaurantId,
@@ -126,7 +133,10 @@ export class StockAvailabilityService {
     );
 
     const changes: CatalogStockStateChange[] = [];
-    for (const [key, d] of desired) {
+    const ordered = [...desired].sort(([a], [b]) =>
+      a < b ? -1 : a > b ? 1 : 0,
+    );
+    for (const [key, d] of ordered) {
       const prev = before.get(key);
       const prevState = prev?.state ?? 'ok';
       before.delete(key);
@@ -158,6 +168,12 @@ export class StockAvailabilityService {
         state: d.state,
         limitingItemId: d.result.limitingItemId,
       };
+      const unchanged =
+        !!prev &&
+        prev.state === d.state &&
+        dec(prev.portions).eq(portions) &&
+        prev.limitingItemId === d.result.limitingItemId;
+      if (unchanged) continue;
       await tx.catalogStockState.upsert({
         where: {
           restaurantId_menuItemId_optionId: {

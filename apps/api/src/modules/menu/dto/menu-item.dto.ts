@@ -20,6 +20,7 @@ import {
   type ValidationOptions,
 } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
+import { ApiProperty } from '@nestjs/swagger';
 
 /**
  * Money on the catalog: a finite number with at most two decimals (the INR
@@ -258,6 +259,17 @@ export class MenuItemOptionalFieldsDto {
   @Max(100)
   customTaxRate?: number | null;
 
+  /**
+   * @deprecated Legacy recipe body: becomes the base recipe when the
+   * `inventory` feature is on, ignored otherwise. Use
+   * `PUT …/menu/items/:itemId/recipe`.
+   */
+  @ApiProperty({
+    deprecated: true,
+    required: false,
+    type: () => [MenuItemIngredientDto],
+    nullable: true,
+  })
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => MenuItemIngredientDto)

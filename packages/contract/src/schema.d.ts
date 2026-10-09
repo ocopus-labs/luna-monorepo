@@ -8240,10 +8240,11 @@ export interface components {
             durationMinutes?: number;
             eligibleResourceIds?: string[];
             eligibleStaffIds?: string[];
-            /** @description Derived from `ingredients`; display only. */
+            /** @deprecated */
             foodCost?: number;
             id: string;
             image?: string;
+            /** @deprecated */
             ingredients?: components["schemas"]["CatalogItemIngredient"][];
             isAvailable: boolean;
             isCombo?: boolean;
@@ -8848,6 +8849,7 @@ export interface components {
              *     the image.
              */
             image?: string | null;
+            /** @deprecated */
             ingredients?: components["schemas"]["MenuItemIngredientDto"][] | null;
             /** @description Defaults to true. */
             isAvailable?: boolean;
@@ -9933,6 +9935,9 @@ export interface components {
             value?: string;
             yieldPct: string;
         };
+        InventoryItemListDto: {
+            items: components["schemas"]["InventoryItemDto"][];
+        };
         InventoryItemResponseDto: {
             item: components["schemas"]["InventoryItemDto"];
         };
@@ -9947,6 +9952,9 @@ export interface components {
         InventoryListResponseDto: {
             items: components["schemas"]["InventoryItemDto"][];
             total: number;
+        };
+        InventoryMessageResponseDto: {
+            message: string;
         };
         InventoryMutationResponseDto: {
             item: components["schemas"]["InventoryItemDto"];
@@ -11297,6 +11305,10 @@ export interface components {
         RecipeLinesDto: {
             lines: components["schemas"]["RecipeLineInputDto"][];
         };
+        RecomputeAvailabilityResponseDto: {
+            /** @description Dish/option states that changed. */
+            changed: number;
+        };
         RecordConsentDto: {
             consents: components["schemas"]["ConsentChoiceDto"][];
             /** @description Privacy-policy version the user consented against; defaults server-side. */
@@ -11479,6 +11491,11 @@ export interface components {
         ScanReceiveItemDto: {
             barcode: string;
             quantity: number;
+        };
+        ScanReceiveResponseDto: {
+            errors: string[];
+            message: string;
+            received: number;
         };
         ScheduleMemberDto: {
             /** @description `BusinessUser` id. */
@@ -12329,6 +12346,8 @@ export interface components {
         UpdateItemQuantityDto: {
             itemId: string;
             quantity: number;
+            /** @description POS: raise the quantity although stock says the dish is out (confirmed). */
+            stockOverride?: boolean;
         };
         UpdateLoyaltySettingsDto: {
             enabled?: boolean;
@@ -12375,6 +12394,7 @@ export interface components {
              *     the image.
              */
             image?: string | null;
+            /** @deprecated */
             ingredients?: components["schemas"]["MenuItemIngredientDto"][] | null;
             isAvailable?: boolean;
             isCombo?: boolean | null;
@@ -17117,7 +17137,7 @@ export interface operations {
             };
         };
         responses: {
-            200: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -17144,7 +17164,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["InventoryItemListDto"];
+                };
             };
         };
     };
@@ -17162,11 +17184,14 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description CSV */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "text/csv": string;
+                };
             };
         };
     };
@@ -17208,7 +17233,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["InventoryItemListDto"];
+                };
             };
         };
     };
@@ -17227,7 +17254,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["RecomputeAvailabilityResponseDto"];
+                };
             };
         };
     };
@@ -17250,7 +17279,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ScanReceiveResponseDto"];
+                };
             };
         };
     };
@@ -17402,7 +17433,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["InventoryMessageResponseDto"];
+                };
             };
         };
     };
@@ -17475,7 +17508,7 @@ export interface operations {
             };
         };
         responses: {
-            200: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -17501,7 +17534,7 @@ export interface operations {
             };
         };
         responses: {
-            200: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
@@ -37,7 +38,11 @@ import {
   type CustomUnit,
   type Decimal,
 } from 'src/lib/inventory';
-import { emitCatalogStockState } from 'src/lib/events/inventory.events';
+import {
+  emitCatalogStockState,
+  type CatalogStockStateChange,
+} from 'src/lib/events/inventory.events';
+import { isUniqueViolation } from 'src/lib/common/utils/idempotency.util';
 import type {
   CreateInventoryItemDto,
   InventoryItemDto,
@@ -729,7 +734,7 @@ export class InventoryService {
       }
       const f = InventoryService.factorOf(displayUnit);
 
-      const data: Prisma.InventoryItemUncheckedUpdateInput = {};
+      const data: Prisma.InventoryItemUncheckedUpdateManyInput = {};
       if (dto.name) data.name = dto.name.trim();
       if (dto.sku) data.sku = dto.sku;
       if (dto.category) data.category = dto.category;
@@ -777,7 +782,7 @@ export class InventoryService {
         }),
       );
 
-      await tx.inventoryItem.update({ where: { id }, data });
+      await tx.inventoryItem.updateMany({ where: { id, restaurantId }, data });
       if (dto.units) {
         const units = InventoryService.customUnitsOf(base, dto.units);
         await tx.inventoryItemUnit.deleteMany({
@@ -925,7 +930,51 @@ export class InventoryService {
     }
 
     const flags = await loadInventoryFlags(this.prisma, restaurantId);
-    const { postedId, changes } = await this.prisma.$transaction(async (tx) => {
+    let outcome: {
+      postedId: string | null;
+      changes: CatalogStockStateChange[];
+    };
+    try {
+      outcome = await this.postMovementTx(
+        restaurantId,
+        id,
+        dto,
+        actor,
+        key,
+        flags.settings.lowPortionThreshold,
+      );
+    } catch (err) {
+      // Two sends of one key at once: the loser hits the unique index.
+      if (key && isUniqueViolation(err)) {
+        return this.postMovement(restaurantId, id, dto, actor);
+      }
+      throw err;
+    }
+    const { postedId, changes } = outcome;
+    if (flags.enabled)
+      emitCatalogStockState(this.eventEmitter, restaurantId, changes);
+
+    const [item, history] = await Promise.all([
+      this.getItem(restaurantId, id, canSeeCost),
+      this.getMovements(restaurantId, id, { limit: 1, offset: 0 }, canSeeCost),
+    ]);
+    return {
+      item,
+      movement: postedId
+        ? (history.movements.find((m) => m.id === postedId) ?? null)
+        : null,
+    };
+  }
+
+  private async postMovementTx(
+    restaurantId: string,
+    id: string,
+    dto: StockMovementDto,
+    actor: InventoryActor,
+    key: string | null,
+    lowThreshold: number,
+  ): Promise<{ postedId: string | null; changes: CatalogStockStateChange[] }> {
+    return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "inventory_items" WHERE "id" = ${id} AND "restaurant_id" = ${restaurantId} FOR UPDATE`;
       const item = await tx.inventoryItem.findFirst({
         where: { id, restaurantId },
@@ -1009,23 +1058,10 @@ export class InventoryService {
         tx,
         restaurantId,
         { inventoryItemIds: [id] },
-        flags.settings.lowPortionThreshold,
+        lowThreshold,
       );
       return { postedId: posted.id, changes };
     });
-    if (flags.enabled)
-      emitCatalogStockState(this.eventEmitter, restaurantId, changes);
-
-    const [item, history] = await Promise.all([
-      this.getItem(restaurantId, id, canSeeCost),
-      this.getMovements(restaurantId, id, { limit: 1, offset: 0 }, canSeeCost),
-    ]);
-    return {
-      item,
-      movement: postedId
-        ? (history.movements.find((m) => m.id === postedId) ?? null)
-        : null,
-    };
   }
 
   /**
@@ -1038,13 +1074,16 @@ export class InventoryService {
     dto: StockTransactionDto,
     actor: InventoryActor,
   ) {
-    const kind: ManualMovementKind =
-      dto.type === 'add' ||
-      dto.type === 'waste' ||
-      dto.type === 'remove' ||
-      dto.type === 'adjust'
-        ? dto.type
-        : 'adjust';
+    if (
+      dto.type !== 'add' &&
+      dto.type !== 'waste' &&
+      dto.type !== 'remove' &&
+      dto.type !== 'adjust'
+    ) {
+      // `transfer` never existed as a movement (no destination model).
+      throw new BadRequestException(`Invalid transaction type: ${dto.type}`);
+    }
+    const kind: ManualMovementKind = dto.type;
     return this.postMovement(
       restaurantId,
       id,

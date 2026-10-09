@@ -16,7 +16,11 @@ import {
   UsePipes,
   ValidationPipe,
 } from '@nestjs/common';
-import { ApiOkResponse } from '@nestjs/swagger';
+import {
+  ApiCreatedResponse,
+  ApiOkResponse,
+  ApiProduces,
+} from '@nestjs/swagger';
 import { Response } from 'express';
 import { Session } from '@thallesp/nestjs-better-auth';
 import {
@@ -34,6 +38,10 @@ import { PrismaService } from 'src/modules/prisma/prisma.service';
 import {
   CatalogStockStatesResponseDto,
   CreateInventoryItemDto,
+  InventoryItemListDto,
+  InventoryMessageResponseDto,
+  RecomputeAvailabilityResponseDto,
+  ScanReceiveResponseDto,
   InventoryExpiringQueryDto,
   InventoryExportQueryDto,
   InventoryListQueryDto,
@@ -104,7 +112,7 @@ export class InventoryController {
   ) {}
 
   @Post()
-  @ApiOkResponse({ type: InventoryMutationResponseDto })
+  @ApiCreatedResponse({ type: InventoryMutationResponseDto })
   @BusinessRoles(...MANAGERS)
   async create(
     @Param('businessId') businessId: string,
@@ -148,6 +156,8 @@ export class InventoryController {
   }
 
   @Get('export')
+  @ApiProduces('text/csv')
+  @ApiOkResponse({ schema: { type: 'string' }, description: 'CSV' })
   @BusinessRoles(...MANAGERS, USER_ROLES.ACCOUNTANT)
   async exportInventory(
     @Param('businessId') businessId: string,
@@ -206,6 +216,7 @@ export class InventoryController {
   }
 
   @Get('low-stock')
+  @ApiOkResponse({ type: InventoryItemListDto })
   async getLowStock(
     @Param('businessId') businessId: string,
     @Req() req: InventoryRequest,
@@ -218,6 +229,7 @@ export class InventoryController {
   }
 
   @Get('expiring')
+  @ApiOkResponse({ type: InventoryItemListDto })
   async getExpiring(
     @Param('businessId') businessId: string,
     @Req() req: InventoryRequest,
@@ -250,6 +262,7 @@ export class InventoryController {
 
   /** Restate every dish from current stock (brief §6.10.5). */
   @Post('recompute-availability')
+  @ApiCreatedResponse({ type: RecomputeAvailabilityResponseDto })
   @BusinessRoles(...MANAGERS)
   async recomputeAvailability(@Param('businessId') businessId: string) {
     const flags = await loadInventoryFlags(this.prisma, businessId);
@@ -308,6 +321,7 @@ export class InventoryController {
   }
 
   @Post('scan-receive')
+  @ApiCreatedResponse({ type: ScanReceiveResponseDto })
   @BusinessRoles(...MANAGERS, USER_ROLES.STAFF)
   async scanReceive(
     @Param('businessId') businessId: string,
@@ -424,7 +438,7 @@ export class InventoryController {
   }
 
   @Post(':id/movements')
-  @ApiOkResponse({ type: StockMovementResultDto })
+  @ApiCreatedResponse({ type: StockMovementResultDto })
   @BusinessRoles(...MANAGERS, USER_ROLES.STAFF)
   async postMovement(
     @Param('businessId') businessId: string,
@@ -447,7 +461,7 @@ export class InventoryController {
 
   /** Legacy alias of `POST :id/movements` (one release), same role rules. */
   @Post(':id/transaction')
-  @ApiOkResponse({ type: StockMovementResultDto })
+  @ApiCreatedResponse({ type: StockMovementResultDto })
   @BusinessRoles(...MANAGERS, USER_ROLES.STAFF)
   async processTransaction(
     @Param('businessId') businessId: string,
@@ -467,6 +481,7 @@ export class InventoryController {
 
   @Delete(':id')
   @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: InventoryMessageResponseDto })
   @BusinessRoles(
     USER_ROLES.SUPER_ADMIN,
     USER_ROLES.RESTAURANT_OWNER,
