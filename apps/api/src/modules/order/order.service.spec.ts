@@ -78,7 +78,12 @@ const makeService = (menu: ReturnType<typeof aMenu>) => {
     {} as any, // tableService
     {} as any, // loyaltyService
     {} as any, // taxService
-    {} as any, // inventoryService
+    {
+      reconcile: jest
+        .fn()
+        .mockResolvedValue({ snapshotted: 0, posted: 0, stockStates: [] }),
+      checkLines: jest.fn().mockResolvedValue({ overridden: [] }),
+    } as any, // orderConsumption
     menuService as any,
     {} as any, // eventEmitter
     {} as any, // printService
@@ -243,7 +248,12 @@ describe('OrderService.createOrder — appointment checkout', () => {
       {} as any, // tableService
       {} as any, // loyaltyService
       { getSettings: jest.fn().mockResolvedValue({ enabled: false }) } as any,
-      {} as any, // inventoryService
+      {
+        reconcile: jest
+          .fn()
+          .mockResolvedValue({ snapshotted: 0, posted: 0, stockStates: [] }),
+        checkLines: jest.fn().mockResolvedValue({ overridden: [] }),
+      } as any, // orderConsumption
       { getMenu: jest.fn().mockResolvedValue(aMenu()) } as any,
       { emit: jest.fn() } as any,
       {} as any, // printService
@@ -518,7 +528,12 @@ describe('OrderService.createOrder — appointment checkout', () => {
         {} as any,
         {} as any,
         { getSettings: jest.fn().mockResolvedValue({ enabled: false }) } as any,
-        {} as any,
+        {
+          reconcile: jest
+            .fn()
+            .mockResolvedValue({ snapshotted: 0, posted: 0, stockStates: [] }),
+          checkLines: jest.fn().mockResolvedValue({ overridden: [] }),
+        } as any,
         { getMenu: jest.fn().mockResolvedValue(menu) } as any,
         { emit: jest.fn() } as any,
         {} as any,

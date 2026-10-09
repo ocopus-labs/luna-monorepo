@@ -127,7 +127,12 @@ function setup(
   db.client.customer = { findFirst: jest.fn().mockResolvedValue(null) };
   db.client.orderItem = { createMany: jest.fn() };
   db.client.outboxEvent = { create: jest.fn() };
-  const inventory = { deductForOrder: jest.fn() };
+  const inventory = {
+    reconcile: jest
+      .fn()
+      .mockResolvedValue({ snapshotted: 0, posted: 0, stockStates: [] }),
+    checkLines: jest.fn().mockResolvedValue({ overridden: [] }),
+  };
   const menu = {
     items: [
       {
@@ -309,9 +314,10 @@ describe('BE-ORD-08 recall', () => {
     ).rejects.toThrow('Order not found');
   });
 
-  it('completing a recalled order again does not deduct inventory twice', async () => {
+  it('a recall takes no stock; completing again only reconciles (a no-op, order-inventory.spec)', async () => {
     const { service, inventory } = setup();
     await service.recallOrder('r-1', 'o-1', 'mgr-1', {}, MANAGER);
+    expect(inventory.reconcile).not.toHaveBeenCalled();
     await service.updateOrderStatus(
       'r-1',
       'o-1',
@@ -319,7 +325,7 @@ describe('BE-ORD-08 recall', () => {
       { status: 'completed' } as never,
       MANAGER,
     );
-    expect(inventory.deductForOrder).not.toHaveBeenCalled();
+    expect(inventory.reconcile).toHaveBeenCalledTimes(1);
   });
 });
 

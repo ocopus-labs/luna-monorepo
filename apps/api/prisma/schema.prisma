@@ -65,6 +65,7 @@ model Restaurant {
   franchise             Franchise?              @relation("FranchiseBusinesses", fields: [franchiseId], references: [id])
   refunds               Refund[]
   stockTransactions     StockTransaction[]
+  recipes               Recipe[]
   reservations          Reservation[]
   tables                Table[]
   floorAreas            FloorArea[]
@@ -369,34 +370,65 @@ model MenuItem {
 }
 
 model InventoryItem {
-  id              String     @id @default(uuid())
-  restaurantId    String     @map("restaurant_id")
-  name            String
-  sku             String
-  barcode         String?
-  barcodeFormat   String?    @map("barcode_format")
-  category        String
-  currentStock    Decimal    @map("current_stock") @db.Decimal(10, 3)
-  minimumStock    Decimal    @map("minimum_stock") @db.Decimal(10, 3)
-  unit            String
-  costPerUnit     Decimal    @map("cost_per_unit") @db.Decimal(10, 2)
-  totalValue      Decimal    @map("total_value") @db.Decimal(10, 2)
-  trackExpiry     Boolean    @default(false) @map("track_expiry")
-  expiryDate      DateTime?  @map("expiry_date")
-  transactions    Json[]     @default([])
-  status          String     @default("in_stock")
-  isActive        Boolean    @default(true) @map("is_active")
-  linkedMenuItems Json[]     @default([]) @map("linked_menu_items")
-  alerts          Json[]     @default([])
-  createdAt       DateTime   @default(now()) @map("created_at")
-  updatedAt       DateTime   @updatedAt @map("updated_at")
-  restaurant      Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  id                String     @id @default(uuid())
+  restaurantId      String     @map("restaurant_id")
+  name              String
+  sku               String
+  barcode           String?
+  barcodeFormat     String?    @map("barcode_format")
+  category          String
+  /// Legacy, written in step from `stockBase` (in the display unit) for one release.
+  currentStock      Decimal    @map("current_stock") @db.Decimal(14, 3)
+  /// Legacy, written in step from `parBase`.
+  minimumStock      Decimal    @map("minimum_stock") @db.Decimal(14, 3)
+  /// Legacy; equals `displayUnit`.
+  unit              String
+  /// Legacy, per display unit, from `avgCostBase`.
+  costPerUnit       Decimal    @map("cost_per_unit") @db.Decimal(14, 2)
+  /// Legacy, stockBase x avgCostBase.
+  totalValue        Decimal    @map("total_value") @db.Decimal(14, 2)
+  trackExpiry       Boolean    @default(false) @map("track_expiry")
+  expiryDate        DateTime?  @map("expiry_date")
+  /// No longer written (BE-INV-12); the ledger is `stock_transactions`.
+  transactions      Json[]     @default([])
+  status            String     @default("in_stock")
+  isActive          Boolean    @default(true) @map("is_active")
+  /// No longer written (BE-INV-09); "used in" reads `recipe_lines`.
+  linkedMenuItems   Json[]     @default([]) @map("linked_menu_items")
+  /// No longer written (BE-INV-12).
+  alerts            Json[]     @default([])
+  /// raw, prep, retail, supply (inventory-brief 6.1)
+  kind              String     @default("raw")
+  /// g, ml, pc: every quantity of this item is stored in it.
+  baseUnit          String     @default("pc") @map("base_unit")
+  /// kg, g, l, ml, piece, dozen...: how quantities are shown.
+  displayUnit       String     @default("piece") @map("display_unit")
+  stockBase         Decimal    @default(0) @map("stock_base") @db.Decimal(14, 3)
+  parBase           Decimal    @default(0) @map("par_base") @db.Decimal(14, 3)
+  /// Per base unit, weighted average (D10).
+  avgCostBase       Decimal    @default(0) @map("avg_cost_base") @db.Decimal(14, 6)
+  lastCostBase      Decimal?   @map("last_cost_base") @db.Decimal(14, 6)
+  yieldPct          Decimal    @default(100) @map("yield_pct") @db.Decimal(5, 2)
+  tolerancePct      Decimal?   @map("tolerance_pct") @db.Decimal(5, 2)
+  toleranceAbsBase  Decimal?   @map("tolerance_abs_base") @db.Decimal(14, 3)
+  /// Off: costed in recipes, never moved, counted or gating (D24).
+  trackStock        Boolean    @default(true) @map("track_stock")
+  /// Off: moves, but never takes a dish out of stock (supply items).
+  gatesAvailability Boolean    @default(true) @map("gates_availability")
+  restockOnReturn   Boolean    @default(false) @map("restock_on_return")
+  lastCountedAt     DateTime?  @map("last_counted_at") @db.Timestamptz(3)
+  createdAt         DateTime   @default(now()) @map("created_at")
+  updatedAt         DateTime   @updatedAt @map("updated_at")
+  restaurant        Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
 
   stockTransactions  StockTransaction[]
   purchaseOrderItems PurchaseOrderItem[]
   autoReorderRules   AutoReorderRule[]
+  units              InventoryItemUnit[]
+  recipeLines        RecipeLine[]
 
   @@unique([restaurantId, sku])
+  @@unique([restaurantId, id])
   @@index([restaurantId])
   @@index([category])
   @@index([status])
@@ -405,19 +437,125 @@ model InventoryItem {
   @@map("inventory_items")
 }
 
+/// A pack or kitchen measure of one item ("Bag" = 25000 g, "Cup" = 120 g).
+model InventoryItemUnit {
+  id                String        @id @default(uuid())
+  restaurantId      String        @map("restaurant_id")
+  inventoryItemId   String        @map("inventory_item_id")
+  name              String
+  factorBase        Decimal       @map("factor_base") @db.Decimal(14, 6)
+  isPurchaseDefault Boolean       @default(false) @map("is_purchase_default")
+  isCountDefault    Boolean       @default(false) @map("is_count_default")
+  createdAt         DateTime      @default(now()) @map("created_at")
+  inventoryItem     InventoryItem @relation(fields: [restaurantId, inventoryItemId], references: [restaurantId, id], onDelete: Cascade)
+
+  @@index([restaurantId, inventoryItemId])
+  @@map("inventory_item_units")
+}
+
+/// What one portion of a catalog item / option (or one batch of a prep item)
+/// takes from stock. Replaces `MenuItem.ingredients[]` in the menu JSON.
+model Recipe {
+  id              String       @id @default(uuid())
+  restaurantId    String       @map("restaurant_id")
+  /// catalog_item, catalog_option, prep_item
+  ownerType       String       @map("owner_type")
+  /// Id inside the menu blob; null for a library modifier-group option.
+  menuItemId      String?      @map("menu_item_id")
+  optionId        String?      @map("option_id")
+  inventoryItemId String?      @map("inventory_item_id")
+  /// base, scale, add, replace
+  mode            String       @default("base")
+  scaleFactor     Decimal?     @map("scale_factor") @db.Decimal(6, 3)
+  yieldBase       Decimal?     @map("yield_base") @db.Decimal(14, 3)
+  version         Int          @default(1)
+  /// Backfilled from the menu JSON with a unit outside the ingredient's family.
+  needsReview     Boolean      @default(false) @map("needs_review")
+  /// Item-level "Stop selling when out" (base recipe only, D24).
+  stopWhenOut     Boolean      @default(true) @map("stop_when_out")
+  updatedBy       String?      @map("updated_by")
+  createdAt       DateTime     @default(now()) @map("created_at")
+  updatedAt       DateTime     @updatedAt @map("updated_at")
+  restaurant      Restaurant   @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  lines           RecipeLine[]
+
+  @@index([restaurantId, menuItemId])
+  @@index([restaurantId, optionId])
+  @@map("recipes")
+}
+
+model RecipeLine {
+  id               String        @id @default(uuid())
+  restaurantId     String        @map("restaurant_id")
+  recipeId         String        @map("recipe_id")
+  inventoryItemId  String        @map("inventory_item_id")
+  /// As entered, in `unit`.
+  qty              Decimal       @db.Decimal(14, 3)
+  unit             String
+  /// Net, in the ingredient's base unit (converted on write).
+  qtyBase          Decimal       @map("qty_base") @db.Decimal(14, 3)
+  yieldPctOverride Decimal?      @map("yield_pct_override") @db.Decimal(5, 2)
+  sortOrder        Int           @default(0) @map("sort_order")
+  recipe           Recipe        @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  inventoryItem    InventoryItem @relation(fields: [restaurantId, inventoryItemId], references: [restaurantId, id], onDelete: NoAction)
+
+  @@unique([recipeId, inventoryItemId])
+  @@index([restaurantId, inventoryItemId])
+  @@map("recipe_lines")
+}
+
+/// Stock-derived availability of a dish or option (auto-86, brief 6.6). Kept
+/// in step inside every movement's transaction.
+model CatalogStockState {
+  restaurantId   String   @map("restaurant_id")
+  menuItemId     String   @default("") @map("menu_item_id")
+  optionId       String   @default("") @map("option_id")
+  portions       Decimal  @db.Decimal(12, 3)
+  /// ok, low, out
+  state          String
+  limitingItemId String?  @map("limiting_item_id")
+  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@id([restaurantId, menuItemId, optionId])
+  @@map("catalog_stock_state")
+}
+
 model StockTransaction {
   id              String        @id @default(uuid())
   inventoryItemId String        @map("inventory_item_id")
   restaurantId    String        @map("restaurant_id")
-  type            String // add, remove, waste, adjust
-  quantity        Decimal       @db.Decimal(10, 3)
-  previousStock   Decimal       @map("previous_stock") @db.Decimal(10, 3)
-  newStock        Decimal       @map("new_stock") @db.Decimal(10, 3)
+  /// Legacy (add, remove, waste, adjust); `kind` is the ledger kind.
+  type            String
+  /// Legacy: |qtyBase|.
+  quantity        Decimal       @db.Decimal(14, 3)
+  previousStock   Decimal       @map("previous_stock") @db.Decimal(14, 3)
+  newStock        Decimal       @map("new_stock") @db.Decimal(14, 3)
   reason          String?
   reference       String?
   performedBy     String        @map("performed_by")
   performedAt     DateTime      @default(now()) @map("performed_at")
   createdAt       DateTime      @default(now()) @map("created_at")
+  /// Ledger kind (inventory-brief 6.4): sale, sale_reversal, waste, add...
+  kind            String        @default("adjust")
+  /// Signed, base units: out < 0.
+  qtyBase         Decimal       @default(0) @map("qty_base") @db.Decimal(14, 3)
+  /// On hand after this row, base units.
+  stockAfterBase  Decimal?      @map("stock_after_base") @db.Decimal(14, 3)
+  unitCostBase    Decimal?      @map("unit_cost_base") @db.Decimal(14, 6)
+  /// Signed, rounded half-up to the paisa per row.
+  value           Decimal?      @db.Decimal(14, 2)
+  sourceType      String?       @map("source_type")
+  sourceId        String?       @map("source_id")
+  orderId         String?       @map("order_id")
+  orderLineId     String?       @map("order_line_id")
+  recipeId        String?       @map("recipe_id")
+  recipeVersion   Int?          @map("recipe_version")
+  reasonCode      String?       @map("reason_code")
+  stockOverride   Boolean       @default(false) @map("stock_override")
+  withinTolerance Boolean?      @map("within_tolerance")
+  performedById   String?       @map("performed_by_id")
+  approvedById    String?       @map("approved_by_id")
+  idempotencyKey  String?       @map("idempotency_key")
   inventoryItem   InventoryItem @relation(fields: [inventoryItemId], references: [id], onDelete: Cascade)
   restaurant      Restaurant    @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
 
@@ -425,6 +563,9 @@ model StockTransaction {
   @@index([restaurantId])
   @@index([type])
   @@index([performedAt(sort: Desc)])
+  @@index([restaurantId, orderId, orderLineId, inventoryItemId])
+  @@index([restaurantId, orderLineId])
+  @@index([restaurantId, kind, performedAt(sort: Desc)])
   @@map("stock_transactions")
 }
 
@@ -2511,6 +2652,8 @@ model PurchaseOrder {
 
 model PurchaseOrderItem {
   id               String  @id @default(uuid())
+  /// Tenant of the line; composite FK to the item (BE-INV-02).
+  restaurantId     String  @map("restaurant_id")
   purchaseOrderId  String  @map("purchase_order_id")
   inventoryItemId  String  @map("inventory_item_id")
   quantity         Decimal @db.Decimal(10, 3)
@@ -2518,9 +2661,10 @@ model PurchaseOrderItem {
   receivedQuantity Decimal @default(0) @map("received_quantity") @db.Decimal(10, 3)
 
   purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
-  inventoryItem InventoryItem @relation(fields: [inventoryItemId], references: [id])
+  inventoryItem InventoryItem @relation(fields: [restaurantId, inventoryItemId], references: [restaurantId, id])
 
   @@index([purchaseOrderId])
+  @@index([restaurantId, inventoryItemId])
   @@map("purchase_order_items")
 }
 
@@ -2542,18 +2686,18 @@ model AutoReorderRule {
 // ==================== ACCOUNTING MODELS ====================
 
 model AccountingExport {
-  id           String   @id @default(uuid())
-  restaurantId String   @map("restaurant_id")
-  provider     String // quickbooks, tally, xero, zoho, generic
-  format       String // csv, iif, xml, json
-  startDate    DateTime @map("start_date") @db.Date
-  endDate      DateTime @map("end_date") @db.Date
-  status       String   @default("generating") // generating, ready, downloaded, failed
-  fileUrl      String?  @map("file_url")
-  recordCount  Int?     @map("record_count")
-  error        String?
-  createdBy    String   @map("created_by")
-  createdAt    DateTime @default(now()) @map("created_at")
+  id            String    @id @default(uuid())
+  restaurantId  String    @map("restaurant_id")
+  provider      String // quickbooks, tally, xero, zoho, generic
+  format        String // csv, iif, xml, json
+  startDate     DateTime  @map("start_date") @db.Date
+  endDate       DateTime  @map("end_date") @db.Date
+  status        String    @default("generating") // generating, ready, downloaded, failed
+  fileUrl       String?   @map("file_url")
+  recordCount   Int?      @map("record_count")
+  error         String?
+  createdBy     String    @map("created_by")
+  createdAt     DateTime  @default(now()) @map("created_at")
   /// BE-FIN-19: a ready export downloads any number of times; these record it.
   downloadedAt  DateTime? @map("downloaded_at")
   downloadCount Int       @default(0) @map("download_count")

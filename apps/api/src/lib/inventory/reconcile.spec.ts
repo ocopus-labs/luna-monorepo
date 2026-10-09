@@ -1,0 +1,166 @@
+import {
+  planReconcile,
+  snapshotOf,
+  VOID_AFTER_PREP,
+  type PlannedRow,
+  type PostedRow,
+  type ReconcileLine,
+} from './reconcile';
+import { dec } from './units';
+
+/**
+ * The deduction lifecycle (inventory-brief §8) as pure ledger deltas. The
+ * order-path integration is in order-inventory.spec.ts.
+ */
+
+const snap = snapshotOf(
+  [
+    {
+      inventoryItemId: 'paneer',
+      qtyBase: dec('120'),
+      recipeId: 'r1',
+      recipeVersion: 1,
+    },
+    {
+      inventoryItemId: 'onion',
+      qtyBase: dec('111.111111'),
+      recipeId: 'r1',
+      recipeVersion: 1,
+    },
+  ],
+  new Date('2026-10-09T10:00:00Z'),
+);
+
+const lineOf = (over: Partial<ReconcileLine> = {}): ReconcileLine => ({
+  id: 'L1',
+  quantity: 2,
+  consumes: true,
+  wastedAfterPrep: false,
+  snapshot: snap,
+  ...over,
+});
+
+/** Turn planned rows into posted rows (what the ledger now holds). */
+const post = (rows: PlannedRow[]): PostedRow[] =>
+  rows.map((r) => ({
+    orderLineId: r.orderLineId,
+    inventoryItemId: r.inventoryItemId,
+    kind: r.kind,
+    reasonCode: r.reasonCode,
+    qtyBase: r.qtyBase,
+  }));
+
+const net = (rows: PostedRow[], item: string) =>
+  rows
+    .filter((r) => r.inventoryItemId === item)
+    .reduce((s, r) => s.add(dec(r.qtyBase)), dec(0))
+    .toFixed(3);
+
+const on = { allowNewConsumption: true };
+
+describe('planReconcile (BE-INV-07)', () => {
+  it('a committed line posts a sale per ingredient, rounded on the line total', () => {
+    const rows = planReconcile([lineOf()], [], on);
+    expect(
+      rows.map((r) => [r.kind, r.inventoryItemId, r.qtyBase.toFixed(3)]),
+    ).toEqual([
+      ['sale', 'paneer', '-240.000'],
+      ['sale', 'onion', '-222.222'],
+    ]);
+    expect(rows[0]).toMatchObject({
+      recipeId: 'r1',
+      recipeVersion: 1,
+      reasonCode: null,
+    });
+  });
+
+  it('is idempotent: a second run posts nothing', () => {
+    const first = post(planReconcile([lineOf()], [], on));
+    expect(planReconcile([lineOf()], first, on)).toEqual([]);
+  });
+
+  it('a quantity change posts only the difference, both ways', () => {
+    const ledger = post(planReconcile([lineOf()], [], on));
+    const up = planReconcile([lineOf({ quantity: 3 })], ledger, on);
+    expect(up.map((r) => [r.kind, r.qtyBase.toFixed(3)])).toEqual([
+      ['sale', '-120.000'],
+      ['sale', '-111.111'],
+    ]);
+    const all = [...ledger, ...post(up)];
+    const down = planReconcile([lineOf({ quantity: 1 })], all, on);
+    expect(down.map((r) => [r.kind, r.qtyBase.toFixed(3)])).toEqual([
+      ['sale_reversal', '240.000'],
+      ['sale_reversal', '222.222'],
+    ]);
+    expect(net([...all, ...post(down)], 'paneer')).toBe('-120.000');
+  });
+
+  it('cancel while pending returns the stock', () => {
+    const ledger = post(planReconcile([lineOf()], [], on));
+    const rows = planReconcile([lineOf({ consumes: false })], ledger, on);
+    expect(rows.every((r) => r.kind === 'sale_reversal')).toBe(true);
+    expect(net([...ledger, ...post(rows)], 'paneer')).toBe('0.000');
+  });
+
+  it('cancel after prep: stock unchanged, booked as void_after_prep waste', () => {
+    const ledger = post(planReconcile([lineOf()], [], on));
+    const rows = planReconcile(
+      [lineOf({ consumes: false, wastedAfterPrep: true })],
+      ledger,
+      on,
+    );
+    expect(
+      rows.map((r) => [
+        r.kind,
+        r.inventoryItemId,
+        r.qtyBase.toFixed(3),
+        r.reasonCode,
+      ]),
+    ).toEqual([
+      ['sale_reversal', 'paneer', '240.000', null],
+      ['waste', 'paneer', '-240.000', VOID_AFTER_PREP],
+      ['sale_reversal', 'onion', '222.222', null],
+      ['waste', 'onion', '-222.222', VOID_AFTER_PREP],
+    ]);
+    const after = [...ledger, ...post(rows)];
+    expect(net(after, 'paneer')).toBe('-240.000');
+    // ... and it stays that way.
+    expect(
+      planReconcile(
+        [lineOf({ consumes: false, wastedAfterPrep: true })],
+        after,
+        on,
+      ),
+    ).toEqual([]);
+  });
+
+  it('a line with no recipe (empty snapshot) posts nothing', () => {
+    expect(
+      planReconcile([lineOf({ snapshot: { parts: [], at: snap.at } })], [], on),
+    ).toEqual([]);
+  });
+
+  it('a pending (not yet accepted) order consumes nothing', () => {
+    expect(planReconcile([lineOf({ consumes: false })], [], on)).toEqual([]);
+  });
+
+  it('with consumption off, takes nothing new but still reverses (BE-INV-32)', () => {
+    const off = { allowNewConsumption: false };
+    expect(planReconcile([lineOf()], [], off)).toEqual([]);
+    const ledger = post(planReconcile([lineOf()], [], on));
+    expect(planReconcile([lineOf({ quantity: 5 })], ledger, off)).toEqual([]);
+    const cancel = planReconcile([lineOf({ consumes: false })], ledger, off);
+    expect(net([...ledger, ...post(cancel)], 'paneer')).toBe('0.000');
+  });
+
+  it('carries the stock override onto the rows', () => {
+    const rows = planReconcile([lineOf({ stockOverride: true })], [], on);
+    expect(rows.every((r) => r.stockOverride)).toBe(true);
+  });
+
+  it('keeps the version pinned on the snapshot, whatever the recipe says now', () => {
+    const v1 = post(planReconcile([lineOf()], [], on));
+    const rows = planReconcile([lineOf({ quantity: 3 })], v1, on);
+    expect(rows.every((r) => r.recipeVersion === 1)).toBe(true);
+  });
+});

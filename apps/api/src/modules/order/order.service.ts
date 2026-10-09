@@ -44,11 +44,7 @@ import {
   findUsableManagerApproval,
   type ApprovalGrant,
 } from 'src/modules/manager-approval/manager-approval.tokens';
-import {
-  inventoryDeductionsFor,
-  priceSubmittedLines,
-  type PricedLine,
-} from './order-line-pricing';
+import { priceSubmittedLines, type PricedLine } from './order-line-pricing';
 import { defaultTargetMinutes } from './order-target-time';
 import { buildOrderReceipt } from './order-receipt';
 import { seatOrderAtTable, type TableSeatOutcome } from './order-table-session';
@@ -67,7 +63,17 @@ import {
   type TaxContext,
 } from 'src/modules/tax/utils/order-pricing';
 import { resolvePlaceOfSupply } from 'src/modules/tax/utils/place-of-supply';
-import { InventoryService } from 'src/modules/inventory/inventory.service';
+// From its file, not the barrel: specs stub 'src/lib/common', which the
+// inventory controllers (re-exported by the barrel's module) decorate with.
+import {
+  OrderConsumptionService,
+  type ConsumableLine,
+} from 'src/modules/inventory/order-consumption.service';
+import { optionIdsOf } from 'src/lib/inventory';
+import {
+  emitCatalogStockState,
+  type CatalogStockStateChange,
+} from 'src/lib/events/inventory.events';
 import { MenuService } from 'src/modules/menu/menu.service';
 import {
   assertSameRequest,
@@ -248,7 +254,7 @@ export class OrderService {
     private readonly tableService: TableService,
     private readonly loyaltyService: LoyaltyService,
     private readonly taxService: TaxService,
-    private readonly inventoryService: InventoryService,
+    private readonly orderConsumption: OrderConsumptionService,
     private readonly menuService: MenuService,
     private readonly eventEmitter: EventEmitter2,
     private readonly printService: PrintService,
@@ -272,6 +278,96 @@ export class OrderService {
     // governs whether something may be *ordered* — does not apply to it.
     const lines = priceSubmittedLines(menu, items, { allowUnavailable });
     return { menu, lines };
+  }
+
+  /**
+   * Auto-86 at the till (inventory-brief §5.3, D5, BE-INV-08): a line whose
+   * dish or option is out by stock is a 409 `ITEM_OUT_OF_STOCK`
+   * (`overridable: true`) until the cashier confirms and resends it with
+   * `stockOverride`. Off with the feature or `availability.pos = off`.
+   * Returns the line indexes sold over an out state (stamped on the line and
+   * carried onto its ledger rows, so it is audited).
+   */
+  private async checkTillStock(
+    businessId: string,
+    priced: readonly PricedLine[],
+    submitted: ReadonlyArray<{ stockOverride?: boolean }>,
+    menuItems: MenuResponse['items'],
+  ): Promise<Set<number>> {
+    const { overridden } = await this.orderConsumption.checkLines(
+      businessId,
+      'pos',
+      priced.map((line, lineIndex) => {
+        const opts = [
+          line.modifiers?.size,
+          line.modifiers?.spiceLevel,
+          ...(line.modifiers?.addOns ?? []),
+        ].filter((o): o is { id: string; name: string; price: number } => !!o);
+        return {
+          lineIndex,
+          menuItemId: line.menuItem.id,
+          name: line.name,
+          optionIds: optionIdsOf(line.modifiers),
+          optionNames: Object.fromEntries(opts.map((o) => [o.id, o.name])),
+          stockOverride: submitted[lineIndex]?.stockOverride === true,
+        };
+      }),
+      new Map(menuItems.map((mi) => [mi.id, mi])),
+    );
+    return new Set(overridden);
+  }
+
+  /**
+   * `reconcileOrderConsumption` (BE-INV-07): inside the order's transaction,
+   * after the write. Returns the availability changes to emit after commit.
+   */
+  private async reconcileStock(
+    tx: Prisma.TransactionClient,
+    businessId: string,
+    orderId: string,
+    staffId: string | null,
+    removed: readonly OrderItem[] = [],
+  ): Promise<CatalogStockStateChange[]> {
+    const result = await this.orderConsumption.reconcile(
+      tx,
+      businessId,
+      orderId,
+      { userId: staffId, name: null },
+      removed as unknown as ConsumableLine[],
+    );
+    return result.stockStates;
+  }
+
+  /**
+   * {@link reconcileStock} after a re-priced write, returning the written
+   * result with the order re-read when the reconcile pinned new snapshots.
+   */
+  private async withStock<T extends { order: unknown }>(
+    tx: Prisma.TransactionClient,
+    businessId: string,
+    orderId: string,
+    staffId: string | null,
+    written: T,
+    removed: readonly OrderItem[] = [],
+  ): Promise<T & { stockStates: CatalogStockStateChange[] }> {
+    const r = await this.orderConsumption.reconcile(
+      tx,
+      businessId,
+      orderId,
+      { userId: staffId, name: null },
+      removed as unknown as ConsumableLine[],
+    );
+    const order = r.snapshotted
+      ? await tx.order.findFirst({
+          where: { id: orderId, restaurantId: businessId },
+          include: { table: true },
+        })
+      : written.order;
+    return {
+      ...written,
+      order: order as T['order'],
+      stockStates: r.stockStates,
+    };
   }
 
   /**
@@ -829,6 +925,15 @@ export class OrderService {
       dto.items,
       options?.allowUnavailableItems,
     );
+    // An appointment checkout bills work already done: stock never gates it.
+    const overridden = options?.allowUnavailableItems
+      ? new Set<number>()
+      : await this.checkTillStock(
+          businessId,
+          priced,
+          dto.items,
+          menuForCategories.items,
+        );
 
     // Every id in the body must belong to this business (ORD-11, ORD-41): a
     // foreign tableId would otherwise be accepted by the FK, and completing
@@ -865,7 +970,7 @@ export class OrderService {
     const now = new Date().toISOString();
 
     // Order lines carry the server's prices, names and options.
-    const orderItems: OrderItem[] = priced.map((line) => {
+    const orderItems: OrderItem[] = priced.map((line, lineIndex) => {
       const menuItem = line.menuItem;
       const categoryId = menuItem.categoryId;
       const itemRequiresKitchen = menuItemRequiresKitchenMap.get(menuItem.id);
@@ -885,6 +990,7 @@ export class OrderService {
         ...(line.modifiers && { modifiers: line.modifiers }),
         status: requiresKitchen ? 'pending' : 'ready',
         categoryId,
+        ...(overridden.has(lineIndex) && { stockOverride: true }),
       };
     });
 
@@ -1021,8 +1127,10 @@ export class OrderService {
 
     let order: Awaited<ReturnType<typeof this.createOrderTx>>;
     const tableSeat: { outcome?: TableSeatOutcome } = {};
+    const stock: { states: CatalogStockStateChange[] } = { states: [] };
     try {
       order = await this.createOrderTx({
+        stock,
         tableSeat,
         seatTable,
         businessId,
@@ -1069,6 +1177,9 @@ export class OrderService {
       }
       throw error;
     }
+
+    // Dishes the sale took out of stock: POS and menus patch in place.
+    emitCatalogStockState(this.eventEmitter, businessId, stock.states);
 
     // The table changed inside the order transaction: tell the floor now that
     // it committed (BE-TBL-03).
@@ -1162,6 +1273,8 @@ export class OrderService {
     managerApprovalToken?: string;
     /** Filled in with what happened to the dine-in table (BE-POS-02). */
     tableSeat?: { outcome?: TableSeatOutcome };
+    /** Filled in with the availability changes the sale caused (BE-INV-08). */
+    stock?: { states: CatalogStockStateChange[] };
     /** The business has the `tables` feature on. */
     seatTable?: boolean;
   }) {
@@ -1358,6 +1471,17 @@ export class OrderService {
             earnedAt: created.createdAt,
           })),
         });
+      }
+
+      // Stock (BE-INV-07): the committed lines take their recipes, in this
+      // transaction, so a rolled-back order never moved stock.
+      if (p.stock) {
+        p.stock.states = await this.reconcileStock(
+          tx,
+          businessId,
+          created.id,
+          staffId,
+        );
       }
 
       // Claim the appointment, last, inside the same transaction. `orderId:
@@ -1921,8 +2045,17 @@ export class OrderService {
     // and is refused, so inventory is deducted once (ORD-14).
     // BE-OO-29: a staff reject with reason "spam".
     const spamReject = opts?.decision === 'reject' && isSpamReason(dto.reason);
-    const { order, previousStatus, existing, tableFreed, qrPaused } =
-      await this.withLockedOrder(businessId, orderId, async (tx, existing) => {
+    const {
+      order,
+      previousStatus,
+      existing,
+      tableFreed,
+      qrPaused,
+      stockStates,
+    } = await this.withLockedOrder(
+      businessId,
+      orderId,
+      async (tx, existing) => {
         if (opts?.decision && existing.status !== 'pending_approval') {
           throw new ConflictException({
             code: 'ORDER_ALREADY_DECIDED',
@@ -2115,6 +2248,10 @@ export class OrderService {
         } else if (dto.status === 'cancelled') {
           for (const item of items) {
             if (item.status !== 'cancelled' && item.status !== 'served') {
+              // The kitchen had started it: what it used is waste (D3).
+              if (item.status === 'preparing' || item.status === 'ready') {
+                item.cancelledAfterPrep = true;
+              }
               item.status = 'cancelled';
             }
           }
@@ -2234,24 +2371,15 @@ export class OrderService {
           }
         }
 
-        // Deduct inventory on completion, inside the transaction (once: not
-        // again for a recalled order).
-        if (dto.status === 'completed' && !recalledBefore) {
-          // A combo without its own recipe deducts its components' recipes.
-          const menu = await this.menuService.getMenu(businessId);
-          const deductions = inventoryDeductionsFor(items, menu.items);
-          if (deductions.length > 0) {
-            await this.inventoryService.deductForOrder(
-              businessId,
-              orderId,
-              existing.orderNumber,
-              deductions,
-              staffId,
-              'System',
-              tx,
-            );
-          }
-        }
+        // Stock follows the lines, not completion (BE-INV-07, D2): an accept
+        // takes the recipes, a cancel returns (or wastes) them, completing
+        // or recalling changes nothing. Idempotent under this lock.
+        const stockStates = await this.reconcileStock(
+          tx,
+          businessId,
+          orderId,
+          auditUserId,
+        );
 
         const updated = await tx.order.findFirst({
           where: { id: orderId, restaurantId: businessId },
@@ -2263,8 +2391,12 @@ export class OrderService {
           existing,
           tableFreed,
           qrPaused,
+          stockStates,
         };
-      });
+      },
+    );
+
+    emitCatalogStockState(this.eventEmitter, businessId, stockStates);
 
     // Emit events — listeners handle WebSocket, loyalty, coupons and
     // notifications asynchronously. Loyalty is awarded by the order.completed
@@ -2331,6 +2463,12 @@ export class OrderService {
       businessId,
       dto.items,
     );
+    const overridden = await this.checkTillStock(
+      businessId,
+      priced,
+      dto.items,
+      menu.items,
+    );
 
     const result = await this.withLockedOrder(
       businessId,
@@ -2348,7 +2486,7 @@ export class OrderService {
         const existingItems = existing.items as unknown as OrderItem[];
         const auditTrail = existing.auditTrail as unknown as OrderAuditEntry[];
 
-        const newItems: OrderItem[] = priced.map((line) => ({
+        const newItems: OrderItem[] = priced.map((line, lineIndex) => ({
           id: uuidv4(),
           menuItemId: line.menuItem.id,
           name: line.name,
@@ -2358,6 +2496,7 @@ export class OrderService {
           ...(line.modifiers && { modifiers: line.modifiers }),
           status: 'pending' as const,
           categoryId: line.menuItem.categoryId,
+          ...(overridden.has(lineIndex) && { stockOverride: true }),
         }));
         // New lines are rated under the order's own tax context (legacy
         // orders re-price at their blended rate regardless).
@@ -2399,17 +2538,29 @@ export class OrderService {
             itemsAdded: newItems.length,
             newItemNames: newItems.map((i) => i.name),
             ...(afterPayment && { afterPayment: true }),
+            ...(overridden.size > 0 && {
+              soldOverStock: newItems
+                .filter((i) => i.stockOverride)
+                .map((i) => i.name),
+            }),
           },
         });
 
-        return this.writeRepricedOrder(tx, existing, staffId, {
-          items: allItems,
-          pricing,
-          auditTrail,
-        });
+        return this.withStock(
+          tx,
+          businessId,
+          existing.id,
+          staffId,
+          await this.writeRepricedOrder(tx, existing, staffId, {
+            items: allItems,
+            pricing,
+            auditTrail,
+          }),
+        );
       },
     );
 
+    emitCatalogStockState(this.eventEmitter, businessId, result.stockStates);
     this.orderGateway.emitOrderUpdated(businessId, result.order);
     return {
       message: 'Items added to order',
@@ -2466,14 +2617,21 @@ export class OrderService {
           },
         });
 
-        return this.writeRepricedOrder(tx, existing, staffId, {
-          items,
-          pricing,
-          auditTrail,
-        });
+        return this.withStock(
+          tx,
+          businessId,
+          existing.id,
+          staffId,
+          await this.writeRepricedOrder(tx, existing, staffId, {
+            items,
+            pricing,
+            auditTrail,
+          }),
+        );
       },
     );
 
+    emitCatalogStockState(this.eventEmitter, businessId, result.stockStates);
     this.orderGateway.emitOrderUpdated(businessId, result.order);
     return {
       message: 'Item quantity updated',
@@ -2740,14 +2898,24 @@ export class OrderService {
           },
         });
 
-        return this.writeRepricedOrder(tx, existing, staffId, {
-          items: filteredItems,
-          pricing,
-          auditTrail,
-        });
+        // The removed line's stock comes back, or is waste if the kitchen
+        // had started it (D3).
+        return this.withStock(
+          tx,
+          businessId,
+          existing.id,
+          staffId,
+          await this.writeRepricedOrder(tx, existing, staffId, {
+            items: filteredItems,
+            pricing,
+            auditTrail,
+          }),
+          [itemToRemove],
+        );
       },
     );
 
+    emitCatalogStockState(this.eventEmitter, businessId, result.stockStates);
     this.orderGateway.emitOrderUpdated(businessId, result.order);
     return {
       message: 'Item removed from order',
@@ -2801,6 +2969,10 @@ export class OrderService {
         const now = new Date().toISOString();
         const auditTrail = existing.auditTrail as unknown as OrderAuditEntry[];
 
+        // The kitchen had started it: what it used is waste (D3).
+        if (item.status === 'preparing' || item.status === 'ready') {
+          item.cancelledAfterPrep = true;
+        }
         item.status = 'cancelled';
         item.cancellationReason = dto.reason;
         item.cancellationNote = dto.note;
@@ -2853,13 +3025,19 @@ export class OrderService {
               previousStatus: existing.status,
             },
           });
-          const written = await this.writeRepricedOrder(tx, existing, staffId, {
-            items,
-            pricing,
-            auditTrail,
-            status: 'cancelled',
-            timestamps,
-          });
+          const written = await this.withStock(
+            tx,
+            businessId,
+            existing.id,
+            staffId,
+            await this.writeRepricedOrder(tx, existing, staffId, {
+              items,
+              pricing,
+              auditTrail,
+              status: 'cancelled',
+              timestamps,
+            }),
+          );
           if (
             existing.tableId &&
             // A cancelled QR order leaves the host's session (BE-OO-25).
@@ -2886,15 +3064,21 @@ export class OrderService {
         }
 
         const derived = this.applyDerivedStatus(items, existing, auditTrail);
-        const written = await this.writeRepricedOrder(tx, existing, staffId, {
-          items,
-          pricing,
-          auditTrail,
-          ...(derived && {
-            status: derived.status,
-            timestamps: derived.timestamps,
+        const written = await this.withStock(
+          tx,
+          businessId,
+          existing.id,
+          staffId,
+          await this.writeRepricedOrder(tx, existing, staffId, {
+            items,
+            pricing,
+            auditTrail,
+            ...(derived && {
+              status: derived.status,
+              timestamps: derived.timestamps,
+            }),
           }),
-        });
+        );
         return {
           ...written,
           orderCancelled: false,
@@ -2904,6 +3088,7 @@ export class OrderService {
       },
     );
 
+    emitCatalogStockState(this.eventEmitter, businessId, result.stockStates);
     this.orderGateway.emitItemStatusChanged(businessId, {
       orderId,
       itemId,

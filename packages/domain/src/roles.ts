@@ -134,7 +134,20 @@ export const PERMISSIONS = {
     READ: 'inventory:read',
     UPDATE: 'inventory:update',
     DELETE: 'inventory:delete',
+    /** Add stock (STAFF without a cost). */
     MANAGE_STOCK: 'inventory:manage_stock',
+    /** Log waste with a reason. */
+    WASTE: 'inventory:waste',
+    /** Remove stock or set it absolutely (MANAGER+). */
+    ADJUST: 'inventory:adjust',
+    /** Enter stock-count lines (phase B). */
+    COUNT: 'inventory:count',
+    /** Post a stock count and approve its variances (phase B). */
+    POST_COUNT: 'inventory:post_count',
+    /** See costs, values and food cost (D19). */
+    VIEW_COST: 'inventory:view_cost',
+    /** Export the stock list. */
+    EXPORT: 'inventory:export',
   },
 
   // ==================== SCHEDULING ====================
@@ -286,9 +299,16 @@ export const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
     PERMISSIONS.BILLING.PROCESS_PAYMENT,
     PERMISSIONS.CATALOG.READ,
     PERMISSIONS.CATALOG.UPDATE,
+    PERMISSIONS.INVENTORY.CREATE,
     PERMISSIONS.INVENTORY.READ,
     PERMISSIONS.INVENTORY.UPDATE,
     PERMISSIONS.INVENTORY.MANAGE_STOCK,
+    PERMISSIONS.INVENTORY.WASTE,
+    PERMISSIONS.INVENTORY.ADJUST,
+    PERMISSIONS.INVENTORY.COUNT,
+    PERMISSIONS.INVENTORY.POST_COUNT,
+    PERMISSIONS.INVENTORY.VIEW_COST,
+    PERMISSIONS.INVENTORY.EXPORT,
     PERMISSIONS.SCHEDULING.READ,
     PERMISSIONS.SCHEDULING.UPDATE,
     PERMISSIONS.SCHEDULING.RESERVE,
@@ -311,7 +331,12 @@ export const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
     PERMISSIONS.OPERATIONS.COMPLETE,
     PERMISSIONS.BILLING.READ_INVOICE,
     PERMISSIONS.CATALOG.READ,
+    // Inventory-brief ง3: STAFF add stock (no cost), log waste and count;
+    // remove/adjust and costs are MANAGER+.
     PERMISSIONS.INVENTORY.READ,
+    PERMISSIONS.INVENTORY.MANAGE_STOCK,
+    PERMISSIONS.INVENTORY.WASTE,
+    PERMISSIONS.INVENTORY.COUNT,
     PERMISSIONS.SCHEDULING.READ,
     PERMISSIONS.SCHEDULING.RESERVE,
     // Staff read and add expenses (finance-brief ยง3), so the assistant/MCP
@@ -334,6 +359,10 @@ export const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
     PERMISSIONS.EXPENSE.READ,
     PERMISSIONS.ANALYTICS.VIEW,
     PERMISSIONS.ANALYTICS.EXPORT,
+    // Inventory read + export with costs (inventory-brief ง3), no writes.
+    PERMISSIONS.INVENTORY.READ,
+    PERMISSIONS.INVENTORY.VIEW_COST,
+    PERMISSIONS.INVENTORY.EXPORT,
   ],
 };
 

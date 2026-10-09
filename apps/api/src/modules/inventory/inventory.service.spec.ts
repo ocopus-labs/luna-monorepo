@@ -1,396 +1,361 @@
-// Importing InventoryService pulls in the lib/common barrel, which transitively
-// loads guards and the ESM-only better-auth dep. Stub it so the unit under test
-// loads in isolation (it only needs AuditLogService from there).
+// Manual movements by role (BE-INV-06), Decimal stock (BE-INV-05), the
+// derived status and unit-family lock (BE-INV-10), the cost shape for STAFF
+// (D19) and the stats aggregate (BE-INV-21).
 jest.mock('src/lib/common', () => ({
   AuditLogService: class AuditLogService {},
 }));
-// uuid ships as ESM; stub it so ts-jest doesn't choke on the import.
-jest.mock('uuid', () => ({ v4: () => 'test-uuid' }));
+jest.mock('src/modules/prisma/prisma.service', () => ({
+  PrismaService: class PrismaService {},
+}));
 
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { InventoryService } from './inventory.service';
+import { createFakeStockDb } from '../../../test/helpers/fake-stock-db';
 
-/**
- * Money-path regression tests. Focus: the atomic order-deduction behaviour
- * added in the "close money-path correctness races" fix (Bug 5):
- *  - deductForOrder joins the caller's transaction and propagates errors there
- *    (so a failed deduction rolls back the order) but swallows them when run
- *    standalone.
- *  - auto-deduction uses allowNegative so an oversell is recorded rather than
- *    blocking order completion; standalone stock ops keep the negative guard.
- */
+const STAFF = { userId: 'u-s', name: 'Sam', role: 'staff' };
+const MANAGER = { userId: 'u-m', name: 'Asha', role: 'manager' };
+const ACCOUNTANT = { userId: 'u-a', name: 'Ana', role: 'accountant' };
 
-const makeService = () => {
-  const prisma = { $transaction: jest.fn() };
-  const auditLogService = { create: jest.fn() };
-  const service = new InventoryService(prisma as any, auditLogService as any);
-  return { service, prisma, auditLogService };
-};
-
-describe('InventoryService.deductForOrder (Bug 5)', () => {
-  it('aggregates duplicate line items and forwards the caller tx + allowNegative', async () => {
-    const { service } = makeService();
-    const spy = jest
-      .spyOn(service, 'processStockTransaction')
-      .mockResolvedValue({} as any);
-    const tx = { marker: 'outer-tx' };
-
-    await service.deductForOrder(
-      'r-1',
-      'o-1',
-      'ORD-1',
-      [
-        { inventoryItemId: 'inv-1', quantity: 2, unit: 'kg' },
-        { inventoryItemId: 'inv-1', quantity: 3, unit: 'kg' },
-        { inventoryItemId: 'inv-2', quantity: 1, unit: 'pcs' },
-      ],
-      'u-1',
-      'System',
-      tx as any,
-    );
-
-    // inv-1's two lines (2 + 3) collapse into a single deduction of 5.
-    expect(spy).toHaveBeenCalledTimes(2);
-    expect(spy).toHaveBeenCalledWith(
-      'r-1',
-      'inv-1',
-      expect.objectContaining({ type: 'remove', quantity: 5 }),
-      'u-1',
-      'System',
-      undefined,
-      tx,
-      true, // allowNegative — never block completion on low stock
-    );
-  });
-
-  it('propagates a deduction failure when running inside the caller tx', async () => {
-    const { service } = makeService();
-    jest
-      .spyOn(service, 'processStockTransaction')
-      .mockRejectedValue(new Error('insufficient / not found'));
-
-    await expect(
-      service.deductForOrder(
-        'r-1',
-        'o-1',
-        'ORD-1',
-        [{ inventoryItemId: 'inv-1', quantity: 1, unit: 'kg' }],
-        'u-1',
-        'System',
-        { marker: 'outer-tx' } as any,
-      ),
-    ).rejects.toThrow('insufficient / not found');
-  });
-
-  it('swallows a deduction failure when running standalone (no tx)', async () => {
-    const { service } = makeService();
-    jest
-      .spyOn(service, 'processStockTransaction')
-      .mockRejectedValue(new Error('boom'));
-
-    await expect(
-      service.deductForOrder(
-        'r-1',
-        'o-1',
-        'ORD-1',
-        [{ inventoryItemId: 'inv-1', quantity: 1, unit: 'kg' }],
-        'u-1',
-        'System',
-      ),
-    ).resolves.toBeUndefined();
-  });
-});
-
-describe('InventoryService.processStockTransaction — allowNegative (Bug 5 / Bug 4)', () => {
-  const item = {
-    id: 'inv-1',
-    currentStock: 5,
-    minimumStock: 2,
-    costPerUnit: 3,
-    transactions: [],
-    alerts: [],
-    status: 'in_stock',
-    name: 'Tomato',
-    unit: 'kg',
-  };
-
-  const makeTx = () => ({
-    $queryRawUnsafe: jest.fn().mockResolvedValue([]),
-    inventoryItem: {
-      findFirst: jest.fn().mockResolvedValue(item),
-      update: jest
-        .fn()
-        .mockImplementation(({ data }: { data: Record<string, unknown> }) => ({
-          ...item,
-          ...data,
-        })),
-    },
-    stockTransaction: { create: jest.fn().mockResolvedValue({}) },
-  });
-
-  it('allows stock to go negative when allowNegative is set (auto-deduction)', async () => {
-    const { service } = makeService();
-    const tx = makeTx();
-
-    await service.processStockTransaction(
-      'r-1',
-      'inv-1',
-      { type: 'remove', quantity: 10, reason: 'sale' } as any,
-      'u-1',
-      'System',
-      undefined,
-      tx as any,
-      true,
-    );
-
-    // 5 - 10 = -5 recorded (oversell), not blocked.
-    expect(tx.inventoryItem.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({ currentStock: -5 }),
-      }),
-    );
-  });
-
-  it('blocks a remove that exceeds stock when allowNegative is not set', async () => {
-    const { service } = makeService();
-    const tx = makeTx();
-
-    await expect(
-      service.processStockTransaction(
-        'r-1',
-        'inv-1',
-        { type: 'remove', quantity: 10, reason: 'manual' } as any,
-        'u-1',
-        'System',
-        undefined,
-        tx as any,
-        false,
-      ),
-    ).rejects.toThrow(BadRequestException);
-    expect(tx.inventoryItem.update).not.toHaveBeenCalled();
-  });
-});
-
-describe('InventoryService — deleted ingredients never block order completion (CAT-02)', () => {
-  const activeItem = {
-    id: 'inv-active',
-    currentStock: 10,
-    minimumStock: 2,
-    costPerUnit: 1,
-    transactions: [],
-    alerts: [],
-    status: 'in_stock',
-    name: 'Bun',
-    unit: 'pcs',
-  };
-
-  // Mirrors the real query: only active rows match `isActive: true`.
-  const makeTx = () => ({
-    $queryRawUnsafe: jest.fn().mockResolvedValue([]),
-    inventoryItem: {
-      findFirst: jest
-        .fn()
-        .mockImplementation(({ where }: { where: { id: string } }) =>
-          where.id === activeItem.id ? activeItem : null,
-        ),
-      update: jest
-        .fn()
-        .mockImplementation(({ data }: { data: Record<string, unknown> }) => ({
-          ...activeItem,
-          ...data,
-        })),
-    },
-    stockTransaction: { create: jest.fn().mockResolvedValue({}) },
-  });
-
-  it('skips a deleted ingredient inside the order tx and still deducts the others', async () => {
-    const { service } = makeService();
-    const tx = makeTx();
-
-    await expect(
-      service.deductForOrder(
-        'r-1',
-        'o-1',
-        'ORD-1',
-        [
-          { inventoryItemId: 'inv-deleted', quantity: 2, unit: 'kg' },
-          { inventoryItemId: 'inv-active', quantity: 3, unit: 'pcs' },
-        ],
-        'u-1',
-        'System',
-        tx as any,
-      ),
-    ).resolves.toBeUndefined();
-
-    // Only the active ingredient is written; 10 - 3 = 7.
-    expect(tx.inventoryItem.update).toHaveBeenCalledTimes(1);
-    expect(tx.inventoryItem.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { id: 'inv-active' },
-        data: expect.objectContaining({ currentStock: 7 }),
-      }),
-    );
-    expect(tx.stockTransaction.create).toHaveBeenCalledTimes(1);
-  });
-
-  it('still propagates non-404 failures inside the order tx', async () => {
-    const { service } = makeService();
-    const tx = makeTx();
-    tx.inventoryItem.update.mockRejectedValue(new Error('db down'));
-
-    await expect(
-      service.deductForOrder(
-        'r-1',
-        'o-1',
-        'ORD-1',
-        [{ inventoryItemId: 'inv-active', quantity: 1, unit: 'pcs' }],
-        'u-1',
-        'System',
-        tx as any,
-      ),
-    ).rejects.toThrow('db down');
-  });
-
-  it('keeps the 404 for a direct stock transaction on a deleted item', async () => {
-    const { service } = makeService();
-    const tx = makeTx();
-
-    await expect(
-      service.processStockTransaction(
-        'r-1',
-        'inv-deleted',
-        { type: 'add', quantity: 5, reason: 'manual' } as any,
-        'u-1',
-        'Alice',
-        undefined,
-        tx as any,
-      ),
-    ).rejects.toThrow(NotFoundException);
-  });
-});
-
-describe('InventoryService.delete — unlinks recipes in the same transaction (CAT-02)', () => {
-  const GROUPS = [{ id: 'grp-1', name: 'Lunch', itemIds: ['m-burger'] }];
-  const POS_LAYOUT = {
-    tabs: [{ id: 't-1', type: 'group', referenceId: 'grp-1' }],
-  };
-
-  const makeDeleteHarness = () => {
-    const menuBlob = {
-      categories: [{ id: 'cat-1', name: 'Mains' }],
-      modifierGroups: [],
-      groups: GROUPS,
-      posLayout: POS_LAYOUT,
-      items: [
-        {
-          id: 'm-burger',
-          name: 'Burger',
-          foodCost: 3.5,
-          ingredients: [
-            { inventoryItemId: 'inv-beef', quantityUsed: 1, costPerUnit: 3 },
-            { inventoryItemId: 'inv-bun', quantityUsed: 1, costPerUnit: 0.5 },
-          ],
-        },
-        {
-          id: 'm-fries',
-          name: 'Fries',
-          ingredients: [
-            { inventoryItemId: 'inv-potato', quantityUsed: 2, costPerUnit: 1 },
-          ],
-        },
-      ],
-    };
-    const tx = {
-      $queryRawUnsafe: jest.fn().mockResolvedValue([]),
-      inventoryItem: { update: jest.fn().mockResolvedValue({}) },
-      menuItem: {
-        findMany: jest
-          .fn()
-          .mockResolvedValue([{ id: 'menu-1', categories: menuBlob }]),
-        update: jest.fn().mockResolvedValue({}),
+function setup(stock = '20000', extra: Record<string, unknown> = {}) {
+  const db = createFakeStockDb({
+    items: [
+      {
+        id: 'flour',
+        restaurantId: 'r-1',
+        stockBase: stock,
+        avgCostBase: '0.04',
+        displayUnit: 'kg',
+        baseUnit: 'g',
+        parBase: '5000',
+        ...extra,
       },
-    };
-    const prisma = {
-      inventoryItem: {
-        findFirst: jest
-          .fn()
-          .mockResolvedValue({ id: 'inv-beef', name: 'Beef', sku: 'B1' }),
-        update: jest.fn(),
-      },
-      $transaction: jest
-        .fn()
-        .mockImplementation((cb: (client: typeof tx) => unknown) => cb(tx)),
-    };
-    const auditLogService = { create: jest.fn() };
-    const service = new InventoryService(prisma as any, auditLogService as any);
-    return { service, prisma, tx, auditLogService };
-  };
+    ],
+    restaurants: [{ id: 'r-1', enabledFeatures: ['inventory'] }],
+  });
+  const c = db.client;
+  c.order = { findMany: jest.fn().mockResolvedValue([]) };
+  c.stockTransaction.count = jest.fn(async () => db.ledger.length);
+  // The movement history read after a write.
+  c.stockTransaction.findMany = jest.fn(async ({ where }: any) =>
+    db.ledger
+      .filter(
+        (r) =>
+          (!where.inventoryItemId ||
+            r.inventoryItemId === where.inventoryItemId) &&
+          r.restaurantId === where.restaurantId,
+      )
+      .reverse()
+      .map((r) => ({
+        ...r,
+        qtyBase: new Prisma.Decimal(r.qtyBase),
+        stockAfterBase: new Prisma.Decimal(r.stockAfterBase),
+        unitCostBase: new Prisma.Decimal(r.unitCostBase),
+        value: new Prisma.Decimal(r.value),
+        performedAt: new Date(),
+      })),
+  );
+  // usageFor: no sales in these specs.
+  const raw = c.$queryRaw;
+  c.$queryRaw = jest.fn(async (first: any, ...rest: any[]) => {
+    const strings: readonly string[] = Array.isArray(first)
+      ? first
+      : first.strings;
+    if (strings.join('?').includes('-SUM("qty_base")')) return [];
+    return raw(first, ...rest);
+  });
+  const recompute = jest.fn().mockResolvedValue([]);
+  const service = new InventoryService(
+    c,
+    { create: jest.fn() } as never,
+    { recompute } as never,
+    { emit: jest.fn() } as never,
+  );
+  return { db, service, c, recompute };
+}
 
-  it('soft-deletes and removes the ingredient from recipes, preserving the rest of the menu', async () => {
-    const { service, prisma, tx, auditLogService } = makeDeleteHarness();
+describe('InventoryService.postMovement (BE-INV-06)', () => {
+  it('STAFF adjust → 403 STOCK_ACTION_NOT_ALLOWED', async () => {
+    const t = setup();
+    await expect(
+      t.service.postMovement(
+        'r-1',
+        'flour',
+        { kind: 'adjust', qty: 12, reasonCode: 'count_correction' },
+        STAFF,
+      ),
+    ).rejects.toMatchObject({ response: { code: 'STOCK_ACTION_NOT_ALLOWED' } });
+    await expect(
+      t.service.postMovement(
+        'r-1',
+        'flour',
+        { kind: 'remove', qty: 1, reasonCode: 'damaged' },
+        STAFF,
+      ),
+    ).rejects.toMatchObject({ response: { code: 'STOCK_ACTION_NOT_ALLOWED' } });
+    expect(t.db.ledger).toHaveLength(0);
+  });
 
-    await service.delete('r-1', 'inv-beef', 'u-1');
-
-    // Soft delete happens inside the transaction, not standalone.
-    expect(prisma.inventoryItem.update).not.toHaveBeenCalled();
-    expect(tx.inventoryItem.update).toHaveBeenCalledWith({
-      where: { id: 'inv-beef' },
-      data: expect.objectContaining({ isActive: false, linkedMenuItems: [] }),
+  it('ACCOUNTANT posts nothing', async () => {
+    const t = setup();
+    await expect(
+      t.service.postMovement(
+        'r-1',
+        'flour',
+        { kind: 'add', qty: 1 },
+        ACCOUNTANT,
+      ),
+    ).rejects.toMatchObject({
+      response: { code: 'STOCK_ACTION_NOT_ALLOWED' },
     });
-
-    // Menu rows are tenant-scoped and locked before the rewrite.
-    expect(tx.$queryRawUnsafe).toHaveBeenCalledWith(
-      expect.stringContaining('FOR UPDATE'),
-      'r-1',
-    );
-    expect(tx.menuItem.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { restaurantId: 'r-1' } }),
-    );
-
-    expect(tx.menuItem.update).toHaveBeenCalledTimes(1);
-    type WrittenItem = {
-      id: string;
-      foodCost?: number;
-      ingredients: unknown[];
-    };
-    const [[updateArgs]] = tx.menuItem.update.mock.calls as [
-      [
-        {
-          data: {
-            categories: Record<string, unknown> & { items: WrittenItem[] };
-          };
-        },
-      ],
-    ];
-    const written = updateArgs.data.categories;
-    const burger = written.items.find((i) => i.id === 'm-burger');
-    expect(burger?.ingredients).toEqual([
-      { inventoryItemId: 'inv-bun', quantityUsed: 1, costPerUnit: 0.5 },
-    ]);
-    expect(burger?.foodCost).toBe(0.5);
-    // Untouched recipe and sibling menu sections survive.
-    const fries = written.items.find((i) => i.id === 'm-fries');
-    expect(fries?.ingredients).toHaveLength(1);
-    expect(written.groups).toEqual(GROUPS);
-    expect(written.posLayout).toEqual(POS_LAYOUT);
-
-    expect(auditLogService.create).toHaveBeenCalledWith(
-      'r-1',
-      'u-1',
-      'DELETE',
-      'inventory',
-      'inv-beef',
-      expect.objectContaining({ unlinkedMenuItemIds: ['m-burger'] }),
-      undefined,
-    );
   });
 
-  it('does not rewrite the menu when no recipe uses the item', async () => {
-    const { service, tx } = makeDeleteHarness();
+  it('STAFF waste without a reason → 422 REASON_REQUIRED; `other` needs a note', async () => {
+    const t = setup();
+    await expect(
+      t.service.postMovement('r-1', 'flour', { kind: 'waste', qty: 1 }, STAFF),
+    ).rejects.toMatchObject({
+      response: { code: 'REASON_REQUIRED' },
+    });
+    await expect(
+      t.service.postMovement(
+        'r-1',
+        'flour',
+        { kind: 'waste', qty: 1, reasonCode: 'other' },
+        STAFF,
+      ),
+    ).rejects.toMatchObject({ response: { code: 'REASON_REQUIRED' } });
+    await t.service.postMovement(
+      'r-1',
+      'flour',
+      { kind: 'waste', qty: 0.5, reasonCode: 'spoiled' },
+      STAFF,
+    );
+    expect(t.db.stockOf('flour')).toBe('19500.000');
+    expect(t.db.ledger[0]).toMatchObject({
+      kind: 'waste',
+      reasonCode: 'spoiled',
+      qtyBase: '-500.000',
+      value: '-20.00',
+    });
+  });
 
-    await service.delete('r-1', 'inv-unused', 'u-1');
+  it('STAFF may add stock but not with a cost', async () => {
+    const t = setup();
+    await expect(
+      t.service.postMovement(
+        'r-1',
+        'flour',
+        { kind: 'add', qty: 1, unitCost: 45 },
+        STAFF,
+      ),
+    ).rejects.toMatchObject({ response: { code: 'STOCK_ACTION_NOT_ALLOWED' } });
+    const r = await t.service.postMovement(
+      'r-1',
+      'flour',
+      { kind: 'add', qty: 1 },
+      STAFF,
+    );
+    expect(t.db.stockOf('flour')).toBe('21000.000');
+    // No cost or value in a STAFF response (D19).
+    expect(r.item).not.toHaveProperty('avgCostBase');
+    expect(r.item).not.toHaveProperty('value');
+  });
 
-    expect(tx.inventoryItem.update).toHaveBeenCalled();
-    expect(tx.menuItem.update).not.toHaveBeenCalled();
+  it('MGR adjust 12 kg on 20 kg → one −8 kg `adjust` movement', async () => {
+    const t = setup();
+    const r = await t.service.postMovement(
+      'r-1',
+      'flour',
+      { kind: 'adjust', qty: 12, reasonCode: 'count_correction' },
+      MANAGER,
+    );
+    expect(t.db.stockOf('flour')).toBe('12000.000');
+    expect(t.db.ledger).toHaveLength(1);
+    expect(t.db.ledger[0]).toMatchObject({
+      kind: 'adjust',
+      qtyBase: '-8000.000',
+    });
+    expect(r.item.avgCostBase).toBe('0.040000');
+  });
+
+  it('a manual waste below zero is refused (422 STOCK_WOULD_GO_NEGATIVE)', async () => {
+    const t = setup('300');
+    await expect(
+      t.service.postMovement(
+        'r-1',
+        'flour',
+        { kind: 'waste', qty: 0.5, reasonCode: 'spoiled' },
+        STAFF,
+      ),
+    ).rejects.toMatchObject({
+      response: {
+        code: 'STOCK_WOULD_GO_NEGATIVE',
+        details: { onHandBase: '300.000' },
+      },
+    });
+    expect(t.db.stockOf('flour')).toBe('300.000');
+  });
+
+  it('three adds of 0.1 kg are exactly 300 g (BE-INV-05)', async () => {
+    const t = setup('0');
+    for (let i = 0; i < 3; i++)
+      await t.service.postMovement(
+        'r-1',
+        'flour',
+        { kind: 'add', qty: 0.1 },
+        MANAGER,
+      );
+    expect(t.db.stockOf('flour')).toBe('300.000');
+  });
+
+  it('add with a cost updates the weighted average (§9.4)', async () => {
+    const t = setup('4780', { avgCostBase: '0.372' });
+    await t.service.postMovement(
+      'r-1',
+      'flour',
+      { kind: 'add', qty: 10, unitCost: 380 },
+      MANAGER,
+    );
+    expect(t.db.avgOf('flour')).toBe('0.377413');
+  });
+
+  it('an item that does not track stock takes no movement', async () => {
+    const t = setup('0', { trackStock: false });
+    await expect(
+      t.service.postMovement('r-1', 'flour', { kind: 'add', qty: 1 }, MANAGER),
+    ).rejects.toMatchObject({
+      response: { code: 'STOCK_UNTRACKED' },
+    });
+  });
+
+  it('a retry with the same idempotency key moves nothing twice', async () => {
+    const t = setup('0');
+    await t.service.postMovement(
+      'r-1',
+      'flour',
+      { kind: 'add', qty: 1, idempotencyKey: 'k1' },
+      MANAGER,
+    );
+    const again = await t.service.postMovement(
+      'r-1',
+      'flour',
+      { kind: 'add', qty: 1, idempotencyKey: 'k1' },
+      MANAGER,
+    );
+    expect(again.idempotentReplay).toBe(true);
+    expect(t.db.stockOf('flour')).toBe('1000.000');
+  });
+
+  it('recomputes availability for the moved item', async () => {
+    const t = setup();
+    await t.service.postMovement(
+      'r-1',
+      'flour',
+      { kind: 'add', qty: 1 },
+      MANAGER,
+    );
+    expect(t.recompute).toHaveBeenCalledWith(
+      expect.anything(),
+      'r-1',
+      { inventoryItemIds: ['flour'] },
+      5,
+    );
+  });
+});
+
+describe('InventoryService.toDto (BE-INV-10, D19)', () => {
+  const row = (stockBase: string) => ({
+    id: 'x',
+    name: 'Paneer',
+    sku: 'P',
+    barcode: null,
+    barcodeFormat: null,
+    category: 'dairy',
+    kind: 'raw',
+    baseUnit: 'g',
+    displayUnit: 'kg',
+    units: [],
+    stockBase: new Prisma.Decimal(stockBase),
+    parBase: new Prisma.Decimal(1000),
+    yieldPct: new Prisma.Decimal(100),
+    tolerancePct: null,
+    toleranceAbsBase: null,
+    trackStock: true,
+    gatesAvailability: true,
+    restockOnReturn: false,
+    trackExpiry: false,
+    expiryDate: null,
+    isActive: true,
+    lastCountedAt: null,
+    avgCostBase: new Prisma.Decimal('0.38'),
+    lastCostBase: null,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  });
+  const service = new InventoryService(
+    {} as never,
+    {} as never,
+    {} as never,
+    {} as never,
+  );
+
+  it('status is derived; negative is Count needed', () => {
+    expect(
+      service.toDto(row('-120') as never, { canSeeCost: true }).status,
+    ).toBe('count_needed');
+    expect(
+      service.toDto(row('900') as never, { canSeeCost: true }).status,
+    ).toBe('low_stock');
+  });
+
+  it('cost fields only for cost roles', () => {
+    const mgr = service.toDto(row('4780') as never, { canSeeCost: true });
+    expect(mgr.value).toBe('1816.40');
+    const staff = service.toDto(row('4780') as never, { canSeeCost: false });
+    expect(staff).not.toHaveProperty('avgCostBase');
+    expect(staff).not.toHaveProperty('value');
+  });
+
+  it('days left from 14-day usage', () => {
+    const d = service.toDto(row('4780') as never, {
+      canSeeCost: false,
+      usage: new Prisma.Decimal(14000),
+    });
+    expect(d.dailyUsageBase).toBe('1000.000');
+    expect(d.daysLeft).toBe('4.7');
+  });
+});
+
+describe('InventoryService.update (BE-INV-10)', () => {
+  it('refuses a base-family change once the item has stock (UNIT_FAMILY_LOCKED)', async () => {
+    const t = setup('1000');
+    t.c.$queryRaw = jest.fn().mockResolvedValue([]);
+    t.c.recipeLine.count = jest.fn().mockResolvedValue(0);
+    t.c.stockTransaction.count = jest.fn().mockResolvedValue(0);
+    t.c.inventoryItem.update = jest.fn();
+    await expect(
+      t.service.update('r-1', 'flour', { displayUnit: 'l' }, MANAGER),
+    ).rejects.toMatchObject({
+      response: { code: 'UNIT_FAMILY_LOCKED' },
+    });
+    expect(t.c.inventoryItem.update).not.toHaveBeenCalled();
+  });
+
+  it('a display-unit change in the family is free, and status is never client-set', async () => {
+    const t = setup('1000');
+    t.c.$queryRaw = jest.fn().mockResolvedValue([]);
+    t.c.inventoryItem.update = jest.fn();
+    await t.service
+      .update(
+        'r-1',
+        'flour',
+        { displayUnit: 'g', status: 'in_stock' } as never,
+        MANAGER,
+      )
+      .catch(() => undefined);
+    const data = t.c.inventoryItem.update.mock.calls[0][0].data;
+    expect(data.displayUnit).toBe('g');
+    expect(data.status).toBe('low_stock');
+    expect(data.currentStock).toBe('1000.000');
   });
 });

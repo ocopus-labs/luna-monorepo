@@ -18,6 +18,12 @@ import {
 } from 'src/modules/tax/utils/order-pricing';
 import { roundMoney } from 'src/lib/payments';
 import type { OrderItem } from 'src/modules/order/interfaces';
+import { inventorySettingsOf } from '@ocopus/domain';
+import { stockStateKey } from 'src/lib/inventory';
+import type {
+  StockAvailabilityService,
+  StockStateEntry,
+} from 'src/modules/inventory/stock-availability.service';
 
 /**
  * The one way a customer cart (online storefront or QR table) becomes priced
@@ -185,4 +191,128 @@ export function quoteLines(orderItems: readonly OrderItem[]) {
     totalPrice: item.totalPrice,
     ...(item.modifiers && { modifiers: item.modifiers }),
   }));
+}
+
+// ── Stock-based availability (auto-86, inventory-brief §5.3, D5) ───────
+
+/** What the cart pricing needs from the inventory module. */
+export interface CartStockGate {
+  checkLines: StockAvailabilityService['checkLines'];
+  statesFor: StockAvailabilityService['statesFor'];
+}
+
+/**
+ * Refuse a cart line that is out by stock when the channel blocks (409
+ * `ITEM_OUT_OF_STOCK` with `lineIndex`, `menuItemId`, `optionId`). With the
+ * feature off or the channel's mode `off` (or `warn`) this passes.
+ */
+export async function assertCartStock(
+  gate: CartStockGate | undefined,
+  restaurantId: string,
+  channel: 'qr' | 'online',
+  orderItems: readonly OrderItem[],
+  menuItemMap: ReadonlyMap<string, CartMenuItem>,
+): Promise<void> {
+  if (!gate) return;
+  await gate.checkLines(
+    restaurantId,
+    channel,
+    orderItems.map((item, lineIndex) => {
+      const opts = [
+        item.modifiers?.size,
+        item.modifiers?.spiceLevel,
+        ...(item.modifiers?.addOns ?? []),
+      ].filter(
+        (o): o is { id: string; name: string; price: number } => !!o?.id,
+      );
+      return {
+        lineIndex,
+        menuItemId: item.menuItemId,
+        name: item.name,
+        optionIds: opts.map((o) => o.id),
+        optionNames: Object.fromEntries(opts.map((o) => [o.id, o.name])),
+      };
+    }),
+    menuItemMap,
+  );
+}
+
+/**
+ * Stock states for a public menu, or null when stock doesn't affect this
+ * channel (feature off, or mode `off`). `block` shows out dishes and options
+ * as sold out; `warn` only flags them.
+ */
+export async function publicStockOf(
+  gate: CartStockGate | undefined,
+  restaurant: {
+    id: string;
+    enabledFeatures?: string[] | null;
+    settings?: unknown;
+  },
+  channel: 'qr' | 'online',
+): Promise<{ states: Map<string, StockStateEntry>; block: boolean } | null> {
+  if (!gate || !restaurant.enabledFeatures?.includes('inventory')) return null;
+  const mode = inventorySettingsOf(restaurant.settings).availability[channel];
+  if (mode === 'off') return null;
+  return {
+    states: await gate.statesFor(restaurant.id),
+    block: mode === 'block',
+  };
+}
+
+type PublicOption = {
+  id?: string;
+  isAvailable?: boolean;
+  [k: string]: unknown;
+};
+
+/**
+ * A public menu item with stock applied: an out dish (or option) on a
+ * blocking channel reads as sold out (`isAvailable: false`,
+ * `soldOutReason: 'stock'`), the same treatment as a manual sold-out, which
+ * always wins. `stockState` is set for `low`/`out` either way.
+ */
+export function withPublicStock<
+  T extends {
+    id: string;
+    isAvailable: boolean;
+    modifiers?: Record<string, unknown> | null;
+    modifierGroups?: Array<{ options?: PublicOption[] }>;
+  },
+>(
+  item: T,
+  stock: { states: Map<string, StockStateEntry>; block: boolean } | null,
+): T {
+  if (!stock) return item;
+  const s = stock.states.get(stockStateKey(item.id));
+  const out: T & { stockState?: string; soldOutReason?: string } = { ...item };
+  if (s && s.state !== 'ok') out.stockState = s.state;
+  if (s?.state === 'out' && stock.block && out.isAvailable) {
+    out.isAvailable = false;
+    out.soldOutReason = 'stock';
+  }
+  const option = (o: PublicOption): PublicOption => {
+    if (!o?.id) return o;
+    const os =
+      stock.states.get(stockStateKey(item.id, o.id)) ??
+      stock.states.get(stockStateKey('', o.id));
+    if (os?.state === 'out' && stock.block && o.isAvailable !== false) {
+      return { ...o, isAvailable: false, soldOutReason: 'stock' };
+    }
+    return o;
+  };
+  if (item.modifiers) {
+    const m = { ...item.modifiers } as Record<string, unknown>;
+    for (const k of ['sizes', 'spiceLevels', 'addOns']) {
+      if (Array.isArray(m[k])) m[k] = (m[k] as PublicOption[]).map(option);
+    }
+    out.modifiers = m;
+  }
+  if (item.modifierGroups) {
+    out.modifierGroups = item.modifierGroups.map((g) => ({
+      ...g,
+      options: g.options?.map(option),
+    }));
+  }
+  return out;
 }

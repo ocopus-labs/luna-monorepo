@@ -12,7 +12,7 @@
     "api/auth/(.*)",
     "api/customer-auth/(.*)"
   ],
-  "routeCount": 551,
+  "routeCount": 565,
   "routes": [
     {
       "method": "GET",
@@ -4837,7 +4837,7 @@
       "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
-      "cacheTtlSeconds": 30
+      "cacheTtlSeconds": null
     },
     {
       "method": "POST",
@@ -4850,6 +4850,7 @@
       "public": false,
       "optionalAuth": false,
       "roles": [
+        "super_admin",
         "restaurant_owner",
         "franchise_owner",
         "manager"
@@ -4877,6 +4878,7 @@
       "public": false,
       "optionalAuth": false,
       "roles": [
+        "super_admin",
         "restaurant_owner",
         "franchise_owner"
       ],
@@ -4926,9 +4928,62 @@
       "public": false,
       "optionalAuth": false,
       "roles": [
+        "super_admin",
         "restaurant_owner",
         "franchise_owner",
         "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "inventory"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/inventory/:id/movements",
+      "routePath": "/business/:businessId/inventory/:id/movements",
+      "controller": "InventoryController",
+      "handler": "getMovements",
+      "file": "src/modules/inventory/inventory.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "inventory"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/inventory/:id/movements",
+      "routePath": "/business/:businessId/inventory/:id/movements",
+      "controller": "InventoryController",
+      "handler": "postMovement",
+      "file": "src/modules/inventory/inventory.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "restaurant_owner",
+        "franchise_owner",
+        "manager",
+        "staff"
       ],
       "platformRoles": null,
       "permissions": null,
@@ -4953,6 +5008,7 @@
       "public": false,
       "optionalAuth": false,
       "roles": [
+        "super_admin",
         "restaurant_owner",
         "franchise_owner",
         "manager",
@@ -4995,6 +5051,29 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/business/:businessId/inventory/:id/used-in",
+      "routePath": "/business/:businessId/inventory/:id/used-in",
+      "controller": "InventoryController",
+      "handler": "usedIn",
+      "file": "src/modules/inventory/inventory.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "inventory"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/business/:businessId/inventory/expiring",
       "routePath": "/business/:businessId/inventory/expiring",
       "controller": "InventoryController",
@@ -5014,7 +5093,7 @@
       "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
-      "cacheTtlSeconds": 60
+      "cacheTtlSeconds": null
     },
     {
       "method": "GET",
@@ -5028,9 +5107,10 @@
       "optionalAuth": false,
       "roles": [
         "super_admin",
-        "franchise_owner",
         "restaurant_owner",
-        "manager"
+        "franchise_owner",
+        "manager",
+        "accountant"
       ],
       "platformRoles": null,
       "permissions": null,
@@ -5088,7 +5168,35 @@
       "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
-      "cacheTtlSeconds": 60
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/inventory/recompute-availability",
+      "routePath": "/business/:businessId/inventory/recompute-availability",
+      "controller": "InventoryController",
+      "handler": "recomputeAvailability",
+      "file": "src/modules/inventory/inventory.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "restaurant_owner",
+        "franchise_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "inventory"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
     },
     {
       "method": "POST",
@@ -5101,10 +5209,62 @@
       "public": false,
       "optionalAuth": false,
       "roles": [
+        "super_admin",
         "restaurant_owner",
         "franchise_owner",
         "manager",
         "staff"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "inventory"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/inventory/settings",
+      "routePath": "/business/:businessId/inventory/settings",
+      "controller": "InventoryController",
+      "handler": "getSettings",
+      "file": "src/modules/inventory/inventory.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "inventory"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/business/:businessId/inventory/settings",
+      "routePath": "/business/:businessId/inventory/settings",
+      "controller": "InventoryController",
+      "handler": "updateSettings",
+      "file": "src/modules/inventory/inventory.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "restaurant_owner",
+        "franchise_owner",
+        "manager"
       ],
       "platformRoles": null,
       "permissions": null,
@@ -5162,7 +5322,30 @@
       "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
-      "cacheTtlSeconds": 30
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/inventory/stock-states",
+      "routePath": "/business/:businessId/inventory/stock-states",
+      "controller": "InventoryController",
+      "handler": "getStockStates",
+      "file": "src/modules/inventory/inventory.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "inventory"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
     },
     {
       "method": "GET",
@@ -6389,6 +6572,35 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/business/:businessId/menu/items/:itemId/costing",
+      "routePath": "/business/:businessId/menu/items/:itemId/costing",
+      "controller": "RecipeController",
+      "handler": "getCosting",
+      "file": "src/modules/inventory/recipe.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "restaurant_owner",
+        "franchise_owner",
+        "manager",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "inventory"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/business/:businessId/menu/items/:itemId/modifier-groups",
       "routePath": "/business/:businessId/menu/items/:itemId/modifier-groups",
       "controller": "MenuController",
@@ -6490,6 +6702,57 @@
       "features": [
         "menu",
         "services"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/menu/items/:itemId/recipe",
+      "routePath": "/business/:businessId/menu/items/:itemId/recipe",
+      "controller": "RecipeController",
+      "handler": "getItemRecipe",
+      "file": "src/modules/inventory/recipe.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "inventory"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/business/:businessId/menu/items/:itemId/recipe",
+      "routePath": "/business/:businessId/menu/items/:itemId/recipe",
+      "controller": "RecipeController",
+      "handler": "saveItemRecipe",
+      "file": "src/modules/inventory/recipe.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "restaurant_owner",
+        "franchise_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "inventory"
       ],
       "plan": null,
       "allowInactiveBusiness": false,
@@ -6742,6 +7005,85 @@
       "cacheTtlSeconds": null
     },
     {
+      "method": "DELETE",
+      "path": "/api/v1/business/:businessId/menu/modifier-groups/:groupId/options/:optionId/recipe",
+      "routePath": "/business/:businessId/menu/modifier-groups/:groupId/options/:optionId/recipe",
+      "controller": "RecipeController",
+      "handler": "deleteGroupOptionRecipe",
+      "file": "src/modules/inventory/recipe.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "restaurant_owner",
+        "franchise_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "inventory"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/business/:businessId/menu/modifier-groups/:groupId/options/:optionId/recipe",
+      "routePath": "/business/:businessId/menu/modifier-groups/:groupId/options/:optionId/recipe",
+      "controller": "RecipeController",
+      "handler": "saveGroupOptionRecipe",
+      "file": "src/modules/inventory/recipe.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "restaurant_owner",
+        "franchise_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "inventory"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/menu/modifier-groups/:groupId/recipes",
+      "routePath": "/business/:businessId/menu/modifier-groups/:groupId/recipes",
+      "controller": "RecipeController",
+      "handler": "getGroupRecipes",
+      "file": "src/modules/inventory/recipe.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "inventory"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
       "method": "GET",
       "path": "/api/v1/business/:businessId/menu/pos-layout",
       "routePath": "/business/:businessId/menu/pos-layout",
@@ -6812,6 +7154,29 @@
       "features": [
         "menu",
         "services"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/menu/recipes/summary",
+      "routePath": "/business/:businessId/menu/recipes/summary",
+      "controller": "RecipeController",
+      "handler": "summary",
+      "file": "src/modules/inventory/recipe.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "inventory"
       ],
       "plan": null,
       "allowInactiveBusiness": false,

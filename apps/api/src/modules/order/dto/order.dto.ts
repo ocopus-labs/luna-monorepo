@@ -156,6 +156,15 @@ export class OrderItemDto {
   @ValidateNested()
   @Type(() => ItemModifiersDto)
   modifiers?: ItemModifiersDto;
+
+  /**
+   * POS only: sell this line although stock says it is out (the cashier
+   * confirmed). Without it an out line is a 409 `ITEM_OUT_OF_STOCK` with
+   * `overridable: true`. Audited on the line and its ledger rows.
+   */
+  @IsOptional()
+  @IsBoolean()
+  stockOverride?: boolean;
 }
 
 export class DiscountDto {

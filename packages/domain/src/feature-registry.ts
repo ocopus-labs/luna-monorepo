@@ -134,7 +134,7 @@ export const FEATURE_REGISTRY: FeatureDefinition[] = [
     labels: { default: 'Inventory', retail: 'Stock' },
     description: 'Stock tracking and management',
     icon: 'Package',
-    routes: ['/inventory', '/inventory/stock', '/inventory/suppliers'],
+    routes: ['/inventory', '/inventory/stock', '/inventory/suppliers', '/settings/inventory'],
     sidebarGroup: 'management',
     minimumTier: 'FREE',
   },

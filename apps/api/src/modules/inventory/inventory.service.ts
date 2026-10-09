@@ -1,762 +1,1151 @@
 import {
+  ConflictException,
+  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
-  BadRequestException,
-  ConflictException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
-import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Prisma } from '@prisma/client';
 import {
-  CreateInventoryItemDto,
-  UpdateInventoryItemDto,
-  StockTransactionDto,
-  ScanReceiveItemDto,
-} from './dto';
-import {
-  InventoryItem,
-  InventoryStatus,
-  INVENTORY_STATUSES,
-  InventoryTransaction,
-  InventoryAlert,
-  TRANSACTION_TYPES,
-} from './interfaces';
+  ADJUST_REASONS,
+  allowedManualMovements,
+  baseUnitOf,
+  canSeeStockCost,
+  STANDARD_UNITS,
+  WASTE_REASONS,
+  type BaseUnit,
+  type InventoryKind,
+  type ManualMovementKind,
+  type StockMovementKind,
+  type StockStatus,
+} from '@ocopus/domain';
 import { v4 as uuidv4 } from 'uuid';
+import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { AuditLogService } from 'src/lib/common';
+import {
+  dec,
+  roundCost,
+  roundMoney,
+  roundQty,
+  stockStatusOf,
+  storedStatusOf,
+  toBase,
+  unitFactor,
+  ZERO,
+  type CustomUnit,
+  type Decimal,
+} from 'src/lib/inventory';
+import { emitCatalogStockState } from 'src/lib/events/inventory.events';
+import type {
+  CreateInventoryItemDto,
+  InventoryItemDto,
+  InventoryStatsDto,
+  InventoryUnitInputDto,
+  ScanReceiveItemDto,
+  StockMovementDto,
+  StockMovementRowDto,
+  StockTransactionDto,
+  UpdateInventoryItemDto,
+} from './dto';
+import { INVENTORY_STATUSES, type InventoryItem } from './interfaces';
+import { postMovements } from './stock-ledger';
+import { StockAvailabilityService } from './stock-availability.service';
+import { loadInventoryFlags } from './inventory-flags';
 
+/** Who is acting, for the role rules (inventory-brief §3) and the audit row. */
+export interface InventoryActor {
+  userId: string;
+  name: string;
+  role?: string | null;
+  context?: { ipAddress?: string; userAgent?: string };
+}
+
+const ITEM_INCLUDE = {
+  units: { orderBy: { createdAt: 'asc' as const } },
+} satisfies Prisma.InventoryItemInclude;
+type ItemRow = Prisma.InventoryItemGetPayload<{ include: typeof ITEM_INCLUDE }>;
+
+/** Status filters on the stock list (the tabs). */
+export type StockListStatus = StockStatus | 'low';
+
+export interface InventoryListOptions {
+  category?: string;
+  status?: string;
+  kind?: InventoryKind;
+  q?: string;
+  isActive?: boolean;
+  lowStock?: boolean;
+  limit?: number;
+  offset?: number;
+}
+
+const DAY_MS = 86_400_000;
+const USAGE_DAYS = 14;
+
+/** The reason list a manual movement kind accepts. */
+const REASONS_FOR: Record<
+  Exclude<ManualMovementKind, 'add'>,
+  readonly string[]
+> = {
+  waste: WASTE_REASONS,
+  remove: [...ADJUST_REASONS, ...WASTE_REASONS],
+  adjust: ADJUST_REASONS,
+};
+
+/**
+ * Stock items and their manual movements (inventory-brief §5.1, BE-INV-05,
+ * -06, -10, -11, -12, -15, -21, -22). Every stock change goes through the
+ * ledger writer (`stock-ledger.ts`); this service never writes `stock_base`
+ * itself.
+ */
 @Injectable()
 export class InventoryService {
   private readonly logger = new Logger(InventoryService.name);
 
   constructor(
-    private prisma: PrismaService,
+    private readonly prisma: PrismaService,
     private readonly auditLogService: AuditLogService,
+    private readonly availability: StockAvailabilityService,
+    private readonly eventEmitter: EventEmitter2,
   ) {}
 
-  async create(
+  // ── Shapes ───────────────────────────────────────────────────────────
+
+  static factorOf(displayUnit: string): Decimal {
+    return dec(STANDARD_UNITS[displayUnit.toLowerCase()]?.factor ?? '1');
+  }
+
+  /** The legacy columns, written in step from the base columns (one release). */
+  static legacyColumns(v: {
+    stockBase: Decimal;
+    parBase: Decimal;
+    avgCostBase: Decimal;
+    displayUnit: string;
+    isActive: boolean;
+  }) {
+    const f = InventoryService.factorOf(v.displayUnit);
+    return {
+      unit: v.displayUnit,
+      currentStock: roundQty(v.stockBase.div(f)).toFixed(3),
+      minimumStock: roundQty(v.parBase.div(f)).toFixed(3),
+      costPerUnit: roundMoney(v.avgCostBase.mul(f)).toFixed(2),
+      totalValue: roundMoney(v.stockBase.mul(v.avgCostBase)).toFixed(2),
+      status: v.isActive
+        ? storedStatusOf(stockStatusOf(v.stockBase, v.parBase))
+        : INVENTORY_STATUSES.DISCONTINUED,
+    };
+  }
+
+  toDto(
+    item: ItemRow,
+    opts: { canSeeCost: boolean; usage?: Decimal | null },
+  ): InventoryItemDto {
+    const stock = dec(item.stockBase);
+    const daily =
+      opts.usage && opts.usage.gt(0) ? opts.usage.div(USAGE_DAYS) : null;
+    return {
+      id: item.id,
+      name: item.name,
+      sku: item.sku,
+      barcode: item.barcode,
+      barcodeFormat: item.barcodeFormat,
+      category: item.category,
+      kind: item.kind as InventoryKind,
+      baseUnit: item.baseUnit as BaseUnit,
+      displayUnit: item.displayUnit,
+      units: item.units.map((u) => ({
+        id: u.id,
+        name: u.name,
+        factorBase: u.factorBase.toFixed(6),
+        isPurchaseDefault: u.isPurchaseDefault,
+        isCountDefault: u.isCountDefault,
+      })),
+      stockBase: stock.toFixed(3),
+      parBase: item.parBase.toFixed(3),
+      status: stockStatusOf(stock, item.parBase),
+      yieldPct: item.yieldPct.toFixed(2),
+      tolerancePct: item.tolerancePct?.toFixed(2) ?? null,
+      toleranceAbsBase: item.toleranceAbsBase?.toFixed(3) ?? null,
+      trackStock: item.trackStock,
+      gatesAvailability: item.gatesAvailability,
+      restockOnReturn: item.restockOnReturn,
+      trackExpiry: item.trackExpiry,
+      expiryDate: item.expiryDate?.toISOString() ?? null,
+      isActive: item.isActive,
+      lastCountedAt: item.lastCountedAt?.toISOString() ?? null,
+      dailyUsageBase: daily ? roundQty(daily).toFixed(3) : null,
+      daysLeft: daily
+        ? (stock.lte(0) ? ZERO : stock.div(daily))
+            .toDecimalPlaces(1, Prisma.Decimal.ROUND_DOWN)
+            .toFixed(1)
+        : null,
+      ...(opts.canSeeCost && {
+        avgCostBase: item.avgCostBase.toFixed(6),
+        lastCostBase: item.lastCostBase?.toFixed(6) ?? null,
+        value: roundMoney(
+          stock.gt(0) ? stock.mul(item.avgCostBase) : ZERO,
+        ).toFixed(2),
+      }),
+      createdAt: item.createdAt.toISOString(),
+      updatedAt: item.updatedAt.toISOString(),
+    };
+  }
+
+  /** Recipe usage per item over the last 14 days (−Σ sale rows). */
+  private async usageFor(
     restaurantId: string,
-    dto: CreateInventoryItemDto,
-    userId: string,
-    context?: { ipAddress?: string; userAgent?: string },
-  ): Promise<InventoryItem> {
-    // Check for duplicate SKU
-    const existing = await this.prisma.inventoryItem.findUnique({
-      where: {
-        restaurantId_sku: { restaurantId, sku: dto.sku },
-      },
-    });
+    ids: readonly string[],
+  ): Promise<Map<string, Decimal>> {
+    if (!ids.length) return new Map();
+    const rows = await this.prisma.$queryRaw<
+      { id: string; used: Prisma.Decimal }[]
+    >`
+      SELECT "inventory_item_id" AS id, -SUM("qty_base") AS used
+      FROM "stock_transactions"
+      WHERE "restaurant_id" = ${restaurantId}
+        AND "inventory_item_id" IN (${Prisma.join([...ids])})
+        AND "kind" IN ('sale', 'sale_reversal')
+        AND "performed_at" >= ${new Date(Date.now() - USAGE_DAYS * DAY_MS)}
+      GROUP BY "inventory_item_id"`;
+    return new Map(rows.map((r) => [r.id, dec(r.used)]));
+  }
 
-    if (existing) {
-      throw new ConflictException(`Item with SKU ${dto.sku} already exists`);
+  // ── Reads ────────────────────────────────────────────────────────────
+
+  private static listWhere(
+    restaurantId: string,
+    o: InventoryListOptions | undefined,
+    fields: Prisma.InventoryItemFieldRefs,
+  ): Prisma.InventoryItemWhereInput {
+    const where: Prisma.InventoryItemWhereInput = { restaurantId };
+    const and: Prisma.InventoryItemWhereInput[] = [];
+    if (o?.category) where.category = o.category;
+    if (o?.kind) where.kind = o.kind;
+    if (o?.isActive !== undefined) where.isActive = o.isActive;
+    const q = o?.q?.trim();
+    if (q) {
+      and.push({
+        OR: [
+          { name: { contains: q, mode: 'insensitive' } },
+          { sku: { startsWith: q, mode: 'insensitive' } },
+          { barcode: q },
+        ],
+      });
     }
-
-    const totalValue = dto.currentStock * dto.costPerUnit;
-    const status = this.calculateStatus(dto.currentStock, dto.minimumStock);
-
-    const item = await this.prisma.inventoryItem.create({
-      data: {
-        restaurantId,
-        name: dto.name,
-        sku: dto.sku,
-        barcode: dto.barcode || null,
-        barcodeFormat: dto.barcodeFormat || null,
-        category: dto.category,
-        currentStock: dto.currentStock,
-        minimumStock: dto.minimumStock,
-        unit: dto.unit,
-        costPerUnit: dto.costPerUnit,
-        totalValue,
-        trackExpiry: dto.trackExpiry || false,
-        expiryDate: dto.expiryDate || null,
-        status,
-        isActive: true,
-        transactions: [],
-        linkedMenuItems: [],
-        alerts: [],
-      },
-    });
-
-    await this.auditLogService.create(
-      restaurantId,
-      userId,
-      'CREATE',
-      'inventory',
-      item.id,
-      {
-        name: item.name,
-        sku: item.sku,
-      },
-      context,
-    );
-
-    this.logger.log(
-      `Inventory item ${item.name} created for restaurant ${restaurantId}`,
-    );
-
-    return item;
+    const status = o?.lowStock ? 'low' : o?.status;
+    if (status) {
+      const tracked = { trackStock: true, isActive: true };
+      switch (status) {
+        case 'in_stock':
+          and.push({ ...tracked, stockBase: { gt: fields.parBase } });
+          break;
+        case 'low_stock':
+          and.push({ ...tracked, stockBase: { gt: 0, lte: fields.parBase } });
+          break;
+        case 'out_of_stock':
+          and.push({ ...tracked, stockBase: 0 });
+          break;
+        case 'count_needed':
+          and.push({ ...tracked, stockBase: { lt: 0 } });
+          break;
+        case 'low':
+          // Legacy `lowStock=true`: low or out.
+          and.push({ ...tracked, stockBase: { lte: fields.parBase } });
+          break;
+        case 'discontinued':
+          where.isActive = false;
+          break;
+        default:
+          break;
+      }
+    }
+    if (and.length) where.AND = and;
+    return where;
   }
 
   async findAll(
     restaurantId: string,
-    options?: {
-      category?: string;
-      status?: InventoryStatus;
-      isActive?: boolean;
-      lowStock?: boolean;
-      limit?: number;
-      offset?: number;
-    },
-  ): Promise<{ items: InventoryItem[]; total: number }> {
-    const where: Record<string, unknown> = { restaurantId };
-
-    if (options?.category) where.category = options.category;
-    if (options?.status) where.status = options.status;
-    if (options?.isActive !== undefined) where.isActive = options.isActive;
-    if (options?.lowStock) {
-      where.status = {
-        in: [INVENTORY_STATUSES.LOW_STOCK, INVENTORY_STATUSES.OUT_OF_STOCK],
-      };
-    }
-
-    const [items, total] = await this.prisma.$transaction([
+    options: InventoryListOptions | undefined,
+    canSeeCost: boolean,
+  ): Promise<{ items: InventoryItemDto[]; total: number }> {
+    const where = InventoryService.listWhere(
+      restaurantId,
+      options,
+      this.prisma.inventoryItem.fields,
+    );
+    const [rows, total] = await this.prisma.$transaction([
       this.prisma.inventoryItem.findMany({
         where,
-        orderBy: { name: 'asc' },
+        include: ITEM_INCLUDE,
+        orderBy: [{ isActive: 'desc' }, { name: 'asc' }],
         ...(options?.limit !== undefined && { take: options.limit }),
         ...(options?.offset !== undefined && { skip: options.offset }),
       }),
       this.prisma.inventoryItem.count({ where }),
     ]);
-
-    return { items, total };
+    const usage = await this.usageFor(
+      restaurantId,
+      rows.map((r) => r.id),
+    );
+    return {
+      items: rows.map((r) =>
+        this.toDto(r, { canSeeCost, usage: usage.get(r.id) }),
+      ),
+      total,
+    };
   }
 
-  async findById(
-    restaurantId: string,
-    id: string,
-  ): Promise<InventoryItem | null> {
+  async findById(restaurantId: string, id: string): Promise<ItemRow | null> {
     return this.prisma.inventoryItem.findFirst({
       where: { id, restaurantId },
+      include: ITEM_INCLUDE,
     });
   }
 
-  async findByIdOrFail(
-    restaurantId: string,
-    id: string,
-  ): Promise<InventoryItem> {
+  async findByIdOrFail(restaurantId: string, id: string): Promise<ItemRow> {
     const item = await this.findById(restaurantId, id);
-    if (!item) {
+    if (!item)
       throw new NotFoundException(`Inventory item with ID ${id} not found`);
-    }
     return item;
   }
 
-  async findBySku(
-    restaurantId: string,
-    sku: string,
-  ): Promise<InventoryItem | null> {
-    return this.prisma.inventoryItem.findUnique({
-      where: { restaurantId_sku: { restaurantId, sku } },
+  async getItem(restaurantId: string, id: string, canSeeCost: boolean) {
+    const item = await this.findByIdOrFail(restaurantId, id);
+    const usage = await this.usageFor(restaurantId, [id]);
+    return this.toDto(item, { canSeeCost, usage: usage.get(id) });
+  }
+
+  async findBySku(restaurantId: string, sku: string) {
+    return this.prisma.inventoryItem.findFirst({
+      where: { restaurantId, sku },
+      include: ITEM_INCLUDE,
     });
   }
 
-  async update(
-    restaurantId: string,
-    id: string,
-    dto: UpdateInventoryItemDto,
-    userId: string,
-    context?: { ipAddress?: string; userAgent?: string },
-  ): Promise<InventoryItem> {
-    const existing = await this.findByIdOrFail(restaurantId, id);
-
-    // Check for duplicate SKU if being changed
-    if (dto.sku && dto.sku !== existing.sku) {
-      const duplicate = await this.findBySku(restaurantId, dto.sku);
-      if (duplicate) {
-        throw new ConflictException(`Item with SKU ${dto.sku} already exists`);
-      }
-    }
-
-    const updateData: Record<string, unknown> = {};
-
-    if (dto.name) updateData.name = dto.name;
-    if (dto.sku) updateData.sku = dto.sku;
-    if (dto.category) updateData.category = dto.category;
-    if (dto.minimumStock !== undefined) {
-      updateData.minimumStock = dto.minimumStock;
-      // Recalculate status
-      updateData.status = this.calculateStatus(
-        Number(existing.currentStock),
-        dto.minimumStock,
-      );
-    }
-    if (dto.unit) updateData.unit = dto.unit;
-    if (dto.costPerUnit !== undefined) {
-      updateData.costPerUnit = dto.costPerUnit;
-      updateData.totalValue = Number(existing.currentStock) * dto.costPerUnit;
-    }
-    if (dto.trackExpiry !== undefined) updateData.trackExpiry = dto.trackExpiry;
-    if (dto.expiryDate !== undefined) updateData.expiryDate = dto.expiryDate;
-    if (dto.status) updateData.status = dto.status;
-    if (dto.isActive !== undefined) updateData.isActive = dto.isActive;
-    if (dto.barcode !== undefined) updateData.barcode = dto.barcode || null;
-    if (dto.barcodeFormat !== undefined)
-      updateData.barcodeFormat = dto.barcodeFormat || null;
-
-    const item = await this.prisma.inventoryItem.update({
-      where: { id },
-      data: updateData,
+  async findByBarcode(restaurantId: string, barcode: string) {
+    return this.prisma.inventoryItem.findFirst({
+      where: { restaurantId, barcode, isActive: true },
+      include: ITEM_INCLUDE,
     });
+  }
 
-    await this.auditLogService.create(
+  async getLowStockItems(restaurantId: string, canSeeCost = false) {
+    const { items } = await this.findAll(
       restaurantId,
-      userId,
-      'UPDATE',
-      'inventory',
-      id,
-      {
-        updatedFields: Object.keys(dto),
-      },
-      context,
+      { status: 'low', isActive: true, limit: 200, offset: 0 },
+      canSeeCost,
     );
-
-    return item;
-  }
-
-  async processStockTransaction(
-    restaurantId: string,
-    id: string,
-    dto: StockTransactionDto,
-    userId: string,
-    userName: string,
-    context?: { ipAddress?: string; userAgent?: string },
-    tx?: Prisma.TransactionClient,
-    allowNegative = false,
-  ): Promise<InventoryItem> {
-    // All reads and writes inside a single transaction with row-level locking
-    // to prevent concurrent stock updates from causing negative stock. When a
-    // caller passes its own `tx` (e.g. order completion), we join that
-    // transaction so the stock change commits atomically with the caller's work
-    // instead of in a separate, independently-committing transaction.
-    const apply = async (
-      client: Prisma.TransactionClient,
-    ): Promise<InventoryItem> => {
-      // Lock the inventory row with SELECT ... FOR UPDATE
-      await client.$queryRawUnsafe(
-        `SELECT "id" FROM "inventory_items" WHERE "id" = $1 AND "restaurant_id" = $2 FOR UPDATE`,
-        id,
-        restaurantId,
-      );
-
-      const item = await client.inventoryItem.findFirst({
-        where: { id, restaurantId, isActive: true },
-      });
-
-      if (!item) {
-        throw new NotFoundException('Inventory item not found');
-      }
-
-      const previousStock = Number(item.currentStock);
-      let newStock: number;
-
-      switch (dto.type) {
-        case TRANSACTION_TYPES.ADD:
-          newStock = previousStock + dto.quantity;
-          break;
-        case TRANSACTION_TYPES.REMOVE:
-        case TRANSACTION_TYPES.WASTE:
-          // `allowNegative` is used for auto-deduction on order completion: the
-          // sale physically happened, so we record the consumption (stock may go
-          // negative, surfacing an oversell) rather than blocking the order.
-          if (!allowNegative && dto.quantity > previousStock) {
-            throw new BadRequestException(
-              `Insufficient stock. Available: ${previousStock}, Requested: ${dto.quantity}`,
-            );
-          }
-          newStock = previousStock - dto.quantity;
-          break;
-        case TRANSACTION_TYPES.ADJUST:
-          newStock = dto.quantity; // Absolute adjustment
-          break;
-        default:
-          throw new BadRequestException(
-            `Invalid transaction type: ${dto.type}`,
-          );
-      }
-
-      const transaction: InventoryTransaction = {
-        id: uuidv4(),
-        type: dto.type,
-        quantity: dto.quantity,
-        previousStock,
-        newStock,
-        reason: dto.reason,
-        reference: dto.reference,
-        performedBy: userName,
-        performedAt: new Date().toISOString(),
-      };
-
-      const existingTransactions = (item.transactions || []) as object[];
-      const status = this.calculateStatus(newStock, Number(item.minimumStock));
-      const totalValue = newStock * Number(item.costPerUnit);
-
-      // Check for low stock alert
-      const alerts = (item.alerts || []) as object[];
-      if (
-        status === INVENTORY_STATUSES.LOW_STOCK &&
-        item.status !== INVENTORY_STATUSES.LOW_STOCK
-      ) {
-        const alert: InventoryAlert = {
-          type: 'low_stock',
-          message: `${item.name} is running low. Current stock: ${newStock} ${item.unit}`,
-          createdAt: new Date().toISOString(),
-          acknowledged: false,
-        };
-        alerts.push(alert);
-      } else if (status === INVENTORY_STATUSES.OUT_OF_STOCK) {
-        const alert: InventoryAlert = {
-          type: 'out_of_stock',
-          message: `${item.name} is out of stock`,
-          createdAt: new Date().toISOString(),
-          acknowledged: false,
-        };
-        alerts.push(alert);
-      }
-
-      const updated = await client.inventoryItem.update({
-        where: { id },
-        data: {
-          currentStock: newStock,
-          totalValue,
-          status,
-          transactions: [...existingTransactions, transaction] as object[],
-          alerts: alerts,
-        },
-      });
-
-      // Also write to the StockTransaction table
-      await client.stockTransaction.create({
-        data: {
-          inventoryItemId: id,
-          restaurantId,
-          type: dto.type,
-          quantity: dto.quantity,
-          previousStock,
-          newStock,
-          reason: dto.reason,
-          reference: dto.reference,
-          performedBy: userName,
-        },
-      });
-
-      return updated;
-    };
-
-    // Join the caller's transaction when given one, otherwise run standalone.
-    const updatedItem = tx
-      ? await apply(tx)
-      : await this.prisma.$transaction(apply);
-
-    // A standalone audit-log write would escape the caller's transaction, so
-    // only emit it for standalone calls; when joined, the caller owns the audit
-    // trail (and the StockTransaction row above is the durable in-tx record).
-    if (!tx) {
-      await this.auditLogService.create(
-        restaurantId,
-        userId,
-        'STOCK_TRANSACTION',
-        'inventory',
-        id,
-        {
-          type: dto.type,
-          quantity: dto.quantity,
-        },
-        context,
-      );
-    }
-
-    this.logger.log(
-      `Stock ${dto.type} for item ${id}: quantity ${dto.quantity}`,
-    );
-
-    return updatedItem;
-  }
-
-  async getLowStockItems(restaurantId: string): Promise<InventoryItem[]> {
-    return this.prisma.inventoryItem.findMany({
-      where: {
-        restaurantId,
-        isActive: true,
-        status: {
-          in: [INVENTORY_STATUSES.LOW_STOCK, INVENTORY_STATUSES.OUT_OF_STOCK],
-        },
-      },
-      orderBy: { currentStock: 'asc' },
-    });
+    return items;
   }
 
   async getExpiringItems(
     restaurantId: string,
-    daysAhead: number = 7,
-  ): Promise<InventoryItem[]> {
-    const futureDate = new Date();
-    futureDate.setDate(futureDate.getDate() + daysAhead);
-
-    return this.prisma.inventoryItem.findMany({
+    daysAhead = 7,
+    canSeeCost = false,
+  ) {
+    const futureDate = new Date(Date.now() + daysAhead * DAY_MS);
+    const rows = await this.prisma.inventoryItem.findMany({
       where: {
         restaurantId,
         isActive: true,
         trackExpiry: true,
         expiryDate: { lte: futureDate },
       },
+      include: ITEM_INCLUDE,
       orderBy: { expiryDate: 'asc' },
+      take: 200,
     });
+    return rows.map((r) => this.toDto(r, { canSeeCost }));
   }
 
-  async getInventoryStats(restaurantId: string): Promise<{
-    totalItems: number;
-    activeItems: number;
-    lowStockCount: number;
-    outOfStockCount: number;
-    totalValue: number;
-    expiringCount: number;
-    categoryBreakdown: Record<string, number>;
-  }> {
-    const { items } = await this.findAll(restaurantId);
-    const expiringItems = await this.getExpiringItems(restaurantId);
-
-    const stats = {
-      totalItems: items.length,
-      activeItems: 0,
-      lowStockCount: 0,
-      outOfStockCount: 0,
-      totalValue: 0,
-      expiringCount: expiringItems.length,
-      categoryBreakdown: {} as Record<string, number>,
-    };
-
-    for (const item of items) {
-      if (item.isActive) stats.activeItems++;
-      if (item.status === INVENTORY_STATUSES.LOW_STOCK) stats.lowStockCount++;
-      if (item.status === INVENTORY_STATUSES.OUT_OF_STOCK)
-        stats.outOfStockCount++;
-      stats.totalValue += Number(item.totalValue);
-
-      if (!stats.categoryBreakdown[item.category]) {
-        stats.categoryBreakdown[item.category] = 0;
-      }
-      stats.categoryBreakdown[item.category]++;
-    }
-
-    return stats;
-  }
-
-  async delete(
+  /** One SQL aggregate (BE-INV-21): no row loading, no float sums. */
+  async getInventoryStats(
     restaurantId: string,
-    id: string,
-    userId: string,
-    context?: { ipAddress?: string; userAgent?: string },
-  ): Promise<void> {
-    const item = await this.findByIdOrFail(restaurantId, id);
-
-    // Soft delete, and in the same transaction remove this item from every
-    // recipe that uses it (CAT-02). A recipe pointing at a deleted ingredient
-    // is dead weight: the item can no longer be stocked, and leaving it linked
-    // means the menu keeps showing an ingredient that no longer exists.
-    const unlinkedMenuItems = await this.prisma.$transaction(async (tx) => {
-      await tx.inventoryItem.update({
-        where: { id },
-        data: {
-          isActive: false,
-          status: INVENTORY_STATUSES.DISCONTINUED,
-          linkedMenuItems: [],
-        },
-      });
-      return this.unlinkFromRecipes(tx, restaurantId, id);
-    });
-
-    await this.auditLogService.create(
-      restaurantId,
-      userId,
-      'DELETE',
-      'inventory',
-      id,
+    canSeeCost: boolean,
+  ): Promise<InventoryStatsDto> {
+    const since = new Date(Date.now() - USAGE_DAYS * DAY_MS);
+    const expiryCutoff = new Date(Date.now() + 7 * DAY_MS);
+    const [agg] = await this.prisma.$queryRaw<
       {
-        name: item.name,
-        sku: item.sku,
-        unlinkedMenuItemIds: unlinkedMenuItems.map((m) => m.id),
-      },
-      context,
+        total: number;
+        active: number;
+        low: number;
+        out: number;
+        count_needed: number;
+        not_counted: number;
+        expiring: number;
+        stock_value: Prisma.Decimal | null;
+      }[]
+    >`
+      SELECT
+        count(*)::int AS total,
+        count(*) FILTER (WHERE "is_active")::int AS active,
+        count(*) FILTER (WHERE "is_active" AND "track_stock" AND "stock_base" > 0 AND "stock_base" <= "par_base")::int AS low,
+        count(*) FILTER (WHERE "is_active" AND "track_stock" AND "stock_base" = 0)::int AS out,
+        count(*) FILTER (WHERE "is_active" AND "track_stock" AND "stock_base" < 0)::int AS count_needed,
+        count(*) FILTER (WHERE "is_active" AND "track_stock" AND ("last_counted_at" IS NULL OR "last_counted_at" < ${since}))::int AS not_counted,
+        count(*) FILTER (WHERE "is_active" AND "track_expiry" AND "expiry_date" <= ${expiryCutoff})::int AS expiring,
+        SUM(round(greatest("stock_base", 0) * "avg_cost_base", 2)) FILTER (WHERE "is_active") AS stock_value
+      FROM "inventory_items"
+      WHERE "restaurant_id" = ${restaurantId}`;
+    const categories = await this.prisma.inventoryItem.groupBy({
+      by: ['category'],
+      where: { restaurantId, isActive: true },
+      _count: { _all: true },
+    });
+    return {
+      totalItems: agg?.total ?? 0,
+      activeItems: agg?.active ?? 0,
+      lowStockCount: agg?.low ?? 0,
+      outOfStockCount: agg?.out ?? 0,
+      countNeededCount: agg?.count_needed ?? 0,
+      notCountedCount: agg?.not_counted ?? 0,
+      expiringCount: agg?.expiring ?? 0,
+      categoryBreakdown: Object.fromEntries(
+        categories.map((c) => [c.category, c._count._all]),
+      ),
+      ...(canSeeCost && { stockValue: dec(agg?.stock_value ?? 0).toFixed(2) }),
+    };
+  }
+
+  /** Paged ledger rows of one item, newest first; sale rows of one order collapse. */
+  async getMovements(
+    restaurantId: string,
+    itemId: string,
+    options: { limit?: number; offset?: number; kind?: string },
+    canSeeCost: boolean,
+  ): Promise<{ movements: StockMovementRowDto[]; total: number }> {
+    await this.findByIdOrFail(restaurantId, itemId);
+    const where: Prisma.StockTransactionWhereInput = {
+      restaurantId,
+      inventoryItemId: itemId,
+      ...(options.kind && { kind: options.kind }),
+    };
+    const [rows, total] = await Promise.all([
+      this.prisma.stockTransaction.findMany({
+        where,
+        orderBy: [{ performedAt: 'desc' }, { createdAt: 'desc' }],
+        take: options.limit ?? 50,
+        skip: options.offset ?? 0,
+      }),
+      this.prisma.stockTransaction.count({ where }),
+    ]);
+    const orderIds = [
+      ...new Set(rows.map((r) => r.orderId).filter((v): v is string => !!v)),
+    ];
+    const orders = orderIds.length
+      ? await this.prisma.order.findMany({
+          where: { restaurantId, id: { in: orderIds } },
+          select: { id: true, orderNumber: true, dailyNumber: true },
+        })
+      : [];
+    const numberOf = new Map(
+      orders.map((o) => [
+        o.id,
+        o.dailyNumber != null ? String(o.dailyNumber) : o.orderNumber,
+      ]),
     );
 
-    if (unlinkedMenuItems.length > 0) {
-      this.logger.log(
-        `Inventory item ${id} removed from ${unlinkedMenuItems.length} recipe(s): ${unlinkedMenuItems.map((m) => m.id).join(', ')}`,
-      );
+    const out: StockMovementRowDto[] = [];
+    for (const r of rows) {
+      const prev = out[out.length - 1];
+      const collapsible =
+        (r.kind === 'sale' || r.kind === 'sale_reversal') && r.orderId;
+      if (
+        prev &&
+        collapsible &&
+        prev.kind === r.kind &&
+        prev.orderId === r.orderId
+      ) {
+        prev.qtyBase = dec(prev.qtyBase).add(dec(r.qtyBase)).toFixed(3);
+        prev.lineCount += 1;
+        if (canSeeCost)
+          prev.value = dec(prev.value ?? 0)
+            .add(dec(r.value ?? 0))
+            .toFixed(2);
+        continue;
+      }
+      out.push({
+        id: r.id,
+        kind: r.kind as StockMovementKind,
+        qtyBase: dec(r.qtyBase).toFixed(3),
+        stockAfterBase: r.stockAfterBase?.toFixed(3) ?? null,
+        reasonCode: r.reasonCode,
+        note: r.sourceType === 'manual' ? r.reason : null,
+        sourceType: r.sourceType,
+        orderId: r.orderId,
+        orderNumber: r.orderId ? (numberOf.get(r.orderId) ?? null) : null,
+        lineCount: 1,
+        stockOverride: r.stockOverride,
+        performedBy: r.performedBy,
+        performedAt: r.performedAt.toISOString(),
+        ...(canSeeCost && {
+          unitCostBase: r.unitCostBase?.toFixed(6) ?? null,
+          value: r.value?.toFixed(2) ?? null,
+        }),
+      });
+    }
+    return { movements: out, total };
+  }
+
+  // ── Writes ───────────────────────────────────────────────────────────
+
+  private static customUnitsOf(
+    base: BaseUnit,
+    units: readonly InventoryUnitInputDto[] | undefined,
+  ): (CustomUnit & { isPurchaseDefault: boolean; isCountDefault: boolean })[] {
+    const seen = new Set<string>();
+    return (units ?? []).map((u, i) => {
+      const key = u.name.trim().toLowerCase();
+      if (seen.has(key) || STANDARD_UNITS[key]) {
+        throw new UnprocessableEntityException({
+          code: 'UNIT_INCOMPATIBLE',
+          message: `"${u.name}" is already a unit. Give each pack or measure its own name.`,
+          details: { path: `units.${i}` },
+        });
+      }
+      seen.add(key);
+      return {
+        name: u.name.trim(),
+        factorBase: toBase(u.qty, u.unit, base, [], { path: `units.${i}` }),
+        isPurchaseDefault: !!u.isPurchaseDefault,
+        isCountDefault: !!u.isCountDefault,
+      };
+    });
+  }
+
+  private static async generateSku(
+    tx: Prisma.TransactionClient,
+    restaurantId: string,
+  ) {
+    for (let i = 0; i < 5; i++) {
+      const sku = `INV-${uuidv4().slice(0, 6).toUpperCase()}`;
+      const clash = await tx.inventoryItem.findFirst({
+        where: { restaurantId, sku },
+        select: { id: true },
+      });
+      if (!clash) return sku;
+    }
+    return `INV-${uuidv4().slice(0, 12).toUpperCase()}`;
+  }
+
+  async create(
+    restaurantId: string,
+    dto: CreateInventoryItemDto,
+    actor: InventoryActor,
+  ): Promise<InventoryItemDto> {
+    const displayUnit = (dto.displayUnit ?? dto.unit ?? 'piece').toLowerCase();
+    const base = baseUnitOf(displayUnit);
+    if (!base) {
+      throw new UnprocessableEntityException({
+        code: 'UNIT_INCOMPATIBLE',
+        message: `"${displayUnit}" is not a unit we know.`,
+      });
+    }
+    const kind = dto.kind ?? 'raw';
+    const units = InventoryService.customUnitsOf(base, dto.units);
+    const f = InventoryService.factorOf(displayUnit);
+    const unitCost = dto.unitCost ?? dto.costPerUnit;
+    const avgCostBase =
+      unitCost != null ? roundCost(dec(unitCost).div(f)) : ZERO;
+    const parBase = roundQty(dec(dto.parLevel ?? dto.minimumStock ?? 0).mul(f));
+    const opening = dto.openingStock
+      ? toBase(dto.openingStock.qty, dto.openingStock.unit, base, units, {
+          path: 'openingStock',
+        })
+      : dto.currentStock
+        ? roundQty(dec(dto.currentStock).mul(f))
+        : ZERO;
+    const canSeeCost = canSeeStockCost(actor.role);
+
+    if (dto.sku) {
+      const existing = await this.prisma.inventoryItem.findFirst({
+        where: { restaurantId, sku: dto.sku },
+        select: { id: true },
+      });
+      if (existing)
+        throw new ConflictException(`Item with SKU ${dto.sku} already exists`);
     }
 
+    const created = await this.prisma.$transaction(async (tx) => {
+      const sku =
+        dto.sku ?? (await InventoryService.generateSku(tx, restaurantId));
+      const item = await tx.inventoryItem.create({
+        data: {
+          restaurantId,
+          name: dto.name.trim(),
+          sku,
+          barcode: dto.barcode || null,
+          barcodeFormat: dto.barcodeFormat || null,
+          category: dto.category,
+          kind,
+          baseUnit: base,
+          displayUnit,
+          stockBase: '0',
+          parBase: parBase.toFixed(3),
+          avgCostBase: avgCostBase.toFixed(6),
+          lastCostBase: unitCost != null ? avgCostBase.toFixed(6) : null,
+          yieldPct: dec(dto.yieldPct ?? 100).toFixed(2),
+          tolerancePct:
+            dto.tolerancePct != null ? dec(dto.tolerancePct).toFixed(2) : null,
+          toleranceAbsBase:
+            dto.toleranceAbs != null
+              ? roundQty(dec(dto.toleranceAbs).mul(f)).toFixed(3)
+              : null,
+          trackStock: dto.trackStock ?? true,
+          gatesAvailability: dto.gatesAvailability ?? kind !== 'supply',
+          restockOnReturn: dto.restockOnReturn ?? kind === 'retail',
+          trackExpiry: dto.trackExpiry || false,
+          expiryDate: dto.expiryDate || null,
+          isActive: true,
+          ...InventoryService.legacyColumns({
+            stockBase: ZERO,
+            parBase,
+            avgCostBase,
+            displayUnit,
+            isActive: true,
+          }),
+          transactions: [],
+          linkedMenuItems: [],
+          alerts: [],
+        },
+      });
+      if (units.length) {
+        await tx.inventoryItemUnit.createMany({
+          data: units.map((u) => ({
+            restaurantId,
+            inventoryItemId: item.id,
+            name: u.name,
+            factorBase: dec(u.factorBase).toFixed(6),
+            isPurchaseDefault: u.isPurchaseDefault,
+            isCountDefault: u.isCountDefault,
+          })),
+        });
+      }
+      if (opening.gt(0) && item.trackStock) {
+        await postMovements(tx, restaurantId, [
+          {
+            inventoryItemId: item.id,
+            kind: 'add',
+            qtyBase: opening,
+            // The opening stock is valued at the entered cost (already the average).
+            unitCostBase: unitCost != null ? avgCostBase : null,
+            sourceType: 'manual',
+            reason: 'Opening stock',
+            performedById: actor.userId,
+            performedBy: actor.name,
+          },
+        ]);
+        await tx.inventoryItem.updateMany({
+          where: { id: item.id, restaurantId },
+          data: { lastCountedAt: new Date() },
+        });
+      }
+      await tx.auditLog.create({
+        data: {
+          restaurantId,
+          userId: actor.userId,
+          action: 'CREATE',
+          resource: 'inventory',
+          resourceId: item.id,
+          details: {
+            name: item.name,
+            sku,
+            kind,
+            displayUnit,
+            openingBase: opening.toFixed(3),
+          } as object,
+          ipAddress: actor.context?.ipAddress,
+          userAgent: actor.context?.userAgent,
+        },
+      });
+      return item;
+    });
+
     this.logger.log(
-      `Inventory item ${item.name} deleted from restaurant ${restaurantId}`,
+      `Inventory item ${created.name} created for business ${restaurantId}`,
+    );
+    return this.getItem(restaurantId, created.id, canSeeCost);
+  }
+
+  async update(
+    restaurantId: string,
+    id: string,
+    dto: UpdateInventoryItemDto,
+    actor: InventoryActor,
+  ): Promise<InventoryItemDto> {
+    const flags = await loadInventoryFlags(this.prisma, restaurantId);
+    const { changes } = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "inventory_items" WHERE "id" = ${id} AND "restaurant_id" = ${restaurantId} FOR UPDATE`;
+      const existing = await tx.inventoryItem.findFirst({
+        where: { id, restaurantId },
+        include: ITEM_INCLUDE,
+      });
+      if (!existing)
+        throw new NotFoundException(`Inventory item with ID ${id} not found`);
+
+      if (dto.sku && dto.sku !== existing.sku) {
+        const dup = await tx.inventoryItem.findFirst({
+          where: { restaurantId, sku: dto.sku },
+          select: { id: true },
+        });
+        if (dup)
+          throw new ConflictException(
+            `Item with SKU ${dto.sku} already exists`,
+          );
+      }
+
+      let base = existing.baseUnit as BaseUnit;
+      let displayUnit = existing.displayUnit;
+      const nextDisplay = (dto.displayUnit ?? dto.unit)?.toLowerCase();
+      if (nextDisplay && nextDisplay !== displayUnit) {
+        const nextBase = baseUnitOf(nextDisplay);
+        if (!nextBase)
+          throw new UnprocessableEntityException({
+            code: 'UNIT_INCOMPATIBLE',
+            message: `"${nextDisplay}" is not a unit we know.`,
+          });
+        if (nextBase !== base) {
+          const [lines, moves] = await Promise.all([
+            tx.recipeLine.count({
+              where: { restaurantId, inventoryItemId: id },
+            }),
+            tx.stockTransaction.count({
+              where: { restaurantId, inventoryItemId: id },
+            }),
+          ]);
+          if (!existing.stockBase.isZero() || lines > 0 || moves > 0) {
+            throw new UnprocessableEntityException({
+              code: 'UNIT_FAMILY_LOCKED',
+              message: `${existing.name} is stocked by ${base === 'g' ? 'weight' : base === 'ml' ? 'volume' : 'count'} and already has stock, movements or recipes, so it can't switch to ${nextBase === 'g' ? 'weight' : nextBase === 'ml' ? 'volume' : 'count'}. Create a new item instead.`,
+              details: { baseUnit: base, requested: nextDisplay },
+            });
+          }
+          base = nextBase;
+        }
+        displayUnit = nextDisplay;
+      }
+      const f = InventoryService.factorOf(displayUnit);
+
+      const data: Prisma.InventoryItemUncheckedUpdateInput = {};
+      if (dto.name) data.name = dto.name.trim();
+      if (dto.sku) data.sku = dto.sku;
+      if (dto.category) data.category = dto.category;
+      if (dto.kind) data.kind = dto.kind;
+      data.baseUnit = base;
+      data.displayUnit = displayUnit;
+      let parBase = dec(existing.parBase);
+      const par = dto.parLevel ?? dto.minimumStock;
+      if (par !== undefined) parBase = roundQty(dec(par).mul(f));
+      data.parBase = parBase.toFixed(3);
+      let avg = dec(existing.avgCostBase);
+      const cost = dto.unitCost ?? dto.costPerUnit;
+      if (cost !== undefined) {
+        avg = roundCost(dec(cost).div(f));
+        data.avgCostBase = avg.toFixed(6);
+      }
+      if (dto.yieldPct !== undefined)
+        data.yieldPct = dec(dto.yieldPct).toFixed(2);
+      if (dto.tolerancePct !== undefined)
+        data.tolerancePct =
+          dto.tolerancePct === null ? null : dec(dto.tolerancePct).toFixed(2);
+      if (dto.toleranceAbs !== undefined)
+        data.toleranceAbsBase =
+          dto.toleranceAbs === null
+            ? null
+            : roundQty(dec(dto.toleranceAbs).mul(f)).toFixed(3);
+      if (dto.trackStock !== undefined) data.trackStock = dto.trackStock;
+      if (dto.gatesAvailability !== undefined)
+        data.gatesAvailability = dto.gatesAvailability;
+      if (dto.restockOnReturn !== undefined)
+        data.restockOnReturn = dto.restockOnReturn;
+      if (dto.trackExpiry !== undefined) data.trackExpiry = dto.trackExpiry;
+      if (dto.expiryDate !== undefined) data.expiryDate = dto.expiryDate;
+      if (dto.barcode !== undefined) data.barcode = dto.barcode || null;
+      if (dto.barcodeFormat !== undefined)
+        data.barcodeFormat = dto.barcodeFormat || null;
+      Object.assign(
+        data,
+        InventoryService.legacyColumns({
+          stockBase: dec(existing.stockBase),
+          parBase,
+          avgCostBase: avg,
+          displayUnit,
+          isActive: existing.isActive,
+        }),
+      );
+
+      await tx.inventoryItem.update({ where: { id }, data });
+      if (dto.units) {
+        const units = InventoryService.customUnitsOf(base, dto.units);
+        await tx.inventoryItemUnit.deleteMany({
+          where: { restaurantId, inventoryItemId: id },
+        });
+        if (units.length) {
+          await tx.inventoryItemUnit.createMany({
+            data: units.map((u) => ({
+              restaurantId,
+              inventoryItemId: id,
+              name: u.name,
+              factorBase: dec(u.factorBase).toFixed(6),
+              isPurchaseDefault: u.isPurchaseDefault,
+              isCountDefault: u.isCountDefault,
+            })),
+          });
+        }
+      }
+      await tx.auditLog.create({
+        data: {
+          restaurantId,
+          userId: actor.userId,
+          action: 'UPDATE',
+          resource: 'inventory',
+          resourceId: id,
+          details: {
+            updatedFields: Object.keys(dto),
+            ...(dto.trackStock !== undefined &&
+              dto.trackStock !== existing.trackStock && {
+                trackStock: dto.trackStock,
+              }),
+            ...(cost !== undefined && {
+              avgCostBaseFrom: existing.avgCostBase.toFixed(6),
+              avgCostBaseTo: avg.toFixed(6),
+            }),
+          } as object,
+          ipAddress: actor.context?.ipAddress,
+          userAgent: actor.context?.userAgent,
+        },
+      });
+      // Gating fields changed: dishes using this item may change state.
+      const gating =
+        dto.trackStock !== undefined ||
+        dto.gatesAvailability !== undefined ||
+        dto.yieldPct !== undefined;
+      const changes = gating
+        ? await this.availability.recompute(
+            tx,
+            restaurantId,
+            { inventoryItemIds: [id] },
+            flags.settings.lowPortionThreshold,
+          )
+        : [];
+      return { changes };
+    });
+    if (flags.enabled)
+      emitCatalogStockState(this.eventEmitter, restaurantId, changes);
+    return this.getItem(restaurantId, id, canSeeStockCost(actor.role));
+  }
+
+  /**
+   * A manual movement (BE-INV-06, BE-INV-15 add). See {@link StockMovementDto}
+   * for the role and reason rules.
+   */
+  async postMovement(
+    restaurantId: string,
+    id: string,
+    dto: StockMovementDto,
+    actor: InventoryActor,
+  ): Promise<{
+    item: InventoryItemDto;
+    movement: StockMovementRowDto | null;
+    idempotentReplay?: boolean;
+  }> {
+    const canSeeCost = canSeeStockCost(actor.role);
+    if (!allowedManualMovements(actor.role).includes(dto.kind)) {
+      throw new ForbiddenException({
+        code: 'STOCK_ACTION_NOT_ALLOWED',
+        message:
+          dto.kind === 'remove' || dto.kind === 'adjust'
+            ? 'Only a manager can remove stock or set it. Log waste with a reason, or ask a manager.'
+            : 'Your role can’t change stock.',
+        details: { kind: dto.kind },
+      });
+    }
+    if (dto.unitCost != null && (dto.kind !== 'add' || !canSeeCost)) {
+      throw new ForbiddenException({
+        code: 'STOCK_ACTION_NOT_ALLOWED',
+        message:
+          dto.kind !== 'add'
+            ? 'Only added stock carries a cost.'
+            : 'Only a manager can enter a cost.',
+        details: { kind: dto.kind, field: 'unitCost' },
+      });
+    }
+    if (dto.kind !== 'add') {
+      const allowed = REASONS_FOR[dto.kind];
+      if (!dto.reasonCode || !allowed.includes(dto.reasonCode)) {
+        throw new UnprocessableEntityException({
+          code: 'REASON_REQUIRED',
+          message:
+            dto.kind === 'waste'
+              ? 'Pick why it was thrown away.'
+              : 'Pick a reason for the change.',
+          details: { kind: dto.kind, allowed },
+        });
+      }
+    }
+    if (dto.reasonCode === 'other' && !dto.note?.trim()) {
+      throw new UnprocessableEntityException({
+        code: 'REASON_REQUIRED',
+        message: 'Add a note saying what happened.',
+        details: { field: 'note' },
+      });
+    }
+    if (dto.kind !== 'adjust' && !(dto.qty > 0)) {
+      throw new UnprocessableEntityException({
+        code: 'REASON_REQUIRED',
+        message: 'Enter a quantity above zero.',
+        details: { field: 'qty' },
+      });
+    }
+    const key = dto.idempotencyKey
+      ? `manual:${id}:${dto.idempotencyKey}`
+      : null;
+    if (key) {
+      const replay = await this.prisma.stockTransaction.findFirst({
+        where: { restaurantId, idempotencyKey: key },
+      });
+      if (replay) {
+        return {
+          item: await this.getItem(restaurantId, id, canSeeCost),
+          movement:
+            (
+              await this.getMovements(
+                restaurantId,
+                id,
+                { limit: 1, offset: 0 },
+                canSeeCost,
+              )
+            ).movements.find((m) => m.id === replay.id) ?? null,
+          idempotentReplay: true,
+        };
+      }
+    }
+
+    const flags = await loadInventoryFlags(this.prisma, restaurantId);
+    const { postedId, changes } = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "inventory_items" WHERE "id" = ${id} AND "restaurant_id" = ${restaurantId} FOR UPDATE`;
+      const item = await tx.inventoryItem.findFirst({
+        where: { id, restaurantId },
+        include: ITEM_INCLUDE,
+      });
+      if (!item || !item.isActive)
+        throw new NotFoundException('Inventory item not found');
+      if (!item.trackStock) {
+        throw new UnprocessableEntityException({
+          code: 'STOCK_UNTRACKED',
+          message: `${item.name} doesn't track stock. Turn on stock tracking first.`,
+        });
+      }
+      const unit = dto.unit ?? item.displayUnit;
+      const qtyBase = toBase(
+        dto.qty,
+        unit,
+        item.baseUnit as BaseUnit,
+        item.units,
+        { field: 'unit' },
+      );
+      let delta: Decimal;
+      switch (dto.kind) {
+        case 'add':
+          delta = qtyBase;
+          break;
+        case 'waste':
+        case 'remove':
+          delta = qtyBase.neg();
+          break;
+        case 'adjust':
+          delta = qtyBase.sub(dec(item.stockBase));
+          break;
+      }
+      if (delta.isZero()) return { postedId: null, changes: [] };
+      const factor = unitFactor(unit, item.baseUnit as BaseUnit, item.units)!;
+      const [posted] = await postMovements(tx, restaurantId, [
+        {
+          inventoryItemId: id,
+          kind: dto.kind,
+          qtyBase: delta,
+          unitCostBase:
+            dto.kind === 'add' && dto.unitCost != null
+              ? roundCost(dec(dto.unitCost).div(factor))
+              : null,
+          sourceType: 'manual',
+          reasonCode: dto.reasonCode ?? null,
+          reason: dto.note?.trim() || null,
+          performedById: actor.userId,
+          performedBy: actor.name,
+          idempotencyKey: key,
+          floorAtZero: dto.kind === 'waste' || dto.kind === 'remove',
+        },
+      ]);
+      if (dto.kind === 'adjust') {
+        // Setting the number is a (spot) count of this item.
+        await tx.inventoryItem.updateMany({
+          where: { id, restaurantId },
+          data: { lastCountedAt: new Date() },
+        });
+      }
+      await tx.auditLog.create({
+        data: {
+          restaurantId,
+          userId: actor.userId,
+          action: 'STOCK_MOVEMENT',
+          resource: 'inventory',
+          resourceId: id,
+          details: {
+            kind: dto.kind,
+            qtyBase: delta.toFixed(3),
+            unit,
+            reasonCode: dto.reasonCode ?? null,
+            ...(dto.unitCost != null && { unitCost: dto.unitCost }),
+          } as object,
+          ipAddress: actor.context?.ipAddress,
+          userAgent: actor.context?.userAgent,
+        },
+      });
+      const changes = await this.availability.recompute(
+        tx,
+        restaurantId,
+        { inventoryItemIds: [id] },
+        flags.settings.lowPortionThreshold,
+      );
+      return { postedId: posted.id, changes };
+    });
+    if (flags.enabled)
+      emitCatalogStockState(this.eventEmitter, restaurantId, changes);
+
+    const [item, history] = await Promise.all([
+      this.getItem(restaurantId, id, canSeeCost),
+      this.getMovements(restaurantId, id, { limit: 1, offset: 0 }, canSeeCost),
+    ]);
+    return {
+      item,
+      movement: postedId
+        ? (history.movements.find((m) => m.id === postedId) ?? null)
+        : null,
+    };
+  }
+
+  /**
+   * Legacy `POST …/:id/transaction` (one release): mapped onto a movement in
+   * the display unit, under the same rules.
+   */
+  async processStockTransaction(
+    restaurantId: string,
+    id: string,
+    dto: StockTransactionDto,
+    actor: InventoryActor,
+  ) {
+    const kind: ManualMovementKind =
+      dto.type === 'add' ||
+      dto.type === 'waste' ||
+      dto.type === 'remove' ||
+      dto.type === 'adjust'
+        ? dto.type
+        : 'adjust';
+    return this.postMovement(
+      restaurantId,
+      id,
+      {
+        kind,
+        qty: dto.quantity,
+        reasonCode:
+          dto.reasonCode ??
+          (kind === 'add' ? undefined : dto.reason ? 'other' : undefined),
+        note: dto.reason ?? dto.reference,
+      },
+      actor,
     );
   }
 
   /**
-   * Remove an inventory item from every menu-item recipe of a business.
-   *
-   * Recipes live inside the menu JSON blob (`menu_items.categories.items[].
-   * ingredients[]`), so this rewrites only the `items` section of each blob,
-   * spreading the rest so `groups` / `posLayout` etc. are preserved. The menu
-   * rows are locked first so a concurrent menu edit can't interleave.
-   * Returns the menu items whose recipes were changed.
+   * Archive (soft delete). Recipe lines keep pointing at the archived row and
+   * keep consuming it (V-04, BE-INV-25); the catalog flags them.
    */
-  private async unlinkFromRecipes(
-    tx: Prisma.TransactionClient,
+  async delete(
     restaurantId: string,
-    inventoryItemId: string,
-  ): Promise<{ id: string; name: string }[]> {
-    await tx.$queryRawUnsafe(
-      `SELECT "id" FROM "menu_items" WHERE "restaurant_id" = $1 FOR UPDATE`,
-      restaurantId,
-    );
-    const menuRecords = await tx.menuItem.findMany({
-      where: { restaurantId },
-      select: { id: true, categories: true },
-    });
-
-    type RecipeItem = {
-      id: string;
-      name: string;
-      foodCost?: number;
-      ingredients?: {
-        inventoryItemId: string;
-        quantityUsed?: number;
-        costPerUnit?: number;
-      }[];
-    };
-    const unlinked: { id: string; name: string }[] = [];
-
-    for (const record of menuRecords) {
-      const blob = (record.categories ?? {}) as {
-        items?: RecipeItem[];
-        [key: string]: unknown;
-      };
-      if (!Array.isArray(blob.items)) continue;
-
-      let changed = false;
-      const items = blob.items.map((menuItem) => {
-        const ingredients = menuItem.ingredients;
-        if (
-          !Array.isArray(ingredients) ||
-          !ingredients.some((ing) => ing.inventoryItemId === inventoryItemId)
-        ) {
-          return menuItem;
-        }
-        changed = true;
-        unlinked.push({ id: menuItem.id, name: menuItem.name });
-        const remaining = ingredients.filter(
-          (ing) => ing.inventoryItemId !== inventoryItemId,
-        );
-        // Keep the stored food cost in step with the recipe (same formula as
-        // MenuService.resolveIngredients).
-        const foodCost =
-          Math.round(
-            remaining.reduce(
-              (sum, ing) =>
-                sum +
-                Number(ing.quantityUsed ?? 0) * Number(ing.costPerUnit ?? 0),
-              0,
-            ) * 100,
-          ) / 100;
-        return {
-          ...menuItem,
-          ingredients: remaining,
-          ...(menuItem.foodCost !== undefined ? { foodCost } : {}),
-        };
-      });
-
-      if (changed) {
-        await tx.menuItem.update({
-          where: { id: record.id },
-          data: { categories: { ...blob, items } as object },
-        });
-      }
-    }
-
-    return unlinked;
-  }
-
-  async getTransactionHistory(
-    restaurantId: string,
-    itemId: string,
-    options?: { limit?: number; offset?: number },
-  ) {
-    await this.findByIdOrFail(restaurantId, itemId);
-
-    const [transactions, total] = await Promise.all([
-      this.prisma.stockTransaction.findMany({
-        where: { inventoryItemId: itemId, restaurantId },
-        orderBy: { performedAt: 'desc' },
-        take: options?.limit || 50,
-        skip: options?.offset || 0,
-      }),
-      this.prisma.stockTransaction.count({
-        where: { inventoryItemId: itemId, restaurantId },
-      }),
-    ]);
-
-    return { transactions, total };
-  }
-
-  async deductForOrder(
-    restaurantId: string,
-    orderId: string,
-    orderNumber: string,
-    items: {
-      inventoryItemId: string;
-      quantity: number;
-      unit: string;
-    }[],
-    userId: string,
-    userName: string,
-    tx?: Prisma.TransactionClient,
+    id: string,
+    actor: InventoryActor,
   ): Promise<void> {
-    // Aggregate total deduction per inventory item
-    const aggregated = new Map<
-      string,
-      { totalQuantity: number; unit: string }
-    >();
-    for (const item of items) {
-      const existing = aggregated.get(item.inventoryItemId);
-      if (existing) {
-        existing.totalQuantity += item.quantity;
-      } else {
-        aggregated.set(item.inventoryItemId, {
-          totalQuantity: item.quantity,
-          unit: item.unit,
-        });
-      }
-    }
-
-    // Lock rows in a stable (id) order: two completions touching the same
-    // ingredients in a different order would otherwise deadlock.
-    const ordered = [...aggregated].sort(([a], [b]) =>
-      a < b ? -1 : a > b ? 1 : 0,
-    );
-    for (const [inventoryItemId, { totalQuantity }] of ordered) {
-      const runDeduction = () =>
-        this.processStockTransaction(
+    const item = await this.findByIdOrFail(restaurantId, id);
+    const flags = await loadInventoryFlags(this.prisma, restaurantId);
+    const changes = await this.prisma.$transaction(async (tx) => {
+      await tx.inventoryItem.updateMany({
+        where: { id, restaurantId },
+        data: { isActive: false, status: INVENTORY_STATUSES.DISCONTINUED },
+      });
+      const usedIn = await tx.recipeLine.count({
+        where: { restaurantId, inventoryItemId: id },
+      });
+      await tx.auditLog.create({
+        data: {
           restaurantId,
-          inventoryItemId,
-          {
-            type: 'remove',
-            quantity: totalQuantity,
-            reference: orderId,
-            reason: `Auto-deduct for order ${orderNumber}`,
-          },
-          userId,
-          userName,
-          undefined,
-          tx,
-          // Auto-deduction never blocks order completion on low stock; it
-          // records the consumption and lets stock go negative (oversell).
-          true,
-        );
-
-      if (tx) {
-        // Inside the caller's transaction: let genuine failures (DB errors)
-        // propagate so they roll back the whole order completion rather than
-        // silently leaving stock un-deducted.
-        //
-        // The one exception is an ingredient that is deleted / inactive
-        // (CAT-02): catalog state must never make a sale uncompletable, so we
-        // skip it. processStockTransaction throws NotFoundException only after
-        // two successful statements (row lock + lookup returning no row), so
-        // the Postgres transaction is still healthy and can continue.
-        try {
-          await runDeduction();
-        } catch (err) {
-          if (!(err instanceof NotFoundException)) throw err;
-          this.logger.warn(
-            `Skipping auto-deduct of inactive/deleted inventory item ${inventoryItemId} (restaurant ${restaurantId}, order ${orderId})`,
-          );
-        }
-      } else {
-        try {
-          await runDeduction();
-        } catch (err) {
-          this.logger.warn(
-            `Failed to deduct inventory ${inventoryItemId} for order ${orderNumber}: ${err}`,
-          );
-        }
-      }
-    }
-  }
-
-  async findByBarcode(
-    restaurantId: string,
-    barcode: string,
-  ): Promise<InventoryItem | null> {
-    return this.prisma.inventoryItem.findFirst({
-      where: { restaurantId, barcode, isActive: true },
+          userId: actor.userId,
+          action: 'DELETE',
+          resource: 'inventory',
+          resourceId: id,
+          details: {
+            name: item.name,
+            sku: item.sku,
+            recipeLinesKept: usedIn,
+          } as object,
+          ipAddress: actor.context?.ipAddress,
+          userAgent: actor.context?.userAgent,
+        },
+      });
+      return this.availability.recompute(
+        tx,
+        restaurantId,
+        { inventoryItemIds: [id] },
+        flags.settings.lowPortionThreshold,
+      );
     });
+    if (flags.enabled)
+      emitCatalogStockState(this.eventEmitter, restaurantId, changes);
   }
 
+  /** Barcode receive: one `add` per scan, each in its own transaction (BE-INV-24 is phase C). */
   async scanReceive(
     restaurantId: string,
     items: ScanReceiveItemDto[],
-    userId: string,
-    userName: string,
-    context?: { ipAddress?: string; userAgent?: string },
+    actor: InventoryActor,
   ): Promise<{ received: number; errors: string[] }> {
     const errors: string[] = [];
     let received = 0;
-
-    for (const scanItem of items) {
-      const inventoryItem = await this.findByBarcode(
-        restaurantId,
-        scanItem.barcode,
-      );
-
-      if (!inventoryItem) {
-        errors.push(`No item found for barcode: ${scanItem.barcode}`);
+    for (const scan of items) {
+      const item = await this.findByBarcode(restaurantId, scan.barcode);
+      if (!item) {
+        errors.push(`No item found for barcode: ${scan.barcode}`);
         continue;
       }
-
       try {
-        await this.processStockTransaction(
+        await this.postMovement(
           restaurantId,
-          inventoryItem.id,
+          item.id,
           {
-            type: 'add',
-            quantity: scanItem.quantity,
-            reason: 'Barcode scan receive',
-            reference: `scan:${scanItem.barcode}`,
+            kind: 'add',
+            qty: scan.quantity,
+            note: `Barcode scan ${scan.barcode}`,
           },
-          userId,
-          userName,
-          context,
+          actor,
         );
         received++;
       } catch (err) {
         errors.push(
-          `Failed to receive barcode ${scanItem.barcode}: ${err instanceof Error ? err.message : String(err)}`,
+          `Failed to receive barcode ${scan.barcode}: ${err instanceof Error ? err.message : String(err)}`,
         );
       }
     }
-
     return { received, errors };
   }
 
-  private calculateStatus(
-    currentStock: number,
-    minimumStock: number,
-  ): InventoryStatus {
-    if (currentStock <= 0) {
-      return INVENTORY_STATUSES.OUT_OF_STOCK;
-    }
-    if (currentStock <= minimumStock) {
-      return INVENTORY_STATUSES.LOW_STOCK;
-    }
-    return INVENTORY_STATUSES.IN_STOCK;
+  /** Raw row for callers that need the Prisma model (MCP, PO). */
+  async rawById(
+    restaurantId: string,
+    id: string,
+  ): Promise<InventoryItem | null> {
+    return this.prisma.inventoryItem.findFirst({ where: { id, restaurantId } });
   }
 }

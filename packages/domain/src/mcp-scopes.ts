@@ -80,6 +80,7 @@ export const VALID_PERMISSIONS = [
   'inventory:update',
   'inventory:delete',
   'inventory:manage_stock',
+  'inventory:view_cost',
   'billing:create_invoice',
   'billing:read_invoice',
   'billing:process_payment',

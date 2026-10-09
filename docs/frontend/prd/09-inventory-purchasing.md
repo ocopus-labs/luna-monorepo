@@ -1,7 +1,8 @@
 # PRD 09 — Inventory and purchasing
 
-- **Status:** Draft · **Owner:** product · **Last updated:** 2026-10-06
+- **Status:** Draft · **Owner:** product · **Last updated:** 2026-10-09
 - **Scope:** parity with the current app plus every audit fix and launch decision. Planned features that don't exist yet are out of scope (see GAPS.md "Out of scope", including its 2026-10-06 update). **Supplier CRUD is in launch scope** (FIX-LOG Decision 2026-10-06, BE-21).
+- **Widened 2026-10-09 (inventory-brief D1, §10.1):** recipes per catalog item, size, add-on and library option, unit conversion, consumption at commit with exact reversal, auto-86, stock counts with tolerance and variance, wastage and refund restock are **in scope**. The build spec is [inventory-brief.md](../design/inventory-brief.md) (phases A–C, `BE-INV-*`); where this PRD and the brief disagree, the brief's §10 decisions win. Inventory is optional at every level (D24): the business feature, sales deduction, availability per channel, "Stop selling when out" per catalog item, and `track_stock` per ingredient.
 - **Builds on:** [00-foundations.md](00-foundations.md) for personas, roles, tenancy, errors, data-fetching, design system and shared packages. Shorthand: **F§2** roles & permissions, **F§4** capability map, **F§6** data fetching, **F§7** errors, **F§12** formatting/timezone, **F§13** design system.
 
 ## 1. Problem and goals
@@ -26,8 +27,12 @@ Personas per F§2. All routes require feature `inventory` (`@RequireBusinessFeat
 |---|---|---|
 | List items, stats, item, SKU, movement history, low stock, expiring, barcode lookup | any member | any member |
 | Create / edit item | BUSINESS_OWNER, FRANCHISE_OWNER, MANAGER | same |
-| Stock transaction `add` | owner, franchise owner, manager, STAFF | same |
-| Stock transaction `remove`, `adjust`, `waste` | today incl. STAFF; after CAT-24 `remove`/`adjust` MGR+, `waste` stays STAFF+ with a required reason (Q20) | MANAGER+ for `remove`/`adjust`; `waste` STAFF+ with mandatory reason |
+| Stock movement `add` (`POST …/inventory/:id/movements`) | owner, franchise owner, manager, STAFF; **STAFF without a cost** (403 `STOCK_ACTION_NOT_ALLOWED` on `unitCost`) | same |
+| Stock movement `waste` | STAFF+ with a required reason code (422 `REASON_REQUIRED`) | same |
+| Stock movement `remove`, `adjust` | MANAGER+ (403 `STOCK_ACTION_NOT_ALLOWED` for STAFF; BE-INV-06, CAT-24) | MANAGER+ |
+| Costs, values, food cost | OWN/FO/MGR/ACCT; left out of every response for STAFF (D19) | same |
+| ACCOUNTANT | read everything (with costs) and export; no writes (`inventory:read`, `inventory:view_cost`, `inventory:export`) | same |
+| Receive against a **sent** PO | MGR+ today; STAFF to be added in phase C (D14) | same |
 | Scan-receive | owner, franchise owner, manager, STAFF | same |
 | Delete item | BUSINESS_OWNER, FRANCHISE_OWNER **only** | owners only |
 | Export CSV | SUPER_ADMIN, FRANCHISE_OWNER, owner, MANAGER | same |
@@ -49,8 +54,8 @@ Sources: [stock](../current/pages/(protected)/[business]/[slug]/inventory/stock/
 - **Out / non-goals:**
   - `transfer` transactions between outlets (no destination model).
   - Stock valuation/COGS reports, supplier invoices/payments, per-supplier totals (`INVENTORY-SUPPLIERS-SA-03`, GAPS §5 P2).
-  - Recipe deduction changes (combo expansion, modifier deductions, refund restock; CAT-29).
-  - Recipe editing itself (PRD 08 `CAT-FR-20`).
+  - ~~Recipe deduction changes (combo expansion, modifier deductions, refund restock; CAT-29).~~ **In scope** since 2026-10-09 (D1): see inventory-brief §6.3, §8.
+  - ~~Recipe editing itself (PRD 08 `CAT-FR-20`).~~ **In scope** (D1, D6): recipes are edited on the catalog item (PRD 08 `CAT-FR-20` as amended).
   - Non-GST supplier tax ids (VAT numbers, EIN, ABN): hidden at launch, validator stays regime-generic (FIX-LOG 2026-10-06, India-only launch).
   - A create-then-send two-call PO path (replaced by the atomic call; Q23).
 
@@ -83,8 +88,8 @@ Sources: [stock](../current/pages/(protected)/[business]/[slug]/inventory/stock/
 | `INV-FR-12` | Mutations apply their response locally and invalidate `inventory.*` keys (and `catalog.items` when recipes are affected); nothing re-reads through a shared/TTL cache. | Add an item then refetch → it stays; adjust stock → card and stats update without reload. | `INVENTORY-STOCK-MF-02`; GAPS-15; BE-46 |
 | `INV-FR-13` | Barcode: lookup by scanner (keyboard-wedge) or camera via `GET lookup?barcode=`; scan-to-receive via `POST scan-receive` with quantity. The matched item's name and SKU are shown for confirmation before stock changes. Unknown barcode offers "Create item with this barcode" (MGR+). | Scanning a known code shows "Flour · SKU-12 · 4 kg in stock"; confirming +5 records an `add` transaction. Unknown code never changes stock. | `INVENTORY-STOCK-SA-04`; CAT-33 |
 | `INV-FR-14` | Reorder suggestions and demand table (MGR+), each suggestion with "Create PO". Names come from the server (CAT-36 fix). | Clicking "Create PO" on a suggestion opens a draft with that item and the suggested quantity. | `INVENTORY-STOCK-SA-05`; `INVENTORY-PURCHASE-ORDERS-NEW-SA-02`; CAT-36 |
-| `INV-FR-15` | Recipe units: the recipe unit equals the inventory item's unit until recipe unit conversion (CAT-05) ships; the item detail shows "used in" (linked menu items). | Inventory unit change on an item with recipes warns "N recipes use kg; they'll deduct in the new unit". | CAT-05; PRD 08 `CAT-FR-20` |
-| `INV-FR-32` | Each item shows a stock status badge from its server `status` (`in_stock` → In stock, `low_stock` → Low stock, `out_of_stock` → Out of stock, `discontinued` → Discontinued; labels and token mapping from `packages/domain`), never a client ratio of `currentStock` to `minimumStock`. The server rule is out of stock at `currentStock <= 0`, low at `currentStock <= minimumStock`, else in stock. Tokens: `success` / `warning` / `destructive` / `muted`, always with text (00 §13). | Server `status: low_stock` for an item at `currentStock = minimumStock = 5` shows "Low stock"; at 0 it shows "Out of stock"; at 6 "In stock". No code in `apps/web` compares `currentStock` with `minimumStock` (lint/test). | `INVENTORY-STOCK-SA-07`, design-refs R09 |
+| `INV-FR-15` | Recipe units **convert** (amended 2026-10-09, BE-INV-03): stock is held in a base unit per family (g, ml, pc); a recipe line is entered in any unit of the ingredient's family or one of its custom units ("Bag" = 25 kg, "Cup" = 120 g) and stored as `qty_base`; a unit outside the family is a 422 `UNIT_INCOMPATIBLE`. The unit lock is dropped. The base family can't change once an item has stock, movements or recipe lines (422 `UNIT_FAMILY_LOCKED`); the display unit can. The item detail shows "Used in" from `recipe_lines`. | 120 g against an item stocked in kg deducts 120 g and costs ₹45.60 at ₹380/kg; "50 ml" on a weight item is refused; changing kg → g display is free; kg → L on an item with stock is refused. | CAT-05; BE-INV-03, BE-INV-10; PRD 08 `CAT-FR-20` |
+| `INV-FR-32` | Each item shows a stock status badge from its server `status` (`in_stock` → In stock, `low_stock` → Low, `out_of_stock` → Out, **`count_needed` → Count needed** (negative on hand: sales used more than the last count; amended 2026-10-09), `discontinued` → Discontinued; labels and token mapping from `packages/domain` `STOCK_STATUS_LABELS`), never a client ratio of `currentStock` to `minimumStock`. The server rule is out of stock at `currentStock <= 0`, low at `currentStock <= minimumStock`, else in stock. Tokens: `success` / `warning` / `destructive` / `muted`, always with text (00 §13). | Server `status: low_stock` for an item at `currentStock = minimumStock = 5` shows "Low stock"; at 0 it shows "Out of stock"; at 6 "In stock". No code in `apps/web` compares `currentStock` with `minimumStock` (lint/test). | `INVENTORY-STOCK-SA-07`, design-refs R09 |
 
 ### 5.2 Suppliers (built for real, BE-21)
 
@@ -106,11 +111,39 @@ Sources: [stock](../current/pages/(protected)/[business]/[slug]/inventory/stock/
 | `INV-FR-24` | PO list: server `status` and `supplierId` filters and pagination in the URL; columns show supplier **name**; auto-reorder POs are labelled from `source = auto_reorder` (a source flag, not a supplier; Q22); reachable from inventory nav. | `?status=sent` lists only sent POs; a PO with `source: auto_reorder` shows an "Auto-reorder" badge plus its supplier name or "No supplier"; no supplier named "auto-reorder" exists after migration. | `INVENTORY-PURCHASE-ORDERS-MF-01`, `-MF-06`, `-MF-07`; FE-06 |
 | `INV-FR-25` | PO detail: number, supplier, status, order/expected dates (business tz), notes, lines (ordered, received, remaining, unit price, line total) and totals from the server. | Totals equal the server response; no client sum shown as authoritative. | PO "View details" |
 | `INV-FR-26` | Send (draft → sent), MGR+. A draft without a supplier (auto-reorder) must get one before send. | Sending a supplier-less draft prompts for a supplier first. | PO "Mark as sent"; INV-FR-31 |
-| `INV-FR-27` | Receive (status `sent` or `partially_received`), MGR+: the PO is refetched when the dialog opens; each line's entry is capped at remaining; duplicate lines aren't possible in the payload; one in-flight receive per PO; server 400/409 shown and the PO refetched. | Double-click sends one request. Two tabs receiving the full quantity: the second gets an error and a refreshed PO; stock rises once (requires CAT-08). | `INVENTORY-PURCHASE-ORDERS-MF-03`; CAT-08 |
+| `INV-FR-27` | Receive (status `sent` or `partially_received`), MGR+: the PO is refetched when the dialog opens; each line's entry is capped at remaining; duplicate lines aren't possible in the payload (422 `RECEIVE_DUPLICATE_LINE`); one in-flight receive per PO with an **idempotency key per attempt** (a retry returns the first result); server 400/409 shown and the PO refetched. **Receiving tolerance (amended 2026-10-09, D14, phase C):** ±2 % closes a weighed line; over-receipt up to +10 % with a reason; beyond is refused (`RECEIVE_OVER_TOLERANCE`); short beyond 2 % stays open or is closed short with a reason; billed on the actual weight; each receive is a receipt row. | Double-click sends one request. Two tabs receiving the full quantity: the second gets an error and a refreshed PO; stock rises once (BE-INV-01 shipped in phase A: PO row lock, increment, conditional status). 9.85 of 10 kg closes the line (phase C). | `INVENTORY-PURCHASE-ORDERS-MF-03`; CAT-08; BE-INV-01, BE-INV-14 |
 | `INV-FR-28` | Cancel (not `received`/`cancelled`), MGR+, with confirm stating already-received stock stays. | Cancel a partially received PO → status cancelled, stock unchanged. | PO "Cancel" |
 | `INV-FR-29` | Mutations apply their response locally and invalidate `purchaseOrders.*` and affected `inventory.*` keys. | After receive, the stock list shows the new quantity without reload. | `INVENTORY-PURCHASE-ORDERS-MF-04`; GAPS-15 |
 | `INV-FR-30` | Only ids from this business's own lists are sent (inventory items, suppliers). | Contract test: PO request item ids all come from the tenant item query. Backend rejects foreign ids (CAT-07). | CAT-07; F§2 tenancy |
 | `INV-FR-31` | Auto-reorder rules editor (MGR+): per inventory item, enabled, reorder point ≥ 0, reorder quantity > 0, and default supplier (BE-21 extension). Rules for inactive items are flagged. Auto-created POs arrive as drafts. | Saving a rule upserts via `POST auto-reorder/rules`; the list reflects the response; an inactive item's rule shows "Item inactive; rule won't run". | `INVENTORY-PURCHASE-ORDERS-SA-01`; CAT-22 |
+
+### 5.4 Counts and variance (added 2026-10-09, inventory-brief §5.4, §5.5, §9; phase B)
+
+| ID | Requirement | Acceptance criteria (testable) | Traces to |
+|---|---|---|---|
+| `INV-FR-40` | Stock counts (full, cycle, spot): MGR+ starts and cancels; STAFF+ enter lines (blind for STAFF by default); uncounted lines are left out of the post, never treated as zero; expected is taken at each line's `counted_at`. | A sale between `counted_at` and post doesn't double count; an uncounted line keeps its stock. | BE-INV-13; D13, D20 |
+| `INV-FR-41` | Tolerance band = `max(% of theoretical usage since the last count, absolute)` per item (category defaults, item override). Within the band posts automatically ("absorbed"); outside needs a reason, and MGR+ posts (a manager can't approve lines only they entered, unless the only MGR+). | Brief §9.3 examples A, B and D reproduce to the gram and paisa. | D11, D12, D13 |
+| `INV-FR-42` | Variance report (`/inventory/variance`): theoretical vs actual in quantity and ₹, % of sales, by category (diverging bars, no pies), exact only between posted counts. | Report totals equal the sum of their rows. | BE-INV-13; D21, D22 |
+
+### 5.5 Wastage (added 2026-10-09, inventory-brief §5.6; phase B)
+
+| ID | Requirement | Acceptance criteria (testable) | Traces to |
+|---|---|---|---|
+| `INV-FR-43` | Wastage log with reasons (`WASTE_REASONS` in `packages/domain`; `other` needs a note) including the system reason "Void after prep" from order lines cancelled after the kitchen started. | A line cancelled while `preparing` appears with its order and ₹ value; stock is unchanged by the cancel. | BE-INV-07; D3 |
+
+### 5.6 Prep production (added 2026-10-09, inventory-brief §5.8; phase C)
+
+| ID | Requirement | Acceptance criteria (testable) | Traces to |
+|---|---|---|---|
+| `INV-FR-44` | `prep` items have their own recipe and batch yield; producing a batch moves ingredients out and the prep item in at cost ÷ actual yield; yield outside ±5 % needs a note. | Brief §9.3 example E. | D15, D18 |
+
+### 5.7 Menu ↔ stock coupling (added 2026-10-09, inventory-brief §5.2, §5.3, §8; phase A)
+
+| ID | Requirement | Acceptance criteria (testable) | Traces to |
+|---|---|---|---|
+| `INV-FR-45` | Sales consume their recipes **when a line is committed** (POS create, QR/online accept, add items), not at completion; cancel/remove before the kitchen starts returns stock; after it started the stock stays used and is logged as waste; complete and recall change nothing; a recipe edited mid-service affects new lines only. All inside the order transaction, idempotent. | `order-inventory.spec.ts` lifecycle cases. | BE-INV-07; D2, D3 |
+| `INV-FR-46` | Auto-86: a dish or option whose recipe can't be made from stock is `out` (≤ 5 portions `low`). QR/online refuse it (409 `ITEM_OUT_OF_STOCK`) and show it sold out; POS warns and sells on confirm (`stockOverride`, audited). Per channel `block`/`warn`/`off`; a manual sold-out always wins. | Paneer 100 g, Tikka needs 120 g → out on QR within one `catalog:stock_state` event. | BE-INV-08; D5 |
+| `INV-FR-47` | Optional at every level: with the `inventory` feature off, or `deductFromSales` off, sales write no ledger rows and nothing goes out of stock; reversals of already-consumed lines still post; every toggle is audited. | Feature off → zero ledger rows on create + complete. | BE-INV-32; D24 |
 
 ## 6. Data and contracts
 
@@ -216,10 +249,10 @@ Sources: [stock](../current/pages/(protected)/[business]/[slug]/inventory/stock/
 | ID | Status | Needed for |
 |---|---|---|
 | BE-21 Supplier model, migration (dedup by normalised name, Q22), controller; GSTIN validation (Q21); PO `supplierId` FK + `source`; atomic create with `status: sent` (Q23); rule `supplierId` | queued, **decided: build before launch** | INV-FR-16..24, 26, 31 |
-| CAT-08 PO receive locked, incremented, capped | queued (Catalog batch) | INV-FR-27 |
+| CAT-08 PO receive locked, incremented, capped | **done** in inventory phase A (BE-INV-01, 2026-10-09) | INV-FR-27 |
 | CAT-07 tenant check on PO item ids | queued | INV-FR-30 |
 | CAT-24 STAFF limited to `add`/`waste`, `waste` reason required (Q20) | queued (medium) | INV-FR-07 (UI restricts regardless) |
-| CAT-05 recipe unit conversion | queued ("remaining CAT highs") — **still open** | INV-FR-15 / PRD 08 `CAT-FR-20` |
+| CAT-05 recipe unit conversion | **done** in inventory phase A (BE-INV-03, 2026-10-09) | INV-FR-15 / PRD 08 `CAT-FR-20` |
 | CAT-22 auto-reorder skips inactive items (cron lock done in Infra batch) | queued | INV-FR-31 |
 | CAT-33 unique barcode per tenant | queued | INV-FR-13 |
 | CAT-36 reorder suggestion names | queued | INV-FR-14 |

@@ -2,11 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
 import { CreateOrderDto } from './dto';
-import {
-  inventoryDeductionsFor,
-  priceSubmittedLines,
-  type PricingMenu,
-} from './order-line-pricing';
+import { priceSubmittedLines, type PricingMenu } from './order-line-pricing';
 import { buildOrderReceipt } from './order-receipt';
 
 describe('CreateOrderDto line limits', () => {
@@ -41,18 +37,12 @@ const menu: PricingMenu = {
       price: 120.5,
       isAvailable: true,
       modifierGroupIds: ['g-sauce'],
-      ingredients: [
-        { inventoryItemId: 'inv-bun', quantityUsed: 1, unit: 'pc' },
-      ],
     },
     {
       id: 'm-fries',
       name: 'Fries',
       price: 60,
       isAvailable: true,
-      ingredients: [
-        { inventoryItemId: 'inv-potato', quantityUsed: 0.2, unit: 'kg' },
-      ],
     },
     {
       id: 'm-combo',
@@ -197,56 +187,7 @@ describe('priceSubmittedLines', () => {
   });
 });
 
-describe('inventoryDeductionsFor', () => {
-  it('uses an item recipe, expands a combo into its components, skips cancelled lines', () => {
-    const out = inventoryDeductionsFor(
-      [
-        { menuItemId: 'm-burger', quantity: 2, status: 'served' },
-        { menuItemId: 'm-combo', quantity: 3, status: 'served' },
-        { menuItemId: 'm-fries', quantity: 5, status: 'cancelled' },
-        { menuItemId: 'm-unknown', quantity: 1 },
-      ],
-      menu.items,
-    );
-    expect(out).toEqual([
-      { inventoryItemId: 'inv-bun', quantity: 2, unit: 'pc' },
-      { inventoryItemId: 'inv-bun', quantity: 3, unit: 'pc' },
-      {
-        inventoryItemId: 'inv-potato',
-        quantity: expect.closeTo(1.2) as number,
-        unit: 'kg',
-      },
-    ]);
-  });
-
-  it('a combo with its own recipe uses that recipe, not the components', () => {
-    const own = {
-      ...menu.items[2],
-      ingredients: [
-        { inventoryItemId: 'inv-box', quantityUsed: 1, unit: 'pc' },
-      ],
-    };
-    expect(
-      inventoryDeductionsFor(
-        [{ menuItemId: 'm-combo', quantity: 1 }],
-        [...menu.items.filter((i) => i.id !== 'm-combo'), own],
-      ),
-    ).toEqual([{ inventoryItemId: 'inv-box', quantity: 1, unit: 'pc' }]);
-  });
-
-  it('stops on a self-referencing combo', () => {
-    const loop = {
-      id: 'm-loop',
-      name: 'Loop',
-      price: 1,
-      isCombo: true,
-      comboComponents: [{ menuItemId: 'm-loop', quantity: 1 }],
-    };
-    expect(
-      inventoryDeductionsFor([{ menuItemId: 'm-loop', quantity: 1 }], [loop]),
-    ).toEqual([]);
-  });
-});
+// Recipe consumption moved to src/lib/inventory/consumption.spec.ts (BE-INV-04).
 
 describe('buildOrderReceipt (BE-POS-07)', () => {
   const order = {

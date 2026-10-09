@@ -64,9 +64,13 @@ import {
   SELF_REPORT_PAYMENT_METHODS,
   settingsVersionOf,
 } from '@ocopus/domain';
+import { StockAvailabilityService } from 'src/modules/inventory/stock-availability.service';
 import {
   applyCartTax,
+  assertCartStock,
   loadCustomerMenu,
+  publicStockOf,
+  withPublicStock,
   quoteLines,
   resolveCartItems,
 } from './customer-cart-pricing';
@@ -154,6 +158,7 @@ export class CustomerOrderService {
     private readonly dodoService: DodoService,
     private readonly taxService: TaxService,
     @Optional() private readonly orderService?: OrderService,
+    @Optional() private readonly stockGate?: StockAvailabilityService,
   ) {}
 
   async getOrderingSettings(
@@ -383,6 +388,8 @@ export class CustomerOrderService {
       return { categories: [] };
     }
 
+    const stock = await publicStockOf(this.stockGate, restaurant, 'qr');
+
     // menuData.categories is { categories: MenuCategory[], items: MenuItem[] }
     // Items are flat with categoryId, NOT nested inside categories
     const data = menuData.categories as unknown as {
@@ -411,7 +418,9 @@ export class CustomerOrderService {
         ),
         tags: item.tags || [],
         isAvailable: item.isAvailable !== false,
-      }));
+      }))
+      // Stock-based sold-out (auto-86), when inventory drives QR.
+      .map((item: any) => withPublicStock(item, stock));
 
     const categories = cats
       .filter((cat: any) => cat.isActive !== false)
@@ -487,6 +496,14 @@ export class CustomerOrderService {
       menuJson,
       dto.items,
       this.logger,
+    );
+    // Out by stock: QR blocks it (409 ITEM_OUT_OF_STOCK, D5).
+    await assertCartStock(
+      this.stockGate,
+      restaurant.id,
+      'qr',
+      orderItems,
+      menuItemMap,
     );
     const taxContext = await applyCartTax(
       { taxService: this.taxService, logger: this.logger },
@@ -626,6 +643,14 @@ export class CustomerOrderService {
       menuJson,
       dto.items,
       this.logger,
+    );
+    // Out by stock: QR blocks it (409 ITEM_OUT_OF_STOCK, D5).
+    await assertCartStock(
+      this.stockGate,
+      restaurant.id,
+      'qr',
+      orderItems,
+      menuItemMap,
     );
 
     // Find or create the per-restaurant Customer by phone. Same encrypted-PII
