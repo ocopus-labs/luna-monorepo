@@ -103,7 +103,9 @@
   const coverage = $derived(new Map((summary.data ?? []).map((r) => [r.menuItemId, r] as const)));
   const shown = $derived.by(() => {
     const all = (items.data?.items ?? []) as CatalogItem[];
-    if (!recipeFilter || !summary.data) return all;
+    if (!recipeFilter) return all;
+    // A filter that couldn't be checked claims no match (never the whole list).
+    if (!summary.data) return [];
     return all.filter((i) => (coverage.get(i.id)?.hasRecipe ?? false) === (recipeFilter === 'has'));
   });
   function setRecipeFilter(v: string) {
@@ -378,6 +380,13 @@
           aria-label="Recipe"
           class="w-40"
         />
+        {#if summary.isError}
+          <Button variant="link" size="sm" onclick={() => summary.refetch()}
+            >Recipe data didn’t load. Retry</Button
+          >
+        {:else if recipeFilter && (items.data?.total ?? 0) > 200}
+          <span class="text-xs text-muted-foreground">Filtering the first 200 items</span>
+        {/if}
       {/if}
       {#if access.editItems && !noCategories}
         {@const categoryId = filterValue('categoryId')}

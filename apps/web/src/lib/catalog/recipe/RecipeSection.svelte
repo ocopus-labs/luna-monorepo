@@ -11,7 +11,9 @@
     type CatalogItem,
     type ItemRecipe,
   } from '@ocopus/client-core';
+  import { toSectionState } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
+  import SectionView from '$lib/section/SectionView.svelte';
   import { Alert, Badge, Field, Input, SegmentedControl, Skeleton, Switch } from '@ocopus/ui';
   import SettingsSection from '$lib/account/SettingsSection.svelte';
   import { browserStaffClient } from '$lib/session/staff';
@@ -45,6 +47,7 @@
     enabled: browser && !!item,
     refetchOnWindowFocus: false,
   }));
+  const recipeSection = $derived(toSectionState(recipe, { isEmpty: () => false }));
 
   const sizes = $derived((item?.modifiers.sizes ?? []).filter((s) => s.id));
   const addOns = $derived((item?.modifiers.addOns ?? []).filter((s) => s.id));
@@ -119,20 +122,30 @@
   title="Recipe"
   description="What one portion takes from stock. Sales use it, and it costs the dish."
 >
-  {#if item && recipe.isPending}
-    <div aria-busy="true" class="flex flex-col gap-3">
-      <span class="sr-only">Loading the recipe…</span>
-      <Skeleton class="h-5 w-64" />
-      <div class="divide-y border-y">
-        {#each [0, 1] as i (i)}<div class="flex gap-3 py-3">
-            <Skeleton class="h-11 w-24" /><Skeleton class="h-11 w-28" /><Skeleton
-              class="h-5 w-40 self-center"
-            />
-          </div>{/each}
-      </div>
-    </div>
-  {:else if item && recipe.isError}
-    <Alert tone="destructive" title="Couldn't load the recipe">{recipe.error.message}</Alert>
+  {#if item && (recipe.isPending || recipe.isError)}
+    <SectionView
+      state={recipeSection}
+      noun="the recipe"
+      level={3}
+      featureLabel="Inventory"
+      onRetry={() => recipe.refetch()}
+      retrying={recipe.isFetching}
+    >
+      {#snippet loading()}
+        <div class="flex flex-col gap-3">
+          <Skeleton class="h-5 w-64" />
+          <div class="divide-y border-y">
+            {#each [0, 1] as i (i)}<div class="flex gap-3 py-3">
+                <Skeleton class="h-11 w-24" /><Skeleton class="h-11 w-28" /><Skeleton
+                  class="h-5 w-40 self-center"
+                />
+              </div>{/each}
+          </div>
+        </div>
+      {/snippet}
+      {#snippet empty()}{/snippet}
+      {#snippet data()}{/snippet}
+    </SectionView>
   {:else if form && d}
     {#if seeCost && costing && d.lines.length > 0}
       <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1" aria-live="polite">
@@ -276,17 +289,20 @@
         </p>
       {/if}
 
-      <div class="flex flex-col gap-1 border-t pt-5">
-        <Field.Root orientation="horizontal">
-          <Switch bind:checked={d.stopWhenOut} disabled={readOnly} onCheckedChange={touch} />
+      <Field.Root
+        orientation="horizontal"
+        class="flex-nowrap items-start justify-between gap-6 border-t pt-5"
+      >
+        <div class="flex min-w-0 flex-1 flex-col gap-0.5">
           <Field.Label>Stop selling when out</Field.Label>
-        </Field.Root>
-        <p class="text-sm text-muted-foreground">
-          {d.stopWhenOut
-            ? 'When the stock can’t make another portion, QR and online show it sold out and the POS asks first.'
-            : 'It still uses stock, but never sells out on its own.'}
-        </p>
-      </div>
+          <Field.Description>
+            {d.stopWhenOut
+              ? 'When the stock can’t make another portion, QR and online show it sold out and the POS asks first.'
+              : 'It still uses stock, but never sells out on its own.'}
+          </Field.Description>
+        </div>
+        <Switch bind:checked={d.stopWhenOut} disabled={readOnly} onCheckedChange={touch} />
+      </Field.Root>
     {/if}
   {/if}
 </SettingsSection>

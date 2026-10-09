@@ -101,3 +101,16 @@ describe('recipe draft', () => {
     expect(lineProblem(l)).toMatch(/3 decimals/);
   });
 });
+
+describe('recipeFingerprint with a half-typed row', () => {
+  it('never throws on an empty or partial quantity', async () => {
+    const { recipeFingerprint } = await import('../src/index');
+    const draft = {
+      lines: [{ key: 'k', inventoryItemId: 'i', name: 'Paneer', qty: '', unit: 'g' }],
+      sizes: {},
+      addOns: {},
+      stopWhenOut: true,
+    } as never;
+    expect(() => recipeFingerprint(draft)).not.toThrow();
+  });
+});

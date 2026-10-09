@@ -1,4 +1,5 @@
 import type { InventoryItem, ItemRecipe, RecipeLine, SaveItemRecipeInput } from './api';
+import { compareQty, qtyForWire, toMilli } from './quantity';
 
 /**
  * The catalog item's Recipe section as an editable draft (inventory-brief
@@ -66,7 +67,7 @@ export function lineDraftFrom(line: RecipeLine): RecipeLineDraft {
     qty: trimQty(line.qty),
     unit: line.unit,
     yieldPct: line.yieldPct,
-    fullYield: line.yieldPctOverride !== null && Number(line.yieldPctOverride) >= 100,
+    fullYield: line.yieldPctOverride !== null && compareQty(line.yieldPctOverride, '100') !== -1,
     grossBase: line.grossBase,
     lineCost: line.lineCost ?? null,
     archived: line.archived,
@@ -121,43 +122,59 @@ export function recipeDraftFrom(
   };
 }
 
-const lineBody = (l: RecipeLineDraft) => ({
+type ToQty = (v: string) => number | string;
+
+const lineWith = (toQty: ToQty) => (l: RecipeLineDraft) => ({
   inventoryItemId: l.inventoryItemId,
-  qty: Number(l.qty),
+  qty: toQty(l.qty),
   unit: l.unit,
   ...(l.fullYield ? { yieldPctOverride: 100 } : {}),
 });
 
+/** One validated draft row as the recipe DTO's line. */
+export const recipeLineBody = lineWith(qtyForWire) as (l: RecipeLineDraft) => {
+  inventoryItemId: string;
+  qty: number;
+  unit: string;
+  yieldPctOverride?: number;
+};
+
 /** A row the server would refuse before it's sent: no ingredient or no quantity. */
 export function lineProblem(l: RecipeLineDraft): string | null {
   if (!l.inventoryItemId) return 'Pick an ingredient';
-  const n = Number(l.qty);
-  if (!l.qty.trim() || !Number.isFinite(n) || n <= 0) return 'Enter a quantity above 0';
-  if (!/^\d+(\.\d{1,3})?$/.test(l.qty.trim())) return 'Up to 3 decimals';
+  const q = l.qty.trim();
+  if (!q || (toMilli(q) ?? 0n) <= 0n) return 'Enter a quantity above 0';
+  if (!/^\d+(\.\d{1,3})?$/.test(q)) return 'Up to 3 decimals';
   return null;
 }
 
-/** The `PUT …/recipe` body: the item's whole recipe set. */
-export function recipeSaveBody(draft: RecipeDraft): SaveItemRecipeInput {
-  const options: NonNullable<SaveItemRecipeInput['options']> = [];
+function bodyOf(draft: RecipeDraft, toQty: ToQty) {
+  const line = lineWith(toQty);
+  const options: Record<string, unknown>[] = [];
   for (const [optionId, s] of Object.entries(draft.sizes)) {
     if (s.mode === 'scale') {
-      options.push({ optionId, mode: 'scale', scaleFactor: Number(s.scaleFactor) });
+      options.push({ optionId, mode: 'scale', scaleFactor: toQty(s.scaleFactor) });
     } else if (s.mode === 'replace' && s.lines.length) {
-      options.push({ optionId, mode: 'replace', lines: s.lines.map(lineBody) });
+      options.push({ optionId, mode: 'replace', lines: s.lines.map(line) });
     }
   }
   for (const [optionId, lines] of Object.entries(draft.addOns)) {
-    if (lines.length) options.push({ optionId, mode: 'add', lines: lines.map(lineBody) });
+    if (lines.length) options.push({ optionId, mode: 'add', lines: lines.map(line) });
   }
   return {
-    base: draft.lines.length ? { lines: draft.lines.map(lineBody) } : null,
+    base: draft.lines.length ? { lines: draft.lines.map(line) } : null,
     options,
     stopWhenOut: draft.stopWhenOut,
   };
 }
 
+/** The `PUT …/recipe` body: the item's whole recipe set (validate the draft first). */
+export function recipeSaveBody(draft: RecipeDraft): SaveItemRecipeInput {
+  return bodyOf(draft, qtyForWire) as SaveItemRecipeInput;
+}
+
 /** A stable fingerprint of the draft, for dirty tracking. */
 export function recipeFingerprint(draft: RecipeDraft): string {
-  return JSON.stringify(recipeSaveBody(draft));
+  // Entries as typed: a half-typed row ("", "1.") is still a change.
+  return JSON.stringify(bodyOf(draft, (v) => v.trim()));
 }

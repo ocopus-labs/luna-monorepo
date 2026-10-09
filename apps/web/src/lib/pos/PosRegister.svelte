@@ -40,6 +40,7 @@
     readTileDensity,
     setFavorite,
     callNumber,
+    inventoryKeys,
     tileDensity,
     toPresentedError,
     toggleItemAvailability,
@@ -447,7 +448,6 @@
     void queryClient.invalidateQueries({ queryKey: posKeys.openOrders(businessId) });
   }
 
-  /** Create the order with one attempt key, resent on retry (POS-FR-32). */
   /**
    * The server's own stock gate: an out line not yet confirmed is a 409
    * `ITEM_OUT_OF_STOCK` (`overridable`). Ask, mark the line, run `retry`.
@@ -470,12 +470,11 @@
         retry();
       },
     };
-    void queryClient.invalidateQueries({
-      queryKey: ['biz', businessId, 'inventory', 'stock-states'],
-    });
+    void queryClient.invalidateQueries({ queryKey: inventoryKeys.stockStates(businessId) });
     return true;
   }
 
+  /** Create the order with one attempt key, resent on retry (POS-FR-32). */
   async function create(retry?: () => void): Promise<PosOrder | null> {
     if (!menu || creating) return null;
     const cart = register.cart;
@@ -1735,10 +1734,10 @@
       </Dialog.Description>
     </Dialog.Header>
     <Dialog.Footer>
-      <Button variant="outline" class="h-12" onclick={() => (stockConfirm = null)}>Don't add</Button
+      <Button variant="outline" size="touch" onclick={() => (stockConfirm = null)}>Don't add</Button
       >
       <Button
-        class="h-12"
+        size="touch"
         onclick={() => {
           const run = stockConfirm?.run;
           stockConfirm = null;

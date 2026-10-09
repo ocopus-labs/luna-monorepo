@@ -215,7 +215,9 @@
             inputmode="numeric"
             class="tabular-nums"
           />
-          <Field.Description>A dish above it is marked “High” in the menu.</Field.Description>
+          <Field.Description
+            >A dish above it is marked “High” beside its food cost on the item’s Recipe section.</Field.Description
+          >
           <Field.Error message={errors.foodCostTargetPct} />
         </Field.Root>
       </div>

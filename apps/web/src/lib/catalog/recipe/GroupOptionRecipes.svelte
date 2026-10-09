@@ -1,13 +1,16 @@
 <script lang="ts">
   import { browser } from '$app/environment';
+  import SectionView from '$lib/section/SectionView.svelte';
   import {
     fetchGroupRecipes,
     invalidateInventory,
     inventoryKeys,
     lineDraftFrom,
     lineProblem,
+    recipeLineBody,
     saveGroupOptionRecipe,
     toPresentedError,
+    toSectionState,
     type GroupRecipes,
     type ModifierGroup,
     type RecipeLineDraft,
@@ -40,6 +43,7 @@
     enabled: browser,
     refetchOnWindowFocus: false,
   }));
+  const recipesSection = $derived(toSectionState(recipes, { isEmpty: () => false }));
 
   interface OptionDraft {
     mode: 'add' | 'replace';
@@ -106,12 +110,7 @@
           d.lines.length
             ? {
                 mode: d.mode,
-                lines: d.lines.map((l) => ({
-                  inventoryItemId: l.inventoryItemId,
-                  qty: Number(l.qty),
-                  unit: l.unit,
-                  ...(l.fullYield ? { yieldPctOverride: 100 } : {}),
-                })),
+                lines: d.lines.map(recipeLineBody),
               }
             : null,
         );
@@ -140,14 +139,23 @@
   <p class="text-sm text-muted-foreground">
     What each choice takes from stock, on every item this group is on.
   </p>
-  {#if recipes.isPending}
-    <div aria-busy="true" class="flex flex-col gap-2 py-2">
-      <span class="sr-only">Loading…</span><Skeleton class="h-5 w-48" /><Skeleton
-        class="h-11 w-full"
-      />
-    </div>
-  {:else if recipes.isError}
-    <p class="text-sm text-destructive" role="alert">Couldn't load the option recipes.</p>
+  {#if recipes.isPending || recipes.isError}
+    <SectionView
+      state={recipesSection}
+      noun="option recipes"
+      level={3}
+      featureLabel="Inventory"
+      onRetry={() => recipes.refetch()}
+      retrying={recipes.isFetching}
+    >
+      {#snippet loading()}
+        <div class="flex flex-col gap-2 py-2">
+          <Skeleton class="h-5 w-48" /><Skeleton class="h-11 w-full" />
+        </div>
+      {/snippet}
+      {#snippet empty()}{/snippet}
+      {#snippet data()}{/snippet}
+    </SectionView>
   {:else if drafts}
     <ul class="divide-y border-y">
       {#each group.options.filter((o) => drafts.byOption[o.id]) as option (option.id)}

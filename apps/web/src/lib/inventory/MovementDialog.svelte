@@ -7,6 +7,7 @@
     invalidateInventory,
     postStockMovement,
     previewOnHand,
+    qtyForWire,
     signedMoneyLabel,
     signedQuantity,
     toPresentedError,
@@ -134,9 +135,9 @@
     try {
       const result = await postStockMovement(client, businessId, item.id, {
         kind,
-        qty: Number(qty.trim()),
+        qty: qtyForWire(qty),
         unit,
-        ...(kind === 'add' && canCost && cost.trim() ? { unitCost: Number(cost.trim()) } : {}),
+        ...(kind === 'add' && canCost && cost.trim() ? { unitCost: qtyForWire(cost) } : {}),
         ...(kind !== 'add' ? { reasonCode: reason } : {}),
         ...(note.trim() ? { note: note.trim() } : {}),
         idempotencyKey: attemptKey,

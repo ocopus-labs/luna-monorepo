@@ -301,8 +301,9 @@ test('inventory coupling screens', async ({ browser }) => {
   mkdirSync(ROOT, { recursive: true });
   // Only this file's shots: the stock screens (inv01–05, inv20) live here too.
   if (!only) for (const f of readdirSync(ROOT)) if (MINE.test(f) && f.endsWith('.png')) rmSync(`${ROOT}${f}`);
-  const ctx = await seed();
   const pick = (s: Shot) => !only || only.some((o) => s.name.startsWith(o));
+  if (!shots.some(pick)) return;
+  const ctx = await seed();
   // Catalog first (healthy stock), then the till and storefront states.
   await shoot(browser, shots.filter((s) => pick(s) && s.as === 'owner' && !s.name.startsWith('inv09')), ctx, 'owner');
   await stockForTill(ctx.f);

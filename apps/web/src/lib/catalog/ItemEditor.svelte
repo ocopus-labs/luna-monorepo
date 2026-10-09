@@ -68,6 +68,8 @@
     defaultTaxRate: number | null;
     /** Fields a previous save didn't keep (shown as an error). */
     dropped?: readonly string[];
+    /** The item was created but its recipe save failed (kept on screen, not a toast). */
+    recipeUnsaved?: string | null;
     /** Ids that still exist, to flag combo parts deleted elsewhere; null = unknown. */
     knownItemIds?: ReadonlySet<string> | null;
   }
@@ -80,6 +82,7 @@
     modifierGroups,
     defaultTaxRate,
     dropped = [],
+    recipeUnsaved = null,
     knownItemIds = null,
   }: Props = $props();
 
@@ -233,9 +236,15 @@
         const lost = droppedFields(body, saved);
         form.rebase(draft);
         const recipeError = await recipeSection?.save(saved.id);
-        if (recipeError) toast.error(recipeError);
-        const query = lost.length ? `?dropped=${encodeURIComponent(lost.join(','))}` : '';
-        if (!lost.length) toast.success(`${saved.name} added`);
+        // The item exists now, so the page moves to it; a failed recipe save
+        // stays on screen there (with the reason) rather than a passing toast.
+        const query = [
+          ...(lost.length ? [`dropped=${encodeURIComponent(lost.join(','))}`] : []),
+          ...(recipeError ? [`recipe=${encodeURIComponent(recipeError)}`] : []),
+        ]
+          .join('&')
+          .replace(/^(?=.)/, '?');
+        if (!lost.length && !recipeError) toast.success(`${saved.name} added`);
         await goto(`${catalog.base}/items/${saved.id}${query}`, { replaceState: true });
       }
     } catch (failure) {
@@ -281,6 +290,11 @@
   {#if dropped.length > 0}
     <Alert tone="destructive" title="Some fields weren't stored" class="mb-6">
       Saved, but these weren't stored: {dropped.join(', ')}. Edit them again or contact support.
+    </Alert>
+  {/if}
+  {#if recipeUnsaved}
+    <Alert tone="destructive" title="The item was added, but its recipe wasn't saved" class="mb-6">
+      {recipeUnsaved} Add the ingredients again in Recipe and save.
     </Alert>
   {/if}
   <div class="mb-6 empty:hidden"><FormAlert message={form.formError} /></div>

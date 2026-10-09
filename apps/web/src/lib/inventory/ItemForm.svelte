@@ -1,11 +1,13 @@
 <script lang="ts">
   import {
     ApiError,
+    compareQty,
     costPerUnit,
     createInventoryItem,
     entryUnitsFor,
     inUnit,
     invalidateInventory,
+    qtyForWire,
     toPresentedError,
     updateInventoryItem,
     type CreateInventoryItemInput,
@@ -139,17 +141,21 @@
     if (!name.trim()) e.name = 'Give the item a name.';
     if (par.trim() && !DEC3.test(par.trim())) e.par = 'Enter a number, up to 3 decimals.';
     if (cost.trim() && !DEC2.test(cost.trim())) e.cost = 'Enter an amount.';
-    const y = Number(yieldPct.trim());
-    if (!DEC2.test(yieldPct.trim()) || y < 1 || y > 100) e.yieldPct = 'Enter 1 to 100.';
+    if (
+      !DEC2.test(yieldPct.trim()) ||
+      compareQty(yieldPct, '1') === -1 ||
+      compareQty(yieldPct, '100') === 1
+    )
+      e.yieldPct = 'Enter 1 to 100.';
     if (!item && openingQty.trim() && !DEC3.test(openingQty.trim()))
       e.opening = 'Enter a number, up to 3 decimals.';
     if (ownTolerance) {
-      if (tolPct.trim() && (!DEC2.test(tolPct.trim()) || Number(tolPct) > 100))
+      if (tolPct.trim() && (!DEC2.test(tolPct.trim()) || compareQty(tolPct, '100') === 1))
         e.tolPct = 'Enter 0 to 100.';
       if (tolAbs.trim() && !DEC3.test(tolAbs.trim())) e.tolAbs = 'Enter a number.';
     }
     units.forEach((u, i) => {
-      if (!u.name.trim() || !DEC3.test(u.qty.trim()) || Number(u.qty) <= 0)
+      if (!u.name.trim() || !DEC3.test(u.qty.trim()) || compareQty(u.qty, '0') !== 1)
         e[`unit${i}`] = 'Name it and say how much it holds.';
     });
     return e;
@@ -168,12 +174,12 @@
       category: category as InventoryCategory,
       kind,
       displayUnit,
-      units: units.map((u) => ({ name: u.name.trim(), qty: Number(u.qty), unit: u.unit })),
-      parLevel: par.trim() ? Number(par) : 0,
-      ...(canCost && cost.trim() ? { unitCost: Number(cost) } : {}),
-      yieldPct: Number(yieldPct),
-      tolerancePct: ownTolerance && tolPct.trim() ? Number(tolPct) : null,
-      toleranceAbs: ownTolerance && tolAbs.trim() ? Number(tolAbs) : null,
+      units: units.map((u) => ({ name: u.name.trim(), qty: qtyForWire(u.qty), unit: u.unit })),
+      parLevel: par.trim() ? qtyForWire(par) : 0,
+      ...(canCost && cost.trim() ? { unitCost: qtyForWire(cost) } : {}),
+      yieldPct: qtyForWire(yieldPct),
+      tolerancePct: ownTolerance && tolPct.trim() ? qtyForWire(tolPct) : null,
+      toleranceAbs: ownTolerance && tolAbs.trim() ? qtyForWire(tolAbs) : null,
       trackStock,
       gatesAvailability: gates,
       restockOnReturn: restock,
@@ -184,8 +190,8 @@
         ? await updateInventoryItem(client, businessId, item.id, body)
         : await createInventoryItem(client, businessId, {
             ...body,
-            ...(openingQty.trim() && Number(openingQty) > 0
-              ? { openingStock: { qty: Number(openingQty), unit: openingUnit } }
+            ...(compareQty(openingQty, '0') === 1
+              ? { openingStock: { qty: qtyForWire(openingQty), unit: openingUnit } }
               : {}),
           });
       await invalidateInventory(queryClient, businessId);

@@ -11,9 +11,7 @@ import {
   PASSWORD,
   expectNoA11yViolations,
   grantFeatures,
-  passConsent,
   settle,
-  signIn,
 } from './support';
 
 /**
@@ -33,7 +31,7 @@ test.use({ baseURL: WEB_URL });
  * the feature-off states.
  */
 
-test.describe.configure({ mode: 'serial' });
+// Serial mode is set by inventory.spec.ts, which imports these cases.
 
 let f: InventoryFixture;
 const biz = () => `/api/v1/business/${f.host.business.id}`;
@@ -72,13 +70,9 @@ test.beforeEach(async ({ page }) => {
 let sessionCookies: { name: string; value: string; url: string }[] | null = null;
 
 async function signInOwner(page: Page) {
-  if (WEB_URL === BASE_URL) {
-    await signIn(page, f.host.email);
-    await passConsent(page);
-    return;
-  }
-  // A second web server: its origin isn't the API's trusted one, so sign in
-  // through the API once and hand each browser the session cookie.
+  // Sign in through the API once and hand each browser the session cookie:
+  // a UI sign-in per test trips Better Auth's per-IP limit, and a second web
+  // server's origin isn't the API's trusted one anyway.
   if (!sessionCookies) {
     for (let attempt = 0; attempt < 8 && !sessionCookies; attempt++) {
       const res = await fetch(`${API_URL}/api/auth/sign-in/email`, {

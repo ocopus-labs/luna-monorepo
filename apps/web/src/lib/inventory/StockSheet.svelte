@@ -17,7 +17,9 @@
     unitCostLabel,
     type PolicyClient,
   } from '@ocopus/client-core';
+  import { toSectionState } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
+  import SectionView from '$lib/section/SectionView.svelte';
   import {
     Badge,
     Button,
@@ -82,6 +84,10 @@
     enabled: !!itemId,
     placeholderData: (prev: Awaited<ReturnType<typeof fetchMovements>> | undefined) => prev,
   }));
+  const usedInSection = $derived(toSectionState(usedIn));
+  const movesSection = $derived(
+    toSectionState(moves, { isEmpty: (d) => d.movements.length === 0 }),
+  );
 
   const it = $derived(item.data);
   const status = $derived(it ? stockStatus(it.status, it.trackStock) : null);
@@ -271,123 +277,129 @@
 
         <section class="flex flex-col gap-2 border-t px-6 py-5" aria-labelledby="used-h">
           <h3 id="used-h" class="text-sm font-semibold text-foreground">Used in</h3>
-          {#if usedIn.isPending}
-            <Skeleton class="h-5 w-48" /><Skeleton class="h-5 w-40" />
-          {:else if usedIn.isError}
-            <ErrorState
-              title="Couldn’t load recipes"
-              message={usedIn.error.message}
-              onRetry={() => usedIn.refetch()}
-              class="items-start text-left"
-            />
-          {:else if (usedIn.data ?? []).length === 0}
-            <p class="text-sm text-muted-foreground">
-              No recipe uses it yet. Add it to a dish in the menu.
-            </p>
-          {:else}
-            <ul class="divide-y" aria-label="Recipes using {it.name}">
-              {#each usedIn.data ?? [] as u (u.recipeId)}
-                <li class="flex items-center justify-between gap-3 py-1">
-                  {#if u.menuItemId}
-                    <Button
-                      variant="link"
-                      href="{p.tenant}/menu/items/{u.menuItemId}"
-                      class="h-auto min-h-11 justify-start px-0 text-left font-medium"
+          <SectionView
+            state={usedInSection}
+            noun="recipes"
+            level={3}
+            onRetry={() => usedIn.refetch()}
+            retrying={usedIn.isFetching}
+          >
+            {#snippet loading()}<Skeleton class="h-5 w-48" /><Skeleton class="h-5 w-40" />{/snippet}
+            {#snippet empty()}
+              <p class="text-sm text-muted-foreground">
+                No recipe uses it yet. Add it to a dish in the menu.
+              </p>
+            {/snippet}
+            {#snippet data(rows)}
+              <ul class="divide-y" aria-label="Recipes using {it.name}">
+                {#each rows as u (u.recipeId)}
+                  <li class="flex items-center justify-between gap-3 py-1">
+                    {#if u.menuItemId}
+                      <Button
+                        variant="link"
+                        href="{p.tenant}/menu/items/{u.menuItemId}"
+                        class="h-auto min-h-11 justify-start px-0 text-left font-medium"
+                      >
+                        {u.menuItemName}{#if u.optionName}<span
+                            class="font-normal text-muted-foreground">&nbsp;· {u.optionName}</span
+                          >{/if}
+                      </Button>
+                    {:else}
+                      <span class="py-3 text-sm text-foreground"
+                        >{u.optionName ?? 'Shared option'}</span
+                      >
+                    {/if}
+                    <span class="shrink-0 text-sm text-muted-foreground tabular-nums"
+                      >{formatQuantity(u.qtyBase, it.baseUnit, u.unit)}{u.mode === 'add'
+                        ? ' extra'
+                        : ''}</span
                     >
-                      {u.menuItemName}{#if u.optionName}<span
-                          class="font-normal text-muted-foreground">&nbsp;· {u.optionName}</span
-                        >{/if}
-                    </Button>
-                  {:else}
-                    <span class="py-3 text-sm text-foreground"
-                      >{u.optionName ?? 'Shared option'}</span
-                    >
-                  {/if}
-                  <span class="shrink-0 text-sm text-muted-foreground tabular-nums"
-                    >{formatQuantity(u.qtyBase, it.baseUnit, u.unit)}{u.mode === 'add'
-                      ? ' extra'
-                      : ''}</span
-                  >
-                </li>
-              {/each}
-            </ul>
-          {/if}
+                  </li>
+                {/each}
+              </ul>
+            {/snippet}
+          </SectionView>
         </section>
 
         <section class="flex flex-col gap-2 border-t px-6 py-5" aria-labelledby="moves-h">
           <h3 id="moves-h" class="text-sm font-semibold text-foreground">Movements</h3>
-          {#if moves.isPending}
-            {#each [0, 1, 2, 3] as i (i)}<div class="flex justify-between py-2">
-                <Skeleton class="h-4 w-40" /><Skeleton class="h-4 w-16" />
-              </div>{/each}
-          {:else if moves.isError}
-            <ErrorState
-              title="Couldn’t load movements"
-              message={moves.error.message}
-              onRetry={() => moves.refetch()}
-              class="items-start text-left"
-            />
-          {:else if (moves.data?.movements.length ?? 0) === 0}
-            <p class="text-sm text-muted-foreground">Nothing has moved yet.</p>
-          {:else if moves.data}
-            <ul class="divide-y" aria-label="Movements of {it.name}">
-              {#each moves.data.movements as m (m.id)}
-                <li class="flex items-start justify-between gap-3 py-2.5">
-                  <div class="flex min-w-0 flex-col gap-0.5">
-                    <span class="text-sm text-foreground">
-                      {#if m.orderId}
-                        <a
-                          href="{p.tenant}/orders/{m.orderId}"
-                          class="font-medium text-foreground underline-offset-4 hover:underline"
-                          >{movementWhat(m)}</a
-                        >
-                      {:else}{movementWhat(m)}{/if}
-                    </span>
-                    <span class="text-xs text-muted-foreground"
-                      >{clock(m.performedAt)} · {m.performedBy}{m.note ? ` · ${m.note}` : ''}</span
-                    >
-                  </div>
-                  <div class="flex shrink-0 flex-col items-end gap-0.5 tabular-nums">
-                    <span class="text-sm font-medium text-foreground"
-                      >{signedQuantity(m.qtyBase, it.baseUnit, it.displayUnit)}</span
-                    >
-                    <span class="text-xs text-muted-foreground">
-                      {m.stockAfterBase !== null
-                        ? `${q(m.stockAfterBase)} after`
-                        : ''}{access.seeCost && m.value
-                        ? ` · ${signedMoneyLabel(m.value, p.currency)}`
-                        : ''}
-                    </span>
-                  </div>
-                </li>
-              {/each}
-            </ul>
-            {#if moves.data.total > MOVES}
-              <nav
-                class="flex items-center justify-between text-xs text-muted-foreground"
-                aria-label="Movement pages"
-              >
-                <span class="tabular-nums"
-                  >{movesOffset + 1}–{Math.min(moves.data.total, movesOffset + MOVES)} of {moves
-                    .data.total} rows</span
+          <SectionView
+            state={movesSection}
+            noun="movements"
+            level={3}
+            onRetry={() => moves.refetch()}
+            retrying={moves.isFetching}
+          >
+            {#snippet loading()}
+              {#each [0, 1, 2, 3] as i (i)}<div class="flex justify-between py-2">
+                  <Skeleton class="h-4 w-40" /><Skeleton class="h-4 w-16" />
+                </div>{/each}
+            {/snippet}
+            {#snippet empty()}<p class="text-sm text-muted-foreground">
+                Nothing has moved yet.
+              </p>{/snippet}
+            {#snippet data(md)}
+              <ul class="divide-y" aria-label="Movements of {it.name}">
+                {#each md.movements as m (m.id)}
+                  <li class="flex items-start justify-between gap-3 py-2.5">
+                    <div class="flex min-w-0 flex-col gap-0.5">
+                      <span class="text-sm text-foreground">
+                        {#if m.orderId}
+                          <Button
+                            variant="link"
+                            href="{p.tenant}/orders/{m.orderId}"
+                            class="h-auto min-h-11 justify-start px-0 text-left font-medium"
+                            >{movementWhat(m)}</Button
+                          >
+                        {:else}{movementWhat(m)}{/if}
+                      </span>
+                      <span class="text-xs text-muted-foreground"
+                        >{clock(m.performedAt)} · {m.performedBy}{m.note
+                          ? ` · ${m.note}`
+                          : ''}</span
+                      >
+                    </div>
+                    <div class="flex shrink-0 flex-col items-end gap-0.5 tabular-nums">
+                      <span class="text-sm font-medium text-foreground"
+                        >{signedQuantity(m.qtyBase, it.baseUnit, it.displayUnit)}</span
+                      >
+                      <span class="text-xs text-muted-foreground">
+                        {m.stockAfterBase !== null
+                          ? `${q(m.stockAfterBase)} after`
+                          : ''}{access.seeCost && m.value
+                          ? ` · ${signedMoneyLabel(m.value, p.currency)}`
+                          : ''}
+                      </span>
+                    </div>
+                  </li>
+                {/each}
+              </ul>
+              {#if md.total > MOVES}
+                <nav
+                  class="flex items-center justify-between text-xs text-muted-foreground"
+                  aria-label="Movement pages"
                 >
-                <span class="flex gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={movesOffset === 0}
-                    onclick={() => (movesOffset = Math.max(0, movesOffset - MOVES))}>Newer</Button
+                  <span class="tabular-nums"
+                    >{movesOffset + 1}–{Math.min(md.total, movesOffset + MOVES)} of {md.total} rows</span
                   >
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={movesOffset + MOVES >= moves.data.total}
-                    onclick={() => (movesOffset += MOVES)}>Older</Button
-                  >
-                </span>
-              </nav>
-            {/if}
-          {/if}
+                  <span class="flex gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={movesOffset === 0}
+                      onclick={() => (movesOffset = Math.max(0, movesOffset - MOVES))}>Newer</Button
+                    >
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={movesOffset + MOVES >= md.total}
+                      onclick={() => (movesOffset += MOVES)}>Older</Button
+                    >
+                  </span>
+                </nav>
+              {/if}
+            {/snippet}
+          </SectionView>
         </section>
       </div>
 

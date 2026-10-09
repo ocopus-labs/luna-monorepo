@@ -12,13 +12,13 @@
     type InventoryListFilters,
     type StockTab,
   } from '@ocopus/client-core';
+  import { toSectionState } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
   import { INVENTORY_KIND_LABELS, INVENTORY_KINDS, type InventoryKind } from '@ocopus/domain';
   import {
     Badge,
     Button,
     EmptyState,
-    ErrorState,
     FigureStrip,
     Icon,
     Input,
@@ -41,6 +41,7 @@
     stockStatus,
   } from '$lib/inventory/format';
   import StockSheet from '$lib/inventory/StockSheet.svelte';
+  import SectionView from '$lib/section/SectionView.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
@@ -102,6 +103,14 @@
     refetchOnWindowFocus: true,
   }));
 
+  // Each query in its own Section (00 §6.1): a 403 or feature-off reads as
+  // such, and a failure here never looks like "no stock".
+  const statsSection = $derived(toSectionState(stats, { isEmpty: () => false }));
+  const listSection = $derived(toSectionState(list, { isEmpty: (d) => d.items.length === 0 }));
+  const featureHref = $derived(
+    p && access?.canEnableFeature ? `${p.tenant}/settings/features` : null,
+  );
+
   function setParams(next: Record<string, string | null>, resetPage = true) {
     const url = new URL(page.url);
     for (const [k, v] of Object.entries(next)) {
@@ -137,8 +146,7 @@
           id: 'value',
           label: 'Stock value',
           title: 'On hand × average cost, items with stock.',
-          value:
-            s?.stockValue !== undefined ? formatMoney(s.stockValue, p?.currency ?? 'INR') : null,
+          value: s?.stockValue !== undefined ? formatMoney(s.stockValue, p!.currency) : null,
           hint: s ? `${s.activeItems} items` : null,
         }
       : {
@@ -277,22 +285,24 @@
     {/if}
 
     <!-- Figures (own section: a failure here keeps the list) -->
-    {#if stats.isError && !stats.data}
-      <ErrorState
-        title="Couldn’t load the figures"
-        message={stats.error.message}
-        onRetry={() => stats.refetch()}
-        class="items-start text-left"
-      />
-    {:else}
-      <FigureStrip label="Stock" loading={stats.isPending} {lead} {figures} />
-    {/if}
+    <SectionView
+      state={statsSection}
+      noun="the figures"
+      featureLabel="Inventory"
+      {featureHref}
+      onRetry={() => stats.refetch()}
+      retrying={stats.isFetching}
+    >
+      {#snippet loading()}<FigureStrip label="Stock" loading {lead} {figures} />{/snippet}
+      {#snippet empty()}{/snippet}
+      {#snippet data()}<FigureStrip label="Stock" loading={false} {lead} {figures} />{/snippet}
+    </SectionView>
 
     <section aria-labelledby="list-h" class="flex flex-col gap-3">
       <h2 id="list-h" class="sr-only">Stock items</h2>
-      <div class="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-        <div class="border-b lg:flex-1"><PageTabs label="Stock status" {tabs} /></div>
-        <div class="grid grid-cols-2 gap-2 sm:flex sm:items-center">
+      <div class="flex flex-col gap-3">
+        <div class="border-b"><PageTabs label="Stock status" {tabs} /></div>
+        <div class="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
           <Input
             type="search"
             value={search}
@@ -318,199 +328,207 @@
         </div>
       </div>
 
-      {#if list.isPending}
-        <div aria-busy="true" class="divide-y border-y">
-          <span class="sr-only">Loading stock…</span>
-          {#each [0, 1, 2, 3, 4, 5, 6] as i (i)}
-            <div class="flex items-center gap-4 py-3.5">
-              <Skeleton class="h-4 w-40" /><Skeleton class="h-4 w-24 max-xl:hidden" /><Skeleton
-                class="ml-auto h-4 w-16"
-              /><Skeleton class="h-4 w-14 max-md:hidden" /><Skeleton
-                class="h-5 w-20 rounded-full"
-              />
-            </div>
-          {/each}
-        </div>
-      {:else if list.isError && !list.data}
-        <ErrorState
-          title="Couldn’t load stock"
-          message={list.error.message}
-          onRetry={() => list.refetch()}
-          class="items-start text-left"
-        />
-      {:else if (list.data?.items.length ?? 0) === 0}
-        {#if filtered}
-          <EmptyState
-            icon="inventory"
-            align="start"
-            title="Nothing matches"
-            description="Try another tab or clear the filters."
-          >
-            {#snippet actions()}
-              <Button
-                variant="outline"
-                onclick={() => (
-                  (search = ''),
-                  setParams({ status: null, category: null, kind: null, q: null })
-                )}>Clear filters</Button
-              >
-            {/snippet}
-          </EmptyState>
-        {:else}
-          <EmptyState
-            icon="inventory"
-            align="start"
-            title="No stock items yet"
-            description="Add what you buy and use: flour by the bag, paneer by the kg, cans by the case. Recipes on your dishes then take from it."
-          >
-            {#snippet actions()}
-              {#if access.manage}<Button onclick={() => setParams({ new: '1' }, false)}
-                  ><Icon name="plus" size={16} />Add item</Button
-                >{/if}
-            {/snippet}
-          </EmptyState>
-        {/if}
-      {:else if list.data}
-        <div class="overflow-x-auto max-md:hidden">
-          <table
-            class={cn('w-full border-collapse text-[0.875rem]', list.isFetching && 'opacity-70')}
-          >
-            <caption class="sr-only">Stock items</caption>
-            <thead>
-              <tr class="border-b text-left text-[0.75rem] text-muted-foreground">
-                <th scope="col" class="py-2 pr-3 font-medium">Name</th>
-                <th scope="col" class="py-2 pr-3 font-medium max-xl:hidden">Category</th>
-                <th scope="col" class="py-2 pr-3 text-right font-medium">On hand</th>
-                <th scope="col" class="py-2 pr-3 text-right font-medium">Low below</th>
-                <th scope="col" class="py-2 pr-3 text-right font-medium">Days left</th>
-                {#if access.seeCost}
-                  <th scope="col" class="py-2 pr-3 text-right font-medium max-lg:hidden"
-                    >Avg cost</th
-                  >
-                  <th scope="col" class="py-2 pr-3 text-right font-medium max-xl:hidden">Value</th>
-                {/if}
-                <th scope="col" class="py-2 font-medium">Status</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y">
-              {#each list.data.items as row (row.id)}
-                {@const st = stockStatus(row.status, row.trackStock)}
-                <tr
-                  class={cn(
-                    'transition-colors hover:bg-muted/50',
-                    openId === row.id && 'bg-muted/60',
-                  )}
+      <SectionView
+        state={listSection}
+        noun="stock"
+        featureLabel="Inventory"
+        {featureHref}
+        onRetry={() => list.refetch()}
+        retrying={list.isFetching}
+      >
+        {#snippet loading()}
+          <div class="divide-y border-y">
+            {#each [0, 1, 2, 3, 4, 5, 6] as i (i)}
+              <div class="flex items-center gap-4 py-3.5">
+                <Skeleton class="h-4 w-40" /><Skeleton class="h-4 w-24 max-xl:hidden" /><Skeleton
+                  class="ml-auto h-4 w-16"
+                /><Skeleton class="h-4 w-14 max-md:hidden" /><Skeleton
+                  class="h-5 w-20 rounded-full"
+                />
+              </div>
+            {/each}
+          </div>
+        {/snippet}
+        {#snippet empty()}
+          {#if filtered}
+            <EmptyState
+              icon="inventory"
+              align="start"
+              title="Nothing matches"
+              description="Try another tab or clear the filters."
+            >
+              {#snippet actions()}
+                <Button
+                  variant="outline"
+                  onclick={() => (
+                    (search = ''),
+                    setParams({ status: null, category: null, kind: null, q: null })
+                  )}>Clear filters</Button
                 >
-                  <td class="py-1.5 pr-3">
-                    <Button
-                      variant="ghost"
-                      class="h-auto min-h-11 flex-col items-start justify-center gap-0 px-2 py-1.5 text-left font-medium text-foreground"
-                      onclick={() => setParams({ item: row.id, new: null }, false)}
-                    >
-                      <span>{row.name}</span>
-                      <span class="text-xs font-normal text-muted-foreground">
-                        {row.sku}{row.kind !== 'raw' ? ` · ${kindLabel(row.kind)}` : ''}
-                      </span>
-                    </Button>
-                  </td>
-                  <td class="py-3 pr-3 text-muted-foreground max-xl:hidden"
-                    >{categoryLabel(row.category)}</td
-                  >
-                  <td class="py-3 pr-3 text-right font-medium text-foreground tabular-nums"
-                    >{row.trackStock ? qty(row.stockBase, row.baseUnit, row.displayUnit) : '—'}</td
-                  >
-                  <td class="py-3 pr-3 text-right text-muted-foreground tabular-nums"
-                    >{row.trackStock ? qty(row.parBase, row.baseUnit, row.displayUnit) : '—'}</td
-                  >
-                  <td class="py-3 pr-3 text-right text-muted-foreground tabular-nums"
-                    >{daysLeftLabel(row.daysLeft)}</td
-                  >
+              {/snippet}
+            </EmptyState>
+          {:else}
+            <EmptyState
+              icon="inventory"
+              align="start"
+              title="No stock items yet"
+              description="Add what you buy and use: flour by the bag, paneer by the kg, cans by the case. Recipes on your dishes then take from it."
+            >
+              {#snippet actions()}
+                {#if access.manage}<Button onclick={() => setParams({ new: '1' }, false)}
+                    ><Icon name="plus" size={16} />Add item</Button
+                  >{/if}
+              {/snippet}
+            </EmptyState>
+          {/if}
+        {/snippet}
+        {#snippet data(d)}
+          <div class="overflow-x-auto max-md:hidden">
+            <table
+              class={cn('w-full border-collapse text-[0.875rem]', list.isFetching && 'opacity-70')}
+            >
+              <caption class="sr-only">Stock items</caption>
+              <thead>
+                <tr class="border-b text-left text-[0.75rem] text-muted-foreground">
+                  <th scope="col" class="py-2 pr-3 font-medium">Name</th>
+                  <th scope="col" class="py-2 pr-3 font-medium max-xl:hidden">Category</th>
+                  <th scope="col" class="py-2 pr-3 text-right font-medium">On hand</th>
+                  <th scope="col" class="py-2 pr-3 text-right font-medium">Low below</th>
+                  <th scope="col" class="py-2 pr-3 text-right font-medium">Days left</th>
                   {#if access.seeCost}
-                    <td
-                      class="py-3 pr-3 text-right text-muted-foreground tabular-nums max-lg:hidden"
-                      >{unitCostLabel(
-                        row.avgCostBase,
-                        row.displayUnit,
-                        row.baseUnit,
-                        p.currency,
-                      )}</td
+                    <th scope="col" class="py-2 pr-3 text-right font-medium max-lg:hidden"
+                      >Avg cost</th
                     >
-                    <td class="py-3 pr-3 text-right text-foreground tabular-nums max-xl:hidden"
-                      >{row.value ? signedMoneyLabel(row.value, p.currency) : '—'}</td
+                    <th scope="col" class="py-2 pr-3 text-right font-medium max-xl:hidden">Value</th
                     >
                   {/if}
-                  <td class="py-3">
-                    {#if st.hint}
-                      <Tooltip content={st.hint}>
-                        {#snippet trigger(props)}<Button
-                            {...props}
-                            variant="ghost"
-                            size="sm"
-                            class="h-auto px-0 py-0 hover:bg-transparent"
-                            aria-label="{st.label}: {st.hint}"
-                            ><Badge tone={st.tone}>{st.label}</Badge></Button
-                          >{/snippet}
-                      </Tooltip>
-                    {:else}
-                      <Badge tone={st.tone}>{st.label}</Badge>
-                    {/if}
-                  </td>
+                  <th scope="col" class="py-2 font-medium">Status</th>
                 </tr>
-              {/each}
-            </tbody>
-          </table>
-        </div>
-        <ul class="divide-y border-y md:hidden" aria-label="Stock items">
-          {#each list.data.items as row (row.id)}
-            {@const st = stockStatus(row.status, row.trackStock)}
-            <li>
-              <Button
-                variant="ghost"
-                class="h-auto w-full justify-between gap-3 rounded-none px-1 py-3 text-left font-normal"
-                onclick={() => setParams({ item: row.id, new: null }, false)}
-              >
-                <span class="flex min-w-0 flex-col gap-1">
-                  <span class="truncate text-[0.9375rem] font-medium text-foreground tabular-nums">
-                    {row.name}{row.trackStock
-                      ? ` · ${qty(row.stockBase, row.baseUnit, row.displayUnit)}`
-                      : ''}
+              </thead>
+              <tbody class="divide-y">
+                {#each d.items as row (row.id)}
+                  {@const st = stockStatus(row.status, row.trackStock)}
+                  <tr
+                    class={cn(
+                      'transition-colors hover:bg-muted/50',
+                      openId === row.id && 'bg-muted/60',
+                    )}
+                  >
+                    <td class="py-1.5 pr-3">
+                      <Button
+                        variant="ghost"
+                        class="h-auto min-h-11 flex-col items-start justify-center gap-0 px-2 py-1.5 text-left font-medium text-foreground"
+                        onclick={() => setParams({ item: row.id, new: null }, false)}
+                      >
+                        <span>{row.name}</span>
+                        <span class="text-xs font-normal text-muted-foreground">
+                          {row.sku}{row.kind !== 'raw' ? ` · ${kindLabel(row.kind)}` : ''}
+                        </span>
+                      </Button>
+                    </td>
+                    <td class="py-3 pr-3 text-muted-foreground max-xl:hidden"
+                      >{categoryLabel(row.category)}</td
+                    >
+                    <td class="py-3 pr-3 text-right font-medium text-foreground tabular-nums"
+                      >{row.trackStock
+                        ? qty(row.stockBase, row.baseUnit, row.displayUnit)
+                        : '—'}</td
+                    >
+                    <td class="py-3 pr-3 text-right text-muted-foreground tabular-nums"
+                      >{row.trackStock ? qty(row.parBase, row.baseUnit, row.displayUnit) : '—'}</td
+                    >
+                    <td class="py-3 pr-3 text-right text-muted-foreground tabular-nums"
+                      >{daysLeftLabel(row.daysLeft)}</td
+                    >
+                    {#if access.seeCost}
+                      <td
+                        class="py-3 pr-3 text-right text-muted-foreground tabular-nums max-lg:hidden"
+                        >{unitCostLabel(
+                          row.avgCostBase,
+                          row.displayUnit,
+                          row.baseUnit,
+                          p.currency,
+                        )}</td
+                      >
+                      <td class="py-3 pr-3 text-right text-foreground tabular-nums max-xl:hidden"
+                        >{row.value ? signedMoneyLabel(row.value, p.currency) : '—'}</td
+                      >
+                    {/if}
+                    <td class="py-3">
+                      {#if st.hint}
+                        <Tooltip content={st.hint}>
+                          {#snippet trigger(props)}<Button
+                              {...props}
+                              variant="ghost"
+                              size="sm"
+                              class="h-auto min-h-11 px-0 hover:bg-transparent"
+                              aria-label="{st.label}: {st.hint}"
+                              ><Badge tone={st.tone}>{st.label}</Badge></Button
+                            >{/snippet}
+                        </Tooltip>
+                      {:else}
+                        <Badge tone={st.tone}>{st.label}</Badge>
+                      {/if}
+                    </td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          </div>
+          <ul class="divide-y border-y md:hidden" aria-label="Stock items">
+            {#each d.items as row (row.id)}
+              {@const st = stockStatus(row.status, row.trackStock)}
+              <li>
+                <Button
+                  variant="ghost"
+                  class="h-auto w-full justify-between gap-3 rounded-none px-1 py-3 text-left font-normal"
+                  onclick={() => setParams({ item: row.id, new: null }, false)}
+                >
+                  <span class="flex min-w-0 flex-col gap-1">
+                    <span
+                      class="truncate text-[0.9375rem] font-medium text-foreground tabular-nums"
+                    >
+                      {row.name}{row.trackStock
+                        ? ` · ${qty(row.stockBase, row.baseUnit, row.displayUnit)}`
+                        : ''}
+                    </span>
+                    <Badge tone={st.tone} class="self-start">{st.label}</Badge>
                   </span>
-                  <Badge tone={st.tone} class="self-start">{st.label}</Badge>
-                </span>
-                <span class="shrink-0 text-right text-sm text-muted-foreground tabular-nums">
-                  {daysLeftLabel(row.daysLeft)}{row.daysLeft ? ' left' : ''}
-                </span>
-              </Button>
-            </li>
-          {/each}
-        </ul>
-        {#if total > PAGE_SIZE}
-          <nav
-            class="flex items-center justify-between gap-3 text-[0.8125rem] text-muted-foreground"
-            aria-label="Pages"
-          >
-            <span class="tabular-nums" role="status">{firstRow}–{lastRow} of {total}</span>
-            <span class="flex gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={pageNo <= 1}
-                onclick={() => setParams({ page: pageNo - 1 > 1 ? String(pageNo - 1) : null })}
-              >
-                <Icon name="chevron-left" size={16} />Previous
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={lastRow >= total}
-                onclick={() => setParams({ page: String(pageNo + 1) })}
-              >
-                Next<Icon name="chevron-right" size={16} />
-              </Button>
-            </span>
-          </nav>
-        {/if}
-      {/if}
+                  <span class="shrink-0 text-right text-sm text-muted-foreground tabular-nums">
+                    {daysLeftLabel(row.daysLeft)}{row.daysLeft ? ' left' : ''}
+                  </span>
+                </Button>
+              </li>
+            {/each}
+          </ul>
+          {#if total > PAGE_SIZE}
+            <nav
+              class="flex items-center justify-between gap-3 text-[0.8125rem] text-muted-foreground"
+              aria-label="Pages"
+            >
+              <span class="tabular-nums" role="status">{firstRow}–{lastRow} of {total}</span>
+              <span class="flex gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={pageNo <= 1}
+                  onclick={() => setParams({ page: pageNo - 1 > 1 ? String(pageNo - 1) : null })}
+                >
+                  <Icon name="chevron-left" size={16} />Previous
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={lastRow >= total}
+                  onclick={() => setParams({ page: String(pageNo + 1) })}
+                >
+                  Next<Icon name="chevron-right" size={16} />
+                </Button>
+              </span>
+            </nav>
+          {/if}
+        {/snippet}
+      </SectionView>
     </section>
   </div>
 

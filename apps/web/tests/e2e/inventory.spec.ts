@@ -289,3 +289,7 @@ test('with the feature off the page says so', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Inventory is turned off' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Open Features' })).toBeVisible();
 });
+
+// The menu ↔ stock coupling cases (catalog recipes, POS, storefront) run in
+// this file too, after the stock screens: one inventory spec, two seeds.
+import './inventory-coupling.cases';

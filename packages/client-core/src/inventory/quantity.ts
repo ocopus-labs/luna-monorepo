@@ -88,7 +88,7 @@ export function formatQuantity(
     const big = baseUnit === 'g' ? 'kg' : 'L';
     const small = baseUnit === 'g' ? 'g' : 'ml';
     const wantsBig = unit === 'kg' || unit === 'l';
-    if (wantsBig && (options.fixedUnit || abs >= 1000n * SCALE)) {
+    if (wantsBig && (options.fixedUnit || abs === 0n || abs >= 1000n * SCALE)) {
       return `${group(milliToString(divMilli(milli, 1000n), 3, true))}${label(big)}`;
     }
     if (unit === 'mg') return `${group(milliToString(milli * 1000n, 0, true))}${label('mg')}`;
@@ -169,4 +169,23 @@ export function previewOnHand(
 export function isNegative(base: string | null | undefined): boolean {
   const m = toMilli(base);
   return m !== null && m < 0n;
+}
+
+/**
+ * A decimal entry ("9.855") as the JSON number the inventory DTOs take,
+ * exact to 3 dp through `toMilli`. Throws on anything that isn't a decimal,
+ * so validate first. The one place a quantity becomes a number.
+ */
+export function qtyForWire(value: string): number {
+  const milli = toMilli(value.trim());
+  if (milli === null) throw new RangeError(`Not a quantity: ${value}`);
+  return Number(milli) / 1000;
+}
+
+/** Compare a decimal entry with a decimal bound (null if it isn't a number). */
+export function compareQty(value: string, bound: string): -1 | 0 | 1 | null {
+  const a = toMilli(value.trim());
+  const b = toMilli(bound);
+  if (a === null || b === null) return null;
+  return a < b ? -1 : a > b ? 1 : 0;
 }

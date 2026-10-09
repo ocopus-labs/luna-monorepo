@@ -7,6 +7,8 @@ import {
   stockStateMap,
   stockStateOf,
   toMilli,
+  qtyForWire,
+  compareQty,
 } from '../src/index';
 
 describe('formatQuantity (inventory-brief §9.5)', () => {
@@ -14,6 +16,7 @@ describe('formatQuantity (inventory-brief §9.5)', () => {
     expect(formatQuantity('4780.000', 'g', 'kg')).toBe('4.78 kg');
     expect(formatQuantity('9855', 'g', 'kg')).toBe('9.855 kg');
     expect(formatQuantity('750.000', 'g', 'kg')).toBe('750 g');
+    expect(formatQuantity('0.000', 'ml', 'l')).toBe('0 L');
     expect(formatQuantity('1500', 'ml', 'l')).toBe('1.5 L');
     expect(formatQuantity('184320000', 'g', 'kg')).toBe('1,84,320 kg');
   });
@@ -90,5 +93,23 @@ describe('entry units and stock states', () => {
     expect(stockStateOf(map, 'm1', 'o1')?.state).toBe('low');
     expect(stockStateOf(map, 'm2', 'lib')?.state).toBe('out');
     expect(stockStateOf(map, 'm2')).toBeUndefined();
+  });
+});
+
+describe('qtyForWire', () => {
+  it('turns a decimal entry into the exact JSON number', () => {
+    expect(qtyForWire('9.855')).toBe(9.855);
+    expect(qtyForWire(' 0.1 ')).toBe(0.1);
+    expect(qtyForWire('120')).toBe(120);
+    expect(qtyForWire('0.0005')).toBe(0.001);
+  });
+  it('refuses anything that is not a decimal', () => {
+    expect(() => qtyForWire('1e3')).toThrow(RangeError);
+    expect(() => qtyForWire('')).toThrow(RangeError);
+  });
+  it('compares entries without floats', () => {
+    expect(compareQty('100.000', '100')).toBe(0);
+    expect(compareQty('0.5', '1')).toBe(-1);
+    expect(compareQty('x', '1')).toBeNull();
   });
 });

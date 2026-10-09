@@ -11,7 +11,7 @@
     type RecipeLineDraft,
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
-  import { INVENTORY_KIND_LABELS, type InventoryKind } from '@ocopus/domain';
+  import { kindLabel } from '$lib/inventory/format';
   import { Button, Combobox, Field, IconButton, Input, Select } from '@ocopus/ui';
   import { browserStaffClient } from '$lib/session/staff';
 
@@ -59,7 +59,6 @@
     enabled: browser && !readOnly,
     staleTime: 15_000,
   }));
-  const kindLabel = (k: string) => INVENTORY_KIND_LABELS[k as InventoryKind]?.label ?? k;
   const options = $derived(
     (candidates.data?.items ?? [])
       .filter((i) => !lines.some((l) => l.inventoryItemId === i.id))
@@ -103,6 +102,7 @@
               placeholder="0"
               class="text-right tabular-nums"
               disabled={readOnly}
+              aria-describedby={err ? `recipe-err-${line.key}` : undefined}
               oninput={() => onChange?.()}
             />
           </Field.Root>
@@ -140,7 +140,7 @@
                   <Button
                     variant="link"
                     size="sm"
-                    class="h-auto min-h-6 px-0 text-xs"
+                    class="h-auto min-h-6 px-0 text-xs after:-inset-x-1 after:-inset-y-2.5"
                     onclick={() => {
                       line.fullYield = !line.fullYield;
                       onChange?.();
@@ -149,7 +149,9 @@
                 {/if}
               </span>
             {/if}
-            {#if err}<span class="text-xs text-destructive" role="alert">{err}</span>{/if}
+            {#if err}<span id="recipe-err-{line.key}" class="text-xs text-destructive" role="alert"
+                >{err}</span
+              >{/if}
           </div>
           {#if seeCost}
             <span
@@ -181,7 +183,11 @@
         {options}
         bind:value={pick}
         placeholder="Add ingredient"
-        emptyText={candidates.isPending ? 'Searching…' : 'No ingredients match'}
+        emptyText={candidates.isError
+          ? 'Couldn’t search ingredients. Type again to retry.'
+          : candidates.isPending
+            ? 'Searching…'
+            : 'No ingredients match'}
         onSearch={(q) => (query = q.trim())}
         onValueChange={(v) => v && add(v)}
       />

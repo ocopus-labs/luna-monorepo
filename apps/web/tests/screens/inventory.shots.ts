@@ -258,3 +258,6 @@ test('inventory screens', async ({ browser }) => {
     await shoot(browser, list, ctx, emails[who]);
   }
 });
+
+// inv06–inv10 (catalog recipes, POS, storefront) live beside it.
+import './inventory-coupling.cases';
