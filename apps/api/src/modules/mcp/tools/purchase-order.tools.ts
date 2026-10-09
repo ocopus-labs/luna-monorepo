@@ -2,6 +2,13 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { McpContext } from '../interfaces';
 
+/** An agent acts as its key's owner; scopes and permissions gate the tools. */
+const agentActor = (ctx: McpContext) => ({
+  userId: ctx.userId,
+  name: ctx.userName,
+  role: null,
+});
+
 export function registerPurchaseOrderTools(server: McpServer, ctx: McpContext) {
   if (!ctx.hasScope('purchase-orders')) return;
 
@@ -82,8 +89,14 @@ export function registerPurchaseOrderTools(server: McpServer, ctx: McpContext) {
       'create-purchase-order',
       'Create a draft purchase order for a supplier with one or more inventory line items',
       {
-        supplierId: z.string().describe('The supplier UUID'),
-        orderDate: z.string().describe('Order date as an ISO date string'),
+        supplierId: z
+          .string()
+          .optional()
+          .describe('The supplier UUID (an active supplier; needed to send)'),
+        orderDate: z
+          .string()
+          .optional()
+          .describe('Order date (YYYY-MM-DD, business time zone); default today'),
         expectedDate: z
           .string()
           .optional()
@@ -94,7 +107,15 @@ export function registerPurchaseOrderTools(server: McpServer, ctx: McpContext) {
             z.object({
               inventoryItemId: z.string().describe('The inventory item UUID'),
               quantity: z.number().min(0.001).describe('Quantity ordered'),
-              unitPrice: z.number().min(0).describe('Price per unit'),
+              unit: z
+                .string()
+                .optional()
+                .describe('Purchase unit (kg, pc, or a custom unit like Bag)'),
+              unitPrice: z
+                .number()
+                .min(0)
+                .optional()
+                .describe('Price per unit; default the average cost'),
             }),
           )
           .min(1)
@@ -104,7 +125,7 @@ export function registerPurchaseOrderTools(server: McpServer, ctx: McpContext) {
         const result = await ctx.purchaseOrderService.create(
           ctx.businessId,
           { supplierId, orderDate, expectedDate, notes, items },
-          ctx.userId,
+          agentActor(ctx),
         );
         await ctx.audit('purchase_order.create', 'purchase_order', null, {
           supplierId,
@@ -126,7 +147,7 @@ export function registerPurchaseOrderTools(server: McpServer, ctx: McpContext) {
         const result = await ctx.purchaseOrderService.markSent(
           ctx.businessId,
           poId,
-          ctx.userId,
+          agentActor(ctx),
         );
         await ctx.audit('purchase_order.mark_sent', 'purchase_order', poId);
         return {
@@ -153,7 +174,7 @@ export function registerPurchaseOrderTools(server: McpServer, ctx: McpContext) {
         const result = await ctx.purchaseOrderService.upsertAutoReorderRule(
           ctx.businessId,
           { inventoryItemId, reorderPoint, reorderQuantity },
-          ctx.userId,
+          agentActor(ctx),
         );
         await ctx.audit(
           'purchase_order.upsert_auto_reorder_rule',
@@ -183,7 +204,12 @@ export function registerPurchaseOrderTools(server: McpServer, ctx: McpContext) {
               receivedQuantity: z
                 .number()
                 .min(0.001)
-                .describe('Quantity actually received'),
+                .describe('Quantity actually received, in the line unit'),
+              reasonCode: z
+                .enum(['pack_size', 'weighed_heavier', 'supplier_extra', 'other'])
+                .optional()
+                .describe('Required when more arrived than the tolerance allows'),
+              note: z.string().max(500).optional().describe('Required for other'),
             }),
           )
           .min(1)
@@ -194,8 +220,7 @@ export function registerPurchaseOrderTools(server: McpServer, ctx: McpContext) {
           ctx.businessId,
           poId,
           { items },
-          ctx.userId,
-          ctx.userName,
+          agentActor(ctx),
         );
         await ctx.audit(
           'purchase_order.receive_items',
@@ -221,7 +246,7 @@ export function registerPurchaseOrderTools(server: McpServer, ctx: McpContext) {
         const result = await ctx.purchaseOrderService.cancel(
           ctx.businessId,
           poId,
-          ctx.userId,
+          agentActor(ctx),
         );
         await ctx.audit('purchase_order.cancel', 'purchase_order', poId);
         return {

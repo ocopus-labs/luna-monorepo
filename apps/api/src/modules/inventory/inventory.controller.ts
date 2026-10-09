@@ -7,6 +7,7 @@ import {
   HttpStatus,
   NotFoundException,
   Param,
+  PayloadTooLargeException,
   Patch,
   Post,
   Put,
@@ -73,6 +74,10 @@ import { emitCatalogStockState } from 'src/lib/events/inventory.events';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { businessFinanceContext } from 'src/lib/common/utils/finance-range.util';
 import { formatDateOnlyInTz } from 'src/lib/common/utils/date.util';
+import { dec, unitFactor } from 'src/lib/inventory';
+
+/** Rows one CSV export may hold (BE-INV-28). */
+const INVENTORY_EXPORT_MAX_ROWS = 10_000;
 
 const MANAGERS = [
   USER_ROLES.SUPER_ADMIN,
@@ -157,6 +162,12 @@ export class InventoryController {
     );
   }
 
+  /**
+   * CSV of the stock list (BE-INV-28): MGR+ and ACCOUNTANT. On hand in the
+   * base unit and in the display unit; value from the server (on hand ×
+   * average, half-up to the paisa). More rows than the cap is a 413
+   * `EXPORT_TOO_LARGE` (narrow by category or status), never a silent cut.
+   */
   @Get('export')
   @ApiProduces('text/csv')
   @ApiOkResponse({ schema: { type: 'string' }, description: 'CSV' })
@@ -165,14 +176,29 @@ export class InventoryController {
     @Param('businessId') businessId: string,
     @Res() res: Response,
     @Query() query: InventoryExportQueryDto,
+    @Session() session: UserSession,
+    @Req() req: InventoryRequest,
   ) {
     const { timeZone } = await businessFinanceContext(this.prisma, businessId);
     const { category, status } = query;
-    const { items } = await this.inventoryService.findAll(
+    const { items, total } = await this.inventoryService.findAll(
       businessId,
-      { category, status, isActive: true, limit: 10000, offset: 0 },
+      {
+        category,
+        status,
+        isActive: true,
+        limit: INVENTORY_EXPORT_MAX_ROWS + 1,
+        offset: 0,
+      },
       true,
     );
+    if (total > INVENTORY_EXPORT_MAX_ROWS) {
+      throw new PayloadTooLargeException({
+        code: 'EXPORT_TOO_LARGE',
+        message: `That's ${total} items, more than the ${INVENTORY_EXPORT_MAX_ROWS} one export holds. Export by category or status.`,
+        details: { limit: INVENTORY_EXPORT_MAX_ROWS, rows: total },
+      });
+    }
     const headers = [
       'SKU',
       'Name',
@@ -180,24 +206,46 @@ export class InventoryController {
       'Kind',
       'On hand',
       'Base unit',
+      'On hand (display unit)',
+      'Display unit',
       'Par',
       'Avg cost per base unit',
       'Value',
       'Status',
     ];
-    const rows = items.map((item) => [
-      item.sku,
-      item.name,
-      item.category,
-      item.kind,
-      item.stockBase,
-      item.baseUnit,
-      item.parBase,
-      item.avgCostBase ?? '',
-      item.value ?? '',
-      item.status,
-    ]);
+    const rows = items.map((item) => {
+      const factor = unitFactor(
+        item.displayUnit,
+        item.baseUnit,
+        item.units.map((u) => ({ name: u.name, factorBase: u.factorBase })),
+      );
+      return [
+        item.sku,
+        item.name,
+        item.category,
+        item.kind,
+        item.stockBase,
+        item.baseUnit,
+        factor ? dec(item.stockBase).div(factor).toDecimalPlaces(3).toFixed(3) : '',
+        item.displayUnit,
+        item.parBase,
+        item.avgCostBase ?? '',
+        item.value ?? '',
+        item.status,
+      ];
+    });
     const csv = generateCsv(headers, rows);
+    await this.prisma.auditLog.create({
+      data: {
+        restaurantId: businessId,
+        userId: session.user.id,
+        action: 'inventory.export',
+        resource: 'inventory_export',
+        details: { rows: rows.length, category: category ?? null, status: status ?? null } as object,
+        ipAddress: req?.ip,
+        userAgent: req?.headers?.['user-agent'],
+      },
+    });
     res.set({
       'Content-Type': 'text/csv',
       // The business's own date, not UTC's (BE-INV-23).
@@ -333,13 +381,14 @@ export class InventoryController {
   ) {
     const result = await this.inventoryService.scanReceive(
       businessId,
-      dto.items,
+      dto,
       actorOf(session, req),
     );
     return {
-      message: `Received ${result.received} item(s)${result.errors.length > 0 ? ` with ${result.errors.length} error(s)` : ''}`,
-      received: result.received,
-      errors: result.errors,
+      message: result.idempotentReplay
+        ? 'Already received'
+        : `Received ${result.received} item(s)${result.errors.length > 0 ? ` with ${result.errors.length} error(s)` : ''}`,
+      ...result,
     };
   }
 

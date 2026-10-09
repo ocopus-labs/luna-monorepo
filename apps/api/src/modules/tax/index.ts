@@ -26,3 +26,4 @@ export {
   invoiceWindowWhere,
   assertWithinExportLimit,
 } from './utils/return-data';
+export { validateRegistrationNumber } from './utils/tax-validators';

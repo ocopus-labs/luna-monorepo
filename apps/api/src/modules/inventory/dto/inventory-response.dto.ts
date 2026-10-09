@@ -136,6 +136,9 @@ export class UsedInRowDto {
   optionId: string | null;
   optionName: string | null;
   mode: string;
+  /** A prep item made from this ingredient (owner `prep_item`). */
+  prepItemId: string | null;
+  prepItemName: string | null;
   qty: string;
   unit: string;
   qtyBase: string;
@@ -171,6 +174,9 @@ export class InventorySettingsResponseDto {
   requireApprovalOutsideTolerance: boolean;
   blindCountsForStaff: boolean;
   receivingToleranceEnforced: boolean;
+  receivingTolerancePct: number;
+  receivingOverMaxPct: number;
+  prepYieldTolerancePct: number;
   varianceTargetPct: number;
   ownerNotifyValue: number;
   /** Business overrides only; a group left out uses the §9.2 default. */
@@ -308,8 +314,12 @@ export class RecomputeAvailabilityResponseDto {
 
 export class ScanReceiveResponseDto {
   message: string;
+  /** Scans posted. */
   received: number;
+  /** Barcodes with no active item ("No item found for barcode: …"). */
   errors: string[];
+  /** A retry with the same key: nothing new was posted. */
+  idempotentReplay?: boolean;
 }
 
 export class InventoryMessageResponseDto {
