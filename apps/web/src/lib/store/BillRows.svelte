@@ -60,13 +60,17 @@
         <dt class="text-muted-foreground">GST and taxes</dt>
         <dd class="tabular-nums">{money(p.taxAmount, currency)}</dd>
       </div>
-      <div class="mt-1 flex justify-between gap-4 border-t border-border pt-3 text-base font-semibold">
+      <div
+        class="mt-1 flex justify-between gap-4 border-t border-border pt-3 text-base font-semibold"
+      >
         <dt>To pay</dt>
         <dd class="tabular-nums">{money(p.total, currency)}</dd>
       </div>
     </dl>
   {:else if status === 'error'}
-    <div class={cn('flex items-center justify-between gap-3 rounded-xl bg-muted px-4 py-3 text-sm')}>
+    <div
+      class={cn('flex items-center justify-between gap-3 rounded-xl bg-muted px-4 py-3 text-sm')}
+    >
       <div>
         <p class="font-medium">Total unavailable</p>
         {#if error}<p class="mt-0.5 text-muted-foreground">{error}</p>{/if}
@@ -76,7 +80,9 @@
   {:else}
     <div class="flex flex-col gap-3" aria-busy="true" aria-label="Working out your total">
       {#each [0, 1, 2] as i (i)}
-        <div class="flex justify-between"><Skeleton class="h-4 w-24" /><Skeleton class="h-4 w-16" /></div>
+        <div class="flex justify-between">
+          <Skeleton class="h-4 w-24" /><Skeleton class="h-4 w-16" />
+        </div>
       {/each}
       <div class="flex justify-between border-t border-border pt-3">
         <Skeleton class="h-5 w-16" /><Skeleton class="h-5 w-20" />

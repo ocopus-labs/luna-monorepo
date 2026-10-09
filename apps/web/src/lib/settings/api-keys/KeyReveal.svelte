@@ -31,7 +31,8 @@
         onclick={() => (shown = !shown)}
       />
     </div>
-    <Field.Description>You won't see this key again. Store it somewhere safe now.</Field.Description>
+    <Field.Description>You won't see this key again. Store it somewhere safe now.</Field.Description
+    >
   </Field.Root>
   <CopyButton {value} label="Copy key" variant="outline" />
 </div>

@@ -23,17 +23,21 @@ export function classifyWrite(failure: unknown): WriteFailure {
   if (failure instanceof ApiError) {
     const code = failure.code;
     if (code === 'ORDER_ALREADY_DECIDED') {
-      const rejecting = (failure.details as { rejecting?: unknown } | undefined)?.rejecting === true;
+      const rejecting =
+        (failure.details as { rejecting?: unknown } | undefined)?.rejecting === true;
       return {
         kind: 'decided',
-        message: rejecting ? 'Another manager is rejecting this order and refunding it.' : 'Already handled by another manager.',
+        message: rejecting
+          ? 'Another manager is rejecting this order and refunding it.'
+          : 'Already handled by another manager.',
       };
     }
     if (code === 'REFUND_REQUIRED') return { kind: 'refund-required', message: presented.message };
     if (code === 'GATEWAY_REFUND_PENDING' || code === 'REFUND_IN_PROGRESS') {
       return { kind: 'refund-pending', message: presented.message };
     }
-    if (code === 'GATEWAY_REFUND_FAILED') return { kind: 'refund-failed', message: presented.message };
+    if (code === 'GATEWAY_REFUND_FAILED')
+      return { kind: 'refund-failed', message: presented.message };
     if (code === 'PAID_ORDER_EDIT_REQUIRES_MANAGER' || code === 'ORDER_APPROVAL_REQUIRES_MANAGER') {
       return {
         kind: 'manager',
@@ -44,7 +48,11 @@ export function classifyWrite(failure: unknown): WriteFailure {
       };
     }
     if (failure.status === 429) {
-      return { kind: 'rate-limited', message: presented.message, retryAfter: failure.retryAfterSeconds ?? 2 };
+      return {
+        kind: 'rate-limited',
+        message: presented.message,
+        retryAfter: failure.retryAfterSeconds ?? 2,
+      };
     }
     if (code === 'FEATURE_GRACE_READONLY') return { kind: 'read-only', message: presented.message };
     if (failure.status === 409) {

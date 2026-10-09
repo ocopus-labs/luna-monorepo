@@ -30,6 +30,18 @@ export interface InventoryAccess {
   readonly editRecipes: boolean;
   /** May switch the feature on (owners, Settings → Features). */
   readonly canEnableFeature: boolean;
+  /** Counts list and detail (STAFF+, ACCOUNTANT read). */
+  readonly counts: boolean;
+  /** Start or cancel a count (MANAGER+). */
+  readonly startCount: boolean;
+  /** Enter count lines and submit (STAFF+). */
+  readonly enterCount: boolean;
+  /** Post a count, approving its variances (MANAGER+). */
+  readonly postCount: boolean;
+  /** The variance report (OWN/FO/MGR/ACCT). */
+  readonly variance: boolean;
+  /** The wastage log (STAFF+, ₹ for cost roles). */
+  readonly wastage: boolean;
 }
 
 export interface InventoryPage {

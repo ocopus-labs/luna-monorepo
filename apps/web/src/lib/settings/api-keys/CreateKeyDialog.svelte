@@ -71,7 +71,11 @@
   const allScopes = $derived(selectable.length > 0 && selectable.every((s) => scopes.includes(s)));
 
   const errors = $derived({
-    name: !name.trim() ? 'Give the key a name.' : name.length > 100 ? 'Keep it to 100 characters.' : '',
+    name: !name.trim()
+      ? 'Give the key a name.'
+      : name.length > 100
+        ? 'Keep it to 100 characters.'
+        : '',
     scopes: scopes.length === 0 ? 'Choose at least one scope.' : '',
     permissions: permissions.length === 0 ? 'Choose at least one permission.' : '',
   });
@@ -99,7 +103,9 @@
     failure = null;
     try {
       const expiresAt =
-        expiry === 'never' ? undefined : new Date(Date.now() + Number(expiry) * 86_400_000).toISOString();
+        expiry === 'never'
+          ? undefined
+          : new Date(Date.now() + Number(expiry) * 86_400_000).toISOString();
       const created = await createApiKey(ws.client, ws.businessId, {
         name: name.trim(),
         scopes,
@@ -109,7 +115,8 @@
       rawKey = created.key;
       onCreated();
     } catch (error) {
-      failure = error instanceof ApiError ? toPresentedError(error).message : 'Something went wrong.';
+      failure =
+        error instanceof ApiError ? toPresentedError(error).message : 'Something went wrong.';
     } finally {
       busy = false;
     }
@@ -148,7 +155,9 @@
       />
     {:else if !grantable.data}
       <div class="flex flex-col gap-3" aria-busy="true">
-        <Skeleton class="h-11 w-full" /><Skeleton class="h-24 w-full" /><Skeleton class="h-24 w-full" />
+        <Skeleton class="h-11 w-full" /><Skeleton class="h-24 w-full" /><Skeleton
+          class="h-24 w-full"
+        />
       </div>
     {:else}
       <form class="flex flex-col gap-5" novalidate onsubmit={submit}>
@@ -218,22 +227,30 @@
           <div class="flex flex-col divide-y border-y">
             {#each groups as group (group.resource)}
               <div class="flex flex-col gap-1 py-2">
-                <p class="text-xs font-medium tracking-wide text-muted-foreground uppercase">{group.label}</p>
+                <p class="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                  {group.label}
+                </p>
                 <div class="flex flex-wrap gap-x-4">
                   {#each group.perms as perm (perm)}
                     <Field.Root orientation="horizontal" class="min-h-11 items-center gap-2">
                       <Checkbox
                         checked={permissions.includes(perm)}
-                        onCheckedChange={(v) => (permissions = toggle(permissions, perm, v === true))}
+                        onCheckedChange={(v) =>
+                          (permissions = toggle(permissions, perm, v === true))}
                       />
-                      <Field.Label class="text-sm font-normal">{perm.split(':')[1] ?? perm}</Field.Label>
+                      <Field.Label class="text-sm font-normal"
+                        >{perm.split(':')[1] ?? perm}</Field.Label
+                      >
                     </Field.Root>
                   {/each}
                 </div>
               </div>
             {/each}
           </div>
-          {#if shown.permissions}<p id="key-perms-error" class="text-sm font-medium text-destructive">
+          {#if shown.permissions}<p
+              id="key-perms-error"
+              class="text-sm font-medium text-destructive"
+            >
               {shown.permissions}
             </p>{/if}
         </fieldset>

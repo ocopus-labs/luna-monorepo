@@ -8,7 +8,18 @@
     type AssignableRole,
     type UserRole,
   } from '@ocopus/domain';
-  import { Alert, Button, Dialog, Field, Icon, Input, RadioGroup, Skeleton, Textarea, toast } from '@ocopus/ui';
+  import {
+    Alert,
+    Button,
+    Dialog,
+    Field,
+    Icon,
+    Input,
+    RadioGroup,
+    Skeleton,
+    Textarea,
+    toast,
+  } from '@ocopus/ui';
   import { goto } from '$app/navigation';
   import { errorCode, teamErrorMessage } from './errors';
   import { roleLabel } from './format';
@@ -41,7 +52,10 @@
   let errors = $state<{ email?: string; role?: string; form?: string; plan?: boolean }>({});
   let emailRef = $state<HTMLInputElement | null>(null);
 
-  const tree = createQuery(() => ({ ...permissionTreeQuery(w), enabled: open && access.permissionTree && customise }));
+  const tree = createQuery(() => ({
+    ...permissionTreeQuery(w),
+    enabled: open && access.permissionTree && customise,
+  }));
   const groups = $derived(tree.data ? permissionGroups(tree.data, role) : []);
   // What the inviter can hand out: their role's defaults (the API checks their effective set).
   const grantable = $derived(new Set(getRolePermissions(access.role as UserRole)));
@@ -70,7 +84,8 @@
     const value = email.trim().toLowerCase();
     if (!value) e.email = 'Enter their email address.';
     else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) e.email = 'Enter a valid email address.';
-    if (customise && selected.length === 0) e.form = 'Leave at least one permission on, or turn off "Customise access".';
+    if (customise && selected.length === 0)
+      e.form = 'Leave at least one permission on, or turn off "Customise access".';
     errors = e;
     if (e.email) emailRef?.focus();
     return Object.keys(e).length === 0;
@@ -95,9 +110,14 @@
       void goto('?view=invites', { replaceState: true, keepFocus: true, noScroll: true });
     } catch (failure) {
       const code = errorCode(failure);
-      const text = teamErrorMessage(failure, { role, permissionLabel: permissionLabeller(tree.data) });
-      if (code === 'TEAM_ALREADY_MEMBER' || code === 'TEAM_INVITATION_EXISTS') errors = { email: text };
-      else if (code === 'TEAM_ROLE_ESCALATION' || code === 'TEAM_FRANCHISE_OUTRANKS') errors = { role: text };
+      const text = teamErrorMessage(failure, {
+        role,
+        permissionLabel: permissionLabeller(tree.data),
+      });
+      if (code === 'TEAM_ALREADY_MEMBER' || code === 'TEAM_INVITATION_EXISTS')
+        errors = { email: text };
+      else if (code === 'TEAM_ROLE_ESCALATION' || code === 'TEAM_FRANCHISE_OUTRANKS')
+        errors = { role: text };
       else if (code === 'PLAN_LIMIT_REACHED') errors = { form: text, plan: true };
       else errors = { form: text };
     } finally {
@@ -107,11 +127,15 @@
 </script>
 
 <Dialog.Root bind:open>
-  <Dialog.Content class="flex max-h-[calc(100dvh-2rem)] w-[min(35rem,calc(100%-2rem))] flex-col gap-0 p-0 max-sm:h-dvh max-sm:max-h-dvh max-sm:w-full max-sm:rounded-none">
+  <Dialog.Content
+    class="flex max-h-[calc(100dvh-2rem)] w-[min(35rem,calc(100%-2rem))] flex-col gap-0 p-0 max-sm:h-dvh max-sm:max-h-dvh max-sm:w-full max-sm:rounded-none"
+  >
     <form class="flex min-h-0 flex-1 flex-col" onsubmit={submit} novalidate>
       <Dialog.Header class="px-6 pt-6 pb-2">
         <Dialog.Title>Invite to {w.page.businessName}</Dialog.Title>
-        <Dialog.Description>They get an email with a link to join. It works for 7 days.</Dialog.Description>
+        <Dialog.Description
+          >They get an email with a link to join. It works for 7 days.</Dialog.Description
+        >
       </Dialog.Header>
       <div class="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-6 py-4">
         <Field.Root invalid={!!errors.email}>
@@ -133,15 +157,24 @@
         <Field.Root invalid={!!errors.role}>
           <Field.Label>Role</Field.Label>
           {#if options.length === 1}
-            <Field.Description>Managers can invite staff. An owner invites managers and accountants.</Field.Description>
+            <Field.Description
+              >Managers can invite staff. An owner invites managers and accountants.</Field.Description
+            >
           {/if}
           <RadioGroup bind:value={role} {options} variant="card" />
           {#if errors.role}<Field.Error>{errors.role}</Field.Error>{/if}
         </Field.Root>
 
         <Field.Root>
-          <Field.Label>Message <span class="font-normal text-muted-foreground">(optional)</span></Field.Label>
-          <Textarea bind:value={message} rows={3} maxlength={TEAM_TEXT_MAX} placeholder="See you on Monday at 9." />
+          <Field.Label
+            >Message <span class="font-normal text-muted-foreground">(optional)</span></Field.Label
+          >
+          <Textarea
+            bind:value={message}
+            rows={3}
+            maxlength={TEAM_TEXT_MAX}
+            placeholder="See you on Monday at 9."
+          />
         </Field.Root>
 
         {#if access.permissionTree}
@@ -156,7 +189,9 @@
               <span class="flex flex-col items-start">
                 <span class="text-[0.875rem] font-medium text-foreground">Customise access</span>
                 <span class="text-[0.75rem] font-normal text-muted-foreground">
-                  {narrowed ? `${selected.length} of ${defaults.length} ${roleLabel(role)} permissions` : `All ${roleLabel(role)} permissions`}
+                  {narrowed
+                    ? `${selected.length} of ${defaults.length} ${roleLabel(role)} permissions`
+                    : `All ${roleLabel(role)} permissions`}
                 </span>
               </span>
               <Icon name={customise ? 'chevron-down' : 'chevron-right'} size={16} />
@@ -168,7 +203,12 @@
                 </div>
               {:else if tree.isError}
                 <Alert tone="destructive" title="Couldn’t load the permissions">
-                  {#snippet actions()}<Button type="button" variant="outline" size="sm" onclick={() => tree.refetch()}>Retry</Button>{/snippet}
+                  {#snippet actions()}<Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onclick={() => tree.refetch()}>Retry</Button
+                    >{/snippet}
                 </Alert>
               {:else}
                 <PermissionGroups
@@ -176,7 +216,9 @@
                   {selected}
                   {grantable}
                   onToggle={(key, on) =>
-                    (selected = on ? [...new Set([...selected, key])] : selected.filter((k) => k !== key))}
+                    (selected = on
+                      ? [...new Set([...selected, key])]
+                      : selected.filter((k) => k !== key))}
                 />
               {/if}
             {/if}
@@ -195,7 +237,9 @@
         {/if}
       </div>
       <Dialog.Footer class="flex-row gap-2 border-t px-6 py-4 sm:justify-end">
-        <Button type="button" variant="outline" class="max-sm:flex-1" onclick={() => (open = false)}>Cancel</Button>
+        <Button type="button" variant="outline" class="max-sm:flex-1" onclick={() => (open = false)}
+          >Cancel</Button
+        >
         <Button type="submit" class="max-sm:flex-1" loading={busy}>Send invite</Button>
       </Dialog.Footer>
     </form>

@@ -70,7 +70,9 @@
     try {
       await setOwnPin(w.client, w.page.businessId, pin, changing ? current : undefined);
       dialogOpen = false;
-      toast.success(changing ? 'PIN changed' : 'PIN set', { description: 'Use it to approve discounts at the till.' });
+      toast.success(changing ? 'PIN changed' : 'PIN set', {
+        description: 'Use it to approve discounts at the till.',
+      });
       await queryClient.invalidateQueries({ queryKey: teamKeys.pinStatus(w.page.businessId) });
     } catch (failure) {
       const code = errorCode(failure);
@@ -116,14 +118,20 @@
         <div class="flex flex-wrap items-center justify-between gap-3">
           <p class="text-[0.8125rem] text-muted-foreground">
             {#if status.data?.locked}
-              Locked after too many wrong PINs. Try again in 15 minutes, or ask an owner to reset it.
+              Locked after too many wrong PINs. Try again in 15 minutes, or ask an owner to reset
+              it.
             {:else if status.data?.set}
               PIN set on {setOn(status.data.setAt)}.
             {:else}
               No PIN: you can’t approve discounts at the till.
             {/if}
           </p>
-          <Button variant="outline" size="sm" onclick={() => (dialogOpen = true)} disabled={access.graceReadOnly}>
+          <Button
+            variant="outline"
+            size="sm"
+            onclick={() => (dialogOpen = true)}
+            disabled={access.graceReadOnly}
+          >
             {status.data?.set ? 'Change PIN' : 'Set PIN'}
           </Button>
         </div>
@@ -138,7 +146,12 @@
           {/if}
         </p>
         {#if canReset && member.pin.set}
-          <Button variant="outline" size="sm" onclick={() => (resetOpen = true)} disabled={access.graceReadOnly}>Reset PIN</Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onclick={() => (resetOpen = true)}
+            disabled={access.graceReadOnly}>Reset PIN</Button
+          >
         {/if}
       </div>
     {/if}
@@ -150,29 +163,61 @@
     <form class="flex flex-col gap-5" onsubmit={save} novalidate autocomplete="off">
       <Dialog.Header>
         <Dialog.Title>{changing ? 'Change your PIN' : 'Set your approval PIN'}</Dialog.Title>
-        <Dialog.Description>{PIN_LENGTH.min} to {PIN_LENGTH.max} digits. You enter it on the till to approve discounts.</Dialog.Description>
+        <Dialog.Description
+          >{PIN_LENGTH.min} to {PIN_LENGTH.max} digits. You enter it on the till to approve discounts.</Dialog.Description
+        >
       </Dialog.Header>
       {#if changing}
         <Field.Root invalid={!!errors.current}>
           <Field.Label>Current PIN</Field.Label>
-          <Input type="password" inputmode="numeric" autocomplete="current-password" maxlength={8} value={current} oninput={(e) => (current = e.currentTarget.value.replace(/\D/g, '').slice(0, 8))} />
+          <Input
+            type="password"
+            inputmode="numeric"
+            autocomplete="current-password"
+            maxlength={8}
+            value={current}
+            oninput={(e) => (current = e.currentTarget.value.replace(/\D/g, '').slice(0, 8))}
+          />
           {#if errors.current}<Field.Error>{errors.current}</Field.Error>{/if}
         </Field.Root>
       {/if}
       <Field.Root invalid={!!errors.pin}>
         <Field.Label>New PIN</Field.Label>
-        <Input type="password" inputmode="numeric" autocomplete="new-password" maxlength={PIN_LENGTH.max} value={pin} oninput={(e) => (pin = digits(e.currentTarget.value))} />
-        {#if errors.pin}<Field.Error>{errors.pin}</Field.Error>{:else}<Field.Description>Not 1111 or 1234: pick digits that aren’t a run.</Field.Description>{/if}
+        <Input
+          type="password"
+          inputmode="numeric"
+          autocomplete="new-password"
+          maxlength={PIN_LENGTH.max}
+          value={pin}
+          oninput={(e) => (pin = digits(e.currentTarget.value))}
+        />
+        {#if errors.pin}<Field.Error>{errors.pin}</Field.Error>{:else}<Field.Description
+            >Not 1111 or 1234: pick digits that aren’t a run.</Field.Description
+          >{/if}
       </Field.Root>
       <Field.Root invalid={!!errors.again}>
         <Field.Label>New PIN again</Field.Label>
-        <Input type="password" inputmode="numeric" autocomplete="new-password" maxlength={PIN_LENGTH.max} value={again} oninput={(e) => (again = digits(e.currentTarget.value))} />
+        <Input
+          type="password"
+          inputmode="numeric"
+          autocomplete="new-password"
+          maxlength={PIN_LENGTH.max}
+          value={again}
+          oninput={(e) => (again = digits(e.currentTarget.value))}
+        />
         {#if errors.again}<Field.Error>{errors.again}</Field.Error>{/if}
       </Field.Root>
       {#if errors.form}<Alert tone="destructive">{errors.form}</Alert>{/if}
       <Dialog.Footer class="flex-row gap-2 sm:justify-end">
-        <Button type="button" variant="outline" class="max-sm:flex-1" onclick={() => (dialogOpen = false)}>Cancel</Button>
-        <Button type="submit" class="max-sm:flex-1" loading={busy}>{changing ? 'Change PIN' : 'Set PIN'}</Button>
+        <Button
+          type="button"
+          variant="outline"
+          class="max-sm:flex-1"
+          onclick={() => (dialogOpen = false)}>Cancel</Button
+        >
+        <Button type="submit" class="max-sm:flex-1" loading={busy}
+          >{changing ? 'Change PIN' : 'Set PIN'}</Button
+        >
       </Dialog.Footer>
     </form>
   </Dialog.Content>

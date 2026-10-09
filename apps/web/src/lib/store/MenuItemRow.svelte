@@ -24,16 +24,11 @@
   let { item, currency, count, onAdd, onDecrease }: Props = $props();
 
   const customisable = $derived(item.groups.length > 0 || item.removals.length > 0);
-  const tag = $derived(
-    item.tags.find((t) => /best|popular|chef|new|spicy/i.test(t)) ?? null,
-  );
+  const tag = $derived(item.tags.find((t) => /best|popular|chef|new|spicy/i.test(t)) ?? null);
   const headingId = $derived(`item-${item.id}`);
 </script>
 
-<article
-  class="flex gap-4 py-5"
-  aria-labelledby={headingId}
->
+<article class="flex gap-4 py-5" aria-labelledby={headingId}>
   <div class="min-w-0 flex-1">
     <div class="flex min-h-4 items-center gap-2">
       <VegMark veg={item.veg} />
@@ -41,7 +36,10 @@
         <span class="text-xs font-medium tracking-wide text-primary capitalize">{tag}</span>
       {/if}
     </div>
-    <h3 id={headingId} class="mt-1.5 text-base leading-snug font-semibold text-pretty text-foreground">
+    <h3
+      id={headingId}
+      class="mt-1.5 text-base leading-snug font-semibold text-pretty text-foreground"
+    >
       {item.name}
     </h3>
     <p class="mt-1 text-[0.9375rem] font-medium text-foreground tabular-nums">
@@ -68,7 +66,10 @@
         decoding="async"
         width="112"
         height="112"
-        class={cn('size-28 rounded-xl bg-muted object-cover', !item.isAvailable && 'opacity-50 grayscale')}
+        class={cn(
+          'size-28 rounded-xl bg-muted object-cover',
+          !item.isAvailable && 'opacity-50 grayscale',
+        )}
       />
     {/if}
     <div class={cn('relative z-10 w-24', item.image && '-mt-5')}>

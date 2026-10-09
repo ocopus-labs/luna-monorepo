@@ -20,7 +20,11 @@ export function useSurfaceTheme(theme: () => 'dark' | 'light'): void {
  * the "Sound is blocked — tap to enable" control. Any tap on the page
  * unlocks (ORD-FR-58).
  */
-export function useAlertSounds(isMuted: () => boolean): { readonly engine: AlertSounds; readonly state: SoundState; unlock: () => Promise<void> } {
+export function useAlertSounds(isMuted: () => boolean): {
+  readonly engine: AlertSounds;
+  readonly state: SoundState;
+  unlock: () => Promise<void>;
+} {
   const engine = createAlertSounds({ isMuted });
   let state = $state<SoundState>(engine.state);
   $effect(() => {

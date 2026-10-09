@@ -38,7 +38,13 @@
     const e: typeof errors = {};
     if (!name.trim()) e.name = 'Enter a name.';
     const digits = phone.replace(/[^\d]/g, '');
-    const e164 = !digits ? null : /^[6-9]\d{9}$/.test(digits) ? `+91${digits}` : /^91[6-9]\d{9}$/.test(digits) ? `+${digits}` : 'invalid';
+    const e164 = !digits
+      ? null
+      : /^[6-9]\d{9}$/.test(digits)
+        ? `+91${digits}`
+        : /^91[6-9]\d{9}$/.test(digits)
+          ? `+${digits}`
+          : 'invalid';
     if (e164 === 'invalid') e.phone = 'Enter a 10-digit mobile number.';
     errors = e;
     if (Object.keys(e).length) return;
@@ -50,7 +56,9 @@
         partySize: party,
         notes: notes.slice(0, TABLE_LIMITS.notesMax),
       });
-      toast.success(`${name.trim()} added`, { description: entry?.position ? `#${entry.position} in line.` : undefined });
+      toast.success(`${name.trim()} added`, {
+        description: entry?.position ? `#${entry.position} in line.` : undefined,
+      });
       name = '';
       phone = '';
       notes = '';
@@ -83,7 +91,13 @@
         onChange={(v: string) => (party = Number(v))}
       />
       {#if party > 8}
-        <QuantityStepper label="Guests" value={party} min={1} max={50} onValueChange={(v) => (party = v)} />
+        <QuantityStepper
+          label="Guests"
+          value={party}
+          min={1}
+          max={50}
+          onValueChange={(v) => (party = v)}
+        />
       {:else}
         <Button type="button" variant="ghost" size="sm" onclick={() => (party = 9)}>8+</Button>
       {/if}
@@ -91,23 +105,57 @@
   </Field.Root>
   <Field.Root class={layout === 'band' ? 'w-52' : ''}>
     <Field.Label>Name</Field.Label>
-    <Input bind:ref={nameEl} bind:value={name} autocomplete="off" maxlength={120} aria-invalid={errors.name ? 'true' : undefined} {disabled} />
+    <Input
+      bind:ref={nameEl}
+      bind:value={name}
+      autocomplete="off"
+      maxlength={120}
+      aria-invalid={errors.name ? 'true' : undefined}
+      {disabled}
+    />
     {#if errors.name}<Field.Error>{errors.name}</Field.Error>{/if}
   </Field.Root>
   <Field.Root class={layout === 'band' ? 'w-48' : ''}>
-    <Field.Label>Phone <span class="font-normal text-muted-foreground">(optional)</span></Field.Label>
+    <Field.Label
+      >Phone <span class="font-normal text-muted-foreground">(optional)</span></Field.Label
+    >
     <div class="flex items-center gap-2">
-      <span class="flex h-11 items-center rounded-lg bg-muted px-2.5 text-sm text-muted-foreground tabular-nums">+91</span>
-      <Input bind:value={phone} type="tel" inputmode="tel" autocomplete="off" aria-invalid={errors.phone ? 'true' : undefined} {disabled} />
+      <span
+        class="flex h-11 items-center rounded-lg bg-muted px-2.5 text-sm text-muted-foreground tabular-nums"
+        >+91</span
+      >
+      <Input
+        bind:value={phone}
+        type="tel"
+        inputmode="tel"
+        autocomplete="off"
+        aria-invalid={errors.phone ? 'true' : undefined}
+        {disabled}
+      />
     </div>
     {#if errors.phone}<Field.Error>{errors.phone}</Field.Error>{/if}
   </Field.Root>
   <Field.Root class={layout === 'band' ? 'min-w-40 flex-1' : ''}>
-    <Field.Label>Note <span class="font-normal text-muted-foreground">(optional)</span></Field.Label>
-    <Input bind:value={notes} autocomplete="off" maxlength={TABLE_LIMITS.notesMax} placeholder="By the window" {disabled} />
+    <Field.Label>Note <span class="font-normal text-muted-foreground">(optional)</span></Field.Label
+    >
+    <Input
+      bind:value={notes}
+      autocomplete="off"
+      maxlength={TABLE_LIMITS.notesMax}
+      placeholder="By the window"
+      {disabled}
+    />
   </Field.Root>
-  <Button type="submit" size="touch" class={layout === 'band' ? 'shrink-0' : 'w-full'} disabled={busy || disabled} aria-busy={busy}>
+  <Button
+    type="submit"
+    size="touch"
+    class={layout === 'band' ? 'shrink-0' : 'w-full'}
+    disabled={busy || disabled}
+    aria-busy={busy}
+  >
     {busy ? 'Adding…' : 'Add to waitlist'}
   </Button>
-  {#if errors.form}<p role="alert" class="w-full text-[0.8125rem] text-destructive">{errors.form}</p>{/if}
+  {#if errors.form}<p role="alert" class="w-full text-[0.8125rem] text-destructive">
+      {errors.form}
+    </p>{/if}
 </form>

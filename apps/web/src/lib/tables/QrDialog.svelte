@@ -39,7 +39,9 @@
     {#if table}
       <Dialog.Header>
         <Dialog.Title>{table.name} · QR code</Dialog.Title>
-        <Dialog.Description>Guests scan it to see the menu and order at this table.</Dialog.Description>
+        <Dialog.Description
+          >Guests scan it to see the menu and order at this table.</Dialog.Description
+        >
       </Dialog.Header>
       {#if table.qr}
         <div class="flex flex-col items-center gap-3 rounded-2xl bg-scan-paper px-6 py-6">
@@ -47,12 +49,24 @@
           <p class="text-[0.9375rem] font-semibold text-scan-ink">Scan to order · {table.name}</p>
         </div>
         <div class="flex items-center gap-2 rounded-lg bg-muted px-3 py-2">
-          <span class="min-w-0 flex-1 truncate font-mono text-[0.8125rem] text-muted-foreground">{table.qr.url}</span>
-          <CopyButton value={table.qr.url} label="Copy" aria-label="Copy the link for {table.name}" variant="ghost" size="sm" />
+          <span class="min-w-0 flex-1 truncate font-mono text-[0.8125rem] text-muted-foreground"
+            >{table.qr.url}</span
+          >
+          <CopyButton
+            value={table.qr.url}
+            label="Copy"
+            aria-label="Copy the link for {table.name}"
+            variant="ghost"
+            size="sm"
+          />
         </div>
         <Dialog.Footer>
           <Button variant="outline" onclick={() => (open = false)}>Close</Button>
-          <Button href="{w.page.tenant}/tables/qr/print?ids={table.id}" target="_blank" rel="noopener">
+          <Button
+            href="{w.page.tenant}/tables/qr/print?ids={table.id}"
+            target="_blank"
+            rel="noopener"
+          >
             <Icon name="printer" size={16} /> Print
           </Button>
         </Dialog.Footer>
@@ -61,7 +75,9 @@
         <Dialog.Footer>
           <Button variant="outline" onclick={() => (open = false)}>Close</Button>
           {#if w.page.access.qrManage}
-            <Button disabled={busy} aria-busy={busy} onclick={generate}>{busy ? 'Creating…' : 'Create QR code'}</Button>
+            <Button disabled={busy} aria-busy={busy} onclick={generate}
+              >{busy ? 'Creating…' : 'Create QR code'}</Button
+            >
           {/if}
         </Dialog.Footer>
       {/if}

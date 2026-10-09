@@ -2,13 +2,20 @@
   import {
     ApiError,
     fetchInventorySettings,
+    formatMoney,
     inventoryKeys,
     saveInventorySettings,
     toPresentedError,
     type InventorySettingsView,
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
-  import { Alert, Field, Input, Select, Switch } from '@ocopus/ui';
+  import {
+    TOLERANCE_DEFAULTS,
+    TOLERANCE_GROUP_LABELS,
+    TOLERANCE_GROUPS,
+    type ToleranceGroup,
+  } from '@ocopus/domain';
+  import { Alert, Field, Input, MoneyInput, Select, Switch } from '@ocopus/ui';
   import PageHeader from '$lib/account/PageHeader.svelte';
   import { publicEnv } from '$lib/env';
   import ConflictAlert from '$lib/settings/ConflictAlert.svelte';
@@ -24,11 +31,13 @@
   import StateNotice from '$lib/section/StateNotice.svelte';
 
   /**
-   * Settings › Inventory, phase A (inventory-brief §2.4, §6.9, D5, D24): each
-   * automation has its own switch. Sales deduction off is "stock book" mode;
-   * availability is per channel; the low-portion threshold and food-cost
-   * target feed the catalog and POS. Saved with the section version
-   * (409 SETTINGS_CONFLICT) and audited on the server.
+   * Settings › Inventory (inventory-brief §2.4, §6.9, §9.2, D5, D11, D13,
+   * D24): each automation has its own switch. Sales deduction off is "stock
+   * book" mode; availability is per channel; the low-portion threshold and
+   * food-cost target feed the catalog and POS. Counts: approval outside
+   * tolerance, blind counts for staff, the variance target and the owner
+   * alert; and the tolerance band per group (an item's own override wins).
+   * Saved with the section version (409 SETTINGS_CONFLICT) and audited.
    */
   const ws = settingsWorkspace();
   const env = publicEnv();
@@ -45,6 +54,11 @@
     online: string;
     lowPortionThreshold: string;
     foodCostTargetPct: string;
+    requireApprovalOutsideTolerance: boolean;
+    blindCountsForStaff: boolean;
+    varianceTargetPct: string;
+    ownerNotifyValue: string;
+    tolerances: Record<ToleranceGroup, { pct: string; absBase: string }>;
   }
   const toDraft = (s: InventorySettingsView): Draft => ({
     deductFromSales: s.deductFromSales,
@@ -53,7 +67,27 @@
     online: s.availability.online,
     lowPortionThreshold: String(s.lowPortionThreshold),
     foodCostTargetPct: String(s.foodCostTargetPct),
+    requireApprovalOutsideTolerance: s.requireApprovalOutsideTolerance,
+    blindCountsForStaff: s.blindCountsForStaff,
+    varianceTargetPct: String(s.varianceTargetPct),
+    ownerNotifyValue: String(s.ownerNotifyValue),
+    tolerances: Object.fromEntries(
+      TOLERANCE_GROUPS.map((g) => {
+        const own = s.tolerances[g];
+        return [
+          g,
+          own
+            ? { pct: String(own.pct), absBase: String(own.absBase) }
+            : { pct: TOLERANCE_DEFAULTS[g].pct, absBase: TOLERANCE_DEFAULTS[g].absBase },
+        ];
+      }),
+    ) as Draft['tolerances'],
   });
+  const DEC = /^\d+(\.\d{1,3})?$/;
+  /** A group equal to the §9.2 default is sent as null (back to default). */
+  const isDefault = (g: ToleranceGroup, t: { pct: string; absBase: string }) =>
+    Number(t.pct) === Number(TOLERANCE_DEFAULTS[g].pct) &&
+    Number(t.absBase) === Number(TOLERANCE_DEFAULTS[g].absBase);
 
   const INT = /^\d+$/;
   const editable = $derived(ws.access.sections.inventory.write && !ws.access.graceReadOnly);
@@ -71,6 +105,18 @@
         const fc = d.foodCostTargetPct.trim();
         if (!INT.test(fc) || Number(fc) < 1 || Number(fc) > 100)
           e.foodCostTargetPct = 'Enter 1 to 100.';
+        const vt = d.varianceTargetPct.trim();
+        if (!/^\d+(\.\d)?$/.test(vt) || Number(vt) < 0.1 || Number(vt) > 100)
+          e.varianceTargetPct = 'Enter 0.1 to 100.';
+        const on = d.ownerNotifyValue.trim();
+        if (!/^\d+(\.\d{1,2})?$/.test(on) || Number(on) > 10_000_000)
+          e.ownerNotifyValue = 'Enter an amount, or 0 to never alert.';
+        for (const g of TOLERANCE_GROUPS) {
+          const t = d.tolerances[g];
+          if (!DEC.test(t.pct.trim()) || Number(t.pct) > 50) e[`tol.${g}.pct`] = '0 to 50.';
+          if (!DEC.test(t.absBase.trim()) || Number(t.absBase) > 100000)
+            e[`tol.${g}.abs`] = '0 to 100,000.';
+        }
         return e;
       },
       save: async (d) => {
@@ -83,6 +129,20 @@
           },
           lowPortionThreshold: Number(d.lowPortionThreshold),
           foodCostTargetPct: Number(d.foodCostTargetPct),
+          requireApprovalOutsideTolerance: d.requireApprovalOutsideTolerance,
+          blindCountsForStaff: d.blindCountsForStaff,
+          varianceTargetPct: Number(d.varianceTargetPct),
+          // Whole rupees: the alert is a round threshold.
+          ownerNotifyValue: Math.round(Number(d.ownerNotifyValue)),
+          tolerances: Object.fromEntries(
+            TOLERANCE_GROUPS.map((g) => {
+              const t = d.tolerances[g];
+              return [
+                g,
+                isDefault(g, t) ? null : { pct: Number(t.pct), absBase: Number(t.absBase) },
+              ];
+            }),
+          ),
           expectedVersion: settings.data?.version ?? 0,
         });
         ws.queryClient.setQueryData(inventoryKeys.settings(ws.businessId), saved);
@@ -251,6 +311,189 @@
             <ReadOnlyRow label={c.title} value={label(c.options, d[c.key])} />
           {/if}
         {/each}
+      </div>
+    {/if}
+  </SettingsBlock>
+
+  <SettingsBlock
+    id="counts"
+    title="Counts and variance"
+    description="Weighing is never exact: small differences inside a line's band are absorbed when a count is posted. Lines outside it need a reason."
+  >
+    {#if !form.loaded || !form.draft}
+      <FormSkeleton rows={4} />
+    {:else if !form.editable}
+      <div class="grid gap-x-8 gap-y-3 sm:grid-cols-2">
+        <ReadOnlyRow
+          label="Approval outside tolerance"
+          value={form.draft.requireApprovalOutsideTolerance ? 'On' : 'Off'}
+        />
+        <ReadOnlyRow
+          label="Blind counts for staff"
+          value={form.draft.blindCountsForStaff ? 'On' : 'Off'}
+        />
+        <ReadOnlyRow label="Variance target" value="{form.draft.varianceTargetPct}% of sales" />
+        <ReadOnlyRow
+          label="Tell the owner at"
+          value={formatMoney(form.draft.ownerNotifyValue, ws.currency)}
+        />
+      </div>
+    {:else}
+      {@const d = form.draft}
+      <div class="flex flex-col divide-y">
+        <Field.Root
+          orientation="horizontal"
+          class="flex-nowrap items-start justify-between gap-6 pb-4"
+        >
+          <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+            <Field.Label class="text-sm font-medium text-foreground"
+              >Approval outside tolerance</Field.Label
+            >
+            <Field.Description>
+              {d.requireApprovalOutsideTolerance
+                ? 'On. A manager posts lines outside tolerance, and not a count where they entered every such line themselves.'
+                : 'Off. Any manager posts; lines outside tolerance still need a reason.'}
+            </Field.Description>
+          </div>
+          <Switch
+            bind:checked={
+              () => d.requireApprovalOutsideTolerance,
+              (v) => (form.draft = { ...d, requireApprovalOutsideTolerance: v })
+            }
+            class="mt-0.5"
+          />
+        </Field.Root>
+        <Field.Root
+          orientation="horizontal"
+          class="flex-nowrap items-start justify-between gap-6 py-4"
+        >
+          <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+            <Field.Label class="text-sm font-medium text-foreground"
+              >Blind counts for staff</Field.Label
+            >
+            <Field.Description>
+              Staff counting a blind count don’t see what the records expect, so they count what’s
+              there.
+            </Field.Description>
+          </div>
+          <Switch
+            bind:checked={
+              () => d.blindCountsForStaff, (v) => (form.draft = { ...d, blindCountsForStaff: v })
+            }
+            class="mt-0.5"
+          />
+        </Field.Root>
+        <div class="grid gap-5 pt-4 sm:grid-cols-2">
+          <Field.Root invalid={!!errors.varianceTargetPct}>
+            <Field.Label>Variance target (% of sales)</Field.Label>
+            <Input
+              bind:value={form.draft.varianceTargetPct}
+              inputmode="decimal"
+              class="tabular-nums"
+            />
+            <Field.Description>The variance report reads “above target” past it.</Field.Description>
+            <Field.Error message={errors.varianceTargetPct} />
+          </Field.Root>
+          <Field.Root invalid={!!errors.ownerNotifyValue}>
+            <Field.Label>Tell the owner at</Field.Label>
+            <MoneyInput bind:value={form.draft.ownerNotifyValue} currency={ws.currency} />
+            <Field.Description
+              >A posted count this far off in total, either way. 0 never alerts.</Field.Description
+            >
+            <Field.Error message={errors.ownerNotifyValue} />
+          </Field.Root>
+        </div>
+      </div>
+    {/if}
+  </SettingsBlock>
+
+  <SettingsBlock
+    id="tolerance"
+    title="Tolerance bands"
+    description="The band is the larger of a % of what was used since the last count and a fixed amount. Things counted in pieces are exact by default. An item's own band, set on the item, wins."
+  >
+    {#if !form.loaded || !form.draft}
+      <FormSkeleton rows={6} />
+    {:else}
+      {@const d = form.draft}
+      <div class="overflow-x-auto">
+        <table class="w-full border-collapse text-sm">
+          <caption class="sr-only">Tolerance band per group</caption>
+          <thead>
+            <tr class="border-b text-left text-xs text-muted-foreground">
+              <th scope="col" class="py-2 pr-3 font-medium">Group</th>
+              <th scope="col" class="py-2 pr-3 font-medium">% of usage</th>
+              <th scope="col" class="py-2 font-medium">Or at least</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y">
+            {#each TOLERANCE_GROUPS as g (g)}
+              {@const t = d.tolerances[g]}
+              {@const unit = g === 'count_items' ? 'pc' : 'g / ml'}
+              <tr>
+                <th scope="row" class="py-2 pr-3 text-left font-normal">
+                  <span class="block text-foreground">{TOLERANCE_GROUP_LABELS[g]}</span>
+                  {#if isDefault(g, t)}<span class="text-xs text-muted-foreground">Default</span
+                    >{/if}
+                </th>
+                <td class="py-2 pr-3">
+                  {#if form.editable}
+                    <Field.Root invalid={!!errors[`tol.${g}.pct`]}>
+                      <Field.Label class="sr-only"
+                        >{TOLERANCE_GROUP_LABELS[g]}: % of usage</Field.Label
+                      >
+                      <div class="flex items-center gap-2">
+                        <Input
+                          value={t.pct}
+                          oninput={(e) =>
+                            (form.draft = {
+                              ...d,
+                              tolerances: {
+                                ...d.tolerances,
+                                [g]: { ...t, pct: e.currentTarget.value },
+                              },
+                            })}
+                          inputmode="decimal"
+                          class="w-20 tabular-nums"
+                        />
+                        <span class="text-muted-foreground" aria-hidden="true">%</span>
+                      </div>
+                      <Field.Error message={errors[`tol.${g}.pct`]} />
+                    </Field.Root>
+                  {:else}<span class="tabular-nums">{t.pct}%</span>{/if}
+                </td>
+                <td class="py-2">
+                  {#if form.editable}
+                    <Field.Root invalid={!!errors[`tol.${g}.abs`]}>
+                      <Field.Label class="sr-only"
+                        >{TOLERANCE_GROUP_LABELS[g]}: at least, in {unit}</Field.Label
+                      >
+                      <div class="flex items-center gap-2">
+                        <Input
+                          value={t.absBase}
+                          oninput={(e) =>
+                            (form.draft = {
+                              ...d,
+                              tolerances: {
+                                ...d.tolerances,
+                                [g]: { ...t, absBase: e.currentTarget.value },
+                              },
+                            })}
+                          inputmode="decimal"
+                          class="w-24 tabular-nums"
+                        />
+                        <span class="whitespace-nowrap text-muted-foreground" aria-hidden="true"
+                          >{unit}</span
+                        >
+                      </div>
+                      <Field.Error message={errors[`tol.${g}.abs`]} />
+                    </Field.Root>
+                  {:else}<span class="tabular-nums">{t.absBase} {unit}</span>{/if}
+                </td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
       </div>
     {/if}
   </SettingsBlock>

@@ -1,5 +1,11 @@
 <script lang="ts">
-  import { browserStorage, fetchOrders, ordersKeys, readFlag, writeFlag } from '@ocopus/client-core';
+  import {
+    browserStorage,
+    fetchOrders,
+    ordersKeys,
+    readFlag,
+    writeFlag,
+  } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
   import { APPROVAL_REMINDER_MS, POLL_INTERVALS } from '@ocopus/domain';
   import { toast } from '@ocopus/ui';
@@ -36,7 +42,13 @@
   );
   const count = createQuery(() => ({
     queryKey: ordersKeys.approvalCount(businessId),
-    queryFn: () => fetchOrders(client, businessId, { status: 'pending_approval', limit: 1, offset: 0 }, timezone),
+    queryFn: () =>
+      fetchOrders(
+        client,
+        businessId,
+        { status: 'pending_approval', limit: 1, offset: 0 },
+        timezone,
+      ),
     refetchInterval: () => live.poll(POLL_INTERVALS.approvalCount),
     refetchOnWindowFocus: true,
   }));
@@ -51,11 +63,19 @@
       const newest = count.data?.orders[0]?.id;
       sounds.engine.play('approval', newest ? `approval:${newest}` : undefined);
       if (!onApprovalPage) {
-        toast.warning(total - previous === 1 ? 'New order waiting for approval' : `${total - previous} new orders waiting`, {
-          description: 'QR and online orders reach the kitchen once a manager accepts them.',
-          action: { label: 'View', onClick: () => void goto(`${tenant}/orders/pending-approval`) },
-          duration: 10_000,
-        });
+        toast.warning(
+          total - previous === 1
+            ? 'New order waiting for approval'
+            : `${total - previous} new orders waiting`,
+          {
+            description: 'QR and online orders reach the kitchen once a manager accepts them.',
+            action: {
+              label: 'View',
+              onClick: () => void goto(`${tenant}/orders/pending-approval`),
+            },
+            duration: 10_000,
+          },
+        );
       }
     }
     previous = total;

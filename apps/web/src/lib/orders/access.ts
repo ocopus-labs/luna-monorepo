@@ -24,6 +24,8 @@ export interface OrdersAccess {
   readonly upiQr: boolean;
   readonly selfReport: boolean;
   readonly refund: boolean;
+  /** "Return to stock" on a refund: inventory on and MANAGER+ (BE-INV-19). */
+  readonly restock: boolean;
   readonly voidPayment: boolean;
   readonly einvoiceRead: boolean;
   readonly einvoiceWrite: boolean;

@@ -32,7 +32,8 @@ export interface SectionFormOptions<T> {
   readonly fieldFor?: (error: ApiError) => string | null;
 }
 
-const clone = <T>(v: T): T => (v === null || v === undefined ? v : structuredClone($state.snapshot(v) as T));
+const clone = <T>(v: T): T =>
+  v === null || v === undefined ? v : structuredClone($state.snapshot(v) as T);
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 export class SectionForm<T> {

@@ -68,7 +68,14 @@
   import { page as appPage } from '$app/state';
   import type { ShellNav } from '$lib/nav/tenant-nav';
   import { classifyWrite } from '$lib/orders/errors';
-  import { ageText, elapsedClock, placeLabel, shortNumber, sourceLabel, timeLabel } from '$lib/orders/format';
+  import {
+    ageText,
+    elapsedClock,
+    placeLabel,
+    shortNumber,
+    sourceLabel,
+    timeLabel,
+  } from '$lib/orders/format';
   import { useOrdersLive } from '$lib/orders/live.svelte';
   import TillNavSheet from '$lib/pos/TillNavSheet.svelte';
   import { browserStaffClient } from '$lib/session/staff';
@@ -133,7 +140,8 @@
   }
 
   // ── Tickets ──────────────────────────────────────────────────────────
-  const refresh = () => void queryClient.invalidateQueries({ queryKey: ordersKeys.all(businessId) });
+  const refresh = () =>
+    void queryClient.invalidateQueries({ queryKey: ordersKeys.all(businessId) });
   const live = useOrdersLive(() => businessId, refresh);
   const tickets = createQuery(() => ({
     queryKey: ['biz', businessId, 'orders', 'kds', stationId ?? 'all'] as const,
@@ -149,13 +157,20 @@
   const statusOf = (o: OrderView, l: OrderLine) => overrides.get(k(o.id, l.id)) ?? l.status;
 
   const orders = $derived.by(() => {
-    const list = (tickets.data ?? []).filter((o) => o.status !== 'pending_approval' && o.status !== 'serving');
+    const list = (tickets.data ?? []).filter(
+      (o) => o.status !== 'pending_approval' && o.status !== 'serving',
+    );
     return list
       .map((o) => ({ ...o, lines: o.lines.map((l) => ({ ...l, status: statusOf(o, l) })) }))
-      .filter((o) => o.lines.some((l) => l.status !== 'cancelled' && l.status !== 'served') || !!completing.get(o.id))
+      .filter(
+        (o) =>
+          o.lines.some((l) => l.status !== 'cancelled' && l.status !== 'served') ||
+          !!completing.get(o.id),
+      )
       .sort(
         (a, b) =>
-          priorityWeight(b.priority) - priorityWeight(a.priority) || Date.parse(a.createdAt) - Date.parse(b.createdAt),
+          priorityWeight(b.priority) - priorityWeight(a.priority) ||
+          Date.parse(a.createdAt) - Date.parse(b.createdAt),
       );
   });
   $effect(() => {
@@ -201,12 +216,19 @@
       const before = seen.get(o.id);
       const ready = deriveReadiness(o.lines).allReady;
       if (!before && primed) {
-        sounds.engine.play(o.priority === 'urgent' || o.priority === 'high' ? 'urgentOrder' : 'newOrder', `new:${o.id}`);
+        sounds.engine.play(
+          o.priority === 'urgent' || o.priority === 'high' ? 'urgentOrder' : 'newOrder',
+          `new:${o.id}`,
+        );
         fresh.add(o.id);
         setTimeout(() => fresh.delete(o.id), 1500);
       } else if (before) {
         for (const l of o.lines) {
-          if (l.status === 'cancelled' && before.lines.get(l.id) && before.lines.get(l.id) !== 'cancelled') {
+          if (
+            l.status === 'cancelled' &&
+            before.lines.get(l.id) &&
+            before.lines.get(l.id) !== 'cancelled'
+          ) {
             sounds.engine.play('itemCancelled', `cancel:${o.id}:${l.id}`);
             toast.warning(`${shortNumber(o)}: ${l.name} cancelled`);
           }
@@ -219,7 +241,11 @@
   });
 
   // ── Item actions ─────────────────────────────────────────────────────
-  async function moveItem(o: OrderView, l: OrderLine, to: 'pending' | 'preparing' | 'ready' | 'served') {
+  async function moveItem(
+    o: OrderView,
+    l: OrderLine,
+    to: 'pending' | 'preparing' | 'ready' | 'served',
+  ) {
     const key = k(o.id, l.id);
     if (busy.has(key)) return;
     if (!canMoveItem(l.status, to, o.status)) return;
@@ -240,7 +266,11 @@
 
   async function bulk(o: OrderView, to: 'preparing' | 'ready') {
     const ids = o.lines
-      .filter((l) => (to === 'preparing' ? l.status === 'pending' : l.status === 'pending' || l.status === 'preparing'))
+      .filter((l) =>
+        to === 'preparing'
+          ? l.status === 'pending'
+          : l.status === 'pending' || l.status === 'preparing',
+      )
       .map((l) => l.id);
     if (ids.length === 0) return;
     const keys = ids.map((id) => k(o.id, id));
@@ -262,9 +292,13 @@
   function report(e: unknown, title: string) {
     const f = classifyWrite(e);
     if (f.kind === 'changed') toast.info('Changed elsewhere — updated');
-    else if (f.kind === 'read-only') toast.warning('The kitchen display is read-only', { description: f.message });
+    else if (f.kind === 'read-only')
+      toast.warning('The kitchen display is read-only', { description: f.message });
     else if (f.kind === 'rate-limited') toast.warning(`Too fast — try again in ${f.retryAfter} s`);
-    else toast.error(title, { description: f.message === 'Bad Request' ? 'Already served' : f.message });
+    else
+      toast.error(title, {
+        description: f.message === 'Bad Request' ? 'Already served' : f.message,
+      });
   }
 
   // ── Complete with a 3 s undo (decision 2026-10-07) ───────────────────
@@ -358,8 +392,10 @@
       selectedItem = null;
     } else if (e.key === 'ArrowRight') selected = Math.min(list.length - 1, selected + 1);
     else if (e.key === 'ArrowLeft') selected = Math.max(0, selected - 1);
-    else if (e.key === 'ArrowDown' && o) selectedItem = selectedItem === null ? 0 : Math.min(o.lines.length - 1, selectedItem + 1);
-    else if (e.key === 'ArrowUp' && o) selectedItem = selectedItem === null ? null : selectedItem === 0 ? null : selectedItem - 1;
+    else if (e.key === 'ArrowDown' && o)
+      selectedItem = selectedItem === null ? 0 : Math.min(o.lines.length - 1, selectedItem + 1);
+    else if (e.key === 'ArrowUp' && o)
+      selectedItem = selectedItem === null ? null : selectedItem === 0 ? null : selectedItem - 1;
     else if ((e.key === 'Enter' || e.key === ' ') && o && access.act) {
       const l = selectedItem !== null ? o.lines[selectedItem] : null;
       if (l) {
@@ -382,12 +418,25 @@
     if (selected >= shown.length) selected = Math.max(0, shown.length - 1);
   });
 
-  function footerAction(o: OrderView): { label: string; variant: 'primary' | 'outline'; run: () => void } | null {
+  function footerAction(
+    o: OrderView,
+  ): { label: string; variant: 'primary' | 'outline'; run: () => void } | null {
     if (!access.act) return null;
     const r = deriveReadiness(o.lines);
-    if (r.pending > 0) return { label: r.pending === r.total ? 'Start all' : `Start ${r.pending} more`, variant: 'primary', run: () => bulk(o, 'preparing') };
-    if (station && !r.allReady) return { label: 'Station ready', variant: 'outline', run: () => bulk(o, 'ready') };
-    if (!station && r.allReady && access.complete && (canMoveOrder(o.status, 'completed') || o.status === 'preparing')) {
+    if (r.pending > 0)
+      return {
+        label: r.pending === r.total ? 'Start all' : `Start ${r.pending} more`,
+        variant: 'primary',
+        run: () => bulk(o, 'preparing'),
+      };
+    if (station && !r.allReady)
+      return { label: 'Station ready', variant: 'outline', run: () => bulk(o, 'ready') };
+    if (
+      !station &&
+      r.allReady &&
+      access.complete &&
+      (canMoveOrder(o.status, 'completed') || o.status === 'preparing')
+    ) {
       return { label: 'Complete', variant: 'primary', run: () => complete(o) };
     }
     return null;
@@ -432,14 +481,20 @@
     return {
       queryKey: [...ordersKeys.recent(businessId), today],
       queryFn: () =>
-        fetchOrders(client, businessId, { status: 'completed', by: 'completed', from: today, to: today, limit: 50, offset: 0 }, timezone),
+        fetchOrders(
+          client,
+          businessId,
+          { status: 'completed', by: 'completed', from: today, to: today, limit: 50, offset: 0 },
+          timezone,
+        ),
       enabled: recentOpen,
       staleTime: 0,
     };
   });
   const recentList = $derived(
     (recent.data?.orders ?? []).filter(
-      (o) => o.completedAt && now.current - Date.parse(o.completedAt) <= KDS_RECENT_MINUTES * 60_000,
+      (o) =>
+        o.completedAt && now.current - Date.parse(o.completedAt) <= KDS_RECENT_MINUTES * 60_000,
     ),
   );
   // BE-ORD-08 Recall: an order completed in the last 10 minutes goes back
@@ -447,14 +502,18 @@
   // before Complete still covers the instant mistake.
   const RECALL_MINUTES = 10;
   const canRecall = (o: OrderView) =>
-    access.act && !!o.completedAt && now.current - Date.parse(o.completedAt) < RECALL_MINUTES * 60_000;
+    access.act &&
+    !!o.completedAt &&
+    now.current - Date.parse(o.completedAt) < RECALL_MINUTES * 60_000;
   const recalling = new SvelteSet<string>();
   async function recall(o: OrderView) {
     if (recalling.has(o.id)) return;
     recalling.add(o.id);
     try {
       await recallOrder(client, businessId, o.id, 'kds');
-      toast.success(`Order ${shortNumber(o)} is back on the board`, { description: 'It shows as ready.' });
+      toast.success(`Order ${shortNumber(o)} is back on the board`, {
+        description: 'It shows as ready.',
+      });
       refresh();
     } catch (e) {
       const f = classifyWrite(e);
@@ -481,7 +540,11 @@
     ...(stations.data ?? []).filter((s) => s.isActive).map((s) => ({ value: s.id, label: s.name })),
   ]);
   const stationTone = $derived(
-    station ? ((stations.data ?? []).filter((s) => s.isActive).findIndex((s) => s.id === station.id) % 8) + 1 : null,
+    station
+      ? ((stations.data ?? []).filter((s) => s.isActive).findIndex((s) => s.id === station.id) %
+          8) +
+          1
+      : null,
   );
 </script>
 
@@ -495,36 +558,59 @@
     {#if stations.isSuccess && stationOptions.length > 1}
       <Field.Root class="w-44 gap-0">
         <Field.Label class="sr-only">Station</Field.Label>
-        <Select value={stationId ?? 'all'} options={stationOptions} onValueChange={chooseStation} class="h-12" />
+        <Select
+          value={stationId ?? 'all'}
+          options={stationOptions}
+          onValueChange={chooseStation}
+          class="h-12"
+        />
       </Field.Root>
     {:else if stations.isError && !planRequired}
-      <span class="text-[0.8125rem] text-muted-foreground">Stations: {toPresentedError(stations.error).message}</span>
+      <span class="text-[0.8125rem] text-muted-foreground"
+        >Stations: {toPresentedError(stations.error).message}</span
+      >
     {:else}
       <span class="hidden text-base font-semibold sm:inline">Kitchen</span>
     {/if}
     {#if !planRequired}
-    <SegmentedControl
-      aria-label="Show"
-      size="touch"
-      bind:value={filter}
-      class="max-md:hidden"
-      options={[
-        { value: 'all', label: 'All', count: counts.all },
-        { value: 'new', label: 'New', count: counts.new },
-        { value: 'cooking', label: 'Cooking', count: counts.cooking },
-        { value: 'ready', label: 'Ready', count: counts.ready },
-      ]}
-    />
+      <SegmentedControl
+        aria-label="Show"
+        size="touch"
+        bind:value={filter}
+        class="max-md:hidden"
+        options={[
+          { value: 'all', label: 'All', count: counts.all },
+          { value: 'new', label: 'New', count: counts.new },
+          { value: 'cooking', label: 'Cooking', count: counts.cooking },
+          { value: 'ready', label: 'Ready', count: counts.ready },
+        ]}
+      />
     {/if}
     <span class="ml-auto flex items-center gap-1">
       <ConnectionIndicator state={live.indicator} pollSeconds={10} compact class="max-sm:hidden" />
       <span class="px-2 text-xl font-semibold tabular-nums max-sm:hidden">{clock}</span>
       {#if !planRequired}
-        <SoundGate state={sounds.state} {muted} onEnable={() => sounds.unlock()} onToggleMute={toggleMute} />
-        <Button variant={allDayOpen ? 'secondary' : 'ghost'} size="touch" aria-pressed={allDayOpen} class="max-lg:hidden" onclick={toggleAllDay}>
+        <SoundGate
+          state={sounds.state}
+          {muted}
+          onEnable={() => sounds.unlock()}
+          onToggleMute={toggleMute}
+        />
+        <Button
+          variant={allDayOpen ? 'secondary' : 'ghost'}
+          size="touch"
+          aria-pressed={allDayOpen}
+          class="max-lg:hidden"
+          onclick={toggleAllDay}
+        >
           <Icon name="all-day" class="size-5" />All day
         </Button>
-        <Button variant="ghost" size="touch" class="max-lg:hidden" onclick={() => (recentOpen = true)}>
+        <Button
+          variant="ghost"
+          size="touch"
+          class="max-lg:hidden"
+          onclick={() => (recentOpen = true)}
+        >
           <Icon name="history" class="size-5" />Recent
         </Button>
       {/if}
@@ -535,9 +621,15 @@
           {/snippet}
         </DropdownMenu.Trigger>
         <DropdownMenu.Content align="end" class="min-w-56">
-          <DropdownMenu.Item class="lg:hidden" onSelect={toggleAllDay}>{allDayOpen ? 'Hide' : 'Show'} all-day counts</DropdownMenu.Item>
-          <DropdownMenu.Item class="lg:hidden" onSelect={() => (recentOpen = true)}>Recently done</DropdownMenu.Item>
-          <DropdownMenu.Item onSelect={toggleFullscreen}>{fullscreen ? 'Exit full screen' : 'Full screen'}</DropdownMenu.Item>
+          <DropdownMenu.Item class="lg:hidden" onSelect={toggleAllDay}
+            >{allDayOpen ? 'Hide' : 'Show'} all-day counts</DropdownMenu.Item
+          >
+          <DropdownMenu.Item class="lg:hidden" onSelect={() => (recentOpen = true)}
+            >Recently done</DropdownMenu.Item
+          >
+          <DropdownMenu.Item onSelect={toggleFullscreen}
+            >{fullscreen ? 'Exit full screen' : 'Full screen'}</DropdownMenu.Item
+          >
           <DropdownMenu.Separator />
           <p class="px-2 pt-1.5 pb-1 text-xs font-medium text-muted-foreground">Text size</p>
           {#each [[null, 'Automatic'], ['m', 'Medium'], ['l', 'Large'], ['xl', 'Extra large']] as const as [value, label] (label)}
@@ -547,7 +639,9 @@
           {/each}
           <DropdownMenu.Separator />
           <DropdownMenu.Item onSelect={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
-            <Icon name={theme === 'dark' ? 'light' : 'theme'} class="size-4" />{theme === 'dark' ? 'Light screen' : 'Dark screen'}
+            <Icon name={theme === 'dark' ? 'light' : 'theme'} class="size-4" />{theme === 'dark'
+              ? 'Light screen'
+              : 'Dark screen'}
           </DropdownMenu.Item>
         </DropdownMenu.Content>
       </DropdownMenu.Root>
@@ -578,7 +672,14 @@
   <div class="flex min-h-0 flex-1">
     <main class="relative min-w-0 flex-1 max-md:overflow-y-auto" aria-label="Tickets">
       {#if refusal === 'BUSINESS_SUSPENDED' || refusal === 'BUSINESS_DELETED'}
-        <div class="p-8"><EmptyState icon="forbidden" title="This business is suspended" description="The kitchen display is off until an owner sorts it out." align="start" /></div>
+        <div class="p-8">
+          <EmptyState
+            icon="forbidden"
+            title="This business is suspended"
+            description="The kitchen display is off until an owner sorts it out."
+            align="start"
+          />
+        </div>
       {:else if planRequired}
         <div class="p-8">
           <EmptyState
@@ -587,15 +688,30 @@
             description="Tickets, timers, stations and sounds come with the Pro plan. An owner can upgrade."
             align="start"
           >
-            {#snippet actions()}<Button size="touch" href="/dashboard/billing">See plans</Button>{/snippet}
+            {#snippet actions()}<Button size="touch" href="/dashboard/billing">See plans</Button
+              >{/snippet}
           </EmptyState>
         </div>
       {:else if refusal === 'FORBIDDEN'}
-        <div class="p-8"><EmptyState icon="forbidden" title="You don't have access to this kitchen" description="Ask an owner to check your role." align="start" /></div>
+        <div class="p-8">
+          <EmptyState
+            icon="forbidden"
+            title="You don't have access to this kitchen"
+            description="Ask an owner to check your role."
+            align="start"
+          />
+        </div>
       {:else if stationGone}
         <div class="p-8">
-          <EmptyState icon="kitchen" title="This station no longer exists" description="Show every station's tickets instead." align="start">
-            {#snippet actions()}<Button size="touch" onclick={() => chooseStation('all')}>Show all stations</Button>{/snippet}
+          <EmptyState
+            icon="kitchen"
+            title="This station no longer exists"
+            description="Show every station's tickets instead."
+            align="start"
+          >
+            {#snippet actions()}<Button size="touch" onclick={() => chooseStation('all')}
+                >Show all stations</Button
+              >{/snippet}
           </EmptyState>
         </div>
       {:else if tickets.isPending}
@@ -603,8 +719,14 @@
           <span class="sr-only">Loading tickets…</span>
           {#each [0, 1, 2, 3, 4, 5, 6, 7] as i (i)}
             <div class="mb-3 break-inside-avoid overflow-hidden rounded-2xl border bg-card">
-              <div class="flex flex-col gap-2 bg-muted p-4"><Skeleton class="h-7 w-20" /><Skeleton class="h-4 w-32" /></div>
-              <div class="flex flex-col gap-3 p-4"><Skeleton class="h-6 w-full" /><Skeleton class="h-6 w-3/4" /><Skeleton class="h-6 w-5/6" /></div>
+              <div class="flex flex-col gap-2 bg-muted p-4">
+                <Skeleton class="h-7 w-20" /><Skeleton class="h-4 w-32" />
+              </div>
+              <div class="flex flex-col gap-3 p-4">
+                <Skeleton class="h-6 w-full" /><Skeleton class="h-6 w-3/4" /><Skeleton
+                  class="h-6 w-5/6"
+                />
+              </div>
             </div>
           {/each}
         </div>
@@ -622,65 +744,84 @@
           <EmptyState
             icon="kitchen"
             title={filter === 'all' ? 'All caught up' : 'Nothing here'}
-            description={filter === 'all' ? 'New orders appear here with a chime.' : 'No tickets match this filter.'}
+            description={filter === 'all'
+              ? 'New orders appear here with a chime.'
+              : 'No tickets match this filter.'}
           />
         </div>
       {:else}
         <div class="kds-columns h-full overflow-x-auto overflow-y-hidden p-4" data-kds-columns>
           {#each shown as o, i (o.id)}
-                        {@const elapsed = now.current - Date.parse(o.createdAt)}
+            {@const elapsed = now.current - Date.parse(o.createdAt)}
             {@const late = lateByMinutes(o.targetAt, now.current)}
             {@const action = footerAction(o)}
             {@const until = completing.get(o.id)}
             {@const blocks = ticketBlocks(ticketItems(o))}
             {#each blocks as block, b (b)}
-            {@const last = b === blocks.length - 1}
-            <div class="mb-3 break-inside-avoid">
-              <KitchenTicket
-                continued={b > 0}
-                number={shortNumber(o)}
-                place={placeLabel(o)}
-                elapsed={elapsedClock(o.createdAt, now.current)}
-                ageText={ageText(o.createdAt, now.current)}
-                band={ageBand(elapsed)}
-                late={late ? `late by ${late} min` : null}
-                priority={o.priority === 'urgent' || o.priority === 'high' ? o.priority : null}
-                source={sourceLabel(o)}
-                placedAt={timeLabel(o.createdAt, timezone)}
-                items={block}
-                {size}
-                viewOnly={!access.act}
-                selected={b === 0 && keyboard && i === selected && selectedItem === null}
-                selectedItemId={keyboard && i === selected && selectedItem !== null ? (o.lines[selectedItem]?.id ?? null) : null}
-                fresh={b === 0 && fresh.has(o.id)}
-                {stationTone}
-                hasFooter={last && (!!until || !!action)}
-                metaText={last && o.station && o.station.otherPendingItems > 0
-                  ? `Waiting on other stations (${o.station.otherPendingItems} ${o.station.otherPendingItems === 1 ? 'item' : 'items'})`
-                  : null}
-                onstep={(item) => {
-                  const line = o.lines.find((l) => l.id === item.id);
-                  const f = line ? nextItemStep(line.status) : null;
-                  if (line && f) void moveItem(o, line, f);
-                }}
-                onmenu={(item) => {
-                  const line = o.lines.find((l) => l.id === item.id);
-                  if (line) menuFor = { order: o, line };
-                }}
-              >
-                {#snippet footer()}
-                  {#if until}
-                    {@const left = Math.max(0, Math.ceil((until - now.current) / 1000))}
-                    <Button variant="outline" size="touch" block class="relative overflow-hidden" onclick={() => undo(o.id)}>
-                      <span class="absolute inset-x-0 bottom-0 h-1 origin-left animate-drain bg-primary" aria-hidden="true"></span>
-                      Completing · Undo ({left})
-                    </Button>
-                  {:else if action}
-                    <Button variant={action.variant} size="touch" block class="text-base" onclick={action.run}>{action.label}</Button>
-                  {/if}
-                {/snippet}
-              </KitchenTicket>
-            </div>
+              {@const last = b === blocks.length - 1}
+              <div class="mb-3 break-inside-avoid">
+                <KitchenTicket
+                  continued={b > 0}
+                  number={shortNumber(o)}
+                  place={placeLabel(o)}
+                  elapsed={elapsedClock(o.createdAt, now.current)}
+                  ageText={ageText(o.createdAt, now.current)}
+                  band={ageBand(elapsed)}
+                  late={late ? `late by ${late} min` : null}
+                  priority={o.priority === 'urgent' || o.priority === 'high' ? o.priority : null}
+                  source={sourceLabel(o)}
+                  placedAt={timeLabel(o.createdAt, timezone)}
+                  items={block}
+                  {size}
+                  viewOnly={!access.act}
+                  selected={b === 0 && keyboard && i === selected && selectedItem === null}
+                  selectedItemId={keyboard && i === selected && selectedItem !== null
+                    ? (o.lines[selectedItem]?.id ?? null)
+                    : null}
+                  fresh={b === 0 && fresh.has(o.id)}
+                  {stationTone}
+                  hasFooter={last && (!!until || !!action)}
+                  metaText={last && o.station && o.station.otherPendingItems > 0
+                    ? `Waiting on other stations (${o.station.otherPendingItems} ${o.station.otherPendingItems === 1 ? 'item' : 'items'})`
+                    : null}
+                  onstep={(item) => {
+                    const line = o.lines.find((l) => l.id === item.id);
+                    const f = line ? nextItemStep(line.status) : null;
+                    if (line && f) void moveItem(o, line, f);
+                  }}
+                  onmenu={(item) => {
+                    const line = o.lines.find((l) => l.id === item.id);
+                    if (line) menuFor = { order: o, line };
+                  }}
+                >
+                  {#snippet footer()}
+                    {#if until}
+                      {@const left = Math.max(0, Math.ceil((until - now.current) / 1000))}
+                      <Button
+                        variant="outline"
+                        size="touch"
+                        block
+                        class="relative overflow-hidden"
+                        onclick={() => undo(o.id)}
+                      >
+                        <span
+                          class="absolute inset-x-0 bottom-0 h-1 origin-left animate-drain bg-primary"
+                          aria-hidden="true"
+                        ></span>
+                        Completing · Undo ({left})
+                      </Button>
+                    {:else if action}
+                      <Button
+                        variant={action.variant}
+                        size="touch"
+                        block
+                        class="text-base"
+                        onclick={action.run}>{action.label}</Button
+                      >
+                    {/if}
+                  {/snippet}
+                </KitchenTicket>
+              </div>
             {/each}
           {/each}
         </div>
@@ -693,7 +834,9 @@
         <div class="min-h-0 flex-1 overflow-y-auto px-5 py-4">
           {#each [['New', allDay.queued], ['Cooking', allDay.cooking]] as const as [label, rows] (label)}
             <section class="mb-6 flex flex-col gap-2">
-              <h3 class="flex items-baseline justify-between text-sm font-semibold text-muted-foreground">
+              <h3
+                class="flex items-baseline justify-between text-sm font-semibold text-muted-foreground"
+              >
                 {label}<span class="tabular-nums">{rows.reduce((n, [, q]) => n + q, 0)} items</span>
               </h3>
               {#if rows.length === 0}
@@ -702,7 +845,9 @@
                 <ul class="flex flex-col divide-y">
                   {#each rows as [name, qty] (name)}
                     <li class="flex items-baseline gap-3 py-2 text-lg leading-7">
-                      <span class="w-9 shrink-0 font-bold tabular-nums">{qty}</span><span class="min-w-0 font-medium">{name}</span>
+                      <span class="w-9 shrink-0 font-bold tabular-nums">{qty}</span><span
+                        class="min-w-0 font-medium">{name}</span
+                      >
                     </li>
                   {/each}
                 </ul>
@@ -723,21 +868,46 @@
       {@const back = previousItemStep(ml.status)}
       <Dialog.Header>
         <Dialog.Title>{ml.quantity} × {ml.name}</Dialog.Title>
-        <Dialog.Description>Order {shortNumber(mo)} · {statusLabel(ITEM_STATUS_META, ml.status)}</Dialog.Description>
+        <Dialog.Description
+          >Order {shortNumber(mo)} · {statusLabel(ITEM_STATUS_META, ml.status)}</Dialog.Description
+        >
       </Dialog.Header>
       <div class="flex flex-col gap-2">
         {#if ml.status === 'ready' && canMoveItem('ready', 'served', mo.status)}
-          <Button size="touch" class="h-14 text-base" onclick={() => { void moveItem(mo, ml, 'served'); menuFor = null; }}>
+          <Button
+            size="touch"
+            class="h-14 text-base"
+            onclick={() => {
+              void moveItem(mo, ml, 'served');
+              menuFor = null;
+            }}
+          >
             <Icon name="served" class="size-5" />Served
           </Button>
         {/if}
         {#if back}
-          <Button variant="outline" size="touch" class="h-14 text-base" onclick={() => { void moveItem(mo, ml, back); menuFor = null; }}>
+          <Button
+            variant="outline"
+            size="touch"
+            class="h-14 text-base"
+            onclick={() => {
+              void moveItem(mo, ml, back);
+              menuFor = null;
+            }}
+          >
             <Icon name="undo" class="size-5" />Back to {back === 'pending' ? 'queued' : 'preparing'}
           </Button>
         {/if}
         {#if access.reprintKot}
-          <Button variant="ghost" size="touch" class="h-14 text-base" onclick={() => { void kot(mo); menuFor = null; }}>
+          <Button
+            variant="ghost"
+            size="touch"
+            class="h-14 text-base"
+            onclick={() => {
+              void kot(mo);
+              menuFor = null;
+            }}
+          >
             <Icon name="printer" class="size-5" />Reprint KOT
           </Button>
         {/if}
@@ -750,22 +920,35 @@
   <Sheet.Content side="right" class="flex w-[min(26rem,100%)] flex-col gap-0 p-0">
     <Sheet.Header class="border-b px-6 pt-6 pb-4">
       <Sheet.Title>Recently done</Sheet.Title>
-      <Sheet.Description>Completed in the last {KDS_RECENT_MINUTES} minutes. Recall puts one back on the board within {RECALL_MINUTES} minutes.</Sheet.Description>
+      <Sheet.Description
+        >Completed in the last {KDS_RECENT_MINUTES} minutes. Recall puts one back on the board within
+        {RECALL_MINUTES} minutes.</Sheet.Description
+      >
     </Sheet.Header>
     <div class="min-h-0 flex-1 overflow-y-auto px-6 py-2">
       {#if recent.isPending}
         <Skeleton class="my-3 h-16 w-full" />
       {:else if recent.isError}
-        <ErrorState level={3} title="Couldn't load" message={toPresentedError(recent.error).message} onRetry={() => recent.refetch()} class="items-start text-left" />
+        <ErrorState
+          level={3}
+          title="Couldn't load"
+          message={toPresentedError(recent.error).message}
+          onRetry={() => recent.refetch()}
+          class="items-start text-left"
+        />
       {:else if recentList.length === 0}
-        <p class="py-6 text-sm text-muted-foreground">Nothing completed in the last {KDS_RECENT_MINUTES} minutes.</p>
+        <p class="py-6 text-sm text-muted-foreground">
+          Nothing completed in the last {KDS_RECENT_MINUTES} minutes.
+        </p>
       {:else}
         <ul class="flex flex-col divide-y">
           {#each recentList as o (o.id)}
             <li class="flex items-center justify-between gap-3 py-3">
               <span class="flex min-w-0 flex-col">
                 <span class="text-lg font-semibold tabular-nums">{shortNumber(o)}</span>
-                <span class="text-sm text-muted-foreground">{placeLabel(o)} · done {timeLabel(o.completedAt, timezone)}</span>
+                <span class="text-sm text-muted-foreground"
+                  >{placeLabel(o)} · done {timeLabel(o.completedAt, timezone)}</span
+                >
               </span>
               <span class="flex shrink-0 items-center gap-2">
                 {#if canRecall(o)}
@@ -779,7 +962,13 @@
                   >
                 {/if}
                 {#if access.reprintKot}
-                  <IconButton label="Reprint KOT for order {shortNumber(o)}" icon="printer" variant="ghost" size="touch" onclick={() => kot(o)} />
+                  <IconButton
+                    label="Reprint KOT for order {shortNumber(o)}"
+                    icon="printer"
+                    variant="ghost"
+                    size="touch"
+                    onclick={() => kot(o)}
+                  />
                 {/if}
               </span>
             </li>
@@ -800,7 +989,12 @@
   surfaceLabel="Kitchen display"
   leaveLabel="Leave the kitchen display"
   destinations={[
-    { id: 'hall', label: 'Hall board', icon: 'store', onSelect: () => goto(`${tenant}/kitchen-display/status`) },
+    {
+      id: 'hall',
+      label: 'Hall board',
+      icon: 'store',
+      onSelect: () => goto(`${tenant}/kitchen-display/status`),
+    },
     { id: 'orders', label: 'Orders', icon: 'orders', onSelect: () => goto(`${tenant}/orders`) },
   ]}
   onOpenChange={(v) => (navOpen = v)}

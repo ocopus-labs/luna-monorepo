@@ -35,7 +35,11 @@ export interface TableStore {
   readonly cart: CartState;
 }
 
-export function provideOnlineStore(slug: string, config: StoreConfig, menu: StoreMenu): OnlineStore {
+export function provideOnlineStore(
+  slug: string,
+  config: StoreConfig,
+  menu: StoreMenu,
+): OnlineStore {
   const cart = new CartState({
     mode: 'online',
     slug,

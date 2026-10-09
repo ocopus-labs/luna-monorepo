@@ -10,10 +10,20 @@ import { browser } from '$app/environment';
 import { publicEnv } from '$lib/env';
 
 /** Join refusals that stop the fallback poll: polling would only 403. */
-const BLOCKING: ReadonlySet<string> = new Set(['UNAUTHENTICATED', 'FORBIDDEN', 'BUSINESS_SUSPENDED', 'BUSINESS_DELETED']);
+const BLOCKING: ReadonlySet<string> = new Set([
+  'UNAUTHENTICATED',
+  'FORBIDDEN',
+  'BUSINESS_SUSPENDED',
+  'BUSINESS_DELETED',
+]);
 
 /** Floor events: the order events (TBL-FR-05) and BE-TBL-03's `table:updated`. */
-const FLOOR_EVENTS = ['order:created', 'order:updated', 'order:completed', 'table:updated'] as const;
+const FLOOR_EVENTS = [
+  'order:created',
+  'order:updated',
+  'order:completed',
+  'table:updated',
+] as const;
 
 export interface LiveHandle {
   readonly state: RoomState;
@@ -80,7 +90,14 @@ export function useFloorLive(
           name,
           (payload: unknown) => {
             const p = payload as { orderId?: unknown; id?: unknown } | null;
-            if (name !== 'table:updated') onOrder?.(typeof p?.orderId === 'string' ? p.orderId : typeof p?.id === 'string' ? p.id : null);
+            if (name !== 'table:updated')
+              onOrder?.(
+                typeof p?.orderId === 'string'
+                  ? p.orderId
+                  : typeof p?.id === 'string'
+                    ? p.id
+                    : null,
+              );
             schedule();
           },
         ]),

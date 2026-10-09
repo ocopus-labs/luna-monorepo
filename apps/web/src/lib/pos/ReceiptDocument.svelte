@@ -35,7 +35,9 @@
     {#if receipt.business.gstin}<p class="text-xs text-muted-foreground">
         GSTIN {receipt.business.gstin}
       </p>{/if}
-    <p class="pt-2 text-lg font-semibold text-foreground tabular-nums">Order {callNumber(receipt)}</p>
+    <p class="pt-2 text-lg font-semibold text-foreground tabular-nums">
+      Order {callNumber(receipt)}
+    </p>
     <p class="text-xs text-muted-foreground">
       {receipt.invoiceNumber ? `Invoice ${receipt.invoiceNumber} · ` : ''}{receipt.orderNumber} ·
       {ORDER_TYPE_LABELS[receipt.orderType as keyof typeof ORDER_TYPE_LABELS] ??

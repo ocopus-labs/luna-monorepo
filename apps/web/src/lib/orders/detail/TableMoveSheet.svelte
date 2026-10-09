@@ -41,7 +41,14 @@
     client: PolicyClient;
     onDone: (navigateTo: string | null) => void;
   }
-  let { open = $bindable(false), mode = $bindable('transfer'), order, businessId, client, onDone }: Props = $props();
+  let {
+    open = $bindable(false),
+    mode = $bindable('transfer'),
+    order,
+    businessId,
+    client,
+    onDone,
+  }: Props = $props();
 
   const tables = createQuery(() => ({
     queryKey: ['biz', businessId, 'orders', 'tables-for-move', order.id],
@@ -72,7 +79,9 @@
   const allPicked = $derived(mode === 'split' && picked.size > 0 && picked.size === movable.length);
   const effective = $derived(allPicked ? 'transfer' : mode);
   const free = $derived(
-    (tables.data ?? []).filter((t) => t.id !== order.tableId && (t.status === 'available' || t.status === 'reserved')),
+    (tables.data ?? []).filter(
+      (t) => t.id !== order.tableId && (t.status === 'available' || t.status === 'reserved'),
+    ),
   );
   // Sources: open, not approval, not this one, and with nothing paid (Q54).
   const sources = $derived(
@@ -84,7 +93,13 @@
         x.balanceDueMinor === x.pricing.totalMinor,
     ),
   );
-  const title = $derived(mode === 'transfer' ? 'Move to another table' : mode === 'split' ? 'Split items to a table' : 'Merge an order into this one');
+  const title = $derived(
+    mode === 'transfer'
+      ? 'Move to another table'
+      : mode === 'split'
+        ? 'Split items to a table'
+        : 'Merge an order into this one',
+  );
   const ready = $derived(
     mode === 'merge' ? !!source : !!target && (mode === 'transfer' || picked.size > 0),
   );
@@ -100,7 +115,9 @@
     try {
       if (mode === 'merge') {
         const merged = await mergeOrder(client, businessId, order.id, source);
-        toast.success(`Merged into ${shortNumber(merged)}`, { description: 'The other order is cancelled and its table is free.' });
+        toast.success(`Merged into ${shortNumber(merged)}`, {
+          description: 'The other order is cancelled and its table is free.',
+        });
         open = false;
         onDone(null);
       } else if (effective === 'transfer') {
@@ -110,7 +127,9 @@
         onDone(null);
       } else {
         const r = await splitOrder(client, businessId, order.id, [...picked], target!);
-        toast.success(`${picked.size} ${picked.size === 1 ? 'item' : 'items'} moved to a new order`);
+        toast.success(
+          `${picked.size} ${picked.size === 1 ? 'item' : 'items'} moved to a new order`,
+        );
         open = false;
         onDone(r.newOrderId);
       }
@@ -134,21 +153,30 @@
     <div class="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-6 py-5">
       {#if mode === 'split'}
         <fieldset class="flex flex-col gap-2">
-          <legend class="mb-2 text-sm font-medium text-foreground">Items to move <span class="text-muted-foreground">· {picked.size} of {movable.length}</span></legend>
+          <legend class="mb-2 text-sm font-medium text-foreground"
+            >Items to move <span class="text-muted-foreground"
+              >· {picked.size} of {movable.length}</span
+            ></legend
+          >
           {#each movable as line (line.id)}
             <Field.Root orientation="horizontal" class="min-h-11 items-center">
               <Checkbox
                 checked={picked.has(line.id)}
-                onCheckedChange={(on: boolean) => (on ? picked.add(line.id) : picked.delete(line.id))}
+                onCheckedChange={(on: boolean) =>
+                  on ? picked.add(line.id) : picked.delete(line.id)}
               />
               <Field.Label class="flex justify-between gap-3">
                 <span>{line.quantity} × {line.name}</span>
-                <span class="text-muted-foreground tabular-nums">{money(line.totalMinor, order.currency)}</span>
+                <span class="text-muted-foreground tabular-nums"
+                  >{money(line.totalMinor, order.currency)}</span
+                >
               </Field.Label>
             </Field.Root>
           {/each}
           {#if allPicked}
-            <p class="text-[0.8125rem] text-muted-foreground">That's every item, so the whole order moves (a transfer).</p>
+            <p class="text-[0.8125rem] text-muted-foreground">
+              That's every item, so the whole order moves (a transfer).
+            </p>
           {/if}
         </fieldset>
       {/if}
@@ -157,9 +185,17 @@
         <div class="flex flex-col gap-3">
           <p class="text-sm font-medium text-foreground">Table</p>
           {#if tables.isPending}
-            <div class="grid grid-cols-3 gap-3">{#each [0, 1, 2] as i (i)}<Skeleton class="h-24 rounded-2xl" />{/each}</div>
+            <div class="grid grid-cols-3 gap-3">
+              {#each [0, 1, 2] as i (i)}<Skeleton class="h-24 rounded-2xl" />{/each}
+            </div>
           {:else if tables.isError}
-            <ErrorState level={3} title="Couldn't load tables" message="Check the connection and try again." onRetry={() => tables.refetch()} class="items-start text-left" />
+            <ErrorState
+              level={3}
+              title="Couldn't load tables"
+              message="Check the connection and try again."
+              onRetry={() => tables.refetch()}
+              class="items-start text-left"
+            />
           {:else if free.length === 0}
             <p class="text-sm text-muted-foreground">No free tables right now.</p>
           {:else}
@@ -179,12 +215,19 @@
       {:else}
         <div class="flex flex-col gap-3">
           <p class="text-sm text-muted-foreground">
-            The other order's items join this bill as one total. The other order is cancelled and its table freed. Orders with a payment can't be merged.
+            The other order's items join this bill as one total. The other order is cancelled and
+            its table freed. Orders with a payment can't be merged.
           </p>
           {#if others.isPending}
             <Skeleton class="h-32 w-full" />
           {:else if others.isError}
-            <ErrorState level={3} title="Couldn't load open orders" message="Check the connection and try again." onRetry={() => others.refetch()} class="items-start text-left" />
+            <ErrorState
+              level={3}
+              title="Couldn't load open orders"
+              message="Check the connection and try again."
+              onRetry={() => others.refetch()}
+              class="items-start text-left"
+            />
           {:else if sources.length === 0}
             <p class="text-sm text-muted-foreground">No other unpaid open orders to merge.</p>
           {:else}
@@ -202,8 +245,16 @@
       {/if}
     </div>
     <div class="flex gap-2 border-t px-6 py-4">
-      <Button variant="outline" size="touch" class="flex-1" onclick={() => (open = false)}>Cancel</Button>
-      <Button size="touch" class="flex-1" disabled={!ready || busy} aria-busy={busy} onclick={submit}>
+      <Button variant="outline" size="touch" class="flex-1" onclick={() => (open = false)}
+        >Cancel</Button
+      >
+      <Button
+        size="touch"
+        class="flex-1"
+        disabled={!ready || busy}
+        aria-busy={busy}
+        onclick={submit}
+      >
         {busy ? 'Working…' : actionLabel}
       </Button>
     </div>

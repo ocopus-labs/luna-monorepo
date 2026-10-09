@@ -779,6 +779,7 @@
         businessId={o.businessId}
         {client}
         onDone={refresh}
+        restockOrderId={access.restock ? order?.id ?? null : null}
       />
     {/if}
     {#if tableMoves || access.merge}

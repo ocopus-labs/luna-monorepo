@@ -8,7 +8,20 @@
     type TableView,
   } from '@ocopus/client-core';
   import { RESERVATION_DURATIONS, TABLE_LIMITS } from '@ocopus/domain';
-  import { Button, Checkbox, Field, Input, OptionGroup, QuantityStepper, Select, Sheet, Switch, Textarea, cn, toast } from '@ocopus/ui';
+  import {
+    Button,
+    Checkbox,
+    Field,
+    Input,
+    OptionGroup,
+    QuantityStepper,
+    Select,
+    Sheet,
+    Switch,
+    Textarea,
+    cn,
+    toast,
+  } from '@ocopus/ui';
   import { isTableConflict, writeMessage } from './errors';
   import type { TablesWorkspace } from './workspace';
 
@@ -62,7 +75,14 @@
     };
   };
   let d = $state<Draft>(blank());
-  let errors = $state<Partial<Record<'name' | 'phone' | 'email' | 'date' | 'time' | 'party' | 'table' | 'notes' | 'form', string>>>({});
+  let errors = $state<
+    Partial<
+      Record<
+        'name' | 'phone' | 'email' | 'date' | 'time' | 'party' | 'table' | 'notes' | 'form',
+        string
+      >
+    >
+  >({});
   let busy = $state(false);
   let showAll = $state(false);
 
@@ -75,7 +95,9 @@
   });
 
   const fits = $derived(suitableTables(tables, d.party, 'book'));
-  const choices = $derived(showAll ? fits.filter((f) => f.reason !== 'out') : fits.filter((f) => f.fits));
+  const choices = $derived(
+    showAll ? fits.filter((f) => f.reason !== 'out') : fits.filter((f) => f.fits),
+  );
   const PARTY = ['1', '2', '3', '4', '5', '6', '7', '8'];
 
   function e164(raw: string): string | null {
@@ -90,12 +112,15 @@
     const e: typeof errors = {};
     if (!d.name.trim()) e.name = 'Enter the guest’s name.';
     if (e164(d.phone) === 'invalid') e.phone = 'Enter a 10-digit mobile number.';
-    if (d.showEmail && d.email.trim() && !/^\S+@\S+\.\S+$/.test(d.email.trim())) e.email = 'Enter a valid email.';
+    if (d.showEmail && d.email.trim() && !/^\S+@\S+\.\S+$/.test(d.email.trim()))
+      e.email = 'Enter a valid email.';
     if (!/^\d{4}-\d{2}-\d{2}$/.test(d.date)) e.date = 'Pick a date.';
     else if (!editing && d.date < w.today()) e.date = 'Pick today or a later date.';
     if (!/^\d{2}:\d{2}$/.test(d.time)) e.time = 'Pick a time.';
-    if (d.party < TABLE_LIMITS.partySizeMin || d.party > TABLE_LIMITS.partySizeMax) e.party = 'Party size is 1 to 50.';
-    if (d.notes.length > TABLE_LIMITS.notesMax) e.notes = `Notes are up to ${TABLE_LIMITS.notesMax} characters.`;
+    if (d.party < TABLE_LIMITS.partySizeMin || d.party > TABLE_LIMITS.partySizeMax)
+      e.party = 'Party size is 1 to 50.';
+    if (d.notes.length > TABLE_LIMITS.notesMax)
+      e.notes = `Notes are up to ${TABLE_LIMITS.notesMax} characters.`;
     errors = e;
     return Object.keys(e).length === 0;
   }
@@ -122,8 +147,11 @@
         toast.success(`Booking for ${d.name.trim()} saved`);
       } else {
         const created = await createReservation(w.client, w.page.businessId, input);
-        if (created && d.confirmNow) await confirmReservation(w.client, w.page.businessId, created.id);
-        toast.success(`${d.name.trim()} booked for ${d.time}`, { description: d.confirmNow ? 'Confirmed.' : 'Pending: confirm it when the guest replies.' });
+        if (created && d.confirmNow)
+          await confirmReservation(w.client, w.page.businessId, created.id);
+        toast.success(`${d.name.trim()} booked for ${d.time}`, {
+          description: d.confirmNow ? 'Confirmed.' : 'Pending: confirm it when the guest replies.',
+        });
       }
       open = false;
       onSaved();
@@ -143,40 +171,81 @@
     <form class="flex h-full min-h-0 flex-col" onsubmit={save} novalidate>
       <Sheet.Header class="border-b px-6 pt-6 pb-4">
         <Sheet.Title>{editing ? 'Edit booking' : 'New booking'}</Sheet.Title>
-        <Sheet.Description>Times are {w.page.timezone === 'Asia/Kolkata' ? 'IST' : w.page.timezone}.</Sheet.Description>
+        <Sheet.Description
+          >Times are {w.page.timezone === 'Asia/Kolkata'
+            ? 'IST'
+            : w.page.timezone}.</Sheet.Description
+        >
       </Sheet.Header>
       <div class="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-6 py-5">
         <Field.Root>
           <Field.Label>Guest name</Field.Label>
-          <Input bind:value={d.name} autocomplete="off" maxlength={120} aria-invalid={errors.name ? 'true' : undefined} />
+          <Input
+            bind:value={d.name}
+            autocomplete="off"
+            maxlength={120}
+            aria-invalid={errors.name ? 'true' : undefined}
+          />
           {#if errors.name}<Field.Error>{errors.name}</Field.Error>{/if}
         </Field.Root>
         <Field.Root>
-          <Field.Label>Phone <span class="font-normal text-muted-foreground">(optional)</span></Field.Label>
+          <Field.Label
+            >Phone <span class="font-normal text-muted-foreground">(optional)</span></Field.Label
+          >
           <div class="flex items-center gap-2">
-            <span class="flex h-11 items-center rounded-lg bg-muted px-3 text-sm text-muted-foreground tabular-nums">+91</span>
-            <Input bind:value={d.phone} type="tel" inputmode="tel" autocomplete="off" placeholder="98765 43210" aria-invalid={errors.phone ? 'true' : undefined} />
+            <span
+              class="flex h-11 items-center rounded-lg bg-muted px-3 text-sm text-muted-foreground tabular-nums"
+              >+91</span
+            >
+            <Input
+              bind:value={d.phone}
+              type="tel"
+              inputmode="tel"
+              autocomplete="off"
+              placeholder="98765 43210"
+              aria-invalid={errors.phone ? 'true' : undefined}
+            />
           </div>
           {#if errors.phone}<Field.Error>{errors.phone}</Field.Error>{/if}
         </Field.Root>
         {#if d.showEmail}
           <Field.Root>
             <Field.Label>Email</Field.Label>
-            <Input bind:value={d.email} type="email" autocomplete="off" aria-invalid={errors.email ? 'true' : undefined} />
+            <Input
+              bind:value={d.email}
+              type="email"
+              autocomplete="off"
+              aria-invalid={errors.email ? 'true' : undefined}
+            />
             {#if errors.email}<Field.Error>{errors.email}</Field.Error>{/if}
           </Field.Root>
         {:else}
-          <Button type="button" variant="ghost" class="-mt-2 -ml-3 self-start text-primary" onclick={() => (d.showEmail = true)}>Add email</Button>
+          <Button
+            type="button"
+            variant="ghost"
+            class="-mt-2 -ml-3 self-start text-primary"
+            onclick={() => (d.showEmail = true)}>Add email</Button
+          >
         {/if}
         <div class="grid grid-cols-2 gap-3">
           <Field.Root>
             <Field.Label>Date</Field.Label>
-            <Input type="date" bind:value={d.date} min={editing ? undefined : w.today()} aria-invalid={errors.date ? 'true' : undefined} />
+            <Input
+              type="date"
+              bind:value={d.date}
+              min={editing ? undefined : w.today()}
+              aria-invalid={errors.date ? 'true' : undefined}
+            />
             {#if errors.date}<Field.Error>{errors.date}</Field.Error>{/if}
           </Field.Root>
           <Field.Root>
             <Field.Label>Time</Field.Label>
-            <Input type="time" step={900} bind:value={d.time} aria-invalid={errors.time ? 'true' : undefined} />
+            <Input
+              type="time"
+              step={900}
+              bind:value={d.time}
+              aria-invalid={errors.time ? 'true' : undefined}
+            />
             {#if errors.time}<Field.Error>{errors.time}</Field.Error>{/if}
           </Field.Root>
         </div>
@@ -192,9 +261,17 @@
               onChange={(v: string) => (d.party = Number(v))}
             />
             {#if d.party > 8 || d.party === 0}
-              <QuantityStepper label="Guests" value={d.party} min={1} max={50} onValueChange={(v) => (d.party = v)} />
+              <QuantityStepper
+                label="Guests"
+                value={d.party}
+                min={1}
+                max={50}
+                onValueChange={(v) => (d.party = v)}
+              />
             {:else}
-              <Button type="button" variant="ghost" size="sm" onclick={() => (d.party = 9)}>More</Button>
+              <Button type="button" variant="ghost" size="sm" onclick={() => (d.party = 9)}
+                >More</Button
+              >
             {/if}
           </div>
           {#if errors.party}<Field.Error>{errors.party}</Field.Error>{/if}
@@ -203,11 +280,16 @@
           <Field.Label>Duration</Field.Label>
           <Select
             bind:value={d.duration}
-            options={RESERVATION_DURATIONS.map((m) => ({ value: String(m), label: m % 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m / 60} h` }))}
+            options={RESERVATION_DURATIONS.map((m) => ({
+              value: String(m),
+              label: m % 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m / 60} h`,
+            }))}
           />
         </Field.Root>
         <fieldset class="flex flex-col gap-2.5">
-          <legend class="mb-1 text-sm font-medium text-foreground">Table <span class="font-normal text-muted-foreground">(optional)</span></legend>
+          <legend class="mb-1 text-sm font-medium text-foreground"
+            >Table <span class="font-normal text-muted-foreground">(optional)</span></legend
+          >
           <div class="flex flex-wrap gap-2" role="radiogroup" aria-label="Table">
             <Button
               type="button"
@@ -220,25 +302,43 @@
               <Button
                 type="button"
                 variant={d.tableId === f.table.id ? 'secondary' : 'outline'}
-                class={cn('h-12 flex-col items-start gap-0 rounded-xl px-3 leading-tight', d.tableId === f.table.id && 'ring-2 ring-primary/40', !f.fits && 'opacity-60')}
+                class={cn(
+                  'h-12 flex-col items-start gap-0 rounded-xl px-3 leading-tight',
+                  d.tableId === f.table.id && 'ring-2 ring-primary/40',
+                  !f.fits && 'opacity-60',
+                )}
                 aria-pressed={d.tableId === f.table.id}
                 onclick={() => (d.tableId = f.table.id)}
               >
                 <span class="text-[0.875rem] font-semibold">{f.table.name}</span>
-                <span class="text-[0.75rem] font-normal text-muted-foreground">{f.table.capacity} seats</span>
+                <span class="text-[0.75rem] font-normal text-muted-foreground"
+                  >{f.table.capacity} seats</span
+                >
               </Button>
             {/each}
           </div>
-          {#if choices.length === 0}<p class="text-[0.8125rem] text-muted-foreground">No table fits {d.party}. Turn on "Show all tables" to pick one anyway.</p>{/if}
-          {#if errors.table}<p role="alert" class="text-[0.8125rem] text-destructive">{errors.table}</p>{/if}
+          {#if choices.length === 0}<p class="text-[0.8125rem] text-muted-foreground">
+              No table fits {d.party}. Turn on "Show all tables" to pick one anyway.
+            </p>{/if}
+          {#if errors.table}<p role="alert" class="text-[0.8125rem] text-destructive">
+              {errors.table}
+            </p>{/if}
           <Field.Root orientation="horizontal" class="items-center justify-between pt-1">
             <Field.Label class="font-normal">Show all tables</Field.Label>
             <Switch bind:checked={showAll} />
           </Field.Root>
         </fieldset>
         <Field.Root>
-          <Field.Label>Notes <span class="font-normal text-muted-foreground">(optional)</span></Field.Label>
-          <Textarea bind:value={d.notes} rows={3} maxlength={TABLE_LIMITS.notesMax} placeholder="Window seat, birthday, allergies…" aria-invalid={errors.notes ? 'true' : undefined} />
+          <Field.Label
+            >Notes <span class="font-normal text-muted-foreground">(optional)</span></Field.Label
+          >
+          <Textarea
+            bind:value={d.notes}
+            rows={3}
+            maxlength={TABLE_LIMITS.notesMax}
+            placeholder="Window seat, birthday, allergies…"
+            aria-invalid={errors.notes ? 'true' : undefined}
+          />
           <Field.Description>{d.notes.length}/{TABLE_LIMITS.notesMax}</Field.Description>
           {#if errors.notes}<Field.Error>{errors.notes}</Field.Error>{/if}
         </Field.Root>
@@ -248,11 +348,21 @@
             <Field.Label class="font-normal">Confirm now</Field.Label>
           </Field.Root>
         {/if}
-        {#if errors.form}<p role="alert" class="text-[0.8125rem] text-destructive">{errors.form}</p>{/if}
+        {#if errors.form}<p role="alert" class="text-[0.8125rem] text-destructive">
+            {errors.form}
+          </p>{/if}
       </div>
       <div class="flex gap-2 border-t px-6 py-4">
-        <Button type="button" variant="outline" size="touch" class="flex-1" onclick={() => (open = false)}>Cancel</Button>
-        <Button type="submit" size="touch" class="flex-1" disabled={busy} aria-busy={busy}>{busy ? 'Saving…' : 'Save booking'}</Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="touch"
+          class="flex-1"
+          onclick={() => (open = false)}>Cancel</Button
+        >
+        <Button type="submit" size="touch" class="flex-1" disabled={busy} aria-busy={busy}
+          >{busy ? 'Saving…' : 'Save booking'}</Button
+        >
       </div>
     </form>
   </Sheet.Content>
