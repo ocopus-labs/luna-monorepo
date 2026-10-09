@@ -13,14 +13,16 @@ import type { ClockAccess, ScheduleAccess, TeamAccess } from '$lib/team/access';
 export function teamAccess(context: BusinessContext): TeamAccess {
   const ctx = capabilityContext(context);
   const T = ['team'];
-  const check = (route: RouteRef) => can(ctx, { route, features: T, write: route.method !== 'GET' });
+  const check = (route: RouteRef) =>
+    can(ctx, { route, features: T, write: route.method !== 'GET' });
   const allowed = (route: RouteRef) => check(route).allowed;
   const t = (rest: string, method: RouteRef['method'] = 'GET') =>
     businessRoute(rest ? `team/${rest}` : 'team', method);
 
   const read = check(t(''));
   const managerWrite = check(t(':id', 'PATCH'));
-  const graceReadOnly = read.allowed && !managerWrite.allowed && managerWrite.reason === 'grace_readonly';
+  const graceReadOnly =
+    read.allowed && !managerWrite.allowed && managerWrite.reason === 'grace_readonly';
 
   return {
     read: read.allowed,
@@ -58,7 +60,11 @@ export function scheduleAccess(context: BusinessContext): ScheduleAccess {
   const ctx = capabilityContext(context);
   const T = ['team'];
   const check = (rest: string, method: RouteRef['method'] = 'GET') =>
-    can(ctx, { route: businessRoute(`schedule/${rest}`, method), features: T, write: method !== 'GET' });
+    can(ctx, {
+      route: businessRoute(`schedule/${rest}`, method),
+      features: T,
+      write: method !== 'GET',
+    });
   const rota = check('roster');
   const leave = check('leave-requests');
   const write = check('shifts', 'POST');
@@ -82,7 +88,11 @@ export function scheduleAccess(context: BusinessContext): ScheduleAccess {
 export function clockAccess(context: BusinessContext): ClockAccess {
   const ctx = capabilityContext(context);
   const T = ['team'];
-  const clockIn = can(ctx, { route: businessRoute('team/shifts/clock-in', 'POST'), features: T, write: true });
+  const clockIn = can(ctx, {
+    route: businessRoute('team/shifts/clock-in', 'POST'),
+    features: T,
+    write: true,
+  });
   const mine = can(ctx, { route: businessRoute('team/shifts/mine'), features: T }).allowed;
   // Managers read attendance on the Team page; everyone else sees their last shifts here.
   const attendance = can(ctx, { route: businessRoute('team/shifts/history'), features: T }).allowed;

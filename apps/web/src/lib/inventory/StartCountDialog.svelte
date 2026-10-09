@@ -167,7 +167,8 @@
               <Field.Root orientation="horizontal" class="min-h-11 items-center gap-3">
                 <Checkbox
                   checked={categories.includes(c.value)}
-                  onCheckedChange={(v) => (categories = toggle(categories, c.value as InventoryCategory, v === true))}
+                  onCheckedChange={(v) =>
+                    (categories = toggle(categories, c.value as InventoryCategory, v === true))}
                 />
                 <Field.Label class="font-normal">{c.label}</Field.Label>
               </Field.Root>
@@ -206,6 +207,16 @@
                   <Skeleton class="size-5" /><Skeleton class="h-4 w-40" />
                 </li>
               {/each}
+            {:else if items.isError}
+              <li class="py-3">
+                <Alert tone="destructive" title="Couldn’t load stock items">
+                  {#snippet actions()}<Button
+                      variant="outline"
+                      size="sm"
+                      onclick={() => items.refetch()}>Retry</Button
+                    >{/snippet}
+                </Alert>
+              </li>
             {:else}
               {#each pickable as it (it.id)}
                 <li>
@@ -252,9 +263,7 @@
       {#if error}<Alert tone="destructive">{error}</Alert>{/if}
       <Dialog.Footer>
         <Button variant="outline" size="touch" onclick={() => (open = false)}>Cancel</Button>
-        <Button type="submit" size="touch" disabled={busy}>
-          {busy ? 'Starting…' : 'Start count'}
-        </Button>
+        <Button type="submit" size="touch" loading={busy}>Start count</Button>
       </Dialog.Footer>
     </form>
   </Dialog.Content>

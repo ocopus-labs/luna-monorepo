@@ -34,7 +34,8 @@
     {href}
     class="flex min-w-0 items-baseline gap-2 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
   >
-    <span class="text-[1.0625rem] leading-6 font-semibold tracking-tight text-foreground tabular-nums hover:underline"
+    <span
+      class="text-[1.0625rem] leading-6 font-semibold tracking-tight text-foreground tabular-nums hover:underline"
       >{shortNumber(order)}</span
     >
     <span class="truncate text-sm text-muted-foreground">{placeLabel(order)}</span>
@@ -45,7 +46,8 @@
   <Readiness {order} class="justify-self-end" />
   <span class="text-[0.8125rem] text-muted-foreground">
     {pay.label}{#if order.balanceDueMinor > 0n}<span class="mx-1" aria-hidden="true">·</span><span
-        class="font-medium text-foreground tabular-nums">{money(order.balanceDueMinor, order.currency)} due</span
+        class="font-medium text-foreground tabular-nums"
+        >{money(order.balanceDueMinor, order.currency)} due</span
       >{/if}
   </span>
   <span class="flex min-h-11 items-center justify-self-end">

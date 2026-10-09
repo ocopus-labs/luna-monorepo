@@ -57,7 +57,9 @@
     }
   });
 
-  const name = $derived(action ? displayName(action.member.user.name, action.member.user.email) : '');
+  const name = $derived(
+    action ? displayName(action.member.user.name, action.member.user.email) : '',
+  );
   const first = $derived(name.split(' ')[0] ?? name);
 
   const copy = $derived.by(() => {
@@ -108,7 +110,13 @@
     const { kind, member } = action;
     try {
       if (kind === 'suspend') {
-        await suspendMember(w.client, w.page.businessId, member.id, reason.trim() || undefined, asOwner);
+        await suspendMember(
+          w.client,
+          w.page.businessId,
+          member.id,
+          reason.trim() || undefined,
+          asOwner,
+        );
         toast.success(`${name} suspended`);
       } else if (kind === 'reactivate') {
         await reactivateMember(w.client, w.page.businessId, member.id, asOwner);
@@ -124,7 +132,9 @@
         return;
       } else if (kind === 'role' && action.role) {
         await changeMemberRole(w.client, w.page.businessId, member.id, action.role, asOwner);
-        toast.success(`${name} is now ${action.role === 'accountant' ? 'an' : 'a'} ${roleLabel(action.role)}`);
+        toast.success(
+          `${name} is now ${action.role === 'accountant' ? 'an' : 'a'} ${roleLabel(action.role)}`,
+        );
       }
       action = null;
       await refreshTeam(queryClient, w.page.businessId);
@@ -150,7 +160,9 @@
 >
   {#if action?.kind === 'suspend'}
     <Field.Root>
-      <Field.Label>Reason <span class="font-normal text-muted-foreground">(optional)</span></Field.Label>
+      <Field.Label
+        >Reason <span class="font-normal text-muted-foreground">(optional)</span></Field.Label
+      >
       <Textarea bind:value={reason} rows={2} maxlength={TEAM_TEXT_MAX} />
     </Field.Root>
   {/if}

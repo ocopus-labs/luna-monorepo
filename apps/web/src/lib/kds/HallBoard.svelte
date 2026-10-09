@@ -14,7 +14,17 @@
   } from '@ocopus/client-core';
   import { createQuery, useNow, useQueryClient, useRoom } from '@ocopus/client-core/svelte';
   import { POLL_INTERVALS } from '@ocopus/domain';
-  import { Button, EmptyState, ErrorState, Icon, IconButton, NumberBoard, Skeleton, SoundGate, cn } from '@ocopus/ui';
+  import {
+    Button,
+    EmptyState,
+    ErrorState,
+    Icon,
+    IconButton,
+    NumberBoard,
+    Skeleton,
+    SoundGate,
+    cn,
+  } from '@ocopus/ui';
   import { SvelteSet } from 'svelte/reactivity';
   import { MediaQuery } from 'svelte/reactivity';
   import { browser } from '$app/environment';
@@ -61,7 +71,8 @@
     () => (browser ? ordersSocketManager(publicEnv().PUBLIC_API_BASE ?? '') : null),
     () => ({ kind: 'display', slug }),
     () => ({
-      'display:changed': () => void queryClient.invalidateQueries({ queryKey: ordersKeys.display(slug) }),
+      'display:changed': () =>
+        void queryClient.invalidateQueries({ queryKey: ordersKeys.display(slug) }),
     }),
   );
   const queue = createQuery(() => ({
@@ -88,7 +99,9 @@
       )
       .map((o) => ({ id: o.id, label: callNumber(o) })),
   );
-  const readyIds = $derived((queue.data?.orders ?? []).filter((o) => isReady(o.status)).map((o) => o.id));
+  const readyIds = $derived(
+    (queue.data?.orders ?? []).filter((o) => isReady(o.status)).map((o) => o.id),
+  );
   const fresh = new SvelteSet<string>();
   let known: Set<string> | null = null;
   $effect(() => {
@@ -148,31 +161,57 @@
         {queue.data?.businessName || businessName}
       </h1>
     </div>
-    <span class={cn('font-semibold tabular-nums text-muted-foreground', tv.current ? 'text-4xl' : 'text-2xl')}
-      >{timeLabel(new Date(now.current).toISOString(), timezone)}</span
+    <span
+      class={cn(
+        'font-semibold text-muted-foreground tabular-nums',
+        tv.current ? 'text-4xl' : 'text-2xl',
+      )}>{timeLabel(new Date(now.current).toISOString(), timezone)}</span
     >
   </header>
 
   {#if notFound}
-    <div class="p-12"><EmptyState icon="not-found" title="Board not found" description="This display link doesn't match a business." align="start" /></div>
+    <div class="p-12">
+      <EmptyState
+        icon="not-found"
+        title="Board not found"
+        description="This display link doesn't match a business."
+        align="start"
+      />
+    </div>
   {:else if queue.isPending}
     <div class="grid flex-1 grid-cols-[2fr_3fr] gap-0" aria-busy="true">
-      <div class="flex flex-col gap-6 px-12 py-6"><Skeleton class="h-10 w-48" /><Skeleton class="h-16 w-40" /><Skeleton class="h-16 w-40" /></div>
-      <div class="flex flex-col gap-6 bg-primary/10 px-12 py-6"><Skeleton class="h-10 w-40" /><Skeleton class="h-20 w-52" /></div>
+      <div class="flex flex-col gap-6 px-12 py-6">
+        <Skeleton class="h-10 w-48" /><Skeleton class="h-16 w-40" /><Skeleton class="h-16 w-40" />
+      </div>
+      <div class="flex flex-col gap-6 bg-primary/10 px-12 py-6">
+        <Skeleton class="h-10 w-40" /><Skeleton class="h-20 w-52" />
+      </div>
     </div>
   {:else if queue.isError}
     <div class="p-12">
-      <ErrorState title="Couldn't load the board" message="{toPresentedError(queue.error).message} Retrying every 10 s." onRetry={() => queue.refetch()} class="items-start text-left" />
+      <ErrorState
+        title="Couldn't load the board"
+        message="{toPresentedError(queue.error).message} Retrying every 10 s."
+        onRetry={() => queue.refetch()}
+        class="items-start text-left"
+      />
     </div>
   {:else if preparing.length === 0 && ready.length === 0 && pickedUp.length === 0}
     <div class="flex flex-1 items-center justify-center">
-      <p class={cn('font-medium text-muted-foreground', tv.current ? 'text-4xl' : 'text-[2rem]')}>No orders right now</p>
+      <p class={cn('font-medium text-muted-foreground', tv.current ? 'text-4xl' : 'text-[2rem]')}>
+        No orders right now
+      </p>
     </div>
   {:else}
     <NumberBoard {preparing} {ready} {pickedUp} scale={tv.current ? 'tv' : 'screen'} />
   {/if}
 
-  <footer class={cn('shrink-0 px-8 py-4 text-muted-foreground lg:px-12', tv.current ? 'text-2xl' : 'text-lg')}>
+  <footer
+    class={cn(
+      'shrink-0 px-8 py-4 text-muted-foreground lg:px-12',
+      tv.current ? 'text-2xl' : 'text-lg',
+    )}
+  >
     Order numbers match your receipt. We'll call yours when it's ready.
   </footer>
 

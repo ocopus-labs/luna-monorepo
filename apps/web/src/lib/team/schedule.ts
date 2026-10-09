@@ -32,13 +32,19 @@ import type { TeamWorkspace } from './workspace';
  */
 const NOTIFY_ALL = { notifyOnChangeProps: 'all' as const };
 
-export const weekRange = (monday: string): RosterRange => ({ startDate: monday, endDate: shiftDayKey(monday, 6) });
+export const weekRange = (monday: string): RosterRange => ({
+  startDate: monday,
+  endDate: shiftDayKey(monday, 6),
+});
 
 /**
  * Today and the next 41 days (the API's widest range): the member sheet's
  * "Upcoming shifts" and the remove dialog's count read this one query.
  */
-export const upcomingRange = (today: string): RosterRange => ({ startDate: today, endDate: shiftDayKey(today, 41) });
+export const upcomingRange = (today: string): RosterRange => ({
+  startDate: today,
+  endDate: shiftDayKey(today, 41),
+});
 
 export function rosterQuery(w: TeamWorkspace, range: RosterRange, enabled = true) {
   return {
@@ -93,7 +99,8 @@ export function dayHeader(key: string): { weekday: string; day: string; month: s
 }
 
 /** Minutes past midnight now, in the business's wall time. */
-export const wallNow = (timeZone: string, now = Date.now()): number => wallMinutes(formatTime(now, { timeZone })) ?? 0;
+export const wallNow = (timeZone: string, now = Date.now()): number =>
+  wallMinutes(formatTime(now, { timeZone })) ?? 0;
 
 /** "8 h", "7 h 30", "45 m": scheduled hours under a name (never decimals). */
 export function hoursLabel(minutes: number): string {
@@ -137,9 +144,12 @@ export interface LeaveMeta {
 }
 
 export function leaveMeta(status: string): LeaveMeta {
-  const meta = LEAVE_STATUS_META[status as keyof typeof LEAVE_STATUS_META] ?? LEAVE_STATUS_META.pending;
-  if (meta.tone === 'warning') return { label: meta.label, text: 'text-warning-soft-foreground', dot: 'bg-warning' };
-  if (meta.tone === 'success') return { label: meta.label, text: 'text-success-soft-foreground', dot: 'bg-success' };
+  const meta =
+    LEAVE_STATUS_META[status as keyof typeof LEAVE_STATUS_META] ?? LEAVE_STATUS_META.pending;
+  if (meta.tone === 'warning')
+    return { label: meta.label, text: 'text-warning-soft-foreground', dot: 'bg-warning' };
+  if (meta.tone === 'success')
+    return { label: meta.label, text: 'text-success-soft-foreground', dot: 'bg-success' };
   return { label: meta.label, text: 'text-muted-foreground', dot: 'bg-muted-foreground/50' };
 }
 
@@ -152,4 +162,5 @@ export function leaveSpanLabel(leave: Pick<LeaveRequest, 'startDate' | 'endDate'
 }
 
 /** "Tue 13 Oct 22:00–02:00" for a clash. */
-export const conflictLabel = (c: ShiftConflict): string => `${formatDayKey(c.date)} ${c.startTime}–${c.endTime}`;
+export const conflictLabel = (c: ShiftConflict): string =>
+  `${formatDayKey(c.date)} ${c.startTime}–${c.endTime}`;

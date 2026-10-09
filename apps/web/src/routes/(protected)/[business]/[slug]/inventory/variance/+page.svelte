@@ -149,7 +149,7 @@
       })),
   );
   const compact = (n: number) =>
-    new Intl.NumberFormat('en-IN', {
+    new Intl.NumberFormat(undefined, {
       style: 'currency',
       currency: cur,
       notation: 'compact',
@@ -280,8 +280,8 @@
               {/snippet}
             </EmptyState>
           {:else}
-            <div class="grid gap-10 lg:grid-cols-2">
-              <section aria-labelledby="cat-h" class="flex flex-col gap-3">
+            <div class="grid grid-cols-1 gap-10 lg:grid-cols-2">
+              <section aria-labelledby="cat-h" class="flex min-w-0 flex-col gap-3">
                 <h2 id="cat-h" class="text-base font-semibold text-foreground">By category</h2>
                 {#if categories.length}
                   <BarList label="Variance by category, {label}" items={categories} diverging />
@@ -289,7 +289,7 @@
                   <p class="text-sm text-muted-foreground">No category is off in this period.</p>
                 {/if}
               </section>
-              <section aria-labelledby="week-h" class="flex flex-col gap-3">
+              <section aria-labelledby="week-h" class="flex min-w-0 flex-col gap-3">
                 <h2 id="week-h" class="text-base font-semibold text-foreground">
                   Theoretical vs actual, by week
                 </h2>
@@ -328,7 +328,7 @@
                       >
                       <th scope="col" class="py-2 pr-3 text-right font-medium">Counted</th>
                       <th scope="col" class="py-2 pr-3 text-right font-medium">Variance</th>
-                      <th scope="col" class="py-2 pr-3 text-right font-medium">₹</th>
+                      <th scope="col" class="py-2 pr-3 text-right font-medium">Value</th>
                       <th scope="col" class="py-2 font-medium">Status</th>
                     </tr>
                   </thead>

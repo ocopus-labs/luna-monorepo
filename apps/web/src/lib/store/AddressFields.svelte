@@ -32,15 +32,23 @@
 
   <Field.Root invalid={!!errors.line1} required>
     <Field.Label>House or flat, street</Field.Label>
-    <Input id={`${idPrefix}-line1`} bind:value={value.line1} autocomplete="address-line1" class="h-12 text-base" />
+    <Input
+      id={`${idPrefix}-line1`}
+      bind:value={value.line1}
+      autocomplete="address-line1"
+      class="h-12 text-base"
+    />
     {#if errors.line1}<Field.Error message={errors.line1} />{/if}
   </Field.Root>
   <Field.Root>
-    <Field.Label>Area <span class="font-normal text-muted-foreground">(optional)</span></Field.Label>
+    <Field.Label>Area <span class="font-normal text-muted-foreground">(optional)</span></Field.Label
+    >
     <Input bind:value={value.line2} autocomplete="address-line2" class="h-12 text-base" />
   </Field.Root>
   <Field.Root>
-    <Field.Label>Landmark <span class="font-normal text-muted-foreground">(optional)</span></Field.Label>
+    <Field.Label
+      >Landmark <span class="font-normal text-muted-foreground">(optional)</span></Field.Label
+    >
     <Input bind:value={value.landmark} class="h-12 text-base" />
   </Field.Root>
   <div class="grid grid-cols-2 gap-3">

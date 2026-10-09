@@ -2,6 +2,7 @@
   import {
     ApiError,
     fetchInventorySettings,
+    formatMoney,
     inventoryKeys,
     saveInventorySettings,
     toPresentedError,
@@ -332,7 +333,10 @@
           value={form.draft.blindCountsForStaff ? 'On' : 'Off'}
         />
         <ReadOnlyRow label="Variance target" value="{form.draft.varianceTargetPct}% of sales" />
-        <ReadOnlyRow label="Tell the owner at" value={form.draft.ownerNotifyValue} />
+        <ReadOnlyRow
+          label="Tell the owner at"
+          value={formatMoney(form.draft.ownerNotifyValue, ws.currency)}
+        />
       </div>
     {:else}
       {@const d = form.draft}

@@ -17,7 +17,18 @@
   } from '@ocopus/client-core';
   import { useQueryClient } from '@ocopus/client-core/svelte';
   import { MAX_COUNT_ENTRY_PARTS } from '@ocopus/domain';
-  import { Button, Field, Icon, IconButton, Input, Progress, Select, Switch, cn } from '@ocopus/ui';
+  import {
+    Alert,
+    Button,
+    Field,
+    Icon,
+    IconButton,
+    Input,
+    Progress,
+    Select,
+    Switch,
+    cn,
+  } from '@ocopus/ui';
   import { categoryLabel } from './format';
 
   /**
@@ -166,11 +177,12 @@
     </p>
   {/if}
   {#if error}
-    <p class="text-sm text-destructive" role="alert">
-      Not saved: {error}
-      <Button variant="link" size="sm" class="h-auto px-1" onclick={() => flush()}>Try again</Button
-      >
-    </p>
+    <Alert tone="destructive" title="Not saved">
+      {error}
+      {#snippet actions()}<Button variant="outline" size="sm" onclick={() => flush()}
+          >Try again</Button
+        >{/snippet}
+    </Alert>
   {/if}
 
   {#each groups as g (g.category)}
@@ -186,8 +198,8 @@
           {@const d = draftOf(l)}
           {@const total = countEntryTotal(d, l.baseUnit, l.units)}
           {@const state = saving[l.inventoryItemId]}
-          <li class="grid gap-3 py-4 md:grid-cols-[minmax(0,14rem)_1fr] md:items-start md:gap-6">
-            <div class="flex min-w-0 flex-col gap-0.5 md:pt-3">
+          <li class="grid gap-3 py-4 xl:grid-cols-[minmax(0,14rem)_1fr] xl:items-start xl:gap-6">
+            <div class="flex min-w-0 flex-col gap-0.5 xl:pt-3">
               <span
                 class="text-[0.9375rem] font-medium text-foreground"
                 id={`line-${l.inventoryItemId}`}>{l.name}</span

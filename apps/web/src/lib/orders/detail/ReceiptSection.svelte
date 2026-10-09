@@ -31,11 +31,26 @@
     autoPrint: boolean;
     onAutoPrinted: () => void;
   }
-  let { businessId, orderId, client, timezone, hasPayment, canSend, autoPrint, onAutoPrinted }: Props = $props();
+  let {
+    businessId,
+    orderId,
+    client,
+    timezone,
+    hasPayment,
+    canSend,
+    autoPrint,
+    onAutoPrinted,
+  }: Props = $props();
   const queryClient = useQueryClient();
 
   const receiptKey = $derived(['biz', businessId, 'orders', 'receipt', orderId] as const);
-  const deliveriesKey = $derived(['biz', businessId, 'orders', 'receipt-deliveries', orderId] as const);
+  const deliveriesKey = $derived([
+    'biz',
+    businessId,
+    'orders',
+    'receipt-deliveries',
+    orderId,
+  ] as const);
   const receipt = createQuery(() => ({
     queryKey: receiptKey,
     queryFn: () => fetchOrderReceipt(client, businessId, orderId),
@@ -62,7 +77,9 @@
     if (!hasPayment) {
       autoDone = true;
       onAutoPrinted();
-      toast.info('Nothing to print yet', { description: 'This order has no payment, so it has no receipt.' });
+      toast.info('Nothing to print yet', {
+        description: 'This order has no payment, so it has no receipt.',
+      });
       return;
     }
     if (!receipt.data || !printRef) return;
@@ -105,16 +122,28 @@
   {:else if receipt.isPending}
     <Skeleton class="h-12 w-full" />
   {:else if receipt.isError}
-    <ErrorState level={3} title="Couldn't load the receipt" message={toPresentedError(receipt.error).message} onRetry={() => receipt.refetch()} class="items-start text-left" />
+    <ErrorState
+      level={3}
+      title="Couldn't load the receipt"
+      message={toPresentedError(receipt.error).message}
+      onRetry={() => receipt.refetch()}
+      class="items-start text-left"
+    />
   {:else}
     <div class="grid grid-cols-3 gap-2">
       <Button variant="outline" size="touch" onclick={print}><Icon name="printer" />Print</Button>
       {#if canSend}
-        <Button variant="outline" size="touch" aria-expanded={channel === 'whatsapp'} onclick={() => choose('whatsapp')}
-          ><Icon name="chat" />WhatsApp</Button
+        <Button
+          variant="outline"
+          size="touch"
+          aria-expanded={channel === 'whatsapp'}
+          onclick={() => choose('whatsapp')}><Icon name="chat" />WhatsApp</Button
         >
-        <Button variant="outline" size="touch" aria-expanded={channel === 'email'} onclick={() => choose('email')}
-          ><Icon name="mail" />Email</Button
+        <Button
+          variant="outline"
+          size="touch"
+          aria-expanded={channel === 'email'}
+          onclick={() => choose('email')}><Icon name="mail" />Email</Button
         >
       {/if}
     </div>
@@ -131,15 +160,22 @@
             class="h-12"
           />
         </Field.Root>
-        <Button type="submit" size="touch" disabled={sending || !recipient.trim()}>{sending ? 'Sending…' : 'Send'}</Button>
+        <Button type="submit" size="touch" disabled={sending || !recipient.trim()}
+          >{sending ? 'Sending…' : 'Send'}</Button
+        >
       </form>
     {/if}
     {#if canSend && deliveries.data && deliveries.data.length > 0}
-      <ul class="flex flex-col divide-y text-[0.8125rem] text-muted-foreground" aria-label="Receipts sent">
+      <ul
+        class="flex flex-col divide-y text-[0.8125rem] text-muted-foreground"
+        aria-label="Receipts sent"
+      >
         {#each deliveries.data as d (d.id)}
           <li class="flex items-center justify-between gap-3 py-2">
             <span>{CHANNEL[d.channel] ?? d.channel} to {d.recipientHint}</span>
-            <span class="tabular-nums">{d.status === 'failed' ? 'Failed · ' : ''}{timeLabel(d.at, timezone)}</span>
+            <span class="tabular-nums"
+              >{d.status === 'failed' ? 'Failed · ' : ''}{timeLabel(d.at, timezone)}</span
+            >
           </li>
         {/each}
       </ul>
@@ -148,6 +184,9 @@
 </section>
 
 <!-- Off screen: what Print sends to the printer. -->
-<div aria-hidden="true" class="pointer-events-none fixed top-0 left-[-200vw] w-[72mm] bg-background p-2">
+<div
+  aria-hidden="true"
+  class="pointer-events-none fixed top-0 left-[-200vw] w-[72mm] bg-background p-2"
+>
   {#if receipt.data}<ReceiptDocument receipt={receipt.data} {timezone} bind:ref={printRef} />{/if}
 </div>

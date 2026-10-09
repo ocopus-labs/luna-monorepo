@@ -37,7 +37,11 @@ export function applyReorder(cart: CartState, menu: StoreMenu, result: ReorderRe
     if (line.optionsChanged) plain += 1;
   }
   const missing = result.unavailable.filter(Boolean);
-  const parts = [added > 0 ? `Added ${added} ${added === 1 ? 'item' : 'items'} from your last order.` : 'Nothing from your last order is available now.'];
+  const parts = [
+    added > 0
+      ? `Added ${added} ${added === 1 ? 'item' : 'items'} from your last order.`
+      : 'Nothing from your last order is available now.',
+  ];
   if (plain > 0) parts.push(`${plain} had options that changed; check them in your cart.`);
   if (missing.length > 0) parts.push(`Not available: ${missing.join(', ')}.`);
   return parts.join(' ');

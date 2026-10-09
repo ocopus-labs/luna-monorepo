@@ -23,6 +23,7 @@
     Field,
     MoneyInput,
     QuantityStepper,
+    Skeleton,
     Spinner,
     TenderTiles,
     cn,
@@ -74,6 +75,8 @@
     enabled: open && !!restockOrderId,
     staleTime: 0,
   }));
+  /** A dot separator that keeps its spaces next to an interpolation. */
+  const SEP = ' · ';
   const restockLines = $derived((restockable.data ?? []).filter((l) => l.maxQty > 0));
   let restock = $state<Record<string, number>>({});
   let restockSeeded = $state(false);
@@ -343,7 +346,20 @@
             onValueChange={(v) => (method = v as RefundMethod)}
           />
         </div>
-        {#if restockOrderId && restockLines.length}
+        {#if restockOrderId && restockable.isPending}
+          <div class="flex flex-col gap-2 border-t pt-4" aria-busy="true">
+            <span class="sr-only">Loading what can go back to stock…</span>
+            <Skeleton class="h-4 w-32" /><Skeleton class="h-12 w-full" />
+          </div>
+        {:else if restockOrderId && restockable.isError}
+          <Alert tone="warning" title="Couldn’t load what can go back to stock">
+            {#snippet actions()}<Button
+                variant="outline"
+                size="sm"
+                onclick={() => restockable.refetch()}>Retry</Button
+              >{/snippet}
+          </Alert>
+        {:else if restockOrderId && restockLines.length}
           <div class="border-t pt-4">
             <fieldset class="flex flex-col gap-1">
               <legend class="mb-1 text-sm font-medium text-foreground">Return to stock</legend>
@@ -362,7 +378,7 @@
                       />
                       <Field.Label class="font-normal"
                         >{l.name}<span class="text-muted-foreground tabular-nums"
-                          >{' · '}{l.maxQty} can go back{l.restockedQty
+                          >{SEP}{l.maxQty} can go back{l.restockedQty
                             ? ` (${l.restockedQty} already)`
                             : ''}</span
                         ></Field.Label

@@ -92,7 +92,11 @@
           bind:value={picked}
           {options}
           placeholder="Search stock"
-          emptyText={items.isPending ? 'Loading…' : 'No stock items match'}
+          emptyText={items.isPending
+            ? 'Loading…'
+            : items.isError
+              ? 'Couldn’t load stock items. Close and try again.'
+              : 'No stock items match'}
           onSearch={(q) => (search = q)}
         />
       </Field.Root>

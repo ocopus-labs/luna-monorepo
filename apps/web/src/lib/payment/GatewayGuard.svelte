@@ -48,7 +48,9 @@
       const r = await checkGatewayAttempt(client, businessId, attempt.orderId);
       if (r.state === 'settled') {
         toast.success(`${amount} ${gateway} payment confirmed`, {
-          description: r.refundRequired ? 'More than the bill was taken. Refund the extra from Payments.' : 'It is on the order now.',
+          description: r.refundRequired
+            ? 'More than the bill was taken. Refund the extra from Payments.'
+            : 'It is on the order now.',
         });
         onChanged();
       } else if (r.state === 'failed' || r.state === 'none') {
@@ -75,7 +77,9 @@
     try {
       await clearGatewayAttempt(client, businessId, attempt.orderId, reason);
       clearOpen = false;
-      toast.success('Payment guard cleared', { description: 'Payment can be taken on this order again.' });
+      toast.success('Payment guard cleared', {
+        description: 'Payment can be taken on this order again.',
+      });
       onChanged();
     } catch (e) {
       clearError = toPresentedError(e).message;
@@ -87,7 +91,8 @@
 
 <Alert tone="warning" title="Don't charge the customer again">
   <p>
-    A {gateway} payment of <span class="font-semibold tabular-nums text-foreground">{amount}</span> started at {started}{attempt.startedByName ? ` by ${attempt.startedByName}` : ''}
+    A {gateway} payment of <span class="font-semibold text-foreground tabular-nums">{amount}</span>
+    started at {started}{attempt.startedByName ? ` by ${attempt.startedByName}` : ''}
     may have gone through. It hasn't been confirmed yet, so this order can't take another payment.
   </p>
   {#if note}<p class="mt-1 font-medium text-foreground" role="status">{note}</p>{/if}
@@ -127,7 +132,11 @@
       max={GATEWAY_CLEAR_REASON_MAX}
       disabled={clearing}
     />
-    <p class="text-[0.8125rem] text-muted-foreground">The reason is saved in the order's activity.</p>
-    {#if clearError}<p class="text-sm font-medium text-destructive" role="alert">{clearError}</p>{/if}
+    <p class="text-[0.8125rem] text-muted-foreground">
+      The reason is saved in the order's activity.
+    </p>
+    {#if clearError}<p class="text-sm font-medium text-destructive" role="alert">
+        {clearError}
+      </p>{/if}
   </ConfirmDialog>
 {/if}

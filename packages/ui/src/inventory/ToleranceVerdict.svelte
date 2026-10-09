@@ -3,6 +3,7 @@
 </script>
 
 <script lang="ts">
+  import { badgeVariants } from '../badge/variants';
   import { cn } from '../utils';
 
   /**
@@ -38,10 +39,9 @@
 
 <span
   class={cn(
-    'inline-flex h-6 shrink-0 items-center gap-1.5 text-xs font-medium whitespace-nowrap',
     verdict === 'outside'
-      ? 'rounded-full bg-destructive-soft px-2.5 text-destructive-soft-foreground'
-      : 'text-muted-foreground',
+      ? badgeVariants({ tone: 'destructive' })
+      : 'inline-flex h-6 shrink-0 items-center gap-1.5 text-xs font-medium whitespace-nowrap text-muted-foreground',
     className,
   )}
   data-verdict={verdict}

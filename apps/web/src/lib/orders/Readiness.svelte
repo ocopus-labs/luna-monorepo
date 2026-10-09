@@ -13,7 +13,9 @@
   const r = $derived(deriveReadiness(order.lines));
   const mixed = $derived(r.total > 1 && r.ready + r.served > 0 && !r.allReady);
   const segments = $derived(Math.min(r.total, 6));
-  const filled = $derived(r.total === 0 ? 0 : Math.round(((r.ready + r.served) / r.total) * segments));
+  const filled = $derived(
+    r.total === 0 ? 0 : Math.round(((r.ready + r.served) / r.total) * segments),
+  );
   const status = $derived(orderStatus(order.status));
 </script>
 
@@ -21,7 +23,9 @@
   <span class={cn('inline-flex items-center gap-2', className)}>
     <span class="flex gap-0.5" aria-hidden="true">
       {#each Array.from({ length: segments }, (_, i) => i) as i (i)}
-        <span class={cn('h-1.5 w-3 rounded-full', i < filled ? 'bg-success' : 'bg-muted-foreground/25')}></span>
+        <span
+          class={cn('h-1.5 w-3 rounded-full', i < filled ? 'bg-success' : 'bg-muted-foreground/25')}
+        ></span>
       {/each}
     </span>
     <span class="text-[0.8125rem] whitespace-nowrap text-muted-foreground tabular-nums"
@@ -29,5 +33,9 @@
     >
   </span>
 {:else}
-  <StatusBadge tone={status.tone === 'primary' ? 'info' : status.tone} label={status.label} class={className} />
+  <StatusBadge
+    tone={status.tone === 'primary' ? 'info' : status.tone}
+    label={status.label}
+    class={className}
+  />
 {/if}

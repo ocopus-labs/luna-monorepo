@@ -46,7 +46,8 @@ export function memberActions(
 
   // Owners use the owner routes; managers change staff and accountant rows via PATCH /team/:id.
   const write = access.ownerPath || access.managerPath;
-  const changeRole = write && !own && may('role') && access.assignableRoles.length > 0 && !lastOwner;
+  const changeRole =
+    write && !own && may('role') && access.assignableRoles.length > 0 && !lastOwner;
   const editAccess = write && !own && may('permissions') && access.permissionTree;
   const statusWrite = write && !own && may('status');
   const refusal = own ? 'TEAM_SELF_EDIT' : manageRefusal(actor, target, 'status');

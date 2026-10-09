@@ -37,7 +37,8 @@
 
   function fail(e: unknown) {
     if (e instanceof ApiError && e.status === 409) {
-      notice = 'This payment changed or was already processed. It has been refreshed — check it again.';
+      notice =
+        'This payment changed or was already processed. It has been refreshed — check it again.';
     } else if (e instanceof ApiError && e.status === 429) {
       notice = `Too many tries. Try again in ${e.retryAfterSeconds ?? 2} s.`;
     } else {
@@ -51,7 +52,9 @@
     try {
       await confirmSelfReport(client, businessId, report.id, report.updatedAt);
       confirmOpen = false;
-      toast.success(`${money(report.amountMinor, report.currency)} confirmed`, { description: 'The bill is updated.' });
+      toast.success(`${money(report.amountMinor, report.currency)} confirmed`, {
+        description: 'The bill is updated.',
+      });
     } catch (e) {
       confirmOpen = false;
       fail(e);
@@ -65,7 +68,13 @@
     busy = 'reject';
     notice = null;
     try {
-      await rejectSelfReport(client, businessId, report.id, report.updatedAt, reason.trim() || undefined);
+      await rejectSelfReport(
+        client,
+        businessId,
+        report.id,
+        report.updatedAt,
+        reason.trim() || undefined,
+      );
       rejectOpen = false;
       toast.success('Report rejected', { description: 'The bill still shows as due.' });
     } catch (e) {
@@ -78,7 +87,10 @@
   }
 </script>
 
-<div class="flex flex-col gap-3 rounded-xl border border-warning/40 bg-warning-soft p-4 text-warning-soft-foreground" data-self-report>
+<div
+  class="flex flex-col gap-3 rounded-xl border border-warning/40 bg-warning-soft p-4 text-warning-soft-foreground"
+  data-self-report
+>
   <div class="flex items-start justify-between gap-3">
     <div class="flex flex-col gap-0.5">
       <p class="text-[0.8125rem] font-medium">Payment reported by the customer</p>
@@ -86,7 +98,9 @@
         {money(report.amountMinor, report.currency)}
       </p>
       <p class="text-[0.8125rem]">
-        {tenderLabel(report.method)} · {report.reference ? `Ref ${report.reference}` : 'No reference given'} · Reported {timeLabel(report.createdAt, timezone)}
+        {tenderLabel(report.method)} · {report.reference
+          ? `Ref ${report.reference}`
+          : 'No reference given'} · Reported {timeLabel(report.createdAt, timezone)}
       </p>
     </div>
   </div>
@@ -104,7 +118,9 @@
           rejectOpen = true;
         }}>Reject</Button
       >
-      <Button size="md" class="flex-1" disabled={busy !== null} onclick={() => (confirmOpen = true)}>Confirm received</Button>
+      <Button size="md" class="flex-1" disabled={busy !== null} onclick={() => (confirmOpen = true)}
+        >Confirm received</Button
+      >
     </div>
   {/if}
 </div>
@@ -126,5 +142,9 @@
   busy={busy === 'reject'}
   onConfirm={reject}
 >
-  <ReasonField bind:value={reason} chips={['Not received', 'Wrong amount', 'Wrong reference']} max={500} />
+  <ReasonField
+    bind:value={reason}
+    chips={['Not received', 'Wrong amount', 'Wrong reference']}
+    max={500}
+  />
 </ConfirmDialog>

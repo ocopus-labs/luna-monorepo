@@ -70,7 +70,13 @@ describe('memberActions (team-brief §3.2)', () => {
 
   it('on your own row only Leave is offered', () => {
     const a = memberActions(access('manager'), 'u-me', member('me', 'manager'), 1);
-    expect(a).toMatchObject({ own: true, leave: true, suspend: false, changeRole: false, editAccess: false });
+    expect(a).toMatchObject({
+      own: true,
+      leave: true,
+      suspend: false,
+      changeRole: false,
+      editAccess: false,
+    });
   });
 
   it('the last active owner is flagged so status actions are disabled', () => {
@@ -140,7 +146,8 @@ describe('permission groups in the business words (TEAM-FR-27)', () => {
 });
 
 describe('rota words (team-brief §7, §12)', async () => {
-  const { weekRangeLabel, hoursLabel, leaveSpanLabel, toneBar, leaveMeta, upcomingRange } = await import('./schedule');
+  const { weekRangeLabel, hoursLabel, leaveSpanLabel, toneBar, leaveMeta, upcomingRange } =
+    await import('./schedule');
 
   it('week ranges collapse the shared month and year', () => {
     expect(weekRangeLabel('2026-10-12')).toBe('12 – 18 Oct 2026');
@@ -155,9 +162,13 @@ describe('rota words (team-brief §7, §12)', async () => {
   });
 
   it('leave spans', () => {
-    expect(leaveSpanLabel({ startDate: '2026-10-10', endDate: '2026-10-11' })).toBe('Sat 10 – Sun 11 Oct');
+    expect(leaveSpanLabel({ startDate: '2026-10-10', endDate: '2026-10-11' })).toBe(
+      'Sat 10 – Sun 11 Oct',
+    );
     expect(leaveSpanLabel({ startDate: '2026-10-10', endDate: '2026-10-10' })).toBe('Sat 10 Oct');
-    expect(leaveSpanLabel({ startDate: '2026-10-31', endDate: '2026-11-02' })).toBe('Sat 31 Oct – Mon 2 Nov');
+    expect(leaveSpanLabel({ startDate: '2026-10-31', endDate: '2026-11-02' })).toBe(
+      'Sat 31 Oct – Mon 2 Nov',
+    );
   });
 
   it('template colours are the six categorical tones, anything else is quiet', () => {

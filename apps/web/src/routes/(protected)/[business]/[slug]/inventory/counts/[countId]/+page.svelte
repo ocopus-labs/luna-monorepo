@@ -171,6 +171,7 @@
 
   async function doCancel() {
     busy = true;
+    error = null;
     try {
       await cancelCount(client, p!.businessId, countId);
       await refresh();

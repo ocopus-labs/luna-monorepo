@@ -16,8 +16,9 @@ import {
 import { ORDER_TYPE_LABELS } from '$lib/pos/access';
 
 /** The number staff call out: the day's "27" (BE-ORD-11), or "C2D4" for older orders. */
-export const shortNumber = (o: Pick<OrderView, 'orderNumber' | 'id'> & { dailyNumber?: number | null }): string =>
-  callNumber({ orderNumber: o.orderNumber || o.id, dailyNumber: o.dailyNumber });
+export const shortNumber = (
+  o: Pick<OrderView, 'orderNumber' | 'id'> & { dailyNumber?: number | null },
+): string => callNumber({ orderNumber: o.orderNumber || o.id, dailyNumber: o.dailyNumber });
 
 /** "T4 · Dine-in", "Takeaway", "Delivery". */
 export function placeLabel(o: Pick<OrderView, 'orderType' | 'tableNumber'>): string {
@@ -27,15 +28,23 @@ export function placeLabel(o: Pick<OrderView, 'orderType' | 'tableNumber'>): str
 
 /** "QR" / "Online" for customer orders; null for the POS. */
 export function sourceLabel(o: Pick<OrderView, 'orderSource'>): string | null {
-  return o.orderSource && o.orderSource !== 'pos' ? (ORDER_SOURCE_LABELS[o.orderSource] ?? null) : null;
+  return o.orderSource && o.orderSource !== 'pos'
+    ? (ORDER_SOURCE_LABELS[o.orderSource] ?? null)
+    : null;
 }
 
-export const orderStatus = (s: string) => ({ label: statusLabel(ORDER_STATUS_META, s), tone: statusTone(ORDER_STATUS_META, s) });
+export const orderStatus = (s: string) => ({
+  label: statusLabel(ORDER_STATUS_META, s),
+  tone: statusTone(ORDER_STATUS_META, s),
+});
 export const paymentStatus = (s: string) => ({
   label: statusLabel(ORDER_PAYMENT_STATUS_META, s),
   tone: statusTone(ORDER_PAYMENT_STATUS_META, s),
 });
-export const itemStatus = (s: string) => ({ label: statusLabel(ITEM_STATUS_META, s), tone: statusTone(ITEM_STATUS_META, s) });
+export const itemStatus = (s: string) => ({
+  label: statusLabel(ITEM_STATUS_META, s),
+  tone: statusTone(ITEM_STATUS_META, s),
+});
 
 /** "18 min", "1 h 04 min". */
 export function ageText(fromIso: string, now: number): string {
@@ -62,7 +71,11 @@ export function dateTimeLabel(iso: string | null | undefined, timeZone: string):
 }
 
 /** "Today 12:24", "6 Oct, 21:05", or with the year when it isn't this year. */
-export function shortDateTime(iso: string | null | undefined, timeZone: string, now = Date.now()): string {
+export function shortDateTime(
+  iso: string | null | undefined,
+  timeZone: string,
+  now = Date.now(),
+): string {
   if (!iso) return '—';
   const day = dateKey(iso, { timeZone });
   const today = dateKey(now, { timeZone });
@@ -82,7 +95,9 @@ export function shortDateTime(iso: string | null | undefined, timeZone: string, 
 /** First item names for a compact row ("Masala dosa ×2, Chai ×2"). */
 export function itemsSummary(o: Pick<OrderView, 'lines'>, max = 2): string {
   const live = o.lines.filter((l) => l.status !== 'cancelled');
-  const head = live.slice(0, max).map((l) => (l.quantity > 1 ? `${l.name} ×${l.quantity}` : l.name));
+  const head = live
+    .slice(0, max)
+    .map((l) => (l.quantity > 1 ? `${l.name} ×${l.quantity}` : l.name));
   const more = live.length - head.length;
   return more > 0 ? `${head.join(', ')} +${more}` : head.join(', ') || 'No items';
 }

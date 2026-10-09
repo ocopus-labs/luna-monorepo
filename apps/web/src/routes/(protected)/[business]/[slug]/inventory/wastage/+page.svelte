@@ -227,12 +227,12 @@
               {/snippet}
             </EmptyState>
           {:else}
-            <div class="grid gap-10 xl:grid-cols-[minmax(0,20rem)_1fr]">
-              <section aria-labelledby="reason-h" class="flex flex-col gap-3">
+            <div class="grid grid-cols-1 gap-10 xl:grid-cols-[minmax(0,20rem)_1fr]">
+              <section aria-labelledby="reason-h" class="flex min-w-0 flex-col gap-3">
                 <h2 id="reason-h" class="text-base font-semibold text-foreground">By reason</h2>
                 <BarList label="Waste by reason, {label}" items={reasons} total={reasonTotal} />
               </section>
-              <section aria-labelledby="log-h" class="flex flex-col gap-3">
+              <section aria-labelledby="log-h" class="flex min-w-0 flex-col gap-3">
                 <h2 id="log-h" class="text-base font-semibold text-foreground">Log</h2>
                 <div class="overflow-x-auto max-md:hidden">
                   <table class="w-full border-collapse text-[0.875rem]">
@@ -245,7 +245,7 @@
                         <th scope="col" class="py-2 pr-3 font-medium">Reason</th>
                         <th scope="col" class="py-2 pr-3 font-medium max-xl:hidden">By</th>
                         {#if access.seeCost}<th scope="col" class="py-2 text-right font-medium"
-                            >₹</th
+                            >Value</th
                           >{/if}
                       </tr>
                     </thead>
@@ -264,7 +264,8 @@
                             {#if w.orderId}
                               · <Button
                                 variant="link"
-                                class="h-auto px-0 text-foreground"
+                                size="sm"
+                                class="px-0 text-foreground"
                                 href={`${p.tenant}/orders/${w.orderId}`}
                                 >Order {w.orderNumber ?? ''}</Button
                               >

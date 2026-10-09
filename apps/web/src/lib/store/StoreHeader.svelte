@@ -79,7 +79,9 @@
       </div>
       {#if onCart}
         <IconButton
-          label={cartCount > 0 ? `Cart, ${cartCount} ${cartCount === 1 ? 'item' : 'items'}` : 'Cart'}
+          label={cartCount > 0
+            ? `Cart, ${cartCount} ${cartCount === 1 ? 'item' : 'items'}`
+            : 'Cart'}
           variant="primary"
           class="h-11 w-auto min-w-11 gap-1.5 rounded-xl px-3 font-semibold"
           onclick={onCart}
@@ -94,7 +96,10 @@
       <p class="mt-1 flex items-center gap-2 text-sm text-background/70 dark:text-muted-foreground">
         {#if tone !== 'none'}
           <span
-            class={cn('size-2 shrink-0 rounded-full', tone === 'open' ? 'bg-success' : 'bg-warning')}
+            class={cn(
+              'size-2 shrink-0 rounded-full',
+              tone === 'open' ? 'bg-success' : 'bg-warning',
+            )}
             aria-hidden="true"
           ></span>
         {/if}

@@ -446,9 +446,7 @@
     <h2 class="text-[1.0625rem] leading-6 font-semibold text-foreground">
       Take payment
       <span class="font-normal text-muted-foreground">
-        · Order <span class="font-mono font-semibold text-foreground"
-          >{callNumber(order)}</span
-        >
+        · Order <span class="font-mono font-semibold text-foreground">{callNumber(order)}</span>
         · {ORDER_TYPE_LABELS[order.orderType as keyof typeof ORDER_TYPE_LABELS] ??
           order.orderType}{order.tableNumber ? ` · Table ${order.tableNumber}` : ''}
       </span>
@@ -839,28 +837,28 @@
         >Leave for now</Button
       >
     {:else}
-    <div class="flex flex-col-reverse gap-2 @[30rem]:flex-row">
-      <Button variant="ghost" class="h-14 @[30rem]:w-36" onclick={payLater} disabled={busy}
-        >Pay later</Button
-      >
-      <Button
-        class="h-14 w-full min-w-0 justify-between rounded-2xl px-5 text-base font-semibold shadow-sm @[30rem]:w-auto @[30rem]:flex-1"
-        disabled={busy || countdown.active || blocked || tenders.length === 0}
-        onclick={pay}
-        aria-keyshortcuts="Enter"
-      >
-        <span class="flex min-w-0 items-center gap-2 truncate">
-          {#if busy}<Spinner class="size-4" label="" /> Recording…
-          {:else if countdown.active}Try again in {countdown.remaining}s
-          {:else if unknown}Retry
-          {:else}{recordLabel}{/if}
-        </span>
-        {#if showKeys && !busy}<Kbd
-            class="border-primary-foreground/30 bg-primary-foreground/15 text-primary-foreground"
-            >Enter</Kbd
-          >{/if}
-      </Button>
-    </div>
+      <div class="flex flex-col-reverse gap-2 @[30rem]:flex-row">
+        <Button variant="ghost" class="h-14 @[30rem]:w-36" onclick={payLater} disabled={busy}
+          >Pay later</Button
+        >
+        <Button
+          class="h-14 w-full min-w-0 justify-between rounded-2xl px-5 text-base font-semibold shadow-sm @[30rem]:w-auto @[30rem]:flex-1"
+          disabled={busy || countdown.active || blocked || tenders.length === 0}
+          onclick={pay}
+          aria-keyshortcuts="Enter"
+        >
+          <span class="flex min-w-0 items-center gap-2 truncate">
+            {#if busy}<Spinner class="size-4" label="" /> Recording…
+            {:else if countdown.active}Try again in {countdown.remaining}s
+            {:else if unknown}Retry
+            {:else}{recordLabel}{/if}
+          </span>
+          {#if showKeys && !busy}<Kbd
+              class="border-primary-foreground/30 bg-primary-foreground/15 text-primary-foreground"
+              >Enter</Kbd
+            >{/if}
+        </Button>
+      </div>
     {/if}
   </footer>
 </div>

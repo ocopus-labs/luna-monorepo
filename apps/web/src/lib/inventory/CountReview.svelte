@@ -47,6 +47,8 @@
     value: r,
     label: COUNT_VARIANCE_REASON_LABELS[r],
   }));
+  /** A dot separator that keeps its spaces next to an interpolation. */
+  const SEP = ' · ';
   const posted = $derived(count.status === 'posted');
 
   const qty = (b: string | null | undefined, l: StockCountLine) =>
@@ -74,14 +76,14 @@
       <dt class="text-xs text-muted-foreground">Variance</dt>
       <dd class="font-medium text-foreground tabular-nums">
         {signed(l.varianceBase, l)}{#if seeCost}<span class="text-muted-foreground"
-            >{' · '}{money(l.varianceValue)}</span
+            >{SEP}{money(l.varianceValue)}</span
           >{/if}
       </dd>
     </div>
     <div class="flex flex-col">
       <dt class="text-xs text-muted-foreground">Used since last count</dt>
       <dd class="text-muted-foreground tabular-nums">
-        {qty(l.usageBase, l)}{#if l.variancePctOfUsage}<span>{' · '}{l.variancePctOfUsage}%</span
+        {qty(l.usageBase, l)}{#if l.variancePctOfUsage}<span>{SEP}{l.variancePctOfUsage}%</span
           >{/if}
       </dd>
     </div>
@@ -154,10 +156,7 @@
                 </Field.Root>
               </div>
               {#if r.reasonCode === 'recipe_wrong'}
-                <Button
-                  variant="link"
-                  href={itemHref(l.inventoryItemId)}
-                  class="h-auto self-start px-0"
+                <Button variant="link" href={itemHref(l.inventoryItemId)} class="self-start px-0"
                   >Fix the recipe: see where {l.name} is used<Icon
                     name="chevron-right"
                     size={16}
@@ -172,6 +171,7 @@
   </section>
 
   <section aria-labelledby="within-h" class="flex flex-col gap-2">
+    <h2 id="within-h" class="sr-only">Within tolerance</h2>
     <Button
       variant="ghost"
       class="h-auto min-h-12 justify-between gap-3 rounded-none border-y px-1 py-3 text-left font-normal"
@@ -179,10 +179,10 @@
       aria-controls="within-list"
       onclick={() => (withinOpen = !withinOpen)}
     >
-      <span id="within-h" class="flex items-center gap-3">
+      <span class="flex items-center gap-3">
         <ToleranceVerdict verdict="within" compact />
         <span class="text-sm text-foreground tabular-nums">
-          {buckets.within.length} absorbed{#if seeCost && count.totals?.withinValue}{' · '}{money(
+          {buckets.within.length} absorbed{#if seeCost && count.totals?.withinValue}{SEP}{money(
               count.totals.withinValue,
             )}{/if}
         </span>

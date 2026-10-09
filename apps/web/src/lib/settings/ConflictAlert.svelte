@@ -17,8 +17,8 @@
 
 {#if form.conflict}
   <Alert tone="warning" title="Updated elsewhere" role="alert">
-    Someone else saved {form.label.toLowerCase()} after you opened it. Your edits are still below; reload to
-    see their version, then make your changes again.
+    Someone else saved {form.label.toLowerCase()} after you opened it. Your edits are still below; reload
+    to see their version, then make your changes again.
     {#snippet actions()}
       <Button
         variant="outline"
