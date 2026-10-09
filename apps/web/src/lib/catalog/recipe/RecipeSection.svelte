@@ -109,7 +109,8 @@
   const costDelta = (optionId: string) => {
     const c = costing?.options.find((o) => o.optionId === optionId);
     if (!c) return null;
-    return formatMoney(c.costDelta, cur, { signDisplay: 'exceptZero' });
+    // A true minus, never a hyphen (brief §1 rules).
+    return formatMoney(c.costDelta, cur, { signDisplay: 'exceptZero' }).replace(/^-/, '−');
   };
 </script>
 

@@ -94,8 +94,8 @@
     <ul class="divide-y border-y" aria-label={label}>
       {#each lines as line, i (line.key)}
         {@const err = errors[i] ?? (line.qty !== '' ? lineProblem(line) : null)}
-        <li class="flex flex-wrap items-start gap-x-3 gap-y-2 py-3">
-          <Field.Root invalid={!!err} class="w-24 gap-1">
+        <li class="flex flex-wrap items-start gap-x-3 gap-y-2 py-3 max-sm:gap-x-2">
+          <Field.Root invalid={!!err} class="w-24 gap-1 max-sm:w-20">
             <Field.Label class="sr-only">Quantity of {line.name}</Field.Label>
             <Input
               bind:value={line.qty}
@@ -106,7 +106,7 @@
               oninput={() => onChange?.()}
             />
           </Field.Root>
-          <Field.Root class="w-28 gap-1">
+          <Field.Root class="w-28 gap-1 max-sm:w-24">
             <Field.Label class="sr-only">Unit for {line.name}</Field.Label>
             <Select
               options={unitOptions(line)}
@@ -115,7 +115,9 @@
               onValueChange={() => onChange?.()}
             />
           </Field.Root>
-          <div class="flex min-h-11 min-w-0 flex-1 basis-40 flex-col justify-center">
+          <div
+            class="flex min-h-11 min-w-0 flex-1 basis-40 flex-col justify-center max-sm:order-first max-sm:min-h-0 max-sm:basis-full"
+          >
             <span class="truncate text-sm font-medium text-foreground">
               {line.name}
               {#if line.kind === 'prep' || line.kind === 'retail'}<span
@@ -151,7 +153,7 @@
           </div>
           {#if seeCost}
             <span
-              class="flex min-h-11 w-20 items-center justify-end text-sm text-muted-foreground tabular-nums"
+              class="flex min-h-11 w-20 items-center justify-end text-sm text-muted-foreground tabular-nums max-sm:ml-auto max-sm:w-auto"
             >
               {line.lineCost ? formatMoney(line.lineCost, currency) : '—'}
             </span>

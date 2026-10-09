@@ -299,11 +299,9 @@
   {@const r = coverage.get(item.id)}
   {#if r?.foodCost}
     <span class="tabular-nums"
-      >{formatMoney(r.foodCost, catalog.currency)}{#if r.foodCostPct}<span
-          class="text-muted-foreground"
-        >
-          · {r.foodCostPct.replace(/\.0$/, '')} %</span
-        >{/if}</span
+      >{formatMoney(r.foodCost, catalog.currency)}<span class="text-muted-foreground"
+        >{r.foodCostPct ? ` · ${r.foodCostPct.replace(/\.0$/, '')} %` : ''}</span
+      ></span
     >
   {:else}
     <span class="text-muted-foreground">—</span>
