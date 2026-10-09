@@ -312,28 +312,74 @@ describe('InventoryService.scanReceive (BE-INV-24)', () => {
       'scan:scan-1:water',
     ]);
     const again = await t.service.scanReceive('r-1', body, MANAGER);
-    expect(again).toMatchObject({ received: 0, idempotentReplay: true });
+    // A replay reports what the first send received.
+    expect(again).toMatchObject({ received: 2, idempotentReplay: true });
     expect(t.db.stockOf('water')).toBe('11.000');
     expect(t.db.ledger).toHaveLength(2);
     expect(t.c.$transaction).toHaveBeenCalledTimes(1);
   });
 
-  it('two sends of one key at once: the unique-index loser is a replay', async () => {
+  it('two sends of one key at once: the unique-index loser replays the winner', async () => {
     const t = setup();
-    const tx = t.c.$transaction;
-    t.c.$transaction = jest.fn(async () => {
+    const body = {
+      items: [{ barcode: '8901', quantity: 1 }],
+      idempotencyKey: 'k',
+    };
+    const real = t.c.$transaction;
+    // The winner commits its rows; this send then hits the unique index.
+    t.c.$transaction = jest.fn(async (fn: any) => {
+      await real(fn);
       const { Prisma } = await import('@prisma/client');
       throw new Prisma.PrismaClientKnownRequestError('unique', {
         code: 'P2002',
         clientVersion: 'test',
       });
     });
-    const r = await t.service.scanReceive(
+    const r = await t.service.scanReceive('r-1', body, MANAGER);
+    expect(r).toMatchObject({ received: 1, idempotentReplay: true });
+    expect(t.db.ledger).toHaveLength(1);
+  });
+
+  it('the same key with a different quantity is a 409 IDEMPOTENCY_KEY_REUSED', async () => {
+    const t = setup();
+    await t.service.scanReceive(
       'r-1',
-      { items: [{ barcode: '8901', quantity: 1 }], idempotencyKey: 'k' },
+      { items: [{ barcode: '8901', quantity: 1 }], idempotencyKey: 'k2' },
       MANAGER,
     );
-    expect(r).toMatchObject({ received: 0, idempotentReplay: true });
-    void tx;
+    await expect(
+      t.service.scanReceive(
+        'r-1',
+        { items: [{ barcode: '8901', quantity: 5 }], idempotencyKey: 'k2' },
+        MANAGER,
+      ),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'IDEMPOTENCY_KEY_REUSED' },
+    });
+    expect(t.db.ledger).toHaveLength(1);
+  });
+
+  it('the same key with an added barcode is a 409, not a silent replay', async () => {
+    const t = setup();
+    await t.service.scanReceive(
+      'r-1',
+      { items: [{ barcode: '8901', quantity: 1 }], idempotencyKey: 'k3' },
+      MANAGER,
+    );
+    await expect(
+      t.service.scanReceive(
+        'r-1',
+        {
+          items: [
+            { barcode: '8901', quantity: 1 },
+            { barcode: '8902', quantity: 1 },
+          ],
+          idempotencyKey: 'k3',
+        },
+        MANAGER,
+      ),
+    ).rejects.toMatchObject({ response: { code: 'IDEMPOTENCY_KEY_REUSED' } });
+    expect(t.db.ledger).toHaveLength(1);
   });
 });

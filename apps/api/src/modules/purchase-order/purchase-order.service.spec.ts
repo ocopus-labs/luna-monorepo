@@ -69,6 +69,35 @@ function setup(
         units: [{ name: 'Bag', factorBase: '25000' }],
       },
       {
+        id: 'saffron',
+        restaurantId: 'r-A',
+        name: 'Saffron',
+        stockBase: '0',
+        avgCostBase: '0.0425',
+        displayUnit: 'g',
+        baseUnit: 'g',
+      },
+      {
+        id: 'rice',
+        restaurantId: 'r-A',
+        name: 'Rice',
+        stockBase: '0',
+        avgCostBase: '0.03',
+        displayUnit: 'kg',
+        baseUnit: 'g',
+        units: [{ name: 'Sack', factorBase: '3000' }],
+      },
+      {
+        id: 'eggs',
+        restaurantId: 'r-A',
+        name: 'Eggs',
+        stockBase: '20',
+        avgCostBase: '6',
+        displayUnit: 'Tray',
+        baseUnit: 'pc',
+        units: [{ name: 'Tray', factorBase: '30' }],
+      },
+      {
         id: 'foreign',
         restaurantId: 'r-B',
         stockBase: '9000',
@@ -397,7 +426,7 @@ describe('PurchaseOrderService.receiveItems: cost (BE-INV-15)', () => {
     );
     expect(t.db.avgOf('paneer')).toBe('0.400000');
     expect(t.db.receiptLines[0]).toMatchObject({
-      unitCost: '400.00',
+      unitCost: '400.0000',
       unitCostBase: '0.400000',
       value: '3940.00',
     });
@@ -606,7 +635,7 @@ describe('PurchaseOrderService.create (BE-INV-02, -18, -31, INV-FR-22/23)', () =
       factorBase: '25000.000000',
       quantity: '4.000',
       qtyBase: '100000.000',
-      unitPrice: '950.00',
+      unitPrice: '950.0000',
       lineTotal: '3800.00',
     });
     expect(t.db.lines[0].restaurantId).toBe('r-A');
@@ -631,14 +660,14 @@ describe('PurchaseOrderService.create (BE-INV-02, -18, -31, INV-FR-22/23)', () =
     });
   });
 
-  it('no price: the average cost per unit (₹0.38/g → ₹380.00/kg); totals are the server’s', async () => {
+  it('no price: the average cost per unit (₹0.38/g → ₹380.0000/kg, 4 dp per unit); totals are the server’s', async () => {
     const t = setup({ pos: false });
     const { purchaseOrder } = await t.service.create(
       'r-A',
       { ...base, items: [{ inventoryItemId: 'paneer', quantity: 0.1 }] },
       MGR,
     );
-    expect(purchaseOrder.lines[0].unitPrice).toBe('380.00');
+    expect(purchaseOrder.lines[0].unitPrice).toBe('380.0000');
     expect(purchaseOrder.totalAmount).toBe('38.00');
   });
 
@@ -901,5 +930,267 @@ describe('PurchaseOrderService reads', () => {
     await expect(t.service.findById('r-B', 'po-1')).rejects.toThrow(
       /not found/i,
     );
+  });
+});
+
+describe('PurchaseOrderService.update (draft edit)', () => {
+  it('replaces the lines and recomputes the total from server prices', async () => {
+    const t = setup({ status: 'draft' });
+    const po = await t.service.update(
+      'r-A',
+      'po-1',
+      {
+        items: [
+          { inventoryItemId: 'onion', quantity: 5, unit: 'kg', unitPrice: 40 },
+          { inventoryItemId: 'paneer', quantity: 2, unit: 'kg' },
+        ],
+      },
+      MGR,
+    );
+    // 5 × ₹40.00 + 2 × ₹380.00 (paneer's average per kg).
+    expect(po.totalAmount).toBe('960.00');
+    expect(po.lines.map((l) => l.inventoryItemId)).toEqual(['onion', 'paneer']);
+    expect(t.db.lines.filter((l) => l.purchaseOrderId === 'po-1')).toHaveLength(
+      2,
+    );
+    expect(t.db.lines.some((l) => l.id === 'poi-1')).toBe(false);
+  });
+
+  it('a non-draft is a 409 PO_STATUS_CHANGED', async () => {
+    const t = setup({ status: 'sent' });
+    await expect(
+      t.service.update('r-A', 'po-1', { notes: 'x' }, MGR),
+    ).rejects.toMatchObject({
+      response: { code: 'PO_STATUS_CHANGED' },
+    });
+  });
+
+  it('a conditional write that lost the race is a 409', async () => {
+    const t = setup({ status: 'draft' });
+    t.db.client.purchaseOrder.updateMany = jest
+      .fn()
+      .mockResolvedValue({ count: 0 });
+    await expect(
+      t.service.update('r-A', 'po-1', { notes: 'x' }, MGR),
+    ).rejects.toMatchObject({
+      response: { code: 'PO_STATUS_CHANGED' },
+    });
+  });
+
+  it("another tenant's item is a 422 INVENTORY_ITEM_INVALID", async () => {
+    const t = setup({ status: 'draft' });
+    await expect(
+      t.service.update(
+        'r-A',
+        'po-1',
+        { items: [{ inventoryItemId: 'foreign', quantity: 1 }] },
+        MGR,
+      ),
+    ).rejects.toMatchObject({ response: { code: 'INVENTORY_ITEM_INVALID' } });
+    expect(t.db.line('poi-1')).toBeDefined();
+  });
+
+  it('an archived supplier is a 400 SUPPLIER_INVALID', async () => {
+    const t = setup({ status: 'draft' });
+    await expect(
+      t.service.update('r-A', 'po-1', { supplierId: 's-old' }, MGR),
+    ).rejects.toMatchObject({
+      status: 400,
+      response: { code: 'SUPPLIER_INVALID' },
+    });
+  });
+
+  it('expected before the order date is a 422 PO_DATES_INVALID', async () => {
+    const t = setup({ status: 'draft' });
+    await expect(
+      t.service.update(
+        'r-A',
+        'po-1',
+        { orderDate: '2026-10-09', expectedDate: '2026-10-01' },
+        MGR,
+      ),
+    ).rejects.toMatchObject({ response: { code: 'PO_DATES_INVALID' } });
+  });
+});
+
+describe('PurchaseOrderService: price precision and traceability (review fixes)', () => {
+  it('a per-gram line at ₹0.0425/g: 5,000 g totals ₹212.50 and receives at 0.042500 into the average', async () => {
+    const t = setup({ pos: false });
+    const { purchaseOrder } = await t.service.create(
+      'r-A',
+      {
+        supplierId: 's-1',
+        status: 'sent',
+        items: [
+          {
+            inventoryItemId: 'saffron',
+            quantity: 5000,
+            unit: 'g',
+            unitPrice: 0.0425,
+          },
+        ],
+      },
+      MGR,
+    );
+    expect(purchaseOrder.totalAmount).toBe('212.50');
+    expect(purchaseOrder.lines[0].unitPrice).toBe('0.0425');
+    await t.service.receiveItems(
+      'r-A',
+      purchaseOrder.id,
+      { items: [line(5000, {}, purchaseOrder.lines[0].id)] },
+      MGR,
+    );
+    expect(t.db.avgOf('saffron')).toBe('0.042500');
+    expect(t.db.receiptLines[0]).toMatchObject({
+      unitCost: '0.0425',
+      value: '212.50',
+    });
+  });
+
+  it('the ledger row of a receive points at its receipt line', async () => {
+    const t = setup();
+    await t.service.receiveItems('r-A', 'po-1', { items: [line(9.85)] }, MGR);
+    expect(t.db.ledger[0]).toMatchObject({ sourceType: 'po_receipt_line' });
+    expect(t.db.ledger[0].sourceId).toBe(t.db.receiptLines[0].id);
+  });
+
+  it('1,000 sacks of 3 kg at ₹100: the receipt bills ₹1,00,000.00; the ledger values per gram at 0.033333 (₹99,999.00), a per-row rounding difference', async () => {
+    const t = setup({ pos: false });
+    const { purchaseOrder } = await t.service.create(
+      'r-A',
+      {
+        supplierId: 's-1',
+        status: 'sent',
+        items: [
+          {
+            inventoryItemId: 'rice',
+            quantity: 1000,
+            unit: 'Sack',
+            unitPrice: 100,
+          },
+        ],
+      },
+      MGR,
+    );
+    await t.service.receiveItems(
+      'r-A',
+      purchaseOrder.id,
+      { items: [line(1000, {}, purchaseOrder.lines[0].id)] },
+      MGR,
+    );
+    expect(t.db.receiptLines[0]).toMatchObject({
+      value: '100000.00',
+      unitCostBase: '0.033333',
+    });
+    expect(t.db.ledger[0]).toMatchObject({
+      qtyBase: '3000000.000',
+      value: '99999.00',
+    });
+  });
+});
+
+describe('PurchaseOrderService.create: number race (review fix L1)', () => {
+  const unique = () => Object.assign(new Error('unique'), { code: 'P2002' });
+  const body = {
+    supplierId: 's-1',
+    items: [{ inventoryItemId: 'paneer', quantity: 1, unitPrice: 380 }],
+  };
+
+  it('a create that lost the race for a number retries and lands on the next one', async () => {
+    const t = setup();
+    const real = t.db.client.purchaseOrder.create.getMockImplementation()!;
+    t.db.client.purchaseOrder.create = jest
+      .fn()
+      .mockImplementationOnce(async () => {
+        throw unique();
+      })
+      .mockImplementation(real);
+    const { purchaseOrder } = await t.service.create('r-A', body, MGR);
+    expect(purchaseOrder.orderNumber).toBe('PO-0002');
+    expect(t.db.client.purchaseOrder.create).toHaveBeenCalledTimes(2);
+  });
+
+  it('retries are bounded: a fourth failure is a 409', async () => {
+    const t = setup();
+    t.db.client.purchaseOrder.create = jest.fn(async () => {
+      throw unique();
+    });
+    await expect(t.service.create('r-A', body, MGR)).rejects.toMatchObject({
+      status: 409,
+    });
+    expect(t.db.client.purchaseOrder.create).toHaveBeenCalledTimes(4);
+  });
+});
+
+describe('PurchaseOrderService.checkAutoReorder: units and closed lines (review fixes M3, L8)', () => {
+  const ruleFor = (
+    itemId: string,
+    stockBase: string,
+    displayUnit: string,
+    baseUnit: string,
+    units: { name: string; factorBase: string }[] = [],
+  ) => ({
+    id: `rule-${itemId}`,
+    restaurantId: 'r-A',
+    inventoryItemId: itemId,
+    reorderPoint: '5',
+    reorderQuantity: '2',
+    enabled: true,
+    supplierId: 's-1',
+    inventoryItem: {
+      id: itemId,
+      restaurantId: 'r-A',
+      stockBase,
+      displayUnit,
+      baseUnit,
+      isActive: true,
+      units,
+    },
+    supplier: { id: 's-1', status: 'active' },
+  });
+
+  it('a custom display unit: 20 eggs is under 5 trays (150 pc), so it reorders 2 trays', async () => {
+    const t = setup({ pos: false });
+    t.db.client.autoReorderRule.findMany = jest
+      .fn()
+      .mockResolvedValue([
+        ruleFor('eggs', '20', 'Tray', 'pc', [
+          { name: 'Tray', factorBase: '30' },
+        ]),
+      ]);
+    expect(await t.service.checkAutoReorder()).toEqual({
+      created: 1,
+      skipped: 0,
+    });
+    const l = t.db.lines.find((x) => x.inventoryItemId === 'eggs')!;
+    expect(l).toMatchObject({ unit: 'Tray' });
+    expect(l.qtyBase.toFixed(3)).toBe('60.000');
+  });
+
+  it('an unknown display unit is skipped, not read as factor 1', async () => {
+    const t = setup({ pos: false });
+    t.db.client.autoReorderRule.findMany = jest
+      .fn()
+      .mockResolvedValue([ruleFor('eggs', '0', 'Crate', 'pc')]);
+    expect(await t.service.checkAutoReorder()).toEqual({
+      created: 0,
+      skipped: 0,
+    });
+  });
+
+  it('a closed-short line on a partly received PO is not on order', async () => {
+    const t = setup();
+    t.db.po('po-1').status = 'partially_received';
+    Object.assign(t.db.line('poi-1'), {
+      closedAt: new Date(),
+      closedShort: true,
+    });
+    t.db.client.autoReorderRule.findMany = jest
+      .fn()
+      .mockResolvedValue([ruleFor('paneer', '1000', 'kg', 'g')]);
+    expect(await t.service.checkAutoReorder()).toEqual({
+      created: 1,
+      skipped: 0,
+    });
   });
 });

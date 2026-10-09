@@ -48,7 +48,7 @@ export class CreatePurchaseOrderItemDto {
    * Totals are always the server's (quantity × price, half-up to the paisa).
    */
   @IsOptional()
-  @IsNumber({ maxDecimalPlaces: 2 })
+  @IsNumber({ maxDecimalPlaces: 4 })
   @Min(0)
   @Max(10_000_000)
   @Type(() => Number)
