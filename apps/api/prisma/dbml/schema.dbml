@@ -566,6 +566,7 @@ duplicate hint without decrypting every row. Not identifying alone.']
   endCustomer end_customers
   orders orders [not null]
   loyaltyAccount loyalty_accounts
+  couponRedemptions coupon_redemptions [not null]
   campaignRecipients campaign_recipients [not null]
   referralsMade loyalty_referrals [not null]
   referralsReceived loyalty_referrals [not null]
@@ -701,9 +702,9 @@ Table coupons {
   code String [not null]
   description String
   discountType String [not null]
-  discountValue Float [not null, default: 0]
-  maxDiscount Float
-  minOrderValue Float [not null, default: 0]
+  discountValue Decimal [not null, default: 0]
+  maxDiscount Decimal
+  minOrderValue Decimal [not null, default: 0]
   firstOrderOnly Boolean [not null, default: false]
   totalRedemptionLimit Int
   perCustomerLimit Int
@@ -711,6 +712,10 @@ Table coupons {
   validFrom DateTime
   validUntil DateTime
   active Boolean [not null, default: true]
+  archivedAt DateTime [note: 'Customers phase B (BE-CUS-31): a coupon with uses is archived, never
+deleted, so its history and limits survive.']
+  channels String[] [not null, note: 'Where the code is accepted: `pos`, `qr`, `online` (default all three).']
+  requiresCustomer Boolean [not null, default: false, note: 'D10: per-customer and first-order coupons need a known customer.']
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
   restaurant restaurants [not null]
@@ -731,12 +736,19 @@ Table coupon_redemptions {
   couponId String [not null]
   restaurantId String [not null]
   endCustomerId String
-  orderId String [unique, note: 'One coupon per order: the unique key is the anti-stacking/reuse guard.']
+  customerId String [note: 'The per-business customer the order was for (POS per-customer limits).']
+  orderId String [note: 'One LIVE coupon per order: a partial unique index on `order_id WHERE
+released_at IS NULL` (SQL only) is the anti-stacking guard, so a released
+coupon can be replaced on the same order.']
   customerKey String [note: 'Keyed hash of the normalized phone (`phoneKey`) of whoever redeemed, so a
 guest\'s per-customer limit is enforced without storing a plaintext phone.']
-  discountAmount Float [not null]
+  discountAmount Decimal [not null]
+  releasedAt DateTime [note: 'Set when the use was given back (order cancelled, refunded in full, or
+the coupon removed from the order). The row is kept as history.']
+  releaseReason String [note: '`order_cancelled` | `order_refunded` | `removed`']
   createdAt DateTime [default: `now()`, not null]
   coupon coupons [not null]
+  customer customers
 }
 
 Table menu_item_reviews {
@@ -1557,9 +1569,10 @@ Table loyalty_accounts {
   restaurantId String [not null]
   points Int [not null, default: 0]
   lifetimePoints Int [not null, default: 0]
-  tier String [not null, default: 'bronze']
+  tier String [not null, default: 'bronze', note: 'Deprecated (D7, BE-CUS-05): `tier_id` is the only tier. No longer written.']
   tierId String
   pointsExpireAt DateTime
+  lastRedeemedOn DateTime [note: 'Business-timezone date of the last redemption (once-a-day cap).']
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
   customer customers [not null]
@@ -1571,7 +1584,10 @@ Table loyalty_accounts {
 Table loyalty_transactions {
   id String [pk]
   loyaltyAccountId String [not null]
-  type String [not null]
+  restaurantId String [not null, note: 'Backfilled from the account (customers-brief §6.5).']
+  type String [not null, note: 'earn | redeem | redeem_release | reverse | expire | adjust | merge_in |
+merge_out | erase']
+  sourceType String [note: 'order | manual | referral | promotion | merge | erase | expiry']
   points Int [not null]
   balance Int [not null]
   orderId String
@@ -2555,7 +2571,9 @@ Ref: end_customer_addresses.endCustomerId > end_customers.id [delete: Cascade]
 
 Ref: coupons.restaurantId > restaurants.id [delete: Cascade]
 
-Ref: coupon_redemptions.couponId > coupons.id [delete: Cascade]
+Ref: coupon_redemptions.couponId > coupons.id [delete: Restrict]
+
+Ref: coupon_redemptions.customerId > customers.id [delete: Set Null]
 
 Ref: menu_item_reviews.restaurantId > restaurants.id [delete: Cascade]
 
