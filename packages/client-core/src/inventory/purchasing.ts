@@ -1,0 +1,441 @@
+import { unwrap, type Schema } from '@ocopus/contract';
+import type { ReceiveVerdict } from '@ocopus/domain';
+import type { QueryClient } from '@tanstack/query-core';
+import type { PolicyClient } from '../http/clients';
+import { toMilli } from './quantity';
+
+/**
+ * Inventory phase C (inventory-brief §5.7–5.8, PRD 09 §5.2–5.3): suppliers,
+ * purchase orders and receiving, prep recipes and production. Every total,
+ * received value and cost is the server's; quantities are decimal strings
+ * (`quantity` in the line's purchase unit, `*Base` in base units).
+ */
+
+export type Supplier = Schema<'SupplierDto'>;
+export type SupplierList = Schema<'SupplierListResponseDto'>;
+export type CreateSupplierInput = Schema<'CreateSupplierDto'>;
+export type UpdateSupplierInput = Schema<'UpdateSupplierDto'>;
+export type PurchaseOrder = Schema<'PurchaseOrderDto'>;
+export type PurchaseOrderLine = Schema<'PurchaseOrderLineDto'>;
+export type PurchaseReceipt = Schema<'PurchaseReceiptDto'>;
+export type PurchaseReceiptLine = Schema<'PurchaseReceiptLineDto'>;
+export type PurchaseOrderList = Schema<'PurchaseOrderListResponseDto'>;
+export type CreatePurchaseOrderInput = Schema<'CreatePurchaseOrderDto'>;
+export type UpdatePurchaseOrderInput = Schema<'UpdatePurchaseOrderDto'>;
+export type ReceiveInput = Schema<'ReceiveItemsDto'>;
+export type ReceiveLineInput = Schema<'ReceiveItemDto'>;
+export type ReceiveResult = Schema<'ReceivePurchaseOrderResponseDto'>;
+export type PrepItemSummary = Schema<'PrepItemSummaryDto'>;
+export type PrepRecipe = Schema<'PrepRecipeDto'>;
+export type PrepRecipeLine = Schema<'PrepRecipeLineDto'>;
+export type SavePrepRecipeInput = Schema<'SavePrepRecipeDto'>;
+export type ProduceInput = Schema<'ProduceBatchDto'>;
+export type ProduceResult = Schema<'ProduceBatchResponseDto'>;
+export type ProductionBatch = Schema<'ProductionBatchDto'>;
+export type ProductionBatchList = Schema<'ProductionBatchListResponseDto'>;
+
+export interface SupplierFilters {
+  readonly q?: string;
+  readonly status?: 'active' | 'inactive';
+  readonly limit?: number;
+  readonly offset?: number;
+}
+
+export interface PurchaseOrderFilters {
+  /** A status, or `open` (draft, sent, partly received). */
+  readonly status?: string;
+  readonly supplierId?: string;
+  readonly q?: string;
+  readonly inventoryItemId?: string;
+  readonly limit?: number;
+  readonly offset?: number;
+}
+
+/** Keys under `biz:<id>:inventory…`, so a stock movement invalidates them too. */
+export const purchasingKeys = {
+  suppliers: (businessId: string, filters: SupplierFilters = {}) =>
+    ['biz', businessId, 'inventory', 'suppliers', filters] as const,
+  supplier: (businessId: string, id: string) =>
+    ['biz', businessId, 'inventory', 'supplier', id] as const,
+  orders: (businessId: string, filters: PurchaseOrderFilters = {}) =>
+    ['biz', businessId, 'inventory', 'purchase-orders', filters] as const,
+  order: (businessId: string, id: string) =>
+    ['biz', businessId, 'inventory', 'purchase-order', id] as const,
+  prepItems: (businessId: string) => ['biz', businessId, 'inventory', 'prep', 'items'] as const,
+  prepRecipe: (businessId: string, id: string) =>
+    ['biz', businessId, 'inventory', 'prep', 'recipe', id] as const,
+  batches: (businessId: string, prepItemId?: string) =>
+    ['biz', businessId, 'inventory', 'prep', 'batches', prepItemId ?? ''] as const,
+} as const;
+
+const biz = (businessId: string) => ({ businessId });
+
+// ── Suppliers ─────────────────────────────────────────────────────────
+
+export async function fetchSuppliers(
+  client: PolicyClient,
+  businessId: string,
+  filters: SupplierFilters = {},
+): Promise<SupplierList> {
+  return unwrap(
+    client.api.GET('/api/v1/business/{businessId}/suppliers', {
+      params: {
+        path: biz(businessId),
+        query: {
+          ...(filters.q ? { q: filters.q } : {}),
+          ...(filters.status ? { status: filters.status } : {}),
+          limit: String(filters.limit ?? 50),
+          offset: String(filters.offset ?? 0),
+        },
+      },
+    }),
+  );
+}
+
+export async function fetchSupplier(
+  client: PolicyClient,
+  businessId: string,
+  id: string,
+): Promise<Supplier> {
+  const r = await unwrap(
+    client.api.GET('/api/v1/business/{businessId}/suppliers/{id}', {
+      params: { path: { businessId, id } },
+    }),
+  );
+  return r.supplier;
+}
+
+export async function createSupplier(
+  client: PolicyClient,
+  businessId: string,
+  body: CreateSupplierInput,
+): Promise<Supplier> {
+  const r = await unwrap(
+    client.api.POST('/api/v1/business/{businessId}/suppliers', {
+      params: { path: biz(businessId) },
+      body,
+    }),
+  );
+  return r.supplier;
+}
+
+export async function updateSupplier(
+  client: PolicyClient,
+  businessId: string,
+  id: string,
+  body: UpdateSupplierInput,
+): Promise<Supplier> {
+  const r = await unwrap(
+    client.api.PATCH('/api/v1/business/{businessId}/suppliers/{id}', {
+      params: { path: { businessId, id } },
+      body,
+    }),
+  );
+  return r.supplier;
+}
+
+export async function deleteSupplier(
+  client: PolicyClient,
+  businessId: string,
+  id: string,
+): Promise<void> {
+  await unwrap(
+    client.api.DELETE('/api/v1/business/{businessId}/suppliers/{id}', {
+      params: { path: { businessId, id } },
+    }),
+  );
+}
+
+// ── Purchase orders ───────────────────────────────────────────────────
+
+export async function fetchPurchaseOrders(
+  client: PolicyClient,
+  businessId: string,
+  filters: PurchaseOrderFilters = {},
+): Promise<PurchaseOrderList> {
+  return unwrap(
+    client.api.GET('/api/v1/business/{businessId}/purchase-orders', {
+      params: {
+        path: biz(businessId),
+        query: {
+          ...(filters.status ? { status: filters.status as never } : {}),
+          ...(filters.supplierId ? { supplierId: filters.supplierId } : {}),
+          ...(filters.q ? { q: filters.q } : {}),
+          ...(filters.inventoryItemId ? { inventoryItemId: filters.inventoryItemId } : {}),
+          limit: String(filters.limit ?? 25),
+          offset: String(filters.offset ?? 0),
+        },
+      },
+    }),
+  );
+}
+
+export async function fetchPurchaseOrder(
+  client: PolicyClient,
+  businessId: string,
+  id: string,
+): Promise<PurchaseOrder> {
+  const r = await unwrap(
+    client.api.GET('/api/v1/business/{businessId}/purchase-orders/{id}', {
+      params: { path: { businessId, id } },
+    }),
+  );
+  return r.purchaseOrder;
+}
+
+export async function createPurchaseOrder(
+  client: PolicyClient,
+  businessId: string,
+  body: CreatePurchaseOrderInput,
+): Promise<PurchaseOrder> {
+  const r = await unwrap(
+    client.api.POST('/api/v1/business/{businessId}/purchase-orders', {
+      params: { path: biz(businessId) },
+      body,
+    }),
+  );
+  return r.purchaseOrder;
+}
+
+export async function updatePurchaseOrder(
+  client: PolicyClient,
+  businessId: string,
+  id: string,
+  body: UpdatePurchaseOrderInput,
+): Promise<PurchaseOrder> {
+  const r = await unwrap(
+    client.api.PATCH('/api/v1/business/{businessId}/purchase-orders/{id}', {
+      params: { path: { businessId, id } },
+      body,
+    }),
+  );
+  return r.purchaseOrder;
+}
+
+export async function sendPurchaseOrder(
+  client: PolicyClient,
+  businessId: string,
+  id: string,
+  supplierId?: string,
+): Promise<PurchaseOrder> {
+  const r = await unwrap(
+    client.api.PATCH('/api/v1/business/{businessId}/purchase-orders/{id}/send', {
+      params: { path: { businessId, id } },
+      body: supplierId ? { supplierId } : {},
+    }),
+  );
+  return r.purchaseOrder;
+}
+
+export async function cancelPurchaseOrder(
+  client: PolicyClient,
+  businessId: string,
+  id: string,
+): Promise<PurchaseOrder> {
+  const r = await unwrap(
+    client.api.PATCH('/api/v1/business/{businessId}/purchase-orders/{id}/cancel', {
+      params: { path: { businessId, id } },
+    }),
+  );
+  return r.purchaseOrder;
+}
+
+export async function receivePurchaseOrder(
+  client: PolicyClient,
+  businessId: string,
+  id: string,
+  body: ReceiveInput,
+): Promise<ReceiveResult> {
+  return unwrap(
+    client.api.POST('/api/v1/business/{businessId}/purchase-orders/{id}/receive', {
+      params: { path: { businessId, id } },
+      body,
+    }),
+  );
+}
+
+// ── Prep ──────────────────────────────────────────────────────────────
+
+export async function fetchPrepItems(
+  client: PolicyClient,
+  businessId: string,
+): Promise<PrepItemSummary[]> {
+  const r = await unwrap(
+    client.api.GET('/api/v1/business/{businessId}/inventory/prep/items', {
+      params: { path: biz(businessId) },
+    }),
+  );
+  return r.items;
+}
+
+export async function fetchPrepRecipe(
+  client: PolicyClient,
+  businessId: string,
+  id: string,
+): Promise<PrepRecipe | null> {
+  const r = await unwrap(
+    client.api.GET('/api/v1/business/{businessId}/inventory/{id}/recipe', {
+      params: { path: { businessId, id } },
+    }),
+  );
+  return r.recipe ?? null;
+}
+
+export async function savePrepRecipe(
+  client: PolicyClient,
+  businessId: string,
+  id: string,
+  body: SavePrepRecipeInput,
+): Promise<PrepRecipe | null> {
+  const r = await unwrap(
+    client.api.PUT('/api/v1/business/{businessId}/inventory/{id}/recipe', {
+      params: { path: { businessId, id } },
+      body,
+    }),
+  );
+  return r.recipe ?? null;
+}
+
+export async function produceBatch(
+  client: PolicyClient,
+  businessId: string,
+  id: string,
+  body: ProduceInput,
+): Promise<ProduceResult> {
+  return unwrap(
+    client.api.POST('/api/v1/business/{businessId}/inventory/{id}/produce', {
+      params: { path: { businessId, id } },
+      body,
+    }),
+  );
+}
+
+export async function fetchProductionBatches(
+  client: PolicyClient,
+  businessId: string,
+  opts: { prepItemId?: string; limit?: number; offset?: number } = {},
+): Promise<ProductionBatchList> {
+  return unwrap(
+    client.api.GET('/api/v1/business/{businessId}/inventory/prep/batches', {
+      params: {
+        path: biz(businessId),
+        query: {
+          ...(opts.prepItemId ? { prepItemId: opts.prepItemId } : {}),
+          limit: String(opts.limit ?? 20),
+          offset: String(opts.offset ?? 0),
+        },
+      },
+    }),
+  );
+}
+
+/** After a receive or a batch: every inventory read (stock, POs, prep). */
+export function invalidatePurchasing(queryClient: QueryClient, businessId: string): Promise<void> {
+  return queryClient
+    .invalidateQueries({ queryKey: ['biz', businessId, 'inventory'] })
+    .then(() => undefined);
+}
+
+// ── Previews (the server decides; these only say what it will say) ─────
+
+export interface ReceivingRules {
+  readonly enforced: boolean;
+  /** ± % that closes a weighed line. */
+  readonly tolerancePct: number;
+  /** Max over-delivery, %. */
+  readonly overMaxPct: number;
+}
+
+export interface ReceivePreview {
+  readonly verdict: ReceiveVerdict;
+  /** The line closes with this receive. */
+  readonly closes: boolean;
+  /** Signed %, 1 dp, as text with a true minus ("−1.5"). */
+  readonly pct: string;
+  readonly needsReason: boolean;
+  /** Beyond the over limit: the server will refuse it. */
+  readonly refused: boolean;
+}
+
+/**
+ * The verdict a receive line will get (inventory-brief §9.3 C, D14), for the
+ * live hint on the receive screen. Mirrors the API's `receiveVerdict` on the
+ * cumulative total; bigint thousandths, never a float on the quantities.
+ */
+export function previewReceive(input: {
+  orderedBase: string;
+  receivedBase: string;
+  /** Entry in the line's unit ("9.85"). */
+  qty: string;
+  /** Base units per line unit ("1000.000000"). */
+  factorBase: string;
+  baseUnit: string;
+  closeShort: boolean;
+  rules: ReceivingRules;
+}): ReceivePreview | null {
+  const ordered = toMilli(input.orderedBase);
+  const before = toMilli(input.receivedBase);
+  const q = toMilli(input.qty);
+  const f = toMilli(input.factorBase);
+  if (ordered === null || before === null || q === null || f === null || q < 0n || ordered <= 0n)
+    return null;
+  const total = before + (q * f) / 1000n;
+  const diff = total - ordered;
+  const absDiff = diff < 0n ? -diff : diff;
+  // Basis points (1 bp = 0.01 %) of the ordered quantity, compared exactly.
+  const tolBp =
+    !input.rules.enforced || input.baseUnit === 'pc'
+      ? 0n
+      : BigInt(Math.round(input.rules.tolerancePct * 100));
+  const overBp = BigInt(Math.round(input.rules.overMaxPct * 100));
+  const exactWithin = absDiff * 10000n <= tolBp * ordered;
+  const pct = signedPct(diff, ordered);
+  if (exactWithin)
+    return { verdict: 'within', closes: true, pct, needsReason: false, refused: false };
+  if (diff > 0n) {
+    const refused = input.rules.enforced && diff * 10000n > overBp * ordered;
+    return { verdict: 'over', closes: true, pct, needsReason: true, refused };
+  }
+  if (input.closeShort)
+    return { verdict: 'short_closed', closes: true, pct, needsReason: true, refused: false };
+  return { verdict: 'short_open', closes: false, pct, needsReason: false, refused: false };
+}
+
+/** `qty × batches` on base strings, for the produce preview (3 dp, half-up). */
+export function scaleBase(base: string, by: string): string | null {
+  const a = toMilli(base);
+  const b = toMilli(by);
+  if (a === null || b === null) return null;
+  const m = (a * b + (a * b >= 0n ? 500n : -500n)) / 1000n;
+  const neg = m < 0n;
+  const abs = neg ? -m : m;
+  return `${neg ? '-' : ''}${abs / 1000n}.${(abs % 1000n).toString().padStart(3, '0')}`;
+}
+
+/**
+ * The yield preview of a batch: `(actual − planned) ÷ planned`, as a signed
+ * % with 1 dp, and whether it is outside ±`tolerancePct` (a note is needed).
+ */
+export function previewYield(
+  plannedBase: string,
+  actualBase: string,
+  tolerancePct: number,
+): { pct: string; outside: boolean } | null {
+  const p = toMilli(plannedBase);
+  const a = toMilli(actualBase);
+  if (p === null || a === null || p <= 0n) return null;
+  const diff = a - p;
+  const absDiff = diff < 0n ? -diff : diff;
+  const tolBp = BigInt(Math.round(tolerancePct * 100));
+  const outside = absDiff * 10000n > tolBp * p;
+  return { pct: signedPct(diff, p), outside };
+}
+
+/** `diff ÷ of × 100` with 1 dp, half-up, true minus ("−1.5", "4.0"). */
+function signedPct(diff: bigint, of: bigint): string {
+  const abs = diff < 0n ? -diff : diff;
+  const tenths = (abs * 1000n * 2n + of) / (of * 2n);
+  const s = tenths.toString().padStart(2, '0');
+  const body = `${s.slice(0, -1)}.${s.slice(-1)}`;
+  return diff < 0n && body !== '0.0' ? `−${body}` : body;
+}
