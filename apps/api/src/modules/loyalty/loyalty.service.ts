@@ -620,6 +620,11 @@ export class LoyaltyService {
     );
   }
 
+  /**
+   * Top members by lifetime points: name, tier and points only (BE-CUS-11).
+   * The phone column is AES-GCM ciphertext and the leaderboard is no place for
+   * a contact detail anyway, so it is never selected (REST and MCP alike).
+   */
   async getLeaderboard(businessId: string, limit: number = 10) {
     const accounts = await this.prisma.loyaltyAccount.findMany({
       where: { restaurantId: businessId },
@@ -627,7 +632,7 @@ export class LoyaltyService {
       take: limit,
       include: {
         customer: {
-          select: { id: true, name: true, phone: true },
+          select: { id: true, name: true },
         },
       },
     });
@@ -635,7 +640,6 @@ export class LoyaltyService {
     return accounts.map((a) => ({
       customerId: a.customer.id,
       customerName: a.customer.name,
-      customerPhone: a.customer.phone,
       points: a.points,
       lifetimePoints: a.lifetimePoints,
       tier: a.tier,

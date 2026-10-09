@@ -6,6 +6,7 @@ import {
   Delete,
   Body,
   Param,
+  ParseUUIDPipe,
   Query,
   Req,
   Res,
@@ -14,31 +15,45 @@ import {
   UsePipes,
   ValidationPipe,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { Response } from 'express';
 import { Session } from '@thallesp/nestjs-better-auth';
 import { CustomerService } from './customer.service';
-import { CreateCustomerDto, UpdateCustomerDto } from './dto';
+import { CustomerConsentService } from './customer-consent.service';
+import { CustomerMergeService } from './customer-merge.service';
+import { CustomerDsrService } from './customer-dsr.service';
+import {
+  CreateCustomerDto,
+  CustomerListQueryDto,
+  EraseCustomerDto,
+  MergeCustomersDto,
+  MergePreviewQueryDto,
+  PhoneLookupDto,
+  RecordConsentDto,
+  SearchCustomersDto,
+  UpdateCustomerDto,
+} from './dto';
 import {
   BusinessRoles,
+  CurrentBusinessUser,
   generateCsv,
-  HttpCacheTTL,
   Sanitize,
-  clampPagination,
   UserSession,
 } from 'src/lib/common';
+import type { RequestBusinessUser } from 'src/lib/common/types/business-user.type';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
+import type { CustomerViewer } from './customer-view';
 
 /**
  * Roles that may see a customer's personal data.
  *
- * STAFF is included deliberately and is not an oversight: the POS customer
- * picker looks a customer up by phone at the till, and STAFF can already create
- * and update them. A till that cannot find a regular is a till nobody uses.
+ * STAFF is included deliberately: the POS customer picker looks a customer up
+ * by phone at the till, and STAFF create and update them. They see masked
+ * contact details in lists (≤ 25 a page) and full details only on an opened
+ * profile, which is audited (customers-brief D8, BE-CUS-23).
  *
- * ACCOUNTANT is excluded just as deliberately. It holds no customer
- * permission in `roles.constants.ts` (its list is billing and expenses): its
- * read-only remit is the shape of the business, not the names and phone
- * numbers of the people in it.
+ * ACCOUNTANT is excluded just as deliberately: its remit is the shape of the
+ * business, not the names and phone numbers of the people in it.
  */
 const CUSTOMER_PII_ROLES = [
   USER_ROLES.SUPER_ADMIN,
@@ -48,67 +63,94 @@ const CUSTOMER_PII_ROLES = [
   USER_ROLES.STAFF,
 ] as const;
 
+/** Merge, erase, export, consent writes, delete: not till work (§3). */
+const CUSTOMER_MANAGER_ROLES = [
+  USER_ROLES.SUPER_ADMIN,
+  USER_ROLES.FRANCHISE_OWNER,
+  USER_ROLES.RESTAURANT_OWNER,
+  USER_ROLES.MANAGER,
+] as const;
+
+const ctxOf = (req: any) => ({
+  ipAddress: req.ip,
+  userAgent: req.headers['user-agent'],
+});
+
+function viewerOf(session: UserSession, bu: RequestBusinessUser): CustomerViewer {
+  return { userId: session.user.id, role: bu?.role ?? '' };
+}
+
 /**
  * Every endpoint on this controller requires a role, because the guard treats
- * an absent `@BusinessRoles` as "no restriction" and six reads here had none.
+ * an absent `@BusinessRoles` as "no restriction". The class-level decorator
+ * means a handler added tomorrow inherits this floor and has to opt out
+ * deliberately.
  *
- * That is what let a read-only member (the since-removed VIEWER role) list every
- * customer, look one up by phone, and read the insights panel, each of which
- * returns PII decrypted from AES-256-GCM on the way out. Any member of the
- * business could pull the whole customer book.
- *
- * The class-level decorator is the fix for the failure mode, not just for the
- * six endpoints: `getAllAndOverride([handler, class])` means a handler added
- * tomorrow inherits this floor and has to opt *out* deliberately. Forgetting
- * now denies rather than exposes.
+ * Static paths (`search`, `stats`, `merge`, …) are declared before
+ * `:customerId`, and `:customerId` is a UUID (ParseUUIDPipe), so a sibling
+ * path such as `segments` can never be read as a customer id (BE-CUS-11).
+ * `SegmentController` is also registered first in `CustomerModule`.
  */
 @Controller('business/:businessId/customers')
-@UsePipes(new ValidationPipe({ transform: true }))
+@UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 @Sanitize()
 @BusinessRoles(...CUSTOMER_PII_ROLES)
 export class CustomerController {
-  constructor(private readonly customerService: CustomerService) {}
+  constructor(
+    private readonly customerService: CustomerService,
+    private readonly consentService: CustomerConsentService,
+    private readonly mergeService: CustomerMergeService,
+    private readonly dsrService: CustomerDsrService,
+  ) {}
 
   @Post()
   async create(
     @Param('businessId') businessId: string,
     @Body() dto: CreateCustomerDto,
     @Session() session: UserSession,
+    @CurrentBusinessUser() bu: RequestBusinessUser,
     @Req() req: any,
   ) {
-    return this.customerService.create(businessId, dto, session.user.id, {
-      ipAddress: req.ip,
-      userAgent: req.headers['user-agent'],
-    });
+    return this.customerService.create(businessId, dto, viewerOf(session, bu), ctxOf(req));
   }
 
+  /** Filters and paging only; a search term goes in `POST …/search` (D9). */
   @Get()
-  async findAll(
+  async list(
     @Param('businessId') businessId: string,
-    @Query('search') search?: string,
-    @Query('status') status?: string,
-    @Query('tags') tags?: string,
-    @Query('limit') limit?: string,
-    @Query('offset') offset?: string,
+    @Query() query: CustomerListQueryDto,
+    @Session() session: UserSession,
+    @CurrentBusinessUser() bu: RequestBusinessUser,
   ) {
-    const pagination = clampPagination(limit, offset);
-    const parsedTags = tags ? tags.split(',').filter(Boolean) : undefined;
-
-    return this.customerService.findAll(businessId, {
-      search,
-      status,
-      tags: parsedTags,
-      limit: pagination.limit,
-      offset: pagination.offset,
-    });
+    return this.customerService.list(businessId, query, viewerOf(session, bu));
   }
 
   /**
-   * Four counts and nothing else — total, active, inactive, new this month.
-   * The only endpoint here with no personal data in its response, so it keeps
-   * the analytics role that could already reach it: ACCOUNTANT holds
-   * `analytics:view`, and a dashboard tile showing a customer count should not
-   * need permission to read the customers.
+   * Search by name or by the full phone or email. A POST so the term never
+   * lands in a URL, an access log or the browser history (D9).
+   */
+  @Post('search')
+  @HttpCode(HttpStatus.OK)
+  async search(
+    @Param('businessId') businessId: string,
+    @Body() dto: SearchCustomersDto,
+    @Session() session: UserSession,
+    @CurrentBusinessUser() bu: RequestBusinessUser,
+  ) {
+    const { term, ...query } = dto;
+    return this.customerService.list(businessId, query, viewerOf(session, bu), term);
+  }
+
+  /** POS: find one customer by phone (body, not URL). */
+  @Post('lookup')
+  @HttpCode(HttpStatus.OK)
+  async lookup(@Param('businessId') businessId: string, @Body() dto: PhoneLookupDto) {
+    return this.customerService.findByPhone(businessId, dto.phone);
+  }
+
+  /**
+   * The figure strip: counts only, no personal data, so ACCOUNTANT (who holds
+   * `analytics:view`) can read it.
    */
   @Get('stats')
   @BusinessRoles(...CUSTOMER_PII_ROLES, USER_ROLES.ACCOUNTANT)
@@ -117,67 +159,99 @@ export class CustomerController {
   }
 
   /**
-   * Not grouped with `stats` despite reading like a sibling: the "top customers
-   * by spending" section selects `c.name, c.phone` and decrypts the phone
-   * before returning it. Aggregate framing, PII payload — so it inherits the
-   * class default.
+   * Insights: net spend, business-timezone month, top customers by name only
+   * (no phone). Not cached: a cached copy outlived customer edits (BE-CUS-37).
    */
   @Get('insights')
-  @HttpCacheTTL(60)
   async getInsights(@Param('businessId') businessId: string) {
     return this.customerService.getCustomerInsights(businessId);
   }
 
-  /**
-   * Narrower than the class default on purpose: bulk extraction of the whole
-   * customer book to a file is a different risk from looking one person up at
-   * the till, so STAFF is left out.
-   */
+  /** Bulk CSV of the customer book: managers only, audited (BE-CUS-36). */
   @Get('export')
-  @BusinessRoles(
-    USER_ROLES.SUPER_ADMIN,
-    USER_ROLES.FRANCHISE_OWNER,
-    USER_ROLES.RESTAURANT_OWNER,
-    USER_ROLES.MANAGER,
-  )
+  @BusinessRoles(...CUSTOMER_MANAGER_ROLES)
+  @Throttle({ medium: { ttl: 60_000, limit: 5 } })
   async exportCsv(
     @Param('businessId') businessId: string,
-    @Query('status') status?: string,
-    @Query('search') search?: string,
-    @Res() res?: Response,
+    @Query() query: CustomerListQueryDto,
+    @Session() session: UserSession,
+    @CurrentBusinessUser() bu: RequestBusinessUser,
+    @Req() req: any,
+    @Res() res: Response,
   ) {
-    const customers = await this.customerService.exportCsv(businessId, {
-      status,
-      search,
-    });
-
+    const rows = await this.customerService.exportCsv(
+      businessId,
+      query,
+      viewerOf(session, bu),
+      ctxOf(req),
+    );
     const headers = [
       'Name',
       'Phone',
+      'Phone last 4',
       'Email',
+      'Email marketing',
       'Status',
       'Tags',
-      'Notes',
       'Created',
     ];
-    const rows = customers.map((c) => [
-      c.name,
-      c.phone,
-      c.email || '',
-      c.status,
-      c.tags.join('; '),
-      c.notes || '',
-      c.createdAt.toISOString().split('T')[0],
-    ]);
-
-    const csv = generateCsv(headers, rows);
+    const csv = generateCsv(
+      headers,
+      rows.map((c) => [
+        c.name,
+        c.phone,
+        c.phoneLast4,
+        c.email,
+        c.emailMarketing,
+        c.status,
+        c.tags.join('; '),
+        c.createdAt.toISOString().split('T')[0],
+      ]),
+    );
     res.set({
-      'Content-Type': 'text/csv',
+      'Content-Type': 'text/csv; charset=utf-8',
+      'Cache-Control': 'no-store',
       'Content-Disposition': `attachment; filename="customers-${new Date().toISOString().split('T')[0]}.csv"`,
     });
     return res.send(csv);
   }
 
+  /** Possible duplicate pairs (names and last-4 only). */
+  @Get('duplicates')
+  @BusinessRoles(...CUSTOMER_MANAGER_ROLES)
+  async duplicates(@Param('businessId') businessId: string) {
+    return this.customerService.duplicates(businessId);
+  }
+
+  /** The notice shown before recording email consent, for this business. */
+  @Get('consent-notice')
+  async consentNotice(@Param('businessId') businessId: string) {
+    return this.consentService.notice(businessId);
+  }
+
+  @Get('merge/preview')
+  @BusinessRoles(...CUSTOMER_MANAGER_ROLES)
+  async mergePreview(
+    @Param('businessId') businessId: string,
+    @Query() query: MergePreviewQueryDto,
+  ) {
+    return this.mergeService.preview(businessId, query.survivorId, query.duplicateId);
+  }
+
+  @Post('merge')
+  @HttpCode(HttpStatus.OK)
+  @BusinessRoles(...CUSTOMER_MANAGER_ROLES)
+  async merge(
+    @Param('businessId') businessId: string,
+    @Body() dto: MergeCustomersDto,
+    @Session() session: UserSession,
+    @CurrentBusinessUser() bu: RequestBusinessUser,
+    @Req() req: any,
+  ) {
+    return this.mergeService.merge(businessId, dto, viewerOf(session, bu), ctxOf(req));
+  }
+
+  /** @deprecated The phone is in the URL; use `POST …/lookup`. Kept for one release. */
   @Get('search/phone/:phone')
   async findByPhone(
     @Param('businessId') businessId: string,
@@ -186,65 +260,111 @@ export class CustomerController {
     return this.customerService.findByPhone(businessId, phone);
   }
 
+  /** The profile. Opening it is audited (`customer.view`) and throttled. */
   @Get(':customerId')
+  @Throttle({ medium: { ttl: 60_000, limit: 60 } })
   async findById(
     @Param('businessId') businessId: string,
-    @Param('customerId') customerId: string,
+    @Param('customerId', ParseUUIDPipe) customerId: string,
+    @Session() session: UserSession,
+    @CurrentBusinessUser() bu: RequestBusinessUser,
+    @Req() req: any,
   ) {
-    return this.customerService.findById(businessId, customerId);
+    return this.customerService.profile(businessId, customerId, viewerOf(session, bu), ctxOf(req));
   }
 
   @Get(':customerId/orders')
-  async findWithOrders(
+  async listOrders(
     @Param('businessId') businessId: string,
-    @Param('customerId') customerId: string,
+    @Param('customerId', ParseUUIDPipe) customerId: string,
   ) {
-    return this.customerService.findWithOrders(businessId, customerId);
+    return this.customerService.listOrders(businessId, customerId, 10);
+  }
+
+  /** Consent state and history; PII-free, so STAFF read it too. */
+  @Get(':customerId/consents')
+  async listConsents(
+    @Param('businessId') businessId: string,
+    @Param('customerId', ParseUUIDPipe) customerId: string,
+  ) {
+    return this.consentService.list(businessId, customerId);
+  }
+
+  @Post(':customerId/consents')
+  @HttpCode(HttpStatus.OK)
+  @BusinessRoles(...CUSTOMER_MANAGER_ROLES)
+  async recordConsent(
+    @Param('businessId') businessId: string,
+    @Param('customerId', ParseUUIDPipe) customerId: string,
+    @Body() dto: RecordConsentDto,
+    @Session() session: UserSession,
+    @CurrentBusinessUser() bu: RequestBusinessUser,
+    @Req() req: any,
+  ) {
+    return this.consentService.record(businessId, customerId, dto, viewerOf(session, bu), ctxOf(req));
+  }
+
+  /** Everything held about this customer, as JSON. Never cached. */
+  @Get(':customerId/data-export')
+  @BusinessRoles(...CUSTOMER_MANAGER_ROLES)
+  @Throttle({ medium: { ttl: 60_000, limit: 5 } })
+  async dataExport(
+    @Param('businessId') businessId: string,
+    @Param('customerId', ParseUUIDPipe) customerId: string,
+    @Session() session: UserSession,
+    @CurrentBusinessUser() bu: RequestBusinessUser,
+    @Req() req: any,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    res.set({
+      'Cache-Control': 'no-store',
+      'Content-Disposition': `attachment; filename="customer-${customerId}.json"`,
+    });
+    return this.dsrService.exportData(businessId, customerId, viewerOf(session, bu), ctxOf(req));
+  }
+
+  @Post(':customerId/erase')
+  @HttpCode(HttpStatus.OK)
+  @BusinessRoles(...CUSTOMER_MANAGER_ROLES)
+  async erase(
+    @Param('businessId') businessId: string,
+    @Param('customerId', ParseUUIDPipe) customerId: string,
+    @Body() dto: EraseCustomerDto,
+    @Session() session: UserSession,
+    @CurrentBusinessUser() bu: RequestBusinessUser,
+    @Req() req: any,
+  ) {
+    return this.dsrService.erase(
+      businessId,
+      customerId,
+      dto.confirmName,
+      viewerOf(session, bu),
+      ctxOf(req),
+    );
   }
 
   @Patch(':customerId')
   async update(
     @Param('businessId') businessId: string,
-    @Param('customerId') customerId: string,
+    @Param('customerId', ParseUUIDPipe) customerId: string,
     @Body() dto: UpdateCustomerDto,
     @Session() session: UserSession,
+    @CurrentBusinessUser() bu: RequestBusinessUser,
     @Req() req: any,
   ) {
-    return this.customerService.update(
-      businessId,
-      customerId,
-      dto,
-      session.user.id,
-      {
-        ipAddress: req.ip,
-        userAgent: req.headers['user-agent'],
-      },
-    );
+    return this.customerService.update(businessId, customerId, dto, viewerOf(session, bu), ctxOf(req));
   }
 
-  /** Same reasoning as `export`: destroying a record is not till work. */
+  /** Hard delete, only with no history (otherwise 409 → erase). */
   @Delete(':customerId')
   @HttpCode(HttpStatus.OK)
-  @BusinessRoles(
-    USER_ROLES.SUPER_ADMIN,
-    USER_ROLES.FRANCHISE_OWNER,
-    USER_ROLES.RESTAURANT_OWNER,
-    USER_ROLES.MANAGER,
-  )
+  @BusinessRoles(...CUSTOMER_MANAGER_ROLES)
   async delete(
     @Param('businessId') businessId: string,
-    @Param('customerId') customerId: string,
+    @Param('customerId', ParseUUIDPipe) customerId: string,
     @Session() session: UserSession,
     @Req() req: any,
   ) {
-    return this.customerService.delete(
-      businessId,
-      customerId,
-      session.user.id,
-      {
-        ipAddress: req.ip,
-        userAgent: req.headers['user-agent'],
-      },
-    );
+    return this.customerService.delete(businessId, customerId, session.user.id, ctxOf(req));
   }
 }

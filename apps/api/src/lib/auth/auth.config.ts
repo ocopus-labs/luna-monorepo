@@ -23,6 +23,7 @@ import {
 } from '@dodopayments/better-auth';
 import DodoPayments from 'dodopayments';
 import { DISABLED_AUTH_PATHS } from './disabled-auth-paths';
+import { maskEmail } from '../common/utils/pii-mask';
 
 // Initialize Dodo Payments client
 const dodoPaymentsClient = process.env.DODO_PAYMENTS_API_KEY
@@ -93,7 +94,7 @@ export const createAuthConfig = (
               });
             } catch (error) {
               logger.error(
-                `Failed to send welcome email to ${user.email}: ${error instanceof Error ? error.message : error}`,
+                `Failed to send welcome email to ${maskEmail(user.email)}: ${error instanceof Error ? error.message : error}`,
               );
             }
           },
@@ -129,7 +130,7 @@ export const createAuthConfig = (
           } catch (error) {
             // Log the error but don't fail the OTP request
             logger.error(
-              `Failed to send OTP email to ${email}: ${error instanceof Error ? error.message : error}`,
+              `Failed to send OTP email to ${maskEmail(email)}: ${error instanceof Error ? error.message : error}`,
             );
           }
         },

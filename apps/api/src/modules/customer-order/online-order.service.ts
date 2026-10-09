@@ -75,11 +75,10 @@ import {
   generateOrderNumber,
   idempotencyKeyReused,
   isUniqueViolation,
-  normalizePhone,
   phoneKey,
   requestFingerprint,
 } from 'src/lib/common';
-import { buildEncryptedCustomerPii, customerPhoneIndex } from 'src/lib/crypto';
+import { findOrCreateCustomerByPhone } from 'src/lib/crypto';
 import type { OrderingSettings, OnlineOrderingConfig } from './interfaces';
 import {
   DEFAULT_ORDERING_SETTINGS,
@@ -810,37 +809,13 @@ export class OnlineOrderService {
       // Match the encrypted-PII lookup/write contract used everywhere else, so
       // anonymous online orders don't create plaintext, unindexed duplicates.
       // Both branches key off the canonical form, which is what gets written.
-      const canonicalPhone =
-        normalizePhone(dto.customerPhone) ?? dto.customerPhone;
-      const idx = customerPhoneIndex(canonicalPhone);
-      const found = idx
-        ? await this.prisma.customer.findFirst({
-            where: { restaurantId: restaurant.id, phoneIndex: idx },
-          })
-        : await this.prisma.customer.findUnique({
-            where: {
-              restaurantId_phone: {
-                restaurantId: restaurant.id,
-                phone: canonicalPhone,
-              },
-            },
-          });
-
-      if (found) {
-        customer = found;
-      } else {
-        customer = await this.prisma.customer.create({
-          data: {
-            restaurantId: restaurant.id,
-            name: dto.customerName,
-            createdBy: 'online_order',
-            ...buildEncryptedCustomerPii({
-              phone: dto.customerPhone,
-              email: dto.customerEmail || null,
-            }),
-          } as Prisma.CustomerUncheckedCreateInput,
-        });
-      }
+      customer = await findOrCreateCustomerByPhone(this.prisma, {
+        restaurantId: restaurant.id,
+        phone: dto.customerPhone,
+        name: dto.customerName,
+        createdBy: 'online_order',
+        email: dto.customerEmail || null,
+      });
     }
 
     // Validate + apply a coupon (server-authoritative). Discount is computed

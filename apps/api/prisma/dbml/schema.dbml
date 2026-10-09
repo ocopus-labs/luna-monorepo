@@ -34,6 +34,7 @@ Table restaurants {
   gatewayAttempts pending_gateway_attempts [not null]
   qrBlocks qr_blocks [not null]
   customers customers [not null]
+  customerMerges customer_merges [not null]
   expenseCategories expense_categories [not null]
   expenses expenses [not null]
   inventoryItems inventory_items [not null]
@@ -550,11 +551,17 @@ Table customers {
   notes String
   tags String[] [not null]
   stripeCustomerId String
-  status String [not null, default: 'active']
+  status String [not null, default: 'active', note: 'active | inactive | erased | merged (CHECK in 20261017100000_customers_core)']
   createdBy String [not null]
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
   endCustomerId String
+  phoneLast4 String [note: 'Plaintext last four digits of the phone, for masked display and the
+duplicate hint without decrypting every row. Not identifying alone.']
+  phoneNeedsReview Boolean [not null, default: false, note: 'Set by the phone-index backfill when a legacy phone won\'t parse as E.164.']
+  mergedIntoId String [note: 'Set on the duplicate when it is merged; reads redirect to the survivor.']
+  erasedAt DateTime [note: 'Crypto-erase in place (customers-brief BE-CUS-15): PII nulled/redacted.']
+  erasedBy String
   restaurant restaurants [not null]
   endCustomer end_customers
   orders orders [not null]
@@ -563,11 +570,83 @@ Table customers {
   referralsMade loyalty_referrals [not null]
   referralsReceived loyalty_referrals [not null]
   appointments appointments [not null]
+  mergedInto customers
+  mergedFrom customers [not null]
+  consents customer_consents [not null]
+  consentEvents customer_consent_events [not null]
 
   indexes {
-    (restaurantId, phone) [unique]
+    (restaurantId, id) [unique]
     (restaurantId, phoneIndex) [unique]
   }
+}
+
+Table customer_consents {
+  id String [pk]
+  restaurantId String [not null]
+  customerId String [not null]
+  channel String [not null, note: 'email | sms | whatsapp']
+  purpose String [not null, default: 'marketing', note: 'marketing']
+  state String [not null, note: 'granted | withdrawn | unsubscribed']
+  source String [not null, note: 'staff_in_person | staff_phone | staff_written | online_checkout | qr |
+unsubscribe_link | import | merge | erasure']
+  noticeVersion String [not null]
+  updatedAt DateTime [not null]
+  updatedBy String
+  createdAt DateTime [default: `now()`, not null]
+  customer customers [not null]
+
+  indexes {
+    (restaurantId, customerId, channel, purpose) [unique]
+  }
+
+  Note: 'Current marketing-consent state, one row per customer x channel x purpose
+(customers-brief §6.2). No row means no consent. Only `email` is accepted
+by the API at launch; the column stays generic.'
+}
+
+Table customer_consent_events {
+  id String [pk]
+  restaurantId String [not null]
+  customerId String [not null]
+  channel String [not null]
+  purpose String [not null]
+  fromState String
+  toState String [not null]
+  source String [not null]
+  noticeVersion String [not null]
+  noticeTextHash String [note: 'SHA-256 of the exact notice text shown.']
+  actorUserId String
+  actorRole String
+  campaignId String
+  ipHash String [note: 'HMAC of the client IP for public sources; never the raw IP.']
+  userAgentFamily String
+  createdAt DateTime [default: `now()`, not null]
+  customer customers [not null]
+
+  Note: 'Append-only proof of every consent change (DPDP §6(10), customers-brief
+§6.3). Never updated or deleted; erase keeps them (the customer row is
+anonymised, so they no longer identify anyone).'
+}
+
+Table customer_merges {
+  id String [pk]
+  restaurantId String [not null]
+  survivorId String [not null]
+  mergedId String [not null]
+  moved Json [not null]
+  fieldChoices Json [not null]
+  performedBy String [not null]
+  idempotencyKey String [not null]
+  createdAt DateTime [default: `now()`, not null]
+  restaurant restaurants [not null]
+
+  indexes {
+    (restaurantId, idempotencyKey) [unique]
+  }
+
+  Note: 'Audit of a customer merge (customers-brief §6.4). Counts and field names
+only, never values.'
 }
 
 Table end_customers {
@@ -2463,6 +2542,14 @@ Ref: stock_transactions.restaurantId > restaurants.id [delete: Cascade]
 Ref: customers.restaurantId > restaurants.id [delete: Cascade]
 
 Ref: customers.endCustomerId > end_customers.id [delete: Set Null]
+
+Ref: customers.mergedIntoId - customers.id [delete: Set Null]
+
+Ref: customer_consents.(restaurantId, customerId) > customers.(restaurantId, id) [delete: Cascade]
+
+Ref: customer_consent_events.(restaurantId, customerId) > customers.(restaurantId, id) [delete: Cascade]
+
+Ref: customer_merges.restaurantId > restaurants.id [delete: Cascade]
 
 Ref: end_customer_addresses.endCustomerId > end_customers.id [delete: Cascade]
 

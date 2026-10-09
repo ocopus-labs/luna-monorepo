@@ -227,7 +227,7 @@ export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUSES)[number];
 
 // ── Customers and loyalty ──────────────────────────────────────────────
 
-export const CUSTOMER_STATUSES = ['active', 'inactive'] as const;
+// `CUSTOMER_STATUSES` lives in customers.ts (adds erased and merged).
 
 /** `LoyaltyTransaction.type`; `reverse` is written on refunds and cancellations. */
 export const LOYALTY_TRANSACTION_TYPES = [
@@ -236,5 +236,10 @@ export const LOYALTY_TRANSACTION_TYPES = [
   'adjust',
   'expire',
   'reverse',
+  // Customers phase A (customers-brief §8): merge moves the balance between
+  // accounts; erase zeroes it.
+  'merge_in',
+  'merge_out',
+  'erase',
 ] as const;
 export type LoyaltyTransactionType = (typeof LOYALTY_TRANSACTION_TYPES)[number];

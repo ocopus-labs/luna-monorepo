@@ -24,3 +24,4 @@ export * from './settings';
 export * from './team';
 export * from './finance';
 export * from './inventory';
+export * from './customers';

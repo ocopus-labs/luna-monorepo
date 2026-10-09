@@ -4,7 +4,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import {
   buildEncryptedCustomerPii,
   decryptCustomerPii,
-  customerPhoneIndex,
+  customerPhoneWhere,
+  resolveCustomerPhone,
 } from '../../lib/crypto';
 import { normalizePhone } from '../../lib/common/utils';
 
@@ -70,19 +71,32 @@ export class CustomerLinkerService {
       );
       // Encrypt + index PII exactly like CustomerService so this self-signup
       // row is findable by (and dedups against) the POS-created customers.
-      const created = await this.prisma.customer.create({
-        data: {
-          restaurantId,
-          name: endCustomer.name ?? 'Customer',
-          endCustomerId: endCustomer.id,
-          createdBy: 'self-signup',
-          ...buildEncryptedCustomerPii({
-            phone,
-            email: endCustomer.email,
-          }),
-        } as Prisma.CustomerUncheckedCreateInput,
-      });
-      return decryptCustomerPii(created);
+      try {
+        const created = await this.prisma.customer.create({
+          data: {
+            restaurantId,
+            name: endCustomer.name ?? 'Customer',
+            endCustomerId: endCustomer.id,
+            createdBy: 'self-signup',
+            ...buildEncryptedCustomerPii({
+              phone,
+              email: endCustomer.email,
+            }),
+          } as Prisma.CustomerUncheckedCreateInput,
+        });
+        return decryptCustomerPii(created);
+      } catch (err) {
+        // A concurrent checkout created the same phone first (BE-CUS-17):
+        // use that row instead of a 500.
+        if (
+          err instanceof Prisma.PrismaClientKnownRequestError &&
+          err.code === 'P2002'
+        ) {
+          const winner = await this.findExistingByPhone(restaurantId, phone);
+          if (winner) return decryptCustomerPii(winner);
+        }
+        throw err;
+      }
     }
 
     if (existing.endCustomerId === endCustomer.id) {
@@ -149,19 +163,19 @@ export class CustomerLinkerService {
   }
 
   /**
-   * Look up a business's customer by phone — via the blind index when encrypted
-   * (the encrypted `phone` column can't be matched by equality), else the unique
-   * plaintext constraint.
+   * Look up a business's live customer by phone, normalised to E.164 and
+   * matched on the blind index (BE-CUS-12). Erased and merged rows have no
+   * index and are never returned.
    */
   private async findExistingByPhone(restaurantId: string, phone: string) {
-    const idx = customerPhoneIndex(phone);
-    if (idx) {
-      return this.prisma.customer.findFirst({
-        where: { restaurantId, phoneIndex: idx },
-      });
-    }
-    return this.prisma.customer.findUnique({
-      where: { restaurantId_phone: { restaurantId, phone } },
+    const resolved = resolveCustomerPhone(phone);
+    if (!resolved) return null;
+    return this.prisma.customer.findFirst({
+      where: {
+        restaurantId,
+        ...customerPhoneWhere(resolved),
+        status: { in: ['active', 'inactive'] },
+      },
     });
   }
 

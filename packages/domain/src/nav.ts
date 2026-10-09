@@ -207,7 +207,9 @@ export const NAV_ITEMS: readonly NavItem[] = [
     path: '/loyalty',
     icon: 'Award',
     feature: 'loyalty',
-    route: biz('loyalty/settings'),
+    // The /loyalty overview's data: top members by lifetime points, M+
+    // (customers-brief §2.1, §3, BE-CUS-43). There is no bare GET …/loyalty.
+    route: biz('loyalty/leaderboard'),
   },
   {
     id: 'coupons',
@@ -215,6 +217,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     label: 'Coupons',
     path: '/coupons',
     icon: 'TicketPercent',
+    feature: 'coupons',
     route: biz('coupons'),
   },
   {
@@ -223,6 +226,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     label: 'Campaigns',
     path: '/campaigns',
     icon: 'Megaphone',
+    feature: 'campaigns',
     route: biz('campaigns'),
   },
   {

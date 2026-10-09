@@ -1,5 +1,6 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { Resend } from 'resend';
+import { maskEmail } from 'src/lib/common/utils/pii-mask';
 import {
   SendEmailOptions,
   SendEmailResponse,
@@ -32,15 +33,6 @@ import {
   type TrialEndingData,
   type TemplateConfig,
 } from './templates';
-
-function maskRecipients(to: string | string[]): string {
-  return (Array.isArray(to) ? to : [to])
-    .map((addr) => {
-      const [local, domain] = addr.split('@');
-      return domain ? `${local.slice(0, 1)}***@${domain}` : '***';
-    })
-    .join(', ');
-}
 
 @Injectable()
 export class MailService implements OnModuleInit {
@@ -87,7 +79,7 @@ export class MailService implements OnModuleInit {
    */
   private suppress(options: SendEmailOptions): SendEmailResponse {
     this.logger.log(
-      `Email suppressed (MAIL_DELIVERY=off): "${options.subject}" to ${maskRecipients(options.to)}`,
+      `Email suppressed (MAIL_DELIVERY=off): "${options.subject}" to ${maskEmail(options.to)}`,
     );
     if (!this.mailConfigService.isProduction && options.text) {
       this.logger.debug(options.text);
@@ -175,12 +167,12 @@ export class MailService implements OnModuleInit {
       if (response.error) {
         this.pauseOnQuota(response.error.name);
         this.logger.error(
-          `Failed to send email to ${options.to}: ${response.error.message}`,
+          `Failed to send email to ${maskEmail(options.to)}: ${response.error.message}`,
         );
         throw new Error(response.error.message);
       }
 
-      this.logger.log(`Email sent successfully to ${options.to}`);
+      this.logger.log(`Email sent successfully to ${maskEmail(options.to)}`);
       return {
         success: true,
         id: response.data?.id,

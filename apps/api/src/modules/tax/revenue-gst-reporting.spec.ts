@@ -331,7 +331,7 @@ describe('revenue (order stats, trend, customer LTV)', () => {
       email: null,
       orders,
     });
-    const service = new CustomerService(prisma);
+    const service = new CustomerService(prisma, {} as any);
     const result = await service.findWithOrders('r-1', 'c-1');
     expect(result.orderStats.totalSpent).toBe(413);
   });

@@ -122,6 +122,15 @@ export const VALID_PERMISSIONS = [
   'franchise:manage_franchise_billing',
   'restaurant:manage_tables',
   'restaurant:manage_menu',
+  // Customers, loyalty, coupons and campaigns (customers-brief §3, BE-CUS-16).
+  'customers:read',
+  'customers:write',
+  'customers:export',
+  'customers:consent',
+  'loyalty:redeem',
+  'loyalty:manage',
+  'coupons:manage',
+  'campaigns:manage',
 ] as const;
 
 /**
@@ -144,6 +153,10 @@ export const SCOPE_FEATURES: Readonly<Partial<Record<McpScope, string>>> = {
   delivery: 'delivery',
   kitchen: 'kds',
   loyalty: 'loyalty',
+  // BE-CUS-16. There is no `campaigns` scope yet: the segment and campaign
+  // tools ride on `customers`, a core feature, and are gated by the
+  // `campaigns:manage` permission until phase C splits them out.
+  coupons: 'coupons',
   'staff-schedule': 'scheduling',
 };
 

@@ -21,6 +21,7 @@ import { Roles, Session, AllowAnonymous } from '@thallesp/nestjs-better-auth';
 import { AdminService } from './admin.service';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { generateCsv, UserSession } from 'src/lib/common';
+import { maskEmail } from 'src/lib/common/utils/pii-mask';
 import { UpdateBusinessStatusDto } from './dto/update-business-status.dto';
 import { UpdateUserRoleDto } from './dto/update-user-role.dto';
 import { ExtendTrialDto } from './dto/extend-trial.dto';
@@ -733,7 +734,7 @@ export class AdminController {
     });
 
     this.logger.log(
-      `Admin ${session.user.email} started impersonating user ${result.targetUser.email}`,
+      `Admin ${maskEmail(session.user.email)} started impersonating user ${maskEmail(result.targetUser.email)}`,
     );
 
     return { success: true, targetUser: result.targetUser };

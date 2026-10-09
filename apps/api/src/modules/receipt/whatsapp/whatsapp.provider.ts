@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { NotificationConfigService } from 'src/modules/notification/config/notification.config';
 import Twilio from 'twilio';
+import { maskPhone } from 'src/lib/common/utils/pii-mask';
 
 export interface WhatsappSendResult {
   success: boolean;
@@ -60,12 +61,16 @@ export class WhatsappProvider {
         ...(mediaUrl ? { mediaUrl: [mediaUrl] } : {}),
       });
 
-      this.logger.log(`WhatsApp message sent: ${message.sid} -> ${to}`);
+      this.logger.log(
+        `WhatsApp message sent: ${message.sid} -> ${maskPhone(to)}`,
+      );
       return { success: true, providerMessageId: message.sid };
     } catch (error) {
       const errorMessage =
         error instanceof Error ? error.message : 'Unknown error';
-      this.logger.error(`WhatsApp send failed -> ${to}: ${errorMessage}`);
+      this.logger.error(
+        `WhatsApp send failed -> ${maskPhone(to)}: ${errorMessage}`,
+      );
       return { success: false, error: errorMessage };
     }
   }

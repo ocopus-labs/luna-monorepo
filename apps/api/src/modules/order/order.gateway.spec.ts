@@ -268,11 +268,79 @@ describe('OrderGateway', () => {
       gateway.emitOrderUpdated('biz-1', order);
       expect(to).toHaveBeenCalledWith('business:biz-1');
       expect(to).toHaveBeenCalledWith('display:biz-1');
-      expect(roomEmit).toHaveBeenCalledWith('order:updated', order);
+      expect(roomEmit).toHaveBeenCalledWith('order:updated', {
+        id: 'o1',
+        status: 'ready',
+        trackingToken: 'secret',
+      });
       expect(roomEmit).toHaveBeenCalledWith('display:changed', {
         orderId: 'o1',
         status: 'ready',
       });
+    });
+  });
+
+  describe('business-room order payloads carry no customer PII (BE-CUS-18)', () => {
+    const order = () => ({
+      id: 'o1',
+      status: 'preparing',
+      customerId: 'c1',
+      customerInfo: {
+        name: 'Priya',
+        phone: '+919876543210',
+        email: 'priya@gmail.com',
+      },
+      deliveryAddress: '12 MG Road, Bengaluru',
+      customer: {
+        id: 'c1',
+        name: 'Priya',
+        phone: '+919876543210',
+        email: 'priya@gmail.com',
+        address: { street: '12 MG Road' },
+      },
+      items: [{ id: 'i1', name: 'Dosa', quantity: 2 }],
+    });
+
+    const sent = (roomEmit: jest.Mock, event: string) =>
+      JSON.stringify(
+        roomEmit.mock.calls
+          .filter(([e]) => e === event)
+          .map(([, p]) => p as unknown),
+      );
+
+    it.each([
+      ['order:created', 'emitOrderCreated'],
+      ['order:updated', 'emitOrderUpdated'],
+    ] as const)('%s has no phone, email or address', (event, method) => {
+      const { gateway, roomEmit } = makeGateway();
+      const input = order();
+      gateway[method]('biz-1', input);
+      const payload = sent(roomEmit, event);
+      expect(payload).not.toContain('9876543210');
+      expect(payload).not.toContain('priya@gmail.com');
+      expect(payload).not.toContain('MG Road');
+      expect(payload).not.toContain('customerInfo');
+      expect(payload).not.toContain('deliveryAddress');
+      // What the order screens key on survives.
+      expect(payload).toContain('"customerId":"c1"');
+      expect(payload).toContain('"customer":{"id":"c1","name":"Priya"}');
+      expect(payload).toContain('Dosa');
+      // The caller's object is not mutated.
+      expect(input.customerInfo.phone).toBe('+919876543210');
+    });
+
+    it('item:status strips the nested order too', () => {
+      const { gateway, roomEmit } = makeGateway();
+      gateway.emitItemStatusChanged('biz-1', {
+        orderId: 'o1',
+        itemId: 'i1',
+        status: 'ready',
+        order: order(),
+      });
+      const payload = sent(roomEmit, 'item:status');
+      expect(payload).not.toContain('9876543210');
+      expect(payload).not.toContain('MG Road');
+      expect(payload).toContain('"itemId":"i1"');
     });
   });
 

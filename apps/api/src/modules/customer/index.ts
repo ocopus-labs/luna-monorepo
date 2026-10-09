@@ -8,3 +8,6 @@ export { CampaignController } from './campaigns/campaign.controller';
 export { CampaignProcessor } from './campaigns/campaign.processor';
 export * from './dto';
 export * from './interfaces';
+export { CustomerConsentService } from './customer-consent.service';
+export { CustomerMergeService } from './customer-merge.service';
+export { CustomerDsrService } from './customer-dsr.service';

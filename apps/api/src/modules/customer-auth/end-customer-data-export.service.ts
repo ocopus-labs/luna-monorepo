@@ -1,6 +1,7 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { TenantContext } from '../../lib/tenant';
+import { decryptCustomerPii } from '../../lib/crypto';
 
 /**
  * GDPR data portability (Article 20) for end-customer accounts. Returns a single
@@ -55,10 +56,30 @@ export class EndCustomerDataExportService {
           id: true,
           restaurantId: true,
           restaurant: { select: { name: true, slug: true } },
+          // The profile's own contact details, decrypted below (BE-CUS-30).
+          name: true,
+          phone: true,
+          email: true,
+          address: true,
+          taxId: true,
+          status: true,
+          createdAt: true,
           loyaltyAccount: {
             select: { points: true, lifetimePoints: true, tier: true },
           },
+          consents: {
+            select: {
+              channel: true,
+              purpose: true,
+              state: true,
+              source: true,
+              updatedAt: true,
+            },
+          },
         },
+      });
+      const addresses = await this.prisma.endCustomerAddress.findMany({
+        where: { endCustomerId },
       });
 
       const customerIds = profiles.map((p) => p.id);
@@ -89,7 +110,11 @@ export class EndCustomerDataExportService {
         exportedAt: new Date().toISOString(),
         profile: ec,
         sessions: { count: sessions.length, records: sessions },
-        businessProfiles: { count: profiles.length, records: profiles },
+        addresses: { count: addresses.length, records: addresses },
+        businessProfiles: {
+          count: profiles.length,
+          records: profiles.map((p) => decryptCustomerPii(p)),
+        },
         orders: { count: orders.length, records: orders },
       };
     });

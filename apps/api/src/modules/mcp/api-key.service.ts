@@ -71,6 +71,8 @@ export interface ValidatedApiKey {
   scopes: string[];
   /** The key's permissions ∩ the minter's current effective permissions. */
   permissions: string[];
+  /** The minter's current business role here. */
+  role: string;
   /** Scopes limited to read tools: the business is in its feature grace period. */
   readOnlyScopes: string[];
   rateLimit: number;
@@ -333,6 +335,7 @@ export class ApiKeyService {
       restaurantId: apiKey.restaurantId,
       scopes,
       permissions,
+      role: membership.role,
       readOnlyScopes: graceReadOnlyScopes(
         scopes,
         business.featureGraceExpiresAt,
