@@ -3,6 +3,10 @@ import { Cron } from '@nestjs/schedule';
 import { CronLock } from 'src/lib/locks';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { Prisma } from '@prisma/client';
+import { STANDARD_UNITS } from '@ocopus/domain';
+
+/** Days of recipe usage a reorder suggestion averages over. */
+const USAGE_WINDOW_DAYS = 14;
 
 export interface ForecastPoint {
   date: string;
@@ -254,104 +258,118 @@ export class PredictionService {
   }
 
   /**
-   * Get reorder suggestions based on average daily consumption and current stock.
-   * Considers only inventory items with linked menu items.
+   * Reorder suggestions (BE-INV-30): items used in a recipe, with recipe
+   * usage over the last 14 days read from the stock ledger (`sale` and
+   * `sale_reversal` rows), in the item's display unit. The dishes come from
+   * `recipe_lines`, named from the menu (no more "Unknown" from the retired
+   * `linkedMenuItems`).
    */
   async getReorderSuggestions(
     businessId: string,
   ): Promise<ReorderSuggestion[]> {
-    // Get all active inventory items with linked menu items
-    const inventoryItems = await this.prisma.inventoryItem.findMany({
+    const lines = await this.prisma.recipeLine.findMany({
       where: {
         restaurantId: businessId,
-        isActive: true,
+        inventoryItem: { isActive: true, trackStock: true },
       },
       select: {
-        id: true,
-        name: true,
-        sku: true,
-        unit: true,
-        currentStock: true,
-        minimumStock: true,
-        linkedMenuItems: true,
+        inventoryItemId: true,
+        recipe: { select: { menuItemId: true, ownerType: true } },
       },
     });
+    if (lines.length === 0) return [];
 
-    // Filter items that have linked menu items
-    const itemsWithLinks = inventoryItems.filter((item) => {
-      const links = item.linkedMenuItems as any[];
-      return links && links.length > 0;
-    });
-
-    if (itemsWithLinks.length === 0) {
-      return [];
-    }
-
-    // Get consumption data from last 14 days of stock transactions
-    const twoWeeksAgo = new Date();
-    twoWeeksAgo.setDate(twoWeeksAgo.getDate() - 14);
-
-    const consumptionData = await this.prisma.stockTransaction.groupBy({
-      by: ['inventoryItemId'],
-      where: {
-        restaurantId: businessId,
-        type: 'remove',
-        performedAt: { gte: twoWeeksAgo },
-        inventoryItemId: { in: itemsWithLinks.map((i) => i.id) },
-      },
-      _sum: { quantity: true },
-    });
-
-    const consumptionMap = new Map(
-      consumptionData.map((c) => [
-        c.inventoryItemId,
-        Math.abs(Number(c._sum.quantity || 0)),
+    const itemIds = [...new Set(lines.map((l) => l.inventoryItemId))];
+    const since = new Date(Date.now() - USAGE_WINDOW_DAYS * 86_400_000);
+    const [items, usage, menu] = await Promise.all([
+      this.prisma.inventoryItem.findMany({
+        where: { restaurantId: businessId, id: { in: itemIds } },
+        select: {
+          id: true,
+          name: true,
+          sku: true,
+          displayUnit: true,
+          stockBase: true,
+          parBase: true,
+        },
+      }),
+      this.prisma.stockTransaction.groupBy({
+        by: ['inventoryItemId'],
+        where: {
+          restaurantId: businessId,
+          inventoryItemId: { in: itemIds },
+          kind: { in: ['sale', 'sale_reversal'] },
+          performedAt: { gte: since },
+        },
+        _sum: { qtyBase: true },
+      }),
+      this.prisma.menuItem.findFirst({
+        where: { restaurantId: businessId },
+        orderBy: { createdAt: 'asc' },
+        select: { categories: true },
+      }),
+    ]);
+    const used = new Map(
+      usage.map((u) => [
+        u.inventoryItemId,
+        new Prisma.Decimal(u._sum.qtyBase ?? 0).neg(),
       ]),
     );
-
-    const suggestions: ReorderSuggestion[] = [];
-
-    for (const item of itemsWithLinks) {
-      const totalConsumed = consumptionMap.get(item.id) || 0;
-      const avgDailyConsumption = totalConsumed / 14;
-
-      if (avgDailyConsumption <= 0) continue;
-
-      const currentStock = Number(item.currentStock);
-      const minimumStock = Number(item.minimumStock);
-      const daysRemaining =
-        avgDailyConsumption > 0 ? currentStock / avgDailyConsumption : Infinity;
-
-      // Suggest reorder if estimated days remaining is less than 7
-      // or if stock is at or below minimum
-      if (daysRemaining <= 7 || currentStock <= minimumStock) {
-        // Suggest enough stock for 14 days above minimum
-        const targetStock = minimumStock + avgDailyConsumption * 14;
-        const suggestedOrderQuantity = Math.max(
-          0,
-          Math.ceil(targetStock - currentStock),
-        );
-
-        const linkedNames = (item.linkedMenuItems as any[]).map(
-          (link: any) => link.name || link.menuItemName || 'Unknown',
-        );
-
-        suggestions.push({
-          inventoryItemId: item.id,
-          name: item.name,
-          sku: item.sku,
-          unit: item.unit,
-          currentStock,
-          minimumStock,
-          avgDailyConsumption: Math.round(avgDailyConsumption * 100) / 100,
-          estimatedDaysRemaining: Math.round(daysRemaining * 10) / 10,
-          suggestedOrderQuantity,
-          linkedMenuItems: linkedNames,
-        });
-      }
+    const menuNames = new Map<string, string>(
+      (
+        ((menu?.categories as { items?: Array<{ id?: string; name?: string }> } | null)
+          ?.items ?? []) as Array<{ id?: string; name?: string }>
+      )
+        .filter((mi) => mi.id && mi.name)
+        .map((mi) => [mi.id!, mi.name!]),
+    );
+    const dishesOf = new Map<string, Set<string>>();
+    for (const l of lines) {
+      const name = l.recipe.menuItemId
+        ? menuNames.get(l.recipe.menuItemId)
+        : undefined;
+      if (!name) continue;
+      const set = dishesOf.get(l.inventoryItemId) ?? new Set<string>();
+      set.add(name);
+      dishesOf.set(l.inventoryItemId, set);
     }
 
-    // Sort by days remaining (most urgent first)
+    const suggestions: ReorderSuggestion[] = [];
+    for (const item of items) {
+      const total = used.get(item.id) ?? new Prisma.Decimal(0);
+      if (total.lte(0)) continue;
+      const factor = new Prisma.Decimal(
+        STANDARD_UNITS[item.displayUnit.toLowerCase()]?.factor ?? '1',
+      );
+      const daily = total.div(USAGE_WINDOW_DAYS);
+      const stock = new Prisma.Decimal(item.stockBase);
+      const par = new Prisma.Decimal(item.parBase);
+      const daysLeft = stock.lte(0) ? new Prisma.Decimal(0) : stock.div(daily);
+      if (daysLeft.gt(7) && stock.gt(par)) continue;
+      // Enough for 14 days above par, rounded up in the display unit.
+      const target = par.add(daily.mul(USAGE_WINDOW_DAYS));
+      const toOrder = Prisma.Decimal.max(target.sub(stock), 0)
+        .div(factor)
+        .toDecimalPlaces(0, Prisma.Decimal.ROUND_UP);
+      const inDisplay = (v: Prisma.Decimal, dp: number) =>
+        v.div(factor).toDecimalPlaces(dp, Prisma.Decimal.ROUND_HALF_UP).toNumber();
+      suggestions.push({
+        inventoryItemId: item.id,
+        name: item.name,
+        sku: item.sku,
+        unit: item.displayUnit,
+        currentStock: inDisplay(stock, 3),
+        minimumStock: inDisplay(par, 3),
+        avgDailyConsumption: inDisplay(daily, 2),
+        estimatedDaysRemaining: daysLeft
+          .toDecimalPlaces(1, Prisma.Decimal.ROUND_DOWN)
+          .toNumber(),
+        suggestedOrderQuantity: toOrder.toNumber(),
+        linkedMenuItems: [...(dishesOf.get(item.id) ?? [])].sort(),
+      });
+    }
+
+    // Most urgent first.
     return suggestions.sort(
       (a, b) => a.estimatedDaysRemaining - b.estimatedDaysRemaining,
     );

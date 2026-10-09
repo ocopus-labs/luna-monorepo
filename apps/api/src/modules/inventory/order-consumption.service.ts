@@ -4,6 +4,9 @@ import {
   CONSUMING_ORDER_STATUSES,
   consumptionPerUnit,
   dec,
+  roundCost,
+  ZERO,
+  type Decimal,
   optionIdsOf,
   planReconcile,
   snapshotOf,
@@ -202,8 +205,26 @@ export class OrderConsumptionService {
         kind: true,
         reasonCode: true,
         qtyBase: true,
+        value: true,
       },
     });
+    // What each (line, ingredient) cost when it was sold: a reversal comes
+    // back at that cost, not at today's average (phase A follow-up), and a
+    // void-after-prep waste is valued the same, so the pair nets to zero.
+    const saleCost = new Map<string, { qty: Decimal; value: Decimal }>();
+    for (const p of posted) {
+      if (p.kind !== 'sale') continue;
+      const k = `${p.orderLineId}\u0000${p.inventoryItemId}`;
+      const acc = saleCost.get(k) ?? { qty: ZERO, value: ZERO };
+      saleCost.set(k, {
+        qty: acc.qty.add(dec(p.qtyBase)),
+        value: acc.value.add(dec(p.value ?? 0)),
+      });
+    }
+    const costOf = (lineId: string, itemId: string): Decimal | null => {
+      const c = saleCost.get(`${lineId}\u0000${itemId}`);
+      return c && !c.qty.isZero() ? roundCost(c.value.div(c.qty)) : null;
+    };
     const plan = planReconcile(
       lines,
       posted.map((p) => ({
@@ -222,6 +243,13 @@ export class OrderConsumptionService {
         inventoryItemId: r.inventoryItemId,
         kind: r.kind,
         qtyBase: r.qtyBase,
+        unitCostBase:
+          r.kind === 'sale_reversal'
+            ? costOf(r.orderLineId, r.inventoryItemId)
+            : null,
+        valueCostBase:
+          r.kind === 'waste' ? costOf(r.orderLineId, r.inventoryItemId) : null,
+        keepLastCost: true,
         sourceType: 'order_line' as const,
         sourceId: r.orderLineId,
         orderId,

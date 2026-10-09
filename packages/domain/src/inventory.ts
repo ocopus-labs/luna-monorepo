@@ -156,6 +156,12 @@ export const STOCK_REASON_LABELS: Readonly<Record<string, string>> = {
   data_error: 'Entered wrongly before',
   theft_suspected: 'Theft suspected',
   void_after_prep: 'Void after prep',
+  not_logged_waste: 'Not logged as waste',
+  spillage: 'Spillage',
+  over_portioning: 'Over-portioning',
+  recipe_wrong: 'Recipe wrong',
+  receiving_error: 'Receiving error',
+  wrong_unit: 'Wrong unit',
   other: 'Other',
 };
 
@@ -218,10 +224,32 @@ export interface InventorySettings {
   lowPortionThreshold: number;
   /** Food cost above this % of price is called out as "High". */
   foodCostTargetPct: number;
-  /** Phase B switches, stored now so the screen can show them. */
+  /**
+   * Out-of-band count lines need a reason and a MGR+ to post them, and a
+   * manager can't approve a count where they alone entered every out-of-band
+   * line (D13). Off: any MGR+ posts (a reason is still required).
+   */
   requireApprovalOutsideTolerance: boolean;
+  /** STAFF enter counts without seeing the expected number (D13). */
   blindCountsForStaff: boolean;
   receivingToleranceEnforced: boolean;
+  /** Variance above this % of net sales reads "Above target" (§5.5). */
+  varianceTargetPct: number;
+  /** Owners are told when a posted count's |Σ variance| reaches this (₹). */
+  ownerNotifyValue: number;
+  /**
+   * Per-business tolerance bands by group (§9.2). A group left out uses
+   * {@link TOLERANCE_DEFAULTS}; an item's own override wins over both.
+   */
+  tolerances: Partial<Record<ToleranceGroup, ToleranceSetting>>;
+}
+
+/** A tolerance band as stored in settings: % of usage and an absolute floor. */
+export interface ToleranceSetting {
+  /** % of theoretical usage since the last count, 0–50. */
+  pct: number;
+  /** Absolute band in the item's base unit (g, ml, pc), 0–100000. */
+  absBase: number;
 }
 
 export const DEFAULT_INVENTORY_SETTINGS: InventorySettings = {
@@ -232,6 +260,9 @@ export const DEFAULT_INVENTORY_SETTINGS: InventorySettings = {
   requireApprovalOutsideTolerance: true,
   blindCountsForStaff: true,
   receivingToleranceEnforced: true,
+  varianceTargetPct: 3,
+  ownerNotifyValue: 2000,
+  tolerances: {},
 };
 
 /** Merge a stored (possibly partial or malformed) blob over the defaults. */
@@ -262,10 +293,29 @@ export function inventorySettingsOf(settings: unknown): InventorySettings {
     ),
     blindCountsForStaff: bool(s.blindCountsForStaff, d.blindCountsForStaff),
     receivingToleranceEnforced: bool(s.receivingToleranceEnforced, d.receivingToleranceEnforced),
+    varianceTargetPct: num(s.varianceTargetPct, d.varianceTargetPct, 0.1, 100),
+    ownerNotifyValue: num(s.ownerNotifyValue, d.ownerNotifyValue, 0, 10_000_000),
+    tolerances: tolerancesOf(s.tolerances),
   };
 }
 
-// ── Tolerance defaults (brief §9.2; used by counts in phase B) ──────────
+/** Keep only well-formed tolerance groups from a stored blob. */
+function tolerancesOf(raw: unknown): InventorySettings['tolerances'] {
+  if (!raw || typeof raw !== 'object') return {};
+  const out: InventorySettings['tolerances'] = {};
+  for (const g of TOLERANCE_GROUPS) {
+    const v = (raw as Record<string, unknown>)[g] as Partial<ToleranceSetting> | undefined;
+    if (!v || typeof v !== 'object') continue;
+    const ok = (n: unknown, max: number) =>
+      typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= max;
+    if (ok(v.pct, TOLERANCE_PCT_MAX) && ok(v.absBase, TOLERANCE_ABS_MAX)) {
+      out[g] = { pct: v.pct as number, absBase: v.absBase as number };
+    }
+  }
+  return out;
+}
+
+// ── Tolerance (brief §9.1–9.2, D11–D12) ─────────────────────────────
 
 export interface ToleranceDefault {
   /** % of theoretical usage since the last count. */
@@ -274,7 +324,38 @@ export interface ToleranceDefault {
   readonly absBase: string;
 }
 
-export const TOLERANCE_DEFAULTS_BY_CATEGORY: Readonly<Record<string, ToleranceDefault>> = {
+/**
+ * The groups a band is set for: every stock category, plus `prep` (kitchen-
+ * made items) and `count_items` (anything counted in pieces), which win over
+ * the category because a can of Coke is counted, not weighed.
+ */
+export const TOLERANCE_GROUPS = [
+  'vegetables',
+  'fruits',
+  'meat',
+  'seafood',
+  'dairy',
+  'raw_materials',
+  'spices',
+  'condiments',
+  'beverages',
+  'prep',
+  'count_items',
+  'packaging',
+  'cleaning',
+  'equipment',
+  'retail',
+  'professional',
+  'consumables',
+  'other',
+] as const;
+export type ToleranceGroup = (typeof TOLERANCE_GROUPS)[number];
+
+export const TOLERANCE_PCT_MAX = 50;
+export const TOLERANCE_ABS_MAX = 100_000;
+
+/** The §9.2 table. */
+export const TOLERANCE_DEFAULTS: Readonly<Record<ToleranceGroup, ToleranceDefault>> = {
   vegetables: { pct: '3', absBase: '50' },
   fruits: { pct: '3', absBase: '50' },
   meat: { pct: '2', absBase: '50' },
@@ -284,6 +365,8 @@ export const TOLERANCE_DEFAULTS_BY_CATEGORY: Readonly<Record<string, ToleranceDe
   spices: { pct: '5', absBase: '10' },
   condiments: { pct: '5', absBase: '10' },
   beverages: { pct: '2', absBase: '50' },
+  prep: { pct: '3', absBase: '100' },
+  count_items: { pct: '0', absBase: '0' },
   packaging: { pct: '0', absBase: '0' },
   cleaning: { pct: '0', absBase: '0' },
   equipment: { pct: '0', absBase: '0' },
@@ -293,9 +376,130 @@ export const TOLERANCE_DEFAULTS_BY_CATEGORY: Readonly<Record<string, ToleranceDe
   other: { pct: '3', absBase: '50' },
 };
 
-/** Count items (`pc`) and prep items have their own defaults. */
-export const TOLERANCE_DEFAULT_PC: ToleranceDefault = { pct: '0', absBase: '0' };
-export const TOLERANCE_DEFAULT_PREP: ToleranceDefault = { pct: '3', absBase: '100' };
+/** Settings-screen words for each group. */
+export const TOLERANCE_GROUP_LABELS: Readonly<Record<ToleranceGroup, string>> = {
+  vegetables: 'Vegetables',
+  fruits: 'Fruits',
+  meat: 'Meat',
+  seafood: 'Seafood',
+  dairy: 'Dairy',
+  raw_materials: 'Raw materials',
+  spices: 'Spices',
+  condiments: 'Condiments',
+  beverages: 'Beverages (poured)',
+  prep: 'Prep items',
+  count_items: 'Counted in pieces',
+  packaging: 'Packaging',
+  cleaning: 'Cleaning',
+  equipment: 'Equipment',
+  retail: 'Retail',
+  professional: 'Professional use',
+  consumables: 'Consumables',
+  other: 'Other',
+};
+
+/** Which group an item's band comes from: pieces, then prep, then category. */
+export function toleranceGroupOf(item: {
+  category: string;
+  baseUnit: string;
+  kind?: string | null;
+}): ToleranceGroup {
+  if (item.baseUnit === 'pc') return 'count_items';
+  if (item.kind === 'prep') return 'prep';
+  return (TOLERANCE_GROUPS as readonly string[]).includes(item.category)
+    ? (item.category as ToleranceGroup)
+    : 'other';
+}
+
+export interface ResolvedTolerance {
+  /** Decimal strings. */
+  pct: string;
+  absBase: string;
+  /** Where it came from, for the review screen. */
+  source: 'item' | 'business' | 'default';
+  group: ToleranceGroup;
+}
+
+/**
+ * The band an item is held to: its own override (each field on its own),
+ * else the business setting for its group, else the §9.2 default.
+ */
+export function resolveTolerance(
+  item: {
+    category: string;
+    baseUnit: string;
+    kind?: string | null;
+    tolerancePct?: string | null;
+    toleranceAbsBase?: string | null;
+  },
+  settings: Pick<InventorySettings, 'tolerances'> | null | undefined,
+): ResolvedTolerance {
+  const group = toleranceGroupOf(item);
+  const biz = settings?.tolerances?.[group];
+  const fallback = biz
+    ? { pct: String(biz.pct), absBase: String(biz.absBase) }
+    : TOLERANCE_DEFAULTS[group];
+  const hasPct = item.tolerancePct != null && item.tolerancePct !== '';
+  const hasAbs = item.toleranceAbsBase != null && item.toleranceAbsBase !== '';
+  return {
+    pct: hasPct ? String(item.tolerancePct) : fallback.pct,
+    absBase: hasAbs ? String(item.toleranceAbsBase) : fallback.absBase,
+    source: hasPct || hasAbs ? 'item' : biz ? 'business' : 'default',
+    group,
+  };
+}
+
+// ── Counts (brief §5.4, §6.5) ──────────────────────────────────────────
+
+export const STOCK_COUNT_TYPES = ['full', 'cycle', 'spot'] as const;
+export type StockCountType = (typeof STOCK_COUNT_TYPES)[number];
+
+export const STOCK_COUNT_TYPE_LABELS: Readonly<
+  Record<StockCountType, { label: string; help: string }>
+> = {
+  full: { label: 'Full', help: 'Every stock item.' },
+  cycle: { label: 'Cycle', help: 'Some categories, or items not counted lately.' },
+  spot: { label: 'Spot', help: 'A few items you pick.' },
+};
+
+export const STOCK_COUNT_STATUSES = ['counting', 'submitted', 'posted', 'cancelled'] as const;
+export type StockCountStatus = (typeof STOCK_COUNT_STATUSES)[number];
+
+export const STOCK_COUNT_STATUS_LABELS: Readonly<Record<StockCountStatus, string>> = {
+  counting: 'Counting',
+  submitted: 'Submitted',
+  posted: 'Posted',
+  cancelled: 'Cancelled',
+};
+
+/** Why a counted line is outside its band. `other` needs a note. */
+export const COUNT_VARIANCE_REASONS = [
+  'not_logged_waste',
+  'spillage',
+  'over_portioning',
+  'recipe_wrong',
+  'receiving_error',
+  'wrong_unit',
+  'theft_suspected',
+  'other',
+] as const;
+export type CountVarianceReason = (typeof COUNT_VARIANCE_REASONS)[number];
+
+export const COUNT_VARIANCE_REASON_LABELS: Readonly<Record<CountVarianceReason, string>> = {
+  not_logged_waste: 'Not logged as waste',
+  spillage: 'Spillage',
+  over_portioning: 'Over-portioning',
+  recipe_wrong: 'Recipe wrong',
+  receiving_error: 'Receiving error',
+  wrong_unit: 'Wrong unit',
+  theft_suspected: 'Theft suspected',
+  other: 'Other',
+};
+
+/** Lines one count may hold. */
+export const MAX_COUNT_LINES = 2000;
+/** Unit entries one counted line may hold (`2 case + 3.4 kg`). */
+export const MAX_COUNT_ENTRY_PARTS = 4;
 
 // ── Who may do what (inventory-brief §3) ───────────────────────────────
 
@@ -335,3 +539,25 @@ export const MAX_RECIPE_DEPTH = 3;
 
 /** Lines per recipe the editor accepts. */
 export const MAX_RECIPE_LINES = 60;
+
+// ── Counts and variance: who may do what (§3, D13, D19) ────────────────
+
+/** Start or cancel a count: MANAGER and above. */
+export function canStartCount(role: string | null | undefined): boolean {
+  return canManageInventory(role);
+}
+
+/** Enter count lines and submit: STAFF and above (not ACCOUNTANT). */
+export function canEnterCount(role: string | null | undefined): boolean {
+  return canStartCount(role) || role === USER_ROLES.STAFF;
+}
+
+/** Post a count (approve its variances): MANAGER and above. */
+export function canPostCount(role: string | null | undefined): boolean {
+  return canManageInventory(role);
+}
+
+/** The variance report and wastage ₹: OWN/FO/MGR/ACCT. */
+export function canReadVariance(role: string | null | undefined): boolean {
+  return canSeeStockCost(role);
+}

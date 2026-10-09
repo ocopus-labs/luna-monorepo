@@ -12,6 +12,7 @@ import {
   MaxLength,
   Min,
   ValidateNested,
+  Matches,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import {
@@ -134,10 +135,10 @@ export class UpdateInventoryItemDto {
   @IsOptional()
   trackExpiry?: boolean;
 
-  @IsDate()
+  /** A calendar date in the business's time zone, YYYY-MM-DD (BE-INV-23). */
   @IsOptional()
-  @Type(() => Date)
-  expiryDate?: Date;
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'expiryDate must be YYYY-MM-DD' })
+  expiryDate?: string;
 
   @IsString()
   @IsOptional()

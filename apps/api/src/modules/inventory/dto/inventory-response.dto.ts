@@ -171,7 +171,37 @@ export class InventorySettingsResponseDto {
   requireApprovalOutsideTolerance: boolean;
   blindCountsForStaff: boolean;
   receivingToleranceEnforced: boolean;
+  varianceTargetPct: number;
+  ownerNotifyValue: number;
+  /** Business overrides only; a group left out uses the §9.2 default. */
+  tolerances: ToleranceSettingsResponseDto;
   version: number;
+}
+
+export class ToleranceSettingResponseDto {
+  pct: number;
+  absBase: number;
+}
+
+export class ToleranceSettingsResponseDto {
+  vegetables?: ToleranceSettingResponseDto;
+  fruits?: ToleranceSettingResponseDto;
+  meat?: ToleranceSettingResponseDto;
+  seafood?: ToleranceSettingResponseDto;
+  dairy?: ToleranceSettingResponseDto;
+  raw_materials?: ToleranceSettingResponseDto;
+  spices?: ToleranceSettingResponseDto;
+  condiments?: ToleranceSettingResponseDto;
+  beverages?: ToleranceSettingResponseDto;
+  prep?: ToleranceSettingResponseDto;
+  count_items?: ToleranceSettingResponseDto;
+  packaging?: ToleranceSettingResponseDto;
+  cleaning?: ToleranceSettingResponseDto;
+  equipment?: ToleranceSettingResponseDto;
+  retail?: ToleranceSettingResponseDto;
+  professional?: ToleranceSettingResponseDto;
+  consumables?: ToleranceSettingResponseDto;
+  other?: ToleranceSettingResponseDto;
 }
 
 // ── Recipes ────────────────────────────────────────────────────────────

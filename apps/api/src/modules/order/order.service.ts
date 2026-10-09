@@ -354,6 +354,30 @@ export class OrderService {
     }
   }
 
+  /**
+   * Re-point the stock ledger rows of lines that moved to another order
+   * (merge, split). Reconcile finds rows by line id either way; this keeps
+   * the order link on the movements list, the wastage log and the refund
+   * restock right.
+   */
+  private static async repointStockRows(
+    tx: Prisma.TransactionClient,
+    businessId: string,
+    fromOrderId: string,
+    toOrderId: string,
+    lineIds: readonly string[],
+  ): Promise<void> {
+    if (!lineIds.length) return;
+    await tx.stockTransaction.updateMany({
+      where: {
+        restaurantId: businessId,
+        orderId: fromOrderId,
+        orderLineId: { in: [...lineIds] },
+      },
+      data: { orderId: toOrderId, reference: toOrderId },
+    });
+  }
+
   static kitchenStarted(item: OrderItem): boolean {
     return (
       item.status === 'preparing' ||
@@ -3359,6 +3383,15 @@ export class OrderService {
         pricing: newPricing,
         auditTrail: targetAudit,
       });
+      // The moved lines' stock rows follow them (phase A follow-up): the
+      // ledger, wastage log and refund restock read them by order.
+      await OrderService.repointStockRows(
+        tx,
+        businessId,
+        sourceOrder.id,
+        targetOrder.id,
+        sourceItems.map((i) => i.id),
+      );
 
       const sourceTimestamps =
         sourceOrder.timestamps as unknown as OrderTimestamps;
@@ -3596,6 +3629,13 @@ export class OrderService {
           },
           include: { table: true },
         });
+        await OrderService.repointStockRows(
+          tx,
+          businessId,
+          sourceOrder.id,
+          newOrder.id,
+          itemsToMove.map((i) => i.id),
+        );
 
         await tx.auditLog.create({
           data: {

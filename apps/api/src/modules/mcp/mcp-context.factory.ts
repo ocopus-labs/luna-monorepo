@@ -1,10 +1,14 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { OrderService } from 'src/modules/order';
 import { MenuService } from 'src/modules/menu';
 import { TableService } from 'src/modules/table';
-import { InventoryService } from 'src/modules/inventory';
+import {
+  CountService,
+  InventoryService,
+  VarianceService,
+} from 'src/modules/inventory';
 import { PaymentService } from 'src/modules/payment';
 import { AnalyticsService } from 'src/modules/analytics';
 import { TeamService } from 'src/modules/team';
@@ -112,6 +116,8 @@ export class McpContextFactory {
     private readonly reviewService: ReviewService,
     private readonly qrService: QrService,
     private readonly onboardingService: OnboardingService,
+    @Optional() private readonly countService?: CountService,
+    @Optional() private readonly varianceService?: VarianceService,
   ) {}
 
   /**
@@ -309,6 +315,8 @@ export class McpContextFactory {
       reviewService: this.reviewService,
       qrService: this.qrService,
       onboardingService: this.onboardingService,
+      countService: this.countService,
+      varianceService: this.varianceService,
       prisma: this.prisma,
     };
   }

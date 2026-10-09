@@ -18,6 +18,7 @@ import {
 } from './stripe';
 import { StripeGateway } from './gateways/stripe.gateway';
 import { PaymentCredentialsModule } from 'src/modules/payment-credentials';
+import { InventoryModule } from 'src/modules/inventory/inventory.module';
 import { GatewayAttemptService } from './gateway-attempt.service';
 import { GatewayAttemptController } from './gateway-attempt.controller';
 
@@ -28,6 +29,7 @@ import { GatewayAttemptController } from './gateway-attempt.controller';
     TaxModule,
     CashDrawerModule,
     PaymentCredentialsModule,
+    InventoryModule,
   ],
   controllers: [
     PaymentController,

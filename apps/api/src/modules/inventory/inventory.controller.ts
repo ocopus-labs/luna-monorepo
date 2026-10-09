@@ -71,6 +71,8 @@ import {
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { emitCatalogStockState } from 'src/lib/events/inventory.events';
 import { EventEmitter2 } from '@nestjs/event-emitter';
+import { businessFinanceContext } from 'src/lib/common/utils/finance-range.util';
+import { formatDateOnlyInTz } from 'src/lib/common/utils/date.util';
 
 const MANAGERS = [
   USER_ROLES.SUPER_ADMIN,
@@ -164,6 +166,7 @@ export class InventoryController {
     @Res() res: Response,
     @Query() query: InventoryExportQueryDto,
   ) {
+    const { timeZone } = await businessFinanceContext(this.prisma, businessId);
     const { category, status } = query;
     const { items } = await this.inventoryService.findAll(
       businessId,
@@ -197,7 +200,8 @@ export class InventoryController {
     const csv = generateCsv(headers, rows);
     res.set({
       'Content-Type': 'text/csv',
-      'Content-Disposition': `attachment; filename="inventory-${new Date().toISOString().split('T')[0]}.csv"`,
+      // The business's own date, not UTC's (BE-INV-23).
+      'Content-Disposition': `attachment; filename="inventory-${formatDateOnlyInTz(new Date(), timeZone)}.csv"`,
     });
     return res.send(csv);
   }
@@ -235,10 +239,8 @@ export class InventoryController {
     @Req() req: InventoryRequest,
     @Query() query: InventoryExpiringQueryDto,
   ) {
-    const n = Math.min(
-      90,
-      Math.max(1, Number.parseInt(query.days ?? '7', 10) || 7),
-    );
+    // The DTO refuses anything but 1–90 (400, BE-INV-23).
+    const n = query.days ? Number(query.days) : 7;
     const items = await this.inventoryService.getExpiringItems(
       businessId,
       n,

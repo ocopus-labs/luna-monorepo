@@ -7,6 +7,7 @@ import { NotificationConfigService } from './config/notification.config';
 import { TwilioSmsProvider } from './providers/twilio-sms.provider';
 import { FirebasePushProvider } from './providers/firebase-push.provider';
 import { OrderNotificationListener } from './order-notification.listener';
+import { InventoryNotificationListener } from './inventory-notification.listener';
 
 @Module({
   imports: [
@@ -22,6 +23,7 @@ import { OrderNotificationListener } from './order-notification.listener';
     TwilioSmsProvider,
     FirebasePushProvider,
     OrderNotificationListener,
+    InventoryNotificationListener,
   ],
   exports: [NotificationService],
 })
