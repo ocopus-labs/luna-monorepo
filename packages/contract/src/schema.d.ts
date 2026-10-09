@@ -18336,6 +18336,9 @@ export interface operations {
             query?: {
                 category?: string;
                 status?: string;
+                /** @description The same filters as the stock list, so the file holds what's on screen. */
+                kind?: string;
+                q?: string;
             };
             header?: never;
             path: {

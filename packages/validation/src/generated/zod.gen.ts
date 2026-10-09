@@ -7034,7 +7034,9 @@ export const zInventoryControllerExportInventoryPath = z.object({
 
 export const zInventoryControllerExportInventoryQuery = z.object({
     category: z.string().max(50).optional(),
-    status: z.string().optional()
+    status: z.string().optional(),
+    kind: z.string().optional(),
+    q: z.string().max(100).optional()
 });
 
 /**
