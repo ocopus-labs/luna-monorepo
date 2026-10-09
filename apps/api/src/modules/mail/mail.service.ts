@@ -33,11 +33,22 @@ import {
   type TemplateConfig,
 } from './templates';
 
+function maskRecipients(to: string | string[]): string {
+  return (Array.isArray(to) ? to : [to])
+    .map((addr) => {
+      const [local, domain] = addr.split('@');
+      return domain ? `${local.slice(0, 1)}***@${domain}` : '***';
+    })
+    .join(', ');
+}
+
 @Injectable()
 export class MailService implements OnModuleInit {
   private readonly logger = new Logger(MailService.name);
   private resend: Resend;
   private isConfigured = false;
+  /** Epoch ms until which sends are paused after Resend reported a quota hit. */
+  private quotaPausedUntil = 0;
   private templateConfig: Partial<TemplateConfig>;
 
   constructor(private mailConfigService: MailConfigService) {
@@ -71,12 +82,61 @@ export class MailService implements OnModuleInit {
   }
 
   /**
+   * MAIL_DELIVERY=off: nothing leaves the process. Outside production the
+   * text body is logged so OTPs and links stay usable in local dev.
+   */
+  private suppress(options: SendEmailOptions): SendEmailResponse {
+    this.logger.log(
+      `Email suppressed (MAIL_DELIVERY=off): "${options.subject}" to ${maskRecipients(options.to)}`,
+    );
+    if (!this.mailConfigService.isProduction && options.text) {
+      this.logger.debug(options.text);
+    }
+    return {
+      success: true,
+      message: 'Email delivery is off (MAIL_DELIVERY=off)',
+    };
+  }
+
+  /**
+   * A daily/monthly quota error means every further send fails too, so stop
+   * calling Resend until the quota window resets (UTC) instead of hammering it.
+   * Rate limits are per-second and transient — those are not paused.
+   */
+  private pauseOnQuota(errorName: string | undefined): void {
+    const now = new Date();
+    let until: number | null = null;
+    if (errorName === 'daily_quota_exceeded') {
+      until = Date.UTC(
+        now.getUTCFullYear(),
+        now.getUTCMonth(),
+        now.getUTCDate() + 1,
+      );
+    } else if (errorName === 'monthly_quota_exceeded') {
+      until = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1);
+    }
+    if (until === null) return;
+    this.quotaPausedUntil = until;
+    this.logger.warn(
+      `Resend ${errorName}: email sending paused until ${new Date(until).toISOString()}`,
+    );
+  }
+
+  /**
    * Send a single email
    * @param options Email options including to, subject, html, text
    * @returns Promise with send result
    */
   async send(options: SendEmailOptions): Promise<SendEmailResponse> {
+    if (!this.mailConfigService.deliveryEnabled) {
+      return this.suppress(options);
+    }
     this.ensureConfigured();
+    if (Date.now() < this.quotaPausedUntil) {
+      throw new Error(
+        `Email quota exhausted; sending paused until ${new Date(this.quotaPausedUntil).toISOString()}`,
+      );
+    }
 
     try {
       // At least one of html or text is required
@@ -113,6 +173,7 @@ export class MailService implements OnModuleInit {
       const response = await this.resend.emails.send(emailOptions);
 
       if (response.error) {
+        this.pauseOnQuota(response.error.name);
         this.logger.error(
           `Failed to send email to ${options.to}: ${response.error.message}`,
         );
