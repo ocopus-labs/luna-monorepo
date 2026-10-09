@@ -57,7 +57,8 @@
     refetch: () => Promise<unknown>;
   }
 
-  let { ws, forms, provider, credential, gateway, origin, originIsDevFallback, refetch }: Props = $props();
+  let { ws, forms, provider, credential, gateway, origin, originIsDevFallback, refetch }: Props =
+    $props();
 
   interface Draft {
     enabled: boolean;
@@ -109,7 +110,8 @@
       validate: (d) => {
         const e = keyErrors(d);
         if (d.enabled) {
-          if (provider === 'razorpay' && !d.publicKey.trim()) e.publicKey = 'Paste the key ID to turn Razorpay on.';
+          if (provider === 'razorpay' && !d.publicKey.trim())
+            e.publicKey = 'Paste the key ID to turn Razorpay on.';
           if (!credential?.hasSecretKey && !d.secretKey.trim())
             e.secretKey = `Paste the secret key to turn ${name} on.`;
         }
@@ -120,7 +122,9 @@
         await saveCredential(ws.client, ws.businessId, provider, {
           enabled: d.enabled,
           mode: d.mode,
-          ...(d.publicKey.trim() !== (base?.publicKey ?? '') ? { [publicField]: d.publicKey.trim() } : {}),
+          ...(d.publicKey.trim() !== (base?.publicKey ?? '')
+            ? { [publicField]: d.publicKey.trim() }
+            : {}),
           ...(d.secretKey.trim() ? { secretKey: d.secretKey.trim() } : {}),
           ...(d.webhookSecret.trim() ? { webhookSecret: d.webhookSecret.trim() } : {}),
         });
@@ -283,7 +287,8 @@
           class="self-start"
         />
         <Field.Description
-          >{modeNote ?? 'Test keys take no real money. Use Live keys to take payments.'}</Field.Description
+          >{modeNote ??
+            'Test keys take no real money. Use Live keys to take payments.'}</Field.Description
         >
         <Field.Error message={errs.mode} />
       </Field.Root>
@@ -311,8 +316,8 @@
         />
         <Field.Description>
           {#if credential.source === 'business' && credential.hasSecretKey}
-            Saved{credential.secretKeyLastFour ? ` ••••${credential.secretKeyLastFour}` : ''}, paste a new
-            one to replace it.
+            Saved{credential.secretKeyLastFour ? ` ••••${credential.secretKeyLastFour}` : ''}, paste
+            a new one to replace it.
           {:else}
             Shown once in your {name} dashboard. We store it encrypted and never show it again.
           {/if}
@@ -380,8 +385,12 @@
     {#if ws.access.credentialsVerify || (ws.access.credentialsDelete && isBusiness)}
       <div class="flex flex-wrap items-center gap-2">
         {#if ws.access.credentialsVerify && credential.source !== 'none'}
-          <Button variant="outline" size="sm" loading={verifying} onclick={verify} disabled={form.dirty}
-            >Verify keys</Button
+          <Button
+            variant="outline"
+            size="sm"
+            loading={verifying}
+            onclick={verify}
+            disabled={form.dirty}>Verify keys</Button
           >
         {/if}
         {#if ws.access.credentialsDelete && isBusiness}

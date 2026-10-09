@@ -1,5 +1,10 @@
 // OrderService + PaymentService on the in-memory money db. Sibling services
 // and barrels are stubbed; the lock, transactions and payment state are real.
+// payment.service imports RefundRestockService from the inventory barrel,
+// which loads controllers/guards the stubbed src/lib/common lacks.
+jest.mock('src/modules/inventory', () => ({
+  RefundRestockService: class RefundRestockService {},
+}));
 jest.mock('./order.gateway', () => ({ OrderGateway: class OrderGateway {} }));
 jest.mock('src/modules/subscription/usage-tracking.service', () => ({
   UsageTrackingService: class UsageTrackingService {},
@@ -165,6 +170,9 @@ function setup(
   db.client.orderItem = { createMany: jest.fn() };
   db.client.outboxEvent = { create: jest.fn() };
   db.client.businessUser = { findMany: jest.fn().mockResolvedValue([]) };
+  // Merge/split re-point the moved lines' stock rows (phase A follow-up).
+  const stockRepoint = jest.fn().mockResolvedValue({ count: 0 });
+  db.client.stockTransaction = { updateMany: stockRepoint };
 
   const menu = {
     items: [
@@ -225,7 +233,17 @@ function setup(
     { recordTransaction: jest.fn() } as never,
   );
   const order = (id = 'o-1') => db.orders.find((o) => o.id === id);
-  return { db, service, payments, order, inventory, events, loyalty, created };
+  return {
+    db,
+    service,
+    payments,
+    order,
+    inventory,
+    events,
+    loyalty,
+    created,
+    stockRepoint,
+  };
 }
 
 const addOne = (service: OrderService, actor?: { role: string }) =>
@@ -734,6 +752,40 @@ describe('#6 split / merge keep what was paid (ORD-10)', () => {
     expect(order().balanceDue + created[0].balanceDue).toBe(70);
   });
 
+  it("split re-points only the moved lines' stock rows to the new order, in this tenant", async () => {
+    const { service, created, stockRepoint } = setup({
+      orders: [seedOrder({ paymentStatus: 'partial', balanceDue: 70 })],
+      payments: [paidCash(30)],
+    });
+    await service.splitOrder('r-1', 'o-1', 'u-1', 'Staff', {
+      itemIds: ['i-2'],
+      targetTableId: 't-9',
+    } as never);
+    expect(stockRepoint).toHaveBeenCalledTimes(1);
+    expect(stockRepoint).toHaveBeenCalledWith({
+      where: {
+        restaurantId: 'r-1',
+        orderId: 'o-1',
+        orderLineId: { in: ['i-2'] },
+      },
+      data: { orderId: created[0].id, reference: created[0].id },
+    });
+  });
+
+  it('a refused split re-points nothing', async () => {
+    const { service, stockRepoint } = setup({
+      orders: [seedOrder({ paymentStatus: 'partial', balanceDue: 20 })],
+      payments: [paidCash(80)],
+    });
+    await expect(
+      service.splitOrder('r-1', 'o-1', 'u-1', 'Staff', {
+        itemIds: ['i-2'],
+        targetTableId: 't-9',
+      } as never),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(stockRepoint).not.toHaveBeenCalled();
+  });
+
   it('refuses a split that would leave less on the source than was already paid', async () => {
     const { service, order, created } = setup({
       orders: [seedOrder({ paymentStatus: 'partial', balanceDue: 20 })],
@@ -777,8 +829,33 @@ describe('#6 split / merge keep what was paid (ORD-10)', () => {
     );
   });
 
+  it("merge re-points every source line's stock rows to the target order", async () => {
+    const { service, stockRepoint } = setup({
+      orders: [
+        seedOrder(),
+        seedOrder({
+          id: 'o-2',
+          orderNumber: 'ORD-2',
+          items: [item('i-8', 30), item('i-9', 40)],
+        }),
+      ],
+    });
+    await service.mergeOrders('r-1', 'o-1', 'u-1', {
+      sourceOrderId: 'o-2',
+    } as never);
+    expect(stockRepoint).toHaveBeenCalledTimes(1);
+    expect(stockRepoint).toHaveBeenCalledWith({
+      where: {
+        restaurantId: 'r-1',
+        orderId: 'o-2',
+        orderLineId: { in: ['i-8', 'i-9'] },
+      },
+      data: { orderId: 'o-1', reference: 'o-1' },
+    });
+  });
+
   it('refuses to merge a source order that has payments', async () => {
-    const { db, service } = setup({
+    const { db, service, stockRepoint } = setup({
       orders: [seedOrder(), seedOrder({ id: 'o-2', orderNumber: 'ORD-2' })],
       payments: [paidCash(10, { orderId: 'o-2' })],
     });
@@ -788,6 +865,7 @@ describe('#6 split / merge keep what was paid (ORD-10)', () => {
       } as never),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(db.orders.find((o) => o.id === 'o-2').status).toBe('active');
+    expect(stockRepoint).not.toHaveBeenCalled();
   });
 });
 

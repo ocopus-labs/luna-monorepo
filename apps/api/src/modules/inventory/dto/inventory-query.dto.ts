@@ -1,4 +1,10 @@
-import { IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
+import {
+  IsIn,
+  IsOptional,
+  IsString,
+  Matches,
+  MaxLength,
+} from 'class-validator';
 import { INVENTORY_KINDS } from '@ocopus/domain';
 
 /** `GET …/inventory` filters (all optional; the URL holds them). */
@@ -75,11 +81,24 @@ export class InventoryExportQueryDto {
   @IsOptional()
   @IsIn(['in_stock', 'low_stock', 'out_of_stock', 'count_needed'])
   status?: string;
+
+  /** The same filters as the stock list, so the file holds what's on screen. */
+  @IsOptional()
+  @IsIn(INVENTORY_KINDS)
+  kind?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  q?: string;
 }
 
 /** `GET …/inventory/expiring`: 1–90 days ahead (default 7). */
 export class InventoryExpiringQueryDto {
+  /** Whole days ahead, 1–90 (400 otherwise; BE-INV-23). */
   @IsOptional()
-  @IsString()
+  @Matches(/^(?:[1-9]|[1-8][0-9]|90)$/, {
+    message: 'days must be a whole number from 1 to 90',
+  })
   days?: string;
 }

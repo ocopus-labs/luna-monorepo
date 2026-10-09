@@ -66,7 +66,12 @@
   const o = $derived(w.page);
 
   const URL_STATE: TableUrlOptions = {
-    filters: { status: 'select', orderType: 'select', paymentStatus: 'select', placed: 'date-range' },
+    filters: {
+      status: 'select',
+      orderType: 'select',
+      paymentStatus: 'select',
+      placed: 'date-range',
+    },
     filterKeys: { status: 'status', orderType: 'type', paymentStatus: 'payment', placed: 'date' },
     defaultPageSize: 50,
   };
@@ -92,7 +97,14 @@
     const str = (v: unknown) => (typeof v === 'string' && v ? v : null);
     if (mode === 'completed') {
       const day = range === 'today' ? todayKey : range === 'yesterday' ? yesterdayKey : null;
-      return { ...base, status: 'completed', by: 'completed', from: day, to: day, paymentStatus: str(filterValue('paymentStatus')) };
+      return {
+        ...base,
+        status: 'completed',
+        by: 'completed',
+        from: day,
+        to: day,
+        paymentStatus: str(filterValue('paymentStatus')),
+      };
     }
     const placed = filterValue('placed');
     const [from, to] = Array.isArray(placed) ? (placed as (string | undefined)[]) : [];
@@ -122,12 +134,23 @@
     queryFn: () => fetchOrderSummary(w.client, o.businessId, filters, o.timezone, o.currency),
     enabled: !badRange,
   }));
-  const section = $derived(toSectionState(list, { isEmpty: (p: OrderPage) => p.orders.length === 0 }));
+  const section = $derived(
+    toSectionState(list, { isEmpty: (p: OrderPage) => p.orders.length === 0 }),
+  );
   const filtered = $derived(view.columnFilters.length > 0);
 
-  const statusOptions = ORDER_STATUSES.map((s) => ({ value: s, label: ORDER_STATUS_META[s].label }));
-  const paymentOptions = ORDER_PAYMENT_STATUSES.map((s) => ({ value: s, label: ORDER_PAYMENT_STATUS_META[s].label }));
-  const typeOptions = (['dine_in', 'takeaway', 'delivery'] as const).map((t) => ({ value: t, label: ORDER_TYPE_LABELS[t] }));
+  const statusOptions = ORDER_STATUSES.map((s) => ({
+    value: s,
+    label: ORDER_STATUS_META[s].label,
+  }));
+  const paymentOptions = ORDER_PAYMENT_STATUSES.map((s) => ({
+    value: s,
+    label: ORDER_PAYMENT_STATUS_META[s].label,
+  }));
+  const typeOptions = (['dine_in', 'takeaway', 'delivery'] as const).map((t) => ({
+    value: t,
+    label: ORDER_TYPE_LABELS[t],
+  }));
 
   const columns = $derived<ColumnDef<OrderView>[]>([
     {
@@ -146,7 +169,10 @@
           ? { label: 'Completed' }
           : { label: 'Placed', filter: { type: 'date-range' as const } },
       cell: ({ row }) =>
-        shortDateTime(mode === 'completed' ? row.original.completedAt : row.original.createdAt, o.timezone),
+        shortDateTime(
+          mode === 'completed' ? row.original.completedAt : row.original.createdAt,
+          o.timezone,
+        ),
     },
     {
       id: 'orderType',
@@ -156,7 +182,9 @@
         label: 'Type',
         headerClass: 'max-lg:hidden',
         cellClass: 'max-lg:hidden text-muted-foreground whitespace-nowrap',
-        ...(mode === 'history' ? { filter: { type: 'select' as const, options: typeOptions, allLabel: 'Any type' } } : {}),
+        ...(mode === 'history'
+          ? { filter: { type: 'select' as const, options: typeOptions, allLabel: 'Any type' } }
+          : {}),
       },
       cell: ({ row }) => placeLabel(row.original),
     },
@@ -175,7 +203,12 @@
       id: 'items',
       header: 'Items',
       accessorFn: (r) => itemCount(r),
-      meta: { numeric: true, label: 'Items', headerClass: 'max-xl:hidden', cellClass: 'max-xl:hidden' },
+      meta: {
+        numeric: true,
+        label: 'Items',
+        headerClass: 'max-xl:hidden',
+        cellClass: 'max-xl:hidden',
+      },
     },
     {
       id: 'status',
@@ -183,7 +216,9 @@
       accessorFn: (r) => r.status,
       meta: {
         label: 'Status',
-        ...(mode === 'history' ? { filter: { type: 'select' as const, options: statusOptions, allLabel: 'Any status' } } : {}),
+        ...(mode === 'history'
+          ? { filter: { type: 'select' as const, options: statusOptions, allLabel: 'Any status' } }
+          : {}),
       },
       cell: ({ row }) => renderSnippet(statusCell, row.original),
     },
@@ -294,10 +329,15 @@
   <div class="grid gap-6 py-2 md:grid-cols-[minmax(0,1fr)_16rem]">
     <ul class="flex flex-col gap-1.5">
       {#each r.lines as line (line.id)}
-        <li class="flex justify-between gap-4 text-sm {line.status === 'cancelled' ? 'text-muted-foreground line-through' : ''}">
+        <li
+          class="flex justify-between gap-4 text-sm {line.status === 'cancelled'
+            ? 'text-muted-foreground line-through'
+            : ''}"
+        >
           <span class="min-w-0"
-            ><span class="mr-2 font-semibold tabular-nums">{line.quantity}</span>{line.name}{#if line.options.length > 0}<span
-                class="text-muted-foreground"> · {line.options.join(', ')}</span
+            ><span class="mr-2 font-semibold tabular-nums">{line.quantity}</span
+            >{line.name}{#if line.options.length > 0}<span class="text-muted-foreground">
+                · {line.options.join(', ')}</span
               >{/if}</span
           >
           <span class="tabular-nums">{money(line.totalMinor, r.currency)}</span>
@@ -306,11 +346,20 @@
     </ul>
     <div class="flex flex-col gap-1 text-sm">
       {#each r.pricing.taxLines as t (t.label)}
-        <p class="flex justify-between text-muted-foreground"><span>{t.label}</span><span class="tabular-nums">{money(t.amountMinor, r.currency)}</span></p>
+        <p class="flex justify-between text-muted-foreground">
+          <span>{t.label}</span><span class="tabular-nums">{money(t.amountMinor, r.currency)}</span>
+        </p>
       {/each}
-      <p class="flex justify-between font-semibold"><span>Total</span><span class="tabular-nums">{money(r.pricing.totalMinor, r.currency)}</span></p>
-      <p class="text-muted-foreground">{paymentStatus(r.paymentStatus).label}{r.staffName ? ` · by ${r.staffName}` : ''}</p>
-      <a href="{o.tenant}/orders/{r.id}" class="mt-1 inline-flex items-center gap-0.5 font-medium text-primary underline-offset-4 hover:underline"
+      <p class="flex justify-between font-semibold">
+        <span>Total</span><span class="tabular-nums">{money(r.pricing.totalMinor, r.currency)}</span
+        >
+      </p>
+      <p class="text-muted-foreground">
+        {paymentStatus(r.paymentStatus).label}{r.staffName ? ` · by ${r.staffName}` : ''}
+      </p>
+      <a
+        href="{o.tenant}/orders/{r.id}"
+        class="mt-1 inline-flex items-center gap-0.5 font-medium text-primary underline-offset-4 hover:underline"
         >Open order<Icon name="chevron-right" class="size-4" /></a
       >
     </div>
@@ -331,23 +380,52 @@
     />
   {/if}
 
-  <p class="flex flex-wrap items-baseline gap-x-5 gap-y-1 text-sm text-muted-foreground" aria-live="polite">
+  <p
+    class="flex flex-wrap items-baseline gap-x-5 gap-y-1 text-sm text-muted-foreground"
+    aria-live="polite"
+  >
     {#if badRange}
-      <span class="flex items-center gap-1.5 text-destructive"><Icon name="warning" class="size-4" />The end date is before the start date.</span>
+      <span class="flex items-center gap-1.5 text-destructive"
+        ><Icon name="warning" class="size-4" />The end date is before the start date.</span
+      >
     {:else if summary.isError}
-      <span>{list.data ? `${list.data.total.toLocaleString('en-IN')} orders` : ''} · Totals didn't load</span>
-      <Button variant="link" size="sm" class="h-auto px-0" onclick={() => summary.refetch()}>Retry</Button>
+      <span
+        >{list.data ? `${list.data.total.toLocaleString('en-IN')} orders` : ''} · Totals didn't load</span
+      >
+      <Button variant="link" size="sm" class="h-auto px-0" onclick={() => summary.refetch()}
+        >Retry</Button
+      >
     {:else if s}
-      <span><span class="font-semibold text-foreground tabular-nums">{s.count.toLocaleString('en-IN')}</span> orders</span>
+      <span
+        ><span class="font-semibold text-foreground tabular-nums"
+          >{s.count.toLocaleString('en-IN')}</span
+        > orders</span
+      >
       {#if s.grossMinor !== null}
-        <span>Gross <span class="font-medium text-foreground tabular-nums">{money(s.grossMinor, o.currency)}</span></span>
+        <span
+          >Gross <span class="font-medium text-foreground tabular-nums"
+            >{money(s.grossMinor, o.currency)}</span
+          ></span
+        >
         {#if s.refundsMinor !== null && s.refundsMinor > 0n}
-          <span>Refunds <span class="font-medium text-foreground tabular-nums">−{money(s.refundsMinor, o.currency)}</span></span>
+          <span
+            >Refunds <span class="font-medium text-foreground tabular-nums"
+              >−{money(s.refundsMinor, o.currency)}</span
+            ></span
+          >
         {/if}
         {#if s.netMinor !== null}
-          <span>Net <span class="font-semibold text-foreground tabular-nums">{money(s.netMinor, o.currency)}</span></span>
+          <span
+            >Net <span class="font-semibold text-foreground tabular-nums"
+              >{money(s.netMinor, o.currency)}</span
+            ></span
+          >
         {/if}
-        <span class="text-[0.8125rem]">money from {s.revenueOrders.toLocaleString('en-IN')} completed {s.revenueOrders === 1 ? 'order' : 'orders'}</span>
+        <span class="text-[0.8125rem]"
+          >money from {s.revenueOrders.toLocaleString('en-IN')} completed {s.revenueOrders === 1
+            ? 'order'
+            : 'orders'}</span
+        >
       {/if}
     {:else}
       <span class="h-5"></span>
@@ -355,12 +433,24 @@
   </p>
 
   {#if section.status === 'forbidden'}
-    <StateNotice icon="forbidden" title="You can't see past orders" body="Your role doesn't include them." />
+    <StateNotice
+      icon="forbidden"
+      title="You can't see past orders"
+      body="Your role doesn't include them."
+    />
   {:else}
     <DataTable
       {model}
       label={mode === 'completed' ? 'Completed orders' : 'Order history'}
-      status={badRange ? 'empty' : section.status === 'loading' ? 'loading' : section.status === 'error' ? 'error' : section.status === 'empty' ? 'empty' : 'data'}
+      status={badRange
+        ? 'empty'
+        : section.status === 'loading'
+          ? 'loading'
+          : section.status === 'error'
+            ? 'error'
+            : section.status === 'empty'
+              ? 'empty'
+              : 'data'}
       errorMessage={section.status === 'error' ? section.error.message : undefined}
       onRetry={() => list.refetch()}
       retrying={list.isFetching}
@@ -379,11 +469,23 @@
       {/snippet}
       {#snippet empty()}
         {#if badRange}
-          <StateNotice icon="date" title="Check the dates" body="The end date is before the start date. Pick an end date on or after it." />
+          <StateNotice
+            icon="date"
+            title="Check the dates"
+            body="The end date is before the start date. Pick an end date on or after it."
+          />
         {:else if filtered || (mode === 'completed' && range !== 'all')}
-          <StateNotice icon="filter" title="No orders match" body="Try another day or clear a filter." />
+          <StateNotice
+            icon="filter"
+            title="No orders match"
+            body="Try another day or clear a filter."
+          />
         {:else}
-          <StateNotice icon="history" title="No orders yet" body="Every order shows here once it's placed, with its payments and refunds." />
+          <StateNotice
+            icon="history"
+            title="No orders yet"
+            body="Every order shows here once it's placed, with its payments and refunds."
+          />
         {/if}
       {/snippet}
     </DataTable>

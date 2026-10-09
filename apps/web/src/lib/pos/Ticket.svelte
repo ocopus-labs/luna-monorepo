@@ -589,7 +589,10 @@
       </div>
     {:else if payingLabel}
       <!-- The order exists now: the ticket is its read-only reference. -->
-      <div class="pointer-events-none absolute inset-0 bg-card/50 dark:bg-popover/50" aria-hidden="true"></div>
+      <div
+        class="pointer-events-none absolute inset-0 bg-card/50 dark:bg-popover/50"
+        aria-hidden="true"
+      ></div>
     {/if}
   </div>
 

@@ -1,5 +1,10 @@
 <script lang="ts">
-  import { formatDayKey, shiftTimesLong, type BulkShiftResult, type ShiftInput } from '@ocopus/client-core';
+  import {
+    formatDayKey,
+    shiftTimesLong,
+    type BulkShiftResult,
+    type ShiftInput,
+  } from '@ocopus/client-core';
   import { Icon, Sheet, Button } from '@ocopus/ui';
   import { teamErrorMessage } from './errors';
   import { conflictLabel } from './schedule';
@@ -45,7 +50,10 @@
       <div class="min-h-0 flex-1 overflow-y-auto">
         {#if result.errors.length > 0}
           <section class="px-6 pt-5" aria-labelledby="bulk-failed">
-            <h3 id="bulk-failed" class="flex items-center gap-2 text-[0.8125rem] font-semibold text-foreground">
+            <h3
+              id="bulk-failed"
+              class="flex items-center gap-2 text-[0.8125rem] font-semibold text-foreground"
+            >
               <Icon name="warning" size={16} class="text-warning-soft-foreground" />Not added
             </h3>
             <ul class="mt-2 divide-y border-y text-[0.8125rem]">
@@ -55,11 +63,18 @@
                   {#if row}
                     <span class="flex items-baseline justify-between gap-3">
                       <span class="font-medium text-foreground">{nameOf(row.businessUserId)}</span>
-                      <span class="text-muted-foreground tabular-nums">{formatDayKey(row.date)} · {shiftTimesLong(row.startTime, row.endTime)}</span>
+                      <span class="text-muted-foreground tabular-nums"
+                        >{formatDayKey(row.date)} · {shiftTimesLong(
+                          row.startTime,
+                          row.endTime,
+                        )}</span
+                      >
                     </span>
                   {/if}
                   <span class="text-muted-foreground">
-                    {#if e.conflicts?.length}Clashes with {e.conflicts.map(conflictLabel).join(', ')}{:else}{reason(e)}{/if}
+                    {#if e.conflicts?.length}Clashes with {e.conflicts
+                        .map(conflictLabel)
+                        .join(', ')}{:else}{reason(e)}{/if}
                   </span>
                 </li>
               {/each}
@@ -67,7 +82,10 @@
           </section>
         {/if}
         <section class="px-6 py-5" aria-labelledby="bulk-created">
-          <h3 id="bulk-created" class="flex items-center gap-2 text-[0.8125rem] font-semibold text-foreground">
+          <h3
+            id="bulk-created"
+            class="flex items-center gap-2 text-[0.8125rem] font-semibold text-foreground"
+          >
             <Icon name="check-circle" size={16} class="text-success-soft-foreground" />Added
           </h3>
           {#if result.created.length === 0}
@@ -77,7 +95,9 @@
               {#each result.created as s (s.id)}
                 <li class="flex items-baseline justify-between gap-3 py-2">
                   <span class="text-foreground">{nameOf(s.businessUserId)}</span>
-                  <span class="text-muted-foreground tabular-nums">{formatDayKey(s.date)} · {shiftTimesLong(s.startTime, s.endTime)}</span>
+                  <span class="text-muted-foreground tabular-nums"
+                    >{formatDayKey(s.date)} · {shiftTimesLong(s.startTime, s.endTime)}</span
+                  >
                 </li>
               {/each}
             </ul>
@@ -85,6 +105,8 @@
         </section>
       </div>
     {/if}
-    <div class="flex border-t px-6 py-4"><Button class="ml-auto" onclick={() => (open = false)}>Done</Button></div>
+    <div class="flex border-t px-6 py-4">
+      <Button class="ml-auto" onclick={() => (open = false)}>Done</Button>
+    </div>
   </Sheet.Content>
 </Sheet.Root>

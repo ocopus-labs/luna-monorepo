@@ -1,4 +1,15 @@
-export type ChartTone = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 'warning' | 'muted';
+export type ChartTone =
+  | 1
+  | 2
+  | 3
+  | 4
+  | 5
+  | 6
+  | 7
+  | 8
+  | 'warning'
+  | 'destructive'
+  | 'muted';
 
 // Literal class names, so Tailwind sees every one.
 const TEXT: Record<string, string> = {
@@ -11,6 +22,7 @@ const TEXT: Record<string, string> = {
   7: 'text-chart-7',
   8: 'text-chart-8',
   warning: 'text-warning',
+  destructive: 'text-destructive',
   muted: 'text-muted-foreground/40',
 };
 
@@ -29,6 +41,7 @@ const VAR: Record<string, string> = {
   7: 'var(--chart-7)',
   8: 'var(--chart-8)',
   warning: 'var(--warning)',
+  destructive: 'var(--destructive)',
   muted: 'var(--muted-foreground)',
 };
 

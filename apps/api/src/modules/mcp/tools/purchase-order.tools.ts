@@ -2,6 +2,15 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { McpContext } from '../interfaces';
 
+/** An agent acts as its key's owner; scopes and permissions gate the tools. */
+const agentActor = (ctx: McpContext) => ({
+  userId: ctx.userId,
+  name: ctx.userName,
+  role: null,
+  // Prices are costs (D19): only a key that may see them gets them.
+  canSeeCost: ctx.hasPermission('inventory:view_cost'),
+});
+
 export function registerPurchaseOrderTools(server: McpServer, ctx: McpContext) {
   if (!ctx.hasScope('purchase-orders')) return;
 
@@ -25,11 +34,11 @@ export function registerPurchaseOrderTools(server: McpServer, ctx: McpContext) {
         offset: z.number().min(0).default(0).describe('Pagination offset'),
       },
       async ({ status, limit, offset }) => {
-        const result = await ctx.purchaseOrderService.findAll(ctx.businessId, {
-          status,
-          limit,
-          offset,
-        });
+        const result = await ctx.purchaseOrderService.findAll(
+          ctx.businessId,
+          { status, limit, offset },
+          ctx.hasPermission('inventory:view_cost'),
+        );
         await ctx.audit('purchase_order.list', 'purchase_order', null, {
           status,
           limit,
@@ -49,6 +58,7 @@ export function registerPurchaseOrderTools(server: McpServer, ctx: McpContext) {
         const result = await ctx.purchaseOrderService.findById(
           ctx.businessId,
           poId,
+          ctx.hasPermission('inventory:view_cost'),
         );
         await ctx.audit('purchase_order.read', 'purchase_order', poId);
         return {
@@ -57,24 +67,27 @@ export function registerPurchaseOrderTools(server: McpServer, ctx: McpContext) {
       },
     );
 
-    server.tool(
-      'list-auto-reorder-rules',
-      'List the automatic reorder rules configured for inventory items',
-      {},
-      async () => {
-        const result = await ctx.purchaseOrderService.findAutoReorderRules(
-          ctx.businessId,
-        );
-        await ctx.audit(
-          'purchase_order.list_auto_reorder_rules',
-          'purchase_order',
-          null,
-        );
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
-      },
-    );
+    // Reorder rules are a manager screen (REST: MANAGER+).
+    if (ctx.hasPermission('inventory:update')) {
+      server.tool(
+        'list-auto-reorder-rules',
+        'List the automatic reorder rules configured for inventory items',
+        {},
+        async () => {
+          const result = await ctx.purchaseOrderService.findAutoReorderRules(
+            ctx.businessId,
+          );
+          await ctx.audit(
+            'purchase_order.list_auto_reorder_rules',
+            'purchase_order',
+            null,
+          );
+          return {
+            content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+          };
+        },
+      );
+    }
   }
 
   if (ctx.hasPermission('inventory:create')) {
@@ -82,29 +95,59 @@ export function registerPurchaseOrderTools(server: McpServer, ctx: McpContext) {
       'create-purchase-order',
       'Create a draft purchase order for a supplier with one or more inventory line items',
       {
-        supplierId: z.string().describe('The supplier UUID'),
-        orderDate: z.string().describe('Order date as an ISO date string'),
+        supplierId: z
+          .string()
+          .optional()
+          .describe('The supplier UUID (an active supplier; needed to send)'),
+        orderDate: z
+          .string()
+          .optional()
+          .describe(
+            'Order date (YYYY-MM-DD, business time zone); default today',
+          ),
         expectedDate: z
           .string()
           .optional()
           .describe('Expected delivery date as an ISO date string'),
         notes: z.string().max(500).optional().describe('Free-text notes'),
+        idempotencyKey: z
+          .string()
+          .max(100)
+          .optional()
+          .describe(
+            'Any unique string for this action; send the same one again when retrying so it is not done twice',
+          ),
         items: z
           .array(
             z.object({
               inventoryItemId: z.string().describe('The inventory item UUID'),
               quantity: z.number().min(0.001).describe('Quantity ordered'),
-              unitPrice: z.number().min(0).describe('Price per unit'),
+              unit: z
+                .string()
+                .optional()
+                .describe('Purchase unit (kg, pc, or a custom unit like Bag)'),
+              unitPrice: z
+                .number()
+                .min(0)
+                .optional()
+                .describe('Price per unit; default the average cost'),
             }),
           )
           .min(1)
           .describe('Line items on the purchase order'),
       },
-      async ({ supplierId, orderDate, expectedDate, notes, items }) => {
+      async ({
+        supplierId,
+        orderDate,
+        expectedDate,
+        notes,
+        items,
+        idempotencyKey,
+      }) => {
         const result = await ctx.purchaseOrderService.create(
           ctx.businessId,
-          { supplierId, orderDate, expectedDate, notes, items },
-          ctx.userId,
+          { supplierId, orderDate, expectedDate, notes, items, idempotencyKey },
+          agentActor(ctx),
         );
         await ctx.audit('purchase_order.create', 'purchase_order', null, {
           supplierId,
@@ -126,7 +169,7 @@ export function registerPurchaseOrderTools(server: McpServer, ctx: McpContext) {
         const result = await ctx.purchaseOrderService.markSent(
           ctx.businessId,
           poId,
-          ctx.userId,
+          agentActor(ctx),
         );
         await ctx.audit('purchase_order.mark_sent', 'purchase_order', poId);
         return {
@@ -153,7 +196,7 @@ export function registerPurchaseOrderTools(server: McpServer, ctx: McpContext) {
         const result = await ctx.purchaseOrderService.upsertAutoReorderRule(
           ctx.businessId,
           { inventoryItemId, reorderPoint, reorderQuantity },
-          ctx.userId,
+          agentActor(ctx),
         );
         await ctx.audit(
           'purchase_order.upsert_auto_reorder_rule',
@@ -174,6 +217,13 @@ export function registerPurchaseOrderTools(server: McpServer, ctx: McpContext) {
       'Record received quantities against a sent purchase order. IRREVERSIBLE: raises inventory stock levels and writes stock transactions that cannot be undone through this API.',
       {
         poId: z.string().describe('The purchase order UUID'),
+        idempotencyKey: z
+          .string()
+          .max(100)
+          .optional()
+          .describe(
+            'Any unique string for this action; send the same one again when retrying so it is not done twice',
+          ),
         items: z
           .array(
             z.object({
@@ -183,19 +233,34 @@ export function registerPurchaseOrderTools(server: McpServer, ctx: McpContext) {
               receivedQuantity: z
                 .number()
                 .min(0.001)
-                .describe('Quantity actually received'),
+                .describe('Quantity actually received, in the line unit'),
+              reasonCode: z
+                .enum([
+                  'pack_size',
+                  'weighed_heavier',
+                  'supplier_extra',
+                  'other',
+                ])
+                .optional()
+                .describe(
+                  'Required when more arrived than the tolerance allows',
+                ),
+              note: z
+                .string()
+                .max(500)
+                .optional()
+                .describe('Required for other'),
             }),
           )
           .min(1)
           .describe('Line items being received'),
       },
-      async ({ poId, items }) => {
+      async ({ poId, items, idempotencyKey }) => {
         const result = await ctx.purchaseOrderService.receiveItems(
           ctx.businessId,
           poId,
-          { items },
-          ctx.userId,
-          ctx.userName,
+          { items, idempotencyKey },
+          agentActor(ctx),
         );
         await ctx.audit(
           'purchase_order.receive_items',
@@ -221,7 +286,7 @@ export function registerPurchaseOrderTools(server: McpServer, ctx: McpContext) {
         const result = await ctx.purchaseOrderService.cancel(
           ctx.businessId,
           poId,
-          ctx.userId,
+          agentActor(ctx),
         );
         await ctx.audit('purchase_order.cancel', 'purchase_order', poId);
         return {

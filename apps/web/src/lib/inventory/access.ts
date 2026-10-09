@@ -30,6 +30,36 @@ export interface InventoryAccess {
   readonly editRecipes: boolean;
   /** May switch the feature on (owners, Settings → Features). */
   readonly canEnableFeature: boolean;
+  /** Counts list and detail (STAFF+, ACCOUNTANT read). */
+  readonly counts: boolean;
+  /** Start or cancel a count (MANAGER+). */
+  readonly startCount: boolean;
+  /** Enter count lines and submit (STAFF+). */
+  readonly enterCount: boolean;
+  /** Post a count, approving its variances (MANAGER+). */
+  readonly postCount: boolean;
+  /** The variance report (OWN/FO/MGR/ACCT). */
+  readonly variance: boolean;
+  /** The wastage log (STAFF+, ₹ for cost roles). */
+  readonly wastage: boolean;
+  /** Purchase orders list and detail (every member; prices for cost roles). */
+  readonly purchaseOrders: boolean;
+  /** Create, edit, send and cancel POs (MANAGER+). */
+  readonly managePurchasing: boolean;
+  /** Receive a sent PO (MANAGER+ and STAFF, D14). */
+  readonly receive: boolean;
+  /** Close a PO line short (MANAGER+). */
+  readonly closeShort: boolean;
+  /** Suppliers list and sheet (every member). */
+  readonly suppliers: boolean;
+  /** Create, edit, archive, delete suppliers (MANAGER+). */
+  readonly manageSuppliers: boolean;
+  /** Prep items and batches (every member). */
+  readonly prep: boolean;
+  /** Produce a prep batch (STAFF+). */
+  readonly produce: boolean;
+  /** Edit a prep item's batch recipe (MANAGER+). */
+  readonly editPrepRecipe: boolean;
 }
 
 export interface InventoryPage {

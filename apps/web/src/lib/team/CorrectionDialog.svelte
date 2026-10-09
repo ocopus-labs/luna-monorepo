@@ -1,5 +1,11 @@
 <script lang="ts">
-  import { correctClockShift, dateKey, formatTime, zonedDayStart, type ClockShift } from '@ocopus/client-core';
+  import {
+    correctClockShift,
+    dateKey,
+    formatTime,
+    zonedDayStart,
+    type ClockShift,
+  } from '@ocopus/client-core';
   import { useQueryClient } from '@ocopus/client-core/svelte';
   import { TEAM_TEXT_MAX } from '@ocopus/domain';
   import { Alert, Button, Dialog, Field, Input, Textarea, toast } from '@ocopus/ui';
@@ -47,12 +53,16 @@
   function instant(key: string, hhmm: string): string | null {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(key) || !/^\d{2}:\d{2}$/.test(hhmm)) return null;
     const [h, m] = hhmm.split(':').map(Number);
-    return new Date(Date.parse(zonedDayStart(key, tz)) + ((h ?? 0) * 60 + (m ?? 0)) * 60_000).toISOString();
+    return new Date(
+      Date.parse(zonedDayStart(key, tz)) + ((h ?? 0) * 60 + (m ?? 0)) * 60_000,
+    ).toISOString();
   }
 
   const start = $derived(instant(inDate, inTime));
   const end = $derived(instant(outDate, outTime));
-  const minutes = $derived(start && end ? Math.round((Date.parse(end) - Date.parse(start)) / 60_000) : null);
+  const minutes = $derived(
+    start && end ? Math.round((Date.parse(end) - Date.parse(start)) / 60_000) : null,
+  );
 
   function validate(): boolean {
     const e: typeof errors = {};
@@ -75,7 +85,9 @@
         clockOutAt: end,
         reason: reason.trim(),
       });
-      toast.success(`${displayName(shift.user?.name)}’s entry corrected`, { description: `${formatDuration(minutes)} worked.` });
+      toast.success(`${displayName(shift.user?.name)}’s entry corrected`, {
+        description: `${formatDuration(minutes)} worked.`,
+      });
       open = false;
       await refreshTeam(queryClient, w.page.businessId);
     } catch (failure) {
@@ -91,7 +103,9 @@
     <form class="flex flex-col gap-5" onsubmit={save} novalidate>
       <Dialog.Header>
         <Dialog.Title>Correct {displayName(shift?.user?.name)}’s times</Dialog.Title>
-        <Dialog.Description>Times are in the business’s time zone. The original times are kept.</Dialog.Description>
+        <Dialog.Description
+          >Times are in the business’s time zone. The original times are kept.</Dialog.Description
+        >
       </Dialog.Header>
       <fieldset class="flex flex-col gap-3">
         <legend class="mb-1 text-sm font-medium text-foreground">Clock in</legend>
@@ -109,17 +123,26 @@
         {#if errors.times}
           <p role="alert" class="text-[0.8125rem] text-destructive">{errors.times}</p>
         {:else if minutes && minutes > 0}
-          <p class="text-[0.8125rem] text-muted-foreground tabular-nums">{formatDuration(minutes)} worked</p>
+          <p class="text-[0.8125rem] text-muted-foreground tabular-nums">
+            {formatDuration(minutes)} worked
+          </p>
         {/if}
       </fieldset>
       <Field.Root invalid={!!errors.reason}>
         <Field.Label>Reason</Field.Label>
-        <Textarea bind:value={reason} rows={2} maxlength={TEAM_TEXT_MAX} placeholder="Forgot to clock out after closing." />
+        <Textarea
+          bind:value={reason}
+          rows={2}
+          maxlength={TEAM_TEXT_MAX}
+          placeholder="Forgot to clock out after closing."
+        />
         {#if errors.reason}<Field.Error>{errors.reason}</Field.Error>{/if}
       </Field.Root>
       {#if errors.form}<Alert tone="destructive">{errors.form}</Alert>{/if}
       <Dialog.Footer class="flex-row gap-2 sm:justify-end">
-        <Button type="button" variant="outline" class="max-sm:flex-1" onclick={() => (open = false)}>Cancel</Button>
+        <Button type="button" variant="outline" class="max-sm:flex-1" onclick={() => (open = false)}
+          >Cancel</Button
+        >
         <Button type="submit" class="max-sm:flex-1" loading={busy}>Save correction</Button>
       </Dialog.Footer>
     </form>

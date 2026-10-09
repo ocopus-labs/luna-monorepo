@@ -43,6 +43,11 @@ export function roundCost(v: DecimalLike): Decimal {
 }
 
 /** Values: to the paisa, half-up per row. */
+/** A supplier price per purchase unit: 4 dp half-up (₹0.0425 per g). */
+export function roundPrice(v: DecimalLike): Decimal {
+  return dec(v).toDecimalPlaces(4, Prisma.Decimal.ROUND_HALF_UP);
+}
+
 export function roundMoney(v: DecimalLike): Decimal {
   return dec(v).toDecimalPlaces(2, ROUND_HALF_UP);
 }

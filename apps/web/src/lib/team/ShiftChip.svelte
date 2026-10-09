@@ -1,5 +1,10 @@
 <script lang="ts">
-  import { formatDayKey, shiftTimesLong, shiftTimesShort, type RosterShift } from '@ocopus/client-core';
+  import {
+    formatDayKey,
+    shiftTimesLong,
+    shiftTimesShort,
+    type RosterShift,
+  } from '@ocopus/client-core';
   import { Button, cn } from '@ocopus/ui';
   import { toneBar } from './schedule';
 
@@ -24,26 +29,54 @@
     onclick?: () => void;
   }
 
-  let { shift, who, attendance = null, wide = false, showDate = false, tabindex, onclick }: Props = $props();
+  let {
+    shift,
+    who,
+    attendance = null,
+    wide = false,
+    showDate = false,
+    tabindex,
+    onclick,
+  }: Props = $props();
 
   const tip = $derived(
     `${shiftTimesLong(shift.startTime, shift.endTime)}${shift.template ? ` · ${shift.template.name}` : ''}${shift.notes ? `\n${shift.notes}` : ''}`,
   );
-  const surface = 'flex min-h-12 w-full overflow-hidden rounded-xl border bg-card text-left shadow-xs';
+  const surface =
+    'flex min-h-12 w-full overflow-hidden rounded-xl border bg-card text-left shadow-xs';
 </script>
 
 {#snippet body()}
-  <span class={cn('mr-2 w-0.75 shrink-0 self-stretch', toneBar(shift.template?.color))} aria-hidden="true"></span>
-  <span class={cn('flex min-w-0 flex-1 py-1.5 pr-2', wide ? 'flex-row items-baseline gap-3' : 'flex-col gap-0')}>
-    <span class="flex items-baseline gap-1 text-[0.8125rem] leading-5 font-semibold whitespace-nowrap text-foreground tabular-nums">
+  <span
+    class={cn('mr-2 w-0.75 shrink-0 self-stretch', toneBar(shift.template?.color))}
+    aria-hidden="true"
+  ></span>
+  <span
+    class={cn(
+      'flex min-w-0 flex-1 py-1.5 pr-2',
+      wide ? 'flex-row items-baseline gap-3' : 'flex-col gap-0',
+    )}
+  >
+    <span
+      class="flex items-baseline gap-1 text-[0.8125rem] leading-5 font-semibold whitespace-nowrap text-foreground tabular-nums"
+    >
       {#if who}<span class="sr-only">{who}, </span>{/if}
-      {#if showDate}<span class="mr-1 font-medium text-muted-foreground">{formatDayKey(shift.date)}</span>{/if}
+      {#if showDate}<span class="mr-1 font-medium text-muted-foreground"
+          >{formatDayKey(shift.date)}</span
+        >{/if}
       {shiftTimesShort(shift.startTime, shift.endTime)}
-      {#if shift.overnight}<span class="text-[0.6875rem] font-medium text-muted-foreground">+1</span>{/if}
-      <span class="sr-only">, {shiftTimesLong(shift.startTime, shift.endTime)}{shift.overnight ? ', ends the next day' : ''}</span>
+      {#if shift.overnight}<span class="text-[0.6875rem] font-medium text-muted-foreground">+1</span
+        >{/if}
+      <span class="sr-only"
+        >, {shiftTimesLong(shift.startTime, shift.endTime)}{shift.overnight
+          ? ', ends the next day'
+          : ''}</span
+      >
     </span>
     {#if shift.template || attendance || shift.notes}
-      <span class="flex min-w-0 items-center gap-1.5 text-[0.75rem] leading-4 font-normal text-muted-foreground">
+      <span
+        class="flex min-w-0 items-center gap-1.5 text-[0.75rem] leading-4 font-normal text-muted-foreground"
+      >
         {#if attendance?.kind === 'in'}
           <span class="shrink-0 font-medium text-foreground tabular-nums">In {attendance.at}</span>
         {:else if attendance?.kind === 'not-in'}
@@ -65,7 +98,10 @@
     {onclick}
     title={tip}
     data-shift={shift.id}
-    class={cn(surface, 'h-auto items-stretch justify-start gap-0 p-0 font-normal whitespace-normal hover:border-foreground/20 hover:bg-card')}
+    class={cn(
+      surface,
+      'h-auto items-stretch justify-start gap-0 p-0 font-normal whitespace-normal hover:border-foreground/20 hover:bg-card',
+    )}
   >
     {@render body()}
   </Button>

@@ -13,7 +13,9 @@
   let { name, accountHref, signedIn = false }: Props = $props();
 </script>
 
-<footer class="mt-10 flex flex-col items-start gap-3 border-t border-border pt-6 text-sm text-muted-foreground">
+<footer
+  class="mt-10 flex flex-col items-start gap-3 border-t border-border pt-6 text-sm text-muted-foreground"
+>
   {#if accountHref}
     {#if signedIn}
       <Button variant="link" class="h-11 px-0" href={accountHref}>Your account and orders</Button>

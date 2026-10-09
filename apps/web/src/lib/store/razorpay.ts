@@ -33,7 +33,8 @@ function load(): Promise<RazorpayCtor> {
     const s = document.createElement('script');
     s.src = SCRIPT;
     s.async = true;
-    s.onload = () => (window.Razorpay ? resolve(window.Razorpay) : reject(new Error('Razorpay missing')));
+    s.onload = () =>
+      window.Razorpay ? resolve(window.Razorpay) : reject(new Error('Razorpay missing'));
     s.onerror = () => {
       loading = undefined;
       reject(new Error('Razorpay failed to load'));
@@ -61,9 +62,14 @@ export async function payWithRazorpay(opts: {
   try {
     Razorpay = await load();
   } catch {
-    return { kind: 'failed', message: 'The payment window didn’t load. Check your connection and try again.' };
+    return {
+      kind: 'failed',
+      message: 'The payment window didn’t load. Check your connection and try again.',
+    };
   }
-  const accent = getComputedStyle(document.documentElement).getPropertyValue('--color-primary').trim();
+  const accent = getComputedStyle(document.documentElement)
+    .getPropertyValue('--color-primary')
+    .trim();
   return new Promise((resolve) => {
     let settled = false;
     const done = (o: RazorpayOutcome) => {
@@ -102,7 +108,10 @@ export async function verifyWithRetry<T>(call: () => Promise<T>): Promise<T> {
     } catch (err) {
       last = err;
       const retryable =
-        !(err instanceof ApiError) || err.status === 0 || err.status >= 500 || [408, 425, 429].includes(err.status);
+        !(err instanceof ApiError) ||
+        err.status === 0 ||
+        err.status >= 500 ||
+        [408, 425, 429].includes(err.status);
       if (!retryable) throw err;
     }
   }

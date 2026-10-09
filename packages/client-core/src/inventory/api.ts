@@ -355,3 +355,28 @@ export function stockStateOf(
     (optionId ? map.get(`\u0000${optionId}`) : undefined)
   );
 }
+
+/**
+ * The stock CSV (MANAGER+ and ACCOUNTANT, BE-INV-28) as a blob, so a 413
+ * `EXPORT_TOO_LARGE` comes back as an `ApiError` with its message instead of
+ * a JSON page in a new tab.
+ */
+export async function exportInventoryCsv(
+  client: PolicyClient,
+  businessId: string,
+  query: { category?: string; status?: string; kind?: string; q?: string } = {},
+): Promise<Blob> {
+  const result = await client.api.GET('/api/v1/business/{businessId}/inventory/export', {
+    params: {
+      path: path(businessId),
+      query: {
+        ...(query.category ? { category: query.category } : {}),
+        ...(query.status ? { status: query.status } : {}),
+        ...(query.kind ? { kind: query.kind } : {}),
+        ...(query.q ? { q: query.q } : {}),
+      } as never,
+    },
+    parseAs: 'blob',
+  });
+  return (await unwrap(result as never)) as Blob;
+}

@@ -4,6 +4,9 @@ export * from './inventory-settings.service';
 export * from './order-consumption.service';
 export * from './recipe.service';
 export * from './stock-availability.service';
+export * from './count.service';
+export * from './variance.service';
+export * from './refund-restock.service';
 export * from './inventory-flags';
 export {
   postMovements,
@@ -12,3 +15,4 @@ export {
 } from './stock-ledger';
 export * from './dto';
 export * from './interfaces';
+export * from './production.service';

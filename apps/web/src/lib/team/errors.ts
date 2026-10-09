@@ -28,7 +28,9 @@ export function teamErrorMessage(
           ? `Team member limit reached (${details.current ?? details.limit}/${details.limit}).`
           : 'Team member limit reached.';
       case 'TEAM_ROLE_ESCALATION':
-        return options.role ? `You can’t assign the ${roleLabel(options.role)} role.` : 'You can’t assign that role.';
+        return options.role
+          ? `You can’t assign the ${roleLabel(options.role)} role.`
+          : 'You can’t assign that role.';
       case 'TEAM_PERMISSION_ESCALATION': {
         const raw = details.permissions;
         const keys = Array.isArray(raw) ? (raw as string[]) : [];

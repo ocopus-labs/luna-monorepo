@@ -1,5 +1,11 @@
 <script lang="ts">
-  import { applyTemplatePayload, bulkCreateShifts, type BulkShiftResult, type ShiftInput, type ShiftTemplate } from '@ocopus/client-core';
+  import {
+    applyTemplatePayload,
+    bulkCreateShifts,
+    type BulkShiftResult,
+    type ShiftInput,
+    type ShiftTemplate,
+  } from '@ocopus/client-core';
   import { useQueryClient } from '@ocopus/client-core/svelte';
   import { BULK_SHIFT_MAX } from '@ocopus/domain';
   import { Alert, Avatar, Button, Checkbox, Dialog, Field, Select, cn } from '@ocopus/ui';
@@ -42,7 +48,8 @@
   const rows = $derived(template ? applyTemplatePayload(template, picked, weekdays) : []);
   const tooMany = $derived(rows.length > BULK_SHIFT_MAX);
 
-  const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
+  const toggle = (list: string[], v: string) =>
+    list.includes(v) ? list.filter((x) => x !== v) : [...list, v];
 
   async function send() {
     if (busy || rows.length === 0 || tooMany) return;
@@ -62,17 +69,24 @@
 </script>
 
 <Dialog.Root bind:open>
-  <Dialog.Content class="flex max-h-[min(46rem,calc(100dvh-2rem))] w-[min(35rem,calc(100%-2rem))] flex-col gap-0 p-0">
+  <Dialog.Content
+    class="flex max-h-[min(46rem,calc(100dvh-2rem))] w-[min(35rem,calc(100%-2rem))] flex-col gap-0 p-0"
+  >
     <Dialog.Header class="px-6 pt-6 pb-4">
       <Dialog.Title>Apply a template</Dialog.Title>
-      <Dialog.Description>Adds one shift per person per chosen day this week. Clashes are skipped and listed.</Dialog.Description>
+      <Dialog.Description
+        >Adds one shift per person per chosen day this week. Clashes are skipped and listed.</Dialog.Description
+      >
     </Dialog.Header>
     <div class="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto border-t px-6 py-5">
       <Field.Root>
         <Field.Label>Template</Field.Label>
         <Select
           value={templateId}
-          options={templates.map((t) => ({ value: t.id, label: `${t.name} · ${t.startTime}–${t.endTime}` }))}
+          options={templates.map((t) => ({
+            value: t.id,
+            label: `${t.name} · ${t.startTime}–${t.endTime}`,
+          }))}
           onValueChange={(v) => (templateId = v)}
         />
       </Field.Root>
@@ -107,7 +121,8 @@
             variant="ghost"
             size="sm"
             class="-mr-3 ml-auto text-primary"
-            onclick={() => (picked = picked.length === members.length ? [] : members.map((m) => m.id))}
+            onclick={() =>
+              (picked = picked.length === members.length ? [] : members.map((m) => m.id))}
           >
             {picked.length === members.length ? 'Clear' : 'Select all'}
           </Button>
@@ -116,8 +131,13 @@
           {#each members as m (m.id)}
             <li>
               <Field.Root orientation="horizontal" class="flex min-h-12 items-center gap-3 py-1.5">
-                <Checkbox checked={picked.includes(m.id)} onCheckedChange={() => (picked = toggle(picked, m.id))} />
-                <Field.Label class="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 font-normal">
+                <Checkbox
+                  checked={picked.includes(m.id)}
+                  onCheckedChange={() => (picked = toggle(picked, m.id))}
+                />
+                <Field.Label
+                  class="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 font-normal"
+                >
                   <Avatar name={m.name} src={m.image} size="sm" />
                   <span class="truncate text-[0.875rem] text-foreground">{m.name}</span>
                   <span class="ml-auto text-[0.75rem] text-muted-foreground">{m.roleLabel}</span>
@@ -130,16 +150,28 @@
       {#if error}<Alert tone="destructive">{error}</Alert>{/if}
     </div>
     <Dialog.Footer class="flex-row items-center gap-3 border-t px-6 py-4">
-      <p class={cn('mr-auto flex items-center gap-2 text-[0.8125rem] tabular-nums', tooMany ? 'text-destructive' : 'text-muted-foreground')} role="status">
-        {#if template}<span class={cn('h-4 w-0.75 rounded-full', toneBar(template.color))} aria-hidden="true"></span>{/if}
+      <p
+        class={cn(
+          'mr-auto flex items-center gap-2 text-[0.8125rem] tabular-nums',
+          tooMany ? 'text-destructive' : 'text-muted-foreground',
+        )}
+        role="status"
+      >
+        {#if template}<span
+            class={cn('h-4 w-0.75 rounded-full', toneBar(template.color))}
+            aria-hidden="true"
+          ></span>{/if}
         {#if tooMany}
           {rows.length} shifts: at most {BULK_SHIFT_MAX} at once
         {:else}
-          <span class="font-medium text-foreground">{rows.length}</span> {rows.length === 1 ? 'shift' : 'shifts'}
+          <span class="font-medium text-foreground">{rows.length}</span>
+          {rows.length === 1 ? 'shift' : 'shifts'}
         {/if}
       </p>
       <Button variant="outline" onclick={() => (open = false)}>Cancel</Button>
-      <Button loading={busy} disabled={rows.length === 0 || tooMany} onclick={send}>Add {rows.length || ''} {rows.length === 1 ? 'shift' : 'shifts'}</Button>
+      <Button loading={busy} disabled={rows.length === 0 || tooMany} onclick={send}
+        >Add {rows.length || ''} {rows.length === 1 ? 'shift' : 'shifts'}</Button
+      >
     </Dialog.Footer>
   </Dialog.Content>
 </Dialog.Root>

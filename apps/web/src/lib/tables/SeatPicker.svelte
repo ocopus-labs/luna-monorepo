@@ -1,5 +1,10 @@
 <script lang="ts">
-  import { suitableTables, unsuitableText, type SeatingPurpose, type TableView } from '@ocopus/client-core';
+  import {
+    suitableTables,
+    unsuitableText,
+    type SeatingPurpose,
+    type TableView,
+  } from '@ocopus/client-core';
   import { Button, ErrorState, Sheet, Skeleton, Switch, TableTile, Field } from '@ocopus/ui';
 
   /**
@@ -53,7 +58,11 @@
   });
 
   const fits = $derived(suitableTables(tables ?? [], partySize, purpose));
-  const shown = $derived(showAll ? fits.filter((f) => f.reason !== 'busy' && f.reason !== 'out') : fits.filter((f) => f.fits));
+  const shown = $derived(
+    showAll
+      ? fits.filter((f) => f.reason !== 'busy' && f.reason !== 'out')
+      : fits.filter((f) => f.fits),
+  );
   const choice = $derived(fits.find((f) => f.table.id === picked) ?? null);
   const sections = $derived([...new Set(shown.map((f) => f.table.section))]);
 </script>
@@ -66,23 +75,38 @@
     </Sheet.Header>
     <div class="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-6 py-5">
       {#if loading}
-        <div class="grid grid-cols-3 gap-3">{#each [0, 1, 2, 3, 4, 5] as i (i)}<Skeleton class="h-24 rounded-2xl" />{/each}</div>
+        <div class="grid grid-cols-3 gap-3">
+          {#each [0, 1, 2, 3, 4, 5] as i (i)}<Skeleton class="h-24 rounded-2xl" />{/each}
+        </div>
       {:else if error}
-        <ErrorState level={3} title="Couldn't load tables" message="Check the connection and try again." {onRetry} class="items-start text-left" />
+        <ErrorState
+          level={3}
+          title="Couldn't load tables"
+          message="Check the connection and try again."
+          {onRetry}
+          class="items-start text-left"
+        />
       {:else}
         {#if shown.length === 0}
           <p class="text-sm text-muted-foreground">
-            No free table fits {partySize}.{#if !showAll}&nbsp;Turn on "Show all tables" to pick one anyway.{/if}
+            No free table fits {partySize}.{#if !showAll}&nbsp;Turn on "Show all tables" to pick one
+              anyway.{/if}
           </p>
         {/if}
         {#each sections as section (section)}
           <div class="flex flex-col gap-2.5">
-            {#if sections.length > 1}<p class="text-[0.8125rem] font-medium text-muted-foreground">{section}</p>{/if}
+            {#if sections.length > 1}<p class="text-[0.8125rem] font-medium text-muted-foreground">
+                {section}
+              </p>{/if}
             <div class="grid grid-cols-3 gap-3" role="group" aria-label="{section} tables">
               {#each shown.filter((f) => f.table.section === section) as f (f.table.id)}
                 <TableTile
                   name={f.table.name}
-                  status={f.table.status === 'reserved' ? 'reserved' : f.fits ? 'free' : 'unavailable'}
+                  status={f.table.status === 'reserved'
+                    ? 'reserved'
+                    : f.fits
+                      ? 'free'
+                      : 'unavailable'}
                   selectable
                   detail="{f.table.capacity} seats"
                   note={f.table.status === 'reserved' ? 'Booked' : null}
@@ -94,7 +118,9 @@
           </div>
         {/each}
         {#if choice && !choice.fits}
-          <p class="text-[0.8125rem] font-medium text-warning-soft-foreground">{unsuitableText(choice, partySize)}.</p>
+          <p class="text-[0.8125rem] font-medium text-warning-soft-foreground">
+            {unsuitableText(choice, partySize)}.
+          </p>
         {/if}
         <Field.Root orientation="horizontal" class="items-center justify-between border-t pt-4">
           <Field.Label>Show all tables</Field.Label>
@@ -106,7 +132,9 @@
       {/if}
     </div>
     <div class="flex gap-2 border-t px-6 py-4">
-      <Button variant="outline" size="touch" class="flex-1" onclick={() => (open = false)}>Cancel</Button>
+      <Button variant="outline" size="touch" class="flex-1" onclick={() => (open = false)}
+        >Cancel</Button
+      >
       <Button
         size="touch"
         class="flex-1"

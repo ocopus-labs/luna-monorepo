@@ -9,14 +9,21 @@ import type { KdsAccess, OrdersAccess } from '$lib/orders/access';
  * the browser. A control renders only when its route allows the caller; a
  * read-only role (ACCOUNTANT) gets the same pages with no actions.
  */
-const MANAGER_PLUS = new Set(['super_admin', 'franchise_owner', 'restaurant_owner', 'business_owner', 'manager']);
+const MANAGER_PLUS = new Set([
+  'super_admin',
+  'franchise_owner',
+  'restaurant_owner',
+  'business_owner',
+  'manager',
+]);
 
 export function ordersAccess(context: BusinessContext): OrdersAccess {
   const ctx = capabilityContext(context);
   const check = (route: RouteRef, features: string[] = ['orders']) =>
     can(ctx, { route, features, write: route.method !== 'GET' });
   const allowed = (route: RouteRef, features?: string[]) => check(route, features).allowed;
-  const order = (method: RouteRef['method'], rest: string) => businessRoute(`orders/:orderId${rest}`, method);
+  const order = (method: RouteRef['method'], rest: string) =>
+    businessRoute(`orders/:orderId${rest}`, method);
   const read = check(businessRoute('orders'));
   const role = context.role;
 
@@ -34,7 +41,10 @@ export function ordersAccess(context: BusinessContext): OrdersAccess {
     itemStatus: allowed(order('PATCH', '/items/:itemId/status')),
     cancelItem: allowed(order('PATCH', '/items/:itemId/cancel')),
     discount: allowed(order('POST', '/discount')),
-    managerApproval: POS_API.managerApproval && role === 'staff' && allowed(businessRoute('manager-approvals', 'POST'), []),
+    managerApproval:
+      POS_API.managerApproval &&
+      role === 'staff' &&
+      allowed(businessRoute('manager-approvals', 'POST'), []),
     staffDiscountCap: role === 'staff',
     transfer: allowed(order('POST', '/transfer'), ['orders', 'tables']),
     split: allowed(order('POST', '/split'), ['orders', 'tables']),
@@ -44,6 +54,7 @@ export function ordersAccess(context: BusinessContext): OrdersAccess {
     upiQr: allowed(businessRoute('qr/payment', 'POST'), []),
     selfReport: allowed(businessRoute('payments/self-reports/:paymentId/confirm', 'POST'), []),
     refund: allowed(businessRoute('payments/:paymentId/refund', 'POST'), []),
+    restock: allowed(businessRoute('inventory/orders/:orderId/restock'), []),
     voidPayment: allowed(businessRoute('payments/:paymentId', 'DELETE'), []),
     einvoiceRead: allowed(businessRoute('tax/einvoice/status/:orderId'), []),
     einvoiceWrite: allowed(businessRoute('tax/einvoice/generate/:orderId', 'POST'), []),
@@ -91,9 +102,15 @@ export function kdsAccess(context: BusinessContext): KdsAccess {
     view: view.allowed,
     reason: view.allowed ? null : view.reason,
     act: act.allowed,
-    complete: can(ctx, { route: businessRoute('orders/:orderId/status', 'PATCH'), features: ['kds'], write: true })
-      .allowed,
-    reprintKot: can(ctx, { route: businessRoute('orders/:orderId/reprint-kot', 'POST'), write: true }).allowed,
+    complete: can(ctx, {
+      route: businessRoute('orders/:orderId/status', 'PATCH'),
+      features: ['kds'],
+      write: true,
+    }).allowed,
+    reprintKot: can(ctx, {
+      route: businessRoute('orders/:orderId/reprint-kot', 'POST'),
+      write: true,
+    }).allowed,
     canEnableFeature: can(ctx, { route: businessRoute('features/enable', 'POST') }).allowed,
   };
 }

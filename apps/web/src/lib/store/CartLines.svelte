@@ -41,7 +41,8 @@
   {#each cart.cart.lines as line, index (line.key)}
     {@const issue = issueText(line.key)}
     {@const quoted = cart.quote?.lines.find((l) => l.index === index)}
-    {@const priceChanged = cart.issues[line.key]?.kind === 'price-changed' && !cart.lineErrors[line.key]}
+    {@const priceChanged =
+      cart.issues[line.key]?.kind === 'price-changed' && !cart.lineErrors[line.key]}
     <li class={cn('flex flex-col gap-2', compact ? 'py-3' : 'py-4')}>
       <div class="flex items-start gap-3">
         <VegMark veg={line.veg} class="mt-1" />
@@ -86,7 +87,12 @@
         >
           <span class="flex-1">{issue}</span>
           {#if priceChanged}
-            <Button variant="link" size="sm" class="px-0" onclick={() => cart.acknowledge(line.key)}>
+            <Button
+              variant="link"
+              size="sm"
+              class="px-0"
+              onclick={() => cart.acknowledge(line.key)}
+            >
               OK
             </Button>
           {:else}

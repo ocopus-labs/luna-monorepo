@@ -1,5 +1,10 @@
 // Client idempotency key on refunds (BE-ORD-06 / BE-new-FIN-06), on the
 // in-memory money db (real transaction rollback, row locks, unique keys).
+// payment.service imports RefundRestockService from the inventory barrel,
+// which loads controllers/guards the stubbed src/lib/common lacks.
+jest.mock('src/modules/inventory', () => ({
+  RefundRestockService: class RefundRestockService {},
+}));
 jest.mock('./razorpay/razorpay.service', () => ({
   RazorpayService: class RazorpayService {},
 }));

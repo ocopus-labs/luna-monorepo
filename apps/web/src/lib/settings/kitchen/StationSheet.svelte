@@ -111,9 +111,12 @@
 </script>
 
 <Sheet.Root bind:open>
-  <Sheet.Content side={wide.matches ? 'right' : 'bottom'} class="flex flex-col gap-0 p-0 md:w-[min(28rem,100%-3rem)]">
+  <Sheet.Content
+    side={wide.matches ? 'right' : 'bottom'}
+    class="flex flex-col gap-0 p-0 md:w-[min(28rem,100%-3rem)]"
+  >
     <form class="flex min-h-0 flex-1 flex-col" novalidate onsubmit={save}>
-      <Sheet.Header class="border-b px-6 pt-6 pb-4 pr-14">
+      <Sheet.Header class="border-b px-6 pt-6 pr-14 pb-4">
         <Sheet.Title>{station ? `Edit ${station.name}` : 'Add a kitchen station'}</Sheet.Title>
         <Sheet.Description>
           Kitchen tickets for the categories you pick print at this station.
@@ -139,10 +142,14 @@
               ></span>
             {/snippet}
           </RadioGroup>
-          <Field.Description>Marks this station's tickets on the kitchen display.</Field.Description>
+          <Field.Description>Marks this station's tickets on the kitchen display.</Field.Description
+          >
         </Field.Root>
 
-        <fieldset class="flex flex-col gap-2" aria-describedby={categoryError ? 'station-cat-error' : undefined}>
+        <fieldset
+          class="flex flex-col gap-2"
+          aria-describedby={categoryError ? 'station-cat-error' : undefined}
+        >
           <legend class="pb-2 text-sm font-medium text-foreground">Categories</legend>
           {#if categories.length === 0}
             <p class="text-sm text-muted-foreground">
@@ -163,7 +170,8 @@
                       disabled={!!other}
                       onCheckedChange={(v) => toggle(category.id, v === true)}
                     />
-                    <Field.Label class="flex-1 text-sm text-foreground">{category.name}</Field.Label>
+                    <Field.Label class="flex-1 text-sm text-foreground">{category.name}</Field.Label
+                    >
                     {#if other}<span class="text-xs text-muted-foreground">On {other}</span>{/if}
                   </Field.Root>
                 </li>

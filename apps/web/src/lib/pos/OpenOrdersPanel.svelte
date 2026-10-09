@@ -171,11 +171,7 @@
               <DropdownMenu.Root>
                 <DropdownMenu.Trigger>
                   {#snippet child({ props })}
-                    <IconButton
-                      {...props}
-                      label="More for order {callNumber(o)}"
-                      icon="more"
-                    />
+                    <IconButton {...props} label="More for order {callNumber(o)}" icon="more" />
                   {/snippet}
                 </DropdownMenu.Trigger>
                 <DropdownMenu.Content align="end" class="min-w-52">

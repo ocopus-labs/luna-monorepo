@@ -162,3 +162,14 @@ describe('ReorderList', () => {
     expect(onReorder).not.toHaveBeenCalled();
   });
 });
+
+describe('MoneyInput decimals', () => {
+  it('takes a 4 dp supplier price when decimals is set, the currency digits otherwise', async () => {
+    const { MoneyInput } = await import('../src');
+    const user = userEvent.setup();
+    render(MoneyInput, { props: { currency: 'INR', decimals: 4, 'aria-label': 'Price per g' } });
+    const box = screen.getByRole('textbox', { name: /Price per g/ });
+    await user.type(box, '0.04257');
+    expect(box).toHaveValue('0.0425');
+  });
+});

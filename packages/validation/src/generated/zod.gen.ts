@@ -657,6 +657,36 @@ export const zCorrectClockShiftDto = z.object({
     reason: z.string().max(500)
 });
 
+export const zCountEntryPartDto = z.object({
+    qty: z.number().gte(0).lte(100000000),
+    unit: z.string().max(30)
+});
+
+export const zCountEntryPartResponseDto = z.object({
+    qty: z.string(),
+    unit: z.string()
+});
+
+export const zCountLineInputDto = z.object({
+    entry: z.array(zCountEntryPartDto).max(4),
+    inventoryItemId: z.string().max(64)
+});
+
+export const zCountLineReasonDto = z.object({
+    inventoryItemId: z.string().max(64),
+    note: z.string().max(500).optional(),
+    reasonCode: z.enum([
+        'other',
+        'theft_suspected',
+        'not_logged_waste',
+        'spillage',
+        'over_portioning',
+        'recipe_wrong',
+        'receiving_error',
+        'wrong_unit'
+    ])
+});
+
 export const zCreateAccountingExportResponseDto = z.object({
     export: zAccountingExportDto,
     message: z.string()
@@ -707,9 +737,11 @@ export const zCreateAppointmentDto = z.object({
 });
 
 export const zCreateAutoReorderRuleDto = z.object({
+    enabled: z.boolean().optional(),
     inventoryItemId: z.string(),
-    reorderPoint: z.number().gte(0),
-    reorderQuantity: z.number().gte(0.001)
+    reorderPoint: z.number().gte(0).lte(1000000),
+    reorderQuantity: z.number().gte(0.001).lte(1000000),
+    supplierId: z.string().nullish()
 });
 
 export const zCreateBusinessSettingsDto = z.object({
@@ -822,8 +854,8 @@ export const zCreateExpenseDto = z.object({
     receiptUrl: z.url().max(2048).optional(),
     recurringEndDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     recurringFrequency: z.enum([
-        'daily',
         'weekly',
+        'daily',
         'monthly',
         'yearly'
     ]).optional(),
@@ -961,16 +993,19 @@ export const zCreatePromotionDto = z.object({
 
 export const zCreatePurchaseOrderItemDto = z.object({
     inventoryItemId: z.string(),
-    quantity: z.number().gte(0.001),
-    unitPrice: z.number().gte(0)
+    quantity: z.number().gte(0.001).lte(1000000),
+    unit: z.string().max(30).optional(),
+    unitPrice: z.number().gte(0).lte(10000000).optional()
 });
 
 export const zCreatePurchaseOrderDto = z.object({
-    expectedDate: z.string().optional(),
+    expectedDate: z.string().max(40).optional(),
+    idempotencyKey: z.string().max(100).optional(),
     items: z.array(zCreatePurchaseOrderItemDto).min(1),
-    notes: z.string().max(500).optional(),
-    orderDate: z.string(),
-    supplierId: z.string()
+    notes: z.string().optional(),
+    orderDate: z.string().max(40).optional(),
+    status: z.enum(['sent', 'draft']).optional(),
+    supplierId: z.string().optional()
 });
 
 export const zCreateReservationDto = z.object({
@@ -1036,6 +1071,19 @@ export const zCreateStripeIntentDto = z.object({
     currency: z.string().optional(),
     customerEmail: z.email().optional(),
     orderId: z.string()
+});
+
+export const zCreateSupplierDto = z.object({
+    address: z.string().nullish(),
+    categories: z.array(z.string()).optional(),
+    contactPerson: z.string().nullish(),
+    email: z.email().nullish(),
+    name: z.string().min(1),
+    notes: z.string().nullish(),
+    paymentTerms: z.string().nullish(),
+    phone: z.string().nullish(),
+    status: z.enum(['active', 'inactive']).optional(),
+    taxId: z.string().max(20).nullish()
 });
 
 export const zCreateZoneDto = z.object({
@@ -1357,8 +1405,8 @@ export const zExpenseRowDto = z.object({
     receiptUrl: z.string().nullable(),
     recurringEndDate: z.string().nullable(),
     recurringFrequency: z.enum([
-        'daily',
         'weekly',
+        'daily',
         'monthly',
         'yearly'
     ]),
@@ -1885,17 +1933,6 @@ export const zInventoryMutationResponseDto = z.object({
     message: z.string()
 });
 
-export const zInventorySettingsResponseDto = z.object({
-    availability: zInventoryAvailabilitySettingsDto,
-    blindCountsForStaff: z.boolean(),
-    deductFromSales: z.boolean(),
-    foodCostTargetPct: z.number(),
-    lowPortionThreshold: z.number(),
-    receivingToleranceEnforced: z.boolean(),
-    requireApprovalOutsideTolerance: z.boolean(),
-    version: z.number()
-});
-
 export const zInventoryStatsDto = z.object({
     activeItems: z.number(),
     categoryBreakdown: z.record(z.string(), z.number()),
@@ -2245,6 +2282,12 @@ export const zCreateModifierGroupDto = z.object({
 
 export const zModifierGroupResponseDto = z.object({
     modifierGroup: zCatalogModifierGroup
+});
+
+export const zNoRecipeSaleDto = z.object({
+    menuItemId: z.string().nullable(),
+    name: z.string(),
+    sales: z.string()
 });
 
 export const zOnDutyEntryDto = z.object({
@@ -3076,26 +3119,224 @@ export const zPosTabDto = z.object({
     type: z.enum(['category', 'group'])
 });
 
+export const zPostStockCountDto = z.object({
+    idempotencyKey: z.string().min(8).max(100).regex(/^[A-Za-z0-9_.:-]+$/),
+    reasons: z.array(zCountLineReasonDto).max(2000).optional()
+});
+
+export const zPrepItemSummaryDto = z.object({
+    ingredientCount: z.number(),
+    item: zInventoryItemDto,
+    lastProducedAt: z.string().nullable(),
+    yieldBase: z.string().nullable()
+});
+
+export const zPrepItemListResponseDto = z.object({
+    items: z.array(zPrepItemSummaryDto)
+});
+
+export const zPrepRecipeLineDto = z.object({
+    archived: z.boolean(),
+    baseUnit: z.string(),
+    displayUnit: z.string(),
+    grossBase: z.string(),
+    inventoryItemId: z.string(),
+    kind: z.string(),
+    lineCost: z.string().optional(),
+    name: z.string(),
+    qty: z.string(),
+    qtyBase: z.string(),
+    stockBase: z.string(),
+    trackStock: z.boolean(),
+    unit: z.string(),
+    yieldPct: z.string(),
+    yieldPctOverride: z.string().nullable()
+});
+
+export const zPrepRecipeDto = z.object({
+    batchCost: z.string().optional(),
+    id: z.string(),
+    lines: z.array(zPrepRecipeLineDto),
+    plannedUnitCostBase: z.string().optional(),
+    version: z.number(),
+    yieldBase: z.string()
+});
+
+export const zPrepRecipeResponseDto = z.object({
+    recipe: zPrepRecipeDto.nullable()
+});
+
 export const zPreviewCouponDto = z.object({
     code: z.string().max(40),
     orderType: z.enum(['delivery', 'takeaway']),
     subtotal: z.number().gte(0).lte(1000000)
 });
 
-export const zProcessRefundDto = z.object({
-    amount: z.number().gte(0.01).lte(999999.99),
-    idempotencyKey: z.string().min(8).max(100).regex(/^[A-Za-z0-9_.:-]+$/),
-    reason: z.string().max(500).optional(),
-    refundMethod: z.enum([
-        'other',
-        'upi',
-        'cash',
-        'card',
-        'razorpay',
-        'stripe',
-        'net_banking',
-        'wallet'
+export const zProduceBatchDto = z.object({
+    actualYield: z.number().gte(0.001).lte(10000000).optional(),
+    actualYieldUnit: z.string().max(30).optional(),
+    batches: z.number().gte(0.001),
+    idempotencyKey: z.string().max(100).optional(),
+    note: z.string().max(500).optional()
+});
+
+export const zProductionBatchDto = z.object({
+    actualYieldBase: z.string(),
+    baseUnit: z.string(),
+    batches: z.string(),
+    displayUnit: z.string(),
+    id: z.string(),
+    ingredientsValue: z.string().optional(),
+    note: z.string().nullable(),
+    outsideTolerance: z.boolean(),
+    plannedYieldBase: z.string(),
+    prepItemId: z.string(),
+    prepItemName: z.string(),
+    producedAt: z.string(),
+    producedBy: z.string(),
+    recipeVersion: z.number(),
+    unitCostBase: z.string().optional(),
+    yieldVariancePct: z.string()
+});
+
+export const zProduceBatchResponseDto = z.object({
+    batch: zProductionBatchDto,
+    idempotentReplay: z.boolean().optional(),
+    item: zInventoryItemDto,
+    message: z.string()
+});
+
+export const zProductionBatchListResponseDto = z.object({
+    batches: z.array(zProductionBatchDto),
+    total: z.number()
+});
+
+export const zPurchaseOrderLineDto = z.object({
+    baseUnit: z.enum([
+        'g',
+        'ml',
+        'pc'
+    ]),
+    closeNote: z.string().nullable(),
+    closeReason: z.string().nullable(),
+    closed: z.boolean(),
+    closedShort: z.boolean(),
+    displayUnit: z.string(),
+    factorBase: z.string(),
+    id: z.string(),
+    inventoryItemId: z.string(),
+    itemActive: z.boolean(),
+    lineTotal: z.string().nullable(),
+    name: z.string(),
+    qtyBase: z.string(),
+    quantity: z.string(),
+    receivedBase: z.string(),
+    receivedQuantity: z.string(),
+    remainingBase: z.string(),
+    sku: z.string(),
+    trackStock: z.boolean(),
+    unit: z.string(),
+    unitPrice: z.string().nullable(),
+    variancePct: z.string().nullable()
+});
+
+export const zPurchaseOrderSupplierDto = z.object({
+    id: z.string(),
+    name: z.string(),
+    status: z.enum(['active', 'inactive'])
+});
+
+export const zAutoReorderRuleDto = z.object({
+    displayUnit: z.string(),
+    enabled: z.boolean(),
+    id: z.string(),
+    inventoryItemId: z.string(),
+    itemActive: z.boolean(),
+    itemName: z.string(),
+    reorderPoint: z.string(),
+    reorderQuantity: z.string(),
+    supplier: zPurchaseOrderSupplierDto.nullable(),
+    warnings: z.array(z.enum(['item_inactive', 'supplier_inactive']))
+});
+
+export const zAutoReorderRuleListResponseDto = z.object({
+    rules: z.array(zAutoReorderRuleDto)
+});
+
+export const zAutoReorderRuleResponseDto = z.object({
+    message: z.string(),
+    rule: zAutoReorderRuleDto
+});
+
+export const zPurchaseReceiptLineDto = z.object({
+    id: z.string(),
+    inventoryItemId: z.string(),
+    name: z.string(),
+    note: z.string().nullable(),
+    purchaseOrderItemId: z.string(),
+    qty: z.string(),
+    qtyBase: z.string(),
+    reasonCode: z.string().nullable(),
+    receivedTotalBase: z.string(),
+    unit: z.string(),
+    unitCost: z.string().nullable(),
+    value: z.string().nullable(),
+    variancePct: z.string(),
+    verdict: z.enum([
+        'within',
+        'short_open',
+        'short_closed',
+        'over'
     ])
+});
+
+export const zPurchaseReceiptDto = z.object({
+    id: z.string(),
+    lines: z.array(zPurchaseReceiptLineDto),
+    note: z.string().nullable(),
+    receivedAt: z.string(),
+    receivedBy: z.string(),
+    value: z.string().nullable()
+});
+
+export const zPurchaseOrderDto = z.object({
+    cancelledAt: z.string().nullable(),
+    closedLineCount: z.number(),
+    createdAt: z.string(),
+    createdBy: z.string(),
+    expectedDate: z.string().nullable(),
+    id: z.string(),
+    lineCount: z.number(),
+    lines: z.array(zPurchaseOrderLineDto),
+    notes: z.string().nullable(),
+    number: z.number(),
+    orderDate: z.string(),
+    orderNumber: z.string(),
+    receipts: z.array(zPurchaseReceiptDto),
+    receivedValue: z.string().nullable(),
+    sentAt: z.string().nullable(),
+    source: z.enum(['manual', 'auto_reorder']),
+    status: z.enum([
+        'cancelled',
+        'received',
+        'sent',
+        'partially_received',
+        'draft'
+    ]),
+    supplier: zPurchaseOrderSupplierDto.nullable(),
+    totalAmount: z.string().nullable(),
+    updatedAt: z.string()
+});
+
+export const zPurchaseOrderListResponseDto = z.object({
+    orders: z.array(zPurchaseOrderDto),
+    total: z.number()
+});
+
+export const zPurchaseOrderResponseDto = z.object({
+    idempotentReplay: z.boolean().optional(),
+    message: z.string().optional(),
+    purchaseOrder: zPurchaseOrderDto
 });
 
 export const zQuantityInputDto = z.object({
@@ -3127,7 +3368,7 @@ export const zCreateInventoryItemDto = z.object({
     costPerUnit: z.number().gte(0).optional(),
     currentStock: z.number().gte(0).optional(),
     displayUnit: z.string().optional(),
-    expiryDate: z.iso.datetime().optional(),
+    expiryDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     gatesAvailability: z.boolean().optional(),
     kind: z.enum([
         'retail',
@@ -3180,13 +3421,25 @@ export const zRecallOrderDto = z.object({
 });
 
 export const zReceiveItemDto = z.object({
+    closeShort: z.boolean().optional(),
+    note: z.string().max(500).optional(),
     purchaseOrderItemId: z.string(),
-    receivedQuantity: z.number().gte(0.001)
+    reasonCode: z.string().max(40).optional(),
+    receivedQuantity: z.number().gte(0).lte(1000000),
+    unitCost: z.number().gte(0).lte(10000000).optional()
 });
 
 export const zReceiveItemsDto = z.object({
     idempotencyKey: z.string().max(100).optional(),
-    items: z.array(zReceiveItemDto).min(1)
+    items: z.array(zReceiveItemDto).min(1),
+    note: z.string().max(500).optional()
+});
+
+export const zReceivePurchaseOrderResponseDto = z.object({
+    idempotentReplay: z.boolean().optional(),
+    message: z.string(),
+    purchaseOrder: zPurchaseOrderDto,
+    receipt: zPurchaseReceiptDto.nullable()
 });
 
 export const zRecipeLineDto = z.object({
@@ -3303,6 +3556,28 @@ export const zRefundResponseDto = z.object({
     resumedPendingRefund: z.boolean().optional()
 });
 
+export const zRefundRestockLineDto = z.object({
+    orderLineId: z.string().max(64),
+    qty: z.number().gte(1).lte(10000)
+});
+
+export const zProcessRefundDto = z.object({
+    amount: z.number().gte(0.01).lte(999999.99),
+    idempotencyKey: z.string().min(8).max(100).regex(/^[A-Za-z0-9_.:-]+$/),
+    reason: z.string().max(500).optional(),
+    refundMethod: z.enum([
+        'other',
+        'upi',
+        'cash',
+        'card',
+        'razorpay',
+        'stripe',
+        'net_banking',
+        'wallet'
+    ]),
+    restock: z.array(zRefundRestockLineDto).max(200).optional()
+});
+
 export const zRegisterDeviceTokenDto = z.object({
     platform: z.string(),
     token: z.string()
@@ -3379,6 +3654,32 @@ export const zRescheduleAppointmentDto = z.object({
     startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)
 });
 
+export const zRestockPartDto = z.object({
+    baseUnit: z.enum([
+        'g',
+        'ml',
+        'pc'
+    ]),
+    displayUnit: z.string(),
+    inventoryItemId: z.string(),
+    name: z.string(),
+    qtyBase: z.string()
+});
+
+export const zRestockableLineDto = z.object({
+    defaultOn: z.boolean(),
+    maxQty: z.number(),
+    name: z.string(),
+    orderLineId: z.string(),
+    parts: z.array(zRestockPartDto),
+    quantity: z.number(),
+    restockedQty: z.number()
+});
+
+export const zRestockableResponseDto = z.object({
+    lines: z.array(zRestockableLineDto)
+});
+
 export const zRevenuePointDto = z.object({
     date: z.string(),
     orders: z.number(),
@@ -3416,6 +3717,12 @@ export const zSavePosLayoutDto = z.object({
     tabs: z.array(zPosTabDto).max(200)
 });
 
+export const zSavePrepRecipeDto = z.object({
+    lines: z.array(zRecipeLineInputDto),
+    yieldQty: z.number().gte(0.001).lte(1000000),
+    yieldUnit: z.string().max(30).optional()
+});
+
 export const zSaveReportDto = z.object({
     config: zReportQueryDto,
     isShared: z.boolean().optional(),
@@ -3423,16 +3730,19 @@ export const zSaveReportDto = z.object({
 });
 
 export const zScanReceiveItemDto = z.object({
-    barcode: z.string(),
+    barcode: z.string().max(64),
     quantity: z.number().gte(0.001)
 });
 
 export const zScanReceiveDto = z.object({
-    items: z.array(zScanReceiveItemDto)
+    idempotencyKey: z.string().max(100).optional(),
+    items: z.array(zScanReceiveItemDto).min(1),
+    note: z.string().max(500).optional()
 });
 
 export const zScanReceiveResponseDto = z.object({
     errors: z.array(z.string()),
+    idempotentReplay: z.boolean().optional(),
     message: z.string(),
     received: z.number()
 });
@@ -3518,6 +3828,10 @@ export const zCreateSegmentDto = z.object({
 
 export const zPreviewSegmentDto = z.object({
     rules: zSegmentRulesDto
+});
+
+export const zSendPurchaseOrderDto = z.object({
+    supplierId: z.string().optional()
 });
 
 export const zSendReceiptDto = z.object({
@@ -3672,13 +3986,196 @@ export const zStartTableSessionDto = z.object({
     orderNumber: z.string().optional()
 });
 
+export const zStockCountLineDto = z.object({
+    bandBase: z.string().optional(),
+    baseUnit: z.enum([
+        'g',
+        'ml',
+        'pc'
+    ]),
+    category: z.string(),
+    countedAt: z.string().nullable(),
+    countedBase: z.string().nullable(),
+    countedBy: z.string().nullable(),
+    countedEntry: z.array(zCountEntryPartResponseDto).nullable(),
+    displayUnit: z.string(),
+    expectedBase: z.string().optional(),
+    inventoryItemId: z.string(),
+    name: z.string(),
+    note: z.string().nullable(),
+    reasonCode: z.string().nullable(),
+    toleranceAbsBase: z.string().optional(),
+    toleranceGroup: z.enum([
+        'retail',
+        'other',
+        'raw_materials',
+        'beverages',
+        'dairy',
+        'meat',
+        'seafood',
+        'vegetables',
+        'fruits',
+        'spices',
+        'condiments',
+        'packaging',
+        'cleaning',
+        'equipment',
+        'professional',
+        'consumables',
+        'prep',
+        'count_items'
+    ]).optional(),
+    tolerancePct: z.string().optional(),
+    unitCostBase: z.string().optional(),
+    units: z.array(zInventoryItemUnitDto),
+    usageBase: z.string().optional(),
+    varianceBase: z.string().nullish(),
+    variancePctOfUsage: z.string().nullish(),
+    varianceValue: z.string().nullish(),
+    withinTolerance: z.boolean().nullish()
+});
+
+export const zStockCountLinesSavedDto = z.object({
+    countedCount: z.number(),
+    lineCount: z.number(),
+    lines: z.array(zStockCountLineDto)
+});
+
+export const zStockCountScopeDto = z.object({
+    categories: z.array(z.enum([
+        'retail',
+        'other',
+        'raw_materials',
+        'beverages',
+        'dairy',
+        'meat',
+        'seafood',
+        'vegetables',
+        'fruits',
+        'spices',
+        'condiments',
+        'packaging',
+        'cleaning',
+        'equipment',
+        'professional',
+        'consumables'
+    ])).max(16).optional(),
+    itemIds: z.array(z.string().max(64)).max(2000).optional(),
+    notCountedDays: z.number().gte(1).lte(365).optional()
+});
+
+export const zCreateStockCountDto = z.object({
+    blind: z.boolean().optional(),
+    idempotencyKey: z.string().min(8).max(100).regex(/^[A-Za-z0-9_.:-]+$/),
+    notes: z.string().max(500).optional(),
+    scope: zStockCountScopeDto.optional(),
+    type: z.enum([
+        'full',
+        'cycle',
+        'spot'
+    ])
+});
+
+export const zStockCountScopeResponseDto = z.object({
+    categories: z.array(z.string()).optional(),
+    itemIds: z.array(z.string()).optional(),
+    notCountedDays: z.number().optional()
+});
+
+export const zStockCountSummaryDto = z.object({
+    blind: z.boolean(),
+    cancelledAt: z.string().nullable(),
+    countedCount: z.number(),
+    id: z.string(),
+    lineCount: z.number(),
+    notes: z.string().nullable(),
+    number: z.number(),
+    outsideCount: z.number().nullable(),
+    postedAt: z.string().nullable(),
+    postedBy: z.string().nullable(),
+    scope: zStockCountScopeResponseDto,
+    startedAt: z.string(),
+    startedBy: z.string(),
+    status: z.enum([
+        'cancelled',
+        'counting',
+        'submitted',
+        'posted'
+    ]),
+    submittedAt: z.string().nullable(),
+    submittedBy: z.string().nullable(),
+    type: z.enum([
+        'full',
+        'cycle',
+        'spot'
+    ]),
+    varianceValue: z.string().nullish()
+});
+
+export const zStockCountListResponseDto = z.object({
+    counts: z.array(zStockCountSummaryDto),
+    total: z.number()
+});
+
+export const zStockCountTotalsDto = z.object({
+    countedCount: z.number(),
+    lineCount: z.number(),
+    outsideCount: z.number(),
+    outsideValue: z.string().optional(),
+    uncountedCount: z.number(),
+    varianceValue: z.string().optional(),
+    withinCount: z.number(),
+    withinValue: z.string().optional()
+});
+
+export const zStockCountDetailDto = z.object({
+    blind: z.boolean(),
+    canPost: z.boolean(),
+    canSeeExpected: z.boolean(),
+    cancelledAt: z.string().nullable(),
+    countedCount: z.number(),
+    id: z.string(),
+    lineCount: z.number(),
+    lines: z.array(zStockCountLineDto),
+    notes: z.string().nullable(),
+    number: z.number(),
+    outsideCount: z.number().nullable(),
+    ownerNotified: z.boolean(),
+    postBlockedCode: z.string().nullable(),
+    postedAt: z.string().nullable(),
+    postedBy: z.string().nullable(),
+    scope: zStockCountScopeResponseDto,
+    startedAt: z.string(),
+    startedBy: z.string(),
+    status: z.enum([
+        'cancelled',
+        'counting',
+        'submitted',
+        'posted'
+    ]),
+    submittedAt: z.string().nullable(),
+    submittedBy: z.string().nullable(),
+    totals: zStockCountTotalsDto.optional(),
+    type: z.enum([
+        'full',
+        'cycle',
+        'spot'
+    ]),
+    varianceValue: z.string().nullish()
+});
+
+export const zStockCountResponseDto = z.object({
+    count: zStockCountDetailDto,
+    idempotentReplay: z.boolean().optional()
+});
+
 export const zStockMovementDto = z.object({
     idempotencyKey: z.string().max(100).optional(),
     kind: z.enum([
         'add',
         'waste',
-        'remove',
-        'adjust'
+        'adjust',
+        'remove'
     ]),
     note: z.string().max(500).optional(),
     qty: z.number().gte(0).lte(100000000),
@@ -3694,13 +4191,13 @@ export const zStockMovementRowDto = z.object({
         'sale',
         'sale_reversal',
         'waste',
-        'remove',
-        'adjust',
-        'receive',
+        'return_restock',
         'count_variance',
+        'adjust',
+        'remove',
+        'receive',
         'production_in',
-        'production_out',
-        'return_restock'
+        'production_out'
     ]),
     lineCount: z.number(),
     note: z.string().nullable(),
@@ -3737,8 +4234,8 @@ export const zStockTransactionDto = z.object({
     type: z.enum([
         'add',
         'waste',
-        'remove',
         'adjust',
+        'remove',
         'transfer'
     ])
 });
@@ -3808,6 +4305,32 @@ export const zBusinessOwnerSubscriptionResponseDto = z.object({
 
 export const zSubscriptionPlansResponseDto = z.object({
     plans: z.array(zSubscriptionPlanDto)
+});
+
+export const zSupplierDto = z.object({
+    address: z.string().nullable(),
+    categories: z.array(z.string()),
+    contactPerson: z.string().nullable(),
+    createdAt: z.string(),
+    email: z.string().nullable(),
+    id: z.string(),
+    name: z.string(),
+    notes: z.string().nullable(),
+    paymentTerms: z.string().nullable(),
+    phone: z.string().nullable(),
+    purchaseOrderCount: z.number(),
+    status: z.enum(['active', 'inactive']),
+    taxId: z.string().nullable(),
+    updatedAt: z.string()
+});
+
+export const zSupplierListResponseDto = z.object({
+    suppliers: z.array(zSupplierDto),
+    total: z.number()
+});
+
+export const zSupplierResponseDto = z.object({
+    supplier: zSupplierDto
 });
 
 export const zSuspendMemberDto = z.object({
@@ -4100,6 +4623,75 @@ export const zTierThresholdsDto = z.object({
     silver: z.number().gte(1)
 });
 
+export const zToleranceSettingDto = z.object({
+    absBase: z.number().gte(0).lte(100000),
+    pct: z.number().gte(0).lte(50)
+});
+
+export const zToleranceSettingResponseDto = z.object({
+    absBase: z.number(),
+    pct: z.number()
+});
+
+export const zToleranceSettingsDto = z.object({
+    beverages: zToleranceSettingDto.nullish(),
+    cleaning: zToleranceSettingDto.nullish(),
+    condiments: zToleranceSettingDto.nullish(),
+    consumables: zToleranceSettingDto.nullish(),
+    count_items: zToleranceSettingDto.nullish(),
+    dairy: zToleranceSettingDto.nullish(),
+    equipment: zToleranceSettingDto.nullish(),
+    fruits: zToleranceSettingDto.nullish(),
+    meat: zToleranceSettingDto.nullish(),
+    other: zToleranceSettingDto.nullish(),
+    packaging: zToleranceSettingDto.nullish(),
+    prep: zToleranceSettingDto.nullish(),
+    professional: zToleranceSettingDto.nullish(),
+    raw_materials: zToleranceSettingDto.nullish(),
+    retail: zToleranceSettingDto.nullish(),
+    seafood: zToleranceSettingDto.nullish(),
+    spices: zToleranceSettingDto.nullish(),
+    vegetables: zToleranceSettingDto.nullish()
+});
+
+export const zToleranceSettingsResponseDto = z.object({
+    beverages: zToleranceSettingResponseDto.optional(),
+    cleaning: zToleranceSettingResponseDto.optional(),
+    condiments: zToleranceSettingResponseDto.optional(),
+    consumables: zToleranceSettingResponseDto.optional(),
+    count_items: zToleranceSettingResponseDto.optional(),
+    dairy: zToleranceSettingResponseDto.optional(),
+    equipment: zToleranceSettingResponseDto.optional(),
+    fruits: zToleranceSettingResponseDto.optional(),
+    meat: zToleranceSettingResponseDto.optional(),
+    other: zToleranceSettingResponseDto.optional(),
+    packaging: zToleranceSettingResponseDto.optional(),
+    prep: zToleranceSettingResponseDto.optional(),
+    professional: zToleranceSettingResponseDto.optional(),
+    raw_materials: zToleranceSettingResponseDto.optional(),
+    retail: zToleranceSettingResponseDto.optional(),
+    seafood: zToleranceSettingResponseDto.optional(),
+    spices: zToleranceSettingResponseDto.optional(),
+    vegetables: zToleranceSettingResponseDto.optional()
+});
+
+export const zInventorySettingsResponseDto = z.object({
+    availability: zInventoryAvailabilitySettingsDto,
+    blindCountsForStaff: z.boolean(),
+    deductFromSales: z.boolean(),
+    foodCostTargetPct: z.number(),
+    lowPortionThreshold: z.number(),
+    ownerNotifyValue: z.number(),
+    prepYieldTolerancePct: z.number(),
+    receivingOverMaxPct: z.number(),
+    receivingToleranceEnforced: z.boolean(),
+    receivingTolerancePct: z.number(),
+    requireApprovalOutsideTolerance: z.boolean(),
+    tolerances: zToleranceSettingsResponseDto,
+    varianceTargetPct: z.number(),
+    version: z.number()
+});
+
 export const zTopItemDto = z.object({
     businessName: z.string(),
     name: z.string(),
@@ -4225,6 +4817,10 @@ export const zUpdateCategoryDto = z.object({
     sortOrder: z.number().optional()
 });
 
+export const zUpdateCountLinesDto = z.object({
+    lines: z.array(zCountLineInputDto).min(1).max(200)
+});
+
 export const zUpdateCouponDto = z.object({
     active: z.boolean().optional(),
     code: z.string().max(40).regex(/^[A-Za-z0-9_-]+$/).optional(),
@@ -4304,8 +4900,8 @@ export const zUpdateExpenseDto = z.object({
     receiptUrl: z.url().max(2048).optional(),
     recurringEndDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     recurringFrequency: z.enum([
-        'daily',
         'weekly',
+        'daily',
         'monthly',
         'yearly'
     ]).optional(),
@@ -4425,7 +5021,7 @@ export const zUpdateInventoryItemDto = z.object({
     ]).optional(),
     costPerUnit: z.number().gte(0).optional(),
     displayUnit: z.string().optional(),
-    expiryDate: z.iso.datetime().optional(),
+    expiryDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullish(),
     gatesAvailability: z.boolean().optional(),
     kind: z.enum([
         'retail',
@@ -4455,8 +5051,14 @@ export const zUpdateInventorySettingsDto = z.object({
     expectedVersion: z.number().gte(0).optional(),
     foodCostTargetPct: z.number().gte(1).lte(100).optional(),
     lowPortionThreshold: z.number().gte(0).lte(1000).optional(),
+    ownerNotifyValue: z.number().gte(0).lte(10000000).optional(),
+    prepYieldTolerancePct: z.number().gte(0).lte(50).optional(),
+    receivingOverMaxPct: z.number().gte(0).lte(100).optional(),
     receivingToleranceEnforced: z.boolean().optional(),
-    requireApprovalOutsideTolerance: z.boolean().optional()
+    receivingTolerancePct: z.number().gte(0).lte(20).optional(),
+    requireApprovalOutsideTolerance: z.boolean().optional(),
+    tolerances: zToleranceSettingsDto.optional(),
+    varianceTargetPct: z.number().gte(0.1).lte(100).optional()
 });
 
 export const zUpdateItemQuantityDto = z.object({
@@ -4614,6 +5216,14 @@ export const zUpdatePreferencesDto = z.object({
     weeklyDigest: z.boolean().optional()
 });
 
+export const zUpdatePurchaseOrderDto = z.object({
+    expectedDate: z.string().max(40).nullish(),
+    items: z.array(zCreatePurchaseOrderItemDto).min(1).optional(),
+    notes: z.string().nullish(),
+    orderDate: z.string().max(40).optional(),
+    supplierId: z.string().nullish()
+});
+
 export const zUpdateReservationDto = z.object({
     customerEmail: z.email().max(254).optional(),
     customerName: z.string().max(120).optional(),
@@ -4671,6 +5281,19 @@ export const zUpdateStationDto = z.object({
     isActive: z.boolean().optional(),
     name: z.string().max(50).optional(),
     sortOrder: z.number().gte(0).optional()
+});
+
+export const zUpdateSupplierDto = z.object({
+    address: z.string().nullish(),
+    categories: z.array(z.string()).optional(),
+    contactPerson: z.string().nullish(),
+    email: z.email().nullish(),
+    name: z.string().min(1).optional(),
+    notes: z.string().nullish(),
+    paymentTerms: z.string().nullish(),
+    phone: z.string().nullish(),
+    status: z.enum(['active', 'inactive']).optional(),
+    taxId: z.string().max(20).nullish()
 });
 
 export const zUpdateTableDimensionsDto = z.object({
@@ -4823,6 +5446,8 @@ export const zUsedInRowDto = z.object({
     optionId: z.string().nullable(),
     optionName: z.string().nullable(),
     ownerType: z.string(),
+    prepItemId: z.string().nullable(),
+    prepItemName: z.string().nullable(),
     qty: z.string(),
     qtyBase: z.string(),
     recipeId: z.string(),
@@ -4884,6 +5509,93 @@ export const zValidateRegistrationDto = z.object({
     registrationNumber: z.string().max(50)
 });
 
+export const zVarianceCategoryDto = z.object({
+    category: z.string(),
+    pctOfUsage: z.string().nullable(),
+    theoreticalCost: z.string(),
+    varianceValue: z.string()
+});
+
+export const zVarianceCountRefDto = z.object({
+    date: z.string(),
+    id: z.string(),
+    number: z.number(),
+    postedAt: z.string()
+});
+
+export const zVarianceFiguresDto = z.object({
+    actualCost: z.string(),
+    lineSales: z.string(),
+    netSales: z.string(),
+    recipeCoveragePct: z.string().nullable(),
+    salesWithoutRecipe: z.string(),
+    theoreticalCost: z.string(),
+    variancePctOfSales: z.string().nullable(),
+    varianceTargetPct: z.number(),
+    varianceValue: z.string(),
+    wasteValue: z.string(),
+    withinTarget: z.boolean().nullable()
+});
+
+export const zVarianceItemDto = z.object({
+    archived: z.boolean(),
+    baseUnit: z.enum([
+        'g',
+        'ml',
+        'pc'
+    ]),
+    category: z.string(),
+    countedBase: z.string().nullable(),
+    displayUnit: z.string(),
+    expectedBase: z.string(),
+    inventoryItemId: z.string(),
+    name: z.string(),
+    openingBase: z.string(),
+    otherBase: z.string(),
+    pctOfUsage: z.string().nullable(),
+    receivedBase: z.string(),
+    salesBase: z.string(),
+    status: z.enum([
+        'within',
+        'outside',
+        'not_counted'
+    ]),
+    varianceBase: z.string(),
+    varianceValue: z.string(),
+    wasteBase: z.string()
+});
+
+export const zVarianceRangeDto = z.object({
+    exact: z.boolean(),
+    from: z.string(),
+    preset: z.enum([
+        'custom',
+        'since_last_count',
+        'last_7_days',
+        'this_week'
+    ]),
+    timeZone: z.string(),
+    to: z.string()
+});
+
+export const zVarianceWeekDto = z.object({
+    actualCost: z.string(),
+    theoreticalCost: z.string(),
+    varianceValue: z.string(),
+    weekStart: z.string()
+});
+
+export const zVarianceReportDto = z.object({
+    byCategory: z.array(zVarianceCategoryDto),
+    counts: z.array(zVarianceCountRefDto),
+    figures: zVarianceFiguresDto,
+    items: z.array(zVarianceItemDto),
+    itemsTotal: z.number(),
+    noRecipe: z.array(zNoRecipeSaleDto),
+    range: zVarianceRangeDto,
+    weekly: z.array(zVarianceWeekDto)
+});
+
 export const zVatConfigDto = z.object({
     ossRegistered: z.boolean().optional(),
     reverseChargeApplicable: z.boolean().optional()
@@ -4935,6 +5647,40 @@ export const zUpdateTaxSettingsDto = z.object({
     registrationNumber: z.string().max(50).optional(),
     salesTaxConfig: zSalesTaxConfigDto.optional(),
     vatConfig: zVatConfigDto.optional()
+});
+
+export const zWastageReasonDto = z.object({
+    count: z.number(),
+    reasonCode: z.string(),
+    value: z.string().optional()
+});
+
+export const zWastageRowDto = z.object({
+    baseUnit: z.enum([
+        'g',
+        'ml',
+        'pc'
+    ]),
+    displayUnit: z.string(),
+    id: z.string(),
+    inventoryItemId: z.string(),
+    name: z.string(),
+    note: z.string().nullable(),
+    orderId: z.string().nullable(),
+    orderNumber: z.string().nullable(),
+    performedAt: z.string(),
+    performedBy: z.string(),
+    qtyBase: z.string(),
+    reasonCode: z.string().nullable(),
+    value: z.string().nullish()
+});
+
+export const zWastageReportDto = z.object({
+    byReason: z.array(zWastageReasonDto),
+    range: zVarianceRangeDto,
+    rows: z.array(zWastageRowDto),
+    total: z.number(),
+    totalValue: z.string().optional()
 });
 
 export const zUpdateBusinessDtoWritable = z.object({
@@ -6208,12 +6954,76 @@ export const zInventoryControllerCreatePath = z.object({
 
 export const zInventoryControllerCreateResponse = zInventoryMutationResponseDto;
 
+export const zCountControllerListPath = z.object({
+    businessId: z.string()
+});
+
+export const zCountControllerListQuery = z.object({
+    status: z.enum([
+        'cancelled',
+        'counting',
+        'submitted',
+        'posted'
+    ]).optional(),
+    limit: z.string().optional(),
+    offset: z.string().optional()
+});
+
+export const zCountControllerListResponse = zStockCountListResponseDto;
+
+export const zCountControllerStartBody = zCreateStockCountDto;
+
+export const zCountControllerStartPath = z.object({
+    businessId: z.string()
+});
+
+export const zCountControllerStartResponse = zStockCountResponseDto;
+
+export const zCountControllerGetPath = z.object({
+    businessId: z.string(),
+    countId: z.string()
+});
+
+export const zCountControllerGetResponse = zStockCountResponseDto;
+
+export const zCountControllerCancelPath = z.object({
+    businessId: z.string(),
+    countId: z.string()
+});
+
+export const zCountControllerCancelResponse = zStockCountResponseDto;
+
+export const zCountControllerSaveLinesBody = zUpdateCountLinesDto;
+
+export const zCountControllerSaveLinesPath = z.object({
+    businessId: z.string(),
+    countId: z.string()
+});
+
+export const zCountControllerSaveLinesResponse = zStockCountLinesSavedDto;
+
+export const zCountControllerPostBody = zPostStockCountDto;
+
+export const zCountControllerPostPath = z.object({
+    businessId: z.string(),
+    countId: z.string()
+});
+
+export const zCountControllerPostResponse = zStockCountResponseDto;
+
+export const zCountControllerSubmitPath = z.object({
+    businessId: z.string(),
+    countId: z.string()
+});
+
+export const zCountControllerSubmitResponse = zStockCountResponseDto;
+
 export const zInventoryControllerGetExpiringPath = z.object({
     businessId: z.string()
 });
 
 export const zInventoryControllerGetExpiringQuery = z.object({
-    days: z.string().optional()
+    days: z.string().regex(/^(?:[1-9]|[1-8][0-9]|90)$/).optional()
 });
 
 export const zInventoryControllerGetExpiringResponse = zInventoryItemListDto;
@@ -6224,7 +7034,9 @@ export const zInventoryControllerExportInventoryPath = z.object({
 
 export const zInventoryControllerExportInventoryQuery = z.object({
     category: z.string().max(50).optional(),
-    status: z.string().optional()
+    status: z.string().optional(),
+    kind: z.string().optional(),
+    q: z.string().max(100).optional()
 });
 
 /**
@@ -6247,6 +7059,31 @@ export const zInventoryControllerGetLowStockPath = z.object({
 });
 
 export const zInventoryControllerGetLowStockResponse = zInventoryItemListDto;
+
+export const zCountControllerRestockablePath = z.object({
+    businessId: z.string(),
+    orderId: z.string()
+});
+
+export const zCountControllerRestockableResponse = zRestockableResponseDto;
+
+export const zProductionControllerBatchesPath = z.object({
+    businessId: z.string()
+});
+
+export const zProductionControllerBatchesQuery = z.object({
+    prepItemId: z.string().max(64).optional(),
+    limit: z.string().optional(),
+    offset: z.string().optional()
+});
+
+export const zProductionControllerBatchesResponse = zProductionBatchListResponseDto;
+
+export const zProductionControllerPrepItemsPath = z.object({
+    businessId: z.string()
+});
+
+export const zProductionControllerPrepItemsResponse = zPrepItemListResponseDto;
 
 export const zInventoryControllerRecomputeAvailabilityPath = z.object({
     businessId: z.string()
@@ -6295,6 +7132,48 @@ export const zInventoryControllerGetStockStatesPath = z.object({
 
 export const zInventoryControllerGetStockStatesResponse = zCatalogStockStatesResponseDto;
 
+export const zCountControllerReportPath = z.object({
+    businessId: z.string()
+});
+
+export const zCountControllerReportQuery = z.object({
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    category: z.enum([
+        'retail',
+        'other',
+        'raw_materials',
+        'beverages',
+        'dairy',
+        'meat',
+        'seafood',
+        'vegetables',
+        'fruits',
+        'spices',
+        'condiments',
+        'packaging',
+        'cleaning',
+        'equipment',
+        'professional',
+        'consumables'
+    ]).optional()
+});
+
+export const zCountControllerReportResponse = zVarianceReportDto;
+
+export const zCountControllerWastagePath = z.object({
+    businessId: z.string()
+});
+
+export const zCountControllerWastageQuery = z.object({
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    limit: z.string().optional(),
+    offset: z.string().optional()
+});
+
+export const zCountControllerWastageResponse = zWastageReportDto;
+
 export const zInventoryControllerDeletePath = z.object({
     businessId: z.string(),
     id: z.string()
@@ -6339,6 +7218,31 @@ export const zInventoryControllerPostMovementPath = z.object({
 });
 
 export const zInventoryControllerPostMovementResponse = zStockMovementResultDto;
+
+export const zProductionControllerProduceBody = zProduceBatchDto;
+
+export const zProductionControllerProducePath = z.object({
+    businessId: z.string(),
+    id: z.string()
+});
+
+export const zProductionControllerProduceResponse = zProduceBatchResponseDto;
+
+export const zProductionControllerGetRecipePath = z.object({
+    businessId: z.string(),
+    id: z.string()
+});
+
+export const zProductionControllerGetRecipeResponse = zPrepRecipeResponseDto;
+
+export const zProductionControllerSaveRecipeBody = zSavePrepRecipeDto;
+
+export const zProductionControllerSaveRecipePath = z.object({
+    businessId: z.string(),
+    id: z.string()
+});
+
+export const zProductionControllerSaveRecipeResponse = zPrepRecipeResponseDto;
 
 export const zInventoryControllerProcessTransactionBody = zStockTransactionDto;
 
@@ -7489,10 +8393,16 @@ export const zPurchaseOrderControllerFindAllPath = z.object({
 });
 
 export const zPurchaseOrderControllerFindAllQuery = z.object({
-    status: z.string(),
-    limit: z.string(),
-    offset: z.string()
+    status: z.string().optional(),
+    supplierId: z.string().max(64).optional(),
+    source: z.string().optional(),
+    q: z.string().max(100).optional(),
+    inventoryItemId: z.string().max(64).optional(),
+    limit: z.string().optional(),
+    offset: z.string().optional()
 });
+
+export const zPurchaseOrderControllerFindAllResponse = zPurchaseOrderListResponseDto;
 
 export const zPurchaseOrderControllerCreateBody = zCreatePurchaseOrderDto;
 
@@ -7500,9 +8410,13 @@ export const zPurchaseOrderControllerCreatePath = z.object({
     businessId: z.string()
 });
 
+export const zPurchaseOrderControllerCreateResponse = zPurchaseOrderResponseDto;
+
 export const zPurchaseOrderControllerGetAutoReorderRulesPath = z.object({
     businessId: z.string()
 });
+
+export const zPurchaseOrderControllerGetAutoReorderRulesResponse = zAutoReorderRuleListResponseDto;
 
 export const zPurchaseOrderControllerCreateAutoReorderRuleBody = zCreateAutoReorderRuleDto;
 
@@ -7510,15 +8424,30 @@ export const zPurchaseOrderControllerCreateAutoReorderRulePath = z.object({
     businessId: z.string()
 });
 
+export const zPurchaseOrderControllerCreateAutoReorderRuleResponse = zAutoReorderRuleResponseDto;
+
 export const zPurchaseOrderControllerFindByIdPath = z.object({
     businessId: z.string(),
     id: z.string()
 });
 
+export const zPurchaseOrderControllerFindByIdResponse = zPurchaseOrderResponseDto;
+
+export const zPurchaseOrderControllerUpdateBody = zUpdatePurchaseOrderDto;
+
+export const zPurchaseOrderControllerUpdatePath = z.object({
+    businessId: z.string(),
+    id: z.string()
+});
+
+export const zPurchaseOrderControllerUpdateResponse = zPurchaseOrderResponseDto;
+
 export const zPurchaseOrderControllerCancelPath = z.object({
     businessId: z.string(),
     id: z.string()
 });
+
+export const zPurchaseOrderControllerCancelResponse = zPurchaseOrderResponseDto;
 
 export const zPurchaseOrderControllerReceiveItemsBody = zReceiveItemsDto;
 
@@ -7527,10 +8456,16 @@ export const zPurchaseOrderControllerReceiveItemsPath = z.object({
     id: z.string()
 });
 
+export const zPurchaseOrderControllerReceiveItemsResponse = zReceivePurchaseOrderResponseDto;
+
+export const zPurchaseOrderControllerMarkSentBody = zSendPurchaseOrderDto;
+
 export const zPurchaseOrderControllerMarkSentPath = z.object({
     businessId: z.string(),
     id: z.string()
 });
+
+export const zPurchaseOrderControllerMarkSentResponse = zPurchaseOrderResponseDto;
 
 export const zQrControllerGeneratePaymentQrBody = zGeneratePaymentQrDto;
 
@@ -7861,6 +8796,50 @@ export const zBusinessControllerUpdateSettingsBody = zUpdateBusinessSettingsDto;
 export const zBusinessControllerUpdateSettingsPath = z.object({
     businessId: z.string()
 });
+
+export const zSupplierControllerListPath = z.object({
+    businessId: z.string()
+});
+
+export const zSupplierControllerListQuery = z.object({
+    q: z.string().max(100).optional(),
+    status: z.string().optional(),
+    limit: z.string().optional(),
+    offset: z.string().optional()
+});
+
+export const zSupplierControllerListResponse = zSupplierListResponseDto;
+
+export const zSupplierControllerCreateBody = zCreateSupplierDto;
+
+export const zSupplierControllerCreatePath = z.object({
+    businessId: z.string()
+});
+
+export const zSupplierControllerCreateResponse = zSupplierResponseDto;
+
+export const zSupplierControllerRemovePath = z.object({
+    businessId: z.string(),
+    id: z.string()
+});
+
+export const zSupplierControllerRemoveResponse = z.void();
+
+export const zSupplierControllerGetPath = z.object({
+    businessId: z.string(),
+    id: z.string()
+});
+
+export const zSupplierControllerGetResponse = zSupplierResponseDto;
+
+export const zSupplierControllerUpdateBody = zUpdateSupplierDto;
+
+export const zSupplierControllerUpdatePath = z.object({
+    businessId: z.string(),
+    id: z.string()
+});
+
+export const zSupplierControllerUpdateResponse = zSupplierResponseDto;
 
 export const zTableControllerFindAllPath = z.object({
     businessId: z.string()

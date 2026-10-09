@@ -1,6 +1,11 @@
 // Load the real PaymentService + CashDrawerService against the in-memory
 // money db. Heavy barrels are stubbed; invoice numbering is the real pure
 // allocator (src/modules/tax/utils/invoice-number) on the fake db.
+// payment.service imports RefundRestockService from the inventory barrel,
+// which loads controllers/guards the stubbed src/lib/common lacks.
+jest.mock('src/modules/inventory', () => ({
+  RefundRestockService: class RefundRestockService {},
+}));
 jest.mock('src/modules/tax', () => ({ TaxService: class TaxService {} }));
 jest.mock('src/modules/cash-drawer', () => ({
   CashDrawerService: class CashDrawerService {},

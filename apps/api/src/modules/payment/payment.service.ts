@@ -78,6 +78,11 @@ import {
 import type { Payment, Prisma, Refund } from '@prisma/client';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { randomUUID } from 'crypto';
+import {
+  RefundRestockService,
+  type RestockRequest,
+} from 'src/modules/inventory';
+import type { CatalogStockStateChange } from 'src/lib/events/inventory.events';
 import { CronLock } from 'src/lib/locks';
 import { RazorpayService } from './razorpay/razorpay.service';
 import { StripeGateway } from './gateways/stripe.gateway';
@@ -143,7 +148,23 @@ function refundFingerprint(paymentId: string, dto: ProcessRefundDto): string {
     amount: Number(dto.amount).toFixed(2),
     refundMethod: dto.refundMethod,
     reason: dto.reason ?? '',
+    // Only when sent, so keys minted before restock existed still match.
+    ...(dto.restock?.length && {
+      restock: [...dto.restock]
+        .map((r) => `${r.orderLineId}:${r.qty}`)
+        .sort()
+        .join(','),
+    }),
   });
+}
+
+/** The restock request stored on a refund row (null = none). */
+function restockOf(value: unknown): RestockRequest[] {
+  return Array.isArray(value)
+    ? (value as RestockRequest[]).filter(
+        (r) => r && typeof r.orderLineId === 'string' && Number(r.qty) > 0,
+      )
+    : [];
 }
 
 @Injectable()
@@ -157,7 +178,36 @@ export class PaymentService {
     @Optional() private readonly razorpayService?: RazorpayService,
     @Optional() private readonly stripeGateway?: StripeGateway,
     @Optional() private readonly eventEmitter?: EventEmitter2,
+    @Optional() private readonly restock?: RefundRestockService,
   ) {}
+
+  /**
+   * Return to stock (BE-INV-19), inside the refund's transaction. Without
+   * the inventory module wired (unit specs), a restock request is refused
+   * rather than silently dropped.
+   */
+  private async postRestock(
+    tx: Prisma.TransactionClient,
+    businessId: string,
+    input: {
+      orderId: string;
+      orderNumber?: string | null;
+      refundId: string;
+      requests: readonly RestockRequest[];
+      performedById: string;
+      lenient?: boolean;
+    },
+  ): Promise<CatalogStockStateChange[]> {
+    if (!input.requests.length) return [];
+    if (!this.restock) {
+      // A completing gateway refund is recorded whatever happens to stock.
+      if (input.lenient) return [];
+      throw new ServiceUnavailableException(
+        'Stock returns are not available right now. Nothing was refunded.',
+      );
+    }
+    return this.restock.post(tx, businessId, input);
+  }
 
   /** BE-ORD-03: tell open order screens, after the write committed. */
   private notifyOrderChanged(
@@ -1051,6 +1101,7 @@ export class PaymentService {
 
     let outcome: Awaited<ReturnType<PaymentService['applyRefund']>> & {
       drawerRecorded?: boolean;
+      stockStates?: CatalogStockStateChange[];
     };
     try {
       outcome = await this.prisma.$transaction(async (tx) => {
@@ -1105,7 +1156,21 @@ export class PaymentService {
             creditNoteAmount: applied.creditNoteAmount,
             clientKey: clientKey.key,
             clientKeyHash: clientKey.hash,
+            ...(dto.restock?.length && {
+              restock: dto.restock.map((r) => ({
+                orderLineId: r.orderLineId,
+                qty: r.qty,
+              })) as object[],
+            }),
           },
+        });
+        // Return to stock in the same transaction (BE-INV-19).
+        const stockStates = await this.postRestock(tx, businessId, {
+          orderId: payment.orderId,
+          orderNumber: payment.orderNumber,
+          refundId: entry.id,
+          requests: dto.restock ?? [],
+          performedById: staffId,
         });
 
         // Money handed back in cash leaves the drawer — keyed on how it was
@@ -1129,7 +1194,7 @@ export class PaymentService {
             tx,
           );
         }
-        return { ...applied, drawerRecorded };
+        return { ...applied, drawerRecorded, stockStates };
       });
     } catch (error) {
       // A concurrent send of the same key committed first (it held the order
@@ -1154,6 +1219,9 @@ export class PaymentService {
       throw error;
     }
     this.notifyOrderChanged(businessId, { orderId: target.orderId }, 'refund');
+    if (outcome.stockStates?.length) {
+      this.restock?.emit(businessId, outcome.stockStates);
+    }
 
     return {
       message: 'Refund processed successfully',
@@ -1335,6 +1403,16 @@ export class PaymentService {
         );
         if (pendingAmount > 0) throw PaymentService.refundInProgress();
         PaymentService.assertRefundable(payment, 0, dto.amount);
+        // Refuse a bad restock before anything goes to the gateway; it is
+        // posted when the refund completes.
+        if (dto.restock?.length) {
+          if (!this.restock) {
+            throw new ServiceUnavailableException(
+              'Stock returns are not available right now. Nothing was refunded.',
+            );
+          }
+          await this.restock.plan(tx, businessId, orderId, dto.restock);
+        }
 
         // Deterministic per attempt; failed attempts keep their row, so a
         // retry after a refusal gets a fresh key (Stripe caches the refusal
@@ -1357,6 +1435,12 @@ export class PaymentService {
             idempotencyKey,
             clientKey: clientKey.key,
             clientKeyHash: clientKey.hash,
+            ...(dto.restock?.length && {
+              restock: dto.restock.map((r) => ({
+                orderLineId: r.orderLineId,
+                qty: r.qty,
+              })) as object[],
+            }),
             // This request holds the lease while it calls the gateway.
             resumeLeaseUntil: new Date(Date.now() + REFUND_LEASE_MS),
           },
@@ -1662,8 +1746,21 @@ export class PaymentService {
         where: { id: refund.id, restaurantId: businessId },
         data: { creditNoteAmount: applied.creditNoteAmount },
       });
-      return { ...applied, alreadyFinalised: false };
+      // The stock this refund returns, now that the money has gone back.
+      const stockStates = await this.postRestock(tx, businessId, {
+        orderId: payment.orderId,
+        orderNumber: locked.orderNumber,
+        refundId: refund.id,
+        requests: restockOf(refund.restock),
+        performedById: refund.refundedBy,
+        // The money has gone back: stock never vetoes recording it.
+        lenient: true,
+      });
+      return { ...applied, alreadyFinalised: false, stockStates };
     });
+    if ('stockStates' in outcome && outcome.stockStates?.length) {
+      this.restock?.emit(businessId, outcome.stockStates);
+    }
 
     return {
       message: 'Refund processed successfully',

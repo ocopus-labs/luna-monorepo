@@ -136,6 +136,9 @@ export class UsedInRowDto {
   optionId: string | null;
   optionName: string | null;
   mode: string;
+  /** A prep item made from this ingredient (owner `prep_item`). */
+  prepItemId: string | null;
+  prepItemName: string | null;
   qty: string;
   unit: string;
   qtyBase: string;
@@ -171,7 +174,40 @@ export class InventorySettingsResponseDto {
   requireApprovalOutsideTolerance: boolean;
   blindCountsForStaff: boolean;
   receivingToleranceEnforced: boolean;
+  receivingTolerancePct: number;
+  receivingOverMaxPct: number;
+  prepYieldTolerancePct: number;
+  varianceTargetPct: number;
+  ownerNotifyValue: number;
+  /** Business overrides only; a group left out uses the §9.2 default. */
+  tolerances: ToleranceSettingsResponseDto;
   version: number;
+}
+
+export class ToleranceSettingResponseDto {
+  pct: number;
+  absBase: number;
+}
+
+export class ToleranceSettingsResponseDto {
+  vegetables?: ToleranceSettingResponseDto;
+  fruits?: ToleranceSettingResponseDto;
+  meat?: ToleranceSettingResponseDto;
+  seafood?: ToleranceSettingResponseDto;
+  dairy?: ToleranceSettingResponseDto;
+  raw_materials?: ToleranceSettingResponseDto;
+  spices?: ToleranceSettingResponseDto;
+  condiments?: ToleranceSettingResponseDto;
+  beverages?: ToleranceSettingResponseDto;
+  prep?: ToleranceSettingResponseDto;
+  count_items?: ToleranceSettingResponseDto;
+  packaging?: ToleranceSettingResponseDto;
+  cleaning?: ToleranceSettingResponseDto;
+  equipment?: ToleranceSettingResponseDto;
+  retail?: ToleranceSettingResponseDto;
+  professional?: ToleranceSettingResponseDto;
+  consumables?: ToleranceSettingResponseDto;
+  other?: ToleranceSettingResponseDto;
 }
 
 // ── Recipes ────────────────────────────────────────────────────────────
@@ -278,8 +314,12 @@ export class RecomputeAvailabilityResponseDto {
 
 export class ScanReceiveResponseDto {
   message: string;
+  /** Scans posted. */
   received: number;
+  /** Barcodes with no active item ("No item found for barcode: …"). */
   errors: string[];
+  /** A retry with the same key: nothing new was posted. */
+  idempotentReplay?: boolean;
 }
 
 export class InventoryMessageResponseDto {

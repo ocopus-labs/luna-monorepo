@@ -72,7 +72,7 @@
     data-save-bar
   >
     <p
-      class="mr-auto min-w-0 flex-1 basis-full text-sm sm:basis-60 leading-5 text-pretty {conflicts.length
+      class="mr-auto min-w-0 flex-1 basis-full text-sm leading-5 text-pretty sm:basis-60 {conflicts.length
         ? 'text-warning-soft-foreground'
         : 'text-muted-foreground'}"
       aria-live="polite"

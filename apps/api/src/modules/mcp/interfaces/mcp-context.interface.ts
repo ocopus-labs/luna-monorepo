@@ -1,7 +1,11 @@
 import { OrderService } from 'src/modules/order';
 import { MenuService } from 'src/modules/menu';
 import { TableService } from 'src/modules/table';
-import { InventoryService } from 'src/modules/inventory';
+import {
+  CountService,
+  InventoryService,
+  VarianceService,
+} from 'src/modules/inventory';
 import { PaymentService } from 'src/modules/payment';
 import { AnalyticsService } from 'src/modules/analytics';
 import { TeamService } from 'src/modules/team';
@@ -75,6 +79,9 @@ export interface McpContext {
   menuService: MenuService;
   tableService: TableService;
   inventoryService: InventoryService;
+  /** Stock counts and the variance report (phase B). */
+  countService?: CountService;
+  varianceService?: VarianceService;
   paymentService: PaymentService;
   analyticsService: AnalyticsService;
   teamService: TeamService;

@@ -47,7 +47,9 @@
     {:else if reason === 'disabled'}
       <EmptyState
         icon="store"
-        title={mode === 'table' ? 'Ordering from the table isn’t available here' : 'Online ordering isn’t available right now'}
+        title={mode === 'table'
+          ? 'Ordering from the table isn’t available here'
+          : 'Online ordering isn’t available right now'}
         description={mode === 'table'
           ? 'Please order with the staff.'
           : 'You can still visit or call the restaurant.'}

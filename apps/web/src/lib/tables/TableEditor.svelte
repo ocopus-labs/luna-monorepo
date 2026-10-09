@@ -1,7 +1,18 @@
 <script lang="ts">
   import { ApiError, toPresentedError, type TableInput, type TableView } from '@ocopus/client-core';
   import { TABLE_LIMITS, TABLE_SHAPES, TURN_TIMES } from '@ocopus/domain';
-  import { Button, ConfirmDialog, Field, IconButton, Input, QuantityStepper, SegmentedControl, Select, Switch, cn } from '@ocopus/ui';
+  import {
+    Button,
+    ConfirmDialog,
+    Field,
+    IconButton,
+    Input,
+    QuantityStepper,
+    SegmentedControl,
+    Select,
+    Switch,
+    cn,
+  } from '@ocopus/ui';
 
   /**
    * The table editor (TBL-FR-10, -12, -14; brief §4.5): one form for add and
@@ -40,8 +51,14 @@
     number: t?.number ?? defaults.number,
     name: t?.name ?? defaults.number,
     capacity: t?.capacity ?? 4,
-    shape: ((t?.shape as Draft['shape']) ?? 'square'),
-    section: t ? (t.section === 'Floor' ? '' : t.section) : defaults.section === 'Floor' ? '' : defaults.section,
+    shape: (t?.shape as Draft['shape']) ?? 'square',
+    section: t
+      ? t.section === 'Floor'
+        ? ''
+        : t.section
+      : defaults.section === 'Floor'
+        ? ''
+        : defaults.section,
     reservable: t?.reservable ?? true,
     turn: String(t?.turnMin ?? 90),
     minParty: t?.minParty ? String(t.minParty) : '',
@@ -92,17 +109,29 @@
       });
     } catch (failure) {
       const message = toPresentedError(failure).message;
-      if (failure instanceof ApiError && (failure.status === 409 || /number/i.test(message))) errors = { number: message };
+      if (failure instanceof ApiError && (failure.status === 409 || /number/i.test(message)))
+        errors = { number: message };
       else errors = { form: message };
     }
   }
 </script>
 
-<form class="flex h-full min-h-0 flex-col" onsubmit={save} novalidate aria-label={table ? `Edit ${table.name}` : 'Add a table'}>
+<form
+  class="flex h-full min-h-0 flex-col"
+  onsubmit={save}
+  novalidate
+  aria-label={table ? `Edit ${table.name}` : 'Add a table'}
+>
   <header class="flex items-start justify-between gap-3 border-b px-5 pt-5 pb-4">
     <div class="flex flex-col gap-0.5">
-      <h2 class="text-[1.25rem] leading-7 font-semibold text-foreground">{table ? `Edit ${table.name}` : 'New table'}</h2>
-      <p class="text-[0.8125rem] text-muted-foreground">{table ? 'Changes save when you press Save.' : 'It appears in a free spot; drag it into place.'}</p>
+      <h2 class="text-[1.25rem] leading-7 font-semibold text-foreground">
+        {table ? `Edit ${table.name}` : 'New table'}
+      </h2>
+      <p class="text-[0.8125rem] text-muted-foreground">
+        {table
+          ? 'Changes save when you press Save.'
+          : 'It appears in a free spot; drag it into place.'}
+      </p>
     </div>
     <IconButton label="Close" icon="close" onclick={onClose} />
   </header>
@@ -123,13 +152,23 @@
       </Field.Root>
       <Field.Root>
         <Field.Label>Name</Field.Label>
-        <Input bind:value={draft.name} autocomplete="off" maxlength={120} aria-invalid={errors.name ? 'true' : undefined} oninput={() => (nameTouched = true)} />
+        <Input
+          bind:value={draft.name}
+          autocomplete="off"
+          maxlength={120}
+          aria-invalid={errors.name ? 'true' : undefined}
+          oninput={() => (nameTouched = true)}
+        />
         {#if errors.name}<Field.Error>{errors.name}</Field.Error>{/if}
       </Field.Root>
     </div>
     {#if numberChanged && table?.qr}
-      <p class="rounded-xl bg-warning-soft px-3 py-2.5 text-[0.8125rem] text-warning-soft-foreground" role="note">
-        Printed QR codes show the table number in their link. They keep working, but reprint them so guests see {draft.number.trim() || 'the new number'}.
+      <p
+        class="rounded-xl bg-warning-soft px-3 py-2.5 text-[0.8125rem] text-warning-soft-foreground"
+        role="note"
+      >
+        Printed QR codes show the table number in their link. They keep working, but reprint them so
+        guests see {draft.number.trim() || 'the new number'}.
       </p>
     {/if}
     <Field.Root>
@@ -161,7 +200,12 @@
     </Field.Root>
     <Field.Root>
       <Field.Label>Section</Field.Label>
-      <Input bind:value={draft.section} placeholder="Main hall, Patio…" autocomplete="off" maxlength={40} />
+      <Input
+        bind:value={draft.section}
+        placeholder="Main hall, Patio…"
+        autocomplete="off"
+        maxlength={40}
+      />
       {#if sections.length}
         <div class="flex flex-wrap gap-1.5 pt-1">
           {#each sections.filter((s) => s !== 'Floor') as s (s)}
@@ -180,12 +224,23 @@
       <Field.Label>Turn time</Field.Label>
       <Select
         bind:value={draft.turn}
-        options={TURN_TIMES.map((m) => ({ value: String(m), label: m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}` }))}
+        options={TURN_TIMES.map((m) => ({
+          value: String(m),
+          label: m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`,
+        }))}
       />
-      <Field.Description>How long a party usually stays. The seated tile warns after this.</Field.Description>
+      <Field.Description
+        >How long a party usually stays. The seated tile warns after this.</Field.Description
+      >
     </Field.Root>
     <div class="flex flex-col gap-3 border-t pt-4">
-      <Button type="button" variant="ghost" class="-ml-3 self-start" aria-expanded={rules} onclick={() => (rules = !rules)}>
+      <Button
+        type="button"
+        variant="ghost"
+        class="-ml-3 self-start"
+        aria-expanded={rules}
+        onclick={() => (rules = !rules)}
+      >
         Booking rules
       </Button>
       {#if rules}
@@ -196,16 +251,32 @@
         <div class="grid grid-cols-2 gap-3">
           <Field.Root>
             <Field.Label>Smallest party</Field.Label>
-            <Input type="number" inputmode="numeric" min={1} max={50} bind:value={draft.minParty} placeholder="Any" />
+            <Input
+              type="number"
+              inputmode="numeric"
+              min={1}
+              max={50}
+              bind:value={draft.minParty}
+              placeholder="Any"
+            />
           </Field.Root>
           <Field.Root>
             <Field.Label>Largest party</Field.Label>
-            <Input type="number" inputmode="numeric" min={1} max={50} bind:value={draft.maxParty} placeholder="Any" />
+            <Input
+              type="number"
+              inputmode="numeric"
+              min={1}
+              max={50}
+              bind:value={draft.maxParty}
+              placeholder="Any"
+            />
           </Field.Root>
         </div>
       {/if}
     </div>
-    {#if errors.form}<p role="alert" class="text-[0.8125rem] text-destructive">{errors.form}</p>{/if}
+    {#if errors.form}<p role="alert" class="text-[0.8125rem] text-destructive">
+        {errors.form}
+      </p>{/if}
   </div>
   <footer class="flex items-center gap-2 border-t px-5 py-4">
     {#if table && canDelete && onDelete}
@@ -220,7 +291,9 @@
     {/if}
     <span class="flex-1"></span>
     <Button type="button" variant="outline" size="touch" onclick={onClose}>Cancel</Button>
-    <Button type="submit" size="touch" disabled={busy} aria-busy={busy}>{busy ? 'Saving…' : table ? 'Save' : 'Add table'}</Button>
+    <Button type="submit" size="touch" disabled={busy} aria-busy={busy}
+      >{busy ? 'Saving…' : table ? 'Save' : 'Add table'}</Button
+    >
   </footer>
 </form>
 

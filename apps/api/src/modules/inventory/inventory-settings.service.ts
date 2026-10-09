@@ -12,7 +12,7 @@ import {
   readSettingsForUpdate,
 } from 'src/lib/common/utils/business-settings.util';
 import { emitCatalogStockState } from 'src/lib/events/inventory.events';
-import type { UpdateInventorySettingsDto } from './dto';
+import type { ToleranceSettingDto, UpdateInventorySettingsDto } from './dto';
 import { StockAvailabilityService } from './stock-availability.service';
 
 /**
@@ -48,7 +48,7 @@ export class InventorySettingsService {
     userId: string,
     context?: { ipAddress?: string; userAgent?: string },
   ): Promise<InventorySettings & { version: number }> {
-    const { expectedVersion, availability, ...rest } = input;
+    const { expectedVersion, availability, tolerances, ...rest } = input;
     const { next, version, changes } = await this.prisma.$transaction(
       async (tx) => {
         const settings = await readSettingsForUpdate(tx, restaurantId);
@@ -68,6 +68,20 @@ export class InventorySettingsService {
                 ),
               ),
             },
+            // A group sent replaces it; null goes back to the default.
+            tolerances: Object.fromEntries(
+              Object.entries({
+                ...current.tolerances,
+                ...Object.fromEntries(
+                  Object.entries(tolerances ?? {})
+                    .filter(([, v]) => v !== undefined)
+                    .map(([g, v]) => {
+                      const t = v as ToleranceSettingDto | null;
+                      return [g, t ? { pct: t.pct, absBase: t.absBase } : null];
+                    }),
+                ),
+              }).filter(([, v]) => v !== null),
+            ),
           },
         });
         const diff: Record<string, { from: unknown; to: unknown }> = {};
@@ -79,6 +93,18 @@ export class InventorySettingsService {
                   from: current.availability[c],
                   to: next.availability[c],
                 };
+              }
+            }
+          } else if (k === 'tolerances') {
+            const groups = new Set([
+              ...Object.keys(current.tolerances),
+              ...Object.keys(next.tolerances),
+            ]) as Set<keyof InventorySettings['tolerances']>;
+            for (const g of groups) {
+              const a = current.tolerances[g] ?? null;
+              const b = next.tolerances[g] ?? null;
+              if (JSON.stringify(a) !== JSON.stringify(b)) {
+                diff[`tolerances.${g}`] = { from: a, to: b };
               }
             }
           } else if (current[k] !== next[k]) {

@@ -605,6 +605,8 @@ export interface RefundInput {
   readonly gateway: string | null;
   readonly reason: string;
   readonly idempotencyKey: string;
+  /** "Return to stock" (inventory BE-INV-19): order lines put back on the shelf. */
+  readonly restock?: readonly { orderLineId: string; qty: number }[];
 }
 
 /** Body for `POST …/payments/:id/refund` (ORD-FR-32, -36). "Original" means the gateway itself. */
@@ -618,6 +620,7 @@ export function refundBody(input: RefundInput) {
     refundMethod,
     ...(input.reason.trim() ? { reason: input.reason.trim() } : {}),
     idempotencyKey: input.idempotencyKey,
+    ...(input.restock?.length ? { restock: input.restock.map((r) => ({ ...r })) } : {}),
   };
 }
 

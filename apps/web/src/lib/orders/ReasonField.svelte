@@ -12,7 +12,13 @@
     max: number;
     disabled?: boolean;
   }
-  let { value = $bindable(''), label = 'Reason (optional)', chips, max, disabled = false }: Props = $props();
+  let {
+    value = $bindable(''),
+    label = 'Reason (optional)',
+    chips,
+    max,
+    disabled = false,
+  }: Props = $props();
 </script>
 
 <Field.Root>

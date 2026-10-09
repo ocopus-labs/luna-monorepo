@@ -4,6 +4,7 @@ import {
   can,
   canSeeStockCost,
   canManageInventory,
+  canCloseLineShort,
   type RouteRef,
 } from '@ocopus/domain';
 import { capabilityContext } from '$lib/nav/tenant-nav';
@@ -35,6 +36,23 @@ export function inventoryAccess(context: BusinessContext): InventoryAccess {
     settings: check(businessRoute('inventory/settings', 'PUT')).allowed,
     editRecipes: check(businessRoute('menu/items/:itemId/recipe', 'PUT')).allowed,
     canEnableFeature: can(ctx, { route: businessRoute('features/enable', 'POST') }).allowed,
+    counts: check(businessRoute('inventory/counts')).allowed,
+    startCount: check(businessRoute('inventory/counts', 'POST')).allowed,
+    enterCount: check(businessRoute('inventory/counts/:countId/lines', 'PATCH')).allowed,
+    postCount: check(businessRoute('inventory/counts/:countId/post', 'POST')).allowed,
+    variance: check(businessRoute('inventory/variance')).allowed,
+    wastage: check(businessRoute('inventory/wastage')).allowed,
+    purchaseOrders: check(businessRoute('purchase-orders')).allowed,
+    managePurchasing: check(businessRoute('purchase-orders', 'POST')).allowed,
+    receive: check(businessRoute('purchase-orders/:id/receive', 'POST')).allowed,
+    closeShort:
+      check(businessRoute('purchase-orders/:id/receive', 'POST')).allowed &&
+      canCloseLineShort(context.role),
+    suppliers: check(businessRoute('suppliers')).allowed,
+    manageSuppliers: check(businessRoute('suppliers', 'POST')).allowed,
+    prep: check(businessRoute('inventory/prep/items')).allowed,
+    produce: check(businessRoute('inventory/:id/produce', 'POST')).allowed,
+    editPrepRecipe: check(businessRoute('inventory/:id/recipe', 'PUT')).allowed,
   };
 }
 

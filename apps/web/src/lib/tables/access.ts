@@ -32,7 +32,11 @@ export interface TablesAccess {
     readonly write: boolean;
     readonly remove: boolean;
   };
-  readonly waitlist: { readonly read: boolean; readonly reason: CapabilityReason | null; readonly write: boolean };
+  readonly waitlist: {
+    readonly read: boolean;
+    readonly reason: CapabilityReason | null;
+    readonly write: boolean;
+  };
 }
 
 export interface TablesPage {

@@ -36,7 +36,9 @@
     class: className,
   }: Props = $props();
 
-  const verb = $derived(nextOrderVerb({ status: order.status, orderType: order.orderType, items: order.lines }));
+  const verb = $derived(
+    nextOrderVerb({ status: order.status, orderType: order.orderType, items: order.lines }),
+  );
   const LABEL = { start: 'Start', serve: 'Serve', complete: 'Complete' } as const;
   let busy = $state(false);
   let confirmOpen = $state(false);
@@ -81,7 +83,9 @@
   <ConfirmDialog
     bind:open={confirmOpen}
     title="{money(order.balanceDueMinor, order.currency)} is still due"
-    description="Order {shortNumber(order)} hasn't been paid in full. Take the payment first, or complete it unpaid."
+    description="Order {shortNumber(
+      order,
+    )} hasn't been paid in full. Take the payment first, or complete it unpaid."
     confirmLabel="Complete unpaid"
     secondaryLabel={onTakePayment ? 'Take payment' : undefined}
     onSecondary={onTakePayment ? () => onTakePayment?.(order) : undefined}

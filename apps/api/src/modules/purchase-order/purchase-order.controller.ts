@@ -1,248 +1,254 @@
 import {
-  Controller,
-  Post,
-  Get,
-  Patch,
   Body,
+  Controller,
+  Get,
   Param,
+  Patch,
+  Post,
   Query,
   Req,
-  Logger,
   UsePipes,
   ValidationPipe,
 } from '@nestjs/common';
+import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
 import { Session } from '@thallesp/nestjs-better-auth';
-import { PurchaseOrderService } from './purchase-order.service';
-import {
-  CreatePurchaseOrderDto,
-  ReceiveItemsDto,
-  CreateAutoReorderRuleDto,
-} from './dto';
+import { canSeeStockCost } from '@ocopus/domain';
 import {
   BusinessRoles,
+  clampPagination,
   RequireBusinessFeature,
   Sanitize,
-  clampPagination,
   UserSession,
 } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
-import { canSeeStockCost } from '@ocopus/domain';
+import {
+  PurchaseOrderService,
+  type PurchaseActor,
+} from './purchase-order.service';
+import {
+  AutoReorderRuleListResponseDto,
+  AutoReorderRuleResponseDto,
+  CreateAutoReorderRuleDto,
+  CreatePurchaseOrderDto,
+  PurchaseOrderListQueryDto,
+  PurchaseOrderListResponseDto,
+  PurchaseOrderResponseDto,
+  ReceiveItemsDto,
+  ReceivePurchaseOrderResponseDto,
+  SendPurchaseOrderDto,
+  UpdatePurchaseOrderDto,
+} from './dto';
 
-/**
- * PO prices are costs (D19): STAFF read quantities and status only.
- */
-function withoutCosts<
-  T extends { totalAmount: unknown; items: Array<{ unitPrice: unknown }> },
->(po: T, canSeeCost: boolean): T {
-  if (canSeeCost) return po;
-  return {
-    ...po,
-    totalAmount: null,
-    items: po.items.map((i) => ({ ...i, unitPrice: null })),
-  };
+const MANAGERS = [
+  USER_ROLES.SUPER_ADMIN,
+  USER_ROLES.RESTAURANT_OWNER,
+  USER_ROLES.FRANCHISE_OWNER,
+  USER_ROLES.MANAGER,
+] as const;
+
+interface PoRequest {
+  ip?: string;
+  headers?: Record<string, string | string[] | undefined>;
+  businessUser?: { role?: string | null };
 }
 
+const actorOf = (session: UserSession, req: PoRequest): PurchaseActor => ({
+  userId: session.user.id,
+  name: session.user.name || 'Unknown',
+  role: req?.businessUser?.role ?? null,
+  context: {
+    ipAddress: req?.ip,
+    userAgent: req?.headers?.['user-agent'] as string | undefined,
+  },
+});
+
+const seesCost = (req: PoRequest) => canSeeStockCost(req?.businessUser?.role);
+
+/**
+ * Purchase orders (PRD 09 §5.3, inventory-brief §3, §5.7). Reads for any
+ * member (STAFF without prices, D19); create, edit, send, cancel and rules
+ * MGR+; receive MGR+ and STAFF (D14: STAFF only against a sent PO, which is
+ * the only kind that can be received). Uncached (BE-INV-11).
+ */
 @Controller('business/:businessId/purchase-orders')
-@UsePipes(new ValidationPipe({ transform: true }))
+@UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 @Sanitize()
 @RequireBusinessFeature('inventory')
 export class PurchaseOrderController {
-  private readonly logger = new Logger(PurchaseOrderController.name);
-
   constructor(private purchaseOrderService: PurchaseOrderService) {}
 
   @Post()
-  @BusinessRoles(
-    USER_ROLES.RESTAURANT_OWNER,
-    USER_ROLES.FRANCHISE_OWNER,
-    USER_ROLES.MANAGER,
-  )
+  @BusinessRoles(...MANAGERS)
+  @ApiCreatedResponse({ type: PurchaseOrderResponseDto })
   async create(
     @Param('businessId') businessId: string,
     @Body() dto: CreatePurchaseOrderDto,
     @Session() session: UserSession,
-    @Req() req: any,
-  ) {
-    const po = await this.purchaseOrderService.create(
+    @Req() req: PoRequest,
+  ): Promise<PurchaseOrderResponseDto> {
+    const result = await this.purchaseOrderService.create(
       businessId,
       dto,
-      session.user.id,
-      {
-        ipAddress: req.ip,
-        userAgent: req.headers['user-agent'],
-      },
+      actorOf(session, req),
     );
-
     return {
-      message: 'Purchase order created successfully',
-      purchaseOrder: po,
+      message:
+        result.purchaseOrder.status === 'sent'
+          ? 'Purchase order saved and sent'
+          : 'Purchase order saved as a draft',
+      ...result,
     };
   }
 
-  /** Uncached (BE-INV-11): a receive must show on the next read. */
   @Get()
+  @ApiOkResponse({ type: PurchaseOrderListResponseDto })
   async findAll(
     @Param('businessId') businessId: string,
-    @Req() req: { businessUser?: { role?: string | null } },
-    @Query('status') status?: string,
-    @Query('limit') limit?: string,
-    @Query('offset') offset?: string,
-  ) {
-    const pagination = clampPagination(limit, offset);
-    const result = await this.purchaseOrderService.findAll(businessId, {
-      status,
-      limit: pagination.limit,
-      offset: pagination.offset,
-    });
-    const see = canSeeStockCost(req?.businessUser?.role);
-    return {
-      ...result,
-      orders: result.orders.map((o) => withoutCosts(o, see)),
-    };
+    @Req() req: PoRequest,
+    @Query() query: PurchaseOrderListQueryDto,
+  ): Promise<PurchaseOrderListResponseDto> {
+    const pagination = clampPagination(query.limit, query.offset);
+    return this.purchaseOrderService.findAll(
+      businessId,
+      {
+        status: query.status,
+        supplierId: query.supplierId,
+        source: query.source,
+        q: query.q,
+        inventoryItemId: query.inventoryItemId,
+        limit: pagination.limit,
+        offset: pagination.offset,
+      },
+      seesCost(req),
+    );
   }
 
   @Get('auto-reorder/rules')
-  @BusinessRoles(
-    USER_ROLES.RESTAURANT_OWNER,
-    USER_ROLES.FRANCHISE_OWNER,
-    USER_ROLES.MANAGER,
-  )
-  async getAutoReorderRules(@Param('businessId') businessId: string) {
-    const rules =
-      await this.purchaseOrderService.findAutoReorderRules(businessId);
-    return { rules };
+  @BusinessRoles(...MANAGERS)
+  @ApiOkResponse({ type: AutoReorderRuleListResponseDto })
+  async getAutoReorderRules(
+    @Param('businessId') businessId: string,
+  ): Promise<AutoReorderRuleListResponseDto> {
+    return {
+      rules: await this.purchaseOrderService.findAutoReorderRules(businessId),
+    };
   }
 
   @Post('auto-reorder/rules')
-  @BusinessRoles(
-    USER_ROLES.RESTAURANT_OWNER,
-    USER_ROLES.FRANCHISE_OWNER,
-    USER_ROLES.MANAGER,
-  )
+  @BusinessRoles(...MANAGERS)
+  @ApiCreatedResponse({ type: AutoReorderRuleResponseDto })
   async createAutoReorderRule(
     @Param('businessId') businessId: string,
     @Body() dto: CreateAutoReorderRuleDto,
     @Session() session: UserSession,
-    @Req() req: any,
-  ) {
+    @Req() req: PoRequest,
+  ): Promise<AutoReorderRuleResponseDto> {
     const rule = await this.purchaseOrderService.upsertAutoReorderRule(
       businessId,
       dto,
-      session.user.id,
-      {
-        ipAddress: req.ip,
-        userAgent: req.headers['user-agent'],
-      },
+      actorOf(session, req),
     );
-
-    return {
-      message: 'Auto-reorder rule saved successfully',
-      rule,
-    };
+    return { message: 'Auto-reorder rule saved', rule };
   }
 
   @Get(':id')
+  @ApiOkResponse({ type: PurchaseOrderResponseDto })
   async findById(
     @Param('businessId') businessId: string,
     @Param('id') id: string,
-    @Req() req: { businessUser?: { role?: string | null } },
-  ) {
-    const purchaseOrder = await this.purchaseOrderService.findById(
-      businessId,
-      id,
-    );
+    @Req() req: PoRequest,
+  ): Promise<PurchaseOrderResponseDto> {
     return {
-      purchaseOrder: withoutCosts(
-        purchaseOrder,
-        canSeeStockCost(req?.businessUser?.role),
+      purchaseOrder: await this.purchaseOrderService.findById(
+        businessId,
+        id,
+        seesCost(req),
+      ),
+    };
+  }
+
+  @Patch(':id')
+  @BusinessRoles(...MANAGERS)
+  @ApiOkResponse({ type: PurchaseOrderResponseDto })
+  async update(
+    @Param('businessId') businessId: string,
+    @Param('id') id: string,
+    @Body() dto: UpdatePurchaseOrderDto,
+    @Session() session: UserSession,
+    @Req() req: PoRequest,
+  ): Promise<PurchaseOrderResponseDto> {
+    return {
+      message: 'Draft saved',
+      purchaseOrder: await this.purchaseOrderService.update(
+        businessId,
+        id,
+        dto,
+        actorOf(session, req),
       ),
     };
   }
 
   @Patch(':id/send')
-  @BusinessRoles(
-    USER_ROLES.RESTAURANT_OWNER,
-    USER_ROLES.FRANCHISE_OWNER,
-    USER_ROLES.MANAGER,
-  )
+  @BusinessRoles(...MANAGERS)
+  @ApiOkResponse({ type: PurchaseOrderResponseDto })
   async markSent(
     @Param('businessId') businessId: string,
     @Param('id') id: string,
+    @Body() dto: SendPurchaseOrderDto,
     @Session() session: UserSession,
-    @Req() req: any,
-  ) {
-    const purchaseOrder = await this.purchaseOrderService.markSent(
-      businessId,
-      id,
-      session.user.id,
-      {
-        ipAddress: req.ip,
-        userAgent: req.headers['user-agent'],
-      },
-    );
-
+    @Req() req: PoRequest,
+  ): Promise<PurchaseOrderResponseDto> {
     return {
       message: 'Purchase order marked as sent',
-      purchaseOrder,
+      purchaseOrder: await this.purchaseOrderService.markSent(
+        businessId,
+        id,
+        actorOf(session, req),
+        dto?.supplierId,
+      ),
     };
   }
 
   @Post(':id/receive')
-  @BusinessRoles(
-    USER_ROLES.RESTAURANT_OWNER,
-    USER_ROLES.FRANCHISE_OWNER,
-    USER_ROLES.MANAGER,
-  )
+  @BusinessRoles(...MANAGERS, USER_ROLES.STAFF)
+  @ApiCreatedResponse({ type: ReceivePurchaseOrderResponseDto })
   async receiveItems(
     @Param('businessId') businessId: string,
     @Param('id') id: string,
     @Body() dto: ReceiveItemsDto,
     @Session() session: UserSession,
-    @Req() req: any,
-  ) {
-    const purchaseOrder = await this.purchaseOrderService.receiveItems(
+    @Req() req: PoRequest,
+  ): Promise<ReceivePurchaseOrderResponseDto> {
+    const result = await this.purchaseOrderService.receiveItems(
       businessId,
       id,
       dto,
-      session.user.id,
-      session.user.name || 'Unknown',
-      {
-        ipAddress: req.ip,
-        userAgent: req.headers['user-agent'],
-      },
+      actorOf(session, req),
     );
-
     return {
-      message: 'Items received successfully',
-      purchaseOrder,
+      message: result.idempotentReplay
+        ? 'Already received'
+        : 'Delivery received',
+      ...result,
     };
   }
 
   @Patch(':id/cancel')
-  @BusinessRoles(
-    USER_ROLES.RESTAURANT_OWNER,
-    USER_ROLES.FRANCHISE_OWNER,
-    USER_ROLES.MANAGER,
-  )
+  @BusinessRoles(...MANAGERS)
+  @ApiOkResponse({ type: PurchaseOrderResponseDto })
   async cancel(
     @Param('businessId') businessId: string,
     @Param('id') id: string,
     @Session() session: UserSession,
-    @Req() req: any,
-  ) {
-    const purchaseOrder = await this.purchaseOrderService.cancel(
-      businessId,
-      id,
-      session.user.id,
-      {
-        ipAddress: req.ip,
-        userAgent: req.headers['user-agent'],
-      },
-    );
-
+    @Req() req: PoRequest,
+  ): Promise<PurchaseOrderResponseDto> {
     return {
       message: 'Purchase order cancelled',
-      purchaseOrder,
+      purchaseOrder: await this.purchaseOrderService.cancel(
+        businessId,
+        id,
+        actorOf(session, req),
+      ),
     };
   }
 }

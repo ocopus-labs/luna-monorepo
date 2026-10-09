@@ -74,11 +74,19 @@
   async function reject() {
     busy = 'reject';
     try {
-      const { refunded } = await rejectOrder(client, businessId, order.id, reason.trim() || undefined);
+      const { refunded } = await rejectOrder(
+        client,
+        businessId,
+        order.id,
+        reason.trim() || undefined,
+      );
       rejectOpen = false;
       onDecided(order.id);
       toast.success(`Rejected ${shortNumber(order)}`, {
-        description: refunded > 0 ? `${money(order.pricing.totalMinor, order.currency)} is on its way back to the customer.` : undefined,
+        description:
+          refunded > 0
+            ? `${money(order.pricing.totalMinor, order.currency)} is on its way back to the customer.`
+            : undefined,
       });
     } catch (failure) {
       const f = classifyWrite(failure);
@@ -125,7 +133,8 @@
       class="flex min-w-0 flex-1 flex-col rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
     >
       <span class="flex min-w-0 items-baseline gap-2">
-        <span class="text-[1.0625rem] leading-6 font-semibold tracking-tight text-foreground tabular-nums"
+        <span
+          class="text-[1.0625rem] leading-6 font-semibold tracking-tight text-foreground tabular-nums"
           >{shortNumber(order)}</span
         >
         {#if source}<Badge tone="info" class="h-5 px-1.5">{source}</Badge>{/if}
@@ -136,16 +145,26 @@
       </span>
     </a>
     <span class={cn('flex flex-col items-end', compact && 'self-start')}>
-      <span class="text-sm font-semibold text-foreground tabular-nums">{money(order.pricing.totalMinor, order.currency)}</span>
+      <span class="text-sm font-semibold text-foreground tabular-nums"
+        >{money(order.pricing.totalMinor, order.currency)}</span
+      >
       <span class="text-[0.8125rem] text-muted-foreground">{pay.label}</span>
     </span>
     {#if !compact}
       <AgeText from={order.createdAt} {now} thresholds={APPROVAL_THRESHOLDS} suffix=" waiting" />
     {/if}
     {#if canDecide}
-      <span class={cn('flex w-full items-center gap-2', !compact && 'sm:w-auto', compact && 'pl-14')}>
+      <span
+        class={cn('flex w-full items-center gap-2', !compact && 'sm:w-auto', compact && 'pl-14')}
+      >
         {#if compact}
-          <AgeText from={order.createdAt} {now} thresholds={APPROVAL_THRESHOLDS} suffix=" waiting" class="mr-auto" />
+          <AgeText
+            from={order.createdAt}
+            {now}
+            thresholds={APPROVAL_THRESHOLDS}
+            suffix=" waiting"
+            class="mr-auto"
+          />
         {/if}
         <Button
           variant="outline"
@@ -168,8 +187,18 @@
         </Button>
       </span>
     {:else}
-      <span class={cn('flex w-full items-center justify-between gap-2 text-[0.8125rem] text-muted-foreground', !compact && 'sm:w-auto')}>
-        {#if compact}<AgeText from={order.createdAt} {now} thresholds={APPROVAL_THRESHOLDS} suffix=" waiting" />{/if}
+      <span
+        class={cn(
+          'flex w-full items-center justify-between gap-2 text-[0.8125rem] text-muted-foreground',
+          !compact && 'sm:w-auto',
+        )}
+      >
+        {#if compact}<AgeText
+            from={order.createdAt}
+            {now}
+            thresholds={APPROVAL_THRESHOLDS}
+            suffix=" waiting"
+          />{/if}
         Waiting for a manager
       </span>
     {/if}
@@ -184,7 +213,9 @@
               <span class="w-6 shrink-0 font-semibold tabular-nums">{line.quantity}</span>
               <span class="flex min-w-0 flex-col">
                 <span class="font-medium text-foreground">{line.name}</span>
-                {#if line.options.length > 0}<span class="text-[0.8125rem] text-muted-foreground">{line.options.join(' · ')}</span>{/if}
+                {#if line.options.length > 0}<span class="text-[0.8125rem] text-muted-foreground"
+                    >{line.options.join(' · ')}</span
+                  >{/if}
                 {#if line.notes}
                   <span class="flex items-center gap-1.5 text-[0.8125rem] font-medium text-warning">
                     <Icon name="note" class="size-3.5" />{line.notes}
@@ -192,7 +223,9 @@
                 {/if}
               </span>
             </span>
-            <span class="tabular-nums text-muted-foreground">{money(line.totalMinor, order.currency)}</span>
+            <span class="text-muted-foreground tabular-nums"
+              >{money(line.totalMinor, order.currency)}</span
+            >
           </li>
         {/each}
       </ul>
@@ -201,9 +234,15 @@
           <Icon name="note" class="size-3.5" />{order.notes}
         </p>
       {/if}
-      <p class="flex flex-wrap gap-x-4 border-t pt-2 text-[0.8125rem] text-muted-foreground tabular-nums">
-        {#each order.pricing.taxLines as t (t.label)}<span>{t.label} {money(t.amountMinor, order.currency)}</span>{/each}
-        <span class="font-semibold text-foreground">Total {money(order.pricing.totalMinor, order.currency)}</span>
+      <p
+        class="flex flex-wrap gap-x-4 border-t pt-2 text-[0.8125rem] text-muted-foreground tabular-nums"
+      >
+        {#each order.pricing.taxLines as t (t.label)}<span
+            >{t.label} {money(t.amountMinor, order.currency)}</span
+          >{/each}
+        <span class="font-semibold text-foreground"
+          >Total {money(order.pricing.totalMinor, order.currency)}</span
+        >
       </p>
     </div>
   {/if}

@@ -4,10 +4,20 @@ import { browser } from '$app/environment';
 import { publicEnv } from '$lib/env';
 
 /** Join refusals that stop the fallback poll: polling would only 403. */
-const BLOCKING: ReadonlySet<string> = new Set(['UNAUTHENTICATED', 'FORBIDDEN', 'BUSINESS_SUSPENDED', 'BUSINESS_DELETED']);
+const BLOCKING: ReadonlySet<string> = new Set([
+  'UNAUTHENTICATED',
+  'FORBIDDEN',
+  'BUSINESS_SUSPENDED',
+  'BUSINESS_DELETED',
+]);
 
 export type OrderEventName = 'order:created' | 'order:updated' | 'order:completed' | 'item:status';
-export const ORDER_EVENTS: readonly OrderEventName[] = ['order:created', 'order:updated', 'order:completed', 'item:status'];
+export const ORDER_EVENTS: readonly OrderEventName[] = [
+  'order:created',
+  'order:updated',
+  'order:completed',
+  'item:status',
+];
 
 /**
  * Hold the business's `/orders` room for this screen (ORD-FR-17, -18, -59).

@@ -10,7 +10,9 @@
     readonly minutes: number;
     readonly mine: boolean;
     readonly shifts: Readonly<Record<string, readonly RosterShift[]>>;
-    readonly leave: Readonly<Record<string, { leave: LeaveRequest; first: boolean; last: boolean }>>;
+    readonly leave: Readonly<
+      Record<string, { leave: LeaveRequest; first: boolean; last: boolean }>
+    >;
     /** Today's clock-in time ("08:55"), if any. */
     readonly inAt: string | null;
   }
@@ -60,7 +62,15 @@
     cursor = { r: 0, d: i >= 0 ? i : 0 };
   });
 
-  const allShifts = $derived(new Map(rows.flatMap((r) => Object.values(r.shifts).flat().map((s) => [s.id, s] as const))));
+  const allShifts = $derived(
+    new Map(
+      rows.flatMap((r) =>
+        Object.values(r.shifts)
+          .flat()
+          .map((s) => [s.id, s] as const),
+      ),
+    ),
+  );
 
   const totals = $derived(
     days.map((d) => {
@@ -78,8 +88,13 @@
   const showTotals = $derived(manage && rows.length > 0);
 
   function focusCell(r: number, d: number) {
-    cursor = { r: Math.max(0, Math.min(rows.length - 1, r)), d: Math.max(0, Math.min(days.length - 1, d)) };
-    queueMicrotask(() => gridEl?.querySelector<HTMLElement>(`[data-cell="${cursor.r}:${cursor.d}"]`)?.focus());
+    cursor = {
+      r: Math.max(0, Math.min(rows.length - 1, r)),
+      d: Math.max(0, Math.min(days.length - 1, d)),
+    };
+    queueMicrotask(() =>
+      gridEl?.querySelector<HTMLElement>(`[data-cell="${cursor.r}:${cursor.d}"]`)?.focus(),
+    );
   }
 
   function onCellKey(event: KeyboardEvent, r: number, d: number) {
@@ -120,7 +135,6 @@
     if (shift.businessUserId === row.id && shift.date === day) return;
     onmove(shift, row.id, day);
   }
-
 </script>
 
 <div
@@ -130,10 +144,16 @@
   aria-rowcount={rows.length + 1 + (showTotals ? 1 : 0)}
   class="roster relative overflow-x-auto overscroll-x-contain border-y"
 >
-  <div class="grid min-w-[52rem] xl:min-w-0" style:grid-template-columns="var(--roster-name) repeat(7, minmax(var(--roster-day), 1fr))">
+  <div
+    class="grid min-w-[52rem] xl:min-w-0"
+    style:grid-template-columns="var(--roster-name) repeat(7, minmax(var(--roster-day), 1fr))"
+  >
     <!-- Header -->
     <div role="row" class="contents" aria-rowindex={1}>
-      <div role="columnheader" class="sticky left-0 z-20 flex items-end border-b bg-background py-2.5 pr-3 text-[0.75rem] font-medium text-muted-foreground">
+      <div
+        role="columnheader"
+        class="sticky left-0 z-20 flex items-end border-b bg-background py-2.5 pr-3 text-[0.75rem] font-medium text-muted-foreground"
+      >
         <span>{rows.length} {rows.length === 1 ? 'person' : 'people'}</span>
       </div>
       {#each days as d (d)}
@@ -142,11 +162,27 @@
         <div
           role="columnheader"
           aria-label="{h.weekday} {h.day} {h.month}{isToday ? ', today' : ''}"
-          class={cn('flex items-baseline gap-1.5 border-b border-l px-3 pt-3 pb-2', isToday && 'bg-primary/6')}
+          class={cn(
+            'flex items-baseline gap-1.5 border-b border-l px-3 pt-3 pb-2',
+            isToday && 'bg-primary/6',
+          )}
         >
-          <span class={cn('text-[0.75rem] font-medium', isToday ? 'text-primary' : 'text-muted-foreground')}>{h.weekday}</span>
-          <span class={cn('text-[0.9375rem] font-semibold tabular-nums', isToday ? 'text-primary' : 'text-foreground')}>{h.day}</span>
-          {#if isToday}<span class="ml-auto text-[0.6875rem] font-semibold tracking-wide text-primary uppercase">Today</span>{/if}
+          <span
+            class={cn(
+              'text-[0.75rem] font-medium',
+              isToday ? 'text-primary' : 'text-muted-foreground',
+            )}>{h.weekday}</span
+          >
+          <span
+            class={cn(
+              'text-[0.9375rem] font-semibold tabular-nums',
+              isToday ? 'text-primary' : 'text-foreground',
+            )}>{h.day}</span
+          >
+          {#if isToday}<span
+              class="ml-auto text-[0.6875rem] font-semibold tracking-wide text-primary uppercase"
+              >Today</span
+            >{/if}
         </div>
       {/each}
     </div>
@@ -164,10 +200,14 @@
           <Avatar name={row.name} src={row.image} size="sm" class="max-[89.99rem]:hidden" />
           <span class="flex min-w-0 flex-col">
             <span class="truncate text-[0.875rem] leading-5 font-medium text-foreground"
-              >{row.name}{#if row.mine}<span class="ml-1.5 text-[0.75rem] font-normal text-muted-foreground">You</span>{/if}</span
+              >{row.name}{#if row.mine}<span
+                  class="ml-1.5 text-[0.75rem] font-normal text-muted-foreground">You</span
+                >{/if}</span
             >
             <span class="truncate text-[0.75rem] leading-4 text-muted-foreground tabular-nums"
-              >{row.minutes > 0 ? `${row.roleLabel} · ${hoursLabel(row.minutes)}` : row.roleLabel}</span
+              >{row.minutes > 0
+                ? `${row.roleLabel} · ${hoursLabel(row.minutes)}`
+                : row.roleLabel}</span
             >
           </span>
         </div>
@@ -201,26 +241,41 @@
             )}
           >
             {#if band}
-              <span class="sr-only">{band.leave.type} leave, {band.leave.status === 'pending' ? 'pending' : 'approved'}</span>
+              <span class="sr-only"
+                >{band.leave.type} leave, {band.leave.status === 'pending'
+                  ? 'pending'
+                  : 'approved'}</span
+              >
             {:else if chips.length === 0}
               <span class="sr-only">No shift</span>
             {/if}
             {#if band}
               <div
                 class={cn(
-                  'hatch pointer-events-none absolute inset-y-1.5 flex items-start overflow-hidden',
+                  'pointer-events-none absolute inset-y-1.5 flex items-start overflow-hidden hatch',
                   band.first ? 'left-1.5 rounded-l-lg' : '-left-px',
                   band.last ? 'right-1.5 rounded-r-lg' : '-right-px',
-                  band.leave.status === 'pending' ? 'bg-warning-soft/70 text-warning/45' : 'bg-muted/80 text-muted-foreground/25',
+                  band.leave.status === 'pending'
+                    ? 'bg-warning-soft/70 text-warning/45'
+                    : 'bg-muted/80 text-muted-foreground/25',
                 )}
                 aria-hidden="true"
               >
                 {#if band.first || di === 0}
-                  <span class="m-1.5 flex max-w-[calc(100%-0.75rem)] flex-col rounded-md bg-card/95 px-1.5 py-1 text-[0.6875rem] leading-4 shadow-xs">
+                  <span
+                    class="m-1.5 flex max-w-[calc(100%-0.75rem)] flex-col rounded-md bg-card/95 px-1.5 py-1 text-[0.6875rem] leading-4 shadow-xs"
+                  >
                     <span class="flex items-center gap-1 truncate font-medium text-foreground"
-                      ><Icon name="leave" size={16} class="size-3.5 shrink-0 text-muted-foreground" />{band.leave.type}</span
+                      ><Icon
+                        name="leave"
+                        size={16}
+                        class="size-3.5 shrink-0 text-muted-foreground"
+                      />{band.leave.type}</span
                     >
-                    <span class={band.leave.status === 'pending' ? 'font-medium text-warning-soft-foreground' : 'text-muted-foreground'}
+                    <span
+                      class={band.leave.status === 'pending'
+                        ? 'font-medium text-warning-soft-foreground'
+                        : 'text-muted-foreground'}
                       >{band.leave.status === 'pending' ? 'Pending' : 'On leave'}</span
                     >
                   </span>
@@ -230,7 +285,11 @@
             {#each chips as s (s.id)}
               <!-- The drag lives on a wrapper: some browsers won't start a drag from a <button>. -->
               <div
-                class={cn('relative', manage && 'cursor-grab active:cursor-grabbing', dragging === s.id && 'opacity-50')}
+                class={cn(
+                  'relative',
+                  manage && 'cursor-grab active:cursor-grabbing',
+                  dragging === s.id && 'opacity-50',
+                )}
                 draggable={manage ? 'true' : undefined}
                 role="presentation"
                 ondragstart={(e) => {
@@ -244,7 +303,13 @@
                   dropTarget = null;
                 }}
               >
-                <ShiftChip shift={s} who={row.name} attendance={isToday ? attendance(row, s) : null} tabindex={active ? 0 : -1} onclick={() => onopen(s, row)} />
+                <ShiftChip
+                  shift={s}
+                  who={row.name}
+                  attendance={isToday ? attendance(row, s) : null}
+                  tabindex={active ? 0 : -1}
+                  onclick={() => onopen(s, row)}
+                />
               </div>
             {/each}
             {#if manage && !band && chips.length === 0}
@@ -266,11 +331,23 @@
     <!-- Day totals -->
     {#if showTotals}
       <div role="row" class="contents" aria-rowindex={rows.length + 2}>
-        <div role="rowheader" class="sticky left-0 z-10 bg-background py-2.5 pr-3 text-[0.75rem] font-medium text-muted-foreground">Scheduled</div>
+        <div
+          role="rowheader"
+          class="sticky left-0 z-10 bg-background py-2.5 pr-3 text-[0.75rem] font-medium text-muted-foreground"
+        >
+          Scheduled
+        </div>
         {#each days as d, i (d)}
-          <div role="gridcell" class={cn('border-l px-3 py-2.5 text-[0.75rem] whitespace-nowrap text-muted-foreground tabular-nums', d === today && 'bg-primary/4')}>
+          <div
+            role="gridcell"
+            class={cn(
+              'border-l px-3 py-2.5 text-[0.75rem] whitespace-nowrap text-muted-foreground tabular-nums',
+              d === today && 'bg-primary/4',
+            )}
+          >
             {#if totals[i]?.count}
-              <span class="font-medium text-foreground">{hoursLabel(totals[i]?.minutes ?? 0)}</span>{` · ${totals[i]?.count}`}
+              <span class="font-medium text-foreground">{hoursLabel(totals[i]?.minutes ?? 0)}</span
+              >{` · ${totals[i]?.count}`}
             {:else}—{/if}
           </div>
         {/each}

@@ -1053,6 +1053,132 @@ export const ERROR_CODES = {
     area: 'inventory',
     description: 'The purchase order changed status under the write; reload it.',
   },
+  COUNT_SCOPE_EMPTY: {
+    httpStatus: 422,
+    area: 'inventory',
+    description:
+      'A new stock count would hold no lines: no active, stock-tracked item matches its scope.',
+  },
+  COUNT_SCOPE_INVALID: {
+    httpStatus: 422,
+    area: 'inventory',
+    description:
+      'A count scope is missing what its type needs (cycle: categories or notCountedDays; spot: itemIds), or names an unknown item (details: field).',
+  },
+  COUNT_STATUS_CHANGED: {
+    httpStatus: 409,
+    area: 'inventory',
+    description:
+      'The stock count is no longer in a status that allows this (already submitted, posted or cancelled); reload it (details: status).',
+  },
+  COUNT_LINE_INVALID: {
+    httpStatus: 422,
+    area: 'inventory',
+    description:
+      'A count line names an item that is not in this count, or its entry has a bad unit or quantity (details: inventoryItemId, field).',
+  },
+  COUNT_LINE_REASON_REQUIRED: {
+    httpStatus: 422,
+    area: 'inventory',
+    description:
+      'A counted line outside its tolerance band has no reason (or `other` without a note); nothing was posted (details: inventoryItemIds).',
+  },
+  COUNT_SELF_APPROVAL: {
+    httpStatus: 403,
+    area: 'inventory',
+    description:
+      'The poster entered every out-of-band line of this count themselves and another manager or owner exists to approve it (D13).',
+  },
+  COUNT_NOTHING_COUNTED: {
+    httpStatus: 422,
+    area: 'inventory',
+    description: 'The count has no counted lines to submit or post.',
+  },
+  RESTOCK_LINE_INVALID: {
+    httpStatus: 422,
+    area: 'refunds',
+    description:
+      'A refund restock names an order line that is not on the order, has no stock items, or more than is left to return (details: orderLineId, maxQty).',
+  },
+
+  // ── Inventory phase C: suppliers, purchasing, prep (inventory-brief §5.7–5.8) ─
+  SUPPLIER_NAME_TAKEN: {
+    httpStatus: 409,
+    area: 'inventory',
+    description: 'Another supplier of this business already has that name (case and spacing ignored).',
+  },
+  SUPPLIER_HAS_PURCHASE_ORDERS: {
+    httpStatus: 409,
+    area: 'inventory',
+    description:
+      'The supplier is named on purchase orders or reorder rules, so it can only be archived (details: purchaseOrders).',
+  },
+  SUPPLIER_INVALID: {
+    httpStatus: 400,
+    area: 'inventory',
+    description: 'A purchase order or reorder rule names a supplier that is unknown, archived or another business’s.',
+  },
+  PO_SUPPLIER_REQUIRED: {
+    httpStatus: 422,
+    area: 'inventory',
+    description: 'A purchase order can’t be sent without a supplier (auto-reorder drafts start without one).',
+  },
+  PO_DATES_INVALID: {
+    httpStatus: 422,
+    area: 'inventory',
+    description: 'The expected date is before the order date, or a date is not a calendar date.',
+  },
+  PO_NOT_RECEIVABLE: {
+    httpStatus: 409,
+    area: 'inventory',
+    description: 'Only a sent or partly received purchase order can be received (details: status).',
+  },
+  RECEIVE_LINE_CLOSED: {
+    httpStatus: 409,
+    area: 'inventory',
+    description: 'A receive names a purchase-order line that is already closed (received or closed short).',
+  },
+  RECEIVE_LINE_INVALID: {
+    httpStatus: 422,
+    area: 'inventory',
+    description:
+      'A receive line is not on this purchase order, or receives nothing without closing the line short.',
+  },
+  RECEIVE_OVER_TOLERANCE: {
+    httpStatus: 422,
+    area: 'inventory',
+    description:
+      'A line would be received above the over-delivery limit (default +10 %). Raise the PO quantity first (details: purchaseOrderItemId, variancePct, maxPct).',
+  },
+  RECEIVE_REASON_REQUIRED: {
+    httpStatus: 422,
+    area: 'inventory',
+    description:
+      'An over-delivery, or closing a line short, needs a reason; `other` needs a note (details: purchaseOrderItemId, verdict).',
+  },
+  RECEIVE_USE_PO: {
+    httpStatus: 409,
+    area: 'inventory',
+    description:
+      'STAFF scanned an item that is on an open purchase order: receive it against the PO instead (details: purchaseOrderId).',
+  },
+  PREP_RECIPE_MISSING: {
+    httpStatus: 422,
+    area: 'inventory',
+    description: 'A prep item has no recipe (or no batch yield), so it can’t be produced.',
+  },
+  RECIPE_CYCLE: {
+    httpStatus: 422,
+    area: 'inventory',
+    description:
+      'A prep recipe uses itself, directly or through other prep items, or nests deeper than the limit.',
+  },
+  PRODUCTION_NOTE_REQUIRED: {
+    httpStatus: 422,
+    area: 'inventory',
+    description:
+      'The actual yield of a prep batch is outside the prep-yield tolerance (default ±5 %), so it needs a note.',
+  },
 
   // ── Socket acks only ─────────────────────────────────────────────────
   INVALID_SLUG: {

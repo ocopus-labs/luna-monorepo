@@ -1,6 +1,11 @@
 // Importing PaymentService pulls in heavy module barrels (tax, cash-drawer,
 // lib/common) that transitively load controllers and the ESM-only better-auth
 // dep. Stub those barrels so the unit under test loads in isolation.
+// payment.service imports RefundRestockService from the inventory barrel,
+// which loads controllers/guards the stubbed src/lib/common lacks.
+jest.mock('src/modules/inventory', () => ({
+  RefundRestockService: class RefundRestockService {},
+}));
 jest.mock('./razorpay/razorpay.service', () => ({
   RazorpayService: class RazorpayService {},
 }));

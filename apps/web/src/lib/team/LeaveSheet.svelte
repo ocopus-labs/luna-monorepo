@@ -41,11 +41,23 @@
 
   const KEY = /^\d{4}-\d{2}-\d{2}$/;
   const errors = $derived({
-    type: !type.trim() ? 'Say what kind of leave.' : type.trim().length > 50 ? 'At most 50 characters.' : null,
+    type: !type.trim()
+      ? 'Say what kind of leave.'
+      : type.trim().length > 50
+        ? 'At most 50 characters.'
+        : null,
     start: !KEY.test(start) ? 'Choose the first day.' : null,
-    end: !KEY.test(end) ? 'Choose the last day.' : KEY.test(start) && end < start ? 'The last day can’t be before the first.' : null,
+    end: !KEY.test(end)
+      ? 'Choose the last day.'
+      : KEY.test(start) && end < start
+        ? 'The last day can’t be before the first.'
+        : null,
   });
-  const days = $derived(KEY.test(start) && KEY.test(end) && end >= start ? leaveDayCount({ startDate: start, endDate: end }) : null);
+  const days = $derived(
+    KEY.test(start) && KEY.test(end) && end >= start
+      ? leaveDayCount({ startDate: start, endDate: end })
+      : null,
+  );
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
@@ -60,7 +72,9 @@
         endDate: end,
         ...(reason.trim() ? { reason: reason.trim() } : {}),
       });
-      toast.success('Leave requested', { description: `${type.trim()} · ${days === 1 ? formatDayKey(start) : `${formatDayKey(start)} – ${formatDayKey(end)}`}` });
+      toast.success('Leave requested', {
+        description: `${type.trim()} · ${days === 1 ? formatDayKey(start) : `${formatDayKey(start)} – ${formatDayKey(end)}`}`,
+      });
       open = false;
       await refreshSchedule(queryClient, w.page.businessId);
     } catch (failure) {
@@ -76,16 +90,28 @@
     <form class="flex min-h-0 flex-1 flex-col" onsubmit={submit} novalidate>
       <Sheet.Header class="border-b px-6 pt-6 pb-4">
         <Sheet.Title>Request leave</Sheet.Title>
-        <Sheet.Description>A manager approves or rejects it. Days are in the business’s time zone.</Sheet.Description>
+        <Sheet.Description
+          >A manager approves or rejects it. Days are in the business’s time zone.</Sheet.Description
+        >
       </Sheet.Header>
       <div class="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-6 py-5">
         <Field.Root invalid={touched && !!errors.type} required>
           <Field.Label>Type</Field.Label>
           <Input bind:value={type} maxlength={50} autocomplete="off" />
-          <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Suggested types">
+          <div
+            class="flex flex-wrap items-center gap-1.5"
+            role="group"
+            aria-label="Suggested types"
+          >
             {#each LEAVE_TYPE_SUGGESTIONS as s (s)}
               {#if type.trim().toLowerCase() !== s.toLowerCase()}
-                <Button type="button" size="sm" variant="outline" class="rounded-full" onclick={() => (type = s)}>{s}</Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  class="rounded-full"
+                  onclick={() => (type = s)}>{s}</Button
+                >
               {/if}
             {/each}
           </div>
@@ -105,7 +131,8 @@
         </div>
         {#if days}
           <p class="-mt-2 text-[0.8125rem] text-muted-foreground tabular-nums" role="status">
-            {days === 1 ? formatDayKey(start) : `${formatDayKey(start)} – ${formatDayKey(end)}`} · <span class="font-medium text-foreground">{days} {days === 1 ? 'day' : 'days'}</span>
+            {days === 1 ? formatDayKey(start) : `${formatDayKey(start)} – ${formatDayKey(end)}`} ·
+            <span class="font-medium text-foreground">{days} {days === 1 ? 'day' : 'days'}</span>
           </p>
         {/if}
         <Field.Root>
@@ -116,7 +143,9 @@
         {#if formError}<Alert tone="destructive">{formError}</Alert>{/if}
       </div>
       <div class="flex items-center gap-2 border-t px-6 py-4">
-        <Button type="button" variant="outline" class="ml-auto" onclick={() => (open = false)}>Cancel</Button>
+        <Button type="button" variant="outline" class="ml-auto" onclick={() => (open = false)}
+          >Cancel</Button
+        >
         <Button type="submit" loading={busy}>Request leave</Button>
       </div>
     </form>
