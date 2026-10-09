@@ -40,6 +40,8 @@ export {
 export {
   currencyMinorDigits,
   formatMoney,
+  formatPoints,
+  formatCount,
   fromMinorUnits,
   toMinorUnits,
   type MoneyAmount,
@@ -61,6 +63,7 @@ export {
   zonedDayStart,
   formatDateTime,
   formatTime,
+  formatMonthYear,
   type DateFormatOptions,
   type Instant,
 } from './format/date';
@@ -163,3 +166,5 @@ export * from './finance/api';
 export * from './finance/period';
 export * from './finance/expenses';
 export * from './finance/tax';
+export * from './customers/api';
+export * from './customers/display';
