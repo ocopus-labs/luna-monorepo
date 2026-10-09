@@ -160,6 +160,10 @@
         cart.requestQuote(0);
         placeError = { title: 'Something in your order changed', body: err.message };
         return;
+      case 'ITEM_OUT_OF_STOCK':
+        cart.requestQuote(0);
+        placeError = { title: 'Something just sold out', body: err.message };
+        return;
       default:
         placeError = { title: 'We couldn’t send your order', body: err.message };
     }

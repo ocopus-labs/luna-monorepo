@@ -16,6 +16,7 @@
   import type { CatalogPage } from './access';
   import { DraftForm } from './form.svelte';
   import OptionListEditor from './OptionListEditor.svelte';
+  import GroupOptionRecipes from './recipe/GroupOptionRecipes.svelte';
 
   /**
    * Create or edit a library modifier group (CAT-FR-34): the selection rule
@@ -38,6 +39,7 @@
       : null,
   );
   let formRef = $state<HTMLFormElement | null>(null);
+  let optionRecipes = $state<GroupOptionRecipes | null>(null);
 
   function summary(d: ModifierGroupDraft): string {
     const n = d.options.length;
@@ -61,6 +63,12 @@
         ? await updateModifierGroup(client, catalog.businessId, group.id, body)
         : await createModifierGroup(client, catalog.businessId, body);
       await invalidateCatalog(queryClient, catalog.businessId);
+      // Option recipes (inventory on) save after the group, per option.
+      const recipeError = (await optionRecipes?.save()) ?? null;
+      if (recipeError) {
+        f.formError = `The group saved, but: ${recipeError}`;
+        return;
+      }
       toast.success(group ? `${saved.name} saved` : `${saved.name} added`);
       open = false;
     } catch (failure) {
@@ -157,6 +165,9 @@
               example="Butter naan"
             />
           </div>
+          {#if catalog.stock && group}
+            <GroupOptionRecipes bind:this={optionRecipes} {catalog} {group} />
+          {/if}
         </div>
         <Sheet.Footer class="border-t px-6 py-4">
           <Sheet.Close>

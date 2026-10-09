@@ -25,7 +25,12 @@
     lineErrorMessage,
     needsChoices,
     newAttemptKey,
+    optionStock,
+    outReason,
     outcomeUnknown,
+    overrideLines,
+    stockOutFrom,
+    tileStock,
     posKeys,
     posTabs,
     printKot,
@@ -86,6 +91,7 @@
   import PaymentPanel from '$lib/payment/PaymentPanel.svelte';
   import { printElement } from './print';
   import { Register, discountKey } from './register.svelte';
+  import { usePosStock } from './stock.svelte';
   import ShortcutsDialog from './ShortcutsDialog.svelte';
   import SuccessPanel from './SuccessPanel.svelte';
   import TablesPanel from './TablesPanel.svelte';
@@ -112,6 +118,8 @@
     roleLabel: string;
     /** The time clock in the till's top bar (team-brief §6.1). */
     clock?: ClockAccess | null;
+    /** The `inventory` feature is on: stock states on tiles (inventory-brief §5.3). */
+    stockOn?: boolean;
   }
 
   let {
@@ -123,9 +131,20 @@
     user,
     roleLabel,
     clock = null,
+    stockOn = false,
   }: Props = $props();
   // svelte-ignore state_referenced_locally
   const { businessId, currency, access } = page;
+  const stock = usePosStock(
+    () => businessId,
+    () => stockOn,
+  );
+
+  /**
+   * Stock says it's out (D5): the till asks once, then the line carries
+   * `stockOverride`. `run` is what happens on "Sell anyway".
+   */
+  let stockConfirm = $state.raw<{ what: string; run: () => void } | null>(null);
   const client = browserStaffClient();
   const queryClient = useQueryClient();
   // svelte-ignore state_referenced_locally
@@ -211,7 +230,9 @@
     if (initialTableId && access.tables) register.setTable(initialTableId);
     if (initialRoundOrderId && access.addRounds) {
       void fetchPosOrder(client, businessId, initialRoundOrderId)
-        .then((o) => startRound({ id: o.id, orderNumber: o.orderNumber, tableNumber: o.tableNumber }))
+        .then((o) =>
+          startRound({ id: o.id, orderNumber: o.orderNumber, tableNumber: o.tableNumber }),
+        )
         .catch(() => toast.error("Couldn't open that order to add items"));
     }
     const tickTimer = setInterval(() => (now = Date.now()), 30_000);
@@ -427,7 +448,35 @@
   }
 
   /** Create the order with one attempt key, resent on retry (POS-FR-32). */
-  async function create(): Promise<PosOrder | null> {
+  /**
+   * The server's own stock gate: an out line not yet confirmed is a 409
+   * `ITEM_OUT_OF_STOCK` (`overridable`). Ask, mark the line, run `retry`.
+   */
+  function applyStockError(failure: unknown, retry: () => void): boolean {
+    if (!(failure instanceof ApiError) || failure.status !== 409) return false;
+    const e = stockOutFrom(failure.code, failure.details);
+    if (!e || e.lineIndex === null) return false;
+    const line = register.cart.lines[e.lineIndex];
+    if (!line) return false;
+    if (!e.overridable) {
+      createError = failure.message;
+      return true;
+    }
+    const item = menu?.byId.get(line.menuItemId);
+    stockConfirm = {
+      what: item ? (outReason(stock.states, item, line) ?? line.name) : line.name,
+      run: () => {
+        register.replace(overrideLines(register.cart, [line.lineId]));
+        retry();
+      },
+    };
+    void queryClient.invalidateQueries({
+      queryKey: ['biz', businessId, 'inventory', 'stock-states'],
+    });
+    return true;
+  }
+
+  async function create(retry?: () => void): Promise<PosOrder | null> {
     if (!menu || creating) return null;
     const cart = register.cart;
     let body;
@@ -464,6 +513,7 @@
         return null;
       }
       register.replace({ ...register.cart, attempt: null });
+      if (retry && applyStockError(failure, retry)) return null;
       if (applyLineError(failure)) return null;
       if (failure instanceof ApiError && failure.code === 'MANAGER_APPROVAL_EXPIRED') {
         register.approval = null;
@@ -512,19 +562,16 @@
     }
     const tableName = table?.name ?? null;
     const tableId = register.cart.tableId;
-    const order = await create();
+    const order = await create(() => void send());
     if (!order) return;
     if (tableId) seatedHere = { ...seatedHere, [tableId]: order };
     await kitchenTicket(order.id, true);
     register.reset();
     sheetOpen = false;
-    toast.success(
-      `Order ${callNumber(order)} sent${tableName ? ` · ${tableName}` : ''}`,
-      {
-        description: access.printKot ? 'The kitchen ticket is printing.' : undefined,
-        ...(access.pay ? { action: { label: 'Pay', onClick: () => void openPay(order.id) } } : {}),
-      },
-    );
+    toast.success(`Order ${callNumber(order)} sent${tableName ? ` · ${tableName}` : ''}`, {
+      description: access.printKot ? 'The kitchen ticket is printing.' : undefined,
+      ...(access.pay ? { action: { label: 'Pay', onClick: () => void openPay(order.id) } } : {}),
+    });
     lastUnpaid = order;
     focusSearch();
   }
@@ -553,6 +600,7 @@
       });
       focusSearch();
     } catch (failure) {
+      if (applyStockError(failure, () => void sendRound())) return;
       if (!applyLineError(failure)) createError = toPresentedError(failure).message;
     } finally {
       creating = false;
@@ -569,7 +617,7 @@
     if (!access.pay) return void send();
     quotedForPay = quote.status === 'ready' ? quote.pricing.totalMinor : null;
     const seatedId = register.cart.tableId;
-    const order = await create();
+    const order = await create(() => void charge());
     if (!order) return;
     if (seatedId) seatedHere = { ...seatedHere, [seatedId]: order };
     if (mode === 'takeaway' && printKotOnCreate) void kitchenTicket(order.id, true);
@@ -663,10 +711,16 @@
     add(item, defaultChoices(item), takeQty());
   }
 
-  function add(item: PosItem, choices: LineChoices, quantity: number) {
+  function add(item: PosItem, choices: LineChoices, quantity: number, overridden = false) {
     if (!menu) return;
+    const what = overridden ? null : outReason(stock.states, item, choices);
+    if (what) {
+      stockConfirm = { what, run: () => add(item, choices, quantity, true) };
+      return;
+    }
     if (panel === 'success') startNext();
     const r = register.add(item, choices, menu, quantity);
+    if (r.ok && overridden) register.replace(overrideLines(register.cart, [r.lineId]));
     if (!r.ok) {
       toast.warning(
         r.reason === 'full'
@@ -1195,6 +1249,7 @@
         focusNote={picking.focusNote}
         onSubmit={submitChoices}
         onBack={closePicker}
+        optionOut={(id) => optionStock(stock.states, picking!.item.id, id)?.state === 'out'}
       />
     {/key}
   {:else if panel === 'payment' && paying}
@@ -1488,6 +1543,7 @@
             onStep={step}
             onFavorite={favorite}
             onToggleAvailability={toggleAvailability}
+            stockOf={(id) => tileStock(stock.states, id)}
           />
         {/if}
       </div>
@@ -1668,6 +1724,30 @@
 {/if}
 <KotTicket {kot} timezone={page.timezone} bind:ref={kotElement} />
 <ShortcutsDialog open={helpOpen} onOpenChange={(o) => (helpOpen = o)} />
+
+<Dialog.Root open={!!stockConfirm} onOpenChange={(o) => !o && (stockConfirm = null)}>
+  <Dialog.Content class="max-w-sm">
+    <Dialog.Header>
+      <Dialog.Title>Sell it anyway?</Dialog.Title>
+      <Dialog.Description>
+        Stock says {stockConfirm?.what} is out. The shelf may have more than the count. Selling it is
+        recorded.
+      </Dialog.Description>
+    </Dialog.Header>
+    <Dialog.Footer>
+      <Button variant="outline" class="h-12" onclick={() => (stockConfirm = null)}>Don't add</Button
+      >
+      <Button
+        class="h-12"
+        onclick={() => {
+          const run = stockConfirm?.run;
+          stockConfirm = null;
+          run?.();
+        }}>Sell anyway</Button
+      >
+    </Dialog.Footer>
+  </Dialog.Content>
+</Dialog.Root>
 
 <Dialog.Root open={confirmClear} onOpenChange={(o) => (confirmClear = o)}>
   <Dialog.Content class="max-w-sm">

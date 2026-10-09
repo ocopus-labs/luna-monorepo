@@ -46,6 +46,7 @@
   import type { DraftForm } from './form.svelte';
   import ImageField from './ImageField.svelte';
   import OptionListEditor from './OptionListEditor.svelte';
+  import RecipeSection from './recipe/RecipeSection.svelte';
 
   /**
    * The item editor (PRD 08 §5.3), one page for create and edit: settings-style
@@ -91,6 +92,9 @@
   let formRef = $state<HTMLFormElement | null>(null);
   let uploading = $state(false);
   let deleteOpen = $state(false);
+  // Inventory on (D24): the Recipe section, saved after the item.
+  let recipeSection = $state<RecipeSection | null>(null);
+  const recipeDirty = () => recipeSection?.isDirty() ?? false;
 
   const categoryOptions = $derived(
     categories.map((c) => ({
@@ -187,7 +191,11 @@
   async function save() {
     form.formError = null;
     for (const c of d.comboComponents) if (isDeleted(c.menuItemId)) c.deleted = true;
-    if (!form.validate(formRef)) return;
+    const recipeOk = recipeSection?.validate() ?? true;
+    if (!form.validate(formRef) || !recipeOk) {
+      if (!recipeOk) form.formError = 'Check the recipe rows marked in red.';
+      return;
+    }
     if (!(await checkBarcode())) {
       form.validate(formRef);
       return;
@@ -197,18 +205,26 @@
       const draft = form.snapshot();
       if (item) {
         const patch = updateItemPatch(form.original, draft, flags);
-        if (Object.keys(patch).length === 0) {
+        if (Object.keys(patch).length === 0 && !recipeDirty()) {
           form.rebase(draft);
           return;
         }
-        const saved = await updateCatalogItem(client, catalog.businessId, item.id, patch);
-        await settleItems(queryClient, catalog.businessId, [saved]);
-        const lost = droppedFields(patch, saved);
+        let name = item.name;
+        let lost: string[] = [];
+        if (Object.keys(patch).length > 0) {
+          const saved = await updateCatalogItem(client, catalog.businessId, item.id, patch);
+          await settleItems(queryClient, catalog.businessId, [saved]);
+          lost = droppedFields(patch, saved);
+          name = saved.name;
+        }
         form.rebase(draft);
+        const recipeError = await recipeSection?.save(item.id);
         if (lost.length > 0) {
           form.formError = `Saved, but these weren't stored: ${lost.join(', ')}. Try again or contact support.`;
+        } else if (recipeError) {
+          form.formError = recipeError;
         } else {
-          toast.success(`${saved.name} saved`);
+          toast.success(`${name} saved`);
         }
       } else {
         const body = createItemBody(draft, flags);
@@ -216,6 +232,8 @@
         await settleItems(queryClient, catalog.businessId, [saved]);
         const lost = droppedFields(body, saved);
         form.rebase(draft);
+        const recipeError = await recipeSection?.save(saved.id);
+        if (recipeError) toast.error(recipeError);
         const query = lost.length ? `?dropped=${encodeURIComponent(lost.join(','))}` : '';
         if (!lost.length) toast.success(`${saved.name} added`);
         await goto(`${catalog.base}/items/${saved.id}${query}`, { replaceState: true });
@@ -243,7 +261,7 @@
 
   // Leaving with unsaved changes asks first (account-area brief §4).
   beforeNavigate((navigation) => {
-    if (form.dirty && !form.busy && !readOnly && navigation.type !== 'leave') {
+    if ((form.dirty || recipeDirty()) && !form.busy && !readOnly && navigation.type !== 'leave') {
       if (!confirm('Discard your unsaved changes?')) navigation.cancel();
     }
   });
@@ -439,6 +457,10 @@
         {/if}
       </div>
     </SettingsSection>
+
+    {#if catalog.stock}
+      <RecipeSection bind:this={recipeSection} {catalog} {item} />
+    {/if}
 
     {#if modifierGroups}
       <SettingsSection
@@ -657,8 +679,8 @@
       class="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 -mx-4 mt-4 flex items-center justify-end gap-3 border-t bg-background/95 px-4 py-3 backdrop-blur sm:-mx-8 sm:px-8 md:bottom-0 lg:-mx-12 lg:px-12"
     >
       <p class="mr-auto text-sm text-muted-foreground" aria-live="polite">
-        {#if uploading}Uploading photo…{:else if form.dirty}Unsaved changes{:else if item}All
-          changes saved{/if}
+        {#if uploading}Uploading photo…{:else if form.dirty || recipeSection?.isDirty()}Unsaved
+          changes{:else if item}All changes saved{/if}
       </p>
       <Button variant="ghost" href="{catalog.base}/items">Cancel</Button>
       <Button type="submit" loading={form.busy} disabled={uploading}>
