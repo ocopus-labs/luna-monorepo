@@ -160,7 +160,12 @@ export {
   default as DenominationCounter,
   type DenominationRow,
 } from './finance/DenominationCounter.svelte';
+export {
+  default as StatusTimeline,
+  type StatusStep,
+  type StatusStepTone,
+} from './finance/StatusTimeline.svelte';
 
-// Charts (EvilCharts SV look; see charts/NOTICE.md)
-export { default as StackedBar, type StackedSegment } from './charts/StackedBar.svelte';
+// Chart tones (the charts themselves are the `@ocopus/ui/charts` entry, so
+// LayerChart loads only where a chart is drawn; see charts/NOTICE.md).
 export { chartToneClass, type ChartTone } from './charts/tones';

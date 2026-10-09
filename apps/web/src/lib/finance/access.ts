@@ -24,6 +24,28 @@ export interface DrawerAccess {
   readonly blindCount: boolean;
 }
 
+/** Expenses (finance-brief §3, §5.3), as plain flags from `$lib/server/finance-access`. */
+export interface ExpensesAccess {
+  readonly read: boolean;
+  /** Why `read` is false (`feature_disabled` renders the feature-off state). */
+  readonly reason: CapabilityReason | null;
+  /** The feature is in its grace period: reads stay, writes are disabled. */
+  readonly graceReadOnly: boolean;
+  readonly create: boolean;
+  readonly edit: boolean;
+  readonly approve: boolean;
+  /** The approval queue (MANAGER+). */
+  readonly queue: boolean;
+  readonly markPaid: boolean;
+  readonly remove: boolean;
+  readonly stopRepeat: boolean;
+  /** Add and edit categories (MANAGER+). */
+  readonly categories: boolean;
+  readonly deleteCategory: boolean;
+  readonly exportCsv: boolean;
+  readonly canEnableFeature: boolean;
+}
+
 export interface FinancePage {
   readonly businessId: string;
   readonly businessName: string;

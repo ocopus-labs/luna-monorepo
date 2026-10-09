@@ -4,8 +4,9 @@
     FigureStrip,
     LedgerTable,
     PeriodStepper,
-    StackedBar,
+    StatusTimeline,
   } from '../../src';
+  import { BarChart, BarList, StackedBar } from '../../src/charts';
 
   interface Props {
     onPrev?: () => void;
@@ -99,6 +100,48 @@
     ]}
     bind:counts
     lineTotal={(k, n) => `₹${(VALUES[k] ?? 0) * n}`}
+  />
+  <BarList
+    label="Spend by category"
+    total={1000}
+    items={[
+      { id: 'rent', label: 'Rent', value: 700, display: '₹700.00', tone: 1, hint: '1 expense' },
+      { id: 'veg', label: 'Groceries', value: 300, display: '₹300.00', tone: 2 },
+    ]}
+  />
+  <BarChart
+    label="Spend by month"
+    stacked
+    series={[
+      { key: 'paid', label: 'Paid', tone: 1 },
+      { key: 'pending', label: 'Pending', tone: 'warning', pending: true },
+    ]}
+    data={[
+      {
+        id: '2026-09',
+        label: 'Sep',
+        longLabel: 'September 2026',
+        values: { paid: 900, pending: 100 },
+        display: { paid: '₹900.00', pending: '₹100.00' },
+      },
+    ]}
+  />
+  <StatusTimeline
+    steps={[
+      {
+        id: 'a',
+        label: 'Added',
+        detail: '3 Oct, 10:12 by Asha',
+        at: '2026-10-03T04:42:00Z',
+        tone: 'done',
+      },
+      {
+        id: 'r',
+        label: 'Rejected: duplicate bill',
+        detail: '3 Oct, 18:40 by Ravi',
+        tone: 'destructive',
+      },
+    ]}
   />
   <output data-testid="counts">{JSON.stringify(counts)}</output>
 </main>

@@ -25,3 +25,28 @@ NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPO
 NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
 DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT
 OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+---
+
+## Vendored source
+
+`evilcharts/` holds the EvilCharts SV registry items, installed as source the
+way the shadcn-svelte CLI would (`https://charts.miel.my/r/<item>.json`),
+retrieved 2026-10-09: `layerchart-bar-chart` and its registry dependencies
+`layerchart-chart`, `layerchart-tooltip`, `layerchart-legend`,
+`layerchart-brush`, `layerchart-background`, `layerchart-dither` and
+`evilcharts-notice` (kept as `evilcharts/UPSTREAM-NOTICE.md`). The registry
+does not publish a commit; the retrieval date pins it. npm dependencies:
+`layerchart` ^2.6, `@humanspeak/svelte-motion` ^0.9.4, `d3-shape` ^3.2.
+
+Our edits (keep this list current when re-vendoring):
+
+- Import paths: `$lib/components/evilcharts/…` → relative paths, `$lib/utils.js`
+  → `src/utils`.
+- Strict index access (`noUncheckedIndexedAccess` in `apps/web`): null-safe
+  reads in `ui/layerchart-chart/ticks.ts`, `ui/layerchart-chart/colors.ts`,
+  `ui/layerchart-dither/bayer.ts` and `ui/layerchart-dither/paint.ts`. No
+  behaviour change.
+
+Our wrappers (`BarChart`, `BarList`, `StackedBar`) feed it `var(--chart-n)` /
+status tokens only, never hex, and give every chart a text equivalent.

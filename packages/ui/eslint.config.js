@@ -4,6 +4,9 @@ import svelteConfig from './svelte.config.js';
 const config = await svelteApp({ tsconfigRootDir: import.meta.dirname, svelteConfig });
 
 export default [
+  // Vendored upstream source (EvilCharts SV, see src/charts/NOTICE.md): kept
+  // as published so a re-vendor is a clean diff; our wrappers are linted.
+  { ignores: ['src/charts/evilcharts/**'] },
   ...config,
   {
     // PRD 00 §14 / FND-FR-92: ui may use domain labels but never client-core

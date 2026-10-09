@@ -16,14 +16,18 @@
 
 <script lang="ts">
   import { cn } from '../utils';
-  import HatchedPattern from './HatchedPattern.svelte';
-  import { chartToneClass } from './tones';
+  import {
+    EvilBarChart,
+    type ChartConfig,
+  } from './evilcharts/charts/layerchart-bar-chart/index.js';
+  import { chartToneClass, chartToneVar } from './tones';
 
   /**
-   * One full-width stacked bar (finance-brief §5.1, D13): the method mix.
-   * EvilCharts SV look (token colours, hatched pending, rounded ends, a 1 px
-   * gap between segments) drawn as plain SVG, with the segment label under
+   * One full-width stacked bar (finance-brief §5.1, D13): the method mix, on
+   * the vendored EvilCharts SV bar chart (horizontal, stacked to 100 %;
+   * token colours, hatched pending segments), with the segment label under
    * every segment of 8 % or more and a text equivalent for assistive tech.
+   * The shares are display geometry against the server's `total`.
    * No pies, no donuts.
    */
   interface Props {
@@ -49,7 +53,6 @@
     class: className,
   }: Props = $props();
 
-  const id = $props.id();
   const toneClass = chartToneClass;
 
   /** Display geometry only: each segment's share and left edge, in percent. */
@@ -65,41 +68,40 @@
     return out;
   });
   const pct = (n: number) => `${Math.round(n * 100)}%`;
+
+  // One category row; each segment is a series, stacked to the row's whole.
+  const config = $derived<ChartConfig>(
+    Object.fromEntries(
+      layout.map((s) => [s.id, { label: s.label, colors: { light: [chartToneVar(s.tone)] } }]),
+    ),
+  );
+  const rows = $derived([
+    {
+      row: label,
+      ...Object.fromEntries(layout.map((s) => [s.id, s.share])),
+    },
+  ]);
 </script>
 
 <figure class={cn('flex flex-col gap-2', className)} aria-label={label}>
-  <svg
-    width="100%"
-    {height}
-    role="img"
-    aria-hidden="true"
-    class="block overflow-visible"
-    preserveAspectRatio="none"
-  >
-    <defs>
-      <HatchedPattern {id} />
-      <clipPath id={`${id}-clip`}>
-        <rect width="100%" {height} rx={radius} ry={radius} />
-      </clipPath>
-    </defs>
-    <g clip-path={`url(#${id}-clip)`}>
-      <rect width="100%" {height} class="fill-muted" />
+  <div aria-hidden="true" style:height={`${height}px`}>
+    <EvilBarChart
+      {config}
+      data={rows}
+      layout="horizontal"
+      stackType="percent"
+      xDataKey="row"
+      barRadius={radius}
+      animationType="left-to-right"
+      class="aspect-auto h-full w-full"
+      initialDimension={{ width: 640, height }}
+      chartProps={{ padding: { top: 0, right: 0, bottom: 0, left: 0 } }}
+    >
       {#each layout as s (s.id)}
-        <g class={toneClass(s.tone)}>
-          <rect
-            x={`${s.left}%`}
-            width={`${s.share * 100}%`}
-            {height}
-            fill="currentColor"
-            mask={s.pending ? `url(#${id}-hatched-mask)` : undefined}
-          />
-          {#if s.left > 0}
-            <rect x={`${s.left}%`} width="1.5" {height} class="fill-background" />
-          {/if}
-        </g>
+        <EvilBarChart.Bar dataKey={s.id} variant={s.pending ? 'hatched' : 'default'} />
       {/each}
-    </g>
-  </svg>
+    </EvilBarChart>
+  </div>
   <div class="relative h-9" aria-hidden="true">
     {#each layout as s (s.id)}
       {#if s.share >= labelMin}
