@@ -18,6 +18,7 @@ export type SettingsSectionId =
   | 'online-ordering'
   | 'kitchen-stations'
   | 'loyalty'
+  | 'inventory'
   | 'features'
   | 'api-keys';
 
@@ -158,6 +159,13 @@ export const SETTINGS_RAIL: readonly RailGroup[] = [
         icon: 'loyalty',
         description: 'Points customers earn and spend',
       },
+      {
+        id: 'inventory',
+        label: 'Inventory',
+        path: '/inventory',
+        icon: 'inventory',
+        description: 'Stock from sales, sold out by stock',
+      },
     ],
   },
   {
@@ -190,7 +198,10 @@ export function activeSection(pathname: string, base: string): RailItem | null {
   let best: RailItem | null = null;
   for (const item of RAIL_ITEMS) {
     const href = `${base}${item.path}`;
-    if ((path === href || path.startsWith(`${href}/`)) && (!best || item.path.length > best.path.length)) {
+    if (
+      (path === href || path.startsWith(`${href}/`)) &&
+      (!best || item.path.length > best.path.length)
+    ) {
       best = item;
     }
   }

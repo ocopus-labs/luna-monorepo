@@ -120,6 +120,8 @@ export * from './account/image';
 export * from './catalog/model';
 export * from './catalog/requests';
 export * from './catalog/api';
+export * from './inventory/api';
+export * from './inventory/quantity';
 export * from './pos/model';
 export * from './pos/documents';
 export * from './pos/choices';
