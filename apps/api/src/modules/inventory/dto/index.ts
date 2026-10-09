@@ -40,3 +40,4 @@ export {
   WastageQueryDto,
 } from './count.dto';
 export * from './count-response.dto';
+export * from './production.dto';

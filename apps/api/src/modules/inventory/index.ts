@@ -15,3 +15,4 @@ export {
 } from './stock-ledger';
 export * from './dto';
 export * from './interfaces';
+export * from './production.service';

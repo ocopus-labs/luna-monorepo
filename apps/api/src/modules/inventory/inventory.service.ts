@@ -21,6 +21,7 @@ import {
   type ManualMovementKind,
   type StockMovementKind,
   type StockStatus,
+  USER_ROLES,
 } from '@ocopus/domain';
 import { v4 as uuidv4 } from 'uuid';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
@@ -42,7 +43,10 @@ import {
   emitCatalogStockState,
   type CatalogStockStateChange,
 } from 'src/lib/events/inventory.events';
-import { isUniqueViolation } from 'src/lib/common/utils/idempotency.util';
+import {
+  isUniqueViolation,
+  requestFingerprint,
+} from 'src/lib/common/utils/idempotency.util';
 import { businessFinanceContext } from 'src/lib/common/utils/finance-range.util';
 import { formatDateOnlyInTz } from 'src/lib/common/utils/date.util';
 import type {
@@ -50,7 +54,7 @@ import type {
   InventoryItemDto,
   InventoryStatsDto,
   InventoryUnitInputDto,
-  ScanReceiveItemDto,
+  ScanReceiveDto,
   StockMovementDto,
   StockMovementRowDto,
   StockTransactionDto,
@@ -507,7 +511,14 @@ export class InventoryService {
         qtyBase: dec(r.qtyBase).toFixed(3),
         stockAfterBase: r.stockAfterBase?.toFixed(3) ?? null,
         reasonCode: r.reasonCode,
-        note: r.sourceType === 'manual' ? r.reason : null,
+        // Manual notes, and the PO / prep reference on receive and production
+        // rows ("Received on PO-0001"); never an order's internal text.
+        note:
+          r.sourceType === 'manual' ||
+          r.sourceType === 'po_receipt_line' ||
+          r.sourceType === 'production'
+            ? r.reason
+            : null,
         sourceType: r.sourceType,
         orderId: r.orderId,
         orderNumber: r.orderId ? (numberOf.get(r.orderId) ?? null) : null,
@@ -1181,39 +1192,188 @@ export class InventoryService {
       emitCatalogStockState(this.eventEmitter, restaurantId, changes);
   }
 
-  /** Barcode receive: one `add` per scan, each in its own transaction (BE-INV-24 is phase C). */
+  /**
+   * Barcode receive without a PO (BE-INV-24): every scan of one request in
+   * one transaction (each item row locked by the ledger's atomic delta), an
+   * `add` per item at the summed quantity, keyed `scan:<key>:<item>` so a
+   * retry posts nothing twice. Unknown barcodes are reported and skipped.
+   * STAFF need a note, add no cost (D19), and an item on an open PO line is
+   * refused (409 `RECEIVE_USE_PO`): it is received against the PO, where the
+   * tolerance and the receipt apply.
+   */
   async scanReceive(
     restaurantId: string,
-    items: ScanReceiveItemDto[],
+    dto: ScanReceiveDto,
     actor: InventoryActor,
-  ): Promise<{ received: number; errors: string[] }> {
+  ): Promise<{
+    received: number;
+    errors: string[];
+    idempotentReplay?: boolean;
+  }> {
+    if (!allowedManualMovements(actor.role).includes('add')) {
+      throw new ForbiddenException({
+        code: 'STOCK_ACTION_NOT_ALLOWED',
+        message: 'Your role can’t change stock.',
+        details: { kind: 'add' },
+      });
+    }
+    const isStaff = actor.role === USER_ROLES.STAFF;
+    const note = dto.note?.trim() || null;
+    if (isStaff && !note) {
+      throw new UnprocessableEntityException({
+        code: 'REASON_REQUIRED',
+        message: 'Add a note saying where this stock came from.',
+        details: { field: 'note' },
+      });
+    }
+    const barcodes = [...new Set(dto.items.map((i) => i.barcode.trim()))];
+    const found = await this.prisma.inventoryItem.findMany({
+      where: { restaurantId, barcode: { in: barcodes }, isActive: true },
+      include: ITEM_INCLUDE,
+    });
+    const byBarcode = new Map(found.map((f) => [f.barcode!, f]));
     const errors: string[] = [];
-    let received = 0;
-    for (const scan of items) {
-      const item = await this.findByBarcode(restaurantId, scan.barcode);
+    const qtyOf = new Map<string, Decimal>();
+    for (const scan of dto.items) {
+      const item = byBarcode.get(scan.barcode.trim());
       if (!item) {
         errors.push(`No item found for barcode: ${scan.barcode}`);
         continue;
       }
-      try {
-        await this.postMovement(
-          restaurantId,
-          item.id,
-          {
-            kind: 'add',
-            qty: scan.quantity,
-            note: `Barcode scan ${scan.barcode}`,
-          },
-          actor,
-        );
-        received++;
-      } catch (err) {
+      if (!item.trackStock) {
         errors.push(
-          `Failed to receive barcode ${scan.barcode}: ${err instanceof Error ? err.message : String(err)}`,
+          `${item.name} doesn't track stock (barcode ${scan.barcode})`,
         );
+        continue;
+      }
+      const base = toBase(
+        scan.quantity,
+        item.displayUnit,
+        item.baseUnit as BaseUnit,
+        item.units,
+        {
+          field: 'quantity',
+        },
+      );
+      qtyOf.set(item.id, (qtyOf.get(item.id) ?? ZERO).add(base));
+    }
+    const ids = [...qtyOf.keys()].sort();
+    if (!ids.length) return { received: 0, errors };
+
+    if (isStaff) {
+      const open = await this.prisma.purchaseOrderItem.findFirst({
+        where: {
+          restaurantId,
+          inventoryItemId: { in: ids },
+          closedAt: null,
+          purchaseOrder: {
+            restaurantId,
+            status: { in: ['sent', 'partially_received'] },
+          },
+        },
+        select: {
+          inventoryItemId: true,
+          purchaseOrderId: true,
+          purchaseOrder: { select: { orderNumber: true } },
+        },
+      });
+      if (open) {
+        const name =
+          found.find((f) => f.id === open.inventoryItemId)?.name ?? 'This item';
+        throw new ConflictException({
+          code: 'RECEIVE_USE_PO',
+          message: `${name} is on ${open.purchaseOrder.orderNumber}. Receive it against that order.`,
+          details: {
+            purchaseOrderId: open.purchaseOrderId,
+            orderNumber: open.purchaseOrder.orderNumber,
+            inventoryItemId: open.inventoryItemId,
+          },
+        });
       }
     }
-    return { received, errors };
+
+    const keyOf = (id: string) =>
+      dto.idempotencyKey ? `scan:${dto.idempotencyKey}:${id}` : null;
+    // The body's fingerprint rides on every row of the receive (source_id),
+    // so a retry is told apart from a different request under the same key.
+    const requestHash = requestFingerprint({
+      items: dto.items,
+      note: dto.note ?? null,
+    });
+    const replayOf = async () => {
+      if (!dto.idempotencyKey) return null;
+      const prior = await this.prisma.stockTransaction.findMany({
+        where: {
+          restaurantId,
+          idempotencyKey: { startsWith: `scan:${dto.idempotencyKey}:` },
+        },
+        select: { sourceId: true },
+      });
+      if (!prior.length) return null;
+      if (prior.some((r) => r.sourceId !== requestHash)) {
+        throw new ConflictException({
+          code: 'IDEMPOTENCY_KEY_REUSED',
+          message:
+            'This scan key was already used for different scans. Start a new receive.',
+        });
+      }
+      return { received: prior.length, errors, idempotentReplay: true };
+    };
+    const prior = await replayOf();
+    if (prior) return prior;
+    const flags = await loadInventoryFlags(this.prisma, restaurantId);
+    let changes: CatalogStockStateChange[];
+    try {
+      changes = await this.prisma.$transaction(async (tx) => {
+        await postMovements(
+          tx,
+          restaurantId,
+          ids.map((id) => ({
+            inventoryItemId: id,
+            kind: 'add' as const,
+            qtyBase: roundQty(qtyOf.get(id)!),
+            sourceType: 'manual' as const,
+            reasonCode: null,
+            reason: note ?? 'Barcode scan',
+            performedById: actor.userId,
+            performedBy: actor.name,
+            sourceId: requestHash,
+            idempotencyKey: keyOf(id),
+          })),
+        );
+        await tx.auditLog.create({
+          data: {
+            restaurantId,
+            userId: actor.userId,
+            action: 'inventory.scan_received',
+            resource: 'inventory',
+            details: {
+              items: ids.length,
+              scans: dto.items.length,
+              note,
+            } as object,
+            ipAddress: actor.context?.ipAddress,
+            userAgent: actor.context?.userAgent,
+          },
+        });
+        return this.availability.recompute(
+          tx,
+          restaurantId,
+          { inventoryItemIds: ids },
+          flags.settings.lowPortionThreshold,
+        );
+      });
+    } catch (err) {
+      // Two sends of one key at once: the loser hits the unique index.
+      if (dto.idempotencyKey && isUniqueViolation(err)) {
+        const raced = await replayOf();
+        if (raced) return raced;
+      }
+      throw err;
+    }
+    if (flags.enabled)
+      emitCatalogStockState(this.eventEmitter, restaurantId, changes);
+    return { received: ids.length, errors };
   }
 
   /** Raw row for callers that need the Prisma model (MCP, PO). */

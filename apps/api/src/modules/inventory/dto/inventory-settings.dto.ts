@@ -181,6 +181,27 @@ export class UpdateInventorySettingsDto {
   @IsBoolean()
   receivingToleranceEnforced?: boolean;
 
+  /** ± % of the ordered quantity that closes a weighed PO line (0–20). */
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 1 })
+  @Min(0)
+  @Max(20)
+  receivingTolerancePct?: number;
+
+  /** Most a PO line may be over-delivered, % (0–100). */
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 1 })
+  @Min(0)
+  @Max(100)
+  receivingOverMaxPct?: number;
+
+  /** ± % of planned yield a prep batch may land without a note (0–50). */
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 1 })
+  @Min(0)
+  @Max(50)
+  prepYieldTolerancePct?: number;
+
   /** Variance above this % of net sales reads "Above target". */
   @IsOptional()
   @IsNumber({ maxDecimalPlaces: 1 })

@@ -78,6 +78,7 @@ Table restaurants {
   deliveryZones delivery_zones [not null]
   deliveries deliveries [not null]
   purchaseOrders purchase_orders [not null]
+  suppliers suppliers [not null]
   autoReorderRules auto_reorder_rules [not null]
   accountingExports accounting_exports [not null]
   customerSegments customer_segments [not null]
@@ -345,6 +346,8 @@ Table inventory_items {
   units inventory_item_units [not null]
   recipeLines recipe_lines [not null]
   countLines stock_count_lines [not null]
+  productionBatches production_batches [not null]
+  receiptLines purchase_receipt_lines [not null]
 
   indexes {
     (restaurantId, sku) [unique]
@@ -2074,22 +2077,34 @@ Table deliveries {
 Table purchase_orders {
   id String [pk]
   restaurantId String [not null]
-  supplierId String [not null]
-  orderNumber String [unique, not null]
+  supplierId String [note: 'Null for an auto-reorder draft with no default supplier (Q22).']
+  source String [not null, default: 'manual', note: 'manual, auto_reorder']
+  number Int [not null, note: 'Per-business counter (BE-INV-31): `PO-0001`.']
+  orderNumber String [not null]
   status String [not null, default: 'draft']
-  orderDate DateTime [not null]
+  orderDate DateTime [not null, note: 'Business-tz calendar date.']
   expectedDate DateTime
   totalAmount Decimal [not null, default: 0]
   notes String
   createdBy String [not null]
+  idempotencyKey String
+  requestHash String
+  sentAt DateTime
+  sentBy String
+  cancelledAt DateTime
+  cancelledBy String
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
   restaurant restaurants [not null]
+  supplier suppliers
   items purchase_order_items [not null]
   receipts purchase_receipts [not null]
 
   indexes {
     (restaurantId, id) [unique]
+    (restaurantId, number) [unique]
+    (restaurantId, orderNumber) [unique]
+    (restaurantId, idempotencyKey) [unique]
   }
 }
 
@@ -2098,13 +2113,25 @@ Table purchase_order_items {
   restaurantId String [not null, note: 'Tenant of the line; composite FK to the item (BE-INV-02).']
   purchaseOrderId String [not null]
   inventoryItemId String [not null]
-  quantity Decimal [not null]
-  unitPrice Decimal [not null]
-  receivedQuantity Decimal [not null, default: 0]
+  quantity Decimal [not null, note: 'In `unit` (the purchase unit: 4 bags).']
+  unitPrice Decimal [not null, note: 'Per `unit`.']
+  receivedQuantity Decimal [not null, default: 0, note: 'In `unit`.']
   unit String [note: 'The unit the line was ordered in, and base units in one of it (fixed at creation).']
   factorBase Decimal
+  qtyBase Decimal [not null, note: 'Ordered, in the item\'s base unit.']
+  receivedBase Decimal [not null, default: 0]
+  closedAt DateTime [note: 'Set when the line is done: received within tolerance, or closed short.']
+  closedShort Boolean [not null, default: false]
+  closeReason String
+  closeNote String
+  sortOrder Int [not null, default: 0]
   purchaseOrder purchase_orders [not null]
   inventoryItem inventory_items [not null]
+  receiptLines purchase_receipt_lines [not null]
+
+  indexes {
+    (restaurantId, id) [unique]
+  }
 }
 
 Table purchase_receipts {
@@ -2114,10 +2141,97 @@ Table purchase_receipts {
   idempotencyKey String
   requestHash String
   receivedBy String [not null]
+  receivedByName String
+  note String
   receivedAt DateTime [default: `now()`, not null]
   purchaseOrder purchase_orders [not null]
+  lines purchase_receipt_lines [not null]
+
+  indexes {
+    (restaurantId, id) [unique]
+  }
 
   Note: 'One receive of a PO (BE-INV-01), keyed by the client\'s idempotency key.'
+}
+
+Table purchase_receipt_lines {
+  id String [pk]
+  restaurantId String [not null]
+  receiptId String [not null]
+  purchaseOrderItemId String [not null]
+  inventoryItemId String [not null]
+  qty Decimal [not null, note: 'In the line\'s purchase unit.']
+  qtyBase Decimal [not null]
+  unitCost Decimal [not null, note: 'Per purchase unit, as billed.']
+  unitCostBase Decimal [not null]
+  value Decimal [not null]
+  receivedTotalBase Decimal [not null, note: 'The line\'s received total after this receive, base units.']
+  variancePct Decimal [not null, note: '(received total - ordered) / ordered x 100, 2 dp.']
+  verdict String [not null, note: 'within, short_open, short_closed, over']
+  reasonCode String
+  note String
+  createdAt DateTime [default: `now()`, not null]
+  receipt purchase_receipts [not null]
+  purchaseOrderItem purchase_order_items [not null]
+  inventoryItem inventory_items [not null]
+
+  Note: 'One line of one receive, with its tolerance verdict (BE-INV-14).'
+}
+
+Table suppliers {
+  id String [pk]
+  restaurantId String [not null]
+  name String [not null]
+  nameKey String [not null, note: 'Trimmed, whitespace collapsed, lower-cased: unique per business.']
+  contactPerson String
+  phone String
+  email String
+  address String
+  categories String[] [not null]
+  paymentTerms String
+  taxId String [note: 'GSTIN at launch (validated by the business\'s tax regime).']
+  notes String
+  status String [not null, default: 'active', note: 'active, inactive']
+  createdBy String [not null]
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [default: `now()`, not null]
+  restaurant restaurants [not null]
+  purchaseOrders purchase_orders [not null]
+  autoReorderRules auto_reorder_rules [not null]
+
+  indexes {
+    (restaurantId, id) [unique]
+    (restaurantId, nameKey) [unique]
+  }
+
+  Note: 'A supplier (BE-21). Contacts are business data, stored in plaintext.'
+}
+
+Table production_batches {
+  id String [pk]
+  restaurantId String [not null]
+  prepItemId String [not null]
+  recipeId String [not null]
+  recipeVersion Int [not null]
+  batches Decimal [not null]
+  plannedYieldBase Decimal [not null]
+  actualYieldBase Decimal [not null]
+  yieldVariancePct Decimal [not null]
+  ingredientsValue Decimal [not null]
+  unitCostBase Decimal [not null, note: 'Per base unit of the prep item made: ingredients / actual yield.']
+  note String
+  producedById String
+  producedBy String [not null]
+  producedAt DateTime [default: `now()`, not null]
+  idempotencyKey String
+  requestHash String
+  prepItem inventory_items [not null]
+
+  indexes {
+    (restaurantId, idempotencyKey) [unique]
+  }
+
+  Note: 'One prep batch (inventory-brief 5.8, 6.8): ingredients out, prep item in.'
 }
 
 Table auto_reorder_rules {
@@ -2127,8 +2241,10 @@ Table auto_reorder_rules {
   reorderPoint Decimal [not null]
   reorderQuantity Decimal [not null]
   enabled Boolean [not null, default: true]
+  supplierId String [note: 'The supplier the auto-created draft goes to (INV-FR-31).']
   restaurant restaurants [not null]
   inventoryItem inventory_items [not null]
+  supplier suppliers
 
   indexes {
     (restaurantId, inventoryItemId) [unique]
@@ -2568,15 +2684,29 @@ Ref: deliveries.zoneId > delivery_zones.id
 
 Ref: purchase_orders.restaurantId > restaurants.id [delete: Cascade]
 
+Ref: purchase_orders.(restaurantId, supplierId) > suppliers.(restaurantId, id) [delete: Restrict]
+
 Ref: purchase_order_items.(restaurantId, purchaseOrderId) > purchase_orders.(restaurantId, id) [delete: Cascade]
 
 Ref: purchase_order_items.(restaurantId, inventoryItemId) > inventory_items.(restaurantId, id)
 
 Ref: purchase_receipts.(restaurantId, purchaseOrderId) > purchase_orders.(restaurantId, id) [delete: Cascade]
 
+Ref: purchase_receipt_lines.(restaurantId, receiptId) > purchase_receipts.(restaurantId, id) [delete: Cascade]
+
+Ref: purchase_receipt_lines.(restaurantId, purchaseOrderItemId) > purchase_order_items.(restaurantId, id) [delete: Cascade]
+
+Ref: purchase_receipt_lines.(restaurantId, inventoryItemId) > inventory_items.(restaurantId, id) [delete: No Action]
+
+Ref: suppliers.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: production_batches.(restaurantId, prepItemId) > inventory_items.(restaurantId, id) [delete: No Action]
+
 Ref: auto_reorder_rules.restaurantId > restaurants.id [delete: Cascade]
 
 Ref: auto_reorder_rules.inventoryItemId > inventory_items.id
+
+Ref: auto_reorder_rules.(restaurantId, supplierId) > suppliers.(restaurantId, id) [delete: Restrict]
 
 Ref: accounting_exports.restaurantId > restaurants.id [delete: Cascade]
 

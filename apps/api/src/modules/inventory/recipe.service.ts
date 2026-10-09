@@ -404,12 +404,31 @@ export class RecipeService {
               menuItemId: true,
               optionId: true,
               mode: true,
+              inventoryItemId: true,
             },
           },
         },
       }),
       this.menuOf(restaurantId),
     ]);
+    // A prep item made from this ingredient (D18): "Used in Makhani gravy".
+    const prepIds = [
+      ...new Set(
+        lines
+          .filter((l) => l.recipe.ownerType === 'prep_item')
+          .map((l) => l.recipe.inventoryItemId)
+          .filter((id): id is string => !!id),
+      ),
+    ];
+    const prepName = new Map(
+      (prepIds.length
+        ? await this.prisma.inventoryItem.findMany({
+            where: { restaurantId, id: { in: prepIds } },
+            select: { id: true, name: true },
+          })
+        : []
+      ).map((p) => [p.id, p.name]),
+    );
     const itemName = new Map(menu.items.map((i) => [i.id, i.name]));
     const optionName = new Map<string, string>();
     for (const i of menu.items)
@@ -434,6 +453,14 @@ export class RecipeService {
               ) ?? null)
             : null,
           mode: l.recipe.mode,
+          prepItemId:
+            l.recipe.ownerType === 'prep_item'
+              ? l.recipe.inventoryItemId
+              : null,
+          prepItemName:
+            l.recipe.ownerType === 'prep_item' && l.recipe.inventoryItemId
+              ? (prepName.get(l.recipe.inventoryItemId) ?? null)
+              : null,
           qty: l.qty.toFixed(3),
           unit: l.unit,
           qtyBase: l.qtyBase.toFixed(3),

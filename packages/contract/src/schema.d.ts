@@ -2805,6 +2805,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * CSV of the stock list (BE-INV-28): MGR+ and ACCOUNTANT. On hand in the
+         *     base unit and in the display unit; value from the server (on hand ×
+         *     average, half-up to the paisa). More rows than the cap is a 413
+         *     `EXPORT_TOO_LARGE` (narrow by category or status), never a silent cut.
+         */
         get: operations["InventoryController_exportInventory"];
         put?: never;
         post?: never;
@@ -2855,6 +2861,38 @@ export interface paths {
         };
         /** The refund dialog's "Return to stock" rows (MANAGER+, like refunds). */
         get: operations["CountController_restockable"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/inventory/prep/batches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProductionController_batches"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/inventory/prep/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProductionController_prepItems"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3019,6 +3057,38 @@ export interface paths {
         get: operations["InventoryController_getMovements"];
         put?: never;
         post: operations["InventoryController_postMovement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/inventory/{id}/produce": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ProductionController_produce"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/inventory/{id}/recipe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProductionController_getRecipe"];
+        put: operations["ProductionController_saveRecipe"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4882,7 +4952,6 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Uncached (BE-INV-11): a receive must show on the next read. */
         get: operations["PurchaseOrderController_findAll"];
         put?: never;
         post: operations["PurchaseOrderController_create"];
@@ -4921,7 +4990,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        patch: operations["PurchaseOrderController_update"];
         trace?: never;
     };
     "/api/v1/business/{businessId}/purchase-orders/{id}/cancel": {
@@ -5537,6 +5606,38 @@ export interface paths {
          *     (409 SETTINGS_CONFLICT, BE-SET-02).
          */
         patch: operations["BusinessController_updateSettings"];
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/suppliers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierController_list"];
+        put?: never;
+        post: operations["SupplierController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/suppliers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierController_get"];
+        put?: never;
+        post?: never;
+        delete: operations["SupplierController_remove"];
+        options?: never;
+        head?: never;
+        patch: operations["SupplierController_update"];
         trace?: never;
     };
     "/api/v1/business/{businessId}/tables": {
@@ -8046,6 +8147,26 @@ export interface components {
             /** @description 0-based position; absent or past the end = append. */
             position?: number;
         };
+        AutoReorderRuleDto: {
+            displayUnit: string;
+            enabled: boolean;
+            id: string;
+            inventoryItemId: string;
+            itemActive: boolean;
+            itemName: string;
+            reorderPoint: string;
+            reorderQuantity: string;
+            supplier: components["schemas"]["PurchaseOrderSupplierDto"] | null;
+            /** @description Why the rule won't run: item archived, supplier archived. */
+            warnings: ("item_inactive" | "supplier_inactive")[];
+        };
+        AutoReorderRuleListResponseDto: {
+            rules: components["schemas"]["AutoReorderRuleDto"][];
+        };
+        AutoReorderRuleResponseDto: {
+            message: string;
+            rule: components["schemas"]["AutoReorderRuleDto"];
+        };
         BanUserDto: {
             expiresIn?: number;
             reason?: string;
@@ -8748,9 +8869,12 @@ export interface components {
             startTime: string;
         };
         CreateAutoReorderRuleDto: {
+            enabled?: boolean;
             inventoryItemId: string;
             reorderPoint: number;
             reorderQuantity: number;
+            /** @description The supplier the draft goes to; null/absent = no default (draft without supplier). */
+            supplierId?: string | null;
         };
         CreateBusinessDto: {
             address: components["schemas"]["AddressDto"];
@@ -9175,16 +9299,37 @@ export interface components {
             type: string;
         };
         CreatePurchaseOrderDto: {
+            /** @description On or after `orderDate`. */
             expectedDate?: string;
+            /** @description A retry with the same key returns the first PO (INV-FR-23). */
+            idempotencyKey?: string;
             items: components["schemas"]["CreatePurchaseOrderItemDto"][];
             notes?: string;
-            orderDate: string;
-            supplierId: string;
+            /** @description Business-tz date (`YYYY-MM-DD`); default today. An ISO instant is read in the business's zone. */
+            orderDate?: string;
+            /**
+             * @description `sent` saves and sends in one call (Q23). Default `draft`.
+             * @enum {string}
+             */
+            status?: "sent" | "draft";
+            /** @description An active supplier of this business. Required to send. */
+            supplierId?: string;
         };
         CreatePurchaseOrderItemDto: {
             inventoryItemId: string;
+            /** @description In `unit` (the purchase unit): 4 (bags), 10 (kg). 3 dp. */
             quantity: number;
-            unitPrice: number;
+            /**
+             * @description A standard unit of the item's family (kg, g, L, pc, dozen…) or one of its
+             *     custom units ("Bag"). Default: the item's purchase unit, else its display
+             *     unit.
+             */
+            unit?: string;
+            /**
+             * @description Agreed price per `unit`. Default: the item's average cost per `unit`.
+             *     Totals are always the server's (quantity × price, half-up to the paisa).
+             */
+            unitPrice?: number;
         };
         CreateReservationDto: {
             /** Format: email */
@@ -9276,6 +9421,21 @@ export interface components {
             /** Format: email */
             customerEmail?: string;
             orderId: string;
+        };
+        CreateSupplierDto: {
+            address?: string | null;
+            categories?: string[];
+            contactPerson?: string | null;
+            /** Format: email */
+            email?: string | null;
+            name: string;
+            notes?: string | null;
+            paymentTerms?: string | null;
+            phone?: string | null;
+            /** @enum {string} */
+            status?: "active" | "inactive";
+            /** @description GSTIN (15 characters) at launch; uppercased before the check. */
+            taxId?: string | null;
         };
         CreateTableDto: {
             /**
@@ -10146,7 +10306,10 @@ export interface components {
             foodCostTargetPct: number;
             lowPortionThreshold: number;
             ownerNotifyValue: number;
+            prepYieldTolerancePct: number;
+            receivingOverMaxPct: number;
             receivingToleranceEnforced: boolean;
+            receivingTolerancePct: number;
             requireApprovalOutsideTolerance: boolean;
             /** @description Business overrides only; a group left out uses the §9.2 default. */
             tolerances: components["schemas"]["ToleranceSettingsResponseDto"];
@@ -11384,6 +11547,51 @@ export interface components {
             idempotencyKey: string;
             reasons?: components["schemas"]["CountLineReasonDto"][];
         };
+        PrepItemListResponseDto: {
+            items: components["schemas"]["PrepItemSummaryDto"][];
+        };
+        PrepItemSummaryDto: {
+            ingredientCount: number;
+            item: components["schemas"]["InventoryItemDto"];
+            lastProducedAt: string | null;
+            /** @description null = no recipe yet (can't be produced). */
+            yieldBase: string | null;
+        };
+        PrepRecipeDto: {
+            /** @description Ingredients of one batch at today's average cost; MGR+/ACCT only. */
+            batchCost?: string;
+            id: string;
+            lines: components["schemas"]["PrepRecipeLineDto"][];
+            /** @description batchCost ÷ yieldBase, per base unit; MGR+/ACCT only. */
+            plannedUnitCostBase?: string;
+            version: number;
+            /** @description One batch's yield, base units. */
+            yieldBase: string;
+        };
+        PrepRecipeLineDto: {
+            archived: boolean;
+            baseUnit: string;
+            displayUnit: string;
+            /** @description Gross per batch (net ÷ yield), base units. */
+            grossBase: string;
+            inventoryItemId: string;
+            kind: string;
+            /** @description Per batch; MGR+/ACCT only. */
+            lineCost?: string;
+            name: string;
+            qty: string;
+            /** @description Net per batch, base units. */
+            qtyBase: string;
+            /** @description On hand now, base units. */
+            stockBase: string;
+            trackStock: boolean;
+            unit: string;
+            yieldPct: string;
+            yieldPctOverride: string | null;
+        };
+        PrepRecipeResponseDto: {
+            recipe: components["schemas"]["PrepRecipeDto"] | null;
+        };
         PreviewCouponDto: {
             code: string;
             /** @enum {string} */
@@ -11415,6 +11623,148 @@ export interface components {
              *     or more than is left to return is 422 `RESTOCK_LINE_INVALID`.
              */
             restock?: components["schemas"]["RefundRestockLineDto"][];
+        };
+        ProduceBatchDto: {
+            /** @description What actually came out, in `actualYieldUnit`. Default: the planned yield. */
+            actualYield?: number;
+            /** @description Default: the prep item's display unit. */
+            actualYieldUnit?: string;
+            /** @description ×1 = one recipe yield. Up to 3 dp. */
+            batches: number;
+            /** @description A retry with the same key returns the first batch without producing twice. */
+            idempotencyKey?: string;
+            /** @description Required when the yield is outside the prep-yield tolerance ("Reduced longer"). */
+            note?: string;
+        };
+        ProduceBatchResponseDto: {
+            batch: components["schemas"]["ProductionBatchDto"];
+            idempotentReplay?: boolean;
+            item: components["schemas"]["InventoryItemDto"];
+            message: string;
+        };
+        ProductionBatchDto: {
+            actualYieldBase: string;
+            baseUnit: string;
+            batches: string;
+            displayUnit: string;
+            id: string;
+            /** @description MGR+/ACCT only. */
+            ingredientsValue?: string;
+            note: string | null;
+            /** @description Outside the prep-yield tolerance. */
+            outsideTolerance: boolean;
+            plannedYieldBase: string;
+            prepItemId: string;
+            prepItemName: string;
+            producedAt: string;
+            producedBy: string;
+            recipeVersion: number;
+            unitCostBase?: string;
+            yieldVariancePct: string;
+        };
+        ProductionBatchListResponseDto: {
+            batches: components["schemas"]["ProductionBatchDto"][];
+            total: number;
+        };
+        PurchaseOrderDto: {
+            cancelledAt: string | null;
+            closedLineCount: number;
+            createdAt: string;
+            createdBy: string;
+            expectedDate: string | null;
+            id: string;
+            lineCount: number;
+            lines: components["schemas"]["PurchaseOrderLineDto"][];
+            notes: string | null;
+            number: number;
+            orderDate: string;
+            /** @description As printed: `PO-0001` (older POs keep their original number). */
+            orderNumber: string;
+            /** @description Detail only (newest first); empty on the list. */
+            receipts: components["schemas"]["PurchaseReceiptDto"][];
+            /** @description Σ received value (receipts, as billed), null for STAFF. */
+            receivedValue: string | null;
+            sentAt: string | null;
+            /** @enum {string} */
+            source: "manual" | "auto_reorder";
+            /** @enum {string} */
+            status: "cancelled" | "received" | "sent" | "partially_received" | "draft";
+            supplier: components["schemas"]["PurchaseOrderSupplierDto"] | null;
+            /** @description Σ ordered line totals, null for STAFF. */
+            totalAmount: string | null;
+            updatedAt: string;
+        };
+        PurchaseOrderLineDto: {
+            /** @enum {string} */
+            baseUnit: "g" | "ml" | "pc";
+            closeNote: string | null;
+            closeReason: string | null;
+            closed: boolean;
+            closedShort: boolean;
+            displayUnit: string;
+            /** @description Base units in one `unit`. */
+            factorBase: string;
+            id: string;
+            inventoryItemId: string;
+            itemActive: boolean;
+            lineTotal: string | null;
+            name: string;
+            qtyBase: string;
+            quantity: string;
+            receivedBase: string;
+            receivedQuantity: string;
+            /** @description max(ordered − received, 0), base units. */
+            remainingBase: string;
+            sku: string;
+            trackStock: boolean;
+            /** @description The purchase unit the line was ordered in ("Bag", "kg"). */
+            unit: string;
+            /** @description Per `unit`. */
+            unitPrice: string | null;
+            /** @description (received − ordered) ÷ ordered × 100, 2 dp; null before anything arrives. */
+            variancePct: string | null;
+        };
+        PurchaseOrderListResponseDto: {
+            orders: components["schemas"]["PurchaseOrderDto"][];
+            total: number;
+        };
+        PurchaseOrderResponseDto: {
+            /** @description A retried create/receive with the same key: nothing new was written. */
+            idempotentReplay?: boolean;
+            message?: string;
+            purchaseOrder: components["schemas"]["PurchaseOrderDto"];
+        };
+        PurchaseOrderSupplierDto: {
+            id: string;
+            name: string;
+            /** @enum {string} */
+            status: "active" | "inactive";
+        };
+        PurchaseReceiptDto: {
+            id: string;
+            lines: components["schemas"]["PurchaseReceiptLineDto"][];
+            note: string | null;
+            receivedAt: string;
+            receivedBy: string;
+            /** @description Σ line values (as billed), null for STAFF. */
+            value: string | null;
+        };
+        PurchaseReceiptLineDto: {
+            id: string;
+            inventoryItemId: string;
+            name: string;
+            note: string | null;
+            purchaseOrderItemId: string;
+            qty: string;
+            qtyBase: string;
+            reasonCode: string | null;
+            receivedTotalBase: string;
+            unit: string;
+            unitCost: string | null;
+            value: string | null;
+            variancePct: string;
+            /** @enum {string} */
+            verdict: "within" | "short_open" | "short_closed" | "over";
         };
         QuantityInputDto: {
             qty: number;
@@ -11454,13 +11804,36 @@ export interface components {
             source?: "orders" | "kds";
         };
         ReceiveItemDto: {
+            /** @description Close the line even though it is short beyond tolerance (MGR+, needs a reason). */
+            closeShort?: boolean;
+            note?: string;
             purchaseOrderItemId: string;
+            /** @description Over-delivery or close-short reason (`RECEIVE_OVER_REASONS` / `RECEIVE_SHORT_REASONS`). */
+            reasonCode?: string;
+            /**
+             * @description What arrived now, as weighed or counted, in the line's purchase unit
+             *     (3 dp). 0 only together with `closeShort` (nothing more is coming).
+             */
             receivedQuantity: number;
+            /**
+             * @description Actual price per purchase unit, if it differs from the PO (MGR+; STAFF
+             *     receive at the PO price). Updates the weighted average.
+             */
+            unitCost?: number;
         };
         ReceiveItemsDto: {
-            /** @description A retry with the same key returns the PO without receiving twice (BE-INV-01). */
+            /** @description A retry with the same key returns the first result without receiving twice (BE-INV-01). */
             idempotencyKey?: string;
             items: components["schemas"]["ReceiveItemDto"][];
+            /** @description Delivery note ("Invoice 4471, van 2"). */
+            note?: string;
+        };
+        ReceivePurchaseOrderResponseDto: {
+            idempotentReplay?: boolean;
+            message: string;
+            purchaseOrder: components["schemas"]["PurchaseOrderDto"];
+            /** @description The receipt this call wrote (or the first one, on a replay). */
+            receipt: components["schemas"]["PurchaseReceiptDto"] | null;
         };
         RecipeDto: {
             id: string;
@@ -11708,21 +12081,36 @@ export interface components {
         SavePOSLayoutDto: {
             tabs: components["schemas"]["PosTabDto"][];
         };
+        SavePrepRecipeDto: {
+            lines: components["schemas"]["RecipeLineInputDto"][];
+            /** @description Batch yield in `yieldUnit` ("5" L). */
+            yieldQty: number;
+            /** @description A unit of the prep item; default its display unit. */
+            yieldUnit?: string;
+        };
         SaveReportDto: {
             config: components["schemas"]["ReportQueryDto"];
             isShared?: boolean;
             name: string;
         };
         ScanReceiveDto: {
+            idempotencyKey?: string;
             items: components["schemas"]["ScanReceiveItemDto"][];
+            /** @description Where it came from ("Bought at the market"). Required for STAFF. */
+            note?: string;
         };
         ScanReceiveItemDto: {
             barcode: string;
+            /** @description In the item's display unit; at most {@link MAX_SCAN_QUANTITY} per scan. */
             quantity: number;
         };
         ScanReceiveResponseDto: {
+            /** @description Barcodes with no active item ("No item found for barcode: …"). */
             errors: string[];
+            /** @description A retry with the same key: nothing new was posted. */
+            idempotentReplay?: boolean;
             message: string;
+            /** @description Scans posted. */
             received: number;
         };
         ScheduleMemberDto: {
@@ -11782,6 +12170,9 @@ export interface components {
             minSpend?: number;
             status?: string;
             tags?: string[];
+        };
+        SendPurchaseOrderDto: {
+            supplierId?: string;
         };
         SendReceiptDto: {
             /** @enum {string} */
@@ -12123,6 +12514,31 @@ export interface components {
         };
         SubscriptionPlansResponseDto: {
             plans: components["schemas"]["SubscriptionPlanDto"][];
+        };
+        SupplierDto: {
+            address: string | null;
+            categories: string[];
+            contactPerson: string | null;
+            createdAt: string;
+            email: string | null;
+            id: string;
+            name: string;
+            notes: string | null;
+            paymentTerms: string | null;
+            phone: string | null;
+            /** @description Purchase orders that name it. */
+            purchaseOrderCount: number;
+            /** @enum {string} */
+            status: "active" | "inactive";
+            taxId: string | null;
+            updatedAt: string;
+        };
+        SupplierListResponseDto: {
+            suppliers: components["schemas"]["SupplierDto"][];
+            total: number;
+        };
+        SupplierResponseDto: {
+            supplier: components["schemas"]["SupplierDto"];
         };
         SuspendMemberDto: {
             /** @description Why, for the audit trail (BE-TEAM-16: at most 500 characters). */
@@ -12757,7 +13173,13 @@ export interface components {
             lowPortionThreshold?: number;
             /** @description Owners are told when a posted count's |total variance| reaches this. */
             ownerNotifyValue?: number;
+            /** @description ± % of planned yield a prep batch may land without a note (0–50). */
+            prepYieldTolerancePct?: number;
+            /** @description Most a PO line may be over-delivered, % (0–100). */
+            receivingOverMaxPct?: number;
             receivingToleranceEnforced?: boolean;
+            /** @description ± % of the ordered quantity that closes a weighed PO line (0–20). */
+            receivingTolerancePct?: number;
             requireApprovalOutsideTolerance?: boolean;
             tolerances?: components["schemas"]["ToleranceSettingsDto"];
             /** @description Variance above this % of net sales reads "Above target". */
@@ -12956,6 +13378,15 @@ export interface components {
             timezone?: string;
             weeklyDigest?: boolean;
         };
+        UpdatePurchaseOrderDto: {
+            /** @description null clears it. */
+            expectedDate?: string | null;
+            items?: components["schemas"]["CreatePurchaseOrderItemDto"][];
+            notes?: string | null;
+            orderDate?: string;
+            /** @description null clears it (a draft may have no supplier). */
+            supplierId?: string | null;
+        };
         UpdateReservationDto: {
             /** Format: email */
             customerEmail?: string;
@@ -13021,6 +13452,20 @@ export interface components {
             isActive?: boolean;
             name?: string;
             sortOrder?: number;
+        };
+        UpdateSupplierDto: {
+            address?: string | null;
+            categories?: string[];
+            contactPerson?: string | null;
+            /** Format: email */
+            email?: string | null;
+            name?: string;
+            notes?: string | null;
+            paymentTerms?: string | null;
+            phone?: string | null;
+            /** @enum {string} */
+            status?: "active" | "inactive";
+            taxId?: string | null;
         };
         UpdateTableDimensionsDto: {
             height?: number;
@@ -13194,6 +13639,9 @@ export interface components {
             optionId: string | null;
             optionName: string | null;
             ownerType: string;
+            /** @description A prep item made from this ingredient (owner `prep_item`). */
+            prepItemId: string | null;
+            prepItemName: string | null;
             qty: string;
             qtyBase: string;
             recipeId: string;
@@ -13314,7 +13762,7 @@ export interface components {
              * @description outside, within, not_counted
              * @enum {string}
              */
-            status: "outside" | "within" | "not_counted";
+            status: "within" | "outside" | "not_counted";
             varianceBase: string;
             varianceValue: string;
             wasteBase: string;
@@ -17888,6 +18336,9 @@ export interface operations {
             query?: {
                 category?: string;
                 status?: string;
+                /** @description The same filters as the stock list, so the file holds what's on screen. */
+                kind?: string;
+                q?: string;
             };
             header?: never;
             path: {
@@ -17970,6 +18421,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RestockableResponseDto"];
+                };
+            };
+        };
+    };
+    ProductionController_batches: {
+        parameters: {
+            query?: {
+                prepItemId?: string;
+                limit?: string;
+                offset?: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductionBatchListResponseDto"];
+                };
+            };
+        };
+    };
+    ProductionController_prepItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrepItemListResponseDto"];
                 };
             };
         };
@@ -18301,6 +18798,80 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StockMovementResultDto"];
+                };
+            };
+        };
+    };
+    ProductionController_produce: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProduceBatchDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProduceBatchResponseDto"];
+                };
+            };
+        };
+    };
+    ProductionController_getRecipe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrepRecipeResponseDto"];
+                };
+            };
+        };
+    };
+    ProductionController_saveRecipe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SavePrepRecipeDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrepRecipeResponseDto"];
                 };
             };
         };
@@ -21608,10 +22179,16 @@ export interface operations {
     };
     PurchaseOrderController_findAll: {
         parameters: {
-            query: {
-                status: string;
-                limit: string;
-                offset: string;
+            query?: {
+                status?: string;
+                supplierId?: string;
+                source?: string;
+                /** @description PO number or supplier name (contains). */
+                q?: string;
+                /** @description Only POs with a line for this inventory item. */
+                inventoryItemId?: string;
+                limit?: string;
+                offset?: string;
             };
             header?: never;
             path: {
@@ -21625,7 +22202,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["PurchaseOrderListResponseDto"];
+                };
             };
         };
     };
@@ -21648,7 +22227,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["PurchaseOrderResponseDto"];
+                };
             };
         };
     };
@@ -21667,7 +22248,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["AutoReorderRuleListResponseDto"];
+                };
             };
         };
     };
@@ -21690,7 +22273,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["AutoReorderRuleResponseDto"];
+                };
             };
         };
     };
@@ -21710,7 +22295,35 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["PurchaseOrderResponseDto"];
+                };
+            };
+        };
+    };
+    PurchaseOrderController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePurchaseOrderDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchaseOrderResponseDto"];
+                };
             };
         };
     };
@@ -21730,7 +22343,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["PurchaseOrderResponseDto"];
+                };
             };
         };
     };
@@ -21754,7 +22369,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ReceivePurchaseOrderResponseDto"];
+                };
             };
         };
     };
@@ -21768,13 +22385,19 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendPurchaseOrderDto"];
+            };
+        };
         responses: {
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["PurchaseOrderResponseDto"];
+                };
             };
         };
     };
@@ -22805,6 +23428,125 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    SupplierController_list: {
+        parameters: {
+            query?: {
+                q?: string;
+                status?: string;
+                limit?: string;
+                offset?: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierListResponseDto"];
+                };
+            };
+        };
+    };
+    SupplierController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSupplierDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierResponseDto"];
+                };
+            };
+        };
+    };
+    SupplierController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierResponseDto"];
+                };
+            };
+        };
+    };
+    SupplierController_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SupplierController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSupplierDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierResponseDto"];
+                };
             };
         };
     };

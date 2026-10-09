@@ -232,7 +232,20 @@ export interface InventorySettings {
   requireApprovalOutsideTolerance: boolean;
   /** STAFF enter counts without seeing the expected number (D13). */
   blindCountsForStaff: boolean;
+  /**
+   * Receiving tolerance (D14). On: a line received within ±
+   * {@link receivingTolerancePct} of what was ordered closes itself, and an
+   * over-delivery above {@link receivingOverMaxPct} is refused. Off: a line
+   * closes only when the full quantity arrives or someone closes it short,
+   * and over-deliveries have no cap (they still need a reason).
+   */
   receivingToleranceEnforced: boolean;
+  /** ± % of the ordered quantity that closes a weighed line (count items: exact). */
+  receivingTolerancePct: number;
+  /** Most a line may be over-delivered, % of the ordered quantity (with a reason). */
+  receivingOverMaxPct: number;
+  /** ± % of planned yield a prep batch may land without a note (§5.8). */
+  prepYieldTolerancePct: number;
   /** Variance above this % of net sales reads "Above target" (§5.5). */
   varianceTargetPct: number;
   /** Owners are told when a posted count's |Σ variance| reaches this (₹). */
@@ -260,6 +273,9 @@ export const DEFAULT_INVENTORY_SETTINGS: InventorySettings = {
   requireApprovalOutsideTolerance: true,
   blindCountsForStaff: true,
   receivingToleranceEnforced: true,
+  receivingTolerancePct: 2,
+  receivingOverMaxPct: 10,
+  prepYieldTolerancePct: 5,
   varianceTargetPct: 3,
   ownerNotifyValue: 2000,
   tolerances: {},
@@ -293,6 +309,9 @@ export function inventorySettingsOf(settings: unknown): InventorySettings {
     ),
     blindCountsForStaff: bool(s.blindCountsForStaff, d.blindCountsForStaff),
     receivingToleranceEnforced: bool(s.receivingToleranceEnforced, d.receivingToleranceEnforced),
+    receivingTolerancePct: num(s.receivingTolerancePct, d.receivingTolerancePct, 0, 20),
+    receivingOverMaxPct: num(s.receivingOverMaxPct, d.receivingOverMaxPct, 0, 100),
+    prepYieldTolerancePct: num(s.prepYieldTolerancePct, d.prepYieldTolerancePct, 0, 50),
     varianceTargetPct: num(s.varianceTargetPct, d.varianceTargetPct, 0.1, 100),
     ownerNotifyValue: num(s.ownerNotifyValue, d.ownerNotifyValue, 0, 10_000_000),
     tolerances: tolerancesOf(s.tolerances),
@@ -561,3 +580,97 @@ export function canPostCount(role: string | null | undefined): boolean {
 export function canReadVariance(role: string | null | undefined): boolean {
   return canSeeStockCost(role);
 }
+
+// ── Purchasing (inventory-brief §5.7, PRD 09 §5.2–5.3, BE-21) ──────────
+
+export const SUPPLIER_STATUSES = ['active', 'inactive'] as const;
+export type SupplierStatus = (typeof SUPPLIER_STATUSES)[number];
+
+export const SUPPLIER_LIMITS = {
+  name: 100,
+  contactPerson: 100,
+  phone: 30,
+  email: 254,
+  address: 500,
+  paymentTerms: 100,
+  notes: 1000,
+  categories: 20,
+} as const;
+
+/** `PurchaseOrder.source`: an auto-reorder draft is a source, not a supplier (Q22). */
+export const PURCHASE_ORDER_SOURCES = ['manual', 'auto_reorder'] as const;
+export type PurchaseOrderSource = (typeof PURCHASE_ORDER_SOURCES)[number];
+
+export const PURCHASE_ORDER_STATUS_LABELS: Readonly<Record<string, string>> = {
+  draft: 'Draft',
+  sent: 'Sent',
+  partially_received: 'Partly received',
+  received: 'Received',
+  cancelled: 'Cancelled',
+};
+
+/** Lines one purchase order may hold. */
+export const MAX_PURCHASE_ORDER_LINES = 200;
+/** Notes on a purchase order. */
+export const PURCHASE_ORDER_NOTES_MAX = 1000;
+
+/** `PO-0001`: the number a business sees (per-business counter, BE-INV-31). */
+export function formatPurchaseOrderNumber(n: number): string {
+  return `PO-${String(n).padStart(4, '0')}`;
+}
+
+/**
+ * A receive line's verdict (D14, §9.3 C): `within` closes the line, `short_open`
+ * leaves it open for the rest, `short_closed` closes it short with a reason,
+ * `over` accepts an over-delivery with a reason.
+ */
+export const RECEIVE_VERDICTS = ['within', 'short_open', 'short_closed', 'over'] as const;
+export type ReceiveVerdict = (typeof RECEIVE_VERDICTS)[number];
+
+/** Why a line is closed with less than was ordered. `other` needs a note. */
+export const RECEIVE_SHORT_REASONS = [
+  'supplier_short',
+  'damaged',
+  'rejected_quality',
+  'not_needed',
+  'other',
+] as const;
+export type ReceiveShortReason = (typeof RECEIVE_SHORT_REASONS)[number];
+
+/** Why more arrived than was ordered. `other` needs a note. */
+export const RECEIVE_OVER_REASONS = ['pack_size', 'weighed_heavier', 'supplier_extra', 'other'] as const;
+export type ReceiveOverReason = (typeof RECEIVE_OVER_REASONS)[number];
+
+export const RECEIVE_REASON_LABELS: Readonly<Record<string, string>> = {
+  supplier_short: 'Supplier short',
+  damaged: 'Damaged on arrival',
+  rejected_quality: 'Rejected (quality)',
+  not_needed: 'No longer needed',
+  pack_size: 'Pack size',
+  weighed_heavier: 'Weighed heavier',
+  supplier_extra: 'Supplier sent extra',
+  other: 'Other',
+};
+
+/** Create, send and cancel POs, write suppliers and reorder rules: MANAGER and above. */
+export function canManagePurchasing(role: string | null | undefined): boolean {
+  return canManageInventory(role);
+}
+
+/** Receive a sent PO: MANAGER and above, and STAFF (they're at the back door, D14). */
+export function canReceivePurchaseOrder(role: string | null | undefined): boolean {
+  return canManageInventory(role) || role === USER_ROLES.STAFF;
+}
+
+/** Close a PO line short (a decision about the order): MANAGER and above. */
+export function canCloseLineShort(role: string | null | undefined): boolean {
+  return canManageInventory(role);
+}
+
+/** Produce a prep batch: STAFF and above (not ACCOUNTANT). */
+export function canProducePrep(role: string | null | undefined): boolean {
+  return canEnterCount(role);
+}
+
+/** Batches one production may make at once, and the most yield one may record. */
+export const MAX_PRODUCTION_BATCHES = 100;
