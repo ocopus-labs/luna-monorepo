@@ -359,3 +359,23 @@ describe('InventoryService.update (BE-INV-10)', () => {
     expect(data.currentStock).toBe('1000.000');
   });
 });
+
+describe('custom units', () => {
+  it('a pack name can be a custom unit; a measuring unit cannot', () => {
+    const units = (
+      InventoryService as unknown as {
+        customUnitsOf: (
+          b: string,
+          u: unknown[],
+        ) => { name: string; factorBase: { toFixed: () => string } }[];
+      }
+    ).customUnitsOf;
+    expect(
+      units('g', [
+        { name: 'Bag', qty: 25, unit: 'kg' },
+      ])[0]!.factorBase.toFixed(),
+    ).toBe('25000');
+    expect(() => units('g', [{ name: 'kg', qty: 1, unit: 'kg' }])).toThrow();
+    expect(() => units('g', [{ name: 'Cup', qty: 1, unit: 'ml' }])).toThrow();
+  });
+});

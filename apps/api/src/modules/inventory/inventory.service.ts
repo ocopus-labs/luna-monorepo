@@ -87,6 +87,17 @@ export interface InventoryListOptions {
 }
 
 const DAY_MS = 86_400_000;
+/** Units a custom unit's name can't take: the measuring ones. */
+const MEASURING_UNITS: ReadonlySet<string> = new Set([
+  'kg',
+  'g',
+  'mg',
+  'l',
+  'ml',
+  'pc',
+  'piece',
+  'dozen',
+]);
 const USAGE_DAYS = 14;
 
 /** The reason list a manual movement kind accepts. */
@@ -504,7 +515,9 @@ export class InventoryService {
     const seen = new Set<string>();
     return (units ?? []).map((u, i) => {
       const key = u.name.trim().toLowerCase();
-      if (seen.has(key) || STANDARD_UNITS[key]) {
+      // A custom unit may take a pack name ("Bag" = 25 kg, "Box" = 12 pc);
+      // it can't shadow a measuring unit (kg, g, L, ml, pc, dozen).
+      if (seen.has(key) || MEASURING_UNITS.has(key)) {
         throw new UnprocessableEntityException({
           code: 'UNIT_INCOMPATIBLE',
           message: `"${u.name}" is already a unit. Give each pack or measure its own name.`,
