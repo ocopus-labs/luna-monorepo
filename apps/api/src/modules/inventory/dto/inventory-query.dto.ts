@@ -81,6 +81,16 @@ export class InventoryExportQueryDto {
   @IsOptional()
   @IsIn(['in_stock', 'low_stock', 'out_of_stock', 'count_needed'])
   status?: string;
+
+  /** The same filters as the stock list, so the file holds what's on screen. */
+  @IsOptional()
+  @IsIn(INVENTORY_KINDS)
+  kind?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  q?: string;
 }
 
 /** `GET …/inventory/expiring`: 1–90 days ahead (default 7). */
