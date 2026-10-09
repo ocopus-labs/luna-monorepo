@@ -82,6 +82,8 @@ import {
   RefundRestockService,
   type RestockRequest,
 } from 'src/modules/inventory';
+import { LoyaltyService } from 'src/modules/loyalty/loyalty.service';
+import { releaseCouponsForOrderTx } from 'src/modules/coupon';
 import type { CatalogStockStateChange } from 'src/lib/events/inventory.events';
 import { CronLock } from 'src/lib/locks';
 import { RazorpayService } from './razorpay/razorpay.service';
@@ -179,7 +181,30 @@ export class PaymentService {
     @Optional() private readonly stripeGateway?: StripeGateway,
     @Optional() private readonly eventEmitter?: EventEmitter2,
     @Optional() private readonly restock?: RefundRestockService,
+    @Optional() private readonly loyalty?: LoyaltyService,
   ) {}
+
+  /**
+   * Loyalty and coupons on a settled refund, inside the refund's transaction
+   * (BE-CUS-21): the earn is reversed and redeemed points given back pro
+   * rata (refunded ÷ tax-inclusive total), and a bill refunded in full gives
+   * its coupon use back. Both are idempotent per refunded amount, and run
+   * whether or not the features are on now (D17). The 10-minute cron stays
+   * the backstop for gateway refunds that settle later.
+   */
+  private async settleRefundPromotionsTx(
+    tx: Prisma.TransactionClient,
+    businessId: string,
+    orderId: string,
+    orderPaymentStatus: string | undefined,
+  ): Promise<void> {
+    if (this.loyalty) {
+      await this.loyalty.settleRefundsTx(tx, businessId, orderId);
+    }
+    if (orderPaymentStatus === 'refunded') {
+      await releaseCouponsForOrderTx(tx, businessId, orderId, 'order_refunded');
+    }
+  }
 
   /**
    * Return to stock (BE-INV-19), inside the refund's transaction. Without
@@ -1172,6 +1197,13 @@ export class PaymentService {
           requests: dto.restock ?? [],
           performedById: staffId,
         });
+        // Points and coupon, same transaction (BE-CUS-21).
+        await this.settleRefundPromotionsTx(
+          tx,
+          businessId,
+          payment.orderId,
+          applied.state.paymentStatus,
+        );
 
         // Money handed back in cash leaves the drawer — keyed on how it was
         // refunded, not how it was paid (ORD-21) — in the same transaction.
@@ -1756,6 +1788,13 @@ export class PaymentService {
         // The money has gone back: stock never vetoes recording it.
         lenient: true,
       });
+      // Points and coupon, same transaction (BE-CUS-21).
+      await this.settleRefundPromotionsTx(
+        tx,
+        businessId,
+        payment.orderId,
+        applied.state.paymentStatus,
+      );
       return { ...applied, alreadyFinalised: false, stockStates };
     });
     if ('stockStates' in outcome && outcome.stockStates?.length) {

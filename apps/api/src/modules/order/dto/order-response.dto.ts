@@ -21,6 +21,29 @@ export class OrderTaxBreakdownDto {
   totalTax: number;
 }
 
+/** A coupon's terms as priced onto the order (BE-CUS-28). */
+export class OrderCouponTermsDto {
+  couponId: string;
+  code: string;
+  /** flat | percent | free_delivery */
+  type: string;
+  value: number;
+  maxDiscount?: number | null;
+  minOrderValue: number;
+}
+
+/** Points paid on the bill (BE-CUS-01); written by the server only. */
+export class OrderLoyaltyRedemptionDto {
+  customerId: string;
+  points: number;
+  /** Money taken off the bill. */
+  value: number;
+  /** Currency per point when redeemed. */
+  rate: number;
+  maxPctOfBill: number;
+  seq: number;
+}
+
 export class OrderPricingDto {
   subtotal: number;
   /** Blended tax rate, percent. */
@@ -29,6 +52,8 @@ export class OrderPricingDto {
   discountType?: OrderDiscountType;
   discountValue?: number;
   discountAmount: number;
+  /** Points redeemed, in money: a discount line after the coupon / manual discount, before tax (D6). */
+  pointsDiscount?: number;
   serviceCharge?: number;
   /** Service charge as a percent of subtotal, from business settings. */
   serviceChargeRate?: number;
@@ -36,6 +61,25 @@ export class OrderPricingDto {
   deliveryFee?: number;
   total: number;
   taxBreakdown?: OrderTaxBreakdownDto;
+  /** The coupon on the order, when one is applied. */
+  coupon?: OrderCouponTermsDto;
+  /** Points paid on the bill, when any. */
+  loyaltyRedemption?: OrderLoyaltyRedemptionDto;
+}
+
+/** What the till may offer in points for the attached customer (quote only). */
+export class OrderQuoteLoyaltyDto {
+  /** Redemption at the till is on (feature, programme and its switch). */
+  enabled: boolean;
+  balance: number;
+  /** Currency per point. */
+  rate: number;
+  minimumRedemption: number;
+  maxPctOfBill: number;
+  oncePerDay: boolean;
+  /** Most points this bill takes (0 when below the minimum). */
+  maxPoints: number;
+  maxValue: number;
 }
 
 export class OrderQuoteDeliveryZoneDto {
@@ -72,6 +116,8 @@ export class OrderQuoteResponseDto {
   lines: OrderQuoteLineDto[];
   /** The delivery zone the pin matched (delivery orders with zones). */
   deliveryZone?: OrderQuoteDeliveryZoneDto | null;
+  /** Points on offer for `customerId` (loyalty feature on). */
+  loyalty?: OrderQuoteLoyaltyDto;
 }
 
 export class OrderDto {
@@ -148,6 +194,11 @@ export class OrderDetailDto extends OrderDto {
 
 export class OrderDetailResponseDto {
   order: OrderDetailDto;
+}
+
+/** `PATCH …/orders/:orderId/loyalty-redemption` and `…/coupon`. */
+export class OrderPromotionResponseDto {
+  order: OrderDto;
 }
 
 /** `GET …/orders`. */

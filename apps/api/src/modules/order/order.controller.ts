@@ -14,6 +14,7 @@ import {
   UsePipes,
   ValidationPipe,
   BadRequestException,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import { Response } from 'express';
 import { Session } from '@thallesp/nestjs-better-auth';
@@ -29,6 +30,7 @@ import {
   RejectOrderResponseDto,
   OrderQuoteResponseDto,
   OrderReceiptResponseDto,
+  OrderPromotionResponseDto,
 } from './dto/order-response.dto';
 import { OrderService } from './order.service';
 import { OrderRejectionService } from './order-rejection.service';
@@ -38,6 +40,8 @@ import {
   AddItemsToOrderDto,
   UpdateItemQuantityDto,
   ApplyDiscountDto,
+  SetLoyaltyRedemptionDto,
+  SetOrderCouponDto,
   CancelItemDto,
   TransferOrderDto,
   MergeOrderDto,
@@ -817,6 +821,65 @@ export class OrderController {
       session.user.id,
       dto,
       actorOf(req),
+    );
+  }
+
+  /**
+   * Pay part of an unpaid bill with points, or remove them (`points: 0`)
+   * (customers-brief §5.3, BE-CUS-01). The server prices and caps it and
+   * spends the points in the order transaction. Errors: LOYALTY_DISABLED,
+   * LOYALTY_CUSTOMER_REQUIRED, LOYALTY_INSUFFICIENT_POINTS,
+   * LOYALTY_BELOW_MINIMUM_REDEMPTION, LOYALTY_REDEMPTION_CAP,
+   * LOYALTY_ONCE_PER_DAY, LOYALTY_REDEMPTION_LOCKED, ORDER_CHANGED.
+   */
+  @Patch(':orderId/loyalty-redemption')
+  @ApiOkResponse({ type: OrderPromotionResponseDto })
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.MANAGER,
+    USER_ROLES.STAFF,
+  )
+  async setLoyaltyRedemption(
+    @Param('businessId') businessId: string,
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+    @Body() dto: SetLoyaltyRedemptionDto,
+    @Session() session: UserSession,
+  ) {
+    return this.orderService.setLoyaltyRedemption(
+      businessId,
+      orderId,
+      session.user.id,
+      dto,
+    );
+  }
+
+  /**
+   * Apply a coupon to an unpaid order, or remove it (`code: null`)
+   * (BE-CUS-27). Errors: FEATURE_DISABLED, COUPON_* (the specific reason, for
+   * staff), COUPON_DISCOUNT_LOCKED, COUPON_NOT_APPLICABLE, ORDER_CHANGED.
+   */
+  @Patch(':orderId/coupon')
+  @ApiOkResponse({ type: OrderPromotionResponseDto })
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.MANAGER,
+    USER_ROLES.STAFF,
+  )
+  async setOrderCoupon(
+    @Param('businessId') businessId: string,
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+    @Body() dto: SetOrderCouponDto,
+    @Session() session: UserSession,
+  ) {
+    return this.orderService.setOrderCoupon(
+      businessId,
+      orderId,
+      session.user.id,
+      dto,
     );
   }
 

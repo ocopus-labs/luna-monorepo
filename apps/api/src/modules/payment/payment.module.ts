@@ -19,6 +19,7 @@ import {
 import { StripeGateway } from './gateways/stripe.gateway';
 import { PaymentCredentialsModule } from 'src/modules/payment-credentials';
 import { InventoryModule } from 'src/modules/inventory/inventory.module';
+import { LoyaltyModule } from 'src/modules/loyalty/loyalty.module';
 import { GatewayAttemptService } from './gateway-attempt.service';
 import { GatewayAttemptController } from './gateway-attempt.controller';
 
@@ -30,6 +31,7 @@ import { GatewayAttemptController } from './gateway-attempt.controller';
     CashDrawerModule,
     PaymentCredentialsModule,
     InventoryModule,
+    LoyaltyModule,
   ],
   controllers: [
     PaymentController,

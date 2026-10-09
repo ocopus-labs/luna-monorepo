@@ -241,6 +241,8 @@ export class CustomerDsrService {
       await tx.loyaltyTransaction.create({
         data: {
           loyaltyAccountId: now.id,
+          restaurantId: businessId,
+          sourceType: 'erase',
           type: 'erase',
           points: -now.points,
           balance: 0,

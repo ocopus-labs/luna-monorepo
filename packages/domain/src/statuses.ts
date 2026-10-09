@@ -233,6 +233,9 @@ export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUSES)[number];
 export const LOYALTY_TRANSACTION_TYPES = [
   'earn',
   'redeem',
+  // Customers phase B: points given back when a redemption is removed, the
+  // order is cancelled, or the bill is refunded (pro rata).
+  'redeem_release',
   'adjust',
   'expire',
   'reverse',
@@ -243,3 +246,23 @@ export const LOYALTY_TRANSACTION_TYPES = [
   'erase',
 ] as const;
 export type LoyaltyTransactionType = (typeof LOYALTY_TRANSACTION_TYPES)[number];
+
+/** `LoyaltyTransaction.sourceType`: what caused a ledger row. */
+export const LOYALTY_SOURCE_TYPES = [
+  'order',
+  'manual',
+  'referral',
+  'promotion',
+  'merge',
+  'erase',
+  'expiry',
+] as const;
+export type LoyaltySourceType = (typeof LOYALTY_SOURCE_TYPES)[number];
+
+/** Loyalty promotion types the API accepts (`free_item` stays hidden, D13). */
+export const LOYALTY_PROMOTION_TYPES = ['bonus_points', 'multiplier'] as const;
+export type LoyaltyPromotionType = (typeof LOYALTY_PROMOTION_TYPES)[number];
+
+/** Promotion status, computed server-side in the business timezone. */
+export const LOYALTY_PROMOTION_STATUSES = ['scheduled', 'active', 'ended', 'inactive'] as const;
+export type LoyaltyPromotionStatus = (typeof LOYALTY_PROMOTION_STATUSES)[number];

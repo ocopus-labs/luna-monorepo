@@ -50,7 +50,6 @@ function pickSide(
   return empty(survivor[field]) && !empty(duplicate[field]) ? 'duplicate' : 'survivor';
 }
 
-const TIER_ORDER = ['bronze', 'silver', 'gold', 'platinum'];
 
 /**
  * Customer merge (customers-brief §5.2, BE-CUS-17, D16): manager-only,
@@ -340,6 +339,11 @@ export class CustomerMergeService {
       where: { customerId: dRow.id, campaign: { restaurantId: businessId } },
       data: { customerId: sRow.id },
     });
+    // Coupon uses follow the customer, so per-customer limits still count them.
+    await tx.couponRedemption.updateMany({
+      where: { restaurantId: businessId, customerId: dRow.id },
+      data: { customerId: sRow.id },
+    });
     const referralsMade = await tx.loyaltyReferral.updateMany({
       where: { restaurantId: businessId, referrerId: dRow.id },
       data: { referrerId: sRow.id },
@@ -456,6 +460,8 @@ export class CustomerMergeService {
     await tx.loyaltyTransaction.create({
       data: {
         loyaltyAccountId: dNow.id,
+        restaurantId: businessId,
+        sourceType: 'merge',
         type: 'merge_out',
         points: 0,
         balance: 0,
@@ -467,6 +473,8 @@ export class CustomerMergeService {
     await tx.loyaltyTransaction.create({
       data: {
         loyaltyAccountId: sNow.id,
+        restaurantId: businessId,
+        sourceType: 'merge',
         type: 'merge_in',
         points: 0,
         balance: sNow.points + dNow.points,
@@ -479,8 +487,6 @@ export class CustomerMergeService {
     const sMin = sAcc.loyaltyTier?.minPoints ?? -1;
     const dMin = dAcc.loyaltyTier?.minPoints ?? -1;
     const higherTierId = dMin > sMin ? dAcc.tierId : (sAcc.tierId ?? dAcc.tierId);
-    const higherTierName =
-      TIER_ORDER.indexOf(dNow.tier) > TIER_ORDER.indexOf(sNow.tier) ? dNow.tier : sNow.tier;
 
     await tx.loyaltyAccount.update({
       where: { id: sNow.id },
@@ -488,7 +494,6 @@ export class CustomerMergeService {
         points: { increment: dNow.points },
         lifetimePoints: { increment: dNow.lifetimePoints },
         tierId: higherTierId,
-        tier: higherTierName,
       },
     });
     await tx.loyaltyAccount.update({

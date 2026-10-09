@@ -4,6 +4,18 @@
 export const COUPON_DISCOUNT_TYPES = ['flat', 'percent', 'free_delivery'] as const;
 export type CouponDiscountType = (typeof COUPON_DISCOUNT_TYPES)[number];
 
+/** Where a coupon code is accepted (`coupons.channels`). */
+export const COUPON_CHANNELS = ['pos', 'qr', 'online'] as const;
+export type CouponChannel = (typeof COUPON_CHANNELS)[number];
+
+/** Why a coupon use was given back (`coupon_redemptions.release_reason`). */
+export const COUPON_RELEASE_REASONS = ['order_cancelled', 'order_refunded', 'removed'] as const;
+export type CouponReleaseReason = (typeof COUPON_RELEASE_REASONS)[number];
+
+/** Coupon list status, computed server-side in the business timezone. */
+export const COUPON_STATUSES = ['active', 'scheduled', 'expired', 'inactive', 'archived'] as const;
+export type CouponStatus = (typeof COUPON_STATUSES)[number];
+
 /** Bookable resources (appointments): chairs, rooms, equipment. */
 export const RESOURCE_TYPES = ['chair', 'room', 'equipment', 'other'] as const;
 export type ResourceType = (typeof RESOURCE_TYPES)[number];

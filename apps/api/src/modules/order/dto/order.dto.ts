@@ -16,6 +16,7 @@ import {
   IsIn,
   IsBoolean,
   IsISO8601,
+  ValidateIf,
 } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
 import type { OrderType, OrderPriority } from '../interfaces';
@@ -186,6 +187,13 @@ export class DiscountDto {
   reason?: string;
 }
 
+export class LoyaltyRedemptionInputDto {
+  @IsInt()
+  @Min(1)
+  @Max(10000000)
+  points: number;
+}
+
 /**
  * POST /orders/quote — price a cart without creating anything. Same item and
  * discount shapes as CreateOrderDto; tax and service charge come from the
@@ -230,6 +238,28 @@ export class QuoteOrderDto {
   @IsString()
   @MaxLength(200)
   managerApprovalToken?: string;
+
+  /**
+   * Pay part of the bill with points (customers-brief §5.3, BE-CUS-01). The
+   * server prices it (points × the programme rate), caps it, and spends the
+   * points inside the order transaction. Needs `customerId` and the
+   * `loyalty` feature.
+   */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => LoyaltyRedemptionInputDto)
+  loyaltyRedemption?: LoyaltyRedemptionInputDto;
+
+  /**
+   * A coupon code (BE-CUS-27), validated and priced by the server and
+   * redeemed inside the order transaction. Can't be combined with
+   * `discount` (409 `COUPON_DISCOUNT_LOCKED`). Needs the `coupons` feature.
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  @Matches(/^[A-Za-z0-9_-]+$/)
+  couponCode?: string;
 }
 
 export class CreateOrderDto {
@@ -327,6 +357,28 @@ export class CreateOrderDto {
     message: 'idempotencyKey may contain letters, digits and _ . : - only',
   })
   idempotencyKey?: string;
+
+  /**
+   * Pay part of the bill with points (customers-brief §5.3, BE-CUS-01). The
+   * server prices it (points × the programme rate), caps it, and spends the
+   * points inside the order transaction. Needs `customerId` and the
+   * `loyalty` feature.
+   */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => LoyaltyRedemptionInputDto)
+  loyaltyRedemption?: LoyaltyRedemptionInputDto;
+
+  /**
+   * A coupon code (BE-CUS-27), validated and priced by the server and
+   * redeemed inside the order transaction. Can't be combined with
+   * `discount` (409 `COUPON_DISCOUNT_LOCKED`). Needs the `coupons` feature.
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  @Matches(/^[A-Za-z0-9_-]+$/)
+  couponCode?: string;
 }
 
 export class UpdateOrderItemsDto {
@@ -597,4 +649,37 @@ export class OrderStatsQueryDto {
   @IsOptional()
   @IsIn(['today', 'yesterday', 'week', 'month', 'quarter', 'year'])
   period?: 'today' | 'yesterday' | 'week' | 'month' | 'quarter' | 'year';
+}
+
+/**
+ * `PATCH …/orders/:orderId/loyalty-redemption` (BE-CUS-01/02): set the points
+ * paid on an unpaid order, or 0 to remove them. Replacing a redemption gives
+ * the old points back and spends the new ones in one transaction.
+ */
+export class SetLoyaltyRedemptionDto {
+  @IsInt()
+  @Min(0)
+  @Max(10000000)
+  points: number;
+
+  /** The `updatedAt` the till last saw; a stale one is 409 ORDER_CHANGED. */
+  @IsOptional()
+  @IsISO8601()
+  expectedUpdatedAt?: string;
+}
+
+/**
+ * `PATCH …/orders/:orderId/coupon` (BE-CUS-27): apply a coupon to an unpaid
+ * order, or `code: null` to remove it (the use is given back).
+ */
+export class SetOrderCouponDto {
+  @ValidateIf((o: SetOrderCouponDto) => o.code !== null)
+  @IsString()
+  @MaxLength(40)
+  @Matches(/^[A-Za-z0-9_-]+$/)
+  code: string | null;
+
+  @IsOptional()
+  @IsISO8601()
+  expectedUpdatedAt?: string;
 }

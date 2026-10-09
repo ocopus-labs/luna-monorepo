@@ -65,7 +65,11 @@ export class EndCustomerDataExportService {
           status: true,
           createdAt: true,
           loyaltyAccount: {
-            select: { points: true, lifetimePoints: true, tier: true },
+            select: {
+              points: true,
+              lifetimePoints: true,
+              loyaltyTier: { select: { name: true } },
+            },
           },
           consents: {
             select: {

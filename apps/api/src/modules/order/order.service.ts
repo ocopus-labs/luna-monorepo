@@ -7,6 +7,9 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  Optional,
+  ServiceUnavailableException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { Prisma } from '@prisma/client';
@@ -22,6 +25,8 @@ import {
   MergeOrderDto,
   SplitOrderDto,
   QuoteOrderDto,
+  SetLoyaltyRedemptionDto,
+  SetOrderCouponDto,
 } from './dto';
 import type {
   OrderItem,
@@ -53,6 +58,19 @@ import { ensureTableQrPin } from 'src/lib/tables/table-qr-pin';
 import { UsageTrackingService } from 'src/modules/subscription/usage-tracking.service';
 import { TableService } from 'src/modules/table/table.service';
 import { LoyaltyService } from 'src/modules/loyalty/loyalty.service';
+import type { OrderLoyaltyRedemption } from 'src/modules/loyalty/interfaces';
+import {
+  CouponService,
+  releaseCouponsForOrderTx,
+  syncCouponRedemptionAmountTx,
+} from 'src/modules/coupon';
+import {
+  couponDiscount,
+  meetsCouponMinimum,
+  redemptionCap,
+  redemptionValue,
+  type OrderCouponTerms,
+} from 'src/lib/loyalty';
 import { TaxService } from 'src/modules/tax/tax.service';
 import {
   businessPricingSettings,
@@ -276,7 +294,15 @@ export class OrderService {
     private readonly menuService: MenuService,
     private readonly eventEmitter: EventEmitter2,
     private readonly printService: PrintService,
+    @Optional() private readonly couponService?: CouponService,
   ) {}
+
+  private coupons(): CouponService {
+    if (!this.couponService) {
+      throw new ServiceUnavailableException('Coupons are not available right now.');
+    }
+    return this.couponService;
+  }
 
   /**
    * Price submitted lines from this business's own menu (order-line-pricing):
@@ -526,19 +552,57 @@ export class OrderService {
     existing: OrderPricing,
     items: OrderItem[],
   ): OrderPricing {
-    const discount: PricingDiscount | undefined =
-      existing.discountType && existing.discountValue
-        ? { type: existing.discountType, value: existing.discountValue }
-        : Number(existing.discountAmount) > 0
-          ? // Online coupon orders store only the amount.
-            { type: 'fixed', value: Number(existing.discountAmount) }
-          : undefined;
+    const subtotal = roundMoney(
+      items.reduce((sum, i) => sum + (Number(i.totalPrice) || 0), 0),
+    );
+    // A coupon is re-priced from its stored terms (BE-CUS-28): a percentage
+    // stays a percentage, and below its minimum it drops off (the caller
+    // releases the use in the same transaction).
+    let coupon: OrderCouponTerms | undefined = existing.coupon;
+    let discount: PricingDiscount | undefined;
+    if (coupon) {
+      if (!meetsCouponMinimum(coupon, subtotal)) {
+        coupon = undefined;
+      } else {
+        const amount = couponDiscount(coupon, subtotal).discountAmount;
+        if (amount > 0) discount = { type: 'fixed', value: amount };
+      }
+    } else if (existing.discountType && existing.discountValue) {
+      discount = { type: existing.discountType, value: existing.discountValue };
+    } else if (Number(existing.discountAmount) > 0) {
+      // Older online coupon orders store only the amount.
+      discount = { type: 'fixed', value: Number(existing.discountAmount) };
+    }
     if (!existing.taxContext) {
       return OrderService.repriceLegacy(existing, items, discount);
     }
-    return priceOrder({
+    // Points stay only while they fit the cap on the re-priced bill (D6);
+    // otherwise they drop off and the caller gives them back.
+    let loyaltyRedemption: OrderLoyaltyRedemption | undefined =
+      existing.loyaltyRedemption;
+    if (loyaltyRedemption) {
+      const discountAmount = discount
+        ? discount.type === 'percentage'
+          ? roundMoney((subtotal * Math.min(100, discount.value)) / 100)
+          : Math.min(subtotal, discount.value)
+        : 0;
+      const cap = redemptionCap({
+        balance: loyaltyRedemption.points,
+        discountedSubtotal: roundMoney(subtotal - discountAmount),
+        rate: loyaltyRedemption.rate,
+        maxPctOfBill: loyaltyRedemption.maxPctOfBill,
+      });
+      if (loyaltyRedemption.points > cap.maxPoints) loyaltyRedemption = undefined;
+    }
+    const priced = priceOrder({
       lines: toPricingLines(items, 0),
       discount,
+      ...(loyaltyRedemption && {
+        pointsValue: redemptionValue(
+          loyaltyRedemption.points,
+          loyaltyRedemption.rate,
+        ),
+      }),
       ...(existing.serviceChargeRate != null
         ? { serviceChargeRate: existing.serviceChargeRate }
         : { flatServiceCharge: Number(existing.serviceCharge) || 0 }),
@@ -547,6 +611,16 @@ export class OrderService {
       }),
       tax: existing.taxContext,
     });
+    return {
+      ...priced,
+      ...(coupon && { coupon }),
+      ...(loyaltyRedemption && {
+        loyaltyRedemption: {
+          ...loyaltyRedemption,
+          value: priced.pointsDiscount ?? 0,
+        },
+      }),
+    };
   }
 
   /**
@@ -818,6 +892,349 @@ export class OrderService {
   }
 
   /**
+   * The till's coupon and manual discount for a cart (BE-CUS-22/27): a
+   * coupon is validated and priced by the server (staff see the specific
+   * reason it can't be used); a coupon and a manual discount can't stack.
+   */
+  private async resolveTillPromotions(
+    businessId: string,
+    dto: {
+      couponCode?: string;
+      discount?: { type: 'percentage' | 'fixed'; value: number };
+      customerId?: string;
+      orderType?: string;
+    },
+    subtotal: number,
+  ): Promise<{
+    discount?: PricingDiscount;
+    coupon?: { terms: OrderCouponTerms; discountAmount: number };
+  }> {
+    if (dto.couponCode && dto.discount) {
+      throw new ConflictException({
+        code: 'COUPON_DISCOUNT_LOCKED',
+        message: 'A coupon and a manual discount can’t be combined. Remove one.',
+      });
+    }
+    if (dto.couponCode) {
+      const isFirstOrder = dto.customerId
+        ? (await this.prisma.order.count({
+            where: {
+              restaurantId: businessId,
+              customerId: dto.customerId,
+              deletedAt: null,
+              status: { notIn: ['cancelled'] },
+            },
+          })) === 0
+        : undefined;
+      const result = await this.coupons().validateAndCompute(
+        businessId,
+        dto.couponCode,
+        {
+          subtotal,
+          orderType: dto.orderType ?? 'dine_in',
+          channel: 'pos',
+          audience: 'staff',
+          customerId: dto.customerId ?? null,
+          isFirstOrder,
+        },
+      );
+      return {
+        ...(result.discountAmount > 0 && {
+          discount: { type: 'fixed' as const, value: result.discountAmount },
+        }),
+        coupon: { terms: result.terms, discountAmount: result.discountAmount },
+      };
+    }
+    if (dto.discount) {
+      return { discount: { type: dto.discount.type, value: dto.discount.value } };
+    }
+    return {};
+  }
+
+  /**
+   * Price `points` for a customer's bill without spending them: the
+   * programme must be on, a customer attached, and the points within the
+   * balance, the minimum and the cap.
+   */
+  private async previewRedemption(
+    businessId: string,
+    customerId: string | undefined,
+    points: number,
+    discountedSubtotal: number,
+  ): Promise<OrderLoyaltyRedemption> {
+    if (!customerId) {
+      throw new UnprocessableEntityException({
+        code: 'LOYALTY_CUSTOMER_REQUIRED',
+        message: 'Attach the customer to redeem points.',
+      });
+    }
+    const program = await this.loyaltyService.getProgram(businessId);
+    const account = await this.prisma.loyaltyAccount.findFirst({
+      where: { restaurantId: businessId, customerId },
+      select: { points: true },
+    });
+    this.loyaltyService.assertRedemptionAllowed(
+      program,
+      points,
+      account?.points ?? 0,
+      discountedSubtotal,
+    );
+    const rate = program.settings.redemptionRate;
+    return {
+      customerId,
+      points,
+      value: redemptionValue(points, rate),
+      rate,
+      maxPctOfBill: program.settings.redemption.maxPctOfBill,
+      seq: 1,
+    };
+  }
+
+  /** Coupon and points can change only while nothing has been paid. */
+  private static assertPromotionsEditable(
+    order: { status: string; paymentStatus: string; updatedAt: Date; pricing: unknown },
+    expectedUpdatedAt: string | undefined,
+    code: 'LOYALTY_REDEMPTION_LOCKED' | 'COUPON_NOT_APPLICABLE',
+  ) {
+    if (
+      expectedUpdatedAt &&
+      new Date(expectedUpdatedAt).getTime() !== order.updatedAt.getTime()
+    ) {
+      throw new ConflictException({
+        code: 'ORDER_CHANGED',
+        message: 'This order changed on another screen. Refresh and try again.',
+      });
+    }
+    const open = ['active', 'preparing', 'ready', 'serving'].includes(order.status);
+    if (!open || order.paymentStatus !== 'pending') {
+      throw new ConflictException({
+        code,
+        message: 'This order is paid or closed, so its discounts can’t change.',
+      });
+    }
+    if (!(order.pricing as OrderPricing | null)?.taxContext) {
+      throw new ConflictException({
+        code,
+        message: 'This order was priced before coupons and points could be added.',
+      });
+    }
+  }
+
+  /**
+   * Set (or remove, `points: 0`) the points paid on an unpaid order
+   * (BE-CUS-01/02). Under the order lock: the old redemption is given back
+   * and the new one spent in one transaction (key `redeem:<orderId>[:<n>]`),
+   * the bill is re-priced (points after the coupon/manual discount, before
+   * service charge and tax), and the same points again is a no-op.
+   */
+  async setLoyaltyRedemption(
+    businessId: string,
+    orderId: string,
+    staffId: string,
+    dto: SetLoyaltyRedemptionDto,
+  ) {
+    const result = await this.withLockedOrder(
+      businessId,
+      orderId,
+      async (tx, existing) => {
+        OrderService.assertPromotionsEditable(
+          existing,
+          dto.expectedUpdatedAt,
+          'LOYALTY_REDEMPTION_LOCKED',
+        );
+        const pricing = existing.pricing as unknown as OrderPricing;
+        const prev = pricing.loyaltyRedemption;
+        if ((prev?.points ?? 0) === dto.points) {
+          return { order: existing, changed: false };
+        }
+        if (dto.points > 0 && !existing.customerId) {
+          throw new UnprocessableEntityException({
+            code: 'LOYALTY_CUSTOMER_REQUIRED',
+            message: 'Attach the customer to redeem points.',
+          });
+        }
+        if (prev) {
+          await this.loyaltyService.releaseRedemptionTx(tx, {
+            businessId,
+            orderId,
+            redemption: prev,
+            reason: dto.points > 0 ? 'redemption changed' : 'redemption removed',
+            userId: staffId,
+          });
+        }
+        const items = (existing.items as unknown as OrderItem[]).filter(
+          (i) => i.status !== 'cancelled',
+        );
+        let next = this.repriceFrom({ ...pricing, loyaltyRedemption: undefined }, items);
+        if (dto.points > 0) {
+          const priorRedeems = await tx.loyaltyTransaction.count({
+            where: { restaurantId: businessId, orderId, type: 'redeem' },
+          });
+          const lr = await this.loyaltyService.redeemForOrderTx(tx, {
+            businessId,
+            orderId,
+            orderNumber: existing.orderNumber,
+            customerId: existing.customerId!,
+            points: dto.points,
+            discountedSubtotal: roundMoney(next.subtotal - next.discountAmount),
+            seq: priorRedeems + 1,
+            userId: staffId,
+          });
+          next = this.repriceFrom({ ...next, loyaltyRedemption: lr }, items);
+        }
+        const auditTrail = existing.auditTrail as unknown as OrderAuditEntry[];
+        auditTrail.push({
+          action: dto.points > 0 ? 'order.points_redeemed' : 'order.points_removed',
+          performedBy: staffId,
+          performedAt: new Date().toISOString(),
+          details: {
+            points: dto.points,
+            value: next.loyaltyRedemption?.value ?? 0,
+            ...(prev && { previousPoints: prev.points }),
+          },
+        });
+        const written = await this.writeRepricedOrder(
+          tx,
+          existing,
+          staffId,
+          { pricing: next, auditTrail },
+          { promotionsSettled: true },
+        );
+        return { order: written.order, changed: true };
+      },
+    );
+    if (result.changed && result.order) {
+      this.orderGateway.emitOrderUpdated(businessId, result.order);
+    }
+    return { order: result.order };
+  }
+
+  /**
+   * Apply a coupon to an unpaid order, or remove it (`code: null`)
+   * (BE-CUS-27). Under the order lock: the old use is released, the new
+   * coupon priced from its terms and redeemed through `recordRedemption`
+   * (locked, capped, one per order). Refused over a manual discount
+   * (`COUPON_DISCOUNT_LOCKED`). Points on the bill are re-checked against the
+   * new total.
+   */
+  async setOrderCoupon(
+    businessId: string,
+    orderId: string,
+    staffId: string,
+    dto: SetOrderCouponDto,
+  ) {
+    const result = await this.withLockedOrder(
+      businessId,
+      orderId,
+      async (tx, existing) => {
+        OrderService.assertPromotionsEditable(
+          existing,
+          dto.expectedUpdatedAt,
+          'COUPON_NOT_APPLICABLE',
+        );
+        const pricing = existing.pricing as unknown as OrderPricing;
+        const code = dto.code?.trim().toUpperCase() || null;
+        if (code && pricing.coupon?.code === code) {
+          return { order: existing, changed: false };
+        }
+        if (
+          !code &&
+          !pricing.coupon &&
+          !(await this.hasLiveCoupon(tx, businessId, orderId))
+        ) {
+          return { order: existing, changed: false };
+        }
+        if (code && !pricing.coupon && pricing.discountType && Number(pricing.discountAmount) > 0) {
+          throw new ConflictException({
+            code: 'COUPON_DISCOUNT_LOCKED',
+            message: 'A manual discount is applied. Remove it before adding a coupon.',
+          });
+        }
+        const items = (existing.items as unknown as OrderItem[]).filter(
+          (i) => i.status !== 'cancelled',
+        );
+        await releaseCouponsForOrderTx(tx, businessId, orderId, 'removed');
+        const base: OrderPricing = {
+          ...pricing,
+          coupon: undefined,
+          discountType: undefined,
+          discountValue: undefined,
+          discountAmount: 0,
+        };
+        let next = this.repriceFrom(base, items);
+        let discountsApplied = (
+          (existing.discountsApplied as unknown as OrderDiscount[]) ?? []
+        ).filter((d) => !d.couponId);
+        if (code) {
+          const res = await this.coupons().validateAndCompute(businessId, code, {
+            subtotal: next.subtotal,
+            orderType: existing.orderType,
+            channel: 'pos',
+            audience: 'staff',
+            customerId: existing.customerId,
+          });
+          next = this.repriceFrom({ ...base, coupon: res.terms }, items);
+          // recordRedemption re-checks against the order's stored subtotal,
+          // which a coupon doesn't change.
+          await this.coupons().recordRedemption(tx, {
+            couponId: res.terms.couponId,
+            restaurantId: businessId,
+            customerId: existing.customerId,
+            orderId,
+            discountAmount: next.discountAmount,
+            channel: 'pos',
+            audience: 'staff',
+          });
+          discountsApplied = [
+            ...discountsApplied,
+            {
+              id: uuidv4(),
+              code: res.terms.code,
+              couponId: res.terms.couponId,
+              type: 'fixed',
+              value: next.discountAmount,
+              amount: next.discountAmount,
+              reason: 'coupon',
+            },
+          ];
+        }
+        const auditTrail = existing.auditTrail as unknown as OrderAuditEntry[];
+        auditTrail.push({
+          action: code ? 'order.coupon_applied' : 'order.coupon_removed',
+          performedBy: staffId,
+          performedAt: new Date().toISOString(),
+          details: {
+            ...(code && { code, amount: next.discountAmount }),
+            ...(pricing.coupon && { previousCode: pricing.coupon.code }),
+          },
+        });
+        // Points that no longer fit the cap on the new total come back.
+        if (pricing.loyaltyRedemption && !next.loyaltyRedemption) {
+          await this.loyaltyService.releaseRedemptionTx(tx, {
+            businessId,
+            orderId,
+            redemption: pricing.loyaltyRedemption,
+            reason: 'bill changed, points over the cap',
+            userId: staffId,
+          });
+        }
+        const written = await this.writeRepricedOrder(
+          tx,
+          existing,
+          staffId,
+          { pricing: next, auditTrail, discountsApplied },
+          { promotionsSettled: true },
+        );
+        return { order: written.order, changed: true };
+      },
+    );
+    if (result.changed && result.order) {
+      this.orderGateway.emitOrderUpdated(businessId, result.order);
+    }
+    return { order: result.order };
+  }
+
+  /**
    * Price a cart exactly as createOrder would — server menu prices, the
    * business's tax and service charge, the shared pricing engine — without
    * writing anything. Every menu item id is checked against this business's
@@ -904,21 +1321,45 @@ export class OrderService {
           )
         : null;
 
-    const pricing: OrderPricing = priceOrder({
-      lines: toPricingLines(lines),
-      ...(dto.discount && {
-        discount: { type: dto.discount.type, value: dto.discount.value },
-      }),
-      ...(rates.serviceChargeRate != null && {
-        serviceChargeRate: rates.serviceChargeRate,
-      }),
-      ...(delivery && { deliveryFee: delivery.fee }),
-      tax: tax.context,
-    });
+    const subtotal = roundMoney(lines.reduce((sum, l) => sum + l.totalPrice, 0));
+    const promos = await this.resolveTillPromotions(businessId, dto, subtotal);
+    const priceWith = (pointsValue?: number) =>
+      priceOrder({
+        lines: toPricingLines(lines),
+        ...(promos.discount && { discount: promos.discount }),
+        ...(pointsValue && { pointsValue }),
+        ...(rates.serviceChargeRate != null && {
+          serviceChargeRate: rates.serviceChargeRate,
+        }),
+        ...(delivery && { deliveryFee: delivery.fee }),
+        tax: tax.context,
+      });
+    let pricing: OrderPricing = priceWith();
+    const discounted = roundMoney(pricing.subtotal - pricing.discountAmount);
+    // What the till may offer in points on this bill (advisory, no writes).
+    const loyalty = dto.customerId
+      ? await this.loyaltyService.quoteRedemption(
+          businessId,
+          dto.customerId,
+          discounted,
+        )
+      : null;
+    if (dto.loyaltyRedemption) {
+      const lr = await this.previewRedemption(
+        businessId,
+        dto.customerId,
+        dto.loyaltyRedemption.points,
+        discounted,
+      );
+      pricing = priceWith(lr.value);
+      pricing.loyaltyRedemption = { ...lr, value: pricing.pointsDiscount ?? 0 };
+    }
+    if (promos.coupon) pricing.coupon = promos.coupon.terms;
     return {
       pricing,
       currency: outlet?.currency ?? 'INR',
       lines: quoteLines,
+      ...(loyalty && { loyalty }),
       ...(delivery && {
         deliveryZone: delivery.zoneId
           ? {
@@ -1119,19 +1560,43 @@ export class OrderService {
           )
         : null;
 
-    // Discount → service charge on the discounted subtotal → tax per line →
-    // delivery fee.
-    const pricing: OrderPricing = priceOrder({
-      lines: toPricingLines(orderItems),
-      ...(dto.discount && {
-        discount: { type: dto.discount.type, value: dto.discount.value },
-      }),
-      ...(rates.serviceChargeRate != null && {
-        serviceChargeRate: rates.serviceChargeRate,
-      }),
-      ...(delivery && { deliveryFee: delivery.fee }),
-      tax: tax.context,
-    });
+    // Coupon or manual discount (never both), then points, then service
+    // charge on the discounted subtotal, tax per line, delivery fee.
+    const promos = await this.resolveTillPromotions(
+      businessId,
+      dto,
+      roundMoney(orderItems.reduce((sum, i) => sum + i.totalPrice, 0)),
+    );
+    const priceWith = (pointsValue?: number) =>
+      priceOrder({
+        lines: toPricingLines(orderItems),
+        ...(promos.discount && { discount: promos.discount }),
+        ...(pointsValue && { pointsValue }),
+        ...(rates.serviceChargeRate != null && {
+          serviceChargeRate: rates.serviceChargeRate,
+        }),
+        ...(delivery && { deliveryFee: delivery.fee }),
+        tax: tax.context,
+      });
+    let pricing: OrderPricing = priceWith();
+    const discountedSubtotal = roundMoney(
+      pricing.subtotal - pricing.discountAmount,
+    );
+    let redemption: OrderLoyaltyRedemption | null = null;
+    if (dto.loyaltyRedemption) {
+      // Checked here against the balance now; spent (and re-checked under
+      // the account lock) inside the order transaction.
+      redemption = await this.previewRedemption(
+        businessId,
+        dto.customerId,
+        dto.loyaltyRedemption.points,
+        discountedSubtotal,
+      );
+      pricing = priceWith(redemption.value);
+      redemption = { ...redemption, value: pricing.pointsDiscount ?? 0 };
+      pricing.loyaltyRedemption = redemption;
+    }
+    if (promos.coupon) pricing.coupon = promos.coupon.terms;
 
     // Build timestamps
     const timestamps: OrderTimestamps = {
@@ -1140,7 +1605,17 @@ export class OrderService {
 
     // Build discounts array
     const discountsApplied: OrderDiscount[] = [];
-    if (dto.discount) {
+    if (promos.coupon) {
+      discountsApplied.push({
+        id: uuidv4(),
+        code: promos.coupon.terms.code,
+        couponId: promos.coupon.terms.couponId,
+        type: 'fixed',
+        value: pricing.discountAmount,
+        amount: pricing.discountAmount,
+        reason: 'coupon',
+      });
+    } else if (dto.discount) {
       discountsApplied.push({
         id: uuidv4(),
         code: dto.discount.code,
@@ -1216,6 +1691,10 @@ export class OrderService {
         earnings,
         idempotencyKey: idempotencyKey ?? null,
         idempotencyHash: fingerprint,
+        ...(promos.coupon && { coupon: promos.coupon }),
+        ...(redemption && {
+          redemption: { points: redemption.points, discountedSubtotal },
+        }),
         ...(approval && { managerApprovalToken: dto.managerApprovalToken }),
         ...(delivery?.zoneId && {
           deliveryZone: {
@@ -1337,6 +1816,10 @@ export class OrderService {
     idempotencyHash: string | null;
     deliveryZone?: { zoneId: string; estimatedMinutes?: number | null };
     managerApprovalToken?: string;
+    /** A POS coupon, redeemed in the transaction (BE-CUS-27). */
+    coupon?: { terms: OrderCouponTerms; discountAmount: number };
+    /** Points to spend on the bill, in the transaction (BE-CUS-01). */
+    redemption?: { points: number; discountedSubtotal: number };
     /** Filled in with what happened to the dine-in table (BE-POS-02). */
     tableSeat?: { outcome?: TableSeatOutcome };
     /** Filled in with the availability changes the sale caused (BE-INV-08). */
@@ -1462,6 +1945,40 @@ export class OrderService {
           discount: { type: dto.discount.type, value: dto.discount.value },
           orderId: created.id,
         });
+      }
+
+      // Coupon use and points, in this transaction (BE-CUS-01/27): a refused
+      // coupon or a balance that moved rolls the whole order back.
+      if (p.coupon) {
+        await this.coupons().recordRedemption(tx, {
+          couponId: p.coupon.terms.couponId,
+          restaurantId: businessId,
+          customerId: dto.customerId ?? null,
+          orderId: created.id,
+          discountAmount: pricing.discountAmount,
+          channel: 'pos',
+          audience: 'staff',
+        });
+      }
+      if (p.redemption && dto.customerId) {
+        const spent = await this.loyaltyService.redeemForOrderTx(tx, {
+          businessId,
+          orderId: created.id,
+          orderNumber,
+          customerId: dto.customerId,
+          points: p.redemption.points,
+          discountedSubtotal: p.redemption.discountedSubtotal,
+          seq: 1,
+          userId: staffId,
+        });
+        if (
+          Math.abs(spent.value - Number(pricing.loyaltyRedemption?.value ?? 0)) > 0.005
+        ) {
+          throw new ConflictException({
+            code: 'ORDER_CHANGED',
+            message: 'The points value changed. Check the bill and try again.',
+          });
+        }
       }
 
       // A delivery order gets its one delivery row now, in this transaction
@@ -1936,6 +2453,112 @@ export class OrderService {
   }
 
   /**
+   * After a re-price (items added/removed, discount, split, merge): a coupon
+   * that fell below its minimum, or points that no longer fit the cap, came
+   * off the pricing; give their use back now, in the order's transaction
+   * (BE-CUS-28, D6). A coupon that stayed has its recorded amount updated.
+   */
+  private async settleRepricedPromotionsTx(
+    tx: Prisma.TransactionClient,
+    order: { id: string; restaurantId: string },
+    staffId: string,
+    data: { pricing: OrderPricing; auditTrail: OrderAuditEntry[] },
+  ): Promise<void> {
+    const before = await tx.order.findFirst({
+      where: { id: order.id, restaurantId: order.restaurantId },
+      select: { pricing: true },
+    });
+    const prev = (before?.pricing ?? {}) as unknown as OrderPricing;
+    const now = new Date().toISOString();
+    if (prev.coupon && !data.pricing.coupon) {
+      await releaseCouponsForOrderTx(tx, order.restaurantId, order.id, 'removed');
+      data.auditTrail.push({
+        action: 'order.coupon_dropped',
+        performedBy: 'system',
+        performedAt: now,
+        details: {
+          code: prev.coupon.code,
+          reason: 'COUPON_MIN_ORDER_NOT_MET',
+          minOrderValue: prev.coupon.minOrderValue,
+          triggeredBy: staffId,
+        },
+      });
+    } else if (
+      data.pricing.coupon &&
+      Number(prev.discountAmount) !== Number(data.pricing.discountAmount)
+    ) {
+      await syncCouponRedemptionAmountTx(
+        tx,
+        order.restaurantId,
+        order.id,
+        data.pricing.discountAmount,
+      );
+    }
+    if (prev.loyaltyRedemption && !data.pricing.loyaltyRedemption) {
+      await this.loyaltyService.releaseRedemptionTx(tx, {
+        businessId: order.restaurantId,
+        orderId: order.id,
+        redemption: prev.loyaltyRedemption,
+        reason: 'bill changed, points over the cap',
+        userId: staffId === 'system' ? null : staffId,
+      });
+      data.auditTrail.push({
+        action: 'order.points_dropped',
+        performedBy: 'system',
+        performedAt: now,
+        details: {
+          points: prev.loyaltyRedemption.points,
+          reason: 'LOYALTY_REDEMPTION_CAP',
+          triggeredBy: staffId,
+        },
+      });
+    }
+  }
+
+  /**
+   * Everything a cancelled order gives back, in the cancelling transaction
+   * (BE-CUS-20): its coupon use and the points it redeemed. (A cancellable
+   * order was never completed, so it has no earn to reverse; a recalled one
+   * can't be cancelled.)
+   */
+  private async releaseOrderPromotionsTx(
+    tx: Prisma.TransactionClient,
+    businessId: string,
+    orderId: string,
+    staffId: string | null,
+    reason: 'order_cancelled',
+  ): Promise<void> {
+    await releaseCouponsForOrderTx(tx, businessId, orderId, reason);
+    const row = await tx.order.findFirst({
+      where: { id: orderId, restaurantId: businessId },
+      select: { pricing: true },
+    });
+    const lr = (row?.pricing as unknown as OrderPricing | null)?.loyaltyRedemption;
+    if (lr) {
+      await this.loyaltyService.releaseRedemptionTx(tx, {
+        businessId,
+        orderId,
+        redemption: lr,
+        reason: 'order cancelled',
+        userId: staffId && staffId !== 'system' && staffId !== 'customer' ? staffId : null,
+      });
+    }
+  }
+
+  /** A live coupon redemption on the order (online orders store no terms). */
+  private async hasLiveCoupon(
+    tx: Prisma.TransactionClient,
+    businessId: string,
+    orderId: string,
+  ): Promise<boolean> {
+    const live = await tx.couponRedemption.findFirst({
+      where: { restaurantId: businessId, orderId, releasedAt: null },
+      select: { id: true },
+    });
+    return live !== null;
+  }
+
+  /**
    * Write an order's new items/pricing (plus whatever else `data` carries)
    * together with the balance and payment status re-derived from its payments
    * — one write, under the lock the caller holds. When the new total is below
@@ -1954,7 +2577,15 @@ export class OrderService {
       status?: string;
       timestamps?: OrderTimestamps;
     },
+    opts: { promotionsSettled?: boolean } = {},
   ) {
+    // Coupon and points follow the re-price, in this transaction: what
+    // dropped off is given back; a cancelled order gives everything back.
+    if (data.status === 'cancelled') {
+      await this.releaseOrderPromotionsTx(tx, order.restaurantId, order.id, staffId, 'order_cancelled');
+    } else if (!opts.promotionsSettled) {
+      await this.settleRepricedPromotionsTx(tx, order, staffId, data);
+    }
     const state = await recomputeOrderPaymentState(
       tx,
       { id: order.id, restaurantId: order.restaurantId, pricing: data.pricing },
@@ -2343,6 +2974,27 @@ export class OrderService {
           throw new ConflictException(
             'This order was changed by someone else. Refresh and try again.',
           );
+        }
+
+        // Loyalty and coupons, in this transaction (BE-CUS-19/20): a cancel
+        // gives back the coupon use and redeemed points; a completion earns
+        // (in a savepoint, so a failed earn never blocks completing).
+        if (dto.status === 'cancelled') {
+          await this.releaseOrderPromotionsTx(
+            tx,
+            businessId,
+            orderId,
+            auditUserId,
+            'order_cancelled',
+          );
+        } else if (dto.status === 'completed' && existing.customerId) {
+          await this.loyaltyService.earnOnCompletionTx(tx, businessId, {
+            id: orderId,
+            customerId: existing.customerId,
+            status: 'completed',
+            pricing: existing.pricing,
+            orderNumber: existing.orderNumber,
+          });
         }
 
         await tx.auditLog.create({
@@ -3411,6 +4063,16 @@ export class OrderService {
         sourceItems.map((i) => i.id),
       );
 
+      // The source is cancelled by the merge: its coupon use and points come
+      // back now, in this transaction (BE-CUS-20).
+      await this.releaseOrderPromotionsTx(
+        tx,
+        businessId,
+        sourceOrder.id,
+        staffId,
+        'order_cancelled',
+      );
+
       const sourceTimestamps =
         sourceOrder.timestamps as unknown as OrderTimestamps;
       sourceTimestamps.cancelledAt = now;
@@ -3561,14 +4223,22 @@ export class OrderService {
           );
         }
 
-        // The new order keeps a percentage discount (a fixed one stays on the
-        // source) and the business's service-charge rate.
+        // The new order keeps a manual percentage discount and the
+        // business's service-charge rate. A fixed discount, a coupon and
+        // redeemed points stay on the source only (BE-CUS-04): the leftover
+        // `discountAmount` must not be re-read as a fixed discount here, or
+        // both halves would get it.
+        const keepPct =
+          existingPricing.discountType === 'percentage' && !existingPricing.coupon;
         const newPricing = this.repriceFrom(
           {
             ...existingPricing,
-            ...(existingPricing.discountType !== 'percentage' && {
+            coupon: undefined,
+            loyaltyRedemption: undefined,
+            ...(!keepPct && {
               discountType: undefined,
               discountValue: undefined,
+              discountAmount: 0,
             }),
             // A legacy flat service charge stays on the source order.
             ...(existingPricing.serviceChargeRate == null && {
@@ -3740,6 +4410,16 @@ export class OrderService {
           : null;
 
         const existingPricing = existing.pricing as unknown as OrderPricing;
+        // No stacking with a coupon (BE-CUS-22): remove the coupon first.
+        if (
+          existingPricing.coupon ||
+          (await this.hasLiveCoupon(tx, businessId, orderId))
+        ) {
+          throw new ConflictException({
+            code: 'COUPON_DISCOUNT_LOCKED',
+            message: 'A coupon is applied. Remove the coupon first.',
+          });
+        }
         // The new discount replaces the previous one (it is not stacked).
         const pricing = this.repriceFrom(
           {

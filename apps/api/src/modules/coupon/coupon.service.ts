@@ -1,20 +1,46 @@
 import {
+  ConflictException,
+  ForbiddenException,
   Injectable,
-  BadRequestException,
   Logger,
   NotFoundException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import { createHash, createHmac } from 'crypto';
 import { Prisma, Coupon } from '@prisma/client';
+import type {
+  CouponChannel,
+  CouponReleaseReason,
+  CouponStatus,
+} from '@ocopus/domain';
 import { phoneKey, zonedWallClockToUtc } from 'src/lib/common';
 import { deriveSubkey, isEncryptionEnabled } from 'src/lib/crypto';
+import {
+  couponDiscount,
+  couponTermsOf,
+  meetsCouponMinimum,
+  money2,
+  type OrderCouponTerms,
+} from 'src/lib/loyalty';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateCouponDto, UpdateCouponDto } from './dto/coupon.dto';
 
+type Db = Prisma.TransactionClient | PrismaService;
+
 export interface CouponContext {
   subtotal: number;
-  orderType: string; // 'takeaway' | 'delivery'
+  orderType: string;
+  /** Where the code is being used. Defaults to `online`. */
+  channel?: CouponChannel;
+  /**
+   * `public` (online / QR checkout) gets one `COUPON_INVALID` for every
+   * refusal, so codes can't be probed (BE-CUS-46); `staff` (POS) gets the
+   * specific reason.
+   */
+  audience?: 'public' | 'staff';
   endCustomerId?: string | null;
+  /** The per-business customer attached to the order (POS). */
+  customerId?: string | null;
   /** Whether this is the customer's first order (for firstOrderOnly coupons). */
   isFirstOrder?: boolean;
   /**
@@ -26,8 +52,47 @@ export interface CouponContext {
 
 export interface CouponResult {
   coupon: Coupon;
+  terms: OrderCouponTerms;
   discountAmount: number;
   freeDelivery: boolean;
+}
+
+/** A coupon refusal, before it is shaped for the audience. */
+type Refusal = {
+  code:
+    | 'COUPON_INVALID'
+    | 'COUPON_EXPIRED'
+    | 'COUPON_NOT_STARTED'
+    | 'COUPON_LIMIT_REACHED'
+    | 'COUPON_ALREADY_USED'
+    | 'COUPON_FIRST_ORDER_ONLY'
+    | 'COUPON_DELIVERY_ONLY'
+    | 'COUPON_MIN_ORDER_NOT_MET'
+    | 'COUPON_CHANNEL_UNAVAILABLE'
+    | 'COUPON_CUSTOMER_REQUIRED'
+    | 'COUPON_SIGN_IN_REQUIRED';
+  message: string;
+  extra?: Record<string, unknown>;
+};
+
+/** Refusals a customer may see as-is: they need the customer to act. */
+const PUBLIC_REFUSALS = new Set<Refusal['code']>([
+  'COUPON_INVALID',
+  'COUPON_SIGN_IN_REQUIRED',
+]);
+
+function refuse(r: Refusal, audience: 'public' | 'staff' = 'staff'): never {
+  if (audience === 'public' && !PUBLIC_REFUSALS.has(r.code)) {
+    throw new UnprocessableEntityException({
+      code: 'COUPON_INVALID',
+      message: "This code can't be used on this order.",
+    });
+  }
+  throw new UnprocessableEntityException({
+    code: r.code,
+    message: r.message,
+    ...r.extra,
+  });
 }
 
 @Injectable()
@@ -36,20 +101,138 @@ export class CouponService {
 
   constructor(private readonly prisma: PrismaService) {}
 
-  // ==================== Admin CRUD ====================
+  // ==================== Admin ====================
 
-  list(restaurantId: string) {
-    return this.prisma.coupon.findMany({
+  private async timezoneOf(restaurantId: string): Promise<string> {
+    const r = await this.prisma.restaurant.findUnique({
+      where: { id: restaurantId },
+      select: { timezone: true },
+    });
+    return r?.timezone || 'UTC';
+  }
+
+  /** The list with server-computed status and use counts (BE-CUS-31). */
+  async list(restaurantId: string, opts: { status?: CouponStatus } = {}) {
+    const rows = await this.prisma.coupon.findMany({
       where: { restaurantId },
       orderBy: { createdAt: 'desc' },
     });
+    const now = new Date();
+    const coupons = rows.map((c) => CouponService.view(c, now));
+    const counts: Record<CouponStatus | 'all', number> = {
+      all: coupons.length,
+      active: 0,
+      scheduled: 0,
+      expired: 0,
+      inactive: 0,
+      archived: 0,
+    };
+    for (const c of coupons) counts[c.status]++;
+    return {
+      coupons: opts.status
+        ? coupons.filter((c) => c.status === opts.status)
+        : coupons,
+      counts,
+    };
+  }
+
+  /** Codes the till may suggest: live and accepted at the POS. */
+  async listApplicable(restaurantId: string) {
+    const { coupons } = await this.list(restaurantId, { status: 'active' });
+    return coupons
+      .filter((c) => c.channels.includes('pos'))
+      .map((c) => ({
+        id: c.id,
+        code: c.code,
+        description: c.description,
+        discountType: c.discountType,
+        discountValue: c.discountValue,
+        maxDiscount: c.maxDiscount,
+        minOrderValue: c.minOrderValue,
+        requiresCustomer: c.requiresCustomer,
+      }));
+  }
+
+  /** One coupon with its redemptions (customer name or "Guest", no PII). */
+  async get(restaurantId: string, id: string) {
+    const coupon = await this.getOwned(restaurantId, id);
+    const redemptions = await this.prisma.couponRedemption.findMany({
+      where: { restaurantId, couponId: id },
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+      include: { customer: { select: { id: true, name: true, status: true } } },
+    });
+    const orderIds = redemptions
+      .map((r) => r.orderId)
+      .filter((v): v is string => Boolean(v));
+    const orders = orderIds.length
+      ? await this.prisma.order.findMany({
+          where: { restaurantId, id: { in: orderIds } },
+          select: { id: true, orderNumber: true },
+        })
+      : [];
+    const numberOf = new Map(orders.map((o) => [o.id, o.orderNumber]));
+    return {
+      coupon: CouponService.view(coupon, new Date()),
+      redemptions: redemptions.map((r) => ({
+        id: r.id,
+        createdAt: r.createdAt,
+        orderId: r.orderId,
+        orderNumber: r.orderId ? (numberOf.get(r.orderId) ?? null) : null,
+        customerId: r.customer?.id ?? null,
+        // A name only: never a phone, never ciphertext. Erased → a label.
+        customerName:
+          r.customer?.status === 'erased'
+            ? null
+            : (r.customer?.name ?? null),
+        discountAmount: money2(r.discountAmount),
+        releasedAt: r.releasedAt,
+        releaseReason: r.releaseReason as CouponReleaseReason | null,
+      })),
+    };
+  }
+
+  static statusOf(c: Coupon, now: Date): CouponStatus {
+    if (c.archivedAt) return 'archived';
+    if (!c.active) return 'inactive';
+    if (c.validUntil && now > c.validUntil) return 'expired';
+    if (c.totalRedemptionLimit != null && c.redemptionCount >= c.totalRedemptionLimit) {
+      return 'expired';
+    }
+    if (c.validFrom && now < c.validFrom) return 'scheduled';
+    return 'active';
+  }
+
+  static view(c: Coupon, now: Date) {
+    return {
+      id: c.id,
+      code: c.code,
+      description: c.description,
+      discountType: c.discountType,
+      discountValue: money2(c.discountValue),
+      maxDiscount: c.maxDiscount == null ? null : money2(c.maxDiscount),
+      minOrderValue: money2(c.minOrderValue),
+      firstOrderOnly: c.firstOrderOnly,
+      totalRedemptionLimit: c.totalRedemptionLimit,
+      perCustomerLimit: c.perCustomerLimit,
+      redemptionCount: c.redemptionCount,
+      validFrom: c.validFrom,
+      validUntil: c.validUntil,
+      active: c.active,
+      archivedAt: c.archivedAt,
+      channels: c.channels as CouponChannel[],
+      requiresCustomer: c.requiresCustomer,
+      status: CouponService.statusOf(c, now),
+      createdAt: c.createdAt,
+      updatedAt: c.updatedAt,
+    };
   }
 
   async create(restaurantId: string, dto: CreateCouponDto) {
     this.assertValidDefinition(dto);
     const window = await this.resolveWindow(restaurantId, dto);
     try {
-      return await this.prisma.coupon.create({
+      const created = await this.prisma.coupon.create({
         data: {
           restaurantId,
           code: normalizeCode(dto.code),
@@ -64,16 +247,15 @@ export class CouponService {
           validFrom: window.validFrom ?? null,
           validUntil: window.validUntil ?? null,
           active: dto.active ?? true,
+          channels: dto.channels?.length ? [...new Set(dto.channels)] : undefined,
+          // D10: a per-customer or first-order rule needs a known customer.
+          requiresCustomer:
+            dto.perCustomerLimit != null || dto.firstOrderOnly === true,
         },
       });
+      return CouponService.view(created, new Date());
     } catch (e) {
-      if (
-        e instanceof Prisma.PrismaClientKnownRequestError &&
-        e.code === 'P2002'
-      ) {
-        throw new BadRequestException('A coupon with this code already exists');
-      }
-      throw e;
+      throw CouponService.codeExists(e);
     }
   }
 
@@ -85,7 +267,7 @@ export class CouponService {
     this.assertValidDefinition({
       discountType: (dto.discountType ??
         existing.discountType) as CreateCouponDto['discountType'],
-      discountValue: dto.discountValue ?? existing.discountValue,
+      discountValue: dto.discountValue ?? Number(existing.discountValue),
       validFrom:
         dto.validFrom !== undefined
           ? window.validFrom?.toISOString()
@@ -95,59 +277,90 @@ export class CouponService {
           ? window.validUntil?.toISOString()
           : existing.validUntil?.toISOString(),
     });
+    const perCustomerLimit =
+      dto.perCustomerLimit !== undefined
+        ? dto.perCustomerLimit
+        : existing.perCustomerLimit;
+    const firstOrderOnly = dto.firstOrderOnly ?? existing.firstOrderOnly;
     try {
-      return await this.prisma.coupon.update({
-        where: { id },
+      // Edits apply to new redemptions only; orders already priced keep
+      // their discount (customers-brief §9).
+      const written = await this.prisma.coupon.updateMany({
+        where: { id, restaurantId },
         data: {
           ...(dto.code !== undefined ? { code: normalizeCode(dto.code) } : {}),
-          ...(dto.description !== undefined
-            ? { description: dto.description }
-            : {}),
-          ...(dto.discountType !== undefined
-            ? { discountType: dto.discountType }
-            : {}),
-          ...(dto.discountValue !== undefined
-            ? { discountValue: dto.discountValue }
-            : {}),
-          ...(dto.maxDiscount !== undefined
-            ? { maxDiscount: dto.maxDiscount }
-            : {}),
-          ...(dto.minOrderValue !== undefined
-            ? { minOrderValue: dto.minOrderValue }
-            : {}),
-          ...(dto.firstOrderOnly !== undefined
-            ? { firstOrderOnly: dto.firstOrderOnly }
-            : {}),
+          ...(dto.description !== undefined ? { description: dto.description } : {}),
+          ...(dto.discountType !== undefined ? { discountType: dto.discountType } : {}),
+          ...(dto.discountValue !== undefined ? { discountValue: dto.discountValue } : {}),
+          ...(dto.maxDiscount !== undefined ? { maxDiscount: dto.maxDiscount } : {}),
+          ...(dto.minOrderValue !== undefined ? { minOrderValue: dto.minOrderValue } : {}),
+          ...(dto.firstOrderOnly !== undefined ? { firstOrderOnly: dto.firstOrderOnly } : {}),
           ...(dto.totalRedemptionLimit !== undefined
             ? { totalRedemptionLimit: dto.totalRedemptionLimit }
             : {}),
-          ...(dto.perCustomerLimit !== undefined
-            ? { perCustomerLimit: dto.perCustomerLimit }
-            : {}),
-          ...(dto.validFrom !== undefined
-            ? { validFrom: window.validFrom ?? null }
-            : {}),
-          ...(dto.validUntil !== undefined
-            ? { validUntil: window.validUntil ?? null }
-            : {}),
+          ...(dto.perCustomerLimit !== undefined ? { perCustomerLimit: dto.perCustomerLimit } : {}),
+          ...(dto.validFrom !== undefined ? { validFrom: window.validFrom ?? null } : {}),
+          ...(dto.validUntil !== undefined ? { validUntil: window.validUntil ?? null } : {}),
           ...(dto.active !== undefined ? { active: dto.active } : {}),
+          ...(dto.channels !== undefined ? { channels: [...new Set(dto.channels)] } : {}),
+          requiresCustomer: perCustomerLimit != null || firstOrderOnly,
         },
       });
+      if (written.count === 0) throw new NotFoundException('Coupon not found');
     } catch (e) {
-      if (
-        e instanceof Prisma.PrismaClientKnownRequestError &&
-        e.code === 'P2002'
-      ) {
-        throw new BadRequestException('A coupon with this code already exists');
+      throw CouponService.codeExists(e);
+    }
+    return CouponService.view(await this.getOwned(restaurantId, id), new Date());
+  }
+
+  /**
+   * Delete a coupon that was never used. One with uses is refused (409
+   * `COUPON_IN_USE`): archive it instead, so its history and limits survive.
+   */
+  async remove(restaurantId: string, id: string) {
+    const coupon = await this.getOwned(restaurantId, id);
+    const uses = await this.prisma.couponRedemption.count({
+      where: { restaurantId, couponId: id },
+    });
+    if (coupon.redemptionCount > 0 || uses > 0) {
+      throw new ConflictException({
+        code: 'COUPON_IN_USE',
+        message: 'This coupon has been used. Archive it instead.',
+        uses: Math.max(uses, coupon.redemptionCount),
+      });
+    }
+    try {
+      await this.prisma.coupon.deleteMany({ where: { id, restaurantId } });
+    } catch (e) {
+      // A redemption landed in between: the RESTRICT FK refuses the delete.
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2003') {
+        throw new ConflictException({
+          code: 'COUPON_IN_USE',
+          message: 'This coupon has been used. Archive it instead.',
+        });
       }
       throw e;
     }
+    return { deleted: true };
   }
 
-  async remove(restaurantId: string, id: string) {
+  async setArchived(restaurantId: string, id: string, archived: boolean) {
     await this.getOwned(restaurantId, id);
-    await this.prisma.coupon.delete({ where: { id } });
-    return { deleted: true };
+    await this.prisma.coupon.updateMany({
+      where: { id, restaurantId },
+      data: { archivedAt: archived ? new Date() : null },
+    });
+    return CouponService.view(await this.getOwned(restaurantId, id), new Date());
+  }
+
+  private static codeExists(e: unknown): unknown {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+      return new ConflictException({
+        code: 'COUPON_CODE_EXISTS',
+        message: 'Another coupon already uses this code.',
+      });
+    }
+    return e;
   }
 
   private async getOwned(restaurantId: string, id: string) {
@@ -161,9 +374,7 @@ export class CouponService {
   /**
    * Turn the validity strings into instants. A date-only value (`2026-10-31`)
    * means that calendar day *in the business timezone*: `validFrom` is its
-   * first instant and `validUntil` its last, so a coupon "valid until the
-   * 31st" works all day on the 31st locally instead of dying at 00:00 UTC.
-   * Full ISO timestamps are taken as given.
+   * first instant and `validUntil` its last.
    */
   private async resolveWindow(
     restaurantId: string,
@@ -172,14 +383,7 @@ export class CouponService {
     const needsZone = [dto.validFrom, dto.validUntil].some(
       (v) => typeof v === 'string' && DATE_ONLY.test(v),
     );
-    let timezone = 'UTC';
-    if (needsZone) {
-      const r = await this.prisma.restaurant.findUnique({
-        where: { id: restaurantId },
-        select: { timezone: true },
-      });
-      timezone = r?.timezone || 'UTC';
-    }
+    const timezone = needsZone ? await this.timezoneOf(restaurantId) : 'UTC';
     return {
       validFrom:
         dto.validFrom === undefined
@@ -194,112 +398,141 @@ export class CouponService {
 
   private assertValidDefinition(dto: CreateCouponDto | UpdateCouponDto) {
     if (dto.discountType === 'percent' && (dto.discountValue ?? 0) > 100) {
-      throw new BadRequestException('Percentage discount cannot exceed 100%');
+      throw new UnprocessableEntityException('Percentage discount cannot exceed 100%');
     }
     if (
       (dto.discountType === 'flat' || dto.discountType === 'percent') &&
       dto.discountValue !== undefined &&
       dto.discountValue <= 0
     ) {
-      throw new BadRequestException('Discount value must be greater than 0');
+      throw new UnprocessableEntityException('Discount value must be greater than 0');
     }
     if (
       dto.validFrom &&
       dto.validUntil &&
       new Date(dto.validFrom) > new Date(dto.validUntil)
     ) {
-      throw new BadRequestException('validFrom must be before validUntil');
+      throw new UnprocessableEntityException('validFrom must be before validUntil');
     }
   }
 
   // ==================== Validation / apply ====================
 
+  /** The `coupons` feature is on for this business (BE-CUS-25). */
+  async assertFeatureOn(db: Db, restaurantId: string) {
+    const r = await db.restaurant.findUnique({
+      where: { id: restaurantId },
+      select: { enabledFeatures: true },
+    });
+    if (!(r?.enabledFeatures ?? []).includes('coupons')) {
+      throw new ForbiddenException({
+        code: 'FEATURE_DISABLED',
+        feature: 'coupons',
+        message: 'Coupons are switched off for this business.',
+      });
+    }
+  }
+
   /**
-   * Validates a code against an order context and returns the computed
-   * discount. Throws BadRequestException with a customer-friendly message when
-   * the coupon is invalid/ineligible. This is the single source of truth used
-   * by both the checkout preview and the authoritative apply-at-order-time.
+   * Validate a code against an order context and compute the discount. The
+   * checkout preview and the POS quote/apply use this; the authoritative
+   * check is `recordRedemption` under the coupon lock.
    */
   async validateAndCompute(
     restaurantId: string,
     code: string,
     ctx: CouponContext,
   ): Promise<CouponResult> {
+    const audience = ctx.audience ?? 'public';
+    await this.assertFeatureOn(this.prisma, restaurantId);
     const coupon = await this.prisma.coupon.findFirst({
       where: { restaurantId, code: normalizeCode(code) },
     });
-    if (!coupon || !coupon.active) {
-      throw new BadRequestException('Invalid coupon code');
+    if (!coupon || !coupon.active || coupon.archivedAt) {
+      refuse({ code: 'COUPON_INVALID', message: "This code doesn't exist or isn't active." }, audience);
     }
-
-    assertWithinWindow(coupon, new Date());
-
-    if (ctx.subtotal < coupon.minOrderValue) {
-      const gap = Math.ceil(coupon.minOrderValue - ctx.subtotal);
-      throw new BadRequestException(
-        `Add ${gap} more to your order to use this coupon`,
-      );
-    }
-
-    if (
-      coupon.discountType === 'free_delivery' &&
-      ctx.orderType !== 'delivery'
-    ) {
-      throw new BadRequestException(
-        'This coupon applies to delivery orders only',
-      );
-    }
-
-    if (coupon.firstOrderOnly && ctx.isFirstOrder === false) {
-      throw new BadRequestException(
-        'This coupon is only valid on your first order',
-      );
-    }
-
-    if (
-      coupon.totalRedemptionLimit != null &&
-      coupon.redemptionCount >= coupon.totalRedemptionLimit
-    ) {
-      throw new BadRequestException('This coupon has reached its usage limit');
-    }
+    this.checkRules(coupon, ctx, audience);
 
     const limit = perCustomerCap(coupon);
     const who = identityFilter(
       ctx.endCustomerId,
+      ctx.customerId,
       ctx.customerPhone ? couponCustomerKey(ctx.customerPhone) : null,
     );
     if (limit != null && who.length > 0) {
       const used = await this.prisma.couponRedemption.count({
-        where: { couponId: coupon.id, OR: who },
+        where: { couponId: coupon.id, releasedAt: null, OR: who },
       });
       if (used >= limit) {
-        throw new BadRequestException('You have already used this coupon');
+        refuse({ code: 'COUPON_ALREADY_USED', message: 'This customer has already used this coupon.' }, audience);
       }
     }
+    const terms = couponTermsOf(coupon);
+    return { coupon, terms, ...couponDiscount(terms, ctx.subtotal) };
+  }
 
-    return { coupon, ...computeDiscount(coupon, ctx.subtotal) };
+  /** Window, channel, order type, minimum, first order, cap, known customer. */
+  private checkRules(coupon: Coupon, ctx: CouponContext, audience: 'public' | 'staff') {
+    const now = new Date();
+    if (coupon.validFrom && now < coupon.validFrom) {
+      refuse({ code: 'COUPON_NOT_STARTED', message: 'This coupon is not active yet.' }, audience);
+    }
+    if (coupon.validUntil && now > coupon.validUntil) {
+      refuse({ code: 'COUPON_EXPIRED', message: 'This coupon has expired.' }, audience);
+    }
+    const channel = ctx.channel ?? 'online';
+    if (!(coupon.channels ?? []).includes(channel)) {
+      refuse({ code: 'COUPON_CHANNEL_UNAVAILABLE', message: `This coupon isn't accepted here (${channel}).` }, audience);
+    }
+    if (coupon.discountType === 'free_delivery' && ctx.orderType !== 'delivery') {
+      refuse({ code: 'COUPON_DELIVERY_ONLY', message: 'This coupon applies to delivery orders only.' }, audience);
+    }
+    const terms = couponTermsOf(coupon);
+    if (!meetsCouponMinimum(terms, ctx.subtotal)) {
+      refuse(
+        {
+          code: 'COUPON_MIN_ORDER_NOT_MET',
+          message: `The order needs to be at least ${terms.minOrderValue.toFixed(2)} for this coupon.`,
+          extra: { minOrderValue: terms.minOrderValue },
+        },
+        audience,
+      );
+    }
+    if (coupon.requiresCustomer || coupon.firstOrderOnly || coupon.perCustomerLimit != null) {
+      if (channel === 'pos' && !ctx.customerId) {
+        refuse({ code: 'COUPON_CUSTOMER_REQUIRED', message: 'Attach the customer to the order to use this coupon.' }, audience);
+      }
+      if (channel !== 'pos' && !ctx.endCustomerId) {
+        refuse({ code: 'COUPON_SIGN_IN_REQUIRED', message: 'Sign in to use this coupon.' }, audience);
+      }
+    }
+    if (coupon.firstOrderOnly && ctx.isFirstOrder === false) {
+      refuse({ code: 'COUPON_FIRST_ORDER_ONLY', message: 'This coupon is only valid on a first order.' }, audience);
+    }
+    if (
+      coupon.totalRedemptionLimit != null &&
+      coupon.redemptionCount >= coupon.totalRedemptionLimit
+    ) {
+      refuse({ code: 'COUPON_LIMIT_REACHED', message: 'This coupon has reached its usage limit.' }, audience);
+    }
   }
 
   /**
-   * Records a redemption and bumps the coupon's usage counter. Must run inside
-   * the order-creation transaction so the counter and the order commit
-   * together; throwing here rolls the order back.
+   * Record a redemption and bump the coupon's usage counter, inside the
+   * order's transaction, so the counter and the order commit together.
    *
-   * This is the authoritative check (`validateAndCompute` is a preview that a
-   * concurrent checkout can overtake):
+   * The authoritative check (the preview can be overtaken):
    *  - the coupon row is locked `FOR UPDATE`, serializing every redemption of
    *    this coupon, so the per-customer count below can't be raced;
-   *  - the total cap is a conditional increment (`redemptionCount < limit`),
-   *    so N concurrent checkouts never exceed it;
-   *  - one coupon per order (the unique `order_id` is the backstop);
-   *  - active / window / minimum value / order type and the discount amount
-   *    are re-checked against the locked coupon and the persisted order's
-   *    server-side subtotal, and first-order-only counts the customer's other
-   *    non-cancelled orders under a customer row lock;
-   *  - per-customer limits count by `endCustomerId` for logged-in customers
-   *    and by the keyed `phoneKey` hash for guests (phone read from the order
-   *    when the caller doesn't pass it), so guest checkout can't reuse a
-   *    one-per-customer coupon. A first-order-only coupon is one per customer.
+   *  - the total cap is a conditional increment (`redemptionCount < limit`);
+   *  - one live coupon per order (the partial unique `order_id WHERE
+   *    released_at IS NULL` is the backstop);
+   *  - window / channel / order type / minimum and the discount amount are
+   *    re-checked against the locked coupon and the persisted order's
+   *    subtotal; first-order-only counts the customer's other live orders
+   *    under a customer row lock;
+   *  - per-customer limits count live redemptions by end customer, by the
+   *    attached customer, or by the keyed phone hash for guests.
    */
   async recordRedemption(
     tx: Prisma.TransactionClient,
@@ -307,12 +540,15 @@ export class CouponService {
       couponId: string;
       restaurantId: string;
       endCustomerId?: string | null;
-      /** The order being placed, already inserted in this transaction. */
+      customerId?: string | null;
       orderId: string;
       discountAmount: number;
       customerPhone?: string | null;
+      channel?: CouponChannel;
+      audience?: 'public' | 'staff';
     },
   ) {
+    const audience = input.audience ?? 'public';
     const locked = await tx.$queryRaw<{ id: string }[]>`
       SELECT "id" FROM "coupons"
       WHERE "id" = ${input.couponId} AND "restaurant_id" = ${input.restaurantId}
@@ -322,84 +558,63 @@ export class CouponService {
           where: { id: input.couponId, restaurantId: input.restaurantId },
         })
       : null;
-    if (!coupon || !coupon.active) {
-      throw new BadRequestException('Invalid coupon code');
+    if (!coupon || !coupon.active || coupon.archivedAt) {
+      refuse({ code: 'COUPON_INVALID', message: "This code doesn't exist or isn't active." }, audience);
     }
-    assertWithinWindow(coupon, new Date());
-
     if (!input.orderId) {
-      // Unreachable for typed callers; kept for untyped (MCP / JS) ones.
-      throw new BadRequestException(
-        'A coupon must be redeemed against an order',
-      );
+      throw new UnprocessableEntityException('A coupon must be redeemed against an order');
     }
 
     const stacked = await tx.couponRedemption.findFirst({
-      where: { orderId: input.orderId },
+      where: { orderId: input.orderId, releasedAt: null },
       select: { id: true },
     });
     if (stacked) {
-      throw new BadRequestException('Only one coupon can be applied per order');
+      throw new ConflictException({
+        code: 'COUPON_ONE_PER_ORDER',
+        message: 'Only one coupon can be applied per order.',
+      });
     }
 
-    // Re-validate against the LOCKED coupon and the order as persisted in
-    // this transaction, never the preview: the coupon may have been edited,
-    // and the discount the order was priced with must be what the coupon
-    // gives on the server-side subtotal.
     const order = await tx.order.findFirst({
       where: { id: input.orderId, restaurantId: input.restaurantId },
-      select: {
-        pricing: true,
-        orderType: true,
-        customerId: true,
-        customerInfo: true,
-      },
+      select: { pricing: true, orderType: true, customerId: true, customerInfo: true },
     });
-    if (!order) {
-      throw new BadRequestException('Order not found for coupon redemption');
-    }
+    if (!order) throw new NotFoundException('Order not found for coupon redemption');
     const subtotal = Number(
       (order.pricing as { subtotal?: number } | null)?.subtotal ?? NaN,
     );
     if (!Number.isFinite(subtotal)) {
-      throw new BadRequestException('Order has no subtotal to apply a coupon');
+      throw new UnprocessableEntityException('Order has no subtotal to apply a coupon');
     }
-    if (subtotal < coupon.minOrderValue) {
-      throw new BadRequestException(
-        'Order does not meet the minimum value for this coupon',
-      );
-    }
-    if (
-      coupon.discountType === 'free_delivery' &&
-      order.orderType !== 'delivery'
-    ) {
-      throw new BadRequestException(
-        'This coupon applies to delivery orders only',
-      );
-    }
-    const expected = computeDiscount(coupon, subtotal).discountAmount;
+    const customerId = input.customerId ?? order.customerId ?? null;
+    this.checkRules(
+      coupon,
+      {
+        subtotal,
+        orderType: order.orderType,
+        channel: input.channel ?? 'online',
+        endCustomerId: input.endCustomerId,
+        customerId,
+      },
+      audience,
+    );
+    const terms = couponTermsOf(coupon);
+    const expected = couponDiscount(terms, subtotal).discountAmount;
     if (Math.abs(expected - input.discountAmount) > 0.005) {
-      throw new BadRequestException(
-        'This coupon has changed. Please re-apply it and try again',
-      );
+      throw new ConflictException({
+        code: 'COUPON_CHANGED',
+        message: 'This coupon has changed. Re-apply it and try again.',
+      });
     }
 
     if (coupon.firstOrderOnly) {
       if (!order.customerId) {
-        throw new BadRequestException(
-          'This coupon is only valid on your first order',
-        );
+        refuse({ code: 'COUPON_FIRST_ORDER_ONLY', message: 'This coupon is only valid on a first order.' }, audience);
       }
-      // Lock the customer so two concurrent "first" orders (even with two
-      // different first-order coupons) serialize here; the second then sees
-      // the first's committed order and is refused.
-      //
-      // FOR NO KEY UPDATE, not FOR UPDATE: each transaction has already
-      // inserted its order row, whose customer_id FK took FOR KEY SHARE on
-      // this customer. FOR UPDATE conflicts with KEY SHARE, so two concurrent
-      // checkouts would each wait on the other's FK lock -> deadlock (40P01).
-      // NO KEY UPDATE is compatible with KEY SHARE but still conflicts with
-      // itself, so it serializes the two checkouts without deadlocking.
+      // FOR NO KEY UPDATE, not FOR UPDATE: the order row inserted in this
+      // transaction holds FOR KEY SHARE on the customer through its FK; NO KEY
+      // UPDATE is compatible with that but still serializes two checkouts.
       await tx.$queryRaw`
         SELECT "id" FROM "customers"
         WHERE "id" = ${order.customerId} AND "restaurant_id" = ${input.restaurantId}
@@ -414,9 +629,7 @@ export class CouponService {
         },
       });
       if (prior > 0) {
-        throw new BadRequestException(
-          'This coupon is only valid on your first order',
-        );
+        refuse({ code: 'COUPON_FIRST_ORDER_ONLY', message: 'This coupon is only valid on a first order.' }, audience);
       }
     }
 
@@ -428,13 +641,13 @@ export class CouponService {
     const customerKey = phone ? couponCustomerKey(phone) : null;
 
     const limit = perCustomerCap(coupon);
-    const who = identityFilter(input.endCustomerId, customerKey);
+    const who = identityFilter(input.endCustomerId, customerId, customerKey);
     if (limit != null && who.length > 0) {
       const used = await tx.couponRedemption.count({
-        where: { couponId: coupon.id, OR: who },
+        where: { couponId: coupon.id, releasedAt: null, OR: who },
       });
       if (used >= limit) {
-        throw new BadRequestException('You have already used this coupon');
+        refuse({ code: 'COUPON_ALREADY_USED', message: 'This customer has already used this coupon.' }, audience);
       }
     }
 
@@ -449,7 +662,7 @@ export class CouponService {
       data: { redemptionCount: { increment: 1 } },
     });
     if (bumped.count === 0) {
-      throw new BadRequestException('This coupon has reached its usage limit');
+      refuse({ code: 'COUPON_LIMIT_REACHED', message: 'This coupon has reached its usage limit.' }, audience);
     }
 
     try {
@@ -458,55 +671,48 @@ export class CouponService {
           couponId: input.couponId,
           restaurantId: input.restaurantId,
           endCustomerId: input.endCustomerId ?? null,
+          customerId,
           orderId: input.orderId,
           customerKey,
           discountAmount: expected,
         },
       });
     } catch (e) {
-      if (
-        e instanceof Prisma.PrismaClientKnownRequestError &&
-        e.code === 'P2002'
-      ) {
-        throw new BadRequestException(
-          'Only one coupon can be applied per order',
-        );
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+        throw new ConflictException({
+          code: 'COUPON_ONE_PER_ORDER',
+          message: 'Only one coupon can be applied per order.',
+        });
       }
       throw e;
     }
+    return terms;
   }
 
   /**
-   * Give a cancelled order's coupon back: delete its redemption and decrement
-   * the usage counter, so it stops counting against the total and
-   * per-customer limits. Idempotent: the counter moves only for a row this
-   * call actually deleted, so a duplicated cancel event releases once.
+   * Give an order's coupon use back, inside the caller's transaction:
+   * cancelled, refunded in full, removed by staff, or dropped because the
+   * order fell below the minimum. The row is kept (history) with
+   * `released_at` and a reason; the counter moves only for a row this call
+   * released, so a replay releases once. Runs whether or not the `coupons`
+   * feature is on now (D17).
    */
-  async releaseRedemptionForOrder(restaurantId: string, orderId: string) {
-    return this.prisma.$transaction(async (tx) => {
-      const rows = await tx.couponRedemption.findMany({
-        where: { restaurantId, orderId },
-        select: { id: true, couponId: true },
-      });
-      let released = 0;
-      for (const row of rows) {
-        const deleted = await tx.couponRedemption.deleteMany({
-          where: { id: row.id, restaurantId },
-        });
-        if (deleted.count === 0) continue;
-        await tx.coupon.updateMany({
-          where: { id: row.couponId, restaurantId, redemptionCount: { gt: 0 } },
-          data: { redemptionCount: { decrement: 1 } },
-        });
-        released++;
-      }
-      if (released > 0) {
-        this.logger.log(
-          `Released ${released} coupon redemption(s) for cancelled order ${orderId}`,
-        );
-      }
-      return released;
-    });
+  releaseForOrderTx(
+    tx: Prisma.TransactionClient,
+    restaurantId: string,
+    orderId: string,
+    reason: CouponReleaseReason,
+  ): Promise<number> {
+    return releaseCouponsForOrderTx(tx, restaurantId, orderId, reason);
+  }
+
+  syncRedemptionAmountTx(
+    tx: Prisma.TransactionClient,
+    restaurantId: string,
+    orderId: string,
+    discountAmount: number,
+  ) {
+    return syncCouponRedemptionAmountTx(tx, restaurantId, orderId, discountAmount);
   }
 }
 
@@ -525,16 +731,6 @@ function toInstant(
   return new Date(zonedWallClockToUtc(y, m, d + 1, timezone).getTime() - 1);
 }
 
-/** Validity window, both ends inclusive. */
-function assertWithinWindow(coupon: Coupon, now: Date) {
-  if (coupon.validFrom && now < coupon.validFrom) {
-    throw new BadRequestException('This coupon is not active yet');
-  }
-  if (coupon.validUntil && now > coupon.validUntil) {
-    throw new BadRequestException('This coupon has expired');
-  }
-}
-
 /** Per-customer cap; a first-order-only coupon is at most once per customer. */
 function perCustomerCap(coupon: Coupon): number | null {
   if (coupon.firstOrderOnly) {
@@ -545,10 +741,12 @@ function perCustomerCap(coupon: Coupon): number | null {
 
 function identityFilter(
   endCustomerId: string | null | undefined,
+  customerId: string | null | undefined,
   customerKey: string | null,
 ): Prisma.CouponRedemptionWhereInput[] {
   const who: Prisma.CouponRedemptionWhereInput[] = [];
   if (endCustomerId) who.push({ endCustomerId });
+  if (customerId) who.push({ customerId });
   if (customerKey) who.push({ customerKey });
   return who;
 }
@@ -558,22 +756,11 @@ let unkeyedWarned = false;
 
 /**
  * HMAC-SHA256 of the normalized phone (`phoneKey`), used to count a guest's
- * redemptions without storing the phone.
- *
- * ROTATION NOTE: the key derives from FIELD_ENCRYPTION_KEY, so rotating that
- * key changes every guest's customer key. Existing `coupon_redemptions` rows
- * then no longer match, i.e. guest per-customer and first-order coupon limits
- * effectively reset (logged-in customers, counted by endCustomerId, are
- * unaffected). Re-key `customer_key` as part of any key rotation if that
- * matters.
- *
- * The HMAC key is a dedicated HKDF subkey of FIELD_ENCRYPTION_KEY
- * (`coupon-customer-key-v1`). It deliberately does NOT use BLIND_INDEX_KEY, so
- * stored keys stay comparable if BLIND_INDEX_KEY is added or rotated later.
- * Without FIELD_ENCRYPTION_KEY it refuses (an unkeyed hash of a ~10-digit
- * phone is trivially brute-forced): only when NODE_ENV is
- * `development` or `test` does it fall back to an unkeyed SHA-256, with a
- * warning; any other NODE_ENV (staging included) throws.
+ * redemptions without storing the phone. The HMAC key is a dedicated HKDF
+ * subkey of FIELD_ENCRYPTION_KEY (`coupon-customer-key-v1`); rotating that key
+ * resets guest limits (re-key `customer_key` with any rotation). Without the
+ * key it refuses outside development/test (an unkeyed hash of a ~10-digit
+ * phone is trivially brute-forced).
  */
 export function couponCustomerKey(phone: string): string {
   const key = phoneKey(phone);
@@ -583,8 +770,6 @@ export function couponCustomerKey(phone: string): string {
       .digest('hex');
   }
   const env = process.env.NODE_ENV;
-  // Production, staging, unset, anything else: refuse rather than persist a
-  // brute-forceable hash of the phone.
   if (env !== 'development' && env !== 'test') {
     throw new Error(
       'FIELD_ENCRYPTION_KEY is required to key coupon customer limits',
@@ -599,26 +784,51 @@ export function couponCustomerKey(phone: string): string {
   return createHash('sha256').update(`coupon-phone:${key}`).digest('hex');
 }
 
-function normalizeCode(code: string): string {
+export function normalizeCode(code: string): string {
   return code.trim().toUpperCase();
 }
 
-function computeDiscount(
-  coupon: Coupon,
-  subtotal: number,
-): { discountAmount: number; freeDelivery: boolean } {
-  if (coupon.discountType === 'free_delivery') {
-    // Discount is applied to the delivery fee by the caller, not the subtotal.
-    return { discountAmount: 0, freeDelivery: true };
+/**
+ * Give an order's coupon use back, inside the caller's transaction (see
+ * `CouponService.releaseForOrderTx`). The row is kept with `released_at` and a
+ * reason; the counter moves only for a row this call released, so a replay
+ * releases once. Runs whether or not the `coupons` feature is on now (D17).
+ */
+export async function releaseCouponsForOrderTx(
+  tx: Prisma.TransactionClient,
+  restaurantId: string,
+  orderId: string,
+  reason: CouponReleaseReason,
+): Promise<number> {
+  const rows = await tx.couponRedemption.findMany({
+    where: { restaurantId, orderId, releasedAt: null },
+    select: { id: true, couponId: true },
+  });
+  let released = 0;
+  for (const row of rows) {
+    const done = await tx.couponRedemption.updateMany({
+      where: { id: row.id, restaurantId, releasedAt: null },
+      data: { releasedAt: new Date(), releaseReason: reason },
+    });
+    if (done.count === 0) continue;
+    await tx.coupon.updateMany({
+      where: { id: row.couponId, restaurantId, redemptionCount: { gt: 0 } },
+      data: { redemptionCount: { decrement: 1 } },
+    });
+    released++;
   }
+  return released;
+}
 
-  let d = 0;
-  if (coupon.discountType === 'flat') {
-    d = coupon.discountValue;
-  } else if (coupon.discountType === 'percent') {
-    d = (subtotal * coupon.discountValue) / 100;
-    if (coupon.maxDiscount != null) d = Math.min(d, coupon.maxDiscount);
-  }
-  d = Math.min(d, subtotal); // never discount below zero
-  return { discountAmount: Math.round(d * 100) / 100, freeDelivery: false };
+/** Keep the live redemption's amount in step with a re-priced order. */
+export async function syncCouponRedemptionAmountTx(
+  tx: Prisma.TransactionClient,
+  restaurantId: string,
+  orderId: string,
+  discountAmount: number,
+): Promise<void> {
+  await tx.couponRedemption.updateMany({
+    where: { restaurantId, orderId, releasedAt: null },
+    data: { discountAmount },
+  });
 }

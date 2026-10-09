@@ -10,6 +10,7 @@ import { BusinessModule } from 'src/modules/business/business.module';
 import { SubscriptionModule } from 'src/modules/subscription/subscription.module';
 import { TableModule } from 'src/modules/table/table.module';
 import { LoyaltyModule } from 'src/modules/loyalty/loyalty.module';
+import { CouponModule } from 'src/modules/coupon/coupon.module';
 import { TaxModule } from 'src/modules/tax/tax.module';
 import { InventoryModule } from 'src/modules/inventory/inventory.module';
 import { MenuModule } from 'src/modules/menu/menu.module';
@@ -25,6 +26,7 @@ import { PrintService } from 'src/lib/common';
     forwardRef(() => SubscriptionModule),
     TableModule,
     LoyaltyModule,
+    CouponModule,
     TaxModule,
     InventoryModule,
     MenuModule,

@@ -9,7 +9,9 @@ import { calculateTaxForOrder } from './tax-calculator';
  * Order of operations (GST: tax on the value actually charged):
  *   1. subtotal              = Σ line amounts
  *   2. discount              ≤ subtotal (percentage capped at 100)
- *   3. discounted subtotal   = subtotal − discount
+ *   3. discounted subtotal   = subtotal − discount − points redeemed (the
+ *                              loyalty redemption is a second discount line,
+ *                              after the coupon/manual one, D6)
  *   4. service charge        = rate % × discounted subtotal (or a flat amount)
  *   5. taxable value         = discounted subtotal + service charge
  *   6. tax                   = per line, at each line's own rate, on its share
@@ -50,6 +52,11 @@ export interface PricingDiscount {
 export interface PricingInput {
   lines: PricingLine[];
   discount?: PricingDiscount;
+  /**
+   * Money paid with loyalty points, taken off after `discount` and before
+   * service charge and tax; clamped to what is left of the subtotal.
+   */
+  pointsValue?: number;
   /** Percent of the discounted subtotal; wins over `flatServiceCharge`. */
   serviceChargeRate?: number;
   flatServiceCharge?: number;
@@ -63,6 +70,8 @@ export interface PricedOrder {
   discountType?: 'percentage' | 'fixed';
   discountValue?: number;
   discountAmount: number;
+  /** Points redeemed, in money (0 / absent when none). */
+  pointsDiscount?: number;
   serviceCharge: number;
   serviceChargeRate?: number;
   /** Effective rate on the taxable value (display only). */
@@ -103,7 +112,13 @@ export function priceOrder(input: PricingInput): PricedOrder {
         : value;
     discountAmount = round2(Math.min(Math.max(0, discountAmount), subtotal));
   }
-  const discounted = round2(subtotal - discountAmount);
+  const pointsDiscount = round2(
+    Math.min(
+      Math.max(0, Number(input.pointsValue) || 0),
+      round2(subtotal - discountAmount),
+    ),
+  );
+  const discounted = round2(subtotal - discountAmount - pointsDiscount);
 
   const serviceCharge =
     input.serviceChargeRate != null
@@ -112,7 +127,10 @@ export function priceOrder(input: PricingInput): PricedOrder {
 
   // Each line's taxable value: its share of the discounted subtotal plus its
   // share of the service charge.
-  const discountShares = allocate(discountAmount, amounts);
+  const discountShares = allocate(
+    round2(discountAmount + pointsDiscount),
+    amounts,
+  );
   const chargeShares = allocate(serviceCharge, amounts);
   const taxable = amounts.map((a, i) =>
     round2(a - discountShares[i] + chargeShares[i]),
@@ -158,6 +176,7 @@ export function priceOrder(input: PricingInput): PricedOrder {
       discountValue: input.discount.value,
     }),
     discountAmount,
+    ...(pointsDiscount > 0 && { pointsDiscount }),
     serviceCharge,
     ...(input.serviceChargeRate != null && {
       serviceChargeRate: input.serviceChargeRate,
