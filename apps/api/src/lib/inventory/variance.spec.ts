@@ -211,12 +211,76 @@ describe('band, usage and expected', () => {
       ),
     ).toMatchObject({ pct: '4', absBase: '80', source: 'business' });
     expect(
-      resolveTolerance({ category: 'gravy', baseUnit: 'ml', kind: 'prep' }, null),
+      resolveTolerance(
+        { category: 'gravy', baseUnit: 'ml', kind: 'prep' },
+        null,
+      ),
     ).toMatchObject({ pct: '3', absBase: '100', group: 'prep' });
   });
 
   it('variance as a % of usage', () => {
     expect(variancePctOfUsage('-220', '9650')?.toFixed(1)).toBe('-2.3');
     expect(variancePctOfUsage('-2', '0')).toBeNull();
+  });
+});
+
+describe('corrections and opening counts', () => {
+  it('expectedAt backs out movements after counted_at, but not corrections (count_variance, adjust)', () => {
+    const rows = [
+      row('sale', '-100', '2026-10-08T13:00:00Z'),
+      row('receive', '500', '2026-10-08T14:00:00Z'),
+      // Another count of the same shelf, and a manual set-to-shelf.
+      row('count_variance', '-200', '2026-10-08T15:00:00Z'),
+      row('adjust', '-50', '2026-10-08T16:00:00Z'),
+    ];
+    // 1,000 − (−100 + 500): the corrections already describe the shelf.
+    expect(
+      expectedAt('1000', rows, at('2026-10-08T12:00:00Z')).toFixed(3),
+    ).toBe('600.000');
+  });
+
+  it('two counts of one item: the earlier count, posted second, finds no variance', () => {
+    // Shelf 4,800 at T1; 100 sold; count at T2 found 4,700 and posted −200.
+    const rows = [
+      row('sale', '-100', '2026-10-08T15:00:00Z'),
+      row('count_variance', '-200', '2026-10-09T09:00:00Z'),
+    ];
+    const r = evaluateCountLine({
+      stockNowBase: '4700',
+      rows,
+      countedAt: at('2026-10-08T14:00:00Z'),
+      lastCountedAt: at('2026-10-08T16:00:00Z'),
+      countedBase: '4800',
+      tolerancePct: '2',
+      toleranceAbsBase: '50',
+      avgCostBase: '0.5',
+    });
+    expect(r.expectedBase.toFixed(3)).toBe('4800.000');
+    expect(r.varianceBase.toFixed(3)).toBe('0.000');
+  });
+
+  it('never counted: a year of sales does not widen the band (usage 0, absolute only)', () => {
+    const rows = Array.from({ length: 50 }, (_, i) =>
+      row(
+        'sale',
+        '-10000',
+        new Date(Date.UTC(2025, 10, 1) + i * 6 * 86_400_000).toISOString(),
+      ),
+    );
+    const r = evaluateCountLine({
+      stockNowBase: '20000',
+      rows,
+      countedAt: at('2026-10-08T17:30:00Z'),
+      lastCountedAt: null,
+      countedBase: '11000',
+      tolerancePct: '2',
+      toleranceAbsBase: '50',
+      avgCostBase: '0.372',
+    });
+    expect(r.usageBase.toFixed(3)).toBe('0.000');
+    expect(r.bandBase.toFixed(3)).toBe('50.000');
+    expect(r.varianceBase.toFixed(3)).toBe('-9000.000');
+    expect(r.withinTolerance).toBe(false);
+    expect(r.varianceValue.toFixed(2)).toBe('-3348.00');
   });
 });

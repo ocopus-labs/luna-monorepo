@@ -12,8 +12,6 @@ import { Type } from 'class-transformer';
 import {
   CUSTOMER_AVAILABILITY_MODES,
   POS_AVAILABILITY_MODES,
-  TOLERANCE_ABS_MAX,
-  TOLERANCE_PCT_MAX,
   type CustomerAvailabilityMode,
   type PosAvailabilityMode,
 } from '@ocopus/domain';
@@ -22,13 +20,13 @@ import {
 export class ToleranceSettingDto {
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
-  @Max(TOLERANCE_PCT_MAX)
+  @Max(50) // TOLERANCE_PCT_MAX
   pct: number;
 
   /** In the item's base unit (g, ml or pc). */
   @IsNumber({ maxDecimalPlaces: 3 })
   @Min(0)
-  @Max(TOLERANCE_ABS_MAX)
+  @Max(100000) // TOLERANCE_ABS_MAX
   absBase: number;
 }
 

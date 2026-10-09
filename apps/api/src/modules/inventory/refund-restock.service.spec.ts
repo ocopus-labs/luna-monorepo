@@ -6,6 +6,7 @@ jest.mock('src/modules/prisma/prisma.service', () => ({
   PrismaService: class PrismaService {},
 }));
 
+import { dec } from 'src/lib/inventory';
 import { RefundRestockService } from './refund-restock.service';
 import { createFakeStockDb } from '../../../test/helpers/fake-stock-db';
 
@@ -73,23 +74,36 @@ const pc = (id: string, over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
+/** A ledger row of the order, valued at its stored unit cost. */
+const row = (
+  kind: string,
+  orderLineId: string,
+  inventoryItemId: string,
+  qtyBase: string,
+  unitCostBase: string,
+) => ({
+  restaurantId: 'r-1',
+  inventoryItemId,
+  kind,
+  qtyBase,
+  unitCostBase,
+  value: dec(qtyBase).mul(dec(unitCostBase)).toFixed(2),
+  orderId: 'o-1',
+  orderLineId,
+  performedAt: new Date('2026-10-08T12:00:00Z'),
+});
 /** The sale rows the order took, at the average of the day it sold. */
 const sale = (
   orderLineId: string,
   inventoryItemId: string,
   qtyBase: string,
-  value: string,
-) => ({
-  restaurantId: 'r-1',
-  inventoryItemId,
-  kind: 'sale',
-  qtyBase,
-  value,
-  unitCostBase: '0',
-  orderId: 'o-1',
-  orderLineId,
-  performedAt: new Date('2026-10-08T12:00:00Z'),
-});
+  unitCostBase: string,
+) => row('sale', orderLineId, inventoryItemId, qtyBase, unitCostBase);
+const SALES = () => [
+  sale('l-water', 'water', '-3', '20'),
+  sale('l-box', 'candle', '-2', '90'),
+  sale('l-box', 'soap', '-4', '35'),
+];
 
 function setup(
   opts: { features?: string[]; ledger?: Array<Record<string, any>> } = {},
@@ -112,11 +126,7 @@ function setup(
       { id: 'r-2', enabledFeatures: ['inventory'] },
     ],
     users: [{ id: 'u-m', name: 'Asha' }],
-    ledger: opts.ledger ?? [
-      sale('l-water', 'water', '-3', '-60.00'),
-      sale('l-box', 'candle', '-2', '-180.00'),
-      sale('l-box', 'soap', '-4', '-140.00'),
-    ],
+    ledger: opts.ledger ?? SALES(),
   });
   const recompute = jest
     .fn()
@@ -140,8 +150,33 @@ function setup(
       requests,
       performedById: 'u-m',
     });
+  const postLenient = (
+    requests: Array<{ orderLineId: string; qty: number }>,
+    refundId = 'ref-1',
+  ) =>
+    service.post(db.client, 'r-1', {
+      orderId: 'o-1',
+      orderNumber: 'ORD-1',
+      refundId,
+      requests,
+      performedById: 'u-m',
+      lenient: true,
+    });
+  const skippedAudits = () =>
+    (db.client.auditLog.create as jest.Mock).mock.calls
+      .map(([a]) => a.data)
+      .filter((d) => d.action === 'inventory.restock_skipped');
   const restocks = () => db.ledger.filter((r) => r.kind === 'return_restock');
-  return { db, service, post, restocks, recompute, events };
+  return {
+    db,
+    service,
+    post,
+    postLenient,
+    skippedAudits,
+    restocks,
+    recompute,
+    events,
+  };
 }
 
 const rejection = async (p: Promise<unknown>) => {
@@ -346,5 +381,150 @@ describe('RefundRestockService.restockable', () => {
     await expect(t.service.restockable('r-2', 'o-1')).resolves.toEqual({
       lines: [],
     });
+  });
+});
+
+describe('what can go back is what the line still has consumed', () => {
+  it('a line with a snapshot but no sale rows → 422, maxQty 0', async () => {
+    const t = setup({ ledger: [] });
+    const e = await rejection(t.post([{ orderLineId: 'l-water', qty: 1 }]));
+    expect(e).toMatchObject({
+      status: 422,
+      body: { code: 'RESTOCK_LINE_INVALID', details: { maxQty: 0 } },
+    });
+    expect(t.restocks()).toHaveLength(0);
+  });
+
+  it('a line reversed before the refund (sold 3, returned 3) → 422, maxQty 0', async () => {
+    const t = setup({
+      ledger: [
+        sale('l-water', 'water', '-3', '20'),
+        row('sale_reversal', 'l-water', 'water', '3', '20'),
+      ],
+    });
+    const e = await rejection(t.post([{ orderLineId: 'l-water', qty: 1 }]));
+    expect(e.body).toMatchObject({ details: { maxQty: 0 } });
+    expect(t.db.stockOf('water')).toBe('10.000');
+  });
+
+  it('partly reversed (3 → 2): only 2 can go back', async () => {
+    const t = setup({
+      ledger: [
+        sale('l-water', 'water', '-3', '20'),
+        row('sale_reversal', 'l-water', 'water', '1', '20'),
+      ],
+    });
+    const e = await rejection(t.post([{ orderLineId: 'l-water', qty: 3 }]));
+    expect(e.body).toMatchObject({ details: { maxQty: 2 } });
+    const { lines } = await t.service.restockable('r-1', 'o-1');
+    expect(lines.find((l) => l.orderLineId === 'l-water')).toMatchObject({
+      quantity: 3,
+      maxQty: 2,
+    });
+  });
+
+  it('a multi-part line is limited by its scarcest part', async () => {
+    // Soap: one box's worth (2) already came back by reversal.
+    const t = setup({
+      ledger: [...SALES(), row('sale_reversal', 'l-box', 'soap', '2', '35')],
+    });
+    const e = await rejection(t.post([{ orderLineId: 'l-box', qty: 2 }]));
+    expect(e.body).toMatchObject({ details: { maxQty: 1 } });
+  });
+
+  it('the cost is the stored unit cost of the sale rows, not value ÷ qty', async () => {
+    // 3 pc at ₹0.123457 is valued −₹0.37; 0.37 / 3 would be 0.123333.
+    const t = setup({ ledger: [sale('l-water', 'water', '-3', '0.123457')] });
+    await t.post([{ orderLineId: 'l-water', qty: 1 }]);
+    expect(t.restocks()[0]).toMatchObject({ unitCostBase: '0.123457' });
+  });
+
+  it('plan() returns the planned lines, nothing skipped, and the sale cost; it writes nothing', async () => {
+    const t = setup();
+    const out = await t.service.plan(t.db.client, 'r-1', 'o-1', [
+      { orderLineId: 'l-water', qty: 2 },
+    ]);
+    expect(out.skipped).toEqual([]);
+    expect(out.planned).toHaveLength(1);
+    expect(out.planned[0]).toMatchObject({ qty: 2 });
+    expect(out.costOf('l-water', 'water')?.toFixed(6)).toBe('20.000000');
+    expect(out.costOf('l-water', 'candle')).toBeNull();
+    expect(t.restocks()).toHaveLength(0);
+  });
+});
+
+describe('lenient post (a gateway refund completing)', () => {
+  it('never throws: bad lines skipped, quantities clamped, the rest posted, the skip audited', async () => {
+    const t = setup();
+    await t.post([{ orderLineId: 'l-water', qty: 2 }], 'ref-0');
+    await expect(
+      t.postLenient([
+        // Only 1 left after ref-0.
+        { orderLineId: 'l-water', qty: 3 },
+        { orderLineId: 'l-ghost', qty: 1 },
+        { orderLineId: 'l-tea', qty: 1 },
+        { orderLineId: 'l-box', qty: 1 },
+      ]),
+    ).resolves.toBeDefined();
+
+    const mine = t.restocks().filter((r) => r.sourceId === 'ref-1');
+    expect(mine.map((r) => [r.inventoryItemId, r.qtyBase]).sort()).toEqual([
+      ['candle', '1.000'],
+      ['soap', '2.000'],
+      ['water', '1.000'],
+    ]);
+    expect(t.db.stockOf('water')).toBe('13.000');
+    const audits = t.skippedAudits();
+    expect(audits).toHaveLength(1);
+    expect(audits[0]).toMatchObject({
+      restaurantId: 'r-1',
+      userId: 'u-m',
+      resource: 'refund',
+      resourceId: 'ref-1',
+      details: {
+        orderId: 'o-1',
+        skipped: [
+          { orderLineId: 'l-water', asked: 3, posted: 1, why: 'over_max' },
+          { orderLineId: 'l-ghost', asked: 1, posted: 0, why: 'not_on_order' },
+          { orderLineId: 'l-tea', asked: 1, posted: 0, why: 'no_stock_item' },
+        ],
+      },
+    });
+  });
+
+  it('feature off: skips everything, audits it, posts nothing, never throws', async () => {
+    const t = setup({ features: [] });
+    await expect(
+      t.postLenient([{ orderLineId: 'l-water', qty: 1 }]),
+    ).resolves.toEqual([]);
+    expect(t.restocks()).toHaveLength(0);
+    expect(t.skippedAudits()[0]).toMatchObject({
+      details: {
+        skipped: [
+          { orderLineId: 'l-water', asked: 1, posted: 0, why: 'feature_off' },
+        ],
+      },
+    });
+  });
+
+  it('a line cancelled and reversed since the reservation: skipped, nothing posted', async () => {
+    const t = setup({
+      ledger: [
+        sale('l-water', 'water', '-3', '20'),
+        row('sale_reversal', 'l-water', 'water', '3', '20'),
+      ],
+    });
+    await t.postLenient([{ orderLineId: 'l-water', qty: 2 }]);
+    expect(t.restocks()).toHaveLength(0);
+    expect(t.skippedAudits()[0].details.skipped).toEqual([
+      { orderLineId: 'l-water', asked: 2, posted: 0, why: 'over_max' },
+    ]);
+  });
+
+  it('a clean request writes no skip audit', async () => {
+    const t = setup();
+    await t.postLenient([{ orderLineId: 'l-water', qty: 1 }]);
+    expect(t.skippedAudits()).toHaveLength(0);
+    expect(t.restocks()).toHaveLength(1);
   });
 });

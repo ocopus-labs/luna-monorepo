@@ -2650,6 +2650,7 @@
           },
           "unit": {
             "description": "Any of the item's units (standard or custom).",
+            "maxLength": 30,
             "type": "string"
           }
         },
@@ -2681,6 +2682,7 @@
             "items": {
               "$ref": "#/components/schemas/CountEntryPartDto"
             },
+            "maxItems": 4,
             "type": "array"
           },
           "inventoryItemId": {
@@ -4585,6 +4587,7 @@
             "description": "Client-minted, resent on retry: a retry returns the same count.",
             "maxLength": 100,
             "minLength": 8,
+            "pattern": "^[A-Za-z0-9_.:-]+$",
             "type": "string"
           },
           "notes": {
@@ -11847,12 +11850,14 @@
           "idempotencyKey": {
             "maxLength": 100,
             "minLength": 8,
+            "pattern": "^[A-Za-z0-9_.:-]+$",
             "type": "string"
           },
           "reasons": {
             "items": {
               "$ref": "#/components/schemas/CountLineReasonDto"
             },
+            "maxItems": 2000,
             "type": "array"
           }
         },
@@ -13799,8 +13804,27 @@
           "categories": {
             "description": "cycle: these categories.",
             "items": {
+              "enum": [
+                "retail",
+                "other",
+                "raw_materials",
+                "beverages",
+                "dairy",
+                "meat",
+                "seafood",
+                "vegetables",
+                "fruits",
+                "spices",
+                "condiments",
+                "packaging",
+                "cleaning",
+                "equipment",
+                "professional",
+                "consumables"
+              ],
               "type": "string"
             },
+            "maxItems": 16,
             "type": "array"
           },
           "itemIds": {
@@ -13809,6 +13833,7 @@
               "maxLength": 64,
               "type": "string"
             },
+            "maxItems": 2000,
             "type": "array"
           },
           "notCountedDays": {
@@ -13987,8 +14012,8 @@
             "enum": [
               "add",
               "waste",
-              "remove",
-              "adjust"
+              "adjust",
+              "remove"
             ],
             "type": "string"
           },
@@ -14080,13 +14105,13 @@
               "sale",
               "sale_reversal",
               "waste",
-              "remove",
-              "adjust",
-              "receive",
+              "return_restock",
               "count_variance",
+              "adjust",
+              "remove",
+              "receive",
               "production_in",
-              "production_out",
-              "return_restock"
+              "production_out"
             ],
             "type": "string"
           },
@@ -14180,8 +14205,8 @@
             "enum": [
               "add",
               "waste",
-              "remove",
               "adjust",
+              "remove",
               "transfer"
             ],
             "type": "string"
@@ -15316,10 +15341,12 @@
         "properties": {
           "absBase": {
             "description": "In the item's base unit (g, ml or pc).",
+            "maximum": 100000,
             "minimum": 0,
             "type": "number"
           },
           "pct": {
+            "maximum": 50,
             "minimum": 0,
             "type": "number"
           }
@@ -16421,7 +16448,8 @@
             "type": "string"
           },
           "expiryDate": {
-            "description": "A calendar date in the business's time zone, YYYY-MM-DD (BE-INV-23).",
+            "description": "A calendar date in the business's time zone, YYYY-MM-DD (BE-INV-23);\nnull clears it.",
+            "nullable": true,
             "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
             "type": "string"
           },
@@ -18079,7 +18107,7 @@
             "type": "string"
           },
           "countedBase": {
-            "description": "Closing on hand when the item was counted in the period, else null.",
+            "description": "On hand at the end of the period when the item was counted in it, else null.",
             "nullable": true,
             "type": "string"
           },
@@ -18207,10 +18235,14 @@
             "$ref": "#/components/schemas/VarianceFiguresDto"
           },
           "items": {
+            "description": "Largest |₹| first, at most 500; `itemsTotal` says how many there are.",
             "items": {
               "$ref": "#/components/schemas/VarianceItemDto"
             },
             "type": "array"
+          },
+          "itemsTotal": {
+            "type": "number"
           },
           "noRecipe": {
             "description": "Top dishes sold without a recipe.",
@@ -18236,6 +18268,7 @@
           "byCategory",
           "weekly",
           "items",
+          "itemsTotal",
           "noRecipe"
         ],
         "type": "object"
@@ -25293,6 +25326,12 @@
             "name": "status",
             "required": false,
             "schema": {
+              "enum": [
+                "cancelled",
+                "counting",
+                "submitted",
+                "posted"
+              ],
               "type": "string"
             }
           },
@@ -26028,7 +26067,7 @@
             "name": "from",
             "required": false,
             "schema": {
-              "maxLength": 10,
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
               "type": "string"
             }
           },
@@ -26037,7 +26076,7 @@
             "name": "to",
             "required": false,
             "schema": {
-              "maxLength": 10,
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
               "type": "string"
             }
           },
@@ -26046,6 +26085,24 @@
             "name": "category",
             "required": false,
             "schema": {
+              "enum": [
+                "retail",
+                "other",
+                "raw_materials",
+                "beverages",
+                "dairy",
+                "meat",
+                "seafood",
+                "vegetables",
+                "fruits",
+                "spices",
+                "condiments",
+                "packaging",
+                "cleaning",
+                "equipment",
+                "professional",
+                "consumables"
+              ],
               "type": "string"
             }
           }
@@ -26084,7 +26141,7 @@
             "name": "from",
             "required": false,
             "schema": {
-              "maxLength": 10,
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
               "type": "string"
             }
           },
@@ -26093,7 +26150,7 @@
             "name": "to",
             "required": false,
             "schema": {
-              "maxLength": 10,
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
               "type": "string"
             }
           },

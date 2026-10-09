@@ -37,7 +37,11 @@ export interface CountLineInput {
    */
   rows: readonly LedgerRowLite[];
   countedAt: Date;
-  /** The item's previous count (null: never counted, usage = all sales up to now). */
+  /**
+   * The item's previous count. Null (never counted): the first count is an
+   * opening count, held to the absolute band only, so a year of sales can't
+   * widen it.
+   */
   lastCountedAt: Date | null;
   countedBase: DecimalLike;
   /** Decimal strings from `resolveTolerance`. */
@@ -55,7 +59,15 @@ export interface CountLineResult {
   withinTolerance: boolean;
 }
 
-/** On hand at `at`: now minus everything after it. */
+/**
+ * Corrections: they set stock to what a shelf held. One posted after this
+ * line was counted (another count of the same item, a manual adjust) already
+ * describes the same shelf, so it isn't backed out: otherwise two counts of
+ * one item would correct it twice.
+ */
+export const CORRECTION_KINDS: readonly string[] = ['count_variance', 'adjust'];
+
+/** On hand at `at`: now minus every movement (not correction) after it. */
 export function expectedAt(
   stockNowBase: DecimalLike,
   rows: readonly LedgerRowLite[],
@@ -63,6 +75,7 @@ export function expectedAt(
 ): Decimal {
   const after = rows
     .filter((r) => r.performedAt.getTime() > at.getTime())
+    .filter((r) => !CORRECTION_KINDS.includes(r.kind))
     .reduce((sum, r) => sum.add(dec(r.qtyBase)), ZERO);
   return roundQty(dec(stockNowBase).sub(after));
 }
@@ -115,7 +128,9 @@ export function evaluateCountLine(input: CountLineInput): CountLineResult {
     input.lastCountedAt && input.lastCountedAt > input.countedAt
       ? input.countedAt
       : input.lastCountedAt;
-  const usageBase = theoreticalUsage(input.rows, since, input.countedAt);
+  const usageBase = since
+    ? theoreticalUsage(input.rows, since, input.countedAt)
+    : ZERO;
   const bandBase = toleranceBand(
     usageBase,
     input.tolerancePct,

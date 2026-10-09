@@ -11959,7 +11959,7 @@ export interface components {
         };
         StockCountScopeDto: {
             /** @description cycle: these categories. */
-            categories?: string[];
+            categories?: ("retail" | "other" | "raw_materials" | "beverages" | "dairy" | "meat" | "seafood" | "vegetables" | "fruits" | "spices" | "condiments" | "packaging" | "cleaning" | "equipment" | "professional" | "consumables")[];
             /** @description spot: these items. */
             itemIds?: string[];
             /** @description cycle: items not counted in this many days (or never). */
@@ -12009,7 +12009,7 @@ export interface components {
             /** @description A retry with the same key returns the first result and moves nothing. */
             idempotencyKey?: string;
             /** @enum {string} */
-            kind: "add" | "waste" | "remove" | "adjust";
+            kind: "add" | "waste" | "adjust" | "remove";
             note?: string;
             /**
              * @description add/waste/remove: how much (> 0). adjust: the new on-hand ("Set on hand
@@ -12036,7 +12036,7 @@ export interface components {
         StockMovementRowDto: {
             id: string;
             /** @enum {string} */
-            kind: "add" | "sale" | "sale_reversal" | "waste" | "remove" | "adjust" | "receive" | "count_variance" | "production_in" | "production_out" | "return_restock";
+            kind: "add" | "sale" | "sale_reversal" | "waste" | "return_restock" | "count_variance" | "adjust" | "remove" | "receive" | "production_in" | "production_out";
             /** @description Sale rows of one order collapse into one ("Order 1042 · 2 lines"). */
             lineCount: number;
             note: string | null;
@@ -12061,7 +12061,7 @@ export interface components {
             reasonCode?: string;
             reference?: string;
             /** @enum {string} */
-            type: "add" | "waste" | "remove" | "adjust" | "transfer";
+            type: "add" | "waste" | "adjust" | "remove" | "transfer";
         };
         SubmitReviewDto: {
             comment?: string;
@@ -12718,8 +12718,11 @@ export interface components {
             /** @description Legacy alias of `unitCost`. */
             costPerUnit?: number;
             displayUnit?: string;
-            /** @description A calendar date in the business's time zone, YYYY-MM-DD (BE-INV-23). */
-            expiryDate?: string;
+            /**
+             * @description A calendar date in the business's time zone, YYYY-MM-DD (BE-INV-23);
+             *     null clears it.
+             */
+            expiryDate?: string | null;
             gatesAvailability?: boolean;
             /** @enum {string} */
             kind?: "retail" | "raw" | "prep" | "supply";
@@ -13293,7 +13296,7 @@ export interface components {
             /** @enum {string} */
             baseUnit: "g" | "ml" | "pc";
             category: string;
-            /** @description Closing on hand when the item was counted in the period, else null. */
+            /** @description On hand at the end of the period when the item was counted in it, else null. */
             countedBase: string | null;
             displayUnit: string;
             expectedBase: string;
@@ -13332,7 +13335,9 @@ export interface components {
             byCategory: components["schemas"]["VarianceCategoryDto"][];
             counts: components["schemas"]["VarianceCountRefDto"][];
             figures: components["schemas"]["VarianceFiguresDto"];
+            /** @description Largest |₹| first, at most 500; `itemsTotal` says how many there are. */
             items: components["schemas"]["VarianceItemDto"][];
+            itemsTotal: number;
             /** @description Top dishes sold without a recipe. */
             noRecipe: components["schemas"]["NoRecipeSaleDto"][];
             range: components["schemas"]["VarianceRangeDto"];
@@ -17689,7 +17694,7 @@ export interface operations {
     CountController_list: {
         parameters: {
             query?: {
-                status?: string;
+                status?: "cancelled" | "counting" | "submitted" | "posted";
                 limit?: string;
                 offset?: string;
             };
@@ -18131,7 +18136,7 @@ export interface operations {
                 /** @description YYYY-MM-DD, business time zone. */
                 from?: string;
                 to?: string;
-                category?: string;
+                category?: "retail" | "other" | "raw_materials" | "beverages" | "dairy" | "meat" | "seafood" | "vegetables" | "fruits" | "spices" | "condiments" | "packaging" | "cleaning" | "equipment" | "professional" | "consumables";
             };
             header?: never;
             path: {

@@ -164,3 +164,88 @@ describe('planReconcile (BE-INV-07)', () => {
     expect(rows.every((r) => r.recipeVersion === 1)).toBe(true);
   });
 });
+
+describe('planReconcile with refund restocks (BE-INV-19)', () => {
+  // 3 bottles of water, 1 pc each; a refund put 1 back on the shelf.
+  const bottles = snapshotOf(
+    [
+      {
+        inventoryItemId: 'water',
+        qtyBase: dec('1'),
+        recipeId: 'r-w',
+        recipeVersion: 1,
+      },
+    ],
+    new Date('2026-10-09T10:00:00Z'),
+  );
+  const line = (over: Partial<ReconcileLine> = {}): ReconcileLine => ({
+    id: 'LW',
+    quantity: 3,
+    consumes: true,
+    wastedAfterPrep: false,
+    snapshot: bottles,
+    ...over,
+  });
+  const ledger = (): PostedRow[] => [
+    ...post(planReconcile([line()], [], on)),
+    {
+      orderLineId: 'LW',
+      inventoryItemId: 'water',
+      kind: 'return_restock',
+      reasonCode: null,
+      qtyBase: dec('1'),
+    },
+  ];
+  const kinds = (rows: PlannedRow[]) =>
+    rows.map((r) => [r.kind, r.qtyBase.toFixed(3), r.reasonCode]);
+
+  it('a restock alone changes nothing: the line still consumes 3', () => {
+    expect(planReconcile([line()], ledger(), on)).toEqual([]);
+  });
+
+  it('sold 3, restocked 1, line cancelled → reversal +2 only (the restocked one never comes back twice)', () => {
+    const before = ledger();
+    const rows = planReconcile([line({ consumes: false })], before, on);
+    expect(kinds(rows)).toEqual([['sale_reversal', '2.000', null]]);
+    const after = [...before, ...post(rows)];
+    // Stock is whole again: −3 sold + 1 restocked + 2 reversed.
+    expect(net(after, 'water')).toBe('0.000');
+    expect(planReconcile([line({ consumes: false })], after, on)).toEqual([]);
+  });
+
+  it('restocked 1, then quantity 3 → 2 → reversal +1 (2 returned in all: billed 2, refunded 1)', () => {
+    const before = ledger();
+    const rows = planReconcile([line({ quantity: 2 })], before, on);
+    expect(kinds(rows)).toEqual([['sale_reversal', '1.000', null]]);
+    const after = [...before, ...post(rows)];
+    expect(net(after, 'water')).toBe('-1.000');
+    expect(planReconcile([line({ quantity: 2 })], after, on)).toEqual([]);
+  });
+
+  it('a quantity cut below what was restocked never un-sells the restocked unit', () => {
+    const rows = planReconcile([line({ quantity: 0 })], ledger(), on);
+    // desiredSale = min(0, −1) = −1: only 2 come back.
+    expect(kinds(rows)).toEqual([['sale_reversal', '2.000', null]]);
+  });
+
+  it('cancelled after prep with 1 restocked → reversal +2 and waste −2; re-running posts nothing', () => {
+    const before = ledger();
+    const cancelled = line({ consumes: false, wastedAfterPrep: true });
+    const rows = planReconcile([cancelled], before, on);
+    expect(kinds(rows).sort()).toEqual([
+      ['sale_reversal', '2.000', null],
+      ['waste', '-2.000', VOID_AFTER_PREP],
+    ]);
+    const after = [...before, ...post(rows)];
+    // On hand: −3 + 1 + 2 − 2 = −2, the two that were really used.
+    expect(net(after, 'water')).toBe('-2.000');
+    expect(planReconcile([cancelled], after, on)).toEqual([]);
+  });
+
+  it('feature off: the cancel still returns only the unrestocked units', () => {
+    const rows = planReconcile([line({ consumes: false })], ledger(), {
+      allowNewConsumption: false,
+    });
+    expect(kinds(rows)).toEqual([['sale_reversal', '2.000', null]]);
+  });
+});

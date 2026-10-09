@@ -659,7 +659,7 @@ export const zCorrectClockShiftDto = z.object({
 
 export const zCountEntryPartDto = z.object({
     qty: z.number().gte(0).lte(100000000),
-    unit: z.string()
+    unit: z.string().max(30)
 });
 
 export const zCountEntryPartResponseDto = z.object({
@@ -668,7 +668,7 @@ export const zCountEntryPartResponseDto = z.object({
 });
 
 export const zCountLineInputDto = z.object({
-    entry: z.array(zCountEntryPartDto),
+    entry: z.array(zCountEntryPartDto).max(4),
     inventoryItemId: z.string().max(64)
 });
 
@@ -3102,8 +3102,8 @@ export const zPosTabDto = z.object({
 });
 
 export const zPostStockCountDto = z.object({
-    idempotencyKey: z.string().min(8).max(100),
-    reasons: z.array(zCountLineReasonDto).optional()
+    idempotencyKey: z.string().min(8).max(100).regex(/^[A-Za-z0-9_.:-]+$/),
+    reasons: z.array(zCountLineReasonDto).max(2000).optional()
 });
 
 export const zPreviewCouponDto = z.object({
@@ -3790,14 +3790,31 @@ export const zStockCountLinesSavedDto = z.object({
 });
 
 export const zStockCountScopeDto = z.object({
-    categories: z.array(z.string()).optional(),
-    itemIds: z.array(z.string().max(64)).optional(),
+    categories: z.array(z.enum([
+        'retail',
+        'other',
+        'raw_materials',
+        'beverages',
+        'dairy',
+        'meat',
+        'seafood',
+        'vegetables',
+        'fruits',
+        'spices',
+        'condiments',
+        'packaging',
+        'cleaning',
+        'equipment',
+        'professional',
+        'consumables'
+    ])).max(16).optional(),
+    itemIds: z.array(z.string().max(64)).max(2000).optional(),
     notCountedDays: z.number().gte(1).lte(365).optional()
 });
 
 export const zCreateStockCountDto = z.object({
     blind: z.boolean().optional(),
-    idempotencyKey: z.string().min(8).max(100),
+    idempotencyKey: z.string().min(8).max(100).regex(/^[A-Za-z0-9_.:-]+$/),
     notes: z.string().max(500).optional(),
     scope: zStockCountScopeDto.optional(),
     type: z.enum([
@@ -3905,8 +3922,8 @@ export const zStockMovementDto = z.object({
     kind: z.enum([
         'add',
         'waste',
-        'remove',
-        'adjust'
+        'adjust',
+        'remove'
     ]),
     note: z.string().max(500).optional(),
     qty: z.number().gte(0).lte(100000000),
@@ -3922,13 +3939,13 @@ export const zStockMovementRowDto = z.object({
         'sale',
         'sale_reversal',
         'waste',
-        'remove',
-        'adjust',
-        'receive',
+        'return_restock',
         'count_variance',
+        'adjust',
+        'remove',
+        'receive',
         'production_in',
-        'production_out',
-        'return_restock'
+        'production_out'
     ]),
     lineCount: z.number(),
     note: z.string().nullable(),
@@ -3965,8 +3982,8 @@ export const zStockTransactionDto = z.object({
     type: z.enum([
         'add',
         'waste',
-        'remove',
         'adjust',
+        'remove',
         'transfer'
     ])
 });
@@ -4329,8 +4346,8 @@ export const zTierThresholdsDto = z.object({
 });
 
 export const zToleranceSettingDto = z.object({
-    absBase: z.number().gte(0),
-    pct: z.number().gte(0)
+    absBase: z.number().gte(0).lte(100000),
+    pct: z.number().gte(0).lte(50)
 });
 
 export const zToleranceSettingResponseDto = z.object({
@@ -4723,7 +4740,7 @@ export const zUpdateInventoryItemDto = z.object({
     ]).optional(),
     costPerUnit: z.number().gte(0).optional(),
     displayUnit: z.string().optional(),
-    expiryDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    expiryDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullish(),
     gatesAvailability: z.boolean().optional(),
     kind: z.enum([
         'retail',
@@ -5266,6 +5283,7 @@ export const zVarianceReportDto = z.object({
     counts: z.array(zVarianceCountRefDto),
     figures: zVarianceFiguresDto,
     items: z.array(zVarianceItemDto),
+    itemsTotal: z.number(),
     noRecipe: z.array(zNoRecipeSaleDto),
     range: zVarianceRangeDto,
     weekly: z.array(zVarianceWeekDto)
@@ -6634,7 +6652,12 @@ export const zCountControllerListPath = z.object({
 });
 
 export const zCountControllerListQuery = z.object({
-    status: z.string().optional(),
+    status: z.enum([
+        'cancelled',
+        'counting',
+        'submitted',
+        'posted'
+    ]).optional(),
     limit: z.string().optional(),
     offset: z.string().optional()
 });
@@ -6787,9 +6810,26 @@ export const zCountControllerReportPath = z.object({
 });
 
 export const zCountControllerReportQuery = z.object({
-    from: z.string().max(10).optional(),
-    to: z.string().max(10).optional(),
-    category: z.string().optional()
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    category: z.enum([
+        'retail',
+        'other',
+        'raw_materials',
+        'beverages',
+        'dairy',
+        'meat',
+        'seafood',
+        'vegetables',
+        'fruits',
+        'spices',
+        'condiments',
+        'packaging',
+        'cleaning',
+        'equipment',
+        'professional',
+        'consumables'
+    ]).optional()
 });
 
 export const zCountControllerReportResponse = zVarianceReportDto;
@@ -6799,8 +6839,8 @@ export const zCountControllerWastagePath = z.object({
 });
 
 export const zCountControllerWastageQuery = z.object({
-    from: z.string().max(10).optional(),
-    to: z.string().max(10).optional(),
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     limit: z.string().optional(),
     offset: z.string().optional()
 });

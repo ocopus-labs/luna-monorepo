@@ -392,6 +392,7 @@ export class VarianceService {
         varianceValue: money(w.v),
       })),
       items: rows.slice(0, MAX_ITEM_ROWS),
+      itemsTotal: rows.length,
       noRecipe: noRecipe.map((n) => ({
         menuItemId: n.menu_item_id,
         name: n.name ?? 'Unnamed item',

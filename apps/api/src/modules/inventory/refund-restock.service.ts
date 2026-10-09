@@ -43,6 +43,17 @@ type Db = Pick<
   'order' | 'stockTransaction' | 'inventoryItem' | 'restaurant'
 >;
 
+type CostOf = (lineId: string, itemId: string) => Decimal | null;
+
+/** A restock line a completing gateway refund couldn't post in full. */
+export interface SkippedRestock {
+  orderLineId: string;
+  asked: number;
+  posted: number;
+  why:
+    'feature_off' | 'not_on_order' | 'no_stock_item' | 'duplicate' | 'over_max';
+}
+
 interface PlannedLine {
   line: OrderLineJson;
   qty: number;
@@ -70,43 +81,114 @@ export class RefundRestockService {
     return Array.isArray(items) ? (items as OrderLineJson[]) : [];
   }
 
-  /** Units of each line already returned by earlier refunds. */
-  private static async restockedUnits(
+  /**
+   * Per line, from the ledger: units already returned by earlier refunds,
+   * and units that can still go back: what the line still has consumed
+   * (−Σ sale + reversal − Σ restock), so a line cancelled before the refund
+   * (or one that never took stock) can't be restocked into stock it never
+   * left. Also the sale's own cost per (line, item), from the unit cost
+   * stored on its sale rows.
+   */
+  private static async ledgerOf(
     db: Db,
     restaurantId: string,
     lines: readonly OrderLineJson[],
-  ): Promise<Map<string, number>> {
+  ): Promise<{
+    done: Map<string, number>;
+    available: Map<string, number>;
+    costOf: (lineId: string, itemId: string) => Decimal | null;
+  }> {
     const ids = lines.map((l) => l.id);
-    if (!ids.length) return new Map();
-    const rows = await db.stockTransaction.findMany({
-      where: { restaurantId, kind: 'return_restock', orderLineId: { in: ids } },
-      select: { orderLineId: true, inventoryItemId: true, qtyBase: true },
-    });
-    const out = new Map<string, number>();
+    const rows = ids.length
+      ? await db.stockTransaction.findMany({
+          where: {
+            restaurantId,
+            orderLineId: { in: ids },
+            kind: { in: ['sale', 'sale_reversal', 'return_restock'] },
+          },
+          select: {
+            orderLineId: true,
+            inventoryItemId: true,
+            kind: true,
+            qtyBase: true,
+            unitCostBase: true,
+          },
+        })
+      : [];
+    const sum = (lineId: string, itemId: string, kinds: readonly string[]) =>
+      rows
+        .filter(
+          (r) =>
+            r.orderLineId === lineId &&
+            r.inventoryItemId === itemId &&
+            kinds.includes(r.kind),
+        )
+        .reduce((acc, r) => acc.add(dec(r.qtyBase)), ZERO);
+    const done = new Map<string, number>();
+    const available = new Map<string, number>();
     for (const line of lines) {
-      const parts = line.stock?.parts ?? [];
-      let units = 0;
-      for (const p of parts) {
-        const per = dec(p.qtyBase);
+      let back = 0;
+      let left = Number.POSITIVE_INFINITY;
+      for (const part of line.stock?.parts ?? []) {
+        const per = dec(part.qtyBase);
         if (per.lte(0)) continue;
-        const back = rows
-          .filter(
-            (r) =>
-              r.orderLineId === line.id &&
-              r.inventoryItemId === p.inventoryItemId,
-          )
-          .reduce((s, r) => s.add(dec(r.qtyBase)), ZERO);
-        units = Math.max(
-          units,
-          back
+        const restocked = sum(line.id, part.inventoryItemId, [
+          'return_restock',
+        ]);
+        const consumed = sum(line.id, part.inventoryItemId, [
+          'sale',
+          'sale_reversal',
+        ])
+          .neg()
+          .sub(restocked);
+        back = Math.max(
+          back,
+          restocked
             .div(per)
             .toDecimalPlaces(0, Prisma.Decimal.ROUND_HALF_UP)
             .toNumber(),
         );
+        left = Math.min(
+          left,
+          Prisma.Decimal.max(consumed, ZERO)
+            .div(per)
+            .toDecimalPlaces(0, Prisma.Decimal.ROUND_DOWN)
+            .toNumber(),
+        );
       }
-      out.set(line.id, units);
+      done.set(line.id, back);
+      available.set(line.id, Number.isFinite(left) ? left : 0);
     }
-    return out;
+    const costOf = (lineId: string, itemId: string): Decimal | null => {
+      const sales = rows.filter(
+        (r) =>
+          r.kind === 'sale' &&
+          r.orderLineId === lineId &&
+          r.inventoryItemId === itemId,
+      );
+      const q = sales.reduce((acc, r) => acc.add(dec(r.qtyBase)), ZERO);
+      const c = sales.reduce(
+        (acc, r) => acc.add(dec(r.qtyBase).mul(dec(r.unitCostBase ?? 0))),
+        ZERO,
+      );
+      return q.isZero() ? null : roundCost(c.div(q));
+    };
+    return { done, available, costOf };
+  }
+
+  /** Units of a line that can still go back to stock. */
+  private static maxFor(
+    line: OrderLineJson,
+    ledger: { done: Map<string, number>; available: Map<string, number> },
+  ): number {
+    const qty = Math.max(0, Math.floor(Number(line.quantity) || 0));
+    return Math.max(
+      0,
+      Math.min(
+        qty - (ledger.done.get(line.id) ?? 0),
+        ledger.available.get(line.id) ?? 0,
+      ),
+    );
   }
 
   /** The lines of an order that hold stock items, for the refund dialog. */
@@ -141,7 +223,7 @@ export class RefundRestockService {
         })
       : [];
     const byId = new Map(items.map((i) => [i.id, i]));
-    const done = await RefundRestockService.restockedUnits(
+    const ledger = await RefundRestockService.ledgerOf(
       this.prisma,
       restaurantId,
       lines,
@@ -153,13 +235,12 @@ export class RefundRestockService {
       );
       if (!parts.length) continue;
       const qty = Math.max(0, Math.floor(Number(l.quantity) || 0));
-      const restocked = done.get(l.id) ?? 0;
       out.push({
         orderLineId: l.id,
         name: l.name ?? 'Item',
         quantity: qty,
-        restockedQty: restocked,
-        maxQty: Math.max(0, qty - restocked),
+        restockedQty: ledger.done.get(l.id) ?? 0,
+        maxQty: RefundRestockService.maxFor(l, ledger),
         defaultOn: parts.every(
           (p) => byId.get(p.inventoryItemId)?.restockOnReturn,
         ),
@@ -180,19 +261,40 @@ export class RefundRestockService {
 
   /**
    * Check a restock request against the order (inside the refund's
-   * transaction, under its order lock). 403 FEATURE_DISABLED with inventory
-   * off; 422 RESTOCK_LINE_INVALID for a line that isn't on the order, holds
-   * no stock item, is named twice, or asks for more than is left.
+   * transaction, under its order lock). Strict (a local refund, a gateway
+   * reservation): 403 FEATURE_DISABLED with inventory off; 422
+   * RESTOCK_LINE_INVALID for a line that isn't on the order, holds no stock
+   * item, is named twice, or asks for more than it still has consumed.
+   * Lenient (a gateway refund completing: the money has already gone back,
+   * so stock must never veto recording it): bad lines are skipped and
+   * quantities clamped, and the caller audits what was skipped.
    */
   async plan(
     db: Db,
     restaurantId: string,
     orderId: string,
     requests: readonly RestockRequest[],
-  ): Promise<PlannedLine[]> {
-    if (!requests.length) return [];
+    opts: { lenient?: boolean } = {},
+  ): Promise<{
+    planned: PlannedLine[];
+    skipped: SkippedRestock[];
+    costOf: CostOf;
+  }> {
+    const none = { planned: [], skipped: [], costOf: () => null };
+    if (!requests.length) return none;
     const flags = await loadInventoryFlags(db, restaurantId);
     if (!flags.enabled) {
+      if (opts.lenient) {
+        return {
+          ...none,
+          skipped: requests.map((r) => ({
+            orderLineId: r.orderLineId,
+            asked: r.qty,
+            posted: 0,
+            why: 'feature_off',
+          })),
+        };
+      }
       throw new ForbiddenException({
         code: 'FEATURE_DISABLED',
         message:
@@ -225,12 +327,9 @@ export class RefundRestockService {
         })
       ).map((i) => i.id),
     );
-    const done = await RefundRestockService.restockedUnits(
-      db,
-      restaurantId,
-      lines,
-    );
+    const ledger = await RefundRestockService.ledgerOf(db, restaurantId, lines);
     const planned: PlannedLine[] = [];
+    const skipped: SkippedRestock[] = [];
     for (const r of requests) {
       const line = lines.find((l) => l.id === r.orderLineId);
       const parts = (line?.stock?.parts ?? [])
@@ -240,19 +339,10 @@ export class RefundRestockService {
           perUnit: dec(p.qtyBase),
         }))
         .filter((p) => p.perUnit.gt(0));
-      const max = line
-        ? Math.max(
-            0,
-            Math.floor(Number(line.quantity) || 0) - (done.get(line.id) ?? 0),
-          )
-        : 0;
-      if (
-        !line ||
-        line.status === 'cancelled' ||
-        !parts.length ||
-        seen.has(r.orderLineId) ||
-        r.qty > max
-      ) {
+      const max = line ? RefundRestockService.maxFor(line, ledger) : 0;
+      const bad =
+        !line || !parts.length || seen.has(r.orderLineId) || r.qty > max;
+      if (bad && !opts.lenient) {
         throw new UnprocessableEntityException({
           code: 'RESTOCK_LINE_INVALID',
           message: !line
@@ -261,14 +351,34 @@ export class RefundRestockService {
               ? `${line.name ?? 'That item'} has nothing in stock to return.`
               : seen.has(r.orderLineId)
                 ? 'The same item is in the request twice.'
-                : `Only ${max} of ${line.name ?? 'that item'} can go back to stock.`,
+                : max === 0
+                  ? `${line.name ?? 'That item'} has nothing left to return to stock.`
+                  : `Only ${max} of ${line.name ?? 'that item'} can go back to stock.`,
           details: { orderLineId: r.orderLineId, maxQty: max },
         });
       }
+      const qty =
+        !line || !parts.length || seen.has(r.orderLineId)
+          ? 0
+          : Math.min(r.qty, max);
+      if (qty < r.qty) {
+        skipped.push({
+          orderLineId: r.orderLineId,
+          asked: r.qty,
+          posted: qty,
+          why: !line
+            ? 'not_on_order'
+            : !parts.length
+              ? 'no_stock_item'
+              : seen.has(r.orderLineId)
+                ? 'duplicate'
+                : 'over_max',
+        });
+      }
       seen.add(r.orderLineId);
-      planned.push({ line, qty: r.qty, parts });
+      if (line && qty > 0) planned.push({ line, qty, parts });
     }
-    return planned;
+    return { planned, skipped, costOf: ledger.costOf };
   }
 
   /**
@@ -284,37 +394,30 @@ export class RefundRestockService {
       refundId: string;
       requests: readonly RestockRequest[];
       performedById: string;
+      /** A gateway refund completing: skip and audit, never throw. */
+      lenient?: boolean;
     },
   ): Promise<CatalogStockStateChange[]> {
-    const planned = await this.plan(
+    const { planned, skipped, costOf } = await this.plan(
       tx,
       restaurantId,
       input.orderId,
       input.requests,
+      { lenient: input.lenient },
     );
+    if (skipped.length) {
+      await tx.auditLog.create({
+        data: {
+          restaurantId,
+          userId: input.performedById,
+          action: 'inventory.restock_skipped',
+          resource: 'refund',
+          resourceId: input.refundId,
+          details: { orderId: input.orderId, skipped } as object,
+        },
+      });
+    }
     if (!planned.length) return [];
-    // The sale's own cost per (line, item): stock comes back at it.
-    const sales = await tx.stockTransaction.findMany({
-      where: {
-        restaurantId,
-        kind: 'sale',
-        orderLineId: { in: planned.map((p) => p.line.id) },
-      },
-      select: {
-        orderLineId: true,
-        inventoryItemId: true,
-        qtyBase: true,
-        value: true,
-      },
-    });
-    const costOf = (lineId: string, itemId: string): Decimal | null => {
-      const rows = sales.filter(
-        (s) => s.orderLineId === lineId && s.inventoryItemId === itemId,
-      );
-      const q = rows.reduce((a, r) => a.add(dec(r.qtyBase)), ZERO);
-      const v = rows.reduce((a, r) => a.add(dec(r.value ?? 0)), ZERO);
-      return q.isZero() ? null : roundCost(v.div(q));
-    };
     const who = await tx.user.findUnique({
       where: { id: input.performedById },
       select: { name: true },

@@ -101,12 +101,15 @@ export function planReconcile(
   const key = (l: string, i: string) => `${l}\u0000${i}`;
   const sale = new Map<string, Decimal>();
   const waste = new Map<string, Decimal>();
+  const restocked = new Map<string, Decimal>();
   for (const row of posted) {
     const k = key(row.orderLineId, row.inventoryItemId);
     if (row.kind === 'sale' || row.kind === 'sale_reversal') {
       sale.set(k, (sale.get(k) ?? ZERO).add(dec(row.qtyBase)));
     } else if (row.kind === 'waste' && row.reasonCode === VOID_AFTER_PREP) {
       waste.set(k, (waste.get(k) ?? ZERO).add(dec(row.qtyBase)));
+    } else if (row.kind === 'return_restock') {
+      restocked.set(k, (restocked.get(k) ?? ZERO).add(dec(row.qtyBase)));
     }
   }
 
@@ -147,22 +150,33 @@ export function planReconcile(
       const k = key(line.id, inventoryItemId);
       const postedSale = sale.get(k) ?? ZERO;
       const postedWaste = waste.get(k) ?? ZERO;
+      // Already back on the shelf through a refund (BE-INV-19): those units
+      // stay sold-then-returned, so a later cancel or a lower quantity never
+      // returns them a second time.
+      const back = restocked.get(k) ?? ZERO;
 
       let desiredSale: Decimal;
       let desiredWaste: Decimal;
       if (line.consumes) {
-        desiredSale = roundQty(ing.perUnit.mul(line.quantity)).neg();
+        desiredSale = Prisma.Decimal.min(
+          roundQty(ing.perUnit.mul(line.quantity)).neg(),
+          back.neg(),
+        );
         desiredWaste = ZERO;
         if (!opts.allowNewConsumption) {
           // Never take more than was already taken.
           desiredSale = Prisma.Decimal.max(desiredSale, postedSale);
         }
       } else if (line.wastedAfterPrep) {
-        // What the line used stays used, now booked as waste.
-        desiredSale = ZERO;
-        desiredWaste = postedSale.add(postedWaste);
+        // What the line used (less what a refund returned) stays used, now
+        // booked as waste.
+        desiredSale = back.neg();
+        desiredWaste = Prisma.Decimal.min(
+          ZERO,
+          postedSale.add(back).add(postedWaste),
+        );
       } else {
-        desiredSale = ZERO;
+        desiredSale = back.neg();
         desiredWaste = ZERO;
       }
 

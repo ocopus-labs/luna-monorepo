@@ -158,6 +158,7 @@ function setup(
     features?: string[];
     inventorySettings?: Record<string, unknown>;
     stock?: Record<string, string>;
+    paneerAvg?: string;
   } = {},
 ) {
   const features = opts.features ?? ['inventory'];
@@ -176,7 +177,7 @@ function setup(
         id: 'paneer',
         restaurantId: 'r-1',
         stockBase: opts.stock?.paneer ?? '5000',
-        avgCostBase: '0.38',
+        avgCostBase: opts.paneerAvg ?? '0.38',
         parBase: '500',
       },
       {
@@ -786,26 +787,38 @@ describe('auto-86 (BE-INV-08, D5)', () => {
 describe('returns come back at the cost the sale took (phase A follow-up)', () => {
   // Sold 120 g at avg ₹0.38 (−₹45.60); then 4,880 g received at ₹0.42 moves
   // the average to (4,880 × 0.38 + 4,880 × 0.42) / 9,760 = ₹0.40.
-  async function soldThenRepriced() {
-    const t = setup();
+  async function soldThenRepriced(
+    opts: {
+      paneerAvg?: string;
+      gramsPerTikka?: string;
+      receiveCost?: string;
+    } = {},
+  ) {
+    const t = setup({ paneerAvg: opts.paneerAvg });
+    if (opts.gramsPerTikka) {
+      t.stock.recipes.find((r) => r.id === 'r-tikka')!.lines = [
+        { inventoryItemId: 'paneer', qtyBase: opts.gramsPerTikka },
+      ];
+    }
     const { order } = await t.create([t.line('m-tikka', 1), t.line('m-water')]);
+    const onHand = t.stock.stockOf('paneer');
     await postMovements(t.stock.client, 'r-1', [
       {
         inventoryItemId: 'paneer',
         kind: 'receive',
-        qtyBase: dec('4880'),
-        unitCostBase: dec('0.42'),
+        qtyBase: dec(onHand),
+        unitCostBase: dec(opts.receiveCost ?? '0.42'),
         sourceType: 'manual',
         performedBy: 'Asha',
       },
     ]);
-    expect(t.stock.avgOf('paneer')).toBe('0.400000');
     const lineId = t.linesOf(order.id)[0].id;
     return { t, order, lineId };
   }
 
   it("cancelling a pending line: the reversal is valued at the sale's ₹0.38, not today's ₹0.40", async () => {
     const { t, order, lineId } = await soldThenRepriced();
+    expect(t.stock.avgOf('paneer')).toBe('0.400000');
     await t.service.cancelItem(
       'r-1',
       order.id,
@@ -830,7 +843,29 @@ describe('returns come back at the cost the sale took (phase A follow-up)', () =
     expect(t.stock.lastCostOf('paneer')).toBe('0.420000');
   });
 
-  it('cancelled after prep: the void-after-prep waste is valued at the same cost, so the pair nets to zero', async () => {
+  it('the sale cost is the stored unit cost, not value ÷ qty: a 3 g sale at ₹0.123457 comes back at 0.123457', async () => {
+    // 3 g × 0.123457 = ₹0.370371 → value −₹0.37; 0.37 / 3 would be 0.123333.
+    const { t, order, lineId } = await soldThenRepriced({
+      paneerAvg: '0.123457',
+      gramsPerTikka: '3',
+      receiveCost: '0.2',
+    });
+    const sale = t.stock.ledger.find((r) => r.kind === 'sale')!;
+    expect(sale).toMatchObject({ unitCostBase: '0.123457', value: '-0.37' });
+    await t.service.cancelItem(
+      'r-1',
+      order.id,
+      'u-1',
+      lineId,
+      { reason: 'customer_changed_mind' } as never,
+      MANAGER,
+    );
+    expect(
+      t.stock.ledger.find((r) => r.kind === 'sale_reversal'),
+    ).toMatchObject({ qtyBase: '3.000', unitCostBase: '0.123457' });
+  });
+
+  it('cancelled after prep: reversal and waste both at the current ₹0.40, so they net to zero and the average stays put', async () => {
     const { t, order, lineId } = await soldThenRepriced();
     await t.service.updateItemStatus(
       'r-1',
@@ -849,14 +884,21 @@ describe('returns come back at the cost the sale took (phase A follow-up)', () =
     );
     const back = t.stock.ledger.find((r) => r.kind === 'sale_reversal')!;
     const waste = t.stock.ledger.find((r) => r.kind === 'waste')!;
-    expect(back).toMatchObject({ unitCostBase: '0.380000', value: '45.60' });
+    expect(back).toMatchObject({
+      qtyBase: '120.000',
+      unitCostBase: '0.400000',
+      value: '48.00',
+    });
     expect(waste).toMatchObject({
       reasonCode: 'void_after_prep',
       qtyBase: '-120.000',
-      unitCostBase: '0.380000',
-      value: '-45.60',
+      unitCostBase: '0.400000',
+      value: '-48.00',
     });
     expect(dec(back.value).add(dec(waste.value)).toFixed(2)).toBe('0.00');
+    // The pair is not a purchase or a return: the average is unchanged.
+    expect(t.stock.avgOf('paneer')).toBe('0.400000');
+    expect(t.stock.lastCostOf('paneer')).toBe('0.420000');
     // The food really went: stock as after the sale plus the receipt.
     expect(t.stock.stockOf('paneer')).toBe('9760.000');
   });

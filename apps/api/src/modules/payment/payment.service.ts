@@ -195,10 +195,13 @@ export class PaymentService {
       refundId: string;
       requests: readonly RestockRequest[];
       performedById: string;
+      lenient?: boolean;
     },
   ): Promise<CatalogStockStateChange[]> {
     if (!input.requests.length) return [];
     if (!this.restock) {
+      // A completing gateway refund is recorded whatever happens to stock.
+      if (input.lenient) return [];
       throw new ServiceUnavailableException(
         'Stock returns are not available right now. Nothing was refunded.',
       );
@@ -1750,6 +1753,8 @@ export class PaymentService {
         refundId: refund.id,
         requests: restockOf(refund.restock),
         performedById: refund.refundedBy,
+        // The money has gone back: stock never vetoes recording it.
+        lenient: true,
       });
       return { ...applied, alreadyFinalised: false, stockStates };
     });

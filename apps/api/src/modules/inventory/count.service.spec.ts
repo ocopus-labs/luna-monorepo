@@ -11,12 +11,17 @@ jest.mock('src/modules/prisma/prisma.service', () => ({
 
 import { USER_ROLES } from '@ocopus/domain';
 import { CountService } from './count.service';
+import type { CreateStockCountDto } from './dto';
 import { createFakeStockDb } from '../../../test/helpers/fake-stock-db';
 import { COUNT_VARIANCE_ALERT_EVENT } from 'src/lib/events/inventory.events';
 
 const STAFF = { userId: 'u-s', name: 'Sam', role: USER_ROLES.STAFF };
 const MANAGER = { userId: 'u-m', name: 'Asha', role: USER_ROLES.MANAGER };
-const OWNER = { userId: 'u-o', name: 'Omar', role: USER_ROLES.RESTAURANT_OWNER };
+const OWNER = {
+  userId: 'u-o',
+  name: 'Omar',
+  role: USER_ROLES.RESTAURANT_OWNER,
+};
 
 const NOW = new Date('2026-10-09T10:00:00Z');
 const at = (iso: string) => new Date(iso);
@@ -38,7 +43,12 @@ const paneer = {
 const paneerLedger = () => [
   ledgerRow('paneer', 'receive', '9850', '2026-10-08T09:00:00+05:30'),
   ...Array.from({ length: 60 }, (_, i) =>
-    ledgerRow('paneer', 'sale', '-120', `2026-10-0${2 + (i % 6)}T13:00:00+05:30`),
+    ledgerRow(
+      'paneer',
+      'sale',
+      '-120',
+      `2026-10-0${2 + (i % 6)}T13:00:00+05:30`,
+    ),
   ),
   ...Array.from({ length: 20 }, () =>
     ledgerRow('paneer', 'sale', '-100', '2026-10-05T20:00:00+05:30'),
@@ -86,7 +96,9 @@ const coke = {
   lastCountedAt: at('2026-10-01T12:00:00Z'),
   units: [{ name: 'Case', factorBase: '24' }],
 };
-const cokeLedger = () => [ledgerRow('coke', 'sale', '-2', '2026-10-05T12:00:00Z')];
+const cokeLedger = () => [
+  ledgerRow('coke', 'sale', '-2', '2026-10-05T12:00:00Z'),
+];
 
 /** A rice sack nobody counted on this count. */
 const rice = {
@@ -244,7 +256,11 @@ describe('CountService.start', () => {
       { type: 'full', idempotencyKey: 'k-1' },
       MANAGER,
     );
-    expect(count).toMatchObject({ number: 1, status: 'counting', lineCount: 3 });
+    expect(count).toMatchObject({
+      number: 1,
+      status: 'counting',
+      lineCount: 3,
+    });
     expect(t.db.countLines.map((l) => l.inventoryItemId).sort()).toEqual([
       'coke',
       'onion',
@@ -263,7 +279,11 @@ describe('CountService.start', () => {
     const e = await errorOf(
       t.service.start(
         'r-1',
-        { type: 'spot', scope: { itemIds: ['paneer', id] }, idempotencyKey: 'k-1' },
+        {
+          type: 'spot',
+          scope: { itemIds: ['paneer', id] },
+          idempotencyKey: 'k-1',
+        },
         MANAGER,
       ),
     );
@@ -291,18 +311,25 @@ describe('CountService.start', () => {
     const e = await errorOf(
       t.service.start(
         'r-1',
-        { type: 'cycle', scope: { categories: ['seafood'] }, idempotencyKey: 'k-1' },
+        {
+          type: 'cycle',
+          scope: { categories: ['seafood'] },
+          idempotencyKey: 'k-1',
+        },
         MANAGER,
       ),
     );
-    expect(e).toMatchObject({ status: 422, body: { code: 'COUNT_SCOPE_EMPTY' } });
+    expect(e).toMatchObject({
+      status: 422,
+      body: { code: 'COUNT_SCOPE_EMPTY' },
+    });
     expect(t.db.counts).toHaveLength(0);
   });
 
   it('a retry with the same idempotencyKey returns the same count, once', async () => {
     const t = setup({ items });
-    const dto = {
-      type: 'cycle' as const,
+    const dto: CreateStockCountDto = {
+      type: 'cycle',
       scope: { categories: ['dairy'] },
       idempotencyKey: 'k-1',
     };
@@ -368,14 +395,32 @@ describe('CountService.saveLines', () => {
 
   it('resending the same entry keeps the original countedAt (D20); a new entry moves it', async () => {
     const t = setup(seed());
-    await t.service.saveLines('r-1', 'cnt-1', entry(['Case', 1], ['piece', 22]), STAFF);
+    await t.service.saveLines(
+      'r-1',
+      'cnt-1',
+      entry(['Case', 1], ['piece', 22]),
+      STAFF,
+    );
     const later = new Date(NOW.getTime() + 15 * 60_000);
     jest.setSystemTime(later);
-    await t.service.saveLines('r-1', 'cnt-1', entry(['Case', 1], ['piece', 22]), STAFF);
+    await t.service.saveLines(
+      'r-1',
+      'cnt-1',
+      entry(['Case', 1], ['piece', 22]),
+      STAFF,
+    );
     expect(cokeLine(t).countedAt).toEqual(NOW);
 
-    await t.service.saveLines('r-1', 'cnt-1', entry(['Case', 1], ['piece', 21]), STAFF);
-    expect(cokeLine(t)).toMatchObject({ countedBase: '45.000', countedAt: later });
+    await t.service.saveLines(
+      'r-1',
+      'cnt-1',
+      entry(['Case', 1], ['piece', 21]),
+      STAFF,
+    );
+    expect(cokeLine(t)).toMatchObject({
+      countedBase: '45.000',
+      countedAt: later,
+    });
   });
 
   it('an empty entry clears the line', async () => {
@@ -398,19 +443,29 @@ describe('CountService.saveLines', () => {
       t.service.saveLines(
         'r-1',
         'cnt-1',
-        { lines: [{ inventoryItemId: 'onion', entry: [{ unit: 'kg', qty: 3 }] }] },
+        {
+          lines: [
+            { inventoryItemId: 'onion', entry: [{ unit: 'kg', qty: 3 }] },
+          ],
+        },
         STAFF,
       ),
     );
     expect(e).toMatchObject({
       status: 422,
-      body: { code: 'COUNT_LINE_INVALID', details: { inventoryItemId: 'onion' } },
+      body: {
+        code: 'COUNT_LINE_INVALID',
+        details: { inventoryItemId: 'onion' },
+      },
     });
   });
 
   it('the same item twice in one request → 422 COUNT_LINE_INVALID', async () => {
     const t = setup(seed());
-    const line = { inventoryItemId: 'coke', entry: [{ unit: 'piece', qty: 1 }] };
+    const line = {
+      inventoryItemId: 'coke',
+      entry: [{ unit: 'piece', qty: 1 }],
+    };
     const e = await errorOf(
       t.service.saveLines('r-1', 'cnt-1', { lines: [line, line] }, STAFF),
     );
@@ -441,7 +496,10 @@ describe('CountService.saveLines', () => {
     const e = await errorOf(
       t.service.saveLines('r-1', 'cnt-1', entry(['piece', 40]), MANAGER),
     );
-    expect(e).toMatchObject({ status: 409, body: { code: 'COUNT_STATUS_CHANGED' } });
+    expect(e).toMatchObject({
+      status: 409,
+      body: { code: 'COUNT_STATUS_CHANGED' },
+    });
   });
 
   it("another business's count id is 404, not an edit", async () => {
@@ -459,7 +517,10 @@ describe('CountService.saveLines', () => {
 describe('CountService.get', () => {
   const EXPECTED_FIELDS = ['expectedBase', 'varianceBase', 'withinTolerance'];
   const COST_FIELDS = ['unitCostBase', 'varianceValue'];
-  const seed = (blind: boolean, inventorySettings?: Record<string, unknown>) => ({
+  const seed = (
+    blind: boolean,
+    inventorySettings?: Record<string, unknown>,
+  ) => ({
     items: [paneer],
     ledger: paneerLedger(),
     stockCounts: [countRow({ status: 'counting', blind })],
@@ -475,11 +536,19 @@ describe('CountService.get', () => {
     expect(d).not.toHaveProperty('varianceValue');
     const [line] = d.lines;
     expect(line.countedBase).toBe('4780.000');
-    for (const f of [...EXPECTED_FIELDS, ...COST_FIELDS, 'usageBase', 'bandBase']) {
+    for (const f of [
+      ...EXPECTED_FIELDS,
+      ...COST_FIELDS,
+      'usageBase',
+      'bandBase',
+    ]) {
       expect(line).not.toHaveProperty(f);
     }
     // And STAFF can never post it.
-    expect(d).toMatchObject({ canPost: false, postBlockedCode: 'ROLE_REQUIRED' });
+    expect(d).toMatchObject({
+      canPost: false,
+      postBlockedCode: 'ROLE_REQUIRED',
+    });
   });
 
   it('a manager on the same count sees expected at counted_at, the band and the value', async () => {
@@ -496,7 +565,10 @@ describe('CountService.get', () => {
       varianceValue: '-81.84',
       toleranceGroup: 'dairy',
     });
-    expect(d.totals).toMatchObject({ outsideCount: 1, varianceValue: '-81.84' });
+    expect(d.totals).toMatchObject({
+      outsideCount: 1,
+      varianceValue: '-81.84',
+    });
     expect(d).toMatchObject({ canPost: true, postBlockedCode: null });
   });
 
@@ -620,7 +692,10 @@ describe('CountService.post', () => {
       COUNT_VARIANCE_ALERT_EVENT,
     );
     // The response shows the frozen figures to the manager.
-    expect(res.count).toMatchObject({ status: 'posted', varianceValue: '-81.84' });
+    expect(res.count).toMatchObject({
+      status: 'posted',
+      varianceValue: '-81.84',
+    });
     expect(res.count.lines[0]).toMatchObject({
       expectedBase: '5000.000',
       varianceBase: '-220.000',
@@ -653,7 +728,10 @@ describe('CountService.post', () => {
       withinTolerance: true,
     });
     expect(t.db.stockOf('onion')).toBe('5650.000');
-    expect(t.db.counts[0]).toMatchObject({ outsideCount: 0, varianceValue: '-14.00' });
+    expect(t.db.counts[0]).toMatchObject({
+      outsideCount: 0,
+      varianceValue: '-14.00',
+    });
   });
 
   it('example D (Coke, pc base → band 0): −2 pc is outside and needs a reason; posts at −₹56.00', async () => {
@@ -729,8 +807,12 @@ describe('CountService.post', () => {
       outsideCount: 2,
     });
     // Uncounted is never zero: no row, no frozen figures, stock untouched.
-    expect(t.db.ledger.filter((r) => r.inventoryItemId === 'rice')).toHaveLength(0);
-    expect(t.db.countLines.find((l) => l.inventoryItemId === 'rice')).toMatchObject({
+    expect(
+      t.db.ledger.filter((r) => r.inventoryItemId === 'rice'),
+    ).toHaveLength(0);
+    expect(
+      t.db.countLines.find((l) => l.inventoryItemId === 'rice'),
+    ).toMatchObject({
       countedBase: null,
       expectedBase: null,
     });
@@ -746,7 +828,9 @@ describe('CountService.post', () => {
         'cnt-1',
         {
           idempotencyKey: 'post-1',
-          reasons: [{ inventoryItemId: 'paneer', reasonCode: 'other', note: '  ' }],
+          reasons: [
+            { inventoryItemId: 'paneer', reasonCode: 'other', note: '  ' },
+          ],
         },
         MANAGER,
       ),
@@ -760,7 +844,11 @@ describe('CountService.post', () => {
       {
         idempotencyKey: 'post-1',
         reasons: [
-          { inventoryItemId: 'paneer', reasonCode: 'other', note: 'Catering tray' },
+          {
+            inventoryItemId: 'paneer',
+            reasonCode: 'other',
+            note: 'Catering tray',
+          },
         ],
       },
       MANAGER,
@@ -775,7 +863,9 @@ describe('CountService.post', () => {
     const t = setup(exampleA());
     const dto = {
       idempotencyKey: 'post-1',
-      reasons: [{ inventoryItemId: 'paneer', reasonCode: 'over_portioning' as const }],
+      reasons: [
+        { inventoryItemId: 'paneer', reasonCode: 'over_portioning' as const },
+      ],
     };
     await t.service.post('r-1', 'cnt-1', dto, MANAGER);
     const again = await t.service.post('r-1', 'cnt-1', dto, MANAGER);
@@ -790,9 +880,19 @@ describe('CountService.post', () => {
     const reasons = [
       { inventoryItemId: 'paneer', reasonCode: 'over_portioning' as const },
     ];
-    await t.service.post('r-1', 'cnt-1', { idempotencyKey: 'post-1', reasons }, MANAGER);
+    await t.service.post(
+      'r-1',
+      'cnt-1',
+      { idempotencyKey: 'post-1', reasons },
+      MANAGER,
+    );
     const e = await errorOf(
-      t.service.post('r-1', 'cnt-1', { idempotencyKey: 'post-2', reasons }, MANAGER),
+      t.service.post(
+        'r-1',
+        'cnt-1',
+        { idempotencyKey: 'post-2', reasons },
+        MANAGER,
+      ),
     );
     expect(e).toMatchObject({
       status: 409,
@@ -825,17 +925,33 @@ describe('CountService.post', () => {
     it('a manager who entered every outside line, with another MGR+ on the team → 403 COUNT_SELF_APPROVAL', async () => {
       const t = setup(selfCounted());
       const e = await errorOf(
-        t.service.post('r-1', 'cnt-1', { idempotencyKey: 'post-1', reasons }, MANAGER),
+        t.service.post(
+          'r-1',
+          'cnt-1',
+          { idempotencyKey: 'post-1', reasons },
+          MANAGER,
+        ),
       );
-      expect(e).toMatchObject({ status: 403, body: { code: 'COUNT_SELF_APPROVAL' } });
+      expect(e).toMatchObject({
+        status: 403,
+        body: { code: 'COUNT_SELF_APPROVAL' },
+      });
       expect(varianceRows(t)).toHaveLength(0);
       expect(t.db.stockOf('paneer')).toBe('4880.000');
       expect(t.db.counts[0].status).toBe('submitted');
       // The review screen says so too.
       const d = await t.service.get('r-1', 'cnt-1', MANAGER);
-      expect(d).toMatchObject({ canPost: false, postBlockedCode: 'COUNT_SELF_APPROVAL' });
+      expect(d).toMatchObject({
+        canPost: false,
+        postBlockedCode: 'COUNT_SELF_APPROVAL',
+      });
       // Another manager/the owner can post it.
-      await t.service.post('r-1', 'cnt-1', { idempotencyKey: 'post-1', reasons }, OWNER);
+      await t.service.post(
+        'r-1',
+        'cnt-1',
+        { idempotencyKey: 'post-1', reasons },
+        OWNER,
+      );
       expect(varianceRows(t)[0]).toMatchObject({ approvedById: OWNER.userId });
     });
 
@@ -856,7 +972,12 @@ describe('CountService.post', () => {
           ],
         }),
       );
-      await t.service.post('r-1', 'cnt-1', { idempotencyKey: 'post-1', reasons }, MANAGER);
+      await t.service.post(
+        'r-1',
+        'cnt-1',
+        { idempotencyKey: 'post-1', reasons },
+        MANAGER,
+      );
       expect(varianceRows(t)).toHaveLength(1);
       expect(t.db.stockOf('paneer')).toBe('4660.000');
     });
@@ -866,7 +987,12 @@ describe('CountService.post', () => {
         ...selfCounted(),
         inventorySettings: { requireApprovalOutsideTolerance: false },
       });
-      await t.service.post('r-1', 'cnt-1', { idempotencyKey: 'post-1', reasons }, MANAGER);
+      await t.service.post(
+        'r-1',
+        'cnt-1',
+        { idempotencyKey: 'post-1', reasons },
+        MANAGER,
+      );
       expect(varianceRows(t)).toHaveLength(1);
     });
 
@@ -924,7 +1050,9 @@ describe('CountService.post', () => {
         ownerNotified: true,
         varianceValue: '-2500.00',
       });
-      const alerts = t.emitted.filter((e) => e.event === COUNT_VARIANCE_ALERT_EVENT);
+      const alerts = t.emitted.filter(
+        (e) => e.event === COUNT_VARIANCE_ALERT_EVENT,
+      );
       expect(alerts).toHaveLength(1);
       expect(alerts[0].inTx).toBe(false);
       expect(alerts[0].payload).toMatchObject({
@@ -954,5 +1082,199 @@ describe('CountService.post', () => {
         t.emitted.filter((e) => e.event === COUNT_VARIANCE_ALERT_EVENT),
       ).toHaveLength(1);
     });
+  });
+});
+
+describe('CountService.saveLines: an impossible total', () => {
+  const seed = () => ({
+    items: [coke],
+    stockCounts: [countRow({ status: 'counting' })],
+    stockCountLines: [uncounted('coke')],
+  });
+  const save = (t: ReturnType<typeof setup>, qty: number) =>
+    t.service.saveLines(
+      'r-1',
+      'cnt-1',
+      { lines: [{ inventoryItemId: 'coke', entry: [{ unit: 'piece', qty }] }] },
+      STAFF,
+    );
+
+  it('a counted total ≥ 1e10 base units → 422 COUNT_LINE_INVALID (field qty), nothing saved', async () => {
+    const t = setup(seed());
+    const e = await errorOf(save(t, 1e10));
+    expect(e).toMatchObject({
+      status: 422,
+      body: {
+        code: 'COUNT_LINE_INVALID',
+        details: { inventoryItemId: 'coke', field: 'qty' },
+      },
+    });
+    expect(t.db.countLines[0].countedBase).toBeNull();
+  });
+
+  it('the same total reached through a unit (Case × 24) is refused too', async () => {
+    const t = setup(seed());
+    const e = await errorOf(
+      t.service.saveLines(
+        'r-1',
+        'cnt-1',
+        {
+          lines: [
+            {
+              inventoryItemId: 'coke',
+              entry: [{ unit: 'Case', qty: 416_666_667 }],
+            },
+          ],
+        },
+        STAFF,
+      ),
+    );
+    expect(e.body).toMatchObject({ details: { field: 'qty' } });
+  });
+
+  it('just under the limit is saved', async () => {
+    const t = setup(seed());
+    await save(t, 9_999_999_999);
+    expect(t.db.countLines[0].countedBase).toBe('9999999999.000');
+  });
+});
+
+describe('CountService.post: corrections after counted_at are not backed out', () => {
+  // Cheese: book 5,000 g. The shelf held 4,800 g at T1 (count A); 100 g sold
+  // at T1½; so 4,700 g at T2 (count B). Book now 4,900 g.
+  const T1 = '2026-10-08T20:00:00+05:30';
+  const T15 = '2026-10-08T21:00:00+05:30';
+  const T2 = '2026-10-08T22:00:00+05:30';
+  const cheese = {
+    id: 'cheese',
+    restaurantId: 'r-1',
+    name: 'Cheese',
+    category: 'dairy',
+    stockBase: '4900',
+    avgCostBase: '0.5',
+    lastCountedAt: LAST_COUNT,
+  };
+  const line = (
+    id: string,
+    countId: string,
+    countedBase: string,
+    iso: string,
+  ) => ({
+    id,
+    restaurantId: 'r-1',
+    countId,
+    inventoryItemId: 'cheese',
+    countedBase,
+    countedEntry: [{ unit: 'g', qty: countedBase }],
+    countedById: STAFF.userId,
+    countedBy: STAFF.name,
+    countedAt: at(iso),
+  });
+  const seed = () => ({
+    items: [cheese],
+    ledger: [ledgerRow('cheese', 'sale', '-100', T15)],
+    stockCounts: [
+      countRow(),
+      countRow({ id: 'cnt-2', number: 8, idempotencyKey: 'start-8' }),
+    ],
+    stockCountLines: [
+      line('line-a', 'cnt-1', '4800', T1),
+      line('line-b', 'cnt-2', '4700', T2),
+    ],
+  });
+
+  it('B (counted later) posted first, then A: A posts variance 0 and stock stays at the shelf figure', async () => {
+    const t = setup(seed());
+    await t.service.post(
+      'r-1',
+      'cnt-2',
+      {
+        idempotencyKey: 'post-b',
+        reasons: [{ inventoryItemId: 'cheese', reasonCode: 'spillage' }],
+      },
+      MANAGER,
+    );
+    expect(t.db.stockOf('cheese')).toBe('4700.000');
+    expect(t.db.lastCountedOf('cheese')).toEqual(at(T2));
+
+    // A's expected at T1: 4,700 now + the 100 g sold since; B's −200 g
+    // correction already describes the same shelf, so it is not backed out.
+    await t.service.post('r-1', 'cnt-1', { idempotencyKey: 'post-a' }, MANAGER);
+    const a = t.db.countLines.find((l) => l.id === 'line-a')!;
+    expect(a).toMatchObject({
+      expectedBase: '4800.000',
+      varianceBase: '0.000',
+      withinTolerance: true,
+    });
+    expect(t.db.ledger.filter((r) => r.kind === 'count_variance')).toHaveLength(
+      1,
+    );
+    expect(t.db.stockOf('cheese')).toBe('4700.000');
+    // The earlier count never moves the band start back.
+    expect(t.db.lastCountedOf('cheese')).toEqual(at(T2));
+  });
+
+  it('a manual adjust after counted_at is not backed out either; a sale is', async () => {
+    // Book 4,850 g now: 4,950 at T1, −100 g sale at T1½, −50 g adjust at T2.
+    const t = setup({
+      ...seed(),
+      items: [{ ...cheese, stockBase: '4850' }],
+      ledger: [
+        ledgerRow('cheese', 'sale', '-100', T15),
+        ledgerRow('cheese', 'adjust', '-50', T2),
+      ],
+      stockCountLines: [line('line-a', 'cnt-1', '4800', T1)],
+    });
+    const d = await t.service.get('r-1', 'cnt-1', MANAGER);
+    // 4,850 + 100 (the sale backed out); the adjust is not: 4,950, not 5,000.
+    expect(d.lines[0]).toMatchObject({
+      expectedBase: '4950.000',
+      varianceBase: '-150.000',
+    });
+  });
+});
+
+describe('CountService.post: a never-counted item is an opening count', () => {
+  // Paneer never counted, a year of sales: 50 × 10 kg = 500 kg. At 2 % that
+  // would be a 10 kg band; an opening count is held to the 50 g floor.
+  const DAY = 86_400_000;
+  const neverCounted = {
+    id: 'paneer',
+    restaurantId: 'r-1',
+    name: 'Paneer',
+    category: 'dairy',
+    stockBase: '20000',
+    avgCostBase: '0.372',
+    lastCountedAt: null,
+  };
+  const seed = () => ({
+    items: [neverCounted],
+    ledger: Array.from({ length: 50 }, (_, i) => ({
+      restaurantId: 'r-1',
+      inventoryItemId: 'paneer',
+      kind: 'sale',
+      qtyBase: '-10000',
+      performedAt: new Date(Date.UTC(2025, 10, 1) + i * 6 * DAY),
+    })),
+    stockCounts: [countRow()],
+    stockCountLines: [counted('paneer', '11000', '2026-10-08T23:00:00+05:30')],
+  });
+
+  it('usage 0, band = the absolute 50 g, so a 9 kg shortfall is outside and needs a reason', async () => {
+    const t = setup(seed());
+    const d = await t.service.get('r-1', 'cnt-1', MANAGER);
+    expect(d.lines[0]).toMatchObject({
+      expectedBase: '20000.000',
+      usageBase: '0.000',
+      bandBase: '50.000',
+      varianceBase: '-9000.000',
+      withinTolerance: false,
+    });
+    await expect(
+      t.service.post('r-1', 'cnt-1', { idempotencyKey: 'post-1' }, MANAGER),
+    ).rejects.toMatchObject({
+      response: { code: 'COUNT_LINE_REASON_REQUIRED' },
+    });
+    expect(t.db.stockOf('paneer')).toBe('20000.000');
   });
 });

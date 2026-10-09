@@ -18,31 +18,29 @@ import {
 import { Type } from 'class-transformer';
 import {
   COUNT_VARIANCE_REASONS,
-  CUSTOM_UNIT_NAME_MAX,
   INVENTORY_CATEGORIES,
-  MAX_COUNT_ENTRY_PARTS,
-  MAX_COUNT_LINES,
   STOCK_COUNT_STATUSES,
   STOCK_COUNT_TYPES,
   type CountVarianceReason,
+  type InventoryCategory,
+  type StockCountStatus,
   type StockCountType,
 } from '@ocopus/domain';
-
-const KEY = /^[A-Za-z0-9_.:-]+$/;
+import { IsDateKey } from 'src/lib/common/decorators/is-date-key.decorator';
 
 /** What a new count covers (brief §5.4). */
 export class StockCountScopeDto {
   /** cycle: these categories. */
   @IsOptional()
   @IsArray()
-  @ArrayMaxSize(INVENTORY_CATEGORIES.length)
+  @ArrayMaxSize(16) // INVENTORY_CATEGORIES.length (a literal so OpenAPI documents it)
   @IsIn(INVENTORY_CATEGORIES, { each: true })
-  categories?: string[];
+  categories?: InventoryCategory[];
 
   /** spot: these items. */
   @IsOptional()
   @IsArray()
-  @ArrayMaxSize(MAX_COUNT_LINES)
+  @ArrayMaxSize(2000) // MAX_COUNT_LINES
   @IsString({ each: true })
   @MaxLength(64, { each: true })
   itemIds?: string[];
@@ -81,7 +79,7 @@ export class CreateStockCountDto {
   /** Client-minted, resent on retry: a retry returns the same count. */
   @IsString()
   @Length(8, 100)
-  @Matches(KEY)
+  @Matches(/^[A-Za-z0-9_.:-]+$/)
   idempotencyKey: string;
 }
 
@@ -89,7 +87,7 @@ export class CreateStockCountDto {
 export class CountEntryPartDto {
   /** Any of the item's units (standard or custom). */
   @IsString()
-  @MaxLength(CUSTOM_UNIT_NAME_MAX)
+  @MaxLength(30) // CUSTOM_UNIT_NAME_MAX
   unit: string;
 
   @IsNumber({ maxDecimalPlaces: 3 })
@@ -108,7 +106,7 @@ export class CountLineInputDto {
    * (back to "not counted": left out of the post, never zero).
    */
   @IsArray()
-  @ArrayMaxSize(MAX_COUNT_ENTRY_PARTS)
+  @ArrayMaxSize(4) // MAX_COUNT_ENTRY_PARTS
   @ValidateNested({ each: true })
   @Type(() => CountEntryPartDto)
   entry: CountEntryPartDto[];
@@ -147,21 +145,21 @@ export class CountLineReasonDto {
 export class PostStockCountDto {
   @IsOptional()
   @IsArray()
-  @ArrayMaxSize(MAX_COUNT_LINES)
+  @ArrayMaxSize(2000) // MAX_COUNT_LINES
   @ValidateNested({ each: true })
   @Type(() => CountLineReasonDto)
   reasons?: CountLineReasonDto[];
 
   @IsString()
   @Length(8, 100)
-  @Matches(KEY)
+  @Matches(/^[A-Za-z0-9_.:-]+$/)
   idempotencyKey: string;
 }
 
 export class StockCountListQueryDto {
   @IsOptional()
   @IsIn(STOCK_COUNT_STATUSES)
-  status?: string;
+  status?: StockCountStatus;
 
   @IsOptional()
   @IsString()
@@ -176,30 +174,30 @@ export class StockCountListQueryDto {
 export class VarianceQueryDto {
   /** YYYY-MM-DD, business time zone. */
   @IsOptional()
-  @IsString()
-  @MaxLength(10)
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsDateKey()
   from?: string;
 
   @IsOptional()
-  @IsString()
-  @MaxLength(10)
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsDateKey()
   to?: string;
 
   @IsOptional()
   @IsIn(INVENTORY_CATEGORIES)
-  category?: string;
+  category?: InventoryCategory;
 }
 
 /** `GET …/inventory/wastage`: no dates = this week (Monday to today). */
 export class WastageQueryDto {
   @IsOptional()
-  @IsString()
-  @MaxLength(10)
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsDateKey()
   from?: string;
 
   @IsOptional()
-  @IsString()
-  @MaxLength(10)
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsDateKey()
   to?: string;
 
   @IsOptional()

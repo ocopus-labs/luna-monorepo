@@ -65,6 +65,8 @@ const MANAGER_ROLES: readonly string[] = [
 ];
 
 const DAY_MS = 86_400_000;
+/** Above this a counted total is a typo (Decimal(14,3) tops out at 1e11). */
+const MAX_COUNTED_BASE = new Prisma.Decimal('1e10');
 /** Ledger window for an item never counted: usage over the last year. */
 const NEVER_COUNTED_WINDOW_DAYS = 365;
 
@@ -782,6 +784,14 @@ export class CountService {
               }),
             );
           }
+        }
+        // Decimal(14,3) holds under 1e11 base units; a typo above 1e10 is refused.
+        if (total && total.gte(MAX_COUNTED_BASE)) {
+          throw new UnprocessableEntityException({
+            code: 'COUNT_LINE_INVALID',
+            message: `That's more ${item.name} than a store room holds. Check the number and the unit.`,
+            details: { inventoryItemId: item.id, field: 'qty' },
+          });
         }
         const same =
           (total === null && line.countedBase === null) ||

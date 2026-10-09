@@ -28,6 +28,9 @@ jest.mock('src/lib/common', () => ({
 
 import { Logger, UnprocessableEntityException } from '@nestjs/common';
 import { PaymentService } from './payment.service';
+// The real service, from its own file (the barrel above is stubbed).
+import { RefundRestockService as RealRefundRestockService } from 'src/modules/inventory/refund-restock.service';
+import { createFakeStockDb } from '../../../test/helpers/fake-stock-db';
 import {
   createFakeMoneyDb,
   type FakeMoneyDb,
@@ -287,6 +290,8 @@ describe('gateway refund with restock', () => {
         refundId: db.refunds[0].id,
         requests: RESTOCK,
         performedById: 'mgr-1',
+        // The money has gone back: stock never vetoes recording it.
+        lenient: true,
       }),
     );
     expect(seen).toEqual([{ inTx: true, refundRows: 1 }]);
@@ -339,5 +344,204 @@ describe('without the inventory module wired', () => {
       service.processRefund('r-1', 'p-1', 'mgr-1', cash({ restock: RESTOCK })),
     ).rejects.toMatchObject({ status: 503 });
     expect(db.refunds).toHaveLength(0);
+  });
+});
+
+describe('gateway refund completing after the restock went stale (real RefundRestockService)', () => {
+  // The money db for the order/payment/refund, with the stock tables of the
+  // in-memory ledger grafted on, and the real service (lenient on completion).
+  function realSetup() {
+    const db: FakeMoneyDb = createFakeMoneyDb({
+      orders: [
+        {
+          ...seedOrder(),
+          items: [
+            {
+              id: 'l-water',
+              name: 'Water',
+              quantity: 3,
+              status: 'served',
+              stock: {
+                at: '2026-10-08T12:00:00.000Z',
+                parts: [
+                  {
+                    inventoryItemId: 'water',
+                    qtyBase: '1',
+                    recipeId: 'r-w',
+                    recipeVersion: 1,
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+      payments: [
+        payment({
+          id: 'p-rzp',
+          method: 'upi',
+          gateway: 'razorpay',
+          gatewayType: 'razorpay',
+          gatewayPaymentId: 'pay_rzp_1',
+        }),
+      ],
+      restaurants: [
+        { id: 'r-1', settings: {}, enabledFeatures: ['inventory'] },
+      ],
+    });
+    const stock = createFakeStockDb({
+      items: [
+        {
+          id: 'water',
+          restaurantId: 'r-1',
+          baseUnit: 'pc',
+          displayUnit: 'piece',
+          stockBase: '10',
+          avgCostBase: '20',
+        },
+      ],
+      users: [{ id: 'mgr-1', name: 'Asha' }],
+      ledger: [
+        {
+          inventoryItemId: 'water',
+          kind: 'sale',
+          qtyBase: '-3',
+          unitCostBase: '20',
+          value: '-60.00',
+          orderId: 'o-1',
+          orderLineId: 'l-water',
+        },
+      ],
+    });
+    const c = db.client as any;
+    for (const k of ['inventoryItem', 'stockTransaction', 'user']) {
+      c[k] = stock.client[k];
+    }
+    c.$queryRaw = stock.client.$queryRaw;
+    const restock = new RealRefundRestockService(
+      c,
+      { recompute: jest.fn().mockResolvedValue([]) } as never,
+      { emit: jest.fn() } as never,
+    );
+    const razorpay = {
+      findRefundByKeyForBusiness: jest.fn().mockResolvedValue(null),
+      createRefundForBusiness: jest
+        .fn()
+        .mockResolvedValue({ id: 'rfnd_1', status: 'processed' }),
+    };
+    const service = new PaymentService(
+      c,
+      {
+        generateInvoiceNumber: jest.fn().mockRejectedValue(new Error('off')),
+        generateInvoiceNumberInTx: jest.fn().mockResolvedValue(null),
+      } as never,
+      { recordTransaction: jest.fn().mockResolvedValue(true) } as never,
+      razorpay as never,
+      undefined,
+      undefined,
+      restock,
+    );
+    const refund = () =>
+      service.processRefund('r-1', 'p-rzp', 'mgr-1', {
+        amount: 40,
+        reason: 'wrong drink',
+        refundMethod: 'upi',
+        idempotencyKey: 'rf-key-0003',
+        restock: RESTOCK,
+      } as never);
+    const skipped = () =>
+      db.auditLogs.filter((a) => a.action === 'inventory.restock_skipped');
+    const restocks = () =>
+      stock.ledger.filter((r) => r.kind === 'return_restock');
+    return { db, stock, razorpay, refund, skipped, restocks };
+  }
+
+  it('happy path: 2 bottles go back when the gateway confirms', async () => {
+    const t = realSetup();
+    await t.refund();
+    expect(t.db.refunds[0].status).toBe('completed');
+    expect(t.restocks()).toEqual([
+      expect.objectContaining({
+        qtyBase: '2.000',
+        unitCostBase: '20.000000',
+        idempotencyKey: `restock:${t.db.refunds[0].id}:l-water:water`,
+      }),
+    ]);
+    expect(t.skipped()).toHaveLength(0);
+  });
+
+  it('the line was cancelled (and reversed) while the gateway was refunding: the refund still completes, the restock is skipped and audited', async () => {
+    const t = realSetup();
+    t.razorpay.createRefundForBusiness.mockImplementation(async () => {
+      t.stock.ledger.push({
+        id: 'st-rev',
+        restaurantId: 'r-1',
+        inventoryItemId: 'water',
+        kind: 'sale_reversal',
+        qtyBase: '3',
+        unitCostBase: '20',
+        value: '60.00',
+        orderId: 'o-1',
+        orderLineId: 'l-water',
+        performedAt: new Date(),
+      });
+      return { id: 'rfnd_1', status: 'processed' };
+    });
+    const res = await t.refund();
+    expect(res).toMatchObject({ refundAmount: 40, gatewayRefundId: 'rfnd_1' });
+    // applyRefund ran: the money is recorded on the payment.
+    expect(t.db.refunds[0].status).toBe('completed');
+    expect(t.db.payments[0].refunds).toEqual([
+      expect.objectContaining({ amount: 40, gatewayRefundId: 'rfnd_1' }),
+    ]);
+    expect(t.db.payments[0].status).toBe('partially_refunded');
+    expect(t.restocks()).toHaveLength(0);
+    expect(t.skipped()).toEqual([
+      expect.objectContaining({
+        resourceId: t.db.refunds[0].id,
+        details: expect.objectContaining({
+          skipped: [
+            { orderLineId: 'l-water', asked: 2, posted: 0, why: 'over_max' },
+          ],
+        }),
+      }),
+    ]);
+  });
+
+  it('inventory was switched off while the gateway was refunding: the refund still completes, nothing restocked', async () => {
+    const t = realSetup();
+    t.razorpay.createRefundForBusiness.mockImplementation(async () => {
+      t.db.restaurants[0].enabledFeatures = [];
+      return { id: 'rfnd_1', status: 'processed' };
+    });
+    await t.refund();
+    expect(t.db.refunds[0].status).toBe('completed');
+    expect(t.db.payments[0].refunds).toHaveLength(1);
+    expect(t.restocks()).toHaveLength(0);
+    expect(t.skipped()[0].details.skipped).toEqual([
+      { orderLineId: 'l-water', asked: 2, posted: 0, why: 'feature_off' },
+    ]);
+  });
+
+  it('a restock already stale at reservation is refused (strict): nothing is refunded', async () => {
+    const t = realSetup();
+    t.stock.ledger.push({
+      id: 'st-rev',
+      restaurantId: 'r-1',
+      inventoryItemId: 'water',
+      kind: 'sale_reversal',
+      qtyBase: '3',
+      unitCostBase: '20',
+      value: '60.00',
+      orderId: 'o-1',
+      orderLineId: 'l-water',
+      performedAt: new Date(),
+    });
+    // Reservation is strict too: refused before the gateway is called.
+    await expect(t.refund()).rejects.toMatchObject({
+      response: { code: 'RESTOCK_LINE_INVALID', details: { maxQty: 0 } },
+    });
+    expect(t.razorpay.createRefundForBusiness).not.toHaveBeenCalled();
+    expect(t.db.refunds).toHaveLength(0);
   });
 });

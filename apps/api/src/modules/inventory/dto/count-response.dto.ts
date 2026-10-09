@@ -144,6 +144,7 @@ export class VarianceCountRefDto {
   date: string;
 }
 
+/** Sales figures (netSales, lineSales, no-recipe sales) are business-wide even with a category filter. */
 export class VarianceFiguresDto {
   /** Σ count variance ₹ (negative = less on the shelf). */
   varianceValue: string;
@@ -195,7 +196,7 @@ export class VarianceItemDto {
   /** Removes, adjusts, production. Signed. */
   otherBase: string;
   expectedBase: string;
-  /** Closing on hand when the item was counted in the period, else null. */
+  /** On hand at the end of the period when the item was counted in it, else null. */
   countedBase: string | null;
   varianceBase: string;
   varianceValue: string;
@@ -217,7 +218,9 @@ export class VarianceReportDto {
   figures: VarianceFiguresDto;
   byCategory: VarianceCategoryDto[];
   weekly: VarianceWeekDto[];
+  /** Largest |₹| first, at most 500; `itemsTotal` says how many there are. */
   items: VarianceItemDto[];
+  itemsTotal: number;
   /** Top dishes sold without a recipe. */
   noRecipe: NoRecipeSaleDto[];
 }

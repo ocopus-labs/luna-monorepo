@@ -25,6 +25,7 @@ import {
   DISPLAY_UNIT_VALUES,
   InventoryUnitInputDto,
 } from './create-inventory.dto';
+import { IsDateKey } from 'src/lib/common/decorators/is-date-key.decorator';
 
 /**
  * `PATCH …/inventory/:id`: whitelisted fields only (BE-INV-10). Stock is
@@ -134,10 +135,14 @@ export class UpdateInventoryItemDto {
   @IsOptional()
   trackExpiry?: boolean;
 
-  /** A calendar date in the business's time zone, YYYY-MM-DD (BE-INV-23). */
+  /**
+   * A calendar date in the business's time zone, YYYY-MM-DD (BE-INV-23);
+   * null clears it.
+   */
   @IsOptional()
   @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'expiryDate must be YYYY-MM-DD' })
-  expiryDate?: string;
+  @IsDateKey()
+  expiryDate?: string | null;
 
   @IsString()
   @IsOptional()
