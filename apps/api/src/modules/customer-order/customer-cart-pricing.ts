@@ -321,17 +321,20 @@ export function withPublicStock<
  * Order lines as a customer sees them: without the stock snapshot (recipe
  * quantities and ingredient ids) or the staff-only stock flags.
  */
+/** Line fields only staff see. */
+const STAFF_LINE_FIELDS = [
+  'stock',
+  'stockOverride',
+  'cancelledAfterPrep',
+  'prepStartedAt',
+] as const;
+
 export function publicOrderItems(items: unknown): unknown {
   if (!Array.isArray(items)) return items;
   return items.map((i: unknown) => {
     if (!i || typeof i !== 'object') return i;
-    const {
-      stock: _stock,
-      stockOverride: _override,
-      cancelledAfterPrep: _cap,
-      prepStartedAt: _prep,
-      ...rest
-    } = i as Record<string, unknown>;
-    return rest;
+    const line = { ...(i as Record<string, unknown>) };
+    for (const k of STAFF_LINE_FIELDS) delete line[k];
+    return line;
   });
 }
