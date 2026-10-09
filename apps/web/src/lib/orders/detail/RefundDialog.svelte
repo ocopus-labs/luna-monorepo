@@ -4,6 +4,8 @@
     RefundAttemptLockedError,
     fromMinorUnits,
     outcomeUnknown,
+    countKeys,
+    fetchRestockable,
     refundAttempts,
     refundPayment,
     toMinorUnits,
@@ -12,7 +14,20 @@
     type PolicyClient,
     type RefundMethod,
   } from '@ocopus/client-core';
-  import { Alert, Button, Dialog, Field, MoneyInput, Spinner, TenderTiles, cn, type TenderOption } from '@ocopus/ui';
+  import { createQuery } from '@ocopus/client-core/svelte';
+  import {
+    Alert,
+    Button,
+    Checkbox,
+    Dialog,
+    Field,
+    MoneyInput,
+    QuantityStepper,
+    Spinner,
+    TenderTiles,
+    cn,
+    type TenderOption,
+  } from '@ocopus/ui';
   import { money } from '$lib/pos/money';
   import { tenderLabel } from '$lib/pos/tenders';
   import ReasonField from '../ReasonField.svelte';
@@ -35,15 +50,61 @@
     businessId: string;
     client: PolicyClient;
     onDone: () => void;
+    /**
+     * "Return to stock" (inventory-brief §8, BE-INV-19): the order's stock
+     * items can go back on the shelf with the refund. Inventory on and
+     * MANAGER+ only; ticked by default for retail items.
+     */
+    restockOrderId?: string | null;
   }
-  let { open = $bindable(false), payment, remainingMinor, suggestedMinor = null, businessId, client, onDone }: Props =
-    $props();
+  let {
+    open = $bindable(false),
+    payment,
+    remainingMinor,
+    suggestedMinor = null,
+    businessId,
+    client,
+    onDone,
+    restockOrderId = null,
+  }: Props = $props();
+
+  const restockable = createQuery(() => ({
+    queryKey: countKeys.restockable(businessId, restockOrderId ?? ''),
+    queryFn: () => fetchRestockable(client, businessId, restockOrderId!),
+    enabled: open && !!restockOrderId,
+    staleTime: 0,
+  }));
+  const restockLines = $derived((restockable.data ?? []).filter((l) => l.maxQty > 0));
+  let restock = $state<Record<string, number>>({});
+  let restockSeeded = $state(false);
+  $effect(() => {
+    if (!open) restockSeeded = false;
+    else if (!restockSeeded && restockable.data) {
+      restock = Object.fromEntries(
+        restockLines.filter((l) => l.defaultOn).map((l) => [l.orderLineId, l.maxQty]),
+      );
+      restockSeeded = true;
+    }
+  });
+  const restockBody = $derived(
+    Object.entries(restock)
+      .filter(([, q]) => q > 0)
+      .map(([orderLineId, qty]) => ({ orderLineId, qty })),
+  );
 
   const currency = $derived(payment.currency);
-  const gateway = $derived(payment.gateway === 'razorpay' || payment.gateway === 'stripe' ? payment.gateway : null);
+  const gateway = $derived(
+    payment.gateway === 'razorpay' || payment.gateway === 'stripe' ? payment.gateway : null,
+  );
   const methodOptions = $derived<TenderOption[]>([
     ...(gateway
-      ? [{ value: 'original', label: `Back to ${gateway === 'stripe' ? 'card' : 'Razorpay'}`, icon: 'refund' as const }]
+      ? [
+          {
+            value: 'original',
+            label: `Back to ${gateway === 'stripe' ? 'card' : 'Razorpay'}`,
+            icon: 'refund' as const,
+          },
+        ]
       : []),
     { value: 'cash', label: 'Cash', icon: 'cash' },
     { value: 'upi', label: 'UPI', icon: 'qr' },
@@ -86,7 +147,10 @@
       void send();
       return;
     }
-    const start = suggestedMinor && suggestedMinor > 0n && suggestedMinor <= remainingMinor ? suggestedMinor : remainingMinor;
+    const start =
+      suggestedMinor && suggestedMinor > 0n && suggestedMinor <= remainingMinor
+        ? suggestedMinor
+        : remainingMinor;
     amountText = fromMinorUnits(start, currency);
     method = gateway ? 'original' : 'cash';
     reason = '';
@@ -119,7 +183,13 @@
     if (busy) return;
     let attempt;
     try {
-      attempt = refundAttempts.begin({ paymentId: payment.id, amountMinor, method, reason: reason.trim() });
+      attempt = refundAttempts.begin({
+        paymentId: payment.id,
+        amountMinor,
+        method,
+        reason: reason.trim(),
+        restock: restockBody,
+      });
     } catch (e) {
       if (e instanceof RefundAttemptLockedError) {
         step = 'checking';
@@ -138,6 +208,7 @@
         gateway,
         reason: attempt.reason,
         idempotencyKey: attempt.key,
+        restock: attempt.restock,
       });
       refundAttempts.settle(payment.id);
       backoff = 1000;
@@ -156,7 +227,10 @@
         backoff = Math.min(backoff * 2, 15_000);
         return;
       }
-      if (e instanceof ApiError && (e.code === 'GATEWAY_REFUND_PENDING' || e.code === 'REFUND_IN_PROGRESS')) {
+      if (
+        e instanceof ApiError &&
+        (e.code === 'GATEWAY_REFUND_PENDING' || e.code === 'REFUND_IN_PROGRESS')
+      ) {
         refundAttempts.settle(payment.id);
         open = false;
         onDone();
@@ -186,11 +260,13 @@
       <Dialog.Header>
         <Dialog.Title>Checking refund…</Dialog.Title>
         <Dialog.Description>
-          We didn't hear back about refunding {money(amountMinor, currency)}. Checking again with the same request, so it
-          can't be refunded twice.
+          We didn't hear back about refunding {money(amountMinor, currency)}. Checking again with
+          the same request, so it can't be refunded twice.
         </Dialog.Description>
       </Dialog.Header>
-      <p class="flex items-center gap-3 text-sm text-muted-foreground"><Spinner class="size-5" />Still checking</p>
+      <p class="flex items-center gap-3 text-sm text-muted-foreground">
+        <Spinner class="size-5" />Still checking
+      </p>
     {:else if step === 'confirm'}
       <Dialog.Header>
         <Dialog.Title>Refund {money(amountMinor, currency)} {methodName}</Dialog.Title>
@@ -198,12 +274,28 @@
       </Dialog.Header>
       <dl class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 text-sm">
         <dt class="text-muted-foreground">Payment</dt>
-        <dd class="tabular-nums">{tenderLabel(payment.method)} · {money(payment.amountMinor, currency)}</dd>
-        {#if reason.trim()}<dt class="text-muted-foreground">Reason</dt><dd>{reason.trim()}</dd>{/if}
+        <dd class="tabular-nums">
+          {tenderLabel(payment.method)} · {money(payment.amountMinor, currency)}
+        </dd>
+        {#if reason.trim()}<dt class="text-muted-foreground">Reason</dt>
+          <dd>{reason.trim()}</dd>{/if}
+        {#if restockBody.length}
+          <dt class="text-muted-foreground">Back to stock</dt>
+          <dd>
+            {restockBody
+              .map(
+                (r) =>
+                  `${r.qty} × ${restockLines.find((l) => l.orderLineId === r.orderLineId)?.name ?? 'item'}`,
+              )
+              .join(', ')}
+          </dd>
+        {/if}
       </dl>
       {#if failure}<Alert tone="destructive" title={failure} />{/if}
       <Dialog.Footer>
-        <Button variant="outline" size="touch" disabled={busy} onclick={() => (step = 'form')}>Back</Button>
+        <Button variant="outline" size="touch" disabled={busy} onclick={() => (step = 'form')}
+          >Back</Button
+        >
         <Button variant="destructive" size="touch" disabled={busy} aria-busy={busy} onclick={send}>
           {busy ? 'Refunding…' : `Refund ${money(amountMinor, currency)}`}
         </Button>
@@ -227,7 +319,9 @@
         <Field.Root invalid={!!amountError && amountText !== ''}>
           <div class="flex items-baseline justify-between">
             <Field.Label>Amount</Field.Label>
-            <span class="text-[0.8125rem] text-muted-foreground tabular-nums">Up to {money(remainingMinor, currency)}</span>
+            <span class="text-[0.8125rem] text-muted-foreground tabular-nums"
+              >Up to {money(remainingMinor, currency)}</span
+            >
           </div>
           <div class="flex gap-2">
             <MoneyInput bind:value={amountText} {currency} class="h-12 flex-1 text-lg" />
@@ -249,6 +343,44 @@
             onValueChange={(v) => (method = v as RefundMethod)}
           />
         </div>
+        {#if restockOrderId && restockLines.length}
+          <fieldset class="flex flex-col gap-1 border-t pt-4">
+            <legend class="mb-1 text-sm font-medium text-foreground">Return to stock</legend>
+            <p class="mb-2 text-[0.8125rem] text-muted-foreground">
+              Put sealed items back on the shelf. Cooked food stays used.
+            </p>
+            <ul class="divide-y">
+              {#each restockLines as l (l.orderLineId)}
+                {@const on = (restock[l.orderLineId] ?? 0) > 0}
+                <li class="flex min-h-12 items-center justify-between gap-3 py-1">
+                  <Field.Root orientation="horizontal" class="items-center gap-3">
+                    <Checkbox
+                      checked={on}
+                      onCheckedChange={(v) =>
+                        (restock = { ...restock, [l.orderLineId]: v === true ? l.maxQty : 0 })}
+                    />
+                    <Field.Label class="font-normal"
+                      >{l.name}<span class="text-muted-foreground tabular-nums">
+                        · {l.maxQty} can go back{l.restockedQty
+                          ? ` (${l.restockedQty} already)`
+                          : ''}</span
+                      ></Field.Label
+                    >
+                  </Field.Root>
+                  {#if on && l.maxQty > 1}
+                    <QuantityStepper
+                      value={restock[l.orderLineId] ?? 1}
+                      min={1}
+                      max={l.maxQty}
+                      label="Return {l.name} to stock"
+                      onValueChange={(v) => (restock = { ...restock, [l.orderLineId]: v })}
+                    />
+                  {/if}
+                </li>
+              {/each}
+            </ul>
+          </fieldset>
+        {/if}
         <ReasonField
           bind:value={reason}
           chips={['Wrong item', 'Overcharged', 'Customer complaint', 'Order cancelled']}

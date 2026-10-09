@@ -166,6 +166,12 @@ export {
   type StatusStepTone,
 } from './finance/StatusTimeline.svelte';
 
+// Inventory (inventory-brief §5.4)
+export {
+  default as ToleranceVerdict,
+  type ToleranceVerdictValue,
+} from './inventory/ToleranceVerdict.svelte';
+
 // Chart tones (the charts themselves are the `@ocopus/ui/charts` entry, so
 // LayerChart loads only where a chart is drawn; see charts/NOTICE.md).
 export { chartToneClass, type ChartTone } from './charts/tones';

@@ -44,6 +44,7 @@ export function ordersAccess(context: BusinessContext): OrdersAccess {
     upiQr: allowed(businessRoute('qr/payment', 'POST'), []),
     selfReport: allowed(businessRoute('payments/self-reports/:paymentId/confirm', 'POST'), []),
     refund: allowed(businessRoute('payments/:paymentId/refund', 'POST'), []),
+    restock: allowed(businessRoute('inventory/orders/:orderId/restock'), []),
     voidPayment: allowed(businessRoute('payments/:paymentId', 'DELETE'), []),
     einvoiceRead: allowed(businessRoute('tax/einvoice/status/:orderId'), []),
     einvoiceWrite: allowed(businessRoute('tax/einvoice/generate/:orderId', 'POST'), []),
