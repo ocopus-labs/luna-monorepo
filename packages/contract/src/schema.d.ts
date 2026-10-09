@@ -8018,6 +8018,8 @@ export interface components {
         };
         BusinessTaxFlagsDto: {
             enabled?: boolean;
+            /** @description Month (1–12) the financial year starts in; India: 4 (April). */
+            financialYearStart?: number;
             /** @description `gst_india`, `vat_eu`, `vat_uk`, `sales_tax_us` or `custom`. */
             regime?: string;
         };
@@ -11261,7 +11263,14 @@ export interface components {
             minPartySize?: number;
             notes?: string;
         };
+        TaxReportBusinessInfoDto: {
+            legalName: string;
+            regionCode: string;
+            regionName: string;
+            registrationNumber: string;
+        };
         TaxReportDto: {
+            businessInfo: components["schemas"]["TaxReportBusinessInfoDto"];
             componentTotals: {
                 [key: string]: number;
             };
@@ -11274,9 +11283,10 @@ export interface components {
             /** @enum {string} */
             netTaxLiabilityLabel: "payable" | "adjustment carried forward";
             period: components["schemas"]["TaxReportPeriodDto"];
+            rateSummary: components["schemas"]["TaxReportRateDto"][];
             regime: string;
             regimeName: string;
-            /** @description GST only: the GSTR-1 split. */
+            /** @description GST only: the GSTR-1 split. Read totals here, not from `b2cLarge`/`b2cSmall`. */
             supplies?: components["schemas"]["GstSuppliesDto"];
             totalGrossValue: number;
             totalInvoices: number;
@@ -11287,6 +11297,12 @@ export interface components {
             from: string;
             timeZone: string;
             to: string;
+        };
+        TaxReportRateDto: {
+            invoiceCount: number;
+            rate: number;
+            taxAmount: number;
+            taxableValue: number;
         };
         TaxReportResponseDto: {
             report: components["schemas"]["TaxReportDto"];
@@ -13865,11 +13881,16 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description The export file (Tally XML, CSV, or QuickBooks IIF). */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/xml": string;
+                    "text/csv": string;
+                    "text/plain": string;
+                };
             };
         };
     };
@@ -21419,28 +21440,25 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description `format=json`: the return; `format=csv`: the same as a CSV file. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["TaxReportResponseDto"];
-                    "text/csv": components["schemas"]["TaxReportResponseDto"];
+                    "text/csv": string;
                 };
             };
         };
     };
     TaxController_getGstSummary: {
         parameters: {
-            query?: {
-                /** @description First day, inclusive (`YYYY-MM-DD`). Sent with `to`. */
-                from?: string;
-                /** @description Last day, inclusive (`YYYY-MM-DD`). Sent with `from`. */
-                to?: string;
-                /** @description Legacy name of `from`. */
-                startDate?: string;
-                /** @description Legacy name of `to`. */
-                endDate?: string;
+            query: {
+                /** @description First day, inclusive (`YYYY-MM-DD`). */
+                from: string;
+                /** @description Last day, inclusive (`YYYY-MM-DD`). */
+                to: string;
             };
             header?: never;
             path: {

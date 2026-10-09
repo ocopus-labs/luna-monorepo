@@ -157,6 +157,10 @@ describe('BE-FIN-07: the right pricing keys, the right rows', () => {
       restaurantId: 'r-1',
       deletedAt: null,
       currency: 'INR',
+    });
+    // Legacy rows without an invoice date: settled orders only.
+    expect(o.OR[1]).toMatchObject({
+      invoicedAt: null,
       paymentStatus: { in: ['paid', 'partially_refunded', 'refunded'] },
     });
     expect(o.OR[0].invoicedAt).toEqual({
@@ -169,6 +173,7 @@ describe('BE-FIN-07: the right pricing keys, the right rows', () => {
     });
     expect(prisma.expense.findMany.mock.calls[0][0].where).toEqual({
       restaurantId: 'r-1',
+      currency: 'INR',
       status: { in: ['approved', 'paid'] },
       expenseDate: {
         gte: new Date('2026-10-01T00:00:00Z'),
@@ -178,6 +183,7 @@ describe('BE-FIN-07: the right pricing keys, the right rows', () => {
     expect(prisma.refund.findMany.mock.calls[0][0].where).toMatchObject({
       restaurantId: 'r-1',
       status: 'completed',
+      payment: { restaurantId: 'r-1', currency: 'INR' },
     });
   });
 
@@ -196,6 +202,60 @@ describe('BE-FIN-07: the right pricing keys, the right rows', () => {
     expect(data.orders[0].dateKey).toBe('2026-10-05');
     expect(data.payments[0].dateKey).toBe('2026-10-05');
     expect(data.expenses[0].dateKey).toBe('2026-10-05');
+  });
+});
+
+describe('split payments carry their share of the tax (review H1)', () => {
+  it('590 + 590 on an order of 1,180 with 180 tax: 90 each, 180 in all', async () => {
+    const pricing = { subtotal: 1000, taxAmount: 180, total: 1180 };
+    const { service, prisma } = setup();
+    // taxDetails as createPayment writes it: a copy of the whole order's pricing.
+    prisma.payment.findMany.mockResolvedValue(
+      ['PAY-A', 'PAY-B'].map((n) => ({
+        paymentNumber: n,
+        orderNumber: 'ORD-9',
+        createdAt: new Date('2026-10-05T06:00:00Z'),
+        amount: 590,
+        method: n === 'PAY-A' ? 'cash' : 'upi',
+        status: 'completed',
+        taxDetails: { taxAmount: 180 },
+        order: { orderNumber: 'ORD-9', pricing },
+      })),
+    );
+    const data = await service.fetchFinancialData(
+      'r-1',
+      {
+        from: '2026-10-05',
+        to: '2026-10-05',
+        start: new Date('2026-10-04T18:30:00Z'),
+        end: new Date('2026-10-05T18:30:00Z'),
+        timeZone: 'Asia/Kolkata',
+      },
+      'INR',
+    );
+    expect(data.payments.map((p) => p.taxAmount)).toEqual([90, 90]);
+  });
+
+  it('more rows than the export limit fails the export (EXPORT_TOO_LARGE inside)', async () => {
+    const { service, prisma, store } = setup();
+    prisma.refund.findMany.mockResolvedValue(
+      Array.from({ length: 50_001 }, () => ({
+        refundedAt: new Date('2026-10-05T06:00:00Z'),
+        amount: 1,
+        reason: '',
+        method: 'cash',
+        payment: { paymentNumber: 'P' },
+      })),
+    );
+    await expect(
+      service.createExport('r-1', 'generic', '2026-10-05', '2026-10-05', {
+        userId: 'u-1',
+      }),
+    ).rejects.toMatchObject({
+      status: 413,
+      response: { code: 'EXPORT_TOO_LARGE' },
+    });
+    expect(store.export.status).toBe('failed');
   });
 });
 

@@ -72,10 +72,19 @@ export function creditNoteFor(
     : ZERO();
   const tax = orderTax(order.pricing);
   const totalTax = money(tax.total.times(ratio));
+  // Each component pro-rata, rounded; any rounding paisa goes to the last one
+  // so CGST + SGST always equals the credit note's tax.
   const components: Record<string, number> = {};
-  for (const [name, amount] of Object.entries(tax.components)) {
-    components[name] = money(amount.times(ratio));
-  }
+  const names = Object.keys(tax.components);
+  let allocated = ZERO();
+  names.forEach((name, i) => {
+    const share =
+      i === names.length - 1
+        ? dec(totalTax).minus(allocated)
+        : dec(money(tax.components[name].times(ratio)));
+    components[name] = money(share);
+    allocated = allocated.plus(share);
+  });
   const refundedAt = new Date(refund.refundedAt);
   return {
     refundId: refund.id,
@@ -141,6 +150,7 @@ export async function loadCreditNotes(
         restaurantId,
         order: {
           restaurantId,
+          deletedAt: null,
           ...(range.currency ? { currency: range.currency } : {}),
           OR: [
             { invoiceNumber: { not: null } },

@@ -252,6 +252,71 @@ describe('GST summary (BE-FIN-05/-06/-20)', () => {
   });
 });
 
+describe('review follow-ups', () => {
+  it('a settled order reopened later (partial again) stays in the period it was invoiced in', async () => {
+    const { tax } = setup({
+      orders: [
+        order('reopened', {
+          paymentStatus: 'partial',
+          invoicedAt: new Date('2026-09-28T06:00:00Z'),
+          createdAt: new Date('2026-09-28T05:00:00Z'),
+        }),
+        // Never settled, never invoiced: not an invoice anywhere.
+        order('open', { paymentStatus: 'partial', invoicedAt: null }),
+      ],
+    });
+    const sept = await tax.getGstSummary('r-1', '2026-09-01', '2026-09-30');
+    expect(sept.orderCount).toBe(1);
+    const oct = await tax.getGstSummary('r-1', '2026-10-01', '2026-10-31');
+    expect(oct.orderCount).toBe(0);
+  });
+
+  it('the summary carries no buyer names or GSTINs', async () => {
+    const { tax, prisma } = setup({
+      orders: [order('b2b', { customerId: 'c-1' })],
+    });
+    prisma.customer.findMany.mockResolvedValue([
+      { id: 'c-1', name: 'Acme Foods LLP', taxId: '29AAACR5055K1Z3' },
+    ]);
+    const s = await tax.getGstSummary('r-1', '2026-10-01', '2026-10-31');
+    expect(s.supplies.b2b.invoiceCount).toBe(1);
+    const json = JSON.stringify(s);
+    expect(json).not.toContain('Acme');
+    expect(json).not.toContain('29AAACR5055K1Z3');
+    expect(json).not.toMatch(/buyerName|buyerGstin|b2bInvoices/);
+  });
+
+  it('a taxId that is not a valid GSTIN (PAN, typo, undecryptable) is B2C, never printed', async () => {
+    const { exporter, prisma } = setup({
+      orders: [order('x', { customerId: 'c-1' })],
+    });
+    prisma.customer.findMany.mockResolvedValue([
+      { id: 'c-1', name: 'Walk-in Ravi', taxId: 'AAAPL1234C' },
+    ]);
+    const { data, csv } = await exporter.exportTaxReport(
+      'r-1',
+      '2026-10-01',
+      '2026-10-31',
+      'csv',
+    );
+    const supplies = (data as { supplies: { b2b: { invoiceCount: number } } })
+      .supplies;
+    expect(supplies.b2b.invoiceCount).toBe(0);
+    expect(csv).not.toContain('AAAPL1234C');
+  });
+
+  it('more than the export row limit is 413 EXPORT_TOO_LARGE', async () => {
+    const many = Array.from({ length: 50_001 }, (_, i) => order(`o${i}`));
+    const { exporter } = setup({ orders: many });
+    await expect(
+      exporter.exportTaxReport('r-1', '2026-10-01', '2026-10-31'),
+    ).rejects.toMatchObject({
+      status: 413,
+      response: { code: 'EXPORT_TOO_LARGE' },
+    });
+  });
+});
+
 describe('tax export (BE-FIN-21/-30/-31)', () => {
   const dataset = () => {
     const sept = order('sept', {

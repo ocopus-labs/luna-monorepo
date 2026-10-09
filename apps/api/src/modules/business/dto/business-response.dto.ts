@@ -13,6 +13,8 @@ export class BusinessTaxFlagsDto {
   enabled?: boolean;
   /** `gst_india`, `vat_eu`, `vat_uk`, `sales_tax_us` or `custom`. */
   regime?: string;
+  /** Month (1–12) the financial year starts in; India: 4 (April). */
+  financialYearStart?: number;
 }
 
 /**

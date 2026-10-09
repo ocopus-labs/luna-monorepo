@@ -14,7 +14,8 @@ import {
   UsePipes,
   ValidationPipe,
 } from '@nestjs/common';
-import { Response } from 'express';
+import type { Request, Response } from 'express';
+import { resolveClientIp } from 'src/lib/common/utils/client-ip.util';
 import { Session } from '@thallesp/nestjs-better-auth';
 import { Throttle } from '@nestjs/throttler';
 import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
@@ -173,7 +174,7 @@ export class PaymentController {
     @Param('businessId') businessId: string,
     @Query() query: PaymentExportQueryDto,
     @Session() session: UserSession,
-    @Req() req: { ip?: string; headers: Record<string, unknown> },
+    @Req() req: Request,
     @Res() res: Response,
   ) {
     const { rows, timeZone, range } = await this.paymentService.exportPayments(
@@ -225,7 +226,7 @@ export class PaymentController {
       to: range?.to ?? null,
       format: 'csv',
       rows: rows.length,
-      ipAddress: req.ip,
+      ipAddress: resolveClientIp(req) ?? undefined,
       userAgent:
         typeof req.headers['user-agent'] === 'string'
           ? req.headers['user-agent']

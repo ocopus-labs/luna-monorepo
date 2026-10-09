@@ -307,16 +307,12 @@ export class TaxExportService {
     timeZone: string,
   ): VatReport['domesticSales'] {
     return invoices.map((o) => {
-      const info = (o.customerInfo ?? {}) as { name?: unknown };
       const buyer = o.customerId ? buyers.get(o.customerId) : undefined;
       const tax = orderTax(o.pricing);
       return {
         invoiceNumber: o.invoiceNumber || o.orderNumber,
         invoiceDate: formatDateOnlyInTz(o.invoicedAt, timeZone),
-        customerName:
-          buyer?.name ||
-          (typeof info.name === 'string' && info.name) ||
-          'Walk-in',
+        customerName: buyer?.name || o.customerName || 'Walk-in',
         taxableValue: money(orderTaxableValue(o.pricing)),
         vatAmount: money(tax.components.VAT ?? tax.total),
         total: money(dec((o.pricing as { total?: unknown } | null)?.total)),

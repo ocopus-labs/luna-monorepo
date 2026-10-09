@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import {
   dateKeyParts,
   type AccountingProvider,
@@ -33,7 +34,9 @@ export class QuickBooksProvider implements AccountingProvider {
     // Payment transactions (revenue entries)
     for (const payment of data.payments) {
       const date = this.formatDate(payment.dateKey);
-      const netAmount = payment.amount - payment.taxAmount;
+      const netAmount = new Prisma.Decimal(payment.amount)
+        .minus(payment.taxAmount)
+        .toNumber();
 
       // Debit Cash, Credit Revenue + Tax
       lines.push(

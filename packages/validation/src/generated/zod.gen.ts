@@ -265,6 +265,7 @@ export const zBusinessSummariesResponseDto = z.object({
 
 export const zBusinessTaxFlagsDto = z.object({
     enabled: z.boolean().optional(),
+    financialYearStart: z.number().optional(),
     regime: z.string().optional()
 });
 
@@ -3504,13 +3505,28 @@ export const zCreateTableDto = z.object({
     tableNumber: z.string()
 });
 
+export const zTaxReportBusinessInfoDto = z.object({
+    legalName: z.string(),
+    regionCode: z.string(),
+    regionName: z.string(),
+    registrationNumber: z.string()
+});
+
 export const zTaxReportPeriodDto = z.object({
     from: z.string(),
     timeZone: z.string(),
     to: z.string()
 });
 
+export const zTaxReportRateDto = z.object({
+    invoiceCount: z.number(),
+    rate: z.number(),
+    taxAmount: z.number(),
+    taxableValue: z.number()
+});
+
 export const zTaxReportDto = z.object({
+    businessInfo: zTaxReportBusinessInfoDto,
     componentTotals: z.record(z.string(), z.number()),
     creditNotes: zGstCreditNotesDto,
     currency: z.string(),
@@ -3519,6 +3535,7 @@ export const zTaxReportDto = z.object({
     netTaxLiability: z.number(),
     netTaxLiabilityLabel: z.enum(['payable', 'adjustment carried forward']),
     period: zTaxReportPeriodDto,
+    rateSummary: z.array(zTaxReportRateDto),
     regime: z.string(),
     regimeName: z.string(),
     supplies: zGstSuppliesDto.optional(),
@@ -4889,6 +4906,11 @@ export const zAccountingControllerDownloadExportPath = z.object({
     businessId: z.string(),
     id: z.string()
 });
+
+/**
+ * The export file (Tally XML, CSV, or QuickBooks IIF).
+ */
+export const zAccountingControllerDownloadExportResponse = z.string();
 
 export const zAgentControllerRateMessageBody = zMessageFeedbackDto;
 
@@ -7369,6 +7391,9 @@ export const zTaxControllerExportReportQuery = z.object({
     format: z.enum(['json', 'csv']).optional()
 });
 
+/**
+ * `format=json`: the return; `format=csv`: the same as a CSV file.
+ */
 export const zTaxControllerExportReportResponse = zTaxReportResponseDto;
 
 export const zTaxControllerGetGstSummaryPath = z.object({
@@ -7376,10 +7401,8 @@ export const zTaxControllerGetGstSummaryPath = z.object({
 });
 
 export const zTaxControllerGetGstSummaryQuery = z.object({
-    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-    startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-    endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional()
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 });
 
 export const zTaxControllerGetGstSummaryResponse = zGstSummaryResponseDto;

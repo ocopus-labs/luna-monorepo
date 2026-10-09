@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import {
   dateKeyParts,
   type AccountingProvider,
@@ -30,7 +31,9 @@ export class TallyProvider implements AccountingProvider {
     // Payment vouchers (Sales)
     for (const payment of data.payments) {
       const date = this.formatTallyDate(payment.dateKey);
-      const netAmount = payment.amount - payment.taxAmount;
+      const netAmount = new Prisma.Decimal(payment.amount)
+        .minus(payment.taxAmount)
+        .toNumber();
 
       lines.push('        <TALLYMESSAGE xmlns:UDF="TallyUDF">');
       lines.push('          <VOUCHER VCHTYPE="Sales" ACTION="Create">');

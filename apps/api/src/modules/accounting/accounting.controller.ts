@@ -12,11 +12,7 @@ import {
   ValidationPipe,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import {
-  ApiCreatedResponse,
-  ApiOkResponse,
-  ApiProduces,
-} from '@nestjs/swagger';
+import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
 import { Session } from '@thallesp/nestjs-better-auth';
 import { AccountingService } from './accounting.service';
 import {
@@ -79,7 +75,7 @@ export class AccountingController {
     );
     return {
       message: 'Export generated successfully',
-      export: exportRecord as CreateAccountingExportResponseDto['export'],
+      export: exportRecord,
     };
   }
 
@@ -96,13 +92,20 @@ export class AccountingController {
       pagination.limit,
       pagination.offset,
     );
-    return result as AccountingExportListResponseDto;
+    return result;
   }
 
   /** The file, any number of times (BE-FIN-19); each download is audited. */
   @Get('exports/:id/download')
   @BusinessRoles(...ACCOUNTING_ROLES)
-  @ApiProduces('application/xml', 'text/csv', 'text/plain')
+  @ApiOkResponse({
+    description: 'The export file (Tally XML, CSV, or QuickBooks IIF).',
+    content: {
+      'application/xml': { schema: { type: 'string', format: 'binary' } },
+      'text/csv': { schema: { type: 'string', format: 'binary' } },
+      'text/plain': { schema: { type: 'string', format: 'binary' } },
+    },
+  })
   async downloadExport(
     @Param('businessId') businessId: string,
     @Param('id') id: string,

@@ -241,4 +241,45 @@ describe('invoicedAt (D10, BE-FIN-20)', () => {
     expect(db.orders[0].paymentStatus).toBe('paid');
     expect(db.orders[0].invoicedAt).toBeInstanceOf(Date);
   });
+
+  it('a partial read (no invoicedAt key) still stamps an order never invoiced, and leaves a stamped one', async () => {
+    const stamped = new Date('2026-10-01T06:00:00Z');
+    const db = createFakeMoneyDb({
+      orders: [
+        {
+          id: 'o-1',
+          restaurantId: 'r-1',
+          paymentStatus: 'partial',
+          balanceDue: 60,
+          invoicedAt: null,
+          pricing: { total: 160 },
+        },
+        {
+          id: 'o-2',
+          restaurantId: 'r-1',
+          paymentStatus: 'partial',
+          balanceDue: 60,
+          invoicedAt: stamped,
+          pricing: { total: 160 },
+        },
+      ],
+      payments: ['o-1', 'o-2'].map((orderId) => ({
+        id: `p-${orderId}`,
+        restaurantId: 'r-1',
+        orderId,
+        amount: 100,
+        status: 'completed',
+      })),
+    });
+    for (const id of ['o-1', 'o-2']) {
+      await recomputeOrderPaymentState(db.client, {
+        id,
+        restaurantId: 'r-1',
+        pricing: { total: 100 },
+      });
+    }
+    expect(db.orders[0].paymentStatus).toBe('paid');
+    expect(db.orders[0].invoicedAt).toBeInstanceOf(Date);
+    expect(db.orders[1].invoicedAt).toBe(stamped);
+  });
 });

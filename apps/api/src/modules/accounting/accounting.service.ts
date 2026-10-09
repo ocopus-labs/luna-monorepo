@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  HttpException,
   Injectable,
   InternalServerErrorException,
   Logger,
@@ -10,12 +11,17 @@ import { Prisma } from '@prisma/client';
 import {
   ACCOUNTING_PROVIDER_IDS,
   EXPENSE_STATUSES,
+  FINANCE_EXPORT_MAX_ROWS,
   RECEIVED_PAYMENT_STATUSES,
+  type AccountingExportStatus,
   type AccountingProviderId,
 } from '@ocopus/domain';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
-import { INVOICED_PAYMENT_STATUSES } from 'src/lib/payments';
-import { orderTaxableValue } from 'src/modules/tax';
+import {
+  assertWithinExportLimit,
+  invoiceWindowWhere,
+  orderTaxableValue,
+} from 'src/modules/tax';
 import {
   businessFinanceContext,
   parseFinanceRange,
@@ -61,7 +67,7 @@ export interface AccountingExportRow {
   /** Legacy: the same dates as stored (`@db.Date`). */
   startDate: Date;
   endDate: Date;
-  status: string;
+  status: AccountingExportStatus;
   recordCount: number | null;
   error: string | null;
   createdBy: string;
@@ -159,6 +165,8 @@ export class AccountingService {
       this.logger.error(
         `Accounting export ${exportRecord.id} failed: ${reason}`,
       );
+      // A refusal the caller can act on (too many rows) keeps its own code.
+      if (err instanceof HttpException && err.getStatus() < 500) throw err;
       throw new InternalServerErrorException({
         code: 'ACCOUNTING_EXPORT_FAILED',
         message: 'The export file could not be built. Try again.',
@@ -246,6 +254,7 @@ export class AccountingService {
     const names = new Map(users.map((u) => [u.id, u.name] as const));
     return rows.map((r) => ({
       ...r,
+      status: r.status as AccountingExportStatus,
       from: keyOfDate(r.startDate),
       to: keyOfDate(r.endDate),
       createdByName: names.get(r.createdBy) ?? null,
@@ -326,6 +335,8 @@ export class AccountingService {
   ): Promise<AccountingExportData> {
     const window = { gte: range.start, lt: range.end };
     const tz = range.timeZone;
+    // One past the export row limit per table, to detect "over it".
+    const CAP = FINANCE_EXPORT_MAX_ROWS + 1;
 
     const business = await this.prisma.restaurant.findUnique({
       where: { id: businessId },
@@ -334,14 +345,9 @@ export class AccountingService {
 
     // Sales: invoiced orders in the business currency, by invoice date (D10).
     const orders = await this.prisma.order.findMany({
-      where: {
-        restaurantId: businessId,
-        deletedAt: null,
-        currency,
-        paymentStatus: { in: [...INVOICED_PAYMENT_STATUSES] },
-        OR: [{ invoicedAt: window }, { invoicedAt: null, createdAt: window }],
-      },
+      where: invoiceWindowWhere(businessId, range, currency),
       orderBy: [{ invoicedAt: 'asc' }, { createdAt: 'asc' }],
+      take: CAP,
       select: {
         orderNumber: true,
         invoiceNumber: true,
@@ -371,16 +377,17 @@ export class AccountingService {
         amount: true,
         method: true,
         status: true,
-        taxDetails: true,
         order: { select: { orderNumber: true, pricing: true } },
       },
       orderBy: { createdAt: 'asc' },
+      take: CAP,
     });
 
     // Spend in the books: approved and paid, on the receipt's calendar date.
     const expenses = await this.prisma.expense.findMany({
       where: {
         restaurantId: businessId,
+        currency,
         status: { in: [EXPENSE_STATUSES.APPROVED, EXPENSE_STATUSES.PAID] },
         expenseDate: { gte: dateOfKey(range.from), lte: dateOfKey(range.to) },
       },
@@ -395,6 +402,7 @@ export class AccountingService {
         category: { select: { name: true } },
       },
       orderBy: { expenseDate: 'asc' },
+      take: CAP,
     });
 
     // Money actually returned, on the day it was returned (D2).
@@ -403,6 +411,7 @@ export class AccountingService {
         restaurantId: businessId,
         status: 'completed',
         refundedAt: window,
+        payment: { restaurantId: businessId, currency },
       },
       select: {
         refundedAt: true,
@@ -412,7 +421,12 @@ export class AccountingService {
         payment: { select: { paymentNumber: true } },
       },
       orderBy: { refundedAt: 'asc' },
+      take: CAP,
     });
+
+    assertWithinExportLimit(
+      orders.length + payments.length + expenses.length + refunds.length,
+    );
 
     const mappedOrders: AccountingOrder[] = orders.map((o) => {
       const p = (o.pricing ?? {}) as Record<string, unknown> & {
@@ -422,6 +436,7 @@ export class AccountingService {
       const subtotal = D(p.subtotal);
       const discount = D(p.discountAmount ?? p.discount);
       const serviceCharge = D(p.serviceCharge);
+      // Only the name leaves the snapshot (it also holds phone and address).
       const info = (o.customerInfo ?? {}) as Record<string, unknown>;
       return {
         orderNumber: o.orderNumber,
@@ -452,18 +467,16 @@ export class AccountingService {
     const mappedPayments: AccountingPayment[] = payments.map((p) => {
       const amount = D(p.amount);
       const pricing = (p.order?.pricing ?? {}) as Record<string, unknown>;
-      const details = (p.taxDetails ?? {}) as Record<string, unknown>;
-      const recorded = D(details.totalTax ?? details.taxAmount);
       const total = D(pricing.total);
-      // The tax inside this payment: recorded on it, else the order's tax
-      // pro-rata to the share of the order this payment paid.
-      const tax = recorded.greaterThan(0)
-        ? recorded
-        : total.greaterThan(0)
-          ? D(pricing.taxAmount).times(
-              Prisma.Decimal.min(1, amount.dividedBy(total)),
-            )
-          : new Prisma.Decimal(0);
+      // The tax inside this payment: the order's tax pro-rata to the share of
+      // the order it paid. Never `taxDetails`: that is a copy of the whole
+      // order's pricing, so a split payment would carry the order's full tax
+      // once per part.
+      const tax = total.greaterThan(0)
+        ? D(pricing.taxAmount).times(
+            Prisma.Decimal.min(1, amount.dividedBy(total)),
+          )
+        : new Prisma.Decimal(0);
       return {
         paymentNumber: p.paymentNumber,
         dateKey: formatDateOnlyInTz(p.createdAt, tz),

@@ -16,6 +16,7 @@ SET "invoiced_at" = COALESCE(
             FROM "payments" AS p
             WHERE p."order_id" = o."id"
               AND p."restaurant_id" = o."restaurant_id"
+              AND p."deleted_at" IS NULL
               AND p."status" IN ('completed', 'partially_refunded', 'refunded')
         ),
         o."created_at"

@@ -141,7 +141,10 @@ const order = (id: string, paymentStatus: string, extra: Row = {}) => ({
   currency: 'INR',
   customerId: 'c-1',
   createdAt: day(3),
-  invoicedAt: extra.createdAt ?? day(3),
+  // Only settled orders were ever invoiced (D10).
+  invoicedAt: ['paid', 'partially_refunded', 'refunded'].includes(paymentStatus)
+    ? (extra.createdAt ?? day(3))
+    : null,
   items: [],
   customerInfo: {},
   pricing: {
@@ -443,6 +446,7 @@ describe('credit notes only for invoiced orders (round 2, item 1)', () => {
             restaurantId: 'r-1',
             order: {
               restaurantId: 'r-1',
+              deletedAt: null,
               currency: 'INR',
               OR: [
                 { invoiceNumber: { not: null } },
@@ -535,9 +539,9 @@ describe('tax export: encrypted buyer GSTIN and CSV safety', () => {
       {
         id: 'c-1',
         name: '=HYPERLINK("http://x","y")',
-        taxId: encryptField('29abcde1234f1z5'),
+        taxId: encryptField('29aaacr5055k1z3'),
       },
-      { id: 'c-2', name: 'Acme', taxId: encryptField(' 29ABCDE1234F1Z5 ') },
+      { id: 'c-2', name: 'Acme', taxId: encryptField(' 29AAACR5055K1Z3 ') },
     ]);
     const tax = new TaxService(prisma as never);
     const { csv, data } = await new TaxExportService(
@@ -545,7 +549,7 @@ describe('tax export: encrypted buyer GSTIN and CSV safety', () => {
       tax,
     ).exportTaxReport('r-1', '2026-10-01', '2026-10-31', 'csv');
 
-    expect(csv).toContain('29ABCDE1234F1Z5');
+    expect(csv).toContain('29AAACR5055K1Z3');
     expect(csv).not.toMatch(/[A-Za-z0-9+/]{16,}={0,2}:[A-Za-z0-9+/]{16,}/);
     expect(csv).toContain(`"'=HYPERLINK(""http://x"",""y"")"`);
     expect(prisma.customer.findMany).toHaveBeenCalledWith(

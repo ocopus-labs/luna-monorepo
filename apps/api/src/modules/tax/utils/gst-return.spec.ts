@@ -249,9 +249,33 @@ describe('credit notes and net liability', () => {
       value: 519.75,
       taxableValue: 495,
       totalTax: 24.75,
-      components: { CGST: 12.38, SGST: 12.38 },
+      // The rounding paisa goes to the last component: 12.38 + 12.37 = 24.75.
+      components: { CGST: 12.38, SGST: 12.37 },
       invoiceNumber: 'INV/2026-27/0042',
     });
+  });
+
+  it('components always add up to the credit note tax (a third of CGST/SGST 2.50 each)', () => {
+    const p5 = priceOrder({
+      lines: [{ id: 'a', name: 'A', amount: 100, taxRate: 5 }],
+      tax: GST_INTRA,
+    });
+    const third = creditNoteFor(
+      {
+        id: 'rf-3',
+        amount: 35,
+        creditNoteAmount: null,
+        refundedAt: new Date('2026-10-12T08:00:00Z'),
+        payment: {
+          order: { id: 'o', orderNumber: 'O', invoiceNumber: 'I', pricing: p5 },
+        },
+      },
+      'Asia/Kolkata',
+    );
+    expect(third).not.toBeNull();
+    const { CGST, SGST } = third?.components ?? {};
+    expect(third?.totalTax).toBe(1.67);
+    expect(Math.round((CGST + SGST) * 100)).toBe(167);
   });
 
   it('dates the credit note in the business timezone', () => {

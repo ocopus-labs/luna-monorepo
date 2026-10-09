@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import {
   dateKeyParts,
   type AccountingProvider,
@@ -34,7 +35,9 @@ export class XeroProvider implements AccountingProvider {
     // Payment transactions (Sales)
     for (const payment of data.payments) {
       const date = this.formatDate(payment.dateKey);
-      const netAmount = payment.amount - payment.taxAmount;
+      const netAmount = new Prisma.Decimal(payment.amount)
+        .minus(payment.taxAmount)
+        .toNumber();
       const narration = `Sale - ${payment.orderNumber}`;
 
       // Debit: Bank

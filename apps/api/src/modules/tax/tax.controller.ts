@@ -12,7 +12,12 @@ import {
   ValidationPipe,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { ApiOkResponse, ApiParam, ApiProduces } from '@nestjs/swagger';
+import {
+  ApiExtraModels,
+  ApiOkResponse,
+  ApiParam,
+  getSchemaPath,
+} from '@nestjs/swagger';
 import { Session } from '@thallesp/nestjs-better-auth';
 import { TaxService } from './tax.service';
 import { TaxExportService } from './tax-export.service';
@@ -124,8 +129,8 @@ export class TaxController {
   ): Promise<GstSummaryResponseDto> {
     const summary = await this.taxService.getGstSummary(
       businessId,
-      query.from ?? query.startDate,
-      query.to ?? query.endDate,
+      query.from,
+      query.to,
     );
     return { summary };
   }
@@ -137,8 +142,17 @@ export class TaxController {
    */
   @Get('export')
   @BusinessRoles(...TAX_REPORT_ROLES)
-  @ApiOkResponse({ type: TaxReportResponseDto })
-  @ApiProduces('application/json', 'text/csv')
+  @ApiExtraModels(TaxReportResponseDto)
+  @ApiOkResponse({
+    description:
+      '`format=json`: the return; `format=csv`: the same as a CSV file.',
+    content: {
+      'application/json': {
+        schema: { $ref: getSchemaPath(TaxReportResponseDto) },
+      },
+      'text/csv': { schema: { type: 'string' } },
+    },
+  })
   async exportReport(
     @Param('businessId') businessId: string,
     @Query() query: TaxExportQueryDto,
@@ -169,6 +183,8 @@ export class TaxController {
       return result.csv;
     }
 
+    // The JSON carries buyer names and GSTINs: never cached either.
+    res.setHeader('Cache-Control', 'no-store');
     return { report: result.data };
   }
 }

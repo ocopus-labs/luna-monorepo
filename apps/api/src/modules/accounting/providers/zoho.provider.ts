@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import type {
   AccountingProvider,
   AccountingExportData,
@@ -34,7 +35,9 @@ export class ZohoProvider implements AccountingProvider {
     for (const payment of data.payments) {
       const date = this.formatDate(payment.dateKey);
       const jnl = `JNL-${String(journalCounter++).padStart(5, '0')}`;
-      const netAmount = payment.amount - payment.taxAmount;
+      const netAmount = new Prisma.Decimal(payment.amount)
+        .minus(payment.taxAmount)
+        .toNumber();
 
       // Debit: Cash/Bank
       lines.push(

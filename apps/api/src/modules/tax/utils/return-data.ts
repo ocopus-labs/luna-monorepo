@@ -1,9 +1,12 @@
+import { PayloadTooLargeException } from '@nestjs/common';
+import { FINANCE_EXPORT_MAX_ROWS } from '@ocopus/domain';
 import type { PrismaService } from 'src/modules/prisma/prisma.service';
 import { INVOICED_PAYMENT_STATUSES } from 'src/lib/payments';
 // The file, not the barrel: keeps the tax services cheap to unit-test.
 import { decryptCustomerPii } from 'src/lib/crypto/customer-pii';
 import type { FinanceRange } from 'src/lib/common/utils/finance-range.util';
 import type { BuyerForReturn, InvoiceForReturn } from './gst-return';
+import { validateRegistrationNumber } from './tax-validators';
 
 /**
  * The rows a tax return is built from, tenant-scoped (BE-FIN-20/-21).
@@ -14,7 +17,55 @@ import type { BuyerForReturn, InvoiceForReturn } from './gst-return';
 export interface ReturnInvoice extends InvoiceForReturn {
   status: string;
   paymentStatus: string;
-  customerInfo: unknown;
+  /**
+   * The name on the order snapshot, for the VAT sales list. Only the name:
+   * the snapshot also holds the phone and address, which no return needs.
+   */
+  customerName: string | null;
+}
+
+const nameOf = (info: unknown): string | null => {
+  const name = (info as { name?: unknown } | null)?.name;
+  return typeof name === 'string' && name.trim() ? name.trim() : null;
+};
+
+/**
+ * The invoices of a period (D10, BE-FIN-20): orders whose invoice date falls
+ * in `[start, end)`, whatever their payment status is now. An invoice stays
+ * in the period it was issued in even if the order is later reopened
+ * (an item added after payment makes it `partial` again); rows never stamped
+ * (none after the backfill) fall back to settled orders created in the window.
+ */
+export function invoiceWindowWhere(
+  restaurantId: string,
+  range: Pick<FinanceRange, 'start' | 'end'>,
+  currency: string,
+) {
+  const window = { gte: range.start, lt: range.end };
+  return {
+    restaurantId,
+    deletedAt: null,
+    currency,
+    OR: [
+      { invoicedAt: window },
+      {
+        invoicedAt: null,
+        paymentStatus: { in: [...INVOICED_PAYMENT_STATUSES] },
+        createdAt: window,
+      },
+    ],
+  };
+}
+
+/** 413 `EXPORT_TOO_LARGE` above the finance export row limit (as payments/expenses). */
+export function assertWithinExportLimit(rows: number): void {
+  if (rows > FINANCE_EXPORT_MAX_ROWS) {
+    throw new PayloadTooLargeException({
+      code: 'EXPORT_TOO_LARGE',
+      message: `This range has more than ${FINANCE_EXPORT_MAX_ROWS.toLocaleString('en-IN')} rows. Narrow it.`,
+      details: { limit: FINANCE_EXPORT_MAX_ROWS, rows },
+    });
+  }
 }
 
 export async function loadReturnInvoices(
@@ -23,15 +74,10 @@ export async function loadReturnInvoices(
   range: Pick<FinanceRange, 'start' | 'end'>,
   currency: string,
 ): Promise<ReturnInvoice[]> {
-  const window = { gte: range.start, lt: range.end };
   const orders = await prisma.order.findMany({
-    where: {
-      restaurantId,
-      deletedAt: null,
-      currency,
-      paymentStatus: { in: [...INVOICED_PAYMENT_STATUSES] },
-      OR: [{ invoicedAt: window }, { invoicedAt: null, createdAt: window }],
-    },
+    where: invoiceWindowWhere(restaurantId, range, currency),
+    // One more than the cap, to tell "exactly the cap" from "over it".
+    take: FINANCE_EXPORT_MAX_ROWS + 1,
     orderBy: [{ invoicedAt: 'asc' }, { createdAt: 'asc' }],
     select: {
       id: true,
@@ -47,13 +93,14 @@ export async function loadReturnInvoices(
       paymentStatus: true,
     },
   });
+  assertWithinExportLimit(orders.length);
   return orders.map((o) => ({
     id: o.id,
     orderNumber: o.orderNumber,
     invoiceNumber: o.invoiceNumber,
     invoicedAt: o.invoicedAt ?? o.createdAt,
     customerId: o.customerId,
-    customerInfo: o.customerInfo,
+    customerName: nameOf(o.customerInfo),
     pricing: o.pricing,
     items: o.items,
     status: o.status,
@@ -64,7 +111,10 @@ export async function loadReturnInvoices(
 /**
  * Buyers of these invoices: name and GSTIN only (never the phone). `taxId`
  * is encrypted at rest with a random IV, so it is decrypted here, then
- * trimmed and upper-cased so one GSTIN typed two ways is one buyer.
+ * trimmed and upper-cased so one GSTIN typed two ways is one buyer. Only a
+ * value that passes the GSTIN check counts: a PAN, a typo, or ciphertext
+ * left by a failed decrypt (wrong key) makes the buyer unregistered (B2C),
+ * never a "GSTIN" printed in the return.
  */
 export async function loadBuyers(
   prisma: Pick<PrismaService, 'customer'>,
@@ -80,9 +130,11 @@ export async function loadBuyers(
   return new Map(
     customers.map((c) => {
       const plain = decryptCustomerPii(c);
+      const candidate =
+        typeof plain.taxId === 'string' ? plain.taxId.trim().toUpperCase() : '';
       const gstin =
-        typeof plain.taxId === 'string' && plain.taxId.trim()
-          ? plain.taxId.trim().toUpperCase()
+        candidate && validateRegistrationNumber('gst_india', candidate).valid
+          ? candidate
           : null;
       return [
         c.id,

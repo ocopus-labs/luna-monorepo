@@ -13,29 +13,13 @@ import { TAX_EXPORT_FORMATS, type TaxExportFormat } from '@ocopus/domain';
 // OpenAPI plugin documents it as the param's `pattern`.
 
 export class GstSummaryQueryDto {
-  /** First day, inclusive (`YYYY-MM-DD`). Sent with `to`. */
-  @IsOptional()
+  /** First day, inclusive (`YYYY-MM-DD`). */
   @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'from must be a YYYY-MM-DD date' })
-  from?: string;
+  from: string;
 
-  /** Last day, inclusive (`YYYY-MM-DD`). Sent with `from`. */
-  @IsOptional()
+  /** Last day, inclusive (`YYYY-MM-DD`). */
   @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'to must be a YYYY-MM-DD date' })
-  to?: string;
-
-  /** Legacy name of `from`. */
-  @IsOptional()
-  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
-    message: 'startDate must be a YYYY-MM-DD date',
-  })
-  startDate?: string;
-
-  /** Legacy name of `to`. */
-  @IsOptional()
-  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
-    message: 'endDate must be a YYYY-MM-DD date',
-  })
-  endDate?: string;
+  to: string;
 }
 
 export class TaxExportQueryDto {
@@ -172,6 +156,21 @@ export class GstSummaryResponseDto {
  * sections (`b2b`, `b2cLarge`, `b2cSmall`, `hsnSummary`, `domesticSales`,
  * `stateBreakdown`) are untyped here.
  */
+export class TaxReportBusinessInfoDto {
+  registrationNumber: string;
+  legalName: string;
+  regionCode: string;
+  regionName: string;
+}
+
+/** A rate row of the tax return (tax not split by component). */
+export class TaxReportRateDto {
+  rate: number;
+  taxableValue: number;
+  taxAmount: number;
+  invoiceCount: number;
+}
+
 export class TaxReportPeriodDto {
   from: string;
   to: string;
@@ -183,6 +182,7 @@ export class TaxReportDto {
   regimeName: string;
   period: TaxReportPeriodDto;
   currency: string;
+  businessInfo: TaxReportBusinessInfoDto;
   totalInvoices: number;
   totalTaxableValue: number;
   totalTaxCollected: number;
@@ -192,12 +192,13 @@ export class TaxReportDto {
     additionalProperties: { type: 'number' },
   })
   componentTotals: Record<string, number>;
+  rateSummary: TaxReportRateDto[];
   creditNotes: GstCreditNotesDto;
   net: GstFiguresDto;
   netTaxLiability: number;
   @ApiProperty({ enum: ['payable', 'adjustment carried forward'] })
   netTaxLiabilityLabel: 'payable' | 'adjustment carried forward';
-  /** GST only: the GSTR-1 split. */
+  /** GST only: the GSTR-1 split. Read totals here, not from `b2cLarge`/`b2cSmall`. */
   supplies?: GstSuppliesDto;
   /** GST only. */
   hsnSummary?: GstHsnRowDto[];

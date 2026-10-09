@@ -104,25 +104,22 @@ export function registerTaxTools(server: McpServer, ctx: McpContext) {
       'get-gst-summary',
       'Get the GST summary for a range of days — invoices (dated when fully paid), credit notes (dated when refunded), taxable value after discount, CGST/SGST/IGST, rate slabs, HSN and the net liability. Only for a GST-registered business.',
       {
-        startDate: z
+        from: z
           .string()
           .regex(DATE_KEY)
           .describe('First day, YYYY-MM-DD, inclusive (business timezone)'),
-        endDate: z
+        to: z
           .string()
           .regex(DATE_KEY)
           .describe('Last day, YYYY-MM-DD, inclusive (at most 366 days)'),
       },
-      async ({ startDate, endDate }) => {
+      async ({ from, to }) => {
         const result = await ctx.taxService.getGstSummary(
           ctx.businessId,
-          startDate,
-          endDate,
+          from,
+          to,
         );
-        await ctx.audit('tax.gst_summary.read', 'tax', null, {
-          startDate,
-          endDate,
-        });
+        await ctx.audit('tax.gst_summary.read', 'tax', null, { from, to });
         return {
           content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
         };
@@ -152,6 +149,7 @@ export function registerTaxTools(server: McpServer, ctx: McpContext) {
           from,
           to,
           format ?? 'json',
+          { userId: ctx.userId },
         );
         await ctx.audit('tax.report.export', 'tax', null, { from, to, format });
         return {

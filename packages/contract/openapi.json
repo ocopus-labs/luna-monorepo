@@ -1502,6 +1502,10 @@
           "enabled": {
             "type": "boolean"
           },
+          "financialYearStart": {
+            "description": "Month (1–12) the financial year starts in; India: 4 (April).",
+            "type": "number"
+          },
           "regime": {
             "description": "`gst_india`, `vat_eu`, `vat_uk`, `sales_tax_us` or `custom`.",
             "type": "string"
@@ -12378,8 +12382,34 @@
         },
         "type": "object"
       },
+      "TaxReportBusinessInfoDto": {
+        "properties": {
+          "legalName": {
+            "type": "string"
+          },
+          "regionCode": {
+            "type": "string"
+          },
+          "regionName": {
+            "type": "string"
+          },
+          "registrationNumber": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "registrationNumber",
+          "legalName",
+          "regionCode",
+          "regionName"
+        ],
+        "type": "object"
+      },
       "TaxReportDto": {
         "properties": {
+          "businessInfo": {
+            "$ref": "#/components/schemas/TaxReportBusinessInfoDto"
+          },
           "componentTotals": {
             "additionalProperties": {
               "type": "number"
@@ -12415,6 +12445,12 @@
           "period": {
             "$ref": "#/components/schemas/TaxReportPeriodDto"
           },
+          "rateSummary": {
+            "items": {
+              "$ref": "#/components/schemas/TaxReportRateDto"
+            },
+            "type": "array"
+          },
           "regime": {
             "type": "string"
           },
@@ -12427,7 +12463,7 @@
                 "$ref": "#/components/schemas/GstSuppliesDto"
               }
             ],
-            "description": "GST only: the GSTR-1 split."
+            "description": "GST only: the GSTR-1 split. Read totals here, not from `b2cLarge`/`b2cSmall`."
           },
           "totalGrossValue": {
             "type": "number"
@@ -12449,10 +12485,12 @@
           "regimeName",
           "period",
           "currency",
+          "businessInfo",
           "totalInvoices",
           "totalTaxableValue",
           "totalTaxCollected",
           "totalGrossValue",
+          "rateSummary",
           "creditNotes",
           "net",
           "netTaxLiability"
@@ -12475,6 +12513,29 @@
           "from",
           "to",
           "timeZone"
+        ],
+        "type": "object"
+      },
+      "TaxReportRateDto": {
+        "properties": {
+          "invoiceCount": {
+            "type": "number"
+          },
+          "rate": {
+            "type": "number"
+          },
+          "taxAmount": {
+            "type": "number"
+          },
+          "taxableValue": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "rate",
+          "taxableValue",
+          "taxAmount",
+          "invoiceCount"
         ],
         "type": "object"
       },
@@ -17697,7 +17758,27 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The export file (Tally XML, CSV, or QuickBooks IIF)."
           }
         },
         "summary": "The file, any number of times (BE-FIN-19); each download is audited.",
@@ -30404,11 +30485,11 @@
               },
               "text/csv": {
                 "schema": {
-                  "$ref": "#/components/schemas/TaxReportResponseDto"
+                  "type": "string"
                 }
               }
             },
-            "description": ""
+            "description": "`format=json`: the return; `format=csv`: the same as a CSV file."
           }
         },
         "summary": "The tax return as JSON (preview) or CSV (download). Accountants file\nreturns, so they export too (BE-30, Q67, D3). The filename comes from the\nparsed range (BE-FIN-31); each export leaves an audit row (BE-FIN-30).",
@@ -30430,40 +30511,20 @@
             }
           },
           {
-            "description": "First day, inclusive (`YYYY-MM-DD`). Sent with `to`.",
+            "description": "First day, inclusive (`YYYY-MM-DD`).",
             "in": "query",
             "name": "from",
-            "required": false,
+            "required": true,
             "schema": {
               "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
               "type": "string"
             }
           },
           {
-            "description": "Last day, inclusive (`YYYY-MM-DD`). Sent with `from`.",
+            "description": "Last day, inclusive (`YYYY-MM-DD`).",
             "in": "query",
             "name": "to",
-            "required": false,
-            "schema": {
-              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Legacy name of `from`.",
-            "in": "query",
-            "name": "startDate",
-            "required": false,
-            "schema": {
-              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Legacy name of `to`.",
-            "in": "query",
-            "name": "endDate",
-            "required": false,
+            "required": true,
             "schema": {
               "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
               "type": "string"

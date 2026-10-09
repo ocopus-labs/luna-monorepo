@@ -92,6 +92,7 @@ export function registerAccountingTools(server: McpServer, ctx: McpContext) {
         const result = await ctx.accountingService.downloadExport(
           ctx.businessId,
           exportId,
+          { userId: ctx.userId },
         );
         await ctx.audit(
           'accounting.download_export',

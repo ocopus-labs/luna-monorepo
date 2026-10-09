@@ -690,6 +690,8 @@ describe('createPayment / createSplitPayment side effects inside the transaction
     ]);
     expect(order()).toMatchObject({ paymentStatus: 'paid', balanceDue: 0 });
     expect(order().invoiceNumber).toMatch(/^INV\//);
+    // D10: invoiced in the same transaction as the split that settled it.
+    expect(order().invoicedAt).toBeInstanceOf(Date);
   });
 
   it('ORD-18: split rejects cash received below the cash portion, an empty split and a cancelled order', async () => {

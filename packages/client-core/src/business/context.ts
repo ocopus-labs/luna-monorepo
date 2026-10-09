@@ -50,6 +50,11 @@ export interface BusinessView extends BusinessSummary {
    * its nav entry exist only then (finance-brief §2.1, §5.4).
    */
   readonly gst: boolean;
+  /**
+   * Month (1–12) the business's financial year starts in, from tax settings;
+   * January when unset, as the API numbers invoices.
+   */
+  readonly fyStartMonth: number;
 }
 
 export interface SubscriptionView {
@@ -83,6 +88,11 @@ function isGstBusiness(settings: { tax?: { enabled?: boolean; regime?: string } 
   return settings?.tax?.enabled === true && settings.tax.regime === 'gst_india';
 }
 
+function fyStartOf(settings: { tax?: { financialYearStart?: number } } | undefined): number {
+  const m = Number(settings?.tax?.financialYearStart);
+  return Number.isInteger(m) && m >= 1 && m <= 12 ? m : 1;
+}
+
 function toView(b: BusinessDto | BusinessListItemDto): BusinessView {
   return {
     id: b.id,
@@ -97,6 +107,7 @@ function toView(b: BusinessDto | BusinessListItemDto): BusinessView {
     enabledFeatures: b.enabledFeatures,
     featureGraceExpiresAt: b.featureGraceExpiresAt ?? null,
     gst: isGstBusiness(b.settings),
+    fyStartMonth: fyStartOf(b.settings),
     palette: resolveBusinessPalette(b.settings?.palette),
   };
 }
