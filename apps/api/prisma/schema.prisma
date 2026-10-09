@@ -97,6 +97,7 @@ model Restaurant {
   deliveryZones         DeliveryZone[]
   deliveries            Delivery[]
   purchaseOrders        PurchaseOrder[]
+  suppliers             Supplier[]
   autoReorderRules      AutoReorderRule[]
   accountingExports     AccountingExport[]
   customerSegments      CustomerSegment[]
@@ -429,6 +430,7 @@ model InventoryItem {
   units              InventoryItemUnit[]
   recipeLines        RecipeLine[]
   countLines         StockCountLine[]
+  productionBatches  ProductionBatch[]
 
   @@unique([restaurantId, sku])
   @@unique([restaurantId, id])
@@ -2717,45 +2719,76 @@ model Delivery {
 // ==================== PURCHASE ORDER MODELS ====================
 
 model PurchaseOrder {
-  id           String    @id @default(uuid())
-  restaurantId String    @map("restaurant_id")
-  supplierId   String    @map("supplier_id")
-  orderNumber  String    @unique @map("order_number")
-  status       String    @default("draft")
-  orderDate    DateTime  @map("order_date") @db.Date
-  expectedDate DateTime? @map("expected_date") @db.Date
-  totalAmount  Decimal   @default(0) @map("total_amount") @db.Decimal(10, 2)
-  notes        String?
-  createdBy    String    @map("created_by")
-  createdAt    DateTime  @default(now()) @map("created_at")
-  updatedAt    DateTime  @updatedAt @map("updated_at")
+  id             String    @id @default(uuid())
+  restaurantId   String    @map("restaurant_id")
+  /// Null for an auto-reorder draft with no default supplier (Q22).
+  supplierId     String?   @map("supplier_id")
+  /// manual, auto_reorder
+  source         String    @default("manual")
+  /// Per-business counter (BE-INV-31): `PO-0001`.
+  number         Int
+  orderNumber    String    @map("order_number")
+  status         String    @default("draft")
+  /// Business-tz calendar date.
+  orderDate      DateTime  @map("order_date") @db.Date
+  expectedDate   DateTime? @map("expected_date") @db.Date
+  totalAmount    Decimal   @default(0) @map("total_amount") @db.Decimal(10, 2)
+  notes          String?
+  createdBy      String    @map("created_by")
+  idempotencyKey String?   @map("idempotency_key")
+  requestHash    String?   @map("request_hash")
+  sentAt         DateTime? @map("sent_at") @db.Timestamptz(3)
+  sentBy         String?   @map("sent_by")
+  cancelledAt    DateTime? @map("cancelled_at") @db.Timestamptz(3)
+  cancelledBy    String?   @map("cancelled_by")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
 
   restaurant Restaurant          @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  supplier   Supplier?           @relation(fields: [restaurantId, supplierId], references: [restaurantId, id], onDelete: Restrict)
   items      PurchaseOrderItem[]
   receipts   PurchaseReceipt[]
 
   @@unique([restaurantId, id])
+  @@unique([restaurantId, number])
+  @@unique([restaurantId, orderNumber])
+  @@unique([restaurantId, idempotencyKey])
   @@index([restaurantId, status])
+  @@index([restaurantId, supplierId])
   @@index([orderDate(sort: Desc)])
   @@map("purchase_orders")
 }
 
 model PurchaseOrderItem {
-  id               String   @id @default(uuid())
+  id               String    @id @default(uuid())
   /// Tenant of the line; composite FK to the item (BE-INV-02).
-  restaurantId     String   @map("restaurant_id")
-  purchaseOrderId  String   @map("purchase_order_id")
-  inventoryItemId  String   @map("inventory_item_id")
-  quantity         Decimal  @db.Decimal(10, 3)
-  unitPrice        Decimal  @map("unit_price") @db.Decimal(10, 2)
-  receivedQuantity Decimal  @default(0) @map("received_quantity") @db.Decimal(10, 3)
+  restaurantId     String    @map("restaurant_id")
+  purchaseOrderId  String    @map("purchase_order_id")
+  inventoryItemId  String    @map("inventory_item_id")
+  /// In `unit` (the purchase unit: 4 bags).
+  quantity         Decimal   @db.Decimal(10, 3)
+  /// Per `unit`.
+  unitPrice        Decimal   @map("unit_price") @db.Decimal(10, 2)
+  /// In `unit`.
+  receivedQuantity Decimal   @default(0) @map("received_quantity") @db.Decimal(10, 3)
   /// The unit the line was ordered in, and base units in one of it (fixed at creation).
   unit             String?
-  factorBase       Decimal? @map("factor_base") @db.Decimal(14, 6)
+  factorBase       Decimal?  @map("factor_base") @db.Decimal(14, 6)
+  /// Ordered, in the item's base unit.
+  qtyBase          Decimal   @map("qty_base") @db.Decimal(14, 3)
+  receivedBase     Decimal   @default(0) @map("received_base") @db.Decimal(14, 3)
+  /// Set when the line is done: received within tolerance, or closed short.
+  closedAt         DateTime? @map("closed_at") @db.Timestamptz(3)
+  closedShort      Boolean   @default(false) @map("closed_short")
+  closeReason      String?   @map("close_reason")
+  closeNote        String?   @map("close_note")
+  sortOrder        Int       @default(0) @map("sort_order")
 
-  purchaseOrder PurchaseOrder @relation(fields: [restaurantId, purchaseOrderId], references: [restaurantId, id], onDelete: Cascade)
-  inventoryItem InventoryItem @relation(fields: [restaurantId, inventoryItemId], references: [restaurantId, id])
+  purchaseOrder PurchaseOrder         @relation(fields: [restaurantId, purchaseOrderId], references: [restaurantId, id], onDelete: Cascade)
+  inventoryItem InventoryItem         @relation(fields: [restaurantId, inventoryItemId], references: [restaurantId, id])
+  receiptLines  PurchaseReceiptLine[]
 
+  @@unique([restaurantId, id])
   @@index([purchaseOrderId])
   @@index([restaurantId, inventoryItemId])
   @@map("purchase_order_items")
@@ -2763,17 +2796,111 @@ model PurchaseOrderItem {
 
 /// One receive of a PO (BE-INV-01), keyed by the client's idempotency key.
 model PurchaseReceipt {
-  id              String        @id @default(uuid())
-  restaurantId    String        @map("restaurant_id")
-  purchaseOrderId String        @map("purchase_order_id")
-  idempotencyKey  String?       @map("idempotency_key")
-  requestHash     String?       @map("request_hash")
-  receivedBy      String        @map("received_by")
-  receivedAt      DateTime      @default(now()) @map("received_at")
-  purchaseOrder   PurchaseOrder @relation(fields: [restaurantId, purchaseOrderId], references: [restaurantId, id], onDelete: Cascade)
+  id              String                @id @default(uuid())
+  restaurantId    String                @map("restaurant_id")
+  purchaseOrderId String                @map("purchase_order_id")
+  idempotencyKey  String?               @map("idempotency_key")
+  requestHash     String?               @map("request_hash")
+  receivedBy      String                @map("received_by")
+  receivedByName  String?               @map("received_by_name")
+  note            String?
+  receivedAt      DateTime              @default(now()) @map("received_at")
+  purchaseOrder   PurchaseOrder         @relation(fields: [restaurantId, purchaseOrderId], references: [restaurantId, id], onDelete: Cascade)
+  lines           PurchaseReceiptLine[]
 
+  @@unique([restaurantId, id])
   @@index([restaurantId, purchaseOrderId])
   @@map("purchase_receipts")
+}
+
+/// One line of one receive, with its tolerance verdict (BE-INV-14).
+model PurchaseReceiptLine {
+  id                  String            @id @default(uuid())
+  restaurantId        String            @map("restaurant_id")
+  receiptId           String            @map("receipt_id")
+  purchaseOrderItemId String            @map("purchase_order_item_id")
+  inventoryItemId     String            @map("inventory_item_id")
+  /// In the line's purchase unit.
+  qty                 Decimal           @db.Decimal(14, 3)
+  qtyBase             Decimal           @map("qty_base") @db.Decimal(14, 3)
+  /// Per purchase unit, as billed.
+  unitCost            Decimal           @map("unit_cost") @db.Decimal(14, 2)
+  unitCostBase        Decimal           @map("unit_cost_base") @db.Decimal(14, 6)
+  value               Decimal           @db.Decimal(14, 2)
+  /// The line's received total after this receive, base units.
+  receivedTotalBase   Decimal           @map("received_total_base") @db.Decimal(14, 3)
+  /// (received total - ordered) / ordered x 100, 2 dp.
+  variancePct         Decimal           @map("variance_pct") @db.Decimal(7, 2)
+  /// within, short_open, short_closed, over
+  verdict             String
+  reasonCode          String?           @map("reason_code")
+  note                String?
+  createdAt           DateTime          @default(now()) @map("created_at")
+  receipt             PurchaseReceipt   @relation(fields: [restaurantId, receiptId], references: [restaurantId, id], onDelete: Cascade)
+  purchaseOrderItem   PurchaseOrderItem @relation(fields: [restaurantId, purchaseOrderItemId], references: [restaurantId, id], onDelete: Cascade)
+
+  @@index([restaurantId, receiptId])
+  @@index([restaurantId, purchaseOrderItemId])
+  @@map("purchase_receipt_lines")
+}
+
+/// A supplier (BE-21). Contacts are business data, stored in plaintext.
+model Supplier {
+  id            String   @id @default(uuid())
+  restaurantId  String   @map("restaurant_id")
+  name          String
+  /// Trimmed, whitespace collapsed, lower-cased: unique per business.
+  nameKey       String   @map("name_key")
+  contactPerson String?  @map("contact_person")
+  phone         String?
+  email         String?
+  address       String?
+  categories    String[] @default([])
+  paymentTerms  String?  @map("payment_terms")
+  /// GSTIN at launch (validated by the business's tax regime).
+  taxId         String?  @map("tax_id")
+  notes         String?
+  /// active, inactive
+  status        String   @default("active")
+  createdBy     String   @map("created_by")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at")
+
+  restaurant       Restaurant        @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  purchaseOrders   PurchaseOrder[]
+  autoReorderRules AutoReorderRule[]
+
+  @@unique([restaurantId, id])
+  @@unique([restaurantId, nameKey])
+  @@index([restaurantId, status])
+  @@map("suppliers")
+}
+
+/// One prep batch (inventory-brief 5.8, 6.8): ingredients out, prep item in.
+model ProductionBatch {
+  id               String        @id @default(uuid())
+  restaurantId     String        @map("restaurant_id")
+  prepItemId       String        @map("prep_item_id")
+  recipeId         String        @map("recipe_id")
+  recipeVersion    Int           @map("recipe_version")
+  batches          Decimal       @db.Decimal(8, 3)
+  plannedYieldBase Decimal       @map("planned_yield_base") @db.Decimal(14, 3)
+  actualYieldBase  Decimal       @map("actual_yield_base") @db.Decimal(14, 3)
+  yieldVariancePct Decimal       @map("yield_variance_pct") @db.Decimal(7, 2)
+  ingredientsValue Decimal       @map("ingredients_value") @db.Decimal(14, 2)
+  /// Per base unit of the prep item made: ingredients / actual yield.
+  unitCostBase     Decimal       @map("unit_cost_base") @db.Decimal(14, 6)
+  note             String?
+  producedById     String?       @map("produced_by_id")
+  producedBy       String        @map("produced_by")
+  producedAt       DateTime      @default(now()) @map("produced_at") @db.Timestamptz(3)
+  idempotencyKey   String?       @map("idempotency_key")
+  requestHash      String?       @map("request_hash")
+  prepItem         InventoryItem @relation(fields: [restaurantId, prepItemId], references: [restaurantId, id], onDelete: NoAction)
+
+  @@unique([restaurantId, idempotencyKey])
+  @@index([restaurantId, prepItemId, producedAt(sort: Desc)])
+  @@map("production_batches")
 }
 
 model AutoReorderRule {
@@ -2783,9 +2910,12 @@ model AutoReorderRule {
   reorderPoint    Decimal @map("reorder_point") @db.Decimal(10, 3)
   reorderQuantity Decimal @map("reorder_quantity") @db.Decimal(10, 3)
   enabled         Boolean @default(true)
+  /// The supplier the auto-created draft goes to (INV-FR-31).
+  supplierId      String? @map("supplier_id")
 
   restaurant    Restaurant    @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
   inventoryItem InventoryItem @relation(fields: [inventoryItemId], references: [id])
+  supplier      Supplier?     @relation(fields: [restaurantId, supplierId], references: [restaurantId, id], onDelete: Restrict)
 
   @@unique([restaurantId, inventoryItemId])
   @@map("auto_reorder_rules")
