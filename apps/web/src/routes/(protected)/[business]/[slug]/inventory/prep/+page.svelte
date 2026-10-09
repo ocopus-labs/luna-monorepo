@@ -19,6 +19,7 @@
   import InventoryHeader from '$lib/inventory/InventoryHeader.svelte';
   import PrepRecipeDialog from '$lib/inventory/PrepRecipeDialog.svelte';
   import ProduceDialog from '$lib/inventory/ProduceDialog.svelte';
+  import { pctLabel, trimQty } from '$lib/inventory/purchasing';
   import SectionView from '$lib/section/SectionView.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
@@ -91,15 +92,6 @@
     !row.item.trackStock
       ? 'This item doesn’t track stock.'
       : 'Add a batch recipe before producing it.';
-  /** "-6.00" → "−6.0", "1.25" → "+1.3" (the server's 2 dp, shown to 1 dp). */
-  const pct = (v: string) => {
-    const neg = v.startsWith('-');
-    const [i, f = '00'] = (neg ? v.slice(1) : v).split('.');
-    const hundredths = Number(i) * 100 + Number(f.padEnd(2, '0').slice(0, 2));
-    const tenths = Math.round(hundredths / 10);
-    const body = `${Math.floor(tenths / 10)}.${tenths % 10}`;
-    return body === '0.0' ? '0.0' : `${neg ? '−' : '+'}${body}`;
-  };
 </script>
 
 <svelte:head><title>Prep · Inventory{p ? ` · ${p.businessName}` : ''}</title></svelte:head>
@@ -348,7 +340,7 @@
                         >{/if}
                     </td>
                     <td class="py-3 pr-3 text-right text-muted-foreground tabular-nums"
-                      >×{b.batches.replace(/\.?0+$/, '')}</td
+                      >×{trimQty(b.batches)}</td
                     >
                     <td class="py-3 pr-3 text-right text-muted-foreground tabular-nums"
                       >{q(b.plannedYieldBase, b.baseUnit, b.displayUnit)}</td
@@ -361,7 +353,7 @@
                         <Badge tone={b.outsideTolerance ? 'warning' : 'success'}
                           >{b.outsideTolerance ? 'Outside band' : 'Within band'}</Badge
                         >
-                        <span class="text-muted-foreground">{pct(b.yieldVariancePct)} %</span>
+                        <span class="text-muted-foreground">{pctLabel(b.yieldVariancePct)}</span>
                       </span>
                     </td>
                     <td class="py-3 pr-3 text-muted-foreground max-xl:hidden">{b.producedBy}</td>
@@ -385,7 +377,7 @@
                     >{b.prepItemName} · {q(b.actualYieldBase, b.baseUnit, b.displayUnit)}</span
                   >
                   <span class="text-xs text-muted-foreground tabular-nums"
-                    >{pct(b.yieldVariancePct)} % against {q(
+                    >{pctLabel(b.yieldVariancePct)} against {q(
                       b.plannedYieldBase,
                       b.baseUnit,
                       b.displayUnit,

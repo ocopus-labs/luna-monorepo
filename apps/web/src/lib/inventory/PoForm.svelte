@@ -9,6 +9,8 @@
     formatQuantity,
     invalidatePurchasing,
     inventoryKeys,
+    isPrice,
+    priceForWire,
     qtyForWire,
     sendPurchaseOrder,
     toMilli,
@@ -39,7 +41,7 @@
   import { browser } from '$app/environment';
   import { beforeNavigate, goto } from '$app/navigation';
   import type { InventoryAccess, InventoryPage } from './access';
-  import { priceInput } from './purchasing';
+  import { priceInput, trimQty } from './purchasing';
   import SupplierPicker from './SupplierPicker.svelte';
 
   /**
@@ -92,6 +94,8 @@
   let lines = $state<Line[]>([]);
   let loadingLines = $state(true);
   let loadError = $state<string | null>(null);
+  /** A line's item failed to load (not a 404): saving would drop it. */
+  let linesBlocked = $state(false);
   let touched = $state(false);
   let busy = $state(false);
   let saved = $state(false);
@@ -120,7 +124,7 @@
     const seeds = draft
       ? draft.lines.map((l) => ({
           id: l.inventoryItemId,
-          qty: l.quantity.replace(/\.?0+$/, ''),
+          qty: trimQty(l.quantity),
           unit: l.unit,
           price: priceInput(l.unitPrice),
         }))
@@ -130,27 +134,45 @@
       return;
     }
     let cancelled = false;
-    Promise.allSettled(seeds.map((s) => fetchInventoryItem(client, p.businessId, s.id))).then(
-      (results) => {
+    // Five at a time: an "Add to PO" from a full stock page is 25 items, and
+    // the API allows 15 requests a second.
+    void (async () => {
+      const results: PromiseSettledResult<InventoryItem>[] = [];
+      for (let i = 0; i < seeds.length; i += 5) {
+        const chunk = seeds.slice(i, i + 5);
+        results.push(
+          ...(await Promise.allSettled(
+            chunk.map((s) => fetchInventoryItem(client, p.businessId, s.id)),
+          )),
+        );
         if (cancelled) return;
-        const next: Line[] = [];
-        results.forEach((r, i) => {
-          if (r.status !== 'fulfilled' || !r.value.isActive) return;
-          const s = seeds[i]!;
-          next.push({
-            key: crypto.randomUUID(),
-            item: r.value,
-            qty: s.qty,
-            unit: s.unit ? matchUnit(r.value, s.unit) : defaultUnit(r.value),
-            price: s.price,
-          });
+      }
+      const next: Line[] = [];
+      let failed = false;
+      results.forEach((r, i) => {
+        if (r.status === 'rejected') {
+          if (!(r.reason instanceof ApiError && r.reason.status === 404)) failed = true;
+          return;
+        }
+        if (!r.value.isActive) return;
+        const s = seeds[i]!;
+        next.push({
+          key: crypto.randomUUID(),
+          item: r.value,
+          qty: s.qty,
+          unit: s.unit ? matchUnit(r.value, s.unit) : defaultUnit(r.value),
+          price: s.price,
         });
-        if (next.length < seeds.length)
-          loadError = 'Some items are archived or no longer in stock, so they were left off.';
-        lines = next;
-        loadingLines = false;
-      },
-    );
+      });
+      linesBlocked = failed;
+      loadError = failed
+        ? 'Some lines didn’t load. Reload the page before saving, or they’ll be left off the order.'
+        : next.length < seeds.length
+          ? 'Some items are archived or no longer in stock, so they were left off.'
+          : null;
+      lines = next;
+      loadingLines = false;
+    })();
     return () => {
       cancelled = true;
     };
@@ -213,8 +235,13 @@
         : null,
   );
   const sendSupplierError = $derived(supplierError);
+  const priceProblem = (l: Line) =>
+    l.price.trim() && !isPrice(l.price) ? 'Enter a price with up to 4 decimals.' : null;
   const valid = $derived(
-    lines.length > 0 && lines.every((l) => !qtyProblem(l)) && !!orderDate && !expectedError,
+    lines.length > 0 &&
+      lines.every((l) => !qtyProblem(l) && !priceProblem(l)) &&
+      !!orderDate &&
+      !expectedError,
   );
 
   function payloadLines() {
@@ -222,7 +249,7 @@
       inventoryItemId: l.item.id,
       quantity: qtyForWire(l.qty),
       unit: l.unit,
-      ...(access.seeCost && l.price.trim() ? { unitPrice: qtyForWire(l.price) } : {}),
+      ...(access.seeCost && l.price.trim() ? { unitPrice: priceForWire(l.price) } : {}),
     }));
   }
 
@@ -255,7 +282,7 @@
     supplierError = null;
     dateError = null;
     lineErrors = {};
-    if (!valid || busy) return;
+    if (!valid || busy || linesBlocked) return;
     if (send && !supplierId) {
       supplierError = 'Pick a supplier before sending.';
       return;
@@ -265,7 +292,10 @@
       let po: PurchaseOrder;
       if (draft) {
         po = await updatePurchaseOrder(client, p.businessId, draft.id, {
-          supplierId: supplierId || null,
+          // Only a changed supplier: an archived one already on the draft stays.
+          ...((supplierId || null) !== (draft.supplier?.id ?? null)
+            ? { supplierId: supplierId || null }
+            : {}),
           orderDate,
           expectedDate: expectedDate || null,
           notes: notes.trim() || null,
@@ -370,7 +400,8 @@
           {/each}
         </div>
       {:else}
-        {#if loadError}<Alert tone="warning">{loadError}</Alert>{/if}
+        {#if loadError}<Alert tone={linesBlocked ? 'destructive' : 'warning'}>{loadError}</Alert
+          >{/if}
         {#if lines.length}
           <ul class="@container divide-y border-y" aria-label="Lines">
             {#each lines as line, i (line.key)}
@@ -412,7 +443,11 @@
                   <Field.Error message={errs?.unit} />
                 </Field.Root>
                 {#if access.seeCost}
-                  <Field.Root class="@max-xl:col-span-2 @max-xl:row-start-3 @xl:col-auto">
+                  {@const pErr = touched ? priceProblem(line) : null}
+                  <Field.Root
+                    invalid={!!pErr}
+                    class="@max-xl:col-span-2 @max-xl:row-start-3 @xl:col-auto"
+                  >
                     <Field.Label class="sr-only"
                       >Price per {line.unit} of {line.item.name}</Field.Label
                     >
@@ -420,8 +455,10 @@
                       bind:value={line.price}
                       currency={p.currency}
                       placeholder="Avg cost"
+                      decimals={4}
                       class="text-right"
                     />
+                    <Field.Error message={pErr ?? undefined} />
                   </Field.Root>
                 {/if}
                 <IconButton
@@ -497,11 +534,14 @@
           : `${p.tenant}/inventory/purchase-orders`}
         class="mr-auto max-sm:hidden">Cancel</Button
       >
-      <Button type="submit" variant="outline" disabled={busy}>
-        {busy && !confirmSend ? 'Saving…' : 'Save as draft'}
-      </Button>
       <Button
-        disabled={busy}
+        type="submit"
+        variant="outline"
+        loading={busy && !confirmSend}
+        disabled={busy || linesBlocked}>Save as draft</Button
+      >
+      <Button
+        disabled={busy || linesBlocked}
         onclick={() => {
           touched = true;
           if (!valid) return;

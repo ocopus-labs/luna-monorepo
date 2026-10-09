@@ -5,7 +5,9 @@
     formatQuantity,
     invalidatePurchasing,
     inventoryKeys,
+    isPrice,
     previewReceive,
+    priceForWire,
     qtyForWire,
     receivePurchaseOrder,
     scaleBase,
@@ -32,7 +34,14 @@
     toast,
   } from '@ocopus/ui';
   import type { InventoryAccess, InventoryPage } from './access';
-  import { isPackUnit, poUnit, priceInput, receiveReasonLabel, samePrice, trimQty } from './purchasing';
+  import {
+    isPackUnit,
+    poUnit,
+    priceInput,
+    receiveReasonLabel,
+    samePrice,
+    trimQty,
+  } from './purchasing';
 
   /**
    * Receive a delivery (inventory-brief §5.7, D14), built for a tablet in the
@@ -116,16 +125,21 @@
     const d = drafts[l.id];
     if (!d) return null;
     if (entered(d) && toMilli(d.qty.trim()) === null) return 'Enter what the scale says.';
+    if (d.cost.trim() && !isPrice(d.cost)) return 'Enter a price with up to 4 decimals.';
     const v = previewOf(l);
     if (!v) return null;
-    if (v.refused) return `More than the ${rules.overMaxPct} % allowed. Raise the PO quantity first.`;
+    if (v.refused)
+      return `More than the ${rules.overMaxPct} % allowed. Raise the PO quantity first.`;
     if (v.needsReason && !d.reason) return 'Pick a reason.';
     if (v.needsReason && d.reason === 'other' && !d.note.trim()) return 'Say what happened.';
     return null;
   }
   const sending = $derived(openLines.filter((l) => entered(drafts[l.id]) || drafts[l.id]?.close));
   const problems = $derived(sending.map((l) => problemOf(l)).filter(Boolean));
-  const shortReasons = RECEIVE_SHORT_REASONS.map((r) => ({ value: r, label: receiveReasonLabel(r) }));
+  const shortReasons = RECEIVE_SHORT_REASONS.map((r) => ({
+    value: r,
+    label: receiveReasonLabel(r),
+  }));
   const overReasons = RECEIVE_OVER_REASONS.map((r) => ({ value: r, label: receiveReasonLabel(r) }));
 
   async function submit(event: SubmitEvent) {
@@ -147,7 +161,9 @@
         return {
           purchaseOrderItemId: l.id,
           receivedQuantity: entered(d) ? qtyForWire(d.qty) : 0,
-          ...(access.seeCost && cost && !samePrice(cost, l.unitPrice) ? { unitCost: qtyForWire(cost) } : {}),
+          ...(access.seeCost && cost && !samePrice(cost, l.unitPrice)
+            ? { unitCost: priceForWire(cost) }
+            : {}),
           ...(d.close && v?.verdict === 'short_closed' ? { closeShort: true } : {}),
           ...(v?.needsReason && d.reason ? { reasonCode: d.reason } : {}),
           ...(d.note.trim() ? { note: d.note.trim() } : {}),
@@ -186,7 +202,7 @@
 <Sheet.Root bind:open>
   <Sheet.Content side="right" class="flex w-[min(46rem,100%)] flex-col gap-0 p-0 max-sm:w-full">
     <form class="flex min-h-0 flex-1 flex-col" onsubmit={submit} novalidate>
-      <header class="flex flex-col gap-1 border-b px-6 pt-6 pb-4">
+      <Sheet.Header class="gap-1 border-b px-6 pt-6 pb-4">
         <Sheet.Title class="text-xl font-semibold tracking-tight text-foreground"
           >Receive {po.orderNumber}</Sheet.Title
         >
@@ -195,9 +211,15 @@
             ? rules.tolerancePct
             : 0} % closes the line.
         </Sheet.Description>
-      </header>
+      </Sheet.Header>
 
       <div class="min-h-0 flex-1 overflow-y-auto px-6">
+        {#if settings.isError}
+          <Alert tone="warning" class="mt-5"
+            >Couldn’t load your receiving rules, so the hints use the defaults (±2 %, up to +10 %).
+            The server still checks every line.</Alert
+          >
+        {/if}
         <ul class="divide-y" aria-label="Lines to receive">
           {#each openLines as l (l.id)}
             {@const d = drafts[l.id]}
@@ -219,7 +241,7 @@
                     access.seeCost ? 'sm:grid-cols-[minmax(0,1fr)_12rem]' : '',
                   )}
                 >
-                  <Field.Root invalid={!!problem && !v?.needsReason}>
+                  <Field.Root invalid={!!problem && !v?.needsReason && !problem.includes('price')}>
                     <Field.Label>Arrived ({unitOf(l)})</Field.Label>
                     <Input
                       bind:value={d.qty}
@@ -235,11 +257,25 @@
                         >= {formatQuantity(asBase, l.baseUnit, l.displayUnit)}</Field.Description
                       >
                     {/if}
+                    <Field.Error
+                      message={problem &&
+                      !v?.needsReason &&
+                      !v?.refused &&
+                      !problem.includes('price')
+                        ? problem
+                        : undefined}
+                    />
                   </Field.Root>
                   {#if access.seeCost}
-                    <Field.Root>
+                    <Field.Root invalid={!!problem?.includes('price')}>
                       <Field.Label>Price per {unitOf(l)}</Field.Label>
-                      <MoneyInput bind:value={d.cost} currency={p.currency} class="h-12 text-lg" />
+                      <MoneyInput
+                        bind:value={d.cost}
+                        currency={p.currency}
+                        decimals={4}
+                        class="h-12 text-lg"
+                      />
+                      <Field.Error message={problem?.includes('price') ? problem : undefined} />
                     </Field.Root>
                   {/if}
                 </div>
@@ -259,7 +295,9 @@
                         <Icon name="check-circle" size={16} />
                         <span
                           ><span class="font-medium tabular-nums"
-                            >{v.pct === '0.0' ? 'Exact' : `${v.pct.startsWith('−') ? '' : '+'}${v.pct} %`}</span
+                            >{v.pct === '0.0'
+                              ? 'Exact'
+                              : `${v.pct.startsWith('−') ? '' : '+'}${v.pct} %`}</span
                           > · within tolerance · line will close</span
                         >
                       </p>
@@ -267,8 +305,8 @@
                       <p class="flex items-center gap-2 text-sm text-info">
                         <Icon name="info" size={16} />
                         <span
-                          ><span class="font-medium tabular-nums">+{v.pct} % over</span> · accept with a
-                          reason</span
+                          ><span class="font-medium tabular-nums">+{v.pct} % over</span> · accept with
+                          a reason</span
                         >
                       </p>
                     {:else}
@@ -327,7 +365,7 @@
                 {:else if access.closeShort && l.variancePct}
                   <Button
                     variant="ghost"
-                    size="sm"
+                    size="touch"
                     class="self-start px-0 text-muted-foreground"
                     onclick={() => (d.close = true)}>Nothing more is coming: close short</Button
                   >
@@ -339,16 +377,11 @@
 
         <Field.Root class="border-t py-5">
           <Field.Label>Delivery note (optional)</Field.Label>
-          <Textarea
-            bind:value={note}
-            rows={2}
-            maxlength={500}
-            placeholder="Invoice 4471, van 2"
-          />
+          <Textarea bind:value={note} rows={2} maxlength={500} placeholder="Invoice 4471, van 2" />
         </Field.Root>
       </div>
 
-      <footer class="flex flex-col gap-3 border-t px-6 py-4">
+      <Sheet.Footer class="flex-col gap-3 border-t px-6 py-4 sm:flex-col sm:justify-start">
         {#if error}<Alert tone="destructive">{error}</Alert>{/if}
         <div class="flex items-center justify-between gap-3">
           <span class="text-sm text-muted-foreground tabular-nums" role="status">
@@ -356,12 +389,17 @@
           </span>
           <div class="flex gap-2">
             <Button variant="outline" size="touch" onclick={() => (open = false)}>Cancel</Button>
-            <Button type="submit" size="touch" disabled={busy || (touched && problems.length > 0)}>
-              <Icon name="delivery" size={16} />{busy ? 'Receiving…' : 'Receive'}
+            <Button
+              type="submit"
+              size="touch"
+              loading={busy}
+              disabled={touched && problems.length > 0}
+            >
+              {#if !busy}<Icon name="delivery" size={16} />{/if}Receive
             </Button>
           </div>
         </div>
-      </footer>
+      </Sheet.Footer>
     </form>
   </Sheet.Content>
 </Sheet.Root>

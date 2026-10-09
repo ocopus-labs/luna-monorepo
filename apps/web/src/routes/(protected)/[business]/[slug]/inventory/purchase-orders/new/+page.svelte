@@ -25,7 +25,9 @@
   const supplier = $derived(page.url.searchParams.get('supplier'));
 </script>
 
-<svelte:head><title>New purchase order · Inventory{p ? ` · ${p.businessName}` : ''}</title></svelte:head>
+<svelte:head
+  ><title>New purchase order · Inventory{p ? ` · ${p.businessName}` : ''}</title></svelte:head
+>
 
 {#if !p || !access}
   <!-- the tenant layout renders the outcome -->
@@ -59,13 +61,7 @@
           : 'Ask a manager or the owner to order it.'}
       />
     {:else}
-      <PoForm
-        page={p}
-        {access}
-        {client}
-        prefillItemIds={items}
-        prefillSupplierId={supplier}
-      />
+      <PoForm page={p} {access} {client} prefillItemIds={items} prefillSupplierId={supplier} />
     {/if}
   </div>
 {/if}

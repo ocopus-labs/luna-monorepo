@@ -231,7 +231,7 @@
     if (!p || exporting) return;
     exporting = true;
     try {
-      const blob = await exportInventoryCsv(client, p.businessId, { category, status });
+      const blob = await exportInventoryCsv(client, p.businessId, { category, status, kind, q });
       const name = `inventory-${dateKey(Date.now(), { timeZone: p.timezone })}.csv`;
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');

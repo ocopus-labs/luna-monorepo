@@ -189,3 +189,22 @@ export function compareQty(value: string, bound: string): -1 | 0 | 1 | null {
   if (a === null || b === null) return null;
   return a < b ? -1 : a > b ? 1 : 0;
 }
+
+/** Up to 4 decimal places: a supplier price per purchase unit (₹0.0425 per g). */
+const PRICE = /^\d+(?:\.\d{1,4})?$/;
+
+/**
+ * A price entry ("0.0425", "380") as the JSON number the PO DTOs take,
+ * exact to 4 dp. Throws on anything else, so validate first (`isPrice`).
+ * Quantities use {@link qtyForWire} (3 dp) instead.
+ */
+export function priceForWire(value: string): number {
+  const v = value.trim();
+  if (!PRICE.test(v)) throw new RangeError(`Not a price: ${value}`);
+  return Number(v);
+}
+
+/** Whether a typed price is a decimal with at most 4 places. */
+export function isPrice(value: string): boolean {
+  return PRICE.test(value.trim());
+}

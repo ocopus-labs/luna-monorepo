@@ -15,6 +15,7 @@
     savePrepRecipe,
     toMilli,
     toPresentedError,
+    toSectionState,
     unitCostLabel,
     type InventoryItem,
     type PolicyClient,
@@ -24,6 +25,7 @@
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
   import { Alert, Button, ConfirmDialog, Dialog, Skeleton, toast } from '@ocopus/ui';
   import RecipeLines from '$lib/catalog/recipe/RecipeLines.svelte';
+  import SectionView from '$lib/section/SectionView.svelte';
   import QtyUnitField from './QtyUnitField.svelte';
 
   /**
@@ -58,6 +60,8 @@
     queryFn: () => fetchPrepRecipe(client, businessId, item.id),
     enabled: open,
   }));
+  // A missing recipe is a valid start (a new one), never "empty".
+  const recipeSection = $derived(toSectionState(recipeQ, { isEmpty: () => false }));
 
   let lines = $state<RecipeLineDraft[]>([]);
   let yieldQty = $state('');
@@ -158,69 +162,74 @@
         </Dialog.Description>
       </Dialog.Header>
 
-      {#if recipeQ.isPending}
-        <div class="flex flex-col gap-3" aria-busy="true">
-          <Skeleton class="h-12 w-56" />
-          {#each [0, 1, 2] as i (i)}<Skeleton class="h-11 w-full" />{/each}
-        </div>
-      {:else if recipeQ.isError}
-        <Alert tone="destructive">
-          Couldn’t load the recipe. {toPresentedError(recipeQ.error).message}
-          <Button variant="link" class="px-1" onclick={() => recipeQ.refetch()}>Retry</Button>
-        </Alert>
-      {:else}
-        {#if readOnly}
-          <p class="text-sm text-foreground tabular-nums">
-            {r
-              ? `One batch makes ${formatQuantity(r.yieldBase, item.baseUnit, item.displayUnit)}`
-              : 'No recipe yet.'}
-          </p>
-        {:else}
-          <div class="max-w-sm">
-            <QtyUnitField
-              label="One batch makes"
-              bind:qty={yieldQty}
-              bind:unit={yieldUnit}
-              {units}
-              required
-              error={yieldError}
-            />
+      <SectionView
+        state={recipeSection}
+        noun="the recipe"
+        level={3}
+        onRetry={() => recipeQ.refetch()}
+        retrying={recipeQ.isFetching}
+      >
+        {#snippet loading()}
+          <div class="flex flex-col gap-3">
+            <Skeleton class="h-12 w-56" />
+            {#each [0, 1, 2] as i (i)}<Skeleton class="h-11 w-full" />{/each}
           </div>
-        {/if}
-
-        <section aria-labelledby="made-h" class="flex flex-col gap-2">
-          <div class="flex items-baseline justify-between gap-3">
-            <h3 id="made-h" class="text-sm font-medium text-foreground">Made from</h3>
-            {#if seeCost && r?.batchCost}
-              <span class="text-sm text-muted-foreground tabular-nums"
-                >{formatMoney(r.batchCost, currency)} a batch · {unitCostLabel(
-                  r.plannedUnitCostBase ?? null,
-                  item.displayUnit,
-                  item.baseUnit,
-                  currency,
-                )}</span
-              >
-            {/if}
-          </div>
-          <RecipeLines
-            bind:lines
-            {businessId}
-            {currency}
-            label="{item.name} ingredients"
-            {readOnly}
-            {seeCost}
-            {errors}
-            emptyText={readOnly
-              ? 'No ingredients yet.'
-              : 'No ingredients yet. Add what goes into one batch.'}
-          />
-          {#if seeCost && r && !readOnly}
-            <p class="text-xs text-muted-foreground">
-              Costs are at today’s average and update when you save.
+        {/snippet}
+        {#snippet empty()}{/snippet}
+        {#snippet data()}
+          {#if readOnly}
+            <p class="text-sm text-foreground tabular-nums">
+              {r
+                ? `One batch makes ${formatQuantity(r.yieldBase, item.baseUnit, item.displayUnit)}`
+                : 'No recipe yet.'}
             </p>
+          {:else}
+            <div class="max-w-sm">
+              <QtyUnitField
+                label="One batch makes"
+                bind:qty={yieldQty}
+                bind:unit={yieldUnit}
+                {units}
+                required
+                error={yieldError}
+              />
+            </div>
           {/if}
-        </section>
-      {/if}
+
+          <section aria-labelledby="made-h" class="flex flex-col gap-2">
+            <div class="flex items-baseline justify-between gap-3">
+              <h3 id="made-h" class="text-sm font-medium text-foreground">Made from</h3>
+              {#if seeCost && r?.batchCost}
+                <span class="text-sm text-muted-foreground tabular-nums"
+                  >{formatMoney(r.batchCost, currency)} a batch · {unitCostLabel(
+                    r.plannedUnitCostBase ?? null,
+                    item.displayUnit,
+                    item.baseUnit,
+                    currency,
+                  )}</span
+                >
+              {/if}
+            </div>
+            <RecipeLines
+              bind:lines
+              {businessId}
+              {currency}
+              label="{item.name} ingredients"
+              {readOnly}
+              {seeCost}
+              {errors}
+              emptyText={readOnly
+                ? 'No ingredients yet.'
+                : 'No ingredients yet. Add what goes into one batch.'}
+            />
+            {#if seeCost && r && !readOnly}
+              <p class="text-xs text-muted-foreground">
+                Costs are at today’s average and update when you save.
+              </p>
+            {/if}
+          </section>
+        {/snippet}
+      </SectionView>
 
       {#if error}<Alert tone="destructive">{error}</Alert>{/if}
 
@@ -235,8 +244,8 @@
             >{readOnly ? 'Close' : 'Cancel'}</Button
           >
           {#if !readOnly}
-            <Button disabled={busy || recipeQ.isPending} onclick={() => save()}
-              >{busy ? 'Saving…' : 'Save recipe'}</Button
+            <Button loading={busy} disabled={recipeQ.isPending} onclick={() => save()}
+              >Save recipe</Button
             >
           {/if}
         </span>

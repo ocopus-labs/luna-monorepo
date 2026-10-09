@@ -17,6 +17,7 @@
     scaleBase,
     toMilli,
     toPresentedError,
+    toSectionState,
     type InventoryItem,
     type PolicyClient,
   } from '@ocopus/client-core';
@@ -32,6 +33,7 @@
     Textarea,
     toast,
   } from '@ocopus/ui';
+  import SectionView from '$lib/section/SectionView.svelte';
   import QtyUnitField from './QtyUnitField.svelte';
 
   /**
@@ -97,6 +99,7 @@
     formatQuantity(base, b, d);
 
   const recipe = $derived(recipeQ.data);
+  const recipeSection = $derived(toSectionState(recipeQ, { isEmpty: (d) => !d }));
   const batchesOk = $derived.by(() => {
     const m = toMilli(batches.trim());
     return /^\d+(\.\d{1,3})?$/.test(batches.trim()) && m !== null && m > 0n && m <= 100_000n;
@@ -162,7 +165,7 @@
         error = e.message;
         touched = true;
       } else if (e instanceof ApiError && e.code === 'PREP_RECIPE_MISSING') {
-        error = `${item.name} has no recipe yet. Add what one batch is made from first.`;
+        error = e.message;
       } else if (e instanceof ApiError && e.code === 'STOCK_UNTRACKED') {
         error = `${item.name} doesn’t track stock. Turn tracking on in its item form first.`;
       } else {
@@ -190,109 +193,112 @@
         </Dialog.Description>
       </Dialog.Header>
 
-      {#if recipeQ.isPending}
-        <div class="flex flex-col gap-3" aria-busy="true">
-          <Skeleton class="h-12 w-40" />
-          {#each [0, 1, 2] as i (i)}<Skeleton class="h-5 w-full" />{/each}
-        </div>
-      {:else if recipeQ.isError}
-        <Alert tone="destructive">
-          Couldn’t load the recipe. {toPresentedError(recipeQ.error).message}
-          <Button variant="link" class="px-1" onclick={() => recipeQ.refetch()}>Retry</Button>
-        </Alert>
-      {:else if !recipe}
-        <Alert tone="warning"
-          >{item.name} has no recipe yet. Add what one batch is made from before producing it.</Alert
-        >
-      {:else}
-        <Field.Root invalid={!!batchesError} required class="max-w-48">
-          <Field.Label>Batches</Field.Label>
-          <Input
-            bind:value={batches}
-            inputmode="decimal"
-            autocomplete="off"
-            class="h-12 text-lg tabular-nums"
-          />
-          <Field.Description
-            >{planned
-              ? `Makes ${show(planned)} by the recipe`
-              : '×1 is one recipe'}</Field.Description
+      <SectionView
+        state={recipeSection}
+        noun="the recipe"
+        level={3}
+        onRetry={() => recipeQ.refetch()}
+        retrying={recipeQ.isFetching}
+      >
+        {#snippet loading()}
+          <div class="flex flex-col gap-3">
+            <Skeleton class="h-12 w-40" />
+            {#each [0, 1, 2] as i (i)}<Skeleton class="h-5 w-full" />{/each}
+          </div>
+        {/snippet}
+        {#snippet empty()}
+          <Alert tone="warning"
+            >{item.name} has no recipe yet. Add what one batch is made from before producing it.</Alert
           >
-          <Field.Error message={batchesError ?? undefined} />
-        </Field.Root>
+        {/snippet}
+        {#snippet data()}
+          <Field.Root invalid={!!batchesError} required class="max-w-48">
+            <Field.Label>Batches</Field.Label>
+            <Input
+              bind:value={batches}
+              inputmode="decimal"
+              autocomplete="off"
+              class="h-12 text-lg tabular-nums"
+            />
+            <Field.Description
+              >{planned
+                ? `Makes ${show(planned)} by the recipe`
+                : '×1 is one recipe'}</Field.Description
+            >
+            <Field.Error message={batchesError ?? undefined} />
+          </Field.Root>
 
-        <section aria-labelledby="takes-h" class="flex flex-col gap-1">
-          <h3 id="takes-h" class="text-sm font-medium text-foreground">Takes from stock</h3>
-          <ul class="divide-y border-y text-sm">
-            {#each lines as l (l.inventoryItemId)}
-              <li class="flex items-start justify-between gap-3 py-2.5">
-                <span class="flex min-w-0 flex-col gap-0.5">
-                  <span class="truncate font-medium text-foreground">{l.name}</span>
-                  <span class="text-xs text-muted-foreground tabular-nums">
-                    {#if !l.trackStock}
-                      Not tracked: costed, never moved
-                    {:else}
-                      {show(l.stockBase, l.baseUnit, l.displayUnit)} on hand
+          <section aria-labelledby="takes-h" class="flex flex-col gap-1">
+            <h3 id="takes-h" class="text-sm font-medium text-foreground">Takes from stock</h3>
+            <ul class="divide-y border-y text-sm">
+              {#each lines as l (l.inventoryItemId)}
+                <li class="flex items-start justify-between gap-3 py-2.5">
+                  <span class="flex min-w-0 flex-col gap-0.5">
+                    <span class="truncate font-medium text-foreground">{l.name}</span>
+                    <span class="text-xs text-muted-foreground tabular-nums">
+                      {#if !l.trackStock}
+                        Not tracked: costed, never moved
+                      {:else}
+                        {show(l.stockBase, l.baseUnit, l.displayUnit)} on hand
+                      {/if}
+                    </span>
+                    {#if l.short}
+                      <span class="text-xs text-warning-soft-foreground"
+                        >Stock would go below zero; count it later.</span
+                      >
                     {/if}
                   </span>
-                  {#if l.short}
-                    <span class="text-xs text-warning-soft-foreground"
-                      >Stock would go below zero; count it later.</span
+                  <span class="flex shrink-0 items-center gap-2 tabular-nums">
+                    {#if l.short}<Badge tone="warning">Short</Badge>{/if}
+                    <span class="font-medium text-foreground"
+                      >{l.take ? show(l.take, l.baseUnit, l.displayUnit) : '—'}</span
                     >
-                  {/if}
-                </span>
-                <span class="flex shrink-0 items-center gap-2 tabular-nums">
-                  {#if l.short}<Badge tone="warning">Short</Badge>{/if}
-                  <span class="font-medium text-foreground"
-                    >{l.take ? show(l.take, l.baseUnit, l.displayUnit) : '—'}</span
-                  >
-                </span>
-              </li>
-            {/each}
-          </ul>
-        </section>
+                  </span>
+                </li>
+              {/each}
+            </ul>
+          </section>
 
-        <QtyUnitField
-          label="Actual yield"
-          bind:qty={actual}
-          bind:unit
-          {units}
-          touch
-          error={actualError}
-          description={planned
-            ? `Leave it empty if it came out at ${show(planned)}.`
-            : 'What came out of the pot, as measured.'}
-        />
-        {#if yieldCheck}
-          <p class="text-sm text-muted-foreground tabular-nums" role="status">
-            {#if yieldCheck.outside}
-              <Badge tone="warning">Outside ±{tolerance} %</Badge>
-              <span class="ml-1">{yieldCheck.pct} % against the recipe. Add a note.</span>
-            {:else}
-              <Badge tone="success">Within ±{tolerance} %</Badge>
-              <span class="ml-1">{yieldCheck.pct} % against the recipe.</span>
-            {/if}
-          </p>
-        {/if}
-        <Field.Root invalid={!!noteError} required={!!yieldCheck?.outside}>
-          <Field.Label>Note{yieldCheck?.outside ? '' : ' (optional)'}</Field.Label>
-          <Textarea
-            bind:value={note}
-            rows={2}
-            maxlength={500}
-            placeholder={yieldCheck?.outside ? 'Reduced longer' : ''}
+          <QtyUnitField
+            label="Actual yield"
+            bind:qty={actual}
+            bind:unit
+            {units}
+            touch
+            error={actualError}
+            description={planned
+              ? `Leave it empty if it came out at ${show(planned)}.`
+              : 'What came out of the pot, as measured.'}
           />
-          <Field.Error message={noteError ?? undefined} />
-        </Field.Root>
-      {/if}
+          {#if yieldCheck}
+            <p class="text-sm text-muted-foreground tabular-nums" role="status">
+              {#if yieldCheck.outside}
+                <Badge tone="warning">Outside ±{tolerance} %</Badge>
+                <span class="ml-1">{yieldCheck.pct} % against the recipe. Add a note.</span>
+              {:else}
+                <Badge tone="success">Within ±{tolerance} %</Badge>
+                <span class="ml-1">{yieldCheck.pct} % against the recipe.</span>
+              {/if}
+            </p>
+          {/if}
+          <Field.Root invalid={!!noteError} required={!!yieldCheck?.outside}>
+            <Field.Label>Note{yieldCheck?.outside ? '' : ' (optional)'}</Field.Label>
+            <Textarea
+              bind:value={note}
+              rows={2}
+              maxlength={500}
+              placeholder={yieldCheck?.outside ? 'Reduced longer' : ''}
+            />
+            <Field.Error message={noteError ?? undefined} />
+          </Field.Root>
+        {/snippet}
+      </SectionView>
 
       {#if error}<Alert tone="destructive">{error}</Alert>{/if}
 
       <Dialog.Footer>
         <Button variant="outline" size="touch" onclick={() => (open = false)}>Cancel</Button>
-        <Button type="submit" size="touch" disabled={busy || !recipe}>
-          {busy ? 'Saving…' : 'Produce'}
-        </Button>
+        <Button type="submit" size="touch" loading={busy} disabled={!recipe}>Produce</Button>
       </Dialog.Footer>
     </form>
   </Dialog.Content>

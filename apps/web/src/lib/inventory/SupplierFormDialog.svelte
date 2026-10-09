@@ -205,9 +205,7 @@
         <Field.Root invalid={!!taxError}>
           <Field.Label>GSTIN</Field.Label>
           <Input
-            bind:value={
-              () => taxId, (v) => ((taxId = v.toUpperCase()), (taxServerError = null))
-            }
+            bind:value={() => taxId, (v) => ((taxId = v.toUpperCase()), (taxServerError = null))}
             maxlength={15}
             autocomplete="off"
             class="font-mono uppercase"
@@ -223,9 +221,7 @@
       {#if error}<Alert tone="destructive">{error}</Alert>{/if}
       <Dialog.Footer>
         <Button variant="outline" onclick={() => (open = false)}>Cancel</Button>
-        <Button type="submit" disabled={busy}
-          >{busy ? 'Saving…' : supplier ? 'Save supplier' : 'Add supplier'}</Button
-        >
+        <Button type="submit" loading={busy}>{supplier ? 'Save supplier' : 'Add supplier'}</Button>
       </Dialog.Footer>
     </form>
   </Dialog.Content>

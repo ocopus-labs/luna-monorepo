@@ -376,10 +376,13 @@ export function previewReceive(input: {
   const ordered = toMilli(input.orderedBase);
   const before = toMilli(input.receivedBase);
   const q = toMilli(input.qty);
-  const f = toMilli(input.factorBase);
+  const f = toMicro(input.factorBase);
   if (ordered === null || before === null || q === null || f === null || q < 0n || ordered <= 0n)
     return null;
-  const total = before + (q * f) / 1000n;
+  // qty (milli) × factor (micro) = base in 1e-9; round half-up to milli,
+  // as the server's roundQty(qty × factor) does.
+  const raw = q * f;
+  const total = before + (raw + 500_000n) / 1_000_000n;
   const diff = total - ordered;
   const absDiff = diff < 0n ? -diff : diff;
   // Basis points (1 bp = 0.01 %) of the ordered quantity, compared exactly.
@@ -438,4 +441,15 @@ function signedPct(diff: bigint, of: bigint): string {
   const s = tenths.toString().padStart(2, '0');
   const body = `${s.slice(0, -1)}.${s.slice(-1)}`;
   return diff < 0n && body !== '0.0' ? `−${body}` : body;
+}
+
+/** A decimal string → millionths (bigint), half-up past 6 dp (pack factors). */
+function toMicro(value: string): bigint | null {
+  const m = /^(\d+)(?:\.(\d+))?$/.exec(value.trim());
+  if (!m) return null;
+  const [, int, frac = ''] = m;
+  const digits = (frac + '0000000').slice(0, 7);
+  let micro = BigInt(int!) * 1_000_000n + BigInt(digits.slice(0, 6));
+  if (Number(digits[6]) >= 5) micro += 1n;
+  return micro;
 }

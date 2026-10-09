@@ -183,7 +183,7 @@
                 {#if d.supplier}
                   <Button
                     variant="link"
-                    class="h-auto px-0 text-[0.875rem] text-foreground"
+                    class="h-auto min-h-11 px-0 text-[0.875rem] text-foreground"
                     href={`${p.tenant}/inventory/suppliers?supplier=${d.supplier.id}`}
                     >{d.supplier.name}</Button
                   >{#if d.supplier.status === 'inactive'}
@@ -301,7 +301,9 @@
                           >
                         {/if}
                       </td>
-                      <td class="py-3 pr-3 text-right whitespace-nowrap text-foreground tabular-nums">
+                      <td
+                        class="py-3 pr-3 text-right whitespace-nowrap text-foreground tabular-nums"
+                      >
                         {formatQuantity(l.receivedBase, l.baseUnit, l.displayUnit)}
                         {#if l.variancePct}
                           <span class="block text-xs text-muted-foreground"
@@ -312,14 +314,17 @@
                       <td
                         class="py-3 pr-3 text-right whitespace-nowrap text-muted-foreground tabular-nums max-lg:hidden"
                       >
-                        {l.closed ? '—' : formatQuantity(l.remainingBase, l.baseUnit, l.displayUnit)}
+                        {l.closed
+                          ? '—'
+                          : formatQuantity(l.remainingBase, l.baseUnit, l.displayUnit)}
                       </td>
                       {#if access.seeCost}
                         <td
                           class="py-3 pr-3 text-right whitespace-nowrap text-muted-foreground tabular-nums max-lg:hidden"
                           >{money(l.unitPrice)} / {poUnit(l)}</td
                         >
-                        <td class="py-3 pr-3 text-right whitespace-nowrap text-foreground tabular-nums"
+                        <td
+                          class="py-3 pr-3 text-right whitespace-nowrap text-foreground tabular-nums"
                           >{money(l.lineTotal)}</td
                         >
                       {/if}
@@ -350,9 +355,7 @@
                       {formatQuantity(l.receivedBase, l.baseUnit, l.displayUnit)} of {trimQty(
                         l.quantity,
                       )}
-                      {poUnit(l)}{access.seeCost && l.lineTotal
-                        ? ` · ${money(l.lineTotal)}`
-                        : ''}
+                      {poUnit(l)}{access.seeCost && l.lineTotal ? ` · ${money(l.lineTotal)}` : ''}
                     </span>
                     {#if l.closeReason}
                       <span class="text-xs text-muted-foreground"
@@ -408,7 +411,9 @@
                                 ? ` · ${receiveReasonLabel(rl.reasonCode)}`
                                 : ''}</span
                             >
-                            <Badge tone={VERDICT_TONE[rl.verdict]}>{VERDICT_LABELS[rl.verdict]}</Badge>
+                            <Badge tone={VERDICT_TONE[rl.verdict]}
+                              >{VERDICT_LABELS[rl.verdict]}</Badge
+                            >
                           </span>
                         </li>
                       {/each}

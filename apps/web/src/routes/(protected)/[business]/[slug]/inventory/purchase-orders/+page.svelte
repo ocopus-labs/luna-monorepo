@@ -110,7 +110,9 @@
   const total = $derived(orders.data?.total ?? 0);
 </script>
 
-<svelte:head><title>Purchase orders · Inventory{p ? ` · ${p.businessName}` : ''}</title></svelte:head>
+<svelte:head
+  ><title>Purchase orders · Inventory{p ? ` · ${p.businessName}` : ''}</title></svelte:head
+>
 
 {#snippet supplierName(po: PurchaseOrder)}
   {#if po.supplier}
@@ -265,7 +267,8 @@
                       >
                         <span>{po.orderNumber}</span>
                         {#if po.source === 'auto_reorder'}
-                          <span class="text-xs font-normal text-muted-foreground">Auto-reorder</span>
+                          <span class="text-xs font-normal text-muted-foreground">Auto-reorder</span
+                          >
                         {/if}
                       </Button>
                     </td>
@@ -340,8 +343,7 @@
                   variant="outline"
                   size="sm"
                   disabled={pageNo <= 1}
-                  href={pageHref(pageNo - 1)}
-                  ><Icon name="chevron-left" size={16} />Previous</Button
+                  href={pageHref(pageNo - 1)}><Icon name="chevron-left" size={16} />Previous</Button
                 >
                 <Button
                   variant="outline"

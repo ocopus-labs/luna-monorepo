@@ -94,6 +94,8 @@
     queryFn: () => fetchPurchaseOrders(client, p!.businessId, { supplierId: openId!, limit: 10 }),
     enabled: !!p && !!openId && openId !== 'new' && !!access?.purchaseOrders,
   }));
+  const oneSection = $derived(toSectionState(one, { isEmpty: () => false }));
+  const posSection = $derived(toSectionState(pos, { isEmpty: (d) => d.orders.length === 0 }));
 
   function setParams(next: Record<string, string | null>) {
     const url = new URL(page.url);
@@ -221,7 +223,12 @@
   />
 {:else}
   <div class="flex flex-col gap-8 pb-24 sm:pb-8">
-    <InventoryHeader page={p} {access} current="suppliers" lead="Who you buy from, and how to reach them.">
+    <InventoryHeader
+      page={p}
+      {access}
+      current="suppliers"
+      lead="Who you buy from, and how to reach them."
+    >
       {#snippet actions()}
         {#if access.manageSuppliers}
           <Button
@@ -416,191 +423,201 @@
     }}
   >
     <Sheet.Content side="right" class="flex w-[min(30rem,100%)] flex-col gap-0 p-0 max-sm:w-full">
-      {#if one.isPending}
-        <div class="flex flex-col gap-3 p-6">
-          <Sheet.Title class="sr-only">Loading the supplier…</Sheet.Title>
-          <Skeleton class="h-7 w-48" /><Skeleton class="h-4 w-32" /><Skeleton
-            class="mt-6 h-24 w-full"
-          />
-        </div>
-      {:else if one.isError}
-        <div class="flex flex-col gap-4 p-6">
-          <Sheet.Title class="text-xl font-semibold">Supplier</Sheet.Title>
-          <Alert tone="destructive">{toPresentedError(one.error).message}</Alert>
-          <Button variant="outline" class="self-start" onclick={() => one.refetch()}>Retry</Button>
-        </div>
-      {:else if one.data}
-        {@const s = one.data}
-        <header class="flex flex-col gap-1 border-b px-6 pt-6 pb-5">
-          <div class="flex flex-wrap items-center gap-2 pr-10">
-            <Sheet.Title class="text-xl font-semibold tracking-tight text-foreground"
-              >{s.name}</Sheet.Title
-            >
-            {#if s.status === 'inactive'}<Badge tone="neutral">Archived</Badge>{/if}
+      {#if !one.data}<Sheet.Title class="sr-only">Supplier</Sheet.Title>{/if}
+      <SectionView
+        state={oneSection}
+        noun="the supplier"
+        level={3}
+        onRetry={() => one.refetch()}
+        retrying={one.isFetching}
+      >
+        {#snippet loading()}
+          <div class="flex flex-col gap-3 p-6">
+            <Skeleton class="h-7 w-48" /><Skeleton class="h-4 w-32" /><Skeleton
+              class="mt-6 h-24 w-full"
+            />
           </div>
-          <Sheet.Description class="text-sm text-muted-foreground"
-            >{s.purchaseOrderCount} purchase order{s.purchaseOrderCount === 1
-              ? ''
-              : 's'}</Sheet.Description
-          >
-          {#if access.manageSuppliers || access.managePurchasing}
-            <div class="mt-3 flex flex-wrap gap-2">
-              {#if access.managePurchasing && s.status === 'active'}
-                <Button
-                  size="sm"
-                  href={`${p.tenant}/inventory/purchase-orders/new?supplier=${s.id}`}
-                  ><Icon name="plus" size={16} />New PO</Button
-                >
-              {/if}
-              {#if access.manageSuppliers}
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onclick={() => {
-                    editing = s;
-                    formOpen = true;
-                  }}><Icon name="edit" size={16} />Edit</Button
-                >
-                {#if s.status === 'active'}
+        {/snippet}
+        {#snippet empty()}{/snippet}
+        {#snippet data(s)}
+          <header class="flex flex-col gap-1 border-b px-6 pt-6 pb-5">
+            <div class="flex flex-wrap items-center gap-2 pr-10">
+              <Sheet.Title class="text-xl font-semibold tracking-tight text-foreground"
+                >{s.name}</Sheet.Title
+              >
+              {#if s.status === 'inactive'}<Badge tone="neutral">Archived</Badge>{/if}
+            </div>
+            <Sheet.Description class="text-sm text-muted-foreground"
+              >{s.purchaseOrderCount} purchase order{s.purchaseOrderCount === 1
+                ? ''
+                : 's'}</Sheet.Description
+            >
+            {#if access.manageSuppliers || access.managePurchasing}
+              <div class="mt-3 flex flex-wrap gap-2">
+                {#if access.managePurchasing && s.status === 'active'}
                   <Button
                     size="sm"
-                    variant="outline"
-                    disabled={busy}
-                    onclick={() => setStatus(s, 'inactive')}>Archive</Button
-                  >
-                {:else}
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={busy}
-                    onclick={() => setStatus(s, 'active')}>Restore</Button
+                    href={`${p.tenant}/inventory/purchase-orders/new?supplier=${s.id}`}
+                    ><Icon name="plus" size={16} />New PO</Button
                   >
                 {/if}
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  class="text-destructive"
-                  disabled={busy}
-                  onclick={() => (confirmDelete = true)}>Delete</Button
-                >
-              {/if}
-            </div>
-          {/if}
-        </header>
-        <div class="min-h-0 flex-1 divide-y overflow-y-auto px-6">
-          {#if sheetError}
-            <div class="py-4">
-              <Alert tone="destructive">
-                {sheetError}
-                {#snippet actions()}
-                  {#if offerArchive && s.status === 'active'}
-                    <Button size="sm" variant="outline" onclick={() => setStatus(s, 'inactive')}
-                      >Archive instead</Button
+                {#if access.manageSuppliers}
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onclick={() => {
+                      editing = s;
+                      formOpen = true;
+                    }}><Icon name="edit" size={16} />Edit</Button
+                  >
+                  {#if s.status === 'active'}
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={busy}
+                      onclick={() => setStatus(s, 'inactive')}>Archive</Button
+                    >
+                  {:else}
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={busy}
+                      onclick={() => setStatus(s, 'active')}>Restore</Button
                     >
                   {/if}
-                {/snippet}
-              </Alert>
-            </div>
-          {/if}
-          <section aria-labelledby="sup-contact" class="py-4">
-            <h3 id="sup-contact" class="mb-1 text-sm font-semibold text-foreground">Contact</h3>
-            <dl class="divide-y">
-              {@render row('Person', s.contactPerson)}
-              <div class="grid grid-cols-[8rem_minmax(0,1fr)] gap-3 py-2.5 text-sm">
-                <dt class="text-muted-foreground">Phone</dt>
-                <dd>
-                  {#if s.phone}
-                    <Button
-                      variant="link"
-                      class="h-auto px-0 text-sm text-foreground tabular-nums"
-                      href={`tel:${s.phone}`}>{s.phone}</Button
-                    >
-                  {:else}<span class="text-muted-foreground">—</span>{/if}
-                </dd>
-              </div>
-              <div class="grid grid-cols-[8rem_minmax(0,1fr)] gap-3 py-2.5 text-sm">
-                <dt class="text-muted-foreground">Email</dt>
-                <dd class="min-w-0">
-                  {#if s.email}
-                    <Button
-                      variant="link"
-                      class="h-auto max-w-full truncate px-0 text-sm text-foreground"
-                      href={`mailto:${s.email}`}>{s.email}</Button
-                    >
-                  {:else}<span class="text-muted-foreground">—</span>{/if}
-                </dd>
-              </div>
-              {@render row('Address', s.address)}
-            </dl>
-          </section>
-          <section aria-labelledby="sup-terms" class="py-4">
-            <h3 id="sup-terms" class="mb-1 text-sm font-semibold text-foreground">Terms</h3>
-            <dl class="divide-y">
-              {@render row('Supplies', s.categories.length ? cats(s) : null)}
-              {@render row('Payment terms', s.paymentTerms)}
-              {@render row('GSTIN', s.taxId, true)}
-              {@render row('Notes', s.notes)}
-            </dl>
-          </section>
-          {#if access.purchaseOrders}
-            <section aria-labelledby="sup-pos" class="py-4">
-              <div class="mb-2 flex items-baseline justify-between gap-3">
-                <h3 id="sup-pos" class="text-sm font-semibold text-foreground">Purchase orders</h3>
-                {#if s.purchaseOrderCount > 10}
                   <Button
-                    variant="link"
                     size="sm"
-                    class="px-0"
-                    href={`${p.tenant}/inventory/purchase-orders?status=all&supplier=${s.id}`}
-                    >All {s.purchaseOrderCount}</Button
+                    variant="destructive-ghost"
+                    disabled={busy}
+                    onclick={() => (confirmDelete = true)}>Delete</Button
                   >
                 {/if}
               </div>
-              {#if pos.isPending}
-                <Skeleton class="h-16 w-full" />
-              {:else if pos.isError}
-                <p class="text-sm text-muted-foreground">Couldn’t load its purchase orders.</p>
-              {:else if !pos.data?.orders.length}
-                <p class="text-sm text-muted-foreground">No purchase orders yet.</p>
-              {:else}
-                <ul class="divide-y">
-                  {#each pos.data.orders as o (o.id)}
-                    <li>
-                      <Button
-                        variant="ghost"
-                        href={`${p.tenant}/inventory/purchase-orders/${o.id}`}
-                        class="h-auto min-h-11 w-full justify-between gap-3 rounded-none px-0 py-2 text-left font-normal"
+            {/if}
+          </header>
+          <div class="min-h-0 flex-1 divide-y overflow-y-auto px-6">
+            {#if sheetError}
+              <div class="py-4">
+                <Alert tone="destructive">
+                  {sheetError}
+                  {#snippet actions()}
+                    {#if offerArchive && s.status === 'active'}
+                      <Button size="sm" variant="outline" onclick={() => setStatus(s, 'inactive')}
+                        >Archive instead</Button
                       >
-                        <span class="flex flex-col">
-                          <span class="text-sm font-medium text-foreground tabular-nums"
-                            >{o.orderNumber}</span
-                          >
-                          <span class="text-xs text-muted-foreground tabular-nums"
-                            >{formatDateKey(o.orderDate)}{access.seeCost && o.totalAmount
-                              ? ` · ${formatMoney(o.totalAmount, p.currency)}`
-                              : ''}</span
-                          >
-                        </span>
-                        <Badge tone={PO_STATUS_TONE[o.status]}>{poStatusLabel(o.status)}</Badge>
-                      </Button>
-                    </li>
-                  {/each}
-                </ul>
-              {/if}
+                    {/if}
+                  {/snippet}
+                </Alert>
+              </div>
+            {/if}
+            <section aria-labelledby="sup-contact" class="py-4">
+              <h3 id="sup-contact" class="mb-1 text-sm font-semibold text-foreground">Contact</h3>
+              <dl class="divide-y">
+                {@render row('Person', s.contactPerson)}
+                <div class="grid grid-cols-[8rem_minmax(0,1fr)] gap-3 py-2.5 text-sm">
+                  <dt class="text-muted-foreground">Phone</dt>
+                  <dd>
+                    {#if s.phone}
+                      <Button
+                        variant="link"
+                        class="h-auto min-h-11 px-0 text-sm text-foreground tabular-nums"
+                        href={`tel:${s.phone}`}>{s.phone}</Button
+                      >
+                    {:else}<span class="text-muted-foreground">—</span>{/if}
+                  </dd>
+                </div>
+                <div class="grid grid-cols-[8rem_minmax(0,1fr)] gap-3 py-2.5 text-sm">
+                  <dt class="text-muted-foreground">Email</dt>
+                  <dd class="min-w-0">
+                    {#if s.email}
+                      <Button
+                        variant="link"
+                        class="h-auto min-h-11 max-w-full truncate px-0 text-sm text-foreground"
+                        href={`mailto:${s.email}`}>{s.email}</Button
+                      >
+                    {:else}<span class="text-muted-foreground">—</span>{/if}
+                  </dd>
+                </div>
+                {@render row('Address', s.address)}
+              </dl>
             </section>
-          {/if}
-        </div>
+            <section aria-labelledby="sup-terms" class="py-4">
+              <h3 id="sup-terms" class="mb-1 text-sm font-semibold text-foreground">Terms</h3>
+              <dl class="divide-y">
+                {@render row('Supplies', s.categories.length ? cats(s) : null)}
+                {@render row('Payment terms', s.paymentTerms)}
+                {@render row('GSTIN', s.taxId, true)}
+                {@render row('Notes', s.notes)}
+              </dl>
+            </section>
+            {#if access.purchaseOrders}
+              <section aria-labelledby="sup-pos" class="py-4">
+                <div class="mb-2 flex items-baseline justify-between gap-3">
+                  <h3 id="sup-pos" class="text-sm font-semibold text-foreground">
+                    Purchase orders
+                  </h3>
+                  {#if s.purchaseOrderCount > 10}
+                    <Button
+                      variant="link"
+                      size="sm"
+                      class="px-0"
+                      href={`${p.tenant}/inventory/purchase-orders?status=all&supplier=${s.id}`}
+                      >All {s.purchaseOrderCount}</Button
+                    >
+                  {/if}
+                </div>
+                <SectionView
+                  state={posSection}
+                  noun="its purchase orders"
+                  level={3}
+                  onRetry={() => pos.refetch()}
+                  retrying={pos.isFetching}
+                >
+                  {#snippet loading()}<Skeleton class="h-16 w-full" />{/snippet}
+                  {#snippet empty()}
+                    <p class="text-sm text-muted-foreground">No purchase orders yet.</p>
+                  {/snippet}
+                  {#snippet data(list)}
+                    <ul class="divide-y">
+                      {#each list.orders as o (o.id)}
+                        <li>
+                          <Button
+                            variant="ghost"
+                            href={`${p.tenant}/inventory/purchase-orders/${o.id}`}
+                            class="h-auto min-h-11 w-full justify-between gap-3 rounded-none px-0 py-2 text-left font-normal"
+                          >
+                            <span class="flex flex-col">
+                              <span class="text-sm font-medium text-foreground tabular-nums"
+                                >{o.orderNumber}</span
+                              >
+                              <span class="text-xs text-muted-foreground tabular-nums"
+                                >{formatDateKey(o.orderDate)}{access.seeCost && o.totalAmount
+                                  ? ` · ${formatMoney(o.totalAmount, p.currency)}`
+                                  : ''}</span
+                              >
+                            </span>
+                            <Badge tone={PO_STATUS_TONE[o.status]}>{poStatusLabel(o.status)}</Badge>
+                          </Button>
+                        </li>
+                      {/each}
+                    </ul>
+                  {/snippet}
+                </SectionView>
+              </section>
+            {/if}
+          </div>
 
-        <ConfirmDialog
-          bind:open={confirmDelete}
-          title="Delete {s.name}?"
-          description="This removes the supplier for good. A supplier on a purchase order can only be archived."
-          confirmLabel="Delete supplier"
-          tone="destructive"
-          {busy}
-          onConfirm={() => remove(s)}
-        />
-      {/if}
+          <ConfirmDialog
+            bind:open={confirmDelete}
+            title="Delete {s.name}?"
+            description="This removes the supplier for good. A supplier on a purchase order can only be archived."
+            confirmLabel="Delete supplier"
+            tone="destructive"
+            {busy}
+            onConfirm={() => remove(s)}
+          />
+        {/snippet}
+      </SectionView>
     </Sheet.Content>
   </Sheet.Root>
 {/if}

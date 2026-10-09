@@ -364,7 +364,7 @@ export function stockStateOf(
 export async function exportInventoryCsv(
   client: PolicyClient,
   businessId: string,
-  query: { category?: string; status?: string } = {},
+  query: { category?: string; status?: string; kind?: string; q?: string } = {},
 ): Promise<Blob> {
   const result = await client.api.GET('/api/v1/business/{businessId}/inventory/export', {
     params: {
@@ -372,6 +372,8 @@ export async function exportInventoryCsv(
       query: {
         ...(query.category ? { category: query.category } : {}),
         ...(query.status ? { status: query.status } : {}),
+        ...(query.kind ? { kind: query.kind } : {}),
+        ...(query.q ? { q: query.q } : {}),
       } as never,
     },
     parseAs: 'blob',

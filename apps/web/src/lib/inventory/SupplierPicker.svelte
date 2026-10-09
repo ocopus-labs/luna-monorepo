@@ -76,7 +76,13 @@
       {id}
       aria-describedby={describedBy}
       placeholder="Search suppliers"
-      emptyText={q ? `No supplier called “${q}”` : 'No suppliers yet'}
+      emptyText={list.isError
+        ? 'Couldn’t search suppliers. Type again to retry.'
+        : list.isPending
+          ? 'Searching…'
+          : q
+            ? `No supplier called “${q}”`
+            : 'No suppliers yet'}
       onSearch={(text) => (q = text.trim())}
       class="min-w-0 flex-1"
     />

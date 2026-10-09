@@ -1,9 +1,5 @@
 <script lang="ts">
-  import {
-    fetchPurchaseOrder,
-    purchasingKeys,
-    toSectionState,
-  } from '@ocopus/client-core';
+  import { fetchPurchaseOrder, purchasingKeys, toSectionState } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
   import { Alert, Button, Icon, Skeleton } from '@ocopus/ui';
   import { page } from '$app/state';
@@ -29,7 +25,9 @@
   const section = $derived(toSectionState(po, { isEmpty: () => false }));
 </script>
 
-<svelte:head><title>Edit purchase order · Inventory{p ? ` · ${p.businessName}` : ''}</title></svelte:head>
+<svelte:head
+  ><title>Edit purchase order · Inventory{p ? ` · ${p.businessName}` : ''}</title></svelte:head
+>
 
 {#if !p || !access}
   <!-- the tenant layout renders the outcome -->
@@ -71,8 +69,8 @@
         {#snippet data(d)}
           {#if d.status !== 'draft'}
             <Alert tone="info" class="max-w-2xl"
-              >{d.orderNumber} has been sent, so it can’t be edited. Cancel it and raise a new one
-              if the order changed.</Alert
+              >{d.orderNumber} has been sent, so it can’t be edited. Cancel it and raise a new one if
+              the order changed.</Alert
             >
           {:else}
             <PoForm page={p} {access} {client} draft={d} />

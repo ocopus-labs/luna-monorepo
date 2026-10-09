@@ -10,13 +10,7 @@
    * role allows). Tabs scroll sideways on a phone.
    */
   type Section =
-    | 'stock'
-    | 'counts'
-    | 'wastage'
-    | 'variance'
-    | 'purchase-orders'
-    | 'suppliers'
-    | 'prep';
+    'stock' | 'counts' | 'wastage' | 'variance' | 'purchase-orders' | 'suppliers' | 'prep';
   interface Props {
     page: InventoryPage;
     access: InventoryAccess;
